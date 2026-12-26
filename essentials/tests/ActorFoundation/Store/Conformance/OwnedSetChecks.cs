@@ -48,7 +48,8 @@ internal static class OwnedSetChecks
         Context.Equal("m", string.Join(" ", (await c.S.PollAsync([fence], TimeSpan.Zero, 10)).Messages.Select(m => m.Message.Id)), "a poll of the one-element set");
         Context.Equal("not landed", await c.Refused(() => c.Commit(single, 0, [Make.New("0/old")])), "a commit at the epoch before the set take");
         await c.Lands(() => c.S.CommitAsync(Flush([fence], [Make.New("0/i"), Make.New("0/j")], seen: ["m"])).AsTask(), "a one-element owned flush");
-        Context.Equal(2L, (await c.S.ProjectedAsync(0)).Written, "position after the one-element owned flush");
+        await c.IsAt(0, fence.Epoch, 2, "after the one-element owned flush");
+        Context.Equal("not landed", await c.Refused(() => c.Commit(0, fence.Epoch, 1, [])), "an empty commit at a position the partition has left");
         Context.Equal(fence.Epoch, (await c.Row(0, "m"))!.Seen, "seen mark of the one-element owned flush");
         await c.Lands(() => c.Commit(0, fence.Epoch, 2, [Make.New("0/k")]), "a one-partition commit after it");
         Context.Equal("1 2 3", string.Join(" ", (await c.S.ReadJournalAsync(0, 0, 10)).Select(j => j.Position)), "journal positions");
@@ -89,7 +90,7 @@ internal static class OwnedSetChecks
         foreach (var p in new[] { 1, 3, 5 })
         {
             Context.Equal(0, (await c.S.ReadJournalAsync(p, 0, 10)).Count, $"journal rows of partition {p} after the refused flush");
-            Context.Equal(0L, (await c.S.ProjectedAsync(p)).Written, $"position of partition {p} after the refused flush");
+            await c.IsAt(p, p == 3 ? b!.Epoch : a.Taken.Single(f => f.Partition == p).Epoch, 0, "after the refused flush");
         }
         foreach (var p in new[] { 1, 5 })
         {
@@ -105,11 +106,11 @@ internal static class OwnedSetChecks
         {
             var journal = await c.S.ReadJournalAsync(fence.Partition, 0, 10);
             Context.Equal("1", string.Join(" ", journal.Select(j => j.Position)), $"journal positions of kept partition {fence.Partition}");
-            Context.Equal(1L, (await c.S.ProjectedAsync(fence.Partition)).Written, $"position of kept partition {fence.Partition}");
+            await c.IsAt(fence.Partition, fence.Epoch, 1, "in a kept partition");
             var tried = (await c.Row(fence.Partition, $"t{fence.Partition}"))!;
             Context.That(tried.Trial == fence.Epoch && tried.Seen == fence.Epoch, $"trial mark in partition {fence.Partition} is not at that partition's epoch");
         }
-        Context.Equal(1L, (await c.S.ProjectedAsync(3)).Written, "position of partition 3 after b's commit");
+        await c.IsAt(3, b!.Epoch, 1, "after b's commit");
         Context.Equal(b!.Epoch, (await c.Row(3, "s3"))!.Seen, "seen mark in partition 3 at b's epoch");
     }
 
@@ -130,7 +131,6 @@ internal static class OwnedSetChecks
             foreach (var id in new[] { "m", "s", "t" }) await c.S.AddAsync(Make.M($"{id}{p}", p));
         var a = await c.S.TakeAsync(set, "a", release ? Context.Long : Short);
         Context.Equal(string.Join(" ", set), string.Join(" ", Ids(a)), "partitions a took");
-        // The first flush renews the leases it fences, so in the expiry variant it renews them as briefly as the take.
         var first = CommitBatch.Owned([.. a.Taken], release ? Context.Long : Short, false, [], [.. set.Select(p => (InboxKey)$"m{p}")], []);
         await c.Lands(() => c.S.CommitAsync(first).AsTask(), "a's first flush, marking a message in each partition");
 
@@ -147,7 +147,7 @@ internal static class OwnedSetChecks
         foreach (var p in set)
         {
             Context.Equal(0, (await c.S.ReadJournalAsync(p, 0, 10)).Count, $"journal rows of partition {p} after the refused flush");
-            Context.Equal(0L, (await c.S.ProjectedAsync(p)).Written, $"position of partition {p} after the refused flush");
+            await c.IsAt(p, p == pb ? b!.Epoch : a.Taken.Single(f => f.Partition == p).Epoch, 0, "after the refused flush");
             var (seen, tried) = ((await c.Row(p, $"s{p}"))!, (await c.Row(p, $"t{p}"))!);
             Context.That(seen.Seen == 0 && seen.Trial == 0 && tried.Seen == 0 && tried.Trial == 0, $"the refused flush left a mark in partition {p}");
         }
@@ -295,9 +295,9 @@ internal static class OwnedSetChecks
 
         // A flush may touch part of the set: only those partitions move, and each mark takes its own partition's epoch.
         await c.Lands(() => c.S.CommitAsync(Flush([At(1, 0), At(6, 0)], [Make.New("6/x"), Make.New("1/x"), Make.New("1/y")], seen: ["m1", "p1"], trial: ["m6"])).AsTask(), "a flush over 1 and 6");
-        Context.Equal(2L, (await c.S.ProjectedAsync(1)).Written, "position of partition 1");
-        Context.Equal(0L, (await c.S.ProjectedAsync(4)).Written, "position of partition 4, not in the flush");
-        Context.Equal(1L, (await c.S.ProjectedAsync(6)).Written, "position of partition 6");
+        await c.IsAt(1, epoch[1], 2, "after two new rows");
+        await c.IsAt(4, epoch[4], 0, "not in the flush");
+        await c.IsAt(6, epoch[6], 1, "after one new row");
         Context.Equal(epoch[1], (await c.Row(1, "m1"))!.Seen, "seen mark in partition 1");
         var m6 = (await c.Row(6, "m6"))!;
         Context.That(m6.Seen == epoch[6] && m6.Trial == epoch[6], $"trial mark in partition 6 at seen {m6.Seen}, trial {m6.Trial}, not at its own epoch {epoch[6]}");

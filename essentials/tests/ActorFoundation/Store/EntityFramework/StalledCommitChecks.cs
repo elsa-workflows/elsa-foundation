@@ -121,7 +121,7 @@ internal static class StalledCommitChecks
 
     /// <summary>
     /// A dead link or a frozen process cannot send the KILL. The server ends the session itself once it has idled for the
-    /// lease: every transaction that locks a partition, a node or a projection carries that limit before it commits.
+    /// lease: every transaction that locks a partition or a node carries that limit before it commits.
     /// </summary>
     internal static async Task RunIdleLimit(Func<IInterceptor, EfStore> withInterceptor)
     {
@@ -140,8 +140,6 @@ internal static class StalledCommitChecks
             Require((await store.CommitAsync(Batch(held, held.Position + 1, lease))).Landed, $"commit, {what}: landed");
             Expect($"commit, {what}", expected);
         }
-        Require(await store.ProjectAsync(0, 0, 1, await store.ReadJournalAsync(0, 0, 1)), "the projection moved");
-        Expect("projection", 10);
 
         // The last commit left a 1 s limit on its pooled session, which the server has closed by now.
         await Task.Delay(TimeSpan.FromSeconds(3));

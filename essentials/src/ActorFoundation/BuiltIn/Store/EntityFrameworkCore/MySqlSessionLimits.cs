@@ -63,7 +63,7 @@ internal sealed class MySqlSessionLimits : IAsyncDisposable
         {
             try
             {
-                // A projection has no owner watchdog. Only the synchronous driver read honours its timeout.
+                // Only the synchronous driver read honours its timeout.
                 using var command = new MySqlCommand(_limits, connection) { CommandTimeout = 5 };
                 command.ExecuteNonQuery();
             }

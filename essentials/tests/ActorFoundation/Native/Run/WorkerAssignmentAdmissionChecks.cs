@@ -935,7 +935,7 @@ internal static class WorkerAssignmentAdmissionChecks
                     root.Actor.Id == grant.Job.Actor && root.Actor.Creation == grant.Job.Creation &&
                     Json.Read<JobFinished>(state) == outcome && (await TimedRowsAsync(grant)).Length == 0;
 
-                async Task<EfStore.WorkerRoots> BindCallbackStoreAsync(EfStore backing)
+                async Task<EfStore.OwnerBinding> BindCallbackStoreAsync(EfStore backing)
                 {
                     await backing.PrepareOwnerAsync(token);
                     return postgres ? backing.BindWorkerNode(actor.Withholds) : backing.BindSqliteWorkerNode(actor.Withholds);

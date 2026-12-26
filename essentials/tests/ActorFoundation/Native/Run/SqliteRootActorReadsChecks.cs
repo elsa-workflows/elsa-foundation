@@ -30,7 +30,7 @@ internal static partial class SqliteHostLifetimeChecks
             var reads = SqliteEmbeddedHosting.CreateFoundationReads(file, pageSize: 1);
             var ingress = await SqliteEmbeddedHosting.OpenFoundationWithOperatorsAsync(file, ActorReadsKind,
                 (_, _, kind) => kind == Contract.Kinds.Delete, cancellationToken: token);
-            var reader = new EfStore(() => OpenFoundationDb(file), postgres: false, fenceInBatch);
+            var reader = new EfStore(() => OpenDb(file), postgres: false, fenceInBatch);
             var first = await AdmitAsync(tenant, "first", "nul");
             var escaped = await AdmitAsync(tenant, "escaped", "escaped");
             var parked = await AdmitAsync(tenant, "parked", "park");
@@ -42,7 +42,7 @@ internal static partial class SqliteHostLifetimeChecks
                 "the batched SQLite load recognizes an admitted birth before its first checkpoint");
             Require((await reader.LoadAsync([pending, InstanceRef.In(0, "unadmitted").Id], token)).Count == 0,
                 "the batched SQLite load reads an actor without a birth as absent");
-            await using var host = SqliteEmbeddedHostedService.ForFoundation(file, ActorReadsKind, new ActorReadsProbe(),
+            await using var host = SqliteNode.Over(file, ActorReadsKind, new ActorReadsProbe(),
                 reason => throw new InvalidOperationException(reason), Loops, fenceInBatch);
             await host.StartAsync(token);
             foreach (var root in new[] { first, escaped, parked })
@@ -72,9 +72,9 @@ internal static partial class SqliteHostLifetimeChecks
             var unrestricted = new Contract.ActorQuery(Type: ActorReadsKind);
             var page = await reads.ListAsync(tenant, unrestricted, cancellationToken: token);
             Require(page is { Items.Count: 1, Next: not null, AsOf: > 0 }, "the list returns its first bounded page with the SQLite snapshot clock");
-            await ExpectFoundationFailureAsync<ArgumentException>(() => reads.ListAsync(other, unrestricted, page.Next, token).AsTask(),
+            await ExpectFailureAsync<ArgumentException>(() => reads.ListAsync(other, unrestricted, page.Next, token).AsTask(),
                 "the actor-list cursor cannot be reused by a different tenant");
-            await ExpectFoundationFailureAsync<ArgumentException>(() => reads.ListAsync(tenant,
+            await ExpectFailureAsync<ArgumentException>(() => reads.ListAsync(tenant,
                 unrestricted with { Parked = true }, page.Next, token).AsTask(), "the actor-list cursor binds the query filters");
             var all = await ListAsync(tenant, unrestricted);
             Require(all.Select(row => row.Header.Ref.Id).SequenceEqual(new[] { first.Id, escaped.Id, parked.Id }.Order(StringComparer.Ordinal)) &&
@@ -94,9 +94,9 @@ internal static partial class SqliteHostLifetimeChecks
 
             var journal = await reads.TailAsync(tenant, first, cancellationToken: token);
             Require(journal is { Items.Count: 1, Next: not null, AsOf: > 0 }, "the actor journal returns one entry and a cursor within the checkpoint");
-            await ExpectFoundationFailureAsync<ArgumentException>(() => reads.TailAsync(other, first, journal.Next, token).AsTask(),
+            await ExpectFailureAsync<ArgumentException>(() => reads.TailAsync(other, first, journal.Next, token).AsTask(),
                 "the actor journal cursor is tenant-bound");
-            await ExpectFoundationFailureAsync<ArgumentException>(() => reads.TailAsync(tenant, escaped, journal.Next, token).AsTask(),
+            await ExpectFailureAsync<ArgumentException>(() => reads.TailAsync(tenant, escaped, journal.Next, token).AsTask(),
                 "the actor journal cursor is reference-bound");
             var entries = new List<Contract.JournalEntry>();
             Contract.PageToken? last = null;
@@ -123,7 +123,7 @@ internal static partial class SqliteHostLifetimeChecks
             Require((await ListAsync(tenant, unrestricted with { Status = Contract.ActorStatus.Finished, To = terminal.TerminalAt - 1 })).Count == 0 &&
                 (await ListAsync(tenant, unrestricted with { Status = Contract.ActorStatus.Finished, To = terminal.TerminalAt })).Single().Header.Ref == first,
                 "the time filter includes the exact terminal time");
-            await RetentionPolicyChecks.CheckAsync(foundation, tenant, other, () => OpenFoundationDb(file), terminal.TerminalAt!.Value, token);
+            await RetentionPolicyChecks.CheckAsync(foundation, tenant, other, () => OpenDb(file), terminal.TerminalAt!.Value, token);
             var finished = (await reads.GetAsync(tenant, first, token))!;
             Require(await ingress.SendAsync(tenant, new Contract.Target.Ref(first), "delete", Contract.Kinds.Delete,
                 Json.Write(new Contract.OperatorCommand(finished.Selection!, ExpectedTarget: first)), cancellationToken: token) is
@@ -159,7 +159,7 @@ internal static partial class SqliteHostLifetimeChecks
     private static async Task<string> CheckCreatorRollbackAsync(string file, string tenant, Contract.ActorRef actor,
         bool fenceInBatch, CancellationToken token)
     {
-        await using var db = OpenFoundationDb(file);
+        await using var db = OpenDb(file);
         var admitted = await db.Messages.FromSqlInterpolated($"""
             SELECT m.* FROM "elsa_engine_message" m JOIN "elsa_engine_root" b ON b."Creator" = m."Id"
                 AND b."Actor" = m."Target" AND b."Partition" = m."Partition"
@@ -168,7 +168,7 @@ internal static partial class SqliteHostLifetimeChecks
         var creator = CreatorRows.Decode(admitted);
         var start = creator.Start!;
         var drift = new CreatorRouteDrift(admitted.Target);
-        var store = new EfStore(() => OpenFoundationDb(file, drift), postgres: false, fenceInBatch);
+        var store = new EfStore(() => OpenDb(file, drift), postgres: false, fenceInBatch);
         await store.PrepareOwnerAsync(token);
         store.BindSqliteWorkerNode();
 

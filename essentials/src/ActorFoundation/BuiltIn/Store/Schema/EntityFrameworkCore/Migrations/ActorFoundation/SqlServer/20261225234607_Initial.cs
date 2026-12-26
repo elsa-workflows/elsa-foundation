@@ -448,8 +448,6 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
                     Id = table.Column<int>(type: "int", nullable: false),
                     Owner = table.Column<string>(type: "nvarchar(max)", nullable: true, collation: "Latin1_General_100_BIN2"),
                     Epoch = table.Column<long>(type: "bigint", nullable: false),
-                    WindowStart = table.Column<long>(type: "bigint", nullable: true),
-                    WindowEnd = table.Column<long>(type: "bigint", nullable: true),
                     Position = table.Column<long>(type: "bigint", nullable: false),
                     Died = table.Column<bool>(type: "bit", nullable: false),
                     Backlog = table.Column<int>(type: "int", nullable: false, defaultValue: 0)

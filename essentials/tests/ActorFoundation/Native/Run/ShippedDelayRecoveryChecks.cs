@@ -213,7 +213,6 @@ internal static class ShippedDelayRecoveryChecks
                     var initial = sequencedPrefixes[actor];
                     var pinned = await runs.ReadSequencedJournalAsync(actor, 1, initial.UpperSequence, 500, token);
                     Check(pinned is not null && pinned.UpperSequence == initial.UpperSequence &&
-                        pinned.LastRecordedAt == initial.LastRecordedAt &&
                         pinned.Items.Select(item => item.Entry).SequenceEqual(prefix.Items.Skip(1).Select(item => item.Entry)),
                         "appending Park and completion keeps the earlier window pinned through the within-commit split");
                     var fresh = await runs.ReadSequencedJournalAsync(actor, initial.UpperSequence, null, 500, token);
@@ -268,8 +267,8 @@ internal static class ShippedDelayRecoveryChecks
             async Task CheckSequencedStartAsync(Contract.ActorRef actor, Contract.Page<Contract.JournalEntry> raw)
             {
                 var page = await runs.ReadSequencedJournalAsync(actor, 0, null, 1, token);
-                Check(page is { CapturedFromStart: true, RetainedFromSequence: 1, ScannedThroughSequence: 1,
-                        LastRecordedAt: > 0, Items: [{ Sequence: 1, CommitOrdinal: 0, RecordedAt: > 0 }] } &&
+                Check(page is { RetainedFromSequence: 1, ScannedThroughSequence: 1,
+                        Items: [{ Sequence: 1, CommitOrdinal: 0, RecordedAt: > 0 }] } &&
                     page.UpperSequence == raw.Items.Count && page.Items[0].Entry == raw.Items[0].Entry,
                     "each authored run starts its own stable sequence and a one-entry page keeps the same-snapshot head");
                 sequencedPrefixes.Add(actor, page!);
@@ -328,7 +327,7 @@ internal static class ShippedDelayRecoveryChecks
                     "mixed commits keep exact raw text and identity for small entries and advance across oversized content");
                 var pinned = (await runs.ReadSequencedJournalAsync(actor, prefix.UpperSequence + 2, first.UpperSequence, 1, token))!;
                 Check(pinned.Items.SequenceEqual(first.Items.Skip(2)) && pinned.UpperSequence == first.UpperSequence &&
-                    pinned.LastRecordedAt == first.LastRecordedAt && pinned.ScannedThroughSequence == first.ScannedThroughSequence,
+                    pinned.ScannedThroughSequence == first.ScannedThroughSequence,
                     "a one-entry indexed seek inside a mixed commit keeps its original identity and frozen head");
 
                 async Task AppendAsync(string operation, string kind, int count)

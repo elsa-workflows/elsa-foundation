@@ -101,34 +101,6 @@ public sealed record JournalRow(int Partition, long Position, string Instance, l
     internal long FoundationCreation { get; init; }
 }
 
-/// <summary>
-/// A projector's position, and the partition's position read just before: every journal position up to <c>Written</c>
-/// is committed, so one that is missing there was deleted, not written late.
-/// </summary>
-public sealed record Projection(long Position, long Written);
-
-/// <summary>The viewer's row of an instance, as the projector has it: the last revision it saw and how many commits.</summary>
-public sealed record ViewRow(string Instance, long Revision, int Commits);
-
-/// <summary>The view change for one key in a projection page. Reset discards the view before the last delete.</summary>
-public sealed record ViewChange(string Instance, long Revision, int Commits, bool Reset)
-{
-    public static IReadOnlyCollection<ViewChange> From(IReadOnlyList<JournalRow> rows)
-    {
-        var changes = new Dictionary<string, ViewChange>(StringComparer.Ordinal);
-        foreach (var row in rows.OrderBy(r => r.Position))
-        {
-            if (row.Revision < 0) changes[row.Instance] = new(row.Instance, 0, 0, true);
-            else if (row.Revision > 0)
-            {
-                changes.TryGetValue(row.Instance, out var previous);
-                changes[row.Instance] = new(row.Instance, row.Revision, (previous?.Commits ?? 0) + 1, previous?.Reset ?? false);
-            }
-        }
-        return changes.Values;
-    }
-}
-
 public sealed record Lease(long Epoch, long Position, long Now)
 {
     /// <summary>This lease as one entry of an owned set.</summary>
@@ -272,9 +244,6 @@ public sealed record CommitBatch(
         }
         : this;
 
-    /// <summary>Optional closed-open authority interval required by this transaction's guarded turns.</summary>
-    public CommitWindow? Window { get; init; }
-
     /// <summary>
     /// The owned-set form (<see cref="Owned"/>): every virtual partition the batch touches, each at its own epoch and
     /// position. The batch lands only if every one of these fences matches; one stale fence rolls the whole batch back.
@@ -317,12 +286,6 @@ public sealed record Committed(bool Landed, long Now, IReadOnlyList<long> Seqs)
     internal IReadOnlyCollection<int> InboxWrites { get; init; } = [];
     internal IReadOnlyDictionary<string, InlineRootResult>? InlineRefusals { get; init; }
     internal IReadOnlyDictionary<string, IReadOnlyList<InboxKey>>? CascadeRemovals { get; init; }
-}
-
-public sealed record CommitWindow(long FromInclusive, long UntilExclusive)
-{
-    public CommitWindow Intersect(CommitWindow next) =>
-        new(Math.Max(FromInclusive, next.FromInclusive), Math.Min(UntilExclusive, next.UntilExclusive));
 }
 
 public enum Failure
@@ -403,8 +366,6 @@ public interface IKernelStore : IMembership
     /// <summary>The shared Unix-millisecond source, when the built-in foundation can read it locally.</summary>
     Func<long>? FoundationClock { get; }
 
-    /// <summary>A supported store validates a guarded transaction against its clock before making its writes visible.</summary>
-    bool SupportsCommitWindow => false;
     bool SupportsCascadePages => false;
 
     /// <summary>Qualified creation headers, retired high-water marks and exact target envelopes; default unavailable.</summary>
@@ -568,26 +529,6 @@ public interface IKernelStore : IMembership
     ValueTask<IReadOnlyList<EventRoute>> KeptMatchesAsync(IReadOnlyList<SubscriptionRow> waits, CancellationToken cancellationToken = default);
 
     ValueTask<IReadOnlyList<JournalRow>> ReadJournalAsync(int partition, long after, int take, CancellationToken cancellationToken = default);
-
-    /// <summary>The position of the partition's projector, its own row apart from the fence, and then the partition's position.</summary>
-    ValueTask<Projection> ProjectedAsync(int partition, CancellationToken cancellationToken = default);
-
-    /// <summary>
-    /// In one transaction: move the projector's position from <paramref name="from"/> to <paramref name="to"/>, if it is
-    /// still at <paramref name="from"/>, and write the view rows of <paramref name="rows"/>; a row of a deleted instance
-    /// resets its view at that journal position. Positive revisions after that delete start a fresh count. False when another projector moved it first.
-    /// </summary>
-    ValueTask<bool> ProjectAsync(int partition, long from, long to, IReadOnlyList<JournalRow> rows, CancellationToken cancellationToken = default);
-
-    /// <summary>The viewer's read: the view rows of these instances, as the projectors have written them. Missing ids are skipped.</summary>
-    ValueTask<IReadOnlyList<ViewRow>> ReadViewsAsync(IReadOnlyCollection<string> instances, CancellationToken cancellationToken = default);
-
-    /// <summary>
-    /// Decision 11, the viewer's tail: one instance's journal rows past position <paramref name="after"/>, in position order.
-    /// Return one committed snapshot, including any delete marker visible in that snapshot. Concurrent commits must
-    /// not extend the read indefinitely or combine rows from different snapshots. Wrappers forward this operation.
-    /// </summary>
-    ValueTask<IReadOnlyList<JournalRow>> ReadJournalOfAsync(int partition, string instance, long after, CancellationToken cancellationToken = default);
 
     /// <summary>
     /// Deletes a batch of the rows whose window has passed: handled outside commands, events, and the receipts of starts,

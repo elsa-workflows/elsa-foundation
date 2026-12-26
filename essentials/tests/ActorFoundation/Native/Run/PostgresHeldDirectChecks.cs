@@ -203,11 +203,10 @@ internal static class PostgresHeldDirectChecks
         WorkflowRegistry registry, WorkerOptions options, CancellationToken stop)
     {
         await source.PrepareOwnerAsync(stop);
-        var (roots, count) = await source.BindWorkerPartitionAsync(0, stop);
         var actor = new WorkflowActor.WorkflowActor([new NativeExecutionModel(registry, new FixtureNativeOptions { RunRegisteredLeaf = TestActivity.RunAsync })]);
-        var type = new ActorAdapter(source.WorkerHeaders(roots), actor, source.RootSelfIssuer, rootJobHandle: source.RootJobHandle,
+        var type = new ActorAdapter(source.WorkerHeaders(source.BindWorkerNode()), actor, source.RootSelfIssuer, rootJobHandle: source.RootJobHandle,
             rootTimedJobClock: source.ReadRootTimedJobPublicationTimeAsync, rootHeldReplies: true, rootTerminalOutputLimit: EfStore.RootContentBytes);
-        var worker = new Worker(node, 0, source, type, options with { Partitions = count });
+        var worker = new Worker(node, 0, source, type, options with { Partitions = await source.PartitionCountAsync(stop) ?? 0 });
         return (new DurableHost([worker]), worker);
     }
 

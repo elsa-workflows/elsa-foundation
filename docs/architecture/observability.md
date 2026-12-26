@@ -36,9 +36,6 @@ work extends the owner's 13 November Park decision; the owner adopted the extens
   instance and is dropped.
 - **Control kinds** `kernel.suspend`, `kernel.resume`, `kernel.terminate`, `kernel.delete` (`Kinds` in Messages.cs). The
   actor type handles each alone and in order; no model sees them.
-- **The inputs of projector lag:** the partition position and the projection cursor (`IKernelStore.ProjectedAsync` in
-  [Store.cs](../../essentials/src/ActorFoundation/BuiltIn/Durable/Store.cs)), and the viewer's tail read
-  ([Viewer.cs](../../essentials/src/ActorFoundation/BuiltIn/Durable/Viewer.cs)).
 - **Releasing a partition:** `IKernelStore.ReleaseAsync` and `Worker.ReleaseAsync`, used by balancing.
 - **Not built:** recovery or discard of parked work, inbox inspection, an operator API, a handover command.
 
@@ -2377,7 +2374,6 @@ call takes a `BoundScope`:
 - **Labels, and no tenant feed.** An actor type builds its own read models, the instance list and plan outcomes
   included, from at most four bounded labels in the header plus the per-actor tail. There is no tenant feed (owner
   decision 2, 19 November). `ListAsync` over labels is eventually consistent with the commit that set them (FC-11).
-- `TailAsync` replaces today's `Viewer.ReadAsync`, whose partition argument stays inside the built-in foundation.
 - Commands travel through ingress: an operator's `Recover`, `Discard`, `Delete` or `Terminate` is a `SendAsync` with an
   `OperatorCommand`. Their outcome is visible in the read models, or in the `Reply` of a `RequestAsync`.
 - Each page says how fresh it is in `Page.AsOf`, the foundation clock's reading it is current to. Read models lag the

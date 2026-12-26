@@ -10,7 +10,7 @@ using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migrations.ActorFoundation.MySql
 {
     [DbContext(typeof(ActorFoundationMySqlDbContext))]
-    [Migration("20261225171613_Initial")]
+    [Migration("20261225234602_Initial")]
     partial class Initial
     {
         /// <inheritdoc />
@@ -1099,12 +1099,6 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
 
                     b.Property<long>("Position")
                         .IsConcurrencyToken()
-                        .HasColumnType("bigint");
-
-                    b.Property<long?>("WindowEnd")
-                        .HasColumnType("bigint");
-
-                    b.Property<long?>("WindowStart")
                         .HasColumnType("bigint");
 
                     b.HasKey("Id");

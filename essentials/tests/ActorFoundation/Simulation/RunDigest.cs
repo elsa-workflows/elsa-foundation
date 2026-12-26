@@ -38,7 +38,7 @@ public sealed class RunDigest(TextWriter? trace = null)
         var store = world.Store;
         for (var partition = 0; partition < store.Partitions.Length; partition++)
             if (store.Partitions[partition] is { Epoch: > 0 } row)
-                Add($"partition {partition}: owner {row.Owner}, epoch {row.Epoch}, position {row.Position}, projected {store.Projection[partition]}, deleted {store.Deleted[partition]}");
+                Add($"partition {partition}: owner {row.Owner}, epoch {row.Epoch}, position {row.Position}, deleted {store.Deleted[partition]}");
         foreach (var (name, node) in store.Nodes.OrderBy(node => node.Key, StringComparer.Ordinal)) Add($"node {name}: seen {node.SeenAt}, lease until {node.LeaseUntil}");
         foreach (var row in store.Instances.Values.OrderBy(row => row.Id, StringComparer.Ordinal)) Add(row.ToString());
         foreach (var row in store.Messages.Values.OrderBy(row => row.Seq))
@@ -46,7 +46,6 @@ public sealed class RunDigest(TextWriter? trace = null)
         foreach (var row in store.Journal.Values.OrderBy(row => row.Partition).ThenBy(row => row.Position)) Add(row.ToString());
         foreach (var row in store.Subscriptions.OrderBy(row => row.Key, StringComparer.Ordinal).ThenBy(row => row.Instance, StringComparer.Ordinal).ThenBy(row => row.Wait, StringComparer.Ordinal)) Add(row.ToString());
         foreach (var row in store.EventRows.Values.Concat(store.FoundationEvents.Values).OrderBy(row => row.Key, StringComparer.Ordinal).ThenBy(row => row.Id, StringComparer.Ordinal)) Add(row.ToString());
-        foreach (var row in store.Views.Values.OrderBy(row => row.Instance, StringComparer.Ordinal)) Add(row.ToString());
     }
 
     /// <summary>The digest of the lines added. Nothing can be added after it.</summary>

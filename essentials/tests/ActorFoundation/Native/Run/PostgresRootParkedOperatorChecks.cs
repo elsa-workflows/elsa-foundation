@@ -1,3 +1,4 @@
+using Elsa.ActorFoundation.TestSupport;
 using Kernel.Foundation.Hosting;
 using System.Data.Common;
 using System.Runtime.CompilerServices;
@@ -2394,7 +2395,7 @@ internal static class PostgresRootParkedOperatorChecks
         {
             var store = Store();
             await store.PrepareOwnerAsync(stop);
-            var scope = UsesAuthoredWithholding ? store.BindWorkerNode(Probe.Withholds) : (await store.BindWorkerPartitionAsync(0, stop)).Item1;
+            var scope = store.BindWorkerNode(UsesAuthoredWithholding ? Probe.Withholds : null);
             var adapter = ProductStore.Adapter(store, scope, Probe);
             IKernelStore kernel = store;
             if (Write is { } write)

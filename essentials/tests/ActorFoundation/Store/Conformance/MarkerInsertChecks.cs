@@ -24,7 +24,7 @@ internal static class MarkerInsertChecks
             await c.Refused(()=>c.Commit(lease,0,[Make.New("0/marker-unrelated"),invalid]));
             Context.That((await c.S.LoadAsync([id,"g0/KEY/991","0/named","0/marker-unrelated"])).Count==0,"invalid marker materialized a row");
             Context.That((await c.All(0)).Count==0 && (await c.S.ReadJournalAsync(0,0,20)).Count==0,"invalid marker leaked creator/history");
-            Context.Equal(lease.Position,(await c.S.ProjectedAsync(0)).Written,"invalid marker moved position");
+            await c.IsAt(0,lease.Epoch,lease.Position,"after an invalid marker");
         }
         var row=Make.Row(id,1,status:InstanceStatus.Finished);
         await c.Lands(()=>c.Commit(lease,0,[Make.Turn(id,row)]));

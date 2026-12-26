@@ -276,7 +276,6 @@ public sealed class TurnOutcome(string instance)
     public List<(string Channel, object? Item)> Emitted = [];
     internal bool CreationRefused;
     internal Message? FoundationRootRefusedInput;
-    internal CommitWindow? Window;
     public List<RequestReply> Replied = [];
 
     /// <summary>Reply on the consumed delivery's own route when this outcome lands.</summary>
@@ -318,7 +317,7 @@ public sealed class TurnOutcome(string instance)
     /// <summary>The cancelled messages that may have a row. The turn knows the others were only ever in memory, and the worker forgets them.</summary>
     internal IEnumerable<InboxKey> CancelledRows => Cancelled.Where(key => !Volatile.Contains(key));
 
-    internal bool Durable => Window is not null || !InMemory && (Row is not null || Journal is not null || CancelledRows.Any() || Consumed.Exists(i => i.Durable) || Sent.Exists(m => !Volatile.Contains(m.InboxKey)));
+    internal bool Durable => !InMemory && (Row is not null || Journal is not null || CancelledRows.Any() || Consumed.Exists(i => i.Durable) || Sent.Exists(m => !Volatile.Contains(m.InboxKey)));
 }
 
 /// <summary>What a turn leaves in this process for the actor's next turn. It is never written.</summary>
@@ -355,7 +354,6 @@ public sealed class DurableTurn
     private readonly long? _firstJobGeneration;     // the counter as the turn found it
     private readonly List<InboxKey> _cancelled = [];
     private int _ordinal;
-    private CommitWindow? _window;
 
     public DurableTurn(TurnInput input) : this(input, foundation: false) { }
 
@@ -392,13 +390,6 @@ public sealed class DurableTurn
     private string Id => Actor.Id;
     private string Origin => CreationProtocol.Origin(Id, _input.Creation);
     private ITurnServices Services => _input.Services;
-
-    /// <summary>All authorized decisions in this turn must still hold when the database commits.</summary>
-    public void RequireWindow(long fromInclusive, long untilExclusive)
-    {
-        var next = new CommitWindow(fromInclusive, untilExclusive);
-        _window = _window?.Intersect(next) ?? next;
-    }
 
     public void Emit(string channel, object? item) => _emitted.Add((channel, item));
 
@@ -712,7 +703,7 @@ public sealed class DurableTurn
     public bool CanWaitInMemory(long until)
     {
         var now = _input.CheckpointTime;
-        return until > now && _window is null && _replied.Count == 0 && _subscribed.Count == 0 &&
+        return until > now && _replied.Count == 0 && _subscribed.Count == 0 &&
             (_cancelled.Count == 0 || _input.Unwritten) && !_input.Taken.Any(i => i.Durable) &&
             _sent.TrueForAll(m => m.Target == Actor && !m.ActorControl && m.Kind is not (Kinds.Publish or Kinds.Meet) &&
                 (m.Kind == Kinds.Job || (m.Due ?? now) <= until));
@@ -767,7 +758,7 @@ public sealed class DurableTurn
     {
         Consumed = _input.Taken.Where(i => !_held.Contains(i.Message.InboxKey)).ToList(),
         Held = _input.Taken.Where(i => _held.Contains(i.Message.InboxKey)).ToList(),
-        Cancelled = _cancelled, Volatile = _volatile, Spec = _input.Spec, Status = status, Revision = Revision, Emitted = _emitted, Replied = _replied, Window = _window,
+        Cancelled = _cancelled, Volatile = _volatile, Spec = _input.Spec, Status = status, Revision = Revision, Emitted = _emitted, Replied = _replied,
     };
 
     /// <summary>The turn's end is its commit, and the only one: the row, the journal, and everything it sent.</summary>

@@ -140,11 +140,7 @@ public sealed partial class World
         {
             var position = Store.Partitions[p].Position;
             if (count[p] + Store.Deleted[p] != position || top[p] != position) return $"I6 partition {p} is at position {position} and its journal has {count[p]} rows up to {top[p]}, {Store.Deleted[p]} deleted";
-            if (Store.Projection[p] > position) return $"I6 the projector of partition {p} is at {Store.Projection[p]}, past position {position}";
         }
-        // I6 for the view: each view row counts exactly the journal rows of its instance up to its projector's position.
-        var projected = Store.Journal.Values.Where(j => j.Revision > 0 && j.Position <= Store.Projection[j.Partition]).GroupBy(j => j.Instance)
-            .ToDictionary(g => g.Key, g => (Revision: g.Max(j => j.Revision), Commits: g.Count()), StringComparer.Ordinal);
         var deletions = Store.Journal.Values.Where(j => j.Revision < 0).GroupBy(j => j.Instance)
             .ToDictionary(g => g.Key, g => g.MaxBy(j => j.Position)!, StringComparer.Ordinal);
         if (_creations.FirstOrDefault(c => (c.Value.Generation > 0 || CreationProtocol.IsPhysicalAddress(c.Key)) && !Store.Instances.ContainsKey(c.Key)) is { Key: not null } lostCreation)
@@ -152,26 +148,6 @@ public sealed partial class World
                 : lostCreation.Value.Retired || _births?.ContainsKey(new(lostCreation.Key, 0)) == true ? $"I10 the fenced row of {lostCreation.Key} disappeared"
                 : $"I10 the sampled physical row of {lostCreation.Key} disappeared";
         foreach (var id in deletions.Keys.Where(id => Oracle.Deleted.Contains(id) && !Store.Instances.ContainsKey(id))) _gone.Add(id);   // also those created and deleted between two checks
-        foreach (var (id, view) in Store.Views)
-            if (deletions.TryGetValue(id, out var deletion) && deletion.Position > Store.Projection[deletion.Partition]) continue;    // deleted; the projector has not got there yet
-            else if (!projected.TryGetValue(id, out var expected) || expected != (view.Revision, view.Commits))
-                return $"I6 the view of {id} says revision {view.Revision} after {view.Commits} commits; the journal up to the projector says {expected.Revision} after {expected.Commits}";
-        if (projected.Keys.FirstOrDefault(id => !Store.Views.ContainsKey(id)) is { } unseen) return $"I6 the projector passed the journal rows of {unseen} and has no view of it";
-        // I6 for the viewer (decision 11): the tail read (cursor, view, the instance's rows past the cursor, merged) says
-        // what the instance's whole journal says, whatever the projectors have done. One pass over the journal.
-        foreach (var group in Store.Journal.Values.GroupBy(j => j.Instance))
-        {
-            var rows = group.OrderBy(j => j.Position).ToList();
-            var cursor = Store.Projection[rows[0].Partition];
-            var read = Viewer.Merge(group.Key, Store.Views.GetValueOrDefault(group.Key), rows.Where(j => j.Position > cursor).ToList());
-            // Expected state is an independent fold, so a defect in the viewer cannot validate itself.
-            ViewRow? whole = null;
-            foreach (var row in rows)
-                if (row.Revision < 0) whole = null;
-                else if (row.Revision > 0)
-                    whole = new(whole?.Instance ?? row.Instance, Math.Max(whole?.Revision ?? 0, row.Revision), (whole?.Commits ?? 0) + 1);
-            if (whole != read) return $"I6 the tail read of {group.Key} says {read?.Revision}:{read?.Commits}; the journal says {whole?.Revision}:{whole?.Commits}";
-        }
         foreach (var (id, revisions) in commits)
         {
             revisions.Sort();
@@ -738,11 +714,6 @@ public sealed partial class World
         }
         foreach (var (id, bad) in Oracle.Fragiles)
             if (!Parked.Contains(id) && Store.Instances.GetValueOrDefault(id)?.Status != (bad || Oracle.KillerJobs.Contains(id) ? InstanceStatus.Faulted : InstanceStatus.Running)) return $"I14 {id} ended as {Store.Instances.GetValueOrDefault(id)?.Status.ToString() ?? "no row"}";
-        for (var p = 0; p < Config.Partitions; p++)
-        {
-            for (var round = 0; round < 1000 && Store.Projection[p] < Store.Partitions[p].Position; round++) Watch(Of(round % Config.Nodes, p).ProjectorOf(p).RoundAsync());
-            if (Store.Projection[p] != Store.Partitions[p].Position) return $"I6 the projector of partition {p} stopped at {Store.Projection[p]} of {Store.Partitions[p].Position}";
-        }
         if (Config.Native && NativeEnd() is { } native) return native;
         return Faults.FirstOrDefault() ?? Check();
     }

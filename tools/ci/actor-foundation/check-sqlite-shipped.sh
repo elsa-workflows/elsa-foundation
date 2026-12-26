@@ -20,7 +20,7 @@ dotnet "$runner" kernel-public-event-failed-delivery sqlite resume
 for fence in checked in-batch; do
   dotnet "$runner" shipped-delay-recovery sqlite "$fence"
   dotnet "$runner" kernel-http-waits sqlite "$fence"
-  dotnet "$runner" sqlite-host-lifetime "$fence" shipped
+  dotnet "$runner" sqlite-host-lifetime "$fence"
   dotnet "$runner" sqlite-local-job-wakes "$fence"
   dotnet "$runner" tenant-run-rules sqlite "$fence"
   dotnet "$runner" root-job-writer sqlite "$fence"

@@ -397,24 +397,6 @@ public static class Cases
             That((joined, third, left) == (4, 2, 3), $"moves on join, join and leave: {joined}, {third}, {left}; the fewest are 4, 2 and 3; shares now [{Shares()}]");
         }, Default with { Partitions = 8 }, OwnedSet: true, Placement: Placement.Balancer),
 
-        new("projector: rounds run per partition whose journal moved, nudged by the node's commits", Level.Required, async h =>
-        {
-            var a = await h.StartAsync();
-            await Settle(h);
-            var projection = h.ProjectionOf(a.Name)!;
-            foreach (var p in new[] { 1, 3 })
-                for (var i = 0; i < 5; i++) await h.AddAsync(Token(p, "c", $"j{p}.{i}"));
-            foreach (var p in new[] { 1, 3 }) await Applied(h, p, "c", [.. Enumerable.Range(0, 5).Select(i => $"j{p}.{i}")], Slack);
-            async Task<bool> CaughtUp() => (await h.Outside.ProjectedAsync(1)) is { Written: > 0 } one && one.Position == one.Written
-                && (await h.Outside.ProjectedAsync(3)) is { Written: > 0 } three && three.Position == three.Written;
-            That(await Harness.WaitAsync(CaughtUp, Slack), "the journals of 1 and 3 were not projected in time");
-            await projection.Idle;
-            // A take nudges once, and finds nothing; after that only the partitions whose journal moved have rounds (pages
-            // of two, so a written partition also gets continuation rounds). No timer sweeps 0 and 2.
-            That(projection.RoundsOf(0) == 1 && projection.RoundsOf(2) == 1 && projection.RoundsOf(1) > 1 && projection.RoundsOf(3) > 1,
-                $"rounds per partition: {string.Join(", ", Enumerable.Range(0, 4).Select(p => $"{p}: {projection.RoundsOf(p)}"))}");
-        }, OwnedSet: true),
-
         new("fairness: a hot partition does not hold back the rest of the node's set", Level.Required, async h =>
         {
             var a = await h.StartAsync();

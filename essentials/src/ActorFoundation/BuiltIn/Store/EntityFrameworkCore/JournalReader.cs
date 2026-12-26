@@ -37,10 +37,10 @@ internal sealed class JournalReader(StoreSnapshot snapshot, SnapshotWorkflow wor
     /// <summary>The first and the last entry that the journal still has. Null when it has none.</summary>
     internal async Task<JournalBounds?> ReadBoundsAsync(CancellationToken token)
     {
-        var first = await Rows.OrderBy(row => row.LastSequence).Select(row => new { row.FirstSequence, row.Revision }).FirstOrDefaultAsync(token);
+        var first = await Rows.OrderBy(row => row.LastSequence).Select(row => row.FirstSequence).FirstOrDefaultAsync(token);
         if (first is null) return null;
-        var last = await Rows.OrderByDescending(row => row.LastSequence).Select(row => new { row.LastSequence, row.RecordedAt }).FirstAsync(token);
-        return new(first.FirstSequence!.Value, first.Revision, last.LastSequence!.Value, last.RecordedAt!.Value);
+        var last = await Rows.OrderByDescending(row => row.LastSequence).Select(row => row.LastSequence).FirstAsync(token);
+        return new(first.Value, last!.Value);
     }
 
     /// <summary>The entries after <paramref name="after"/>, up to <paramref name="requestedUpper"/> or the last one.</summary>
@@ -51,13 +51,8 @@ internal sealed class JournalReader(StoreSnapshot snapshot, SnapshotWorkflow wor
         var upper = requestedUpper ?? latest;
         if (upper > latest || after > upper)
             throw new ArgumentException("The requested journal range is no longer retained.", nameof(requestedUpper));
-        var recordedAt = upper == latest ? bounds?.LastRecordedAt
-            : upper == 0 ? null
-            : await Rows.Where(row => row.LastSequence >= upper).OrderBy(row => row.LastSequence).Select(row => row.RecordedAt).FirstAsync(token);
-
         var items = upper == after ? [] : await ReadEntriesAsync(after, Math.Min(upper, after + limit), token);
-        return new(items, bounds?.First ?? 0, upper, items.Count == 0 ? after : items[^1].Sequence, recordedAt,
-            bounds?.FirstRevision == workflow.FirstRevision && workflow.History == Durable.History.Full, snapshot.Now);
+        return new(items, bounds?.First ?? 0, upper, items.Count == 0 ? after : items[^1].Sequence, snapshot.Now);
     }
 
     private async Task<List<SequencedJournalEntry>> ReadEntriesAsync(long after, long through, CancellationToken token)
@@ -110,5 +105,5 @@ internal sealed class JournalReader(StoreSnapshot snapshot, SnapshotWorkflow wor
     }
 }
 
-/// <summary>The numbers of the first and the last entry of a journal, and when the last one was recorded.</summary>
-internal sealed record JournalBounds(long First, long FirstRevision, long Last, long LastRecordedAt);
+/// <summary>The numbers of the first and the last entry of a journal.</summary>
+internal sealed record JournalBounds(long First, long Last);

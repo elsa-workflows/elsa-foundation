@@ -150,9 +150,8 @@ internal static class PostgresRootStateFamilyChecks
         var pads = new Dictionary<string, int>();
         var padded = new HashSet<string>();
         await store.PrepareOwnerAsync(ct);
-        var (roots, count) = await store.BindWorkerPartitionAsync(0, ct);
-        var worker = new Worker("family-jobs", 0, store, PostgresNativeRootOwner.Adapter(store, roots, registry),
-            new WorkerOptions { Partitions = count, OnPreparedCheckpoint = (turn, _, _) => Pad(turn) });
+        var worker = new Worker("family-jobs", 0, store, PostgresNativeRootOwner.Adapter(store, store.BindWorkerNode(), registry),
+            new WorkerOptions { Partitions = await store.PartitionCountAsync(ct) ?? 0, OnPreparedCheckpoint = (turn, _, _) => Pad(turn) });
         var host = new DurableHost([worker]);
         await host.HeartbeatAsync(worker.Lease, ct);
         Check(await host.ActivateAsync(0, ct) == worker, "the job writer owns the partition");

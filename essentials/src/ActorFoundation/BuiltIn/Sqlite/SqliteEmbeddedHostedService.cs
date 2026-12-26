@@ -13,21 +13,9 @@ namespace Kernel.Foundation.Sqlite;
 public sealed class SqliteEmbeddedHostedService : IEngineNode
 {
     private readonly NodeHostedService _service;
-
-    /// <summary>Runs the installed SQLite kernel qualification format.</summary>
-    public SqliteEmbeddedHostedService(string databasePath, string node, IActorType actor, Action<string> endProcess,
-        LoopOptions? options = null, bool fenceInBatch = true, ILogger<SqliteEmbeddedHostedService>? logger = null)
-        : this(new("SQLite embedded", node, endProcess, (options ?? new LoopOptions()).DisposeDeadline,
-            (fault, escalate, token) => SqliteEmbeddedHosting.StartAsync(databasePath, node, actor, escalate, options, fenceInBatch, token, fault),
-            logger))
-    {
-    }
-
     private readonly TimeSpan _disposeDeadline;
     private readonly ILogger? _logger;
     private SqliteEmbeddedHosting.SqliteDirectRequests? _requests;
-
-    private SqliteEmbeddedHostedService(NodeHostedService service) => _service = service;
 
     private SqliteEmbeddedHostedService(Func<SqliteEmbeddedHostedService, NodeHostedService> service, TimeSpan disposeDeadline, ILogger? logger)
     {
@@ -35,12 +23,7 @@ public sealed class SqliteEmbeddedHostedService : IEngineNode
         _service = service(this);
     }
 
-    /// <summary>Runs the shipped SQLite format, with an optional local reply edge for held callers.</summary>
-    internal static SqliteEmbeddedHostedService ForFoundation(string databasePath, string node, Contract.IActorType actor,
-        Action<string> endProcess, LoopOptions? options = null, bool fenceInBatch = true, ILogger<SqliteEmbeddedHostedService>? logger = null,
-        SqliteEmbeddedHosting.SqliteDirectRequests? requests = null) =>
-        ForShipped(node, actor, endProcess, options, fenceInBatch, logger, () => (databasePath, requests));
-
+    /// <summary>Runs the shipped SQLite format. <c>bind</c> names the file, with an optional local reply edge for held callers, at the start.</summary>
     internal static SqliteEmbeddedHostedService ForShipped(string node, Contract.IActorType actor,
         Action<string> endProcess, LoopOptions? options, bool fenceInBatch, ILogger<SqliteEmbeddedHostedService>? logger,
         Func<(string Path, SqliteEmbeddedHosting.SqliteDirectRequests? Requests)> bind,
