@@ -112,6 +112,7 @@ public sealed class SecretsEfPersistencePilotArchitectureTests
         "foundation/Persistence/src/EntityFramework/EfSourceModel.cs",
         "foundation/Persistence/src/EntityFramework/EfSourceRevisions.cs",
         "foundation/Persistence/src/EntityFramework/EfSqliteMigrationLock.cs",
+        "foundation/Persistence/src/EntityFramework/EfSqlServerIsolationInterceptor.cs",
         "foundation/Persistence/src/EntityFramework/EfSqliteSerialOpenInterceptor.cs",
         "foundation/Persistence/src/EntityFramework/EfWriteConflict.cs",
         "foundation/Persistence/src/EntityFramework/EfWriteRetry.cs",

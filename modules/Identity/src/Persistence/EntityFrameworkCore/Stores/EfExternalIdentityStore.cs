@@ -3,7 +3,6 @@ using Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities;
 using Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Exceptions;
 using Elsa.Persistence.Core.Contracts;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.EntityFrameworkCore.Infrastructure;
 using Elsa.Persistence.EntityFramework;
 
 namespace Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores;
@@ -24,16 +23,7 @@ public sealed class EfExternalIdentityStore(
 
     public bool SupportsQualifiedKeys => true;
     public bool SupportsAtomicAdmission => true;
-    public bool SupportsQualifiedRemoval
-    {
-        get
-        {
-            if (!context.Database.IsRelational()) return false;
-            var relational = context.GetService<IDbContextOptions>().Extensions.OfType<RelationalOptionsExtension>().Single();
-            return relational.Connection is null && !string.IsNullOrEmpty(relational.ConnectionString) &&
-                string.Equals(relational.ConnectionString, context.Database.GetConnectionString(), StringComparison.Ordinal);
-        }
-    }
+    public bool SupportsQualifiedRemoval => EfSharedTransaction.OwnsTarget(context);
 
     public async ValueTask<ExternalIdentityRemovalResult> RemoveWithRevisionAsync(ExternalIdentityKey key, IamRevisionGuard owner,
         string expectedLinkRevision, CancellationToken cancellationToken = default)

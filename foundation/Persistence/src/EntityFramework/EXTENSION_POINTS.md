@@ -444,6 +444,13 @@ connections to `elsa.db` together fails with "unable to delete/modify user-funct
 checkout waits, not the connection's use, and the other providers do not carry the interceptor.
 The gate is removed once the fixed version is pinned (#2220); a test fails as soon as it is.
 
+## SQL Server isolation levels
+
+Not an extension point. SQL Server keeps the isolation level of the last transaction on a pooled connection (dotnet/SqlClient#96), so after a
+serializable transaction the next store would run its plain reads under SERIALIZABLE, and deadlock with writers. `EfRelationalProviderBinding`
+gives every SQL Server context an `EfSqlServerIsolationInterceptor`, which sets READ COMMITTED again before the connection returns to the pool.
+It sees only transactions that EF starts, on connections that EF closes: one begun on the `DbConnection` itself, or a `TransactionScope`, keeps its level.
+
 ## Shared transactions
 
 `EfSharedTransaction` is the owner a cross-module write uses when several module contexts must commit
