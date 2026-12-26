@@ -21,6 +21,7 @@ import {
   type ActivityDefinitionManagementView
 } from "./activityDefinitionTypes";
 import { newUpgradePath, upgradePlanPath, upgradesPath } from "../activity-upgrades/upgradePaths";
+import { defaultStudioPathNavigation } from "../shared/StudioLink";
 import { isActivityDefinitionTimestamp, formatActivityVersion, resolveActivityDefinitionTitle } from "../shared/workflowFormatting";
 import { activityDesignKeys, archiveActivityDefinition, classifyActivityDefinitionReadFailure, isInvalidActivityDefinitionCursor, redactActivityDefinitionManagementCache, restoreActivityDefinition, useActivityAuthoringCapabilities, useActivityDefinitions } from "./activityDesignApi";
 import { activityDefinitionDurationBucket, activityDefinitionResultBand, observeActivityDefinitions } from "./activityDefinitionObservability";
@@ -224,11 +225,6 @@ export function ActivityDefinitionsPage({
 
   // Popstate changes the revision; persisting this entry's metadata must not remount an open form.
   return <ActivityDefinitionCollection key={historyRevision} context={context} baseUrl={context.baseUrl} authorityRevision={authorizationRevision} authorizationInvalidating={authorizationInvalidating} activityEditors={activityEditors()} onHistoryContextChange={updateRouteCollectionContext} tools={collectionTools} onNavigateToTool={navigateToStudioPath} onOpen={(definitionId, section, publicationReview) => navigate({ definitionId, section: section ?? null, draftId: null, versionId: null, publicationReview })} onCreated={(definitionId, draftId) => navigate({ definitionId, section: "editor", draftId, versionId: null })} />;
-}
-
-function defaultStudioPathNavigation(path: string) {
-  window.history.pushState({}, "", path);
-  window.dispatchEvent(new PopStateEvent("popstate"));
 }
 
 /** The address of this page, which the Agents area shows too. */
