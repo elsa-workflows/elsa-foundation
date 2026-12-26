@@ -1,12 +1,11 @@
 using Elsa.Activities;
 using Elsa.Activities.Design.Core.Contracts;
-using Elsa.Decisions.Workflows.Runtime.Activities;
 using Elsa.Workflows.Design.Validations.Core.Contracts;
 using Elsa.Workflows.Design.Validations.Core.Models;
 
-namespace Elsa.Decisions.Workflows.Design;
+namespace Elsa.Decisions.Workflows;
 
-/// <summary>Offers the selector and value sources supported by the Actor decision activity.</summary>
+/// <summary>Offers the selector and value sources supported by the decision activity.</summary>
 internal sealed class DecisionInputSourceConstraintProvider : IActivityInputSourceConstraintProvider
 {
     public ValueTask<ActivityDataInputConstraint?> GetConstraintAsync(

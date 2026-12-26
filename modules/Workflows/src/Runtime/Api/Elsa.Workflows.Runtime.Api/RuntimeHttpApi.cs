@@ -3,7 +3,7 @@ using Microsoft.AspNetCore.Routing;
 
 namespace Elsa.Workflows.Runtime.Api;
 
-/// <summary>The common Runtime HTTP routes for the classic and retained Actor deployments.</summary>
+/// <summary>The common Runtime HTTP routes for the classic and retained engine deployments.</summary>
 internal static class RuntimeHttpApi
 {
     internal const string OwnerId = "Elsa.Workflows.Runtime.Api";

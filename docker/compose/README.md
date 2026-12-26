@@ -34,9 +34,9 @@ For a current version, [try a preview](../../docs/try-a-preview.md).
 For a pinned, isolated check that Studio can create and run a workflow against Workbench, see
 [Verify the published Studio–Workbench pair](../../docs/contributing/published-image-pair.md).
 
-> The image stack keeps the Actor database, the shared Elsa platform database, and the Data
+> The image stack keeps the engine database, the shared Elsa platform database, and the Data
 > Protection key ring on the `elsa-data` volume. Keep the volume across container recreations
-> so Actor state and its publication material survive together. Separately configured SQLite
+> so engine state and its publication material survive together. Separately configured SQLite
 > files, such as diagnostics and Studio dashboards, stay in the container.
 > See [Data Protection keys](../../docs/docker.md#data-protection-keys).
 >
@@ -115,7 +115,7 @@ and `14000` are unused. Start the server, then Studio pointed at it:
 
 ```bash
 # Elsa.Workbench uses SQLite. elsa-workbench-packages holds the Nuplane feed.
-# elsa-data holds the Actor and platform databases and the Data Protection key ring.
+# elsa-data holds the engine and platform databases and the Data Protection key ring.
 # DEMO ONLY: Migrate__Policy=AutoMigrate applies the migrations as the container starts, as the compose file does.
 # Real production keeps the image's default Validate policy and applies them first (see below the example).
 # The demo supplies the retained Runtime recovery signing key, Secrets key, admin password,
@@ -159,10 +159,11 @@ where `ELSA_EF_CONNECTION` reaches the same database file. Under `Validate`, a c
 exits as it starts with `EfPendingMigrationsException: EF module 'DataProtection.Keys' has pending migrations`, naming
 that command (see [`docs/docker.md`](../../docs/docker.md#data-protection-keys)).
 
-The workflow engine keeps its tables in its own database, `/app/data/elsa-workbench-actors.db` here, and needs a run of its own:
+A Workbench image built from the current source also needs a run for the workflow engine, which keeps its tables in its
+own database (`WorkflowsRuntimeHosting:SqlitePath`):
 `dotnet elsa persistence apply --host "<host directory>" --modules Engine --provider Sqlite --connection-env ELSA_ENGINE_CONNECTION`,
 where `ELSA_ENGINE_CONNECTION` reaches that file.
-`--all` and `--from-host` leave the engine out and say so. Without this step the host refuses to start.
+`--all` and `--from-host` leave the engine out and say so. Without this step such a host refuses to start.
 
 ### Pointing Studio at the server backend
 
@@ -215,9 +216,9 @@ docker compose up --build
 ```
 
 This builds the `elsa-workbench:local` image from the repo root. Compose waits for PostgreSQL,
-creates the dedicated `elsa_engine` database through `actor-database`, and then starts `elsa-workbench`.
+creates the dedicated `elsa_engine` database through `engine-database`, and then starts `elsa-workbench`.
 
-The stock local and Compose shells enable Actor HTTP Connections. Published workflow jobs can
+The stock local and Compose shells enable the HTTP Connections feature. Published workflow jobs can
 use a tenant-owned HTTP connection with Basic, Bearer, or API key authentication, as can a direct Test
 Run of the shell (spec 1261). Connections that refresh credentials are unsupported on this path.
 
@@ -312,9 +313,9 @@ For the rest of the identity settings, see
 ## 5. Verify Postgres persistence
 
 The source stack stores design, publishing, identity, and retained Runtime metadata in the `elsa`
-database. The `actor-database` init service creates `elsa_engine` on the same PostgreSQL server
+database. The `engine-database` init service creates `elsa_engine` on the same PostgreSQL server
 before Workbench starts. The workflow engine owns that database and installs its tables on shell
-activation. The image-only stack stores its Actor database under the Workbench data volume.
+activation. The image-only stack stores its engine database under the Workbench data volume.
 
 ```bash
 docker compose exec postgres psql -U elsa -d elsa -c '\dt'
@@ -322,7 +323,7 @@ docker compose exec postgres psql -U elsa -d elsa_engine -c '\dt'
 ```
 
 The metadata database contains each installed module's tables and its
-`__EFMigrationsHistory_<module>` history table. The Actor database contains the workflow execution
+`__EFMigrationsHistory_<module>` history table. The engine database contains the workflow execution
 state, inbox, and journal.
 
 To confirm a workflow you designed actually landed:

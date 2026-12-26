@@ -1,10 +1,8 @@
 using System.Text.Json;
 using Elsa.Activities;
-using Elsa.Decisions.Workflows.Runtime;
-using Elsa.Decisions.Workflows.Runtime.Activities;
 using Elsa.Workflows.Runtime.Core.Models;
 
-namespace Elsa.Decisions.Workflows.Actor;
+namespace Elsa.Decisions.Workflows;
 
 internal static class DecisionPreExecution
 {

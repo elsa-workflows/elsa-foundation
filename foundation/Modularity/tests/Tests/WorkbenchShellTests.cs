@@ -13,8 +13,8 @@ using Xunit;
 
 namespace Elsa.Modularity.Tests;
 
-/// <summary>Tests the Workbench Actor toolbox and production configuration.</summary>
-public sealed class WorkbenchActorShellTests
+/// <summary>Tests the Workbench toolbox and production configuration.</summary>
+public sealed class WorkbenchShellTests
 {
     private sealed record Activity(string ActivityTypeKey) : IActivityDefinition
     {
@@ -60,7 +60,7 @@ public sealed class WorkbenchActorShellTests
     [Theory]
     [InlineData(null)]
     [InlineData("false")]
-    public void Production_actor_host_keeps_unselected_artifact_persistence_unconfigured(string? selection)
+    public void Production_engine_host_keeps_unselected_artifact_persistence_unconfigured(string? selection)
     {
         const string features = "CShells:Shells:default:Features";
         const string artifact = $"{features}:WorkflowsRuntimeArtifactsEntityFrameworkCorePersistence";

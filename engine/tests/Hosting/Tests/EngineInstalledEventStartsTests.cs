@@ -9,8 +9,7 @@ using Elsa.Api.AspNetCore;
 using Elsa.Foundation.Identity.Extensions;
 using Elsa.Foundation.Identity.Core.Authorization;
 using Elsa.Decisions.Core;
-using Elsa.Decisions.Workflows.Actor;
-using Elsa.Decisions.Workflows.Runtime.Activities;
+using Elsa.Decisions.Workflows;
 using Elsa.Serialization.Core;
 using Elsa.Workflows.Publishing.Api.Handlers;
 using Elsa.Workflows.Publishing.Core.Contracts;
@@ -1433,7 +1432,7 @@ public sealed class EngineInstalledEventStartsTests
                         services, options => options.UsesKeys("qa-module"));
                 }
                 if (decisionRefusal is not null)
-                    new ActorDecisionsWorkflowsFeature().ConfigureServices(services);
+                    new DecisionsWorkflowsFeature().ConfigureServices(services);
                 if (permission is not null)
                 {
                     services.AddSingleton(permission);

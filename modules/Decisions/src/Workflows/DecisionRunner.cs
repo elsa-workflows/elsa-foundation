@@ -1,17 +1,15 @@
 using System.Text.Json;
 using Elsa.Activities;
 using Elsa.Decisions.Core;
-using Elsa.Decisions.Workflows.Runtime;
-using Elsa.Decisions.Workflows.Runtime.Activities;
 using Elsa.Foundation.Identity.Core.Authorization;
 using Elsa.Persistence.Core.Contracts;
 using Elsa.Serialization.Core;
 using Elsa.Workflows.Runtime.Core.Contracts;
 using Elsa.Workflows.Runtime.Core.Models;
 
-namespace Elsa.Decisions.Workflows.Actor;
+namespace Elsa.Decisions.Workflows;
 
-public sealed class ActorDecisionRunner(
+public sealed class DecisionRunner(
     IWorkflowExecutableStore executables,
     IPersistenceAccessContextAccessor access,
     ICurrentSubjectPermissionAuthorizer authorization,

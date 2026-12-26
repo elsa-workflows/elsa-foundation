@@ -58,7 +58,7 @@
     <ProjectReference Include="../../../modules/Decisions/src/Elsa.Decisions/Elsa.Decisions.csproj" />
     <ProjectReference Include="../../../modules/Decisions/src/Design/Elsa.Decisions.Design.csproj" />
     <ProjectReference Include="../../../modules/Decisions/src/Api/Elsa.Decisions.Api.csproj" />
-    <ProjectReference Include="../../../modules/Decisions/src/Workflows/Actor/Elsa.Decisions.Workflows.Actor.csproj" />
+    <ProjectReference Include="../../../modules/Decisions/src/Workflows/Elsa.Decisions.Workflows.csproj" />
     <ProjectReference Include="../../../modules/Decisions/src/Persistence/Core/Elsa.Decisions.Persistence.Core.csproj" />
     <ProjectReference Include="../../../modules/Decisions/src/Persistence/EntityFrameworkCore/Elsa.Decisions.Persistence.EntityFrameworkCore.csproj" />
     <ProjectReference Include="..\..\..\modules\Activities\src\Design\Api\Elsa.Activities.Design.Api.csproj" />

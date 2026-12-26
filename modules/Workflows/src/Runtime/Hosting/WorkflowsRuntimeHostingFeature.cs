@@ -24,7 +24,7 @@ using Microsoft.Extensions.Hosting;
 
 namespace Elsa.Workflows.Runtime.Hosting;
 
-/// <summary>Composes Actor workflow hosting with the retained Runtime API.</summary>
+/// <summary>Composes engine workflow hosting with the retained Runtime API.</summary>
 [ManifestRuntimeKind(ElsaRuntimeKinds.Server)]
 [ManifestFeatureCategory("Workflows")]
 [ManifestFeatureCategory("Runtime")]

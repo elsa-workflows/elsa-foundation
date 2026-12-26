@@ -3,11 +3,10 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using Elsa.Activities;
 using Elsa.Decisions.Core;
-using Elsa.Decisions.Workflows.Actor;
 using Elsa.Serialization.Core;
 using Elsa.Workflows.Runtime.Core.Contracts;
 
-namespace Elsa.Decisions.Workflows.Runtime.Activities;
+namespace Elsa.Decisions.Workflows;
 
 /// <summary>Evaluates the exact published decision that the workflow was published with.</summary>
 [Activity(ActivityType, Icon = "TableProperties"), Category("Decisions")]
@@ -17,7 +16,7 @@ namespace Elsa.Decisions.Workflows.Runtime.Activities;
 [ActivitySideEffectProfile(SideEffectProfile.ReplaySafe)]
 [RefusesSecretBinding(nameof(Decision), SecretBindingRefusalReason.FixedAtPublish)]
 [RefusesSecretBinding(nameof(Inputs), SecretBindingRefusalReason.EchoedToOutput)]
-public sealed class EvaluateDecision(ActorDecisionRunner runner, IActivityInvocationIdentity identity) : Activity<DecisionEvaluation>
+public sealed class EvaluateDecision(DecisionRunner runner, IActivityInvocationIdentity identity) : Activity<DecisionEvaluation>
 {
     public const string ActivityType = "Elsa.EvaluateDecision";
 

@@ -6,7 +6,7 @@ using Elsa.Workflows.Runtime.Core.Contracts;
 
 namespace Elsa.Connections.Workflows;
 
-internal sealed class ActorHttpConnectionApplicator(
+internal sealed class WorkflowHttpConnectionApplier(
     IConnectionResolver resolver,
     IEnumerable<IHttpRequestAuthenticator> authenticators,
     IAuthenticationSchemeRegistry schemes) : IWorkflowHttpConnectionApplier
@@ -15,5 +15,5 @@ internal sealed class ActorHttpConnectionApplicator(
 
     public ValueTask ApplyAsync(HttpRequestMessage request, string name, string tenantId, IRuntimeSecretMask mask,
         string executionId, CancellationToken cancellationToken) =>
-        _connection.ApplyAsync(request, name, ConnectionTypeNames.Http, tenantId, mask, executionId, actorJob: true, cancellationToken);
+        _connection.ApplyAsync(request, name, ConnectionTypeNames.Http, tenantId, mask, executionId, backgroundJob: true, cancellationToken);
 }

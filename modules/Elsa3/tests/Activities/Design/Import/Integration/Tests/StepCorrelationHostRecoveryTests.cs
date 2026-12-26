@@ -210,9 +210,9 @@ public sealed class StepCorrelationHostRecoveryTests
 
     private static async Task<Registration[]> ReadRegistrationsAsync(Elsa3ImportHost host, string id)
     {
-        // Read the Actor store's committed Event subscriptions. Their keys and wait identifiers are independent
+        // Read the engine store's committed Event subscriptions. Their keys and wait identifiers are independent
         // of the current run correlation. The read-only connection never participates in admission or recovery.
-        await using var connection = new SqliteConnection($"Data Source={host.ActorDatabase};Mode=ReadOnly;Pooling=False");
+        await using var connection = new SqliteConnection($"Data Source={host.EngineDatabase};Mode=ReadOnly;Pooling=False");
         await connection.OpenAsync();
         await using var command = connection.CreateCommand();
         command.CommandText = """

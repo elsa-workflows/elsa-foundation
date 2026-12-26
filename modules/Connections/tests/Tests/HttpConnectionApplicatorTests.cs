@@ -56,14 +56,14 @@ public sealed class HttpConnectionApplicatorTests
     }
 
     [Fact]
-    public async Task Actor_applicator_refuses_other_tenants_and_unapproved_destinations_before_attaching_credentials()
+    public async Task Applicator_refuses_other_tenants_and_unapproved_destinations_before_attaching_credentials()
     {
         await using var provider = ConnectionsTestComposition.CreateProvider(configure: services =>
-            new ActorHttpConnectionsFeature().ConfigureServices(services));
+            new HttpConnectionsFeature().ConfigureServices(services));
         await using var scope = provider.CreateAsyncScope();
         await scope.ServiceProvider.GetRequiredService<IConnectionManager>().CreateAsync(Tenant, new()
         {
-            Name = "actor-partner",
+            Name = "partner",
             AuthScheme = HttpAuthSchemes.Bearer,
             Settings = new Dictionary<string, string> { [HttpConnectionSettingKeys.AllowedHosts] = "127.0.0.1" },
             SecretFields = new Dictionary<string, ConnectionSecretFieldInput>
@@ -76,19 +76,19 @@ public sealed class HttpConnectionApplicatorTests
         var mask = new DefaultRuntimeSecretMask();
         using var foreign = new HttpRequestMessage(HttpMethod.Get, "https://127.0.0.1");
         await Assert.ThrowsAsync<ConnectionUnavailableException>(() =>
-            applicator.ApplyAsync(foreign, "actor-partner", "another-tenant", mask, "foreign", CancellationToken.None).AsTask());
+            applicator.ApplyAsync(foreign, "partner", "another-tenant", mask, "foreign", CancellationToken.None).AsTask());
         Assert.False(mask.HasRegistrations("foreign"));
 
         using var denied = new HttpRequestMessage(HttpMethod.Get, "https://localhost");
         await Assert.ThrowsAsync<ConnectionUnavailableException>(() =>
-            applicator.ApplyAsync(denied, "actor-partner", Tenant, mask, "denied", CancellationToken.None).AsTask());
+            applicator.ApplyAsync(denied, "partner", Tenant, mask, "denied", CancellationToken.None).AsTask());
         Assert.False(mask.HasRegistrations("denied"));
         Assert.Null(denied.Headers.Authorization);
 
         using var overrideHost = new HttpRequestMessage(HttpMethod.Get, "https://127.0.0.1");
         overrideHost.Headers.TryAddWithoutValidation("Host", "localhost");
         await Assert.ThrowsAsync<InvalidOperationException>(() =>
-            applicator.ApplyAsync(overrideHost, "actor-partner", Tenant, mask, "override", CancellationToken.None).AsTask());
+            applicator.ApplyAsync(overrideHost, "partner", Tenant, mask, "override", CancellationToken.None).AsTask());
         Assert.False(mask.HasRegistrations("override"));
         Assert.Null(overrideHost.Headers.Authorization);
     }

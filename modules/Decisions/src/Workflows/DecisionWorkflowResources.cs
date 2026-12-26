@@ -1,12 +1,10 @@
 using Elsa.Decisions.Core;
-using Elsa.Decisions.Workflows.Runtime;
-using Elsa.Decisions.Workflows.Runtime.Activities;
 using Elsa.Foundation.Identity.Core.Authorization;
 using Elsa.Workflows.Runtime.Core.Contracts;
 using Elsa.Workflows.Runtime.Core.Models;
 using Microsoft.Extensions.DependencyInjection;
 
-namespace Elsa.Decisions.Workflows.Api;
+namespace Elsa.Decisions.Workflows;
 
 /// <summary>Inspects exact immutable dependency material without querying mutable decision Design state.</summary>
 internal sealed class DecisionWorkflowResources(IServiceProvider services)

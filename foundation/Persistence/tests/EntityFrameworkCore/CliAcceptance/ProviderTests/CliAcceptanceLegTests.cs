@@ -138,7 +138,7 @@ public sealed class CliAcceptanceLegTests
     private static void MigrateEngineFile(string contentRoot)
     {
         var apply = DotnetElsaTool.Apply(Path.GetDirectoryName(WorkbenchBuild.AssemblyPath())!, "Sqlite", "Engine",
-            $"Data Source={Path.Combine(contentRoot, "elsa-workbench-actors.db")}");
+            $"Data Source={Path.Combine(contentRoot, "elsa-workbench-engine.db")}");
         Assert.True(apply.ExitCode == 0, $"apply exited {apply.ExitCode}.\nstdout: {apply.Output}\nstderr: {apply.Error}");
     }
 }

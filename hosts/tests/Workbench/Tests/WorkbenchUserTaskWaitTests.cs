@@ -6,19 +6,19 @@ using Xunit;
 
 namespace Elsa.Workbench.Tests;
 
-public sealed class WorkbenchActorUserTaskWaitTests
+public sealed class WorkbenchUserTaskWaitTests
 {
     [Fact]
-    public Task Actor_task_resumes_the_exact_form_in_a_reopened_stock_workbench() =>
+    public Task User_task_resumes_the_exact_form_in_a_reopened_stock_workbench() =>
         QualifyAsync(() => WorkbenchProcess.StartAsync(WorkbenchShell.Development));
 
     [SkippableFact]
-    public async Task Actor_task_reopens_on_the_postgresql_compose_profile()
+    public async Task User_task_reopens_on_the_postgresql_compose_profile()
     {
         var platform = Environment.GetEnvironmentVariable("ELSA_WORKBENCH_USER_TASKS_PLATFORM_POSTGRES");
         var actor = Environment.GetEnvironmentVariable("ELSA_WORKBENCH_USER_TASKS_ACTOR_POSTGRES");
         Skip.If(string.IsNullOrWhiteSpace(platform) || string.IsNullOrWhiteSpace(actor),
-            "Supply two disposable PostgreSQL databases for the platform and Actor stores.");
+            "Supply two disposable PostgreSQL databases for the platform and engine stores.");
         Assert.NotEqual(platform, actor);
         var shell = WorkbenchShell.Development with
         {
@@ -61,7 +61,7 @@ public sealed class WorkbenchActorUserTaskWaitTests
         var taskVersion = await ActivityVersionAsync(client, "Elsa.CreateUserTask");
         var flowchartVersion = await ActivityVersionAsync(client, "Elsa.Flowchart");
         var definition = await PostAsync(client, "/design/workflows/definitions/submit",
-            new { name = "Actor purchase approval", state = PurchaseWorkflow(taskVersion, flowchartVersion, reviewer, title, formId) });
+            new { name = "Purchase approval", state = PurchaseWorkflow(taskVersion, flowchartVersion, reviewer, title, formId) });
         var definitionId = (string)definition["definition"]!["id"]!;
         var versionId = (string)definition["version"]!["id"]!;
         await AssertTestRunDoesNotOpenTaskAsync(client, versionId);

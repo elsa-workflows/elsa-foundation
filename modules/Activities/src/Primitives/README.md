@@ -25,7 +25,7 @@ side-effect profile, so an entry can be written twice when its turn runs again. 
 
 ## Named-event surface: `Event` and `PublishEvent`
 
-The [Actor workflow execution guide](../../../../website/docs/essentials/workflow-execution.md) describes the supported host behavior.
+The [Workflow execution guide](../../../../website/docs/essentials/workflow-execution.md) describes the supported host behavior.
 `Event` (`Elsa.Event`) is the named-event **receive** side: as a start trigger it registers a durable
 `EventStimulus` binding at publish time; scheduled mid-flow (`CanStartWorkflow = false`) it suspends on the
 same stimulus identity and completes when the event is raised. `EventStimulus` maps an event name to the
@@ -48,5 +48,5 @@ single-Test-Run paths share the event payload contract but remain distinct from
 `PublishEvent`'s broadcast behavior. See the Runtime [trigger driver](../../../../engine/src/Runtime/Core/Contracts/ITestRunTriggerDriver.cs)
 and [wait driver](../../../../engine/src/Runtime/Core/Contracts/ITestRunWaitDriver.cs) contracts.
 
-The [Actor Flowchart event tests](../../../../engine/tests/Hosting/Tests/EngineInstalledEventStartsTests.cs)
+The [Flowchart event tests](../../../../engine/tests/Hosting/Tests/EngineInstalledEventStartsTests.cs)
 cover event entry through Flowchart.

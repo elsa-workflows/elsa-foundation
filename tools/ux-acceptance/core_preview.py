@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run the Actor workflow acceptance journeys against an owned backend, Studio and an HTTP stub.
+"""Run the engine workflow acceptance journeys against an owned backend, Studio and an HTTP stub.
 The backend is stock source-built Workbench or a separately staged Nuplane Foundation host. All stores are disposable."""
 from __future__ import annotations
 
@@ -75,7 +75,7 @@ def inventory(journeys=None):
 
 
 def engine_environment(runtime_path, connection=None, *, sqlite_path=None):
-    """Use the stock Actor hosting feature with separate, owned Actor and platform stores."""
+    """Use the stock engine hosting feature with separate, owned engine and platform stores."""
     engine_settings = dict(SqlitePath=str(sqlite_path) if sqlite_path is not None else '',
                            PostgresConnectionString=connection or '',
                            Provider='SQLite' if sqlite_path is not None else 'PostgreSQL', Tenant=TENANT)
