@@ -79,6 +79,16 @@ export async function nativeDashboardsJourney(page: Page, info: TestInfo, captur
       await page.getByRole("button", { name: "Search", exact: true }).click();
       await expect(page.getByRole("heading", { name: "No matching definitions", exact: true })).toBeVisible();
       await capture(page, info, "questions-empty");
+      const launcher = page.getByRole("button", { name: "Assistant", exact: true });
+      await launcher.press("Enter");
+      const assistant = page.getByRole("region", { name: "Assistant", exact: true });
+      await expect(assistant.getByRole("heading", { name: "The assistant is unavailable", exact: true })).toBeVisible();
+      await expect(assistant).toBeInViewport({ ratio: 1 });
+      await expect(assistant).toBeFocused();
+      await capture(page, info, "assistant-unavailable");
+      await assistant.getByRole("button", { name: "Close assistant", exact: true }).press("Enter");
+      await expect(assistant).toBeHidden();
+      await expect(launcher).toBeFocused();
       await page.getByRole("button", { name: "New question", exact: true }).first().press("Enter");
       await page.getByLabel("Name", { exact: true }).fill(`Started run quality ${suffix}`);
       await page.getByRole("textbox", { name: "Description", exact: true }).fill("A native question over this journey's three actual published workflow runs.");
@@ -124,7 +134,7 @@ export async function nativeDashboardsJourney(page: Page, info: TestInfo, captur
       await questionBuild(page);
       const assistantDisclosure = page.locator("details.named-assistant-disclosure");
       if (!await assistantDisclosure.evaluate(element => (element as HTMLDetailsElement).open)) await assistantDisclosure.locator("summary").click();
-      // With the assistant's provider disabled, Ask the assistant explains that ordinary editing remains and offers no question to send.
+      // With the AI provider disabled, this section explains that ordinary editing remains and offers no question to send.
       const askAssistant = page.getByRole("region", { name: "Ask the assistant", exact: true });
       await expect(askAssistant.getByRole("status")).toHaveText("The assistant's provider is unavailable. Ordinary editing, saving and refresh remain available.");
       await expect(askAssistant.getByLabel("Your question", { exact: true })).toHaveCount(0);

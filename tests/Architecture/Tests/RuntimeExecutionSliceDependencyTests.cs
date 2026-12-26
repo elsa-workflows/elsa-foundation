@@ -78,7 +78,7 @@ public sealed class RuntimeExecutionSliceDependencyTests
     }
 
     [Fact]
-    public void ActorEngineDoesNotShipHttpActivitiesRoutingOrOutboundTransportTypes()
+    public void EngineDoesNotShipHttpActivitiesRoutingOrOutboundTransportTypes()
     {
         Type[] engine = [typeof(Elsa.Workflows.Engine.Model.NativeExecutionModel), typeof(Elsa.Workflows.Engine.Model.Transition),
             typeof(Elsa.Workflows.Engine.Serving.EngineServing), typeof(WorkflowsRuntimeHostingFeature),
@@ -97,7 +97,7 @@ public sealed class RuntimeExecutionSliceDependencyTests
     }
 
     [Fact]
-    public void ActorEngineHasNoDecisionActivityOrModuleDependency()
+    public void EngineHasNoDecisionActivityOrModuleDependency()
     {
         Type[] engine = [typeof(Elsa.Workflows.Engine.Model.NativeExecutionModel), typeof(Elsa.Workflows.Engine.Model.Transition),
             typeof(Elsa.Workflows.Engine.Serving.EngineServing), typeof(WorkflowsRuntimeHostingFeature),
@@ -195,7 +195,7 @@ public sealed class RuntimeExecutionSliceDependencyTests
             new Elsa.Activities.Scheduling.ActivitiesSchedulingFeature(),
             new Elsa.Activities.Scripting.ActivitiesScriptingFeature(),
             new Elsa.Activities.Sequence.ActivitiesSequenceFeature(),
-            new Elsa.Decisions.Workflows.Actor.ActorDecisionsWorkflowsFeature(),
+            new Elsa.Decisions.Workflows.DecisionsWorkflowsFeature(),
             new Elsa.UserTasks.UserTasksRuntimeFeature()
         ];
         var services = new ServiceCollection();
@@ -260,7 +260,7 @@ public sealed class RuntimeExecutionSliceDependencyTests
     }
 
     [Fact]
-    public void ActorEngineModules_DoNotReferenceTheClassicRunner()
+    public void EngineModules_DoNotReferenceTheClassicRunner()
     {
         foreach (var module in new[] { typeof(WorkflowsRuntimeApiFeature), typeof(WorkflowsEngineHostingFeature) })
             Assert.DoesNotContain(module.Assembly.GetReferencedAssemblies(),

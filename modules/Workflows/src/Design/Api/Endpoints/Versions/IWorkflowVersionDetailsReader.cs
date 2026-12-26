@@ -9,8 +9,8 @@ namespace Elsa.Workflows.Design.Api.Endpoints.Versions;
 /// definition and its stored layout.
 /// </summary>
 /// <remarks>
-/// Shared by the version read path and the promote mutation, which returns the newly created
-/// version's details. It replaces the internal <c>GetVersion</c> mediator round-trip the promote
+/// Shared by the version read path and the promote mutation, which returns the details of
+/// the version that holds the draft. It replaces the internal <c>GetVersion</c> mediator round-trip the promote
 /// handler used, so the read composition exists once without any dispatch indirection.
 /// </remarks>
 public interface IWorkflowVersionDetailsReader

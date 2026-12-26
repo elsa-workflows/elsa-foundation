@@ -75,6 +75,38 @@ for (const host of ["workflow", "activity"]) test(`${host}: case wires follow re
   expect(errors).toEqual([]);
 });
 
+for (const [name, source] of [["missing", {}], ["null", { port: null }]] as const) test(`a wire with a ${name} port follows its blank case as Done`, async ({ page }) => {
+  await page.setViewportSize({ width: 1600, height: 1000 });
+  await page.goto("/?mode=activity-duplicate-editor&host=workflow&composition=flowchart&collection-slots=switch-ports&theme=dark");
+  await port(page, "Approved").dragTo(node(page, "write-one").locator(".target"));
+  await save(page, "workflow");
+  await expect.poll(() => saved(page)).toHaveLength(1);
+  await page.evaluate(source => {
+    const key = Object.keys(sessionStorage).find(key => key.startsWith("adaptive-ports:"))!;
+    const draft = JSON.parse(sessionStorage.getItem(key)!);
+    const payload = draft.state.rootActivity.structure.payload;
+    payload.activities.find((item: { nodeId: string }) => item.nodeId === "collection-owner").structure.payload.cases[0].match = "";
+    payload.connections[0].source = { nodeId: "collection-owner", ...source };
+    sessionStorage.setItem(key, JSON.stringify(draft));
+  }, source);
+  await page.reload();
+  await expect(port(page, "Done")).toBeVisible();
+  await expect(page.locator(".react-flow__edge")).toHaveCount(1);
+  await expect(page.locator(".wf-edge-missing-port")).toHaveCount(0);
+
+  await selectCases(page);
+  const confirmation = page.getByRole("alertdialog").or(page.getByRole("dialog"));
+  await cases(page).getByRole("button", { name: "Remove case 1", exact: true }).click();
+  await expect(confirmation).toContainText("outgoing connections");
+  await confirmation.getByRole("button", { name: "Cancel", exact: true }).click();
+  const label = cases(page).getByRole("textbox", { name: "Case 1 label", exact: true });
+  await label.fill("Accepted"); await label.press("Enter");
+  await expect(port(page, "Accepted")).toBeVisible();
+  await expect(page.locator(".wf-edge-missing-port")).toHaveCount(0);
+  await save(page, "workflow");
+  await expect.poll(() => saved(page)).toEqual([expect.objectContaining({ source: { nodeId: "collection-owner", port: "Accepted" } })]);
+});
+
 test("source-owned graphs retain readable case ports without enabling connections", async ({ page }) => {
   await page.goto("/?mode=activity-duplicate-editor&host=activity&composition=flowchart&collection-slots=switch-ports&read-only");
   await expect(port(page, "Approved")).toBeVisible();

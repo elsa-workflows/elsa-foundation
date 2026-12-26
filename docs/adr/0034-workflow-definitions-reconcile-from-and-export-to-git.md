@@ -371,7 +371,7 @@ are three prerequisites (one already satisfied) and one behavior change:
 
 ## Follow-up
 
-- Spec: [`specs/085-workflow-definition-gitops`](../../specs/085-workflow-definition-gitops/spec.md).
+- Spec: [`specs/085-workflow-definition-gitops`](https://github.com/elsa-workflows/elsa-foundation/blob/0ca147264ba72bca1bfa7b8a6e8aae30e52f418d/specs/085-workflow-definition-gitops/spec.md).
 - Prerequisites: (1) `Elsa.Git` — ✅ done (commit `7275e0d8`); (2) deterministic shared
   payload serializer; (3) import-reconciler definition-metadata update path.
 - Cross-references: `IWorkflowReconciliationSource`; `WorkflowsDesignReconciliationFeature`;

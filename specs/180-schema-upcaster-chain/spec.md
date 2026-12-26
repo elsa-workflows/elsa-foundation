@@ -17,7 +17,7 @@ Decisions of record: [ADR 0077](../../docs/adr/0077-a-module-upgrades-in-place-o
 
 Companion specs: [spec 181](../181-schema-finalization-gate/spec.md) (B5,
 [#2101](https://github.com/elsa-workflows/elsa-foundation/issues/2101)) decides which version a host may write, and
-[spec 182](../182-dormant-features-until-finalization/spec.md) (B6,
+[spec 182](https://github.com/elsa-workflows/elsa-foundation/blob/0ca147264ba72bca1bfa7b8a6e8aae30e52f418d/specs/182-dormant-features-until-finalization/spec.md) (B6,
 [#2102](https://github.com/elsa-workflows/elsa-foundation/issues/2102)) keeps features that need new-version data
 dormant until then. This spec owns the read path, the chain, the rule that a write never stamps more than spec
 181 allows, and the write refusal (see Terms) that spec 182 reuses for dormant-feature writes.

@@ -211,7 +211,7 @@ public sealed class CommittedCompositionConnectionTests
         WorkbenchConfiguration()
             .AddJsonFile(Path.Join(RepoRoot, shellsJson))
             .AddJsonFile(Path.Join(RepoRoot, "hosts/src", "Elsa.Workbench.Host", "shells.Production.json"))
-            .AddJsonFile(Path.Join(RepoRoot, "hosts/src", "Elsa.Workbench.Host", "shells.Actor.Production.json"))
+            .AddJsonFile(Path.Join(RepoRoot, "hosts/src", "Elsa.Workbench.Host", "shells.Engine.Production.json"))
             .AddInMemoryCollection(ReadWorkbenchEnvironment(Path.Join(RepoRoot, "docker", "compose", composeFile))
                 .Select(entry => KeyValuePair.Create(entry.Key.Replace("__", ":"), (string?)entry.Value)))
             .Build();

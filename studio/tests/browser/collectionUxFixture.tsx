@@ -80,7 +80,7 @@ function Fixture() {
   const [browse, setBrowse] = useState<ExecutableBrowseLocation>({ view: "published", search: "" });
   return <QueryClientProvider client={queryClient}><main style={{ padding: 24, minWidth: 0 }}>
     {params.get("view") === "dashboards" || params.get("view") === "questions" ? <AuthProvider manager={dashboardAuthManager}><NamedDashboardsRoute api={dashboardApi} kind={params.get("view") === "questions" ? "question" : "dashboard"} view="list" navigate={path => { history.pushState({}, "", path); }} /></AuthProvider> : params.get("view") === "runs" ? <section className="studio-page wf-page"><WorkflowRuns context={context} navigate={() => undefined} /></section> : params.get("view") === "agents" ? <AgentsPage context={context} navigate={() => undefined} /> :
-      <WorkflowExecutables context={context} ai={ai} runInputEditors={[]} browse={browse} onBrowseChange={setBrowse} canBrowseDefinitions canManagePublications />}
+      <WorkflowExecutables context={context} ai={ai} runInputEditors={[]} browse={browse} onBrowseChange={setBrowse} canBrowseDefinitions publishingAvailable />}
   </main></QueryClientProvider>;
 }
 createRoot(document.getElementById("root")!).render(<Fixture />);

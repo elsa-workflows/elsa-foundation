@@ -1,6 +1,7 @@
 using Elsa.Api.AspNetCore;
 using Microsoft.AspNetCore.Builder;
 using Elsa.Foundation.Identity.Authorization;
+using Elsa.Workflows.Design.Persistence.Core.Stores;
 using Elsa.Workflows.Publishing.Api.Authorization;
 using Elsa.Workflows.Publishing.Api.Models;
 using Elsa.Workflows.Publishing.Api.Requests;
@@ -17,6 +18,9 @@ namespace Elsa.Workflows.Publishing.Api.Endpoints.Workflows.Preflight;
 [Post("/publishing/workflows/{versionId:regex(^(?!drafts$).+$)}/preflight")]
 [RequirePermission(WorkflowPublishingPermissions.Read)]
 public sealed class Endpoint(
+    PublicationSnapshotReviewService reviews,
+    IWorkflowDefinitionVersionStore versionStore,
+    IWorkflowDefinitionVersionLayoutStore layoutStore,
     TimeProvider timeProvider,
     IWorkflowExecutableCompiler compiler,
     WorkflowPublicationPreflightReader preflightReader,
@@ -34,6 +38,7 @@ public sealed class Endpoint(
     public override async Task<PublicationPreflightView> HandleAsync(PreflightWorkflowPublication request, CancellationToken cancellationToken)
     {
         var now = timeProvider.GetUtcNow();
+        var tenantId = PublicationRequestTenant.Resolve(HttpContext.User, principalValidator);
         var executable = await compiler.CompileAsync(
             new WorkflowExecutableCompileRequest(
                 request.VersionId,
@@ -43,7 +48,7 @@ public sealed class Endpoint(
                 ExpiresAt: null,
                 "artifact-",
                 new Dictionary<string, string> { ["slice"] = "workflow-execution-vertical-slice" },
-                TenantId: PublicationRequestTenant.Resolve(HttpContext.User, principalValidator)),
+                TenantId: tenantId),
             cancellationToken);
         var plan = await preflightReader.EvaluateAsync(
             executable,
@@ -51,17 +56,16 @@ public sealed class Endpoint(
             request.ExpectedPublicationId,
             $"preflight:{request.VersionId}",
             cancellationToken);
-        var resolved = plan.ResolvedAction;
-        return new PublicationPreflightView(
-            resolved.WorkflowDefinitionId,
-            resolved.WorkflowDefinitionVersionId,
-            resolved.SlotName,
-            PublicationContract.ToView(resolved.Action),
-            PublicationContract.ToView(resolved.PolicySource),
-            resolved.PolicyRevision,
-            plan.CanActivate,
-            plan.Result.Changes.Select(PublicationTriggerChangeView.From).ToArray(),
-            plan.Result.Conflicts.Select(PublicationTriggerConflictView.From).ToArray(),
-            PublicationSlotOwnerView.From(plan.TargetSlotOwner));
+        var version = await versionStore.GetWithDefinitionAsync(request.VersionId, cancellationToken);
+        var layout = await layoutStore.FindByVersionIdAsync(request.VersionId, cancellationToken);
+        var issued = await reviews.IssueAsync(
+            reviews.ComputeCandidateHash(version.State, layout?.Records ?? []),
+            plan,
+            request.Action is { } action ? PublicationIntentContract.ToModel(action) : null,
+            request.SlotName,
+            request.ExpectedPublicationId,
+            tenantId,
+            cancellationToken);
+        return PublicationPreflightView.From(issued, plan, request.VersionId);
     }
 }

@@ -1,4 +1,5 @@
-import { reconcileSwitchOutcomeConnections, switchOutcomePorts, normalizeSwitchOutcome } from "./switchOutcomePorts";
+import { normalizeOutcome } from "./outcomes";
+import { reconcileSwitchOutcomeConnections, switchOutcomePorts } from "./switchOutcomePorts";
 import type { Edge, Node, XYPosition } from "@xyflow/react";
 import type { ActivityCatalogItem, ActivityNode, ActivityNodeStructure, ActivityPresentationRecord, DesignMetadataRecord } from "./workflowTypes";
 import {
@@ -796,19 +797,19 @@ export function updateActivity(root: ActivityNode, nodeId: string, update: (acti
 export function hasSwitchCaseOutgoingConnections(root: ActivityNode, activity: ActivityNode, index: number, catalog?: ActivityCatalogLookup): boolean {
   const entries = activity.structure?.payload.cases;
   if (!Array.isArray(entries) || !isRecord(entries[index]) || typeof entries[index].match !== "string" || !switchOutcomePorts(activity)) return false;
-  const outcome = normalizeSwitchOutcome(entries[index].match);
+  const outcome = normalizeOutcome(entries[index].match);
   const remaining = { ...activity, structure: { ...activity.structure!, payload: { ...activity.structure!.payload, cases: entries.filter((_, i) => i !== index) } } };
   if (switchOutcomePorts(remaining)?.some(port => port.name === outcome)) return false;
   const payload = root.structure?.payload;
   if (root.structure?.kind === flowchartStructureKind && Array.isArray(payload?.connections)
     && payload.connections.some(value => isRecord(value) && isRecord(value.source)
-      && value.source.nodeId === activity.nodeId && typeof value.source.port === "string" && normalizeSwitchOutcome(value.source.port) === outcome)) return true;
+      && value.source.nodeId === activity.nodeId && normalizeOutcome(value.source.port) === outcome)) return true;
   if (root.structure?.kind === bpmnStructureKind && Array.isArray(payload?.elements) && Array.isArray(payload?.sequenceFlows)) {
     const ids = new Set(payload.elements.filter(value => isRecord(value) && value.childNodeId === activity.nodeId).map(value => (value as Record<string, unknown>).elementId));
     const defaults = new Set<unknown>(payload.elements.filter(isRecord).map(value => value.defaultFlowId).filter(id => typeof id === "string"));
     if (payload.sequenceFlows.some(value => isRecord(value) && ids.has(value.sourceRef)
       && value.isDefault !== true && !defaults.has(value.flowId)
-      && typeof value.conditionOutcome === "string" && value.conditionOutcome.trim() && normalizeSwitchOutcome(value.conditionOutcome) === outcome)) return true;
+      && typeof value.conditionOutcome === "string" && value.conditionOutcome.trim() && normalizeOutcome(value.conditionOutcome) === outcome)) return true;
   }
   return getChildSlots(root, catalog).some(slot => slot.activities.some(child => hasSwitchCaseOutgoingConnections(child, activity, index, catalog)));
 }
@@ -1120,6 +1121,8 @@ export function flowchartEdges(owner: ActivityNode): Edge<WorkflowEdgeData>[] {
       const source = (connection as { source?: { nodeId?: string; port?: string } }).source;
       const target = (connection as { target?: { nodeId?: string; port?: string } }).target;
       if (!source?.nodeId || !target?.nodeId) return null;
+      const port = normalizeOutcome(source.port);
+      const targetPort = normalizeOutcome(target.port);
       const vertices = Array.isArray((connection as { vertices?: unknown }).vertices)
         ? (connection as { vertices: unknown[] }).vertices.filter(isPosition)
         : [];
@@ -1127,12 +1130,10 @@ export function flowchartEdges(owner: ActivityNode): Edge<WorkflowEdgeData>[] {
         id: typeof (connection as { id?: unknown }).id === "string" ? String((connection as { id?: unknown }).id) : `flow-${index}-${source.nodeId}-${target.nodeId}`,
         source: source.nodeId,
         target: target.nodeId,
-        sourceHandle: Array.isArray(owner.structure?.payload.activities)
-          && owner.structure.payload.activities.some(item => isActivityNode(item) && item.nodeId === source.nodeId && switchOutcomePorts(item))
-          ? normalizeSwitchOutcome(source.port ?? "Done") : source.port,
-        targetHandle: target.port && target.port !== "Done" ? target.port : undefined,
+        sourceHandle: port,
+        targetHandle: targetPort !== "Done" ? targetPort : undefined,
         type: "workflow",
-        label: source.port && source.port !== "Done" ? source.port : undefined,
+        label: port !== "Done" ? port : undefined,
         data: vertices.length ? { vertices } : undefined
       } satisfies Edge<WorkflowEdgeData>;
     })
@@ -1146,12 +1147,12 @@ export function getActivitySourcePorts(activity: ActivityNode, catalogItem?: Act
   if (catalogItem?.activityTypeKey === graphBoundaryCompleteTypeKey) return [];
   // Executable inspection supplies its immutable contract; never recompute it from today's catalog defaults.
   const pinned = readStringList(activity.executableOutcomes);
-  if (Array.isArray(activity.executableOutcomes)) return pinned.map(name => ({ name, displayName: name }));
+  if (Array.isArray(activity.executableOutcomes)) return uniquePorts(pinned.map(name => ({ name, displayName: name })));
   const structured = switchOutcomePorts(activity);
   if (structured) return structured;
   const cases = readStringList((activity as { cases?: unknown }).cases);
   if (isFlowSwitch(activity, catalogItem) && cases.length > 0) {
-    return [...cases.map(name => ({ name, displayName: name })), { name: "Default", displayName: "Default" }];
+    return uniquePorts([...cases, "Default"].map(name => ({ name, displayName: name })));
   }
 
   const dynamic = readValueOutcomePorts(activity, catalogItem);
@@ -1165,7 +1166,7 @@ export function getActivitySourcePorts(activity: ActivityNode, catalogItem?: Act
   if (descriptorPorts.length > 0) return uniquePorts(descriptorPorts);
 
   const outcomes = readStringList((activity as { outcomes?: unknown }).outcomes);
-  if (outcomes.length > 0) return outcomes.map(name => ({ name, displayName: name }));
+  if (outcomes.length > 0) return uniquePorts(outcomes.map(name => ({ name, displayName: name })));
 
   return [{ name: "Done", displayName: "Done" }];
 }
@@ -1278,10 +1279,12 @@ function readFlowPorts(value: unknown): WorkflowPortDescriptor[] {
   return ports;
 }
 
+/** Named as connections name them, so that a wire finds its port. */
 function uniquePorts(ports: WorkflowPortDescriptor[]) {
   const byName = new Map<string, WorkflowPortDescriptor>();
   for (const port of ports) {
-    if (!byName.has(port.name)) byName.set(port.name, port);
+    const name = normalizeOutcome(port.name);
+    if (!byName.has(name)) byName.set(name, { ...port, name });
   }
   return [...byName.values()];
 }

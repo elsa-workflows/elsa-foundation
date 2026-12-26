@@ -9,7 +9,7 @@ and R4, and [the resolution contract](../../../../specs/188-workflow-secret-safe
 
 ## What it registers
 
-`ActorSecretsWorkflows` depends on `Secrets` and `ActivitiesRuntimeHosting`. Stock Workbench
+`SecretsWorkflows` depends on `Secrets` and `ActivitiesRuntimeHosting`. Stock Workbench
 and its Compose reference shell select this bridge. Its `AddSecretsWorkflows` registration adds
 `SecretValueRuntimeResolver` as the scoped `IRuntimeSecretResolver`.
 
@@ -20,7 +20,7 @@ registers none. `AddSecretsWorkflows` refuses to register beside another one, as
 `IRuntimeSecretResolver` is already registered it throws an `InvalidOperationException` naming both. Calling it again
 where it already registered the bridge adds nothing. A resolver registered after the bridge is not seen by that
 registration; the activities runtime's startup check refuses it instead: shell activation fails with
-`MultipleRuntimeSecretResolversException`, naming both. A host supplying its own resolver omits `ActorSecretsWorkflows`.
+`MultipleRuntimeSecretResolversException`, naming both. A host supplying its own resolver omits `SecretsWorkflows`.
 
 In a classic shell without a resolver, a secret-bound activity waits with an activation-failure incident
 (`MissingSecretResolver`) until the resolver is composed.

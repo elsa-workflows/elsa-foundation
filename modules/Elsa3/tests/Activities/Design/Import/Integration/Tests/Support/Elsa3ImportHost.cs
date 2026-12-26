@@ -113,7 +113,7 @@ public sealed record PublicationEntry(string VersionId, string SourceVersionId, 
         Of(receipt).ToDictionary(entry => entry.SourceVersionId, entry => entry.Status, StringComparer.Ordinal);
 }
 
-/// <summary>A run and its committed activity summaries from the Actor journal.</summary>
+/// <summary>A run and its committed activity summaries from the engine journal.</summary>
 public sealed record RunState(IReadOnlyCollection<ActivityExecutionInspectionSummaryProjection> Activities, WorkflowExecutionState? Workflow,
     IReadOnlyDictionary<string, ValueEnvelope>? Variables = null)
 {
@@ -126,7 +126,7 @@ public sealed record RunState(IReadOnlyCollection<ActivityExecutionInspectionSum
 /// <summary>
 /// The Elsa 3 import host composes the import, its persistence and optional publishing bridge in the default shell.
 /// The import shares an SQLite file with activity and workflow design for their transaction. Publishing, Runtime
-/// artifacts and Actor storage each have their own file, all under one temporary directory.
+/// artifacts and engine storage each have their own file, all under one temporary directory.
 /// </summary>
 public sealed class Elsa3ImportHost : IAsyncDisposable
 {
@@ -203,7 +203,7 @@ public sealed class Elsa3ImportHost : IAsyncDisposable
     /// <summary>The SQLite file activity design, workflow design and the import share.</summary>
     public string DesignDatabase => Path.Join(_root.FullName, "design.db");
 
-    internal string ActorDatabase => Path.Join(_root.FullName, "engine.db");
+    internal string EngineDatabase => Path.Join(_root.FullName, "engine.db");
 
     /// <summary>
     /// Starts a host, activates its shell, waits for its startup tasks (catalog reconciliation among them) and checks the
@@ -307,7 +307,7 @@ public sealed class Elsa3ImportHost : IAsyncDisposable
                     typeof(ActivitiesFlowchartFeature).Assembly,
                     typeof(ActivitiesControlFlowFeature).Assembly,
                     typeof(Elsa.Activities.DispatchWorkflow.Design.DispatchWorkflowDesignFeature).Assembly,
-                    // The Actor publisher still needs the authored CLR type to pin its activity contract.
+                    // The engine publisher still needs the authored CLR type to pin its activity contract.
                     typeof(Elsa.Activities.DispatchWorkflow.Runtime.Activities.DispatchWorkflow).Assembly,
                     typeof(GraphActivitiesDesignFeature).Assembly,
                     typeof(GraphActivitiesRuntimeHostingFeature).Assembly,
@@ -804,7 +804,7 @@ public sealed class Elsa3ImportHost : IAsyncDisposable
             .ExecutableNodeId;
     }
 
-    /// <summary>Waits until the Actor has committed the start of one activity that has yet to complete.</summary>
+    /// <summary>Waits until the engine has committed the start of one activity that has yet to complete.</summary>
     public async Task WaitForActiveNodeAsync(string workflowExecutionId, string executableNodeId)
     {
         using var deadline = new CancellationTokenSource(SettleTimeout);
@@ -818,7 +818,7 @@ public sealed class Elsa3ImportHost : IAsyncDisposable
         }
     }
 
-    /// <summary>Waits for the one Actor run started for an imported definition.</summary>
+    /// <summary>Waits for the one engine run started for an imported definition.</summary>
     public async Task<(ActorView View, WorkflowRunHeader Run)> WaitForActorAsync(string definitionId)
     {
         var reads = Shell.ServiceProvider.GetRequiredService<EngineRuns>();
@@ -833,7 +833,7 @@ public sealed class Elsa3ImportHost : IAsyncDisposable
     }
 
     /// <summary>
-    /// The fault a faulted run ended with, as the Actor committed it: its retained code and message, else its fault
+    /// The fault a faulted run ended with, as the engine committed it: its retained code and message, else its fault
     /// description, else its fault code; null for any other run.
     /// </summary>
     public async Task<string?> ReadFaultAsync(string workflowExecutionId)

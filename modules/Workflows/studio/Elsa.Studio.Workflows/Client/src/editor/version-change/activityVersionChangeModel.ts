@@ -1,5 +1,6 @@
 import type { ActivityContract, ActivityDefinitionVersionView } from "../../activity-definitions/activityDefinitionTypes";
 import type { ActivityNode, WorkflowDraft } from "../../workflow-model/workflowTypes";
+import { normalizeOutcome } from "../../workflow-model/outcomes";
 import type { ActivityVersionDiffView } from "./activityVersionChangeApi";
 import { getDraftRevision } from "../editorHelpers";
 
@@ -212,8 +213,7 @@ function collectConnectedOutcomeKeys(root: ActivityNode | null | undefined, occu
     for (const connection of connections) {
       if (!isRecord(connection) || !isRecord(connection.source)) continue;
       const nodeId = connection.source.nodeId;
-      const port = connection.source.port;
-      if (typeof nodeId === "string" && occurrenceIds.has(nodeId) && typeof port === "string") keys.add(port);
+      if (typeof nodeId === "string" && occurrenceIds.has(nodeId)) keys.add(normalizeOutcome(connection.source.port));
     }
   });
   return [...keys].sort();

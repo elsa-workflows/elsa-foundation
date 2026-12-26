@@ -53,7 +53,6 @@ internal static class PublishingApiContractSurface
         typeof(PublicationIntentContract),
         typeof(PublicationPreflightView),
         typeof(PublicationTriggerClaimView),
-        typeof(PublicationSnapshotPreflightView),
         typeof(PublicationSlotOwnerView),
         typeof(ActivityPublishingDiagnosticView),
         typeof(ActivityPublishingProblemDetails),

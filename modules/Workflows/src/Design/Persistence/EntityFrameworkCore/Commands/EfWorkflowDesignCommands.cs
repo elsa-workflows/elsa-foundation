@@ -447,7 +447,7 @@ public sealed class EfDeleteWorkflowDefinitionPermanentlyCommand(WorkflowsDesign
     }
 }
 
-public sealed class EfPromoteDraftToVersionCommand(WorkflowsDesignDbContext db, IPersistenceAccessContextAccessor access, IDesignAtomicWriter atomic, IPayloadSerializer serializer, IIdentityGenerator identities, IWorkflowDefinitionVersionStore versionStore, IDistributedLockProvider? lockProvider = null, IInlineEventPublisher? inlineEvents = null) : EfDesignCommand(db, access, atomic), IPromoteDraftToVersionCommand
+public sealed class EfPromoteDraftToVersionCommand(WorkflowsDesignDbContext db, IPersistenceAccessContextAccessor access, IDesignAtomicWriter atomic, IPayloadSerializer serializer, IIdentityGenerator identities, IWorkflowDefinitionVersionStore versionStore, IWorkflowDefinitionVersionLayoutStore versionLayoutStore, IDistributedLockProvider? lockProvider = null, IInlineEventPublisher? inlineEvents = null) : EfDesignCommand(db, access, atomic), IPromoteDraftToVersionCommand
 {
     public async Task<string> Execute(DesignOperationKey key, string draftId, string? requestedVersion, string expectedStateHash, CancellationToken ct = default)
     {
@@ -490,18 +490,17 @@ public sealed class EfPromoteDraftToVersionCommand(WorkflowsDesignDbContext db, 
                             throw new DraftHasValidationErrorsException(draftId, blocking);
                     }
 
-                    var latest = await versionStore.FindLatestVersionAsync(draft.WorkflowDefinitionId, token);
-                    var initialAssessment = WorkflowVersionNumbering.AssessPromotion(
-                        latest?.Version,
-                        normalizedRequestedVersion,
-                        versionIdentityExists: false);
-                    var candidateIdentitySortKey = WorkflowVersionNumbering.GetCandidateIdentitySortKey(initialAssessment);
-                    var versionIdentityExists = candidateIdentitySortKey is not null &&
-                        await versionStore.ExistsAsync(draft.WorkflowDefinitionId, candidateIdentitySortKey, token);
-                    var assessment = WorkflowVersionNumbering.AssessPromotion(
-                        latest?.Version,
-                        normalizedRequestedVersion,
-                        versionIdentityExists);
+                    var draftLayout = await Scoped(Db.DraftLayouts, x => x.TenantId)
+                        .SingleOrDefaultAsync(x => x.WorkflowDefinitionDraftIdLookupHash == EfDesignSupport.LookupHash(draft.Id), token);
+                    if (draftLayout is not null)
+                        EfDesignSupport.EnsureExactIdentity(draft.Id, draftLayout.WorkflowDefinitionDraftId, "workflow draft layout promotion lookup");
+                    var content = new DraftWithLayout(draft,
+                        EfDesignSupport.ReadLayout(draftLayout?.RecordsJson),
+                        EfDesignSupport.ReadPresentation(draftLayout?.ActivityPresentationJson));
+
+                    var assessment = await WorkflowPromotionAssessor.AssessAsync(content, normalizedRequestedVersion, versionStore, versionLayoutStore, token);
+                    if (assessment.ExistingVersionId is { } existingVersionId)
+                        return DesignAtomicWriteStage<string>.Accepted(existingVersionId);
                     ThrowIfRejected(assessment, draft.WorkflowDefinitionId);
 
                     var row = new WorkflowDefinitionVersion(draft.WorkflowDefinitionId, assessment.ResolvedVersion!)
@@ -514,10 +513,6 @@ public sealed class EfPromoteDraftToVersionCommand(WorkflowsDesignDbContext db, 
                         CreatedAt = Now,
                         LastModifiedAt = Now
                     };
-                    var draftLayout = await Scoped(Db.DraftLayouts, x => x.TenantId)
-                        .SingleOrDefaultAsync(x => x.WorkflowDefinitionDraftIdLookupHash == EfDesignSupport.LookupHash(draft.Id), token);
-                    if (draftLayout is not null)
-                        EfDesignSupport.EnsureExactIdentity(draft.Id, draftLayout.WorkflowDefinitionDraftId, "workflow draft layout promotion lookup");
                     var layout = new WorkflowDefinitionVersionLayout
                     {
                         Id = identities.Generate(),
@@ -525,11 +520,11 @@ public sealed class EfPromoteDraftToVersionCommand(WorkflowsDesignDbContext db, 
                         WorkflowDefinitionVersionId = row.Id,
                         CreatedAt = Now,
                         LastModifiedAt = Now,
-                        Records = draftLayout is null ? [] : EfDesignSupport.ReadLayout(draftLayout.RecordsJson),
-                        ActivityPresentation = draftLayout is null ? [] : EfDesignSupport.ReadPresentation(draftLayout.ActivityPresentationJson)
+                        Records = content.Layout,
+                        ActivityPresentation = content.ActivityPresentation
                     };
                     Db.Versions.Add(row);
-                    EfDesignSupport.SetLayout(Db, layout, layout.Records.ToArray(), layout.ActivityPresentation.ToArray());
+                    EfDesignSupport.SetLayout(Db, layout, content.Layout, content.ActivityPresentation);
                     Db.VersionLayouts.Add(layout);
                     return DesignAtomicWriteStage<string>.Accepted(row.Id);
                 },

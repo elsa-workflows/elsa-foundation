@@ -31,7 +31,7 @@ function WorkflowTagsPage({ context, navigate }: Props) {
       search={{ value: search, onChange: setSearch }}
       create={canManage ? { onCreate: () => navigate(`${workflowTagsPath}/new`) } : undefined}
       onOpen={canManage ? tag => navigate(workflowTagPath(tag.id)) : undefined}
-      empty={{ icon: <Tags size={20} />, description: "Create a tag to group workflows." }}
+      empty={{ icon: <Tags size={20} />, description: canManage ? "Create a tag to group workflows." : "Creating a tag requires permission to manage tags." }}
       columns={[
         { id: "name", header: "Name", render: tag => canManage
           ? <StudioLink className="studio-row-link" href={workflowTagPath(tag.id)} navigateToStudioPath={navigate}>{tag.name}</StudioLink> : tag.name },

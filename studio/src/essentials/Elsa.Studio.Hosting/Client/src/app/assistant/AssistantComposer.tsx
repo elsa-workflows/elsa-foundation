@@ -1,5 +1,5 @@
 import { StudioButton, StudioIconButton } from "@elsa-workflows/studio-ui";
-import React, { useState } from "react";
+import React, { useRef, useState } from "react";
 import { MessageSquarePlus, Send, Square, X } from "lucide-react";
 import type { AssistantFollowup } from "./useAssistantSession";
 
@@ -7,7 +7,6 @@ export function AssistantComposer({
   disabled,
   busy,
   followups,
-  placeholder = "Ask the assistant…",
   onSubmit,
   onStop,
   onRemoveFollowup
@@ -15,18 +14,19 @@ export function AssistantComposer({
   disabled?: boolean;
   busy: boolean;
   followups: AssistantFollowup[];
-  placeholder?: string;
   onSubmit(message: string): void;
   onStop(): void;
   onRemoveFollowup(id: string): void;
 }) {
   const [message, setMessage] = useState("");
+  const input = useRef<HTMLTextAreaElement>(null);
 
   function submit() {
     const trimmed = message.trim();
     if (!trimmed || disabled) return;
     onSubmit(trimmed);
     setMessage("");
+    input.current?.focus();
   }
 
   function onKeyDown(event: React.KeyboardEvent<HTMLTextAreaElement>) {
@@ -53,16 +53,17 @@ export function AssistantComposer({
       ) : null}
       <div className="assistant-composer-input">
         <textarea
+          ref={input}
           aria-label="Ask the assistant"
           value={message}
           disabled={disabled}
           rows={2}
-          placeholder={busy ? "Add a follow-up to steer the assistant…" : placeholder}
+          placeholder={busy ? "Add a follow-up to steer the assistant…" : "Ask the assistant…"}
           onChange={event => setMessage(event.target.value)}
           onKeyDown={onKeyDown}
         />
         {busy ? (
-          <StudioButton type="button" className="assistant-stop" aria-label="Stop the assistant" onClick={onStop}>
+          <StudioButton aria-label="Stop the assistant" onClick={onStop}>
             <Square size={14} /> Stop
           </StudioButton>
         ) : (

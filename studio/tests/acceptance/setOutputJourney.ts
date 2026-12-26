@@ -216,7 +216,7 @@ export async function setOutputJourney(page: Page, info: TestInfo, capture: Capt
   try {
     for (;;) {
       const response = await page.request.get(backend + runtimeRoute);
-      // An accepted Actor start may still be waiting for its first durable commit.
+      // An accepted engine start may still be waiting for its first durable commit.
       if (response.status() !== 404) {
         expect(response.status(), `GET ${runtimeRoute}`).toBe(200);
         completed = await response.json() as CallerRun;

@@ -83,7 +83,7 @@ A `Secret` binding is not evaluated as an expression. Publish compiles it into a
 and no value, the persisted activity input holds only that reference, and the workflow runtime resolves it each time the
 activity is activated, through its own `IRuntimeSecretResolver` contract (spec 188).
 
-The bridge [`Elsa.Secrets.Workflows`](../Workflows/README.md) (feature `ActorSecretsWorkflows`) implements that contract over
+The bridge [`Elsa.Secrets.Workflows`](../Workflows/README.md) (feature `SecretsWorkflows`) implements that contract over
 `ISecretValueResolver`, so replacing `ISecretValueResolver` also changes what workflows resolve:
 
 - The tenant is the one the runtime hands over: the execution partition read at activation, which on the background

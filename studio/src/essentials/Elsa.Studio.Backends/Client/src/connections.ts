@@ -1,5 +1,5 @@
 import {
-  anonymousAuthSession, createBackendAuthProviderManager, hasEffectivePermission, reviewStudioNavigation, StudioHttpError,
+  anonymousAuthSession, createBackendAuthProviderManager, reviewStudioNavigation, sessionMay, StudioHttpError,
   studioBackendCapabilitiesChangedEvent, StudioBackendConnection as PreparedBackend,
   studioConnectionError as connectionError,
   type AuthProviderManager, type AuthSession, type StudioDialogApi, type StudioBackendProfile, type StudioEndpointContext
@@ -104,7 +104,7 @@ export class BackendConnections {
       {id:"default",name:"Default backend",baseUrl:canonicalBackendUrl(config.backendBaseUrl ?? ""),environment:"Development",source:"configuration"}
     ];
     this.defaultId = config.backends?.defaultId ?? this.configured[0].id;
-    const may = (permission: string) => hostIdentity.status !== "authenticated" || hasEffectivePermission(hostIdentity.permissions, permission);
+    const may = (permission: string) => sessionMay(hostIdentity, permission);
     this.allowPersonal = config.backends?.allowPersonalProfiles !== false && may("studio/preferences:read");
     this.canChangePersonal = this.allowPersonal && may("studio/preferences:write");
     this.localKey = `elsa.studio.backend-profiles.v1:${JSON.stringify([window.location.origin,config.hostId ?? "default",hostIdentity.subject ?? "anonymous",hostIdentity.tenantId ?? "default"])}`;

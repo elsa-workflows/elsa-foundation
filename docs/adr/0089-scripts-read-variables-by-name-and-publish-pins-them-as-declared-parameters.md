@@ -21,7 +21,7 @@ expressions), [ADR 0027](0027-scoped-variable-references-include-declaring-scope
 [ADR 0048](0048-container-output-captures-resolve-through-producer-visible-variable-frames.md) (a variable is
 addressed by its declaring scope and key), [ADR 0083](0083-javascript-binding-grammar-is-pinned-at-publish.md)
 (expressions and statement bodies), and
-[spec 095's expression contract](../../specs/095-value-flow-redesign/contracts/expression-and-import-contract.md).
+[spec 095's expression contract](../reference/expression-and-import-contract.md).
 
 ## Context
 

@@ -1,7 +1,7 @@
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   defaultStudioHostId,
-  hasEffectivePermission,
+  sessionMay,
   studioBackendCapabilitiesChangedEvent,
   type ElsaStudioModuleApi,
   type StudioSettingDescriptor,
@@ -208,9 +208,7 @@ export function FeatureManagementScreen({ moduleApi }: { moduleApi: ElsaStudioMo
   const checkedVisibleCount = filteredDraft.filter(feature => checkedFeatureIds.has(feature.id)).length;
   const allVisibleChecked = filteredDraft.length > 0 && checkedVisibleCount === filteredDraft.length;
   const checkedFeatures = draft.filter(feature => checkedFeatureIds.has(feature.id));
-  const targetSession = activeHost.session ?? session;
-  const readOnly = !activeHost.writable
-    || (targetSession.status === "authenticated" && !hasEffectivePermission(targetSession.permissions, "module-management:manage"));
+  const readOnly = !activeHost.writable || !sessionMay(activeHost.session ?? session, "module-management:manage");
   const editingDisabled = loading || applying || readOnly;
   const currentTargetKey = (id:FeatureHostId) => getFeatureHosts(moduleApi).find(host => host.id === id)?.key;
   const states = Object.values(hostStates);

@@ -5,7 +5,7 @@ fixes their order (steps of a Sequence, nodes on one Flowchart path, passes of a
 (the arms of an If, the cases of a Switch, the branches after an exclusive gateway), the last write in that order is
 the final value. When the definition does not fix their order, Elsa reports it and still runs the workflow.
 
-Specification: [spec 266](../../specs/266-capture-concurrency/spec.md). Decision: [ADR 0048](../adr/0048-container-output-captures-resolve-through-producer-visible-variable-frames.md)
+Specification: [spec 266](https://github.com/elsa-workflows/elsa-foundation/blob/0ca147264ba72bca1bfa7b8a6e8aae30e52f418d/specs/266-capture-concurrency/spec.md). Decision: [ADR 0048](../adr/0048-container-output-captures-resolve-through-producer-visible-variable-frames.md)
 §4, §5 and its unordered-capture amendment.
 
 ## What happens at run time
@@ -43,12 +43,12 @@ clients get it from workflow draft validation (`ValueFlow/ConcurrentWrite`) befo
 Two outputs of one node that capture into the same variable get a separate warning, `ValueFlow/DuplicateCaptureTarget`
 (graph: `activity.graph.duplicate-capture-target`). Their order is fixed, but only the last one is kept.
 
-A step that writes variables in its body ([spec 1231](../../specs/1231-step-variable-writes/spec.md)) is a writer too,
+A step that writes variables in its body ([spec 1231](https://github.com/elsa-workflows/elsa-foundation/blob/0ca147264ba72bca1bfa7b8a6e8aae30e52f418d/specs/1231-step-variable-writes/spec.md)) is a writer too,
 in workflow draft validation: a script activity writes the variables its body names, and one that writes by a computed
 name counts as writing every variable visible to it, which the warning says. A step that writes a variable in its body and also captures an output into it gets
 `ValueFlow/StepWriteOverlapsCapture`: both commit with the step, the capture last, so the capture wins. A reusable
 (graph) activity's body gets the same checks in its draft validation and compilation
-([spec 1241](../../specs/1241-closed-scope-step-writes/spec.md)): its step writers join
+([spec 1241](https://github.com/elsa-workflows/elsa-foundation/blob/0ca147264ba72bca1bfa7b8a6e8aae30e52f418d/specs/1241-closed-scope-step-writes/spec.md)): its step writers join
 `activity.graph.unordered-variable-write`, a step write that overlaps the node's own capture is
 `activity.graph.step-write-overlaps-capture` (a warning), a variable reference that is unbound, undeclared, not a
 variable or of another type is `activity.graph.variable-reference` (an error), and a script's literal write to a name

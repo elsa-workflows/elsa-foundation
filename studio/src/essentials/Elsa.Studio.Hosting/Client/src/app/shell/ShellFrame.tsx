@@ -25,6 +25,8 @@ export interface ShellFrameProps {
   backendAction?: React.ReactNode;
   tabsAction?: React.ReactNode;
   assistantAction?: React.ReactNode;
+  /** Stands beside the page, or above it where both don't fit. */
+  assistant?: React.ReactNode;
   notificationAction?: React.ReactNode;
   accountAction?: React.ReactNode;
   enabledFeatures?: ReadonlySet<string> | readonly string[];
@@ -38,7 +40,7 @@ export interface ShellFrameProps {
 }
 
 export function ShellFrame({
-  navigation, panels, path, title, backendAction, tabsAction, assistantAction, notificationAction, accountAction,
+  navigation, panels, path, title, backendAction, tabsAction, assistantAction, assistant, notificationAction, accountAction,
   enabledFeatures, onNavigate, tabStrip, contentRef, toastHost, children
 }: ShellFrameProps) {
   const [collapsed, setCollapsed] = useState(() => window.localStorage.getItem(pageListCollapsedStorageKey) === "true");
@@ -105,6 +107,7 @@ export function ShellFrame({
         </main>
       </div>
       {panels.length > 0 ? <BottomPanel panels={panels} /> : null}
+      {assistant}
       {toastHost}
     </div>
   );

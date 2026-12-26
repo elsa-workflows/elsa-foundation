@@ -129,7 +129,7 @@
       "modules/Decisions/src/Elsa.Decisions/Elsa.Decisions.csproj",
       "modules/Decisions/src/Persistence/Core/Elsa.Decisions.Persistence.Core.csproj",
       "modules/Decisions/src/Persistence/EntityFrameworkCore/Elsa.Decisions.Persistence.EntityFrameworkCore.csproj",
-      "modules/Decisions/src/Workflows/Actor/Elsa.Decisions.Workflows.Actor.csproj",
+      "modules/Decisions/src/Workflows/Elsa.Decisions.Workflows.csproj",
       "modules/Diagnostics.OpenTelemetry/src/Core/Elsa.Diagnostics.OpenTelemetry.Core.csproj",
       "modules/Diagnostics.OpenTelemetry/src/Elsa.Diagnostics.OpenTelemetry/Elsa.Diagnostics.OpenTelemetry.csproj",
       "modules/Diagnostics.OpenTelemetry/src/Persistence/EntityFrameworkCore/Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.csproj",

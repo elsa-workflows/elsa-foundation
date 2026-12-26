@@ -74,7 +74,7 @@ planning or token-isolation tests alone do not close the external-authentication
 The User Tasks portion of Phase 5 was delivered separately under owner-authorized
 [Program #3688](https://github.com/elsa-workflows/elsa-foundation/issues/3688) and
 [implementation #3577 / PR #3691](https://github.com/elsa-workflows/elsa-foundation/pull/3691).
-Its [resulting-main qualification](../../specs/1196-user-tasks/resulting-main-qualification.md)
+Its [resulting-main qualification](https://github.com/elsa-workflows/elsa-foundation/blob/0ca147264ba72bca1bfa7b8a6e8aae30e52f418d/specs/1196-user-tasks/resulting-main-qualification.md)
 records the general task/forms/API/Studio capability. This changes no other parity phase or priority.
 
 StateMachine was revisited on owner demand on 4 November and routed to [Program #3815](state-machine.md),

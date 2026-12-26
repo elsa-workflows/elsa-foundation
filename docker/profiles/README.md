@@ -93,19 +93,19 @@ CShells__Shells__default__Features__FoundationIdentityAspNetCoreIdentity__Allowe
 
 The CORS setting allows API calls from Studio's browser origin. The identity setting allows sign-in to return the browser to Studio. Use the exact scheme, hostname and port shown in the browser, with no path or trailing slash.
 
-Core persists Actor runs in `/app/data/elsa-engine.db`, alongside the separate control-plane database.
+Core persists engine runs in `/app/data/elsa-engine.db`, alongside the separate control-plane database.
 
 Core installs no HTTP or scheduling trigger packages. It serves no authored HTTP endpoint, Cron or Timer and no
 standalone trigger catalog. Essentials serves all of them.
 Before disabling a transport in a shell that keeps its databases, unpublish the active slots that require it.
-On startup the host reloads those publications and requires the transports they use. An existing Actor
+On startup the host reloads those publications and requires the transports they use. An existing engine
 database is bound to its schedule owner mode. Keep the previous scheduling setting when reusing that
-database. To change the owner mode, settle pending work and start with a fresh Actor database. Keep the
+database. To change the owner mode, settle pending work and start with a fresh engine database. Keep the
 previous database for run history and rollback.
 
 The Elsa 3 import image keeps `elsa.db` and `elsa-engine.db` separately under `/app/data`.
-Persist the directory so publication material, executable pins, and Actor state survive together.
-When mounting a complete shell, carry over the Actor and retained Runtime feature selections from
+Persist the directory so publication material, executable pins, and engine state survive together.
+When mounting a complete shell, carry over the engine and retained Runtime feature selections from
 the import profile.
 
 ## Published images

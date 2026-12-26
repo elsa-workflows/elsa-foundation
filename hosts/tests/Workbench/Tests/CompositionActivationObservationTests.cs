@@ -87,7 +87,7 @@ public sealed class CompositionActivationObservationTests
     }
 
     [Fact]
-    public async Task Stock_actor_reload_keeps_the_existing_ready_owner()
+    public async Task Stock_engine_reload_keeps_the_existing_ready_owner()
     {
         await using var host = await WorkbenchProcess.StartAsync(WorkbenchShell.Development);
         var before = await ReadObservationAsync(host);

@@ -1,9 +1,10 @@
 import React, { useId, useState } from "react";
-import { formatStudioDate, useStudioTimeZone, useStudioUnsavedChanges, type StudioDialogApi, type StudioNotificationApi } from "@elsa-workflows/studio-sdk";
+import { formatStudioDate, useMay, useStudioTimeZone, useStudioUnsavedChanges, type StudioDialogApi, type StudioNotificationApi } from "@elsa-workflows/studio-sdk";
 import { StatusChip, StudioDetailPage, StudioFactList, StudioPageSection, type StudioDetailPageProps } from "@elsa-workflows/studio-ui";
 import { CopySecretNameButton } from "./CopySecretNameButton";
 import { ScopeMatchingHint } from "./SecretScopePicker";
 import { SecretFormField } from "./SecretFormField";
+import { secretPermissions } from "./secretPermissions";
 import { statusLabel, statusTone, type SecretDescriptorsResponse, type SecretMetadata } from "./secretTypes";
 
 interface SecretDetailProps extends Pick<StudioDetailPageProps, "breadcrumbs" | "loading" | "error" | "onRefresh"> {
@@ -17,6 +18,7 @@ interface SecretDetailProps extends Pick<StudioDetailPageProps, "breadcrumbs" | 
 
 export function SecretDetail({ secret, descriptors, notifications, copyScope, dialogs, onSave, ...page }: SecretDetailProps) {
   useStudioTimeZone();
+  const readOnly = !useMay()(secretPermissions.write);
   const savedName = secret.displayName ?? "";
   const savedDescription = secret.description ?? "";
   const [edits, setEdits] = useState<{ displayName?: string; description?: string }>({});
@@ -49,13 +51,13 @@ export function SecretDetail({ secret, descriptors, notifications, copyScope, di
 
   return <StudioDetailPage {...page} title={secret.displayName || secret.name} subject="secret"
     status={<StatusChip tone={statusTone(secret.status)}>{statusLabel(secret.status)}</StatusChip>}
-    save={{ dirty, saving, error, onSave: save, onDiscard: discard }}>
+    save={readOnly ? undefined : { dirty, saving, error, onSave: save, onDiscard: discard }}>
     <StudioPageSection title="Details">
       <SecretFormField label="Display name">
-        {attributes => <input {...attributes} value={displayName} onChange={event => setEdits({ ...edits, displayName: event.target.value })} />}
+        {attributes => <input {...attributes} readOnly={readOnly} value={displayName} onChange={event => setEdits({ ...edits, displayName: event.target.value })} />}
       </SecretFormField>
       <SecretFormField label="Description" controlId={descriptionId}>
-        {attributes => <textarea {...attributes} value={description} onChange={event => setEdits({ ...edits, description: event.target.value })} rows={3} />}
+        {attributes => <textarea {...attributes} readOnly={readOnly} value={description} onChange={event => setEdits({ ...edits, description: event.target.value })} rows={3} />}
       </SecretFormField>
       <StudioFactList>
         <div><dt>Technical name</dt><dd><CopySecretNameButton name={secret.name} notifications={notifications} scope={copyScope} /></dd></div>

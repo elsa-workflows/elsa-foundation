@@ -89,10 +89,10 @@ Development identity with the seeded administrator from `shells.json` (`admin` /
 
 ## Studio
 
-Use the repository's essentials Studio host, `Studio/src/apps/Elsa.Studio.Essentials.Host`, pointed at this host:
+Use the repository's essentials Studio host, `studio/src/apps/Elsa.Studio.Essentials.Host`, pointed at this host:
 
 ```bash
-dotnet run --project Studio/src/apps/Elsa.Studio.Essentials.Host --launch-profile http -- --Studio:BackendBaseUrl=http://localhost:5096
+dotnet run --project studio/src/apps/Elsa.Studio.Essentials.Host --launch-profile http -- --Studio:BackendBaseUrl=http://localhost:5096
 ```
 
 Open `http://localhost:5087` and sign in with the development administrator. CORS and the identity return URLs of

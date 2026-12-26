@@ -12,7 +12,7 @@
 #   Elsa Studio : http://localhost:14000
 #
 # Persistence: elsa-workbench is composed with the EF Core persistence features on
-# PostgreSQL via ./elsa-workbench.shells.json. Actor state uses the separate
+# PostgreSQL via ./elsa-workbench.shells.json. Engine state uses the separate
 # elsa_engine database on the same server.
 #
 # Verify Postgres is actually used:
@@ -41,7 +41,7 @@ services:
       retries: 20
       start_period: 10s
 
-  actor-database:
+  engine-database:
     image: postgres:17
     depends_on:
       postgres:
@@ -67,7 +67,7 @@ services:
       dockerfile: hosts/src/Elsa.Workbench.Host/Dockerfile
     image: elsa-workbench:local
     depends_on:
-      actor-database:
+      engine-database:
         condition: service_completed_successfully
     environment:
       ASPNETCORE_ENVIRONMENT: Production

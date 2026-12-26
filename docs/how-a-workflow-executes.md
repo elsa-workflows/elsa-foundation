@@ -12,7 +12,7 @@ flowchart LR
     D[Workflow version] -->|publish| X[Immutable executable]
     R[Execute request] -->|selects exact publication| X
     X --> A[Durable start admission]
-    A --> I[Actor inbox]
+    A --> I[Inbox]
     I --> T[Workflow turn]
     T --> C[Fenced commit]
     C -->|eligible messages| I
@@ -120,8 +120,8 @@ records this path.
 
 | Host configuration | Workflow execution storage |
 | --- | --- |
-| Essentials SQLite and local Workbench | Embedded workflow engine with one process per database file. Persist the Actor and platform database files together when replacing a container. |
-| Essentials PostgreSQL and Workbench Compose from source | A dedicated PostgreSQL Actor database, with separate module storage for definitions, publication material and identity. |
+| Essentials SQLite and local Workbench | Embedded workflow engine with one process per database file. Persist the engine and platform database files together when replacing a container. |
+| Essentials PostgreSQL and Workbench Compose from source | A dedicated PostgreSQL engine database, with separate module storage for definitions, publication material and identity. |
 
 Use the [Essentials workflow execution settings](../docker/profiles/essentials/README.md#workflow-execution)
 or [Workbench Compose persistence guide](../docker/compose/README.md#5-verify-postgres-persistence).
@@ -132,7 +132,7 @@ cover both providers.
 
 | Part | Source |
 | --- | --- |
-| Shell selection, provider and ownership wiring | [In-process Actor hosting](../engine/src/Hosting/WorkflowsEngineHostingFeature.cs), [web composition](../modules/Workflows/src/Runtime/Hosting/WorkflowsRuntimeHostingFeature.cs) |
+| Shell selection, provider and ownership wiring | [In-process engine hosting](../engine/src/Hosting/WorkflowsEngineHostingFeature.cs), [web composition](../modules/Workflows/src/Runtime/Hosting/WorkflowsRuntimeHostingFeature.cs) |
 | Runtime routes | [`WorkflowsRuntimeApiFeature`](../modules/Workflows/src/Runtime/Api/Elsa.Workflows.Runtime.Api/Runs/WorkflowsRuntimeApiFeature.cs) |
 | Published start and exact source selection | [`EnginePublishedRunDispatcher`](../engine/src/Hosting/EnginePublishedRunDispatcher.cs) |
 | Elsa workflow turn | [Engine model](../engine/src/Model/README.md) |

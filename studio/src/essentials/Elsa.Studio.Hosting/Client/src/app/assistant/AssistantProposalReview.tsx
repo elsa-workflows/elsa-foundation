@@ -58,10 +58,10 @@ export function AssistantProposalReview({
         const resolvable = Boolean(onResolve) && proposal.status === "uncertain" && !proposal.confirmationPending && !proposal.ownerResolution
           && proposal.preparedInvocation?.executionLocation === "clientWorkingState";
         return (
-          <article key={proposal.id} className="assistant-proposal" data-risk={proposal.risk} data-status={proposal.status}>
+          <article key={proposal.id} tabIndex={-1} className="assistant-proposal" data-risk={proposal.risk} data-status={proposal.status}>
             <header>
               <div className="assistant-proposal-kicker">
-                <span className="assistant-proposal-risk"><AlertTriangle size={14} /> {formatRisk(proposal.risk)}</span>
+                <span className="assistant-proposal-risk"><AlertTriangle size={14} /> {formatStatus(proposal.risk)}</span>
                 <span>{formatStatus(proposal.status)}</span>
               </div>
               <strong>{proposal.title}</strong>
@@ -102,13 +102,13 @@ export function AssistantProposalReview({
             {!reviewable ? <small>Proposal details are still loading. Approval is available after review details arrive.</small> : null}
             <footer>
               {proposal.confirmationPending && onRetryConfirmation ? <StudioButton type="button" disabled={controlsDisabled} onClick={() => onRetryConfirmation(proposal)}>Retry confirmation</StudioButton> : null}
-              <StudioButton type="button" disabled={controlsDisabled || proposal.status !== "awaiting-approval" || !reviewable} onClick={() => onApprove(proposal)}>
+              <StudioButton type="button" variant={proposal.status === "awaiting-approval" ? "primary" : "default"} disabled={controlsDisabled || proposal.status !== "awaiting-approval" || !reviewable} onClick={() => onApprove(proposal)}>
                 <Check size={14} /> Approve
               </StudioButton>
               <StudioButton type="button" disabled={controlsDisabled || proposal.status !== "awaiting-approval" || !reviewable} onClick={() => onDeny(proposal)}>
                 <X size={14} /> Deny
               </StudioButton>
-              <StudioButton type="button" disabled={controlsDisabled || proposal.status !== "approved" || !reviewable} onClick={() => onExecute(proposal)}>
+              <StudioButton type="button" variant={proposal.status === "approved" ? "primary" : "default"} disabled={controlsDisabled || proposal.status !== "approved" || !reviewable} onClick={() => onExecute(proposal)}>
                 <Play size={14} /> Apply
               </StudioButton>
             </footer>
@@ -279,12 +279,9 @@ function AuditDetails({ proposal }: { proposal: AssistantActionProposal }) {
   );
 }
 
-function formatRisk(risk: AssistantActionProposal["risk"]) {
-  return risk.split("-").join(" ");
-}
-
+/** "awaiting-approval" becomes "Awaiting approval". */
 function formatStatus(status: string) {
-  return status.split("-").join(" ");
+  return (status.charAt(0).toUpperCase() + status.slice(1)).replaceAll("-", " ");
 }
 
 function formatStructuredValue(value: unknown) {

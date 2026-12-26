@@ -175,7 +175,7 @@ public sealed class WorkflowLifecycleHandlerTests
         var drafts = new MutableDraftStore(draft, []);
         var versions = new PreflightVersionStore(new WorkflowDefinitionVersion("definition-1", "2.0.0"), identityExists: true);
         var publisher = new RecordingInlineEventPublisher(new ValidationError("$workflow", "Draft/Invalid", "draft is invalid"));
-        var result = await new PreflightEndpoint(drafts, versions, publisher).HandleAsync(
+        var result = await new PreflightEndpoint(drafts, versions, new NoLayoutStore(), publisher).HandleAsync(
             new PreflightDraftPromotion("draft-1", "2.0.0+build.7"),
             CancellationToken.None);
 
@@ -199,7 +199,7 @@ public sealed class WorkflowLifecycleHandlerTests
         var publisher = new RecordingInlineEventPublisher(
             new ValidationError("scope/steps/0", "CompensationScope/ReplaySafeStep", "Charge is marked safe to repeat.") { Severity = ValidationSeverities.Warning });
 
-        var result = await new PreflightEndpoint(drafts, versions, publisher).HandleAsync(new PreflightDraftPromotion("draft-1", null), CancellationToken.None);
+        var result = await new PreflightEndpoint(drafts, versions, new NoLayoutStore(), publisher).HandleAsync(new PreflightDraftPromotion("draft-1", null), CancellationToken.None);
 
         Assert.True(result.IsReady);
         Assert.DoesNotContain(result.Issues, issue => issue.Code == "draft-validation");
@@ -219,7 +219,7 @@ public sealed class WorkflowLifecycleHandlerTests
         var versions = new PreflightVersionStore(new WorkflowDefinitionVersion("definition-1", "1.0.0"), identityExists: false);
         var publisher = new RecordingInlineEventPublisher(null);
 
-        await Assert.ThrowsAsync<EntityNotFoundException>(() => new PreflightEndpoint(drafts, versions, publisher).HandleAsync(
+        await Assert.ThrowsAsync<EntityNotFoundException>(() => new PreflightEndpoint(drafts, versions, new NoLayoutStore(), publisher).HandleAsync(
             new PreflightDraftPromotion("synthetic-draft", "1.0.0"), CancellationToken.None));
 
         Assert.Equal("synthetic-draft", drafts.LastRequestedId);
@@ -242,7 +242,7 @@ public sealed class WorkflowLifecycleHandlerTests
         var versions = new PreflightVersionStore(new WorkflowDefinitionVersion("definition-1", "1.0.0"), identityExists: false);
         var publisher = new RecordingInlineEventPublisher(null);
 
-        var result = await new PreflightEndpoint(drafts, versions, publisher).HandleAsync(
+        var result = await new PreflightEndpoint(drafts, versions, new NoLayoutStore(), publisher).HandleAsync(
             new PreflightDraftPromotion("draft-1", "2.0.0"),
             CancellationToken.None);
 
@@ -303,7 +303,7 @@ public sealed class WorkflowLifecycleHandlerTests
         };
         var versions = new PreflightVersionStore(new WorkflowDefinitionVersion("definition-1", latestVersion), identityExists);
         var publisher = new RecordingInlineEventPublisher(null);
-        return (new PreflightEndpoint(new MutableDraftStore(draft, []), versions, publisher), draft, versions, publisher);
+        return (new PreflightEndpoint(new MutableDraftStore(draft, []), versions, new NoLayoutStore(), publisher), draft, versions, publisher);
     }
 
     private sealed class MutableDraftStore(WorkflowDefinitionDraft draft, IReadOnlyCollection<DesignMetadataRecord> layout)
@@ -427,6 +427,12 @@ public sealed class WorkflowLifecycleHandlerTests
         public Task<WorkflowDefinitionVersion?> FindByIdAsync(string versionId, CancellationToken cancellationToken = default) => throw new NotSupportedException();
         public Task<WorkflowDefinitionVersion> GetWithDefinitionAsync(string versionId, CancellationToken cancellationToken = default) => throw new NotSupportedException();
         public Task<IReadOnlyList<WorkflowDefinitionVersion>> ListByDefinitionAsync(string definitionId, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+    }
+
+    private sealed class NoLayoutStore : IWorkflowDefinitionVersionLayoutStore
+    {
+        public Task<WorkflowDefinitionVersionLayout?> FindByVersionIdAsync(string workflowDefinitionVersionId, CancellationToken cancellationToken = default) =>
+            Task.FromResult<WorkflowDefinitionVersionLayout?>(null);
     }
 
     private sealed class RecordingInlineEventPublisher(ValidationError? error) : IInlineEventPublisher

@@ -10,8 +10,7 @@ namespace Elsa.Activities.Compensation.Activities;
 /// </summary>
 /// <remarks>
 /// The workflow engine does not run compensation yet (#6855), so the activity can be authored but not published. The
-/// semantics are specified in <c>specs/250-native-compensation</c>, <c>specs/251-compensation-uncertainty</c>,
-/// <c>specs/258-compensation-nesting</c> and <c>specs/261-compensation-qualification</c>.
+/// semantics are specified in <c>specs/250-native-compensation</c> and <c>specs/261-compensation-qualification</c>.
 /// </remarks>
 [Activity(ActivityTypeKey, Icon = "Undo2")]
 [ActivityStructure(StructureKind, StructureSchemaVersion, Mode = DesignerMode)]

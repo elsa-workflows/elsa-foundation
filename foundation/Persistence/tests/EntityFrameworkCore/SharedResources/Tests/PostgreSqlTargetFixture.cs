@@ -5,7 +5,7 @@ using Xunit;
 
 namespace Elsa.Persistence.EntityFrameworkCore.SharedResources.Tests;
 
-/// <summary>Disposable PostgreSQL databases for the Runtime resource, diagnostics, and dedicated Actor store.</summary>
+/// <summary>Disposable PostgreSQL databases for the Runtime resource, diagnostics, and dedicated engine store.</summary>
 public sealed class PostgreSqlTargetFixture : IAsyncLifetime
 {
     public const string CollectionName = "shared-persistence-postgresql";
@@ -19,7 +19,7 @@ public sealed class PostgreSqlTargetFixture : IAsyncLifetime
     public string? SkipReason { get; private set; }
     public string PrimaryConnectionString { get; private set; } = null!;
     public string DiagnosticsConnectionString { get; private set; } = null!;
-    public string ActorConnectionString { get; private set; } = null!;
+    public string EngineConnectionString { get; private set; } = null!;
 
     public async Task InitializeAsync()
     {
@@ -41,7 +41,7 @@ public sealed class PostgreSqlTargetFixture : IAsyncLifetime
         var adminConnection = _container.GetConnectionString();
         PrimaryConnectionString = await CreateDatabaseAsync(adminConnection, "primary");
         DiagnosticsConnectionString = await CreateDatabaseAsync(adminConnection, "diagnostics");
-        ActorConnectionString = await CreateDatabaseAsync(adminConnection, "actors");
+        EngineConnectionString = await CreateDatabaseAsync(adminConnection, "engine");
         IsAvailable = true;
     }
 

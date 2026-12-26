@@ -27,12 +27,18 @@
 
 /* The application frame: areas and their pages, the top bar, the content and the dock. */
 .studio-shell {
+  --shell-assistant-width: 384px;
   display: grid;
   flex: 1;
-  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-columns: auto minmax(0, 1fr) auto;
   grid-template-rows: minmax(0, 1fr) auto;
   min-height: 0;
   overflow: hidden;
+}
+
+/* Toasts stand beside the assistant while it has its own column. */
+@media (min-width: 1281px) {
+  .studio-shell:has(> .assistant-surface) { --studio-shell-end-inset: var(--shell-assistant-width); }
 }
 
 /* Placed by hand, because a maximized dock covers the cells of both. */

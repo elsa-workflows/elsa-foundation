@@ -1,5 +1,7 @@
 import React, { useState } from "react";
 import { Ban, Pencil, ShieldCheck, Trash2 } from "lucide-react";
+import { useMay } from "@elsa-workflows/studio-sdk";
+import { connectionPermissions } from "./connectionPermissions";
 import type { ConnectionDescriptorsResponse, ConnectionMetadata } from "./connectionTypes";
 import { StudioButton, StudioDialog, StudioDialogFooter, StudioTimestamp, TechnicalDetails } from "@elsa-workflows/studio-ui";
 import { connectionSchemeLabel, ConnectionStatusBadge, connectionTypeLabel } from "./connectionPresentation";
@@ -14,6 +16,8 @@ export function ConnectionDetailDialog({ connection, descriptors, busy, notifica
   onClose(): void;
   onAction(action: ConnectionAction): void;
 }) {
+  const may = useMay();
+  const mayManage = may(connectionPermissions.manage);
   const [opener] = useState(() => document.activeElement instanceof HTMLElement ? document.activeElement : null);
   const settings = Object.entries(connection.settings);
   const settingFields = descriptors?.types.find(type => type.name === connection.typeName)?.settings ?? [];
@@ -26,13 +30,15 @@ export function ConnectionDetailDialog({ connection, descriptors, busy, notifica
       opener?.focus();
     }}
     footer={<StudioDialogFooter cancelLabel="Close" onCancel={onClose} cancelDisabled={!!busy}
-      leading={<>
+      leading={mayManage ? <>
         <StudioButton variant="danger" disabled={!!busy || connection.status === "Revoked"} onClick={() => onAction("Revoke")}><Ban size={14} />{busy === "Revoke" ? "Revoking…" : "Revoke"}</StudioButton>
         <StudioButton variant="danger" disabled={!!busy} onClick={() => onAction("Delete")}><Trash2 size={14} />{busy === "Delete" ? "Deleting…" : "Delete"}</StudioButton>
-      </>}
-      extra={<StudioButton disabled={!!busy} onClick={() => onAction("Edit")}><Pencil size={14} />{busy === "Edit" ? "Opening…" : "Edit"}</StudioButton>}
-      confirmType="button" confirmDisabled={!!busy} onConfirm={() => onAction("Test")}
-      confirmLabel={<><ShieldCheck size={14} />{busy === "Test" ? "Testing…" : "Test"}</>} />}>
+      </> : undefined}
+      extra={mayManage ? <StudioButton disabled={!!busy} onClick={() => onAction("Edit")}><Pencil size={14} />{busy === "Edit" ? "Opening…" : "Edit"}</StudioButton> : undefined}
+      {...(may(connectionPermissions.test) ? {
+        confirmType: "button", confirmDisabled: !!busy, onConfirm: () => onAction("Test"),
+        confirmLabel: <><ShieldCheck size={14} />{busy === "Test" ? "Testing…" : "Test"}</>
+      } : {})} />}>
       <div className="connections-dialog-body">
         <div className="connections-detail-status"><ConnectionStatusBadge status={connection.status} />
           <p>{connection.status === "Ready" ? "Available to workflows that use this connection." : connection.status === "NeedsAuthorization" ? "Workflows that use it can still be promoted. Runs that use this connection will fail until it is authorized." : connection.status === "Revoked" ? "This connection can no longer authorize requests." : "Test this connection to check its configuration."}</p>

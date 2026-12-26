@@ -34,7 +34,7 @@ The incoming lead progressively elaborates these milestones into one cross-repos
 - [Assessment and staged delivery plan](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/studio-expression-editing/assessment.md).
 - [Independent source-audit findings](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/studio-expression-editing/source-audit.md).
 - [Restart checkpoint and current sequencing](#restart-checkpoint--2026-10-23).
-- [Studio spec 094](../../studio/specs/094-expression-code-intelligence/spec.md).
+- [Studio spec 094](https://github.com/elsa-workflows/elsa-foundation/blob/0ca147264ba72bca1bfa7b8a6e8aae30e52f418d/studio/specs/094-expression-code-intelligence/spec.md).
 - [Foundation spec 143](../../specs/143-expression-code-intelligence/spec.md).
 - [Existing host-discovery fix, Studio #546](https://github.com/elsa-workflows/elsa-foundation-studio/pull/546).
 
