@@ -234,7 +234,7 @@ describe("Evaluate Decision Inputs editor", () => {
     expect(host.textContent).toContain("InputMembership");
     expect(host.querySelector('[aria-label="amount (not in this table)"]')).not.toBeNull();
     expect(host.querySelector('[aria-label="customerCategory (not in this table)"]')).not.toBeNull();
-    expect(onValidationChange).toHaveBeenCalledWith(true);
+    await vi.waitFor(() => expect(onValidationChange).toHaveBeenCalledWith(true));
     click(button(host, "Remove inputs not in this table"));
     expect(onChange.mock.calls.at(-1)?.[0]).toEqual({});
     await vi.waitFor(() => expect(host.querySelector('[aria-label="amount"]')).toBeNull());
@@ -252,7 +252,7 @@ describe("Evaluate Decision Inputs editor", () => {
     await vi.waitFor(() => expect(host.querySelector('[aria-label="amount"]')).not.toBeNull());
     update(<Harness pinValue="approval@v2" />);
     await vi.waitFor(() => expect(host.textContent).toContain("InputTypeMismatch"));
-    expect(onValidationChange).toHaveBeenCalledWith(true);
+    await vi.waitFor(() => expect(onValidationChange).toHaveBeenCalledWith(true));
     expect(host.querySelector<HTMLSelectElement>('[aria-label="amount value kind"]')?.value).toBe("string");
     type(host.querySelector<HTMLInputElement>('[aria-label="amount"]')!, "951");
     expect(onChange.mock.calls.at(-1)?.[0]).toEqual({ amount: { kind: "string", value: "951" } });
@@ -271,7 +271,7 @@ describe("Evaluate Decision Inputs editor", () => {
     await vi.waitFor(() => expect(host.querySelector('[aria-label="amount"]')).not.toBeNull());
     type(host.querySelector<HTMLInputElement>('[aria-label="amount"]')!, "");
     expect(host.textContent).toContain("InvalidValue");
-    expect(onValidationChange).toHaveBeenCalledWith(true);
+    await vi.waitFor(() => expect(onValidationChange).toHaveBeenCalledWith(true));
   });
 
   it("writes explicit 0 when the Number kind is confirmed and keeps that distinct from missing", async () => {
@@ -346,7 +346,7 @@ describe("Evaluate Decision version picker", () => {
     select(host.querySelector<HTMLSelectElement>('[aria-label="Business decision"]')!, asset.id);
     update(<DecisionVersionEditor api={api} descriptor={{ name: "Decision", typeName: "String" }} context={{} as never} value="approval@latest" disabled={false} onChange={onChange} onValidationChange={onValidationChange} />);
     await vi.waitFor(() => expect(host.textContent).toContain("no published version"));
-    expect(onValidationChange).toHaveBeenCalledWith(true);
+    await vi.waitFor(() => expect(onValidationChange).toHaveBeenCalledWith(true));
   });
 
   it("shows a version-fetch failure instead of an unpublished draft warning", async () => {
@@ -359,7 +359,7 @@ describe("Evaluate Decision version picker", () => {
     const { host } = mount(<DecisionVersionEditor api={api} descriptor={{ name: "Decision", typeName: "String" }} context={{} as never} value="approval@latest" disabled={false} onChange={onChange} onValidationChange={onValidationChange} />);
     await vi.waitFor(() => expect(host.textContent).toContain("versions unavailable"));
     expect(host.textContent).not.toContain("no published version");
-    expect(onValidationChange).toHaveBeenCalledWith(true);
+    await vi.waitFor(() => expect(onValidationChange).toHaveBeenCalledWith(true));
   });
 });
 

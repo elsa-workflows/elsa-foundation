@@ -84,6 +84,8 @@ export function useWorkspaceTabs({ scope, qualifyPath, resourceKeyOf, titleOf, c
   // Where the active tab was before a screen pushed an entry the shell has not accepted yet. A screen
   // that opens a resource another tab shows pushes first; that tab keeps this location.
   const locationBeforePushRef = useRef<string | null>(null);
+  // Where the active tab was before the page it shows now; null when it opened on that page.
+  const previousLocationRef = useRef<string | null>(null);
   const pendingScrollRef = useRef<number | null>(null);
   const forgetTitlesRef = useRef(false);
   const heldWork = useRef(new Map<string, Set<symbol>>());
@@ -134,6 +136,7 @@ export function useWorkspaceTabs({ scope, qualifyPath, resourceKeyOf, titleOf, c
     const outgoing = getActiveTab(current);
     const outgoingLocation = locationBeforePushRef.current ?? activeLocationRef.current;
     locationBeforePushRef.current = null;
+    previousLocationRef.current = null;
     if (requestStudioNavigation(outgoingLocation, outgoingLocation, "probe")) probedWork.current.delete(outgoing.id);
     else probedWork.current.add(outgoing.id);
     let next = updateTab(current, outgoing.id, {
@@ -169,6 +172,8 @@ export function useWorkspaceTabs({ scope, qualifyPath, resourceKeyOf, titleOf, c
   }, [commit, findShowing, switchTo]);
 
   const accept = useCallback((location: string) => {
+    const traversed = unqualifyLocation(location) !== activeLocationRef.current;
+    if (locationBeforePushRef.current !== null || traversed) previousLocationRef.current = locationBeforePushRef.current;
     locationBeforePushRef.current = null;
     acceptedLocationRef.current = currentRelativeLocation();
     activeLocationRef.current = unqualifyLocation(location);
@@ -328,13 +333,19 @@ export function useWorkspaceTabs({ scope, qualifyPath, resourceKeyOf, titleOf, c
       const owner = findShowing(location, { excludeId: current.activeId, matchLists: false });
       if (owner) {
         event.stopImmediatePropagation();
-        // A screen that replaced its own address, such as an overview that forwards to its only draft, has nothing
-        // left to show: its tab closes. Keeping it would leave two tabs that send each other to the same resource.
+        // A screen that replaced its own address, such as an overview that forwards to its only draft, would forward
+        // again on every visit. Its tab goes back to the page before that screen, or closes when it had none.
         const forwarded = locationBeforePushRef.current === null && activeLocationRef.current === location;
+        const previous = previousLocationRef.current;
+        const forwardingState = window.history.state;
         if (forwarded) activeLocationRef.current = getActiveTab(current).location;
         switchTo(owner.id, "replace");
         const left = stateRef.current.tabs.find(tab => tab.id === current.activeId);
-        if (forwarded && left && !left.pinned && !left.guarded) commit(removeTabs(stateRef.current, new Set([left.id])));
+        if (forwarded && left && !left.guarded) {
+          commit(previous
+            ? updateTab(stateRef.current, left.id, { location: previous, retained: false, historyState: forwardingState })
+            : removeTabs(stateRef.current, new Set([left.id])));
+        }
         return;
       }
       const nextPath = locationPathname(location);
@@ -382,7 +393,7 @@ export function useWorkspaceTabs({ scope, qualifyPath, resourceKeyOf, titleOf, c
     };
     window.addEventListener("popstate", onPopState, { capture: true });
     return () => window.removeEventListener("popstate", onPopState, { capture: true });
-  }, [accept, findShowing, switchTo, writeAddress]);
+  }, [accept, commit, findShowing, switchTo, writeAddress]);
 
   // Tabs are restored before routes are registered, so a deep link or the restored set can hold two tabs
   // for one resource. Fold them as soon as routes can name resources, before the duplicate mounts. This

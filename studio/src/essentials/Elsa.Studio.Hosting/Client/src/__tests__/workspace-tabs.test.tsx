@@ -352,26 +352,34 @@ describe("workspace tabs", () => {
     expect(controller.state.tabs).toHaveLength(2);
   });
 
-  it("closes a tab whose screen forwards to a resource another tab shows", async () => {
-    await mount("/editor?definition=a");
-    const editorTab = controller.state.activeId;
-    await act(async () => controller.open("/list"));
-    const forward = async () => {
-      window.history.pushState({}, "", "/overview?definition=a");
-      await act(async () => window.dispatchEvent(new PopStateEvent("popstate")));
-      window.history.replaceState(window.history.state, "", "/editor?definition=a");
+  describe("when a screen forwards to a resource another tab shows", () => {
+    const write = async (kind: "pushState" | "replaceState", location: string) => {
+      window.history[kind](window.history.state, "", location);
       await act(async () => window.dispatchEvent(new PopStateEvent("popstate")));
     };
-    await forward();
-    expect(controller.state.tabs.map(tab => [tab.id, tab.location])).toEqual([[editorTab, "/editor?definition=a"]]);
 
-    // A pinned tab stays, at the address it had before it forwarded.
-    await act(async () => controller.open("/list"));
-    const pinnedTab = controller.state.activeId;
-    await act(async () => controller.setPinned(pinnedTab, true));
-    await forward();
-    expect(controller.state.activeId).toBe(editorTab);
-    expect(controller.state.tabs.find(tab => tab.id === pinnedTab)?.location).toBe("/overview?definition=a");
+    it("returns the tab to the page before that screen", async () => {
+      await mount("/editor?definition=a");
+      const editorTab = controller.state.activeId;
+      await act(async () => controller.open("/list?page=2"));
+      const listTab = controller.state.activeId;
+      await write("pushState", "/overview?definition=a");
+      await write("replaceState", "/editor?definition=a");
+      expect(controller.state.activeId).toBe(editorTab);
+
+      await act(async () => controller.activate(listTab));
+      expect(currentLocation()).toBe("/list?page=2");
+      expect(visiblePanel().querySelector(".list")).not.toBeNull();
+      expect(controller.state.tabs).toHaveLength(2);
+    });
+
+    it("closes the tab when it opened on that screen", async () => {
+      await mount("/editor?definition=a");
+      const editorTab = controller.state.activeId;
+      await act(async () => controller.open("/overview?definition=a"));
+      await write("replaceState", "/editor?definition=a");
+      expect(controller.state.tabs.map(tab => tab.id)).toEqual([editorTab]);
+    });
   });
 
   it("returns to the tab that owns a history entry on Back, without the visible screen seeing its address", async () => {
