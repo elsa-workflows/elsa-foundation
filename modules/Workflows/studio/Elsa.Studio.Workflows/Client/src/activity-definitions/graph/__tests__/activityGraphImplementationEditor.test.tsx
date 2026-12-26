@@ -544,7 +544,9 @@ describe("ActivityGraphImplementationEditor shared designer", () => {
     catalogItems = [flowchartCatalogItem()];
     const rendered = renderDesigner({ readOnly: true });
 
-    expect(rendered.container.querySelector<HTMLFieldSetElement>("fieldset.wf-inspector-section")?.disabled).toBe(true);
+    const controls = [...rendered.container.querySelectorAll<HTMLInputElement>(".wf-inspector-section :is(input, select, textarea)")];
+    expect(controls.length).toBeGreaterThan(0);
+    expect(controls.filter(control => !control.matches(":disabled"))).toEqual([]);
   });
 
   it("focuses root diagnostics on the canvas instead of the palette callout", async () => {

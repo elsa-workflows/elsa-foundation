@@ -20,7 +20,7 @@ function render(context = first, definitionId = "first", mode: "visible" | "hidd
   flushSync(() => root.render(<React.StrictMode><React.Activity mode={mode}><WorkflowOrganizationButton context={context} definitionId={definitionId} name={definitionId} onSaved={saved} /></React.Activity></React.StrictMode>));
 }
 async function start() {
-  const open = await vi.waitFor(() => { const button = [...container.querySelectorAll("button")].find(node => node.textContent === "Edit tags"); expect(button).toBeDefined(); return button!; });
+  const open = await vi.waitFor(() => { const button = [...container.querySelectorAll("button")].find(node => node.textContent === "Tags"); expect(button).toBeDefined(); return button!; });
   flushSync(() => open.click());
   const begin = await vi.waitFor(() => { const button = [...container.querySelectorAll("button")].find(node => node.textContent === "Start delayed save"); expect(button).toBeDefined(); return button!; });
   flushSync(() => begin.click());

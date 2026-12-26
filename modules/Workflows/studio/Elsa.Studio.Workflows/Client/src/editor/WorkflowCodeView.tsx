@@ -6,7 +6,7 @@ import { getDialogs } from "../shared/dialogs";
 import { serializeDraftToJson } from "../workflow-model/workflowSerialization";
 import type { WorkflowDraft } from "../workflow-model/workflowTypes";
 
-export function WorkflowCodeView({ draft, onApply, readOnly: mayNotEdit = false, inspectionSnapshot }: {
+export function WorkflowCodeView({ draft, onApply, readOnly = false, inspectionSnapshot }: {
   draft: WorkflowDraft;
   onApply(text: string): string | null;
   readOnly?: boolean;
@@ -27,7 +27,6 @@ export function WorkflowCodeView({ draft, onApply, readOnly: mayNotEdit = false,
 
   const dirty = text !== baseline;
   useStudioUnsavedChanges({ dirty, dialogs: getDialogs(), subject: "JSON" });
-  const readOnly = mayNotEdit || Boolean(inspectionSnapshot);
   const displayedText = inspectionSnapshot ? serializeDraftToJson(inspectionSnapshot) : text;
   const diagnostics: StudioCodeDiagnostic[] = error ? [{ severity: "error", message: error }] : [];
 

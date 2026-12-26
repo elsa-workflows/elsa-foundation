@@ -1085,7 +1085,7 @@ export function ActivityGraphImplementationEditor({
             onDragLeave: interactions.onCanvasDragLeave,
             onDrop: interactions.onCanvasDrop
           }}
-          edgeActions={interactions.edgeActions}
+          edgeActions={readOnly ? null : interactions.edgeActions}
           nodeResize={slot.mode === "flowchart" && !readOnly ? interactions.resizeNode : null}
           collectionAction={readOnly ? null : addCollectionSlotItem}
           slotNavigation={(ownerNodeId, ownerLabel, childSlot) =>
