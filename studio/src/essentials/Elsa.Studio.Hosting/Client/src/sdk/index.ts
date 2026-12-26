@@ -146,7 +146,7 @@ export const studioBackendManagementRegistryPath = "/_elsa/studio/backend-manage
  */
 export interface StudioRequestInit extends RequestInit {
   timeoutMs?: number;
-  /** Disables the authenticated transport's automatic 401 refresh retry for endpoint-defined responses. */
+  /** False returns a 401 to the caller instead of sending the request again with a refreshed session. */
   retryOnUnauthorized?: boolean;
 }
 

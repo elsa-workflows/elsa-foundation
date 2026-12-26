@@ -2,14 +2,15 @@ using System.Diagnostics.CodeAnalysis;
 using System.Security.Claims;
 using Elsa.Foundation.Identity.Core.Authentication;
 using Elsa.Foundation.Identity.Core.Authorization;
+using Microsoft.Extensions.DependencyInjection;
 using OpenIddict.Abstractions;
 using OpenIddict.Validation;
 
 namespace Elsa.Foundation.Identity.OpenIddict;
 
-/// <summary>Verifies first-party identity scope against its signed token id and persisted subject.</summary>
+/// <summary>Verifies first-party identity scope against its signed token id, persisted subject and current user.</summary>
 internal sealed class ValidateTokenSubject(ITokenSubjectResolver subjects, IOpenIddictTokenManager tokens,
-    IAuthenticationSessionStore? sessions = null, ICanonicalUserSignInService? canonical = null)
+    IServiceScopeFactory scopes, IAuthenticationSessionStore? sessions = null, ICanonicalUserSignInService? canonical = null)
     : IOpenIddictValidationHandler<OpenIddictValidationEvents.ValidateTokenContext>
 {
     public async ValueTask HandleAsync(OpenIddictValidationEvents.ValidateTokenContext context)
@@ -59,6 +60,13 @@ internal sealed class ValidateTokenSubject(ITokenSubjectResolver subjects, IOpen
                 return;
             }
 
+            // Disabling a user leaves the issued tokens valid, so each use asks for the user's current status.
+            if (subject.UserId is { } userId && !await IsEligibleAsync(subject.TenantId, userId, context.CancellationToken))
+            {
+                Reject(context);
+                return;
+            }
+
             context.Principal = principal;
         }
         catch (OperationCanceledException) when (context.CancellationToken.IsCancellationRequested)
@@ -70,6 +78,16 @@ internal sealed class ValidateTokenSubject(ITokenSubjectResolver subjects, IOpen
             // Store and projection failures are authentication failures, never an unscoped principal.
             Reject(context);
         }
+    }
+
+    /// <summary>
+    /// Reading the user binds its tenant. The scope of its own keeps that away from the request, which can bind only
+    /// one tenant and may still have to bind that of the cookie beside this token.
+    /// </summary>
+    private async ValueTask<bool> IsEligibleAsync(string tenantId, string userId, CancellationToken cancellationToken)
+    {
+        await using var scope = scopes.CreateAsyncScope();
+        return await scope.ServiceProvider.GetRequiredService<IUserTokenEligibility>().IsEligibleAsync(tenantId, userId, cancellationToken);
     }
 
     private static bool TryLegacyUserPrincipal(ClaimsPrincipal source, [NotNullWhen(true)] out ClaimsPrincipal? principal)

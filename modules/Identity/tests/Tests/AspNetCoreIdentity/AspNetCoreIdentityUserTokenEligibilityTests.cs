@@ -9,7 +9,7 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace Elsa.Foundation.Identity.Tests.AspNetCoreIdentity;
 
-/// <summary>Token refresh asks the identity provider whether the user may still hold tokens (#2840); the answer is read now.</summary>
+/// <summary>Token refresh and token validation ask the identity provider whether the user may still hold tokens (#2840); the answer is read now.</summary>
 public sealed class AspNetCoreIdentityUserTokenEligibilityTests
 {
     private const string Tenant = "tenant-a";
@@ -28,6 +28,17 @@ public sealed class AspNetCoreIdentityUserTokenEligibilityTests
 
         await users.SetStatusAsync(Tenant, "ada", UserStatus.Active);
         Assert.True(await IsEligibleAsync(provider, "ada"));
+    }
+
+    [Fact]
+    public async Task A_user_whose_tenant_membership_is_suspended_is_not_eligible()
+    {
+        await using var provider = Provider();
+        await provider.GetRequiredService<IUserStore>().SaveAsync(User("ada"));
+        await provider.GetRequiredService<ITenantMembershipStore>().SaveAsync(
+            new TenantMembershipRecord(Tenant, "ada", TenantMembershipStatus.Suspended, new HashSet<string>(), new HashSet<string>()));
+
+        Assert.False(await IsEligibleAsync(provider, "ada"));
     }
 
     [Fact]

@@ -205,10 +205,10 @@ public sealed class OpenIddictTokenServiceTests : IAsyncDisposable
         // No verdict on the user: the refresh fails (401 at the endpoint) but nothing is revoked, so a retry can succeed.
         await Assert.ThrowsAsync<InvalidOperationException>(async () =>
             await _fixture.TokenService.RefreshAsync(new TokenRefreshRequest(first.RefreshToken!)));
-        Assert.True((await _fixture.TokenService.ValidateAsync(new TokenValidationRequest(first.AccessToken))).Succeeded);
-        Assert.True((await _fixture.TokenService.ValidateAsync(new TokenValidationRequest(second.AccessToken))).Succeeded);
 
         _users.Unavailable.Clear();
+        Assert.True((await _fixture.TokenService.ValidateAsync(new TokenValidationRequest(first.AccessToken))).Succeeded);
+        Assert.True((await _fixture.TokenService.ValidateAsync(new TokenValidationRequest(second.AccessToken))).Succeeded);
         Assert.NotNull((await _fixture.TokenService.RefreshAsync(new TokenRefreshRequest(first.RefreshToken!))).AccessToken);
         Assert.NotNull((await _fixture.TokenService.RefreshAsync(new TokenRefreshRequest(second.RefreshToken!))).AccessToken);
     }

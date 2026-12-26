@@ -86,4 +86,21 @@ describe("document-owned connection providers",()=>{
   for(let i=0;i<2;i++) await expect(active.context.http.getJson("workflows")).rejects.toMatchObject({name:"AbortError",message:"Your session has ended. Sign in again to continue."});
   expect(active.disposed).toBe(true);
  });
+ it("uses a new token for the next write after one was refused",async()=>{
+  const session:AuthSession={status:"authenticated",subject:"alice",roles:[],permissions:[]};
+  let token="refused";
+  const manager={getSession:()=>session,getAccessToken:async()=>token,refresh:async()=>{token="fresh";return session;}} as unknown as AuthProviderManager;
+  const request=vi.fn(async(_url:string,init:RequestInit)=>new Headers(init.headers).get("Authorization")==="Bearer fresh"?Response.json({}):new Response("",{status:401}));vi.stubGlobal("fetch",request);
+  const active=new StudioBackendConnection({id:"fixed",name:"Fixed",baseUrl:"http://backend.example/",environment:"Development",source:"configuration"},manager,session);
+  await expect(active.context.http.postJson("workflows",{})).rejects.toMatchObject({status:401});
+  expect(request).toHaveBeenCalledOnce();
+  await expect(active.context.http.postJson("workflows",{})).resolves.toEqual({});
+ });
+ it("says that the session has ended when a write finds out first",async()=>{
+  let session:AuthSession={status:"authenticated",subject:"alice",roles:[],permissions:[]};
+  const manager={getSession:()=>session,getAccessToken:async()=>"refused",refresh:async()=>session=anonymousAuthSession} as unknown as AuthProviderManager;
+  vi.stubGlobal("fetch",vi.fn(async()=>new Response("",{status:401})));
+  const active=new StudioBackendConnection({id:"fixed",name:"Fixed",baseUrl:"http://backend.example/",environment:"Development",source:"configuration"},manager,session);
+  await expect(active.context.http.postJson("workflows",{})).rejects.toMatchObject({name:"AbortError",message:"Your session has ended. Sign in again to continue."});
+ });
 });

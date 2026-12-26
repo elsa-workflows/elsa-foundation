@@ -1,4 +1,4 @@
-import {notifyStudioNavigationGuardReleased, createAuthenticatedHttpClient, createEndpointContext, createHttpClient, getBackendCapabilities, invalidateBackendCapabilities, resolveBackendPath, StudioHttpError, type AuthProviderManager, type AuthSession, type StudioApiCapabilityDocument, type StudioBackendProfile, type StudioEndpointContext, type StudioHttpClient, type StudioRequestInit} from "./index";
+import {notifyStudioNavigationGuardReleased, createAuthenticatedHttpClient, createEndpointContext, createHttpClient, createSignalRAccessTokenFactory, getBackendCapabilities, invalidateBackendCapabilities, resolveBackendPath, StudioHttpError, type AuthProviderManager, type AuthSession, type StudioApiCapabilityDocument, type StudioBackendProfile, type StudioEndpointContext, type StudioHttpClient, type StudioRequestInit} from "./index";
 import type {StudioManagedBackendSession} from "./moduleHost";
 
 export function studioConnectionNonce() {
@@ -43,6 +43,10 @@ export class StudioBackendConnection implements StudioManagedBackendSession {
         const result = await action(path,{...init,signal,...(write ? {retryOnUnauthorized:false} : {})});
         this.assertActive();
         return result;
+      } catch (error) {
+        // When the session ended, that explains the failure better than the answer to this request.
+        this.assertActive();
+        throw error;
       } finally { if (write && --this.writes === 0) notifyStudioNavigationGuardReleased(); }
     };
     const mutates = (init?: StudioRequestInit) => !["GET","HEAD","OPTIONS"].includes((init?.method ?? "GET").toUpperCase());
@@ -56,7 +60,7 @@ export class StudioBackendConnection implements StudioManagedBackendSession {
       ...(raw.http.getJsonWithHeaders ? {getJsonWithHeaders:<T,>(url:string,init?:StudioRequestInit) => run(url,init,false,(path,options) => raw.http.getJsonWithHeaders!<T>(path,options))} : {}),
       ...(raw.http.requestResponse ? {requestResponse:(url:string,init?:StudioRequestInit) => run(url,init,mutates(init),(path,options) => raw.http.requestResponse!(path,options),true)} : {})
     };
-    this.context = {...raw,http,accessTokenFactory:manager ? async () => { this.assertActive(); const token = await manager.getAccessToken(); this.assertActive(); return token ?? ""; } : undefined};
+    this.context = {...raw,http,accessTokenFactory:boundAuth ? createSignalRAccessTokenFactory(boundAuth) : undefined};
   }
   get pendingWrites() { return this.writes; }
   private identityMatches() {
