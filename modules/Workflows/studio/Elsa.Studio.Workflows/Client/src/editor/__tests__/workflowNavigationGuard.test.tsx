@@ -115,6 +115,15 @@ describe("workflow navigation guards", () => {
     expect(api.save).not.toHaveBeenCalled(); expect(api.metadata).not.toHaveBeenCalled();
   });
 
+  it("saves a new name after its workspace tab was in the background", async () => {
+    const show = (mode: "visible" | "hidden") => flushSync(() => root.render(<React.Activity mode={mode}><Probe /></React.Activity>));
+    show("visible"); await vi.advanceTimersByTimeAsync(0);
+    flushSync(() => metadata.updateDefinitionMeta({ name: "Renamed" }));
+    show("hidden"); await vi.advanceTimersByTimeAsync(5000);
+    show("visible"); await vi.advanceTimersByTimeAsync(5000);
+    expect(api.metadata).toHaveBeenCalledWith(context, "definition", { name: "Renamed", description: "Keep me" });
+  });
+
   it("asks before it leaves unsaved changes of an author who saves by hand", async () => {
     const confirm = vi.fn(async () => true);
     setDialogs({ confirm, prompt: async () => null, alert: async () => undefined });

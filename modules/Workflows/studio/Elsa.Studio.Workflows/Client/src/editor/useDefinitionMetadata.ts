@@ -51,18 +51,26 @@ export function useDefinitionMetadata({ context, documentAdapter, details, setDe
     return saved;
   }, [context, documentAdapter, setDetails]);
 
+  const hasPendingDefinitionMeta = useCallback(() => Object.keys(pendingMetaRef.current).length > 0, []);
+
+  const scheduleSave = useCallback(() => {
+    if (metaSaveTimeoutRef.current !== null) window.clearTimeout(metaSaveTimeoutRef.current);
+    metaSaveTimeoutRef.current = window.setTimeout(() => { void flushDefinitionMeta(); }, 800);
+  }, [flushDefinitionMeta]);
+
   const updateDefinitionMeta = useCallback((patch: { name?: string; description?: string }) => {
     setDetails(current => current ? { ...current, definition: { ...current.definition, ...patch } } : current);
     pendingMetaRef.current = { ...pendingMetaRef.current, ...patch };
     setMetadataUnsaved(true);
-    if (metaSaveTimeoutRef.current !== null) window.clearTimeout(metaSaveTimeoutRef.current);
-    metaSaveTimeoutRef.current = window.setTimeout(() => { void flushDefinitionMeta(); }, 800);
-  }, [flushDefinitionMeta, setDetails]);
+    scheduleSave();
+  }, [scheduleSave, setDetails]);
 
-  // Leaving the editor saves what is pending or asks (useWorkflowUnsavedChanges); after that nothing may be written.
-  useEffect(() => () => { if (metaSaveTimeoutRef.current !== null) window.clearTimeout(metaSaveTimeoutRef.current); }, []);
-
-  const hasPendingDefinitionMeta = useCallback(() => Object.keys(pendingMetaRef.current).length > 0, []);
+  // Leaving the editor saves what is pending or asks (useWorkflowUnsavedChanges), and after that nothing may be written.
+  // A workspace tab in the background also ends its effects, so the save goes on when the tab returns.
+  useEffect(() => {
+    if (hasPendingDefinitionMeta()) scheduleSave();
+    return () => { if (metaSaveTimeoutRef.current !== null) window.clearTimeout(metaSaveTimeoutRef.current); };
+  }, [hasPendingDefinitionMeta, scheduleSave]);
 
   return { updateDefinitionMeta, flushDefinitionMeta, hasPendingDefinitionMeta, metadataUnsaved, metadataFailed };
 }
