@@ -10,16 +10,17 @@ namespace Elsa.Workflows.Engine.Durable;
 /// <para>
 /// The host counts the stored starts that wait for its owners: one more for each that it accepts (<see cref="Accepted"/>),
 /// fewer for those that an owner begins (<see cref="Worked"/>), and the store's own count at each heartbeat, which also knows
-/// the starts that other hosts accepted (<see cref="Counted"/>). It also measures its pace: how many stored starts its
-/// owners begin in a second of work. Only a pass that an owner began with starts waiting for it counts, because without
+/// the starts that other hosts accepted (<see cref="Counted"/>). An owner tells of a start when the commit that began it
+/// lands, so that the store's next count, which no longer holds that start, is not lowered by it again. It also measures its pace: how many stored starts its
+/// owners begin in a second of work. Only work that an owner tells of while starts wait for it counts, because without
 /// them it shows how fast starts came, not how fast the owner is. The count and the pace together say how long a new start
 /// would wait. The host is behind once that reaches <see cref="On"/>, and has caught up when it is down to
 /// <see cref="Off"/>: two levels, so that the brake does not go on and off with every start.
 /// </para>
 /// <para>
-/// An owner tells of its work when a pass ends, and under a heavy load one pass can take many seconds. So a start has also
-/// waited too long when an owner that starts wait for has not ended a pass for as long as the upper level. That is also all
-/// that makes a host behind before it has a pace: it has none until one of its owners has worked for a second with starts
+/// An owner that is starved of processor time, or whose store does not answer, may tell nothing for many seconds. So a start
+/// has also waited too long when an owner that starts wait for has not been heard of for as long as the upper level. That is
+/// also all that makes a host behind before it has a pace: it has none until one of its owners has worked for a second with starts
 /// waiting. A quiet host keeps the pace that it measured last. Few waiting starts never put the brake on: an estimate from
 /// so few says nothing. Once it is on, only a short wait takes it off.
 /// </para>
@@ -40,13 +41,20 @@ internal sealed class StartBrake(TimeProvider clock)
     {
         internal string Node => node;
         internal int Waiting;                               // the stored starts that wait for it
-        internal long Heard;                                // when it last ended a pass, or when starts began to wait for it, if that is later
+        internal long Heard;                                // when it last told of its work, or when starts began to wait for it, if that is later
         internal double PerSecond;                          // its pace; 0 before it has measured one
         internal TimeSpan Worked;                           // the work that the next measurement of its pace covers,
         internal int Begun;                                 // and the starts that it began in it
         internal IReadOnlySet<int> Partitions = None;       // what the store said it holds, at its last heartbeat
         internal int Published = Unknown;                   // what the store holds for it
     }
+
+    /// <summary>What the store said last about where a start can go.</summary>
+    /// <param name="Elsewhere">The partitions of owners on other hosts that are behind.</param>
+    /// <param name="CountWithLocal">How many partitions those are together with the ones that this host's owners hold. The two come
+    /// from reads at different times, so after a partition changed hands both may name it: it counts once.</param>
+    /// <param name="Partitions">How many partitions the store has; 0 before the first heartbeat.</param>
+    private sealed record Closed(IReadOnlySet<int> Elsewhere, int CountWithLocal, int Partitions);
 
     private static readonly IReadOnlySet<int> None = new HashSet<int>();
     private static readonly TimeSpan On = TimeSpan.FromSeconds(5);          // a host is behind once a new start would wait this long,
@@ -63,8 +71,7 @@ internal sealed class StartBrake(TimeProvider clock)
     private readonly object _sync = new();
     private Owner[] _owners = [];
     private int _behindMs;          // how long a start would wait on this host while it is behind; 0 while it keeps up
-    private IReadOnlySet<int> _elsewhere = None;    // the partitions of owners on other hosts that are behind
-    private int _partitions;                        // how many partitions the store has; 0 before the first heartbeat
+    private Closed _closed = new(None, 0, 0);
 
     /// <summary>Called when this host falls behind (true) or has caught up (false), with how long a start would wait on it.</summary>
     internal Action<bool, TimeSpan>? Changed { get; set; }
@@ -86,17 +93,16 @@ internal sealed class StartBrake(TimeProvider clock)
 
     /// <summary>Whether the owner of <paramref name="partition"/> is on a host that is behind.</summary>
     internal bool IsBehindAt(int partition) =>
-        Volatile.Read(ref _elsewhere).Contains(partition) || IsBehind && Holder(partition) is not null;
+        Volatile.Read(ref _closed).Elsewhere.Contains(partition) || IsBehind && Holder(partition) is not null;
 
     /// <summary>Whether every partition has an owner on a host that is behind, so that a new start has nowhere to go.</summary>
     internal bool IsBehindEverywhere
     {
         get
         {
-            var behind = Volatile.Read(ref _elsewhere).Count;
-            if (IsBehind)
-                foreach (var owner in Volatile.Read(ref _owners)) behind += Volatile.Read(ref owner.Partitions).Count;
-            return behind > 0 && behind >= Volatile.Read(ref _partitions);
+            var closed = Volatile.Read(ref _closed);
+            var behind = IsBehind ? closed.CountWithLocal : closed.Elsewhere.Count;
+            return behind > 0 && behind >= closed.Partitions;
         }
     }
 
@@ -129,7 +135,10 @@ internal sealed class StartBrake(TimeProvider clock)
         Judge();
     }
 
-    /// <summary>Takes in a pass of the owner <paramref name="node"/> on this host: how long it worked, and how many stored starts it began.</summary>
+    /// <summary>
+    /// Takes in what the owner <paramref name="node"/> on this host tells of its work, when a commit that began starts lands and
+    /// when a pass ends: how long it worked since it last told, and how many stored starts it began in that time.
+    /// </summary>
     internal void Worked(string node, TimeSpan time, int starts)
     {
         var owner = Local(node);
@@ -178,9 +187,11 @@ internal sealed class StartBrake(TimeProvider clock)
     internal void Counted(string node, IReadOnlySet<int> owned, int waiting)
     {
         var owner = Local(node);
-        Volatile.Write(ref owner.Partitions, owned);
         lock (_sync)
         {
+            Volatile.Write(ref owner.Partitions, owned);
+            var closed = _closed;
+            Volatile.Write(ref _closed, ClosedNow(closed.Elsewhere, closed.Partitions));
             SetWaiting(owner, waiting);
             // An owner that holds nothing begins nothing. Its last pace must not count for the host.
             if (owned.Count == 0) (owner.PerSecond, owner.Worked, owner.Begun) = (0, TimeSpan.Zero, 0);
@@ -193,8 +204,15 @@ internal sealed class StartBrake(TimeProvider clock)
     /// <param name="partitions">How many partitions the store has.</param>
     internal void Elsewhere(IReadOnlySet<int> behind, int partitions)
     {
-        Volatile.Write(ref _elsewhere, behind);
-        Volatile.Write(ref _partitions, partitions);
+        lock (_sync) Volatile.Write(ref _closed, ClosedNow(behind, partitions));
+    }
+
+    /// <summary>Under _sync.</summary>
+    private Closed ClosedNow(IReadOnlySet<int> elsewhere, int partitions)
+    {
+        var all = new HashSet<int>(elsewhere);
+        foreach (var owner in _owners) all.UnionWith(owner.Partitions);
+        return new(elsewhere, all.Count, partitions);
     }
 
     /// <summary>The refusal of a start that would wait too long. Its caller may try again in a second.</summary>

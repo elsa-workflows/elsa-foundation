@@ -115,7 +115,12 @@ public sealed record WorkerOptions
     /// <summary>A store error a drain round retried (transient, unknown or a missed Park deadline), for the host to
     /// report: a drain that keeps failing so and then runs into its deadline shows its cause. It runs inline and must not block.</summary>
     internal Action<StoreException>? OnDrainStoreError { get; init; }
-    /// <summary>Told after each pass how long it took and how many stored starts it began. It runs inline and must not block.</summary>
+    /// <summary>
+    /// Told how long the owner worked since it last told, and how many stored starts it began in that time: when a commit that began
+    /// some lands, and when a pass ends. A commit that lands outside a pass tells of its starts without time. A start that was
+    /// tried before is left out. It runs inline, between a commit that landed and the owner's use of it, and must neither block
+    /// nor throw.
+    /// </summary>
     internal Action<TimeSpan, int>? OnWorked { get; init; }
     /// <summary>Called at the start of each drain round, outside its retry; for fault witnesses.</summary>
     internal Action? BeforeDrainRound { get; init; }
@@ -182,9 +187,8 @@ public sealed partial class Worker : IScopeActivation, ITurnServices
     private readonly Dictionary<string, Slot> _slots = new(StringComparer.Ordinal);
     private readonly PassTurnSchedule _passTurns;
     private readonly BacklogSampling? _backlog;
-    // The stored starts that landed commits began since a pass last told of them. Under _turnSync. It outlives a period of ownership: a start
-    // whose commit landed has begun, also when the owner stands down right after, and the next pass tells of it.
-    private int _startsBegun;
+    // Up to when OnWorked has been told of the running pass's time; null outside a pass. Under _turnSync.
+    private long? _toldUntil;
     private readonly Dictionary<string, string> _aliases = new(StringComparer.Ordinal);
     private readonly Dictionary<InboxKey, Delivery> _items = [];    // every message held, by id
     private readonly HashSet<Delivery> _timedJobs = [];
@@ -549,9 +553,30 @@ public sealed partial class Worker : IScopeActivation, ITurnServices
     public async ValueTask<TimeSpan?> RunAsync(CancellationToken cancellationToken = default)
     {
         if (_releasing) return null;        // a release in flight: no pass runs, and none counts for the host's gate
-        var next = await PassAsync(cancellationToken);
+        TimeSpan? next;
+        lock (_turnSync) _toldUntil = _options.Monotonic();
+        try
+        {
+            next = await PassAsync(cancellationToken);
+        }
+        finally
+        {
+            lock (_turnSync) _toldUntil = null;
+        }
         if (!cancellationToken.IsCancellationRequested) Volatile.Write(ref _lastPass, _options.Monotonic());     // a completed pass, for the host's gate
         return next;
+    }
+
+    /// <summary>
+    /// The time of the running pass that OnWorked has not been told of, which now counts as told. A commit that lands outside
+    /// a pass has none: the pass that ran its turns told of their time. Under _turnSync.
+    /// </summary>
+    private TimeSpan TakeUntoldTime()
+    {
+        if (_toldUntil is not { } told) return TimeSpan.Zero;
+        var now = _options.Monotonic();
+        _toldUntil = now;
+        return TimeSpan.FromMilliseconds(now - told);
     }
 
     public async ValueTask<ScopePass> RunWithAgeAsync(CancellationToken cancellationToken = default)
@@ -587,7 +612,6 @@ public sealed partial class Worker : IScopeActivation, ITurnServices
         if (Volatile.Read(ref _answered) is not null && !cancellationToken.IsCancellationRequested) await AnsweredAsync(cancellationToken);
         if (!LeaseUsable()) return null;
         if (cancellationToken.IsCancellationRequested) return TimeSpan.Zero;
-        var started = _options.Monotonic();
         PolledLookups? lookups = null;
         if (_woken)
         {
@@ -653,9 +677,9 @@ public sealed partial class Worker : IScopeActivation, ITurnServices
         }
         if (_options.OnWorked is { } worked)
         {
-            int begun;
-            lock (_turnSync) (begun, _startsBegun) = (_startsBegun, 0);
-            worked(TimeSpan.FromMilliseconds(_options.Monotonic() - started), begun);
+            TimeSpan rest;
+            lock (_turnSync) rest = TakeUntoldTime();
+            worked(rest, 0);
         }
         if (!Owns) return null;
         Evict();
@@ -3497,6 +3521,8 @@ public sealed partial class Worker : IScopeActivation, ITurnServices
                 return Outcome.Lost;
             }
             batch = batch.WithoutActorJournals(result.InlineRefusals?.Keys.ToHashSet(StringComparer.Ordinal));
+            int begun;
+            TimeSpan worked;
             lock (_turnSync)
             {
                 // A stand-down on another thread may have reset since the check above: the landed result is then nobody's.
@@ -3508,8 +3534,12 @@ public sealed partial class Worker : IScopeActivation, ITurnServices
                 }
                 Observe(result.Now);
                 _backlog?.Landed(batch, _options.Monotonic());
-                _startsBegun += units.Count(unit => unit.Consumed.Exists(item => item.Durable && item.Message.Kind == Kinds.Start));
+                // The store's count of waiting starts leaves out one that was tried before, so it is not told as begun either.
+                begun = units.Count(unit => unit.Consumed.Exists(item => item is { Durable: true, Attempts: 0, Message.Kind: Kinds.Start }));
+                worked = begun > 0 ? TakeUntoldTime() : default;
             }
+            // Told now and not when the pass ends: a count that the store takes later in this pass no longer holds these starts.
+            if (begun > 0) _options.OnWorked?.Invoke(worked, begun);
             if (result.InboxWrites.Count > 0) _options.WakeInboxes?.Invoke(result.InboxWrites);
             if (!LeaseUsable()) return Outcome.Lost; // a late acknowledgement cannot revive the old local deadline
             if (clearedJobs is not null)

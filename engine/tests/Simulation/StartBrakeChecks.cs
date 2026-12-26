@@ -45,6 +45,13 @@ internal static class StartBrakeChecks
         brake.Worked("a", Second, 100);
         check(Wait(brake) == 9_333, "a slower pace is believed by half");
 
+        var late = Paced(100);
+        late.Counted("a", Left, 600);
+        late.Worked("a", TimeSpan.Zero, 200);
+        check(Wait(late) == 4_000, "starts that an owner tells of without time, from a commit outside a pass, no longer wait");
+        late.Worked("a", Second, 100);
+        check(Wait(late) == 0, "and they count for the pace with the time that the owner tells next");
+
         var quiet = Paced(100);
         quiet.Counted("a", Left, 0);
         quiet.Worked("a", TimeSpan.FromMinutes(1), 0);
@@ -86,12 +93,12 @@ internal static class StartBrakeChecks
         brake.Counted("a", Left, 1_000);
         clock.Advance(4 * Second);
         brake.Accepted(0);
-        check(!brake.IsBehind, "a host without a pace is not behind while its owner has taken 4 seconds over a pass");
+        check(!brake.IsBehind, "a host without a pace is not behind while its owner has told nothing for 4 seconds");
         clock.Advance(Second);
         brake.Counted("a", Left, 1_000);
-        check(Wait(brake) == 5_000, "it is behind once an owner that starts wait for has not ended a pass for 5 seconds, whatever the store counts");
+        check(Wait(brake) == 5_000, "it is behind once an owner that starts wait for has told nothing for 5 seconds, whatever the store counts");
         brake.Worked("a", 5 * Second, 100);
-        check(Wait(brake) == 45_000, "when the pass ends, the pace that it showed decides");
+        check(Wait(brake) == 45_000, "when the owner tells again, the pace that it showed decides");
 
         brake = Paced(100, clock);
         clock.Advance(TimeSpan.FromHours(1));
@@ -101,7 +108,7 @@ internal static class StartBrakeChecks
         brake.Counted("b", Right, 1);
         check(brake.IsBehind, "which makes a host with a pace behind too, whatever its other owners do");
         brake.Worked("a", Second / 100, 0);
-        check(!brake.IsBehind, "the host has caught up when the pass ends and few starts wait");
+        check(!brake.IsBehind, "the host has caught up when the owner tells again and few starts wait");
 
         brake.Worked("a", Second, 64);
         brake.Worked("b", Second, 1);
@@ -170,6 +177,21 @@ internal static class StartBrakeChecks
         brake.Counted("b", Right, 0);
         check(!brake.IsBehindAt(0) && brake.IsBehindAt(4) && !brake.IsBehindEverywhere, "this host has caught up while the other is still behind");
 
+        var handover = Paced(100);
+        handover.Counted("a", Left, 1_000);
+        handover.Elsewhere(new HashSet<int> { 0, 1 }, 3);
+        check(handover.IsBehind && !handover.IsBehindEverywhere,
+            "a partition that both reads name, after it changed hands, counts once: the third partition is open, so a start has somewhere to go");
+        handover.Elsewhere(new HashSet<int> { 1, 2 }, 3);
+        check(handover.IsBehindEverywhere, "and with the third behind too it has not");
+
+        var order = New();
+        order.Elsewhere(new HashSet<int> { 2, 3 }, 4);
+        order.Counted("a", Left, 100);
+        order.Worked("a", Second, 100);
+        order.Counted("a", Left, 1_000);
+        check(order.IsBehind && order.IsBehindEverywhere, "what an owner holds counts from its own heartbeat on, also when the read of the other hosts came first");
+
         check(!New().IsBehindEverywhere, "a host that has heard nothing from the store yet refuses nothing");
 
         var moved = Paced(100);
@@ -230,34 +252,77 @@ internal static class StartBrakeChecks
         check(slow.ToPublish("a") == int.MaxValue, "a wait that is longer than the store can hold is published as the longest that it can");
     }
 
-    /// <summary>What an owner tells the brake after each pass.</summary>
+    /// <summary>What an owner tells the brake of its work.</summary>
     private static async Task Owner(Action<bool, string> check)
     {
         var clock = 0L;
+        CancellationTokenSource? cut = null;    // set to end a pass after its turn
         var store = new InMemoryStore(1, () => 1_701_700_000_000);
-        var passes = new List<(TimeSpan Time, int Starts)>();
+        var passes = new List<List<(TimeSpan Time, int Starts, int Stored)>> { new() };     // what the owner told in each pass, and what the store held then
         var actor = new Started();
         var router = new ActorTypeRouter(new WorkflowInstance([new Noted()]), new Dictionary<string, IActorType> { [actor.Type] = new ActorAdapter(store, actor) });
         var options = new WorkerOptions
         {
             Monotonic = () => clock,
-            OnTurn = (_, _, _) => clock += 40,
-            OnWorked = (time, starts) => passes.Add((time, starts))
+            OnTurn = (_, _, _) =>
+            {
+                clock += 40;
+                cut?.Cancel();
+            },
+            OnWorked = (time, starts) =>
+            {
+                passes[^1].Add((time, starts, store.Instances.Count));
+                clock += 5;     // the pass goes on after each word
+            }
         };
         foreach (var name in new[] { "first", "second", "third" })
             store.AdmitFoundationStart("acme", new Message(name, InstanceRef.In(0, name), Kinds.Start,
                 Start: new(actor.Type, "seed", Creation: new(1, 0, name)), TargetCreation: 1));
         await store.AddAsync(new Message("note", InstanceRef.In(0, "noted"), "note", Json.Write(1), Start: Noted.Spec));
+        store.Messages.Values.Single(row => row.Message.Id == "third").Attempts = 1;    // an owner that was lost had tried it
 
         await using var worker = new Worker("start-brake", 0, store, router, options);
         await using var owner = (await new DurableHost([worker]).ActivateAsync(0))!;
         await Passes();
-        check(store.Instances.Count == 4 && passes.Sum(pass => pass.Starts) == 3 && passes.Sum(pass => pass.Time.TotalMilliseconds) == 160,
-            "an owner tells after a pass how long it took and how many stored starts it began, which leaves out other messages");
+        var told = passes.SelectMany(pass => pass).ToList();
+        var landings = told.Count(report => report.Starts > 0);
+        check(store.Instances.Count == 4 && told.Sum(report => report.Time.TotalMilliseconds) == 160 + 5 * landings,
+            "an owner tells how long its passes took, each stretch once: the turns, and what the pass did after a commit landed");
+        check(told.Sum(report => report.Starts) == 2,
+            "and how many stored starts it began: not other messages, and not a start that was tried before, which the store's count leaves out too");
+        check(landings > 0 && told.TrueForAll(report => report.Stored >= report.Starts) && passes.TrueForAll(pass => pass is [] or [.., { Starts: 0 }]),
+            "it tells of a start when the commit that began it has landed and before the pass ends: a count that the store takes after that is not lowered again");
+        check(told.Where(report => report.Starts > 0).All(report => report.Time > TimeSpan.Zero),
+            "with the time that it took to begin them: the pace is starts over their own time, also when the last waiting start is begun before the pass ends");
 
-        var told = passes.Count;
+        var before = passes.Count;
         await Passes();
-        check(passes.Count > told && passes.Skip(told).All(pass => pass is { Starts: 0, Time.Ticks: 0 }), "it tells of a start once");
+        var later = passes.Skip(before).SelectMany(pass => pass).ToList();
+        check(later.Count > 0 && later.TrueForAll(report => report is { Starts: 0, Time.Ticks: 0 }), "it tells of a start once");
+
+        before = passes.Count;
+        await store.AddAsync(new Message("again", InstanceRef.In(0, "noted"), "note", Json.Write(2), Start: Noted.Spec));
+        await Passes();
+        check(passes.Skip(before).SelectMany(pass => pass).Sum(report => report.Time.TotalMilliseconds) == 40,
+            "a commit that began no start keeps none of the pass's time back");
+
+        // The token ends the next pass after its turn and before its commit. The owner then stands idle, and its release commits the turn.
+        using var stop = new CancellationTokenSource();
+        cut = stop;
+        store.AdmitFoundationStart("acme", new Message("late", InstanceRef.In(0, "late"), Kinds.Start,
+            Start: new(actor.Type, "seed", Creation: new(1, 0, "late")), TargetCreation: 1));
+        while (!stop.IsCancellationRequested)
+        {
+            passes.Add([]);
+            await owner.WokenAsync(null);
+            await owner.RunAsync(stop.Token);
+        }
+        var cutShort = passes[^1];
+        passes.Add([]);
+        clock += 3_000;
+        await owner.DisposeAsync();
+        check(cutShort is [{ Starts: 0, Time.TotalMilliseconds: 40 }] && passes[^1] is [{ Starts: 1, Time.Ticks: 0 }],
+            "a commit that lands outside a pass tells of its start without time: the pass that ran the turn told of it, and the owner did not work in between");
 
         async Task Passes()
         {
@@ -265,6 +330,7 @@ internal static class StartBrakeChecks
             {
                 await owner.WokenAsync(null);
                 await owner.RunAsync();
+                passes.Add([]);
             }
         }
     }
