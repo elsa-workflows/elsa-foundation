@@ -1,0 +1,17 @@
+#nullable enable
+Elsa.Decisions.Workflows.DecisionRunner
+Elsa.Decisions.Workflows.DecisionRunner.DecisionRunner(Elsa.Workflows.Runtime.Core.Contracts.IWorkflowExecutableStore! executables, Elsa.Persistence.Core.Contracts.IPersistenceAccessContextAccessor! access, Elsa.Foundation.Identity.Core.Authorization.ICurrentSubjectPermissionAuthorizer! authorization, Elsa.Decisions.Core.IDecisionEvaluator! evaluator) -> void
+Elsa.Decisions.Workflows.DecisionsWorkflowsFeature
+Elsa.Decisions.Workflows.DecisionsWorkflowsFeature.ConfigureServices(Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> void
+Elsa.Decisions.Workflows.DecisionsWorkflowsFeature.DecisionsWorkflowsFeature() -> void
+Elsa.Decisions.Workflows.EvaluateDecision
+Elsa.Decisions.Workflows.EvaluateDecision.Decision.get -> string!
+Elsa.Decisions.Workflows.EvaluateDecision.Decision.set -> void
+Elsa.Decisions.Workflows.EvaluateDecision.EvaluateDecision(Elsa.Decisions.Workflows.DecisionRunner! runner, Elsa.Activities.IActivityInvocationIdentity! identity) -> void
+Elsa.Decisions.Workflows.EvaluateDecision.Inputs.get -> System.Collections.Generic.Dictionary<string!, Elsa.Decisions.Core.DecisionValue!>!
+Elsa.Decisions.Workflows.EvaluateDecision.Inputs.set -> void
+Elsa.Decisions.Workflows.EvaluateDecision.OperationBudget.get -> int
+Elsa.Decisions.Workflows.EvaluateDecision.OperationBudget.set -> void
+Elsa.Decisions.Workflows.IDecisionPublicationAuthorizer
+Elsa.Decisions.Workflows.IDecisionPublicationAuthorizer.EnsureAsync(string! tenantId, string! assetId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
+const Elsa.Decisions.Workflows.EvaluateDecision.ActivityType = "Elsa.EvaluateDecision" -> string!

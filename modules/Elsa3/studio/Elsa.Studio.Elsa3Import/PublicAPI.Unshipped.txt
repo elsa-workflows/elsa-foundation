@@ -1,0 +1,4 @@
+#nullable enable
+Elsa.Studio.Elsa3Import.Elsa3ImportStudioFeature
+Elsa.Studio.Elsa3Import.Elsa3ImportStudioFeature.ConfigureServices(Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> void
+Elsa.Studio.Elsa3Import.Elsa3ImportStudioFeature.Elsa3ImportStudioFeature() -> void

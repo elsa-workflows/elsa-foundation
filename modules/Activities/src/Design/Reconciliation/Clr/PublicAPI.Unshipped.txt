@@ -1,0 +1,15 @@
+#nullable enable
+Elsa.Activities.Design.Reconciliation.Clr.ClrActivityReconciliationFeature
+Elsa.Activities.Design.Reconciliation.Clr.ClrActivityReconciliationFeature.ClrActivityReconciliationFeature() -> void
+Elsa.Activities.Design.Reconciliation.Clr.ClrActivityReconciliationFeature.Options.get -> Elsa.Activities.Design.Reconciliation.Clr.Options.ClrReconciliationOptions!
+Elsa.Activities.Design.Reconciliation.Clr.ClrActivityReconciliationFeature.Options.set -> void
+Elsa.Activities.Design.Reconciliation.Clr.Options.ClrReconciliationOptions
+Elsa.Activities.Design.Reconciliation.Clr.Options.ClrReconciliationOptions.ClrReconciliationOptions() -> void
+Elsa.Activities.Design.Reconciliation.Clr.Options.ClrReconciliationOptions.SourceId.get -> string!
+Elsa.Activities.Design.Reconciliation.Clr.Options.ClrReconciliationOptions.SourceId.set -> void
+Elsa.Activities.Design.Reconciliation.Clr.Services.ClrActivityReconciliationSource
+Elsa.Activities.Design.Reconciliation.Clr.Services.ClrActivityReconciliationSource.ClrActivityReconciliationSource(Microsoft.Extensions.Options.IOptions<Elsa.Activities.Design.Reconciliation.Clr.Options.ClrReconciliationOptions!>! options, Elsa.Activities.IActivityRegistry! activityRegistry) -> void
+Elsa.Activities.Design.Reconciliation.Clr.Services.ClrActivityReconciliationSource.Read(System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IEnumerable<Elsa.Activities.Design.Core.Reconciliation.Models.ActivityVersionReconciliationModel!>!>
+Elsa.Activities.Design.Reconciliation.Clr.Services.ClrActivityReconciliationSource.SourceId.get -> string!
+Elsa.Activities.Design.Reconciliation.Clr.Services.ClrActivityReconciliationSource.SourceKind.get -> string!
+virtual Elsa.Activities.Design.Reconciliation.Clr.ClrActivityReconciliationFeature.ConfigureServices(Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> void

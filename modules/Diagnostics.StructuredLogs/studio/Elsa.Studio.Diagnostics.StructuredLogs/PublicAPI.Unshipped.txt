@@ -1,0 +1,4 @@
+#nullable enable
+Elsa.Studio.Diagnostics.StructuredLogs.DiagnosticsStructuredLogsStudioFeature
+Elsa.Studio.Diagnostics.StructuredLogs.DiagnosticsStructuredLogsStudioFeature.ConfigureServices(Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> void
+Elsa.Studio.Diagnostics.StructuredLogs.DiagnosticsStructuredLogsStudioFeature.DiagnosticsStructuredLogsStudioFeature() -> void

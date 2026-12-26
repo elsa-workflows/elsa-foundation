@@ -1,0 +1,918 @@
+#nullable enable
+Elsa3.Activities.Design.Import.Authorization.Elsa3ImportPermissionContributor
+Elsa3.Activities.Design.Import.Authorization.Elsa3ImportPermissionContributor.Contribute() -> System.Collections.Generic.IEnumerable<Elsa.Foundation.Identity.Core.Authorization.Permission!>!
+Elsa3.Activities.Design.Import.Authorization.Elsa3ImportPermissionContributor.Elsa3ImportPermissionContributor() -> void
+Elsa3.Activities.Design.Import.Authorization.Elsa3ImportPermissionContributor.OwnerId.get -> string!
+Elsa3.Activities.Design.Import.Composition.Elsa3ImportPersistenceBackend
+Elsa3.Activities.Design.Import.Composition.Elsa3ImportPersistenceBackend.ConfigurationFingerprint.get -> string!
+Elsa3.Activities.Design.Import.Composition.Elsa3ImportPersistenceBackend.Descriptors.get -> System.Collections.Generic.IReadOnlyList<Microsoft.Extensions.DependencyInjection.ServiceDescriptor!>!
+Elsa3.Activities.Design.Import.Composition.Elsa3ImportPersistenceBackend.Elsa3ImportPersistenceBackend(string! name, string! configurationFingerprint, System.Collections.Generic.IEnumerable<Microsoft.Extensions.DependencyInjection.ServiceDescriptor!>! descriptors, System.Action<Microsoft.Extensions.DependencyInjection.IServiceCollection!>? withdrawExternalDeclarations = null) -> void
+Elsa3.Activities.Design.Import.Composition.Elsa3ImportPersistenceBackend.EnsureOwnsRegisteredDescriptors(Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> void
+Elsa3.Activities.Design.Import.Composition.Elsa3ImportPersistenceBackend.HasConfiguration(string! name, string! configurationFingerprint) -> bool
+Elsa3.Activities.Design.Import.Composition.Elsa3ImportPersistenceBackend.Name.get -> string!
+Elsa3.Activities.Design.Import.Composition.Elsa3ImportPersistenceBackend.Owns(Microsoft.Extensions.DependencyInjection.ServiceDescriptor! descriptor) -> bool
+Elsa3.Activities.Design.Import.Composition.Elsa3ImportPersistenceBackend.RemoveOwnedDescriptors(Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> void
+Elsa3.Activities.Design.Import.Contracts.IActivityCollectionJsonSource
+Elsa3.Activities.Design.Import.Contracts.IActivityCollectionJsonSource.OpenStream(System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<System.IO.Stream!>!
+Elsa3.Activities.Design.Import.Contracts.IElsa3ConverterRevision
+Elsa3.Activities.Design.Import.Contracts.IElsa3ConverterRevision.Current.get -> int
+Elsa3.Activities.Design.Import.Contracts.IImportedActivityDraftReservations
+Elsa3.Activities.Design.Import.Contracts.IImportedActivityDraftReservations.FindPrecedingReservationAsync(string? draftTenantId, System.Collections.Generic.IReadOnlyCollection<string!>! activeSiblingIds, string! version, string? publishedHeadVersion, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<(string! DraftId, string! Version)?>
+Elsa3.Activities.Design.Import.Contracts.IImportedActivityDraftReservations.FindReservedVersionAsync(string! draftId, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<string?>
+Elsa3.Activities.Design.Import.Contracts.IReusableActivityCollectionAnalyzer
+Elsa3.Activities.Design.Import.Contracts.IReusableActivityCollectionAnalyzer.AnalyzeAsync(Elsa3.Activities.Design.Import.Models.ReusableActivityImportCollection! collection, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa3.Activities.Design.Import.Models.ReusableActivityImportPlan!>
+Elsa3.Activities.Design.Import.Contracts.IReusableActivityCollectionImporter
+Elsa3.Activities.Design.Import.Contracts.IReusableActivityCollectionImporter.AnalyzeAsync(Elsa3.Activities.Design.Import.Models.ReusableActivityImportCollection! collection, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa3.Activities.Design.Import.Models.ReusableActivityImportPlan!>
+Elsa3.Activities.Design.Import.Contracts.IReusableActivityCollectionImporter.ApplyAsync(Elsa3.Activities.Design.Import.Models.ReusableActivityImportApplyRequest! request, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa3.Activities.Design.Import.Models.ReusableActivityImportApplyResult!>
+Elsa3.Activities.Design.Import.Contracts.IReusableActivityCollectionImporter.SupportsDraftImport.get -> bool
+Elsa3.Activities.Design.Import.Contracts.IReusableActivityDraftImport
+Elsa3.Activities.Design.Import.Contracts.IReusableActivityDraftImport.ApplyDraftsAsync(string! collectionHandle, string! planId, System.Collections.Generic.IReadOnlyCollection<string!>! selectedSourceVersionIds, string! idempotencyKey, Elsa3.Activities.Design.Import.Models.ReusableActivityImportAccessScope! accessScope, bool publishImportedActivities, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<Elsa3.Activities.Design.Import.Models.ReusableActivityImportReceipt!>
+Elsa3.Activities.Design.Import.Contracts.IReusableActivityDraftImportCommand
+Elsa3.Activities.Design.Import.Contracts.IReusableActivityExportFileUpload
+Elsa3.Activities.Design.Import.Contracts.IReusableActivityExportFileUpload.UploadExportFilesAsync(System.IO.Stream! body, string! boundary, long? contentLength, Elsa3.Activities.Design.Import.Models.ReusableActivityImportAccessScope! accessScope, System.Collections.Generic.IReadOnlyList<string!>? alsoAsWorkflow = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa3.Activities.Design.Import.Models.ReusableActivityImportUploadResult!>
+Elsa3.Activities.Design.Import.Contracts.IReusableActivityImportBlockedItemAnalyzer
+Elsa3.Activities.Design.Import.Contracts.IReusableActivityImportBlockedItemAnalyzer.AnalyzeBlockedAsync(Elsa3.Activities.Design.Import.Models.ReusableActivityImportCollection! collection, Elsa3.Activities.Design.Import.Models.ReusableActivityImportPlan! plan, System.Collections.Generic.IReadOnlyCollection<string!>! blockedSourceVersionIds, string? tenantId = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<Elsa3.Models.Elsa3MigrationDiagnostic!>!>
+Elsa3.Activities.Design.Import.Contracts.IReusableActivityImportCommand
+Elsa3.Activities.Design.Import.Contracts.IReusableActivityImportCommand.CommitAsync(Elsa3.Activities.Design.Import.Models.ReusableActivityImportMutation! mutation, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa3.Activities.Design.Import.Models.ReusableActivityImportCommitResult!>
+Elsa3.Activities.Design.Import.Contracts.IReusableActivityImportMaterializer
+Elsa3.Activities.Design.Import.Contracts.IReusableActivityImportMaterializer.MaterializeAsync(Elsa3.Activities.Design.Import.Models.ReusableActivityImportCollection! collection, Elsa3.Activities.Design.Import.Models.ReusableActivityImportPlan! plan, System.Collections.Generic.IReadOnlyList<Elsa3.Activities.Design.Import.Models.ReusableActivityImportItem!>! selection, string? tenantId = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa3.Activities.Design.Import.Models.ReusableActivityImportMutation!>
+Elsa3.Activities.Design.Import.Contracts.IReusableActivityImportOperationService
+Elsa3.Activities.Design.Import.Contracts.IReusableActivityImportOperationService.AnalyzeAsync(string! collectionHandle, int offset, int limit, Elsa3.Activities.Design.Import.Models.ReusableActivityImportAccessScope! accessScope, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa3.Activities.Design.Import.Models.ReusableActivityImportAnalysisPage!>
+Elsa3.Activities.Design.Import.Contracts.IReusableActivityImportOperationService.ApplyAsync(string! collectionHandle, string! planId, System.Collections.Generic.IReadOnlyCollection<string!>! selectedSourceVersionIds, string! idempotencyKey, Elsa3.Activities.Design.Import.Models.ReusableActivityImportAccessScope! accessScope, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa3.Activities.Design.Import.Models.ReusableActivityImportReceipt!>
+Elsa3.Activities.Design.Import.Contracts.IReusableActivityImportOperationService.ExpandSelectionAsync(string! collectionHandle, string! planId, System.Collections.Generic.IReadOnlyCollection<string!>! selectedSourceVersionIds, Elsa3.Activities.Design.Import.Models.ReusableActivityImportAccessScope! accessScope, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa3.Activities.Design.Import.Models.ReusableActivityImportSelectionReadiness!>
+Elsa3.Activities.Design.Import.Contracts.IReusableActivityImportOperationService.GetStatusAsync(string! idempotencyKey, Elsa3.Activities.Design.Import.Models.ReusableActivityImportAccessScope! accessScope, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa3.Activities.Design.Import.Models.ReusableActivityImportReceipt!>
+Elsa3.Activities.Design.Import.Contracts.IReusableActivityImportOperationService.UploadAsync(System.IO.Stream! json, long? contentLength, Elsa3.Activities.Design.Import.Models.ReusableActivityImportAccessScope! accessScope, System.Collections.Generic.IReadOnlyList<string!>? alsoAsWorkflow = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa3.Activities.Design.Import.Models.ReusableActivityImportUploadResult!>
+Elsa3.Activities.Design.Import.Contracts.IReusableActivityImportOperationStore
+Elsa3.Activities.Design.Import.Contracts.IReusableActivityImportOperationStore.DeleteCollectionAsync(string! handle, Elsa3.Activities.Design.Import.Models.ReusableActivityImportAccessScope! accessScope, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<bool>
+Elsa3.Activities.Design.Import.Contracts.IReusableActivityImportOperationStore.DeleteExpiredCollectionsAsync(System.DateTimeOffset expiresAtOrBefore, int maxCount, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<int>
+Elsa3.Activities.Design.Import.Contracts.IReusableActivityImportOperationStore.FindCollectionAsync(string! handle, Elsa3.Activities.Design.Import.Models.ReusableActivityImportAccessScope! accessScope, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa3.Activities.Design.Import.Models.ReusableActivityImportCollectionHandle?>
+Elsa3.Activities.Design.Import.Contracts.IReusableActivityImportOperationStore.FindReceiptAsync(string! idempotencyKey, Elsa3.Activities.Design.Import.Models.ReusableActivityImportAccessScope! accessScope, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa3.Activities.Design.Import.Models.ReusableActivityImportReceipt?>
+Elsa3.Activities.Design.Import.Contracts.IReusableActivityImportOperationStore.TryCreateCollectionAsync(Elsa3.Activities.Design.Import.Models.ReusableActivityImportCollectionHandle! collection, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<bool>
+Elsa3.Activities.Design.Import.Contracts.IReusableActivityImportPublisher
+Elsa3.Activities.Design.Import.Contracts.IReusableActivityImportPublisher.PublishAsync(Elsa3.Activities.Design.Import.Contracts.ReusableActivityImportPublishRequest! request, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa3.Activities.Design.Import.Contracts.ReusableActivityImportPublishOutcome!>
+Elsa3.Activities.Design.Import.Contracts.IReusableActivityTriggerClassifier
+Elsa3.Activities.Design.Import.Contracts.IReusableActivityTriggerClassifier.IsTriggerAsync(string! elsa3ActivityType, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<bool?>
+Elsa3.Activities.Design.Import.Contracts.ReusableActivityImportPublishOutcome
+Elsa3.Activities.Design.Import.Contracts.ReusableActivityImportPublishOutcome.<Clone>$() -> Elsa3.Activities.Design.Import.Contracts.ReusableActivityImportPublishOutcome!
+Elsa3.Activities.Design.Import.Contracts.ReusableActivityImportPublishOutcome.Deconstruct(out bool Published, out string? ErrorCode, out System.Collections.Generic.IReadOnlyList<Elsa.Activities.Design.Core.Models.ActivityDiagnostic!>! Diagnostics) -> void
+Elsa3.Activities.Design.Import.Contracts.ReusableActivityImportPublishOutcome.Diagnostics.get -> System.Collections.Generic.IReadOnlyList<Elsa.Activities.Design.Core.Models.ActivityDiagnostic!>!
+Elsa3.Activities.Design.Import.Contracts.ReusableActivityImportPublishOutcome.Diagnostics.init -> void
+Elsa3.Activities.Design.Import.Contracts.ReusableActivityImportPublishOutcome.Equals(Elsa3.Activities.Design.Import.Contracts.ReusableActivityImportPublishOutcome? other) -> bool
+Elsa3.Activities.Design.Import.Contracts.ReusableActivityImportPublishOutcome.ErrorCode.get -> string?
+Elsa3.Activities.Design.Import.Contracts.ReusableActivityImportPublishOutcome.ErrorCode.init -> void
+Elsa3.Activities.Design.Import.Contracts.ReusableActivityImportPublishOutcome.Published.get -> bool
+Elsa3.Activities.Design.Import.Contracts.ReusableActivityImportPublishOutcome.Published.init -> void
+Elsa3.Activities.Design.Import.Contracts.ReusableActivityImportPublishOutcome.ReusableActivityImportPublishOutcome(bool Published, string? ErrorCode, System.Collections.Generic.IReadOnlyList<Elsa.Activities.Design.Core.Models.ActivityDiagnostic!>! Diagnostics) -> void
+Elsa3.Activities.Design.Import.Contracts.ReusableActivityImportPublishRequest
+Elsa3.Activities.Design.Import.Contracts.ReusableActivityImportPublishRequest.<Clone>$() -> Elsa3.Activities.Design.Import.Contracts.ReusableActivityImportPublishRequest!
+Elsa3.Activities.Design.Import.Contracts.ReusableActivityImportPublishRequest.Deconstruct(out string! DraftId, out long DraftRevision, out string? ExpectedDefinitionHeadVersionId, out string! Version, out string! IdempotencyKey, out string? TenantId) -> void
+Elsa3.Activities.Design.Import.Contracts.ReusableActivityImportPublishRequest.DraftId.get -> string!
+Elsa3.Activities.Design.Import.Contracts.ReusableActivityImportPublishRequest.DraftId.init -> void
+Elsa3.Activities.Design.Import.Contracts.ReusableActivityImportPublishRequest.DraftRevision.get -> long
+Elsa3.Activities.Design.Import.Contracts.ReusableActivityImportPublishRequest.DraftRevision.init -> void
+Elsa3.Activities.Design.Import.Contracts.ReusableActivityImportPublishRequest.Equals(Elsa3.Activities.Design.Import.Contracts.ReusableActivityImportPublishRequest? other) -> bool
+Elsa3.Activities.Design.Import.Contracts.ReusableActivityImportPublishRequest.ExpectedDefinitionHeadVersionId.get -> string?
+Elsa3.Activities.Design.Import.Contracts.ReusableActivityImportPublishRequest.ExpectedDefinitionHeadVersionId.init -> void
+Elsa3.Activities.Design.Import.Contracts.ReusableActivityImportPublishRequest.IdempotencyKey.get -> string!
+Elsa3.Activities.Design.Import.Contracts.ReusableActivityImportPublishRequest.IdempotencyKey.init -> void
+Elsa3.Activities.Design.Import.Contracts.ReusableActivityImportPublishRequest.ReusableActivityImportPublishRequest(string! DraftId, long DraftRevision, string? ExpectedDefinitionHeadVersionId, string! Version, string! IdempotencyKey, string? TenantId) -> void
+Elsa3.Activities.Design.Import.Contracts.ReusableActivityImportPublishRequest.TenantId.get -> string?
+Elsa3.Activities.Design.Import.Contracts.ReusableActivityImportPublishRequest.TenantId.init -> void
+Elsa3.Activities.Design.Import.Contracts.ReusableActivityImportPublishRequest.Version.get -> string!
+Elsa3.Activities.Design.Import.Contracts.ReusableActivityImportPublishRequest.Version.init -> void
+Elsa3.Activities.Design.Import.Elsa3ImportActivitiesFeature
+Elsa3.Activities.Design.Import.Elsa3ImportActivitiesFeature.ConfigureServices(Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> void
+Elsa3.Activities.Design.Import.Elsa3ImportActivitiesFeature.Elsa3ImportActivitiesFeature() -> void
+Elsa3.Activities.Design.Import.Elsa3ImportActivitiesFeature.ImportOptions.get -> Elsa3.Activities.Design.Import.Services.ReusableActivityImportOptions!
+Elsa3.Activities.Design.Import.Elsa3ImportActivitiesFeature.ImportOptions.set -> void
+Elsa3.Activities.Design.Import.Elsa3ImportActivitiesFeature.MapEndpoints(Microsoft.AspNetCore.Routing.IEndpointRouteBuilder! endpoints, Microsoft.Extensions.Hosting.IHostEnvironment? environment) -> void
+Elsa3.Activities.Design.Import.Elsa3ImportActivitiesFeature.WorkflowCollectionSourceTypes.get -> System.Collections.Generic.IEnumerable<string!>!
+Elsa3.Activities.Design.Import.Elsa3ImportActivitiesFeature.WorkflowCollectionSourceTypes.set -> void
+Elsa3.Activities.Design.Import.Endpoints.Collections.Analyze.AnalyzeReusableActivityCollectionRequest
+Elsa3.Activities.Design.Import.Endpoints.Collections.Analyze.AnalyzeReusableActivityCollectionRequest.<Clone>$() -> Elsa3.Activities.Design.Import.Endpoints.Collections.Analyze.AnalyzeReusableActivityCollectionRequest!
+Elsa3.Activities.Design.Import.Endpoints.Collections.Analyze.AnalyzeReusableActivityCollectionRequest.AnalyzeReusableActivityCollectionRequest(string! CollectionHandle, int? Offset = null, int? Limit = null) -> void
+Elsa3.Activities.Design.Import.Endpoints.Collections.Analyze.AnalyzeReusableActivityCollectionRequest.CollectionHandle.get -> string!
+Elsa3.Activities.Design.Import.Endpoints.Collections.Analyze.AnalyzeReusableActivityCollectionRequest.CollectionHandle.init -> void
+Elsa3.Activities.Design.Import.Endpoints.Collections.Analyze.AnalyzeReusableActivityCollectionRequest.Deconstruct(out string! CollectionHandle, out int? Offset, out int? Limit) -> void
+Elsa3.Activities.Design.Import.Endpoints.Collections.Analyze.AnalyzeReusableActivityCollectionRequest.Equals(Elsa3.Activities.Design.Import.Endpoints.Collections.Analyze.AnalyzeReusableActivityCollectionRequest? other) -> bool
+Elsa3.Activities.Design.Import.Endpoints.Collections.Analyze.AnalyzeReusableActivityCollectionRequest.Limit.get -> int?
+Elsa3.Activities.Design.Import.Endpoints.Collections.Analyze.AnalyzeReusableActivityCollectionRequest.Limit.init -> void
+Elsa3.Activities.Design.Import.Endpoints.Collections.Analyze.AnalyzeReusableActivityCollectionRequest.Offset.get -> int?
+Elsa3.Activities.Design.Import.Endpoints.Collections.Analyze.AnalyzeReusableActivityCollectionRequest.Offset.init -> void
+Elsa3.Activities.Design.Import.Endpoints.Collections.Analyze.Endpoint
+Elsa3.Activities.Design.Import.Endpoints.Collections.Analyze.Endpoint.Endpoint(Elsa3.Activities.Design.Import.Contracts.IReusableActivityImportOperationService! service, Microsoft.Extensions.Options.IOptions<Elsa3.Activities.Design.Import.Services.ReusableActivityImportOptions!>! options) -> void
+Elsa3.Activities.Design.Import.Endpoints.Collections.Apply.Endpoint
+Elsa3.Activities.Design.Import.Endpoints.Collections.Apply.Endpoint.Endpoint(Elsa3.Activities.Design.Import.Contracts.IReusableActivityImportOperationService! service) -> void
+Elsa3.Activities.Design.Import.Endpoints.Collections.ApplyDrafts.Endpoint
+Elsa3.Activities.Design.Import.Endpoints.Collections.ApplyDrafts.Endpoint.Endpoint(Elsa3.Activities.Design.Import.Contracts.IReusableActivityImportOperationService! service) -> void
+Elsa3.Activities.Design.Import.Endpoints.Collections.Selection.Endpoint
+Elsa3.Activities.Design.Import.Endpoints.Collections.Selection.Endpoint.Endpoint(Elsa3.Activities.Design.Import.Contracts.IReusableActivityImportOperationService! service) -> void
+Elsa3.Activities.Design.Import.Endpoints.Collections.Upload.Endpoint
+Elsa3.Activities.Design.Import.Endpoints.Collections.Upload.Endpoint.Endpoint(Elsa3.Activities.Design.Import.Contracts.IReusableActivityImportOperationService! service) -> void
+Elsa3.Activities.Design.Import.Endpoints.Imports.Status.Endpoint
+Elsa3.Activities.Design.Import.Endpoints.Imports.Status.Endpoint.Endpoint(Elsa3.Activities.Design.Import.Contracts.IReusableActivityImportOperationService! service) -> void
+Elsa3.Activities.Design.Import.Endpoints.Imports.Status.GetReusableActivityImportStatusRequest
+Elsa3.Activities.Design.Import.Endpoints.Imports.Status.GetReusableActivityImportStatusRequest.<Clone>$() -> Elsa3.Activities.Design.Import.Endpoints.Imports.Status.GetReusableActivityImportStatusRequest!
+Elsa3.Activities.Design.Import.Endpoints.Imports.Status.GetReusableActivityImportStatusRequest.Deconstruct(out string! IdempotencyKey) -> void
+Elsa3.Activities.Design.Import.Endpoints.Imports.Status.GetReusableActivityImportStatusRequest.Equals(Elsa3.Activities.Design.Import.Endpoints.Imports.Status.GetReusableActivityImportStatusRequest? other) -> bool
+Elsa3.Activities.Design.Import.Endpoints.Imports.Status.GetReusableActivityImportStatusRequest.GetReusableActivityImportStatusRequest(string! IdempotencyKey) -> void
+Elsa3.Activities.Design.Import.Endpoints.Imports.Status.GetReusableActivityImportStatusRequest.IdempotencyKey.get -> string!
+Elsa3.Activities.Design.Import.Endpoints.Imports.Status.GetReusableActivityImportStatusRequest.IdempotencyKey.init -> void
+Elsa3.Activities.Design.Import.Endpoints.ReusableActivityDraftApplyHttpRequest
+Elsa3.Activities.Design.Import.Endpoints.ReusableActivityDraftApplyHttpRequest.<Clone>$() -> Elsa3.Activities.Design.Import.Endpoints.ReusableActivityDraftApplyHttpRequest!
+Elsa3.Activities.Design.Import.Endpoints.ReusableActivityDraftApplyHttpRequest.Deconstruct(out string! PlanId, out System.Collections.Generic.IReadOnlyCollection<string!>! SelectedSourceVersionIds, out string! IdempotencyKey, out bool? PublishImportedActivities) -> void
+Elsa3.Activities.Design.Import.Endpoints.ReusableActivityDraftApplyHttpRequest.Equals(Elsa3.Activities.Design.Import.Endpoints.ReusableActivityDraftApplyHttpRequest? other) -> bool
+Elsa3.Activities.Design.Import.Endpoints.ReusableActivityDraftApplyHttpRequest.IdempotencyKey.get -> string!
+Elsa3.Activities.Design.Import.Endpoints.ReusableActivityDraftApplyHttpRequest.IdempotencyKey.init -> void
+Elsa3.Activities.Design.Import.Endpoints.ReusableActivityDraftApplyHttpRequest.PlanId.get -> string!
+Elsa3.Activities.Design.Import.Endpoints.ReusableActivityDraftApplyHttpRequest.PlanId.init -> void
+Elsa3.Activities.Design.Import.Endpoints.ReusableActivityDraftApplyHttpRequest.PublishImportedActivities.get -> bool?
+Elsa3.Activities.Design.Import.Endpoints.ReusableActivityDraftApplyHttpRequest.PublishImportedActivities.init -> void
+Elsa3.Activities.Design.Import.Endpoints.ReusableActivityDraftApplyHttpRequest.ReusableActivityDraftApplyHttpRequest(string! PlanId, System.Collections.Generic.IReadOnlyCollection<string!>! SelectedSourceVersionIds, string! IdempotencyKey, bool? PublishImportedActivities = null) -> void
+Elsa3.Activities.Design.Import.Endpoints.ReusableActivityDraftApplyHttpRequest.SelectedSourceVersionIds.get -> System.Collections.Generic.IReadOnlyCollection<string!>!
+Elsa3.Activities.Design.Import.Endpoints.ReusableActivityDraftApplyHttpRequest.SelectedSourceVersionIds.init -> void
+Elsa3.Activities.Design.Import.Endpoints.ReusableActivityImportApi
+Elsa3.Activities.Design.Import.Endpoints.ReusableActivityImportApplyHttpRequest
+Elsa3.Activities.Design.Import.Endpoints.ReusableActivityImportApplyHttpRequest.<Clone>$() -> Elsa3.Activities.Design.Import.Endpoints.ReusableActivityImportApplyHttpRequest!
+Elsa3.Activities.Design.Import.Endpoints.ReusableActivityImportApplyHttpRequest.Deconstruct(out string! PlanId, out System.Collections.Generic.IReadOnlyCollection<string!>! SelectedSourceVersionIds, out string! IdempotencyKey) -> void
+Elsa3.Activities.Design.Import.Endpoints.ReusableActivityImportApplyHttpRequest.Equals(Elsa3.Activities.Design.Import.Endpoints.ReusableActivityImportApplyHttpRequest? other) -> bool
+Elsa3.Activities.Design.Import.Endpoints.ReusableActivityImportApplyHttpRequest.IdempotencyKey.get -> string!
+Elsa3.Activities.Design.Import.Endpoints.ReusableActivityImportApplyHttpRequest.IdempotencyKey.init -> void
+Elsa3.Activities.Design.Import.Endpoints.ReusableActivityImportApplyHttpRequest.PlanId.get -> string!
+Elsa3.Activities.Design.Import.Endpoints.ReusableActivityImportApplyHttpRequest.PlanId.init -> void
+Elsa3.Activities.Design.Import.Endpoints.ReusableActivityImportApplyHttpRequest.ReusableActivityImportApplyHttpRequest(string! PlanId, System.Collections.Generic.IReadOnlyCollection<string!>! SelectedSourceVersionIds, string! IdempotencyKey) -> void
+Elsa3.Activities.Design.Import.Endpoints.ReusableActivityImportApplyHttpRequest.SelectedSourceVersionIds.get -> System.Collections.Generic.IReadOnlyCollection<string!>!
+Elsa3.Activities.Design.Import.Endpoints.ReusableActivityImportApplyHttpRequest.SelectedSourceVersionIds.init -> void
+Elsa3.Activities.Design.Import.Endpoints.ReusableActivityImportFaultRenderer
+Elsa3.Activities.Design.Import.Endpoints.ReusableActivityImportFaultRenderer.ReusableActivityImportFaultRenderer() -> void
+Elsa3.Activities.Design.Import.Endpoints.ReusableActivityImportFaultRenderer.TryWriteAsync(Microsoft.AspNetCore.Http.HttpContext! context, System.Exception! exception) -> System.Threading.Tasks.ValueTask<bool>
+Elsa3.Activities.Design.Import.Endpoints.ReusableActivityImportHttp
+Elsa3.Activities.Design.Import.Endpoints.ReusableActivityImportProblemWriter
+Elsa3.Activities.Design.Import.Endpoints.ReusableActivityImportProblemWriter.ReusableActivityImportProblemWriter() -> void
+Elsa3.Activities.Design.Import.Endpoints.ReusableActivityImportProblemWriter.WriteAsync(Microsoft.AspNetCore.Http.HttpContext! context, MinimalEndpoints.EndpointProblem! problem) -> System.Threading.Tasks.Task!
+Elsa3.Activities.Design.Import.Endpoints.ReusableActivityImportSelectionRequest
+Elsa3.Activities.Design.Import.Endpoints.ReusableActivityImportSelectionRequest.<Clone>$() -> Elsa3.Activities.Design.Import.Endpoints.ReusableActivityImportSelectionRequest!
+Elsa3.Activities.Design.Import.Endpoints.ReusableActivityImportSelectionRequest.Deconstruct(out string! PlanId, out System.Collections.Generic.IReadOnlyCollection<string!>! SelectedSourceVersionIds) -> void
+Elsa3.Activities.Design.Import.Endpoints.ReusableActivityImportSelectionRequest.Equals(Elsa3.Activities.Design.Import.Endpoints.ReusableActivityImportSelectionRequest? other) -> bool
+Elsa3.Activities.Design.Import.Endpoints.ReusableActivityImportSelectionRequest.PlanId.get -> string!
+Elsa3.Activities.Design.Import.Endpoints.ReusableActivityImportSelectionRequest.PlanId.init -> void
+Elsa3.Activities.Design.Import.Endpoints.ReusableActivityImportSelectionRequest.ReusableActivityImportSelectionRequest(string! PlanId, System.Collections.Generic.IReadOnlyCollection<string!>! SelectedSourceVersionIds) -> void
+Elsa3.Activities.Design.Import.Endpoints.ReusableActivityImportSelectionRequest.SelectedSourceVersionIds.get -> System.Collections.Generic.IReadOnlyCollection<string!>!
+Elsa3.Activities.Design.Import.Endpoints.ReusableActivityImportSelectionRequest.SelectedSourceVersionIds.init -> void
+Elsa3.Activities.Design.Import.Models.Elsa3ImportedActivityNodes
+Elsa3.Activities.Design.Import.Models.ImportedReusableActivity
+Elsa3.Activities.Design.Import.Models.ImportedReusableActivity.<Clone>$() -> Elsa3.Activities.Design.Import.Models.ImportedReusableActivity!
+Elsa3.Activities.Design.Import.Models.ImportedReusableActivity.AuthoringState.get -> Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionAuthoringState!
+Elsa3.Activities.Design.Import.Models.ImportedReusableActivity.AuthoringState.init -> void
+Elsa3.Activities.Design.Import.Models.ImportedReusableActivity.Body.get -> Elsa.Workflows.Design.Core.Models.WorkflowDefinitionState!
+Elsa3.Activities.Design.Import.Models.ImportedReusableActivity.Body.init -> void
+Elsa3.Activities.Design.Import.Models.ImportedReusableActivity.Deconstruct(out string! SourceDefinitionId, out Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinition! Definition, out Elsa3.Activities.Design.Import.Models.ImportedReusableActivityVersion! Version, out Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionAuthoringState! AuthoringState, out Elsa.Workflows.Design.Core.Models.WorkflowDefinitionState! Body) -> void
+Elsa3.Activities.Design.Import.Models.ImportedReusableActivity.Definition.get -> Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinition!
+Elsa3.Activities.Design.Import.Models.ImportedReusableActivity.Definition.init -> void
+Elsa3.Activities.Design.Import.Models.ImportedReusableActivity.Equals(Elsa3.Activities.Design.Import.Models.ImportedReusableActivity? other) -> bool
+Elsa3.Activities.Design.Import.Models.ImportedReusableActivity.ImportedReusableActivity(string! SourceDefinitionId, Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinition! Definition, Elsa3.Activities.Design.Import.Models.ImportedReusableActivityVersion! Version, Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionAuthoringState! AuthoringState, Elsa.Workflows.Design.Core.Models.WorkflowDefinitionState! Body) -> void
+Elsa3.Activities.Design.Import.Models.ImportedReusableActivity.SourceDefinitionId.get -> string!
+Elsa3.Activities.Design.Import.Models.ImportedReusableActivity.SourceDefinitionId.init -> void
+Elsa3.Activities.Design.Import.Models.ImportedReusableActivity.Version.get -> Elsa3.Activities.Design.Import.Models.ImportedReusableActivityVersion!
+Elsa3.Activities.Design.Import.Models.ImportedReusableActivity.Version.init -> void
+Elsa3.Activities.Design.Import.Models.ImportedReusableActivityVersion
+Elsa3.Activities.Design.Import.Models.ImportedReusableActivityVersion.<Clone>$() -> Elsa3.Activities.Design.Import.Models.ImportedReusableActivityVersion!
+Elsa3.Activities.Design.Import.Models.ImportedReusableActivityVersion.Contract.get -> Elsa.Activities.Design.Core.Models.ActivityContract!
+Elsa3.Activities.Design.Import.Models.ImportedReusableActivityVersion.Contract.init -> void
+Elsa3.Activities.Design.Import.Models.ImportedReusableActivityVersion.ConverterRevision.get -> int
+Elsa3.Activities.Design.Import.Models.ImportedReusableActivityVersion.ConverterRevision.init -> void
+Elsa3.Activities.Design.Import.Models.ImportedReusableActivityVersion.CreatedAt.get -> System.DateTimeOffset
+Elsa3.Activities.Design.Import.Models.ImportedReusableActivityVersion.CreatedAt.init -> void
+Elsa3.Activities.Design.Import.Models.ImportedReusableActivityVersion.Deconstruct(out string! Id, out string! DefinitionId, out string! Version, out string! SourceVersionId, out Elsa.Activities.Design.Core.Models.ActivityContract! Contract, out System.Text.Json.JsonElement GraphManifest, out System.Collections.Generic.IReadOnlyList<string!>! DependsOn, out System.DateTimeOffset CreatedAt, out int ConverterRevision) -> void
+Elsa3.Activities.Design.Import.Models.ImportedReusableActivityVersion.DefinitionId.get -> string!
+Elsa3.Activities.Design.Import.Models.ImportedReusableActivityVersion.DefinitionId.init -> void
+Elsa3.Activities.Design.Import.Models.ImportedReusableActivityVersion.DependsOn.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Elsa3.Activities.Design.Import.Models.ImportedReusableActivityVersion.DependsOn.init -> void
+Elsa3.Activities.Design.Import.Models.ImportedReusableActivityVersion.DraftId.get -> string!
+Elsa3.Activities.Design.Import.Models.ImportedReusableActivityVersion.Equals(Elsa3.Activities.Design.Import.Models.ImportedReusableActivityVersion? other) -> bool
+Elsa3.Activities.Design.Import.Models.ImportedReusableActivityVersion.GraphManifest.get -> System.Text.Json.JsonElement
+Elsa3.Activities.Design.Import.Models.ImportedReusableActivityVersion.GraphManifest.init -> void
+Elsa3.Activities.Design.Import.Models.ImportedReusableActivityVersion.Id.get -> string!
+Elsa3.Activities.Design.Import.Models.ImportedReusableActivityVersion.Id.init -> void
+Elsa3.Activities.Design.Import.Models.ImportedReusableActivityVersion.ImportedReusableActivityVersion(string! Id, string! DefinitionId, string! Version, string! SourceVersionId, Elsa.Activities.Design.Core.Models.ActivityContract! Contract, System.Text.Json.JsonElement GraphManifest, System.Collections.Generic.IReadOnlyList<string!>! DependsOn, System.DateTimeOffset CreatedAt, int ConverterRevision = 0) -> void
+Elsa3.Activities.Design.Import.Models.ImportedReusableActivityVersion.Layout.get -> System.Collections.Generic.IReadOnlyList<Elsa3.Models.Elsa3ConvertedNodePosition!>!
+Elsa3.Activities.Design.Import.Models.ImportedReusableActivityVersion.Layout.init -> void
+Elsa3.Activities.Design.Import.Models.ImportedReusableActivityVersion.SourceVersionId.get -> string!
+Elsa3.Activities.Design.Import.Models.ImportedReusableActivityVersion.SourceVersionId.init -> void
+Elsa3.Activities.Design.Import.Models.ImportedReusableActivityVersion.TenantId.get -> string?
+Elsa3.Activities.Design.Import.Models.ImportedReusableActivityVersion.TenantId.set -> void
+Elsa3.Activities.Design.Import.Models.ImportedReusableActivityVersion.Version.get -> string!
+Elsa3.Activities.Design.Import.Models.ImportedReusableActivityVersion.Version.init -> void
+Elsa3.Activities.Design.Import.Models.ImportedWorkflow
+Elsa3.Activities.Design.Import.Models.ImportedWorkflow.<Clone>$() -> Elsa3.Activities.Design.Import.Models.ImportedWorkflow!
+Elsa3.Activities.Design.Import.Models.ImportedWorkflow.Deconstruct(out string! SourceDefinitionId, out string! SourceVersionId, out Elsa.Workflows.Design.Persistence.Core.Entities.WorkflowDefinition! Definition, out Elsa.Workflows.Design.Persistence.Core.Entities.WorkflowDefinitionVersion! Version) -> void
+Elsa3.Activities.Design.Import.Models.ImportedWorkflow.Definition.get -> Elsa.Workflows.Design.Persistence.Core.Entities.WorkflowDefinition!
+Elsa3.Activities.Design.Import.Models.ImportedWorkflow.Definition.init -> void
+Elsa3.Activities.Design.Import.Models.ImportedWorkflow.Equals(Elsa3.Activities.Design.Import.Models.ImportedWorkflow? other) -> bool
+Elsa3.Activities.Design.Import.Models.ImportedWorkflow.ImportedWorkflow(string! SourceDefinitionId, string! SourceVersionId, Elsa.Workflows.Design.Persistence.Core.Entities.WorkflowDefinition! Definition, Elsa.Workflows.Design.Persistence.Core.Entities.WorkflowDefinitionVersion! Version) -> void
+Elsa3.Activities.Design.Import.Models.ImportedWorkflow.Layout.get -> System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Design.Persistence.Core.Entities.DesignMetadataRecord!>!
+Elsa3.Activities.Design.Import.Models.ImportedWorkflow.Layout.init -> void
+Elsa3.Activities.Design.Import.Models.ImportedWorkflow.SourceDefinitionId.get -> string!
+Elsa3.Activities.Design.Import.Models.ImportedWorkflow.SourceDefinitionId.init -> void
+Elsa3.Activities.Design.Import.Models.ImportedWorkflow.SourceVersionId.get -> string!
+Elsa3.Activities.Design.Import.Models.ImportedWorkflow.SourceVersionId.init -> void
+Elsa3.Activities.Design.Import.Models.ImportedWorkflow.Version.get -> Elsa.Workflows.Design.Persistence.Core.Entities.WorkflowDefinitionVersion!
+Elsa3.Activities.Design.Import.Models.ImportedWorkflow.Version.init -> void
+Elsa3.Activities.Design.Import.Models.ReusableActivityDependency
+Elsa3.Activities.Design.Import.Models.ReusableActivityDependency.<Clone>$() -> Elsa3.Activities.Design.Import.Models.ReusableActivityDependency!
+Elsa3.Activities.Design.Import.Models.ReusableActivityDependency.Deconstruct(out string! OwnerSourceVersionId, out string! TargetSourceDefinitionId, out string! TargetSourceVersionId, out string! TargetActivityDefinitionVersionId, out string! NodeId) -> void
+Elsa3.Activities.Design.Import.Models.ReusableActivityDependency.Equals(Elsa3.Activities.Design.Import.Models.ReusableActivityDependency? other) -> bool
+Elsa3.Activities.Design.Import.Models.ReusableActivityDependency.NodeId.get -> string!
+Elsa3.Activities.Design.Import.Models.ReusableActivityDependency.NodeId.init -> void
+Elsa3.Activities.Design.Import.Models.ReusableActivityDependency.OwnerSourceVersionId.get -> string!
+Elsa3.Activities.Design.Import.Models.ReusableActivityDependency.OwnerSourceVersionId.init -> void
+Elsa3.Activities.Design.Import.Models.ReusableActivityDependency.ReusableActivityDependency(string! OwnerSourceVersionId, string! TargetSourceDefinitionId, string! TargetSourceVersionId, string! TargetActivityDefinitionVersionId, string! NodeId) -> void
+Elsa3.Activities.Design.Import.Models.ReusableActivityDependency.TargetActivityDefinitionVersionId.get -> string!
+Elsa3.Activities.Design.Import.Models.ReusableActivityDependency.TargetActivityDefinitionVersionId.init -> void
+Elsa3.Activities.Design.Import.Models.ReusableActivityDependency.TargetSourceDefinitionId.get -> string!
+Elsa3.Activities.Design.Import.Models.ReusableActivityDependency.TargetSourceDefinitionId.init -> void
+Elsa3.Activities.Design.Import.Models.ReusableActivityDependency.TargetSourceVersionId.get -> string!
+Elsa3.Activities.Design.Import.Models.ReusableActivityDependency.TargetSourceVersionId.init -> void
+Elsa3.Activities.Design.Import.Models.ReusableActivityDirectStart
+Elsa3.Activities.Design.Import.Models.ReusableActivityDirectStart.<Clone>$() -> Elsa3.Activities.Design.Import.Models.ReusableActivityDirectStart!
+Elsa3.Activities.Design.Import.Models.ReusableActivityDirectStart.ActivityType.get -> string!
+Elsa3.Activities.Design.Import.Models.ReusableActivityDirectStart.ActivityType.init -> void
+Elsa3.Activities.Design.Import.Models.ReusableActivityDirectStart.Deconstruct(out string! NodeId, out string! ActivityType) -> void
+Elsa3.Activities.Design.Import.Models.ReusableActivityDirectStart.Equals(Elsa3.Activities.Design.Import.Models.ReusableActivityDirectStart? other) -> bool
+Elsa3.Activities.Design.Import.Models.ReusableActivityDirectStart.NodeId.get -> string!
+Elsa3.Activities.Design.Import.Models.ReusableActivityDirectStart.NodeId.init -> void
+Elsa3.Activities.Design.Import.Models.ReusableActivityDirectStart.ReusableActivityDirectStart(string! NodeId, string! ActivityType) -> void
+Elsa3.Activities.Design.Import.Models.ReusableActivityDraftImportUnavailableException
+Elsa3.Activities.Design.Import.Models.ReusableActivityDraftImportUnavailableException.ReusableActivityDraftImportUnavailableException(string! message) -> void
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportAccessScope
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportAccessScope.<Clone>$() -> Elsa3.Activities.Design.Import.Models.ReusableActivityImportAccessScope!
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportAccessScope.Deconstruct(out string? TenantId, out string! UserId) -> void
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportAccessScope.Equals(Elsa3.Activities.Design.Import.Models.ReusableActivityImportAccessScope? other) -> bool
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportAccessScope.ReusableActivityImportAccessScope(string? TenantId, string! UserId) -> void
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportAccessScope.TenantId.get -> string?
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportAccessScope.TenantId.init -> void
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportAccessScope.TenantScope.get -> string!
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportAccessScope.UserId.get -> string!
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportAccessScope.UserId.init -> void
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportAnalysisPage
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportAnalysisPage.<Clone>$() -> Elsa3.Activities.Design.Import.Models.ReusableActivityImportAnalysisPage!
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportAnalysisPage.CollectionHandle.get -> string!
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportAnalysisPage.CollectionHandle.init -> void
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportAnalysisPage.Deconstruct(out string! CollectionHandle, out string! PlanId, out int Offset, out int Limit, out int Processed, out int Total, out int ProcessedDiagnostics, out int TotalDiagnostics, out bool IsComplete, out int? NextOffset, out System.Collections.Generic.IReadOnlyList<Elsa3.Activities.Design.Import.Models.ReusableActivityImportItem!>! Items, out System.Collections.Generic.IReadOnlyList<Elsa3.Models.Elsa3MigrationDiagnostic!>! Diagnostics) -> void
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportAnalysisPage.Diagnostics.get -> System.Collections.Generic.IReadOnlyList<Elsa3.Models.Elsa3MigrationDiagnostic!>!
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportAnalysisPage.Diagnostics.init -> void
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportAnalysisPage.Equals(Elsa3.Activities.Design.Import.Models.ReusableActivityImportAnalysisPage? other) -> bool
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportAnalysisPage.IsComplete.get -> bool
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportAnalysisPage.IsComplete.init -> void
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportAnalysisPage.Items.get -> System.Collections.Generic.IReadOnlyList<Elsa3.Activities.Design.Import.Models.ReusableActivityImportItem!>!
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportAnalysisPage.Items.init -> void
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportAnalysisPage.Limit.get -> int
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportAnalysisPage.Limit.init -> void
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportAnalysisPage.NextOffset.get -> int?
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportAnalysisPage.NextOffset.init -> void
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportAnalysisPage.Offset.get -> int
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportAnalysisPage.Offset.init -> void
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportAnalysisPage.PlanId.get -> string!
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportAnalysisPage.PlanId.init -> void
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportAnalysisPage.Processed.get -> int
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportAnalysisPage.Processed.init -> void
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportAnalysisPage.ProcessedDiagnostics.get -> int
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportAnalysisPage.ProcessedDiagnostics.init -> void
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportAnalysisPage.ReusableActivityImportAnalysisPage(string! CollectionHandle, string! PlanId, int Offset, int Limit, int Processed, int Total, int ProcessedDiagnostics, int TotalDiagnostics, bool IsComplete, int? NextOffset, System.Collections.Generic.IReadOnlyList<Elsa3.Activities.Design.Import.Models.ReusableActivityImportItem!>! Items, System.Collections.Generic.IReadOnlyList<Elsa3.Models.Elsa3MigrationDiagnostic!>! Diagnostics) -> void
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportAnalysisPage.Total.get -> int
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportAnalysisPage.Total.init -> void
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportAnalysisPage.TotalDiagnostics.get -> int
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportAnalysisPage.TotalDiagnostics.init -> void
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportApplyRequest
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportApplyRequest.<Clone>$() -> Elsa3.Activities.Design.Import.Models.ReusableActivityImportApplyRequest!
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportApplyRequest.AccessScope.get -> Elsa3.Activities.Design.Import.Models.ReusableActivityImportAccessScope?
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportApplyRequest.AccessScope.init -> void
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportApplyRequest.Collection.get -> Elsa3.Activities.Design.Import.Models.ReusableActivityImportCollection!
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportApplyRequest.Collection.init -> void
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportApplyRequest.Deconstruct(out string! PlanId, out Elsa3.Activities.Design.Import.Models.ReusableActivityImportCollection! Collection, out System.Collections.Generic.IReadOnlyCollection<string!>! SelectedSourceVersionIds, out Elsa3.Activities.Design.Import.Models.ReusableActivityImportAccessScope? AccessScope, out string? IdempotencyKey, out string? TenantId, out string? OperationKey) -> void
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportApplyRequest.Equals(Elsa3.Activities.Design.Import.Models.ReusableActivityImportApplyRequest? other) -> bool
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportApplyRequest.IdempotencyKey.get -> string?
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportApplyRequest.IdempotencyKey.init -> void
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportApplyRequest.OperationKey.get -> string?
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportApplyRequest.OperationKey.init -> void
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportApplyRequest.PlanId.get -> string!
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportApplyRequest.PlanId.init -> void
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportApplyRequest.PublishImportedActivities.get -> bool?
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportApplyRequest.PublishImportedActivities.init -> void
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportApplyRequest.ReusableActivityImportApplyRequest(string! PlanId, Elsa3.Activities.Design.Import.Models.ReusableActivityImportCollection! Collection, System.Collections.Generic.IReadOnlyCollection<string!>! SelectedSourceVersionIds, Elsa3.Activities.Design.Import.Models.ReusableActivityImportAccessScope? AccessScope = null, string? IdempotencyKey = null, string? TenantId = null, string? OperationKey = null) -> void
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportApplyRequest.SelectedSourceVersionIds.get -> System.Collections.Generic.IReadOnlyCollection<string!>!
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportApplyRequest.SelectedSourceVersionIds.init -> void
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportApplyRequest.TenantId.get -> string?
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportApplyRequest.TenantId.init -> void
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportApplyResult
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportApplyResult.<Clone>$() -> Elsa3.Activities.Design.Import.Models.ReusableActivityImportApplyResult!
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportApplyResult.AppliedSourceVersionIds.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportApplyResult.AppliedSourceVersionIds.init -> void
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportApplyResult.Deconstruct(out string! PlanId, out System.Collections.Generic.IReadOnlyList<string!>! AppliedSourceVersionIds, out bool NoOp, out Elsa3.Activities.Design.Import.Models.ReusableActivityImportReceipt? Receipt, out System.Collections.Generic.IReadOnlyList<Elsa3.Models.Elsa3MigrationDiagnostic!>? Warnings, out System.Collections.Generic.IReadOnlyList<Elsa3.Activities.Design.Import.Models.ReusableActivityPublicationState!>? Publications, out System.Collections.Generic.IReadOnlyList<Elsa3.Activities.Design.Import.Models.ReusableActivityImportedWorkflowVersion!>? Workflows) -> void
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportApplyResult.Equals(Elsa3.Activities.Design.Import.Models.ReusableActivityImportApplyResult? other) -> bool
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportApplyResult.NoOp.get -> bool
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportApplyResult.NoOp.init -> void
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportApplyResult.PlanId.get -> string!
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportApplyResult.PlanId.init -> void
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportApplyResult.Publications.get -> System.Collections.Generic.IReadOnlyList<Elsa3.Activities.Design.Import.Models.ReusableActivityPublicationState!>?
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportApplyResult.Publications.init -> void
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportApplyResult.Receipt.get -> Elsa3.Activities.Design.Import.Models.ReusableActivityImportReceipt?
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportApplyResult.Receipt.init -> void
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportApplyResult.ReusableActivityImportApplyResult(string! PlanId, System.Collections.Generic.IReadOnlyList<string!>! AppliedSourceVersionIds, bool NoOp, Elsa3.Activities.Design.Import.Models.ReusableActivityImportReceipt? Receipt = null, System.Collections.Generic.IReadOnlyList<Elsa3.Models.Elsa3MigrationDiagnostic!>? Warnings = null, System.Collections.Generic.IReadOnlyList<Elsa3.Activities.Design.Import.Models.ReusableActivityPublicationState!>? Publications = null, System.Collections.Generic.IReadOnlyList<Elsa3.Activities.Design.Import.Models.ReusableActivityImportedWorkflowVersion!>? Workflows = null) -> void
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportApplyResult.Warnings.get -> System.Collections.Generic.IReadOnlyList<Elsa3.Models.Elsa3MigrationDiagnostic!>?
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportApplyResult.Warnings.init -> void
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportApplyResult.Workflows.get -> System.Collections.Generic.IReadOnlyList<Elsa3.Activities.Design.Import.Models.ReusableActivityImportedWorkflowVersion!>?
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportApplyResult.Workflows.init -> void
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportCollection
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportCollection.AlsoAsWorkflow.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportCollection.CollectionId.get -> string!
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportCollection.Definitions.get -> System.Collections.Generic.IReadOnlyList<Elsa3.Models.Elsa3WorkflowDefinition!>!
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportCollection.ReusableActivityImportCollection(string! collectionId, System.Collections.Generic.IReadOnlyList<Elsa3.Models.Elsa3WorkflowDefinition!>! definitions, System.Collections.Generic.IReadOnlyList<string!>? alsoAsWorkflow = null) -> void
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportCollectionHandle
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportCollectionHandle.<Clone>$() -> Elsa3.Activities.Design.Import.Models.ReusableActivityImportCollectionHandle!
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportCollectionHandle.AccessScope.get -> Elsa3.Activities.Design.Import.Models.ReusableActivityImportAccessScope!
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportCollectionHandle.AccessScope.init -> void
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportCollectionHandle.Collection.get -> Elsa3.Activities.Design.Import.Models.ReusableActivityImportCollection!
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportCollectionHandle.Collection.init -> void
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportCollectionHandle.ContentLength.get -> long
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportCollectionHandle.ContentLength.init -> void
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportCollectionHandle.CreatedAt.get -> System.DateTimeOffset
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportCollectionHandle.CreatedAt.init -> void
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportCollectionHandle.Deconstruct(out string! Handle, out Elsa3.Activities.Design.Import.Models.ReusableActivityImportAccessScope! AccessScope, out System.DateTimeOffset CreatedAt, out System.DateTimeOffset ExpiresAt, out long ContentLength, out Elsa3.Activities.Design.Import.Models.ReusableActivityImportCollection! Collection) -> void
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportCollectionHandle.Equals(Elsa3.Activities.Design.Import.Models.ReusableActivityImportCollectionHandle? other) -> bool
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportCollectionHandle.ExpiresAt.get -> System.DateTimeOffset
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportCollectionHandle.ExpiresAt.init -> void
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportCollectionHandle.Handle.get -> string!
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportCollectionHandle.Handle.init -> void
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportCollectionHandle.ReusableActivityImportCollectionHandle(string! Handle, Elsa3.Activities.Design.Import.Models.ReusableActivityImportAccessScope! AccessScope, System.DateTimeOffset CreatedAt, System.DateTimeOffset ExpiresAt, long ContentLength, Elsa3.Activities.Design.Import.Models.ReusableActivityImportCollection! Collection) -> void
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportCollisionException
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportCollisionException.ReusableActivityImportCollisionException(string! message, System.Exception? innerException = null) -> void
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportCommitResult
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportCommitResult.<Clone>$() -> Elsa3.Activities.Design.Import.Models.ReusableActivityImportCommitResult!
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportCommitResult.Deconstruct(out bool NoOp, out Elsa3.Activities.Design.Import.Models.ReusableActivityImportReceipt? Receipt) -> void
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportCommitResult.Equals(Elsa3.Activities.Design.Import.Models.ReusableActivityImportCommitResult? other) -> bool
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportCommitResult.NoOp.get -> bool
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportCommitResult.NoOp.init -> void
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportCommitResult.Receipt.get -> Elsa3.Activities.Design.Import.Models.ReusableActivityImportReceipt?
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportCommitResult.Receipt.init -> void
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportCommitResult.ReusableActivityImportCommitResult(bool NoOp, Elsa3.Activities.Design.Import.Models.ReusableActivityImportReceipt? Receipt = null) -> void
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportDiagnosticCodes
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportExpiredException
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportExpiredException.Handle.get -> string!
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportExpiredException.ReusableActivityImportExpiredException(string! handle) -> void
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportIdempotencyConflictException
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportIdempotencyConflictException.IdempotencyKey.get -> string!
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportIdempotencyConflictException.ReusableActivityImportIdempotencyConflictException(string! idempotencyKey) -> void
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportIdentity
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportItem
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportItem.<Clone>$() -> Elsa3.Activities.Design.Import.Models.ReusableActivityImportItem!
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportItem.ActivityDefinitionId.get -> string?
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportItem.ActivityDefinitionId.init -> void
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportItem.ActivityDefinitionVersionId.get -> string?
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportItem.ActivityDefinitionVersionId.init -> void
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportItem.ActivityTypeKey.get -> string?
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportItem.ActivityTypeKey.init -> void
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportItem.CanApply.get -> bool
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportItem.ConverterRevision.get -> int
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportItem.ConverterRevision.init -> void
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportItem.Deconstruct(out string! SourceDefinitionId, out string! SourceVersionId, out int SourceVersion, out string! SourceFingerprint, out bool IsReusable, out string? WorkflowDefinitionId, out string? WorkflowVersionId, out string? ActivityDefinitionId, out string? ActivityDefinitionVersionId, out string? ActivityTypeKey, out System.Collections.Generic.IReadOnlyList<Elsa3.Activities.Design.Import.Models.ReusableActivityDependency!>! Dependencies, out System.Collections.Generic.IReadOnlyList<Elsa3.Activities.Design.Import.Models.ReusableActivityReferenceRewrite!>! Rewrites, out System.Collections.Generic.IReadOnlyList<Elsa3.Activities.Design.Import.Models.ReusableActivityDirectStart!>! DirectStarts, out System.Collections.Generic.IReadOnlyList<Elsa3.Models.Elsa3MigrationDiagnostic!>! Diagnostics, out int ConverterRevision) -> void
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportItem.Dependencies.get -> System.Collections.Generic.IReadOnlyList<Elsa3.Activities.Design.Import.Models.ReusableActivityDependency!>!
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportItem.Dependencies.init -> void
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportItem.Diagnostics.get -> System.Collections.Generic.IReadOnlyList<Elsa3.Models.Elsa3MigrationDiagnostic!>!
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportItem.Diagnostics.init -> void
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportItem.DirectStarts.get -> System.Collections.Generic.IReadOnlyList<Elsa3.Activities.Design.Import.Models.ReusableActivityDirectStart!>!
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportItem.DirectStarts.init -> void
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportItem.Equals(Elsa3.Activities.Design.Import.Models.ReusableActivityImportItem? other) -> bool
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportItem.IsReusable.get -> bool
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportItem.IsReusable.init -> void
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportItem.ReusableActivityImportItem(string! SourceDefinitionId, string! SourceVersionId, int SourceVersion, string! SourceFingerprint, bool IsReusable, string? WorkflowDefinitionId, string? WorkflowVersionId, string? ActivityDefinitionId, string? ActivityDefinitionVersionId, string? ActivityTypeKey, System.Collections.Generic.IReadOnlyList<Elsa3.Activities.Design.Import.Models.ReusableActivityDependency!>! Dependencies, System.Collections.Generic.IReadOnlyList<Elsa3.Activities.Design.Import.Models.ReusableActivityReferenceRewrite!>! Rewrites, System.Collections.Generic.IReadOnlyList<Elsa3.Activities.Design.Import.Models.ReusableActivityDirectStart!>! DirectStarts, System.Collections.Generic.IReadOnlyList<Elsa3.Models.Elsa3MigrationDiagnostic!>! Diagnostics, int ConverterRevision = 0) -> void
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportItem.Rewrites.get -> System.Collections.Generic.IReadOnlyList<Elsa3.Activities.Design.Import.Models.ReusableActivityReferenceRewrite!>!
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportItem.Rewrites.init -> void
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportItem.SourceDefinitionId.get -> string!
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportItem.SourceDefinitionId.init -> void
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportItem.SourceFingerprint.get -> string!
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportItem.SourceFingerprint.init -> void
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportItem.SourceName.get -> string?
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportItem.SourceName.init -> void
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportItem.SourceVersion.get -> int
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportItem.SourceVersion.init -> void
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportItem.SourceVersionId.get -> string!
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportItem.SourceVersionId.init -> void
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportItem.WorkflowDefinitionId.get -> string?
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportItem.WorkflowDefinitionId.init -> void
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportItem.WorkflowVersionId.get -> string?
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportItem.WorkflowVersionId.init -> void
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportMutation
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportMutation.<Clone>$() -> Elsa3.Activities.Design.Import.Models.ReusableActivityImportMutation!
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportMutation.AccessScope.get -> Elsa3.Activities.Design.Import.Models.ReusableActivityImportAccessScope?
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportMutation.AccessScope.init -> void
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportMutation.Activities.get -> System.Collections.Generic.IReadOnlyList<Elsa3.Activities.Design.Import.Models.ImportedReusableActivity!>!
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportMutation.Activities.init -> void
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportMutation.CollectionId.get -> string!
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportMutation.CollectionId.init -> void
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportMutation.Deconstruct(out string! PlanId, out string! CollectionId, out System.Collections.Generic.IReadOnlyList<string!>! SourceVersionIds, out System.Collections.Generic.IReadOnlyList<Elsa3.Activities.Design.Import.Models.ImportedReusableActivity!>! Activities, out System.Collections.Generic.IReadOnlyList<Elsa3.Activities.Design.Import.Models.ImportedWorkflow!>! Workflows, out Elsa3.Activities.Design.Import.Models.ReusableActivityImportAccessScope? AccessScope, out string? IdempotencyKey, out System.Collections.Generic.IReadOnlyList<Elsa3.Models.Elsa3MigrationDiagnostic!>? Warnings) -> void
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportMutation.Equals(Elsa3.Activities.Design.Import.Models.ReusableActivityImportMutation? other) -> bool
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportMutation.IdempotencyKey.get -> string?
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportMutation.IdempotencyKey.init -> void
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportMutation.PlanId.get -> string!
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportMutation.PlanId.init -> void
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportMutation.PublishImportedActivities.get -> bool?
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportMutation.PublishImportedActivities.init -> void
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportMutation.ReusableActivityImportMutation(string! PlanId, string! CollectionId, System.Collections.Generic.IReadOnlyList<string!>! SourceVersionIds, System.Collections.Generic.IReadOnlyList<Elsa3.Activities.Design.Import.Models.ImportedReusableActivity!>! Activities, System.Collections.Generic.IReadOnlyList<Elsa3.Activities.Design.Import.Models.ImportedWorkflow!>! Workflows, Elsa3.Activities.Design.Import.Models.ReusableActivityImportAccessScope? AccessScope = null, string? IdempotencyKey = null, System.Collections.Generic.IReadOnlyList<Elsa3.Models.Elsa3MigrationDiagnostic!>? Warnings = null) -> void
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportMutation.SourceVersionIds.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportMutation.SourceVersionIds.init -> void
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportMutation.Warnings.get -> System.Collections.Generic.IReadOnlyList<Elsa3.Models.Elsa3MigrationDiagnostic!>?
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportMutation.Warnings.init -> void
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportMutation.Workflows.get -> System.Collections.Generic.IReadOnlyList<Elsa3.Activities.Design.Import.Models.ImportedWorkflow!>!
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportMutation.Workflows.init -> void
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportNotFoundException
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportNotFoundException.ReusableActivityImportNotFoundException(string! message) -> void
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportPayloadException
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportPayloadException.ReusableActivityImportPayloadException(string! message, System.Exception? innerException = null) -> void
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportPersistenceException
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportPersistenceException.Identity.get -> string!
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportPersistenceException.Operation.get -> string!
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportPersistenceException.ReusableActivityImportPersistenceException(string! operation, string! identity, System.Exception! innerException) -> void
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportPlan
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportPlan.<Clone>$() -> Elsa3.Activities.Design.Import.Models.ReusableActivityImportPlan!
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportPlan.AlsoAsWorkflowDiagnostics.get -> System.Collections.Generic.IEnumerable<Elsa3.Models.Elsa3MigrationDiagnostic!>!
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportPlan.CanApply.get -> bool
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportPlan.CollectionId.get -> string!
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportPlan.CollectionId.init -> void
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportPlan.Deconstruct(out string! PlanId, out string! CollectionId, out System.Collections.Generic.IReadOnlyList<Elsa3.Activities.Design.Import.Models.ReusableActivityImportItem!>! Items, out System.Collections.Generic.IReadOnlyList<Elsa3.Models.Elsa3MigrationDiagnostic!>! Diagnostics) -> void
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportPlan.Diagnostics.get -> System.Collections.Generic.IReadOnlyList<Elsa3.Models.Elsa3MigrationDiagnostic!>!
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportPlan.Diagnostics.init -> void
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportPlan.Equals(Elsa3.Activities.Design.Import.Models.ReusableActivityImportPlan? other) -> bool
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportPlan.Items.get -> System.Collections.Generic.IReadOnlyList<Elsa3.Activities.Design.Import.Models.ReusableActivityImportItem!>!
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportPlan.Items.init -> void
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportPlan.PlanId.get -> string!
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportPlan.PlanId.init -> void
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportPlan.ReusableActivityImportPlan(string! PlanId, string! CollectionId, System.Collections.Generic.IReadOnlyList<Elsa3.Activities.Design.Import.Models.ReusableActivityImportItem!>! Items, System.Collections.Generic.IReadOnlyList<Elsa3.Models.Elsa3MigrationDiagnostic!>! Diagnostics) -> void
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportReceipt
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportReceipt.<Clone>$() -> Elsa3.Activities.Design.Import.Models.ReusableActivityImportReceipt!
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportReceipt.AccessScope.get -> Elsa3.Activities.Design.Import.Models.ReusableActivityImportAccessScope!
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportReceipt.AccessScope.init -> void
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportReceipt.CollectionHandle.get -> string!
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportReceipt.CollectionHandle.init -> void
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportReceipt.CompletedAt.get -> System.DateTimeOffset
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportReceipt.CompletedAt.init -> void
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportReceipt.Deconstruct(out string! ReceiptId, out string! CollectionHandle, out string! PlanId, out string! IdempotencyKey, out string! SelectionFingerprint, out Elsa3.Activities.Design.Import.Models.ReusableActivityImportAccessScope! AccessScope, out Elsa3.Activities.Design.Import.Models.ReusableActivityImportReceiptStatus Status, out System.DateTimeOffset CompletedAt, out System.Collections.Generic.IReadOnlyList<Elsa3.Activities.Design.Import.Models.ReusableActivityImportSourceReceipt!>! Sources) -> void
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportReceipt.Equals(Elsa3.Activities.Design.Import.Models.ReusableActivityImportReceipt? other) -> bool
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportReceipt.IdempotencyKey.get -> string!
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportReceipt.IdempotencyKey.init -> void
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportReceipt.PlanId.get -> string!
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportReceipt.PlanId.init -> void
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportReceipt.Publications.get -> System.Collections.Generic.IReadOnlyList<Elsa3.Activities.Design.Import.Models.ReusableActivityPublicationState!>?
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportReceipt.Publications.init -> void
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportReceipt.PublishImportedActivities.get -> bool?
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportReceipt.PublishImportedActivities.init -> void
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportReceipt.ReceiptId.get -> string!
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportReceipt.ReceiptId.init -> void
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportReceipt.ReusableActivityImportReceipt(string! ReceiptId, string! CollectionHandle, string! PlanId, string! IdempotencyKey, string! SelectionFingerprint, Elsa3.Activities.Design.Import.Models.ReusableActivityImportAccessScope! AccessScope, Elsa3.Activities.Design.Import.Models.ReusableActivityImportReceiptStatus Status, System.DateTimeOffset CompletedAt, System.Collections.Generic.IReadOnlyList<Elsa3.Activities.Design.Import.Models.ReusableActivityImportSourceReceipt!>! Sources) -> void
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportReceipt.SelectionFingerprint.get -> string!
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportReceipt.SelectionFingerprint.init -> void
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportReceipt.Sources.get -> System.Collections.Generic.IReadOnlyList<Elsa3.Activities.Design.Import.Models.ReusableActivityImportSourceReceipt!>!
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportReceipt.Sources.init -> void
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportReceipt.Status.get -> Elsa3.Activities.Design.Import.Models.ReusableActivityImportReceiptStatus
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportReceipt.Status.init -> void
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportReceipt.Warnings.get -> System.Collections.Generic.IReadOnlyList<Elsa3.Models.Elsa3MigrationDiagnostic!>?
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportReceipt.Warnings.init -> void
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportReceiptStatus
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportReceiptStatus.AlreadyImported = 1 -> Elsa3.Activities.Design.Import.Models.ReusableActivityImportReceiptStatus
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportReceiptStatus.Applied = 0 -> Elsa3.Activities.Design.Import.Models.ReusableActivityImportReceiptStatus
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportResourceDisposition
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportResourceDisposition.Created = 0 -> Elsa3.Activities.Design.Import.Models.ReusableActivityImportResourceDisposition
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportResourceDisposition.Reused = 1 -> Elsa3.Activities.Design.Import.Models.ReusableActivityImportResourceDisposition
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportSelectionReadiness
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportSelectionReadiness.<Clone>$() -> Elsa3.Activities.Design.Import.Models.ReusableActivityImportSelectionReadiness!
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportSelectionReadiness.AddedDependencySourceVersionIds.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportSelectionReadiness.AddedDependencySourceVersionIds.init -> void
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportSelectionReadiness.CollectionHandle.get -> string!
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportSelectionReadiness.CollectionHandle.init -> void
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportSelectionReadiness.Deconstruct(out string! CollectionHandle, out string! PlanId, out System.Collections.Generic.IReadOnlyList<string!>! RequestedSourceVersionIds, out System.Collections.Generic.IReadOnlyList<string!>! ExpandedSourceVersionIds, out System.Collections.Generic.IReadOnlyList<string!>! AddedDependencySourceVersionIds, out bool IsReady, out System.Collections.Generic.IReadOnlyList<Elsa3.Models.Elsa3MigrationDiagnostic!>! Diagnostics) -> void
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportSelectionReadiness.Diagnostics.get -> System.Collections.Generic.IReadOnlyList<Elsa3.Models.Elsa3MigrationDiagnostic!>!
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportSelectionReadiness.Diagnostics.init -> void
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportSelectionReadiness.Equals(Elsa3.Activities.Design.Import.Models.ReusableActivityImportSelectionReadiness? other) -> bool
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportSelectionReadiness.ExpandedSourceVersionIds.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportSelectionReadiness.ExpandedSourceVersionIds.init -> void
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportSelectionReadiness.IsReady.get -> bool
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportSelectionReadiness.IsReady.init -> void
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportSelectionReadiness.PlanId.get -> string!
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportSelectionReadiness.PlanId.init -> void
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportSelectionReadiness.RequestedSourceVersionIds.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportSelectionReadiness.RequestedSourceVersionIds.init -> void
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportSelectionReadiness.ReusableActivityImportSelectionReadiness(string! CollectionHandle, string! PlanId, System.Collections.Generic.IReadOnlyList<string!>! RequestedSourceVersionIds, System.Collections.Generic.IReadOnlyList<string!>! ExpandedSourceVersionIds, System.Collections.Generic.IReadOnlyList<string!>! AddedDependencySourceVersionIds, bool IsReady, System.Collections.Generic.IReadOnlyList<Elsa3.Models.Elsa3MigrationDiagnostic!>! Diagnostics) -> void
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportSourceReceipt
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportSourceReceipt.<Clone>$() -> Elsa3.Activities.Design.Import.Models.ReusableActivityImportSourceReceipt!
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportSourceReceipt.ActivityDefinitionDisposition.get -> Elsa3.Activities.Design.Import.Models.ReusableActivityImportResourceDisposition?
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportSourceReceipt.ActivityDefinitionDisposition.init -> void
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportSourceReceipt.ActivityDefinitionId.get -> string?
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportSourceReceipt.ActivityDefinitionId.init -> void
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportSourceReceipt.ActivityDefinitionNavigationIdentity.get -> string?
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportSourceReceipt.ActivityDefinitionNavigationIdentity.init -> void
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportSourceReceipt.ActivityDefinitionVersionId.get -> string?
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportSourceReceipt.ActivityDefinitionVersionId.init -> void
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportSourceReceipt.ActivityDraftId.get -> string?
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportSourceReceipt.ActivityDraftId.init -> void
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportSourceReceipt.ActivityVersionDisposition.get -> Elsa3.Activities.Design.Import.Models.ReusableActivityImportResourceDisposition?
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportSourceReceipt.ActivityVersionDisposition.init -> void
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportSourceReceipt.ActivityVersionNavigationIdentity.get -> string?
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportSourceReceipt.ActivityVersionNavigationIdentity.init -> void
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportSourceReceipt.Deconstruct(out string! SourceDefinitionId, out string! SourceVersionId, out string? WorkflowDefinitionId, out string? WorkflowVersionId, out Elsa3.Activities.Design.Import.Models.ReusableActivityImportResourceDisposition? WorkflowDisposition, out string? WorkflowNavigationIdentity, out string? ActivityDefinitionId, out string? ActivityDefinitionVersionId, out Elsa3.Activities.Design.Import.Models.ReusableActivityImportResourceDisposition? ActivityDefinitionDisposition, out Elsa3.Activities.Design.Import.Models.ReusableActivityImportResourceDisposition? ActivityVersionDisposition, out string? ActivityDefinitionNavigationIdentity, out string? ActivityVersionNavigationIdentity) -> void
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportSourceReceipt.Equals(Elsa3.Activities.Design.Import.Models.ReusableActivityImportSourceReceipt? other) -> bool
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportSourceReceipt.Name.get -> string?
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportSourceReceipt.Name.init -> void
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportSourceReceipt.ReusableActivityImportSourceReceipt(string! SourceDefinitionId, string! SourceVersionId, string? WorkflowDefinitionId, string? WorkflowVersionId, Elsa3.Activities.Design.Import.Models.ReusableActivityImportResourceDisposition? WorkflowDisposition, string? WorkflowNavigationIdentity, string? ActivityDefinitionId, string? ActivityDefinitionVersionId, Elsa3.Activities.Design.Import.Models.ReusableActivityImportResourceDisposition? ActivityDefinitionDisposition, Elsa3.Activities.Design.Import.Models.ReusableActivityImportResourceDisposition? ActivityVersionDisposition, string? ActivityDefinitionNavigationIdentity, string? ActivityVersionNavigationIdentity) -> void
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportSourceReceipt.SourceDefinitionId.get -> string!
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportSourceReceipt.SourceDefinitionId.init -> void
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportSourceReceipt.SourceVersionId.get -> string!
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportSourceReceipt.SourceVersionId.init -> void
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportSourceReceipt.WorkflowDefinitionId.get -> string?
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportSourceReceipt.WorkflowDefinitionId.init -> void
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportSourceReceipt.WorkflowDisposition.get -> Elsa3.Activities.Design.Import.Models.ReusableActivityImportResourceDisposition?
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportSourceReceipt.WorkflowDisposition.init -> void
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportSourceReceipt.WorkflowDraftSourceVersionId.get -> string?
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportSourceReceipt.WorkflowDraftSourceVersionId.init -> void
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportSourceReceipt.WorkflowNavigationIdentity.get -> string?
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportSourceReceipt.WorkflowNavigationIdentity.init -> void
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportSourceReceipt.WorkflowVersionId.get -> string?
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportSourceReceipt.WorkflowVersionId.init -> void
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportUploadResult
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportUploadResult.<Clone>$() -> Elsa3.Activities.Design.Import.Models.ReusableActivityImportUploadResult!
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportUploadResult.CollectionHandle.get -> string!
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportUploadResult.CollectionHandle.init -> void
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportUploadResult.ContentLength.get -> long
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportUploadResult.ContentLength.init -> void
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportUploadResult.CreatedAt.get -> System.DateTimeOffset
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportUploadResult.CreatedAt.init -> void
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportUploadResult.Deconstruct(out string! CollectionHandle, out System.DateTimeOffset CreatedAt, out System.DateTimeOffset ExpiresAt, out int SourceVersionCount, out long ContentLength) -> void
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportUploadResult.Equals(Elsa3.Activities.Design.Import.Models.ReusableActivityImportUploadResult? other) -> bool
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportUploadResult.ExpiresAt.get -> System.DateTimeOffset
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportUploadResult.ExpiresAt.init -> void
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportUploadResult.ReusableActivityImportUploadResult(string! CollectionHandle, System.DateTimeOffset CreatedAt, System.DateTimeOffset ExpiresAt, int SourceVersionCount, long ContentLength) -> void
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportUploadResult.SourceVersionCount.get -> int
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportUploadResult.SourceVersionCount.init -> void
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportValidationException
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportValidationException.Diagnostics.get -> System.Collections.Generic.IReadOnlyList<Elsa3.Models.Elsa3MigrationDiagnostic!>!
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportValidationException.ReusableActivityImportValidationException(string! message, System.Collections.Generic.IReadOnlyList<Elsa3.Models.Elsa3MigrationDiagnostic!>! diagnostics) -> void
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportedWorkflowVersion
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportedWorkflowVersion.<Clone>$() -> Elsa3.Activities.Design.Import.Models.ReusableActivityImportedWorkflowVersion!
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportedWorkflowVersion.Deconstruct(out string! SourceVersionId, out string! WorkflowDefinitionId, out string! WorkflowVersionId, out string! Version) -> void
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportedWorkflowVersion.Equals(Elsa3.Activities.Design.Import.Models.ReusableActivityImportedWorkflowVersion? other) -> bool
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportedWorkflowVersion.ReusableActivityImportedWorkflowVersion(string! SourceVersionId, string! WorkflowDefinitionId, string! WorkflowVersionId, string! Version) -> void
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportedWorkflowVersion.SourceVersionId.get -> string!
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportedWorkflowVersion.SourceVersionId.init -> void
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportedWorkflowVersion.Version.get -> string!
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportedWorkflowVersion.Version.init -> void
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportedWorkflowVersion.WorkflowDefinitionId.get -> string!
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportedWorkflowVersion.WorkflowDefinitionId.init -> void
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportedWorkflowVersion.WorkflowVersionId.get -> string!
+Elsa3.Activities.Design.Import.Models.ReusableActivityImportedWorkflowVersion.WorkflowVersionId.init -> void
+Elsa3.Activities.Design.Import.Models.ReusableActivityPublicationState
+Elsa3.Activities.Design.Import.Models.ReusableActivityPublicationState.<Clone>$() -> Elsa3.Activities.Design.Import.Models.ReusableActivityPublicationState!
+Elsa3.Activities.Design.Import.Models.ReusableActivityPublicationState.ActivityDefinitionVersionId.get -> string!
+Elsa3.Activities.Design.Import.Models.ReusableActivityPublicationState.ActivityDefinitionVersionId.init -> void
+Elsa3.Activities.Design.Import.Models.ReusableActivityPublicationState.BlockedBy.get -> string?
+Elsa3.Activities.Design.Import.Models.ReusableActivityPublicationState.BlockedBy.init -> void
+Elsa3.Activities.Design.Import.Models.ReusableActivityPublicationState.Deconstruct(out string! ActivityDefinitionVersionId, out string! SourceVersionId, out Elsa3.Activities.Design.Import.Models.ReusableActivityPublicationStatus Status, out string? ErrorCode, out System.Collections.Generic.IReadOnlyList<Elsa.Activities.Design.Core.Models.ActivityDiagnostic!>? Diagnostics, out string? BlockedBy) -> void
+Elsa3.Activities.Design.Import.Models.ReusableActivityPublicationState.Diagnostics.get -> System.Collections.Generic.IReadOnlyList<Elsa.Activities.Design.Core.Models.ActivityDiagnostic!>?
+Elsa3.Activities.Design.Import.Models.ReusableActivityPublicationState.Diagnostics.init -> void
+Elsa3.Activities.Design.Import.Models.ReusableActivityPublicationState.Equals(Elsa3.Activities.Design.Import.Models.ReusableActivityPublicationState? other) -> bool
+Elsa3.Activities.Design.Import.Models.ReusableActivityPublicationState.ErrorCode.get -> string?
+Elsa3.Activities.Design.Import.Models.ReusableActivityPublicationState.ErrorCode.init -> void
+Elsa3.Activities.Design.Import.Models.ReusableActivityPublicationState.ReusableActivityPublicationState(string! ActivityDefinitionVersionId, string! SourceVersionId, Elsa3.Activities.Design.Import.Models.ReusableActivityPublicationStatus Status, string? ErrorCode = null, System.Collections.Generic.IReadOnlyList<Elsa.Activities.Design.Core.Models.ActivityDiagnostic!>? Diagnostics = null, string? BlockedBy = null) -> void
+Elsa3.Activities.Design.Import.Models.ReusableActivityPublicationState.SourceVersionId.get -> string!
+Elsa3.Activities.Design.Import.Models.ReusableActivityPublicationState.SourceVersionId.init -> void
+Elsa3.Activities.Design.Import.Models.ReusableActivityPublicationState.Status.get -> Elsa3.Activities.Design.Import.Models.ReusableActivityPublicationStatus
+Elsa3.Activities.Design.Import.Models.ReusableActivityPublicationState.Status.init -> void
+Elsa3.Activities.Design.Import.Models.ReusableActivityPublicationStatus
+Elsa3.Activities.Design.Import.Models.ReusableActivityPublicationStatus.AlreadyPublished = 1 -> Elsa3.Activities.Design.Import.Models.ReusableActivityPublicationStatus
+Elsa3.Activities.Design.Import.Models.ReusableActivityPublicationStatus.NotPublished = 4 -> Elsa3.Activities.Design.Import.Models.ReusableActivityPublicationStatus
+Elsa3.Activities.Design.Import.Models.ReusableActivityPublicationStatus.NotPublishedDependency = 3 -> Elsa3.Activities.Design.Import.Models.ReusableActivityPublicationStatus
+Elsa3.Activities.Design.Import.Models.ReusableActivityPublicationStatus.Published = 0 -> Elsa3.Activities.Design.Import.Models.ReusableActivityPublicationStatus
+Elsa3.Activities.Design.Import.Models.ReusableActivityPublicationStatus.Refused = 2 -> Elsa3.Activities.Design.Import.Models.ReusableActivityPublicationStatus
+Elsa3.Activities.Design.Import.Models.ReusableActivityReferenceRewrite
+Elsa3.Activities.Design.Import.Models.ReusableActivityReferenceRewrite.<Clone>$() -> Elsa3.Activities.Design.Import.Models.ReusableActivityReferenceRewrite!
+Elsa3.Activities.Design.Import.Models.ReusableActivityReferenceRewrite.Deconstruct(out string! OwnerSourceVersionId, out string! NodeId, out string! TargetSourceVersionId, out string! TargetActivityDefinitionVersionId) -> void
+Elsa3.Activities.Design.Import.Models.ReusableActivityReferenceRewrite.Equals(Elsa3.Activities.Design.Import.Models.ReusableActivityReferenceRewrite? other) -> bool
+Elsa3.Activities.Design.Import.Models.ReusableActivityReferenceRewrite.NodeId.get -> string!
+Elsa3.Activities.Design.Import.Models.ReusableActivityReferenceRewrite.NodeId.init -> void
+Elsa3.Activities.Design.Import.Models.ReusableActivityReferenceRewrite.OwnerSourceVersionId.get -> string!
+Elsa3.Activities.Design.Import.Models.ReusableActivityReferenceRewrite.OwnerSourceVersionId.init -> void
+Elsa3.Activities.Design.Import.Models.ReusableActivityReferenceRewrite.ReusableActivityReferenceRewrite(string! OwnerSourceVersionId, string! NodeId, string! TargetSourceVersionId, string! TargetActivityDefinitionVersionId) -> void
+Elsa3.Activities.Design.Import.Models.ReusableActivityReferenceRewrite.TargetActivityDefinitionVersionId.get -> string!
+Elsa3.Activities.Design.Import.Models.ReusableActivityReferenceRewrite.TargetActivityDefinitionVersionId.init -> void
+Elsa3.Activities.Design.Import.Models.ReusableActivityReferenceRewrite.TargetSourceVersionId.get -> string!
+Elsa3.Activities.Design.Import.Models.ReusableActivityReferenceRewrite.TargetSourceVersionId.init -> void
+Elsa3.Activities.Design.Import.Models.ReusableActivityWorkflowDraftConflictException
+Elsa3.Activities.Design.Import.Models.ReusableActivityWorkflowDraftConflictException.ReusableActivityWorkflowDraftConflictException(string! workflowDefinitionId, string! workflowDraftId, string! message) -> void
+Elsa3.Activities.Design.Import.Models.ReusableActivityWorkflowDraftConflictException.WorkflowDefinitionId.get -> string!
+Elsa3.Activities.Design.Import.Models.ReusableActivityWorkflowDraftConflictException.WorkflowDraftId.get -> string!
+Elsa3.Activities.Design.Import.Services.ExpiredImportCollectionSweepTask
+Elsa3.Activities.Design.Import.Services.ExpiredImportCollectionSweepTask.ExpiredImportCollectionSweepTask(Elsa.Persistence.Core.Contracts.IPersistenceScopeRunner! scopeRunner, Microsoft.Extensions.Options.IOptions<Elsa3.Activities.Design.Import.Services.ReusableActivityImportOptions!>! options, System.TimeProvider! timeProvider, Microsoft.Extensions.Logging.ILogger<Elsa3.Activities.Design.Import.Services.ExpiredImportCollectionSweepTask!>! logger) -> void
+Elsa3.Activities.Design.Import.Services.ReusableActivityCollectionAnalyzer
+Elsa3.Activities.Design.Import.Services.ReusableActivityCollectionAnalyzer.AnalyzeAsync(Elsa3.Activities.Design.Import.Models.ReusableActivityImportCollection! collection, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa3.Activities.Design.Import.Models.ReusableActivityImportPlan!>
+Elsa3.Activities.Design.Import.Services.ReusableActivityCollectionAnalyzer.ReusableActivityCollectionAnalyzer(Elsa3.Activities.Design.Import.Contracts.IReusableActivityTriggerClassifier? triggers = null, Elsa3.Activities.Design.Import.Contracts.IElsa3ConverterRevision? converterRevision = null) -> void
+Elsa3.Activities.Design.Import.Services.ReusableActivityCollectionImporter
+Elsa3.Activities.Design.Import.Services.ReusableActivityCollectionImporter.AnalyzeAsync(Elsa3.Activities.Design.Import.Models.ReusableActivityImportCollection! collection, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa3.Activities.Design.Import.Models.ReusableActivityImportPlan!>
+Elsa3.Activities.Design.Import.Services.ReusableActivityCollectionImporter.ApplyAsync(Elsa3.Activities.Design.Import.Models.ReusableActivityImportApplyRequest! request, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa3.Activities.Design.Import.Models.ReusableActivityImportApplyResult!>
+Elsa3.Activities.Design.Import.Services.ReusableActivityCollectionImporter.ReusableActivityCollectionImporter(Elsa3.Activities.Design.Import.Contracts.IReusableActivityCollectionAnalyzer! analyzer, Elsa3.Activities.Design.Import.Contracts.IReusableActivityImportMaterializer! materializer, Elsa3.Activities.Design.Import.Contracts.IReusableActivityImportCommand! command, Elsa.Workflows.Design.Validations.Core.Contracts.ICredentialLiteralValidator! credentialLiterals, Elsa3.Activities.Design.Import.Services.ReusableActivityImportPublishPhase? publishPhase = null, bool requirePublishing = false) -> void
+Elsa3.Activities.Design.Import.Services.ReusableActivityCollectionImporter.SupportsDraftImport.get -> bool
+Elsa3.Activities.Design.Import.Services.ReusableActivityImportCommitRules
+Elsa3.Activities.Design.Import.Services.ReusableActivityImportDefinitionBinding
+Elsa3.Activities.Design.Import.Services.ReusableActivityImportDefinitionBinding.<Clone>$() -> Elsa3.Activities.Design.Import.Services.ReusableActivityImportDefinitionBinding!
+Elsa3.Activities.Design.Import.Services.ReusableActivityImportDefinitionBinding.CreatedAt.get -> System.DateTimeOffset
+Elsa3.Activities.Design.Import.Services.ReusableActivityImportDefinitionBinding.CreatedAt.init -> void
+Elsa3.Activities.Design.Import.Services.ReusableActivityImportDefinitionBinding.Deconstruct(out string! Id, out string! TargetDocumentKind, out string! TargetDefinitionId, out string! SourceKind, out string! SourceDefinitionId, out string? TenantId, out System.DateTimeOffset CreatedAt) -> void
+Elsa3.Activities.Design.Import.Services.ReusableActivityImportDefinitionBinding.Equals(Elsa3.Activities.Design.Import.Services.ReusableActivityImportDefinitionBinding? other) -> bool
+Elsa3.Activities.Design.Import.Services.ReusableActivityImportDefinitionBinding.Id.get -> string!
+Elsa3.Activities.Design.Import.Services.ReusableActivityImportDefinitionBinding.Id.init -> void
+Elsa3.Activities.Design.Import.Services.ReusableActivityImportDefinitionBinding.ReusableActivityImportDefinitionBinding(string! Id, string! TargetDocumentKind, string! TargetDefinitionId, string! SourceKind, string! SourceDefinitionId, string? TenantId, System.DateTimeOffset CreatedAt) -> void
+Elsa3.Activities.Design.Import.Services.ReusableActivityImportDefinitionBinding.SourceDefinitionId.get -> string!
+Elsa3.Activities.Design.Import.Services.ReusableActivityImportDefinitionBinding.SourceDefinitionId.init -> void
+Elsa3.Activities.Design.Import.Services.ReusableActivityImportDefinitionBinding.SourceKind.get -> string!
+Elsa3.Activities.Design.Import.Services.ReusableActivityImportDefinitionBinding.SourceKind.init -> void
+Elsa3.Activities.Design.Import.Services.ReusableActivityImportDefinitionBinding.TargetDefinitionId.get -> string!
+Elsa3.Activities.Design.Import.Services.ReusableActivityImportDefinitionBinding.TargetDefinitionId.init -> void
+Elsa3.Activities.Design.Import.Services.ReusableActivityImportDefinitionBinding.TargetDocumentKind.get -> string!
+Elsa3.Activities.Design.Import.Services.ReusableActivityImportDefinitionBinding.TargetDocumentKind.init -> void
+Elsa3.Activities.Design.Import.Services.ReusableActivityImportDefinitionBinding.TenantId.get -> string?
+Elsa3.Activities.Design.Import.Services.ReusableActivityImportDefinitionBinding.TenantId.init -> void
+Elsa3.Activities.Design.Import.Services.ReusableActivityImportDrafts
+Elsa3.Activities.Design.Import.Services.ReusableActivityImportOperationService
+Elsa3.Activities.Design.Import.Services.ReusableActivityImportOperationService.AnalyzeAsync(string! collectionHandle, int offset, int limit, Elsa3.Activities.Design.Import.Models.ReusableActivityImportAccessScope! accessScope, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa3.Activities.Design.Import.Models.ReusableActivityImportAnalysisPage!>
+Elsa3.Activities.Design.Import.Services.ReusableActivityImportOperationService.ApplyAsync(string! collectionHandle, string! planId, System.Collections.Generic.IReadOnlyCollection<string!>! selectedSourceVersionIds, string! idempotencyKey, Elsa3.Activities.Design.Import.Models.ReusableActivityImportAccessScope! accessScope, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa3.Activities.Design.Import.Models.ReusableActivityImportReceipt!>
+Elsa3.Activities.Design.Import.Services.ReusableActivityImportOperationService.ApplyDraftsAsync(string! collectionHandle, string! planId, System.Collections.Generic.IReadOnlyCollection<string!>! selectedSourceVersionIds, string! idempotencyKey, Elsa3.Activities.Design.Import.Models.ReusableActivityImportAccessScope! accessScope, bool publishImportedActivities, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<Elsa3.Activities.Design.Import.Models.ReusableActivityImportReceipt!>
+Elsa3.Activities.Design.Import.Services.ReusableActivityImportOperationService.ExpandSelectionAsync(string! collectionHandle, string! planId, System.Collections.Generic.IReadOnlyCollection<string!>! selectedSourceVersionIds, Elsa3.Activities.Design.Import.Models.ReusableActivityImportAccessScope! accessScope, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa3.Activities.Design.Import.Models.ReusableActivityImportSelectionReadiness!>
+Elsa3.Activities.Design.Import.Services.ReusableActivityImportOperationService.GetStatusAsync(string! idempotencyKey, Elsa3.Activities.Design.Import.Models.ReusableActivityImportAccessScope! accessScope, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa3.Activities.Design.Import.Models.ReusableActivityImportReceipt!>
+Elsa3.Activities.Design.Import.Services.ReusableActivityImportOperationService.ReusableActivityImportOperationService(Elsa3.Activities.Design.Import.Contracts.IReusableActivityImportOperationStore! store, Elsa3.Activities.Design.Import.Contracts.IReusableActivityCollectionImporter! importer, Microsoft.Extensions.Options.IOptions<Elsa3.Activities.Design.Import.Services.ReusableActivityImportOptions!>! options, System.TimeProvider! timeProvider, Microsoft.Extensions.Logging.ILogger<Elsa3.Activities.Design.Import.Services.ReusableActivityImportOperationService!>! logger, Elsa.Activities.Design.Persistence.Core.Stores.IActivityDefinitionVersionPublicationStore? publications = null) -> void
+Elsa3.Activities.Design.Import.Services.ReusableActivityImportOperationService.UploadAsync(System.IO.Stream! json, long? contentLength, Elsa3.Activities.Design.Import.Models.ReusableActivityImportAccessScope! accessScope, System.Collections.Generic.IReadOnlyList<string!>? alsoAsWorkflow = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa3.Activities.Design.Import.Models.ReusableActivityImportUploadResult!>
+Elsa3.Activities.Design.Import.Services.ReusableActivityImportOperationService.UploadExportFilesAsync(System.IO.Stream! body, string! boundary, long? contentLength, Elsa3.Activities.Design.Import.Models.ReusableActivityImportAccessScope! accessScope, System.Collections.Generic.IReadOnlyList<string!>? alsoAsWorkflow = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa3.Activities.Design.Import.Models.ReusableActivityImportUploadResult!>
+Elsa3.Activities.Design.Import.Services.ReusableActivityImportOptions
+Elsa3.Activities.Design.Import.Services.ReusableActivityImportOptions.CollectionLifetime.get -> System.TimeSpan
+Elsa3.Activities.Design.Import.Services.ReusableActivityImportOptions.CollectionLifetime.set -> void
+Elsa3.Activities.Design.Import.Services.ReusableActivityImportOptions.DefaultPageSize.get -> int
+Elsa3.Activities.Design.Import.Services.ReusableActivityImportOptions.DefaultPageSize.set -> void
+Elsa3.Activities.Design.Import.Services.ReusableActivityImportOptions.ExpiredCollectionSweepBatchSize.get -> int
+Elsa3.Activities.Design.Import.Services.ReusableActivityImportOptions.ExpiredCollectionSweepBatchSize.set -> void
+Elsa3.Activities.Design.Import.Services.ReusableActivityImportOptions.ExpiredCollectionSweepInterval.get -> System.TimeSpan
+Elsa3.Activities.Design.Import.Services.ReusableActivityImportOptions.ExpiredCollectionSweepInterval.set -> void
+Elsa3.Activities.Design.Import.Services.ReusableActivityImportOptions.MaximumArchiveEntries.get -> int
+Elsa3.Activities.Design.Import.Services.ReusableActivityImportOptions.MaximumArchiveEntries.set -> void
+Elsa3.Activities.Design.Import.Services.ReusableActivityImportOptions.MaximumExpandedBytes.get -> long
+Elsa3.Activities.Design.Import.Services.ReusableActivityImportOptions.MaximumExpandedBytes.set -> void
+Elsa3.Activities.Design.Import.Services.ReusableActivityImportOptions.MaximumPageSize.get -> int
+Elsa3.Activities.Design.Import.Services.ReusableActivityImportOptions.MaximumPageSize.set -> void
+Elsa3.Activities.Design.Import.Services.ReusableActivityImportOptions.MaximumSourceVersions.get -> int
+Elsa3.Activities.Design.Import.Services.ReusableActivityImportOptions.MaximumSourceVersions.set -> void
+Elsa3.Activities.Design.Import.Services.ReusableActivityImportOptions.MaximumUploadBytes.get -> long
+Elsa3.Activities.Design.Import.Services.ReusableActivityImportOptions.MaximumUploadBytes.set -> void
+Elsa3.Activities.Design.Import.Services.ReusableActivityImportOptions.ReusableActivityImportOptions() -> void
+Elsa3.Activities.Design.Import.Services.ReusableActivityImportPublishPhase
+Elsa3.Activities.Design.Import.Services.ReusableActivityImportPublishPhase.PublishAsync(System.Collections.Generic.IReadOnlyList<Elsa3.Activities.Design.Import.Models.ImportedReusableActivity!>! activities, string! operationKey, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<Elsa3.Activities.Design.Import.Models.ReusableActivityPublicationState!>!>
+Elsa3.Activities.Design.Import.Services.ReusableActivityImportPublishPhase.ReusableActivityImportPublishPhase(Elsa.Activities.Design.Persistence.Core.Stores.IActivityDefinitionVersionPublicationStore! publications, Elsa.Activities.Design.Persistence.Core.Stores.IActivityDefinitionAuthoringStore! authoring, Elsa.Activities.Design.Persistence.Core.Stores.IActivityDefinitionDraftStore! drafts, Elsa.Activities.Design.Persistence.Core.Contracts.ICreateActivityDraftCommand! createDraft, Elsa3.Activities.Design.Import.Contracts.IReusableActivityImportPublisher! publisher, Microsoft.Extensions.Logging.ILogger<Elsa3.Activities.Design.Import.Services.ReusableActivityImportPublishPhase!>? logger = null) -> void
+Elsa3.Activities.Design.Import.Services.ReusableActivityImportRefusals
+Elsa3.Mapping.Models.ActivityDefinitionImport
+Elsa3.Mapping.Models.ActivityDefinitionImport.<Clone>$() -> Elsa3.Mapping.Models.ActivityDefinitionImport!
+Elsa3.Mapping.Models.ActivityDefinitionImport.ActivityDefinitionImport(string! Id, string! ActivityTypeKey, string! SourceKind, string! SourceId, string! Category, string? DisplayName, string? Description) -> void
+Elsa3.Mapping.Models.ActivityDefinitionImport.ActivityTypeKey.get -> string!
+Elsa3.Mapping.Models.ActivityDefinitionImport.ActivityTypeKey.init -> void
+Elsa3.Mapping.Models.ActivityDefinitionImport.Category.get -> string!
+Elsa3.Mapping.Models.ActivityDefinitionImport.Category.init -> void
+Elsa3.Mapping.Models.ActivityDefinitionImport.Deconstruct(out string! Id, out string! ActivityTypeKey, out string! SourceKind, out string! SourceId, out string! Category, out string? DisplayName, out string? Description) -> void
+Elsa3.Mapping.Models.ActivityDefinitionImport.Description.get -> string?
+Elsa3.Mapping.Models.ActivityDefinitionImport.Description.init -> void
+Elsa3.Mapping.Models.ActivityDefinitionImport.DisplayName.get -> string?
+Elsa3.Mapping.Models.ActivityDefinitionImport.DisplayName.init -> void
+Elsa3.Mapping.Models.ActivityDefinitionImport.Equals(Elsa3.Mapping.Models.ActivityDefinitionImport? other) -> bool
+Elsa3.Mapping.Models.ActivityDefinitionImport.Id.get -> string!
+Elsa3.Mapping.Models.ActivityDefinitionImport.Id.init -> void
+Elsa3.Mapping.Models.ActivityDefinitionImport.SourceId.get -> string!
+Elsa3.Mapping.Models.ActivityDefinitionImport.SourceId.init -> void
+Elsa3.Mapping.Models.ActivityDefinitionImport.SourceKind.get -> string!
+Elsa3.Mapping.Models.ActivityDefinitionImport.SourceKind.init -> void
+MinimalEndpoints.Generated.Elsa3ActivitiesDesignImportEndpoints
+const Elsa3.Activities.Design.Import.Composition.Elsa3ImportPersistenceBackend.EntityFramework = "entity-framework" -> string!
+const Elsa3.Activities.Design.Import.Models.ReusableActivityImportDiagnosticCodes.AlsoAsWorkflowUnknown = "ELS3-REUSABLE-ALSO-AS-WORKFLOW-UNKNOWN" -> string!
+const Elsa3.Activities.Design.Import.Models.ReusableActivityImportDiagnosticCodes.AmbiguousReference = "ELS3-REUSABLE-AMBIGUOUS-REFERENCE" -> string!
+const Elsa3.Activities.Design.Import.Models.ReusableActivityImportDiagnosticCodes.CategoryFromOldestVersion = "ELS3-REUSABLE-CATEGORY-FROM-OLDEST-VERSION" -> string!
+const Elsa3.Activities.Design.Import.Models.ReusableActivityImportDiagnosticCodes.CollectionExpired = "ELS3-REUSABLE-COLLECTION-EXPIRED" -> string!
+const Elsa3.Activities.Design.Import.Models.ReusableActivityImportDiagnosticCodes.DependencyCycle = "ELS3-REUSABLE-DEPENDENCY-CYCLE" -> string!
+const Elsa3.Activities.Design.Import.Models.ReusableActivityImportDiagnosticCodes.DependencyNotPublished = "ELS3-REUSABLE-DEPENDENCY-NOT-PUBLISHED" -> string!
+const Elsa3.Activities.Design.Import.Models.ReusableActivityImportDiagnosticCodes.DispatchTargetIsActivity = "ELS3-REUSABLE-DISPATCH-TARGET-IS-ACTIVITY" -> string!
+const Elsa3.Activities.Design.Import.Models.ReusableActivityImportDiagnosticCodes.DuplicateNodeId = "ELS3-REUSABLE-DUPLICATE-NODE-ID" -> string!
+const Elsa3.Activities.Design.Import.Models.ReusableActivityImportDiagnosticCodes.DuplicateSourceVersion = "ELS3-REUSABLE-DUPLICATE-SOURCE-VERSION" -> string!
+const Elsa3.Activities.Design.Import.Models.ReusableActivityImportDiagnosticCodes.IdempotencyConflict = "ELS3-REUSABLE-IDEMPOTENCY-CONFLICT" -> string!
+const Elsa3.Activities.Design.Import.Models.ReusableActivityImportDiagnosticCodes.IdentityCollision = "ELS3-REUSABLE-IDENTITY-COLLISION" -> string!
+const Elsa3.Activities.Design.Import.Models.ReusableActivityImportDiagnosticCodes.InvalidSource = "ELS3-REUSABLE-INVALID-SOURCE" -> string!
+const Elsa3.Activities.Design.Import.Models.ReusableActivityImportDiagnosticCodes.MissingReference = "ELS3-REUSABLE-MISSING-REFERENCE" -> string!
+const Elsa3.Activities.Design.Import.Models.ReusableActivityImportDiagnosticCodes.PlanChanged = "ELS3-REUSABLE-PLAN-CHANGED" -> string!
+const Elsa3.Activities.Design.Import.Models.ReusableActivityImportDiagnosticCodes.PublishingUnavailable = "ELS3-REUSABLE-PUBLISHING-UNAVAILABLE" -> string!
+const Elsa3.Activities.Design.Import.Models.ReusableActivityImportDiagnosticCodes.SelectionInvalid = "ELS3-REUSABLE-SELECTION-INVALID" -> string!
+const Elsa3.Activities.Design.Import.Models.ReusableActivityImportDiagnosticCodes.SelectionNotClosed = "ELS3-REUSABLE-SELECTION-NOT-CLOSED" -> string!
+const Elsa3.Activities.Design.Import.Models.ReusableActivityImportDiagnosticCodes.UnsupportedReference = "ELS3-REUSABLE-UNSUPPORTED-REFERENCE" -> string!
+const Elsa3.Activities.Design.Import.Models.ReusableActivityImportDiagnosticCodes.UnsupportedStartTrigger = "ELS3-REUSABLE-UNSUPPORTED-START-TRIGGER" -> string!
+const Elsa3.Activities.Design.Import.Models.ReusableActivityImportDiagnosticCodes.UnsupportedTrigger = "ELS3-REUSABLE-UNSUPPORTED-TRIGGER" -> string!
+const Elsa3.Activities.Design.Import.Services.ReusableActivityImportCommitRules.ActivityDefinitionKind = "activityDefinition" -> string!
+const Elsa3.Activities.Design.Import.Services.ReusableActivityImportCommitRules.ActivityVersionKind = "activityDefinitionVersion" -> string!
+const Elsa3.Activities.Design.Import.Services.ReusableActivityImportCommitRules.DraftReservationKind = "activityDraftPublication" -> string!
+const Elsa3.Activities.Design.Import.Services.ReusableActivityImportCommitRules.Elsa3WorkflowDefinitionSourceKind = "Elsa3WorkflowDefinition" -> string!
+const Elsa3.Activities.Design.Import.Services.ReusableActivityImportCommitRules.WorkflowDefinitionKind = "workflowDefinition" -> string!
+const Elsa3.Activities.Design.Import.Services.ReusableActivityImportCommitRules.WorkflowVersionKind = "workflowDefinitionVersion" -> string!
+const Elsa3.Activities.Design.Import.Services.ReusableActivityImportDrafts.GraphProviderKey = "elsa.activity-graph" -> string!
+const Elsa3.Activities.Design.Import.Services.ReusableActivityImportDrafts.GraphProviderSchemaVersion = "2" -> string!
+const Elsa3.Activities.Design.Import.Services.ReusableActivityImportPublishPhase.PublicationFailed = "activity.publication.failed" -> string!
+override Elsa3.Activities.Design.Import.Contracts.ReusableActivityImportPublishOutcome.Equals(object? obj) -> bool
+override Elsa3.Activities.Design.Import.Contracts.ReusableActivityImportPublishOutcome.GetHashCode() -> int
+override Elsa3.Activities.Design.Import.Contracts.ReusableActivityImportPublishOutcome.ToString() -> string!
+override Elsa3.Activities.Design.Import.Contracts.ReusableActivityImportPublishRequest.Equals(object? obj) -> bool
+override Elsa3.Activities.Design.Import.Contracts.ReusableActivityImportPublishRequest.GetHashCode() -> int
+override Elsa3.Activities.Design.Import.Contracts.ReusableActivityImportPublishRequest.ToString() -> string!
+override Elsa3.Activities.Design.Import.Endpoints.Collections.Analyze.AnalyzeReusableActivityCollectionRequest.Equals(object? obj) -> bool
+override Elsa3.Activities.Design.Import.Endpoints.Collections.Analyze.AnalyzeReusableActivityCollectionRequest.GetHashCode() -> int
+override Elsa3.Activities.Design.Import.Endpoints.Collections.Analyze.AnalyzeReusableActivityCollectionRequest.ToString() -> string!
+override Elsa3.Activities.Design.Import.Endpoints.Collections.Analyze.Endpoint.Configure(MinimalEndpoints.ApiEndpointOptions! apiOptions) -> void
+override Elsa3.Activities.Design.Import.Endpoints.Collections.Analyze.Endpoint.HandleAsync(Elsa3.Activities.Design.Import.Endpoints.Collections.Analyze.AnalyzeReusableActivityCollectionRequest! request, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<Elsa3.Activities.Design.Import.Models.ReusableActivityImportAnalysisPage!>!
+override Elsa3.Activities.Design.Import.Endpoints.Collections.Apply.Endpoint.Configure(MinimalEndpoints.ApiEndpointOptions! options) -> void
+override Elsa3.Activities.Design.Import.Endpoints.Collections.Apply.Endpoint.HandleAsync(Elsa3.Activities.Design.Import.Endpoints.ReusableActivityImportApplyHttpRequest! request, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<MinimalEndpoints.EndpointResult<Elsa3.Activities.Design.Import.Models.ReusableActivityImportReceipt!>>!
+override Elsa3.Activities.Design.Import.Endpoints.Collections.ApplyDrafts.Endpoint.Configure(MinimalEndpoints.ApiEndpointOptions! options) -> void
+override Elsa3.Activities.Design.Import.Endpoints.Collections.ApplyDrafts.Endpoint.HandleAsync(Elsa3.Activities.Design.Import.Endpoints.ReusableActivityDraftApplyHttpRequest! request, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<MinimalEndpoints.EndpointResult<Elsa3.Activities.Design.Import.Models.ReusableActivityImportReceipt!>>!
+override Elsa3.Activities.Design.Import.Endpoints.Collections.Selection.Endpoint.Configure(MinimalEndpoints.ApiEndpointOptions! options) -> void
+override Elsa3.Activities.Design.Import.Endpoints.Collections.Selection.Endpoint.HandleAsync(Elsa3.Activities.Design.Import.Endpoints.ReusableActivityImportSelectionRequest! request, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<Elsa3.Activities.Design.Import.Models.ReusableActivityImportSelectionReadiness!>!
+override Elsa3.Activities.Design.Import.Endpoints.Collections.Upload.Endpoint.Configure(MinimalEndpoints.ApiEndpointOptions! options) -> void
+override Elsa3.Activities.Design.Import.Endpoints.Collections.Upload.Endpoint.HandleAsync(System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<Elsa3.Activities.Design.Import.Models.ReusableActivityImportUploadResult!>!
+override Elsa3.Activities.Design.Import.Endpoints.Imports.Status.Endpoint.Configure(MinimalEndpoints.ApiEndpointOptions! options) -> void
+override Elsa3.Activities.Design.Import.Endpoints.Imports.Status.Endpoint.HandleAsync(Elsa3.Activities.Design.Import.Endpoints.Imports.Status.GetReusableActivityImportStatusRequest! request, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<Elsa3.Activities.Design.Import.Models.ReusableActivityImportReceipt!>!
+override Elsa3.Activities.Design.Import.Endpoints.Imports.Status.GetReusableActivityImportStatusRequest.Equals(object? obj) -> bool
+override Elsa3.Activities.Design.Import.Endpoints.Imports.Status.GetReusableActivityImportStatusRequest.GetHashCode() -> int
+override Elsa3.Activities.Design.Import.Endpoints.Imports.Status.GetReusableActivityImportStatusRequest.ToString() -> string!
+override Elsa3.Activities.Design.Import.Endpoints.ReusableActivityDraftApplyHttpRequest.Equals(object? obj) -> bool
+override Elsa3.Activities.Design.Import.Endpoints.ReusableActivityDraftApplyHttpRequest.GetHashCode() -> int
+override Elsa3.Activities.Design.Import.Endpoints.ReusableActivityDraftApplyHttpRequest.ToString() -> string!
+override Elsa3.Activities.Design.Import.Endpoints.ReusableActivityImportApplyHttpRequest.Equals(object? obj) -> bool
+override Elsa3.Activities.Design.Import.Endpoints.ReusableActivityImportApplyHttpRequest.GetHashCode() -> int
+override Elsa3.Activities.Design.Import.Endpoints.ReusableActivityImportApplyHttpRequest.ToString() -> string!
+override Elsa3.Activities.Design.Import.Endpoints.ReusableActivityImportSelectionRequest.Equals(object? obj) -> bool
+override Elsa3.Activities.Design.Import.Endpoints.ReusableActivityImportSelectionRequest.GetHashCode() -> int
+override Elsa3.Activities.Design.Import.Endpoints.ReusableActivityImportSelectionRequest.ToString() -> string!
+override Elsa3.Activities.Design.Import.Models.ImportedReusableActivity.Equals(object? obj) -> bool
+override Elsa3.Activities.Design.Import.Models.ImportedReusableActivity.GetHashCode() -> int
+override Elsa3.Activities.Design.Import.Models.ImportedReusableActivity.ToString() -> string!
+override Elsa3.Activities.Design.Import.Models.ImportedReusableActivityVersion.Equals(object? obj) -> bool
+override Elsa3.Activities.Design.Import.Models.ImportedReusableActivityVersion.GetHashCode() -> int
+override Elsa3.Activities.Design.Import.Models.ImportedReusableActivityVersion.ToString() -> string!
+override Elsa3.Activities.Design.Import.Models.ImportedWorkflow.Equals(object? obj) -> bool
+override Elsa3.Activities.Design.Import.Models.ImportedWorkflow.GetHashCode() -> int
+override Elsa3.Activities.Design.Import.Models.ImportedWorkflow.ToString() -> string!
+override Elsa3.Activities.Design.Import.Models.ReusableActivityDependency.Equals(object? obj) -> bool
+override Elsa3.Activities.Design.Import.Models.ReusableActivityDependency.GetHashCode() -> int
+override Elsa3.Activities.Design.Import.Models.ReusableActivityDependency.ToString() -> string!
+override Elsa3.Activities.Design.Import.Models.ReusableActivityDirectStart.Equals(object? obj) -> bool
+override Elsa3.Activities.Design.Import.Models.ReusableActivityDirectStart.GetHashCode() -> int
+override Elsa3.Activities.Design.Import.Models.ReusableActivityDirectStart.ToString() -> string!
+override Elsa3.Activities.Design.Import.Models.ReusableActivityImportAccessScope.Equals(object? obj) -> bool
+override Elsa3.Activities.Design.Import.Models.ReusableActivityImportAccessScope.GetHashCode() -> int
+override Elsa3.Activities.Design.Import.Models.ReusableActivityImportAccessScope.ToString() -> string!
+override Elsa3.Activities.Design.Import.Models.ReusableActivityImportAnalysisPage.Equals(object? obj) -> bool
+override Elsa3.Activities.Design.Import.Models.ReusableActivityImportAnalysisPage.GetHashCode() -> int
+override Elsa3.Activities.Design.Import.Models.ReusableActivityImportAnalysisPage.ToString() -> string!
+override Elsa3.Activities.Design.Import.Models.ReusableActivityImportApplyRequest.Equals(object? obj) -> bool
+override Elsa3.Activities.Design.Import.Models.ReusableActivityImportApplyRequest.GetHashCode() -> int
+override Elsa3.Activities.Design.Import.Models.ReusableActivityImportApplyRequest.ToString() -> string!
+override Elsa3.Activities.Design.Import.Models.ReusableActivityImportApplyResult.Equals(object? obj) -> bool
+override Elsa3.Activities.Design.Import.Models.ReusableActivityImportApplyResult.GetHashCode() -> int
+override Elsa3.Activities.Design.Import.Models.ReusableActivityImportApplyResult.ToString() -> string!
+override Elsa3.Activities.Design.Import.Models.ReusableActivityImportCollectionHandle.Equals(object? obj) -> bool
+override Elsa3.Activities.Design.Import.Models.ReusableActivityImportCollectionHandle.GetHashCode() -> int
+override Elsa3.Activities.Design.Import.Models.ReusableActivityImportCollectionHandle.ToString() -> string!
+override Elsa3.Activities.Design.Import.Models.ReusableActivityImportCommitResult.Equals(object? obj) -> bool
+override Elsa3.Activities.Design.Import.Models.ReusableActivityImportCommitResult.GetHashCode() -> int
+override Elsa3.Activities.Design.Import.Models.ReusableActivityImportCommitResult.ToString() -> string!
+override Elsa3.Activities.Design.Import.Models.ReusableActivityImportItem.Equals(object? obj) -> bool
+override Elsa3.Activities.Design.Import.Models.ReusableActivityImportItem.GetHashCode() -> int
+override Elsa3.Activities.Design.Import.Models.ReusableActivityImportItem.ToString() -> string!
+override Elsa3.Activities.Design.Import.Models.ReusableActivityImportMutation.Equals(object? obj) -> bool
+override Elsa3.Activities.Design.Import.Models.ReusableActivityImportMutation.GetHashCode() -> int
+override Elsa3.Activities.Design.Import.Models.ReusableActivityImportMutation.ToString() -> string!
+override Elsa3.Activities.Design.Import.Models.ReusableActivityImportPlan.Equals(object? obj) -> bool
+override Elsa3.Activities.Design.Import.Models.ReusableActivityImportPlan.GetHashCode() -> int
+override Elsa3.Activities.Design.Import.Models.ReusableActivityImportPlan.ToString() -> string!
+override Elsa3.Activities.Design.Import.Models.ReusableActivityImportReceipt.Equals(object? obj) -> bool
+override Elsa3.Activities.Design.Import.Models.ReusableActivityImportReceipt.GetHashCode() -> int
+override Elsa3.Activities.Design.Import.Models.ReusableActivityImportReceipt.ToString() -> string!
+override Elsa3.Activities.Design.Import.Models.ReusableActivityImportSelectionReadiness.Equals(object? obj) -> bool
+override Elsa3.Activities.Design.Import.Models.ReusableActivityImportSelectionReadiness.GetHashCode() -> int
+override Elsa3.Activities.Design.Import.Models.ReusableActivityImportSelectionReadiness.ToString() -> string!
+override Elsa3.Activities.Design.Import.Models.ReusableActivityImportSourceReceipt.Equals(object? obj) -> bool
+override Elsa3.Activities.Design.Import.Models.ReusableActivityImportSourceReceipt.GetHashCode() -> int
+override Elsa3.Activities.Design.Import.Models.ReusableActivityImportSourceReceipt.ToString() -> string!
+override Elsa3.Activities.Design.Import.Models.ReusableActivityImportUploadResult.Equals(object? obj) -> bool
+override Elsa3.Activities.Design.Import.Models.ReusableActivityImportUploadResult.GetHashCode() -> int
+override Elsa3.Activities.Design.Import.Models.ReusableActivityImportUploadResult.ToString() -> string!
+override Elsa3.Activities.Design.Import.Models.ReusableActivityImportedWorkflowVersion.Equals(object? obj) -> bool
+override Elsa3.Activities.Design.Import.Models.ReusableActivityImportedWorkflowVersion.GetHashCode() -> int
+override Elsa3.Activities.Design.Import.Models.ReusableActivityImportedWorkflowVersion.ToString() -> string!
+override Elsa3.Activities.Design.Import.Models.ReusableActivityPublicationState.Equals(object? obj) -> bool
+override Elsa3.Activities.Design.Import.Models.ReusableActivityPublicationState.GetHashCode() -> int
+override Elsa3.Activities.Design.Import.Models.ReusableActivityPublicationState.ToString() -> string!
+override Elsa3.Activities.Design.Import.Models.ReusableActivityReferenceRewrite.Equals(object? obj) -> bool
+override Elsa3.Activities.Design.Import.Models.ReusableActivityReferenceRewrite.GetHashCode() -> int
+override Elsa3.Activities.Design.Import.Models.ReusableActivityReferenceRewrite.ToString() -> string!
+override Elsa3.Activities.Design.Import.Services.ReusableActivityImportDefinitionBinding.Equals(object? obj) -> bool
+override Elsa3.Activities.Design.Import.Services.ReusableActivityImportDefinitionBinding.GetHashCode() -> int
+override Elsa3.Activities.Design.Import.Services.ReusableActivityImportDefinitionBinding.ToString() -> string!
+override Elsa3.Mapping.Models.ActivityDefinitionImport.Equals(object? obj) -> bool
+override Elsa3.Mapping.Models.ActivityDefinitionImport.GetHashCode() -> int
+override Elsa3.Mapping.Models.ActivityDefinitionImport.ToString() -> string!
+static Elsa3.Activities.Design.Import.Composition.Elsa3ImportPersistenceBackend.Find(Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> Elsa3.Activities.Design.Import.Composition.Elsa3ImportPersistenceBackend?
+static Elsa3.Activities.Design.Import.Composition.Elsa3ImportPersistenceBackend.Fingerprint(params string?[]! values) -> string!
+static Elsa3.Activities.Design.Import.Composition.Elsa3ImportPersistenceBackend.HasUnownedReplacementContract(Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> bool
+static Elsa3.Activities.Design.Import.Composition.Elsa3ImportPersistenceBackend.Register(Microsoft.Extensions.DependencyInjection.IServiceCollection! services, Elsa3.Activities.Design.Import.Composition.Elsa3ImportPersistenceBackend! backend) -> void
+static Elsa3.Activities.Design.Import.Composition.Elsa3ImportPersistenceBackend.ReplacementContractTypes.get -> System.Collections.Generic.IReadOnlySet<System.Type!>!
+static Elsa3.Activities.Design.Import.Contracts.ReusableActivityImportPublishOutcome.Applied.get -> Elsa3.Activities.Design.Import.Contracts.ReusableActivityImportPublishOutcome!
+static Elsa3.Activities.Design.Import.Contracts.ReusableActivityImportPublishOutcome.Refused(string! errorCode, System.Collections.Generic.IReadOnlyList<Elsa.Activities.Design.Core.Models.ActivityDiagnostic!>! diagnostics) -> Elsa3.Activities.Design.Import.Contracts.ReusableActivityImportPublishOutcome!
+static Elsa3.Activities.Design.Import.Contracts.ReusableActivityImportPublishOutcome.operator !=(Elsa3.Activities.Design.Import.Contracts.ReusableActivityImportPublishOutcome? left, Elsa3.Activities.Design.Import.Contracts.ReusableActivityImportPublishOutcome? right) -> bool
+static Elsa3.Activities.Design.Import.Contracts.ReusableActivityImportPublishOutcome.operator ==(Elsa3.Activities.Design.Import.Contracts.ReusableActivityImportPublishOutcome? left, Elsa3.Activities.Design.Import.Contracts.ReusableActivityImportPublishOutcome? right) -> bool
+static Elsa3.Activities.Design.Import.Contracts.ReusableActivityImportPublishRequest.operator !=(Elsa3.Activities.Design.Import.Contracts.ReusableActivityImportPublishRequest? left, Elsa3.Activities.Design.Import.Contracts.ReusableActivityImportPublishRequest? right) -> bool
+static Elsa3.Activities.Design.Import.Contracts.ReusableActivityImportPublishRequest.operator ==(Elsa3.Activities.Design.Import.Contracts.ReusableActivityImportPublishRequest? left, Elsa3.Activities.Design.Import.Contracts.ReusableActivityImportPublishRequest? right) -> bool
+static Elsa3.Activities.Design.Import.Endpoints.Collections.Analyze.AnalyzeReusableActivityCollectionRequest.operator !=(Elsa3.Activities.Design.Import.Endpoints.Collections.Analyze.AnalyzeReusableActivityCollectionRequest? left, Elsa3.Activities.Design.Import.Endpoints.Collections.Analyze.AnalyzeReusableActivityCollectionRequest? right) -> bool
+static Elsa3.Activities.Design.Import.Endpoints.Collections.Analyze.AnalyzeReusableActivityCollectionRequest.operator ==(Elsa3.Activities.Design.Import.Endpoints.Collections.Analyze.AnalyzeReusableActivityCollectionRequest? left, Elsa3.Activities.Design.Import.Endpoints.Collections.Analyze.AnalyzeReusableActivityCollectionRequest? right) -> bool
+static Elsa3.Activities.Design.Import.Endpoints.Imports.Status.GetReusableActivityImportStatusRequest.operator !=(Elsa3.Activities.Design.Import.Endpoints.Imports.Status.GetReusableActivityImportStatusRequest? left, Elsa3.Activities.Design.Import.Endpoints.Imports.Status.GetReusableActivityImportStatusRequest? right) -> bool
+static Elsa3.Activities.Design.Import.Endpoints.Imports.Status.GetReusableActivityImportStatusRequest.operator ==(Elsa3.Activities.Design.Import.Endpoints.Imports.Status.GetReusableActivityImportStatusRequest? left, Elsa3.Activities.Design.Import.Endpoints.Imports.Status.GetReusableActivityImportStatusRequest? right) -> bool
+static Elsa3.Activities.Design.Import.Endpoints.ReusableActivityDraftApplyHttpRequest.operator !=(Elsa3.Activities.Design.Import.Endpoints.ReusableActivityDraftApplyHttpRequest? left, Elsa3.Activities.Design.Import.Endpoints.ReusableActivityDraftApplyHttpRequest? right) -> bool
+static Elsa3.Activities.Design.Import.Endpoints.ReusableActivityDraftApplyHttpRequest.operator ==(Elsa3.Activities.Design.Import.Endpoints.ReusableActivityDraftApplyHttpRequest? left, Elsa3.Activities.Design.Import.Endpoints.ReusableActivityDraftApplyHttpRequest? right) -> bool
+static Elsa3.Activities.Design.Import.Endpoints.ReusableActivityImportApi.MapReusableActivityImportApi(Microsoft.AspNetCore.Routing.IEndpointRouteBuilder! endpoints) -> void
+static Elsa3.Activities.Design.Import.Endpoints.ReusableActivityImportApplyHttpRequest.operator !=(Elsa3.Activities.Design.Import.Endpoints.ReusableActivityImportApplyHttpRequest? left, Elsa3.Activities.Design.Import.Endpoints.ReusableActivityImportApplyHttpRequest? right) -> bool
+static Elsa3.Activities.Design.Import.Endpoints.ReusableActivityImportApplyHttpRequest.operator ==(Elsa3.Activities.Design.Import.Endpoints.ReusableActivityImportApplyHttpRequest? left, Elsa3.Activities.Design.Import.Endpoints.ReusableActivityImportApplyHttpRequest? right) -> bool
+static Elsa3.Activities.Design.Import.Endpoints.ReusableActivityImportHttp.Scope(System.Security.Claims.ClaimsPrincipal! user) -> Elsa3.Activities.Design.Import.Models.ReusableActivityImportAccessScope!
+static Elsa3.Activities.Design.Import.Endpoints.ReusableActivityImportHttp.WriteProblemAsync(Microsoft.AspNetCore.Http.HttpContext! context, System.Exception! exception, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task!
+static Elsa3.Activities.Design.Import.Endpoints.ReusableActivityImportSelectionRequest.operator !=(Elsa3.Activities.Design.Import.Endpoints.ReusableActivityImportSelectionRequest? left, Elsa3.Activities.Design.Import.Endpoints.ReusableActivityImportSelectionRequest? right) -> bool
+static Elsa3.Activities.Design.Import.Endpoints.ReusableActivityImportSelectionRequest.operator ==(Elsa3.Activities.Design.Import.Endpoints.ReusableActivityImportSelectionRequest? left, Elsa3.Activities.Design.Import.Endpoints.ReusableActivityImportSelectionRequest? right) -> bool
+static Elsa3.Activities.Design.Import.Models.Elsa3ImportedActivityNodes.Walk(Elsa.Workflows.Design.Core.Models.ActivityNode! root) -> System.Collections.Generic.IEnumerable<Elsa.Workflows.Design.Core.Models.ActivityNode!>!
+static Elsa3.Activities.Design.Import.Models.ImportedReusableActivity.operator !=(Elsa3.Activities.Design.Import.Models.ImportedReusableActivity? left, Elsa3.Activities.Design.Import.Models.ImportedReusableActivity? right) -> bool
+static Elsa3.Activities.Design.Import.Models.ImportedReusableActivity.operator ==(Elsa3.Activities.Design.Import.Models.ImportedReusableActivity? left, Elsa3.Activities.Design.Import.Models.ImportedReusableActivity? right) -> bool
+static Elsa3.Activities.Design.Import.Models.ImportedReusableActivityVersion.operator !=(Elsa3.Activities.Design.Import.Models.ImportedReusableActivityVersion? left, Elsa3.Activities.Design.Import.Models.ImportedReusableActivityVersion? right) -> bool
+static Elsa3.Activities.Design.Import.Models.ImportedReusableActivityVersion.operator ==(Elsa3.Activities.Design.Import.Models.ImportedReusableActivityVersion? left, Elsa3.Activities.Design.Import.Models.ImportedReusableActivityVersion? right) -> bool
+static Elsa3.Activities.Design.Import.Models.ImportedWorkflow.operator !=(Elsa3.Activities.Design.Import.Models.ImportedWorkflow? left, Elsa3.Activities.Design.Import.Models.ImportedWorkflow? right) -> bool
+static Elsa3.Activities.Design.Import.Models.ImportedWorkflow.operator ==(Elsa3.Activities.Design.Import.Models.ImportedWorkflow? left, Elsa3.Activities.Design.Import.Models.ImportedWorkflow? right) -> bool
+static Elsa3.Activities.Design.Import.Models.ReusableActivityDependency.operator !=(Elsa3.Activities.Design.Import.Models.ReusableActivityDependency? left, Elsa3.Activities.Design.Import.Models.ReusableActivityDependency? right) -> bool
+static Elsa3.Activities.Design.Import.Models.ReusableActivityDependency.operator ==(Elsa3.Activities.Design.Import.Models.ReusableActivityDependency? left, Elsa3.Activities.Design.Import.Models.ReusableActivityDependency? right) -> bool
+static Elsa3.Activities.Design.Import.Models.ReusableActivityDirectStart.operator !=(Elsa3.Activities.Design.Import.Models.ReusableActivityDirectStart? left, Elsa3.Activities.Design.Import.Models.ReusableActivityDirectStart? right) -> bool
+static Elsa3.Activities.Design.Import.Models.ReusableActivityDirectStart.operator ==(Elsa3.Activities.Design.Import.Models.ReusableActivityDirectStart? left, Elsa3.Activities.Design.Import.Models.ReusableActivityDirectStart? right) -> bool
+static Elsa3.Activities.Design.Import.Models.ReusableActivityImportAccessScope.operator !=(Elsa3.Activities.Design.Import.Models.ReusableActivityImportAccessScope? left, Elsa3.Activities.Design.Import.Models.ReusableActivityImportAccessScope? right) -> bool
+static Elsa3.Activities.Design.Import.Models.ReusableActivityImportAccessScope.operator ==(Elsa3.Activities.Design.Import.Models.ReusableActivityImportAccessScope? left, Elsa3.Activities.Design.Import.Models.ReusableActivityImportAccessScope? right) -> bool
+static Elsa3.Activities.Design.Import.Models.ReusableActivityImportAnalysisPage.operator !=(Elsa3.Activities.Design.Import.Models.ReusableActivityImportAnalysisPage? left, Elsa3.Activities.Design.Import.Models.ReusableActivityImportAnalysisPage? right) -> bool
+static Elsa3.Activities.Design.Import.Models.ReusableActivityImportAnalysisPage.operator ==(Elsa3.Activities.Design.Import.Models.ReusableActivityImportAnalysisPage? left, Elsa3.Activities.Design.Import.Models.ReusableActivityImportAnalysisPage? right) -> bool
+static Elsa3.Activities.Design.Import.Models.ReusableActivityImportApplyRequest.operator !=(Elsa3.Activities.Design.Import.Models.ReusableActivityImportApplyRequest? left, Elsa3.Activities.Design.Import.Models.ReusableActivityImportApplyRequest? right) -> bool
+static Elsa3.Activities.Design.Import.Models.ReusableActivityImportApplyRequest.operator ==(Elsa3.Activities.Design.Import.Models.ReusableActivityImportApplyRequest? left, Elsa3.Activities.Design.Import.Models.ReusableActivityImportApplyRequest? right) -> bool
+static Elsa3.Activities.Design.Import.Models.ReusableActivityImportApplyResult.operator !=(Elsa3.Activities.Design.Import.Models.ReusableActivityImportApplyResult? left, Elsa3.Activities.Design.Import.Models.ReusableActivityImportApplyResult? right) -> bool
+static Elsa3.Activities.Design.Import.Models.ReusableActivityImportApplyResult.operator ==(Elsa3.Activities.Design.Import.Models.ReusableActivityImportApplyResult? left, Elsa3.Activities.Design.Import.Models.ReusableActivityImportApplyResult? right) -> bool
+static Elsa3.Activities.Design.Import.Models.ReusableActivityImportCollectionHandle.operator !=(Elsa3.Activities.Design.Import.Models.ReusableActivityImportCollectionHandle? left, Elsa3.Activities.Design.Import.Models.ReusableActivityImportCollectionHandle? right) -> bool
+static Elsa3.Activities.Design.Import.Models.ReusableActivityImportCollectionHandle.operator ==(Elsa3.Activities.Design.Import.Models.ReusableActivityImportCollectionHandle? left, Elsa3.Activities.Design.Import.Models.ReusableActivityImportCollectionHandle? right) -> bool
+static Elsa3.Activities.Design.Import.Models.ReusableActivityImportCommitResult.operator !=(Elsa3.Activities.Design.Import.Models.ReusableActivityImportCommitResult? left, Elsa3.Activities.Design.Import.Models.ReusableActivityImportCommitResult? right) -> bool
+static Elsa3.Activities.Design.Import.Models.ReusableActivityImportCommitResult.operator ==(Elsa3.Activities.Design.Import.Models.ReusableActivityImportCommitResult? left, Elsa3.Activities.Design.Import.Models.ReusableActivityImportCommitResult? right) -> bool
+static Elsa3.Activities.Design.Import.Models.ReusableActivityImportIdentity.ActivityDraft(string! sourceVersionId, int converterRevision) -> string!
+static Elsa3.Activities.Design.Import.Models.ReusableActivityImportIdentity.ActivityDraftLayout(string! sourceVersionId, int converterRevision) -> string!
+static Elsa3.Activities.Design.Import.Models.ReusableActivityImportIdentity.ActivityTypeKey(string! sourceDefinitionId) -> string!
+static Elsa3.Activities.Design.Import.Models.ReusableActivityImportIdentity.ActivityVersion(string! sourceDefinitionId, int sourceVersion, int converterRevision) -> string!
+static Elsa3.Activities.Design.Import.Models.ReusableActivityImportIdentity.Create(string! kind, params string![]! fields) -> string!
+static Elsa3.Activities.Design.Import.Models.ReusableActivityImportIdentity.DefinitionBinding(string! targetDocumentKind, string! targetDefinitionId) -> string!
+static Elsa3.Activities.Design.Import.Models.ReusableActivityImportIdentity.ImportedVersion(int sourceVersion, int converterRevision) -> string!
+static Elsa3.Activities.Design.Import.Models.ReusableActivityImportIdentity.Receipt(string! idempotencyKey, Elsa3.Activities.Design.Import.Models.ReusableActivityImportAccessScope! accessScope) -> string!
+static Elsa3.Activities.Design.Import.Models.ReusableActivityImportIdentity.WorkflowVersion(string! sourceVersionId, int converterRevision) -> string!
+static Elsa3.Activities.Design.Import.Models.ReusableActivityImportItem.operator !=(Elsa3.Activities.Design.Import.Models.ReusableActivityImportItem? left, Elsa3.Activities.Design.Import.Models.ReusableActivityImportItem? right) -> bool
+static Elsa3.Activities.Design.Import.Models.ReusableActivityImportItem.operator ==(Elsa3.Activities.Design.Import.Models.ReusableActivityImportItem? left, Elsa3.Activities.Design.Import.Models.ReusableActivityImportItem? right) -> bool
+static Elsa3.Activities.Design.Import.Models.ReusableActivityImportMutation.operator !=(Elsa3.Activities.Design.Import.Models.ReusableActivityImportMutation? left, Elsa3.Activities.Design.Import.Models.ReusableActivityImportMutation? right) -> bool
+static Elsa3.Activities.Design.Import.Models.ReusableActivityImportMutation.operator ==(Elsa3.Activities.Design.Import.Models.ReusableActivityImportMutation? left, Elsa3.Activities.Design.Import.Models.ReusableActivityImportMutation? right) -> bool
+static Elsa3.Activities.Design.Import.Models.ReusableActivityImportPlan.operator !=(Elsa3.Activities.Design.Import.Models.ReusableActivityImportPlan? left, Elsa3.Activities.Design.Import.Models.ReusableActivityImportPlan? right) -> bool
+static Elsa3.Activities.Design.Import.Models.ReusableActivityImportPlan.operator ==(Elsa3.Activities.Design.Import.Models.ReusableActivityImportPlan? left, Elsa3.Activities.Design.Import.Models.ReusableActivityImportPlan? right) -> bool
+static Elsa3.Activities.Design.Import.Models.ReusableActivityImportReceipt.operator !=(Elsa3.Activities.Design.Import.Models.ReusableActivityImportReceipt? left, Elsa3.Activities.Design.Import.Models.ReusableActivityImportReceipt? right) -> bool
+static Elsa3.Activities.Design.Import.Models.ReusableActivityImportReceipt.operator ==(Elsa3.Activities.Design.Import.Models.ReusableActivityImportReceipt? left, Elsa3.Activities.Design.Import.Models.ReusableActivityImportReceipt? right) -> bool
+static Elsa3.Activities.Design.Import.Models.ReusableActivityImportSelectionReadiness.operator !=(Elsa3.Activities.Design.Import.Models.ReusableActivityImportSelectionReadiness? left, Elsa3.Activities.Design.Import.Models.ReusableActivityImportSelectionReadiness? right) -> bool
+static Elsa3.Activities.Design.Import.Models.ReusableActivityImportSelectionReadiness.operator ==(Elsa3.Activities.Design.Import.Models.ReusableActivityImportSelectionReadiness? left, Elsa3.Activities.Design.Import.Models.ReusableActivityImportSelectionReadiness? right) -> bool
+static Elsa3.Activities.Design.Import.Models.ReusableActivityImportSourceReceipt.operator !=(Elsa3.Activities.Design.Import.Models.ReusableActivityImportSourceReceipt? left, Elsa3.Activities.Design.Import.Models.ReusableActivityImportSourceReceipt? right) -> bool
+static Elsa3.Activities.Design.Import.Models.ReusableActivityImportSourceReceipt.operator ==(Elsa3.Activities.Design.Import.Models.ReusableActivityImportSourceReceipt? left, Elsa3.Activities.Design.Import.Models.ReusableActivityImportSourceReceipt? right) -> bool
+static Elsa3.Activities.Design.Import.Models.ReusableActivityImportUploadResult.operator !=(Elsa3.Activities.Design.Import.Models.ReusableActivityImportUploadResult? left, Elsa3.Activities.Design.Import.Models.ReusableActivityImportUploadResult? right) -> bool
+static Elsa3.Activities.Design.Import.Models.ReusableActivityImportUploadResult.operator ==(Elsa3.Activities.Design.Import.Models.ReusableActivityImportUploadResult? left, Elsa3.Activities.Design.Import.Models.ReusableActivityImportUploadResult? right) -> bool
+static Elsa3.Activities.Design.Import.Models.ReusableActivityImportedWorkflowVersion.operator !=(Elsa3.Activities.Design.Import.Models.ReusableActivityImportedWorkflowVersion? left, Elsa3.Activities.Design.Import.Models.ReusableActivityImportedWorkflowVersion? right) -> bool
+static Elsa3.Activities.Design.Import.Models.ReusableActivityImportedWorkflowVersion.operator ==(Elsa3.Activities.Design.Import.Models.ReusableActivityImportedWorkflowVersion? left, Elsa3.Activities.Design.Import.Models.ReusableActivityImportedWorkflowVersion? right) -> bool
+static Elsa3.Activities.Design.Import.Models.ReusableActivityPublicationState.operator !=(Elsa3.Activities.Design.Import.Models.ReusableActivityPublicationState? left, Elsa3.Activities.Design.Import.Models.ReusableActivityPublicationState? right) -> bool
+static Elsa3.Activities.Design.Import.Models.ReusableActivityPublicationState.operator ==(Elsa3.Activities.Design.Import.Models.ReusableActivityPublicationState? left, Elsa3.Activities.Design.Import.Models.ReusableActivityPublicationState? right) -> bool
+static Elsa3.Activities.Design.Import.Models.ReusableActivityReferenceRewrite.operator !=(Elsa3.Activities.Design.Import.Models.ReusableActivityReferenceRewrite? left, Elsa3.Activities.Design.Import.Models.ReusableActivityReferenceRewrite? right) -> bool
+static Elsa3.Activities.Design.Import.Models.ReusableActivityReferenceRewrite.operator ==(Elsa3.Activities.Design.Import.Models.ReusableActivityReferenceRewrite? left, Elsa3.Activities.Design.Import.Models.ReusableActivityReferenceRewrite? right) -> bool
+static Elsa3.Activities.Design.Import.Services.ReusableActivityImportCommitRules.BuildReceipt(Elsa3.Activities.Design.Import.Models.ReusableActivityImportMutation! mutation, System.Func<string!, string!, bool>! wasCreated, System.DateTimeOffset completedAt) -> Elsa3.Activities.Design.Import.Models.ReusableActivityImportReceipt!
+static Elsa3.Activities.Design.Import.Services.ReusableActivityImportCommitRules.DefinitionBindings(Elsa3.Activities.Design.Import.Models.ReusableActivityImportMutation! mutation) -> System.Collections.Generic.IReadOnlyList<Elsa3.Activities.Design.Import.Services.ReusableActivityImportDefinitionBinding!>!
+static Elsa3.Activities.Design.Import.Services.ReusableActivityImportCommitRules.Matches(Elsa3.Activities.Design.Import.Models.ReusableActivityImportReceipt! receipt, Elsa3.Activities.Design.Import.Models.ReusableActivityImportMutation! mutation) -> bool
+static Elsa3.Activities.Design.Import.Services.ReusableActivityImportCommitRules.Validate(Elsa3.Activities.Design.Import.Models.ReusableActivityImportMutation! mutation) -> void
+static Elsa3.Activities.Design.Import.Services.ReusableActivityImportDefinitionBinding.operator !=(Elsa3.Activities.Design.Import.Services.ReusableActivityImportDefinitionBinding? left, Elsa3.Activities.Design.Import.Services.ReusableActivityImportDefinitionBinding? right) -> bool
+static Elsa3.Activities.Design.Import.Services.ReusableActivityImportDefinitionBinding.operator ==(Elsa3.Activities.Design.Import.Services.ReusableActivityImportDefinitionBinding? left, Elsa3.Activities.Design.Import.Services.ReusableActivityImportDefinitionBinding? right) -> bool
+static Elsa3.Activities.Design.Import.Services.ReusableActivityImportDrafts.Draft(Elsa3.Activities.Design.Import.Models.ImportedReusableActivityVersion! version, string? headVersionId) -> Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionDraft!
+static Elsa3.Activities.Design.Import.Services.ReusableActivityImportDrafts.Layout(Elsa3.Activities.Design.Import.Models.ImportedReusableActivityVersion! version) -> Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionDraftLayout!
+static Elsa3.Activities.Design.Import.Services.ReusableActivityImportOperationService.SelectionFingerprint(string! collectionHandle, string! planId, System.Collections.Generic.IReadOnlyCollection<string!>! selectedSourceVersionIds, Elsa3.Activities.Design.Import.Models.ReusableActivityImportAccessScope! accessScope) -> string!
+static Elsa3.Activities.Design.Import.Services.ReusableActivityImportOperationService.SelectionFingerprint(string! collectionHandle, string! planId, System.Collections.Generic.IReadOnlyCollection<string!>! selectedSourceVersionIds, Elsa3.Activities.Design.Import.Models.ReusableActivityImportAccessScope! accessScope, bool? publishImportedActivities) -> string!
+static Elsa3.Activities.Design.Import.Services.ReusableActivityImportPublishPhase.SameContent(Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionDraft! draft, Elsa3.Activities.Design.Import.Models.ImportedReusableActivityVersion! version) -> bool
+static Elsa3.Activities.Design.Import.Services.ReusableActivityImportRefusals.Find<T>(System.Exception! exception) -> T?
+static Elsa3.Activities.Design.Import.Services.ReusableActivityImportRefusals.SchemaWriteRefused(Elsa.Primitives.Exceptions.SchemaWriteRefusedException! refusal, Elsa.Activities.Design.Core.Models.ActivityDiagnosticSubject! subject) -> Elsa.Activities.Design.Core.Models.ActivityDiagnostic!
+static Elsa3.Mapping.Models.ActivityDefinitionImport.operator !=(Elsa3.Mapping.Models.ActivityDefinitionImport? left, Elsa3.Mapping.Models.ActivityDefinitionImport? right) -> bool
+static Elsa3.Mapping.Models.ActivityDefinitionImport.operator ==(Elsa3.Mapping.Models.ActivityDefinitionImport? left, Elsa3.Mapping.Models.ActivityDefinitionImport? right) -> bool
+static MinimalEndpoints.Generated.Elsa3ActivitiesDesignImportEndpoints.Map(this MinimalEndpoints.EndpointGroup! group, string? routePrefix = null) -> MinimalEndpoints.EndpointGroup!

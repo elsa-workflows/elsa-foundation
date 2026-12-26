@@ -1,0 +1,31 @@
+#nullable enable
+Elsa.Activities.Design.Reconciliation.ActivitiesDesignReconciliationFeature
+Elsa.Activities.Design.Reconciliation.ActivitiesDesignReconciliationFeature.ActivitiesDesignReconciliationFeature() -> void
+Elsa.Activities.Design.Reconciliation.ActivitiesDesignReconciliationFeature.ReconcilerOptions.get -> Elsa.Activities.Design.Reconciliation.Options.ActivityVersionReconcilerOptions!
+Elsa.Activities.Design.Reconciliation.ActivitiesDesignReconciliationFeature.ReconcilerOptions.set -> void
+Elsa.Activities.Design.Reconciliation.Exceptions.InvalidActivityVersionReconciliationEntryException
+Elsa.Activities.Design.Reconciliation.Exceptions.InvalidActivityVersionReconciliationEntryException.ActivityTypeKey.get -> string?
+Elsa.Activities.Design.Reconciliation.Exceptions.InvalidActivityVersionReconciliationEntryException.ConsumerKey.get -> string?
+Elsa.Activities.Design.Reconciliation.Exceptions.InvalidActivityVersionReconciliationEntryException.EntryIndex.get -> int
+Elsa.Activities.Design.Reconciliation.Exceptions.InvalidActivityVersionReconciliationEntryException.InvalidActivityVersionReconciliationEntryException(int entryIndex, string? activityTypeKey, string? consumerKey, string! message) -> void
+Elsa.Activities.Design.Reconciliation.Exceptions.InvalidActivityVersionReconciliationEntryException.InvalidActivityVersionReconciliationEntryException(int entryIndex, string? activityTypeKey, string? consumerKey, string! message, System.Exception! inner) -> void
+Elsa.Activities.Design.Reconciliation.Handlers.CollectActivityVersions
+Elsa.Activities.Design.Reconciliation.Handlers.CollectActivityVersions.CollectActivityVersions(Elsa.Activities.Design.Persistence.Core.Stores.IActivityDefinitionStore! definitionStore, Elsa.Activities.Design.Core.Contracts.IActivityDefinitionFactory! definitionFactory, Elsa.Activities.Design.Core.Contracts.IActivityDefinitionVersionFactory! versionFactory, Elsa.Serialization.Core.IPayloadSerializer! payloadSerializer, System.Collections.Generic.IEnumerable<Elsa.Activities.Design.Core.Reconciliation.IActivityReconciliationSource!>! sources) -> void
+Elsa.Activities.Design.Reconciliation.Handlers.CollectActivityVersions.Handle(Elsa.Activities.Design.Core.Reconciliation.ActivityVersionsReconciling! domainEvent, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task!
+Elsa.Activities.Design.Reconciliation.Options.ActivityVersionReconcilerOptions
+Elsa.Activities.Design.Reconciliation.Options.ActivityVersionReconcilerOptions.ActivityVersionReconcilerOptions() -> void
+Elsa.Activities.Design.Reconciliation.Options.ActivityVersionReconcilerOptions.DuplicateHandling.get -> Elsa.Primitives.Enums.DuplicateHandling
+Elsa.Activities.Design.Reconciliation.Options.ActivityVersionReconcilerOptions.DuplicateHandling.set -> void
+Elsa.Activities.Design.Reconciliation.Services.ActivityVersionReconciler
+Elsa.Activities.Design.Reconciliation.Services.ActivityVersionReconciler.ActivityVersionReconciler(Microsoft.Extensions.Logging.ILogger<Elsa.Activities.Design.Reconciliation.Services.ActivityVersionReconciler!>! logger, Elsa.Activities.Design.Core.Contracts.IActivityDefinitionHasher! hasher, Elsa.Events.Core.Contracts.IInlineEventPublisher! eventPublisher, Microsoft.Extensions.Options.IOptions<Elsa.Activities.Design.Reconciliation.Options.ActivityVersionReconcilerOptions!>! options, Elsa.Activities.Design.Persistence.Core.Stores.IActivityDefinitionStore! definitionStore, Elsa.Activities.Design.Persistence.Core.Stores.IActivityDefinitionVersionStore! versionStore, Elsa.Activities.Design.Persistence.Core.Stores.IActivityDefinitionAuthoringStore! authoringStore, Elsa.Activities.Design.Persistence.Core.Contracts.IAddActivityDefinitionCommand! addNewDefinitionCommand, Elsa.Activities.Design.Persistence.Core.Contracts.IAddActivityDefinitionVersionCommand! addVersionCommand, Elsa.Activities.Design.Persistence.Core.Contracts.IRefreshActivityDefinitionVersionCommand! refreshVersionCommand, System.Collections.Generic.IEnumerable<Elsa.Activities.Design.Core.Reconciliation.IActivitySourceVersionPublisher!>? sourceVersionPublishers = null, Elsa.Activities.Design.Core.Reconciliation.IActivityReconciliationDiagnosticStore? diagnosticStore = null, Elsa.Activities.IActivityRegistry? activityRegistry = null) -> void
+Elsa.Activities.Design.Reconciliation.Services.ActivityVersionReconciler.Reconcile(System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task!
+Elsa.Activities.Design.Reconciliation.Services.ActivityVersionReconcilerStartupTask
+Elsa.Activities.Design.Reconciliation.Services.ActivityVersionReconcilerStartupTask.ActivityVersionReconcilerStartupTask(Microsoft.Extensions.DependencyInjection.IServiceScopeFactory! scopeFactory) -> void
+Elsa.Activities.Design.Reconciliation.Services.ActivityVersionReconcilerStartupTask.ExecuteAsync(System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task!
+Elsa.Activities.Design.Reconciliation.Services.InMemoryActivityReconciliationDiagnosticStore
+Elsa.Activities.Design.Reconciliation.Services.InMemoryActivityReconciliationDiagnosticStore.Clear(string! definitionVersionId) -> void
+Elsa.Activities.Design.Reconciliation.Services.InMemoryActivityReconciliationDiagnosticStore.Find(string! definitionVersionId) -> System.Collections.Generic.IReadOnlyList<Elsa.Activities.Design.Core.Models.ActivityDiagnostic!>!
+Elsa.Activities.Design.Reconciliation.Services.InMemoryActivityReconciliationDiagnosticStore.InMemoryActivityReconciliationDiagnosticStore() -> void
+Elsa.Activities.Design.Reconciliation.Services.InMemoryActivityReconciliationDiagnosticStore.List() -> System.Collections.Generic.IReadOnlyDictionary<string!, System.Collections.Generic.IReadOnlyList<Elsa.Activities.Design.Core.Models.ActivityDiagnostic!>!>!
+Elsa.Activities.Design.Reconciliation.Services.InMemoryActivityReconciliationDiagnosticStore.Record(string! definitionVersionId, System.Collections.Generic.IReadOnlyList<Elsa.Activities.Design.Core.Models.ActivityDiagnostic!>! diagnostics) -> void
+virtual Elsa.Activities.Design.Reconciliation.ActivitiesDesignReconciliationFeature.ConfigureServices(Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> void

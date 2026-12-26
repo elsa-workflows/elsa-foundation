@@ -1,4 +1,6 @@
 #nullable enable
+Elsa.Decisions.Persistence.EntityFrameworkCore.DecisionsDbContext
+Elsa.Decisions.Persistence.EntityFrameworkCore.DecisionsDbContext.DecisionsDbContext(Microsoft.EntityFrameworkCore.DbContextOptions! options) -> void
 Elsa.Decisions.Persistence.EntityFrameworkCore.DecisionsEfModule
 Elsa.Decisions.Persistence.EntityFrameworkCore.DecisionsEntityFrameworkCoreFeature
 Elsa.Decisions.Persistence.EntityFrameworkCore.DecisionsEntityFrameworkCoreFeature.ConnectionName.get -> string?
@@ -10,12 +12,14 @@ Elsa.Decisions.Persistence.EntityFrameworkCore.DecisionsEntityFrameworkCoreFeatu
 Elsa.Decisions.Persistence.EntityFrameworkCore.DecisionsEntityFrameworkCoreFeature.Provider.set -> void
 Elsa.Decisions.Persistence.EntityFrameworkCore.DecisionsEntityFrameworkCoreRegistration
 Elsa.Decisions.Persistence.EntityFrameworkCore.DecisionsModelBuilderExtensions
-const Elsa.Decisions.Persistence.EntityFrameworkCore.DecisionsEfModule.HistoryModuleName = "ElsaDecisions" -> string!
-static Elsa.Decisions.Persistence.EntityFrameworkCore.DecisionsEfModule.HistoryTableName.get -> string!
-static Elsa.Decisions.Persistence.EntityFrameworkCore.DecisionsEntityFrameworkCoreRegistration.AddDecisionsEntityFrameworkCore<TContext>(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
-static Elsa.Decisions.Persistence.EntityFrameworkCore.DecisionsModelBuilderExtensions.AddDecisionsModel(this Microsoft.EntityFrameworkCore.ModelBuilder! modelBuilder, string! providerName) -> Microsoft.EntityFrameworkCore.ModelBuilder!
-static readonly Elsa.Decisions.Persistence.EntityFrameworkCore.DecisionsEfModule.Chain -> Elsa.Persistence.EntityFramework.EfSchemaChain!
-virtual Elsa.Decisions.Persistence.EntityFrameworkCore.DecisionsEntityFrameworkCoreFeature.ConfigureServices(Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> void
+Elsa.Decisions.Persistence.EntityFrameworkCore.DecisionsMySqlDbContext
+Elsa.Decisions.Persistence.EntityFrameworkCore.DecisionsMySqlDbContext.DecisionsMySqlDbContext(Microsoft.EntityFrameworkCore.DbContextOptions<Elsa.Decisions.Persistence.EntityFrameworkCore.DecisionsMySqlDbContext!>! options) -> void
+Elsa.Decisions.Persistence.EntityFrameworkCore.DecisionsPostgreSqlDbContext
+Elsa.Decisions.Persistence.EntityFrameworkCore.DecisionsPostgreSqlDbContext.DecisionsPostgreSqlDbContext(Microsoft.EntityFrameworkCore.DbContextOptions<Elsa.Decisions.Persistence.EntityFrameworkCore.DecisionsPostgreSqlDbContext!>! options) -> void
+Elsa.Decisions.Persistence.EntityFrameworkCore.DecisionsSqlServerDbContext
+Elsa.Decisions.Persistence.EntityFrameworkCore.DecisionsSqlServerDbContext.DecisionsSqlServerDbContext(Microsoft.EntityFrameworkCore.DbContextOptions<Elsa.Decisions.Persistence.EntityFrameworkCore.DecisionsSqlServerDbContext!>! options) -> void
+Elsa.Decisions.Persistence.EntityFrameworkCore.DecisionsSqliteDbContext
+Elsa.Decisions.Persistence.EntityFrameworkCore.DecisionsSqliteDbContext.DecisionsSqliteDbContext(Microsoft.EntityFrameworkCore.DbContextOptions<Elsa.Decisions.Persistence.EntityFrameworkCore.DecisionsSqliteDbContext!>! options) -> void
 Elsa.Decisions.Persistence.EntityFrameworkCore.Migrations.Decisions.MySql.Initial
 Elsa.Decisions.Persistence.EntityFrameworkCore.Migrations.Decisions.MySql.Initial.Initial() -> void
 Elsa.Decisions.Persistence.EntityFrameworkCore.Migrations.Decisions.PostgreSql.Initial
@@ -24,6 +28,18 @@ Elsa.Decisions.Persistence.EntityFrameworkCore.Migrations.Decisions.SqlServer.In
 Elsa.Decisions.Persistence.EntityFrameworkCore.Migrations.Decisions.SqlServer.Initial.Initial() -> void
 Elsa.Decisions.Persistence.EntityFrameworkCore.Migrations.Decisions.Sqlite.Initial
 Elsa.Decisions.Persistence.EntityFrameworkCore.Migrations.Decisions.Sqlite.Initial.Initial() -> void
+abstract Elsa.Decisions.Persistence.EntityFrameworkCore.DecisionsDbContext.ConfigureProvider(Microsoft.EntityFrameworkCore.ModelBuilder! modelBuilder) -> void
+const Elsa.Decisions.Persistence.EntityFrameworkCore.DecisionsEfModule.HistoryModuleName = "ElsaDecisions" -> string!
+const Elsa.Decisions.Persistence.EntityFrameworkCore.DecisionsMySqlDbContext.ExpectedProviderName = "MySql.EntityFrameworkCore" -> string!
+const Elsa.Decisions.Persistence.EntityFrameworkCore.DecisionsPostgreSqlDbContext.ExpectedProviderName = "Npgsql.EntityFrameworkCore.PostgreSQL" -> string!
+const Elsa.Decisions.Persistence.EntityFrameworkCore.DecisionsSqlServerDbContext.ExpectedProviderName = "Microsoft.EntityFrameworkCore.SqlServer" -> string!
+const Elsa.Decisions.Persistence.EntityFrameworkCore.DecisionsSqliteDbContext.ExpectedProviderName = "Microsoft.EntityFrameworkCore.Sqlite" -> string!
+override Elsa.Decisions.Persistence.EntityFrameworkCore.DecisionsDbContext.OnModelCreating(Microsoft.EntityFrameworkCore.ModelBuilder! modelBuilder) -> void
+static Elsa.Decisions.Persistence.EntityFrameworkCore.DecisionsEfModule.HistoryTableName.get -> string!
+static Elsa.Decisions.Persistence.EntityFrameworkCore.DecisionsEntityFrameworkCoreRegistration.AddDecisionsEntityFrameworkCore<TContext>(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
+static Elsa.Decisions.Persistence.EntityFrameworkCore.DecisionsModelBuilderExtensions.AddDecisionsModel(this Microsoft.EntityFrameworkCore.ModelBuilder! modelBuilder, string! providerName) -> Microsoft.EntityFrameworkCore.ModelBuilder!
+static readonly Elsa.Decisions.Persistence.EntityFrameworkCore.DecisionsEfModule.Chain -> Elsa.Persistence.EntityFramework.EfSchemaChain!
+virtual Elsa.Decisions.Persistence.EntityFrameworkCore.DecisionsEntityFrameworkCoreFeature.ConfigureServices(Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> void
 ~override Elsa.Decisions.Persistence.EntityFrameworkCore.Migrations.Decisions.MySql.Initial.BuildTargetModel(Microsoft.EntityFrameworkCore.ModelBuilder modelBuilder) -> void
 ~override Elsa.Decisions.Persistence.EntityFrameworkCore.Migrations.Decisions.MySql.Initial.Down(Microsoft.EntityFrameworkCore.Migrations.MigrationBuilder migrationBuilder) -> void
 ~override Elsa.Decisions.Persistence.EntityFrameworkCore.Migrations.Decisions.MySql.Initial.Up(Microsoft.EntityFrameworkCore.Migrations.MigrationBuilder migrationBuilder) -> void
@@ -36,19 +52,3 @@ Elsa.Decisions.Persistence.EntityFrameworkCore.Migrations.Decisions.Sqlite.Initi
 ~override Elsa.Decisions.Persistence.EntityFrameworkCore.Migrations.Decisions.Sqlite.Initial.BuildTargetModel(Microsoft.EntityFrameworkCore.ModelBuilder modelBuilder) -> void
 ~override Elsa.Decisions.Persistence.EntityFrameworkCore.Migrations.Decisions.Sqlite.Initial.Down(Microsoft.EntityFrameworkCore.Migrations.MigrationBuilder migrationBuilder) -> void
 ~override Elsa.Decisions.Persistence.EntityFrameworkCore.Migrations.Decisions.Sqlite.Initial.Up(Microsoft.EntityFrameworkCore.Migrations.MigrationBuilder migrationBuilder) -> void
-Elsa.Decisions.Persistence.EntityFrameworkCore.DecisionsDbContext
-Elsa.Decisions.Persistence.EntityFrameworkCore.DecisionsMySqlDbContext
-Elsa.Decisions.Persistence.EntityFrameworkCore.DecisionsMySqlDbContext.DecisionsMySqlDbContext(Microsoft.EntityFrameworkCore.DbContextOptions<Elsa.Decisions.Persistence.EntityFrameworkCore.DecisionsMySqlDbContext!>! options) -> void
-Elsa.Decisions.Persistence.EntityFrameworkCore.DecisionsPostgreSqlDbContext
-Elsa.Decisions.Persistence.EntityFrameworkCore.DecisionsPostgreSqlDbContext.DecisionsPostgreSqlDbContext(Microsoft.EntityFrameworkCore.DbContextOptions<Elsa.Decisions.Persistence.EntityFrameworkCore.DecisionsPostgreSqlDbContext!>! options) -> void
-Elsa.Decisions.Persistence.EntityFrameworkCore.DecisionsSqlServerDbContext
-Elsa.Decisions.Persistence.EntityFrameworkCore.DecisionsSqlServerDbContext.DecisionsSqlServerDbContext(Microsoft.EntityFrameworkCore.DbContextOptions<Elsa.Decisions.Persistence.EntityFrameworkCore.DecisionsSqlServerDbContext!>! options) -> void
-Elsa.Decisions.Persistence.EntityFrameworkCore.DecisionsSqliteDbContext
-Elsa.Decisions.Persistence.EntityFrameworkCore.DecisionsSqliteDbContext.DecisionsSqliteDbContext(Microsoft.EntityFrameworkCore.DbContextOptions<Elsa.Decisions.Persistence.EntityFrameworkCore.DecisionsSqliteDbContext!>! options) -> void
-abstract Elsa.Decisions.Persistence.EntityFrameworkCore.DecisionsDbContext.ConfigureProvider(Microsoft.EntityFrameworkCore.ModelBuilder! modelBuilder) -> void
-const Elsa.Decisions.Persistence.EntityFrameworkCore.DecisionsMySqlDbContext.ExpectedProviderName = "MySql.EntityFrameworkCore" -> string!
-const Elsa.Decisions.Persistence.EntityFrameworkCore.DecisionsPostgreSqlDbContext.ExpectedProviderName = "Npgsql.EntityFrameworkCore.PostgreSQL" -> string!
-const Elsa.Decisions.Persistence.EntityFrameworkCore.DecisionsSqlServerDbContext.ExpectedProviderName = "Microsoft.EntityFrameworkCore.SqlServer" -> string!
-const Elsa.Decisions.Persistence.EntityFrameworkCore.DecisionsSqliteDbContext.ExpectedProviderName = "Microsoft.EntityFrameworkCore.Sqlite" -> string!
-override Elsa.Decisions.Persistence.EntityFrameworkCore.DecisionsDbContext.OnModelCreating(Microsoft.EntityFrameworkCore.ModelBuilder! modelBuilder) -> void
-Elsa.Decisions.Persistence.EntityFrameworkCore.DecisionsDbContext.DecisionsDbContext(Microsoft.EntityFrameworkCore.DbContextOptions! options) -> void

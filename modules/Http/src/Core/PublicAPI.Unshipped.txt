@@ -1,0 +1,85 @@
+#nullable enable
+Elsa.Http.Core.Content.IHttpContentFactory
+Elsa.Http.Core.Content.IHttpContentFactory.CreateHttpContent(object! content, string! contentType) -> System.Net.Http.HttpContent!
+Elsa.Http.Core.Content.IHttpContentFactory.SupportedContentTypes.get -> System.Collections.Generic.IEnumerable<string!>!
+Elsa.Http.Core.Content.IHttpRequestBodyParser
+Elsa.Http.Core.Content.IHttpRequestBodyParser.Parse(string? contentType, string! body) -> System.Text.Json.JsonElement?
+Elsa.Http.Core.Content.RawStringContent
+Elsa.Http.Core.Content.RawStringContent.RawStringContent(string! content, System.Text.Encoding! encoding, string! mediaType) -> void
+Elsa.Http.Core.Faults.HttpEndpointFaultContext
+Elsa.Http.Core.Faults.HttpEndpointFaultContext.CancellationToken.get -> System.Threading.CancellationToken
+Elsa.Http.Core.Faults.HttpEndpointFaultContext.CancellationToken.init -> void
+Elsa.Http.Core.Faults.HttpEndpointFaultContext.Deconstruct(out Microsoft.AspNetCore.Http.HttpContext! HttpContext, out System.Exception! Exception, out System.Threading.CancellationToken CancellationToken) -> void
+Elsa.Http.Core.Faults.HttpEndpointFaultContext.Exception.get -> System.Exception!
+Elsa.Http.Core.Faults.HttpEndpointFaultContext.Exception.init -> void
+Elsa.Http.Core.Faults.HttpEndpointFaultContext.HttpContext.get -> Microsoft.AspNetCore.Http.HttpContext!
+Elsa.Http.Core.Faults.HttpEndpointFaultContext.HttpContext.init -> void
+Elsa.Http.Core.Faults.HttpEndpointFaultContext.HttpEndpointFaultContext(Elsa.Http.Core.Faults.HttpEndpointFaultContext! original) -> void
+Elsa.Http.Core.Faults.HttpEndpointFaultContext.HttpEndpointFaultContext(Microsoft.AspNetCore.Http.HttpContext! HttpContext, System.Exception! Exception, System.Threading.CancellationToken CancellationToken) -> void
+Elsa.Http.Core.Faults.IHttpEndpointFaultHandler
+Elsa.Http.Core.Faults.IHttpEndpointFaultHandler.HandleAsync(Elsa.Http.Core.Faults.HttpEndpointFaultContext! context) -> System.Threading.Tasks.ValueTask
+Elsa.Http.Core.Routing.HttpEndpointRouting
+Elsa.Http.Core.Routing.HttpRoute
+Elsa.Http.Core.Routing.HttpRoute.<Clone>$() -> Elsa.Http.Core.Routing.HttpRoute!
+Elsa.Http.Core.Routing.HttpRoute.Deconstruct(out string! Template, out string? Method, out string! Owner) -> void
+Elsa.Http.Core.Routing.HttpRoute.Equals(Elsa.Http.Core.Routing.HttpRoute? other) -> bool
+Elsa.Http.Core.Routing.HttpRoute.HttpRoute(string! Template, string? Method, string! Owner) -> void
+Elsa.Http.Core.Routing.HttpRoute.Method.get -> string?
+Elsa.Http.Core.Routing.HttpRoute.Method.init -> void
+Elsa.Http.Core.Routing.HttpRoute.Owner.get -> string!
+Elsa.Http.Core.Routing.HttpRoute.Owner.init -> void
+Elsa.Http.Core.Routing.HttpRoute.Template.get -> string!
+Elsa.Http.Core.Routing.HttpRoute.Template.init -> void
+Elsa.Http.Core.Routing.HttpRouteMatch
+Elsa.Http.Core.Routing.HttpRouteMatch.<Clone>$() -> Elsa.Http.Core.Routing.HttpRouteMatch!
+Elsa.Http.Core.Routing.HttpRouteMatch.Deconstruct(out Elsa.Http.Core.Routing.HttpRoute! Route, out System.Collections.Generic.IReadOnlyDictionary<string!, string!>! RouteValues) -> void
+Elsa.Http.Core.Routing.HttpRouteMatch.Equals(Elsa.Http.Core.Routing.HttpRouteMatch? other) -> bool
+Elsa.Http.Core.Routing.HttpRouteMatch.HttpRouteMatch(Elsa.Http.Core.Routing.HttpRoute! Route, System.Collections.Generic.IReadOnlyDictionary<string!, string!>! RouteValues) -> void
+Elsa.Http.Core.Routing.HttpRouteMatch.Route.get -> Elsa.Http.Core.Routing.HttpRoute!
+Elsa.Http.Core.Routing.HttpRouteMatch.Route.init -> void
+Elsa.Http.Core.Routing.HttpRouteMatch.RouteValues.get -> System.Collections.Generic.IReadOnlyDictionary<string!, string!>!
+Elsa.Http.Core.Routing.HttpRouteMatch.RouteValues.init -> void
+Elsa.Http.Core.Routing.HttpRoutePublicationOptions
+Elsa.Http.Core.Routing.HttpRoutePublicationOptions.BasePath.get -> string!
+Elsa.Http.Core.Routing.HttpRoutePublicationOptions.BasePath.set -> void
+Elsa.Http.Core.Routing.HttpRoutePublicationOptions.HttpRoutePublicationOptions() -> void
+Elsa.Http.Core.Routing.IRouteTable
+Elsa.Http.Core.Routing.IRouteTable.Match(string! method, string! path) -> Elsa.Http.Core.Routing.HttpRouteMatch?
+Elsa.Http.Core.Routing.IRouteTable.Replace(System.Collections.Generic.IReadOnlyCollection<Elsa.Http.Core.Routing.HttpRoute!>! routes) -> void
+Elsa.Http.Core.Routing.IRouteTable.Routes.get -> System.Collections.Generic.IReadOnlyList<Elsa.Http.Core.Routing.HttpRoute!>!
+Elsa.Http.Core.Routing.RouteTemplateIdentity
+Elsa.Http.Core.Routing.RouteTemplateMatcher
+Elsa.Http.Core.Routing.RouteTemplateMatcher.Match(string! path) -> System.Collections.Generic.IReadOnlyDictionary<string!, string!>?
+Elsa.Http.Core.Routing.RouteTemplateMatcher.RouteTemplateMatcher(string! template) -> void
+const Elsa.Http.Core.Routing.HttpEndpointRouting.AllowedFileExtensionsMetadataKey = "http:allowedFileExtensions" -> string!
+const Elsa.Http.Core.Routing.HttpEndpointRouting.AllowedMimeTypesMetadataKey = "http:allowedMimeTypes" -> string!
+const Elsa.Http.Core.Routing.HttpEndpointRouting.AuthorizeMetadataKey = "http:authorize" -> string!
+const Elsa.Http.Core.Routing.HttpEndpointRouting.BlockedFileExtensionsMetadataKey = "http:blockedFileExtensions" -> string!
+const Elsa.Http.Core.Routing.HttpEndpointRouting.FileSizeLimitMetadataKey = "http:fileSizeLimit" -> string!
+const Elsa.Http.Core.Routing.HttpEndpointRouting.MethodMetadataKey = "http:method" -> string!
+const Elsa.Http.Core.Routing.HttpEndpointRouting.PolicyMetadataKey = "http:policy" -> string!
+const Elsa.Http.Core.Routing.HttpEndpointRouting.RequestSizeLimitMetadataKey = "http:requestSizeLimit" -> string!
+const Elsa.Http.Core.Routing.HttpEndpointRouting.RequestTimeoutMetadataKey = "http:requestTimeout" -> string!
+const Elsa.Http.Core.Routing.HttpEndpointRouting.ResponseModeMetadataKey = "http:responseMode" -> string!
+const Elsa.Http.Core.Routing.HttpEndpointRouting.StimulusType = "HttpEndpoint" -> string!
+const Elsa.Http.Core.Routing.HttpEndpointRouting.TemplateMetadataKey = "http:template" -> string!
+override Elsa.Http.Core.Faults.HttpEndpointFaultContext.Equals(object? obj) -> bool
+override Elsa.Http.Core.Faults.HttpEndpointFaultContext.GetHashCode() -> int
+override Elsa.Http.Core.Faults.HttpEndpointFaultContext.ToString() -> string!
+override Elsa.Http.Core.Routing.HttpRoute.Equals(object? obj) -> bool
+override Elsa.Http.Core.Routing.HttpRoute.GetHashCode() -> int
+override Elsa.Http.Core.Routing.HttpRoute.ToString() -> string!
+override Elsa.Http.Core.Routing.HttpRouteMatch.Equals(object? obj) -> bool
+override Elsa.Http.Core.Routing.HttpRouteMatch.GetHashCode() -> int
+override Elsa.Http.Core.Routing.HttpRouteMatch.ToString() -> string!
+static Elsa.Http.Core.Faults.HttpEndpointFaultContext.operator !=(Elsa.Http.Core.Faults.HttpEndpointFaultContext? left, Elsa.Http.Core.Faults.HttpEndpointFaultContext? right) -> bool
+static Elsa.Http.Core.Faults.HttpEndpointFaultContext.operator ==(Elsa.Http.Core.Faults.HttpEndpointFaultContext? left, Elsa.Http.Core.Faults.HttpEndpointFaultContext? right) -> bool
+static Elsa.Http.Core.Routing.HttpRoute.operator !=(Elsa.Http.Core.Routing.HttpRoute? left, Elsa.Http.Core.Routing.HttpRoute? right) -> bool
+static Elsa.Http.Core.Routing.HttpRoute.operator ==(Elsa.Http.Core.Routing.HttpRoute? left, Elsa.Http.Core.Routing.HttpRoute? right) -> bool
+static Elsa.Http.Core.Routing.HttpRouteMatch.operator !=(Elsa.Http.Core.Routing.HttpRouteMatch? left, Elsa.Http.Core.Routing.HttpRouteMatch? right) -> bool
+static Elsa.Http.Core.Routing.HttpRouteMatch.operator ==(Elsa.Http.Core.Routing.HttpRouteMatch? left, Elsa.Http.Core.Routing.HttpRouteMatch? right) -> bool
+static Elsa.Http.Core.Routing.RouteTemplateIdentity.Canonicalize(string! route) -> string!
+virtual Elsa.Http.Core.Faults.HttpEndpointFaultContext.<Clone>$() -> Elsa.Http.Core.Faults.HttpEndpointFaultContext!
+virtual Elsa.Http.Core.Faults.HttpEndpointFaultContext.EqualityContract.get -> System.Type!
+virtual Elsa.Http.Core.Faults.HttpEndpointFaultContext.Equals(Elsa.Http.Core.Faults.HttpEndpointFaultContext? other) -> bool
+virtual Elsa.Http.Core.Faults.HttpEndpointFaultContext.PrintMembers(System.Text.StringBuilder! builder) -> bool

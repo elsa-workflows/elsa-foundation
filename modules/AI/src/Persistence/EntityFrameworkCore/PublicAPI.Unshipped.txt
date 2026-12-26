@@ -2,6 +2,20 @@
 Elsa.AI.Persistence.EntityFrameworkCore.AssistantDbContext
 Elsa.AI.Persistence.EntityFrameworkCore.AssistantDbContext.AssistantDbContext(Microsoft.EntityFrameworkCore.DbContextOptions! options) -> void
 Elsa.AI.Persistence.EntityFrameworkCore.AssistantEfModule
+Elsa.AI.Persistence.EntityFrameworkCore.AssistantEntityFrameworkCoreFeature
+Elsa.AI.Persistence.EntityFrameworkCore.AssistantEntityFrameworkCoreFeature.AssistantEntityFrameworkCoreFeature() -> void
+Elsa.AI.Persistence.EntityFrameworkCore.AssistantEntityFrameworkCoreFeature.ConnectionName.get -> string?
+Elsa.AI.Persistence.EntityFrameworkCore.AssistantEntityFrameworkCoreFeature.ConnectionName.set -> void
+Elsa.AI.Persistence.EntityFrameworkCore.AssistantEntityFrameworkCoreFeature.ConnectionString.get -> string?
+Elsa.AI.Persistence.EntityFrameworkCore.AssistantEntityFrameworkCoreFeature.ConnectionString.set -> void
+Elsa.AI.Persistence.EntityFrameworkCore.AssistantEntityFrameworkCoreFeature.LeaseSeconds.get -> int
+Elsa.AI.Persistence.EntityFrameworkCore.AssistantEntityFrameworkCoreFeature.LeaseSeconds.set -> void
+Elsa.AI.Persistence.EntityFrameworkCore.AssistantEntityFrameworkCoreFeature.Pooling.get -> bool
+Elsa.AI.Persistence.EntityFrameworkCore.AssistantEntityFrameworkCoreFeature.Pooling.set -> void
+Elsa.AI.Persistence.EntityFrameworkCore.AssistantEntityFrameworkCoreFeature.Provider.get -> string!
+Elsa.AI.Persistence.EntityFrameworkCore.AssistantEntityFrameworkCoreFeature.Provider.set -> void
+Elsa.AI.Persistence.EntityFrameworkCore.AssistantEntityFrameworkCoreFeature.Schema.get -> string?
+Elsa.AI.Persistence.EntityFrameworkCore.AssistantEntityFrameworkCoreFeature.Schema.set -> void
 Elsa.AI.Persistence.EntityFrameworkCore.AssistantModelBuilderExtensions
 Elsa.AI.Persistence.EntityFrameworkCore.AssistantMySqlDbContext
 Elsa.AI.Persistence.EntityFrameworkCore.AssistantMySqlDbContext.AssistantMySqlDbContext(Microsoft.EntityFrameworkCore.DbContextOptions<Elsa.AI.Persistence.EntityFrameworkCore.AssistantMySqlDbContext!>! options) -> void
@@ -26,20 +40,14 @@ Elsa.AI.Persistence.EntityFrameworkCore.DependencyInjection.AssistantEntityFrame
 Elsa.AI.Persistence.EntityFrameworkCore.DependencyInjection.AssistantEntityFrameworkCoreOptions.Schema.get -> string?
 Elsa.AI.Persistence.EntityFrameworkCore.DependencyInjection.AssistantEntityFrameworkCoreOptions.Schema.set -> void
 Elsa.AI.Persistence.EntityFrameworkCore.DependencyInjection.AssistantEntityFrameworkCoreRegistration
-Elsa.AI.Persistence.EntityFrameworkCore.AssistantEntityFrameworkCoreFeature
-Elsa.AI.Persistence.EntityFrameworkCore.AssistantEntityFrameworkCoreFeature.ConnectionName.get -> string?
-Elsa.AI.Persistence.EntityFrameworkCore.AssistantEntityFrameworkCoreFeature.ConnectionName.set -> void
-Elsa.AI.Persistence.EntityFrameworkCore.AssistantEntityFrameworkCoreFeature.ConnectionString.get -> string?
-Elsa.AI.Persistence.EntityFrameworkCore.AssistantEntityFrameworkCoreFeature.ConnectionString.set -> void
-Elsa.AI.Persistence.EntityFrameworkCore.AssistantEntityFrameworkCoreFeature.AssistantEntityFrameworkCoreFeature() -> void
-Elsa.AI.Persistence.EntityFrameworkCore.AssistantEntityFrameworkCoreFeature.LeaseSeconds.get -> int
-Elsa.AI.Persistence.EntityFrameworkCore.AssistantEntityFrameworkCoreFeature.LeaseSeconds.set -> void
-Elsa.AI.Persistence.EntityFrameworkCore.AssistantEntityFrameworkCoreFeature.Pooling.get -> bool
-Elsa.AI.Persistence.EntityFrameworkCore.AssistantEntityFrameworkCoreFeature.Pooling.set -> void
-Elsa.AI.Persistence.EntityFrameworkCore.AssistantEntityFrameworkCoreFeature.Provider.get -> string!
-Elsa.AI.Persistence.EntityFrameworkCore.AssistantEntityFrameworkCoreFeature.Provider.set -> void
-Elsa.AI.Persistence.EntityFrameworkCore.AssistantEntityFrameworkCoreFeature.Schema.get -> string?
-Elsa.AI.Persistence.EntityFrameworkCore.AssistantEntityFrameworkCoreFeature.Schema.set -> void
+Elsa.AI.Persistence.EntityFrameworkCore.Migrations.Assistant.MySql.Initial
+Elsa.AI.Persistence.EntityFrameworkCore.Migrations.Assistant.MySql.Initial.Initial() -> void
+Elsa.AI.Persistence.EntityFrameworkCore.Migrations.Assistant.PostgreSql.Initial
+Elsa.AI.Persistence.EntityFrameworkCore.Migrations.Assistant.PostgreSql.Initial.Initial() -> void
+Elsa.AI.Persistence.EntityFrameworkCore.Migrations.Assistant.SqlServer.Initial
+Elsa.AI.Persistence.EntityFrameworkCore.Migrations.Assistant.SqlServer.Initial.Initial() -> void
+Elsa.AI.Persistence.EntityFrameworkCore.Migrations.Assistant.Sqlite.Initial
+Elsa.AI.Persistence.EntityFrameworkCore.Migrations.Assistant.Sqlite.Initial.Initial() -> void
 abstract Elsa.AI.Persistence.EntityFrameworkCore.AssistantDbContext.ConfigureProvider(Microsoft.EntityFrameworkCore.ModelBuilder! modelBuilder) -> void
 const Elsa.AI.Persistence.EntityFrameworkCore.AssistantEfModule.HistoryModuleName = "ElsaAI" -> string!
 const Elsa.AI.Persistence.EntityFrameworkCore.AssistantMySqlDbContext.ExpectedProviderName = "MySql.EntityFrameworkCore" -> string!
@@ -53,14 +61,6 @@ static Elsa.AI.Persistence.EntityFrameworkCore.DependencyInjection.AssistantEnti
 static Elsa.AI.Persistence.EntityFrameworkCore.DependencyInjection.AssistantEntityFrameworkCoreRegistration.AddAssistantStores<TContext>(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services, System.TimeSpan? leaseDuration = null) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
 static readonly Elsa.AI.Persistence.EntityFrameworkCore.AssistantEfModule.Chain -> Elsa.Persistence.EntityFramework.EfSchemaChain!
 virtual Elsa.AI.Persistence.EntityFrameworkCore.AssistantEntityFrameworkCoreFeature.ConfigureServices(Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> void
-Elsa.AI.Persistence.EntityFrameworkCore.Migrations.Assistant.MySql.Initial
-Elsa.AI.Persistence.EntityFrameworkCore.Migrations.Assistant.MySql.Initial.Initial() -> void
-Elsa.AI.Persistence.EntityFrameworkCore.Migrations.Assistant.PostgreSql.Initial
-Elsa.AI.Persistence.EntityFrameworkCore.Migrations.Assistant.PostgreSql.Initial.Initial() -> void
-Elsa.AI.Persistence.EntityFrameworkCore.Migrations.Assistant.SqlServer.Initial
-Elsa.AI.Persistence.EntityFrameworkCore.Migrations.Assistant.SqlServer.Initial.Initial() -> void
-Elsa.AI.Persistence.EntityFrameworkCore.Migrations.Assistant.Sqlite.Initial
-Elsa.AI.Persistence.EntityFrameworkCore.Migrations.Assistant.Sqlite.Initial.Initial() -> void
 ~override Elsa.AI.Persistence.EntityFrameworkCore.Migrations.Assistant.MySql.Initial.BuildTargetModel(Microsoft.EntityFrameworkCore.ModelBuilder modelBuilder) -> void
 ~override Elsa.AI.Persistence.EntityFrameworkCore.Migrations.Assistant.MySql.Initial.Down(Microsoft.EntityFrameworkCore.Migrations.MigrationBuilder migrationBuilder) -> void
 ~override Elsa.AI.Persistence.EntityFrameworkCore.Migrations.Assistant.MySql.Initial.Up(Microsoft.EntityFrameworkCore.Migrations.MigrationBuilder migrationBuilder) -> void

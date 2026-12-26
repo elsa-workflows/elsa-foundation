@@ -1,0 +1,29 @@
+#nullable enable
+Elsa.Attention.Api.AttentionApi
+Elsa.Attention.Api.AttentionApiFeature
+Elsa.Attention.Api.AttentionApiFeature.AttentionApiFeature() -> void
+Elsa.Attention.Api.AttentionApiFeature.ConfigureServices(Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> void
+Elsa.Attention.Api.AttentionApiFeature.MapEndpoints(Microsoft.AspNetCore.Routing.IEndpointRouteBuilder! endpoints, Microsoft.Extensions.Hosting.IHostEnvironment? environment) -> void
+Elsa.Attention.Api.AttentionPermissionContributor
+Elsa.Attention.Api.AttentionPermissionContributor.AttentionPermissionContributor() -> void
+Elsa.Attention.Api.AttentionPermissionContributor.Contribute() -> System.Collections.Generic.IEnumerable<Elsa.Foundation.Identity.Core.Authorization.Permission!>!
+Elsa.Attention.Api.AttentionPermissionContributor.OwnerId.get -> string!
+Elsa.Attention.Api.AttentionPermissions
+Elsa.Attention.Api.AttentionRoutes
+Elsa.Attention.Api.AttentionServiceCollectionExtensions
+Elsa.Attention.Api.ModularityAttentionContributor
+Elsa.Attention.Api.ModularityAttentionContributor.Descriptor.get -> Elsa.Attention.Core.AttentionContributorDescriptor!
+Elsa.Attention.Api.ModularityAttentionContributor.EvaluateAsync(Elsa.Attention.Core.AttentionContributorContext! context, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Attention.Core.AttentionContribution!>
+Elsa.Attention.Api.ModularityAttentionContributor.ModularityAttentionContributor(Elsa.Modularity.Core.Contracts.IFeatureManagementService! featureManagementService, System.TimeProvider? timeProvider = null, Elsa.Cluster.Core.Contracts.ISchemaDormancyCheck? dormancy = null) -> void
+Elsa.Attention.Api.ModularityAttentionFeature
+Elsa.Attention.Api.ModularityAttentionFeature.ConfigureServices(Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> void
+Elsa.Attention.Api.ModularityAttentionFeature.ModularityAttentionFeature() -> void
+Elsa.Attention.Api.ShellActivationAttentionContributor
+Elsa.Attention.Api.ShellActivationAttentionContributor.Descriptor.get -> Elsa.Attention.Core.AttentionContributorDescriptor!
+Elsa.Attention.Api.ShellActivationAttentionContributor.EvaluateAsync(Elsa.Attention.Core.AttentionContributorContext! context, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Attention.Core.AttentionContribution!>
+Elsa.Attention.Api.ShellActivationAttentionContributor.ShellActivationAttentionContributor(Elsa.Modularity.Core.Contracts.IShellActivationDiagnostics! diagnostics) -> void
+const Elsa.Attention.Api.AttentionPermissions.Read = "attention:read" -> string!
+const Elsa.Attention.Api.AttentionRoutes.Items = "/_elsa/attention/items" -> string!
+const Elsa.Attention.Api.ShellActivationAttentionContributor.RequiredPermission = "module-management:read" -> string!
+static Elsa.Attention.Api.AttentionApi.MapAttentionApi(Microsoft.AspNetCore.Routing.IEndpointRouteBuilder! endpoints) -> void
+static Elsa.Attention.Api.AttentionServiceCollectionExtensions.AddAttentionCore(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services, System.Action<Elsa.Attention.Core.AttentionOptions!>? configure = null) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!

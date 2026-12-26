@@ -1,0 +1,28 @@
+#nullable enable
+Elsa.Activities.Flowchart.Activities.Flowchart
+Elsa.Activities.Flowchart.Activities.Flowchart.Flowchart() -> void
+Elsa.Activities.Flowchart.ActivitiesFlowchartFeature
+Elsa.Activities.Flowchart.ActivitiesFlowchartFeature.ActivitiesFlowchartFeature() -> void
+Elsa.Activities.Flowchart.ActivitiesFlowchartFeature.ConfigureServices(Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> void
+Elsa.Activities.Flowchart.Internal.FlowchartStartEntryProvider
+Elsa.Activities.Flowchart.Internal.FlowchartStartEntryProvider.FlowchartStartEntryProvider() -> void
+Elsa.Activities.Flowchart.Internal.FlowchartStartEntryProvider.FlowchartStartEntryProvider(System.Collections.Generic.IEnumerable<Elsa.Activities.ITriggerIndex!>! requestStarts, System.Collections.Generic.IEnumerable<Elsa.Activities.ITriggerIndex!>! recurringStarts) -> void
+Elsa.Activities.Flowchart.Internal.FlowchartStartEntryProvider.Prepare(Elsa.Workflows.Runtime.Core.Models.ExecutableNode! composite) -> Elsa.Workflows.Runtime.Core.Contracts.StructuralPreparation!
+Elsa.Activities.Flowchart.Internal.FlowchartStartEntryProvider.SelectStartChild(Elsa.Workflows.Runtime.Core.Models.ExecutableNode! composite, string! triggerNodeId) -> Elsa.Workflows.Runtime.Core.Models.ExecutableNode?
+Elsa.Activities.Flowchart.Internal.FlowchartStartEntryProvider.StructureKind.get -> string!
+Elsa.Activities.Flowchart.Models.FlowchartAuthoredStructure
+Elsa.Activities.Flowchart.Models.FlowchartAuthoredStructure.Activities.get -> System.Collections.Generic.IReadOnlyCollection<Elsa.Workflows.Design.Core.Models.ActivityNode!>!
+Elsa.Activities.Flowchart.Models.FlowchartAuthoredStructure.ConnectionMetadata.get -> System.Collections.Generic.IReadOnlyDictionary<string!, Elsa.Workflows.Runtime.Graph.Models.FlowchartConnectionMetadata!>!
+Elsa.Activities.Flowchart.Models.FlowchartAuthoredStructure.Connections.get -> System.Collections.Generic.IReadOnlyCollection<Elsa.Workflows.Runtime.Graph.Models.FlowchartConnection!>!
+Elsa.Activities.Flowchart.Models.FlowchartAuthoredStructure.FlowchartAuthoredStructure(System.Collections.Generic.IReadOnlyCollection<Elsa.Workflows.Design.Core.Models.ActivityNode!>? activities = null, System.Collections.Generic.IReadOnlyCollection<Elsa.Workflows.Runtime.Graph.Models.FlowchartConnection!>? connections = null, string? startNodeId = null, System.Collections.Generic.IReadOnlyDictionary<string!, Elsa.Workflows.Runtime.Graph.Models.FlowchartNodeMetadata!>? nodeMetadata = null, System.Collections.Generic.IReadOnlyDictionary<string!, Elsa.Workflows.Runtime.Graph.Models.FlowchartConnectionMetadata!>? connectionMetadata = null, System.Collections.Generic.IReadOnlyCollection<Elsa.Expressions.Core.Models.VariableDefinition!>? variables = null) -> void
+Elsa.Activities.Flowchart.Models.FlowchartAuthoredStructure.NodeMetadata.get -> System.Collections.Generic.IReadOnlyDictionary<string!, Elsa.Workflows.Runtime.Graph.Models.FlowchartNodeMetadata!>!
+Elsa.Activities.Flowchart.Models.FlowchartAuthoredStructure.StartNodeId.get -> string?
+Elsa.Activities.Flowchart.Models.FlowchartAuthoredStructure.Variables.get -> System.Collections.Generic.IReadOnlyCollection<Elsa.Expressions.Core.Models.VariableDefinition!>!
+const Elsa.Activities.Flowchart.Activities.Flowchart.ActivitiesSlotName = "Flowchart.Activities" -> string!
+const Elsa.Activities.Flowchart.Activities.Flowchart.StructureKind = "elsa.flowchart.structure" -> string!
+const Elsa.Activities.Flowchart.Activities.Flowchart.StructureSchemaVersion = "1.0.0" -> string!
+override Elsa.Activities.Flowchart.Activities.Flowchart.Execute(Elsa.Activities.CompositeContext! context) -> void
+override Elsa.Activities.Flowchart.Activities.Flowchart.IterationOf(System.Text.Json.JsonElement? state, Elsa.Activities.ChildActivation! child) -> string?
+override Elsa.Activities.Flowchart.Activities.Flowchart.OnChildCompleted(Elsa.Activities.CompositeContext! context, Elsa.Activities.ChildCompleted! child) -> void
+override Elsa.Activities.Flowchart.Activities.Flowchart.OnChildFaulted(Elsa.Activities.CompositeContext! context, Elsa.Activities.ChildFaulted! child) -> void
+override Elsa.Activities.Flowchart.Activities.Flowchart.PrepareRetry(System.Text.Json.JsonElement? state, Elsa.Activities.ChildActivation! child) -> System.Text.Json.JsonElement?

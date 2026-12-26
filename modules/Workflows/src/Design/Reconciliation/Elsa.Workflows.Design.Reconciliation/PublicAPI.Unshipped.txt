@@ -1,0 +1,58 @@
+#nullable enable
+Elsa.Workflows.Design.Reconciliation.Contracts.IWorkflowReconciliationSource
+Elsa.Workflows.Design.Reconciliation.Contracts.IWorkflowReconciliationSource.Read(System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IEnumerable<Elsa.Workflows.Design.Reconciliation.Models.WorkflowVersionReconciliationModel!>!>
+Elsa.Workflows.Design.Reconciliation.Contracts.IWorkflowReconciliationSource.RequestsPublication.get -> bool
+Elsa.Workflows.Design.Reconciliation.Contracts.IWorkflowReconciliationSource.SourceId.get -> string!
+Elsa.Workflows.Design.Reconciliation.Contracts.IWorkflowReconciliationSource.SourceKind.get -> string!
+Elsa.Workflows.Design.Reconciliation.Handlers.CloneDraftsOfReconciledWorkflows
+Elsa.Workflows.Design.Reconciliation.Handlers.CloneDraftsOfReconciledWorkflows.CloneDraftsOfReconciledWorkflows(Elsa.Workflows.Design.Persistence.Core.Stores.IWorkflowDefinitionDraftStore! draftStore, Elsa.Workflows.Design.Persistence.Core.Stores.IWorkflowDefinitionVersionStore! versionStore, Elsa.Workflows.Design.Persistence.Core.Contracts.ICloneDraftFromVersionCommand! cloneDraft, Elsa.Workflows.Design.Persistence.Core.Contracts.IDiscardDraftCommand! discardDraft, Microsoft.Extensions.Logging.ILogger<Elsa.Workflows.Design.Reconciliation.Handlers.CloneDraftsOfReconciledWorkflows!>! logger) -> void
+Elsa.Workflows.Design.Reconciliation.Handlers.CloneDraftsOfReconciledWorkflows.Handle(Elsa.Workflows.Design.Core.Reconciliation.WorkflowVersionsReconciled! domainEvent, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task!
+Elsa.Workflows.Design.Reconciliation.Handlers.WorkflowVersionsReconcilingHandler
+Elsa.Workflows.Design.Reconciliation.Handlers.WorkflowVersionsReconcilingHandler.Handle(Elsa.Workflows.Design.Core.Reconciliation.WorkflowVersionsReconciling! domainEvent, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task!
+Elsa.Workflows.Design.Reconciliation.Handlers.WorkflowVersionsReconcilingHandler.WorkflowVersionsReconcilingHandler(Elsa.Workflows.Design.Core.Contracts.IWorkflowDefinitionFactory! definitionFactory, Elsa.Workflows.Design.Core.Contracts.IWorkflowDefinitionVersionFactory! versionFactory, System.Collections.Generic.IEnumerable<Elsa.Workflows.Design.Reconciliation.Contracts.IWorkflowReconciliationSource!>! sources, Elsa.Serialization.Core.IPayloadSerializer! payloadSerializer, Microsoft.Extensions.Logging.ILogger<Elsa.Workflows.Design.Reconciliation.Handlers.WorkflowVersionsReconcilingHandler!>! logger, Elsa.Activities.IActivityRegistry? activityRegistry = null) -> void
+Elsa.Workflows.Design.Reconciliation.Models.WorkflowVersionReconciliationModel
+Elsa.Workflows.Design.Reconciliation.Models.WorkflowVersionReconciliationModel.<Clone>$() -> Elsa.Workflows.Design.Reconciliation.Models.WorkflowVersionReconciliationModel!
+Elsa.Workflows.Design.Reconciliation.Models.WorkflowVersionReconciliationModel.ContentHash.get -> string?
+Elsa.Workflows.Design.Reconciliation.Models.WorkflowVersionReconciliationModel.ContentHash.init -> void
+Elsa.Workflows.Design.Reconciliation.Models.WorkflowVersionReconciliationModel.Deconstruct(out string? DefinitionId, out string! Name, out string? Description, out string! Version, out Elsa.Workflows.Design.Core.Models.WorkflowDefinitionState! State, out System.DateTimeOffset? SourceCreatedAt, out string? ContentHash, out bool Deleted) -> void
+Elsa.Workflows.Design.Reconciliation.Models.WorkflowVersionReconciliationModel.DefinitionId.get -> string?
+Elsa.Workflows.Design.Reconciliation.Models.WorkflowVersionReconciliationModel.DefinitionId.init -> void
+Elsa.Workflows.Design.Reconciliation.Models.WorkflowVersionReconciliationModel.Deleted.get -> bool
+Elsa.Workflows.Design.Reconciliation.Models.WorkflowVersionReconciliationModel.Deleted.init -> void
+Elsa.Workflows.Design.Reconciliation.Models.WorkflowVersionReconciliationModel.Description.get -> string?
+Elsa.Workflows.Design.Reconciliation.Models.WorkflowVersionReconciliationModel.Description.init -> void
+Elsa.Workflows.Design.Reconciliation.Models.WorkflowVersionReconciliationModel.Equals(Elsa.Workflows.Design.Reconciliation.Models.WorkflowVersionReconciliationModel? other) -> bool
+Elsa.Workflows.Design.Reconciliation.Models.WorkflowVersionReconciliationModel.Name.get -> string!
+Elsa.Workflows.Design.Reconciliation.Models.WorkflowVersionReconciliationModel.Name.init -> void
+Elsa.Workflows.Design.Reconciliation.Models.WorkflowVersionReconciliationModel.SourceCreatedAt.get -> System.DateTimeOffset?
+Elsa.Workflows.Design.Reconciliation.Models.WorkflowVersionReconciliationModel.SourceCreatedAt.init -> void
+Elsa.Workflows.Design.Reconciliation.Models.WorkflowVersionReconciliationModel.State.get -> Elsa.Workflows.Design.Core.Models.WorkflowDefinitionState!
+Elsa.Workflows.Design.Reconciliation.Models.WorkflowVersionReconciliationModel.State.init -> void
+Elsa.Workflows.Design.Reconciliation.Models.WorkflowVersionReconciliationModel.Version.get -> string!
+Elsa.Workflows.Design.Reconciliation.Models.WorkflowVersionReconciliationModel.Version.init -> void
+Elsa.Workflows.Design.Reconciliation.Models.WorkflowVersionReconciliationModel.WorkflowVersionReconciliationModel(string? DefinitionId, string! Name, string? Description, string! Version, Elsa.Workflows.Design.Core.Models.WorkflowDefinitionState! State, System.DateTimeOffset? SourceCreatedAt = null, string? ContentHash = null, bool Deleted = false) -> void
+Elsa.Workflows.Design.Reconciliation.Options.WorkflowVersionReconcilerOptions
+Elsa.Workflows.Design.Reconciliation.Options.WorkflowVersionReconcilerOptions.DuplicateHandling.get -> Elsa.Primitives.Enums.DuplicateHandling
+Elsa.Workflows.Design.Reconciliation.Options.WorkflowVersionReconcilerOptions.DuplicateHandling.set -> void
+Elsa.Workflows.Design.Reconciliation.Options.WorkflowVersionReconcilerOptions.WorkflowVersionReconcilerOptions() -> void
+Elsa.Workflows.Design.Reconciliation.Services.WorkflowReconciliationVersionIds
+Elsa.Workflows.Design.Reconciliation.Services.WorkflowsVersionReconciler
+Elsa.Workflows.Design.Reconciliation.Services.WorkflowsVersionReconciler.Reconcile(System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task!
+Elsa.Workflows.Design.Reconciliation.Services.WorkflowsVersionReconciler.WorkflowsVersionReconciler(Microsoft.Extensions.Logging.ILogger<Elsa.Workflows.Design.Reconciliation.Services.WorkflowsVersionReconciler!>! logger, Elsa.Events.Core.Contracts.IInlineEventPublisher! eventPublisher, Microsoft.Extensions.Options.IOptions<Elsa.Workflows.Design.Reconciliation.Options.WorkflowVersionReconcilerOptions!>! options, Elsa.Workflows.Design.Persistence.Core.Stores.IWorkflowDefinitionStore! definitionStore, Elsa.Workflows.Design.Persistence.Core.Stores.IWorkflowDefinitionVersionStore! versionStore, Elsa.Workflows.Design.Persistence.Core.Contracts.IMaterializeWorkflowDefinitionCommand! materializeDefinitionCommand, Elsa.Workflows.Design.Persistence.Core.Contracts.IMaterializeWorkflowDefinitionVersionCommand! materializeVersionCommand, Elsa.Workflows.Design.Persistence.Core.Contracts.ISaveWorkflowDefinitionCommand! saveDefinitionCommand, Elsa.Serialization.Core.IPayloadSerializer! payloadSerializer, System.TimeProvider? timeProvider = null, Elsa.Activities.IActivityRegistry? activityRegistry = null) -> void
+Elsa.Workflows.Design.Reconciliation.Services.WorkflowsVersionReconcilerStartupTask
+Elsa.Workflows.Design.Reconciliation.Services.WorkflowsVersionReconcilerStartupTask.ExecuteAsync(System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task!
+Elsa.Workflows.Design.Reconciliation.Services.WorkflowsVersionReconcilerStartupTask.WorkflowsVersionReconcilerStartupTask(Elsa.Workflows.Design.Core.Reconciliation.IWorkflowVersionReconciler! reconciler) -> void
+Elsa.Workflows.Design.Reconciliation.WorkflowsDesignReconciliationFeature
+Elsa.Workflows.Design.Reconciliation.WorkflowsDesignReconciliationFeature.ReconcilerOptions.get -> Elsa.Workflows.Design.Reconciliation.Options.WorkflowVersionReconcilerOptions!
+Elsa.Workflows.Design.Reconciliation.WorkflowsDesignReconciliationFeature.ReconcilerOptions.set -> void
+Elsa.Workflows.Design.Reconciliation.WorkflowsDesignReconciliationFeature.WorkflowsDesignReconciliationFeature() -> void
+const Elsa.Workflows.Design.Reconciliation.Services.WorkflowsVersionReconciler.MaxMetadataConvergenceAttempts = 8 -> int
+override Elsa.Workflows.Design.Reconciliation.Models.WorkflowVersionReconciliationModel.Equals(object? obj) -> bool
+override Elsa.Workflows.Design.Reconciliation.Models.WorkflowVersionReconciliationModel.GetHashCode() -> int
+override Elsa.Workflows.Design.Reconciliation.Models.WorkflowVersionReconciliationModel.ToString() -> string!
+static Elsa.Workflows.Design.Reconciliation.Models.WorkflowVersionReconciliationModel.operator !=(Elsa.Workflows.Design.Reconciliation.Models.WorkflowVersionReconciliationModel? left, Elsa.Workflows.Design.Reconciliation.Models.WorkflowVersionReconciliationModel? right) -> bool
+static Elsa.Workflows.Design.Reconciliation.Models.WorkflowVersionReconciliationModel.operator ==(Elsa.Workflows.Design.Reconciliation.Models.WorkflowVersionReconciliationModel? left, Elsa.Workflows.Design.Reconciliation.Models.WorkflowVersionReconciliationModel? right) -> bool
+static Elsa.Workflows.Design.Reconciliation.Services.WorkflowReconciliationVersionIds.For(string! definitionId, string! semVerSortKey) -> string!
+virtual Elsa.Workflows.Design.Reconciliation.WorkflowsDesignReconciliationFeature.ConfigureServices(Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> void
+virtual Elsa.Workflows.Design.Reconciliation.WorkflowsDesignReconciliationFeature.Sources.get -> System.Collections.Generic.IEnumerable<Elsa.Workflows.Design.Reconciliation.Contracts.IWorkflowReconciliationSource!>!
+virtual Elsa.Workflows.Design.Reconciliation.WorkflowsDesignReconciliationFeature.Sources.set -> void

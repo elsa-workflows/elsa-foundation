@@ -1,0 +1,27 @@
+#nullable enable
+Elsa.Workflows.Runtime.Scheduling.Options.RecurringTriggerPumpOptions
+Elsa.Workflows.Runtime.Scheduling.Options.RecurringTriggerPumpOptions.ClaimVisibilityTimeout.get -> System.TimeSpan
+Elsa.Workflows.Runtime.Scheduling.Options.RecurringTriggerPumpOptions.ClaimVisibilityTimeout.set -> void
+Elsa.Workflows.Runtime.Scheduling.Options.RecurringTriggerPumpOptions.MaxBackoffInterval.get -> System.TimeSpan
+Elsa.Workflows.Runtime.Scheduling.Options.RecurringTriggerPumpOptions.MaxBackoffInterval.set -> void
+Elsa.Workflows.Runtime.Scheduling.Options.RecurringTriggerPumpOptions.MaxConcurrentDispatches.get -> int
+Elsa.Workflows.Runtime.Scheduling.Options.RecurringTriggerPumpOptions.MaxConcurrentDispatches.set -> void
+Elsa.Workflows.Runtime.Scheduling.Options.RecurringTriggerPumpOptions.MaxSchedulesPerTick.get -> int
+Elsa.Workflows.Runtime.Scheduling.Options.RecurringTriggerPumpOptions.MaxSchedulesPerTick.set -> void
+Elsa.Workflows.Runtime.Scheduling.Options.RecurringTriggerPumpOptions.RecurringTriggerPumpOptions() -> void
+Elsa.Workflows.Runtime.Scheduling.Options.RecurringTriggerPumpOptions.SweepInterval.get -> System.TimeSpan
+Elsa.Workflows.Runtime.Scheduling.Options.RecurringTriggerPumpOptions.SweepInterval.set -> void
+Elsa.Workflows.Runtime.Scheduling.RecurringScheduleCalculator
+Elsa.Workflows.Runtime.Scheduling.RecurringScheduleCalculator.ComputeNext(Elsa.Workflows.Runtime.Core.Models.RecurringScheduleKind kind, string! expression, System.DateTimeOffset after) -> System.DateTimeOffset?
+Elsa.Workflows.Runtime.Scheduling.RecurringScheduleCalculator.ComputeNext(Elsa.Workflows.Runtime.Core.Models.RecurringScheduleKind kind, string! expression, System.DateTimeOffset after, string! timeZoneId) -> System.DateTimeOffset?
+Elsa.Workflows.Runtime.Scheduling.RecurringScheduleCalculator.RecurringScheduleCalculator() -> void
+Elsa.Workflows.Runtime.Scheduling.WorkflowsRuntimePreparedStandaloneRecurringTriggersFeature
+Elsa.Workflows.Runtime.Scheduling.WorkflowsRuntimePreparedStandaloneRecurringTriggersFeature.ConfigureServices(Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> void
+Elsa.Workflows.Runtime.Scheduling.WorkflowsRuntimePreparedStandaloneRecurringTriggersFeature.WorkflowsRuntimePreparedStandaloneRecurringTriggersFeature() -> void
+Elsa.Workflows.Runtime.Scheduling.WorkflowsRuntimePreparedStandaloneSourcePumpFeature
+Elsa.Workflows.Runtime.Scheduling.WorkflowsRuntimePreparedStandaloneSourcePumpFeature.ConfigureServices(Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> void
+Elsa.Workflows.Runtime.Scheduling.WorkflowsRuntimePreparedStandaloneSourcePumpFeature.WorkflowsRuntimePreparedStandaloneSourcePumpFeature() -> void
+Elsa.Workflows.Runtime.Scheduling.WorkflowsRuntimeScheduleCalculationFeature
+Elsa.Workflows.Runtime.Scheduling.WorkflowsRuntimeScheduleCalculationFeature.ConfigureServices(Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> void
+Elsa.Workflows.Runtime.Scheduling.WorkflowsRuntimeScheduleCalculationFeature.WorkflowsRuntimeScheduleCalculationFeature() -> void
+static Elsa.Workflows.Runtime.Scheduling.RecurringScheduleCalculator.ParseInterval(string! expression) -> System.TimeSpan

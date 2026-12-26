@@ -1,0 +1,7 @@
+#nullable enable
+Elsa.Http.Content.HttpRequestBodyParser
+Elsa.Http.Content.HttpRequestBodyParser.HttpRequestBodyParser() -> void
+Elsa.Http.Content.HttpRequestBodyParser.Parse(string? contentType, string! body) -> System.Text.Json.JsonElement?
+Elsa.Http.HttpFeature
+Elsa.Http.HttpFeature.ConfigureServices(Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> void
+Elsa.Http.HttpFeature.HttpFeature() -> void

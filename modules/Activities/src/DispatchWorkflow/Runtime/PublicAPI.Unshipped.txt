@@ -1,0 +1,77 @@
+#nullable enable
+Elsa.Activities.DispatchWorkflow.Runtime.Activities.BulkDispatchWorkflows
+Elsa.Activities.DispatchWorkflow.Runtime.Activities.BulkDispatchWorkflows.BulkDispatchWorkflows() -> void
+Elsa.Activities.DispatchWorkflow.Runtime.Activities.BulkDispatchWorkflows.Items.get -> object?
+Elsa.Activities.DispatchWorkflow.Runtime.Activities.BulkDispatchWorkflows.Items.set -> void
+Elsa.Activities.DispatchWorkflow.Runtime.Activities.BulkDispatchWorkflows.RetryFailedItems.get -> bool
+Elsa.Activities.DispatchWorkflow.Runtime.Activities.BulkDispatchWorkflows.RetryFailedItems.set -> void
+Elsa.Activities.DispatchWorkflow.Runtime.Activities.DispatchWorkflow
+Elsa.Activities.DispatchWorkflow.Runtime.Activities.DispatchWorkflow.CorrelationId.get -> string?
+Elsa.Activities.DispatchWorkflow.Runtime.Activities.DispatchWorkflow.CorrelationId.set -> void
+Elsa.Activities.DispatchWorkflow.Runtime.Activities.DispatchWorkflow.DispatchWorkflow() -> void
+Elsa.Activities.DispatchWorkflow.Runtime.Activities.DispatchWorkflow.Inputs.get -> System.Collections.Generic.IReadOnlyDictionary<string!, System.Text.Json.JsonElement>?
+Elsa.Activities.DispatchWorkflow.Runtime.Activities.DispatchWorkflow.Inputs.set -> void
+Elsa.Activities.DispatchWorkflow.Runtime.Activities.DispatchWorkflow.WaitForCompletion.get -> bool
+Elsa.Activities.DispatchWorkflow.Runtime.Activities.DispatchWorkflow.WaitForCompletion.set -> void
+Elsa.Activities.DispatchWorkflow.Runtime.Activities.DispatchWorkflow.WorkflowDefinitionId.get -> string!
+Elsa.Activities.DispatchWorkflow.Runtime.Activities.DispatchWorkflow.WorkflowDefinitionId.set -> void
+Elsa.Activities.DispatchWorkflow.Runtime.Constants.BulkDispatchWorkflowsConstants
+Elsa.Activities.DispatchWorkflow.Runtime.Constants.DispatchWorkflowConstants
+Elsa.Activities.DispatchWorkflow.Runtime.Constants.DispatchWorkflowDiagnostics
+Elsa.Activities.DispatchWorkflow.Runtime.Constants.DispatchWorkflowOutcomes
+Elsa.Activities.DispatchWorkflow.Runtime.Models.BulkDispatchWorkflowsExecutableStructure
+Elsa.Activities.DispatchWorkflow.Runtime.Models.BulkDispatchWorkflowsExecutableStructure.BulkDispatchWorkflowsExecutableStructure(string? dispatch = null, string? childCompleted = null, string? childFaulted = null) -> void
+Elsa.Activities.DispatchWorkflow.Runtime.Models.BulkDispatchWorkflowsExecutableStructure.ChildCompleted.get -> string?
+Elsa.Activities.DispatchWorkflow.Runtime.Models.BulkDispatchWorkflowsExecutableStructure.ChildFaulted.get -> string?
+Elsa.Activities.DispatchWorkflow.Runtime.Models.BulkDispatchWorkflowsExecutableStructure.Dispatch.get -> string?
+Elsa.Activities.DispatchWorkflow.Runtime.Models.DispatchWorkflowActivityResult
+Elsa.Activities.DispatchWorkflow.Runtime.Models.DispatchWorkflowActivityResult.<Clone>$() -> Elsa.Activities.DispatchWorkflow.Runtime.Models.DispatchWorkflowActivityResult!
+Elsa.Activities.DispatchWorkflow.Runtime.Models.DispatchWorkflowActivityResult.ChildWorkflowExecutionId.get -> string!
+Elsa.Activities.DispatchWorkflow.Runtime.Models.DispatchWorkflowActivityResult.ChildWorkflowExecutionId.init -> void
+Elsa.Activities.DispatchWorkflow.Runtime.Models.DispatchWorkflowActivityResult.Deconstruct(out string! ChildWorkflowExecutionId, out string! Status, out System.Text.Json.JsonElement? Output, out Elsa.Activities.RunTerminalReceipt? Terminal) -> void
+Elsa.Activities.DispatchWorkflow.Runtime.Models.DispatchWorkflowActivityResult.DispatchWorkflowActivityResult(string! ChildWorkflowExecutionId, string! Status, System.Text.Json.JsonElement? Output = null, Elsa.Activities.RunTerminalReceipt? Terminal = null) -> void
+Elsa.Activities.DispatchWorkflow.Runtime.Models.DispatchWorkflowActivityResult.Equals(Elsa.Activities.DispatchWorkflow.Runtime.Models.DispatchWorkflowActivityResult? other) -> bool
+Elsa.Activities.DispatchWorkflow.Runtime.Models.DispatchWorkflowActivityResult.Output.get -> System.Text.Json.JsonElement?
+Elsa.Activities.DispatchWorkflow.Runtime.Models.DispatchWorkflowActivityResult.Output.init -> void
+Elsa.Activities.DispatchWorkflow.Runtime.Models.DispatchWorkflowActivityResult.Status.get -> string!
+Elsa.Activities.DispatchWorkflow.Runtime.Models.DispatchWorkflowActivityResult.Status.init -> void
+Elsa.Activities.DispatchWorkflow.Runtime.Models.DispatchWorkflowActivityResult.Terminal.get -> Elsa.Activities.RunTerminalReceipt?
+Elsa.Activities.DispatchWorkflow.Runtime.Models.DispatchWorkflowActivityResult.Terminal.init -> void
+const Elsa.Activities.DispatchWorkflow.Runtime.Constants.BulkDispatchWorkflowsConstants.ActivityType = "Elsa.BulkDispatchWorkflows" -> string!
+const Elsa.Activities.DispatchWorkflow.Runtime.Constants.BulkDispatchWorkflowsConstants.CapExceededFaultCode = "BulkDispatchCapExceeded" -> string!
+const Elsa.Activities.DispatchWorkflow.Runtime.Constants.BulkDispatchWorkflowsConstants.ChildCompletedSlotDisplayName = "Child completed" -> string!
+const Elsa.Activities.DispatchWorkflow.Runtime.Constants.BulkDispatchWorkflowsConstants.ChildCompletedSlotName = "BulkDispatchWorkflows.ChildCompleted" -> string!
+const Elsa.Activities.DispatchWorkflow.Runtime.Constants.BulkDispatchWorkflowsConstants.ChildCompletedSlotProperty = "childCompleted" -> string!
+const Elsa.Activities.DispatchWorkflow.Runtime.Constants.BulkDispatchWorkflowsConstants.ChildFaultedSlotDisplayName = "Child faulted" -> string!
+const Elsa.Activities.DispatchWorkflow.Runtime.Constants.BulkDispatchWorkflowsConstants.ChildFaultedSlotName = "BulkDispatchWorkflows.ChildFaulted" -> string!
+const Elsa.Activities.DispatchWorkflow.Runtime.Constants.BulkDispatchWorkflowsConstants.ChildFaultedSlotProperty = "childFaulted" -> string!
+const Elsa.Activities.DispatchWorkflow.Runtime.Constants.BulkDispatchWorkflowsConstants.CurrentIndexVariableName = "currentIndex" -> string!
+const Elsa.Activities.DispatchWorkflow.Runtime.Constants.BulkDispatchWorkflowsConstants.CurrentItemVariableName = "currentItem" -> string!
+const Elsa.Activities.DispatchWorkflow.Runtime.Constants.BulkDispatchWorkflowsConstants.DispatchSlotDisplayName = "Dispatch" -> string!
+const Elsa.Activities.DispatchWorkflow.Runtime.Constants.BulkDispatchWorkflowsConstants.DispatchSlotName = "BulkDispatchWorkflows.Dispatch" -> string!
+const Elsa.Activities.DispatchWorkflow.Runtime.Constants.BulkDispatchWorkflowsConstants.DispatchSlotProperty = "dispatch" -> string!
+const Elsa.Activities.DispatchWorkflow.Runtime.Constants.BulkDispatchWorkflowsConstants.ItemCap = 1000 -> int
+const Elsa.Activities.DispatchWorkflow.Runtime.Constants.BulkDispatchWorkflowsConstants.StructureKind = "elsa.bulk-dispatch-workflows.structure" -> string!
+const Elsa.Activities.DispatchWorkflow.Runtime.Constants.BulkDispatchWorkflowsConstants.StructureSchemaVersion = "1.0.0" -> string!
+const Elsa.Activities.DispatchWorkflow.Runtime.Constants.BulkDispatchWorkflowsConstants.Window = 16 -> int
+const Elsa.Activities.DispatchWorkflow.Runtime.Constants.DispatchWorkflowConstants.ActivityType = "Elsa.DispatchWorkflow" -> string!
+const Elsa.Activities.DispatchWorkflow.Runtime.Constants.DispatchWorkflowConstants.WorkflowDefinitionOptionsKey = "DispatchWorkflow.WorkflowDefinitions" -> string!
+const Elsa.Activities.DispatchWorkflow.Runtime.Constants.DispatchWorkflowDiagnostics.ComputedTargetFieldNote = "Pick a workflow from the list, or give its definition id with an expression. With an expression: the workflow is chosen when this step runs. It can be any workflow published in this tenant, so check a value that comes from a request or from data. The version published at that moment runs; a workflow picked from the list keeps the version pinned when this workflow was published. Nothing is checked at publication: a value that names no published workflow faults the step." -> string!
+const Elsa.Activities.DispatchWorkflow.Runtime.Constants.DispatchWorkflowDiagnostics.ComputedTargetFindingType = "DispatchWorkflow/ComputedTarget" -> string!
+const Elsa.Activities.DispatchWorkflow.Runtime.Constants.DispatchWorkflowOutcomes.Cancelled = "Cancelled" -> string!
+const Elsa.Activities.DispatchWorkflow.Runtime.Constants.DispatchWorkflowOutcomes.Completed = "Completed" -> string!
+const Elsa.Activities.DispatchWorkflow.Runtime.Constants.DispatchWorkflowOutcomes.DispatchFailed = "DispatchFailed" -> string!
+const Elsa.Activities.DispatchWorkflow.Runtime.Constants.DispatchWorkflowOutcomes.Dispatched = "Dispatched" -> string!
+const Elsa.Activities.DispatchWorkflow.Runtime.Constants.DispatchWorkflowOutcomes.Faulted = "Faulted" -> string!
+const Elsa.Activities.DispatchWorkflow.Runtime.Models.DispatchWorkflowActivityResult.OutputDescription = "The completed child's named outputs, output name to value, unchanged. Absent when the dispatch does not wait, and {} when the child faulted, was cancelled or failed to start." -> string!
+override Elsa.Activities.DispatchWorkflow.Runtime.Activities.BulkDispatchWorkflows.Execute(Elsa.Activities.CompositeContext! context) -> void
+override Elsa.Activities.DispatchWorkflow.Runtime.Activities.BulkDispatchWorkflows.IterationOf(System.Text.Json.JsonElement? state, Elsa.Activities.ChildActivation! child) -> string?
+override Elsa.Activities.DispatchWorkflow.Runtime.Activities.BulkDispatchWorkflows.OnChildCompleted(Elsa.Activities.CompositeContext! context, Elsa.Activities.ChildCompleted! child) -> void
+override Elsa.Activities.DispatchWorkflow.Runtime.Activities.BulkDispatchWorkflows.PrepareRetry(System.Text.Json.JsonElement? state, Elsa.Activities.ChildActivation! child) -> System.Text.Json.JsonElement?
+override Elsa.Activities.DispatchWorkflow.Runtime.Models.DispatchWorkflowActivityResult.Equals(object? obj) -> bool
+override Elsa.Activities.DispatchWorkflow.Runtime.Models.DispatchWorkflowActivityResult.GetHashCode() -> int
+override Elsa.Activities.DispatchWorkflow.Runtime.Models.DispatchWorkflowActivityResult.ToString() -> string!
+static Elsa.Activities.DispatchWorkflow.Runtime.Constants.DispatchWorkflowDiagnostics.ComputedTargetWarning(string! nodeId) -> string!
+static Elsa.Activities.DispatchWorkflow.Runtime.Constants.DispatchWorkflowOutcomes.All.get -> System.Collections.Generic.IReadOnlyList<string!>!
+static Elsa.Activities.DispatchWorkflow.Runtime.Models.DispatchWorkflowActivityResult.operator !=(Elsa.Activities.DispatchWorkflow.Runtime.Models.DispatchWorkflowActivityResult? left, Elsa.Activities.DispatchWorkflow.Runtime.Models.DispatchWorkflowActivityResult? right) -> bool
+static Elsa.Activities.DispatchWorkflow.Runtime.Models.DispatchWorkflowActivityResult.operator ==(Elsa.Activities.DispatchWorkflow.Runtime.Models.DispatchWorkflowActivityResult? left, Elsa.Activities.DispatchWorkflow.Runtime.Models.DispatchWorkflowActivityResult? right) -> bool

@@ -1,27 +1,4 @@
 #nullable enable
-Elsa.Primitives.Models.DeclaredJsonShape
-Elsa.Primitives.Models.DeclaredJsonShape.Array = 2 -> Elsa.Primitives.Models.DeclaredJsonShape
-Elsa.Primitives.Models.DeclaredJsonShape.Object = 1 -> Elsa.Primitives.Models.DeclaredJsonShape
-Elsa.Primitives.Models.DeclaredJsonShape.SingleValue = 3 -> Elsa.Primitives.Models.DeclaredJsonShape
-Elsa.Primitives.Models.DeclaredJsonShape.Unknown = 0 -> Elsa.Primitives.Models.DeclaredJsonShape
-Elsa.Primitives.Models.DeclaredJsonShapeExtensions
-const Elsa.Primitives.Models.TypeAliasConvention.AnyAlias = "Any" -> string!
-const Elsa.Primitives.Diagnostics.ActivityErrorCodes.ActionForbidden = "activity.action.forbidden" -> string!
-const Elsa.Primitives.Diagnostics.ActivityErrorCodes.AuthorizationDenied = "activity.authorization.denied" -> string!
-const Elsa.Primitives.Diagnostics.ActivityErrorCodes.CursorExpired = "activity.cursor.expired" -> string!
-const Elsa.Primitives.Diagnostics.ActivityErrorCodes.DependencyCycle = "activity.dependency.cycle" -> string!
-const Elsa.Primitives.Diagnostics.ActivityErrorCodes.DependencyUnresolved = "activity.dependency.unresolved" -> string!
-const Elsa.Primitives.Diagnostics.ActivityErrorCodes.ForkCollision = "activity.fork.collision" -> string!
-const Elsa.Primitives.Diagnostics.ActivityErrorCodes.OperationFailed = "activity.operation.failed" -> string!
-const Elsa.Primitives.Diagnostics.ActivityErrorCodes.ProviderDiagnostic = "activity.provider.diagnostic" -> string!
-const Elsa.Primitives.Diagnostics.ActivityErrorCodes.ProviderFailure = "activity.provider.failure" -> string!
-const Elsa.Primitives.Diagnostics.ActivityErrorCodes.ProviderUnavailable = "activity.provider.unavailable" -> string!
-const Elsa.Primitives.Diagnostics.ActivityErrorCodes.PublicationConflict = "activity.publication.conflict" -> string!
-const Elsa.Primitives.Diagnostics.ActivityErrorCodes.PublicationInvalid = "activity.publication.invalid" -> string!
-const Elsa.Primitives.Diagnostics.ActivityErrorCodes.RequestInvalid = "activity.request.invalid" -> string!
-const Elsa.Primitives.Diagnostics.ActivityErrorCodes.VersionConflict = "activity.version.conflict" -> string!
-const Elsa.Primitives.Diagnostics.ActivityErrorCodes.VersionInvalid = "activity.version.invalid" -> string!
-const Elsa.Primitives.Exceptions.SchemaWriteRefusedException.RefusalCode = "schema-write-refused" -> string!
 Elsa.Primitives.Contracts.IIdentityGenerator
 Elsa.Primitives.Contracts.IIdentityGenerator.Generate() -> string!
 Elsa.Primitives.Contracts.ISystemClock
@@ -57,7 +34,6 @@ Elsa.Primitives.Exceptions.EntityNotFoundException.EntityNotFoundException(strin
 Elsa.Primitives.Exceptions.FeatureConfigurationException
 Elsa.Primitives.Exceptions.FeatureConfigurationException.FeatureConfigurationException() -> void
 Elsa.Primitives.Exceptions.FeatureConfigurationException.FeatureConfigurationException(string? message) -> void
-const Elsa.Primitives.Exceptions.SchemaDormancyRefusedException.RefusalCode = "schema-version-not-finalized" -> string!
 Elsa.Primitives.Exceptions.SchemaDormancyRefusedException
 Elsa.Primitives.Exceptions.SchemaDormancyRefusedException.FeatureId.get -> string?
 Elsa.Primitives.Exceptions.SchemaDormancyRefusedException.Reason.get -> string!
@@ -88,17 +64,27 @@ Elsa.Primitives.Identity.SnowflakeIdentityGeneratorOptions.WorkerId.set -> void
 Elsa.Primitives.Models.ActivityExecutionPlacement
 Elsa.Primitives.Models.ActivityExecutionPlacement.Background = 1 -> Elsa.Primitives.Models.ActivityExecutionPlacement
 Elsa.Primitives.Models.ActivityExecutionPlacement.Inline = 0 -> Elsa.Primitives.Models.ActivityExecutionPlacement
+Elsa.Primitives.Models.BoundedTimeout
 Elsa.Primitives.Models.CollectionKind
 Elsa.Primitives.Models.CollectionKind.Array = 1 -> Elsa.Primitives.Models.CollectionKind
 Elsa.Primitives.Models.CollectionKind.Dictionary = 4 -> Elsa.Primitives.Models.CollectionKind
 Elsa.Primitives.Models.CollectionKind.HashSet = 3 -> Elsa.Primitives.Models.CollectionKind
 Elsa.Primitives.Models.CollectionKind.List = 2 -> Elsa.Primitives.Models.CollectionKind
 Elsa.Primitives.Models.CollectionKind.Single = 0 -> Elsa.Primitives.Models.CollectionKind
+Elsa.Primitives.Models.DeclaredJsonShape
+Elsa.Primitives.Models.DeclaredJsonShape.Array = 2 -> Elsa.Primitives.Models.DeclaredJsonShape
+Elsa.Primitives.Models.DeclaredJsonShape.Object = 1 -> Elsa.Primitives.Models.DeclaredJsonShape
+Elsa.Primitives.Models.DeclaredJsonShape.SingleValue = 3 -> Elsa.Primitives.Models.DeclaredJsonShape
+Elsa.Primitives.Models.DeclaredJsonShape.Unknown = 0 -> Elsa.Primitives.Models.DeclaredJsonShape
+Elsa.Primitives.Models.DeclaredJsonShapeExtensions
 Elsa.Primitives.Models.IncidentStrategyReference
 Elsa.Primitives.Models.IncidentStrategyReference.Alias.get -> string!
 Elsa.Primitives.Models.IncidentStrategyReference.Equals(Elsa.Primitives.Models.IncidentStrategyReference? other) -> bool
 Elsa.Primitives.Models.IncidentStrategyReference.IncidentStrategyReference(string! alias, string! version) -> void
 Elsa.Primitives.Models.IncidentStrategyReference.Version.get -> string!
+Elsa.Primitives.Models.LostUpdateMode
+Elsa.Primitives.Models.LostUpdateMode.Default = 0 -> Elsa.Primitives.Models.LostUpdateMode
+Elsa.Primitives.Models.LostUpdateMode.Fault = 1 -> Elsa.Primitives.Models.LostUpdateMode
 Elsa.Primitives.Models.Result
 Elsa.Primitives.Models.Result.Result(bool success, object? value, System.Exception? exception) -> void
 Elsa.Primitives.Models.Result<T>
@@ -122,8 +108,8 @@ Elsa.Primitives.Models.TypeReference.CollectionKind.init -> void
 Elsa.Primitives.Models.TypeReference.Deconstruct(out string! Alias, out Elsa.Primitives.Models.CollectionKind CollectionKind, out Elsa.Primitives.Models.TypeReference? Element) -> void
 Elsa.Primitives.Models.TypeReference.Element.get -> Elsa.Primitives.Models.TypeReference?
 Elsa.Primitives.Models.TypeReference.Element.init -> void
-Elsa.Primitives.Models.TypeReference.ToDisplayString() -> string!
 Elsa.Primitives.Models.TypeReference.Equals(Elsa.Primitives.Models.TypeReference? other) -> bool
+Elsa.Primitives.Models.TypeReference.ToDisplayString() -> string!
 Elsa.Primitives.Models.TypeReference.TypeReference(string! Alias, Elsa.Primitives.Models.CollectionKind CollectionKind = Elsa.Primitives.Models.CollectionKind.Single, Elsa.Primitives.Models.TypeReference? Element = null) -> void
 Elsa.Primitives.Models.TypeReferenceFactory
 Elsa.Primitives.Models.ValueRepresentation
@@ -139,13 +125,29 @@ Elsa.Primitives.Models.ValueTypeDescriptor
 Elsa.Primitives.Models.ValueTypeDescriptor.<Clone>$() -> Elsa.Primitives.Models.ValueTypeDescriptor!
 Elsa.Primitives.Models.ValueTypeDescriptor.Alias.get -> string!
 Elsa.Primitives.Models.ValueTypeDescriptor.CollectionKind.get -> Elsa.Primitives.Models.CollectionKind
+Elsa.Primitives.Models.ValueTypeDescriptor.Element.get -> Elsa.Primitives.Models.TypeReference?
 Elsa.Primitives.Models.ValueTypeDescriptor.Equals(Elsa.Primitives.Models.ValueTypeDescriptor? other) -> bool
 Elsa.Primitives.Models.ValueTypeDescriptor.Schema.get -> System.Text.Json.JsonElement?
 Elsa.Primitives.Models.ValueTypeDescriptor.SchemaVersion.get -> int?
+Elsa.Primitives.Models.ValueTypeDescriptor.ToDisplayString() -> string!
 Elsa.Primitives.Models.ValueTypeDescriptor.ToTypeReference() -> Elsa.Primitives.Models.TypeReference!
 Elsa.Primitives.Models.ValueTypeDescriptor.ValueTypeDescriptor(string! alias, Elsa.Primitives.Models.CollectionKind collectionKind = Elsa.Primitives.Models.CollectionKind.Single, System.Text.Json.JsonElement? schema = null, int? schemaVersion = null, Elsa.Primitives.Models.TypeReference? element = null) -> void
-Elsa.Primitives.Models.ValueTypeDescriptor.Element.get -> Elsa.Primitives.Models.TypeReference?
-Elsa.Primitives.Models.ValueTypeDescriptor.ToDisplayString() -> string!
+Elsa.Primitives.Models.WorkflowFile
+Elsa.Primitives.Models.WorkflowFile.<Clone>$() -> Elsa.Primitives.Models.WorkflowFile!
+Elsa.Primitives.Models.WorkflowFile.Content.get -> string!
+Elsa.Primitives.Models.WorkflowFile.Content.init -> void
+Elsa.Primitives.Models.WorkflowFile.ContentType.get -> string!
+Elsa.Primitives.Models.WorkflowFile.ContentType.init -> void
+Elsa.Primitives.Models.WorkflowFile.Deconstruct(out string! Name, out string! FileName, out string! ContentType, out long Length, out string! Content) -> void
+Elsa.Primitives.Models.WorkflowFile.Equals(Elsa.Primitives.Models.WorkflowFile? other) -> bool
+Elsa.Primitives.Models.WorkflowFile.FileName.get -> string!
+Elsa.Primitives.Models.WorkflowFile.FileName.init -> void
+Elsa.Primitives.Models.WorkflowFile.GetBytes() -> byte[]!
+Elsa.Primitives.Models.WorkflowFile.Length.get -> long
+Elsa.Primitives.Models.WorkflowFile.Length.init -> void
+Elsa.Primitives.Models.WorkflowFile.Name.get -> string!
+Elsa.Primitives.Models.WorkflowFile.Name.init -> void
+Elsa.Primitives.Models.WorkflowFile.WorkflowFile(string! Name, string! FileName, string! ContentType, long Length, string! Content) -> void
 Elsa.Primitives.Persistence.OrderDefinition<T, TProp>
 Elsa.Primitives.Persistence.OrderDefinition<T, TProp>.Direction.get -> Elsa.Primitives.Persistence.OrderDirection
 Elsa.Primitives.Persistence.OrderDefinition<T, TProp>.Direction.set -> void
@@ -176,6 +178,30 @@ Elsa.Primitives.Versioning.SemVer.Patch.get -> int
 Elsa.Primitives.Versioning.SemVer.Prerelease.get -> string?
 Elsa.Primitives.Versioning.SemVer.SemVer() -> void
 Elsa.Primitives.Versioning.SemVer.ToSortKey() -> string!
+Elsa.Workflows.ActivationStrategyBuiltIns
+const Elsa.Primitives.Diagnostics.ActivityErrorCodes.ActionForbidden = "activity.action.forbidden" -> string!
+const Elsa.Primitives.Diagnostics.ActivityErrorCodes.AuthorizationDenied = "activity.authorization.denied" -> string!
+const Elsa.Primitives.Diagnostics.ActivityErrorCodes.CursorExpired = "activity.cursor.expired" -> string!
+const Elsa.Primitives.Diagnostics.ActivityErrorCodes.DependencyCycle = "activity.dependency.cycle" -> string!
+const Elsa.Primitives.Diagnostics.ActivityErrorCodes.DependencyUnresolved = "activity.dependency.unresolved" -> string!
+const Elsa.Primitives.Diagnostics.ActivityErrorCodes.ForkCollision = "activity.fork.collision" -> string!
+const Elsa.Primitives.Diagnostics.ActivityErrorCodes.OperationFailed = "activity.operation.failed" -> string!
+const Elsa.Primitives.Diagnostics.ActivityErrorCodes.ProviderDiagnostic = "activity.provider.diagnostic" -> string!
+const Elsa.Primitives.Diagnostics.ActivityErrorCodes.ProviderFailure = "activity.provider.failure" -> string!
+const Elsa.Primitives.Diagnostics.ActivityErrorCodes.ProviderUnavailable = "activity.provider.unavailable" -> string!
+const Elsa.Primitives.Diagnostics.ActivityErrorCodes.PublicationConflict = "activity.publication.conflict" -> string!
+const Elsa.Primitives.Diagnostics.ActivityErrorCodes.PublicationInvalid = "activity.publication.invalid" -> string!
+const Elsa.Primitives.Diagnostics.ActivityErrorCodes.RequestInvalid = "activity.request.invalid" -> string!
+const Elsa.Primitives.Diagnostics.ActivityErrorCodes.VersionConflict = "activity.version.conflict" -> string!
+const Elsa.Primitives.Diagnostics.ActivityErrorCodes.VersionInvalid = "activity.version.invalid" -> string!
+const Elsa.Primitives.Exceptions.SchemaDormancyRefusedException.RefusalCode = "schema-version-not-finalized" -> string!
+const Elsa.Primitives.Exceptions.SchemaWriteRefusedException.RefusalCode = "schema-write-refused" -> string!
+const Elsa.Primitives.Models.TypeAliasConvention.AnyAlias = "Any" -> string!
+const Elsa.Primitives.Models.WorkflowFile.Alias = "File" -> string!
+const Elsa.Primitives.Models.WorkflowFile.DefaultContentType = "application/octet-stream" -> string!
+const Elsa.Workflows.ActivationStrategyBuiltIns.CorrelatedSingleton = "CorrelatedSingleton" -> string!
+const Elsa.Workflows.ActivationStrategyBuiltIns.Correlation = "Correlation" -> string!
+const Elsa.Workflows.ActivationStrategyBuiltIns.Singleton = "Singleton" -> string!
 override Elsa.Primitives.Models.IncidentStrategyReference.Equals(object? obj) -> bool
 override Elsa.Primitives.Models.IncidentStrategyReference.GetHashCode() -> int
 override Elsa.Primitives.Models.IncidentStrategyReference.ToString() -> string!
@@ -185,6 +211,9 @@ override Elsa.Primitives.Models.TypeReference.ToString() -> string!
 override Elsa.Primitives.Models.ValueTypeDescriptor.Equals(object? obj) -> bool
 override Elsa.Primitives.Models.ValueTypeDescriptor.GetHashCode() -> int
 override Elsa.Primitives.Models.ValueTypeDescriptor.ToString() -> string!
+override Elsa.Primitives.Models.WorkflowFile.Equals(object? obj) -> bool
+override Elsa.Primitives.Models.WorkflowFile.GetHashCode() -> int
+override Elsa.Primitives.Models.WorkflowFile.ToString() -> string!
 override Elsa.Primitives.Persistence.Page<T>.Equals(object? obj) -> bool
 override Elsa.Primitives.Persistence.Page<T>.GetHashCode() -> int
 override Elsa.Primitives.Persistence.Page<T>.ToString() -> string!
@@ -212,16 +241,17 @@ static Elsa.Primitives.Extensions.TypeExtensions.IsNullableType(this System.Type
 static Elsa.Primitives.Extensions.TypeExtensions.IsNumericType(this System.Type! type) -> bool
 static Elsa.Primitives.Extensions.TypeExtensions.MakeCollectionType(this System.Type! type) -> System.Type!
 static Elsa.Primitives.Identity.ShortIdentityGenerator.Generate(System.DateTimeOffset utcNow) -> string!
+static Elsa.Primitives.Models.BoundedTimeout.TryParse(System.Text.Json.Nodes.JsonNode? value, System.TimeSpan max, out System.TimeSpan? timeout) -> bool
+static Elsa.Primitives.Models.DeclaredJsonShapeExtensions.CanFill(this Elsa.Primitives.Models.DeclaredJsonShape source, Elsa.Primitives.Models.DeclaredJsonShape target) -> bool
 static Elsa.Primitives.Models.Result.Failure<T>(System.Exception! exception) -> Elsa.Primitives.Models.Result<T>!
 static Elsa.Primitives.Models.Result.Success<T>(T value) -> Elsa.Primitives.Models.Result<T>!
-static Elsa.Primitives.Models.DeclaredJsonShapeExtensions.CanFill(this Elsa.Primitives.Models.DeclaredJsonShape source, Elsa.Primitives.Models.DeclaredJsonShape target) -> bool
 static Elsa.Primitives.Models.TypeAliasConvention.CanonicalAlias(System.Type! type) -> string!
 static Elsa.Primitives.Models.TypeAliasConvention.IsAny(string? alias) -> bool
 static Elsa.Primitives.Models.TypeAliasConvention.IsDynamicKind(string? alias) -> bool
 static Elsa.Primitives.Models.TypeAliasConvention.IsJson(string? alias) -> bool
+static Elsa.Primitives.Models.TypeAliasConvention.IsShapedJson(string? alias) -> bool
 static Elsa.Primitives.Models.TypeAliasConvention.JsonShapeOf(string! alias, Elsa.Primitives.Models.CollectionKind collectionKind) -> Elsa.Primitives.Models.DeclaredJsonShape
 static Elsa.Primitives.Models.TypeAliasConvention.ReadAlias(string? alias) -> string?
-static Elsa.Primitives.Models.TypeAliasConvention.IsShapedJson(string? alias) -> bool
 static Elsa.Primitives.Models.TypeReference.operator !=(Elsa.Primitives.Models.TypeReference? left, Elsa.Primitives.Models.TypeReference? right) -> bool
 static Elsa.Primitives.Models.TypeReference.operator ==(Elsa.Primitives.Models.TypeReference? left, Elsa.Primitives.Models.TypeReference? right) -> bool
 static Elsa.Primitives.Models.TypeReferenceFactory.Close(System.Type! elementType, Elsa.Primitives.Models.CollectionKind kind) -> System.Type!
@@ -233,50 +263,20 @@ static Elsa.Primitives.Models.ValueRepresentationDefaults.Infer(Elsa.Primitives.
 static Elsa.Primitives.Models.ValueTypeDescriptor.FromTypeReference(Elsa.Primitives.Models.TypeReference! type) -> Elsa.Primitives.Models.ValueTypeDescriptor!
 static Elsa.Primitives.Models.ValueTypeDescriptor.operator !=(Elsa.Primitives.Models.ValueTypeDescriptor? left, Elsa.Primitives.Models.ValueTypeDescriptor? right) -> bool
 static Elsa.Primitives.Models.ValueTypeDescriptor.operator ==(Elsa.Primitives.Models.ValueTypeDescriptor? left, Elsa.Primitives.Models.ValueTypeDescriptor? right) -> bool
+static Elsa.Primitives.Models.WorkflowFile.FromBytes(string? name, string? fileName, string? contentType, System.ReadOnlySpan<byte> bytes) -> Elsa.Primitives.Models.WorkflowFile!
+static Elsa.Primitives.Models.WorkflowFile.operator !=(Elsa.Primitives.Models.WorkflowFile? left, Elsa.Primitives.Models.WorkflowFile? right) -> bool
+static Elsa.Primitives.Models.WorkflowFile.operator ==(Elsa.Primitives.Models.WorkflowFile? left, Elsa.Primitives.Models.WorkflowFile? right) -> bool
 static Elsa.Primitives.Persistence.Page.Empty<T>() -> Elsa.Primitives.Persistence.Page<T>!
 static Elsa.Primitives.Persistence.Page.Of<T>(System.Collections.Generic.ICollection<T>! items, long totalCount) -> Elsa.Primitives.Persistence.Page<T>!
 static Elsa.Primitives.Persistence.Page<T>.operator !=(Elsa.Primitives.Persistence.Page<T>? left, Elsa.Primitives.Persistence.Page<T>? right) -> bool
 static Elsa.Primitives.Persistence.Page<T>.operator ==(Elsa.Primitives.Persistence.Page<T>? left, Elsa.Primitives.Persistence.Page<T>? right) -> bool
+static Elsa.Primitives.Versioning.SemVer.ToSortKey(string! version) -> string!
+static Elsa.Primitives.Versioning.SemVer.TryParse(string? value, out Elsa.Primitives.Versioning.SemVer result) -> bool
 static Elsa.Primitives.Versioning.SemVer.operator !=(Elsa.Primitives.Versioning.SemVer left, Elsa.Primitives.Versioning.SemVer right) -> bool
 static Elsa.Primitives.Versioning.SemVer.operator <(Elsa.Primitives.Versioning.SemVer left, Elsa.Primitives.Versioning.SemVer right) -> bool
 static Elsa.Primitives.Versioning.SemVer.operator <=(Elsa.Primitives.Versioning.SemVer left, Elsa.Primitives.Versioning.SemVer right) -> bool
 static Elsa.Primitives.Versioning.SemVer.operator ==(Elsa.Primitives.Versioning.SemVer left, Elsa.Primitives.Versioning.SemVer right) -> bool
 static Elsa.Primitives.Versioning.SemVer.operator >(Elsa.Primitives.Versioning.SemVer left, Elsa.Primitives.Versioning.SemVer right) -> bool
 static Elsa.Primitives.Versioning.SemVer.operator >=(Elsa.Primitives.Versioning.SemVer left, Elsa.Primitives.Versioning.SemVer right) -> bool
-static Elsa.Primitives.Versioning.SemVer.ToSortKey(string! version) -> string!
-static Elsa.Primitives.Versioning.SemVer.TryParse(string? value, out Elsa.Primitives.Versioning.SemVer result) -> bool
-static readonly Elsa.Primitives.Models.TypeAliasConvention.ReservedBareAliases -> System.Collections.Generic.IReadOnlySet<string!>!
-Elsa.Primitives.Models.LostUpdateMode
-Elsa.Primitives.Models.LostUpdateMode.Default = 0 -> Elsa.Primitives.Models.LostUpdateMode
-Elsa.Primitives.Models.LostUpdateMode.Fault = 1 -> Elsa.Primitives.Models.LostUpdateMode
-const Elsa.Primitives.Models.WorkflowFile.Alias = "File" -> string!
-const Elsa.Primitives.Models.WorkflowFile.DefaultContentType = "application/octet-stream" -> string!
-Elsa.Primitives.Models.WorkflowFile
-Elsa.Primitives.Models.WorkflowFile.<Clone>$() -> Elsa.Primitives.Models.WorkflowFile!
-Elsa.Primitives.Models.WorkflowFile.Content.get -> string!
-Elsa.Primitives.Models.WorkflowFile.Content.init -> void
-Elsa.Primitives.Models.WorkflowFile.ContentType.get -> string!
-Elsa.Primitives.Models.WorkflowFile.ContentType.init -> void
-Elsa.Primitives.Models.WorkflowFile.Deconstruct(out string! Name, out string! FileName, out string! ContentType, out long Length, out string! Content) -> void
-Elsa.Primitives.Models.WorkflowFile.Equals(Elsa.Primitives.Models.WorkflowFile? other) -> bool
-Elsa.Primitives.Models.WorkflowFile.FileName.get -> string!
-Elsa.Primitives.Models.WorkflowFile.FileName.init -> void
-Elsa.Primitives.Models.WorkflowFile.GetBytes() -> byte[]!
-Elsa.Primitives.Models.WorkflowFile.Length.get -> long
-Elsa.Primitives.Models.WorkflowFile.Length.init -> void
-Elsa.Primitives.Models.WorkflowFile.Name.get -> string!
-Elsa.Primitives.Models.WorkflowFile.Name.init -> void
-Elsa.Primitives.Models.WorkflowFile.WorkflowFile(string! Name, string! FileName, string! ContentType, long Length, string! Content) -> void
-override Elsa.Primitives.Models.WorkflowFile.Equals(object? obj) -> bool
-override Elsa.Primitives.Models.WorkflowFile.GetHashCode() -> int
-override Elsa.Primitives.Models.WorkflowFile.ToString() -> string!
-static Elsa.Primitives.Models.WorkflowFile.FromBytes(string? name, string? fileName, string? contentType, System.ReadOnlySpan<byte> bytes) -> Elsa.Primitives.Models.WorkflowFile!
-static Elsa.Primitives.Models.WorkflowFile.operator !=(Elsa.Primitives.Models.WorkflowFile? left, Elsa.Primitives.Models.WorkflowFile? right) -> bool
-static Elsa.Primitives.Models.WorkflowFile.operator ==(Elsa.Primitives.Models.WorkflowFile? left, Elsa.Primitives.Models.WorkflowFile? right) -> bool
-Elsa.Primitives.Models.BoundedTimeout
 static readonly Elsa.Primitives.Models.BoundedTimeout.OneDay -> System.TimeSpan
-static Elsa.Primitives.Models.BoundedTimeout.TryParse(System.Text.Json.Nodes.JsonNode? value, System.TimeSpan max, out System.TimeSpan? timeout) -> bool
-Elsa.Workflows.ActivationStrategyBuiltIns
-const Elsa.Workflows.ActivationStrategyBuiltIns.Singleton = "Singleton" -> string!
-const Elsa.Workflows.ActivationStrategyBuiltIns.CorrelatedSingleton = "CorrelatedSingleton" -> string!
-const Elsa.Workflows.ActivationStrategyBuiltIns.Correlation = "Correlation" -> string!
+static readonly Elsa.Primitives.Models.TypeAliasConvention.ReservedBareAliases -> System.Collections.Generic.IReadOnlySet<string!>!

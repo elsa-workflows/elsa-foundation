@@ -1,0 +1,5 @@
+#nullable enable
+Elsa.Studio.ExtensionBuilder.ExtensionBuilderStudioFeature
+Elsa.Studio.ExtensionBuilder.ExtensionBuilderStudioFeature.ConfigureServices(Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> void
+Elsa.Studio.ExtensionBuilder.ExtensionBuilderStudioFeature.ExtensionBuilderStudioFeature() -> void
+Elsa.Studio.ExtensionBuilder.ExtensionBuilderStudioFeature.MapEndpoints(Microsoft.AspNetCore.Routing.IEndpointRouteBuilder! endpoints, Microsoft.Extensions.Hosting.IHostEnvironment? environment) -> void

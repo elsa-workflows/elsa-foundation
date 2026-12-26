@@ -1,0 +1,316 @@
+#nullable enable
+Elsa.Foundation.Identity.AspNetCoreIdentity.AspNetCoreIdentityApi
+Elsa.Foundation.Identity.AspNetCoreIdentity.AspNetCoreIdentityDefaults
+Elsa.Foundation.Identity.AspNetCoreIdentity.AspNetCoreIdentityFeature
+Elsa.Foundation.Identity.AspNetCoreIdentity.AspNetCoreIdentityFeature.AllowedReturnUrlOrigins.get -> string![]?
+Elsa.Foundation.Identity.AspNetCoreIdentity.AspNetCoreIdentityFeature.AllowedReturnUrlOrigins.set -> void
+Elsa.Foundation.Identity.AspNetCoreIdentity.AspNetCoreIdentityFeature.AspNetCoreIdentityFeature() -> void
+Elsa.Foundation.Identity.AspNetCoreIdentity.AspNetCoreIdentityFeature.ConfigureServices(Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> void
+Elsa.Foundation.Identity.AspNetCoreIdentity.AspNetCoreIdentityFeature.IsDefault.get -> bool
+Elsa.Foundation.Identity.AspNetCoreIdentity.AspNetCoreIdentityFeature.IsDefault.set -> void
+Elsa.Foundation.Identity.AspNetCoreIdentity.AspNetCoreIdentityFeature.MapEndpoints(Microsoft.AspNetCore.Routing.IEndpointRouteBuilder! endpoints, Microsoft.Extensions.Hosting.IHostEnvironment? environment) -> void
+Elsa.Foundation.Identity.AspNetCoreIdentity.AspNetCoreIdentityFeature.SessionLifetime.get -> System.TimeSpan
+Elsa.Foundation.Identity.AspNetCoreIdentity.AspNetCoreIdentityFeature.SessionLifetime.set -> void
+Elsa.Foundation.Identity.AspNetCoreIdentity.AspNetCoreIdentityOptions
+Elsa.Foundation.Identity.AspNetCoreIdentity.AspNetCoreIdentityOptions.AllowedReturnUrlOrigins.get -> System.Collections.Generic.IList<string!>!
+Elsa.Foundation.Identity.AspNetCoreIdentity.AspNetCoreIdentityOptions.AllowedReturnUrlOrigins.set -> void
+Elsa.Foundation.Identity.AspNetCoreIdentity.AspNetCoreIdentityOptions.AspNetCoreIdentityOptions() -> void
+Elsa.Foundation.Identity.AspNetCoreIdentity.AspNetCoreIdentityOptions.DefaultTenantId.get -> string!
+Elsa.Foundation.Identity.AspNetCoreIdentity.AspNetCoreIdentityOptions.DefaultTenantId.set -> void
+Elsa.Foundation.Identity.AspNetCoreIdentity.AspNetCoreIdentityOptions.DisplayName.get -> string!
+Elsa.Foundation.Identity.AspNetCoreIdentity.AspNetCoreIdentityOptions.DisplayName.set -> void
+Elsa.Foundation.Identity.AspNetCoreIdentity.AspNetCoreIdentityOptions.Enabled.get -> bool
+Elsa.Foundation.Identity.AspNetCoreIdentity.AspNetCoreIdentityOptions.Enabled.set -> void
+Elsa.Foundation.Identity.AspNetCoreIdentity.AspNetCoreIdentityOptions.IsDefault.get -> bool
+Elsa.Foundation.Identity.AspNetCoreIdentity.AspNetCoreIdentityOptions.IsDefault.set -> void
+Elsa.Foundation.Identity.AspNetCoreIdentity.AspNetCoreIdentityOptions.ProviderId.get -> string!
+Elsa.Foundation.Identity.AspNetCoreIdentity.AspNetCoreIdentityOptions.ProviderId.set -> void
+Elsa.Foundation.Identity.AspNetCoreIdentity.AspNetCoreIdentityOptions.SessionLifetime.get -> System.TimeSpan
+Elsa.Foundation.Identity.AspNetCoreIdentity.AspNetCoreIdentityOptions.SessionLifetime.set -> void
+Elsa.Foundation.Identity.AspNetCoreIdentity.AspNetCoreIdentityOptions.TenantId.get -> string?
+Elsa.Foundation.Identity.AspNetCoreIdentity.AspNetCoreIdentityOptions.TenantId.set -> void
+Elsa.Foundation.Identity.AspNetCoreIdentity.Composition.IdentityAuthorityCompatibility
+Elsa.Foundation.Identity.AspNetCoreIdentity.Composition.IdentityAuthorityCompatibility.<Clone>$() -> Elsa.Foundation.Identity.AspNetCoreIdentity.Composition.IdentityAuthorityCompatibility!
+Elsa.Foundation.Identity.AspNetCoreIdentity.Composition.IdentityAuthorityCompatibility.Deconstruct(out string! FeatureName, out System.Func<Microsoft.Extensions.DependencyInjection.ServiceDescriptor!, bool>! Matches) -> void
+Elsa.Foundation.Identity.AspNetCoreIdentity.Composition.IdentityAuthorityCompatibility.Equals(Elsa.Foundation.Identity.AspNetCoreIdentity.Composition.IdentityAuthorityCompatibility? other) -> bool
+Elsa.Foundation.Identity.AspNetCoreIdentity.Composition.IdentityAuthorityCompatibility.FeatureName.get -> string!
+Elsa.Foundation.Identity.AspNetCoreIdentity.Composition.IdentityAuthorityCompatibility.FeatureName.init -> void
+Elsa.Foundation.Identity.AspNetCoreIdentity.Composition.IdentityAuthorityCompatibility.IdentityAuthorityCompatibility(string! FeatureName, System.Func<Microsoft.Extensions.DependencyInjection.ServiceDescriptor!, bool>! Matches) -> void
+Elsa.Foundation.Identity.AspNetCoreIdentity.Composition.IdentityAuthorityCompatibility.Matches.get -> System.Func<Microsoft.Extensions.DependencyInjection.ServiceDescriptor!, bool>!
+Elsa.Foundation.Identity.AspNetCoreIdentity.Composition.IdentityAuthorityCompatibility.Matches.init -> void
+Elsa.Foundation.Identity.AspNetCoreIdentity.Composition.IdentityPersistenceAuthority
+Elsa.Foundation.Identity.AspNetCoreIdentity.Composition.IdentityPersistenceAuthority.<Clone>$() -> Elsa.Foundation.Identity.AspNetCoreIdentity.Composition.IdentityPersistenceAuthority!
+Elsa.Foundation.Identity.AspNetCoreIdentity.Composition.IdentityPersistenceAuthority.Deconstruct(out string! FeatureName) -> void
+Elsa.Foundation.Identity.AspNetCoreIdentity.Composition.IdentityPersistenceAuthority.Equals(Elsa.Foundation.Identity.AspNetCoreIdentity.Composition.IdentityPersistenceAuthority? other) -> bool
+Elsa.Foundation.Identity.AspNetCoreIdentity.Composition.IdentityPersistenceAuthority.FeatureName.get -> string!
+Elsa.Foundation.Identity.AspNetCoreIdentity.Composition.IdentityPersistenceAuthority.FeatureName.init -> void
+Elsa.Foundation.Identity.AspNetCoreIdentity.Composition.IdentityPersistenceAuthority.IdentityPersistenceAuthority(string! FeatureName) -> void
+Elsa.Foundation.Identity.AspNetCoreIdentity.Endpoints.LocalUrl
+Elsa.Foundation.Identity.AspNetCoreIdentity.Endpoints.LoginPage
+Elsa.Foundation.Identity.AspNetCoreIdentity.Endpoints.LoginPageContext
+Elsa.Foundation.Identity.AspNetCoreIdentity.Endpoints.LoginPageContext.<Clone>$() -> Elsa.Foundation.Identity.AspNetCoreIdentity.Endpoints.LoginPageContext!
+Elsa.Foundation.Identity.AspNetCoreIdentity.Endpoints.LoginPageContext.AntiforgeryToken.get -> string?
+Elsa.Foundation.Identity.AspNetCoreIdentity.Endpoints.LoginPageContext.AntiforgeryToken.init -> void
+Elsa.Foundation.Identity.AspNetCoreIdentity.Endpoints.LoginPageContext.Deconstruct(out string! ProductName, out string! ReturnUrl, out bool ShowError, out string? AntiforgeryToken, out string! FormHtml) -> void
+Elsa.Foundation.Identity.AspNetCoreIdentity.Endpoints.LoginPageContext.Equals(Elsa.Foundation.Identity.AspNetCoreIdentity.Endpoints.LoginPageContext? other) -> bool
+Elsa.Foundation.Identity.AspNetCoreIdentity.Endpoints.LoginPageContext.FormHtml.get -> string!
+Elsa.Foundation.Identity.AspNetCoreIdentity.Endpoints.LoginPageContext.FormHtml.init -> void
+Elsa.Foundation.Identity.AspNetCoreIdentity.Endpoints.LoginPageContext.LoginPageContext(string! ProductName, string! ReturnUrl, bool ShowError, string? AntiforgeryToken, string! FormHtml) -> void
+Elsa.Foundation.Identity.AspNetCoreIdentity.Endpoints.LoginPageContext.ProductName.get -> string!
+Elsa.Foundation.Identity.AspNetCoreIdentity.Endpoints.LoginPageContext.ProductName.init -> void
+Elsa.Foundation.Identity.AspNetCoreIdentity.Endpoints.LoginPageContext.ReturnUrl.get -> string!
+Elsa.Foundation.Identity.AspNetCoreIdentity.Endpoints.LoginPageContext.ReturnUrl.init -> void
+Elsa.Foundation.Identity.AspNetCoreIdentity.Endpoints.LoginPageContext.ShowError.get -> bool
+Elsa.Foundation.Identity.AspNetCoreIdentity.Endpoints.LoginPageContext.ShowError.init -> void
+Elsa.Foundation.Identity.AspNetCoreIdentity.Endpoints.LoginPageOptions
+Elsa.Foundation.Identity.AspNetCoreIdentity.Endpoints.LoginPageOptions.Artwork.get -> string!
+Elsa.Foundation.Identity.AspNetCoreIdentity.Endpoints.LoginPageOptions.Artwork.set -> void
+Elsa.Foundation.Identity.AspNetCoreIdentity.Endpoints.LoginPageOptions.Description.get -> string!
+Elsa.Foundation.Identity.AspNetCoreIdentity.Endpoints.LoginPageOptions.Description.set -> void
+Elsa.Foundation.Identity.AspNetCoreIdentity.Endpoints.LoginPageOptions.FocalX.get -> double
+Elsa.Foundation.Identity.AspNetCoreIdentity.Endpoints.LoginPageOptions.FocalX.set -> void
+Elsa.Foundation.Identity.AspNetCoreIdentity.Endpoints.LoginPageOptions.FocalY.get -> double
+Elsa.Foundation.Identity.AspNetCoreIdentity.Endpoints.LoginPageOptions.FocalY.set -> void
+Elsa.Foundation.Identity.AspNetCoreIdentity.Endpoints.LoginPageOptions.HelpUrl.get -> string?
+Elsa.Foundation.Identity.AspNetCoreIdentity.Endpoints.LoginPageOptions.HelpUrl.set -> void
+Elsa.Foundation.Identity.AspNetCoreIdentity.Endpoints.LoginPageOptions.ImageUrl.get -> string?
+Elsa.Foundation.Identity.AspNetCoreIdentity.Endpoints.LoginPageOptions.ImageUrl.set -> void
+Elsa.Foundation.Identity.AspNetCoreIdentity.Endpoints.LoginPageOptions.Layout.get -> string!
+Elsa.Foundation.Identity.AspNetCoreIdentity.Endpoints.LoginPageOptions.Layout.set -> void
+Elsa.Foundation.Identity.AspNetCoreIdentity.Endpoints.LoginPageOptions.LoginPageOptions() -> void
+Elsa.Foundation.Identity.AspNetCoreIdentity.Endpoints.LoginPageOptions.LogoUrl.get -> string?
+Elsa.Foundation.Identity.AspNetCoreIdentity.Endpoints.LoginPageOptions.LogoUrl.set -> void
+Elsa.Foundation.Identity.AspNetCoreIdentity.Endpoints.LoginPageOptions.Palette.get -> string!
+Elsa.Foundation.Identity.AspNetCoreIdentity.Endpoints.LoginPageOptions.Palette.set -> void
+Elsa.Foundation.Identity.AspNetCoreIdentity.Endpoints.LoginPageOptions.PrivacyUrl.get -> string?
+Elsa.Foundation.Identity.AspNetCoreIdentity.Endpoints.LoginPageOptions.PrivacyUrl.set -> void
+Elsa.Foundation.Identity.AspNetCoreIdentity.Endpoints.LoginPageOptions.ProductName.get -> string!
+Elsa.Foundation.Identity.AspNetCoreIdentity.Endpoints.LoginPageOptions.ProductName.set -> void
+Elsa.Foundation.Identity.AspNetCoreIdentity.Endpoints.LoginPageOptions.Renderer.get -> System.Func<Elsa.Foundation.Identity.AspNetCoreIdentity.Endpoints.LoginPageContext!, string!>?
+Elsa.Foundation.Identity.AspNetCoreIdentity.Endpoints.LoginPageOptions.Renderer.set -> void
+Elsa.Foundation.Identity.AspNetCoreIdentity.Endpoints.LoginPageOptions.Tagline.get -> string!
+Elsa.Foundation.Identity.AspNetCoreIdentity.Endpoints.LoginPageOptions.Tagline.set -> void
+Elsa.Foundation.Identity.AspNetCoreIdentity.Endpoints.LoginRequest
+Elsa.Foundation.Identity.AspNetCoreIdentity.Endpoints.LoginRequest.<Clone>$() -> Elsa.Foundation.Identity.AspNetCoreIdentity.Endpoints.LoginRequest!
+Elsa.Foundation.Identity.AspNetCoreIdentity.Endpoints.LoginRequest.Equals(Elsa.Foundation.Identity.AspNetCoreIdentity.Endpoints.LoginRequest? other) -> bool
+Elsa.Foundation.Identity.AspNetCoreIdentity.Endpoints.LoginRequest.LoginRequest() -> void
+Elsa.Foundation.Identity.AspNetCoreIdentity.Endpoints.LoginRequest.Password.get -> string!
+Elsa.Foundation.Identity.AspNetCoreIdentity.Endpoints.LoginRequest.Password.init -> void
+Elsa.Foundation.Identity.AspNetCoreIdentity.Endpoints.LoginRequest.ReturnUrl.get -> string?
+Elsa.Foundation.Identity.AspNetCoreIdentity.Endpoints.LoginRequest.ReturnUrl.init -> void
+Elsa.Foundation.Identity.AspNetCoreIdentity.Endpoints.LoginRequest.TenantId.get -> string?
+Elsa.Foundation.Identity.AspNetCoreIdentity.Endpoints.LoginRequest.TenantId.init -> void
+Elsa.Foundation.Identity.AspNetCoreIdentity.Endpoints.LoginRequest.Username.get -> string!
+Elsa.Foundation.Identity.AspNetCoreIdentity.Endpoints.LoginRequest.Username.init -> void
+Elsa.Foundation.Identity.AspNetCoreIdentity.Extensions.AspNetCoreIdentityServiceCollectionExtensions
+Elsa.Foundation.Identity.AspNetCoreIdentity.Extensions.IdentityPersistenceAuthorityServiceCollectionExtensions
+Elsa.Foundation.Identity.AspNetCoreIdentity.IdentityRevisionConflictException
+Elsa.Foundation.Identity.AspNetCoreIdentity.IdentityRevisionConflictException.IdentityRevisionConflictException(string! message) -> void
+Elsa.Foundation.Identity.AspNetCoreIdentity.Models.AspNetCoreIdentityUser
+Elsa.Foundation.Identity.AspNetCoreIdentity.Models.AspNetCoreIdentityUser.AspNetCoreIdentityUser() -> void
+Elsa.Foundation.Identity.AspNetCoreIdentity.Models.AspNetCoreIdentityUser.DisplayName.get -> string?
+Elsa.Foundation.Identity.AspNetCoreIdentity.Models.AspNetCoreIdentityUser.DisplayName.set -> void
+Elsa.Foundation.Identity.AspNetCoreIdentity.Models.AspNetCoreIdentityUser.TenantId.get -> string!
+Elsa.Foundation.Identity.AspNetCoreIdentity.Models.AspNetCoreIdentityUser.TenantId.set -> void
+Elsa.Foundation.Identity.AspNetCoreIdentity.Seeding.IdentitySeedCoordinator
+Elsa.Foundation.Identity.AspNetCoreIdentity.Seeding.IdentitySeedCoordinator.AlreadyConverged
+Elsa.Foundation.Identity.AspNetCoreIdentity.Seeding.IdentitySeedCoordinator.AlreadyConverged.AlreadyConverged() -> void
+Elsa.Foundation.Identity.AspNetCoreIdentity.Seeding.IdentitySeedCoordinator.AlreadyConverged.Equals(Elsa.Foundation.Identity.AspNetCoreIdentity.Seeding.IdentitySeedCoordinator.AlreadyConverged? other) -> bool
+Elsa.Foundation.Identity.AspNetCoreIdentity.Seeding.IdentitySeedCoordinator.ConvergedAfterRace
+Elsa.Foundation.Identity.AspNetCoreIdentity.Seeding.IdentitySeedCoordinator.ConvergedAfterRace.ConvergedAfterRace() -> void
+Elsa.Foundation.Identity.AspNetCoreIdentity.Seeding.IdentitySeedCoordinator.ConvergedAfterRace.Equals(Elsa.Foundation.Identity.AspNetCoreIdentity.Seeding.IdentitySeedCoordinator.ConvergedAfterRace? other) -> bool
+Elsa.Foundation.Identity.AspNetCoreIdentity.Seeding.IdentitySeedCoordinator.Created
+Elsa.Foundation.Identity.AspNetCoreIdentity.Seeding.IdentitySeedCoordinator.Created.Created() -> void
+Elsa.Foundation.Identity.AspNetCoreIdentity.Seeding.IdentitySeedCoordinator.Created.Equals(Elsa.Foundation.Identity.AspNetCoreIdentity.Seeding.IdentitySeedCoordinator.Created? other) -> bool
+Elsa.Foundation.Identity.AspNetCoreIdentity.Seeding.IdentitySeedCoordinator.EnsureAdminRoleAsync(Elsa.Foundation.Identity.AspNetCoreIdentity.Seeding.IdentitySeedOptions! seed, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Elsa.Foundation.Identity.Core.Iam.RoleRecord!>!
+Elsa.Foundation.Identity.AspNetCoreIdentity.Seeding.IdentitySeedCoordinator.EnsureFrameworkRoleMembershipAsync(string! userName, string! roleName, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+Elsa.Foundation.Identity.AspNetCoreIdentity.Seeding.IdentitySeedCoordinator.EnsureSeededAsync(Elsa.Foundation.Identity.AspNetCoreIdentity.Seeding.IdentitySeedOptions! seed, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Elsa.Foundation.Identity.AspNetCoreIdentity.Seeding.IdentitySeedCoordinator.SeedResult!>!
+Elsa.Foundation.Identity.AspNetCoreIdentity.Seeding.IdentitySeedCoordinator.IdentitySeedCoordinator(Microsoft.Extensions.Options.IOptions<Elsa.Foundation.Identity.AspNetCoreIdentity.AspNetCoreIdentityOptions!>! identityOptions, Microsoft.AspNetCore.Identity.UserManager<Elsa.Foundation.Identity.AspNetCoreIdentity.Models.AspNetCoreIdentityUser!>! userManager, Elsa.Foundation.Identity.Core.Iam.IUserStore! userStore, Elsa.Foundation.Identity.Core.Iam.IRoleStore! roleStore, Elsa.Foundation.Identity.Core.Iam.ITenantMembershipStore! membershipStore, Elsa.Foundation.Identity.Core.Authorization.IPermissionCatalog! permissionCatalog, System.TimeProvider? timeProvider = null) -> void
+Elsa.Foundation.Identity.AspNetCoreIdentity.Seeding.IdentitySeedCoordinator.MissingPassword
+Elsa.Foundation.Identity.AspNetCoreIdentity.Seeding.IdentitySeedCoordinator.MissingPassword.Equals(Elsa.Foundation.Identity.AspNetCoreIdentity.Seeding.IdentitySeedCoordinator.MissingPassword? other) -> bool
+Elsa.Foundation.Identity.AspNetCoreIdentity.Seeding.IdentitySeedCoordinator.MissingPassword.MissingPassword() -> void
+Elsa.Foundation.Identity.AspNetCoreIdentity.Seeding.IdentitySeedCoordinator.MissingUserName
+Elsa.Foundation.Identity.AspNetCoreIdentity.Seeding.IdentitySeedCoordinator.MissingUserName.Equals(Elsa.Foundation.Identity.AspNetCoreIdentity.Seeding.IdentitySeedCoordinator.MissingUserName? other) -> bool
+Elsa.Foundation.Identity.AspNetCoreIdentity.Seeding.IdentitySeedCoordinator.MissingUserName.MissingUserName() -> void
+Elsa.Foundation.Identity.AspNetCoreIdentity.Seeding.IdentitySeedCoordinator.PasswordPolicyRejected
+Elsa.Foundation.Identity.AspNetCoreIdentity.Seeding.IdentitySeedCoordinator.PasswordPolicyRejected.Deconstruct(out System.Collections.Generic.IReadOnlyCollection<string!>! Errors) -> void
+Elsa.Foundation.Identity.AspNetCoreIdentity.Seeding.IdentitySeedCoordinator.PasswordPolicyRejected.Equals(Elsa.Foundation.Identity.AspNetCoreIdentity.Seeding.IdentitySeedCoordinator.PasswordPolicyRejected? other) -> bool
+Elsa.Foundation.Identity.AspNetCoreIdentity.Seeding.IdentitySeedCoordinator.PasswordPolicyRejected.Errors.get -> System.Collections.Generic.IReadOnlyCollection<string!>!
+Elsa.Foundation.Identity.AspNetCoreIdentity.Seeding.IdentitySeedCoordinator.PasswordPolicyRejected.Errors.init -> void
+Elsa.Foundation.Identity.AspNetCoreIdentity.Seeding.IdentitySeedCoordinator.PasswordPolicyRejected.PasswordPolicyRejected(System.Collections.Generic.IReadOnlyCollection<string!>! Errors) -> void
+Elsa.Foundation.Identity.AspNetCoreIdentity.Seeding.IdentitySeedCoordinator.SeedResult
+Elsa.Foundation.Identity.AspNetCoreIdentity.Seeding.IdentitySeedCoordinator.SeedResult.SeedResult() -> void
+Elsa.Foundation.Identity.AspNetCoreIdentity.Seeding.IdentitySeedCoordinator.SeedResult.SeedResult(Elsa.Foundation.Identity.AspNetCoreIdentity.Seeding.IdentitySeedCoordinator.SeedResult! original) -> void
+Elsa.Foundation.Identity.AspNetCoreIdentity.Seeding.IdentitySeedCoordinator.Valid
+Elsa.Foundation.Identity.AspNetCoreIdentity.Seeding.IdentitySeedCoordinator.Valid.Equals(Elsa.Foundation.Identity.AspNetCoreIdentity.Seeding.IdentitySeedCoordinator.Valid? other) -> bool
+Elsa.Foundation.Identity.AspNetCoreIdentity.Seeding.IdentitySeedCoordinator.Valid.Valid() -> void
+Elsa.Foundation.Identity.AspNetCoreIdentity.Seeding.IdentitySeedCoordinator.ValidateSeedOptionsAsync(Elsa.Foundation.Identity.AspNetCoreIdentity.Seeding.IdentitySeedOptions! seed, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Elsa.Foundation.Identity.AspNetCoreIdentity.Seeding.IdentitySeedCoordinator.SeedResult!>!
+Elsa.Foundation.Identity.AspNetCoreIdentity.Seeding.IdentitySeedOptions
+Elsa.Foundation.Identity.AspNetCoreIdentity.Seeding.IdentitySeedOptions.Email.get -> string!
+Elsa.Foundation.Identity.AspNetCoreIdentity.Seeding.IdentitySeedOptions.Email.set -> void
+Elsa.Foundation.Identity.AspNetCoreIdentity.Seeding.IdentitySeedOptions.IdentitySeedOptions() -> void
+Elsa.Foundation.Identity.AspNetCoreIdentity.Seeding.IdentitySeedOptions.IsDevelopmentSeed.get -> bool
+Elsa.Foundation.Identity.AspNetCoreIdentity.Seeding.IdentitySeedOptions.IsDevelopmentSeed.set -> void
+Elsa.Foundation.Identity.AspNetCoreIdentity.Seeding.IdentitySeedOptions.Password.get -> string!
+Elsa.Foundation.Identity.AspNetCoreIdentity.Seeding.IdentitySeedOptions.Password.set -> void
+Elsa.Foundation.Identity.AspNetCoreIdentity.Seeding.IdentitySeedOptions.RoleName.get -> string!
+Elsa.Foundation.Identity.AspNetCoreIdentity.Seeding.IdentitySeedOptions.RoleName.set -> void
+Elsa.Foundation.Identity.AspNetCoreIdentity.Seeding.IdentitySeedOptions.UserName.get -> string!
+Elsa.Foundation.Identity.AspNetCoreIdentity.Seeding.IdentitySeedOptions.UserName.set -> void
+Elsa.Foundation.Identity.AspNetCoreIdentity.Services.AspNetCoreIdentityAuthenticationProviderModule
+Elsa.Foundation.Identity.AspNetCoreIdentity.Services.AspNetCoreIdentityAuthenticationProviderModule.AspNetCoreIdentityAuthenticationProviderModule(Microsoft.Extensions.Options.IOptions<Elsa.Foundation.Identity.AspNetCoreIdentity.AspNetCoreIdentityOptions!>! options) -> void
+Elsa.Foundation.Identity.AspNetCoreIdentity.Services.AspNetCoreIdentityAuthenticationProviderModule.Capabilities.get -> Elsa.Foundation.Identity.Core.Ownership.ProviderCapabilities!
+Elsa.Foundation.Identity.AspNetCoreIdentity.Services.AspNetCoreIdentityAuthenticationProviderModule.DescribeAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Foundation.Identity.Core.Authentication.AuthenticationProviderDescriptor!>
+Elsa.Foundation.Identity.AspNetCoreIdentity.Services.AspNetCoreIdentityAuthenticationProviderModule.DisplayName.get -> string!
+Elsa.Foundation.Identity.AspNetCoreIdentity.Services.AspNetCoreIdentityAuthenticationProviderModule.Kind.get -> string!
+Elsa.Foundation.Identity.AspNetCoreIdentity.Services.AspNetCoreIdentityAuthenticationProviderModule.ProviderId.get -> string!
+Elsa.Foundation.Identity.AspNetCoreIdentity.Services.AspNetCoreIdentityPrincipalFactory
+Elsa.Foundation.Identity.AspNetCoreIdentity.Services.AspNetCoreIdentityPrincipalFactory.AspNetCoreIdentityPrincipalFactory(Elsa.Foundation.Identity.Core.Iam.IUserStore! users, Elsa.Foundation.Identity.Core.Iam.IRoleStore! roles, Elsa.Foundation.Identity.Core.Iam.ITenantMembershipStore! memberships) -> void
+Elsa.Foundation.Identity.AspNetCoreIdentity.Services.AspNetCoreIdentityPrincipalFactory.CreateAsync(Elsa.Foundation.Identity.Core.Authentication.PrincipalFactoryContext! context, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<System.Security.Claims.ClaimsPrincipal!>
+Elsa.Foundation.Identity.AspNetCoreIdentity.Services.AspNetCoreIdentityRoleManager
+Elsa.Foundation.Identity.AspNetCoreIdentity.Services.AspNetCoreIdentityRoleManager.AspNetCoreIdentityRoleManager(Elsa.Foundation.Identity.Core.Iam.IRoleStore! roles) -> void
+Elsa.Foundation.Identity.AspNetCoreIdentity.Services.AspNetCoreIdentityRoleManager.AssignPermissionAsync(Elsa.Foundation.Identity.Core.Iam.RolePermissionAssignment! request, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
+Elsa.Foundation.Identity.AspNetCoreIdentity.Services.AspNetCoreIdentityRoleManager.CreateAsync(Elsa.Foundation.Identity.Core.Iam.CreateRoleRequest! request, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Foundation.Identity.Core.Iam.RoleRecord!>
+Elsa.Foundation.Identity.AspNetCoreIdentity.Services.AspNetCoreIdentitySignInService
+Elsa.Foundation.Identity.AspNetCoreIdentity.Services.AspNetCoreIdentitySignInService.AspNetCoreIdentitySignInService(Microsoft.AspNetCore.Identity.SignInManager<Elsa.Foundation.Identity.AspNetCoreIdentity.Models.AspNetCoreIdentityUser!>! signInManager, Microsoft.AspNetCore.Identity.UserManager<Elsa.Foundation.Identity.AspNetCoreIdentity.Models.AspNetCoreIdentityUser!>! userManager, Microsoft.AspNetCore.Identity.IUserClaimsPrincipalFactory<Elsa.Foundation.Identity.AspNetCoreIdentity.Models.AspNetCoreIdentityUser!>! principalFactory, Elsa.Foundation.Identity.Core.Iam.IUserStore! users, Microsoft.AspNetCore.Identity.IPasswordHasher<Elsa.Foundation.Identity.AspNetCoreIdentity.Models.AspNetCoreIdentityUser!>! passwordHasher, Elsa.Foundation.Identity.Core.Authentication.IAuthSessionService! sessionService, Microsoft.AspNetCore.Http.IHttpContextAccessor! httpContextAccessor, Elsa.Persistence.Core.Contracts.IPersistenceAccessContextAccessor! accessContextAccessor, Elsa.Persistence.Core.Contracts.IPersistenceAccessContextBinder! accessContextBinder, Microsoft.Extensions.Options.IOptions<Elsa.Foundation.Identity.AspNetCoreIdentity.AspNetCoreIdentityOptions!>! options, Elsa.Foundation.Identity.Core.Authentication.IAuthenticationSessionStore? sessionStore = null, Elsa.Foundation.Identity.Core.Authentication.ICanonicalUserSignInService? canonicalSignIn = null) -> void
+Elsa.Foundation.Identity.AspNetCoreIdentity.Services.AspNetCoreIdentitySignInService.PasswordSignInAsync(string! username, string! password, string? tenantId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Foundation.Identity.AspNetCoreIdentity.Services.SignInOutcome!>
+Elsa.Foundation.Identity.AspNetCoreIdentity.Services.AspNetCoreIdentityUserClaimsPrincipalFactory
+Elsa.Foundation.Identity.AspNetCoreIdentity.Services.AspNetCoreIdentityUserClaimsPrincipalFactory.AspNetCoreIdentityUserClaimsPrincipalFactory(Elsa.Foundation.Identity.Core.Iam.IUserStore! users, Elsa.Foundation.Identity.Core.Iam.IRoleStore! roles, Elsa.Foundation.Identity.Core.Iam.ITenantMembershipStore! memberships) -> void
+Elsa.Foundation.Identity.AspNetCoreIdentity.Services.AspNetCoreIdentityUserManager
+Elsa.Foundation.Identity.AspNetCoreIdentity.Services.AspNetCoreIdentityUserManager.AspNetCoreIdentityUserManager(Elsa.Foundation.Identity.Core.Iam.IUserStore! users, Elsa.Foundation.Identity.Core.Iam.IExternalIdentityStore! externalIdentities) -> void
+Elsa.Foundation.Identity.AspNetCoreIdentity.Services.AspNetCoreIdentityUserManager.CreateAsync(Elsa.Foundation.Identity.Core.Iam.CreateUserRequest! request, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Foundation.Identity.Core.Iam.UserRecord!>
+Elsa.Foundation.Identity.AspNetCoreIdentity.Services.AspNetCoreIdentityUserManager.DisableAsync(string! tenantId, string! userId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
+Elsa.Foundation.Identity.AspNetCoreIdentity.Services.AspNetCoreIdentityUserManager.LinkExternalIdentityAsync(Elsa.Foundation.Identity.Core.Iam.LinkExternalIdentityRequest! request, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Foundation.Identity.Core.Iam.UserRecord!>
+Elsa.Foundation.Identity.AspNetCoreIdentity.Services.DefaultAuthSessionService
+Elsa.Foundation.Identity.AspNetCoreIdentity.Services.DefaultAuthSessionService.DefaultAuthSessionService() -> void
+Elsa.Foundation.Identity.AspNetCoreIdentity.Services.DefaultAuthSessionService.GetAsync(System.Security.Claims.ClaimsPrincipal! principal, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Foundation.Identity.Core.Authentication.AuthSession!>
+Elsa.Foundation.Identity.AspNetCoreIdentity.Services.IIdentitySignInService
+Elsa.Foundation.Identity.AspNetCoreIdentity.Services.IIdentitySignInService.PasswordSignInAsync(string! username, string! password, string? tenantId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Foundation.Identity.AspNetCoreIdentity.Services.SignInOutcome!>
+Elsa.Foundation.Identity.AspNetCoreIdentity.Services.InMemoryIdentityStore
+Elsa.Foundation.Identity.AspNetCoreIdentity.Services.InMemoryIdentityStore.AdmitAsync(Elsa.Foundation.Identity.Core.Iam.ExternalUserAdmission! request, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Foundation.Identity.Core.Iam.ExternalUserAdmissionResult!>
+Elsa.Foundation.Identity.AspNetCoreIdentity.Services.InMemoryIdentityStore.DeleteAsync(string! tenantId, string! userId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<bool>
+Elsa.Foundation.Identity.AspNetCoreIdentity.Services.InMemoryIdentityStore.FindByEmailAsync(string! tenantId, string! email, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Foundation.Identity.Core.Iam.UserRecord?>
+Elsa.Foundation.Identity.AspNetCoreIdentity.Services.InMemoryIdentityStore.FindByKeyAsync(Elsa.Foundation.Identity.Core.Iam.ExternalIdentityKey! key, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Foundation.Identity.Core.Iam.ExternalIdentityRecord?>
+Elsa.Foundation.Identity.AspNetCoreIdentity.Services.InMemoryIdentityStore.FindBySubjectAsync(string! tenantId, string! provider, string! providerSubject, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Foundation.Identity.Core.Iam.ExternalIdentityRecord?>
+Elsa.Foundation.Identity.AspNetCoreIdentity.Services.InMemoryIdentityStore.InMemoryIdentityStore() -> void
+Elsa.Foundation.Identity.AspNetCoreIdentity.Services.InMemoryIdentityStore.ListAsync(string! tenantId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<Elsa.Foundation.Identity.Core.Iam.RoleRecord!>!>
+Elsa.Foundation.Identity.AspNetCoreIdentity.Services.InMemoryIdentityStore.ListForUserAsync(string! tenantId, string! userId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<Elsa.Foundation.Identity.Core.Iam.ExternalIdentityRecord!>!>
+Elsa.Foundation.Identity.AspNetCoreIdentity.Services.InMemoryIdentityStore.SaveAsync(Elsa.Foundation.Identity.Core.Iam.ExternalIdentityRecord! externalIdentity, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
+Elsa.Foundation.Identity.AspNetCoreIdentity.Services.InMemoryIdentityStore.SaveAsync(Elsa.Foundation.Identity.Core.Iam.RoleRecord! role, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
+Elsa.Foundation.Identity.AspNetCoreIdentity.Services.InMemoryIdentityStore.SaveAsync(Elsa.Foundation.Identity.Core.Iam.TenantMembershipRecord! membership, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
+Elsa.Foundation.Identity.AspNetCoreIdentity.Services.InMemoryIdentityStore.SaveAsync(Elsa.Foundation.Identity.Core.Iam.UserRecord! user, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
+Elsa.Foundation.Identity.AspNetCoreIdentity.Services.InMemoryIdentityStore.SetStatusAsync(string! tenantId, string! userId, Elsa.Foundation.Identity.Core.Iam.UserStatus status, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<bool>
+Elsa.Foundation.Identity.AspNetCoreIdentity.Services.InMemoryIdentityStore.SupportsAtomicAdmission.get -> bool
+Elsa.Foundation.Identity.AspNetCoreIdentity.Services.InMemoryIdentityStore.SupportsQualifiedKeys.get -> bool
+Elsa.Foundation.Identity.AspNetCoreIdentity.Services.SignInOutcome
+Elsa.Foundation.Identity.AspNetCoreIdentity.Services.SignInOutcome.<Clone>$() -> Elsa.Foundation.Identity.AspNetCoreIdentity.Services.SignInOutcome!
+Elsa.Foundation.Identity.AspNetCoreIdentity.Services.SignInOutcome.Deconstruct(out bool Succeeded, out Elsa.Foundation.Identity.Core.Authentication.AuthSession? Session) -> void
+Elsa.Foundation.Identity.AspNetCoreIdentity.Services.SignInOutcome.Equals(Elsa.Foundation.Identity.AspNetCoreIdentity.Services.SignInOutcome? other) -> bool
+Elsa.Foundation.Identity.AspNetCoreIdentity.Services.SignInOutcome.Session.get -> Elsa.Foundation.Identity.Core.Authentication.AuthSession?
+Elsa.Foundation.Identity.AspNetCoreIdentity.Services.SignInOutcome.Session.init -> void
+Elsa.Foundation.Identity.AspNetCoreIdentity.Services.SignInOutcome.SignInOutcome(bool Succeeded, Elsa.Foundation.Identity.Core.Authentication.AuthSession? Session) -> void
+Elsa.Foundation.Identity.AspNetCoreIdentity.Services.SignInOutcome.Succeeded.get -> bool
+Elsa.Foundation.Identity.AspNetCoreIdentity.Services.SignInOutcome.Succeeded.init -> void
+abstract Elsa.Foundation.Identity.AspNetCoreIdentity.Seeding.IdentitySeedCoordinator.SeedResult.<Clone>$() -> Elsa.Foundation.Identity.AspNetCoreIdentity.Seeding.IdentitySeedCoordinator.SeedResult!
+const Elsa.Foundation.Identity.AspNetCoreIdentity.AspNetCoreIdentityDefaults.AntiforgeryFieldName = "__csrf" -> string!
+const Elsa.Foundation.Identity.AspNetCoreIdentity.AspNetCoreIdentityDefaults.CookieScheme = "Elsa.Identity.Cookie" -> string!
+const Elsa.Foundation.Identity.AspNetCoreIdentity.AspNetCoreIdentityDefaults.DefaultTenantId = "default" -> string!
+const Elsa.Foundation.Identity.AspNetCoreIdentity.AspNetCoreIdentityDefaults.LoginRoute = "_elsa/identity/login" -> string!
+const Elsa.Foundation.Identity.AspNetCoreIdentity.AspNetCoreIdentityDefaults.ProviderId = "aspnetcore-identity" -> string!
+const Elsa.Foundation.Identity.AspNetCoreIdentity.Seeding.IdentitySeedCoordinator.AllAccessPermission = "*" -> string!
+const Elsa.Foundation.Identity.AspNetCoreIdentity.Seeding.IdentitySeedOptions.DefaultRoleName = "administrator" -> string!
+override Elsa.Foundation.Identity.AspNetCoreIdentity.Composition.IdentityAuthorityCompatibility.Equals(object? obj) -> bool
+override Elsa.Foundation.Identity.AspNetCoreIdentity.Composition.IdentityAuthorityCompatibility.GetHashCode() -> int
+override Elsa.Foundation.Identity.AspNetCoreIdentity.Composition.IdentityAuthorityCompatibility.ToString() -> string!
+override Elsa.Foundation.Identity.AspNetCoreIdentity.Composition.IdentityPersistenceAuthority.Equals(object? obj) -> bool
+override Elsa.Foundation.Identity.AspNetCoreIdentity.Composition.IdentityPersistenceAuthority.GetHashCode() -> int
+override Elsa.Foundation.Identity.AspNetCoreIdentity.Composition.IdentityPersistenceAuthority.ToString() -> string!
+override Elsa.Foundation.Identity.AspNetCoreIdentity.Endpoints.LoginPageContext.Equals(object? obj) -> bool
+override Elsa.Foundation.Identity.AspNetCoreIdentity.Endpoints.LoginPageContext.GetHashCode() -> int
+override Elsa.Foundation.Identity.AspNetCoreIdentity.Endpoints.LoginPageContext.ToString() -> string!
+override Elsa.Foundation.Identity.AspNetCoreIdentity.Endpoints.LoginRequest.Equals(object? obj) -> bool
+override Elsa.Foundation.Identity.AspNetCoreIdentity.Endpoints.LoginRequest.GetHashCode() -> int
+override Elsa.Foundation.Identity.AspNetCoreIdentity.Endpoints.LoginRequest.ToString() -> string!
+override Elsa.Foundation.Identity.AspNetCoreIdentity.Seeding.IdentitySeedCoordinator.AlreadyConverged.<Clone>$() -> Elsa.Foundation.Identity.AspNetCoreIdentity.Seeding.IdentitySeedCoordinator.AlreadyConverged!
+override Elsa.Foundation.Identity.AspNetCoreIdentity.Seeding.IdentitySeedCoordinator.AlreadyConverged.Equals(object? obj) -> bool
+override Elsa.Foundation.Identity.AspNetCoreIdentity.Seeding.IdentitySeedCoordinator.AlreadyConverged.GetHashCode() -> int
+override Elsa.Foundation.Identity.AspNetCoreIdentity.Seeding.IdentitySeedCoordinator.AlreadyConverged.ToString() -> string!
+override Elsa.Foundation.Identity.AspNetCoreIdentity.Seeding.IdentitySeedCoordinator.ConvergedAfterRace.<Clone>$() -> Elsa.Foundation.Identity.AspNetCoreIdentity.Seeding.IdentitySeedCoordinator.ConvergedAfterRace!
+override Elsa.Foundation.Identity.AspNetCoreIdentity.Seeding.IdentitySeedCoordinator.ConvergedAfterRace.Equals(object? obj) -> bool
+override Elsa.Foundation.Identity.AspNetCoreIdentity.Seeding.IdentitySeedCoordinator.ConvergedAfterRace.GetHashCode() -> int
+override Elsa.Foundation.Identity.AspNetCoreIdentity.Seeding.IdentitySeedCoordinator.ConvergedAfterRace.ToString() -> string!
+override Elsa.Foundation.Identity.AspNetCoreIdentity.Seeding.IdentitySeedCoordinator.Created.<Clone>$() -> Elsa.Foundation.Identity.AspNetCoreIdentity.Seeding.IdentitySeedCoordinator.Created!
+override Elsa.Foundation.Identity.AspNetCoreIdentity.Seeding.IdentitySeedCoordinator.Created.Equals(object? obj) -> bool
+override Elsa.Foundation.Identity.AspNetCoreIdentity.Seeding.IdentitySeedCoordinator.Created.GetHashCode() -> int
+override Elsa.Foundation.Identity.AspNetCoreIdentity.Seeding.IdentitySeedCoordinator.Created.ToString() -> string!
+override Elsa.Foundation.Identity.AspNetCoreIdentity.Seeding.IdentitySeedCoordinator.MissingPassword.<Clone>$() -> Elsa.Foundation.Identity.AspNetCoreIdentity.Seeding.IdentitySeedCoordinator.MissingPassword!
+override Elsa.Foundation.Identity.AspNetCoreIdentity.Seeding.IdentitySeedCoordinator.MissingPassword.Equals(object? obj) -> bool
+override Elsa.Foundation.Identity.AspNetCoreIdentity.Seeding.IdentitySeedCoordinator.MissingPassword.GetHashCode() -> int
+override Elsa.Foundation.Identity.AspNetCoreIdentity.Seeding.IdentitySeedCoordinator.MissingPassword.ToString() -> string!
+override Elsa.Foundation.Identity.AspNetCoreIdentity.Seeding.IdentitySeedCoordinator.MissingUserName.<Clone>$() -> Elsa.Foundation.Identity.AspNetCoreIdentity.Seeding.IdentitySeedCoordinator.MissingUserName!
+override Elsa.Foundation.Identity.AspNetCoreIdentity.Seeding.IdentitySeedCoordinator.MissingUserName.Equals(object? obj) -> bool
+override Elsa.Foundation.Identity.AspNetCoreIdentity.Seeding.IdentitySeedCoordinator.MissingUserName.GetHashCode() -> int
+override Elsa.Foundation.Identity.AspNetCoreIdentity.Seeding.IdentitySeedCoordinator.MissingUserName.ToString() -> string!
+override Elsa.Foundation.Identity.AspNetCoreIdentity.Seeding.IdentitySeedCoordinator.PasswordPolicyRejected.<Clone>$() -> Elsa.Foundation.Identity.AspNetCoreIdentity.Seeding.IdentitySeedCoordinator.PasswordPolicyRejected!
+override Elsa.Foundation.Identity.AspNetCoreIdentity.Seeding.IdentitySeedCoordinator.PasswordPolicyRejected.Equals(object? obj) -> bool
+override Elsa.Foundation.Identity.AspNetCoreIdentity.Seeding.IdentitySeedCoordinator.PasswordPolicyRejected.GetHashCode() -> int
+override Elsa.Foundation.Identity.AspNetCoreIdentity.Seeding.IdentitySeedCoordinator.PasswordPolicyRejected.ToString() -> string!
+override Elsa.Foundation.Identity.AspNetCoreIdentity.Seeding.IdentitySeedCoordinator.SeedResult.Equals(object? obj) -> bool
+override Elsa.Foundation.Identity.AspNetCoreIdentity.Seeding.IdentitySeedCoordinator.SeedResult.GetHashCode() -> int
+override Elsa.Foundation.Identity.AspNetCoreIdentity.Seeding.IdentitySeedCoordinator.SeedResult.ToString() -> string!
+override Elsa.Foundation.Identity.AspNetCoreIdentity.Seeding.IdentitySeedCoordinator.Valid.<Clone>$() -> Elsa.Foundation.Identity.AspNetCoreIdentity.Seeding.IdentitySeedCoordinator.Valid!
+override Elsa.Foundation.Identity.AspNetCoreIdentity.Seeding.IdentitySeedCoordinator.Valid.Equals(object? obj) -> bool
+override Elsa.Foundation.Identity.AspNetCoreIdentity.Seeding.IdentitySeedCoordinator.Valid.GetHashCode() -> int
+override Elsa.Foundation.Identity.AspNetCoreIdentity.Seeding.IdentitySeedCoordinator.Valid.ToString() -> string!
+override Elsa.Foundation.Identity.AspNetCoreIdentity.Services.SignInOutcome.Equals(object? obj) -> bool
+override Elsa.Foundation.Identity.AspNetCoreIdentity.Services.SignInOutcome.GetHashCode() -> int
+override Elsa.Foundation.Identity.AspNetCoreIdentity.Services.SignInOutcome.ToString() -> string!
+override sealed Elsa.Foundation.Identity.AspNetCoreIdentity.Seeding.IdentitySeedCoordinator.AlreadyConverged.Equals(Elsa.Foundation.Identity.AspNetCoreIdentity.Seeding.IdentitySeedCoordinator.SeedResult? other) -> bool
+override sealed Elsa.Foundation.Identity.AspNetCoreIdentity.Seeding.IdentitySeedCoordinator.ConvergedAfterRace.Equals(Elsa.Foundation.Identity.AspNetCoreIdentity.Seeding.IdentitySeedCoordinator.SeedResult? other) -> bool
+override sealed Elsa.Foundation.Identity.AspNetCoreIdentity.Seeding.IdentitySeedCoordinator.Created.Equals(Elsa.Foundation.Identity.AspNetCoreIdentity.Seeding.IdentitySeedCoordinator.SeedResult? other) -> bool
+override sealed Elsa.Foundation.Identity.AspNetCoreIdentity.Seeding.IdentitySeedCoordinator.MissingPassword.Equals(Elsa.Foundation.Identity.AspNetCoreIdentity.Seeding.IdentitySeedCoordinator.SeedResult? other) -> bool
+override sealed Elsa.Foundation.Identity.AspNetCoreIdentity.Seeding.IdentitySeedCoordinator.MissingUserName.Equals(Elsa.Foundation.Identity.AspNetCoreIdentity.Seeding.IdentitySeedCoordinator.SeedResult? other) -> bool
+override sealed Elsa.Foundation.Identity.AspNetCoreIdentity.Seeding.IdentitySeedCoordinator.PasswordPolicyRejected.Equals(Elsa.Foundation.Identity.AspNetCoreIdentity.Seeding.IdentitySeedCoordinator.SeedResult? other) -> bool
+override sealed Elsa.Foundation.Identity.AspNetCoreIdentity.Seeding.IdentitySeedCoordinator.Valid.Equals(Elsa.Foundation.Identity.AspNetCoreIdentity.Seeding.IdentitySeedCoordinator.SeedResult? other) -> bool
+static Elsa.Foundation.Identity.AspNetCoreIdentity.AspNetCoreIdentityApi.MapAspNetCoreIdentityApi(Microsoft.AspNetCore.Routing.IEndpointRouteBuilder! endpoints) -> void
+static Elsa.Foundation.Identity.AspNetCoreIdentity.Composition.IdentityAuthorityCompatibility.operator !=(Elsa.Foundation.Identity.AspNetCoreIdentity.Composition.IdentityAuthorityCompatibility? left, Elsa.Foundation.Identity.AspNetCoreIdentity.Composition.IdentityAuthorityCompatibility? right) -> bool
+static Elsa.Foundation.Identity.AspNetCoreIdentity.Composition.IdentityAuthorityCompatibility.operator ==(Elsa.Foundation.Identity.AspNetCoreIdentity.Composition.IdentityAuthorityCompatibility? left, Elsa.Foundation.Identity.AspNetCoreIdentity.Composition.IdentityAuthorityCompatibility? right) -> bool
+static Elsa.Foundation.Identity.AspNetCoreIdentity.Composition.IdentityPersistenceAuthority.operator !=(Elsa.Foundation.Identity.AspNetCoreIdentity.Composition.IdentityPersistenceAuthority? left, Elsa.Foundation.Identity.AspNetCoreIdentity.Composition.IdentityPersistenceAuthority? right) -> bool
+static Elsa.Foundation.Identity.AspNetCoreIdentity.Composition.IdentityPersistenceAuthority.operator ==(Elsa.Foundation.Identity.AspNetCoreIdentity.Composition.IdentityPersistenceAuthority? left, Elsa.Foundation.Identity.AspNetCoreIdentity.Composition.IdentityPersistenceAuthority? right) -> bool
+static Elsa.Foundation.Identity.AspNetCoreIdentity.Endpoints.LocalUrl.IsLocal(string? url) -> bool
+static Elsa.Foundation.Identity.AspNetCoreIdentity.Endpoints.LocalUrl.IsTrustedAbsolute(string? url, System.Collections.Generic.ICollection<string!>? allowedOrigins) -> bool
+static Elsa.Foundation.Identity.AspNetCoreIdentity.Endpoints.LocalUrl.Sanitize(string? url) -> string!
+static Elsa.Foundation.Identity.AspNetCoreIdentity.Endpoints.LocalUrl.Sanitize(string? url, System.Collections.Generic.ICollection<string!>? allowedReturnOrigins) -> string!
+static Elsa.Foundation.Identity.AspNetCoreIdentity.Endpoints.LoginPage.Render(string! returnUrl, bool showError, string? antiforgeryToken = null) -> string!
+static Elsa.Foundation.Identity.AspNetCoreIdentity.Endpoints.LoginPage.Render(string! returnUrl, bool showError, string? antiforgeryToken, Elsa.Foundation.Identity.AspNetCoreIdentity.Endpoints.LoginPageOptions! options) -> string!
+static Elsa.Foundation.Identity.AspNetCoreIdentity.Endpoints.LoginPageContext.operator !=(Elsa.Foundation.Identity.AspNetCoreIdentity.Endpoints.LoginPageContext? left, Elsa.Foundation.Identity.AspNetCoreIdentity.Endpoints.LoginPageContext? right) -> bool
+static Elsa.Foundation.Identity.AspNetCoreIdentity.Endpoints.LoginPageContext.operator ==(Elsa.Foundation.Identity.AspNetCoreIdentity.Endpoints.LoginPageContext? left, Elsa.Foundation.Identity.AspNetCoreIdentity.Endpoints.LoginPageContext? right) -> bool
+static Elsa.Foundation.Identity.AspNetCoreIdentity.Endpoints.LoginRequest.operator !=(Elsa.Foundation.Identity.AspNetCoreIdentity.Endpoints.LoginRequest? left, Elsa.Foundation.Identity.AspNetCoreIdentity.Endpoints.LoginRequest? right) -> bool
+static Elsa.Foundation.Identity.AspNetCoreIdentity.Endpoints.LoginRequest.operator ==(Elsa.Foundation.Identity.AspNetCoreIdentity.Endpoints.LoginRequest? left, Elsa.Foundation.Identity.AspNetCoreIdentity.Endpoints.LoginRequest? right) -> bool
+static Elsa.Foundation.Identity.AspNetCoreIdentity.Extensions.AspNetCoreIdentityServiceCollectionExtensions.AddFoundationAspNetCoreIdentity(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services, System.Action<Elsa.Foundation.Identity.AspNetCoreIdentity.AspNetCoreIdentityOptions!>? configure = null) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
+static Elsa.Foundation.Identity.AspNetCoreIdentity.Extensions.AspNetCoreIdentityServiceCollectionExtensions.AddIdentityCoreServices(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services, bool isDevelopmentOrDemo = false) -> Microsoft.AspNetCore.Identity.IdentityBuilder!
+static Elsa.Foundation.Identity.AspNetCoreIdentity.Extensions.IdentityPersistenceAuthorityServiceCollectionExtensions.SelectIdentityPersistenceAuthority(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services, string! featureName, params Elsa.Foundation.Identity.AspNetCoreIdentity.Composition.IdentityAuthorityCompatibility![]! compatibilityClassifiers) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
+static Elsa.Foundation.Identity.AspNetCoreIdentity.Seeding.IdentitySeedCoordinator.AlreadyConverged.operator !=(Elsa.Foundation.Identity.AspNetCoreIdentity.Seeding.IdentitySeedCoordinator.AlreadyConverged? left, Elsa.Foundation.Identity.AspNetCoreIdentity.Seeding.IdentitySeedCoordinator.AlreadyConverged? right) -> bool
+static Elsa.Foundation.Identity.AspNetCoreIdentity.Seeding.IdentitySeedCoordinator.AlreadyConverged.operator ==(Elsa.Foundation.Identity.AspNetCoreIdentity.Seeding.IdentitySeedCoordinator.AlreadyConverged? left, Elsa.Foundation.Identity.AspNetCoreIdentity.Seeding.IdentitySeedCoordinator.AlreadyConverged? right) -> bool
+static Elsa.Foundation.Identity.AspNetCoreIdentity.Seeding.IdentitySeedCoordinator.ConvergedAfterRace.operator !=(Elsa.Foundation.Identity.AspNetCoreIdentity.Seeding.IdentitySeedCoordinator.ConvergedAfterRace? left, Elsa.Foundation.Identity.AspNetCoreIdentity.Seeding.IdentitySeedCoordinator.ConvergedAfterRace? right) -> bool
+static Elsa.Foundation.Identity.AspNetCoreIdentity.Seeding.IdentitySeedCoordinator.ConvergedAfterRace.operator ==(Elsa.Foundation.Identity.AspNetCoreIdentity.Seeding.IdentitySeedCoordinator.ConvergedAfterRace? left, Elsa.Foundation.Identity.AspNetCoreIdentity.Seeding.IdentitySeedCoordinator.ConvergedAfterRace? right) -> bool
+static Elsa.Foundation.Identity.AspNetCoreIdentity.Seeding.IdentitySeedCoordinator.Created.operator !=(Elsa.Foundation.Identity.AspNetCoreIdentity.Seeding.IdentitySeedCoordinator.Created? left, Elsa.Foundation.Identity.AspNetCoreIdentity.Seeding.IdentitySeedCoordinator.Created? right) -> bool
+static Elsa.Foundation.Identity.AspNetCoreIdentity.Seeding.IdentitySeedCoordinator.Created.operator ==(Elsa.Foundation.Identity.AspNetCoreIdentity.Seeding.IdentitySeedCoordinator.Created? left, Elsa.Foundation.Identity.AspNetCoreIdentity.Seeding.IdentitySeedCoordinator.Created? right) -> bool
+static Elsa.Foundation.Identity.AspNetCoreIdentity.Seeding.IdentitySeedCoordinator.MissingPassword.operator !=(Elsa.Foundation.Identity.AspNetCoreIdentity.Seeding.IdentitySeedCoordinator.MissingPassword? left, Elsa.Foundation.Identity.AspNetCoreIdentity.Seeding.IdentitySeedCoordinator.MissingPassword? right) -> bool
+static Elsa.Foundation.Identity.AspNetCoreIdentity.Seeding.IdentitySeedCoordinator.MissingPassword.operator ==(Elsa.Foundation.Identity.AspNetCoreIdentity.Seeding.IdentitySeedCoordinator.MissingPassword? left, Elsa.Foundation.Identity.AspNetCoreIdentity.Seeding.IdentitySeedCoordinator.MissingPassword? right) -> bool
+static Elsa.Foundation.Identity.AspNetCoreIdentity.Seeding.IdentitySeedCoordinator.MissingUserName.operator !=(Elsa.Foundation.Identity.AspNetCoreIdentity.Seeding.IdentitySeedCoordinator.MissingUserName? left, Elsa.Foundation.Identity.AspNetCoreIdentity.Seeding.IdentitySeedCoordinator.MissingUserName? right) -> bool
+static Elsa.Foundation.Identity.AspNetCoreIdentity.Seeding.IdentitySeedCoordinator.MissingUserName.operator ==(Elsa.Foundation.Identity.AspNetCoreIdentity.Seeding.IdentitySeedCoordinator.MissingUserName? left, Elsa.Foundation.Identity.AspNetCoreIdentity.Seeding.IdentitySeedCoordinator.MissingUserName? right) -> bool
+static Elsa.Foundation.Identity.AspNetCoreIdentity.Seeding.IdentitySeedCoordinator.PasswordPolicyRejected.operator !=(Elsa.Foundation.Identity.AspNetCoreIdentity.Seeding.IdentitySeedCoordinator.PasswordPolicyRejected? left, Elsa.Foundation.Identity.AspNetCoreIdentity.Seeding.IdentitySeedCoordinator.PasswordPolicyRejected? right) -> bool
+static Elsa.Foundation.Identity.AspNetCoreIdentity.Seeding.IdentitySeedCoordinator.PasswordPolicyRejected.operator ==(Elsa.Foundation.Identity.AspNetCoreIdentity.Seeding.IdentitySeedCoordinator.PasswordPolicyRejected? left, Elsa.Foundation.Identity.AspNetCoreIdentity.Seeding.IdentitySeedCoordinator.PasswordPolicyRejected? right) -> bool
+static Elsa.Foundation.Identity.AspNetCoreIdentity.Seeding.IdentitySeedCoordinator.SeedResult.operator !=(Elsa.Foundation.Identity.AspNetCoreIdentity.Seeding.IdentitySeedCoordinator.SeedResult? left, Elsa.Foundation.Identity.AspNetCoreIdentity.Seeding.IdentitySeedCoordinator.SeedResult? right) -> bool
+static Elsa.Foundation.Identity.AspNetCoreIdentity.Seeding.IdentitySeedCoordinator.SeedResult.operator ==(Elsa.Foundation.Identity.AspNetCoreIdentity.Seeding.IdentitySeedCoordinator.SeedResult? left, Elsa.Foundation.Identity.AspNetCoreIdentity.Seeding.IdentitySeedCoordinator.SeedResult? right) -> bool
+static Elsa.Foundation.Identity.AspNetCoreIdentity.Seeding.IdentitySeedCoordinator.Valid.operator !=(Elsa.Foundation.Identity.AspNetCoreIdentity.Seeding.IdentitySeedCoordinator.Valid? left, Elsa.Foundation.Identity.AspNetCoreIdentity.Seeding.IdentitySeedCoordinator.Valid? right) -> bool
+static Elsa.Foundation.Identity.AspNetCoreIdentity.Seeding.IdentitySeedCoordinator.Valid.operator ==(Elsa.Foundation.Identity.AspNetCoreIdentity.Seeding.IdentitySeedCoordinator.Valid? left, Elsa.Foundation.Identity.AspNetCoreIdentity.Seeding.IdentitySeedCoordinator.Valid? right) -> bool
+static Elsa.Foundation.Identity.AspNetCoreIdentity.Services.SignInOutcome.Failure.get -> Elsa.Foundation.Identity.AspNetCoreIdentity.Services.SignInOutcome!
+static Elsa.Foundation.Identity.AspNetCoreIdentity.Services.SignInOutcome.Success(Elsa.Foundation.Identity.Core.Authentication.AuthSession! session) -> Elsa.Foundation.Identity.AspNetCoreIdentity.Services.SignInOutcome!
+static Elsa.Foundation.Identity.AspNetCoreIdentity.Services.SignInOutcome.operator !=(Elsa.Foundation.Identity.AspNetCoreIdentity.Services.SignInOutcome? left, Elsa.Foundation.Identity.AspNetCoreIdentity.Services.SignInOutcome? right) -> bool
+static Elsa.Foundation.Identity.AspNetCoreIdentity.Services.SignInOutcome.operator ==(Elsa.Foundation.Identity.AspNetCoreIdentity.Services.SignInOutcome? left, Elsa.Foundation.Identity.AspNetCoreIdentity.Services.SignInOutcome? right) -> bool
+virtual Elsa.Foundation.Identity.AspNetCoreIdentity.Seeding.IdentitySeedCoordinator.SeedResult.EqualityContract.get -> System.Type!
+virtual Elsa.Foundation.Identity.AspNetCoreIdentity.Seeding.IdentitySeedCoordinator.SeedResult.Equals(Elsa.Foundation.Identity.AspNetCoreIdentity.Seeding.IdentitySeedCoordinator.SeedResult? other) -> bool
+virtual Elsa.Foundation.Identity.AspNetCoreIdentity.Seeding.IdentitySeedCoordinator.SeedResult.PrintMembers(System.Text.StringBuilder! builder) -> bool
+virtual Elsa.Foundation.Identity.AspNetCoreIdentity.Services.AspNetCoreIdentityUserClaimsPrincipalFactory.CreateAsync(Elsa.Foundation.Identity.AspNetCoreIdentity.Models.AspNetCoreIdentityUser! user) -> System.Threading.Tasks.Task<System.Security.Claims.ClaimsPrincipal!>!

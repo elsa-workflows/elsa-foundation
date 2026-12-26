@@ -1,0 +1,5 @@
+#nullable enable
+Elsa.Workflows.Runtime.Hosting.WorkflowsRuntimeHostingFeature
+Elsa.Workflows.Runtime.Hosting.WorkflowsRuntimeHostingFeature.MapEndpoints(Microsoft.AspNetCore.Routing.IEndpointRouteBuilder! endpoints, Microsoft.Extensions.Hosting.IHostEnvironment? environment) -> void
+Elsa.Workflows.Runtime.Hosting.WorkflowsRuntimeHostingFeature.WorkflowsRuntimeHostingFeature() -> void
+const Elsa.Workflows.Runtime.Hosting.WorkflowsRuntimeHostingFeature.FeatureName = "WorkflowsRuntimeHosting" -> string!

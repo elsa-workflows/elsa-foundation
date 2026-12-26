@@ -1,0 +1,951 @@
+#nullable enable
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Configuration.ApplicationEntityConfiguration
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Configuration.ApplicationEntityConfiguration.ApplicationEntityConfiguration() -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Configuration.ApplicationEntityConfiguration.Configure(Microsoft.EntityFrameworkCore.Metadata.Builders.EntityTypeBuilder<Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.ApplicationEntity!>! builder) -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Configuration.ClaimMappingEntityConfiguration
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Configuration.ClaimMappingEntityConfiguration.ClaimMappingEntityConfiguration() -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Configuration.ClaimMappingEntityConfiguration.Configure(Microsoft.EntityFrameworkCore.Metadata.Builders.EntityTypeBuilder<Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.ClaimMappingEntity!>! builder) -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Configuration.CredentialEntityConfiguration
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Configuration.CredentialEntityConfiguration.Configure(Microsoft.EntityFrameworkCore.Metadata.Builders.EntityTypeBuilder<Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.CredentialEntity!>! builder) -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Configuration.CredentialEntityConfiguration.CredentialEntityConfiguration() -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Configuration.EmailReservationEntityConfiguration
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Configuration.EmailReservationEntityConfiguration.Configure(Microsoft.EntityFrameworkCore.Metadata.Builders.EntityTypeBuilder<Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.EmailReservationEntity!>! builder) -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Configuration.EmailReservationEntityConfiguration.EmailReservationEntityConfiguration() -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Configuration.ExternalIdentityEntityConfiguration
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Configuration.ExternalIdentityEntityConfiguration.Configure(Microsoft.EntityFrameworkCore.Metadata.Builders.EntityTypeBuilder<Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.ExternalIdentityEntity!>! builder) -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Configuration.ExternalIdentityEntityConfiguration.ExternalIdentityEntityConfiguration() -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Configuration.GlobalProviderConfigurationEntityConfiguration
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Configuration.GlobalProviderConfigurationEntityConfiguration.Configure(Microsoft.EntityFrameworkCore.Metadata.Builders.EntityTypeBuilder<Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.GlobalProviderConfigurationEntity!>! builder) -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Configuration.GlobalProviderConfigurationEntityConfiguration.GlobalProviderConfigurationEntityConfiguration() -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Configuration.MutationReceiptEntityConfiguration
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Configuration.MutationReceiptEntityConfiguration.Configure(Microsoft.EntityFrameworkCore.Metadata.Builders.EntityTypeBuilder<Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.MutationReceiptEntity!>! builder) -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Configuration.MutationReceiptEntityConfiguration.MutationReceiptEntityConfiguration() -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Configuration.RoleClaimEntityConfiguration
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Configuration.RoleClaimEntityConfiguration.Configure(Microsoft.EntityFrameworkCore.Metadata.Builders.EntityTypeBuilder<Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.RoleClaimEntity!>! builder) -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Configuration.RoleClaimEntityConfiguration.RoleClaimEntityConfiguration() -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Configuration.RoleEntityConfiguration
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Configuration.RoleEntityConfiguration.Configure(Microsoft.EntityFrameworkCore.Metadata.Builders.EntityTypeBuilder<Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.RoleEntity!>! builder) -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Configuration.RoleEntityConfiguration.RoleEntityConfiguration() -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Configuration.RoleNameReservationEntityConfiguration
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Configuration.RoleNameReservationEntityConfiguration.Configure(Microsoft.EntityFrameworkCore.Metadata.Builders.EntityTypeBuilder<Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.RoleNameReservationEntity!>! builder) -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Configuration.RoleNameReservationEntityConfiguration.RoleNameReservationEntityConfiguration() -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Configuration.TenantMembershipEntityConfiguration
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Configuration.TenantMembershipEntityConfiguration.Configure(Microsoft.EntityFrameworkCore.Metadata.Builders.EntityTypeBuilder<Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.TenantMembershipEntity!>! builder) -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Configuration.TenantMembershipEntityConfiguration.TenantMembershipEntityConfiguration() -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Configuration.TenantProviderConfigurationEntityConfiguration
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Configuration.TenantProviderConfigurationEntityConfiguration.Configure(Microsoft.EntityFrameworkCore.Metadata.Builders.EntityTypeBuilder<Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.TenantProviderConfigurationEntity!>! builder) -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Configuration.TenantProviderConfigurationEntityConfiguration.TenantProviderConfigurationEntityConfiguration() -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Configuration.UserClaimEntityConfiguration
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Configuration.UserClaimEntityConfiguration.Configure(Microsoft.EntityFrameworkCore.Metadata.Builders.EntityTypeBuilder<Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.UserClaimEntity!>! builder) -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Configuration.UserClaimEntityConfiguration.UserClaimEntityConfiguration() -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Configuration.UserEntityConfiguration
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Configuration.UserEntityConfiguration.Configure(Microsoft.EntityFrameworkCore.Metadata.Builders.EntityTypeBuilder<Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.UserEntity!>! builder) -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Configuration.UserEntityConfiguration.UserEntityConfiguration() -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Configuration.UserNameReservationEntityConfiguration
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Configuration.UserNameReservationEntityConfiguration.Configure(Microsoft.EntityFrameworkCore.Metadata.Builders.EntityTypeBuilder<Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.UserNameReservationEntity!>! builder) -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Configuration.UserNameReservationEntityConfiguration.UserNameReservationEntityConfiguration() -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Configuration.UserRoleEntityConfiguration
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Configuration.UserRoleEntityConfiguration.Configure(Microsoft.EntityFrameworkCore.Metadata.Builders.EntityTypeBuilder<Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.UserRoleEntity!>! builder) -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Configuration.UserRoleEntityConfiguration.UserRoleEntityConfiguration() -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Configuration.UserTokenEntityConfiguration
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Configuration.UserTokenEntityConfiguration.Configure(Microsoft.EntityFrameworkCore.Metadata.Builders.EntityTypeBuilder<Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.UserTokenEntity!>! builder) -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Configuration.UserTokenEntityConfiguration.UserTokenEntityConfiguration() -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.DependencyInjection.IdentityAuthorityStoreRegistrationValidator
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.DependencyInjection.IdentityAuthorityStoreRegistrationValidator.IdentityAuthorityStoreRegistrationValidator(Microsoft.Extensions.DependencyInjection.IServiceCollection! services, Elsa.Foundation.Identity.Core.Iam.IdentityAuthorityStoreBackend! backend) -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.DependencyInjection.IdentityAuthorityStoreRegistrationValidator.Validate(string? name, Elsa.Foundation.Identity.FoundationIdentityOptions! options) -> Microsoft.Extensions.Options.ValidateOptionsResult!
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.DependencyInjection.IdentityIamEntityFrameworkCoreOptions
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.DependencyInjection.IdentityIamEntityFrameworkCoreOptions.ConnectionName.get -> string?
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.DependencyInjection.IdentityIamEntityFrameworkCoreOptions.ConnectionName.set -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.DependencyInjection.IdentityIamEntityFrameworkCoreOptions.ConnectionString.get -> string?
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.DependencyInjection.IdentityIamEntityFrameworkCoreOptions.ConnectionString.set -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.DependencyInjection.IdentityIamEntityFrameworkCoreOptions.IdentityIamEntityFrameworkCoreOptions() -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.DependencyInjection.IdentityIamEntityFrameworkCoreOptions.Pooling.get -> bool
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.DependencyInjection.IdentityIamEntityFrameworkCoreOptions.Pooling.set -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.DependencyInjection.IdentityIamEntityFrameworkCoreOptions.Provider.get -> string!
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.DependencyInjection.IdentityIamEntityFrameworkCoreOptions.Provider.set -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.DependencyInjection.IdentityIamEntityFrameworkCoreOptions.Schema.get -> string?
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.DependencyInjection.IdentityIamEntityFrameworkCoreOptions.Schema.set -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.DependencyInjection.IdentityIamEntityFrameworkCoreRegistration
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.DependencyInjection.IdentityProviderConfigurationEntityFrameworkCoreOptions
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.DependencyInjection.IdentityProviderConfigurationEntityFrameworkCoreOptions.ConnectionName.get -> string?
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.DependencyInjection.IdentityProviderConfigurationEntityFrameworkCoreOptions.ConnectionName.set -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.DependencyInjection.IdentityProviderConfigurationEntityFrameworkCoreOptions.ConnectionString.get -> string?
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.DependencyInjection.IdentityProviderConfigurationEntityFrameworkCoreOptions.ConnectionString.set -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.DependencyInjection.IdentityProviderConfigurationEntityFrameworkCoreOptions.IdentityProviderConfigurationEntityFrameworkCoreOptions() -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.DependencyInjection.IdentityProviderConfigurationEntityFrameworkCoreOptions.Pooling.get -> bool
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.DependencyInjection.IdentityProviderConfigurationEntityFrameworkCoreOptions.Pooling.set -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.DependencyInjection.IdentityProviderConfigurationEntityFrameworkCoreOptions.Provider.get -> string!
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.DependencyInjection.IdentityProviderConfigurationEntityFrameworkCoreOptions.Provider.set -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.DependencyInjection.IdentityProviderConfigurationEntityFrameworkCoreOptions.Schema.get -> string?
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.DependencyInjection.IdentityProviderConfigurationEntityFrameworkCoreOptions.Schema.set -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.DependencyInjection.IdentityProviderConfigurationEntityFrameworkCoreRegistration
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.ApplicationEntity
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.ApplicationEntity.AllowedGrantTypesJson.get -> string!
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.ApplicationEntity.AllowedGrantTypesJson.set -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.ApplicationEntity.ApplicationEntity() -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.ApplicationEntity.ApplicationId.get -> string!
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.ApplicationEntity.ApplicationId.set -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.ApplicationEntity.ClientId.get -> string!
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.ApplicationEntity.ClientId.set -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.ApplicationEntity.DisplayName.get -> string!
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.ApplicationEntity.DisplayName.set -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.ApplicationEntity.Id.get -> string!
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.ApplicationEntity.Id.set -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.ApplicationEntity.Ownership.get -> Elsa.Foundation.Identity.Core.Iam.ResourceOwnership
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.ApplicationEntity.Ownership.set -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.ApplicationEntity.Revision.get -> long
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.ApplicationEntity.Revision.set -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.ApplicationEntity.SchemaVersion.get -> string!
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.ApplicationEntity.SchemaVersion.set -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.ApplicationEntity.ScopesJson.get -> string!
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.ApplicationEntity.ScopesJson.set -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.ApplicationEntity.TenantId.get -> string!
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.ApplicationEntity.TenantId.set -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.ApplicationEntity.Type.get -> Elsa.Foundation.Identity.Core.Iam.ApplicationType
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.ApplicationEntity.Type.set -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.ClaimMappingEntity
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.ClaimMappingEntity.ClaimMappingEntity() -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.ClaimMappingEntity.GrantPermissionsJson.get -> string!
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.ClaimMappingEntity.GrantPermissionsJson.set -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.ClaimMappingEntity.GrantRolesJson.get -> string!
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.ClaimMappingEntity.GrantRolesJson.set -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.ClaimMappingEntity.Id.get -> string!
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.ClaimMappingEntity.Id.set -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.ClaimMappingEntity.MatchClaimType.get -> string!
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.ClaimMappingEntity.MatchClaimType.set -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.ClaimMappingEntity.MatchValue.get -> string!
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.ClaimMappingEntity.MatchValue.set -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.ClaimMappingEntity.Order.get -> int
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.ClaimMappingEntity.Order.set -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.ClaimMappingEntity.Provider.get -> string!
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.ClaimMappingEntity.Provider.set -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.ClaimMappingEntity.ProviderLookupKey.get -> string!
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.ClaimMappingEntity.ProviderLookupKey.set -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.ClaimMappingEntity.Revision.get -> long
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.ClaimMappingEntity.Revision.set -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.ClaimMappingEntity.RuleId.get -> string!
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.ClaimMappingEntity.RuleId.set -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.ClaimMappingEntity.RuleIdOrderKey.get -> byte[]!
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.ClaimMappingEntity.RuleIdOrderKey.set -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.ClaimMappingEntity.RuleLookupKey.get -> string!
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.ClaimMappingEntity.RuleLookupKey.set -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.ClaimMappingEntity.SchemaVersion.get -> string!
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.ClaimMappingEntity.SchemaVersion.set -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.ClaimMappingEntity.StopOnMatch.get -> bool
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.ClaimMappingEntity.StopOnMatch.set -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.ClaimMappingEntity.TenantId.get -> string!
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.ClaimMappingEntity.TenantId.set -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.ClaimMappingEntity.TenantLookupKey.get -> string!
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.ClaimMappingEntity.TenantLookupKey.set -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.CredentialEntity
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.CredentialEntity.CredentialEntity() -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.CredentialEntity.CredentialId.get -> string!
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.CredentialEntity.CredentialId.set -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.CredentialEntity.CredentialLookupKey.get -> string!
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.CredentialEntity.CredentialLookupKey.set -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.CredentialEntity.ExpiresAt.get -> System.DateTimeOffset?
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.CredentialEntity.ExpiresAt.set -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.CredentialEntity.HashAlgorithm.get -> string!
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.CredentialEntity.HashAlgorithm.set -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.CredentialEntity.HashedSecret.get -> string!
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.CredentialEntity.HashedSecret.set -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.CredentialEntity.Id.get -> string!
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.CredentialEntity.Id.set -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.CredentialEntity.Kind.get -> int
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.CredentialEntity.Kind.set -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.CredentialEntity.Revision.get -> long
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.CredentialEntity.Revision.set -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.CredentialEntity.SchemaVersion.get -> string!
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.CredentialEntity.SchemaVersion.set -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.CredentialEntity.Status.get -> int
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.CredentialEntity.Status.set -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.CredentialEntity.SubjectId.get -> string!
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.CredentialEntity.SubjectId.set -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.CredentialEntity.SubjectType.get -> int
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.CredentialEntity.SubjectType.set -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.CredentialEntity.TenantId.get -> string!
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.CredentialEntity.TenantId.set -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.CredentialEntity.TenantLookupKey.get -> string!
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.CredentialEntity.TenantLookupKey.set -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.EmailReservationEntity
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.EmailReservationEntity.EmailReservationEntity() -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.EmailReservationEntity.Id.get -> string!
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.EmailReservationEntity.Id.set -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.EmailReservationEntity.NormalizedEmail.get -> string!
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.EmailReservationEntity.NormalizedEmail.set -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.EmailReservationEntity.NormalizedEmailKey.get -> string!
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.EmailReservationEntity.NormalizedEmailKey.set -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.EmailReservationEntity.Revision.get -> long
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.EmailReservationEntity.Revision.set -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.EmailReservationEntity.SchemaVersion.get -> string!
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.EmailReservationEntity.SchemaVersion.set -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.EmailReservationEntity.TenantId.get -> string!
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.EmailReservationEntity.TenantId.set -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.EmailReservationEntity.TenantLookupKey.get -> string!
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.EmailReservationEntity.TenantLookupKey.set -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.EmailReservationEntity.UserId.get -> string!
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.EmailReservationEntity.UserId.set -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.ExternalIdentityEntity
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.ExternalIdentityEntity.ExternalIdentityEntity() -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.ExternalIdentityEntity.ExternalOrderKey.get -> byte[]!
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.ExternalIdentityEntity.ExternalOrderKey.set -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.ExternalIdentityEntity.Id.get -> string!
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.ExternalIdentityEntity.Id.set -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.ExternalIdentityEntity.Issuer.get -> string?
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.ExternalIdentityEntity.Issuer.set -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.ExternalIdentityEntity.LastSeenAt.get -> System.DateTimeOffset?
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.ExternalIdentityEntity.LastSeenAt.set -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.ExternalIdentityEntity.LinkPolicy.get -> int
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.ExternalIdentityEntity.LinkPolicy.set -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.ExternalIdentityEntity.LinkedAt.get -> System.DateTimeOffset
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.ExternalIdentityEntity.LinkedAt.set -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.ExternalIdentityEntity.Provider.get -> string!
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.ExternalIdentityEntity.Provider.set -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.ExternalIdentityEntity.ProviderDisplayName.get -> string?
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.ExternalIdentityEntity.ProviderDisplayName.set -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.ExternalIdentityEntity.ProviderLookupKey.get -> string!
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.ExternalIdentityEntity.ProviderLookupKey.set -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.ExternalIdentityEntity.ProviderSubject.get -> string!
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.ExternalIdentityEntity.ProviderSubject.set -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.ExternalIdentityEntity.ProviderSubjectLookupKey.get -> string!
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.ExternalIdentityEntity.ProviderSubjectLookupKey.set -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.ExternalIdentityEntity.Revision.get -> long
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.ExternalIdentityEntity.Revision.set -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.ExternalIdentityEntity.SchemaVersion.get -> string!
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.ExternalIdentityEntity.SchemaVersion.set -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.ExternalIdentityEntity.TenantId.get -> string!
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.ExternalIdentityEntity.TenantId.set -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.ExternalIdentityEntity.TenantLookupKey.get -> string!
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.ExternalIdentityEntity.TenantLookupKey.set -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.ExternalIdentityEntity.UserId.get -> string!
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.ExternalIdentityEntity.UserId.set -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.ExternalIdentityEntity.UserLookupKey.get -> string!
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.ExternalIdentityEntity.UserLookupKey.set -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.GlobalProviderConfigurationEntity
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.GlobalProviderConfigurationEntity.GlobalProviderConfigurationEntity() -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.MutationReceiptEntity
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.MutationReceiptEntity.AuthoritativeId.get -> string?
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.MutationReceiptEntity.AuthoritativeId.set -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.MutationReceiptEntity.CreatedAt.get -> System.DateTimeOffset
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.MutationReceiptEntity.CreatedAt.set -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.MutationReceiptEntity.ExpiresAt.get -> System.DateTimeOffset
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.MutationReceiptEntity.ExpiresAt.set -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.MutationReceiptEntity.FailedUnitId.get -> string?
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.MutationReceiptEntity.FailedUnitId.set -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.MutationReceiptEntity.Id.get -> string!
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.MutationReceiptEntity.Id.set -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.MutationReceiptEntity.Message.get -> string!
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.MutationReceiptEntity.Message.set -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.MutationReceiptEntity.MutationReceiptEntity() -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.MutationReceiptEntity.MutationReceiptId.get -> string!
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.MutationReceiptEntity.MutationReceiptId.set -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.MutationReceiptEntity.OperationId.get -> string!
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.MutationReceiptEntity.OperationId.set -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.MutationReceiptEntity.RequestFingerprint.get -> string!
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.MutationReceiptEntity.RequestFingerprint.set -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.MutationReceiptEntity.Revision.get -> long
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.MutationReceiptEntity.Revision.set -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.MutationReceiptEntity.SchemaVersion.get -> string!
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.MutationReceiptEntity.SchemaVersion.set -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.MutationReceiptEntity.Status.get -> int
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.MutationReceiptEntity.Status.set -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.MutationReceiptEntity.Version.get -> long?
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.MutationReceiptEntity.Version.set -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.ProviderConfigurationEntity
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.ProviderConfigurationEntity.Enabled.get -> bool
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.ProviderConfigurationEntity.Enabled.set -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.ProviderConfigurationEntity.Id.get -> string!
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.ProviderConfigurationEntity.Id.set -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.ProviderConfigurationEntity.IsDefault.get -> bool
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.ProviderConfigurationEntity.IsDefault.set -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.ProviderConfigurationEntity.Kind.get -> string!
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.ProviderConfigurationEntity.Kind.set -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.ProviderConfigurationEntity.PermissionPropagation.get -> int
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.ProviderConfigurationEntity.PermissionPropagation.set -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.ProviderConfigurationEntity.Provider.get -> string!
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.ProviderConfigurationEntity.Provider.set -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.ProviderConfigurationEntity.ProviderConfigurationEntity() -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.ProviderConfigurationEntity.ProviderLookupKey.get -> string!
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.ProviderConfigurationEntity.ProviderLookupKey.set -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.ProviderConfigurationEntity.Revision.get -> long
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.ProviderConfigurationEntity.Revision.set -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.ProviderConfigurationEntity.SchemaVersion.get -> string!
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.ProviderConfigurationEntity.SchemaVersion.set -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.ProviderConfigurationEntity.SettingsJson.get -> string!
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.ProviderConfigurationEntity.SettingsJson.set -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.ProviderConfigurationEntity.SupportsApplicationManagement.get -> bool
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.ProviderConfigurationEntity.SupportsApplicationManagement.set -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.ProviderConfigurationEntity.SupportsGroupSync.get -> bool
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.ProviderConfigurationEntity.SupportsGroupSync.set -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.ProviderConfigurationEntity.SupportsLocalRoleManagement.get -> bool
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.ProviderConfigurationEntity.SupportsLocalRoleManagement.set -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.ProviderConfigurationEntity.SupportsLocalUserManagement.get -> bool
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.ProviderConfigurationEntity.SupportsLocalUserManagement.set -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.ProviderConfigurationEntity.SupportsRefresh.get -> bool
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.ProviderConfigurationEntity.SupportsRefresh.set -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.ProviderConfigurationEntity.SupportsRevocation.get -> bool
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.ProviderConfigurationEntity.SupportsRevocation.set -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.ProviderConfigurationEntity.SupportsTokenIssuance.get -> bool
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.ProviderConfigurationEntity.SupportsTokenIssuance.set -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.ProviderConfigurationEntity.TenantId.get -> string?
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.ProviderConfigurationEntity.TenantId.set -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.ProviderConfigurationEntity.TenantLookupKey.get -> string?
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.ProviderConfigurationEntity.TenantLookupKey.set -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.RoleClaimEntity
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.RoleClaimEntity.ClaimKey.get -> string!
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.RoleClaimEntity.ClaimKey.set -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.RoleClaimEntity.ClaimType.get -> string!
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.RoleClaimEntity.ClaimType.set -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.RoleClaimEntity.ClaimValue.get -> string?
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.RoleClaimEntity.ClaimValue.set -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.RoleClaimEntity.Id.get -> string!
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.RoleClaimEntity.Id.set -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.RoleClaimEntity.Revision.get -> long
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.RoleClaimEntity.Revision.set -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.RoleClaimEntity.RoleClaimEntity() -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.RoleClaimEntity.RoleId.get -> string!
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.RoleClaimEntity.RoleId.set -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.RoleClaimEntity.RoleLookupKey.get -> string!
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.RoleClaimEntity.RoleLookupKey.set -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.RoleClaimEntity.SchemaVersion.get -> string!
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.RoleClaimEntity.SchemaVersion.set -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.RoleClaimEntity.TenantId.get -> string!
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.RoleClaimEntity.TenantId.set -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.RoleClaimEntity.TenantLookupKey.get -> string!
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.RoleClaimEntity.TenantLookupKey.set -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.RoleEntity
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.RoleEntity.ClaimIdsJson.get -> string!
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.RoleEntity.ClaimIdsJson.set -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.RoleEntity.ConcurrencyStamp.get -> string?
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.RoleEntity.ConcurrencyStamp.set -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.RoleEntity.Description.get -> string?
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.RoleEntity.Description.set -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.RoleEntity.Id.get -> string!
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.RoleEntity.Id.set -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.RoleEntity.Name.get -> string!
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.RoleEntity.Name.set -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.RoleEntity.NormalizedName.get -> string?
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.RoleEntity.NormalizedName.set -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.RoleEntity.NormalizedNameKey.get -> string?
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.RoleEntity.NormalizedNameKey.set -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.RoleEntity.PermissionsJson.get -> string!
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.RoleEntity.PermissionsJson.set -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.RoleEntity.Revision.get -> long
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.RoleEntity.Revision.set -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.RoleEntity.RoleEntity() -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.RoleEntity.RoleId.get -> string!
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.RoleEntity.RoleId.set -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.RoleEntity.RoleIdOrderKey.get -> byte[]!
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.RoleEntity.RoleIdOrderKey.set -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.RoleEntity.SchemaVersion.get -> string!
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.RoleEntity.SchemaVersion.set -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.RoleEntity.System.get -> bool
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.RoleEntity.System.set -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.RoleEntity.TenantId.get -> string!
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.RoleEntity.TenantId.set -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.RoleEntity.TenantLookupKey.get -> string!
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.RoleEntity.TenantLookupKey.set -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.RoleEntity.UserLinkIdsJson.get -> string!
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.RoleEntity.UserLinkIdsJson.set -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.RoleNameReservationEntity
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.RoleNameReservationEntity.Id.get -> string!
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.RoleNameReservationEntity.Id.set -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.RoleNameReservationEntity.NormalizedRoleName.get -> string!
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.RoleNameReservationEntity.NormalizedRoleName.set -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.RoleNameReservationEntity.NormalizedRoleNameKey.get -> string!
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.RoleNameReservationEntity.NormalizedRoleNameKey.set -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.RoleNameReservationEntity.Revision.get -> long
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.RoleNameReservationEntity.Revision.set -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.RoleNameReservationEntity.RoleId.get -> string!
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.RoleNameReservationEntity.RoleId.set -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.RoleNameReservationEntity.RoleNameReservationEntity() -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.RoleNameReservationEntity.SchemaVersion.get -> string!
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.RoleNameReservationEntity.SchemaVersion.set -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.RoleNameReservationEntity.TenantId.get -> string!
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.RoleNameReservationEntity.TenantId.set -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.RoleNameReservationEntity.TenantLookupKey.get -> string!
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.RoleNameReservationEntity.TenantLookupKey.set -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.TenantMembershipEntity
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.TenantMembershipEntity.DirectPermissionsJson.get -> string!
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.TenantMembershipEntity.DirectPermissionsJson.set -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.TenantMembershipEntity.Id.get -> string!
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.TenantMembershipEntity.Id.set -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.TenantMembershipEntity.Revision.get -> long
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.TenantMembershipEntity.Revision.set -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.TenantMembershipEntity.RoleIdsJson.get -> string!
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.TenantMembershipEntity.RoleIdsJson.set -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.TenantMembershipEntity.SchemaVersion.get -> string!
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.TenantMembershipEntity.SchemaVersion.set -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.TenantMembershipEntity.Status.get -> int
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.TenantMembershipEntity.Status.set -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.TenantMembershipEntity.TenantId.get -> string!
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.TenantMembershipEntity.TenantId.set -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.TenantMembershipEntity.TenantLookupKey.get -> string!
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.TenantMembershipEntity.TenantLookupKey.set -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.TenantMembershipEntity.TenantMembershipEntity() -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.TenantMembershipEntity.UserId.get -> string!
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.TenantMembershipEntity.UserId.set -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.TenantMembershipEntity.UserLookupKey.get -> string!
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.TenantMembershipEntity.UserLookupKey.set -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.TenantProviderConfigurationEntity
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.TenantProviderConfigurationEntity.TenantProviderConfigurationEntity() -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.UserClaimEntity
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.UserClaimEntity.ClaimKey.get -> string!
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.UserClaimEntity.ClaimKey.set -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.UserClaimEntity.ClaimType.get -> string!
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.UserClaimEntity.ClaimType.set -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.UserClaimEntity.ClaimValue.get -> string?
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.UserClaimEntity.ClaimValue.set -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.UserClaimEntity.Id.get -> string!
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.UserClaimEntity.Id.set -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.UserClaimEntity.Revision.get -> long
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.UserClaimEntity.Revision.set -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.UserClaimEntity.SchemaVersion.get -> string!
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.UserClaimEntity.SchemaVersion.set -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.UserClaimEntity.TenantId.get -> string!
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.UserClaimEntity.TenantId.set -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.UserClaimEntity.TenantLookupKey.get -> string!
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.UserClaimEntity.TenantLookupKey.set -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.UserClaimEntity.UserClaimEntity() -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.UserClaimEntity.UserId.get -> string!
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.UserClaimEntity.UserId.set -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.UserClaimEntity.UserLookupKey.get -> string!
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.UserClaimEntity.UserLookupKey.set -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.UserEntity
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.UserEntity.AccessFailedCount.get -> int
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.UserEntity.AccessFailedCount.set -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.UserEntity.ClaimIdsJson.get -> string!
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.UserEntity.ClaimIdsJson.set -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.UserEntity.ConcurrencyStamp.get -> string?
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.UserEntity.ConcurrencyStamp.set -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.UserEntity.DirectPermissionsJson.get -> string!
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.UserEntity.DirectPermissionsJson.set -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.UserEntity.DisplayName.get -> string?
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.UserEntity.DisplayName.set -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.UserEntity.Email.get -> string?
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.UserEntity.Email.set -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.UserEntity.EmailConfirmed.get -> bool
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.UserEntity.EmailConfirmed.set -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.UserEntity.Id.get -> string!
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.UserEntity.Id.set -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.UserEntity.LockoutEnabled.get -> bool
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.UserEntity.LockoutEnabled.set -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.UserEntity.LockoutEnd.get -> System.DateTimeOffset?
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.UserEntity.LockoutEnd.set -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.UserEntity.LoginIdsJson.get -> string!
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.UserEntity.LoginIdsJson.set -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.UserEntity.NormalizedEmail.get -> string?
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.UserEntity.NormalizedEmail.set -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.UserEntity.NormalizedEmailKey.get -> string?
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.UserEntity.NormalizedEmailKey.set -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.UserEntity.NormalizedUserName.get -> string?
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.UserEntity.NormalizedUserName.set -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.UserEntity.NormalizedUserNameKey.get -> string?
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.UserEntity.NormalizedUserNameKey.set -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.UserEntity.Ownership.get -> int
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.UserEntity.Ownership.set -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.UserEntity.PasswordHash.get -> string?
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.UserEntity.PasswordHash.set -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.UserEntity.PhoneNumber.get -> string?
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.UserEntity.PhoneNumber.set -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.UserEntity.PhoneNumberConfirmed.get -> bool
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.UserEntity.PhoneNumberConfirmed.set -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.UserEntity.Revision.get -> long
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.UserEntity.Revision.set -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.UserEntity.RoleIdsJson.get -> string!
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.UserEntity.RoleIdsJson.set -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.UserEntity.RoleLinkIdsJson.get -> string!
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.UserEntity.RoleLinkIdsJson.set -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.UserEntity.SchemaVersion.get -> string!
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.UserEntity.SchemaVersion.set -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.UserEntity.SecurityStamp.get -> string?
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.UserEntity.SecurityStamp.set -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.UserEntity.Status.get -> int
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.UserEntity.Status.set -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.UserEntity.TenantId.get -> string!
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.UserEntity.TenantId.set -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.UserEntity.TenantLookupKey.get -> string!
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.UserEntity.TenantLookupKey.set -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.UserEntity.TenantMembershipIdsJson.get -> string!
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.UserEntity.TenantMembershipIdsJson.set -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.UserEntity.TokenIdsJson.get -> string!
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.UserEntity.TokenIdsJson.set -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.UserEntity.TwoFactorEnabled.get -> bool
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.UserEntity.TwoFactorEnabled.set -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.UserEntity.UserEntity() -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.UserEntity.UserId.get -> string!
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.UserEntity.UserId.set -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.UserEntity.UserIdOrderKey.get -> byte[]!
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.UserEntity.UserIdOrderKey.set -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.UserEntity.UserName.get -> string!
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.UserEntity.UserName.set -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.UserNameReservationEntity
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.UserNameReservationEntity.Id.get -> string!
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.UserNameReservationEntity.Id.set -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.UserNameReservationEntity.NormalizedUserName.get -> string!
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.UserNameReservationEntity.NormalizedUserName.set -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.UserNameReservationEntity.NormalizedUserNameKey.get -> string!
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.UserNameReservationEntity.NormalizedUserNameKey.set -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.UserNameReservationEntity.Revision.get -> long
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.UserNameReservationEntity.Revision.set -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.UserNameReservationEntity.SchemaVersion.get -> string!
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.UserNameReservationEntity.SchemaVersion.set -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.UserNameReservationEntity.TenantId.get -> string!
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.UserNameReservationEntity.TenantId.set -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.UserNameReservationEntity.TenantLookupKey.get -> string!
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.UserNameReservationEntity.TenantLookupKey.set -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.UserNameReservationEntity.UserId.get -> string!
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.UserNameReservationEntity.UserId.set -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.UserNameReservationEntity.UserNameReservationEntity() -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.UserRoleEntity
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.UserRoleEntity.Id.get -> string!
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.UserRoleEntity.Id.set -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.UserRoleEntity.Revision.get -> long
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.UserRoleEntity.Revision.set -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.UserRoleEntity.RoleId.get -> string!
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.UserRoleEntity.RoleId.set -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.UserRoleEntity.RoleLookupKey.get -> string!
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.UserRoleEntity.RoleLookupKey.set -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.UserRoleEntity.SchemaVersion.get -> string!
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.UserRoleEntity.SchemaVersion.set -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.UserRoleEntity.TenantId.get -> string!
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.UserRoleEntity.TenantId.set -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.UserRoleEntity.TenantLookupKey.get -> string!
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.UserRoleEntity.TenantLookupKey.set -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.UserRoleEntity.UserId.get -> string!
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.UserRoleEntity.UserId.set -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.UserRoleEntity.UserLookupKey.get -> string!
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.UserRoleEntity.UserLookupKey.set -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.UserRoleEntity.UserRoleEntity() -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.UserTokenEntity
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.UserTokenEntity.Id.get -> string!
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.UserTokenEntity.Id.set -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.UserTokenEntity.LoginProvider.get -> string!
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.UserTokenEntity.LoginProvider.set -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.UserTokenEntity.Name.get -> string!
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.UserTokenEntity.Name.set -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.UserTokenEntity.Revision.get -> long
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.UserTokenEntity.Revision.set -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.UserTokenEntity.SchemaVersion.get -> string!
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.UserTokenEntity.SchemaVersion.set -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.UserTokenEntity.TenantId.get -> string!
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.UserTokenEntity.TenantId.set -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.UserTokenEntity.TenantLookupKey.get -> string!
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.UserTokenEntity.TenantLookupKey.set -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.UserTokenEntity.TokenKey.get -> string!
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.UserTokenEntity.TokenKey.set -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.UserTokenEntity.UserId.get -> string!
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.UserTokenEntity.UserId.set -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.UserTokenEntity.UserLookupKey.get -> string!
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.UserTokenEntity.UserLookupKey.set -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.UserTokenEntity.UserTokenEntity() -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.UserTokenEntity.Value.get -> string?
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.UserTokenEntity.Value.set -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Exceptions.IdentityEntityFrameworkPersistenceException
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Exceptions.IdentityEntityFrameworkPersistenceException.IdentityEntityFrameworkPersistenceException(string! message, System.Exception! innerException) -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Exceptions.IdentityEntityFrameworkUncertainCommitException
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Exceptions.IdentityEntityFrameworkUncertainCommitException.IdentityEntityFrameworkUncertainCommitException(string! message, System.Exception! innerException) -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.IdentityIamDbContext
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.IdentityIamDbContext.Applications.get -> Microsoft.EntityFrameworkCore.DbSet<Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.ApplicationEntity!>!
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.IdentityIamDbContext.ClaimMappings.get -> Microsoft.EntityFrameworkCore.DbSet<Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.ClaimMappingEntity!>!
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.IdentityIamDbContext.Credentials.get -> Microsoft.EntityFrameworkCore.DbSet<Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.CredentialEntity!>!
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.IdentityIamDbContext.EmailReservations.get -> Microsoft.EntityFrameworkCore.DbSet<Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.EmailReservationEntity!>!
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.IdentityIamDbContext.EnsureProviderBinding() -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.IdentityIamDbContext.ExternalIdentities.get -> Microsoft.EntityFrameworkCore.DbSet<Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.ExternalIdentityEntity!>!
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.IdentityIamDbContext.IdentityIamDbContext(Microsoft.EntityFrameworkCore.DbContextOptions! options) -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.IdentityIamDbContext.MutationReceipts.get -> Microsoft.EntityFrameworkCore.DbSet<Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.MutationReceiptEntity!>!
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.IdentityIamDbContext.RoleClaims.get -> Microsoft.EntityFrameworkCore.DbSet<Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.RoleClaimEntity!>!
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.IdentityIamDbContext.RoleNameReservations.get -> Microsoft.EntityFrameworkCore.DbSet<Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.RoleNameReservationEntity!>!
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.IdentityIamDbContext.Roles.get -> Microsoft.EntityFrameworkCore.DbSet<Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.RoleEntity!>!
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.IdentityIamDbContext.TenantMemberships.get -> Microsoft.EntityFrameworkCore.DbSet<Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.TenantMembershipEntity!>!
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.IdentityIamDbContext.UserClaims.get -> Microsoft.EntityFrameworkCore.DbSet<Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.UserClaimEntity!>!
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.IdentityIamDbContext.UserNameReservations.get -> Microsoft.EntityFrameworkCore.DbSet<Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.UserNameReservationEntity!>!
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.IdentityIamDbContext.UserRoles.get -> Microsoft.EntityFrameworkCore.DbSet<Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.UserRoleEntity!>!
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.IdentityIamDbContext.UserTokens.get -> Microsoft.EntityFrameworkCore.DbSet<Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.UserTokenEntity!>!
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.IdentityIamDbContext.Users.get -> Microsoft.EntityFrameworkCore.DbSet<Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.UserEntity!>!
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.IdentityIamEfModule
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.IdentityIamEntityFrameworkCoreFeature
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.IdentityIamEntityFrameworkCoreFeature.ConnectionName.get -> string?
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.IdentityIamEntityFrameworkCoreFeature.ConnectionName.set -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.IdentityIamEntityFrameworkCoreFeature.ConnectionString.get -> string?
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.IdentityIamEntityFrameworkCoreFeature.ConnectionString.set -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.IdentityIamEntityFrameworkCoreFeature.IdentityIamEntityFrameworkCoreFeature() -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.IdentityIamEntityFrameworkCoreFeature.Pooling.get -> bool
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.IdentityIamEntityFrameworkCoreFeature.Pooling.set -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.IdentityIamEntityFrameworkCoreFeature.Provider.get -> string!
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.IdentityIamEntityFrameworkCoreFeature.Provider.set -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.IdentityIamEntityFrameworkCoreFeature.Schema.get -> string?
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.IdentityIamEntityFrameworkCoreFeature.Schema.set -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.IdentityIamMySqlDbContext
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.IdentityIamMySqlDbContext.IdentityIamMySqlDbContext(Microsoft.EntityFrameworkCore.DbContextOptions<Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.IdentityIamMySqlDbContext!>! options) -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.IdentityIamPostgreSqlDbContext
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.IdentityIamPostgreSqlDbContext.IdentityIamPostgreSqlDbContext(Microsoft.EntityFrameworkCore.DbContextOptions<Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.IdentityIamPostgreSqlDbContext!>! options) -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.IdentityIamSqlServerDbContext
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.IdentityIamSqlServerDbContext.IdentityIamSqlServerDbContext(Microsoft.EntityFrameworkCore.DbContextOptions<Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.IdentityIamSqlServerDbContext!>! options) -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.IdentityIamSqliteDbContext
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.IdentityIamSqliteDbContext.IdentityIamSqliteDbContext(Microsoft.EntityFrameworkCore.DbContextOptions<Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.IdentityIamSqliteDbContext!>! options) -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.IdentityProviderConfigurationDbContext
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.IdentityProviderConfigurationDbContext.EnsureProviderBinding() -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.IdentityProviderConfigurationDbContext.GlobalProviderConfigurations.get -> Microsoft.EntityFrameworkCore.DbSet<Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.GlobalProviderConfigurationEntity!>!
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.IdentityProviderConfigurationDbContext.IdentityProviderConfigurationDbContext(Microsoft.EntityFrameworkCore.DbContextOptions! options) -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.IdentityProviderConfigurationDbContext.TenantProviderConfigurations.get -> Microsoft.EntityFrameworkCore.DbSet<Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.TenantProviderConfigurationEntity!>!
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.IdentityProviderConfigurationEfModule
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.IdentityProviderConfigurationEntityFrameworkCoreFeature
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.IdentityProviderConfigurationEntityFrameworkCoreFeature.ConnectionName.get -> string?
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.IdentityProviderConfigurationEntityFrameworkCoreFeature.ConnectionName.set -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.IdentityProviderConfigurationEntityFrameworkCoreFeature.ConnectionString.get -> string?
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.IdentityProviderConfigurationEntityFrameworkCoreFeature.ConnectionString.set -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.IdentityProviderConfigurationEntityFrameworkCoreFeature.IdentityProviderConfigurationEntityFrameworkCoreFeature() -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.IdentityProviderConfigurationEntityFrameworkCoreFeature.Pooling.get -> bool
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.IdentityProviderConfigurationEntityFrameworkCoreFeature.Pooling.set -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.IdentityProviderConfigurationEntityFrameworkCoreFeature.Provider.get -> string!
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.IdentityProviderConfigurationEntityFrameworkCoreFeature.Provider.set -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.IdentityProviderConfigurationEntityFrameworkCoreFeature.Schema.get -> string?
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.IdentityProviderConfigurationEntityFrameworkCoreFeature.Schema.set -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.IdentityProviderConfigurationMySqlDbContext
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.IdentityProviderConfigurationMySqlDbContext.IdentityProviderConfigurationMySqlDbContext(Microsoft.EntityFrameworkCore.DbContextOptions<Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.IdentityProviderConfigurationMySqlDbContext!>! options) -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.IdentityProviderConfigurationPostgreSqlDbContext
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.IdentityProviderConfigurationPostgreSqlDbContext.IdentityProviderConfigurationPostgreSqlDbContext(Microsoft.EntityFrameworkCore.DbContextOptions<Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.IdentityProviderConfigurationPostgreSqlDbContext!>! options) -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.IdentityProviderConfigurationSqlServerDbContext
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.IdentityProviderConfigurationSqlServerDbContext.IdentityProviderConfigurationSqlServerDbContext(Microsoft.EntityFrameworkCore.DbContextOptions<Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.IdentityProviderConfigurationSqlServerDbContext!>! options) -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.IdentityProviderConfigurationSqliteDbContext
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.IdentityProviderConfigurationSqliteDbContext.IdentityProviderConfigurationSqliteDbContext(Microsoft.EntityFrameworkCore.DbContextOptions<Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.IdentityProviderConfigurationSqliteDbContext!>! options) -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Migrations.IdentityIam.MySql.Initial
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Migrations.IdentityIam.MySql.Initial.Initial() -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Migrations.IdentityIam.PostgreSql.Initial
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Migrations.IdentityIam.PostgreSql.Initial.Initial() -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Migrations.IdentityIam.SqlServer.Initial
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Migrations.IdentityIam.SqlServer.Initial.Initial() -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Migrations.IdentityIam.Sqlite.Initial
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Migrations.IdentityIam.Sqlite.Initial.Initial() -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Migrations.IdentityProviderConfiguration.MySql.Initial
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Migrations.IdentityProviderConfiguration.MySql.Initial.Initial() -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Migrations.IdentityProviderConfiguration.PostgreSql.Initial
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Migrations.IdentityProviderConfiguration.PostgreSql.Initial.Initial() -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Migrations.IdentityProviderConfiguration.SqlServer.Initial
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Migrations.IdentityProviderConfiguration.SqlServer.Initial.Initial() -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Migrations.IdentityProviderConfiguration.Sqlite.Initial
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Migrations.IdentityProviderConfiguration.Sqlite.Initial.Initial() -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfApplicationStore
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfApplicationStore.EfApplicationStore(Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.IdentityIamDbContext! context, Elsa.Persistence.Core.Contracts.IPersistenceAccessContextAccessor! accessContextAccessor) -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfApplicationStore.FindAsync(string! tenantId, string! applicationId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Foundation.Identity.Core.Iam.ApplicationRecord?>
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfApplicationStore.FindWithRevisionAsync(string! tenantId, string! applicationId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Foundation.Identity.Core.Iam.IamRevisionedRecord<Elsa.Foundation.Identity.Core.Iam.ApplicationRecord!>?>
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfApplicationStore.SaveAsync(Elsa.Foundation.Identity.Core.Iam.ApplicationRecord! application, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfApplicationStore.SaveWithRevisionAsync(Elsa.Foundation.Identity.Core.Iam.ApplicationRecord! application, string? expectedRevision, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Foundation.Identity.Core.Iam.IamRevisionSaveResult!>
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfClaimMappingStore
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfClaimMappingStore.EfClaimMappingStore(Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.IdentityIamDbContext! context, Elsa.Persistence.Core.Contracts.IPersistenceAccessContextAccessor! accessContextAccessor, Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfIdentityAtomicWrite? atomicWrite = null) -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfClaimMappingStore.FindWithRevisionAsync(string! tenantId, string! provider, string! ruleId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Foundation.Identity.Core.Iam.IamRevisionedRecord<Elsa.Foundation.Identity.Core.Authorization.ClaimMappingRule!>?>
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfClaimMappingStore.ListForProviderAsync(string! tenantId, string! provider, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<Elsa.Foundation.Identity.Core.Authorization.ClaimMappingRule!>!>
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfClaimMappingStore.ListForProviderPageAsync(string! tenantId, string! provider, Elsa.Foundation.Identity.Core.Iam.IamPageRequest! request, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Foundation.Identity.Core.Iam.IamPage<Elsa.Foundation.Identity.Core.Authorization.ClaimMappingRule!>!>
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfClaimMappingStore.SaveAsync(Elsa.Foundation.Identity.Core.Authorization.ClaimMappingRule! rule, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfClaimMappingStore.SaveWithRevisionAsync(Elsa.Foundation.Identity.Core.Authorization.ClaimMappingRule! rule, string? expectedRevision, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Foundation.Identity.Core.Iam.IamRevisionSaveResult!>
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfCredentialStore
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfCredentialStore.EfCredentialStore(Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.IdentityIamDbContext! context, Elsa.Persistence.Core.Contracts.IPersistenceAccessContextAccessor! accessContextAccessor) -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfCredentialStore.FindAsync(string! tenantId, string! credentialId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Foundation.Identity.Core.Iam.CredentialRecord?>
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfCredentialStore.FindWithRevisionAsync(string! tenantId, string! credentialId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Foundation.Identity.Core.Iam.IamRevisionedRecord<Elsa.Foundation.Identity.Core.Iam.CredentialRecord!>?>
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfCredentialStore.SaveAsync(Elsa.Foundation.Identity.Core.Iam.CredentialRecord! credential, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfCredentialStore.SaveWithRevisionAsync(Elsa.Foundation.Identity.Core.Iam.CredentialRecord! credential, string? expectedRevision, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Foundation.Identity.Core.Iam.IamRevisionSaveResult!>
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfExternalIdentityStore
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfExternalIdentityStore.AdmitAsync(Elsa.Foundation.Identity.Core.Iam.ExternalUserAdmission! request, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Foundation.Identity.Core.Iam.ExternalUserAdmissionResult!>
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfExternalIdentityStore.EfExternalIdentityStore(Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.IdentityIamDbContext! context, Elsa.Persistence.Core.Contracts.IPersistenceAccessContextAccessor! accessContextAccessor, Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfIdentityAuthorityRelationshipCoordinator? relationshipCoordinator = null, Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfIdentityAuthorityAggregateCoordinator? aggregateCoordinator = null, Elsa.Foundation.Identity.Core.Iam.IIdentityEmailUniquenessPolicy? emailUniquenessPolicy = null) -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfExternalIdentityStore.FindByKeyAsync(Elsa.Foundation.Identity.Core.Iam.ExternalIdentityKey! key, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Foundation.Identity.Core.Iam.ExternalIdentityRecord?>
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfExternalIdentityStore.FindByKeyWithRevisionAsync(Elsa.Foundation.Identity.Core.Iam.ExternalIdentityKey! key, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Foundation.Identity.Core.Iam.IamRevisionedRecord<Elsa.Foundation.Identity.Core.Iam.ExternalIdentityRecord!>?>
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfExternalIdentityStore.FindBySubjectAsync(string! tenantId, string! provider, string! providerSubject, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Foundation.Identity.Core.Iam.ExternalIdentityRecord?>
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfExternalIdentityStore.FindBySubjectWithRevisionAsync(string! tenantId, string! provider, string! providerSubject, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Foundation.Identity.Core.Iam.IamRevisionedRecord<Elsa.Foundation.Identity.Core.Iam.ExternalIdentityRecord!>?>
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfExternalIdentityStore.ListForUserAsync(string! tenantId, string! userId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<Elsa.Foundation.Identity.Core.Iam.ExternalIdentityRecord!>!>
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfExternalIdentityStore.ListForUserPageAsync(string! tenantId, string! userId, Elsa.Foundation.Identity.Core.Iam.IamPageRequest! request, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Foundation.Identity.Core.Iam.IamPage<Elsa.Foundation.Identity.Core.Iam.ExternalIdentityRecord!>!>
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfExternalIdentityStore.RemoveWithRevisionAsync(Elsa.Foundation.Identity.Core.Iam.ExternalIdentityKey! key, Elsa.Foundation.Identity.Core.Iam.IamRevisionGuard! owner, string! expectedLinkRevision, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Foundation.Identity.Core.Iam.ExternalIdentityRemovalResult!>
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfExternalIdentityStore.SaveAsync(Elsa.Foundation.Identity.Core.Iam.ExternalIdentityRecord! externalIdentity, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfExternalIdentityStore.SaveWithRevisionAsync(Elsa.Foundation.Identity.Core.Iam.ExternalIdentityRecord! externalIdentity, string? expectedRevision, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Foundation.Identity.Core.Iam.IamRevisionSaveResult!>
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfExternalIdentityStore.SupportsAtomicAdmission.get -> bool
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfExternalIdentityStore.SupportsQualifiedKeys.get -> bool
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfExternalIdentityStore.SupportsQualifiedRemoval.get -> bool
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfExternalLoginOwnershipPolicy
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfExternalLoginOwnershipPolicy.CreateOrSameOwner = 0 -> Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfExternalLoginOwnershipPolicy
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfExternalLoginOwnershipPolicy.RevisionEnforcedRebind = 1 -> Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfExternalLoginOwnershipPolicy
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfIdentityAtomicMutation
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfIdentityAtomicMutation.<Clone>$() -> Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfIdentityAtomicMutation!
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfIdentityAtomicMutation.Equals(Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfIdentityAtomicMutation? other) -> bool
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfIdentityAtomicMutation.MutationReceiptId.get -> string!
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfIdentityAtomicMutation.OperationId.get -> string!
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfIdentityAtomicMutation.OperationName.get -> string!
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfIdentityAtomicMutation.RequestFingerprint.get -> string!
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfIdentityAtomicMutation.TenantId.get -> string?
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfIdentityAtomicWrite
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfIdentityAtomicWrite.CleanupExpiredAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<int>!
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfIdentityAtomicWrite.EfIdentityAtomicWrite(Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.IdentityIamDbContext! context, System.TimeProvider? timeProvider = null, System.TimeSpan? reconciliationTimeout = null, System.TimeSpan? receiptLifetime = null, Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfIdentityMutationReceiptCleanupCoordinator? cleanupCoordinator = null, Elsa.Persistence.Core.Contracts.IPersistenceAccessContextAccessor? accessContextAccessor = null) -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfIdentityAtomicWrite.ExecuteAsync(Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfIdentityAtomicMutation! mutation, System.Func<System.Threading.CancellationToken, System.Threading.Tasks.Task<Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfIdentityWriteResult!>!>! stageAsync, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfIdentityWriteResult!>
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfIdentityAuthorityAggregateCoordinator
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfIdentityAuthorityAggregateCoordinator.DeleteRoleAsync(string! tenantId, string! roleId, long expectedVersion, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfIdentityWriteResult!>!
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfIdentityAuthorityAggregateCoordinator.DeleteUserAsync(string! tenantId, string! userId, long? expectedVersion, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfIdentityWriteResult!>!
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfIdentityAuthorityAggregateCoordinator.EfIdentityAuthorityAggregateCoordinator(Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.IdentityIamDbContext! context, Elsa.Persistence.Core.Contracts.IPersistenceAccessContextAccessor! accessContextAccessor, Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfIdentityAtomicWrite? atomicWrite = null, Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.IIdentityUserLookupNormalizer? lookupNormalizer = null) -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfIdentityAuthorityAggregateCoordinator.SaveRoleAsync(Elsa.Foundation.Identity.Core.Iam.RoleRecord! role, long? expectedVersion, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken), string? requestIdentity = null, System.Action<Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.RoleEntity!>? applyWithinAtomic = null) -> System.Threading.Tasks.Task<Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfIdentityAuthorityWriteResult!>!
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfIdentityAuthorityAggregateCoordinator.SaveUserAsync(Elsa.Foundation.Identity.Core.Iam.UserRecord! user, long? expectedVersion, bool requireUniqueEmail, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken), string? requestIdentity = null, System.Action<Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.UserEntity!>? applyWithinAtomic = null) -> System.Threading.Tasks.Task<Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfIdentityAuthorityWriteResult!>!
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfIdentityAuthorityAggregateCoordinator.SetUserStatusAsync(string! tenantId, string! userId, Elsa.Foundation.Identity.Core.Iam.UserStatus status, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfIdentityWriteResult!>!
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfIdentityAuthorityConflict
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfIdentityAuthorityConflict.Email = 2 -> Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfIdentityAuthorityConflict
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfIdentityAuthorityConflict.None = 0 -> Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfIdentityAuthorityConflict
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfIdentityAuthorityConflict.RoleName = 3 -> Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfIdentityAuthorityConflict
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfIdentityAuthorityConflict.UserName = 1 -> Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfIdentityAuthorityConflict
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfIdentityAuthorityRelationshipCoordinator
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfIdentityAuthorityRelationshipCoordinator.AddUserClaimsAsync(string! tenantId, string! userId, long expectedUserVersion, System.Collections.Generic.IReadOnlyCollection<Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.UserClaimEntity!>! claims, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfIdentityWriteResult!>!
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfIdentityAuthorityRelationshipCoordinator.AddUserRoleAsync(string! tenantId, string! userId, string! roleId, long expectedUserVersion, Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.UserRoleEntity! link, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfIdentityWriteResult!>!
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfIdentityAuthorityRelationshipCoordinator.DeleteExternalIdentityAsync(string! tenantId, string! userId, string! provider, string! providerSubject, long expectedUserVersion, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfIdentityWriteResult!>!
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfIdentityAuthorityRelationshipCoordinator.DeleteRoleClaimAsync(string! tenantId, string! roleId, long expectedRoleVersion, Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.RoleClaimEntity! claim, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfIdentityWriteResult!>!
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfIdentityAuthorityRelationshipCoordinator.DeleteUserRoleAsync(string! tenantId, string! userId, string! roleId, long expectedUserVersion, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfIdentityWriteResult!>!
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfIdentityAuthorityRelationshipCoordinator.DeleteUserTokenAsync(string! tenantId, string! userId, long expectedUserVersion, string! loginProvider, string! name, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfIdentityWriteResult!>!
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfIdentityAuthorityRelationshipCoordinator.EfIdentityAuthorityRelationshipCoordinator(Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.IdentityIamDbContext! context, Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfIdentityAtomicWrite! atomicWrite, Elsa.Persistence.Core.Contracts.IPersistenceAccessContextAccessor! accessContextAccessor) -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfIdentityAuthorityRelationshipCoordinator.RedeemRecoveryCodeAsync(string! tenantId, string! userId, long expectedUserVersion, string! loginProvider, string! name, string! code, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfIdentityWriteResult!>!
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfIdentityAuthorityRelationshipCoordinator.RemoveUserClaimsAsync(string! tenantId, string! userId, long expectedUserVersion, System.Collections.Generic.IReadOnlyCollection<(string! ClaimType, string? ClaimValue)>! claims, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfIdentityWriteResult!>!
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfIdentityAuthorityRelationshipCoordinator.ReplaceRoleClaimAsync(string! tenantId, string! roleId, long expectedRoleVersion, string! oldClaimType, string? oldClaimValue, Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.RoleClaimEntity! replacement, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfIdentityWriteResult!>!
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfIdentityAuthorityRelationshipCoordinator.ReplaceUserClaimAsync(string! tenantId, string! userId, long expectedUserVersion, string! oldClaimType, string? oldClaimValue, Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.UserClaimEntity! replacement, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfIdentityWriteResult!>!
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfIdentityAuthorityRelationshipCoordinator.SaveExternalIdentityAsync(Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.ExternalIdentityEntity! login, long? expectedNewOwnerVersion, long? expectedLoginVersion, bool enforceLoginVersion, Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfExternalLoginOwnershipPolicy ownershipPolicy, bool returnOwnerResult, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfIdentityWriteResult!>!
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfIdentityAuthorityRelationshipCoordinator.SaveRoleClaimAsync(string! tenantId, string! roleId, long expectedRoleVersion, Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.RoleClaimEntity! claim, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfIdentityWriteResult!>!
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfIdentityAuthorityRelationshipCoordinator.SaveTenantMembershipAsync(Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.TenantMembershipEntity! membership, long? expectedMembershipVersion, bool enforceMembershipVersion, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfIdentityWriteResult!>!
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfIdentityAuthorityRelationshipCoordinator.SaveUserTokenAsync(string! tenantId, string! userId, long expectedUserVersion, Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.UserTokenEntity! token, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfIdentityWriteResult!>!
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfIdentityAuthorityWriteResult
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfIdentityAuthorityWriteResult.<Clone>$() -> Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfIdentityAuthorityWriteResult!
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfIdentityAuthorityWriteResult.Conflict.get -> Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfIdentityAuthorityConflict
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfIdentityAuthorityWriteResult.Conflict.init -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfIdentityAuthorityWriteResult.Deconstruct(out Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfIdentityWriteResult! WriteResult, out Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfIdentityAuthorityConflict Conflict) -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfIdentityAuthorityWriteResult.EfIdentityAuthorityWriteResult(Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfIdentityWriteResult! WriteResult, Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfIdentityAuthorityConflict Conflict = Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfIdentityAuthorityConflict.None) -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfIdentityAuthorityWriteResult.Equals(Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfIdentityAuthorityWriteResult? other) -> bool
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfIdentityAuthorityWriteResult.WriteResult.get -> Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfIdentityWriteResult!
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfIdentityAuthorityWriteResult.WriteResult.init -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfIdentityMutationReceiptCleanupCoordinator
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfIdentityMutationReceiptCleanupCoordinator.EfIdentityMutationReceiptCleanupCoordinator() -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfIdentityMutationReceiptCleanupCoordinator.RunIfDueAsync(string! scopeKey, System.DateTimeOffset now, System.TimeSpan interval, int attemptInterval, System.Func<System.Threading.CancellationToken, System.Threading.Tasks.Task!>! cleanupAsync, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task!
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfIdentityStoreSupport
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfIdentityWriteResult
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfIdentityWriteResult.<Clone>$() -> Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfIdentityWriteResult!
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfIdentityWriteResult.Deconstruct(out Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfIdentityWriteStatus Status, out long? Version, out string! Message, out string? Id, out string? FailedUnitId) -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfIdentityWriteResult.EfIdentityWriteResult(Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfIdentityWriteStatus Status, long? Version = null, string! Message = "", string? Id = null, string? FailedUnitId = null) -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfIdentityWriteResult.Equals(Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfIdentityWriteResult? other) -> bool
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfIdentityWriteResult.FailedUnitId.get -> string?
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfIdentityWriteResult.FailedUnitId.init -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfIdentityWriteResult.Id.get -> string?
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfIdentityWriteResult.Id.init -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfIdentityWriteResult.Message.get -> string!
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfIdentityWriteResult.Message.init -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfIdentityWriteResult.Status.get -> Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfIdentityWriteStatus
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfIdentityWriteResult.Status.init -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfIdentityWriteResult.Succeeded.get -> bool
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfIdentityWriteResult.Version.get -> long?
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfIdentityWriteResult.Version.init -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfIdentityWriteStatus
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfIdentityWriteStatus.Conflict = 4 -> Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfIdentityWriteStatus
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfIdentityWriteStatus.Deleted = 2 -> Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfIdentityWriteStatus
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfIdentityWriteStatus.Inserted = 0 -> Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfIdentityWriteStatus
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfIdentityWriteStatus.NotFound = 3 -> Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfIdentityWriteStatus
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfIdentityWriteStatus.Updated = 1 -> Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfIdentityWriteStatus
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfProviderConfigurationStore
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfProviderConfigurationStore.EfProviderConfigurationStore(Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.IdentityProviderConfigurationDbContext! context, Elsa.Persistence.Core.Contracts.IPersistenceAccessContextAccessor! accessContextAccessor) -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfProviderConfigurationStore.EfProviderConfigurationStore(Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.IdentityProviderConfigurationDbContext! context, Elsa.Persistence.Core.Contracts.IPersistenceAccessContextAccessor! accessContextAccessor, Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.IdentityIamDbContext? iamContext = null) -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfProviderConfigurationStore.FindEffectiveAsync(string! tenantId, string! provider, bool allowGlobalFallback = false, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Foundation.Identity.Core.Iam.ProviderConfigurationRecord?>
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfProviderConfigurationStore.FindForTenantAsync(string! tenantId, string! provider, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Foundation.Identity.Core.Iam.ProviderConfigurationRecord?>
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfProviderConfigurationStore.FindForTenantWithRevisionAsync(string! tenantId, string! provider, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Foundation.Identity.Core.Iam.IamRevisionedRecord<Elsa.Foundation.Identity.Core.Iam.ProviderConfigurationRecord!>?>
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfProviderConfigurationStore.FindGlobalAsync(string! provider, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Foundation.Identity.Core.Iam.ProviderConfigurationRecord?>
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfProviderConfigurationStore.FindGlobalWithRevisionAsync(string! provider, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Foundation.Identity.Core.Iam.IamRevisionedRecord<Elsa.Foundation.Identity.Core.Iam.ProviderConfigurationRecord!>?>
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfProviderConfigurationStore.SaveAsync(Elsa.Foundation.Identity.Core.Iam.ProviderConfigurationRecord! configuration, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfProviderConfigurationStore.SaveWithIdentityRevisionGuardsAsync(Elsa.Foundation.Identity.Core.Iam.ProviderConfigurationRecord! configuration, string? expectedRevision, System.Collections.Generic.IReadOnlyList<Elsa.Foundation.Identity.Core.Iam.IamRevisionGuard!>! guards, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Foundation.Identity.Core.Iam.IamRevisionSaveResult!>
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfProviderConfigurationStore.SaveWithRevisionAsync(Elsa.Foundation.Identity.Core.Iam.ProviderConfigurationRecord! configuration, string? expectedRevision, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Foundation.Identity.Core.Iam.IamRevisionSaveResult!>
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfProviderConfigurationStore.SupportsIdentityRevisionGuards.get -> bool
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfRoleStore
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfRoleStore.EfRoleStore(Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.IdentityIamDbContext! context, Elsa.Persistence.Core.Contracts.IPersistenceAccessContextAccessor! accessContextAccessor, Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfIdentityAuthorityAggregateCoordinator? aggregateCoordinator = null) -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfRoleStore.FindAsync(string! tenantId, string! roleId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Foundation.Identity.Core.Iam.RoleRecord?>
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfRoleStore.FindRevisionGuardAsync(string! tenantId, string! roleId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Foundation.Identity.Core.Iam.IamRevisionGuard?>
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfRoleStore.FindWithRevisionAsync(string! tenantId, string! roleId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Foundation.Identity.Core.Iam.IamRevisionedRecord<Elsa.Foundation.Identity.Core.Iam.RoleRecord!>?>
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfRoleStore.ListAsync(string! tenantId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<Elsa.Foundation.Identity.Core.Iam.RoleRecord!>!>
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfRoleStore.ListPageAsync(string! tenantId, Elsa.Foundation.Identity.Core.Iam.IamPageRequest! request, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Foundation.Identity.Core.Iam.IamPage<Elsa.Foundation.Identity.Core.Iam.RoleRecord!>!>
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfRoleStore.SaveAsync(Elsa.Foundation.Identity.Core.Iam.RoleRecord! role, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfRoleStore.SaveWithRevisionAsync(Elsa.Foundation.Identity.Core.Iam.RoleRecord! role, string? expectedRevision, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Foundation.Identity.Core.Iam.IamRevisionSaveResult!>
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfTenantMembershipStore
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfTenantMembershipStore.EfTenantMembershipStore(Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.IdentityIamDbContext! context, Elsa.Persistence.Core.Contracts.IPersistenceAccessContextAccessor! accessContextAccessor, Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfIdentityAuthorityRelationshipCoordinator? relationshipCoordinator = null) -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfTenantMembershipStore.FindAsync(string! tenantId, string! userId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Foundation.Identity.Core.Iam.TenantMembershipRecord?>
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfTenantMembershipStore.FindWithRevisionAsync(string! tenantId, string! userId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Foundation.Identity.Core.Iam.IamRevisionedRecord<Elsa.Foundation.Identity.Core.Iam.TenantMembershipRecord!>?>
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfTenantMembershipStore.SaveAsync(Elsa.Foundation.Identity.Core.Iam.TenantMembershipRecord! membership, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfTenantMembershipStore.SaveWithRevisionAsync(Elsa.Foundation.Identity.Core.Iam.TenantMembershipRecord! membership, string? expectedRevision, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Foundation.Identity.Core.Iam.IamRevisionSaveResult!>
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfUserStore
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfUserStore.DeleteAsync(string! tenantId, string! userId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<bool>
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfUserStore.EfUserStore(Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.IdentityIamDbContext! context, Elsa.Persistence.Core.Contracts.IPersistenceAccessContextAccessor! accessContextAccessor, Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfIdentityAuthorityAggregateCoordinator? aggregateCoordinator = null, Elsa.Foundation.Identity.Core.Iam.IIdentityEmailUniquenessPolicy? emailUniquenessPolicy = null) -> void
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfUserStore.FindAsync(string! tenantId, string! userId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Foundation.Identity.Core.Iam.UserRecord?>
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfUserStore.FindByEmailAsync(string! tenantId, string! email, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Foundation.Identity.Core.Iam.UserRecord?>
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfUserStore.FindRevisionGuardAsync(string! tenantId, string! userId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Foundation.Identity.Core.Iam.IamRevisionGuard?>
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfUserStore.FindWithRevisionAsync(string! tenantId, string! userId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Foundation.Identity.Core.Iam.IamRevisionedRecord<Elsa.Foundation.Identity.Core.Iam.UserRecord!>?>
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfUserStore.ListPageAsync(string! tenantId, Elsa.Foundation.Identity.Core.Iam.IamPageRequest! request, string? search = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Foundation.Identity.Core.Iam.IamPage<Elsa.Foundation.Identity.Core.Iam.UserRecord!>!>
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfUserStore.SaveAsync(Elsa.Foundation.Identity.Core.Iam.UserRecord! user, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfUserStore.SaveWithRevisionAsync(Elsa.Foundation.Identity.Core.Iam.UserRecord! user, string? expectedRevision, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Foundation.Identity.Core.Iam.IamRevisionSaveResult!>
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfUserStore.SetStatusAsync(string! tenantId, string! userId, Elsa.Foundation.Identity.Core.Iam.UserStatus status, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<bool>
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.IIdentityUserLookupNormalizer
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.IIdentityUserLookupNormalizer.NormalizeEmail(string! email) -> string?
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.IIdentityUserLookupNormalizer.NormalizeUserName(string! userName) -> string?
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.IdentityEntityFrameworkAdapterSupport
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.IdentityEntityFrameworkRevisionSupport
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.IdentityUserLookupNormalizer
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.IdentityUserLookupNormalizer.NormalizeEmail(string! email) -> string?
+Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.IdentityUserLookupNormalizer.NormalizeUserName(string! userName) -> string?
+abstract Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.IdentityIamDbContext.ConfigureProvider(Microsoft.EntityFrameworkCore.ModelBuilder! modelBuilder) -> void
+abstract Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.IdentityIamDbContext.ExpectedProviderNameValue.get -> string!
+abstract Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.IdentityProviderConfigurationDbContext.ConfigureProvider(Microsoft.EntityFrameworkCore.ModelBuilder! modelBuilder) -> void
+abstract Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.IdentityProviderConfigurationDbContext.ExpectedProviderNameValue.get -> string!
+const Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.DependencyInjection.IdentityIamEntityFrameworkCoreRegistration.StoreBackendName = "entity-framework" -> string!
+const Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.DependencyInjection.IdentityProviderConfigurationEntityFrameworkCoreRegistration.StoreBackendName = "entity-framework" -> string!
+const Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.IdentityIamEfModule.ApplicationTableName = "identity_applications" -> string!
+const Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.IdentityIamEfModule.ClaimMappingTableName = "identity_claim_mappings" -> string!
+const Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.IdentityIamEfModule.CredentialTableName = "identity_credentials" -> string!
+const Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.IdentityIamEfModule.DefaultConnectionName = "Elsa" -> string!
+const Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.IdentityIamEfModule.DefaultSqliteConnectionString = "Data Source=elsa.db" -> string!
+const Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.IdentityIamEfModule.EmailReservationTableName = "identity_email_reservations" -> string!
+const Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.IdentityIamEfModule.ExternalIdentityTableName = "identity_external_logins" -> string!
+const Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.IdentityIamEfModule.HistoryModuleName = "ElsaIdentityIam" -> string!
+const Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.IdentityIamEfModule.MutationReceiptTableName = "identity_mutation_receipts" -> string!
+const Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.IdentityIamEfModule.RoleClaimTableName = "identity_role_claims" -> string!
+const Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.IdentityIamEfModule.RoleNameReservationTableName = "identity_role_name_reservations" -> string!
+const Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.IdentityIamEfModule.RoleTableName = "identity_roles" -> string!
+const Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.IdentityIamEfModule.SchemaFamily = "IdentityIam" -> string!
+const Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.IdentityIamEfModule.SchemaVersion = "1.0.0" -> string!
+const Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.IdentityIamEfModule.TenantMembershipTableName = "identity_tenant_memberships" -> string!
+const Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.IdentityIamEfModule.UserClaimTableName = "identity_user_claims" -> string!
+const Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.IdentityIamEfModule.UserNameReservationTableName = "identity_user_name_reservations" -> string!
+const Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.IdentityIamEfModule.UserRoleTableName = "identity_user_roles" -> string!
+const Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.IdentityIamEfModule.UserTableName = "identity_users" -> string!
+const Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.IdentityIamEfModule.UserTokenTableName = "identity_user_tokens" -> string!
+const Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.IdentityIamMySqlDbContext.CharacterSet = "utf8mb4" -> string!
+const Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.IdentityIamMySqlDbContext.ExpectedProviderName = "MySql.EntityFrameworkCore" -> string!
+const Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.IdentityIamPostgreSqlDbContext.ExpectedProviderName = "Npgsql.EntityFrameworkCore.PostgreSQL" -> string!
+const Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.IdentityIamSqlServerDbContext.ExpectedProviderName = "Microsoft.EntityFrameworkCore.SqlServer" -> string!
+const Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.IdentityIamSqliteDbContext.ExpectedProviderName = "Microsoft.EntityFrameworkCore.Sqlite" -> string!
+const Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.IdentityProviderConfigurationEfModule.DefaultConnectionName = "Elsa" -> string!
+const Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.IdentityProviderConfigurationEfModule.DefaultSqliteConnectionString = "Data Source=elsa.db" -> string!
+const Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.IdentityProviderConfigurationEfModule.GlobalTableName = "identity_global_provider_configurations" -> string!
+const Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.IdentityProviderConfigurationEfModule.HistoryModuleName = "ElsaIdentityProviderConfiguration" -> string!
+const Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.IdentityProviderConfigurationEfModule.SchemaFamily = "IdentityProviderConfiguration" -> string!
+const Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.IdentityProviderConfigurationEfModule.SchemaVersion = "1.0.0" -> string!
+const Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.IdentityProviderConfigurationEfModule.TenantTableName = "identity_provider_configurations" -> string!
+const Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.IdentityProviderConfigurationMySqlDbContext.CharacterSet = "utf8mb4" -> string!
+const Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.IdentityProviderConfigurationMySqlDbContext.ExpectedProviderName = "MySql.EntityFrameworkCore" -> string!
+const Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.IdentityProviderConfigurationPostgreSqlDbContext.ExpectedProviderName = "Npgsql.EntityFrameworkCore.PostgreSQL" -> string!
+const Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.IdentityProviderConfigurationSqlServerDbContext.ExpectedProviderName = "Microsoft.EntityFrameworkCore.SqlServer" -> string!
+const Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.IdentityProviderConfigurationSqliteDbContext.ExpectedProviderName = "Microsoft.EntityFrameworkCore.Sqlite" -> string!
+const Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfIdentityStoreSupport.MaximumMaterializedListEntries = 512 -> int
+const Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfIdentityStoreSupport.MaximumWriteAttempts = 3 -> int
+const Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfIdentityStoreSupport.SortableKeyWidthBytes = 802 -> int
+override Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.IdentityIamDbContext.OnModelCreating(Microsoft.EntityFrameworkCore.ModelBuilder! modelBuilder) -> void
+override Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.IdentityProviderConfigurationDbContext.OnModelCreating(Microsoft.EntityFrameworkCore.ModelBuilder! modelBuilder) -> void
+override Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfIdentityAtomicMutation.Equals(object? obj) -> bool
+override Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfIdentityAtomicMutation.GetHashCode() -> int
+override Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfIdentityAtomicMutation.ToString() -> string!
+override Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfIdentityAuthorityWriteResult.Equals(object? obj) -> bool
+override Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfIdentityAuthorityWriteResult.GetHashCode() -> int
+override Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfIdentityAuthorityWriteResult.ToString() -> string!
+override Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfIdentityWriteResult.Equals(object? obj) -> bool
+override Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfIdentityWriteResult.GetHashCode() -> int
+override Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfIdentityWriteResult.ToString() -> string!
+static Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.DependencyInjection.IdentityIamEntityFrameworkCoreRegistration.AddIdentityIamEntityFrameworkCore(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services, Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.DependencyInjection.IdentityIamEntityFrameworkCoreOptions! options) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
+static Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.DependencyInjection.IdentityIamEntityFrameworkCoreRegistration.EnsureCanAddIdentityIamEntityFrameworkCore(Microsoft.Extensions.DependencyInjection.IServiceCollection! services, Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.DependencyInjection.IdentityIamEntityFrameworkCoreOptions! options) -> void
+static Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.DependencyInjection.IdentityProviderConfigurationEntityFrameworkCoreRegistration.AddIdentityProviderConfigurationEntityFrameworkCore(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services, Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.DependencyInjection.IdentityProviderConfigurationEntityFrameworkCoreOptions! options) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
+static Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.IdentityIamDbContext.ApplyOrdinalCollation(Microsoft.EntityFrameworkCore.ModelBuilder! modelBuilder, string! providerName) -> void
+static Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.IdentityIamEfModule.HistoryTableName.get -> string!
+static Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.IdentityProviderConfigurationDbContext.ApplyOrdinalCollation(Microsoft.EntityFrameworkCore.ModelBuilder! modelBuilder, string! providerName) -> void
+static Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.IdentityProviderConfigurationEfModule.HistoryTableName.get -> string!
+static Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfIdentityAtomicMutation.Create(string! operationName, string! requestFingerprint, string? tenantId = null, string? idempotencyKey = null) -> Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfIdentityAtomicMutation!
+static Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfIdentityAtomicMutation.operator !=(Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfIdentityAtomicMutation? left, Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfIdentityAtomicMutation? right) -> bool
+static Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfIdentityAtomicMutation.operator ==(Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfIdentityAtomicMutation? left, Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfIdentityAtomicMutation? right) -> bool
+static Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfIdentityAuthorityWriteResult.operator !=(Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfIdentityAuthorityWriteResult? left, Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfIdentityAuthorityWriteResult? right) -> bool
+static Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfIdentityAuthorityWriteResult.operator ==(Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfIdentityAuthorityWriteResult? left, Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfIdentityAuthorityWriteResult? right) -> bool
+static Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfIdentityStoreSupport.Clear(Microsoft.EntityFrameworkCore.DbContext! context) -> void
+static Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfIdentityStoreSupport.CompoundKey(params string?[]! values) -> string!
+static Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfIdentityStoreSupport.Content(Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.ClaimMappingEntity! mapping) -> Elsa.Persistence.EntityFramework.EfSchemaRowContent!
+static Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfIdentityStoreSupport.Content(Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.RoleEntity! role, Elsa.Persistence.EntityFramework.EfSchemaChain? chain = null) -> Elsa.Persistence.EntityFramework.EfSchemaRowContent!
+static Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfIdentityStoreSupport.Content(Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.TenantMembershipEntity! membership) -> Elsa.Persistence.EntityFramework.EfSchemaRowContent!
+static Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfIdentityStoreSupport.Content(Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.UserEntity! user, Elsa.Persistence.EntityFramework.EfSchemaChain? chain = null) -> Elsa.Persistence.EntityFramework.EfSchemaRowContent!
+static Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfIdentityStoreSupport.DeserializeSet(string? json) -> System.Collections.Generic.IReadOnlySet<string!>!
+static Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfIdentityStoreSupport.EnsureEmailReservationIdentity(Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.EmailReservationEntity! entity, string! tenantId, string! normalizedEmail, string? expectedUserId = null) -> void
+static Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfIdentityStoreSupport.EnsureExternalIdentity(Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.ExternalIdentityEntity! entity, string! tenantId, string! provider, string! providerSubject, string? expectedUserId = null, string? issuer = null) -> void
+static Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfIdentityStoreSupport.EnsureRoleClaimIdentity(Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.RoleClaimEntity! entity, string! tenantId, string! roleId) -> void
+static Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfIdentityStoreSupport.EnsureRoleIdentity(Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.RoleEntity! entity, string! tenantId, string! roleId) -> void
+static Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfIdentityStoreSupport.EnsureRoleNameReservationIdentity(Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.RoleNameReservationEntity! entity, string! tenantId, string! normalizedRoleName, string? expectedRoleId = null) -> void
+static Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfIdentityStoreSupport.EnsureSaved(Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfIdentityWriteResult! result, string! failureMessage) -> void
+static Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfIdentityStoreSupport.EnsureTenant(Elsa.Persistence.Core.Contracts.IPersistenceAccessContextAccessor! accessor, string! tenantId) -> void
+static Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfIdentityStoreSupport.EnsureTenantMembershipIdentity(Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.TenantMembershipEntity! entity, string! tenantId, string! userId) -> void
+static Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfIdentityStoreSupport.EnsureUserClaimIdentity(Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.UserClaimEntity! entity, string! tenantId, string! userId) -> void
+static Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfIdentityStoreSupport.EnsureUserIdentity(Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.UserEntity! entity, string! tenantId, string! userId) -> void
+static Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfIdentityStoreSupport.EnsureUserNameReservationIdentity(Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.UserNameReservationEntity! entity, string! tenantId, string! normalizedUserName, string? expectedUserId = null) -> void
+static Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfIdentityStoreSupport.EnsureUserRoleIdentity(Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.UserRoleEntity! entity, string! tenantId, string! userId, string! roleId) -> void
+static Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfIdentityStoreSupport.EnsureUserTokenIdentity(Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.UserTokenEntity! entity, string! tenantId, string! userId) -> void
+static Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfIdentityStoreSupport.ExternalIdentityId(string! tenantId, string! provider, string! providerSubject, string? issuer = null) -> string!
+static Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfIdentityStoreSupport.ExternalOrderKey(string! provider, string! providerSubject) -> byte[]!
+static Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfIdentityStoreSupport.ExternalSubjectLookup(string! tenantId, string! providerSubject, string? issuer = null) -> string!
+static Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfIdentityStoreSupport.Failure(string! message, System.Exception! exception) -> Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Exceptions.IdentityEntityFrameworkPersistenceException!
+static Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfIdentityStoreSupport.Fingerprint(params string?[]! values) -> string!
+static Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfIdentityStoreSupport.InvalidRevision() -> Elsa.Foundation.Identity.Core.Iam.IamRevisionSaveResult!
+static Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfIdentityStoreSupport.IsMutationReceiptConflict(System.Exception! exception) -> bool
+static Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfIdentityStoreSupport.Lookup(string! tenantId, string? value) -> string!
+static Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfIdentityStoreSupport.LookupKey(string! tenantId, string? normalizedValue) -> string?
+static Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfIdentityStoreSupport.Normalize(string? value) -> string!
+static Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfIdentityStoreSupport.NormalizedEmail(Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.IIdentityUserLookupNormalizer! normalizer, string? email) -> string?
+static Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfIdentityStoreSupport.NormalizedUserName(Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.IIdentityUserLookupNormalizer! normalizer, string? userName) -> string?
+static Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfIdentityStoreSupport.ReadAsync<T>(Microsoft.EntityFrameworkCore.DbContext! context, string! operation, System.Func<System.Threading.Tasks.Task<T>!>! readAsync) -> System.Threading.Tasks.Task<T>!
+static Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfIdentityStoreSupport.ReadSet(Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.ClaimMappingEntity! mapping, string! column) -> System.Collections.Generic.IReadOnlySet<string!>!
+static Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfIdentityStoreSupport.ReadSet(Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.RoleEntity! role, string! column) -> System.Collections.Generic.IReadOnlySet<string!>!
+static Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfIdentityStoreSupport.ReadSet(Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.TenantMembershipEntity! membership, string! column) -> System.Collections.Generic.IReadOnlySet<string!>!
+static Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfIdentityStoreSupport.ReadSet(Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.UserEntity! user, string! column) -> System.Collections.Generic.IReadOnlySet<string!>!
+static Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfIdentityStoreSupport.RecordId(string! tenantId, string! recordId) -> string!
+static Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfIdentityStoreSupport.SerializeSet(System.Collections.Generic.IReadOnlySet<string!>! values) -> string!
+static Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfIdentityStoreSupport.SortableOrderKey(string! value, string! parameterName) -> byte[]!
+static Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfIdentityStoreSupport.TenantLookup(string! tenantId) -> string!
+static Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfIdentityStoreSupport.ToRevisionResult(Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfIdentityWriteResult! result) -> Elsa.Foundation.Identity.Core.Iam.IamRevisionSaveResult!
+static Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfIdentityStoreSupport.UniqueConflictUnit(System.Exception! exception) -> string?
+static Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfIdentityStoreSupport.Upgrade(Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.RoleEntity! role) -> void
+static Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfIdentityStoreSupport.Upgrade(Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.RoleEntity! role, Elsa.Persistence.EntityFramework.EfSchemaChain! chain) -> void
+static Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfIdentityStoreSupport.Upgrade(Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.UserEntity! user) -> void
+static Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfIdentityStoreSupport.Upgrade(Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.UserEntity! user, Elsa.Persistence.EntityFramework.EfSchemaChain! chain) -> void
+static Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfIdentityStoreSupport.ValidateIssuer(string? issuer) -> void
+static Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfIdentityWriteResult.operator !=(Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfIdentityWriteResult? left, Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfIdentityWriteResult? right) -> bool
+static Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfIdentityWriteResult.operator ==(Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfIdentityWriteResult? left, Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfIdentityWriteResult? right) -> bool
+static Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.IdentityEntityFrameworkAdapterSupport.CompoundKey(params string?[]! values) -> string!
+static Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.IdentityEntityFrameworkAdapterSupport.DeserializeSet(string? json) -> System.Collections.Generic.IReadOnlySet<string!>!
+static Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.IdentityEntityFrameworkAdapterSupport.EnsureReadable(string? schemaVersion) -> void
+static Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.IdentityEntityFrameworkAdapterSupport.FramedRecordId(params string?[]! values) -> string!
+static Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.IdentityEntityFrameworkAdapterSupport.Lookup(string! tenantId, string? value) -> string!
+static Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.IdentityEntityFrameworkAdapterSupport.Normalize(string? value) -> string!
+static Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.IdentityEntityFrameworkAdapterSupport.ReadAsync<T>(Microsoft.EntityFrameworkCore.DbContext! context, string! operation, System.Func<System.Threading.Tasks.Task<T>!>! readAsync) -> System.Threading.Tasks.Task<T>!
+static Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.IdentityEntityFrameworkAdapterSupport.ReadSet(Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.RoleEntity! role, string! column) -> System.Collections.Generic.IReadOnlySet<string!>!
+static Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.IdentityEntityFrameworkAdapterSupport.ReadSet(Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities.UserEntity! user, string! column) -> System.Collections.Generic.IReadOnlySet<string!>!
+static Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.IdentityEntityFrameworkAdapterSupport.RecordId(string! tenantId, string! recordId) -> string!
+static Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.IdentityEntityFrameworkAdapterSupport.TenantLookup(string! tenantId) -> string!
+static Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.IdentityEntityFrameworkRevisionSupport.FromRole(string! tenantId, string! roleId, long version) -> string!
+static Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.IdentityEntityFrameworkRevisionSupport.FromUser(string! tenantId, string! userId, long version) -> string!
+static Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.IdentityEntityFrameworkRevisionSupport.TryGetRoleVersion(string? value, string! tenantId, string! roleId, out long version) -> bool
+static Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.IdentityEntityFrameworkRevisionSupport.TryGetUserVersion(string? value, string! tenantId, string! userId, out long version) -> bool
+static Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.IdentityUserLookupNormalizer.Invariant.get -> Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.IdentityUserLookupNormalizer!
+static readonly Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.IdentityIamEfModule.Chain -> Elsa.Persistence.EntityFramework.EfSchemaChain!
+static readonly Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.IdentityProviderConfigurationEfModule.Chain -> Elsa.Persistence.EntityFramework.EfSchemaChain!
+static readonly Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfIdentityStoreSupport.TransientWrites -> Elsa.Persistence.EntityFramework.EfWriteRetry!
+static readonly Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores.EfIdentityStoreSupport.UnconditionalWrites -> Elsa.Persistence.EntityFramework.EfWriteRetry!
+virtual Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.IdentityIamEntityFrameworkCoreFeature.ConfigureServices(Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> void
+virtual Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.IdentityProviderConfigurationEntityFrameworkCoreFeature.ConfigureServices(Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> void
+~override Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Migrations.IdentityIam.MySql.Initial.BuildTargetModel(Microsoft.EntityFrameworkCore.ModelBuilder modelBuilder) -> void
+~override Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Migrations.IdentityIam.MySql.Initial.Down(Microsoft.EntityFrameworkCore.Migrations.MigrationBuilder migrationBuilder) -> void
+~override Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Migrations.IdentityIam.MySql.Initial.Up(Microsoft.EntityFrameworkCore.Migrations.MigrationBuilder migrationBuilder) -> void
+~override Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Migrations.IdentityIam.PostgreSql.Initial.BuildTargetModel(Microsoft.EntityFrameworkCore.ModelBuilder modelBuilder) -> void
+~override Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Migrations.IdentityIam.PostgreSql.Initial.Down(Microsoft.EntityFrameworkCore.Migrations.MigrationBuilder migrationBuilder) -> void
+~override Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Migrations.IdentityIam.PostgreSql.Initial.Up(Microsoft.EntityFrameworkCore.Migrations.MigrationBuilder migrationBuilder) -> void
+~override Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Migrations.IdentityIam.SqlServer.Initial.BuildTargetModel(Microsoft.EntityFrameworkCore.ModelBuilder modelBuilder) -> void
+~override Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Migrations.IdentityIam.SqlServer.Initial.Down(Microsoft.EntityFrameworkCore.Migrations.MigrationBuilder migrationBuilder) -> void
+~override Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Migrations.IdentityIam.SqlServer.Initial.Up(Microsoft.EntityFrameworkCore.Migrations.MigrationBuilder migrationBuilder) -> void
+~override Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Migrations.IdentityIam.Sqlite.Initial.BuildTargetModel(Microsoft.EntityFrameworkCore.ModelBuilder modelBuilder) -> void
+~override Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Migrations.IdentityIam.Sqlite.Initial.Down(Microsoft.EntityFrameworkCore.Migrations.MigrationBuilder migrationBuilder) -> void
+~override Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Migrations.IdentityIam.Sqlite.Initial.Up(Microsoft.EntityFrameworkCore.Migrations.MigrationBuilder migrationBuilder) -> void
+~override Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Migrations.IdentityProviderConfiguration.MySql.Initial.BuildTargetModel(Microsoft.EntityFrameworkCore.ModelBuilder modelBuilder) -> void
+~override Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Migrations.IdentityProviderConfiguration.MySql.Initial.Down(Microsoft.EntityFrameworkCore.Migrations.MigrationBuilder migrationBuilder) -> void
+~override Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Migrations.IdentityProviderConfiguration.MySql.Initial.Up(Microsoft.EntityFrameworkCore.Migrations.MigrationBuilder migrationBuilder) -> void
+~override Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Migrations.IdentityProviderConfiguration.PostgreSql.Initial.BuildTargetModel(Microsoft.EntityFrameworkCore.ModelBuilder modelBuilder) -> void
+~override Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Migrations.IdentityProviderConfiguration.PostgreSql.Initial.Down(Microsoft.EntityFrameworkCore.Migrations.MigrationBuilder migrationBuilder) -> void
+~override Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Migrations.IdentityProviderConfiguration.PostgreSql.Initial.Up(Microsoft.EntityFrameworkCore.Migrations.MigrationBuilder migrationBuilder) -> void
+~override Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Migrations.IdentityProviderConfiguration.SqlServer.Initial.BuildTargetModel(Microsoft.EntityFrameworkCore.ModelBuilder modelBuilder) -> void
+~override Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Migrations.IdentityProviderConfiguration.SqlServer.Initial.Down(Microsoft.EntityFrameworkCore.Migrations.MigrationBuilder migrationBuilder) -> void
+~override Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Migrations.IdentityProviderConfiguration.SqlServer.Initial.Up(Microsoft.EntityFrameworkCore.Migrations.MigrationBuilder migrationBuilder) -> void
+~override Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Migrations.IdentityProviderConfiguration.Sqlite.Initial.BuildTargetModel(Microsoft.EntityFrameworkCore.ModelBuilder modelBuilder) -> void
+~override Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Migrations.IdentityProviderConfiguration.Sqlite.Initial.Down(Microsoft.EntityFrameworkCore.Migrations.MigrationBuilder migrationBuilder) -> void
+~override Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Migrations.IdentityProviderConfiguration.Sqlite.Initial.Up(Microsoft.EntityFrameworkCore.Migrations.MigrationBuilder migrationBuilder) -> void

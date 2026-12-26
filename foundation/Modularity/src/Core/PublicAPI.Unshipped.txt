@@ -1,0 +1,427 @@
+#nullable enable
+Elsa.Modularity.Core.Contracts.DefaultFeatureActivationContextPreparerAttribute
+Elsa.Modularity.Core.Contracts.DefaultFeatureActivationContextPreparerAttribute.DefaultFeatureActivationContextPreparerAttribute() -> void
+Elsa.Modularity.Core.Contracts.IFeatureActivationContextPreparer
+Elsa.Modularity.Core.Contracts.IFeatureActivationContextPreparer.PrepareAsync(Elsa.Modularity.Core.Models.FeatureActivationContext! context, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Elsa.Modularity.Core.Models.FeatureActivationContext!>!
+Elsa.Modularity.Core.Contracts.IFeatureActivationGuard
+Elsa.Modularity.Core.Contracts.IFeatureActivationGuard.EvaluateAsync(Elsa.Modularity.Core.Models.FeatureActivationContext! context, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Elsa.Modularity.Core.Models.FeatureActivationDecision!>!
+Elsa.Modularity.Core.Contracts.IFeatureCatalogContributor
+Elsa.Modularity.Core.Contracts.IFeatureCatalogContributor.ContributeAsync(Elsa.Modularity.Core.Models.FeatureCatalogContributionContext! context, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+Elsa.Modularity.Core.Contracts.IFeatureManagementService
+Elsa.Modularity.Core.Contracts.IFeatureManagementService.ApplyAsync(Elsa.Modularity.Core.Models.FeatureApplyRequest! request, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Elsa.Modularity.Core.Models.FeatureApplyResult!>!
+Elsa.Modularity.Core.Contracts.IFeatureManagementService.GetCatalogAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Elsa.Modularity.Core.Models.FeatureCatalogResponse!>!
+Elsa.Modularity.Core.Contracts.IRuntimeFeatureCatalogRefresher
+Elsa.Modularity.Core.Contracts.IRuntimeFeatureCatalogRefresher.RefreshAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<int>!
+Elsa.Modularity.Core.Contracts.IShellActivationDiagnostics
+Elsa.Modularity.Core.Contracts.IShellActivationDiagnostics.Read() -> Elsa.Modularity.Core.Contracts.ShellActivationSnapshot!
+Elsa.Modularity.Core.Contracts.IShellFeatureConfigurationStore
+Elsa.Modularity.Core.Contracts.IShellFeatureConfigurationStore.LoadAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Elsa.Modularity.Core.Models.ShellFeatureConfigurationSnapshot!>!
+Elsa.Modularity.Core.Contracts.IShellFeatureConfigurationStore.SaveAsync(string! expectedRevision, System.Collections.Generic.IReadOnlyList<Elsa.Modularity.Core.Models.FeatureConfigurationChange!>! features, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Elsa.Modularity.Core.Models.ShellFeatureConfigurationSnapshot!>!
+Elsa.Modularity.Core.Contracts.IShellReloader
+Elsa.Modularity.Core.Contracts.IShellReloader.ReloadAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<int>!
+Elsa.Modularity.Core.Contracts.ShellActivationDiagnostic
+Elsa.Modularity.Core.Contracts.ShellActivationDiagnostic.<Clone>$() -> Elsa.Modularity.Core.Contracts.ShellActivationDiagnostic!
+Elsa.Modularity.Core.Contracts.ShellActivationDiagnostic.Attempts.get -> int
+Elsa.Modularity.Core.Contracts.ShellActivationDiagnostic.Attempts.init -> void
+Elsa.Modularity.Core.Contracts.ShellActivationDiagnostic.Deconstruct(out string! Shell, out int Attempts, out string! FailureType, out System.DateTimeOffset FirstFailedAt, out System.DateTimeOffset NextAttemptAt, out string? RefusingModule, out string? RefusalCode, out System.Collections.Generic.IReadOnlyList<string!>! PendingMigrations) -> void
+Elsa.Modularity.Core.Contracts.ShellActivationDiagnostic.Equals(Elsa.Modularity.Core.Contracts.ShellActivationDiagnostic? other) -> bool
+Elsa.Modularity.Core.Contracts.ShellActivationDiagnostic.FailureType.get -> string!
+Elsa.Modularity.Core.Contracts.ShellActivationDiagnostic.FailureType.init -> void
+Elsa.Modularity.Core.Contracts.ShellActivationDiagnostic.FirstFailedAt.get -> System.DateTimeOffset
+Elsa.Modularity.Core.Contracts.ShellActivationDiagnostic.FirstFailedAt.init -> void
+Elsa.Modularity.Core.Contracts.ShellActivationDiagnostic.NextAttemptAt.get -> System.DateTimeOffset
+Elsa.Modularity.Core.Contracts.ShellActivationDiagnostic.NextAttemptAt.init -> void
+Elsa.Modularity.Core.Contracts.ShellActivationDiagnostic.PendingMigrations.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Elsa.Modularity.Core.Contracts.ShellActivationDiagnostic.PendingMigrations.init -> void
+Elsa.Modularity.Core.Contracts.ShellActivationDiagnostic.RefusalCode.get -> string?
+Elsa.Modularity.Core.Contracts.ShellActivationDiagnostic.RefusalCode.init -> void
+Elsa.Modularity.Core.Contracts.ShellActivationDiagnostic.RefusingModule.get -> string?
+Elsa.Modularity.Core.Contracts.ShellActivationDiagnostic.RefusingModule.init -> void
+Elsa.Modularity.Core.Contracts.ShellActivationDiagnostic.Shell.get -> string!
+Elsa.Modularity.Core.Contracts.ShellActivationDiagnostic.Shell.init -> void
+Elsa.Modularity.Core.Contracts.ShellActivationDiagnostic.ShellActivationDiagnostic(string! Shell, int Attempts, string! FailureType, System.DateTimeOffset FirstFailedAt, System.DateTimeOffset NextAttemptAt, string? RefusingModule, string? RefusalCode, System.Collections.Generic.IReadOnlyList<string!>! PendingMigrations) -> void
+Elsa.Modularity.Core.Contracts.ShellActivationSnapshot
+Elsa.Modularity.Core.Contracts.ShellActivationSnapshot.<Clone>$() -> Elsa.Modularity.Core.Contracts.ShellActivationSnapshot!
+Elsa.Modularity.Core.Contracts.ShellActivationSnapshot.Deconstruct(out System.DateTimeOffset ObservedAt, out System.Collections.Generic.IReadOnlyList<Elsa.Modularity.Core.Contracts.ShellActivationDiagnostic!>! Failures) -> void
+Elsa.Modularity.Core.Contracts.ShellActivationSnapshot.Equals(Elsa.Modularity.Core.Contracts.ShellActivationSnapshot? other) -> bool
+Elsa.Modularity.Core.Contracts.ShellActivationSnapshot.Failures.get -> System.Collections.Generic.IReadOnlyList<Elsa.Modularity.Core.Contracts.ShellActivationDiagnostic!>!
+Elsa.Modularity.Core.Contracts.ShellActivationSnapshot.Failures.init -> void
+Elsa.Modularity.Core.Contracts.ShellActivationSnapshot.ObservedAt.get -> System.DateTimeOffset
+Elsa.Modularity.Core.Contracts.ShellActivationSnapshot.ObservedAt.init -> void
+Elsa.Modularity.Core.Contracts.ShellActivationSnapshot.ShellActivationSnapshot(System.DateTimeOffset ObservedAt, System.Collections.Generic.IReadOnlyList<Elsa.Modularity.Core.Contracts.ShellActivationDiagnostic!>! Failures) -> void
+Elsa.Modularity.Core.Exceptions.FeatureActivationRefusedException
+Elsa.Modularity.Core.Exceptions.FeatureActivationRefusedException.FeatureActivationRefusedException(System.Collections.Generic.IReadOnlyList<Elsa.Modularity.Core.Models.FeatureActivationRefusal!>! refusals) -> void
+Elsa.Modularity.Core.Exceptions.FeatureActivationRefusedException.Refusals.get -> System.Collections.Generic.IReadOnlyList<Elsa.Modularity.Core.Models.FeatureActivationRefusal!>!
+Elsa.Modularity.Core.Exceptions.FeatureCatalogRevisionConflictException
+Elsa.Modularity.Core.Exceptions.FeatureCatalogRevisionConflictException.ActualRevision.get -> string!
+Elsa.Modularity.Core.Exceptions.FeatureCatalogRevisionConflictException.ExpectedRevision.get -> string!
+Elsa.Modularity.Core.Exceptions.FeatureCatalogRevisionConflictException.FeatureCatalogRevisionConflictException(string! expectedRevision, string! actualRevision) -> void
+Elsa.Modularity.Core.Models.FeatureActivationContext
+Elsa.Modularity.Core.Models.FeatureActivationContext.<Clone>$() -> Elsa.Modularity.Core.Models.FeatureActivationContext!
+Elsa.Modularity.Core.Models.FeatureActivationContext.Deconstruct(out Elsa.Modularity.Core.Models.ShellFeatureConfigurationSnapshot! Shell, out Elsa.Modularity.Core.Models.FeatureApplyRequest! Request) -> void
+Elsa.Modularity.Core.Models.FeatureActivationContext.EnabledFeatures.get -> System.Collections.Generic.IReadOnlyList<Elsa.Modularity.Core.Models.FeatureApplyItem!>!
+Elsa.Modularity.Core.Models.FeatureActivationContext.Equals(Elsa.Modularity.Core.Models.FeatureActivationContext? other) -> bool
+Elsa.Modularity.Core.Models.FeatureActivationContext.FeatureActivationContext(Elsa.Modularity.Core.Models.ShellFeatureConfigurationSnapshot! Shell, Elsa.Modularity.Core.Models.FeatureApplyRequest! Request) -> void
+Elsa.Modularity.Core.Models.FeatureActivationContext.Request.get -> Elsa.Modularity.Core.Models.FeatureApplyRequest!
+Elsa.Modularity.Core.Models.FeatureActivationContext.Request.init -> void
+Elsa.Modularity.Core.Models.FeatureActivationContext.Shell.get -> Elsa.Modularity.Core.Models.ShellFeatureConfigurationSnapshot!
+Elsa.Modularity.Core.Models.FeatureActivationContext.Shell.init -> void
+Elsa.Modularity.Core.Models.FeatureActivationDecision
+Elsa.Modularity.Core.Models.FeatureActivationDecision.<Clone>$() -> Elsa.Modularity.Core.Models.FeatureActivationDecision!
+Elsa.Modularity.Core.Models.FeatureActivationDecision.Deconstruct(out System.Collections.Generic.IReadOnlyList<Elsa.Modularity.Core.Models.FeatureActivationRefusal!>! Refusals) -> void
+Elsa.Modularity.Core.Models.FeatureActivationDecision.Equals(Elsa.Modularity.Core.Models.FeatureActivationDecision? other) -> bool
+Elsa.Modularity.Core.Models.FeatureActivationDecision.FeatureActivationDecision(System.Collections.Generic.IReadOnlyList<Elsa.Modularity.Core.Models.FeatureActivationRefusal!>! Refusals) -> void
+Elsa.Modularity.Core.Models.FeatureActivationDecision.IsAllowed.get -> bool
+Elsa.Modularity.Core.Models.FeatureActivationDecision.Refusals.get -> System.Collections.Generic.IReadOnlyList<Elsa.Modularity.Core.Models.FeatureActivationRefusal!>!
+Elsa.Modularity.Core.Models.FeatureActivationDecision.Refusals.init -> void
+Elsa.Modularity.Core.Models.FeatureActivationRefusal
+Elsa.Modularity.Core.Models.FeatureActivationRefusal.<Clone>$() -> Elsa.Modularity.Core.Models.FeatureActivationRefusal!
+Elsa.Modularity.Core.Models.FeatureActivationRefusal.Deconstruct(out string! Feature, out string! Reason) -> void
+Elsa.Modularity.Core.Models.FeatureActivationRefusal.Equals(Elsa.Modularity.Core.Models.FeatureActivationRefusal? other) -> bool
+Elsa.Modularity.Core.Models.FeatureActivationRefusal.Feature.get -> string!
+Elsa.Modularity.Core.Models.FeatureActivationRefusal.Feature.init -> void
+Elsa.Modularity.Core.Models.FeatureActivationRefusal.FeatureActivationRefusal(string! Feature, string! Reason) -> void
+Elsa.Modularity.Core.Models.FeatureActivationRefusal.Reason.get -> string!
+Elsa.Modularity.Core.Models.FeatureActivationRefusal.Reason.init -> void
+Elsa.Modularity.Core.Models.FeatureApplyItem
+Elsa.Modularity.Core.Models.FeatureApplyItem.<Clone>$() -> Elsa.Modularity.Core.Models.FeatureApplyItem!
+Elsa.Modularity.Core.Models.FeatureApplyItem.Configuration.get -> System.Text.Json.JsonElement
+Elsa.Modularity.Core.Models.FeatureApplyItem.Configuration.init -> void
+Elsa.Modularity.Core.Models.FeatureApplyItem.Deconstruct(out string! Id, out bool Enabled, out System.Text.Json.JsonElement Configuration) -> void
+Elsa.Modularity.Core.Models.FeatureApplyItem.Enabled.get -> bool
+Elsa.Modularity.Core.Models.FeatureApplyItem.Enabled.init -> void
+Elsa.Modularity.Core.Models.FeatureApplyItem.Equals(Elsa.Modularity.Core.Models.FeatureApplyItem? other) -> bool
+Elsa.Modularity.Core.Models.FeatureApplyItem.FeatureApplyItem(string! Id, bool Enabled, System.Text.Json.JsonElement Configuration) -> void
+Elsa.Modularity.Core.Models.FeatureApplyItem.Id.get -> string!
+Elsa.Modularity.Core.Models.FeatureApplyItem.Id.init -> void
+Elsa.Modularity.Core.Models.FeatureApplyRequest
+Elsa.Modularity.Core.Models.FeatureApplyRequest.<Clone>$() -> Elsa.Modularity.Core.Models.FeatureApplyRequest!
+Elsa.Modularity.Core.Models.FeatureApplyRequest.Deconstruct(out string! Revision, out System.Collections.Generic.IReadOnlyList<Elsa.Modularity.Core.Models.FeatureApplyItem!>! Features) -> void
+Elsa.Modularity.Core.Models.FeatureApplyRequest.Equals(Elsa.Modularity.Core.Models.FeatureApplyRequest? other) -> bool
+Elsa.Modularity.Core.Models.FeatureApplyRequest.FeatureApplyRequest(string! Revision, System.Collections.Generic.IReadOnlyList<Elsa.Modularity.Core.Models.FeatureApplyItem!>! Features) -> void
+Elsa.Modularity.Core.Models.FeatureApplyRequest.Features.get -> System.Collections.Generic.IReadOnlyList<Elsa.Modularity.Core.Models.FeatureApplyItem!>!
+Elsa.Modularity.Core.Models.FeatureApplyRequest.Features.init -> void
+Elsa.Modularity.Core.Models.FeatureApplyRequest.Revision.get -> string!
+Elsa.Modularity.Core.Models.FeatureApplyRequest.Revision.init -> void
+Elsa.Modularity.Core.Models.FeatureApplyResult
+Elsa.Modularity.Core.Models.FeatureApplyResult.<Clone>$() -> Elsa.Modularity.Core.Models.FeatureApplyResult!
+Elsa.Modularity.Core.Models.FeatureApplyResult.Catalog.get -> Elsa.Modularity.Core.Models.FeatureCatalogResponse!
+Elsa.Modularity.Core.Models.FeatureApplyResult.Catalog.init -> void
+Elsa.Modularity.Core.Models.FeatureApplyResult.Deconstruct(out Elsa.Modularity.Core.Models.FeatureCatalogResponse! Catalog, out int FeatureDescriptorCount, out int ReloadedShellCount) -> void
+Elsa.Modularity.Core.Models.FeatureApplyResult.Equals(Elsa.Modularity.Core.Models.FeatureApplyResult? other) -> bool
+Elsa.Modularity.Core.Models.FeatureApplyResult.FeatureApplyResult(Elsa.Modularity.Core.Models.FeatureCatalogResponse! Catalog, int FeatureDescriptorCount, int ReloadedShellCount) -> void
+Elsa.Modularity.Core.Models.FeatureApplyResult.FeatureDescriptorCount.get -> int
+Elsa.Modularity.Core.Models.FeatureApplyResult.FeatureDescriptorCount.init -> void
+Elsa.Modularity.Core.Models.FeatureApplyResult.ReloadedShellCount.get -> int
+Elsa.Modularity.Core.Models.FeatureApplyResult.ReloadedShellCount.init -> void
+Elsa.Modularity.Core.Models.FeatureAvailability
+Elsa.Modularity.Core.Models.FeatureAvailability.<Clone>$() -> Elsa.Modularity.Core.Models.FeatureAvailability!
+Elsa.Modularity.Core.Models.FeatureAvailability.Deconstruct(out string! Status, out System.Collections.Generic.IReadOnlyList<Elsa.Modularity.Core.Models.FeatureAvailabilityReason!>! Reasons) -> void
+Elsa.Modularity.Core.Models.FeatureAvailability.Equals(Elsa.Modularity.Core.Models.FeatureAvailability? other) -> bool
+Elsa.Modularity.Core.Models.FeatureAvailability.FeatureAvailability(string! Status, System.Collections.Generic.IReadOnlyList<Elsa.Modularity.Core.Models.FeatureAvailabilityReason!>! Reasons) -> void
+Elsa.Modularity.Core.Models.FeatureAvailability.IsDormant.get -> bool
+Elsa.Modularity.Core.Models.FeatureAvailability.Reasons.get -> System.Collections.Generic.IReadOnlyList<Elsa.Modularity.Core.Models.FeatureAvailabilityReason!>!
+Elsa.Modularity.Core.Models.FeatureAvailability.Reasons.init -> void
+Elsa.Modularity.Core.Models.FeatureAvailability.Status.get -> string!
+Elsa.Modularity.Core.Models.FeatureAvailability.Status.init -> void
+Elsa.Modularity.Core.Models.FeatureAvailabilityReason
+Elsa.Modularity.Core.Models.FeatureAvailabilityReason.<Clone>$() -> Elsa.Modularity.Core.Models.FeatureAvailabilityReason!
+Elsa.Modularity.Core.Models.FeatureAvailabilityReason.Deconstruct(out string! Family, out string! Version, out string! Kind, out string! Reason) -> void
+Elsa.Modularity.Core.Models.FeatureAvailabilityReason.Equals(Elsa.Modularity.Core.Models.FeatureAvailabilityReason? other) -> bool
+Elsa.Modularity.Core.Models.FeatureAvailabilityReason.Family.get -> string!
+Elsa.Modularity.Core.Models.FeatureAvailabilityReason.Family.init -> void
+Elsa.Modularity.Core.Models.FeatureAvailabilityReason.FeatureAvailabilityReason(string! Family, string! Version, string! Kind, string! Reason) -> void
+Elsa.Modularity.Core.Models.FeatureAvailabilityReason.Kind.get -> string!
+Elsa.Modularity.Core.Models.FeatureAvailabilityReason.Kind.init -> void
+Elsa.Modularity.Core.Models.FeatureAvailabilityReason.Reason.get -> string!
+Elsa.Modularity.Core.Models.FeatureAvailabilityReason.Reason.init -> void
+Elsa.Modularity.Core.Models.FeatureAvailabilityReason.Version.get -> string!
+Elsa.Modularity.Core.Models.FeatureAvailabilityReason.Version.init -> void
+Elsa.Modularity.Core.Models.FeatureCatalogContributionContext
+Elsa.Modularity.Core.Models.FeatureCatalogContributionContext.FeatureCatalogContributionContext(Elsa.Modularity.Core.Models.ShellFeatureConfigurationSnapshot! shell) -> void
+Elsa.Modularity.Core.Models.FeatureCatalogContributionContext.GetOrAdd(string! id) -> Elsa.Modularity.Core.Models.FeatureCatalogItemBuilder!
+Elsa.Modularity.Core.Models.FeatureCatalogContributionContext.Items.get -> System.Collections.Generic.IReadOnlyDictionary<string!, Elsa.Modularity.Core.Models.FeatureCatalogItemBuilder!>!
+Elsa.Modularity.Core.Models.FeatureCatalogContributionContext.Shell.get -> Elsa.Modularity.Core.Models.ShellFeatureConfigurationSnapshot!
+Elsa.Modularity.Core.Models.FeatureCatalogItem
+Elsa.Modularity.Core.Models.FeatureCatalogItem.<Clone>$() -> Elsa.Modularity.Core.Models.FeatureCatalogItem!
+Elsa.Modularity.Core.Models.FeatureCatalogItem.Advanced.get -> bool
+Elsa.Modularity.Core.Models.FeatureCatalogItem.Advanced.init -> void
+Elsa.Modularity.Core.Models.FeatureCatalogItem.Availability.get -> Elsa.Modularity.Core.Models.FeatureAvailability?
+Elsa.Modularity.Core.Models.FeatureCatalogItem.Availability.init -> void
+Elsa.Modularity.Core.Models.FeatureCatalogItem.Categories.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Elsa.Modularity.Core.Models.FeatureCatalogItem.Categories.init -> void
+Elsa.Modularity.Core.Models.FeatureCatalogItem.Configuration.get -> System.Text.Json.JsonElement
+Elsa.Modularity.Core.Models.FeatureCatalogItem.Configuration.init -> void
+Elsa.Modularity.Core.Models.FeatureCatalogItem.Deconstruct(out string! Id, out string! DisplayName, out string? Description, out System.Collections.Generic.IReadOnlyList<string!>! Categories, out string! SourceKind, out string? PackageId, out string? PackageVersion, out bool Enabled, out System.Text.Json.JsonElement Configuration, out bool Advanced, out bool Experimental, out string? ManifestPath, out string? ManifestHash, out string? ReadError, out System.Collections.Generic.IReadOnlyList<Elsa.Modularity.Core.Models.FeatureSettingDescriptor!>! Settings, out System.Collections.Generic.IReadOnlyList<Elsa.Modularity.Core.Models.FeatureDependency!>! Dependencies) -> void
+Elsa.Modularity.Core.Models.FeatureCatalogItem.Dependencies.get -> System.Collections.Generic.IReadOnlyList<Elsa.Modularity.Core.Models.FeatureDependency!>!
+Elsa.Modularity.Core.Models.FeatureCatalogItem.Dependencies.init -> void
+Elsa.Modularity.Core.Models.FeatureCatalogItem.Description.get -> string?
+Elsa.Modularity.Core.Models.FeatureCatalogItem.Description.init -> void
+Elsa.Modularity.Core.Models.FeatureCatalogItem.DisplayName.get -> string!
+Elsa.Modularity.Core.Models.FeatureCatalogItem.DisplayName.init -> void
+Elsa.Modularity.Core.Models.FeatureCatalogItem.Enabled.get -> bool
+Elsa.Modularity.Core.Models.FeatureCatalogItem.Enabled.init -> void
+Elsa.Modularity.Core.Models.FeatureCatalogItem.Equals(Elsa.Modularity.Core.Models.FeatureCatalogItem? other) -> bool
+Elsa.Modularity.Core.Models.FeatureCatalogItem.Experimental.get -> bool
+Elsa.Modularity.Core.Models.FeatureCatalogItem.Experimental.init -> void
+Elsa.Modularity.Core.Models.FeatureCatalogItem.FeatureCatalogItem(string! Id, string! DisplayName, string? Description, System.Collections.Generic.IReadOnlyList<string!>! Categories, string! SourceKind, string? PackageId, string? PackageVersion, bool Enabled, System.Text.Json.JsonElement Configuration, bool Advanced, bool Experimental, string? ManifestPath, string? ManifestHash, string? ReadError, System.Collections.Generic.IReadOnlyList<Elsa.Modularity.Core.Models.FeatureSettingDescriptor!>! Settings, System.Collections.Generic.IReadOnlyList<Elsa.Modularity.Core.Models.FeatureDependency!>! Dependencies) -> void
+Elsa.Modularity.Core.Models.FeatureCatalogItem.Id.get -> string!
+Elsa.Modularity.Core.Models.FeatureCatalogItem.Id.init -> void
+Elsa.Modularity.Core.Models.FeatureCatalogItem.ManifestHash.get -> string?
+Elsa.Modularity.Core.Models.FeatureCatalogItem.ManifestHash.init -> void
+Elsa.Modularity.Core.Models.FeatureCatalogItem.ManifestPath.get -> string?
+Elsa.Modularity.Core.Models.FeatureCatalogItem.ManifestPath.init -> void
+Elsa.Modularity.Core.Models.FeatureCatalogItem.PackageId.get -> string?
+Elsa.Modularity.Core.Models.FeatureCatalogItem.PackageId.init -> void
+Elsa.Modularity.Core.Models.FeatureCatalogItem.PackageVersion.get -> string?
+Elsa.Modularity.Core.Models.FeatureCatalogItem.PackageVersion.init -> void
+Elsa.Modularity.Core.Models.FeatureCatalogItem.ReadError.get -> string?
+Elsa.Modularity.Core.Models.FeatureCatalogItem.ReadError.init -> void
+Elsa.Modularity.Core.Models.FeatureCatalogItem.RuntimeAvailable.get -> bool
+Elsa.Modularity.Core.Models.FeatureCatalogItem.RuntimeAvailable.init -> void
+Elsa.Modularity.Core.Models.FeatureCatalogItem.Settings.get -> System.Collections.Generic.IReadOnlyList<Elsa.Modularity.Core.Models.FeatureSettingDescriptor!>!
+Elsa.Modularity.Core.Models.FeatureCatalogItem.Settings.init -> void
+Elsa.Modularity.Core.Models.FeatureCatalogItem.SourceKind.get -> string!
+Elsa.Modularity.Core.Models.FeatureCatalogItem.SourceKind.init -> void
+Elsa.Modularity.Core.Models.FeatureCatalogItemBuilder
+Elsa.Modularity.Core.Models.FeatureCatalogItemBuilder.Advanced.get -> bool
+Elsa.Modularity.Core.Models.FeatureCatalogItemBuilder.Advanced.set -> void
+Elsa.Modularity.Core.Models.FeatureCatalogItemBuilder.Availability.get -> Elsa.Modularity.Core.Models.FeatureAvailability?
+Elsa.Modularity.Core.Models.FeatureCatalogItemBuilder.Availability.set -> void
+Elsa.Modularity.Core.Models.FeatureCatalogItemBuilder.Categories.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Elsa.Modularity.Core.Models.FeatureCatalogItemBuilder.Categories.set -> void
+Elsa.Modularity.Core.Models.FeatureCatalogItemBuilder.Configuration.get -> System.Text.Json.JsonElement
+Elsa.Modularity.Core.Models.FeatureCatalogItemBuilder.Configuration.set -> void
+Elsa.Modularity.Core.Models.FeatureCatalogItemBuilder.Dependencies.get -> System.Collections.Generic.IReadOnlyList<Elsa.Modularity.Core.Models.FeatureDependency!>!
+Elsa.Modularity.Core.Models.FeatureCatalogItemBuilder.Dependencies.set -> void
+Elsa.Modularity.Core.Models.FeatureCatalogItemBuilder.DependenciesResolved.get -> bool
+Elsa.Modularity.Core.Models.FeatureCatalogItemBuilder.DependenciesResolved.set -> void
+Elsa.Modularity.Core.Models.FeatureCatalogItemBuilder.Description.get -> string?
+Elsa.Modularity.Core.Models.FeatureCatalogItemBuilder.Description.set -> void
+Elsa.Modularity.Core.Models.FeatureCatalogItemBuilder.DisplayName.get -> string?
+Elsa.Modularity.Core.Models.FeatureCatalogItemBuilder.DisplayName.set -> void
+Elsa.Modularity.Core.Models.FeatureCatalogItemBuilder.Enabled.get -> bool
+Elsa.Modularity.Core.Models.FeatureCatalogItemBuilder.Enabled.set -> void
+Elsa.Modularity.Core.Models.FeatureCatalogItemBuilder.Experimental.get -> bool
+Elsa.Modularity.Core.Models.FeatureCatalogItemBuilder.Experimental.set -> void
+Elsa.Modularity.Core.Models.FeatureCatalogItemBuilder.FeatureCatalogItemBuilder() -> void
+Elsa.Modularity.Core.Models.FeatureCatalogItemBuilder.FeatureType.get -> System.Type?
+Elsa.Modularity.Core.Models.FeatureCatalogItemBuilder.FeatureType.set -> void
+Elsa.Modularity.Core.Models.FeatureCatalogItemBuilder.Id.get -> string!
+Elsa.Modularity.Core.Models.FeatureCatalogItemBuilder.Id.init -> void
+Elsa.Modularity.Core.Models.FeatureCatalogItemBuilder.ManifestHash.get -> string?
+Elsa.Modularity.Core.Models.FeatureCatalogItemBuilder.ManifestHash.set -> void
+Elsa.Modularity.Core.Models.FeatureCatalogItemBuilder.ManifestPath.get -> string?
+Elsa.Modularity.Core.Models.FeatureCatalogItemBuilder.ManifestPath.set -> void
+Elsa.Modularity.Core.Models.FeatureCatalogItemBuilder.PackageId.get -> string?
+Elsa.Modularity.Core.Models.FeatureCatalogItemBuilder.PackageId.set -> void
+Elsa.Modularity.Core.Models.FeatureCatalogItemBuilder.PackageVersion.get -> string?
+Elsa.Modularity.Core.Models.FeatureCatalogItemBuilder.PackageVersion.set -> void
+Elsa.Modularity.Core.Models.FeatureCatalogItemBuilder.ReadError.get -> string?
+Elsa.Modularity.Core.Models.FeatureCatalogItemBuilder.ReadError.set -> void
+Elsa.Modularity.Core.Models.FeatureCatalogItemBuilder.RuntimeAvailable.get -> bool
+Elsa.Modularity.Core.Models.FeatureCatalogItemBuilder.RuntimeAvailable.set -> void
+Elsa.Modularity.Core.Models.FeatureCatalogItemBuilder.Settings.get -> System.Collections.Generic.IReadOnlyList<Elsa.Modularity.Core.Models.FeatureSettingDescriptor!>!
+Elsa.Modularity.Core.Models.FeatureCatalogItemBuilder.Settings.set -> void
+Elsa.Modularity.Core.Models.FeatureCatalogItemBuilder.SourceKind.get -> string!
+Elsa.Modularity.Core.Models.FeatureCatalogItemBuilder.SourceKind.set -> void
+Elsa.Modularity.Core.Models.FeatureCatalogItemBuilder.ToItem() -> Elsa.Modularity.Core.Models.FeatureCatalogItem!
+Elsa.Modularity.Core.Models.FeatureCatalogResponse
+Elsa.Modularity.Core.Models.FeatureCatalogResponse.<Clone>$() -> Elsa.Modularity.Core.Models.FeatureCatalogResponse!
+Elsa.Modularity.Core.Models.FeatureCatalogResponse.Deconstruct(out string! Revision, out System.Collections.Generic.IReadOnlyList<Elsa.Modularity.Core.Models.FeatureCatalogItem!>! Features) -> void
+Elsa.Modularity.Core.Models.FeatureCatalogResponse.Equals(Elsa.Modularity.Core.Models.FeatureCatalogResponse? other) -> bool
+Elsa.Modularity.Core.Models.FeatureCatalogResponse.FeatureCatalogResponse(string! Revision, System.Collections.Generic.IReadOnlyList<Elsa.Modularity.Core.Models.FeatureCatalogItem!>! Features) -> void
+Elsa.Modularity.Core.Models.FeatureCatalogResponse.Features.get -> System.Collections.Generic.IReadOnlyList<Elsa.Modularity.Core.Models.FeatureCatalogItem!>!
+Elsa.Modularity.Core.Models.FeatureCatalogResponse.Features.init -> void
+Elsa.Modularity.Core.Models.FeatureCatalogResponse.Revision.get -> string!
+Elsa.Modularity.Core.Models.FeatureCatalogResponse.Revision.init -> void
+Elsa.Modularity.Core.Models.FeatureConfigurationChange
+Elsa.Modularity.Core.Models.FeatureConfigurationChange.<Clone>$() -> Elsa.Modularity.Core.Models.FeatureConfigurationChange!
+Elsa.Modularity.Core.Models.FeatureConfigurationChange.Configuration.get -> System.Text.Json.JsonElement
+Elsa.Modularity.Core.Models.FeatureConfigurationChange.Configuration.init -> void
+Elsa.Modularity.Core.Models.FeatureConfigurationChange.Deconstruct(out string! Id, out bool Enabled, out System.Text.Json.JsonElement Configuration) -> void
+Elsa.Modularity.Core.Models.FeatureConfigurationChange.Enabled.get -> bool
+Elsa.Modularity.Core.Models.FeatureConfigurationChange.Enabled.init -> void
+Elsa.Modularity.Core.Models.FeatureConfigurationChange.Equals(Elsa.Modularity.Core.Models.FeatureConfigurationChange? other) -> bool
+Elsa.Modularity.Core.Models.FeatureConfigurationChange.FeatureConfigurationChange(string! Id, bool Enabled, System.Text.Json.JsonElement Configuration) -> void
+Elsa.Modularity.Core.Models.FeatureConfigurationChange.Id.get -> string!
+Elsa.Modularity.Core.Models.FeatureConfigurationChange.Id.init -> void
+Elsa.Modularity.Core.Models.FeatureDependency
+Elsa.Modularity.Core.Models.FeatureDependency.<Clone>$() -> Elsa.Modularity.Core.Models.FeatureDependency!
+Elsa.Modularity.Core.Models.FeatureDependency.Deconstruct(out string! Id, out bool Optional) -> void
+Elsa.Modularity.Core.Models.FeatureDependency.Equals(Elsa.Modularity.Core.Models.FeatureDependency? other) -> bool
+Elsa.Modularity.Core.Models.FeatureDependency.FeatureDependency(string! Id, bool Optional) -> void
+Elsa.Modularity.Core.Models.FeatureDependency.Id.get -> string!
+Elsa.Modularity.Core.Models.FeatureDependency.Id.init -> void
+Elsa.Modularity.Core.Models.FeatureDependency.Optional.get -> bool
+Elsa.Modularity.Core.Models.FeatureDependency.Optional.init -> void
+Elsa.Modularity.Core.Models.FeatureSettingDescriptor
+Elsa.Modularity.Core.Models.FeatureSettingDescriptor.<Clone>$() -> Elsa.Modularity.Core.Models.FeatureSettingDescriptor!
+Elsa.Modularity.Core.Models.FeatureSettingDescriptor.Advanced.get -> bool
+Elsa.Modularity.Core.Models.FeatureSettingDescriptor.Advanced.init -> void
+Elsa.Modularity.Core.Models.FeatureSettingDescriptor.Category.get -> string?
+Elsa.Modularity.Core.Models.FeatureSettingDescriptor.Category.init -> void
+Elsa.Modularity.Core.Models.FeatureSettingDescriptor.ClrType.get -> string?
+Elsa.Modularity.Core.Models.FeatureSettingDescriptor.ClrType.init -> void
+Elsa.Modularity.Core.Models.FeatureSettingDescriptor.Deconstruct(out string! Name, out string! DisplayName, out string? Description, out string? Category, out string? Group, out string? ClrType, out string? JsonType, out bool Required, out System.Text.Json.JsonElement? DefaultValue, out bool Secret, out bool Sensitive, out bool RestartRequired, out bool Advanced, out bool Experimental, out string? UIHint, out string? OptionsProvider, out System.Collections.Generic.IReadOnlyList<Elsa.Modularity.Core.Models.FeatureSettingOptionDescriptor!>! Options) -> void
+Elsa.Modularity.Core.Models.FeatureSettingDescriptor.DefaultValue.get -> System.Text.Json.JsonElement?
+Elsa.Modularity.Core.Models.FeatureSettingDescriptor.DefaultValue.init -> void
+Elsa.Modularity.Core.Models.FeatureSettingDescriptor.Description.get -> string?
+Elsa.Modularity.Core.Models.FeatureSettingDescriptor.Description.init -> void
+Elsa.Modularity.Core.Models.FeatureSettingDescriptor.DisplayName.get -> string!
+Elsa.Modularity.Core.Models.FeatureSettingDescriptor.DisplayName.init -> void
+Elsa.Modularity.Core.Models.FeatureSettingDescriptor.Equals(Elsa.Modularity.Core.Models.FeatureSettingDescriptor? other) -> bool
+Elsa.Modularity.Core.Models.FeatureSettingDescriptor.Experimental.get -> bool
+Elsa.Modularity.Core.Models.FeatureSettingDescriptor.Experimental.init -> void
+Elsa.Modularity.Core.Models.FeatureSettingDescriptor.FeatureSettingDescriptor(string! Name, string! DisplayName, string? Description, string? Category, string? Group, string? ClrType, string? JsonType, bool Required, System.Text.Json.JsonElement? DefaultValue, bool Secret, bool Sensitive, bool RestartRequired, bool Advanced, bool Experimental, string? UIHint, string? OptionsProvider, System.Collections.Generic.IReadOnlyList<Elsa.Modularity.Core.Models.FeatureSettingOptionDescriptor!>! Options) -> void
+Elsa.Modularity.Core.Models.FeatureSettingDescriptor.Group.get -> string?
+Elsa.Modularity.Core.Models.FeatureSettingDescriptor.Group.init -> void
+Elsa.Modularity.Core.Models.FeatureSettingDescriptor.JsonType.get -> string?
+Elsa.Modularity.Core.Models.FeatureSettingDescriptor.JsonType.init -> void
+Elsa.Modularity.Core.Models.FeatureSettingDescriptor.Name.get -> string!
+Elsa.Modularity.Core.Models.FeatureSettingDescriptor.Name.init -> void
+Elsa.Modularity.Core.Models.FeatureSettingDescriptor.Options.get -> System.Collections.Generic.IReadOnlyList<Elsa.Modularity.Core.Models.FeatureSettingOptionDescriptor!>!
+Elsa.Modularity.Core.Models.FeatureSettingDescriptor.Options.init -> void
+Elsa.Modularity.Core.Models.FeatureSettingDescriptor.OptionsProvider.get -> string?
+Elsa.Modularity.Core.Models.FeatureSettingDescriptor.OptionsProvider.init -> void
+Elsa.Modularity.Core.Models.FeatureSettingDescriptor.Required.get -> bool
+Elsa.Modularity.Core.Models.FeatureSettingDescriptor.Required.init -> void
+Elsa.Modularity.Core.Models.FeatureSettingDescriptor.RestartRequired.get -> bool
+Elsa.Modularity.Core.Models.FeatureSettingDescriptor.RestartRequired.init -> void
+Elsa.Modularity.Core.Models.FeatureSettingDescriptor.Secret.get -> bool
+Elsa.Modularity.Core.Models.FeatureSettingDescriptor.Secret.init -> void
+Elsa.Modularity.Core.Models.FeatureSettingDescriptor.Sensitive.get -> bool
+Elsa.Modularity.Core.Models.FeatureSettingDescriptor.Sensitive.init -> void
+Elsa.Modularity.Core.Models.FeatureSettingDescriptor.UIHint.get -> string?
+Elsa.Modularity.Core.Models.FeatureSettingDescriptor.UIHint.init -> void
+Elsa.Modularity.Core.Models.FeatureSettingOptionDescriptor
+Elsa.Modularity.Core.Models.FeatureSettingOptionDescriptor.<Clone>$() -> Elsa.Modularity.Core.Models.FeatureSettingOptionDescriptor!
+Elsa.Modularity.Core.Models.FeatureSettingOptionDescriptor.Deconstruct(out string! Label, out System.Text.Json.JsonElement Value, out string? Description) -> void
+Elsa.Modularity.Core.Models.FeatureSettingOptionDescriptor.Description.get -> string?
+Elsa.Modularity.Core.Models.FeatureSettingOptionDescriptor.Description.init -> void
+Elsa.Modularity.Core.Models.FeatureSettingOptionDescriptor.Equals(Elsa.Modularity.Core.Models.FeatureSettingOptionDescriptor? other) -> bool
+Elsa.Modularity.Core.Models.FeatureSettingOptionDescriptor.FeatureSettingOptionDescriptor(string! Label, System.Text.Json.JsonElement Value, string? Description) -> void
+Elsa.Modularity.Core.Models.FeatureSettingOptionDescriptor.Label.get -> string!
+Elsa.Modularity.Core.Models.FeatureSettingOptionDescriptor.Label.init -> void
+Elsa.Modularity.Core.Models.FeatureSettingOptionDescriptor.Value.get -> System.Text.Json.JsonElement
+Elsa.Modularity.Core.Models.FeatureSettingOptionDescriptor.Value.init -> void
+Elsa.Modularity.Core.Models.FeatureSourceKinds
+Elsa.Modularity.Core.Models.ShellFeatureConfigurationSnapshot
+Elsa.Modularity.Core.Models.ShellFeatureConfigurationSnapshot.<Clone>$() -> Elsa.Modularity.Core.Models.ShellFeatureConfigurationSnapshot!
+Elsa.Modularity.Core.Models.ShellFeatureConfigurationSnapshot.Configuration.get -> System.Text.Json.JsonElement
+Elsa.Modularity.Core.Models.ShellFeatureConfigurationSnapshot.Configuration.init -> void
+Elsa.Modularity.Core.Models.ShellFeatureConfigurationSnapshot.Deconstruct(out string! ShellId, out string! Revision, out System.Collections.Generic.IReadOnlyDictionary<string!, System.Text.Json.JsonElement>! Features, out System.Text.Json.JsonElement Configuration) -> void
+Elsa.Modularity.Core.Models.ShellFeatureConfigurationSnapshot.Equals(Elsa.Modularity.Core.Models.ShellFeatureConfigurationSnapshot? other) -> bool
+Elsa.Modularity.Core.Models.ShellFeatureConfigurationSnapshot.Features.get -> System.Collections.Generic.IReadOnlyDictionary<string!, System.Text.Json.JsonElement>!
+Elsa.Modularity.Core.Models.ShellFeatureConfigurationSnapshot.Features.init -> void
+Elsa.Modularity.Core.Models.ShellFeatureConfigurationSnapshot.Revision.get -> string!
+Elsa.Modularity.Core.Models.ShellFeatureConfigurationSnapshot.Revision.init -> void
+Elsa.Modularity.Core.Models.ShellFeatureConfigurationSnapshot.ShellFeatureConfigurationSnapshot(string! ShellId, string! Revision, System.Collections.Generic.IReadOnlyDictionary<string!, System.Text.Json.JsonElement>! Features, System.Text.Json.JsonElement Configuration = default(System.Text.Json.JsonElement)) -> void
+Elsa.Modularity.Core.Models.ShellFeatureConfigurationSnapshot.ShellId.get -> string!
+Elsa.Modularity.Core.Models.ShellFeatureConfigurationSnapshot.ShellId.init -> void
+Elsa.Modularity.Core.Models.ShellRestartRequirement
+Elsa.Modularity.Core.Models.ShellRestartRequirement.<Clone>$() -> Elsa.Modularity.Core.Models.ShellRestartRequirement!
+Elsa.Modularity.Core.Models.ShellRestartRequirement.Deconstruct(out string! FeatureName) -> void
+Elsa.Modularity.Core.Models.ShellRestartRequirement.Equals(Elsa.Modularity.Core.Models.ShellRestartRequirement? other) -> bool
+Elsa.Modularity.Core.Models.ShellRestartRequirement.FeatureName.get -> string!
+Elsa.Modularity.Core.Models.ShellRestartRequirement.FeatureName.init -> void
+Elsa.Modularity.Core.Models.ShellRestartRequirement.ShellRestartRequirement(string! FeatureName) -> void
+const Elsa.Modularity.Core.Models.FeatureAvailability.AvailableStatus = "available" -> string!
+const Elsa.Modularity.Core.Models.FeatureAvailability.DormantStatus = "dormant" -> string!
+const Elsa.Modularity.Core.Models.FeatureSourceKinds.Manifest = "manifest" -> string!
+const Elsa.Modularity.Core.Models.FeatureSourceKinds.ManifestError = "manifest-error" -> string!
+const Elsa.Modularity.Core.Models.FeatureSourceKinds.Runtime = "runtime" -> string!
+const Elsa.Modularity.Core.Models.FeatureSourceKinds.Shell = "shell" -> string!
+override Elsa.Modularity.Core.Contracts.ShellActivationDiagnostic.Equals(object? obj) -> bool
+override Elsa.Modularity.Core.Contracts.ShellActivationDiagnostic.GetHashCode() -> int
+override Elsa.Modularity.Core.Contracts.ShellActivationDiagnostic.ToString() -> string!
+override Elsa.Modularity.Core.Contracts.ShellActivationSnapshot.Equals(object? obj) -> bool
+override Elsa.Modularity.Core.Contracts.ShellActivationSnapshot.GetHashCode() -> int
+override Elsa.Modularity.Core.Contracts.ShellActivationSnapshot.ToString() -> string!
+override Elsa.Modularity.Core.Models.FeatureActivationContext.Equals(object? obj) -> bool
+override Elsa.Modularity.Core.Models.FeatureActivationContext.GetHashCode() -> int
+override Elsa.Modularity.Core.Models.FeatureActivationContext.ToString() -> string!
+override Elsa.Modularity.Core.Models.FeatureActivationDecision.Equals(object? obj) -> bool
+override Elsa.Modularity.Core.Models.FeatureActivationDecision.GetHashCode() -> int
+override Elsa.Modularity.Core.Models.FeatureActivationDecision.ToString() -> string!
+override Elsa.Modularity.Core.Models.FeatureActivationRefusal.Equals(object? obj) -> bool
+override Elsa.Modularity.Core.Models.FeatureActivationRefusal.GetHashCode() -> int
+override Elsa.Modularity.Core.Models.FeatureActivationRefusal.ToString() -> string!
+override Elsa.Modularity.Core.Models.FeatureApplyItem.Equals(object? obj) -> bool
+override Elsa.Modularity.Core.Models.FeatureApplyItem.GetHashCode() -> int
+override Elsa.Modularity.Core.Models.FeatureApplyItem.ToString() -> string!
+override Elsa.Modularity.Core.Models.FeatureApplyRequest.Equals(object? obj) -> bool
+override Elsa.Modularity.Core.Models.FeatureApplyRequest.GetHashCode() -> int
+override Elsa.Modularity.Core.Models.FeatureApplyRequest.ToString() -> string!
+override Elsa.Modularity.Core.Models.FeatureApplyResult.Equals(object? obj) -> bool
+override Elsa.Modularity.Core.Models.FeatureApplyResult.GetHashCode() -> int
+override Elsa.Modularity.Core.Models.FeatureApplyResult.ToString() -> string!
+override Elsa.Modularity.Core.Models.FeatureAvailability.Equals(object? obj) -> bool
+override Elsa.Modularity.Core.Models.FeatureAvailability.GetHashCode() -> int
+override Elsa.Modularity.Core.Models.FeatureAvailability.ToString() -> string!
+override Elsa.Modularity.Core.Models.FeatureAvailabilityReason.Equals(object? obj) -> bool
+override Elsa.Modularity.Core.Models.FeatureAvailabilityReason.GetHashCode() -> int
+override Elsa.Modularity.Core.Models.FeatureAvailabilityReason.ToString() -> string!
+override Elsa.Modularity.Core.Models.FeatureCatalogItem.Equals(object? obj) -> bool
+override Elsa.Modularity.Core.Models.FeatureCatalogItem.GetHashCode() -> int
+override Elsa.Modularity.Core.Models.FeatureCatalogItem.ToString() -> string!
+override Elsa.Modularity.Core.Models.FeatureCatalogResponse.Equals(object? obj) -> bool
+override Elsa.Modularity.Core.Models.FeatureCatalogResponse.GetHashCode() -> int
+override Elsa.Modularity.Core.Models.FeatureCatalogResponse.ToString() -> string!
+override Elsa.Modularity.Core.Models.FeatureConfigurationChange.Equals(object? obj) -> bool
+override Elsa.Modularity.Core.Models.FeatureConfigurationChange.GetHashCode() -> int
+override Elsa.Modularity.Core.Models.FeatureConfigurationChange.ToString() -> string!
+override Elsa.Modularity.Core.Models.FeatureDependency.Equals(object? obj) -> bool
+override Elsa.Modularity.Core.Models.FeatureDependency.GetHashCode() -> int
+override Elsa.Modularity.Core.Models.FeatureDependency.ToString() -> string!
+override Elsa.Modularity.Core.Models.FeatureSettingDescriptor.Equals(object? obj) -> bool
+override Elsa.Modularity.Core.Models.FeatureSettingDescriptor.GetHashCode() -> int
+override Elsa.Modularity.Core.Models.FeatureSettingDescriptor.ToString() -> string!
+override Elsa.Modularity.Core.Models.FeatureSettingOptionDescriptor.Equals(object? obj) -> bool
+override Elsa.Modularity.Core.Models.FeatureSettingOptionDescriptor.GetHashCode() -> int
+override Elsa.Modularity.Core.Models.FeatureSettingOptionDescriptor.ToString() -> string!
+override Elsa.Modularity.Core.Models.ShellFeatureConfigurationSnapshot.Equals(object? obj) -> bool
+override Elsa.Modularity.Core.Models.ShellFeatureConfigurationSnapshot.GetHashCode() -> int
+override Elsa.Modularity.Core.Models.ShellFeatureConfigurationSnapshot.ToString() -> string!
+override Elsa.Modularity.Core.Models.ShellRestartRequirement.Equals(object? obj) -> bool
+override Elsa.Modularity.Core.Models.ShellRestartRequirement.GetHashCode() -> int
+override Elsa.Modularity.Core.Models.ShellRestartRequirement.ToString() -> string!
+static Elsa.Modularity.Core.Contracts.ShellActivationDiagnostic.operator !=(Elsa.Modularity.Core.Contracts.ShellActivationDiagnostic? left, Elsa.Modularity.Core.Contracts.ShellActivationDiagnostic? right) -> bool
+static Elsa.Modularity.Core.Contracts.ShellActivationDiagnostic.operator ==(Elsa.Modularity.Core.Contracts.ShellActivationDiagnostic? left, Elsa.Modularity.Core.Contracts.ShellActivationDiagnostic? right) -> bool
+static Elsa.Modularity.Core.Contracts.ShellActivationSnapshot.operator !=(Elsa.Modularity.Core.Contracts.ShellActivationSnapshot? left, Elsa.Modularity.Core.Contracts.ShellActivationSnapshot? right) -> bool
+static Elsa.Modularity.Core.Contracts.ShellActivationSnapshot.operator ==(Elsa.Modularity.Core.Contracts.ShellActivationSnapshot? left, Elsa.Modularity.Core.Contracts.ShellActivationSnapshot? right) -> bool
+static Elsa.Modularity.Core.Models.FeatureActivationContext.operator !=(Elsa.Modularity.Core.Models.FeatureActivationContext? left, Elsa.Modularity.Core.Models.FeatureActivationContext? right) -> bool
+static Elsa.Modularity.Core.Models.FeatureActivationContext.operator ==(Elsa.Modularity.Core.Models.FeatureActivationContext? left, Elsa.Modularity.Core.Models.FeatureActivationContext? right) -> bool
+static Elsa.Modularity.Core.Models.FeatureActivationDecision.Refused(params Elsa.Modularity.Core.Models.FeatureActivationRefusal![]! refusals) -> Elsa.Modularity.Core.Models.FeatureActivationDecision!
+static Elsa.Modularity.Core.Models.FeatureActivationDecision.operator !=(Elsa.Modularity.Core.Models.FeatureActivationDecision? left, Elsa.Modularity.Core.Models.FeatureActivationDecision? right) -> bool
+static Elsa.Modularity.Core.Models.FeatureActivationDecision.operator ==(Elsa.Modularity.Core.Models.FeatureActivationDecision? left, Elsa.Modularity.Core.Models.FeatureActivationDecision? right) -> bool
+static Elsa.Modularity.Core.Models.FeatureActivationRefusal.operator !=(Elsa.Modularity.Core.Models.FeatureActivationRefusal? left, Elsa.Modularity.Core.Models.FeatureActivationRefusal? right) -> bool
+static Elsa.Modularity.Core.Models.FeatureActivationRefusal.operator ==(Elsa.Modularity.Core.Models.FeatureActivationRefusal? left, Elsa.Modularity.Core.Models.FeatureActivationRefusal? right) -> bool
+static Elsa.Modularity.Core.Models.FeatureApplyItem.operator !=(Elsa.Modularity.Core.Models.FeatureApplyItem? left, Elsa.Modularity.Core.Models.FeatureApplyItem? right) -> bool
+static Elsa.Modularity.Core.Models.FeatureApplyItem.operator ==(Elsa.Modularity.Core.Models.FeatureApplyItem? left, Elsa.Modularity.Core.Models.FeatureApplyItem? right) -> bool
+static Elsa.Modularity.Core.Models.FeatureApplyRequest.operator !=(Elsa.Modularity.Core.Models.FeatureApplyRequest? left, Elsa.Modularity.Core.Models.FeatureApplyRequest? right) -> bool
+static Elsa.Modularity.Core.Models.FeatureApplyRequest.operator ==(Elsa.Modularity.Core.Models.FeatureApplyRequest? left, Elsa.Modularity.Core.Models.FeatureApplyRequest? right) -> bool
+static Elsa.Modularity.Core.Models.FeatureApplyResult.operator !=(Elsa.Modularity.Core.Models.FeatureApplyResult? left, Elsa.Modularity.Core.Models.FeatureApplyResult? right) -> bool
+static Elsa.Modularity.Core.Models.FeatureApplyResult.operator ==(Elsa.Modularity.Core.Models.FeatureApplyResult? left, Elsa.Modularity.Core.Models.FeatureApplyResult? right) -> bool
+static Elsa.Modularity.Core.Models.FeatureAvailability.Available.get -> Elsa.Modularity.Core.Models.FeatureAvailability!
+static Elsa.Modularity.Core.Models.FeatureAvailability.operator !=(Elsa.Modularity.Core.Models.FeatureAvailability? left, Elsa.Modularity.Core.Models.FeatureAvailability? right) -> bool
+static Elsa.Modularity.Core.Models.FeatureAvailability.operator ==(Elsa.Modularity.Core.Models.FeatureAvailability? left, Elsa.Modularity.Core.Models.FeatureAvailability? right) -> bool
+static Elsa.Modularity.Core.Models.FeatureAvailabilityReason.operator !=(Elsa.Modularity.Core.Models.FeatureAvailabilityReason? left, Elsa.Modularity.Core.Models.FeatureAvailabilityReason? right) -> bool
+static Elsa.Modularity.Core.Models.FeatureAvailabilityReason.operator ==(Elsa.Modularity.Core.Models.FeatureAvailabilityReason? left, Elsa.Modularity.Core.Models.FeatureAvailabilityReason? right) -> bool
+static Elsa.Modularity.Core.Models.FeatureCatalogItem.operator !=(Elsa.Modularity.Core.Models.FeatureCatalogItem? left, Elsa.Modularity.Core.Models.FeatureCatalogItem? right) -> bool
+static Elsa.Modularity.Core.Models.FeatureCatalogItem.operator ==(Elsa.Modularity.Core.Models.FeatureCatalogItem? left, Elsa.Modularity.Core.Models.FeatureCatalogItem? right) -> bool
+static Elsa.Modularity.Core.Models.FeatureCatalogResponse.operator !=(Elsa.Modularity.Core.Models.FeatureCatalogResponse? left, Elsa.Modularity.Core.Models.FeatureCatalogResponse? right) -> bool
+static Elsa.Modularity.Core.Models.FeatureCatalogResponse.operator ==(Elsa.Modularity.Core.Models.FeatureCatalogResponse? left, Elsa.Modularity.Core.Models.FeatureCatalogResponse? right) -> bool
+static Elsa.Modularity.Core.Models.FeatureConfigurationChange.operator !=(Elsa.Modularity.Core.Models.FeatureConfigurationChange? left, Elsa.Modularity.Core.Models.FeatureConfigurationChange? right) -> bool
+static Elsa.Modularity.Core.Models.FeatureConfigurationChange.operator ==(Elsa.Modularity.Core.Models.FeatureConfigurationChange? left, Elsa.Modularity.Core.Models.FeatureConfigurationChange? right) -> bool
+static Elsa.Modularity.Core.Models.FeatureDependency.operator !=(Elsa.Modularity.Core.Models.FeatureDependency? left, Elsa.Modularity.Core.Models.FeatureDependency? right) -> bool
+static Elsa.Modularity.Core.Models.FeatureDependency.operator ==(Elsa.Modularity.Core.Models.FeatureDependency? left, Elsa.Modularity.Core.Models.FeatureDependency? right) -> bool
+static Elsa.Modularity.Core.Models.FeatureSettingDescriptor.operator !=(Elsa.Modularity.Core.Models.FeatureSettingDescriptor? left, Elsa.Modularity.Core.Models.FeatureSettingDescriptor? right) -> bool
+static Elsa.Modularity.Core.Models.FeatureSettingDescriptor.operator ==(Elsa.Modularity.Core.Models.FeatureSettingDescriptor? left, Elsa.Modularity.Core.Models.FeatureSettingDescriptor? right) -> bool
+static Elsa.Modularity.Core.Models.FeatureSettingOptionDescriptor.operator !=(Elsa.Modularity.Core.Models.FeatureSettingOptionDescriptor? left, Elsa.Modularity.Core.Models.FeatureSettingOptionDescriptor? right) -> bool
+static Elsa.Modularity.Core.Models.FeatureSettingOptionDescriptor.operator ==(Elsa.Modularity.Core.Models.FeatureSettingOptionDescriptor? left, Elsa.Modularity.Core.Models.FeatureSettingOptionDescriptor? right) -> bool
+static Elsa.Modularity.Core.Models.ShellFeatureConfigurationSnapshot.operator !=(Elsa.Modularity.Core.Models.ShellFeatureConfigurationSnapshot? left, Elsa.Modularity.Core.Models.ShellFeatureConfigurationSnapshot? right) -> bool
+static Elsa.Modularity.Core.Models.ShellFeatureConfigurationSnapshot.operator ==(Elsa.Modularity.Core.Models.ShellFeatureConfigurationSnapshot? left, Elsa.Modularity.Core.Models.ShellFeatureConfigurationSnapshot? right) -> bool
+static Elsa.Modularity.Core.Models.ShellRestartRequirement.operator !=(Elsa.Modularity.Core.Models.ShellRestartRequirement? left, Elsa.Modularity.Core.Models.ShellRestartRequirement? right) -> bool
+static Elsa.Modularity.Core.Models.ShellRestartRequirement.operator ==(Elsa.Modularity.Core.Models.ShellRestartRequirement? left, Elsa.Modularity.Core.Models.ShellRestartRequirement? right) -> bool
+static readonly Elsa.Modularity.Core.Models.FeatureActivationDecision.Allowed -> Elsa.Modularity.Core.Models.FeatureActivationDecision!
