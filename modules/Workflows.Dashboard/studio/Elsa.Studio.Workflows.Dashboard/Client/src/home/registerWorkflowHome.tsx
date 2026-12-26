@@ -54,7 +54,7 @@ export function registerWorkflowHome(api: ElsaStudioModuleApi) {
     requiresBackend: [{id:"elsa.api.workflow-design",contractVersion:"1"}],
     moduleId,
     title: "Quick actions",
-    description: "Create a workflow or open the designer.",
+    description: "Shortcuts for your workflows.",
     core: true,
     requiresFeature: "workflows",
     defaultVisible: true,

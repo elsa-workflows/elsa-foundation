@@ -3,6 +3,7 @@ import { ArrowUpRight, BookOpen, Check } from "lucide-react";
 import { type StudioDashboardWidgetBodyProps } from "@elsa-workflows/studio-sdk";
 import { navigateStudioPath } from "./homeData";
 import { getStartedSteps, type GetStartedSnapshot } from "./getStartedSteps";
+import { useMayCreateWorkflows } from "./useMayCreateWorkflows";
 
 export type { GetStartedSnapshot } from "./getStartedSteps";
 
@@ -13,6 +14,7 @@ export const homeDocsLinks = [
 ] as const;
 
 export function GetStartedWidget({ snapshot }: StudioDashboardWidgetBodyProps<GetStartedSnapshot, unknown>) {
+  const mayCreate = useMayCreateWorkflows();
   const steps = getStartedSteps(snapshot);
   const doneCount = steps.filter(step => step.done).length;
   const next = steps.find(step => !step.done);
@@ -33,7 +35,7 @@ export function GetStartedWidget({ snapshot }: StudioDashboardWidgetBodyProps<Ge
           </li>
         ))}
       </ol>
-      {next ? (
+      {next?.id === "create" && !mayCreate ? <p>Creating a workflow requires workflow design access.</p> : next ? (
         <a
           className="home-get-started-cta"
           href={next.href}
