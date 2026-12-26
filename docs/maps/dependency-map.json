@@ -26763,6 +26763,11 @@
         },
         {
           "type": "internal",
+          "id": "Elsa.Serialization.Testing",
+          "path": "foundation/Serialization/tests/Testing/Elsa.Serialization.Testing.csproj"
+        },
+        {
+          "type": "internal",
           "id": "Elsa.Activities.Sequence",
           "path": "modules/Activities/src/Sequence/Elsa.Activities.Sequence.csproj"
         },
