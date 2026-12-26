@@ -4,7 +4,7 @@ abstract Elsa.Foundation.Identity.ExternalAuthentication.Persistence.EntityFrame
 const Elsa.Foundation.Identity.ExternalAuthentication.Persistence.EntityFrameworkCore.ExternalAuthenticationEfModule.HistoryModuleName = "ElsaIdentityExternalAuthentication" -> string!
 const Elsa.Foundation.Identity.ExternalAuthentication.Persistence.EntityFrameworkCore.ExternalAuthenticationEfModule.Name = "Identity.ExternalAuthentication" -> string!
 const Elsa.Foundation.Identity.ExternalAuthentication.Persistence.EntityFrameworkCore.ExternalAuthenticationEfModule.SchemaFamily = "IdentityExternalAuthentication" -> string!
-const Elsa.Foundation.Identity.ExternalAuthentication.Persistence.EntityFrameworkCore.ExternalAuthenticationEfModule.SchemaVersion = "1.2.0" -> string!
+const Elsa.Foundation.Identity.ExternalAuthentication.Persistence.EntityFrameworkCore.ExternalAuthenticationEfModule.SchemaVersion = "1.0.0" -> string!
 const Elsa.Foundation.Identity.ExternalAuthentication.Persistence.EntityFrameworkCore.ExternalAuthenticationEfModule.TableName = "identity_authentication_artifacts" -> string!
 Elsa.Foundation.Identity.ExternalAuthentication.Persistence.EntityFrameworkCore.ExternalAuthenticationDbContext
 Elsa.Foundation.Identity.ExternalAuthentication.Persistence.EntityFrameworkCore.ExternalAuthenticationDbContext.EnsureProviderBinding() -> void

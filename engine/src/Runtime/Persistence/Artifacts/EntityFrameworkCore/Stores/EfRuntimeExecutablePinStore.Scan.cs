@@ -141,8 +141,10 @@ internal sealed partial class EfRuntimeExecutablePinStore
         {
             await using var transaction = await context.Database.BeginTransactionAsync(IsolationLevel.Serializable, token);
             var state = await ScanState(scope).SingleOrDefaultAsync(token);
-            if (state is not null) RequireScanScope(state, scope);
-            if (state?.Through is not null)
+            // The first pin of a scope adds this row in the transaction that adds the pin.
+            if (state is null) return (ScanPosition?)null;
+            RequireScanScope(state, scope);
+            if (state.Through is not null)
             {
                 var current = Position(state);
                 await context.RollbackAndClearAsync(transaction);
@@ -153,11 +155,6 @@ internal sealed partial class EfRuntimeExecutablePinStore
             {
                 await context.RollbackAndClearAsync(transaction);
                 return (ScanPosition?)null;
-            }
-            if (state is null)
-            {
-                state = NewState(scope);
-                context.EngineExecutablePinScans.Add(state);
             }
             if (state.AfterOrdinal != 0) throw InvalidScan();
 

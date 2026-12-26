@@ -725,10 +725,6 @@ namespace Elsa.Activities.Design.Persistence.EntityFrameworkCore.Migrations.Acti
                     b.Property<string>("DescriptorPayloadSource")
                         .HasColumnType("nvarchar(max)");
 
-                    b.Property<string>("DescriptorType")
-                        .IsRequired()
-                        .HasColumnType("nvarchar(max)");
-
                     b.Property<string>("DesignFacetsSource")
                         .HasColumnType("nvarchar(max)");
 

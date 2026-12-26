@@ -45,11 +45,6 @@
 		<Using Include="Xunit" />
 	</ItemGroup>
 
-    <ItemGroup>
-        <Compile Include="../../../../foundation/Persistence/tests/EntityFramework/Tests/EfSchemaUpcasterFixtureSupport.cs" Link="Support/EfSchemaUpcasterFixtureSupport.cs" />
-        <None Update="Fixtures/SchemaUpcasters/**/*.json" CopyToOutputDirectory="PreserveNewest" />
-    </ItemGroup>
-
   <ItemGroup>
     <ProjectReference Include="../../src/ExternalAuthentication/Elsa.Foundation.Identity.ExternalAuthentication/Elsa.Foundation.Identity.ExternalAuthentication.csproj" />
     <ProjectReference Include="../../src/ExternalAuthentication/Oidc/Elsa.Foundation.Identity.ExternalAuthentication.Oidc.csproj" />

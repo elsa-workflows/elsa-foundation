@@ -1,7 +1,6 @@
 using System.Data.Common;
 using System.Text.Json;
 using Elsa.Workflows.Runtime.Core.Models;
-using Elsa.Persistence.EntityFramework;
 using Elsa.Persistence.Core.Contracts;
 using Elsa.Workflows.Runtime.Core.Contracts;
 using Elsa.Persistence.Core.Models;
@@ -9,10 +8,7 @@ using Elsa.Workflows.Runtime.Core.StandaloneTriggers;
 using Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Stores;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
-using Microsoft.EntityFrameworkCore.Infrastructure;
-using Microsoft.EntityFrameworkCore.Storage;
 using Xunit;
-using static Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Stores.EfRuntimeOperationalStoreSupport;
 
 namespace Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Tests;
 
@@ -28,26 +24,12 @@ internal static class EngineEventPublicationScanContract
         var token = deadline.Token;
         var scope = new TriggerScope(new("event-scan"), "event-scan");
         var access = new Accessor(scope.Persistence);
-        var legacySlot = WorkflowActivationSlotIdentity.Create("legacy", SlotName);
-        await using (var upgrade = open())
-        {
-            await upgrade.Database.MigrateAsync(token);
-            await SeedLegacyAsync(upgrade, 1, current: false);
-            await SeedLegacyAsync(upgrade, 2, current: true);
-            if (upgrade.Model.GetDefaultSchema() is null)
-                Assert.False(upgrade.Database.HasPendingModelChanges());
-        }
+        await using (var install = open()) await install.Database.MigrateAsync(token);
 
         await using var readerContext = open();
         var reader = new EfRuntimeEventPublicationStore(readerContext, access);
         Assert.Equal(0L, await reader.ReadScanTailAsync(scope with { TenantId = "another-tenant" }, token));
         Assert.Equal(0L, await reader.ReadScanTailAsync(scope, token));
-        var legacyDrain = Assert.Single(await reader.ListLegacyScanAsync(scope, true, null, 0, 1, token));
-        Assert.Equal(1L, legacyDrain.Revision);
-        var legacyApply = Assert.Single(await reader.ListLegacyScanAsync(scope, false, null, 0, 1, token));
-        Assert.Equal(2L, legacyApply.Revision);
-        Assert.Empty(await reader.ListLegacyScanAsync(scope, false, legacyApply.SlotId, legacyApply.Revision, 1, token));
-        Assert.Equal("legacy-2", Assert.Single(await reader.ListAsync(scope, false, null, 0, 8, token)).Source!.Executable.ArtifactId);
 
         var held = new HeldCommit();
         await using var writer = intercepted(held);
@@ -83,9 +65,6 @@ internal static class EngineEventPublicationScanContract
         Assert.Equal([1L, 2L, 3L, 4L], newlyVisible.Select(item => item.Ordinal));
         Assert.Equal("new", newlyVisible[0].Publication.DefinitionId);
         Assert.True(await reloaded.AcknowledgeAsync(newlyVisible[0].Publication, token));
-        Assert.Equal(legacyApply.SlotId, Assert.Single(await reloaded.ListLegacyScanAsync(scope, false, null, 0, 4, token)).SlotId);
-        Assert.True(await reloaded.ReleaseDrainedAsync(legacyDrain, token));
-        Assert.Empty(await reloaded.ListLegacyScanAsync(scope, true, null, 0, 4, token));
         Assert.Empty(await reloaded.ListScanAsync(scope, true, 0, newTail, 4, token));
         Assert.Equal(newTail, await reloaded.ReadScanTailAsync(scope, token));
 
@@ -95,25 +74,6 @@ internal static class EngineEventPublicationScanContract
         Assert.Equal(newTail, removable.Ordinal);
         Assert.True(await reloaded.ReleaseDrainedAsync(removable.Publication, token));
         Assert.Equal(6L, await reloaded.ReadScanTailAsync(scope, token));
-
-        async Task SeedLegacyAsync(RuntimeDbContext db, long revision, bool current)
-        {
-            var identity = Identity("legacy", revision);
-            var activation = $"legacy-{revision}-activation";
-            var publication = new RuntimeEventPublication(scope, legacySlot, SlotName, "legacy", revision,
-                new(activation, WorkflowActivationReferenceIdentity.Create(activation), "definition", "legacy", "1", identity),
-                [new(Node, "Upgrade")]);
-            var json = RuntimeArtifactJson.Serialize(publication);
-            var table = db.GetService<ISqlGenerationHelper>().DelimitIdentifier(RuntimeEventPublicationEfModule.TableName,
-                db.Model.GetDefaultSchema());
-            var insert = $$"""
-                INSERT INTO {{table}}
-                    ("ScopeHash", "SlotHash", "TenantHash", "Revision", "ArtifactId", "ContentJson", "Current", "Applied", "SchemaVersion")
-                VALUES ({0}, {1}, {2}, {3}, {4}, {5}, {6}, false, '1.0.0')
-                """;
-            await db.Database.ExecuteSqlRawAsync(insert, [Hash(scope.Persistence.Value), Hash(legacySlot), Hash(scope.TenantId!),
-                revision, identity.ArtifactId, json, current], token);
-        }
 
         async Task<Func<CancellationToken, ValueTask<WorkflowActivationTransition>>> PrepareAsync(RuntimeDbContext db, string definition, long revision)
         {

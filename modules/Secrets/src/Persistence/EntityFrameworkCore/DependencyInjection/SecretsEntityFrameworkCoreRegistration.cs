@@ -30,9 +30,7 @@ public static class SecretsEntityFrameworkCoreRegistration
         addContext(services, options);
 
         services.AddScoped<ISecretRepository>(sp => new EfSecretRepository(sp.GetRequiredService<SecretsDbContext>()));
-        // The shared migrator every other EF module already uses (#1877): the same provider guard, the same
-        // pair of lifecycle hooks CShells and a plain host each drive, and the post-migration audit that
-        // replaces this module's hand-wired EnsureCurrentAsync call. The policy is the host-wide
+        // The migrator every EF module uses. Its policy is the host-wide
         // Elsa:Persistence:EntityFramework:Migrate:Policy, not a Secrets-only setting.
         services.AddEfModuleMigrations<SecretsDbContext>(options.Provider);
         return services;

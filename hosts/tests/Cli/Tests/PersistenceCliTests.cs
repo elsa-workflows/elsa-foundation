@@ -304,10 +304,8 @@ public sealed class PersistenceCliTests : IDisposable
     }
 
     /// <summary>
-    /// The post-migration action through the real tool: on a database with no legacy rows, <c>post-migrate</c>
-    /// runs nothing and says so, and <c>apply</c> is not made to report a required action by it. The legacy
-    /// round trip itself is driven against the frozen tooling contract in the Secrets suite, where a legacy
-    /// row can be written; this is the command-surface half — that it exists, reaches the host, and reports.
+    /// <c>post-migrate</c> through the real tool: it reaches the host and says that nothing was required. What it does with
+    /// a declared action is driven against the tooling contract in <c>EfToolingHostTests</c>.
     /// </summary>
     [Fact]
     public void Post_migrate_reaches_the_host_and_reports_nothing_required_on_a_clean_database()
@@ -322,7 +320,7 @@ public sealed class PersistenceCliTests : IDisposable
         var run = DotnetElsa.Run(env, "persistence", "post-migrate", "--host", DotnetElsa.Host("Host"), "--provider", "Sqlite", "--modules", "Secrets");
 
         Assert.Equal(ToolExitCode.Success, run.ExitCode);
-        Assert.Contains("SecretsProjectionReindex", run.Output, StringComparison.Ordinal);
+        Assert.Contains("Secrets", run.Output, StringComparison.Ordinal);
         Assert.Contains("Nothing required", run.Output, StringComparison.Ordinal);
     }
 

@@ -1,4 +1,3 @@
-using System.Data.Common;
 using Elsa.Persistence.EntityFramework;
 using Elsa.Persistence.EntityFramework.Tests;
 using Elsa.Secrets.Core;
@@ -21,9 +20,6 @@ namespace Elsa.Secrets.Persistence.EntityFrameworkCore.Tests;
 public sealed class SqliteEfSecretRepositoryTests
 {
     private static readonly DateTimeOffset Now = new(2026, 8, 16, 12, 0, 0, TimeSpan.Zero);
-
-    /// <summary>SQL Server's error for an index entry longer than the key allows.</summary>
-    private const int KeyTooLong = 1946;
 
     [Fact]
     public async Task Preserved_Casing_Uses_Normalized_Keys_For_Every_Write_And_Reopen()
@@ -49,7 +45,6 @@ public sealed class SqliteEfSecretRepositoryTests
         Assert.True(await repository.TryAddAsync(Secret("tenant-a", "DBConnectionString", "successor")));
         Assert.Equal(SecretRevisionSaveStatus.Conflict, (await reopened.Repository.SaveAsync(loaded.Secret, loaded.Revision)).Status);
         Assert.Equal("DBConnectionString", (await repository.FindAsync("tenant-a", "dbconnectionstring"))!.Name);
-        Assert.Equal(0, await SecretsProjectionContract.ReindexAsync(fixture.Context));
     }
 
     [Fact]
@@ -255,7 +250,7 @@ public sealed class SqliteEfSecretRepositoryTests
     {
         await using var fixture = await SqliteFixture.CreateAsync();
         for (var index = 0; index < 10_001; index++)
-            fixture.Context.Secrets.Add(SecretDocument.FromSecret(Secret("tenant-a", $"bounded-{index:D5}", "v")).ToRecord());
+            fixture.Context.Secrets.Add(SecretRecordMapper.ToRecord(Secret("tenant-a", $"bounded-{index:D5}", "v")));
         await fixture.Context.SaveChangesAsync();
         fixture.Context.ChangeTracker.Clear();
 
@@ -361,6 +356,31 @@ public sealed class SqliteEfSecretRepositoryTests
         Assert.Empty(fixture.Context.ChangeTracker.Entries());
     }
 
+    /// <summary>A row whose key says something else than its secret is damaged: another secret's payload, a live secret under a tombstone or a deleted one still holding its name.</summary>
+    [Theory]
+    [InlineData("other.name", SecretStatus.Active, "")]
+    [InlineData("payments.api", SecretStatus.Active, "secret-id")]
+    [InlineData("payments.api", SecretStatus.Deleted, "")]
+    public async Task A_secret_that_does_not_match_the_key_of_its_row_is_refused_on_every_read(string name, SecretStatus status, string tombstone)
+    {
+        await using var fixture = await SqliteFixture.CreateAsync();
+        var secret = Secret("tenant-a", name, "alpha");
+        secret.Status = status;
+        var record = SecretRecordMapper.ToRecord(secret);
+        record.NormalizedName = "payments.api";
+        record.Tombstone = tombstone;
+        fixture.Context.Secrets.Add(record);
+        await fixture.Context.SaveChangesAsync();
+        fixture.Context.ChangeTracker.Clear();
+
+        await AssertRefusedAsync(() => fixture.Repository.FindAsync("tenant-a", "payments.api").AsTask());
+        await AssertRefusedAsync(() => fixture.Repository.FindWithRevisionAsync("tenant-a", "payments.api").AsTask());
+        await AssertRefusedAsync(() => fixture.Repository.ListPageAsync("tenant-a", new SecretRepositoryListRequest()).AsTask());
+
+        static async Task AssertRefusedAsync(Func<Task> read) =>
+            Assert.Equal("The stored secret does not match the key of its row.", (await Assert.ThrowsAsync<InvalidOperationException>(read)).Message);
+    }
+
     [Fact]
     public async Task A_row_with_a_newer_incompatible_schema_reports_skew_on_every_read_and_before_a_write_replaces_it()
     {
@@ -378,8 +398,7 @@ public sealed class SqliteEfSecretRepositoryTests
             () => fixture.Repository.FindAsync("tenant-a", secret.Name).AsTask(),
             () => fixture.Repository.FindWithRevisionAsync("tenant-a", secret.Name).AsTask(),
             () => fixture.Repository.ListPageAsync("tenant-a", new SecretRepositoryListRequest()).AsTask(),
-            () => fixture.Repository.SaveAsync(Secret("tenant-a", secret.Name, "beta"), revision).AsTask(),
-            () => SecretsProjectionContract.HasLegacyProjectionsAsync(fixture.Context)
+            () => fixture.Repository.SaveAsync(Secret("tenant-a", secret.Name, "beta"), revision).AsTask()
         ];
         foreach (var operation in operations)
         {
@@ -389,112 +408,6 @@ public sealed class SqliteEfSecretRepositoryTests
             Assert.Equal(SecretsEfModule.SchemaVersion, skew.Expected);
             fixture.Context.ChangeTracker.Clear();
         }
-    }
-
-    /// <summary>
-    /// A host still on a build from before <c>FreeNameOnDelete</c> knows no tombstone, so a delete it makes after the
-    /// migration has been applied updates the row in place and leaves the deleted secret holding its name. The audit
-    /// reports the declared reindex as required, the one answer <c>post-migrate</c> acts on, rather than calling the
-    /// database current or failing it as damaged, and the reindex moves the row under the secret's id: the name is free
-    /// and the deleted secret keeps its history.
-    /// </summary>
-    [Fact]
-    public async Task A_secret_an_older_host_deleted_in_place_requires_the_reindex_which_frees_its_name()
-    {
-        await using var fixture = await SqliteFixture.CreateAsync();
-        var secret = await AddDeletedInPlaceAsync(fixture, "deleted.in.place");
-
-        var deletedInPlace = await fixture.Context.Secrets.AsNoTracking().SingleAsync();
-        Assert.Equal(("", "deleted"), (deletedInPlace.Tombstone, deletedInPlace.Status));
-        Assert.False(await fixture.Repository.TryAddAsync(Secret("tenant-a", secret.Name, "refused-value")));
-        var startup = await Assert.ThrowsAsync<InvalidOperationException>(
-            () => SecretsProjectionContract.EnsureCurrentAsync(fixture.Context));
-        Assert.IsNotType<SecretsProjectionException>(startup);
-        Assert.Contains(EfPostMigrationActions.Command, startup.Message, StringComparison.Ordinal);
-        var reindex = new SecretsProjectionReindex();
-        Assert.True(await reindex.AuditAsync(fixture.Context));
-
-        await reindex.RunAsync(fixture.Context);
-
-        Assert.False(await reindex.AuditAsync(fixture.Context));
-        await SecretsProjectionContract.EnsureCurrentAsync(fixture.Context);
-        var moved = await fixture.Context.Secrets.AsNoTracking().SingleAsync();
-        Assert.Equal(secret.Id, moved.Tombstone);
-        Assert.Equal(deletedInPlace.ConcurrencyToken, moved.ConcurrencyToken);
-        var successor = Secret("tenant-a", secret.Name, "successor-value");
-        Assert.True(await fixture.Repository.TryAddAsync(successor));
-        Assert.Equal(successor.Id, (await fixture.Repository.FindAsync("tenant-a", secret.Name))!.Id);
-        var history = Assert.Single((await fixture.Repository.ListPageAsync(
-            "tenant-a",
-            new SecretRepositoryListRequest(status: SecretStatus.Deleted))).Items);
-        Assert.Equal(secret.Id, history.Id);
-        Assert.Equal("kept-value", Assert.Single(history.Versions).Payload.Value);
-    }
-
-    /// <summary>
-    /// The database can refuse the row the reindex moves a secret deleted in place to: SQL Server does for a secret
-    /// created before <see cref="SecretNameConstraints.MaximumKeyLength"/> whose tenant id and name leave its id no room
-    /// in the key. The reindex then names that row and says to shorten or remove it by hand, and its batch rolls back, so
-    /// a move that succeeded before it in the batch is undone too and nothing is left half repaired.
-    /// </summary>
-    [Fact]
-    public async Task A_move_the_database_refuses_names_the_row_to_shorten_or_remove_and_rolls_back_its_batch()
-    {
-        var refuseSecondMove = new RefuseInsertInterceptor(refusedInsert: 2, () => new ProviderFailures.SqlException(KeyTooLong));
-        await using var fixture = await SqliteFixture.CreateAsync(refuseSecondMove);
-        await AddDeletedInPlaceAsync(fixture, "a.moves.first");
-        await AddDeletedInPlaceAsync(fixture, "b.refused");
-        refuseSecondMove.Armed = true;
-        var reindex = new SecretsProjectionReindex();
-
-        var refused = await Assert.ThrowsAsync<SecretsProjectionException>(() => reindex.RunAsync(fixture.Context));
-
-        Assert.Equal(("tenant-a", "b.refused"), (refused.TenantId, refused.NormalizedName));
-        Assert.Contains("Shorten this row's tenant id or name, or remove the row, by hand", refused.Message, StringComparison.Ordinal);
-        Assert.Contains(EfPostMigrationActions.Command, refused.Message, StringComparison.Ordinal);
-        Assert.IsType<ProviderFailures.SqlException>(Assert.IsType<DbUpdateException>(refused.InnerException).InnerException);
-        refuseSecondMove.Armed = false;
-        Assert.All(
-            await fixture.Context.Secrets.AsNoTracking().ToListAsync(),
-            row => Assert.Equal(("", "deleted"), (row.Tombstone, row.Status)));
-        Assert.True(await reindex.AuditAsync(fixture.Context));
-    }
-
-    /// <summary>
-    /// Only a key the database refuses as too long is a row to shorten. Any other failure of a move, a dropped connection
-    /// or a timeout among them, says nothing about the row, so the reindex lets it through as the failure it is, and its
-    /// batch still rolls back.
-    /// </summary>
-    [Fact]
-    public async Task A_move_that_fails_for_another_reason_surfaces_untranslated()
-    {
-        var failMove = new RefuseInsertInterceptor(refusedInsert: 1, () => new ProviderFailures.SyntheticProviderException());
-        await using var fixture = await SqliteFixture.CreateAsync(failMove);
-        await AddDeletedInPlaceAsync(fixture, "deleted.in.place");
-        failMove.Armed = true;
-
-        var failure = await Assert.ThrowsAsync<DbUpdateException>(() => SecretsProjectionContract.ReindexAsync(fixture.Context));
-
-        Assert.IsType<ProviderFailures.SyntheticProviderException>(failure.InnerException);
-        failMove.Armed = false;
-        var row = await fixture.Context.Secrets.AsNoTracking().SingleAsync();
-        Assert.Equal(("", "deleted"), (row.Tombstone, row.Status));
-    }
-
-    /// <summary>
-    /// A concurrent writer that changes the row a move removes is a lost race, not a row to shorten: the reindex reports
-    /// it as the concurrency failure it is.
-    /// </summary>
-    [Fact]
-    public async Task A_concurrent_write_during_a_move_surfaces_as_a_concurrency_failure()
-    {
-        await using var fixture = await SqliteFixture.CreateAsync();
-        await AddDeletedInPlaceAsync(fixture, "deleted.in.place");
-        await using var reindexing = new SecretsSqliteDbContext(SqliteOptions(fixture.Connection)
-            .AddInterceptors(new AlwaysFailConcurrencyInterceptor())
-            .Options);
-
-        await Assert.ThrowsAsync<DbUpdateConcurrencyException>(() => SecretsProjectionContract.ReindexAsync(reindexing));
     }
 
     /// <summary>
@@ -552,24 +465,6 @@ public sealed class SqliteEfSecretRepositoryTests
 
         var constraint = Assert.IsType<SqliteException>(Assert.IsType<DbUpdateException>(failure.InnerException).InnerException);
         Assert.Contains($"{SecretsEfModule.TableName}.SchemaVersion", constraint.Message, StringComparison.Ordinal);
-    }
-
-    /// <summary>
-    /// Adds a secret in <c>tenant-a</c> and deletes it the way a host from before <c>FreeNameOnDelete</c> does, in place,
-    /// leaving it in the row that holds its name.
-    /// </summary>
-    private static async Task<Secret> AddDeletedInPlaceAsync(SqliteFixture fixture, string name)
-    {
-        var secret = Secret("tenant-a", name, "kept-value");
-        Assert.True(await fixture.Repository.TryAddAsync(secret));
-        await using var olderHost = new SecretsSqliteDbContext(SqliteOptions(fixture.Connection)
-            .ReplaceService<IModelCustomizer, PreReuseSecretsModel>()
-            .Options);
-        var row = await olderHost.Secrets.SingleAsync(record => record.NormalizedName == name);
-        secret.Status = SecretStatus.Deleted;
-        SecretDocument.FromSecret(secret).CopyProjectionsTo(row);
-        await olderHost.SaveChangesAsync();
-        return secret;
     }
 
     private static DbContextOptionsBuilder<SecretsSqliteDbContext> SqliteOptions(SqliteConnection connection) =>
@@ -735,51 +630,5 @@ public sealed class SqliteEfSecretRepositoryTests
             base.Customize(modelBuilder, context);
             modelBuilder.Entity<SecretRecord>().Ignore(record => record.SchemaVersion);
         }
-    }
-
-    /// <summary>
-    /// Once armed, fails the <paramref name="refusedInsert"/>th command that inserts a row with the provider error
-    /// <paramref name="failure"/> makes; EF reports it as the <see cref="DbUpdateException"/> of the save.
-    /// </summary>
-    private sealed class RefuseInsertInterceptor(int refusedInsert, Func<DbException> failure) : DbCommandInterceptor
-    {
-        private int _inserts;
-
-        public bool Armed { get; set; }
-
-        public override ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(
-            DbCommand command,
-            CommandEventData eventData,
-            InterceptionResult<DbDataReader> result,
-            CancellationToken cancellationToken = default)
-        {
-            RefuseIfDue(command);
-            return ValueTask.FromResult(result);
-        }
-
-        public override ValueTask<InterceptionResult<int>> NonQueryExecutingAsync(
-            DbCommand command,
-            CommandEventData eventData,
-            InterceptionResult<int> result,
-            CancellationToken cancellationToken = default)
-        {
-            RefuseIfDue(command);
-            return ValueTask.FromResult(result);
-        }
-
-        private void RefuseIfDue(DbCommand command)
-        {
-            if (Armed && command.CommandText.Contains("INSERT INTO", StringComparison.OrdinalIgnoreCase) && ++_inserts == refusedInsert)
-                throw failure();
-        }
-    }
-
-    private sealed class AlwaysFailConcurrencyInterceptor : SaveChangesInterceptor
-    {
-        public override ValueTask<InterceptionResult<int>> SavingChangesAsync(
-            DbContextEventData eventData,
-            InterceptionResult<int> result,
-            CancellationToken cancellationToken = default) =>
-            throw new DbUpdateConcurrencyException("Forced test conflict.");
     }
 }

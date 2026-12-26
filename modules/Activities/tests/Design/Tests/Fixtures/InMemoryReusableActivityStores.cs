@@ -1170,7 +1170,6 @@ public class InMemoryReusableActivityStores<TExecutableTemplate, TSourceReferenc
         ProviderSchemaVersion = source.ProviderSchemaVersion,
         ConsumerKey = source.ConsumerKey,
         ConsumerSchemaVersion = source.ConsumerSchemaVersion,
-        DescriptorType = source.DescriptorType,
         DescriptorPayload = source.DescriptorPayload.Clone(),
         Inputs = source.Inputs.ToArray(),
         Outputs = source.Outputs.ToArray(),

@@ -266,7 +266,6 @@ public sealed class PublishingSerializationContractTests
     {
         var view = new ConstructedActivityView(
             "activity-version-1",
-            "Acme.Activity",
             JsonDocument.Parse("{\"providerSpecific\":{\"keep\":true}}").RootElement.Clone(),
             [new ArgumentView("input.value", "Value", "System.String")],
             []);

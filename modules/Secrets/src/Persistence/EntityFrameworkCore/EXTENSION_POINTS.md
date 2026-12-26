@@ -19,11 +19,7 @@ are registered, verify that `ISecretRepository` resolves to `EfSecretRepository`
 
 ## Lifecycle
 
-- **`EfModuleMigrator<SecretsDbContext>`**: the shared migrator every EF module registers through `AddEfModuleMigrations<TContext>`, one instance registered as `IHostedService` (plain hosts / tests) and CShells `IShellInitializer` (enable and reload, `LifecyclePhase.Prepare`). It calls `EfDatabaseMigrator.ApplyAsync` with the host-wide `EfMigratePolicy` and then audits this module's declared post-migration actions. The Secrets-specific `SecretsEfMigrationHostedService` it replaces was retired in #1877.
-
-## Post-migration action
-
-- **`SecretsProjectionReindex`** (`IEfPostMigrationAction`): declared on this assembly's `[EfModule(... PostMigration = ...)]`. Its audit is read-only and runs after every apply under both migrate policies; a database with legacy projection rows fails closed naming `dotnet elsa persistence post-migrate --modules Secrets --provider <provider>`. Nothing ever runs the reindex automatically — `post-migrate` is the only caller of `RunAsync`.
+- **`EfModuleMigrator<SecretsDbContext>`**: the shared migrator every EF module registers through `AddEfModuleMigrations<TContext>`, one instance registered as `IHostedService` (plain hosts / tests) and CShells `IShellInitializer` (enable and reload, `LifecyclePhase.Prepare`). It calls `EfDatabaseMigrator.ApplyAsync` with the host-wide `EfMigratePolicy`.
 
 ## Derived contexts
 
@@ -41,4 +37,4 @@ SQL Server and MySQL suites in EF container shards.
 
 ## Persisted names
 
-The Secrets family reads v1 and v2 payloads. V2 retains technical-name casing while the physical identity remains lowercase. `SecretsV1Upcaster` preserves existing lowercase payloads unchanged. Writes follow the existing [schema finalization protocol](../../../../../docs/adr/0078-workflow-executions-are-virtual-actors-and-cluster-membership-is-a-foundation-contract.md): lowercase v1 writes continue during rollout, and mixed-case names require finalized v2. No physical migration is added.
+A secret's payload keeps the casing its name was given. The row is keyed by the lowercase name, so names that differ only in casing are the same secret.
