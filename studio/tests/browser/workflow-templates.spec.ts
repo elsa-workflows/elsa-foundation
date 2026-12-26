@@ -57,7 +57,7 @@ for (const theme of ["light", "dark"]) {
     await create.getByRole("button", { name: "Create", exact: true }).click();
     await expect(page.getByRole("link", { name: "Templates", exact: true })).toBeVisible();
     await expect(page.getByRole("button", { name: /^(Publish|Test run)$/ })).toHaveCount(0);
-    await expect(page.getByRole("tab", { name: "Test Run", exact: true })).toHaveCount(0);
+    await expect(page.getByRole("tab", { name: "Test run", exact: true })).toHaveCount(0);
     const views = editorViews(page);
     await views.getByRole("tab", { name: "Variables", exact: true }).click();
     await expect(page.getByRole("heading", { name: "Variables", exact: true })).toBeVisible();

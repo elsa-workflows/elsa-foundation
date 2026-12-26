@@ -108,28 +108,6 @@
   padding-inline: var(--studio-space-3);
 }
 
-.wf-activity-tab-count {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 18px;
-  padding: 0 5px;
-  border: 1px solid var(--studio-border);
-  border-radius: var(--studio-radius-pill);
-  background: var(--studio-surface-muted);
-  color: var(--studio-text-muted);
-  font-size: 11px;
-  font-variant-numeric: tabular-nums;
-  font-weight: 500;
-  line-height: 1.45;
-}
-
-.wf-activity-inspection-tabs > button[aria-selected="true"] .wf-activity-tab-count {
-  border-color: var(--studio-accent);
-  background: var(--studio-accent-soft);
-  color: var(--studio-accent);
-}
-
 .wf-activity-inspection-tabs > button:hover:not(:disabled),
 .wf-activity-inspection-tabs > button[aria-selected="true"] {
   border-bottom-color: var(--studio-accent);

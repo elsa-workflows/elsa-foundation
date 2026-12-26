@@ -34,7 +34,7 @@ test("generic dictionary JSON remains the before surface without the dedicated e
   const dialog = page.getByRole("dialog", { name: "Inputs" });
   await dialog.getByRole("tab", { name: "JSON" }).click();
   await expect(dialog.getByRole("textbox", { name: "Inputs dictionary JSON" })).toHaveValue(/^\{\s*\}\s*$/);
-  await expect(dialog.getByRole("button", { name: "Close", exact: true })).toBeVisible();
+  await expect(dialog.getByRole("button", { name: "Done", exact: true })).toBeVisible();
   await expect(dialog.getByText("Changes update the draft immediately.")).toBeVisible();
   await capture(page, testInfo, "3979-before-inputs-json");
 });

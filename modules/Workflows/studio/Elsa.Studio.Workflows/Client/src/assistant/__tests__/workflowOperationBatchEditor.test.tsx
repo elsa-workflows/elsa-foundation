@@ -64,7 +64,6 @@ afterEach(() => { flushSync(() => root.unmount()); container.remove(); vi.clearA
 describe("reviewed Operation Batch in the editor", () => {
   it("applies every operation atomically as one history entry; one Undo restores the exact pre-batch state and one Redo the batch", async () => {
     const before = structuredClone(doc.state.draft!);
-    flushSync(() => doc.setPublishedArtifact("artifact-1"));
     const invocation = request(fiveKinds());
 
     const result = await run(invocation);
@@ -74,13 +73,10 @@ describe("reviewed Operation Batch in the editor", () => {
     expect(result.after!.revision).toMatch(/^sha256:[0-9a-f]{64}$/);
     const applied = structuredClone(doc.state.draft!);
     expect(getDraftSignature(applied)).not.toBe(getDraftSignature(before));
-    // The test-run result and the published-artifact association are cleared, and Undo does not restore them.
-    expect(doc.state.publishedArtifactId).toBeNull();
     expect(history.lineageHold.isHeld()).toBe(true);
 
     flushSync(() => history.undo());
     expect(getDraftSignature(doc.state.draft!)).toBe(getDraftSignature(before));
-    expect(doc.state.publishedArtifactId).toBeNull();
     expect(history.lineageHold.isHeld()).toBe(false);
     flushSync(() => history.redo());
     expect(getDraftSignature(doc.state.draft!)).toBe(getDraftSignature(applied));

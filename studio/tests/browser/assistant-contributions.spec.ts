@@ -102,7 +102,7 @@ test("whole-change Undo retries after leaving a captured read-only Test Run snap
     await expect(proposal).toHaveAttribute("data-status", "executed"); await expect(node).toHaveAttribute("style", /translate\(480px, 320px\)/);
     expect((await readDefinition(page.request)).draft).toEqual(before.draft);
     release(); expect((await runResponse).ok()).toBe(true);
-    await page.getByRole("button", { name: "Inspect captured snapshot", exact: true }).click();
+    await page.getByRole("button", { name: "Show the tested version", exact: true }).click();
     await expect(page.getByRole("status").filter({ hasText: "This is the workflow as it was tested." })).toBeVisible();
     await expect(node).toHaveAttribute("style", priorPosition!);
     const undo = proposal.getByRole("button", { name: "Undo whole change", exact: true }); await undo.click();

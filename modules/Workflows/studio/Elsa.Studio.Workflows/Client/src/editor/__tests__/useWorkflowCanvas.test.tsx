@@ -238,7 +238,7 @@ function renderCanvas({ draft: initialDraft, catalog, isBpmnDesigner, readOnly =
   const commits: WorkflowDraft[] = [];
 
   const applyRecipe = (recipe: WorkflowDraftRecipe) => {
-    const next = recipe({ draft, frames: [], selectedNodeId: null, testRun: null, publishedArtifactId: null });
+    const next = recipe({ draft, frames: [], selectedNodeId: null, testRun: null });
     if (!next) return;
     draft = next;
     commits.push(next);

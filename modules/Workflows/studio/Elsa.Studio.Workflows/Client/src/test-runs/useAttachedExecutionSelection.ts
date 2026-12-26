@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { authSessionEndedEvent, authSessionStartedEvent, type StudioEndpointContext } from "@elsa-workflows/studio-sdk";
 import { supportsActivityExecutionBrowsing } from "../runs/runtimeApi";
-import type { ExecutableActivityGraph } from "../executables/executableGraph";
+import { findExecutableGraphNodeId, type ExecutableActivityGraph } from "../executables/executableGraph";
 import type { ActivityCatalogItem, ActivityExecutionStateSummary } from "../workflow-model/workflowTypes";
 import type { ExecutionScopeEntry } from "../runs/activities/executionScope";
 import { runtimeValueContextId } from "../runs/activities/RuntimeValueEvidence";
@@ -12,6 +12,7 @@ interface SelectionState {
   nodeId: string | null;
   execution: ActivityExecutionStateSummary | null;
   scopes: ExecutionScopeEntry[];
+  graph?: ExecutableActivityGraph;
   loading: boolean;
   error: string;
   prepared?: PreparedAttachedExecution;
@@ -88,7 +89,7 @@ export function useAttachedExecutionSelection({ context, attachmentId, workflowE
       if (!isCurrent() || controller.signal.aborted) return false;
       retrySelection.current = null;
       focusReadyRequest.current = controller;
-      setState({ key, nodeId, execution, scopes: result.scopes, prepared: { ...prepared, observationRevision: preparedRevision }, loading: false, error: "" });
+      setState({ key, nodeId, execution, scopes: result.scopes, graph, prepared: { ...prepared, observationRevision: preparedRevision }, loading: false, error: "" });
       committed = true;
       return true;
     } catch (error) {
@@ -113,6 +114,8 @@ export function useAttachedExecutionSelection({ context, attachmentId, workflowE
   return {
     execution: current?.nodeId === nodeId ? current?.execution ?? null : null,
     scopes: current?.scopes ?? [],
+    /** The innermost execution of a container on the way to the chosen execution. */
+    scopeOf: (nodeId: string | null | undefined) => [...current?.scopes ?? []].reverse().find(item => findExecutableGraphNodeId(current?.graph, item.execution) === nodeId),
     prepared: current?.nodeId === nodeId ? current.prepared : undefined,
     loading: current?.loading ?? false,
     error: current?.error ?? "",

@@ -395,9 +395,9 @@ internal static partial class WorkflowOperationBatch
                 ["index"] = item.Index, ["kind"] = item.Kind, ["nodeId"] = item.NodeId, ["risk"] = RiskName(item.Risk),
                 ["reasons"] = new JsonArray(item.Reasons.Select(reason => (JsonNode)JsonValue.Create(reason)!).ToArray()), ["summary"] = item.Summary
             }).ToArray()),
-            ["clears"] = new JsonArray("testRunResult", "publishedArtifactAssociation"),
+            ["clears"] = new JsonArray("testRunResult"),
             ["summary"] = (highComplexity ? $"A high-complexity batch of {frozen.Count} operations (above the declared limit of {ComplexityLimit}); it is applied whole or not at all. " : "")
-                + "Applies these operations together to the unsaved working draft as one designer-history step. The last test-run result and published-artifact association are cleared and Undo does not restore them. Saving and publishing remain explicit."
+                + "Applies these operations together to the unsaved working draft as one designer-history step. The last test-run result is cleared and Undo does not restore it. Saving and publishing remain explicit."
         }) preview[name] = value?.DeepClone();
         return (new(JsonSerializer.SerializeToElement(arguments, JsonOptions), JsonSerializer.SerializeToElement(preview, JsonOptions), risk, frozen), null);
 

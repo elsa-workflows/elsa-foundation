@@ -87,11 +87,7 @@ test("Activity Definition graph authoring shares the designer without workflow l
   await expect(page.getByRole("button", { name: "Maximize inspector panel" })).toBeVisible();
   await expect(page.getByRole("separator", { name: "Resize activities panel" })).toBeVisible();
   await expect(page.getByRole("separator", { name: "Resize inspector panel" })).toBeVisible();
-  await expect(page.getByRole("tablist", { name: "Activity inspector sections" })).toContainText("Inputs");
-  await expect(page.getByRole("tablist", { name: "Activity inspector sections" })).toContainText("Outputs");
-  await expect(page.getByRole("tablist", { name: "Activity inspector sections" })).toContainText("Variables");
-  await expect(page.getByRole("tablist", { name: "Activity inspector sections" })).toContainText("Details");
-  await expect(page.getByRole("tablist", { name: "Activity inspector sections" })).toContainText("Version");
+  await expect(page.getByRole("tablist", { name: "Activity inspector sections" }).getByRole("tab")).toContainText(["Inputs", "Outputs", "Variables", "Settings"]);
   await expect(page.getByRole("button", { name: /Publish|Deploy|Instances|Triggers|Schedule/i })).toHaveCount(0);
 
   await page.getByRole("button", { name: "New activity definition" }).click();

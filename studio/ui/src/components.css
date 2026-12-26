@@ -174,15 +174,16 @@ html[data-theme-appearance="high-contrast"] .studio-status-chip { border-color: 
   overflow-x: auto;
   overflow-y: hidden;
   scrollbar-width: thin;
+  gap: 2px;
 }
 
 .studio-tabs--compact button {
   display: inline-flex;
   flex: 0 0 auto;
   align-items: center;
-  gap: 6px;
+  gap: 4px;
   white-space: nowrap;
-  padding-inline: 10px;
+  padding-inline: 8px;
 }
 
 .studio-tab-icon {
@@ -190,6 +191,21 @@ html[data-theme-appearance="high-contrast"] .studio-status-chip { border-color: 
   flex: 0 0 auto;
   align-items: center;
   justify-content: center;
+}
+
+.studio-tab-count {
+  min-width: 1.25rem;
+  padding-inline: 0.35rem;
+  border: 1px solid var(--studio-border);
+  border-radius: var(--studio-radius-pill);
+  background: var(--studio-surface-muted);
+  font-size: var(--studio-label-size);
+  line-height: 1.125rem;
+}
+.studio-tabs button[aria-selected="true"] > .studio-tab-count {
+  border-color: var(--studio-accent);
+  background: var(--studio-accent-soft);
+  color: var(--studio-accent);
 }
 
 .studio-inspector {
@@ -494,14 +510,9 @@ html[data-theme-appearance="high-contrast"] .studio-status-chip { border-color: 
 
 .studio-version-history-entry-title { overflow-wrap: anywhere; font-weight: 600; }
 .studio-version-history-entry-subtitle { color: var(--studio-text-muted); font-size: var(--studio-label-size); overflow-wrap: anywhere; }
-.studio-version-history-entry-status { display: inline-flex; flex: none; flex-wrap: wrap; align-self: start; gap: var(--studio-space-2); }
+.studio-version-history-entry-status { display: inline-flex; flex: none; margin-inline-start: auto; flex-wrap: wrap; align-self: start; gap: var(--studio-space-2); }
 
-.studio-version-history-preview {
-  padding: var(--studio-space-4);
-  border: 1px solid var(--studio-border);
-  border-radius: var(--studio-radius-md);
-  background: var(--studio-surface);
-}
+.studio-version-history-preview { padding: var(--studio-space-3) 0; }
 
 .studio-version-history-preview > :first-child { margin-block-start: 0; }
 .studio-version-history-preview > :last-child { margin-block-end: 0; }
@@ -514,7 +525,6 @@ html[data-theme-appearance="high-contrast"] .studio-status-chip { border-color: 
 
 @media (max-width: 720px) {
   .studio-version-history { grid-template-columns: minmax(0, 1fr); }
-  .studio-version-history-preview { padding: var(--studio-space-3); }
 }
 
 .studio-search {

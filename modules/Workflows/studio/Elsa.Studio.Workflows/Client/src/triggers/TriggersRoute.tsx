@@ -167,7 +167,7 @@ function TriggerDetails({
               onSelect={tab => setActiveTab(tab as typeof activeTab)}
               tabs={[
                 { id: "overview", label: "Overview" },
-                { id: "subscriptions", label: "Subscriptions", icon: <Workflow size={14} />, trailing: <span className="wf-trigger-tab-count">{trigger.subscriptionCount}</span> },
+                { id: "subscriptions", label: "Subscriptions", icon: <Workflow size={14} />, count: trigger.subscriptionCount },
                 { id: "deliveries", label: "Deliveries", icon: <Activity size={14} /> },
                 { id: "configuration", label: "Configuration" }
               ]}

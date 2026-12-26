@@ -57,11 +57,12 @@ describe("Workflow Test Run controls", () => {
     expect(container.textContent).not.toContain("Stop Test Run");
   });
 
-  it("keeps waiting-trigger loading and failure feedback visible before terminal confirmation", async () => {
+  it("shows waiting triggers only when there are any, or when they could not be loaded", async () => {
     let fail!: (error: Error) => void;
     publishingMocks.getWaits.mockImplementation(() => new Promise((_, reject) => { fail = reject; }));
     const container = render({ stimulusEditors: [] });
-    await vi.waitFor(() => expect(container.textContent).toContain("Loading waiting triggers"));
+    await vi.waitFor(() => expect(container.textContent).toContain("Stop Test Run"));
+    expect(container.querySelector(".wf-test-run-waits")).toBeNull();
     fail(new Error("Waiting trigger read failed"));
     await vi.waitFor(() => expect(container.textContent).toContain("Waiting trigger read failed"));
     expect(container.querySelector(".wf-test-run-waits")).not.toBeNull();

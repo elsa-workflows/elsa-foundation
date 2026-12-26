@@ -1,5 +1,5 @@
 import { useCallback, useRef, useState, type SetStateAction } from "react";
-import { getNotifications, notifySuccess, useNotificationGuard } from "../shared/notifications";
+import { notifySuccess, useNotificationGuard } from "../shared/notifications";
 import type { StudioEndpointContext } from "@elsa-workflows/studio-sdk";
 import type { ActivityCatalogItem, ValidationError, WorkflowDefinitionDetails, WorkflowDraft, WorkflowExecutionInputs, WorkflowTestRunStart, WorkflowTestRunView } from "../workflow-model/workflowTypes";
 import { isCurrentPublicationSnapshot, readTriggerPlacementErrors } from "../validation/triggerPlacementValidation";
@@ -72,12 +72,13 @@ interface WorkflowOperationsParams {
   reload(options?: { shouldLoadDraft(): boolean }): Promise<void>;
   startTestRun(testRun: WorkflowTestRunState): void;
   updateTestRunResult?(testRun: WorkflowTestRunState): void;
-  setPublishedArtifact(id: string | null): void;
+  onPublished(): void;
   setOperation(operation: SetStateAction<WorkflowEditorOperation>): void;
   setStatus(value: SetStateAction<string>): void;
   setError(value: WorkflowErrorInput): void;
-  /** Opens the panel beside the canvas on one of its tabs. */
-  showPanel(id: string): void;
+  /** Opens the test run beside the canvas, to prepare a run or to follow the one that started. */
+  showTestRun(view: "setup" | "result"): void;
+  showVersions(): void;
   setAutosavePaused(paused: boolean): void;
   onPublicationPlacementRefused?(snapshot: WorkflowDraft, errors: ValidationError[]): void;
   collectLocalValidation?(draft: WorkflowDraft): Promise<ValidationError[]>;
@@ -99,11 +100,12 @@ export function useWorkflowOperations({
   reload,
   startTestRun,
   updateTestRunResult,
-  setPublishedArtifact,
+  onPublished,
   setOperation,
   setStatus,
   setError,
-  showPanel,
+  showTestRun,
+  showVersions,
   setAutosavePaused,
   onPublicationPlacementRefused,
   collectLocalValidation
@@ -348,7 +350,7 @@ export function useWorkflowOperations({
         slotName: reviewedPreflight.slotName,
         preflightToken: reviewedPreflight.preflightToken
       });
-      setPublishedArtifact(published.artifactId);
+      onPublished();
       setPublicationReview(current => direct ? null : current ? {
         ...current,
         phase: "success",
@@ -360,9 +362,9 @@ export function useWorkflowOperations({
       } : current);
       if (direct) {
         setStatus("");
-        if (canNotify()) notifySuccess(`Published to ${published.slotName}`);
+        if (canNotify()) notifySuccess(publishedMessage(published.slotName));
       } else {
-        setStatus(`Published to ${published.slotName}`);
+        setStatus(publishedMessage(published.slotName));
       }
       try {
         // Direct publication leaves the editor usable. Refresh only if the author has not made
@@ -452,7 +454,7 @@ export function useWorkflowOperations({
       publicationMutationInFlight.current = false;
       setOperation("idle");
     }
-  }, [captureOperationFeedback, context, reload, reportPlacementRefusal, reviewPublication, saveDraft, setAutosavePaused, setError, setOperation, setPublishedArtifact, setStatus]);
+  }, [captureOperationFeedback, context, reload, reportPlacementRefusal, reviewPublication, saveDraft, setAutosavePaused, setError, setOperation, onPublished, setStatus]);
 
   const confirmPublication = useCallback(async (
     intent: PublicationIntent,
@@ -561,8 +563,9 @@ export function useWorkflowOperations({
     publicationReviewRequest.current += 1;
     setPublicationReview(null);
     setAutosavePaused(false);
-    if (publicationReview?.phase === "success") {
-      setStatus(current => current === `Published to ${publicationReview.published?.slotName}` ? "" : current);
+    if (publicationReview?.phase === "success" && publicationReview.published) {
+      const message = publishedMessage(publicationReview.published.slotName);
+      setStatus(current => current === message ? "" : current);
     }
   }, [publicationReview, setAutosavePaused, setStatus]);
 
@@ -578,8 +581,8 @@ export function useWorkflowOperations({
 
   const openPublishedExecutable = useCallback(() => {
     dismissPublicationReview();
-    showPanel("artifacts");
-  }, [dismissPublicationReview, showPanel]);
+    showVersions();
+  }, [dismissPublicationReview, showVersions]);
 
   const dispatchTestRun = useCallback(async (
     draftSnapshot: WorkflowDraft,
@@ -590,7 +593,6 @@ export function useWorkflowOperations({
     onStarted?: (view: WorkflowTestRunView) => Promise<void>,
     acknowledgeUnavailableExpressionValidation = false
   ): Promise<WorkflowTestRunView | null> => {
-    const canNotify = captureOperationFeedback();
     draftSnapshot = structuredClone(draftSnapshot);
     const draftSignature = getDraftSignature(draftSnapshot);
     setStatus("");
@@ -615,18 +617,7 @@ export function useWorkflowOperations({
         return null;
       }
       startTestRun({ draftSignature, startedHere: true, snapshot: draftSnapshot, endpointContext: context, view: nextTestRun, startLabel, workflowInputNames });
-      showPanel("runtime");
-      const rejected = isRejectedTestRun(nextTestRun);
-      const runtimeIssue = nextTestRun.commandDispatchStatus === "AcceptedButFaulted" || (nextTestRun.incidentCount ?? 0) > 0;
-      const prepared = nextTestRun.status === "Prepared" && !nextTestRun.workflowExecutionId;
-      const deferred = nextTestRun.status === "DispatchDeferred";
-      const duplicate = nextTestRun.status === "DispatchDuplicate";
-      // Runtime and the attached-run status retain progress and problems after this confirmation fades.
-      if (canNotify() && !rejected && !runtimeIssue) getNotifications().notify({
-        level: deferred || duplicate ? "info" : "success",
-        title: prepared ? "Test trigger prepared" : deferred ? "Test run dispatch deferred" : duplicate ? "Test run already dispatched" : "Test run started",
-        message: prepared ? "Waiting for a test event." : undefined
-      });
+      showTestRun("result");
       if (onStarted && !isRejectedTestRun(nextTestRun)) await onStarted(nextTestRun);
       return nextTestRun;
     } catch (e) {
@@ -636,12 +627,12 @@ export function useWorkflowOperations({
     } finally {
       setOperation("idle");
     }
-  }, [captureOperationFeedback, context, startTestRun, showPanel, setOperation, setStatus, setError]);
+  }, [context, startTestRun, showTestRun, setOperation, setStatus, setError]);
 
   const run = useCallback(() => {
     if (!draft?.state.rootActivity || busy) return;
-    showPanel("test-drive");
-  }, [draft?.state.rootActivity, busy, showPanel]);
+    showTestRun("setup");
+  }, [draft?.state.rootActivity, busy, showTestRun]);
 
   const runTestDrive = useCallback(async (
     draftSnapshot: WorkflowDraft,
@@ -692,6 +683,11 @@ export function useWorkflowOperations({
     runTestDrive,
     updateTestDriveResult
   };
+}
+
+// The server's own slot needs no name: most workflows are published only there.
+function publishedMessage(slotName: string) {
+  return slotName === "default" ? "Workflow published" : `Published to ${slotName}`;
 }
 
 function isExpressionValidationUnavailable(testRun: { status: string; reason?: string | null }) {

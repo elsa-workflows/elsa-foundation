@@ -30,7 +30,6 @@ for (const host of ["editor", "instance"]) for (const theme of ["light", "dark"]
 
     // Only the attached Test Run keeps pause/resume; #4903 removed it from the run instance workbench.
     if (host === "editor") {
-      await page.getByRole("tab", { name: "Runtime", exact: true }).press("Enter");
       await page.getByRole("button", { name: "Pause live updates", exact: true }).press("Enter");
       const follow = page.getByRole("button", { name: "Resume live updates", exact: true });
       await expect(follow).toBeFocused();

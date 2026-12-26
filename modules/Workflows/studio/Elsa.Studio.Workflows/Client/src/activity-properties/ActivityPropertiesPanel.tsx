@@ -1327,9 +1327,9 @@ function PropertyRow({
     if (!canRevealInputBindings && inputBindingsOpen) setInputBindingsOpen(false);
   }, [canRevealInputBindings, inputBindingsOpen]);
   // A single session must never be mounted into two editor engines at once. While the dialog owns the
-  // text document, unmount the compact surface; closing remounts it from the same URI-scoped session.
+  // text document, the field only shows the text; closing remounts the editor from the same URI-scoped session.
   const renderedValueEditor = expanded && editingMode === "text"
-    ? <p className="wf-expression-editor-hint">This value is open in the expanded editor.</p>
+    ? <code className="wf-expression-source">{expressionSource}</code>
     : valueEditor;
   const editorPresentsField = !rawJson && !(forceExpressionEditor && syntax === "Literal") && !dictionaryType && !collectionType && !expanded && (
     contributedExpressionEditor ? Boolean(inlineExpressionEditor?.presentsField)
@@ -1750,6 +1750,7 @@ function ExpandedPropertyEditor({
   const titleId = useId();
   const dialogRef = useRef<HTMLElement>(null);
   const fallbackEditorRef = useRef<HTMLTextAreaElement>(null);
+  const [dataPanel, setDataPanel] = useState<HTMLElement | null>(null);
   const displayName = input.displayName || input.name;
   const expressionEditor = resolveExpressionEditor(expressionEditors, expressionContext);
   const ExpressionEditorComponent = expressionEditor?.surfaces.expanded;
@@ -1793,87 +1794,87 @@ function ExpandedPropertyEditor({
       >
         <header>
           <div>
-            <span>Property editor</span>
             <h3 id={titleId}>{displayName}</h3>
+            <p>{[input.description, formatTypeName(input.typeName)].filter(Boolean).join(" · ")}</p>
           </div>
-          <StudioButton type="button" aria-label={`Close ${displayName} editor`} onClick={onClose}>
-            <X size={16} />
+          <SyntaxPicker
+            label={`${displayName} expression syntax`}
+            value={syntax}
+            descriptors={descriptors}
+            getUnavailableReason={getUnavailableReason}
+            disabled={disabled}
+            onChange={onSyntaxChange}
+          />
+          <StudioButton type="button" variant="ghost" className="wf-property-editor-close" aria-label={`Close ${displayName} editor`} onClick={onClose}>
+            <X size={16} aria-hidden="true" />
           </StudioButton>
         </header>
         <div className="wf-property-editor-body">
-          <div className="wf-property-editor-toolbar">
-            <SyntaxPicker
-              label={`${displayName} expression syntax`}
-              value={syntax}
-              descriptors={descriptors}
-              getUnavailableReason={getUnavailableReason}
-              disabled={disabled}
-              onChange={onSyntaxChange}
-            />
-            <span>{formatTypeName(input.typeName)}</span>
-          </div>
-          {input.description ? <p>{input.description}</p> : null}
-          {dictionaryType ? (
-            <DictionaryValueEditor
-              input={input}
-              sessionScopeKey={dictionarySessionScope}
-              valueTypeName={dictionaryType.valueTypeName}
-              value={value}
-              editors={propertyEditors}
-              context={{ activity, expressionDescriptors: descriptors, readOnly: disabled }}
-              disabled={disabled}
-              validationScopeKey={validationScopeKey}
-              onValidationChange={onValidationChange}
-              onDisclosureFallbackChange={onDisclosureFallbackChange}
-              variant="expanded"
-              onChange={onChange}
-            />
-          ) : ExpressionEditorComponent ? (
-            <ExpressionEditorWithDataInsertion editor={ExpressionEditorComponent} contribution={expressionEditor} ownerValue={ownerValue}
-              descriptor={input}
-              syntax={syntax}
-              value={value}
-              disabled={disabled}
-              initialFocus
-              context={expressionContext}
-              onChange={onChange}
-              onValidationChange={hasError => onValidationChange("expression-expanded", hasError)}
-            />
-          ) : useTextFallback || editingMode === "literal" ? (
-            <>
-              {fallbackHint ? (
-                <p className="wf-expression-editor-hint">
-                  {fallbackHint}
-                </p>
-              ) : null}
-              <textarea
-                aria-label={`${displayName} expanded value`}
-                value={value == null ? "" : String(value)}
+          <div className="wf-property-editor-main">
+            {dictionaryType ? (
+              <DictionaryValueEditor
+                input={input}
+                sessionScopeKey={dictionarySessionScope}
+                valueTypeName={dictionaryType.valueTypeName}
+                value={value}
+                editors={propertyEditors}
+                context={{ activity, expressionDescriptors: descriptors, readOnly: disabled }}
                 disabled={disabled}
-                spellCheck={false}
-                ref={fallbackEditorRef}
-                data-dialog-initial-focus=""
-                onChange={event => onChange(event.target.value)}
+                validationScopeKey={validationScopeKey}
+                onValidationChange={onValidationChange}
+                onDisclosureFallbackChange={onDisclosureFallbackChange}
+                variant="expanded"
+                onChange={onChange}
               />
-            </>
-          ) : (
-            <UnavailableExpressionEditor syntax={syntax} />
-          )}
-          {renderExpressionDiagnostics(diagnostics)}
-          {wrapped ? (
-            <ConversionControl
-              inputLabel={displayName}
-              targetTypeName={input.typeName}
-              wrapped={wrapped}
-              profiles={conversionProfiles}
-              disabled={disabled}
-              onChange={onConversionChange}
-            />
-          ) : null}
+            ) : ExpressionEditorComponent ? (
+              <ExpressionEditorWithDataInsertion editor={ExpressionEditorComponent} contribution={expressionEditor} ownerValue={ownerValue}
+                dataPanel={dataPanel}
+                descriptor={input}
+                syntax={syntax}
+                value={value}
+                disabled={disabled}
+                initialFocus
+                context={expressionContext}
+                onChange={onChange}
+                onValidationChange={hasError => onValidationChange("expression-expanded", hasError)}
+              />
+            ) : useTextFallback || editingMode === "literal" ? (
+              <>
+                {fallbackHint ? (
+                  <p className="wf-expression-editor-hint">
+                    {fallbackHint}
+                  </p>
+                ) : null}
+                <textarea
+                  aria-label={`${displayName} expanded value`}
+                  value={value == null ? "" : String(value)}
+                  disabled={disabled}
+                  spellCheck={false}
+                  ref={fallbackEditorRef}
+                  data-dialog-initial-focus=""
+                  onChange={event => onChange(event.target.value)}
+                />
+              </>
+            ) : (
+              <UnavailableExpressionEditor syntax={syntax} />
+            )}
+            {renderExpressionDiagnostics(diagnostics)}
+            {wrapped ? (
+              <ConversionControl
+                inputLabel={displayName}
+                targetTypeName={input.typeName}
+                wrapped={wrapped}
+                profiles={conversionProfiles}
+                disabled={disabled}
+                onChange={onConversionChange}
+              />
+            ) : null}
+          </div>
+          <div ref={setDataPanel} className="wf-property-editor-data" />
         </div>
         <footer>
-          <span>Changes update the draft immediately.</span>
-          <StudioButton type="button" onClick={onClose}>Close</StudioButton>
+          <span>{disabled ? "Read-only" : "Changes update the draft immediately."}</span>
+          <StudioButton type="button" variant="primary" onClick={onClose}>Done</StudioButton>
         </footer>
       </section>
     </div>

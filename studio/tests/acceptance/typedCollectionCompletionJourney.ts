@@ -160,7 +160,8 @@ export async function typedCollectionCompletionJourney(page: Page, info: TestInf
   const chooser = page.getByRole("dialog", { name: "Choose data for Text", exact: true });
   const variable = chooser.getByRole("listbox", { name: "Variables", exact: true }).getByRole("option").filter({ hasText: /^orders/ });
   await expect(variable).toHaveCount(1);
-  await s.chooseWholeExpressionSource(created, variable);
+  await variable.press("Enter");
+  await expect(chooser).toHaveCount(0);
   type Stored = { source: string; parameters: Record<string, { kind: string; variableKey?: string }> };
   const inserted = async () => {
     const value = (await s.stored(created))?.value;

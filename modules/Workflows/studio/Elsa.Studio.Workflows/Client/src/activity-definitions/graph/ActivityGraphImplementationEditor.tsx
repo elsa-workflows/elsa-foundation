@@ -105,10 +105,8 @@ import {
 } from "../../editor/constants";
 import { getDialogs } from "../../shared/dialogs";
 import { useSidePanelLayout, type SidePanelLayoutStorageKeys } from "../../shared/useSidePanelLayout";
-import {
-  InspectorPanel,
-  type ActivityInspectorTabId
-} from "../../activity-properties/InspectorPanel";
+import { InspectorPanel } from "../../activity-properties/InspectorPanel";
+import type { ActivityInspectorTabId } from "../../activity-properties/activityInspectorTabs";
 import { compareWorkflowPanelTabs } from "../../shared/PanelTabList";
 import { supportsScopedVariables, WORKFLOW_SCOPE_ID } from "../../variables/scopedVariables";
 import { getActivityGraphOutcomeMappingOptions, type ActivityGraphOutcomeChoice } from "./activityGraphOutcomeMappingOptions";

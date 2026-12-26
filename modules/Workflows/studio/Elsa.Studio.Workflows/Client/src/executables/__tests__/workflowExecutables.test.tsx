@@ -26,8 +26,7 @@ vi.mock("../../publishing/publishingApi", () => ({
   getPublicationSlotLifecycleSupport: vi.fn(),
   listPublicationSlots: vi.fn(),
   restorePublicationSlot: vi.fn(),
-  unpublishReviewedSlot: vi.fn(),
-  unpublishSlot: vi.fn()
+  unpublishReviewedSlot: vi.fn()
 }));
 vi.mock("../../run-workflow/useExecutableWorkflowRun", () => ({
   createExecutableWorkflowRunFeedback: () => ({}),
@@ -48,7 +47,7 @@ beforeEach(() => {
   document.body.appendChild(container);
   root = createRoot(container);
   queryClient = new QueryClient();
-  vi.mocked(getPublicationSlotLifecycleSupport).mockResolvedValue({ unpublish: false, unpublishReviewed: true, restore: false });
+  vi.mocked(getPublicationSlotLifecycleSupport).mockResolvedValue({ unpublishReviewed: true, restore: false });
   vi.mocked(listPublicationSlots).mockResolvedValue({ available: true, slots: [] });
   vi.mocked(unpublishReviewedSlot).mockResolvedValue({});
 });
@@ -180,14 +179,14 @@ describe("WorkflowExecutables", () => {
 
     flushSync(() => manageChoices[0].click());
     expect(window.location.pathname).toBe("/workflows/definitions");
-    expect(new URLSearchParams(window.location.search)).toEqual(new URLSearchParams("?backend=selected&definition=workflow%2Fopaque+%3F%23&panel=artifacts"));
+    expect(new URLSearchParams(window.location.search)).toEqual(new URLSearchParams("?backend=selected&definition=workflow%2Fopaque+%3F%23&panel=versions"));
   });
 
   it("preserves backend selection and removes the panel request for ordinary definition navigation", () => {
     const source = new URL("https://studio.example/workflows/definitions?backend=selected&definition=old#canvas");
-    const managed = updateWorkflowDefinitionIdInUrl(source, "workflow/opaque ?#", "artifacts");
+    const managed = updateWorkflowDefinitionIdInUrl(source, "workflow/opaque ?#", "versions");
     expect(`${managed.pathname}${managed.search}${managed.hash}`).toBe(
-      "/workflows/definitions?backend=selected&definition=workflow%2Fopaque+%3F%23&panel=artifacts#canvas"
+      "/workflows/definitions?backend=selected&definition=workflow%2Fopaque+%3F%23&panel=versions#canvas"
     );
 
     const ordinary = updateWorkflowDefinitionIdInUrl(managed, "another-definition");
@@ -332,7 +331,7 @@ describe("WorkflowExecutables", () => {
 
   it("hides reviewed unpublish when the backend does not advertise that command", async () => {
     const definitionId = "workflow/legacy";
-    vi.mocked(getPublicationSlotLifecycleSupport).mockResolvedValue({ unpublish: true, unpublishReviewed: false, restore: false });
+    vi.mocked(getPublicationSlotLifecycleSupport).mockResolvedValue({ unpublishReviewed: false, restore: false });
     const executable = executableSummary({ references: [executableReference({ definitionId })] });
 
     const menu = await openExecutableRowActions(executable);

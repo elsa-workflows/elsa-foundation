@@ -391,10 +391,6 @@ _Avoid_: Execution material, design-time draft layout, artifact property
 The routed, read-only Studio surface for one Executable: its rendered activity graph, identity, and Source References. Inspect is the action that opens it; the Inspector never mutates the Executable.
 _Avoid_: Explain, executable editor, preview
 
-**Runtime Tab**:
-A workflow designer panel Contribution for viewing Runtime Evidence for recent dispatches and selected workflow executions.
-_Avoid_: Artifacts tab, console
-
 **Execute**:
 To perform workflow runtime behavior after dispatch, including running the root activity and its child activities according to workflow semantics.
 _Avoid_: Apply, save

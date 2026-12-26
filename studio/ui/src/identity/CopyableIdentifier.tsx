@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { copyText } from "./copyText";
 
 export interface CopyableIdentifierProps {
   label: string;
@@ -49,7 +50,7 @@ export function CopyableIdentifier({ label, value, className, copyLabel = `Copy 
   const copy = async () => {
     const origin = generation.current;
     try {
-      await copyExactText(value);
+      await copyText(value);
       if (origin !== generation.current) return;
       setCopyState("copied");
       onCopied?.();
@@ -117,28 +118,6 @@ function middleTruncate(value: string, availableWidth: number, element: HTMLElem
     }
   }
   return best;
-}
-
-async function copyExactText(value: string) {
-  if (navigator.clipboard?.writeText) {
-    try {
-      await navigator.clipboard.writeText(value);
-      return;
-    } catch {
-      // Continue with the selection fallback for restricted clipboard contexts.
-    }
-  }
-
-  const textArea = document.createElement("textarea");
-  textArea.value = value;
-  textArea.setAttribute("readonly", "");
-  textArea.style.position = "fixed";
-  textArea.style.opacity = "0";
-  document.body.appendChild(textArea);
-  textArea.select();
-  try {
-    if (!document.execCommand("copy")) throw new Error("Clipboard copy failed.");
-  } finally { textArea.remove(); }
 }
 
 function CopyIcon() {

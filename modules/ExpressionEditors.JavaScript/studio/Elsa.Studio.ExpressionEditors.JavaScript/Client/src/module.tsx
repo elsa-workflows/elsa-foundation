@@ -114,7 +114,7 @@ function JavaScriptCodeEditor({
         actions={actions}
         hoverProvider={tooling.hoverProvider}
         languageAdapter={javaScriptLanguageAdapter}
-        minHeight={profile === "compact" ? "2.25rem" : "260px"}
+        minHeight={profile === "compact" ? "2.25rem" : "max(260px, 40vh)"}
         profile={profile}
         readOnly={disabled}
         sessionKey={context.editorSessionScope

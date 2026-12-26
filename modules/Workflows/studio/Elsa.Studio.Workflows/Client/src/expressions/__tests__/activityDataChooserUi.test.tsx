@@ -1071,7 +1071,7 @@ describe("Choose data with member capability", () => {
   it("keeps focus the author moves to Use whole value before the deferred detail-view frame, then stores it once", async () => {
     const flushFrames = holdFocusFrames();
     // An unknown shape lists no members, so the detail view offers the Member name input before Use whole value.
-    const unknown = memberShape({ state: "unknown", kind: "unknown", type: { alias: "String", collectionKind: "Single" }, members: [],
+    const unknown = memberShape({ state: "unknown", kind: "unknown", type: { alias: "Acme.Customer", collectionKind: "Single" }, members: [],
       reasonCode: "activity.shape.serialization-profile-unbound" });
     const root = { ...sources[0]!, shape: unknown };
     const requestSources = vi.fn(async (_target: ActivityDataTarget, _signal: AbortSignal, _skip: number, _query?: ActivityDataSourceQuery) =>
@@ -1398,8 +1398,6 @@ describe("Choose data with member capability", () => {
     await vi.waitFor(() => expect(dataOption("Payload")).toBeDefined());
     flushSync(() => dataOption("Payload")!.click());
     await vi.waitFor(() => expect(document.querySelector("input[aria-label='Member name']")).not.toBeNull());
-    expect(document.body.textContent).toContain("A name that contains a dot or is empty can't be named on this host.");
-    expect(document.body.textContent).not.toContain("Dots and empty names are kept literally");
     // Empty: no "Open empty member", and neither the button nor Enter opens it.
     expect(button("Open empty member")).toBeUndefined();
     expect(button("Open member")!.disabled).toBe(true);

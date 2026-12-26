@@ -1,5 +1,6 @@
 import type { StudioExpressionDescriptor } from "@elsa-workflows/studio-sdk";
 import { readActivityDataParameterSource, type ActivityDataBinding, ActivityDataContextResult, ActivityDataShape, ActivityDataSourceFacts, ActivityDataType } from "./activityDataSelectionApi";
+import { formatTypeName } from "../activity-properties/activityProperties";
 import { describeOutput, describeReferenceFinding, describeUnavailableSource, type ActivityDataProducerDescription } from "./activityDataSelection";
 
 /** Pure, currently unwired member-picker model (spec 1215, #4309 S2). No function constructs an authored binding. */
@@ -35,6 +36,8 @@ export interface ActivityDataPickerOption {
   disambiguation: string | null;
   shadowed: boolean;
   typeLabel: string | null;
+  /** Whether the value can have parts to choose. Any other value is chosen as a whole at once. */
+  hasParts: boolean;
   unavailableReason: string | null;
 }
 
@@ -99,14 +102,14 @@ export function groupActivityDataSources(result: ActivityDataContextResult, labe
   ];
   const nearest = new Map<string, string>();
   for (const source of result.sources) {
-    if (protectedShape(source.shape)) continue;
+    if (protectedShape(source.shape) || isEmptyResult(source)) continue;
     const identity = sourceFactIdentity(source, labels);
     const family = familyOf(source, identity);
     const scope = identity?.scope;
     const option: ActivityDataPickerOption = {
       source, label: sourceLabel(source, labels), disambiguation: null,
       shadowed: family === "variables" && !!scope && nearest.has(source.displayName) && nearest.get(source.displayName) !== scope,
-      typeLabel: activityDataTypeLabel(source.type), unavailableReason: sourceReason(result, source, labels)
+      typeLabel: activityDataTypeLabel(source.type), hasParts: hasActivityDataParts(source.shape), unavailableReason: sourceReason(result, source, labels)
     };
     if (family === "variables" && scope && !nearest.has(source.displayName)) nearest.set(source.displayName, scope);
     families.find(group => group.family === family)!.options.push(option);
@@ -123,7 +126,7 @@ export function groupActivityDataSources(result: ActivityDataContextResult, labe
           scopeLabel(otherScope, labels) === scopeLabel(identity.scope!, labels);
       });
       option.disambiguation = identity?.scope
-        ? `${scopeLabel(identity.scope, labels)}${sameScopeLabel ? ` (${identity.scope})` : ""}${sameScope ? ` · ${identity.key}` : ""}` : option.source.id;
+        ? `${scopeLabel(identity.scope, labels)}${sameScopeLabel ? ` (${identity.scope})` : ""}${sameScope ? ` · ${identity.key}` : ""}` : identity?.key ?? option.source.id;
     }
     if (family.options.some(other => other !== option && other.source.id === option.source.id))
       option.unavailableReason = "This source identity is ambiguous.";
@@ -157,13 +160,13 @@ export function activityDataMemberBrowser(result: ActivityDataContextResult, sou
   const members = reason || !container || !navigable ? [] : (shape?.members ?? []).flatMap(member => {
     const memberPath = appendActivityDataMember(path, member.serializedName);
     const unavailableReason = labels.plainMemberNames && !isPlainMemberName(member.serializedName) ? plainMemberNameGuidance : null;
-    return memberPath && !protectedShape(member.shape) ? [{ ...member, memberPath, key: JSON.stringify(memberPath), unavailableReason }] : [];
+    return memberPath && !protectedShape(member.shape)
+      ? [{ ...member, memberPath, key: JSON.stringify(memberPath), hasParts: hasActivityDataParts(member.shape), unavailableReason }] : [];
   });
   return { members, allowLiteral, reason, state: reason ? "unavailable" : shape?.state ?? "unknown",
     information: reason ?? (!navigable ? null : shape?.kind === "collection" ? "Collections are selected as a whole; indexing and fan-out are not supported."
       : shape?.kind === "scalar" ? "This value has no object members."
-      : allowLiteral ? labels.plainMemberNames ? "Enter one exact member name; names are case-sensitive. A name that contains a dot or is empty can't be named on this host."
-        : "Enter one exact member name. Dots and empty names are kept literally; names are case-sensitive."
+      : allowLiteral ? "Type the name of a member. Upper and lower case matter."
       : shape?.state === "known" ? null : "The member shape is not known."),
     typeLabel: reason ? null : activityDataTypeLabel(shape?.type),
     typeKnowledge: !reason && identity?.role === "ActivityResult" && shape?.state === "known" && shape.type ? "known" : "deferred"
@@ -199,15 +202,29 @@ export function describeActivityDataMemberFinding(finding: { type: string | null
 
 export function activityDataTypeLabel(type: ActivityDataType | null | undefined): string | null {
   if (!type?.alias) return null;
+  const name = formatTypeName(type.alias);
   switch (type.collectionKind) {
-    case "Single": return type.alias;
-    case "Array": return `${type.alias}[]`;
-    case "List": return `List<${type.alias}>`;
-    case "HashSet": return `HashSet<${type.alias}>`;
-    case "Dictionary": return `Dictionary<String, ${type.alias}>`;
-    default: return `${type.alias} (collection kind unknown)`;
+    case "Single": return name;
+    case "Array": return `${name}[]`;
+    case "List": return `List<${name}>`;
+    case "HashSet": return `HashSet<${name}>`;
+    case "Dictionary": return `Dictionary<String, ${name}>`;
+    default: return `${name} (collection kind unknown)`;
   }
 }
+
+const typesWithoutParts = new Set(["Boolean", "Byte", "SByte", "Int16", "UInt16", "Int32", "UInt32", "Int64", "UInt64", "Single", "Double",
+  "Decimal", "Char", "String", "Guid", "Uri", "DateTime", "DateTimeOffset", "DateOnly", "TimeOnly", "TimeSpan"]);
+
+/** The server describes the shape of activity outputs only. For other values the declared type tells whether they can have parts. */
+function hasActivityDataParts(shape: ActivityDataShape | null | undefined) {
+  if (shape?.kind === "scalar" || shape?.kind === "collection") return false;
+  const type = shape?.type;
+  return shape?.state === "known" || !type || (type.collectionKind === "Single" ? !typesWithoutParts.has(formatTypeName(type.alias)) : type.collectionKind === "Dictionary");
+}
+
+/** An activity without a result, such as Write Line, completes with the engine's empty value. There is nothing to use in it. */
+function isEmptyResult(source: ActivityDataSourceFacts) { return source.activityResultSource != null && source.type?.alias === "Elsa.Activities.ActivityUnit"; }
 
 function sourceIdentity(binding: ActivityDataBinding | null): SourceIdentity | null {
   if (!binding) return null;
