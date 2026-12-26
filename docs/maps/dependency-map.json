@@ -16862,6 +16862,11 @@
       "edges": [
         {
           "type": "internal",
+          "id": "Elsa.Activities.Testing",
+          "path": "essentials/src/Activities/Testing/Elsa.Activities.Testing.csproj"
+        },
+        {
+          "type": "internal",
           "id": "Elsa.Primitives",
           "path": "essentials/src/Primitives/Primitives/Elsa.Primitives.csproj"
         },
@@ -16874,6 +16879,11 @@
           "type": "internal",
           "id": "Kernel.Workflows",
           "path": "essentials/tests/ActorFoundation/Legacy/Workflows/Elsa.ActorFoundation.Legacy.Workflows.csproj"
+        },
+        {
+          "type": "internal",
+          "id": "Elsa.Workflows.Runtime.KernelHost.TestSupport",
+          "path": "essentials/tests/Workflows/Runtime/KernelHost/TestSupport/Elsa.Workflows.Runtime.KernelHost.TestSupport.csproj"
         }
       ]
     },
