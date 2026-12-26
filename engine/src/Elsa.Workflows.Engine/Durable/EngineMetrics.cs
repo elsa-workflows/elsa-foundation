@@ -21,4 +21,13 @@ internal static class EngineMetrics
             // MeterListener callbacks run on the committing thread. A telemetry failure must leave the landed answer intact.
         }
     }
+
+    internal static void Record(Gauge<long> gauge, long value)
+    {
+        try { gauge.Record(value); }
+        catch (Exception)
+        {
+            // As for Add: a listener must not fail the pass, the heartbeat or the admission that measured the value.
+        }
+    }
 }

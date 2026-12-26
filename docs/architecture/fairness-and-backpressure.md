@@ -91,7 +91,7 @@ its tenant-qualified id. Its virtual partition is read from the id inside layer 
 the contract itself names no partition, so layer 3 and the public API stay host-neutral. A start without a caller key
 has no target yet. Inline execution places it in a virtual partition the receiving node owns; placement picks one below
 the high-water mark, and admission refuses the start only when every one of the node's virtual partitions is above it.
-An inline Ephemeral start that writes no row passes the tenant rate check only.
+An inline Ephemeral start that writes no row passes the tenant rate check, and the start brake of the host that would run it.
 
 **The limits (proposed):**
 
@@ -100,6 +100,7 @@ An inline Ephemeral start that writes no row passes the tenant rate check only.
 | Tenant rate: a token bucket per tenant and `AdmissionKind` (rate, burst) | Per host; the owners of a host share it | In memory | Exact per host. The cluster admits this rate once per host, so every host adds capacity |
 | Admissions in flight | Per host; the owners of a host share it | In memory | Exact |
 | Due depth of the target's virtual partition | Per virtual partition | The pressure list, below | Approximate by up to one refresh interval of arrivals (plus one heartbeat interval under the node lease amendment) |
+| Wait of a new start: the stored starts that wait for a host's owners, divided by the starts those owners begin in a second ([below](#a-bound-on-the-wait-of-a-start)) | Per host; other hosts read it from the store | In memory, and in the owner's node row at each node heartbeat | An estimate ([below](#a-bound-on-the-wait-of-a-start)); what other hosts accepted is up to one heartbeat old, and what other hosts see up to two |
 
 Background jobs are limited in a different way: a host runs a number of jobs at once, a workflow runs a number of jobs at
 once over all hosts, and a job beyond them waits. While too many jobs wait, workflows wait before they add another one.
@@ -218,6 +219,80 @@ smaller and so make this less likely. A per-tenant share of a virtual partition'
 | A turn (`Send`, `Start`, `Publish`) | Its sends always commit with its state. It is bounded where it starts: the cap on sends per turn, the [parallel ForEach cap](large-fan-out.md), and credits. The engine checks the cap when it seals the turn's outcome, so a model cannot catch it; a turn above it fails, and the engine parks the instance as for any turn that throws. The target's lag shows in the depth metric. |
 | A termination cascade | Nothing: its terminates and cancels are owed and land, as every internal send does. A cascade page is an engine commit, never a turn. A terminate's cascade to the children and jobs of a large registry is paged: each commit carries at most `P_cascade` = 1,000 entries (proposed) and one `engine.cascade`, under a durable cursor, so every page is bounded, while every turn, model and actor-type alike, keeps the cap as decided ([observability](observability.md#every-park-operation-names-its-park), "A termination cascade is paged and idempotent", fifth review R5-B2). |
 | A timer, job result or child completion | Nothing: it is owed and lands. |
+
+## A bound on the wait of a start
+
+**Built, for hosts on PostgreSQL and on SQLite.** The ingress threshold bounds a partition at 10,000 messages, far more than a host begins
+in a minute. A tenant whose rate is above what its host finishes therefore fills the durable inbox, and every start and
+every step of running work waits behind it: 530 expression starts a second against a host that finishes 335 made a quiet
+run's first step wait 11 to 66 seconds (4 cores shared with PostgreSQL, 26 December 2026). The start brake (`StartBrake`)
+bounds that wait.
+
+**The measure.** A host counts the stored starts that wait for its owners: one more for each start it commits into a
+partition that one of its owners holds, fewer for those an owner begins, and the store's own count at each node
+heartbeat, which also knows what other hosts accepted. It measures its pace: the stored starts its owners begin per
+second of their own pass time. A pass counts only when starts waited for its owner, because without them the number
+shows how fast starts came. What waits, divided by the pace, is how long a new start would wait. The host is **behind** once that reaches
+5 seconds and has caught up at 2 seconds. Fewer than 64 waiting starts never put the brake on; once it is on, only the lower level takes it off. The age of the oldest
+waiting message was tried first and rejected: it shows an overload only after the queue has grown for that long.
+
+An owner tells the brake of its work when a pass ends, and a pass can take many seconds on a host whose callers leave
+its owners little processor time. A start waits at least until that pass ends. So the host is also behind once an owner
+that starts wait for has not ended a pass for 5 seconds, counted from when the first of those starts began to wait.
+This is the only rule that holds before a host has a pace.
+
+**What is refused.** Only a start that a caller outside the engine asks for. It is refused as `NodeBusy` with a
+`Retry-After` of one second. When every partition belongs to a host that is behind it is refused on arrival, before the
+engine calls its database, also when its caller waits for the workflow's answer. Otherwise it is refused once it has its
+partition, after the read that looks for an earlier start with the same id. A start that would run in the host's own
+memory is refused when that host is behind. It is not moved to another partition,
+because the hosts that keep up would then get every start. A caller that repeats a start which was accepted is refused
+on arrival the same way, and gets its first answer once there is room.
+
+A start that a timer, a schedule or an event is due for, a child workflow and every message for a running workflow are
+taken as before; a triggered start counts as waiting. Everything that a standalone trigger starts is such a start, a
+request to a standalone HTTP trigger included: the runtime stored it before it handed it to the engine, so the engine
+must not drop it.
+
+**Several hosts.** The owners of one host are judged together: they share its processor, and a caller that one of them
+refuses reaches another. Each owner writes the host's wait into its node row (`LagMs`, 0 while the host keeps up) at its
+heartbeat when the value changed, and reads which partitions belong to owners with a value above 0. One host writes at
+its heartbeat and the other reads at its own, so a host refuses a start for another host that is behind up to two
+heartbeats late (3.3 seconds each on PostgreSQL), and takes one again as long after that host caught up. A host that
+only receives requests has no heartbeat: it reads the store when a request arrives, at most every 5 seconds, also when
+it refuses that request. A partition whose owner died while its host was behind stays closed until another owner takes
+it.
+
+**What an operator sees.** A warning when the host falls behind and an information line when it has caught up, the gauge
+`elsa.engine.starts.wait` (milliseconds) and the counter `elsa.engine.starts.braked`, whose `at` says where the start
+was refused: `arrival` or `placement`. The gauge is the estimate, also while few starts wait and the brake is off. The
+log lines say that this host's brake is on; the counter also counts the starts that a host refuses for the partitions
+of another host that is behind.
+
+**Limits.** A host has no pace until one of its owners has worked for a second with starts waiting. The first flood
+after a process starts therefore gets in until an owner ends such a pass, or for 5 seconds when the pass takes longer,
+and the host then works through what it took. A quiet host keeps the pace it measured last. The two levels are fixed.
+Under lasting overload the queue settles between the levels, so each step of running work also waits 2 to 5 seconds.
+A host judges itself when something happens: a start that it stores, a pass that ends, a heartbeat.
+
+The measure is an estimate. The pace is starts begun per second of a whole pass, so a pass that mostly runs steps of
+other workflows lowers it, and the brake then comes on earlier and goes off later than the host's real pace for starts
+would ask. Between
+two heartbeats the host keeps its own tally, which misses what it did not store itself: a child workflow's start and a
+start that another host accepted are subtracted when they begin but only added at the next count. The store's count at
+each heartbeat replaces the tally.
+
+Two doors are not covered. Requests to standalone HTTP triggers are not held back, because the runtime accepts them
+before the engine sees them. And the route that starts a published workflow reads its executable and applies the start
+policy before it reaches the engine, so a refused start costs those reads there. A brake at the runtime's doors is not
+built.
+
+**Measured** with the same flood (26 December 2026, two rounds on each build): at most 2,750 messages wait instead of
+26,900, the host finishes 262 to 302 runs a second while it refuses the rest (310 to 314 before), and the quiet run's
+first step waits 5 to 6 seconds in the middle and at most 13, instead of 38 and at most 71. A simple workflow on a host
+that keeps up costs the same as before. On a host that just started (`pg-tenant-start-load limited 30000`: 32 callers
+in the host's own process offer 30,000 starts as fast as they can) the host takes 9,229 starts and refuses the rest,
+where it took 26,991 before, and the quiet tenant's slowest start takes 52 seconds instead of 157.
 
 ## Fair scheduling within a pass
 

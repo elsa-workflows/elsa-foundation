@@ -1548,7 +1548,7 @@ public sealed class EngineInstalledEventStartsTests
         artifact ??= mode == PersistenceMode.Ephemeral ? "subscriber-ephemeral" : flowchart ? "subscriber-flowchart" : "subscriber-native";
         var model = ExecutableOf(artifact, definition, root);
         return new(model.Identity, model.RootActivity, model.CreatedAt, model.CompatibilityMetadata,
-            model.InputContract, model.Dependencies, model.RuntimeRequirements, model.StorageDriverRequirements, model.IncidentStrategy,
+            model.IncidentStrategy, model.InputContract, model.Dependencies, model.RuntimeRequirements, model.StorageDriverRequirements,
             persistenceMode: mode);
     }
 
@@ -1566,8 +1566,8 @@ public sealed class EngineInstalledEventStartsTests
         var model = ExecutableOf(artifact, artifact, Node("emit", "Elsa.PublishEvent",
             [Literal("EventName", eventName, "String"), Literal("Payload", payload)]));
         return mode is null ? model : new(model.Identity, model.RootActivity, model.CreatedAt,
-            model.CompatibilityMetadata, model.InputContract, model.Dependencies, model.RuntimeRequirements,
-            model.StorageDriverRequirements, model.IncidentStrategy, persistenceMode: mode);
+            model.CompatibilityMetadata, model.IncidentStrategy, model.InputContract, model.Dependencies,
+            model.RuntimeRequirements, model.StorageDriverRequirements, persistenceMode: mode);
     }
 
     [Elsa.Activities.Activity(ModuleKeyProducer.Type), Elsa.Activities.Version("1.0.0"), Elsa.Activities.ActivityOutcome("Done")]

@@ -14,8 +14,8 @@ public sealed class EnginePersistenceModeTests
     {
         var executable = Executable(Node("write", Types.WriteLine));
         var chosen = new WorkflowExecutable(executable.Identity, executable.RootActivity,
-            executable.CreatedAt, executable.CompatibilityMetadata, executable.InputContract, executable.Dependencies,
-            executable.RuntimeRequirements, executable.StorageDriverRequirements, executable.IncidentStrategy,
+            executable.CreatedAt, executable.CompatibilityMetadata, executable.IncidentStrategy, executable.InputContract,
+            executable.Dependencies, executable.RuntimeRequirements, executable.StorageDriverRequirements,
             persistenceMode: PersistenceMode.Ephemeral);
 
         Assert.Equal(PersistenceMode.Balanced, Resolver(new()).Resolve(executable));

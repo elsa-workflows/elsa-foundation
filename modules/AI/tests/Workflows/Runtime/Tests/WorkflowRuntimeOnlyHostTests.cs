@@ -144,7 +144,7 @@ public sealed class WorkflowRuntimeOnlyHostTests : IAsyncDisposable
             new Dictionary<string, RuntimeInputBinding>(), new Dictionary<string, RuntimeOutputCapture>(), new Dictionary<string, string>());
         var identity = new WorkflowExecutableIdentity("artifact-runtime-only", "definition-runtime-only", "version-runtime-only", "1.0.0", "sha256:runtime-only");
         await services.GetRequiredService<IWorkflowExecutableStore>().SaveAsync(new WorkflowExecutable(identity, node,
-            now, new Dictionary<string, string>(), null, null, IncidentStrategyBuiltIns.FaultReference));
+            now, new Dictionary<string, string>(), IncidentStrategyBuiltIns.FaultReference, null, null));
         await services.GetRequiredService<IWorkflowExecutableSourceReferenceStore>().SaveAsync(new WorkflowExecutableSourceReference("published-runtime-only",
             "artifact-runtime-only", "WorkflowDefinitionVersion", "version-runtime-only", "1.0.0", "definition-runtime-only", "version-runtime-only", "1.0.0",
             now.AddMinutes(-1), now.AddMinutes(-1), WorkflowExecutableReferenceScope.Published));

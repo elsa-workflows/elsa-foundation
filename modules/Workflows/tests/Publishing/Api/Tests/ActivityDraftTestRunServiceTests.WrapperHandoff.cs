@@ -165,8 +165,8 @@ public sealed partial class ActivityDraftTestRunServiceTests
 
     private static WorkflowExecutable CopyWrapper(WorkflowExecutable original, WorkflowExecutableIdentity pin, IncidentStrategyReference? incident = null) =>
         new(pin, original.RootActivity, original.CreatedAt, original.CompatibilityMetadata,
-            original.InputContract, original.Dependencies, original.RuntimeRequirements, original.StorageDriverRequirements,
-            incident ?? original.IncidentStrategy, original.PersistenceMode, original.WorkflowVariables);
+            incident ?? original.IncidentStrategy, original.InputContract, original.Dependencies, original.RuntimeRequirements,
+            original.StorageDriverRequirements, original.PersistenceMode, original.WorkflowVariables);
 
     private sealed class WrapperLeaseProbe(IWorkflowExecutableRootWriteLeaseManager inner) : IWorkflowExecutableRootWriteLeaseManager
     {

@@ -185,9 +185,8 @@ public sealed partial class EngineStandalonePreparedStartTests
 
     private static WorkflowExecutable Material(string version, ExecutableNode root) =>
         new(new($"private-standalone-{version}", Definition, version, version, $"sha256:private-standalone-{version}"), root,
-            DateTimeOffset.UnixEpoch, new Dictionary<string, string>(),
-            new(WorkflowExecutableInputContract.CurrentVersion, [new("value", new TypeReference("String"), isRequired: true)]),
-            dependencies: null, new IncidentStrategyReference("Fault", "1"));
+            DateTimeOffset.UnixEpoch, new Dictionary<string, string>(), new IncidentStrategyReference("Fault", "1"),
+            new(WorkflowExecutableInputContract.CurrentVersion, [new("value", new TypeReference("String"), isRequired: true)]));
 
     private static async Task<WorkflowActivationSlot> PublishAsync(IServiceProvider stores, WorkflowExecutable executable, long previous,
         DateTimeOffset now, CancellationToken token)

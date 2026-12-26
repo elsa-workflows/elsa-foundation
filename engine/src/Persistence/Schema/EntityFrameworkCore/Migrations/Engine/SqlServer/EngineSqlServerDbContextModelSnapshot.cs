@@ -969,6 +969,10 @@ namespace Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.Migration
                         .HasColumnType("nvarchar(256)")
                         .UseCollation("Latin1_General_100_BIN2");
 
+                    b.Property<int>("LagMs")
+                        .HasColumnType("int")
+                        .HasDefaultValue(0);
+
                     b.Property<long>("LeaseUntil")
                         .HasColumnType("bigint")
                         .HasDefaultValue(0L);

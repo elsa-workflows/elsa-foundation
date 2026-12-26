@@ -1,6 +1,8 @@
 using Elsa.Foundation.Identity.Core.Authentication;
 using Elsa.Foundation.Identity.Core.Authorization;
 using Elsa.Foundation.Identity.Core.Iam;
+using Elsa.Persistence.Core.Models;
+using Elsa.Persistence.Core.Contracts;
 using Elsa.Foundation.Identity.OpenIddict;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -384,6 +386,20 @@ public sealed class TokenEndpointTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Logout_With_A_Bearer_Of_Another_Tenants_User_Still_Ends_The_Cookie_Session()
+    {
+        var client = _fixture.Client;
+        await LoginTestHelper.LoginAsync(client);
+        var sessionToken = await FetchAccessTokenAsync(client);
+        var other = await IssueForNewUserAsync("tenant-b", "bob");
+
+        Assert.Equal(HttpStatusCode.NoContent, await LogoutWithBearerAsync(client, other));
+
+        Assert.Equal(HttpStatusCode.Unauthorized, await CallProtectedAsync(client, sessionToken));
+        Assert.Equal(HttpStatusCode.OK, await CallProtectedAsync(client, other));
+    }
+
+    [Fact]
     public async Task Bearer_Only_Logout_Signs_Out_The_Bearers_Own_Subject_And_No_Other()
     {
         var client = _fixture.Client;
@@ -642,6 +658,16 @@ public sealed class TokenEndpointTests : IAsyncLifetime
         return (await tokens.IssueAsync(new TokenIssueRequest(
             principal.FindFirst(IdentityClaimTypes.ExternalSubject)!.Value, principal.FindFirst(IdentityClaimTypes.TenantId)!.Value, [])
         { Provider = provider, SubjectIssuer = principal.FindFirst(IdentityClaimTypes.SubjectIssuer)!.Value })).RefreshToken!;
+    }
+
+    private async Task<string> IssueForNewUserAsync(string tenantId, string userId)
+    {
+        await using var scope = _fixture.Services.CreateAsyncScope();
+        scope.ServiceProvider.GetRequiredService<IPersistenceAccessContextBinder>().Bind(PersistenceAccessContext.Scoped(new PersistenceScope(tenantId)));
+        await scope.ServiceProvider.GetRequiredService<IUserStore>().SaveAsync(
+            new UserRecord(userId, tenantId, userId, null, userId, UserStatus.Active, ResourceOwnership.Foundation, new HashSet<string>(), new HashSet<string>()));
+        return (await scope.ServiceProvider.GetRequiredService<ITokenService>().IssueAsync(
+            new TokenIssueRequest(userId, tenantId, []) { CanonicalUserId = userId })).AccessToken;
     }
 
     private async Task<string> SubjectOfAsync(string accessToken)

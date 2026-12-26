@@ -130,10 +130,10 @@ public sealed partial class EngineStandalonePreparedStartTests
                 SetOutput("last-checkpoint", "last", Expression("value", "JavaScript", "'last'", "String")),
                 Node("later-response", Types.WriteHttpResponse, [Literal("StatusCode", 202, "Int32"), Literal("Body", "later", "String")])));
             var executable = new WorkflowExecutable(model.Identity, model.RootActivity, model.CreatedAt,
-                model.CompatibilityMetadata, new(WorkflowExecutableInputContract.CurrentVersion, []), model.Dependencies, model.IncidentStrategy);
+                model.CompatibilityMetadata, model.IncidentStrategy, new(WorkflowExecutableInputContract.CurrentVersion, []), model.Dependencies);
             var singletonIdentity = new WorkflowExecutableIdentity("standalone-singleton", "standalone-singleton", "standalone-singleton-version", "1", "sha256:standalone-singleton");
             var singleton = WithActivationStrategy(new WorkflowExecutable(singletonIdentity, Wait("wait", Finish), model.CreatedAt,
-                model.CompatibilityMetadata, executable.InputContract, model.Dependencies, model.IncidentStrategy), "Singleton");
+                model.CompatibilityMetadata, model.IncidentStrategy, executable.InputContract, model.Dependencies), "Singleton");
             var heldSource = RuntimeStandaloneIngressSource.BuildOutboxItemId(Persistence, Persistence.Value, HeldRoute, "Http", HeldKey);
             Contract.ActorRef actor;
             Contract.ActorRef? pendingAsyncWait = null;

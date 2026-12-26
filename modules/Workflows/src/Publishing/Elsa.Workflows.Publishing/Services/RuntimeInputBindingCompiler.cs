@@ -308,68 +308,44 @@ public sealed class RuntimeInputBindingCompiler(
         }
     }
 
-    /// <summary>
-    /// Compiles every input of a node against its catalog input definitions. The credential-literal rule
-    /// is applied to the whole node first, so its refusal wins over <c>VF-ACT-011</c> and over any other input's
-    /// compile error.
-    /// </summary>
+    /// <summary>Compiles every input of a node against its catalog input definitions.</summary>
     public IReadOnlyDictionary<string, RuntimeInputBinding> CompileAll(
         string nodeId,
         IEnumerable<InputDefinition> inputDefinitions,
-        IEnumerable<ArgumentState> inputStates)
-    {
-        var definitions = inputDefinitions.ToArray();
-        var states = inputStates.ToArray();
-        var definitionsByKey = definitions.ToDictionary(x => x.ReferenceKey, StringComparer.Ordinal);
-        EnsureNoCredentialLiterals(nodeId, states, key =>
-            definitionsByKey.TryGetValue(key, out var definition) && definition.IsCredential == true ? definition.Name : null);
-        EnsureConnectionBindings(nodeId, states, key =>
-            definitionsByKey.TryGetValue(key, out var definition) && IsConnectionInput(definition));
-        EnsureVariableReferenceBindings(nodeId, definitions, states);
-        var bindings = new Dictionary<string, RuntimeInputBinding>(StringComparer.Ordinal);
-        foreach (var state in states)
-        {
-            if (!definitionsByKey.TryGetValue(state.ReferenceKey, out var definition))
-                throw new ArgumentException($"Activity node '{nodeId}' input '{state.ReferenceKey}' does not match any declared input.");
+        IEnumerable<ArgumentState> inputStates) =>
+        CompileAll(nodeId, [.. inputDefinitions.Select(definition => (definition, DeclaredPolicy(definition)))], inputStates, "declared input");
 
-            AddBinding(bindings, Compile(nodeId, definition, state), nodeId, state.ReferenceKey);
-        }
-
-        foreach (var definition in definitions.Where(x => !bindings.ContainsKey(x.ReferenceKey)))
-            AddBinding(bindings, CompileUnbound(nodeId, definition, DeclaredPolicy(definition)), nodeId, definition.ReferenceKey);
-
-        return bindings;
-    }
-
-    /// <summary>
-    /// Compiles every input of a node against its pinned activity input contracts. The credential-literal rule
-    /// reads each contract's explicit <c>IsCredential</c> flag and is applied to the whole node first, as in the
-    /// catalog overload.
-    /// </summary>
+    /// <summary>Compiles every input of a node against its pinned activity input contracts.</summary>
     public IReadOnlyDictionary<string, RuntimeInputBinding> CompileAll(
         string nodeId,
         IEnumerable<RuntimeActivityInputContract> inputContracts,
-        IEnumerable<ArgumentState> inputStates)
+        IEnumerable<ArgumentState> inputStates) =>
+        CompileAll(nodeId, [.. inputContracts.Select(contract => (ToInputDefinition(contract), DeclaredPolicy(contract)))], inputStates,
+            "pinned activity input contract");
+
+    // The credential-literal rule is applied to the whole node first, so its refusal wins over VF-ACT-011 and over any
+    // other input's compile error.
+    private Dictionary<string, RuntimeInputBinding> CompileAll(string nodeId, (InputDefinition Definition, ActivityValuePolicy Policy)[] inputs,
+        IEnumerable<ArgumentState> inputStates, string declaration)
     {
-        var contracts = inputContracts.ToArray();
         var states = inputStates.ToArray();
-        var contractsByKey = contracts.ToDictionary(x => x.Key, StringComparer.Ordinal);
+        var inputsByKey = inputs.ToDictionary(input => input.Definition.ReferenceKey, StringComparer.Ordinal);
         EnsureNoCredentialLiterals(nodeId, states, key =>
-            contractsByKey.TryGetValue(key, out var contract) && contract.IsCredential ? contract.Name : null);
+            inputsByKey.TryGetValue(key, out var input) && input.Definition.IsCredential == true ? input.Definition.Name : null);
         EnsureConnectionBindings(nodeId, states, key =>
-            contractsByKey.TryGetValue(key, out var contract) && IsConnectionInput(contract));
-        EnsureVariableReferenceBindings(nodeId, contracts.Select(ToInputDefinition).ToArray(), states);
+            inputsByKey.TryGetValue(key, out var input) && IsConnectionInput(input.Definition));
+        EnsureVariableReferenceBindings(nodeId, [.. inputs.Select(input => input.Definition)], states);
         var bindings = new Dictionary<string, RuntimeInputBinding>(StringComparer.Ordinal);
         foreach (var state in states)
         {
-            if (!contractsByKey.TryGetValue(state.ReferenceKey, out var contract))
-                throw new ArgumentException($"Activity node '{nodeId}' input '{state.ReferenceKey}' does not match any pinned activity input contract.");
+            if (!inputsByKey.TryGetValue(state.ReferenceKey, out var input))
+                throw new ArgumentException($"Activity node '{nodeId}' input '{state.ReferenceKey}' does not match any {declaration}.");
 
-            AddBinding(bindings, CompileAuthored(nodeId, ToInputDefinition(contract), state, DeclaredPolicy(contract)), nodeId, contract.Key);
+            AddBinding(bindings, CompileAuthored(nodeId, input.Definition, state, input.Policy), nodeId, state.ReferenceKey);
         }
 
-        foreach (var contract in contracts.Where(x => !bindings.ContainsKey(x.Key)))
-            AddBinding(bindings, CompileUnbound(nodeId, ToInputDefinition(contract), DeclaredPolicy(contract)), nodeId, contract.Key);
+        foreach (var (definition, policy) in inputs.Where(input => !bindings.ContainsKey(input.Definition.ReferenceKey)))
+            AddBinding(bindings, CompileUnbound(nodeId, definition, policy), nodeId, definition.ReferenceKey);
 
         return bindings;
     }
@@ -433,16 +409,8 @@ public sealed class RuntimeInputBindingCompiler(
     internal static bool IsVariableReferenceInput(InputDefinition definition) => !string.IsNullOrWhiteSpace(definition.VariableAccess);
 
     private static bool IsConnectionInput(InputDefinition definition) =>
-        !string.IsNullOrWhiteSpace(definition.ConnectionType) || IsConnectionTyped(definition.Type.Alias);
-
-    private static bool IsConnectionInput(RuntimeActivityInputContract contract) =>
-        !string.IsNullOrWhiteSpace(contract.ConnectionType) || IsConnectionTyped(contract.Type);
-
-    private static bool IsConnectionTyped(Elsa.Primitives.Models.ValueTypeDescriptor type) =>
-        IsConnectionTyped(type.Alias);
-
-    private static bool IsConnectionTyped(string? alias) =>
-        string.Equals(alias, typeof(Activities.ConnectionReference).FullName, StringComparison.Ordinal);
+        !string.IsNullOrWhiteSpace(definition.ConnectionType) ||
+        string.Equals(definition.Type.Alias, typeof(Activities.ConnectionReference).FullName, StringComparison.Ordinal);
 
     public RuntimeInputBinding Compile(string nodeId, InputDefinition inputDefinition, ArgumentState state)
     {

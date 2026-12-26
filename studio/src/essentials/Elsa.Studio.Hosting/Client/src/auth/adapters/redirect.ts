@@ -14,15 +14,22 @@ export interface RedirectAuthAdapterOptions {
   location?: Pick<Location, "assign" | "href" | "origin">;
 }
 
+/** How long before it expires a held access token is exchanged, so that a request never starts with one that runs out on the way. */
+const accessTokenMarginMs = 60_000;
+
 export function createRedirectAuthAdapter(options: RedirectAuthAdapterOptions): AuthProviderAdapter {
   const request = options.fetch ?? fetch;
   const sessionEndpoint = options.sessionEndpoint ?? "/_elsa/identity/session";
   const logoutEndpoint = options.logoutEndpoint ?? `/_elsa/identity/logout/${encodeURIComponent(options.id)}`;
+  const accessToken = holdAccessToken(() => exchangeSession(request, options));
 
   return {
     id: options.id,
     kind: options.kind,
-    initialize: () => readSession(request, sessionEndpoint, options),
+    initialize: () => {
+      accessToken.forget();
+      return readSession(request, sessionEndpoint, options);
+    },
     login: loginOptions => {
       const challenge = options.challenge;
       if (!isRedirectChallenge(challenge)) {
@@ -40,30 +47,20 @@ export function createRedirectAuthAdapter(options: RedirectAuthAdapterOptions): 
       (options.location ?? window.location).assign(destination.toString());
       return Promise.resolve();
     },
-    handleCallback: () => readSession(request, sessionEndpoint, options),
+    handleCallback: () => {
+      accessToken.forget();
+      return readSession(request, sessionEndpoint, options);
+    },
     logout: async () => {
       const response = await request(resolveAuthUrl(logoutEndpoint, options), { method: "POST", credentials: "include" });
       if (!response.ok) {
         throw new AuthAdapterError(`Sign-out failed with ${response.status}.`);
       }
+      accessToken.forget();
     },
-    getAccessToken: async () => {
-      if (!options.tokenEndpoint) {
-        return null;
-      }
-
-      const response = await request(resolveAuthUrl(options.tokenEndpoint, options), { credentials: "include", cache: "no-store" });
-      if (response.status === 401) {
-        return null;
-      }
-      if (!response.ok) {
-        throw new AuthAdapterError(`Access-token request failed with ${response.status}.`);
-      }
-
-      const payload = await response.json() as { accessToken?: unknown };
-      return typeof payload.accessToken === "string" ? payload.accessToken : null;
-    },
+    getAccessToken: accessToken.get,
     refresh: async () => {
+      accessToken.forget();
       const refreshToken = await options.getRefreshToken?.();
       const refreshEndpoint = options.refreshEndpoint;
       if (!refreshEndpoint || !refreshToken) {
@@ -90,6 +87,62 @@ export function createRedirectAuthAdapter(options: RedirectAuthAdapterOptions): 
       return payload.status ? normalizeSession(payload) : readSession(request, sessionEndpoint, options);
     }
   };
+}
+
+interface AccessToken {
+  value: string;
+  expiresAt: number;
+}
+
+/**
+ * Holds the access token until shortly before it expires, and lets simultaneous requests share one exchange. The backend
+ * stores every token it issues, so an exchange for each request would cost it far more than the request itself. The
+ * backend refuses the held token once the session has ended; callers then use `refresh`, which forgets it.
+ */
+function holdAccessToken(exchange: () => Promise<AccessToken | null>) {
+  let held: { token: Promise<AccessToken | null>; reuseUntil: number } | null = null;
+
+  async function start() {
+    const current = held = { token: exchange(), reuseUntil: Number.POSITIVE_INFINITY };
+    try {
+      const token = await current.token;
+      current.reuseUntil = token ? token.expiresAt - accessTokenMarginMs : 0;
+      return token;
+    } catch (error) {
+      current.reuseUntil = 0;
+      throw error;
+    }
+  }
+
+  return {
+    get: async () => {
+      const token = await (held && Date.now() < held.reuseUntil ? held.token : start());
+      return token?.value ?? null;
+    },
+    forget: () => { held = null; }
+  };
+}
+
+async function exchangeSession(
+  request: typeof fetch,
+  options: Pick<RedirectAuthAdapterOptions, "baseUrl" | "location" | "tokenEndpoint">
+): Promise<AccessToken | null> {
+  if (!options.tokenEndpoint) {
+    return null;
+  }
+
+  const response = await request(resolveAuthUrl(options.tokenEndpoint, options), { credentials: "include", cache: "no-store" });
+  if (response.status === 401) {
+    return null;
+  }
+  if (!response.ok) {
+    throw new AuthAdapterError(`Access-token request failed with ${response.status}.`);
+  }
+
+  const payload = await response.json() as { accessToken?: unknown; expiresAt?: unknown };
+  return typeof payload.accessToken === "string"
+    ? { value: payload.accessToken, expiresAt: Date.parse(String(payload.expiresAt)) }
+    : null;
 }
 
 async function readSession(request: typeof fetch, sessionEndpoint: string, options?: Pick<RedirectAuthAdapterOptions, "baseUrl" | "location">): Promise<AuthSession> {

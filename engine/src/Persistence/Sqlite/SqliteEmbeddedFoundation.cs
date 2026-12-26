@@ -109,7 +109,8 @@ public sealed partial class SqliteEmbeddedFoundation : Contract.IActorRetentionP
     {
         _ = BindProtectedRootStarts(scope);
         var proofs = Proofs(scope);
-        return new BoundPreparedRootStartHandoff(protect => requests.Value.BindProtectedRootStarts(scope, protect),
+        // What comes through this handoff was stored by the runtime before: a timer, a schedule, an event, or a request to a standalone trigger.
+        return new BoundPreparedRootStartHandoff(protect => requests.Value.BindProtectedRootStarts(scope, protect, triggered: true),
             proofs.HasStartedAsync, proofs.ConfirmAsync, proofs.ReadResponseAsync,
             (operation, sourceDigest, deliveries, allowNew, token) => requests.Value.DeliverPreparedWaitsAsync(scope, operation, sourceDigest, deliveries, allowNew, token),
             proofs.HasLiveExecutableAsync);

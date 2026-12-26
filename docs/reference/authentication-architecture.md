@@ -143,7 +143,7 @@ Two token shapes are in play, owned by two different modules:
   `sub`, `elsa.identity.tenant_id`, `elsa.identity.provider`, and `elsa.identity.permission` claims,
   plus an opaque single-use refresh token. Both are backed by OpenIddict token-store entries so they
   can be revoked and rotated. Validation runs the full local pipeline (signature, issuer, lifetime,
-  and token-entry status, so revocation is immediate).
+  token-entry status and the user's current status, so revoking a token or disabling a user is immediate).
 
 The **cookie→bearer exchange** bridges them. `GET /_elsa/identity/token` runs under the *interactive*
 schemes (cookie / external-OIDC), reads the already-authenticated principal, and calls
@@ -282,8 +282,8 @@ sequenceDiagram
     API-->>SPA: authenticated session
     SPA->>API: GET /_elsa/identity/token (credentials: include)
     API-->>SPA: 200 { accessToken, expiresAt }
-    SPA->>SPA: attach Authorization: Bearer <token> on HTTP + SignalR
-    Note over SPA,API: on 401 → re-probe session → re-fetch token → retry once
+    SPA->>SPA: attach Authorization: Bearer <token> on HTTP + SignalR, until a minute before it expires
+    Note over SPA,API: on 401 → re-probe session → re-fetch token → retry a read once (a write is not sent again)
 ```
 
 The `/_elsa/identity/*` surface (`FoundationIdentityApi`):
@@ -302,7 +302,7 @@ The `/_elsa/identity/*` surface (`FoundationIdentityApi`):
 The Studio cookie-refresh loop **re-probes `GET /_elsa/identity/session`** and, on a live cookie,
 re-fetches `GET /_elsa/identity/token`; it does not use the token-based `POST /refresh` (that endpoint
 serves API/first-party token clients). The same bearer is attached to both HTTP requests and the
-ConsoleStream SignalR hub via an access-token factory. A browser can't set headers on a WebSocket, so
+ConsoleStream SignalR hub via an access-token factory, which refreshes first because a hub connection can't report a refused token. A browser can't set headers on a WebSocket, so
 the hub's connection has the token in the `access_token` query parameter, and the selector scheme prefers a
 first-party token there to the cookie, as it does for the header.
 

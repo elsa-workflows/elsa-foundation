@@ -338,9 +338,9 @@ internal static class TestExecutable
                 metadata: new Dictionary<string, string>()),
             DateTimeOffset.UtcNow,
             new Dictionary<string, string>(),
-            inputContract: new WorkflowExecutableInputContract(WorkflowExecutableInputContract.CurrentVersion, []),
-            dependencies,
-            IncidentStrategyBuiltIns.FaultReference);
+            IncidentStrategyBuiltIns.FaultReference,
+            new WorkflowExecutableInputContract(WorkflowExecutableInputContract.CurrentVersion, []),
+            dependencies);
 }
 
 /// <summary>Minimal in-memory activity version read port: only the routes the bridge uses are real.</summary>

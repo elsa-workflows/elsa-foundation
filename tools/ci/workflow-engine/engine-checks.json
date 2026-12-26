@@ -7,6 +7,7 @@
     "root-job-writer postgres in-batch",
     "engine-public-event-failed-delivery postgres resume",
     "engine-public-event-failed-delivery postgres retry",
+    "pg-start-brake",
     "pg-tenant-start-load limited 30000",
     "qualified-inline-root-core",
     "shipped-schedule-owner-mode postgres standalone",
@@ -73,6 +74,7 @@
     "root-authored-standalone-events sqlite in-batch enabled",
     "sqlite-root-terminal-envelope in-batch",
     "sqlite-prepared-starts in-batch",
+    "sqlite-start-brake",
     "pg-root-terminal-envelope owned in-batch",
     "pg-http-owner-loss in-batch before",
     "pg-http-owner-loss in-batch after",
@@ -158,6 +160,7 @@
     "--sequential-cascade-check",
     "--commit-clock-check",
     "--short-wait-check",
+    "--start-brake-check",
     "--tenant-pass-check"
   ],
   "scripts": [

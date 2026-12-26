@@ -402,7 +402,7 @@ public sealed class EngineCoordinatorTests
         var served = await host.ActivateAsync(ExecutableOf("ticks@1", "ticks", HttpWorkflow("ticks", "ok")), "ticks-1");
         var ticks = Ticks("ticks@2");
         var ephemeral = new WorkflowExecutable(ticks.Identity, ticks.RootActivity, ticks.CreatedAt, ticks.CompatibilityMetadata,
-            ticks.InputContract, ticks.Dependencies, ticks.RuntimeRequirements, ticks.StorageDriverRequirements, ticks.IncidentStrategy, chosen);
+            ticks.IncidentStrategy, ticks.InputContract, ticks.Dependencies, ticks.RuntimeRequirements, ticks.StorageDriverRequirements, chosen);
 
         var refused = await host.ActivateAsync(ephemeral, "ticks-2", coordinator: host.NewCoordinator(host.Switch, defaultMode: hostDefault));
 

@@ -104,6 +104,7 @@ public static partial class SqliteEmbeddedHosting
                 JobScheduler = TaskScheduler.Default,
                 WakePublishedJob = partition => Volatile.Read(ref reporter)?.WakeLocalScope(partition),
                 OnDrainStoreError = RecordLoopError,
+                OnWorked = pressure is null ? null : (time, starts) => pressure.Brake.Worked(node, time, starts),
                 Transport = requests,
                 Backlog = pressure?.Backlog
             };

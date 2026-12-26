@@ -31,6 +31,8 @@ internal sealed record HeldRootRequest(string Tenant, string Node, Request Calle
 internal interface IHeldRootAdmission
 {
     ValueTask<long> ReadClockAsync(CancellationToken token);
+    /// <summary>Throws <see cref="RootAdmissionRefused"/> for a start that is refused on arrival, without any work in the database.</summary>
+    void RequireRoomForStart(string tenant);
     Task<string?> StartAsync(HeldRootRequest request, StartSpec spec, CancellationToken token);
     Task<HeldRootAdmission> SendAsync(HeldRootRequest request, string reference, string kind, string? payload, CancellationToken token);
     Task<HeldRootAdmission> PublishAsync(HeldRootRequest request, string key, string? payload, CancellationToken token);
@@ -140,6 +142,9 @@ internal sealed class HeldRootRequests : IReplyTransport
                 // The start keeps its birth labels (#6350): a published route's birth records its executable.
                 if (!StartLabels.TryEncode(start.Spec.Labels, out var labels)) return new(null, null, Error: "missing");
                 spec = StartSpec.ForRoot(start.Spec, labels);
+                // Before the wait opens, which reads the database's clock.
+                try { admission.RequireRoomForStart(scope.Tenant); }
+                catch (RootAdmissionRefused refusal) { return refusal.Reply; }
                 break;
             default:
                 throw new NotSupportedException("The held reply edge does not support this request target.");
