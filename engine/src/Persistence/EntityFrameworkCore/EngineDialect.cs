@@ -57,11 +57,6 @@ internal abstract partial class EngineDialect
     internal virtual bool IsConflict(Exception error) => EfRelationalExceptionClassifier.IsUniqueConstraintViolation(error) ||
         EfRelationalExceptionClassifier.IsTransientWriteConflict(error);
 
-    /// <summary>
-    /// Deletes at most {2} of the tenant {0}'s job receipts that ended at {1} or earlier, and skips those that another host deletes.
-    /// </summary>
-    internal abstract string DeleteJobReceipts { get; }
-
     /// <summary>Gives the tenant {0} a horizon that no deleted event has reached, unless it has a horizon already.</summary>
     internal virtual string AddEventHorizon =>
         """INSERT INTO "elsa_engine_event_horizon" ("Tenant", "Through") VALUES ({0}, 0) ON CONFLICT ("Tenant") DO NOTHING""";

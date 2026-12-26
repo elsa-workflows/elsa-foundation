@@ -49,26 +49,4 @@ internal abstract partial class EngineDialect
         """;
 
     protected static string LeaseUntil(string now, long? lease) => lease is null ? "0" : FormattableString.Invariant($"{now} + {lease}");
-
-    /// <summary>
-    /// Changes the partitions <paramref name="ids"/> that <paramref name="where"/> finds. The transaction locks them in ascending order.
-    /// </summary>
-    /// <param name="ids">The partitions in ascending order, separated by commas.</param>
-    internal virtual string UpdatePartitions(string ids, string set, string where) =>
-        $"""UPDATE "elsa_engine_partition" SET {set} WHERE "Id" IN ({ids}) AND ({where})""";
-
-    /// <summary>The same for partitions that node {0} has afterwards. The statement returns them as <see cref="TakenPartition"/>.</summary>
-    internal virtual string TakePartitions(string ids, string set, string where) => $"""
-        {UpdatePartitions(ids, set, where)}
-        RETURNING "elsa_engine_partition"."Id", "Epoch", "Position", {Clock} AS "Now", "Died"
-        """;
-
-    internal sealed record TakenPartition(int Id, long Epoch, long Position, long Now, bool Died);
-
-    /// <summary>Whether the last owner of a partition was another node than {0}, as a value that a column can get.</summary>
-    internal virtual string HadOtherOwner => """("Owner" IS NOT NULL AND "Owner" <> {0})""";
-
-    /// <summary>Whether the columns <paramref name="first"/> and <paramref name="second"/> are one of <paramref name="pairs"/>.</summary>
-    internal virtual string IsOneOf(string first, string second, IEnumerable<(int First, long Second)> pairs) =>
-        string.Join(" OR ", pairs.Select(pair => FormattableString.Invariant($"({first} = {pair.First} AND {second} = {pair.Second})")));
 }

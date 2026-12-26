@@ -39,8 +39,6 @@ internal sealed class SqlServerCommitDialect : CommitDialect
     private static string Schema(IReadOnlyList<SetColumn> columns) => "\"ord\" int '$[0]'" + string.Concat(columns.Select((column, i) =>
         $", \"v{column.Name}\" {(Bytes(column) || Text(column) ? "nvarchar(max)" : column.Column.GetColumnType())} '$[{i + 1}]'"));
 
-    public override bool PlainSmallSets => false;
-
     public override bool NotLanded(Exception e)
     {
         for (var inner = e; inner is not null; inner = inner.InnerException)
@@ -110,9 +108,12 @@ internal sealed class SqlServerCommitDialect : CommitDialect
     public override void Free(OwnedCommand c, string dml) => c.Statement(dml);
 
     public override string UpdateJoin(string table, IReadOnlyList<(string Column, string Value)> set, string source, string on) =>
-        $"""UPDATE t SET {Assignments(set)} FROM {source} INNER JOIN "{table}" AS t ON {on}""";
+        $"UPDATE t SET {Assignments(set)} FROM {Seek(table, source, on)}";
 
-    public override string DeleteJoin(string table, string source, string on) => $"""DELETE t FROM {source} INNER JOIN "{table}" AS t ON {on}""";
+    public override string DeleteJoin(string table, string source, string on) => $"DELETE t FROM {Seek(table, source, on)}";
+
+    // While a table is small, SQL Server would read all of it, and wait for the rows that other commits have locked. It keeps that plan.
+    private static string Seek(string table, string source, string on) => $"""{source} INNER LOOP JOIN "{table}" AS t WITH (FORCESEEK) ON {on}""";
 
     public override string DeleteExpired(string table, string until, int count, string and = "") =>
         $"""DELETE TOP ({count}) FROM "{table}" WITH (READPAST) {Expired(until, and)}""";

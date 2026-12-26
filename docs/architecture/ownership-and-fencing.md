@@ -105,11 +105,19 @@ MongoDB can instead reject a competing transaction immediately with a transient 
 
 The fence need not be the first SQL statement for this safety argument: writes made earlier in the same transaction must roll back when the fence fails. Statement order does matter for contention and deadlocks.
 
-In a traced PostgreSQL batch, EF inserted the instance, journal and message rows, updated the partition fence, then inserted a subscription. EF checks the affected-row count before sending COMMIT. This path took two wire round trips. Sending the fence on its own first, and the rows once it held, took three.
+The fence is the first statement of the commit's one command, so the partition row is the commit's first lock, as it is the take's. A stale commit waits on the partition row before it holds any message row. EF orders the statements of a batch by table, so it would lock message rows first, and a take and a commit could wait for each other. In the same 40-second SQL Server stress, EF's batch had 74 deadlocks, every victim a take; the store's own SQL had none ([COMMIT-SQL.md, E9](https://github.com/elsa-workflows/elsa-foundation/blob/28911f13c6831438b7e8bd54071bca4ead7a3fe9/prototypes/kernel-model/COMMIT-SQL.md#e9-on-sql-server-the-owned-in-batch-fence)). Partitions are always locked in the order of their ids.
 
-The commit is the store's own SQL (`EfStore.Owned.cs`), because EF orders the statements of a batch by table and would write message rows before the partition row. The fence is the first statement of the one command, so the partition row is the commit's first lock, as it is the take's. A stale commit waits on the partition row before it holds any message row.
+### Why the commit is not EF
 
-E9 is the evidence. A take locks the partition row, then message rows; a commit that EF batched locked message rows, then the partition row, so the two could wait for each other. In the same 40-second SQL Server stress, EF's batch had 74 deadlocks, every victim a take; the store's own SQL had none ([COMMIT-SQL.md, E9](https://github.com/elsa-workflows/elsa-foundation/blob/28911f13c6831438b7e8bd54071bca4ead7a3fe9/prototypes/kernel-model/COMMIT-SQL.md#e9-on-sql-server-the-owned-in-batch-fence)). Measured, on one machine. For the k-row fence of the Worker refactor, ascending lock order is enforced today on PostgreSQL only, whose statement locks the rows with `ORDER BY "Id" FOR UPDATE`. SQL Server's statement (`WITH (UPDLOCK, ROWLOCK)`) and MySQL's (`FOR UPDATE`) carry no ordering clause, so their lock order is left to the query plan and is unenforced; SQLite has one writer. The engine fences one row today, so no run covers this. K1 and K4 must enforce ascending order on every engine and show two overlapping range commits completing with no deadlock.
+The commit builds its SQL from the EF model (`RowGroups.cs`), with one statement for all rows of one kind. The same commit with EF, the fence first and the rows checked, was measured on 26 December 2026. It saved runs with 1,500 characters of state, one message in, one message out and one journal row each, with 8 partitions at once, on 4 cores that the host and the database shared. Runs saved per second:
+
+| Database | 1 run per commit, own SQL | EF | 32 runs per commit, own SQL | EF |
+|---|---|---|---|---|
+| PostgreSQL | 1,045 | 888 | 14,025 | 6,345 |
+| MySQL | 525 | 466 | 3,886 | 2,533 |
+| SQL Server | 469 | 509 | 2,885 | 2,770 |
+
+On SQL Server both are equally fast; it has the own SQL so that every database commits in the same way. EF used 2 to 3 times the CPU of the host per run with 32 runs per commit. It also needs at least 6 round trips per commit instead of 3: the fence, the last journal numbers and the messages each need their own. A start on PostgreSQL may take 17 round trips, and takes 17 with the own SQL.
 
 ## The node's heartbeat
 

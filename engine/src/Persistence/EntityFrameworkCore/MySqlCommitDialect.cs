@@ -39,12 +39,6 @@ internal sealed class MySqlCommitDialect : CommitDialect
             ? $", JSON_UNQUOTE(JSON_QUOTE(v.\"v{column.Name}\")) AS \"v{column.Name}\"" : $", v.\"v{column.Name}\""))
         + $" FROM (VALUES {string.Join(", ", rows.Select(row => "ROW(" + row + ")"))}) AS v(\"ord\"{string.Concat(columns.Select(column => $", \"v{column.Name}\""))}) WHERE v.\"ord\" IS NOT NULL";
 
-    // Not INSERT IGNORE: IGNORE also turns a value too long into a warning and cuts it.
-    public override string SubscribeRows(string rows) =>
-        $"""INSERT INTO "elsa_engine_subscription" ("Key", "Actor", "Wait", "Partition") VALUES {rows} ON DUPLICATE KEY UPDATE "Key" = "elsa_engine_subscription"."Key" """;
-
-    public override string TupleList(IEnumerable<string> tuples) => "(" + string.Join(", ", tuples) + ")";
-
     public override void Fence(OwnedCommand c, IReadOnlyList<FenceRow> rows, bool unfenced, bool ignoreCount = false)
     {
         if (rows.Count == 1)

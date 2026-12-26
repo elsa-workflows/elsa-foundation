@@ -21,11 +21,9 @@ internal enum Expect { Skip, Count, Fence, Seq }
 /// and reads the result sets in order.
 /// </summary>
 /// <remarks>
-/// Every value is a parameter, so the text never depends on values. The rows of one kind are one row set (one JSON
-/// parameter, <see cref="CommitDialect.Set"/>), whose text does not depend on the row count either; up to a measured
-/// number of rows per engine (<see cref="CommitDialect.ValuesRows"/>) they are plain statements instead, whose text does,
-/// within that small range. An engine that compiles a statement per distinct text (SQL Server, which always uses row sets)
-/// then reuses a few plans for every commit.
+/// Every value is a parameter, so the text never depends on values. The rows of one kind are one row set
+/// (<see cref="CommitDialect.Set"/>), whose text depends at most on the size bucket of the rows. A database that compiles
+/// a statement per distinct text then reuses a few plans for every commit.
 /// A parameter's name is a placeholder until <see cref="Render"/> numbers the parameters in the order they appear in the
 /// text: the rows of a group are gathered turn by turn, so a number taken when the value was added would depend on how
 /// the turns' rows interleave, and with it the text.
@@ -114,6 +112,11 @@ internal readonly record struct SetColumn(string Name, IProperty Column)
 /// seq, how a row set is read from its JSON parameter, and the SQL that differs. The shape of the commit is
 /// <see cref="EfStore"/>'s (EfStore.Owned.cs).
 /// </summary>
+/// <remarks>
+/// The commit is the one write that EF doesn't do, because it is by far the most frequent one. EF needs at least 6 round trips where this
+/// needs 3, 2 to 3 times the CPU of the host, and on PostgreSQL it saves less than half as many workflows per second
+/// (docs/architecture/ownership-and-fencing.md#why-the-commit-is-not-ef).
+/// </remarks>
 internal abstract class CommitDialect
 {
     /// <summary>Database time in milliseconds, as an SQL expression.</summary>
@@ -263,18 +266,6 @@ internal abstract class CommitDialect
     /// <summary>Waits that may be there already (set columns Key, Instance, Wait, Partition): each is inserted once.</summary>
     public abstract string SubscribeIfAbsent(string source);
 
-    /// <summary>Whether a small set of rows is written as plain statements (RowGroups.Plain); SQL Server keeps its row sets, which it compiles once.</summary>
-    public virtual bool PlainSmallSets => true;
-
-    /// <summary>Waits as VALUES rows "(key, instance, wait, partition), ...", each inserted once.</summary>
-    public virtual string SubscribeRows(string rows) => throw new NotSupportedException("This engine writes its waits as row sets.");
-
-    /// <summary>
-    /// A list of row values for a row-value IN: <c>(VALUES (..), (..))</c>, a subquery, which SQLite requires on the right of
-    /// a row-value IN; MySQL writes <c>((..), (..))</c>.
-    /// </summary>
-    public virtual string TupleList(IEnumerable<string> tuples) => "(VALUES " + string.Join(", ", tuples) + ")";
-
     /// <summary>Reads one result set as the dialect wrote it: the row count it stands for, and the values it carries (the fence's time, or seqs).</summary>
     public abstract Task<(long Count, List<long> Values)> ReadAsync(System.Data.Common.DbDataReader reader, Expect kind, int count, CancellationToken cancellationToken);
 
@@ -326,9 +317,8 @@ internal abstract class CommitDialect
             : new object?[] { r.Id, r.Epoch, r.Position, r.NewPosition })]);
     }
 
-    /// <summary>The fenced partitions, as a SELECT a statement tests "Partition" against.</summary>
-    /// <remarks>Up to <see cref="ValuesRows"/> partitions on an engine that writes small sets plainly, a list of parameters, which plans as the partition's index range.</remarks>
-    public string PartitionSet(OwnedCommand c, IReadOnlyList<int> partitions) => PlainSmallSets && partitions.Count is > 0 && partitions.Count <= ValuesRows
+    /// <summary>The fenced partitions, as what a statement tests "Partition" against. A database reads the index range of a few parameters.</summary>
+    public string PartitionSet(OwnedCommand c, IReadOnlyList<int> partitions) => partitions.Count <= ValuesRows
         ? string.Join(", ", partitions.Select(p => c.P<MessageEntity>("Partition", p)))
         : $"SELECT b.\"vPartition\" FROM {Set(c, "b", [new("Partition", c.Column<MessageEntity>("Partition"))], [.. partitions.Select(p => new object?[] { p })])}";
 
@@ -380,9 +370,6 @@ internal abstract class ReturningDialect(string now, string @true, string @false
     /// <summary>PostgreSQL: the locking read sorts first, then locks (LockRows above Sort). SQLite has one writer and no lock statement.</summary>
     protected override void Lock(OwnedCommand c, IReadOnlyList<int> ids) =>
         c.Statement($"""SELECT "Id" FROM "elsa_engine_partition" WHERE "Id" IN (SELECT l."vId" FROM {IdSet(c, "l", ids)}) ORDER BY "Id" FOR UPDATE""", Expect.Count, ids.Count);
-
-    public override string SubscribeRows(string rows) =>
-        $"""INSERT INTO "elsa_engine_subscription" ("Key", "Actor", "Wait", "Partition") VALUES {rows} ON CONFLICT DO NOTHING""";
 
     /// <summary>A WHERE keeps SQLite from reading ON CONFLICT as a join's ON.</summary>
     public override string SubscribeIfAbsent(string source) =>
