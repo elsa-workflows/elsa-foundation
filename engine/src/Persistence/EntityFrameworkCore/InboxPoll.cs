@@ -37,14 +37,11 @@ internal sealed class InboxPoll(StoreSnapshot snapshot, long until, int limit)
 
     /// <summary>
     /// The same page, without a look at every message that is due: it first finds enough workflows that have one, and then reads the first messages
-    /// of those. A backlog in one partition can supply all the workflows that it looks for, so a full page says nothing about the other partitions:
-    /// the worker then asks for fewer partitions at a time (<see cref="Elsa.Workflows.Engine.Durable.InboxRound"/>).
+    /// of those. It looks at the partitions from an arbitrary one on, because a backlog in one of them can supply all the workflows that it looks for.
     /// </summary>
     private IQueryable<StoredMessage> PageOfTargets(IQueryable<StoredMessage> offered, int[] partitions)
     {
-        // In the order in which the worker asks for them, which is where its round has come to. Without this sort PostgreSQL touches three
-        // times as many pages for an idle owner of 1,024 partitions (pg-root-poll-plan).
-        var first = partitions[0];
+        var first = partitions[Random.Shared.Next(partitions.Length)];
         var owned = Partitions.Where(partition => partitions.Contains(partition.Id))
             .OrderBy(partition => partition.Id < first ? 1 : 0).ThenBy(partition => partition.Id).Take(partitions.Length);
         // Messages without a delay and those with one each have their own order in the index, and neither waits for the other.

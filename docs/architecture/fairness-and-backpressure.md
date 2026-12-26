@@ -317,22 +317,6 @@ ready actor. The tests check per-actor order, the pass cap and the quiet tenant'
 `--scope-age-check` and runtime `scope-rounds` check cover future timers, a shared Worker and the built-in node's
 oldest-first rounds.
 
-**Reading the partitions in turn (`InboxRound`), on PostgreSQL.** A poll on PostgreSQL does not look at every message
-that is due: it fills its page from one partition after the other (`InboxPoll.PageOfTargets`). A backlog in one
-partition therefore filled every page, and a message in another partition waited behind all of it. When a poll comes
-back full, the owner now goes round its partitions in stretches: a stretch that comes back full is halved, one that
-brings less than half a page is doubled, and a single partition that fills a page has had its turn. The owner reads on
-without being woken until it has read every partition to its end and found nothing new, so a message waits for one
-round at most. While every poll brings all that waits, nothing changes: one poll reads all partitions.
-
-A store says whether its page is filled that way (`IPollsByPartition`). SQLite and the in-memory store do not: their
-page holds the oldest messages of all partitions, so their owner reads all partitions with every poll. Reading in turn
-would gain nothing there and would cost order: a message that the owner already holds could be handled before an older
-one of the same workflow that became due in a partition it did not read this time. On PostgreSQL a message is read up
-to ten seconds before it is due, and a round takes a few passes, so the owner holds the older message before either is
-due. `--inbox-round-check` covers the round, an owner with a backlog in one of eight partitions on both kinds of store,
-and `pg-start-brake` and `sqlite-start-brake` check that each database's page is what its store says.
-
 **What it cannot do.** The poll stays first in, first out: one query, one index. A tenant's message beyond the poll
 window is not in memory, so the in-pass selection cannot reach it. The ingress threshold limits how far outside starts
 and commands can deepen that window, which is why the two come together; internal arrivals and the fan-out of outside

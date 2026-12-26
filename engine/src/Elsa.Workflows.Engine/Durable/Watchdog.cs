@@ -139,7 +139,7 @@ public sealed class Watchdog
 /// heartbeats. Every member of <see cref="IWorkerStore"/> is its own, so no default of the interface stands in for the
 /// inner store's (a reflection check in the runtime conformance's <c>WatchdogChecks</c>, run by <c>semantic</c>, holds it to that).
 /// </summary>
-public sealed class WatchedStore(Watchdog watchdog, IWorkerStore inner) : IWorkerStore, IFoundationSchedulingStore, IDueBacklogStore, IOwnerPollLookups, IPollsByPartition
+public sealed class WatchedStore(Watchdog watchdog, IWorkerStore inner) : IWorkerStore, IFoundationSchedulingStore, IDueBacklogStore, IOwnerPollLookups
 {
     public Func<long>? FoundationClock => inner.FoundationClock;
     string? IFoundationSchedulingStore.FoundationScheduleTenant(CreationAddress address) =>
@@ -178,7 +178,6 @@ public sealed class WatchedStore(Watchdog watchdog, IWorkerStore inner) : IWorke
         watchdog.RunAsync("poll", cancellationToken, token => inner.PollAsync(partition, epoch, horizon, limit, token));
     public ValueTask<Polled> PollAsync(IReadOnlyCollection<PartitionFence> owned, TimeSpan horizon, int limit, CancellationToken cancellationToken = default) =>
         watchdog.RunAsync("poll", cancellationToken, token => inner.PollAsync(owned, horizon, limit, token));
-    bool IPollsByPartition.PollsByPartition => inner is IPollsByPartition { PollsByPartition: true };
     bool IOwnerPollLookups.CanPollLookups => inner is IOwnerPollLookups { CanPollLookups: true };
     ValueTask<(Polled Poll, IReadOnlyList<ActorLookup>? Lookups)> IOwnerPollLookups.PollLookupsAsync(IReadOnlyCollection<PartitionFence> fences,
         TimeSpan horizon, int limit, Func<Polled, string[]> selectLookups, CancellationToken cancellationToken) =>

@@ -9,12 +9,8 @@ namespace Elsa.Workflows.Engine.Durable;
 /// updates are honoured, keys are create-only. It also keeps <see cref="Ghost"/>: things a correct engine never does,
 /// seen from the one place that sees every write.
 /// </summary>
-public sealed partial class InMemoryStore(int partitions, Func<long> clock, Flaw flaws = Flaw.None) : IWorkerStore, IFoundationSchedulingStore, IDueBacklogStore, IPollsByPartition
+public sealed partial class InMemoryStore(int partitions, Func<long> clock, Flaw flaws = Flaw.None) : IWorkerStore, IFoundationSchedulingStore, IDueBacklogStore
 {
-    /// <summary>Fills the page of a poll from one partition after the other, as a store does that cannot afford to look at all of them.</summary>
-    internal bool PollsByPartition { get; init; }
-    bool IPollsByPartition.PollsByPartition => PollsByPartition;
-
     private readonly StringComparer _foundationEventEquality = StringComparer.Ordinal;
 
     internal InMemoryStore(int partitions, Func<long> clock, Flaw flaws, StringComparer foundationEventEquality,
@@ -723,7 +719,7 @@ public sealed partial class InMemoryStore(int partitions, Func<long> clock, Flaw
             var rows = Messages.Values
                 .Where(m => epochs.TryGetValue(m.Message.Target.Partition, out var epoch) && m.Seen < epoch && !m.Done && (m.Message.Due ?? 0) <= until &&
                     HasDeliveryScope(m, FoundationScopeCheck.Poll))
-                .OrderBy(m => PollsByPartition ? m.Message.Target.Partition : 0).ThenBy(m => m.Message.DeliveryOrder(m.Seq)).Take(limit)
+                .OrderBy(m => m.Message.DeliveryOrder(m.Seq)).Take(limit)
                 .Select(m => new Stored(Materialize(m.Message), m.Seq, m.Seen, m.Attempts, m.Trial)
                 {
                     ReleasedBy = m.ReleasedBy,

@@ -94,9 +94,6 @@ internal static partial class SqliteHostLifetimeChecks
             {
                 Require(successor.ClaimedPartitions().Order().SequenceEqual(new[] { 0, 1 }),
                     "SQLite Recover polls with an owned set of two partitions");
-                // CheckReparkFifoAsync depends on it: an owner that read its partitions in turn could miss the older input for a pass.
-                Require(store is not IPollsByPartition { PollsByPartition: true },
-                    "a SQLite page holds the oldest messages of all partitions, so its owner reads all of them with every poll");
                 var path = Path.Combine(directory.FullName, "park.db");
                 var ordinaryIngress = await SqliteEmbeddedHosting.OpenFoundationAsync(path, fixture, cancellationToken: token);
                 var operatorIngress = await SqliteEmbeddedHosting.OpenFoundationWithOperatorsAsync(path, fixture,

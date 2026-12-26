@@ -120,18 +120,6 @@ public sealed record OwnedLease(IReadOnlyList<PartitionFence> Taken, long Now);
 
 public sealed record Polled(IReadOnlyList<Stored> Messages, long Now);
 
-/// <summary>
-/// A store whose poll of several partitions can fill its page from one partition after the other, instead of with the oldest
-/// messages of all of them. A full page then says nothing about the partitions that it did not get to, so the owner reads its
-/// partitions in turn (<see cref="InboxRound"/>). The owner of any other store reads all its partitions with every poll: there
-/// the oldest message is always in the page, and reading in turn would let a later message of a workflow be read before an
-/// earlier one that became due since.
-/// </summary>
-internal interface IPollsByPartition
-{
-    bool PollsByPartition { get; }
-}
-
 // An optional owner read can project bounded ordinal lookups with the inbox page. A null
 // projection leaves the regular load path responsible for resolving the actual requests.
 internal interface IOwnerPollLookups

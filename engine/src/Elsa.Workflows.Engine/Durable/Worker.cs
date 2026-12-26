@@ -183,9 +183,6 @@ public sealed partial class Worker : IScopeActivation, ITurnServices
     // The stored starts that landed commits began since a pass last told of them. Under _turnSync. It outlives a period of ownership: a start
     // that began before a stand-down still began, and the next pass tells of it.
     private int _startsBegun;
-    // For one period of ownership: Reset starts it again, and it ignores a partition that is handed over. None on a store whose
-    // page holds the oldest messages of all partitions: its owner reads all of them with every poll.
-    private readonly InboxRound? _inbox;
     private readonly Dictionary<string, string> _aliases = new(StringComparer.Ordinal);
     private readonly Dictionary<InboxKey, Delivery> _items = [];    // every message held, by id
     private readonly HashSet<Delivery> _timedJobs = [];
@@ -203,7 +200,6 @@ public sealed partial class Worker : IScopeActivation, ITurnServices
     private long _aliasRead, _aliasBirths = 1, _birthComparison, _previousBirths;
     private bool _taking, _polling, _loading, _flushing, _meeting, _caughtUp, _releasing;
     private volatile bool _woken;
-    private volatile bool _readOn;      // the last poll left something behind that no wake will tell of: the next pass reads on
     private readonly object _turnSync = new(); // serialize asynchronous turn completion with stand-down fencing
     private string _refusal = "";
     // The turns a store refused as a shape it cannot persist (#6923): an actor, its creation and the revision its turn writes.
@@ -275,7 +271,6 @@ public sealed partial class Worker : IScopeActivation, ITurnServices
         if (Assigned.Count == 0 && !nodeSet) throw new ArgumentException("A worker serves at least one partition.", nameof(partitions));
         Partition = nodeSet ? -1 : Assigned[0];
         _store = store;
-        _inbox = store is IPollsByPartition { PollsByPartition: true } ? new() : null;
         _foundationClock = store.FoundationClock;
         _lifecycle = options?.Lifecycle ?? (store as InMemoryStore)?.Lifecycle;
         _type = type;
@@ -589,11 +584,9 @@ public sealed partial class Worker : IScopeActivation, ITurnServices
         if (cancellationToken.IsCancellationRequested) return TimeSpan.Zero;
         var started = _options.Monotonic();
         PolledLookups? lookups = null;
-        var woken = _woken;
-        if (woken || _readOn)
+        if (_woken)
         {
-            (_woken, _readOn) = (false, false);
-            if (woken) _inbox?.Woken();
+            _woken = false;
             lookups = await PollAsync(includeLookups: true, cancellationToken);
         }
         if (!LeaseUsable()) return null;
@@ -1250,7 +1243,7 @@ public sealed partial class Worker : IScopeActivation, ITurnServices
     internal long Monotonic => _options.Monotonic();
 
     /// <summary>A wake, a job result or a deferred job came since the last pass: the next call must run a pass.</summary>
-    internal bool PassWanted => _woken || _readOn || AnswerWaiting || !_inlineStarts.IsEmpty || WaitingWorkerResults > 0 || QueuedInlineRootCount != 0 ||
+    internal bool PassWanted => _woken || AnswerWaiting || !_inlineStarts.IsEmpty || WaitingWorkerResults > 0 || QueuedInlineRootCount != 0 ||
         !_jobPublications.IsEmpty || Volatile.Read(ref _jobsDeferredByCancellation) != 0 || _schedulerRetries.Count > 0;
 
     internal int QueuedInlineRootCount { get { lock (_turnSync) return _queuedInlineRoots.Count; } }
@@ -1549,7 +1542,6 @@ public sealed partial class Worker : IScopeActivation, ITurnServices
             _retiredRootsDuringPoll.Clear();
             _behind.Clear();
             _cancelling.Clear();
-            _inbox?.Clear();
             _caughtUp = false;
             _jobsWaitingForTrial = false;
             _jobsWaitingForTerminate = false;
@@ -1573,8 +1565,7 @@ public sealed partial class Worker : IScopeActivation, ITurnServices
         _consumed.Clear();
         _retiredRootsDuringPoll.Clear();
         Polled polled;
-        var held = Fences;
-        var fences = _inbox?.Next(held) ?? held;
+        var fences = Fences;
         IReadOnlyList<ActorLookup>? reads = null;
         Dictionary<string, LookupCandidate>? candidates = null;
         try
@@ -1583,7 +1574,7 @@ public sealed partial class Worker : IScopeActivation, ITurnServices
                 _store is IOwnerPollLookups { CanPollLookups: true } reader)
                 (polled, reads) = await reader.PollLookupsAsync(fences, _options.Horizon, _options.PollLimit, page =>
                 {
-                    if (generation != _generation || cancellationToken.IsCancellationRequested || !held.SequenceEqual(Fences)) return [];
+                    if (generation != _generation || cancellationToken.IsCancellationRequested || !fences.SequenceEqual(Fences)) return [];
                     candidates = SelectPollLookups(page);
                     return candidates?.Keys.ToArray() ?? [];
                 }, cancellationToken);
@@ -1636,10 +1627,10 @@ public sealed partial class Worker : IScopeActivation, ITurnServices
         // Finding F1: caught up when a poll comes back short and every row this owner wrote meanwhile has come back with it.
         // A poll proves it only for the set it read: a partition gained while it was in flight has not been read yet.
         if (polled.Messages.Count < _options.PollLimit && _behind.Count == 0 && Fences.Select(f => f.Partition).SequenceEqual(fences.Select(f => f.Partition))) _caughtUp = true;
-        // What a full poll left behind is read at the next pass, without waiting for a hint or the poll interval.
-        _readOn = _inbox?.Answered(held, fences, polled.Messages.Count, _options.PollLimit, news: read > 0)
-            ?? polled.Messages.Count >= _options.PollLimit && read > 0;
-        return candidates is not null && reads is not null ? new(generation, held, candidates, reads) : null;
+        // A full poll that read something new is read on at the next pass, without waiting for a hint or the poll
+        // interval. One poll serves the node's whole set, so a backlog in one partition must not slow the others' reads.
+        if (polled.Messages.Count >= _options.PollLimit && read > 0) _woken = true;
+        return candidates is not null && reads is not null ? new(generation, fences, candidates, reads) : null;
     }
 
     private sealed record PolledLookups(long Generation, IReadOnlyList<PartitionFence> Fences,
