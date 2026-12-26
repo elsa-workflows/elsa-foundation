@@ -1,3 +1,4 @@
+using System.Xml.Linq;
 using static Elsa.Architecture.Tests.RepoPaths;
 
 namespace Elsa.Architecture.Tests;
@@ -57,14 +58,19 @@ internal static class MsBuildFixture
     /// <summary>
     /// Copies the root build files into <paramref name="destination"/>, passing <c>VersionLines.props</c> through
     /// <paramref name="rewriteVersionLines"/>, for <see cref="Run"/>'s <c>repositoryRoot</c>, with a stand-in for the
-    /// naming analyzer the root build files reference.
+    /// naming analyzer the root build files reference and without public API tracking.
     /// </summary>
     internal static string CopyRootBuildFiles(string destination, Func<string, string>? rewriteVersionLines = null)
     {
         foreach (var file in RootBuildFiles)
         {
             var content = File.ReadAllText(Path.Join(RepoRoot, file));
-            File.WriteAllText(Path.Join(destination, file), file == "VersionLines.props" && rewriteVersionLines is not null ? rewriteVersionLines(content) : content);
+            File.WriteAllText(Path.Join(destination, file), file switch
+            {
+                "Directory.Build.props" => WithoutPublicApiTracking(content),
+                "VersionLines.props" when rewriteVersionLines is not null => rewriteVersionLines(content),
+                _ => content
+            });
         }
 
         // Directory.Build.props gives every production project the naming analyzer and fails the build when it is
@@ -86,5 +92,18 @@ internal static class MsBuildFixture
         }
 
         return destination;
+    }
+
+    /// <summary>
+    /// Public API tracking needs an analyzer package and two files per library. The fixtures don't test it, and the package
+    /// would join the package graph they pin.
+    /// </summary>
+    private static string WithoutPublicApiTracking(string props)
+    {
+        var document = XDocument.Parse(props, LoadOptions.PreserveWhitespace);
+        document.Descendants("PackageReference")
+            .Single(reference => (string?)reference.Attribute("Include") == "Microsoft.CodeAnalysis.PublicApiAnalyzers")
+            .Parent!.Remove();
+        return document.ToString(SaveOptions.DisableFormatting);
     }
 }

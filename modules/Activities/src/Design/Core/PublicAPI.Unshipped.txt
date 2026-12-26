@@ -1,20 +1,4 @@
 #nullable enable
-const Elsa.Activities.Design.Core.Contracts.ActivityAuthoringCatalogUnavailableException.FixedMessage = "The activity authoring catalog could not be read." -> string!
-const Elsa.Activities.Design.Core.Contracts.ActivityAuthoringCatalogUnavailableException.UnavailableCode = "activities.catalog.unavailable" -> string!
-const Elsa.Activities.Design.Core.Models.ActivityAvailabilitySettings.HostDefaultScope = "host-default" -> string!
-const Elsa.Activities.Design.Core.Models.ActivityIconName.AssetPrefix = "asset:" -> string!
-const Elsa.Activities.Design.Core.Models.ActivityIconName.ExtensionPrefix = "ext:" -> string!
-const Elsa.Activities.Design.Core.Models.ActivityIconName.FacetKind = "elsa.activity-icon" -> string!
-const Elsa.Activities.Design.Core.Models.ActivityIconName.FacetSchemaVersion = "1" -> string!
-const Elsa.Activities.Design.Core.Models.ActivityIconName.MaxLength = 256 -> int
-const Elsa.Activities.Design.Core.Models.ActivityIconName.PayloadProperty = "iconName" -> string!
-const Elsa.Activities.Design.Core.Models.ActivityInputTiers.Essential = "essential" -> string!
-const Elsa.Activities.Design.Core.Models.ActivityInputTiers.Optional = "optional" -> string!
-const Elsa.Activities.Design.Core.Models.ActivityInputTiers.Setting = "setting" -> string!
-const Elsa.Activities.Design.Core.Models.ActivityNodePresentationRecord.MaxDescriptionLength = 2000 -> int
-const Elsa.Activities.Design.Core.Models.ActivityNodePresentationRecord.MaxDisplayNameLength = 200 -> int
-const Elsa.Activities.Design.Core.Models.WellKnownActivityContentAuthorities.Design = "elsa.activity-design" -> string!
-const Elsa.Activities.Design.Core.Options.ActivityAvailabilityOptions.SectionName = "Elsa:Activities:Availability" -> string!
 Elsa.Activities.Design.Core.Contracts.ActivityAuthoringCatalogUnavailableException
 Elsa.Activities.Design.Core.Contracts.ActivityAuthoringCatalogUnavailableException.ActivityAuthoringCatalogUnavailableException(System.Exception? innerException = null) -> void
 Elsa.Activities.Design.Core.Contracts.IActivityAuthoringCatalog
@@ -113,10 +97,10 @@ Elsa.Activities.Design.Core.Contracts.IActivityUpgradeDiscoverySource
 Elsa.Activities.Design.Core.Contracts.IActivityUpgradeDiscoverySource.DiscoverAsync(Elsa.Activities.Design.Core.Models.ActivityUpgradePlanRequest! request, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Activities.Design.Core.Models.ActivityUpgradeDiscovery!>
 Elsa.Activities.Design.Core.Contracts.IActivityUpgradePlanApplier
 Elsa.Activities.Design.Core.Contracts.IActivityUpgradePlanApplier.ApplyAsync(Elsa.Activities.Design.Core.Models.ActivityUpgradeApplyRequest! request, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Activities.Design.Core.Models.ActivityUpgradeApplyResult!>
-Elsa.Activities.Design.Core.Contracts.IActivityUpgradePlanner
-Elsa.Activities.Design.Core.Contracts.IActivityUpgradePlanner.PlanAsync(Elsa.Activities.Design.Core.Models.ActivityUpgradePlanRequest! request, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Activities.Design.Core.Models.ActivityUpgradePlan!>
 Elsa.Activities.Design.Core.Contracts.IActivityUpgradePlanRefresher
 Elsa.Activities.Design.Core.Contracts.IActivityUpgradePlanRefresher.RefreshAsync(Elsa.Activities.Design.Core.Models.ActivityUpgradePlanRefreshRequest! request, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Activities.Design.Core.Models.ActivityUpgradePlan!>
+Elsa.Activities.Design.Core.Contracts.IActivityUpgradePlanner
+Elsa.Activities.Design.Core.Contracts.IActivityUpgradePlanner.PlanAsync(Elsa.Activities.Design.Core.Models.ActivityUpgradePlanRequest! request, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Activities.Design.Core.Models.ActivityUpgradePlan!>
 Elsa.Activities.Design.Core.Contracts.IActivityUpgradePublishedDraftResolver
 Elsa.Activities.Design.Core.Contracts.IActivityUpgradePublishedDraftResolver.ResolveAsync(string! publishedVersionId, string! expectedKind, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Activities.Design.Core.Models.ActivityUpgradePublishedDraft?>
 Elsa.Activities.Design.Core.Contracts.IActivityUsageRefresher
@@ -227,6 +211,12 @@ Elsa.Activities.Design.Core.Models.ActivityAvailabilityDiagnosticEntry.Reference
 Elsa.Activities.Design.Core.Models.ActivityAvailabilityDiagnosticEntry.ReferenceName.init -> void
 Elsa.Activities.Design.Core.Models.ActivityAvailabilityDiagnosticEntry.State.get -> Elsa.Activities.Design.Core.Models.ActivityAvailabilityDiagnosticState
 Elsa.Activities.Design.Core.Models.ActivityAvailabilityDiagnosticEntry.State.init -> void
+Elsa.Activities.Design.Core.Models.ActivityAvailabilityDiagnosticState
+Elsa.Activities.Design.Core.Models.ActivityAvailabilityDiagnosticState.Available = 0 -> Elsa.Activities.Design.Core.Models.ActivityAvailabilityDiagnosticState
+Elsa.Activities.Design.Core.Models.ActivityAvailabilityDiagnosticState.BlockedByHostBaseline = 1 -> Elsa.Activities.Design.Core.Models.ActivityAvailabilityDiagnosticState
+Elsa.Activities.Design.Core.Models.ActivityAvailabilityDiagnosticState.HiddenByManagementSettings = 2 -> Elsa.Activities.Design.Core.Models.ActivityAvailabilityDiagnosticState
+Elsa.Activities.Design.Core.Models.ActivityAvailabilityDiagnosticState.RemovedFromCatalog = 3 -> Elsa.Activities.Design.Core.Models.ActivityAvailabilityDiagnosticState
+Elsa.Activities.Design.Core.Models.ActivityAvailabilityDiagnosticState.UnresolvedReference = 4 -> Elsa.Activities.Design.Core.Models.ActivityAvailabilityDiagnosticState
 Elsa.Activities.Design.Core.Models.ActivityAvailabilityDiagnostics
 Elsa.Activities.Design.Core.Models.ActivityAvailabilityDiagnostics.<Clone>$() -> Elsa.Activities.Design.Core.Models.ActivityAvailabilityDiagnostics!
 Elsa.Activities.Design.Core.Models.ActivityAvailabilityDiagnostics.ActivityAvailabilityDiagnostics(System.Collections.Generic.IReadOnlyCollection<Elsa.Activities.Design.Core.Models.ActivityAvailabilityDiagnosticEntry!>! Items, System.Collections.Generic.IReadOnlyCollection<Elsa.Activities.Design.Core.Models.ActivityAvailabilitySetDiagnostic!>! Sets) -> void
@@ -236,12 +226,6 @@ Elsa.Activities.Design.Core.Models.ActivityAvailabilityDiagnostics.Items.get -> 
 Elsa.Activities.Design.Core.Models.ActivityAvailabilityDiagnostics.Items.init -> void
 Elsa.Activities.Design.Core.Models.ActivityAvailabilityDiagnostics.Sets.get -> System.Collections.Generic.IReadOnlyCollection<Elsa.Activities.Design.Core.Models.ActivityAvailabilitySetDiagnostic!>!
 Elsa.Activities.Design.Core.Models.ActivityAvailabilityDiagnostics.Sets.init -> void
-Elsa.Activities.Design.Core.Models.ActivityAvailabilityDiagnosticState
-Elsa.Activities.Design.Core.Models.ActivityAvailabilityDiagnosticState.Available = 0 -> Elsa.Activities.Design.Core.Models.ActivityAvailabilityDiagnosticState
-Elsa.Activities.Design.Core.Models.ActivityAvailabilityDiagnosticState.BlockedByHostBaseline = 1 -> Elsa.Activities.Design.Core.Models.ActivityAvailabilityDiagnosticState
-Elsa.Activities.Design.Core.Models.ActivityAvailabilityDiagnosticState.HiddenByManagementSettings = 2 -> Elsa.Activities.Design.Core.Models.ActivityAvailabilityDiagnosticState
-Elsa.Activities.Design.Core.Models.ActivityAvailabilityDiagnosticState.RemovedFromCatalog = 3 -> Elsa.Activities.Design.Core.Models.ActivityAvailabilityDiagnosticState
-Elsa.Activities.Design.Core.Models.ActivityAvailabilityDiagnosticState.UnresolvedReference = 4 -> Elsa.Activities.Design.Core.Models.ActivityAvailabilityDiagnosticState
 Elsa.Activities.Design.Core.Models.ActivityAvailabilityManagementMode
 Elsa.Activities.Design.Core.Models.ActivityAvailabilityManagementMode.AllExcept = 0 -> Elsa.Activities.Design.Core.Models.ActivityAvailabilityManagementMode
 Elsa.Activities.Design.Core.Models.ActivityAvailabilityManagementMode.Only = 1 -> Elsa.Activities.Design.Core.Models.ActivityAvailabilityManagementMode
@@ -952,6 +936,8 @@ Elsa.Activities.Design.Core.Models.ActivityProviderDiagnosticDescriptor.Deconstr
 Elsa.Activities.Design.Core.Models.ActivityProviderDiagnosticDescriptor.Equals(Elsa.Activities.Design.Core.Models.ActivityProviderDiagnosticDescriptor? other) -> bool
 Elsa.Activities.Design.Core.Models.ActivityProviderDiagnosticDescriptor.JsonPointer.get -> string?
 Elsa.Activities.Design.Core.Models.ActivityProviderDiagnosticDescriptor.JsonPointer.init -> void
+Elsa.Activities.Design.Core.Models.ActivityProviderDiagnosticDescriptor.JsonPointerPattern.get -> string?
+Elsa.Activities.Design.Core.Models.ActivityProviderDiagnosticDescriptor.JsonPointerPattern.init -> void
 Elsa.Activities.Design.Core.Models.ActivityProviderDiagnosticDescriptor.Message.get -> string!
 Elsa.Activities.Design.Core.Models.ActivityProviderDiagnosticDescriptor.Message.init -> void
 Elsa.Activities.Design.Core.Models.ActivityProviderDiagnosticDescriptor.Remediation.get -> string!
@@ -1736,6 +1722,7 @@ Elsa.Activities.Design.Core.Models.ActivityVersionReplacement.FromVersionId.get 
 Elsa.Activities.Design.Core.Models.ActivityVersionReplacement.FromVersionId.init -> void
 Elsa.Activities.Design.Core.Models.ActivityVersionReplacement.ToVersionId.get -> string!
 Elsa.Activities.Design.Core.Models.ActivityVersionReplacement.ToVersionId.init -> void
+Elsa.Activities.Design.Core.Models.CodeActivityProviders
 Elsa.Activities.Design.Core.Models.CredentialInputDeclaration
 Elsa.Activities.Design.Core.Models.InputDefinition
 Elsa.Activities.Design.Core.Models.InputDefinition.<Clone>$() -> Elsa.Activities.Design.Core.Models.InputDefinition!
@@ -1743,6 +1730,7 @@ Elsa.Activities.Design.Core.Models.InputDefinition.Category.get -> string?
 Elsa.Activities.Design.Core.Models.InputDefinition.Category.init -> void
 Elsa.Activities.Design.Core.Models.InputDefinition.ConnectionType.get -> string?
 Elsa.Activities.Design.Core.Models.InputDefinition.ConnectionType.init -> void
+Elsa.Activities.Design.Core.Models.InputDefinition.Deconstruct(out string! ReferenceKey, out string! Name, out Elsa.Primitives.Models.TypeReference! Type, out string? StorageDriverType, out string! DisplayName, out string? Category, out bool IsNullable, out bool? IsBrowsable, out bool? IsSerializable, out string? Description, out float Order, out string? UiHint, out System.Text.Json.JsonElement? PropertyInfo, out System.Text.Json.JsonElement? UISpecifications, out bool IsRequired, out System.Text.Json.JsonElement? DefaultValue, out string? DefaultSyntax, out bool? IsSensitive, out bool? IsCredential, out string? Tier, out string? ConnectionType, out string? VariableAccess) -> void
 Elsa.Activities.Design.Core.Models.InputDefinition.DefaultSyntax.get -> string?
 Elsa.Activities.Design.Core.Models.InputDefinition.DefaultSyntax.init -> void
 Elsa.Activities.Design.Core.Models.InputDefinition.DefaultValue.get -> System.Text.Json.JsonElement?
@@ -1753,6 +1741,7 @@ Elsa.Activities.Design.Core.Models.InputDefinition.DisplayName.get -> string!
 Elsa.Activities.Design.Core.Models.InputDefinition.DisplayName.init -> void
 Elsa.Activities.Design.Core.Models.InputDefinition.Equals(Elsa.Activities.Design.Core.Models.InputDefinition? other) -> bool
 Elsa.Activities.Design.Core.Models.InputDefinition.HidesValue() -> bool
+Elsa.Activities.Design.Core.Models.InputDefinition.InputDefinition(string! ReferenceKey, string! Name, Elsa.Primitives.Models.TypeReference! Type, string? StorageDriverType, string! DisplayName, string? Category, bool IsNullable, bool? IsBrowsable = null, bool? IsSerializable = null, string? Description = null, float Order = 0, string? UiHint = null, System.Text.Json.JsonElement? PropertyInfo = null, System.Text.Json.JsonElement? UISpecifications = null, bool IsRequired = false, System.Text.Json.JsonElement? DefaultValue = null, string? DefaultSyntax = null, bool? IsSensitive = null, bool? IsCredential = null, string? Tier = null, string? ConnectionType = null, string? VariableAccess = null) -> void
 Elsa.Activities.Design.Core.Models.InputDefinition.IsBrowsable.get -> bool?
 Elsa.Activities.Design.Core.Models.InputDefinition.IsBrowsable.init -> void
 Elsa.Activities.Design.Core.Models.InputDefinition.IsCredential.get -> bool?
@@ -1779,10 +1768,13 @@ Elsa.Activities.Design.Core.Models.InputDefinition.Tier.get -> string?
 Elsa.Activities.Design.Core.Models.InputDefinition.Tier.init -> void
 Elsa.Activities.Design.Core.Models.InputDefinition.Type.get -> Elsa.Primitives.Models.TypeReference!
 Elsa.Activities.Design.Core.Models.InputDefinition.Type.init -> void
-Elsa.Activities.Design.Core.Models.InputDefinition.UiHint.get -> string?
-Elsa.Activities.Design.Core.Models.InputDefinition.UiHint.init -> void
 Elsa.Activities.Design.Core.Models.InputDefinition.UISpecifications.get -> System.Text.Json.JsonElement?
 Elsa.Activities.Design.Core.Models.InputDefinition.UISpecifications.init -> void
+Elsa.Activities.Design.Core.Models.InputDefinition.UiHint.get -> string?
+Elsa.Activities.Design.Core.Models.InputDefinition.UiHint.init -> void
+Elsa.Activities.Design.Core.Models.InputDefinition.VariableAccess.get -> string?
+Elsa.Activities.Design.Core.Models.InputDefinition.VariableAccess.init -> void
+Elsa.Activities.Design.Core.Models.InputVariableAccess
 Elsa.Activities.Design.Core.Models.OutputDefinition
 Elsa.Activities.Design.Core.Models.OutputDefinition.<Clone>$() -> Elsa.Activities.Design.Core.Models.OutputDefinition!
 Elsa.Activities.Design.Core.Models.OutputDefinition.Category.get -> string?
@@ -1816,11 +1808,13 @@ Elsa.Activities.Design.Core.Models.OutputDefinition.StorageDriverType.get -> str
 Elsa.Activities.Design.Core.Models.OutputDefinition.StorageDriverType.init -> void
 Elsa.Activities.Design.Core.Models.OutputDefinition.Type.get -> Elsa.Primitives.Models.TypeReference!
 Elsa.Activities.Design.Core.Models.OutputDefinition.Type.init -> void
-Elsa.Activities.Design.Core.Models.OutputDefinition.UiHint.get -> string?
-Elsa.Activities.Design.Core.Models.OutputDefinition.UiHint.init -> void
 Elsa.Activities.Design.Core.Models.OutputDefinition.UISpecifications.get -> System.Text.Json.JsonElement?
 Elsa.Activities.Design.Core.Models.OutputDefinition.UISpecifications.init -> void
+Elsa.Activities.Design.Core.Models.OutputDefinition.UiHint.get -> string?
+Elsa.Activities.Design.Core.Models.OutputDefinition.UiHint.init -> void
+Elsa.Activities.Design.Core.Models.VariableAccessDesignFacet
 Elsa.Activities.Design.Core.Models.WellKnownActivityContentAuthorities
+Elsa.Activities.Design.Core.Models.WorkflowStateDesignFacet
 Elsa.Activities.Design.Core.Options.ActivityAvailabilityOptions
 Elsa.Activities.Design.Core.Options.ActivityAvailabilityOptions.ActivityAvailabilityOptions() -> void
 Elsa.Activities.Design.Core.Options.ActivityAvailabilityOptions.Exclude.get -> Elsa.Activities.Design.Core.Options.ActivityAvailabilityRuleSet!
@@ -1836,6 +1830,18 @@ Elsa.Activities.Design.Core.Options.ActivityAvailabilityRuleSet.ActivityTypes.se
 Elsa.Activities.Design.Core.Options.ActivityAvailabilityRuleSet.Sets.get -> string![]!
 Elsa.Activities.Design.Core.Options.ActivityAvailabilityRuleSet.Sets.set -> void
 Elsa.Activities.Design.Core.Reconciliation.ActivityCatalogStableIds
+Elsa.Activities.Design.Core.Reconciliation.ActivityPinResolution
+Elsa.Activities.Design.Core.Reconciliation.ActivityPinResolution.<Clone>$() -> Elsa.Activities.Design.Core.Reconciliation.ActivityPinResolution!
+Elsa.Activities.Design.Core.Reconciliation.ActivityPinResolution.ActivityPinResolution(System.Text.Json.JsonElement Json, bool Changed, System.Collections.Generic.IReadOnlyList<Elsa.Activities.Design.Core.Reconciliation.UnresolvedActivityPin!>! Unresolved) -> void
+Elsa.Activities.Design.Core.Reconciliation.ActivityPinResolution.Changed.get -> bool
+Elsa.Activities.Design.Core.Reconciliation.ActivityPinResolution.Changed.init -> void
+Elsa.Activities.Design.Core.Reconciliation.ActivityPinResolution.Deconstruct(out System.Text.Json.JsonElement Json, out bool Changed, out System.Collections.Generic.IReadOnlyList<Elsa.Activities.Design.Core.Reconciliation.UnresolvedActivityPin!>! Unresolved) -> void
+Elsa.Activities.Design.Core.Reconciliation.ActivityPinResolution.Equals(Elsa.Activities.Design.Core.Reconciliation.ActivityPinResolution? other) -> bool
+Elsa.Activities.Design.Core.Reconciliation.ActivityPinResolution.Json.get -> System.Text.Json.JsonElement
+Elsa.Activities.Design.Core.Reconciliation.ActivityPinResolution.Json.init -> void
+Elsa.Activities.Design.Core.Reconciliation.ActivityPinResolution.Unresolved.get -> System.Collections.Generic.IReadOnlyList<Elsa.Activities.Design.Core.Reconciliation.UnresolvedActivityPin!>!
+Elsa.Activities.Design.Core.Reconciliation.ActivityPinResolution.Unresolved.init -> void
+Elsa.Activities.Design.Core.Reconciliation.ActivityPins
 Elsa.Activities.Design.Core.Reconciliation.ActivitySourceVersionPublicationResult
 Elsa.Activities.Design.Core.Reconciliation.ActivitySourceVersionPublicationResult.<Clone>$() -> Elsa.Activities.Design.Core.Reconciliation.ActivitySourceVersionPublicationResult!
 Elsa.Activities.Design.Core.Reconciliation.ActivitySourceVersionPublicationResult.ActivitySourceVersionPublicationResult(bool IsPublished, System.Collections.Generic.IReadOnlyList<Elsa.Activities.Design.Core.Models.ActivityDiagnostic!>! Diagnostics) -> void
@@ -1904,6 +1910,17 @@ Elsa.Activities.Design.Core.Reconciliation.Models.ActivityVersionReconciliationM
 Elsa.Activities.Design.Core.Reconciliation.Models.ActivityVersionReconciliationModel.ProviderSchemaVersion.init -> void
 Elsa.Activities.Design.Core.Reconciliation.Models.ActivityVersionReconciliationModel.Version.get -> string!
 Elsa.Activities.Design.Core.Reconciliation.Models.ActivityVersionReconciliationModel.Version.init -> void
+Elsa.Activities.Design.Core.Reconciliation.UnresolvedActivityPin
+Elsa.Activities.Design.Core.Reconciliation.UnresolvedActivityPin.<Clone>$() -> Elsa.Activities.Design.Core.Reconciliation.UnresolvedActivityPin!
+Elsa.Activities.Design.Core.Reconciliation.UnresolvedActivityPin.ActivityTypeKey.get -> string!
+Elsa.Activities.Design.Core.Reconciliation.UnresolvedActivityPin.ActivityTypeKey.init -> void
+Elsa.Activities.Design.Core.Reconciliation.UnresolvedActivityPin.Deconstruct(out string! ActivityTypeKey, out string! Version, out System.Collections.Generic.IReadOnlyList<string!>! InstalledVersions) -> void
+Elsa.Activities.Design.Core.Reconciliation.UnresolvedActivityPin.Equals(Elsa.Activities.Design.Core.Reconciliation.UnresolvedActivityPin? other) -> bool
+Elsa.Activities.Design.Core.Reconciliation.UnresolvedActivityPin.InstalledVersions.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Elsa.Activities.Design.Core.Reconciliation.UnresolvedActivityPin.InstalledVersions.init -> void
+Elsa.Activities.Design.Core.Reconciliation.UnresolvedActivityPin.UnresolvedActivityPin(string! ActivityTypeKey, string! Version, System.Collections.Generic.IReadOnlyList<string!>! InstalledVersions) -> void
+Elsa.Activities.Design.Core.Reconciliation.UnresolvedActivityPin.Version.get -> string!
+Elsa.Activities.Design.Core.Reconciliation.UnresolvedActivityPin.Version.init -> void
 Elsa.Activities.Design.Core.Services.ActivityAccessProfileFingerprint
 Elsa.Activities.Design.Core.Services.ActivityContractAuthoringValidator
 Elsa.Activities.Design.Core.Services.ActivityContractAuthoringValidator.ActivityContractAuthoringValidator(Elsa.Activities.Design.Core.Contracts.IActivityContractCapabilityCatalog! catalog) -> void
@@ -1925,6 +1942,7 @@ Elsa.Activities.Design.Core.Services.ActivityProviderRegistry.Providers.get -> S
 Elsa.Activities.Design.Core.Services.ActivityProviderRegistry.Resolve(string! providerKey, string! manifestSchemaVersion) -> Elsa.Activities.Design.Core.Contracts.IActivityProvider!
 Elsa.Activities.Design.Core.Services.ActivityProviderRegistry.TryResolve(string! providerKey, string! manifestSchemaVersion, out Elsa.Activities.Design.Core.Contracts.IActivityProvider? provider) -> bool
 Elsa.Activities.Design.Core.Services.ActivityUpgradeApplyIdentity
+Elsa.Activities.Design.Core.Services.ActivityValueJsonProfile
 Elsa.Activities.Design.Core.Services.ActivityVersionDiffer
 Elsa.Activities.Design.Core.Services.ActivityVersionDiffer.ActivityVersionDiffer() -> void
 Elsa.Activities.Design.Core.Services.ActivityVersionDiffer.DiffAsync(Elsa.Activities.Design.Core.Models.ActivityVersionDiffRequest! request, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Activities.Design.Core.Models.ActivityVersionDiff!>
@@ -1936,6 +1954,7 @@ Elsa.Activities.Design.Core.Services.DefaultActivityAvailabilityEvaluator.Defaul
 Elsa.Activities.Design.Core.Services.DefaultActivityAvailabilityEvaluator.FilterAddable(System.Collections.Generic.IEnumerable<Elsa.Activities.Design.Core.Contracts.IActivityDefinition!>! activities, Elsa.Activities.Design.Core.Models.ActivityAvailabilitySettings? managementSettings = null) -> System.Collections.Generic.IReadOnlyCollection<Elsa.Activities.Design.Core.Contracts.IActivityDefinition!>!
 Elsa.Activities.Design.Core.Services.DefaultActivityTypeKeyPolicy
 Elsa.Activities.Design.Core.Services.DefaultActivityTypeKeyPolicy.DefaultActivityTypeKeyPolicy() -> void
+Elsa.Activities.Design.Core.Services.DefaultActivityTypeKeyPolicy.Generate(string! displayName) -> string!
 Elsa.Activities.Design.Core.Services.DefaultActivityTypeKeyPolicy.NormalizeAndValidateOverride(string! activityTypeKey) -> string!
 Elsa.Activities.Design.Core.Services.DefaultActivityTypeKeyPolicy.Rules.get -> Elsa.Activities.Design.Core.Models.ActivityTypeKeyRules!
 Elsa.Activities.Design.Core.Stores.IActivityAvailabilitySettingsStore
@@ -1945,6 +1964,34 @@ Elsa.Activities.Design.Core.Stores.InMemoryActivityAvailabilitySettingsStore
 Elsa.Activities.Design.Core.Stores.InMemoryActivityAvailabilitySettingsStore.InMemoryActivityAvailabilitySettingsStore() -> void
 Elsa.Activities.Design.Core.Stores.InMemoryActivityAvailabilitySettingsStore.LoadAsync(string! scope, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Elsa.Activities.Design.Core.Models.ActivityAvailabilitySettings?>!
 Elsa.Activities.Design.Core.Stores.InMemoryActivityAvailabilitySettingsStore.SaveAsync(Elsa.Activities.Design.Core.Models.ActivityAvailabilitySettings! settings, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+const Elsa.Activities.Design.Core.Contracts.ActivityAuthoringCatalogUnavailableException.FixedMessage = "The activity authoring catalog could not be read." -> string!
+const Elsa.Activities.Design.Core.Contracts.ActivityAuthoringCatalogUnavailableException.UnavailableCode = "activities.catalog.unavailable" -> string!
+const Elsa.Activities.Design.Core.Models.ActivityAvailabilitySettings.HostDefaultScope = "host-default" -> string!
+const Elsa.Activities.Design.Core.Models.ActivityIconName.AssetPrefix = "asset:" -> string!
+const Elsa.Activities.Design.Core.Models.ActivityIconName.ExtensionPrefix = "ext:" -> string!
+const Elsa.Activities.Design.Core.Models.ActivityIconName.FacetKind = "elsa.activity-icon" -> string!
+const Elsa.Activities.Design.Core.Models.ActivityIconName.FacetSchemaVersion = "1" -> string!
+const Elsa.Activities.Design.Core.Models.ActivityIconName.MaxLength = 256 -> int
+const Elsa.Activities.Design.Core.Models.ActivityIconName.PayloadProperty = "iconName" -> string!
+const Elsa.Activities.Design.Core.Models.ActivityInputTiers.Essential = "essential" -> string!
+const Elsa.Activities.Design.Core.Models.ActivityInputTiers.Optional = "optional" -> string!
+const Elsa.Activities.Design.Core.Models.ActivityInputTiers.Setting = "setting" -> string!
+const Elsa.Activities.Design.Core.Models.ActivityNodePresentationRecord.MaxDescriptionLength = 2000 -> int
+const Elsa.Activities.Design.Core.Models.ActivityNodePresentationRecord.MaxDisplayNameLength = 200 -> int
+const Elsa.Activities.Design.Core.Models.CodeActivityProviders.Registry = "elsa.activity-registry" -> string!
+const Elsa.Activities.Design.Core.Models.InputVariableAccess.ExpressionType = "Variable" -> string!
+const Elsa.Activities.Design.Core.Models.InputVariableAccess.Read = "Read" -> string!
+const Elsa.Activities.Design.Core.Models.InputVariableAccess.ReadWrite = "ReadWrite" -> string!
+const Elsa.Activities.Design.Core.Models.InputVariableAccess.UiHint = "variable-picker" -> string!
+const Elsa.Activities.Design.Core.Models.VariableAccessDesignFacet.AccessesUndeclaredVariablesMember = "accessesUndeclaredVariables" -> string!
+const Elsa.Activities.Design.Core.Models.VariableAccessDesignFacet.Kind = "elsa.variable-access" -> string!
+const Elsa.Activities.Design.Core.Models.VariableAccessDesignFacet.SchemaVersion = "1" -> string!
+const Elsa.Activities.Design.Core.Models.WellKnownActivityContentAuthorities.Design = "elsa.activity-design" -> string!
+const Elsa.Activities.Design.Core.Models.WorkflowStateDesignFacet.Kind = "elsa.workflow-state" -> string!
+const Elsa.Activities.Design.Core.Models.WorkflowStateDesignFacet.SchemaVersion = "1" -> string!
+const Elsa.Activities.Design.Core.Options.ActivityAvailabilityOptions.SectionName = "Elsa:Activities:Availability" -> string!
+const Elsa.Activities.Design.Core.Reconciliation.ActivityCatalogStableIds.VersionIdMaximumLength = 128 -> int
+const Elsa.Activities.Design.Core.Services.ActivityValueJsonProfile.Revision = "elsa.activity-value-json/1" -> string!
 override Elsa.Activities.Design.Core.Models.ActivityAdmissionContext.Equals(object? obj) -> bool
 override Elsa.Activities.Design.Core.Models.ActivityAdmissionContext.GetHashCode() -> int
 override Elsa.Activities.Design.Core.Models.ActivityAdmissionContext.ToString() -> string!
@@ -2233,12 +2280,18 @@ override Elsa.Activities.Design.Core.Models.InputDefinition.ToString() -> string
 override Elsa.Activities.Design.Core.Models.OutputDefinition.Equals(object? obj) -> bool
 override Elsa.Activities.Design.Core.Models.OutputDefinition.GetHashCode() -> int
 override Elsa.Activities.Design.Core.Models.OutputDefinition.ToString() -> string!
+override Elsa.Activities.Design.Core.Reconciliation.ActivityPinResolution.Equals(object? obj) -> bool
+override Elsa.Activities.Design.Core.Reconciliation.ActivityPinResolution.GetHashCode() -> int
+override Elsa.Activities.Design.Core.Reconciliation.ActivityPinResolution.ToString() -> string!
 override Elsa.Activities.Design.Core.Reconciliation.ActivitySourceVersionPublicationResult.Equals(object? obj) -> bool
 override Elsa.Activities.Design.Core.Reconciliation.ActivitySourceVersionPublicationResult.GetHashCode() -> int
 override Elsa.Activities.Design.Core.Reconciliation.ActivitySourceVersionPublicationResult.ToString() -> string!
 override Elsa.Activities.Design.Core.Reconciliation.Models.ActivityVersionReconciliationModel.Equals(object? obj) -> bool
 override Elsa.Activities.Design.Core.Reconciliation.Models.ActivityVersionReconciliationModel.GetHashCode() -> int
 override Elsa.Activities.Design.Core.Reconciliation.Models.ActivityVersionReconciliationModel.ToString() -> string!
+override Elsa.Activities.Design.Core.Reconciliation.UnresolvedActivityPin.Equals(object? obj) -> bool
+override Elsa.Activities.Design.Core.Reconciliation.UnresolvedActivityPin.GetHashCode() -> int
+override Elsa.Activities.Design.Core.Reconciliation.UnresolvedActivityPin.ToString() -> string!
 static Elsa.Activities.Design.Core.Models.ActivityAdmissionContext.operator !=(Elsa.Activities.Design.Core.Models.ActivityAdmissionContext? left, Elsa.Activities.Design.Core.Models.ActivityAdmissionContext? right) -> bool
 static Elsa.Activities.Design.Core.Models.ActivityAdmissionContext.operator ==(Elsa.Activities.Design.Core.Models.ActivityAdmissionContext? left, Elsa.Activities.Design.Core.Models.ActivityAdmissionContext? right) -> bool
 static Elsa.Activities.Design.Core.Models.ActivityAdmissionDecision.operator !=(Elsa.Activities.Design.Core.Models.ActivityAdmissionDecision? left, Elsa.Activities.Design.Core.Models.ActivityAdmissionDecision? right) -> bool
@@ -2442,14 +2495,22 @@ static Elsa.Activities.Design.Core.Models.InputDefinition.operator !=(Elsa.Activ
 static Elsa.Activities.Design.Core.Models.InputDefinition.operator ==(Elsa.Activities.Design.Core.Models.InputDefinition? left, Elsa.Activities.Design.Core.Models.InputDefinition? right) -> bool
 static Elsa.Activities.Design.Core.Models.OutputDefinition.operator !=(Elsa.Activities.Design.Core.Models.OutputDefinition? left, Elsa.Activities.Design.Core.Models.OutputDefinition? right) -> bool
 static Elsa.Activities.Design.Core.Models.OutputDefinition.operator ==(Elsa.Activities.Design.Core.Models.OutputDefinition? left, Elsa.Activities.Design.Core.Models.OutputDefinition? right) -> bool
+static Elsa.Activities.Design.Core.Models.VariableAccessDesignFacet.AccessesUndeclaredVariables(System.Collections.Generic.IEnumerable<Elsa.Activities.Design.Core.Models.ActivityDesignFacet!>? facets) -> bool
+static Elsa.Activities.Design.Core.Models.WorkflowStateDesignFacet.AccessesWorkflowState(System.Collections.Generic.IEnumerable<Elsa.Activities.Design.Core.Models.ActivityDesignFacet!>? facets) -> bool
 static Elsa.Activities.Design.Core.Reconciliation.ActivityCatalogStableIds.DefinitionId(string! activityTypeKey) -> string?
 static Elsa.Activities.Design.Core.Reconciliation.ActivityCatalogStableIds.VersionId(string! activityTypeKey, string! version) -> string?
-static Elsa.Activities.Design.Core.Reconciliation.ActivitySourceVersionPublicationResult.operator !=(Elsa.Activities.Design.Core.Reconciliation.ActivitySourceVersionPublicationResult? left, Elsa.Activities.Design.Core.Reconciliation.ActivitySourceVersionPublicationResult? right) -> bool
-static Elsa.Activities.Design.Core.Reconciliation.ActivitySourceVersionPublicationResult.operator ==(Elsa.Activities.Design.Core.Reconciliation.ActivitySourceVersionPublicationResult? left, Elsa.Activities.Design.Core.Reconciliation.ActivitySourceVersionPublicationResult? right) -> bool
+static Elsa.Activities.Design.Core.Reconciliation.ActivityPinResolution.operator !=(Elsa.Activities.Design.Core.Reconciliation.ActivityPinResolution? left, Elsa.Activities.Design.Core.Reconciliation.ActivityPinResolution? right) -> bool
+static Elsa.Activities.Design.Core.Reconciliation.ActivityPinResolution.operator ==(Elsa.Activities.Design.Core.Reconciliation.ActivityPinResolution? left, Elsa.Activities.Design.Core.Reconciliation.ActivityPinResolution? right) -> bool
+static Elsa.Activities.Design.Core.Reconciliation.ActivityPins.AreMetBy(System.Text.Json.JsonElement json, System.Text.Json.JsonElement stored) -> bool
+static Elsa.Activities.Design.Core.Reconciliation.ActivityPins.MoveToInstalled(System.Text.Json.JsonElement json, Elsa.Activities.IActivityRegistry? registry) -> Elsa.Activities.Design.Core.Reconciliation.ActivityPinResolution!
 static Elsa.Activities.Design.Core.Reconciliation.ActivitySourceVersionPublicationResult.Published.get -> Elsa.Activities.Design.Core.Reconciliation.ActivitySourceVersionPublicationResult!
 static Elsa.Activities.Design.Core.Reconciliation.ActivitySourceVersionPublicationResult.Refused(System.Collections.Generic.IReadOnlyList<Elsa.Activities.Design.Core.Models.ActivityDiagnostic!>! diagnostics) -> Elsa.Activities.Design.Core.Reconciliation.ActivitySourceVersionPublicationResult!
+static Elsa.Activities.Design.Core.Reconciliation.ActivitySourceVersionPublicationResult.operator !=(Elsa.Activities.Design.Core.Reconciliation.ActivitySourceVersionPublicationResult? left, Elsa.Activities.Design.Core.Reconciliation.ActivitySourceVersionPublicationResult? right) -> bool
+static Elsa.Activities.Design.Core.Reconciliation.ActivitySourceVersionPublicationResult.operator ==(Elsa.Activities.Design.Core.Reconciliation.ActivitySourceVersionPublicationResult? left, Elsa.Activities.Design.Core.Reconciliation.ActivitySourceVersionPublicationResult? right) -> bool
 static Elsa.Activities.Design.Core.Reconciliation.Models.ActivityVersionReconciliationModel.operator !=(Elsa.Activities.Design.Core.Reconciliation.Models.ActivityVersionReconciliationModel? left, Elsa.Activities.Design.Core.Reconciliation.Models.ActivityVersionReconciliationModel? right) -> bool
 static Elsa.Activities.Design.Core.Reconciliation.Models.ActivityVersionReconciliationModel.operator ==(Elsa.Activities.Design.Core.Reconciliation.Models.ActivityVersionReconciliationModel? left, Elsa.Activities.Design.Core.Reconciliation.Models.ActivityVersionReconciliationModel? right) -> bool
+static Elsa.Activities.Design.Core.Reconciliation.UnresolvedActivityPin.operator !=(Elsa.Activities.Design.Core.Reconciliation.UnresolvedActivityPin? left, Elsa.Activities.Design.Core.Reconciliation.UnresolvedActivityPin? right) -> bool
+static Elsa.Activities.Design.Core.Reconciliation.UnresolvedActivityPin.operator ==(Elsa.Activities.Design.Core.Reconciliation.UnresolvedActivityPin? left, Elsa.Activities.Design.Core.Reconciliation.UnresolvedActivityPin? right) -> bool
 static Elsa.Activities.Design.Core.Services.ActivityAccessProfileFingerprint.Create(string! authorizationProfile) -> string!
 static Elsa.Activities.Design.Core.Services.ActivityDiagnosticOrderer.Order(System.Collections.Generic.IEnumerable<Elsa.Activities.Design.Core.Models.ActivityDiagnostic!>! diagnostics) -> System.Collections.Generic.IReadOnlyList<Elsa.Activities.Design.Core.Models.ActivityDiagnostic!>!
 static Elsa.Activities.Design.Core.Services.ActivityForkMaterialFingerprint.Compute(object! value) -> string!
@@ -2461,65 +2522,4 @@ static Elsa.Activities.Design.Core.Services.ActivityProviderManifestFingerprint.
 static Elsa.Activities.Design.Core.Services.ActivityUpgradeApplyIdentity.CreateReceiptId(string! planId, string! idempotencyKeyHash) -> string!
 static Elsa.Activities.Design.Core.Services.ActivityUpgradeApplyIdentity.CreateRequestFingerprint(string! planId, string! stageId) -> string!
 static Elsa.Activities.Design.Core.Services.ActivityUpgradeApplyIdentity.HashIdempotencyKey(string! idempotencyKey) -> string!
-Elsa.Activities.Design.Core.Models.InputDefinition.Deconstruct(out string! ReferenceKey, out string! Name, out Elsa.Primitives.Models.TypeReference! Type, out string? StorageDriverType, out string! DisplayName, out string? Category, out bool IsNullable, out bool? IsBrowsable, out bool? IsSerializable, out string? Description, out float Order, out string? UiHint, out System.Text.Json.JsonElement? PropertyInfo, out System.Text.Json.JsonElement? UISpecifications, out bool IsRequired, out System.Text.Json.JsonElement? DefaultValue, out string? DefaultSyntax, out bool? IsSensitive, out bool? IsCredential, out string? Tier, out string? ConnectionType, out string? VariableAccess) -> void
-Elsa.Activities.Design.Core.Models.InputDefinition.InputDefinition(string! ReferenceKey, string! Name, Elsa.Primitives.Models.TypeReference! Type, string? StorageDriverType, string! DisplayName, string? Category, bool IsNullable, bool? IsBrowsable = null, bool? IsSerializable = null, string? Description = null, float Order = 0, string? UiHint = null, System.Text.Json.JsonElement? PropertyInfo = null, System.Text.Json.JsonElement? UISpecifications = null, bool IsRequired = false, System.Text.Json.JsonElement? DefaultValue = null, string? DefaultSyntax = null, bool? IsSensitive = null, bool? IsCredential = null, string? Tier = null, string? ConnectionType = null, string? VariableAccess = null) -> void
-Elsa.Activities.Design.Core.Models.InputDefinition.VariableAccess.get -> string?
-Elsa.Activities.Design.Core.Models.InputDefinition.VariableAccess.init -> void
-Elsa.Activities.Design.Core.Models.InputVariableAccess
-Elsa.Activities.Design.Core.Models.VariableAccessDesignFacet
-const Elsa.Activities.Design.Core.Models.InputVariableAccess.ExpressionType = "Variable" -> string!
-const Elsa.Activities.Design.Core.Models.InputVariableAccess.Read = "Read" -> string!
-const Elsa.Activities.Design.Core.Models.InputVariableAccess.ReadWrite = "ReadWrite" -> string!
-const Elsa.Activities.Design.Core.Models.InputVariableAccess.UiHint = "variable-picker" -> string!
-const Elsa.Activities.Design.Core.Models.VariableAccessDesignFacet.AccessesUndeclaredVariablesMember = "accessesUndeclaredVariables" -> string!
-const Elsa.Activities.Design.Core.Models.VariableAccessDesignFacet.Kind = "elsa.variable-access" -> string!
-const Elsa.Activities.Design.Core.Models.VariableAccessDesignFacet.SchemaVersion = "1" -> string!
-static Elsa.Activities.Design.Core.Models.VariableAccessDesignFacet.AccessesUndeclaredVariables(System.Collections.Generic.IEnumerable<Elsa.Activities.Design.Core.Models.ActivityDesignFacet!>? facets) -> bool
-Elsa.Activities.Design.Core.Models.ActivityProviderDiagnosticDescriptor.JsonPointerPattern.get -> string?
-Elsa.Activities.Design.Core.Models.ActivityProviderDiagnosticDescriptor.JsonPointerPattern.init -> void
-Elsa.Activities.Design.Core.Models.WorkflowStateDesignFacet
-const Elsa.Activities.Design.Core.Models.WorkflowStateDesignFacet.Kind = "elsa.workflow-state" -> string!
-const Elsa.Activities.Design.Core.Models.WorkflowStateDesignFacet.SchemaVersion = "1" -> string!
-const Elsa.Activities.Design.Core.Reconciliation.ActivityCatalogStableIds.VersionIdMaximumLength = 128 -> int
-static Elsa.Activities.Design.Core.Models.WorkflowStateDesignFacet.AccessesWorkflowState(System.Collections.Generic.IEnumerable<Elsa.Activities.Design.Core.Models.ActivityDesignFacet!>? facets) -> bool
-Elsa.Activities.Design.Core.Models.CodeActivityProviders
-const Elsa.Activities.Design.Core.Models.CodeActivityProviders.Registry = "elsa.activity-registry" -> string!
-Elsa.Activities.Design.Core.Services.ActivityValueJsonProfile
-const Elsa.Activities.Design.Core.Services.ActivityValueJsonProfile.Revision = "elsa.activity-value-json/1" -> string!
 static Elsa.Activities.Design.Core.Services.ActivityValueJsonProfile.CreateOptions() -> System.Text.Json.JsonSerializerOptions!
-Elsa.Activities.Design.Core.Reconciliation.ActivityPinResolution
-Elsa.Activities.Design.Core.Reconciliation.ActivityPinResolution.<Clone>$() -> Elsa.Activities.Design.Core.Reconciliation.ActivityPinResolution!
-Elsa.Activities.Design.Core.Reconciliation.ActivityPinResolution.ActivityPinResolution(System.Text.Json.JsonElement Json, bool Changed, System.Collections.Generic.IReadOnlyList<Elsa.Activities.Design.Core.Reconciliation.UnresolvedActivityPin!>! Unresolved) -> void
-Elsa.Activities.Design.Core.Reconciliation.ActivityPinResolution.Changed.get -> bool
-Elsa.Activities.Design.Core.Reconciliation.ActivityPinResolution.Changed.init -> void
-Elsa.Activities.Design.Core.Reconciliation.ActivityPinResolution.Deconstruct(out System.Text.Json.JsonElement Json, out bool Changed, out System.Collections.Generic.IReadOnlyList<Elsa.Activities.Design.Core.Reconciliation.UnresolvedActivityPin!>! Unresolved) -> void
-Elsa.Activities.Design.Core.Reconciliation.ActivityPinResolution.Equals(Elsa.Activities.Design.Core.Reconciliation.ActivityPinResolution? other) -> bool
-Elsa.Activities.Design.Core.Reconciliation.ActivityPinResolution.Json.get -> System.Text.Json.JsonElement
-Elsa.Activities.Design.Core.Reconciliation.ActivityPinResolution.Json.init -> void
-Elsa.Activities.Design.Core.Reconciliation.ActivityPinResolution.Unresolved.get -> System.Collections.Generic.IReadOnlyList<Elsa.Activities.Design.Core.Reconciliation.UnresolvedActivityPin!>!
-Elsa.Activities.Design.Core.Reconciliation.ActivityPinResolution.Unresolved.init -> void
-Elsa.Activities.Design.Core.Reconciliation.UnresolvedActivityPin
-Elsa.Activities.Design.Core.Reconciliation.UnresolvedActivityPin.<Clone>$() -> Elsa.Activities.Design.Core.Reconciliation.UnresolvedActivityPin!
-Elsa.Activities.Design.Core.Reconciliation.UnresolvedActivityPin.ActivityTypeKey.get -> string!
-Elsa.Activities.Design.Core.Reconciliation.UnresolvedActivityPin.ActivityTypeKey.init -> void
-Elsa.Activities.Design.Core.Reconciliation.UnresolvedActivityPin.Deconstruct(out string! ActivityTypeKey, out string! Version, out System.Collections.Generic.IReadOnlyList<string!>! InstalledVersions) -> void
-Elsa.Activities.Design.Core.Reconciliation.UnresolvedActivityPin.Equals(Elsa.Activities.Design.Core.Reconciliation.UnresolvedActivityPin? other) -> bool
-Elsa.Activities.Design.Core.Reconciliation.UnresolvedActivityPin.InstalledVersions.get -> System.Collections.Generic.IReadOnlyList<string!>!
-Elsa.Activities.Design.Core.Reconciliation.UnresolvedActivityPin.InstalledVersions.init -> void
-Elsa.Activities.Design.Core.Reconciliation.UnresolvedActivityPin.UnresolvedActivityPin(string! ActivityTypeKey, string! Version, System.Collections.Generic.IReadOnlyList<string!>! InstalledVersions) -> void
-Elsa.Activities.Design.Core.Reconciliation.UnresolvedActivityPin.Version.get -> string!
-Elsa.Activities.Design.Core.Reconciliation.UnresolvedActivityPin.Version.init -> void
-override Elsa.Activities.Design.Core.Reconciliation.ActivityPinResolution.Equals(object? obj) -> bool
-override Elsa.Activities.Design.Core.Reconciliation.ActivityPinResolution.GetHashCode() -> int
-override Elsa.Activities.Design.Core.Reconciliation.ActivityPinResolution.ToString() -> string!
-override Elsa.Activities.Design.Core.Reconciliation.UnresolvedActivityPin.Equals(object? obj) -> bool
-override Elsa.Activities.Design.Core.Reconciliation.UnresolvedActivityPin.GetHashCode() -> int
-override Elsa.Activities.Design.Core.Reconciliation.UnresolvedActivityPin.ToString() -> string!
-static Elsa.Activities.Design.Core.Reconciliation.ActivityPinResolution.operator !=(Elsa.Activities.Design.Core.Reconciliation.ActivityPinResolution? left, Elsa.Activities.Design.Core.Reconciliation.ActivityPinResolution? right) -> bool
-static Elsa.Activities.Design.Core.Reconciliation.ActivityPinResolution.operator ==(Elsa.Activities.Design.Core.Reconciliation.ActivityPinResolution? left, Elsa.Activities.Design.Core.Reconciliation.ActivityPinResolution? right) -> bool
-static Elsa.Activities.Design.Core.Reconciliation.UnresolvedActivityPin.operator !=(Elsa.Activities.Design.Core.Reconciliation.UnresolvedActivityPin? left, Elsa.Activities.Design.Core.Reconciliation.UnresolvedActivityPin? right) -> bool
-static Elsa.Activities.Design.Core.Reconciliation.UnresolvedActivityPin.operator ==(Elsa.Activities.Design.Core.Reconciliation.UnresolvedActivityPin? left, Elsa.Activities.Design.Core.Reconciliation.UnresolvedActivityPin? right) -> bool
-Elsa.Activities.Design.Core.Reconciliation.ActivityPins
-static Elsa.Activities.Design.Core.Reconciliation.ActivityPins.AreMetBy(System.Text.Json.JsonElement json, System.Text.Json.JsonElement stored) -> bool
-static Elsa.Activities.Design.Core.Reconciliation.ActivityPins.MoveToInstalled(System.Text.Json.JsonElement json, Elsa.Activities.IActivityRegistry? registry) -> Elsa.Activities.Design.Core.Reconciliation.ActivityPinResolution!
-Elsa.Activities.Design.Core.Services.DefaultActivityTypeKeyPolicy.Generate(string! displayName) -> string!

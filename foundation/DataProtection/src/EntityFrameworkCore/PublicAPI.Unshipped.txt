@@ -1,0 +1,77 @@
+#nullable enable
+Elsa.Foundation.DataProtection.DataProtectionConfigurationExtensions
+Elsa.Foundation.DataProtection.EntityFrameworkCore.Configuration.DataProtectionKeyEntityConfiguration
+Elsa.Foundation.DataProtection.EntityFrameworkCore.Configuration.DataProtectionKeyEntityConfiguration.Configure(Microsoft.EntityFrameworkCore.Metadata.Builders.EntityTypeBuilder<Elsa.Foundation.DataProtection.EntityFrameworkCore.Entities.DataProtectionKeyEntity!>! builder) -> void
+Elsa.Foundation.DataProtection.EntityFrameworkCore.Configuration.DataProtectionKeyEntityConfiguration.DataProtectionKeyEntityConfiguration() -> void
+Elsa.Foundation.DataProtection.EntityFrameworkCore.DataProtectionKeysDbContext
+Elsa.Foundation.DataProtection.EntityFrameworkCore.DataProtectionKeysDbContext.DataProtectionKeysDbContext(Microsoft.EntityFrameworkCore.DbContextOptions! options) -> void
+Elsa.Foundation.DataProtection.EntityFrameworkCore.DataProtectionKeysDbContext.Keys.get -> Microsoft.EntityFrameworkCore.DbSet<Elsa.Foundation.DataProtection.EntityFrameworkCore.Entities.DataProtectionKeyEntity!>!
+Elsa.Foundation.DataProtection.EntityFrameworkCore.DataProtectionKeysEfModule
+Elsa.Foundation.DataProtection.EntityFrameworkCore.DataProtectionKeysMySqlDbContext
+Elsa.Foundation.DataProtection.EntityFrameworkCore.DataProtectionKeysMySqlDbContext.DataProtectionKeysMySqlDbContext(Microsoft.EntityFrameworkCore.DbContextOptions<Elsa.Foundation.DataProtection.EntityFrameworkCore.DataProtectionKeysMySqlDbContext!>! options) -> void
+Elsa.Foundation.DataProtection.EntityFrameworkCore.DataProtectionKeysPostgreSqlDbContext
+Elsa.Foundation.DataProtection.EntityFrameworkCore.DataProtectionKeysPostgreSqlDbContext.DataProtectionKeysPostgreSqlDbContext(Microsoft.EntityFrameworkCore.DbContextOptions<Elsa.Foundation.DataProtection.EntityFrameworkCore.DataProtectionKeysPostgreSqlDbContext!>! options) -> void
+Elsa.Foundation.DataProtection.EntityFrameworkCore.DataProtectionKeysSqlServerDbContext
+Elsa.Foundation.DataProtection.EntityFrameworkCore.DataProtectionKeysSqlServerDbContext.DataProtectionKeysSqlServerDbContext(Microsoft.EntityFrameworkCore.DbContextOptions<Elsa.Foundation.DataProtection.EntityFrameworkCore.DataProtectionKeysSqlServerDbContext!>! options) -> void
+Elsa.Foundation.DataProtection.EntityFrameworkCore.DataProtectionKeysSqliteDbContext
+Elsa.Foundation.DataProtection.EntityFrameworkCore.DataProtectionKeysSqliteDbContext.DataProtectionKeysSqliteDbContext(Microsoft.EntityFrameworkCore.DbContextOptions<Elsa.Foundation.DataProtection.EntityFrameworkCore.DataProtectionKeysSqliteDbContext!>! options) -> void
+Elsa.Foundation.DataProtection.EntityFrameworkCore.EfDataProtectionKeyRepository
+Elsa.Foundation.DataProtection.EntityFrameworkCore.EfDataProtectionKeyRepository.EfDataProtectionKeyRepository(Microsoft.Extensions.DependencyInjection.IServiceScopeFactory! scopes) -> void
+Elsa.Foundation.DataProtection.EntityFrameworkCore.EfDataProtectionKeyRepository.GetAllElements() -> System.Collections.Generic.IReadOnlyCollection<System.Xml.Linq.XElement!>!
+Elsa.Foundation.DataProtection.EntityFrameworkCore.EfDataProtectionKeyRepository.StoreElement(System.Xml.Linq.XElement! element, string! friendlyName) -> void
+Elsa.Foundation.DataProtection.EntityFrameworkCore.EfDataProtectionKeyStoreExtensions
+Elsa.Foundation.DataProtection.EntityFrameworkCore.EfDataProtectionKeyStoreOptions
+Elsa.Foundation.DataProtection.EntityFrameworkCore.EfDataProtectionKeyStoreOptions.EfDataProtectionKeyStoreOptions() -> void
+Elsa.Foundation.DataProtection.EntityFrameworkCore.Entities.DataProtectionKeyEntity
+Elsa.Foundation.DataProtection.EntityFrameworkCore.Entities.DataProtectionKeyEntity.DataProtectionKeyEntity() -> void
+Elsa.Foundation.DataProtection.EntityFrameworkCore.Entities.DataProtectionKeyEntity.FriendlyName.get -> string?
+Elsa.Foundation.DataProtection.EntityFrameworkCore.Entities.DataProtectionKeyEntity.FriendlyName.set -> void
+Elsa.Foundation.DataProtection.EntityFrameworkCore.Entities.DataProtectionKeyEntity.Id.get -> string!
+Elsa.Foundation.DataProtection.EntityFrameworkCore.Entities.DataProtectionKeyEntity.Id.set -> void
+Elsa.Foundation.DataProtection.EntityFrameworkCore.Entities.DataProtectionKeyEntity.SchemaVersion.get -> string!
+Elsa.Foundation.DataProtection.EntityFrameworkCore.Entities.DataProtectionKeyEntity.SchemaVersion.set -> void
+Elsa.Foundation.DataProtection.EntityFrameworkCore.Entities.DataProtectionKeyEntity.Xml.get -> string!
+Elsa.Foundation.DataProtection.EntityFrameworkCore.Entities.DataProtectionKeyEntity.Xml.set -> void
+Elsa.Foundation.DataProtection.EntityFrameworkCore.Migrations.DataProtectionKeys.MySql.Initial
+Elsa.Foundation.DataProtection.EntityFrameworkCore.Migrations.DataProtectionKeys.MySql.Initial.Initial() -> void
+Elsa.Foundation.DataProtection.EntityFrameworkCore.Migrations.DataProtectionKeys.PostgreSql.Initial
+Elsa.Foundation.DataProtection.EntityFrameworkCore.Migrations.DataProtectionKeys.PostgreSql.Initial.Initial() -> void
+Elsa.Foundation.DataProtection.EntityFrameworkCore.Migrations.DataProtectionKeys.SqlServer.Initial
+Elsa.Foundation.DataProtection.EntityFrameworkCore.Migrations.DataProtectionKeys.SqlServer.Initial.Initial() -> void
+Elsa.Foundation.DataProtection.EntityFrameworkCore.Migrations.DataProtectionKeys.Sqlite.Initial
+Elsa.Foundation.DataProtection.EntityFrameworkCore.Migrations.DataProtectionKeys.Sqlite.Initial.Initial() -> void
+const Elsa.Foundation.DataProtection.DataProtectionConfigurationExtensions.ApplicationNameKey = "ApplicationName" -> string!
+const Elsa.Foundation.DataProtection.DataProtectionConfigurationExtensions.CertificatePasswordKey = "Password" -> string!
+const Elsa.Foundation.DataProtection.DataProtectionConfigurationExtensions.CertificatePathKey = "Path" -> string!
+const Elsa.Foundation.DataProtection.DataProtectionConfigurationExtensions.CertificateSectionKey = "Certificate" -> string!
+const Elsa.Foundation.DataProtection.DataProtectionConfigurationExtensions.DefaultApplicationName = "Elsa" -> string!
+const Elsa.Foundation.DataProtection.DataProtectionConfigurationExtensions.EnabledKey = "Enabled" -> string!
+const Elsa.Foundation.DataProtection.DataProtectionConfigurationExtensions.SectionName = "Elsa:DataProtection" -> string!
+const Elsa.Foundation.DataProtection.EntityFrameworkCore.Configuration.DataProtectionKeyEntityConfiguration.IdLength = 32 -> int
+const Elsa.Foundation.DataProtection.EntityFrameworkCore.DataProtectionKeysEfModule.HistoryModuleName = "ElsaDataProtectionKeys" -> string!
+const Elsa.Foundation.DataProtection.EntityFrameworkCore.DataProtectionKeysEfModule.Name = "DataProtection.Keys" -> string!
+const Elsa.Foundation.DataProtection.EntityFrameworkCore.DataProtectionKeysEfModule.SchemaFamily = "DataProtectionKeys" -> string!
+const Elsa.Foundation.DataProtection.EntityFrameworkCore.DataProtectionKeysEfModule.SchemaVersion = "1.0.0" -> string!
+const Elsa.Foundation.DataProtection.EntityFrameworkCore.DataProtectionKeysEfModule.TableName = "elsa_data_protection_keys" -> string!
+const Elsa.Foundation.DataProtection.EntityFrameworkCore.DataProtectionKeysMySqlDbContext.ExpectedProviderName = "MySql.EntityFrameworkCore" -> string!
+const Elsa.Foundation.DataProtection.EntityFrameworkCore.DataProtectionKeysPostgreSqlDbContext.ExpectedProviderName = "Npgsql.EntityFrameworkCore.PostgreSQL" -> string!
+const Elsa.Foundation.DataProtection.EntityFrameworkCore.DataProtectionKeysSqlServerDbContext.ExpectedProviderName = "Microsoft.EntityFrameworkCore.SqlServer" -> string!
+const Elsa.Foundation.DataProtection.EntityFrameworkCore.DataProtectionKeysSqliteDbContext.ExpectedProviderName = "Microsoft.EntityFrameworkCore.Sqlite" -> string!
+const Elsa.Foundation.DataProtection.EntityFrameworkCore.EfDataProtectionKeyStoreOptions.SectionKey = "EntityFrameworkCore" -> string!
+override Elsa.Foundation.DataProtection.EntityFrameworkCore.DataProtectionKeysDbContext.OnModelCreating(Microsoft.EntityFrameworkCore.ModelBuilder! modelBuilder) -> void
+static Elsa.Foundation.DataProtection.DataProtectionConfigurationExtensions.AddConfiguredDataProtection(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services, Microsoft.Extensions.Configuration.IConfiguration! configuration) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
+static Elsa.Foundation.DataProtection.EntityFrameworkCore.DataProtectionKeysEfModule.HistoryTableName.get -> string!
+static Elsa.Foundation.DataProtection.EntityFrameworkCore.EfDataProtectionKeyStoreExtensions.PersistKeysToElsaDatabase(this Microsoft.AspNetCore.DataProtection.IDataProtectionBuilder! builder, Elsa.Foundation.DataProtection.EntityFrameworkCore.EfDataProtectionKeyStoreOptions! options) -> Microsoft.AspNetCore.DataProtection.IDataProtectionBuilder!
+static readonly Elsa.Foundation.DataProtection.EntityFrameworkCore.DataProtectionKeysEfModule.Chain -> Elsa.Persistence.EntityFramework.EfSchemaChain!
+~override Elsa.Foundation.DataProtection.EntityFrameworkCore.Migrations.DataProtectionKeys.MySql.Initial.BuildTargetModel(Microsoft.EntityFrameworkCore.ModelBuilder modelBuilder) -> void
+~override Elsa.Foundation.DataProtection.EntityFrameworkCore.Migrations.DataProtectionKeys.MySql.Initial.Down(Microsoft.EntityFrameworkCore.Migrations.MigrationBuilder migrationBuilder) -> void
+~override Elsa.Foundation.DataProtection.EntityFrameworkCore.Migrations.DataProtectionKeys.MySql.Initial.Up(Microsoft.EntityFrameworkCore.Migrations.MigrationBuilder migrationBuilder) -> void
+~override Elsa.Foundation.DataProtection.EntityFrameworkCore.Migrations.DataProtectionKeys.PostgreSql.Initial.BuildTargetModel(Microsoft.EntityFrameworkCore.ModelBuilder modelBuilder) -> void
+~override Elsa.Foundation.DataProtection.EntityFrameworkCore.Migrations.DataProtectionKeys.PostgreSql.Initial.Down(Microsoft.EntityFrameworkCore.Migrations.MigrationBuilder migrationBuilder) -> void
+~override Elsa.Foundation.DataProtection.EntityFrameworkCore.Migrations.DataProtectionKeys.PostgreSql.Initial.Up(Microsoft.EntityFrameworkCore.Migrations.MigrationBuilder migrationBuilder) -> void
+~override Elsa.Foundation.DataProtection.EntityFrameworkCore.Migrations.DataProtectionKeys.SqlServer.Initial.BuildTargetModel(Microsoft.EntityFrameworkCore.ModelBuilder modelBuilder) -> void
+~override Elsa.Foundation.DataProtection.EntityFrameworkCore.Migrations.DataProtectionKeys.SqlServer.Initial.Down(Microsoft.EntityFrameworkCore.Migrations.MigrationBuilder migrationBuilder) -> void
+~override Elsa.Foundation.DataProtection.EntityFrameworkCore.Migrations.DataProtectionKeys.SqlServer.Initial.Up(Microsoft.EntityFrameworkCore.Migrations.MigrationBuilder migrationBuilder) -> void
+~override Elsa.Foundation.DataProtection.EntityFrameworkCore.Migrations.DataProtectionKeys.Sqlite.Initial.BuildTargetModel(Microsoft.EntityFrameworkCore.ModelBuilder modelBuilder) -> void
+~override Elsa.Foundation.DataProtection.EntityFrameworkCore.Migrations.DataProtectionKeys.Sqlite.Initial.Down(Microsoft.EntityFrameworkCore.Migrations.MigrationBuilder migrationBuilder) -> void
+~override Elsa.Foundation.DataProtection.EntityFrameworkCore.Migrations.DataProtectionKeys.Sqlite.Initial.Up(Microsoft.EntityFrameworkCore.Migrations.MigrationBuilder migrationBuilder) -> void

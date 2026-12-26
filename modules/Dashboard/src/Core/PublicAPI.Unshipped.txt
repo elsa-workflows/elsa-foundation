@@ -1,6 +1,4 @@
 #nullable enable
-const Elsa.Studio.Dashboard.Core.Resources.DashboardResourceKinds.Dashboard = "dashboard" -> string!
-const Elsa.Studio.Dashboard.Core.Resources.DashboardResourceKinds.Question = "question" -> string!
 Elsa.Studio.Dashboard.Core.Authoring.DashboardAuthoringChoice
 Elsa.Studio.Dashboard.Core.Authoring.DashboardAuthoringChoice.<Clone>$() -> Elsa.Studio.Dashboard.Core.Authoring.DashboardAuthoringChoice!
 Elsa.Studio.Dashboard.Core.Authoring.DashboardAuthoringChoice.DashboardAuthoringChoice(string! Id, string! Label, string! Description) -> void
@@ -129,45 +127,6 @@ Elsa.Studio.Dashboard.Core.Authoring.DashboardAuthoringTarget.Revision.init -> v
 Elsa.Studio.Dashboard.Core.Authoring.IDashboardAuthoringService
 Elsa.Studio.Dashboard.Core.Authoring.IDashboardAuthoringService.AuthorAsync(Elsa.Studio.Dashboard.Core.Authoring.DashboardAuthoringRequest! request, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Collections.Generic.IAsyncEnumerable<Elsa.Studio.Dashboard.Core.Authoring.DashboardAuthoringEvent!>!
 Elsa.Studio.Dashboard.Core.Authoring.IDashboardAuthoringService.PrepareAsync(Elsa.Studio.Dashboard.Core.Authoring.DashboardAuthoringDraft! draft, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Studio.Dashboard.Core.Authoring.DashboardAuthoringContext!>
-Elsa.Studio.Dashboard.Core.Query.IDashboardDatasetExtension
-Elsa.Studio.Dashboard.Core.Query.IDashboardDatasetExtension.CollectAsync(Elsa.Studio.Dashboard.Core.Query.DashboardDatasetsCollecting! context, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
-Elsa.Studio.Dashboard.Core.Query.IDashboardDatasetExtension.Ownership.get -> System.Collections.Generic.IReadOnlyCollection<Elsa.Studio.Dashboard.Core.Query.DashboardDatasetOwner!>!
-Elsa.Studio.Dashboard.Core.Query.IDashboardQueryDrillExtension
-Elsa.Studio.Dashboard.Core.Query.IDashboardQueryDrillExtension.DrillAsync(Elsa.Studio.Dashboard.Core.Query.DashboardQueryDrilling! context, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
-Elsa.Studio.Dashboard.Core.Query.IDashboardQueryDrillExtension.Ownership.get -> System.Collections.Generic.IReadOnlyCollection<Elsa.Studio.Dashboard.Core.Query.DashboardDatasetOwner!>!
-Elsa.Studio.Dashboard.Core.Query.IDashboardQueryExecutionExtension
-Elsa.Studio.Dashboard.Core.Query.IDashboardQueryExecutionExtension.ExecuteAsync(Elsa.Studio.Dashboard.Core.Query.DashboardQueryExecuting! context, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
-Elsa.Studio.Dashboard.Core.Query.IDashboardQueryExecutionExtension.Ownership.get -> System.Collections.Generic.IReadOnlyCollection<Elsa.Studio.Dashboard.Core.Query.DashboardDatasetOwner!>!
-Elsa.Studio.Dashboard.Core.Query.IDashboardQueryService
-Elsa.Studio.Dashboard.Core.Query.IDashboardQueryService.DiscoverAsync(Elsa.Studio.Dashboard.Core.Query.DashboardRequestScope! scope, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<Elsa.Studio.Dashboard.Core.Query.DashboardDatasetDeclaration!>!>
-Elsa.Studio.Dashboard.Core.Query.IDashboardQueryService.DrillAsync(Elsa.Studio.Dashboard.Core.Query.DashboardRequestScope! scope, Elsa.Studio.Dashboard.Core.Query.DashboardDrillRequest! request, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Studio.Dashboard.Core.Query.DashboardQueryResult!>
-Elsa.Studio.Dashboard.Core.Query.IDashboardQueryService.ExecuteAsync(Elsa.Studio.Dashboard.Core.Query.DashboardRequestScope! scope, Elsa.Studio.Dashboard.Core.Query.DashboardQueryRequest! request, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Studio.Dashboard.Core.Query.DashboardQueryResult!>
-Elsa.Studio.Dashboard.Core.Query.IDashboardQueryService.ValidateAsync(Elsa.Studio.Dashboard.Core.Query.DashboardRequestScope! scope, Elsa.Studio.Dashboard.Core.Query.DashboardQueryRequest! request, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Studio.Dashboard.Core.Query.DashboardQueryValidation!>
-Elsa.Studio.Dashboard.Core.Query.IDashboardQueryValidationExtension
-Elsa.Studio.Dashboard.Core.Query.IDashboardQueryValidationExtension.Ownership.get -> System.Collections.Generic.IReadOnlyCollection<Elsa.Studio.Dashboard.Core.Query.DashboardDatasetOwner!>!
-Elsa.Studio.Dashboard.Core.Query.IDashboardQueryValidationExtension.ValidateAsync(Elsa.Studio.Dashboard.Core.Query.DashboardQueryValidating! context, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
-Elsa.Studio.Dashboard.Core.Query.DashboardDatasetsCollecting
-Elsa.Studio.Dashboard.Core.Query.DashboardDatasetsCollecting.DashboardDatasetsCollecting(Elsa.Studio.Dashboard.Core.Query.DashboardRequestScope! scope) -> void
-Elsa.Studio.Dashboard.Core.Query.DashboardDatasetsCollecting.Datasets.get -> System.Collections.Generic.ICollection<Elsa.Studio.Dashboard.Core.Query.DashboardDatasetDeclaration!>!
-Elsa.Studio.Dashboard.Core.Query.DashboardDatasetsCollecting.Scope.get -> Elsa.Studio.Dashboard.Core.Query.DashboardRequestScope!
-Elsa.Studio.Dashboard.Core.Query.DashboardQueryDrilling
-Elsa.Studio.Dashboard.Core.Query.DashboardQueryDrilling.DashboardQueryDrilling(Elsa.Studio.Dashboard.Core.Query.DashboardQueryContext! query, Elsa.Studio.Dashboard.Core.Query.DashboardDrillRequest! request, Elsa.Studio.Dashboard.Core.Query.DashboardQueryLimits! limits) -> void
-Elsa.Studio.Dashboard.Core.Query.DashboardQueryDrilling.Limits.get -> Elsa.Studio.Dashboard.Core.Query.DashboardQueryLimits!
-Elsa.Studio.Dashboard.Core.Query.DashboardQueryDrilling.Query.get -> Elsa.Studio.Dashboard.Core.Query.DashboardQueryContext!
-Elsa.Studio.Dashboard.Core.Query.DashboardQueryDrilling.Request.get -> Elsa.Studio.Dashboard.Core.Query.DashboardDrillRequest!
-Elsa.Studio.Dashboard.Core.Query.DashboardQueryDrilling.Results.get -> System.Collections.Generic.ICollection<Elsa.Studio.Dashboard.Core.Query.DashboardQueryResult!>!
-Elsa.Studio.Dashboard.Core.Query.DashboardQueryExecuting
-Elsa.Studio.Dashboard.Core.Query.DashboardQueryExecuting.DashboardQueryExecuting(Elsa.Studio.Dashboard.Core.Query.DashboardQueryContext! query, Elsa.Studio.Dashboard.Core.Query.DashboardQueryLimits! limits) -> void
-Elsa.Studio.Dashboard.Core.Query.DashboardQueryExecuting.Limits.get -> Elsa.Studio.Dashboard.Core.Query.DashboardQueryLimits!
-Elsa.Studio.Dashboard.Core.Query.DashboardQueryExecuting.Query.get -> Elsa.Studio.Dashboard.Core.Query.DashboardQueryContext!
-Elsa.Studio.Dashboard.Core.Query.DashboardQueryExecuting.Results.get -> System.Collections.Generic.ICollection<Elsa.Studio.Dashboard.Core.Query.DashboardQueryResult!>!
-Elsa.Studio.Dashboard.Core.Query.DashboardQueryValidating
-Elsa.Studio.Dashboard.Core.Query.DashboardQueryValidating.DashboardQueryValidating(Elsa.Studio.Dashboard.Core.Query.DashboardQueryContext! query) -> void
-Elsa.Studio.Dashboard.Core.Query.DashboardQueryValidating.Query.get -> Elsa.Studio.Dashboard.Core.Query.DashboardQueryContext!
-Elsa.Studio.Dashboard.Core.Query.DashboardQueryValidating.Results.get -> System.Collections.Generic.ICollection<Elsa.Studio.Dashboard.Core.Query.DashboardQueryValidation!>!
-Elsa.Studio.Dashboard.Core.Query.DashboardQueryException
-Elsa.Studio.Dashboard.Core.Query.DashboardQueryException.Code.get -> string!
-Elsa.Studio.Dashboard.Core.Query.DashboardQueryException.DashboardQueryException(string! code, string! message, System.Exception? innerException = null) -> void
 Elsa.Studio.Dashboard.Core.Query.DashboardComparison
 Elsa.Studio.Dashboard.Core.Query.DashboardComparison.<Clone>$() -> Elsa.Studio.Dashboard.Core.Query.DashboardComparison!
 Elsa.Studio.Dashboard.Core.Query.DashboardComparison.DashboardComparison(string! Mode, System.DateTimeOffset? From = null, System.DateTimeOffset? To = null) -> void
@@ -257,6 +216,10 @@ Elsa.Studio.Dashboard.Core.Query.DashboardDatasetTimeSupport.Fields.get -> Syste
 Elsa.Studio.Dashboard.Core.Query.DashboardDatasetTimeSupport.Fields.init -> void
 Elsa.Studio.Dashboard.Core.Query.DashboardDatasetTimeSupport.Windows.get -> System.Collections.Generic.IReadOnlyList<string!>!
 Elsa.Studio.Dashboard.Core.Query.DashboardDatasetTimeSupport.Windows.init -> void
+Elsa.Studio.Dashboard.Core.Query.DashboardDatasetsCollecting
+Elsa.Studio.Dashboard.Core.Query.DashboardDatasetsCollecting.DashboardDatasetsCollecting(Elsa.Studio.Dashboard.Core.Query.DashboardRequestScope! scope) -> void
+Elsa.Studio.Dashboard.Core.Query.DashboardDatasetsCollecting.Datasets.get -> System.Collections.Generic.ICollection<Elsa.Studio.Dashboard.Core.Query.DashboardDatasetDeclaration!>!
+Elsa.Studio.Dashboard.Core.Query.DashboardDatasetsCollecting.Scope.get -> Elsa.Studio.Dashboard.Core.Query.DashboardRequestScope!
 Elsa.Studio.Dashboard.Core.Query.DashboardDrillDescriptor
 Elsa.Studio.Dashboard.Core.Query.DashboardDrillDescriptor.<Clone>$() -> Elsa.Studio.Dashboard.Core.Query.DashboardDrillDescriptor!
 Elsa.Studio.Dashboard.Core.Query.DashboardDrillDescriptor.DashboardDrillDescriptor(string! DatasetId, string! SchemaRevision, string! QueryFingerprint, string! Period, System.Collections.Generic.IReadOnlyDictionary<string!, Elsa.Studio.Dashboard.Core.Query.DashboardValue!>! GroupValues, System.Collections.Generic.IReadOnlyList<Elsa.Studio.Dashboard.Core.Query.DashboardEffectivePeriod!>? Periods = null, System.DateTimeOffset? ObservedAt = null, string? Token = null) -> void
@@ -449,6 +412,20 @@ Elsa.Studio.Dashboard.Core.Query.DashboardQueryDefinition.Sort.get -> System.Col
 Elsa.Studio.Dashboard.Core.Query.DashboardQueryDefinition.Sort.init -> void
 Elsa.Studio.Dashboard.Core.Query.DashboardQueryDefinition.Time.get -> Elsa.Studio.Dashboard.Core.Query.DashboardTimeRange?
 Elsa.Studio.Dashboard.Core.Query.DashboardQueryDefinition.Time.init -> void
+Elsa.Studio.Dashboard.Core.Query.DashboardQueryDrilling
+Elsa.Studio.Dashboard.Core.Query.DashboardQueryDrilling.DashboardQueryDrilling(Elsa.Studio.Dashboard.Core.Query.DashboardQueryContext! query, Elsa.Studio.Dashboard.Core.Query.DashboardDrillRequest! request, Elsa.Studio.Dashboard.Core.Query.DashboardQueryLimits! limits) -> void
+Elsa.Studio.Dashboard.Core.Query.DashboardQueryDrilling.Limits.get -> Elsa.Studio.Dashboard.Core.Query.DashboardQueryLimits!
+Elsa.Studio.Dashboard.Core.Query.DashboardQueryDrilling.Query.get -> Elsa.Studio.Dashboard.Core.Query.DashboardQueryContext!
+Elsa.Studio.Dashboard.Core.Query.DashboardQueryDrilling.Request.get -> Elsa.Studio.Dashboard.Core.Query.DashboardDrillRequest!
+Elsa.Studio.Dashboard.Core.Query.DashboardQueryDrilling.Results.get -> System.Collections.Generic.ICollection<Elsa.Studio.Dashboard.Core.Query.DashboardQueryResult!>!
+Elsa.Studio.Dashboard.Core.Query.DashboardQueryException
+Elsa.Studio.Dashboard.Core.Query.DashboardQueryException.Code.get -> string!
+Elsa.Studio.Dashboard.Core.Query.DashboardQueryException.DashboardQueryException(string! code, string! message, System.Exception? innerException = null) -> void
+Elsa.Studio.Dashboard.Core.Query.DashboardQueryExecuting
+Elsa.Studio.Dashboard.Core.Query.DashboardQueryExecuting.DashboardQueryExecuting(Elsa.Studio.Dashboard.Core.Query.DashboardQueryContext! query, Elsa.Studio.Dashboard.Core.Query.DashboardQueryLimits! limits) -> void
+Elsa.Studio.Dashboard.Core.Query.DashboardQueryExecuting.Limits.get -> Elsa.Studio.Dashboard.Core.Query.DashboardQueryLimits!
+Elsa.Studio.Dashboard.Core.Query.DashboardQueryExecuting.Query.get -> Elsa.Studio.Dashboard.Core.Query.DashboardQueryContext!
+Elsa.Studio.Dashboard.Core.Query.DashboardQueryExecuting.Results.get -> System.Collections.Generic.ICollection<Elsa.Studio.Dashboard.Core.Query.DashboardQueryResult!>!
 Elsa.Studio.Dashboard.Core.Query.DashboardQueryLimits
 Elsa.Studio.Dashboard.Core.Query.DashboardQueryLimits.DashboardQueryLimits() -> void
 Elsa.Studio.Dashboard.Core.Query.DashboardQueryLimits.ExecutionTimeout.get -> System.TimeSpan
@@ -514,6 +491,10 @@ Elsa.Studio.Dashboard.Core.Query.DashboardQueryResult.Rows.get -> System.Collect
 Elsa.Studio.Dashboard.Core.Query.DashboardQueryResult.Rows.init -> void
 Elsa.Studio.Dashboard.Core.Query.DashboardQueryResult.SchemaRevision.get -> string!
 Elsa.Studio.Dashboard.Core.Query.DashboardQueryResult.SchemaRevision.init -> void
+Elsa.Studio.Dashboard.Core.Query.DashboardQueryValidating
+Elsa.Studio.Dashboard.Core.Query.DashboardQueryValidating.DashboardQueryValidating(Elsa.Studio.Dashboard.Core.Query.DashboardQueryContext! query) -> void
+Elsa.Studio.Dashboard.Core.Query.DashboardQueryValidating.Query.get -> Elsa.Studio.Dashboard.Core.Query.DashboardQueryContext!
+Elsa.Studio.Dashboard.Core.Query.DashboardQueryValidating.Results.get -> System.Collections.Generic.ICollection<Elsa.Studio.Dashboard.Core.Query.DashboardQueryValidation!>!
 Elsa.Studio.Dashboard.Core.Query.DashboardQueryValidation
 Elsa.Studio.Dashboard.Core.Query.DashboardQueryValidation.<Clone>$() -> Elsa.Studio.Dashboard.Core.Query.DashboardQueryValidation!
 Elsa.Studio.Dashboard.Core.Query.DashboardQueryValidation.DashboardQueryValidation(bool IsValid, System.Collections.Generic.IReadOnlyList<Elsa.Studio.Dashboard.Core.Query.DashboardQueryProblem!>! Problems, string? Interpretation = null) -> void
@@ -634,6 +615,23 @@ Elsa.Studio.Dashboard.Core.Query.DashboardVisualization.X.get -> string?
 Elsa.Studio.Dashboard.Core.Query.DashboardVisualization.X.init -> void
 Elsa.Studio.Dashboard.Core.Query.DashboardVisualization.Y.get -> System.Collections.Generic.IReadOnlyList<string!>!
 Elsa.Studio.Dashboard.Core.Query.DashboardVisualization.Y.init -> void
+Elsa.Studio.Dashboard.Core.Query.IDashboardDatasetExtension
+Elsa.Studio.Dashboard.Core.Query.IDashboardDatasetExtension.CollectAsync(Elsa.Studio.Dashboard.Core.Query.DashboardDatasetsCollecting! context, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
+Elsa.Studio.Dashboard.Core.Query.IDashboardDatasetExtension.Ownership.get -> System.Collections.Generic.IReadOnlyCollection<Elsa.Studio.Dashboard.Core.Query.DashboardDatasetOwner!>!
+Elsa.Studio.Dashboard.Core.Query.IDashboardQueryDrillExtension
+Elsa.Studio.Dashboard.Core.Query.IDashboardQueryDrillExtension.DrillAsync(Elsa.Studio.Dashboard.Core.Query.DashboardQueryDrilling! context, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
+Elsa.Studio.Dashboard.Core.Query.IDashboardQueryDrillExtension.Ownership.get -> System.Collections.Generic.IReadOnlyCollection<Elsa.Studio.Dashboard.Core.Query.DashboardDatasetOwner!>!
+Elsa.Studio.Dashboard.Core.Query.IDashboardQueryExecutionExtension
+Elsa.Studio.Dashboard.Core.Query.IDashboardQueryExecutionExtension.ExecuteAsync(Elsa.Studio.Dashboard.Core.Query.DashboardQueryExecuting! context, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
+Elsa.Studio.Dashboard.Core.Query.IDashboardQueryExecutionExtension.Ownership.get -> System.Collections.Generic.IReadOnlyCollection<Elsa.Studio.Dashboard.Core.Query.DashboardDatasetOwner!>!
+Elsa.Studio.Dashboard.Core.Query.IDashboardQueryService
+Elsa.Studio.Dashboard.Core.Query.IDashboardQueryService.DiscoverAsync(Elsa.Studio.Dashboard.Core.Query.DashboardRequestScope! scope, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<Elsa.Studio.Dashboard.Core.Query.DashboardDatasetDeclaration!>!>
+Elsa.Studio.Dashboard.Core.Query.IDashboardQueryService.DrillAsync(Elsa.Studio.Dashboard.Core.Query.DashboardRequestScope! scope, Elsa.Studio.Dashboard.Core.Query.DashboardDrillRequest! request, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Studio.Dashboard.Core.Query.DashboardQueryResult!>
+Elsa.Studio.Dashboard.Core.Query.IDashboardQueryService.ExecuteAsync(Elsa.Studio.Dashboard.Core.Query.DashboardRequestScope! scope, Elsa.Studio.Dashboard.Core.Query.DashboardQueryRequest! request, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Studio.Dashboard.Core.Query.DashboardQueryResult!>
+Elsa.Studio.Dashboard.Core.Query.IDashboardQueryService.ValidateAsync(Elsa.Studio.Dashboard.Core.Query.DashboardRequestScope! scope, Elsa.Studio.Dashboard.Core.Query.DashboardQueryRequest! request, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Studio.Dashboard.Core.Query.DashboardQueryValidation!>
+Elsa.Studio.Dashboard.Core.Query.IDashboardQueryValidationExtension
+Elsa.Studio.Dashboard.Core.Query.IDashboardQueryValidationExtension.Ownership.get -> System.Collections.Generic.IReadOnlyCollection<Elsa.Studio.Dashboard.Core.Query.DashboardDatasetOwner!>!
+Elsa.Studio.Dashboard.Core.Query.IDashboardQueryValidationExtension.ValidateAsync(Elsa.Studio.Dashboard.Core.Query.DashboardQueryValidating! context, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
 Elsa.Studio.Dashboard.Core.Resources.DashboardActor
 Elsa.Studio.Dashboard.Core.Resources.DashboardActor.<Clone>$() -> Elsa.Studio.Dashboard.Core.Resources.DashboardActor!
 Elsa.Studio.Dashboard.Core.Resources.DashboardActor.AuthenticationSubjectId.get -> string?
@@ -964,6 +962,8 @@ Elsa.Studio.Dashboard.Core.Resources.IDashboardResourceStore.FindAsync(string! t
 Elsa.Studio.Dashboard.Core.Resources.IDashboardResourceStore.FindCreatedAsync(string! tenantId, string! actorId, string! kind, string! operationKey, string! fingerprint, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Studio.Dashboard.Core.Resources.DashboardResourceDocument?>
 Elsa.Studio.Dashboard.Core.Resources.IDashboardResourceStore.ReadPageAsync(string! tenantId, string! kind, string? afterId = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<Elsa.Studio.Dashboard.Core.Resources.DashboardResourceDocument!>!>
 Elsa.Studio.Dashboard.Core.Resources.IDashboardResourceStore.WriteAsync(Elsa.Studio.Dashboard.Core.Resources.DashboardResourceWrite! write, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Studio.Dashboard.Core.Resources.DashboardResourceWriteResult!>
+const Elsa.Studio.Dashboard.Core.Resources.DashboardResourceKinds.Dashboard = "dashboard" -> string!
+const Elsa.Studio.Dashboard.Core.Resources.DashboardResourceKinds.Question = "question" -> string!
 override Elsa.Studio.Dashboard.Core.Authoring.DashboardAuthoringChoice.Equals(object? obj) -> bool
 override Elsa.Studio.Dashboard.Core.Authoring.DashboardAuthoringChoice.GetHashCode() -> int
 override Elsa.Studio.Dashboard.Core.Authoring.DashboardAuthoringChoice.ToString() -> string!

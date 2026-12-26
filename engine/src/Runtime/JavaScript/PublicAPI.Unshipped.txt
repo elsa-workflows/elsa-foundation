@@ -1,0 +1,16 @@
+#nullable enable
+Elsa.Workflows.Runtime.JavaScript.Authorization.JavaScriptExecutionPermissionContributor
+Elsa.Workflows.Runtime.JavaScript.Authorization.JavaScriptExecutionPermissionContributor.Contribute() -> System.Collections.Generic.IEnumerable<Elsa.Foundation.Identity.Core.Authorization.Permission!>!
+Elsa.Workflows.Runtime.JavaScript.Authorization.JavaScriptExecutionPermissionContributor.JavaScriptExecutionPermissionContributor() -> void
+Elsa.Workflows.Runtime.JavaScript.Authorization.JavaScriptExecutionPermissionContributor.OwnerId.get -> string!
+Elsa.Workflows.Runtime.JavaScript.Authorization.JavaScriptExecutionPermissions
+Elsa.Workflows.Runtime.JavaScript.JavaScriptActivitiesEndpointsFeature
+Elsa.Workflows.Runtime.JavaScript.JavaScriptActivitiesEndpointsFeature.ConfigureServices(Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> void
+Elsa.Workflows.Runtime.JavaScript.JavaScriptActivitiesEndpointsFeature.JavaScriptActivitiesEndpointsFeature() -> void
+Elsa.Workflows.Runtime.JavaScript.JavaScriptActivitiesEndpointsFeature.MapEndpoints(Microsoft.AspNetCore.Routing.IEndpointRouteBuilder! endpoints, Microsoft.Extensions.Hosting.IHostEnvironment? environment) -> void
+Elsa.Workflows.Runtime.JavaScript.JavaScriptActivitiesFeature
+Elsa.Workflows.Runtime.JavaScript.JavaScriptActivitiesFeature.ConfigureServices(Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> void
+Elsa.Workflows.Runtime.JavaScript.JavaScriptActivitiesFeature.JavaScriptActivitiesFeature() -> void
+Elsa.Workflows.Runtime.JavaScript.JavaScriptExecutionApi
+const Elsa.Workflows.Runtime.JavaScript.Authorization.JavaScriptExecutionPermissions.Execute = "workflows/runtime/javascript:execute" -> string!
+static Elsa.Workflows.Runtime.JavaScript.JavaScriptExecutionApi.MapJavaScriptExecutionApi(Microsoft.AspNetCore.Routing.IEndpointRouteBuilder! endpoints) -> void

@@ -108,7 +108,7 @@ older or partial APIs refuse resource hints rather than downgrading. A legacy in
 intent retains its existing path. These checks do not make arbitrary resource splits ready: the verified
 shared-target receipt covers the enabled default-shell Runtime, Workflows Design, Activities Design, and
 Publishing module set. It does not establish individual data behavior for every opt-in Runtime feature.
-The separate Structured Logs/OpenTelemetry target remains pending its dedicated host/database proof.
+The separate Structured Logs/OpenTelemetry target is described in the [diagnostics EF group](../../../../docs/reference/diagnostics-ef-group.md).
 
 ### Setting review file
 
@@ -321,7 +321,7 @@ file records them — and then proceeds exactly as if the state file had been th
 `shells.json` plus the `shells.<environment>.json` overlay when that file exists — the tool compares it
 against `--provider` and exits 3 on any disagreement, under **any** selector and not only `--from-host`.
 
-The comparison is **per feature, not per module**. `Workflows.Runtime` alone is backed by eight shell
+The comparison is **per feature, not per module**. `Workflows.Runtime` alone is backed by several shell
 features that each carry their own `Provider` while registering against the same context, so taking any one
 of them for the module's would let a correctly configured feature mask a wrongly configured one. Every
 offender is listed, by feature name, the selected module(s) it backs, and its configured value; agreement by
@@ -351,7 +351,7 @@ one verified here.
 | 1 | A negative result: `script-check` found a difference, or `validate` found a pending migration. |
 | 2 | A usage error or a refusal, including `script --provider Sqlite` and `--connection`. |
 | 3 | A resolution failure: the host, a module, a provider engine, or a package set. |
-| 4 | A database failure from `apply` or `validate`. Nothing else in this build opens a database. |
+| 4 | A database failure from `apply`, `validate`, `post-migrate`, `hold`, `release` or `status`. |
 
 ## What `script-check` reports
 

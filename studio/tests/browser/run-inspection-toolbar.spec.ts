@@ -170,11 +170,9 @@ test("binds the Explain menu to the occurrence shown in execution details", asyn
   await panel.getByRole("list", { name: "Recorded activity executions", exact: true }).getByRole("button", { name: /^Execution 1 (Completed|Running)/ }).press("Enter");
   const technical = panel.locator(".wf-activity-execution-details");
   await technical.locator("summary").press("Enter");
-  const selectedExecutionId = technical.locator(".wf-activity-meta-item")
-    .filter({ has: page.locator("dt").filter({ hasText: /^Activity Execution ID$/ }) }).locator("dd code");
+  const selectedExecutionId = technical.getByLabel(/^Activity Execution ID: /);
   await expect(selectedExecutionId).toBeVisible();
-  await expect(selectedExecutionId).toHaveText("activity-exec-write-one-1");
-  await expect(selectedExecutionId).not.toHaveText("activity-exec-write-one-4");
+  await expect(selectedExecutionId).toHaveAttribute("title", "activity-exec-write-one-1");
   // The old probe predicates cannot establish readiness on the current, intentionally redesigned UI.
   await expect(page.locator(".wf-toolbar").getByRole("button", { name: "Explain", exact: true })).toHaveCount(0);
   await test.info().attach("legacy-explain-readiness-control", {
@@ -185,9 +183,9 @@ test("binds the Explain menu to the occurrence shown in execution details", asyn
   await panel.getByRole("list", { name: "Recorded activity executions", exact: true }).getByRole("button", { name: /^Execution 4 (Completed|Running)/ }).press("Enter");
   if (await technical.getAttribute("open") === null) await technical.locator("summary").press("Enter");
   await expect(selectedExecutionId).toBeVisible();
-  await expect(selectedExecutionId).toHaveText("activity-exec-write-one-4");
+  await expect(selectedExecutionId).toHaveAttribute("title", "activity-exec-write-one-4");
   await page.getByRole("button", { name: "More run actions", exact: true }).press("Enter");
   await expect(page.getByRole("menu", { name: "More run actions", exact: true }).getByRole("menuitem", { name: "Explain", exact: true })).toBeFocused();
-  await expect(selectedExecutionId).toHaveText("activity-exec-write-one-4");
+  await expect(selectedExecutionId).toHaveAttribute("title", "activity-exec-write-one-4");
   await page.screenshot({ path: test.info().outputPath("exact-occurrence-explain-menu.png"), fullPage: true });
 });

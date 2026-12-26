@@ -1,0 +1,41 @@
+#nullable enable
+Elsa.Studio.Samples.WeatherForecast.Extensions.WeatherForecastEndpointRouteBuilderExtensions
+Elsa.Studio.Samples.WeatherForecast.Models.WeatherForecastUpdate
+Elsa.Studio.Samples.WeatherForecast.Models.WeatherForecastUpdate.<Clone>$() -> Elsa.Studio.Samples.WeatherForecast.Models.WeatherForecastUpdate!
+Elsa.Studio.Samples.WeatherForecast.Models.WeatherForecastUpdate.Deconstruct(out string! Summary) -> void
+Elsa.Studio.Samples.WeatherForecast.Models.WeatherForecastUpdate.Equals(Elsa.Studio.Samples.WeatherForecast.Models.WeatherForecastUpdate? other) -> bool
+Elsa.Studio.Samples.WeatherForecast.Models.WeatherForecastUpdate.Summary.get -> string!
+Elsa.Studio.Samples.WeatherForecast.Models.WeatherForecastUpdate.Summary.init -> void
+Elsa.Studio.Samples.WeatherForecast.Models.WeatherForecastUpdate.WeatherForecastUpdate(string! Summary) -> void
+Elsa.Studio.Samples.WeatherForecast.Models.WeatherForecastView
+Elsa.Studio.Samples.WeatherForecast.Models.WeatherForecastView.<Clone>$() -> Elsa.Studio.Samples.WeatherForecast.Models.WeatherForecastView!
+Elsa.Studio.Samples.WeatherForecast.Models.WeatherForecastView.Date.get -> System.DateOnly
+Elsa.Studio.Samples.WeatherForecast.Models.WeatherForecastView.Date.init -> void
+Elsa.Studio.Samples.WeatherForecast.Models.WeatherForecastView.Deconstruct(out System.DateOnly Date, out int TemperatureC, out string! Summary) -> void
+Elsa.Studio.Samples.WeatherForecast.Models.WeatherForecastView.Equals(Elsa.Studio.Samples.WeatherForecast.Models.WeatherForecastView? other) -> bool
+Elsa.Studio.Samples.WeatherForecast.Models.WeatherForecastView.Summary.get -> string!
+Elsa.Studio.Samples.WeatherForecast.Models.WeatherForecastView.Summary.init -> void
+Elsa.Studio.Samples.WeatherForecast.Models.WeatherForecastView.TemperatureC.get -> int
+Elsa.Studio.Samples.WeatherForecast.Models.WeatherForecastView.TemperatureC.init -> void
+Elsa.Studio.Samples.WeatherForecast.Models.WeatherForecastView.TemperatureF.get -> int
+Elsa.Studio.Samples.WeatherForecast.Models.WeatherForecastView.WeatherForecastView(System.DateOnly Date, int TemperatureC, string! Summary) -> void
+Elsa.Studio.Samples.WeatherForecast.Services.WeatherForecastStore
+Elsa.Studio.Samples.WeatherForecast.Services.WeatherForecastStore.ChangeSummary(System.DateOnly date, string! summary) -> Elsa.Studio.Samples.WeatherForecast.Models.WeatherForecastView?
+Elsa.Studio.Samples.WeatherForecast.Services.WeatherForecastStore.Find(System.DateOnly date) -> Elsa.Studio.Samples.WeatherForecast.Models.WeatherForecastView?
+Elsa.Studio.Samples.WeatherForecast.Services.WeatherForecastStore.List() -> System.Collections.Generic.IReadOnlyCollection<Elsa.Studio.Samples.WeatherForecast.Models.WeatherForecastView!>!
+Elsa.Studio.Samples.WeatherForecast.Services.WeatherForecastStore.WeatherForecastStore() -> void
+Elsa.Studio.Samples.WeatherForecast.WeatherForecastStudioFeature
+Elsa.Studio.Samples.WeatherForecast.WeatherForecastStudioFeature.ConfigureServices(Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> void
+Elsa.Studio.Samples.WeatherForecast.WeatherForecastStudioFeature.MapEndpoints(Microsoft.AspNetCore.Routing.IEndpointRouteBuilder! endpoints, Microsoft.Extensions.Hosting.IHostEnvironment? environment) -> void
+Elsa.Studio.Samples.WeatherForecast.WeatherForecastStudioFeature.WeatherForecastStudioFeature() -> void
+override Elsa.Studio.Samples.WeatherForecast.Models.WeatherForecastUpdate.Equals(object? obj) -> bool
+override Elsa.Studio.Samples.WeatherForecast.Models.WeatherForecastUpdate.GetHashCode() -> int
+override Elsa.Studio.Samples.WeatherForecast.Models.WeatherForecastUpdate.ToString() -> string!
+override Elsa.Studio.Samples.WeatherForecast.Models.WeatherForecastView.Equals(object? obj) -> bool
+override Elsa.Studio.Samples.WeatherForecast.Models.WeatherForecastView.GetHashCode() -> int
+override Elsa.Studio.Samples.WeatherForecast.Models.WeatherForecastView.ToString() -> string!
+static Elsa.Studio.Samples.WeatherForecast.Extensions.WeatherForecastEndpointRouteBuilderExtensions.MapWeatherForecastStudioSample(this Microsoft.AspNetCore.Routing.IEndpointRouteBuilder! endpoints) -> Microsoft.AspNetCore.Routing.IEndpointRouteBuilder!
+static Elsa.Studio.Samples.WeatherForecast.Models.WeatherForecastUpdate.operator !=(Elsa.Studio.Samples.WeatherForecast.Models.WeatherForecastUpdate? left, Elsa.Studio.Samples.WeatherForecast.Models.WeatherForecastUpdate? right) -> bool
+static Elsa.Studio.Samples.WeatherForecast.Models.WeatherForecastUpdate.operator ==(Elsa.Studio.Samples.WeatherForecast.Models.WeatherForecastUpdate? left, Elsa.Studio.Samples.WeatherForecast.Models.WeatherForecastUpdate? right) -> bool
+static Elsa.Studio.Samples.WeatherForecast.Models.WeatherForecastView.operator !=(Elsa.Studio.Samples.WeatherForecast.Models.WeatherForecastView? left, Elsa.Studio.Samples.WeatherForecast.Models.WeatherForecastView? right) -> bool
+static Elsa.Studio.Samples.WeatherForecast.Models.WeatherForecastView.operator ==(Elsa.Studio.Samples.WeatherForecast.Models.WeatherForecastView? left, Elsa.Studio.Samples.WeatherForecast.Models.WeatherForecastView? right) -> bool

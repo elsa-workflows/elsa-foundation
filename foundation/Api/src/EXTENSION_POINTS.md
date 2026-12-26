@@ -43,9 +43,9 @@ registers failure services of its own, and fails when an owner registers them wi
 
 ## Unload-safety enforcement
 
-`RequireStableOpenApi()` runs metadata lifetime validation as the final convention, fail-closed: an
+`RequireStableEndpointMetadata()` runs metadata lifetime validation as the final convention, fail-closed: an
 unconfigured host keeps the guard. Hosts that deliberately opt out call
-`SuppressOpenApiLifetimeEnforcement()`; anything else enforces the boundary. The request binder's
+`SuppressEndpointLifetimeEnforcement()`; anything else enforces the boundary. The request binder's
 constructor cache is weak-keyed (`ConditionalWeakTable`) so contract types in collectible module
 assemblies are never rooted by this layer.
 

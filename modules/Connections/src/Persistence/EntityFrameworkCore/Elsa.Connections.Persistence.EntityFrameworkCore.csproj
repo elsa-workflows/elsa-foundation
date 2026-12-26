@@ -1,6 +1,5 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <ElsaTrackPublicApi>true</ElsaTrackPublicApi>
     <Description>Scoped relational persistence of service connection metadata, version CAS and secret references.</Description>
   </PropertyGroup>
   <ItemGroup>

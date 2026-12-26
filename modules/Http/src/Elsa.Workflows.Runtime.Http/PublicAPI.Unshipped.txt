@@ -1,0 +1,44 @@
+#nullable enable
+Elsa.Workflows.Runtime.Http.Faults.HttpEndpointFaultHandler
+Elsa.Workflows.Runtime.Http.Faults.HttpEndpointFaultHandler.HandleAsync(Elsa.Http.Core.Faults.HttpEndpointFaultContext! context) -> System.Threading.Tasks.ValueTask
+Elsa.Workflows.Runtime.Http.Faults.HttpEndpointFaultHandler.HttpEndpointFaultHandler() -> void
+Elsa.Workflows.Runtime.Http.Routes.HttpEndpointRouteTableConvergenceOptions
+Elsa.Workflows.Runtime.Http.Routes.HttpEndpointRouteTableConvergenceOptions.HttpEndpointRouteTableConvergenceOptions() -> void
+Elsa.Workflows.Runtime.Http.Routes.HttpEndpointRouteTableConvergenceOptions.Interval.get -> System.TimeSpan
+Elsa.Workflows.Runtime.Http.Routes.HttpEndpointRouteTableConvergenceOptions.Interval.set -> void
+Elsa.Workflows.Runtime.Http.Routes.HttpEndpointRouteTableConvergenceOptions.MaxBackoffInterval.get -> System.TimeSpan
+Elsa.Workflows.Runtime.Http.Routes.HttpEndpointRouteTableConvergenceOptions.MaxBackoffInterval.set -> void
+Elsa.Workflows.Runtime.Http.Routes.HttpEndpointRouteTableConvergencePumpTask
+Elsa.Workflows.Runtime.Http.Routes.HttpEndpointRouteTableConvergencePumpTask.HttpEndpointRouteTableConvergencePumpTask(Elsa.Workflows.Runtime.Http.Routes.IHttpEndpointRouteTableSynchronizer! synchronizer, Microsoft.Extensions.Options.IOptions<Elsa.Workflows.Runtime.Http.Routes.HttpEndpointRouteTableConvergenceOptions!>! options, Microsoft.Extensions.Logging.ILogger<Elsa.Workflows.Runtime.Http.Routes.HttpEndpointRouteTableConvergencePumpTask!>! logger) -> void
+Elsa.Workflows.Runtime.Http.Routes.HttpEndpointRouteTableSynchronizer
+Elsa.Workflows.Runtime.Http.Routes.HttpEndpointRouteTableSynchronizer.ConvergeAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<bool>
+Elsa.Workflows.Runtime.Http.Routes.HttpEndpointRouteTableSynchronizer.Dispose() -> void
+Elsa.Workflows.Runtime.Http.Routes.HttpEndpointRouteTableSynchronizer.HttpEndpointRouteTableSynchronizer(Elsa.Http.Core.Routing.IRouteTable! routeTable, Microsoft.Extensions.DependencyInjection.IServiceScopeFactory! scopeFactory) -> void
+Elsa.Workflows.Runtime.Http.Routes.HttpEndpointRoutesResolver
+Elsa.Workflows.Runtime.Http.Routes.HttpEndpointRoutesResolver.HttpEndpointRoutesResolver(Elsa.Workflows.Runtime.Core.StandaloneTriggers.IRuntimeIngressReservationReader? reservations = null, Elsa.Persistence.Core.Contracts.IPersistenceAccessContextAccessor? access = null) -> void
+Elsa.Workflows.Runtime.Http.Routes.HttpEndpointRoutesResolver.ResolveAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<Elsa.Http.Core.Routing.HttpRoute!>!>
+Elsa.Workflows.Runtime.Http.Routes.HttpRouteTableTelemetry
+Elsa.Workflows.Runtime.Http.Routes.IHttpEndpointRouteTableSynchronizer
+Elsa.Workflows.Runtime.Http.Routes.IHttpEndpointRouteTableSynchronizer.ConvergeAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<bool>
+Elsa.Workflows.Runtime.Http.Routes.IHttpEndpointRoutesResolver
+Elsa.Workflows.Runtime.Http.Routes.IHttpEndpointRoutesResolver.ResolveAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<Elsa.Http.Core.Routing.HttpRoute!>!>
+Elsa.Workflows.Runtime.Http.Routes.UpdateRouteTableStartupTask
+Elsa.Workflows.Runtime.Http.Routes.UpdateRouteTableStartupTask.ExecuteAsync(System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task!
+Elsa.Workflows.Runtime.Http.Routes.UpdateRouteTableStartupTask.UpdateRouteTableStartupTask(Elsa.Workflows.Runtime.Http.Routes.IHttpEndpointRouteTableSynchronizer! synchronizer) -> void
+Elsa.Workflows.Runtime.Http.WorkflowsRuntimeStandaloneHttpFeature
+Elsa.Workflows.Runtime.Http.WorkflowsRuntimeStandaloneHttpFeature.ConfigureServices(Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> void
+Elsa.Workflows.Runtime.Http.WorkflowsRuntimeStandaloneHttpFeature.FaultHandlerType.get -> string!
+Elsa.Workflows.Runtime.Http.WorkflowsRuntimeStandaloneHttpFeature.FaultHandlerType.set -> void
+Elsa.Workflows.Runtime.Http.WorkflowsRuntimeStandaloneHttpFeature.RouteTableConvergenceIntervalSeconds.get -> double
+Elsa.Workflows.Runtime.Http.WorkflowsRuntimeStandaloneHttpFeature.RouteTableConvergenceIntervalSeconds.set -> void
+Elsa.Workflows.Runtime.Http.WorkflowsRuntimeStandaloneHttpFeature.RouteTableConvergenceMaxBackoffSeconds.get -> double
+Elsa.Workflows.Runtime.Http.WorkflowsRuntimeStandaloneHttpFeature.RouteTableConvergenceMaxBackoffSeconds.set -> void
+Elsa.Workflows.Runtime.Http.WorkflowsRuntimeStandaloneHttpFeature.WorkflowsRuntimeStandaloneHttpFeature() -> void
+const Elsa.Workflows.Runtime.Http.Routes.HttpRouteTableTelemetry.ActivityName = "elsa.http.route_table.refresh" -> string!
+const Elsa.Workflows.Runtime.Http.Routes.HttpRouteTableTelemetry.ActivitySourceName = "Elsa.Workflows.Runtime.Http" -> string!
+const Elsa.Workflows.Runtime.Http.Routes.HttpRouteTableTelemetry.DurationInstrumentName = "elsa.http.route_table.refresh.duration" -> string!
+const Elsa.Workflows.Runtime.Http.Routes.HttpRouteTableTelemetry.FailedOutcome = "failed" -> string!
+const Elsa.Workflows.Runtime.Http.Routes.HttpRouteTableTelemetry.MeterName = "Elsa.Workflows.Runtime.Http" -> string!
+const Elsa.Workflows.Runtime.Http.Routes.HttpRouteTableTelemetry.OutcomeTag = "elsa.activation.outcome" -> string!
+const Elsa.Workflows.Runtime.Http.Routes.HttpRouteTableTelemetry.RouteCountTag = "elsa.route.count" -> string!
+const Elsa.Workflows.Runtime.Http.Routes.HttpRouteTableTelemetry.SuccessOutcome = "success" -> string!

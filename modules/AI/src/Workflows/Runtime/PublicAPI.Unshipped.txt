@@ -1,0 +1,6 @@
+#nullable enable
+Elsa.AI.Workflows.Runtime.AssistantWorkflowsRuntimeFeature
+Elsa.AI.Workflows.Runtime.AssistantWorkflowsRuntimeFeature.AssistantWorkflowsRuntimeFeature() -> void
+Elsa.AI.Workflows.Runtime.WorkflowRuntimeAssistantServiceCollectionExtensions
+override Elsa.AI.Workflows.Runtime.AssistantWorkflowsRuntimeFeature.ConfigureServices(Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> void
+static Elsa.AI.Workflows.Runtime.WorkflowRuntimeAssistantServiceCollectionExtensions.AddAssistantWorkflowsRuntime(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!

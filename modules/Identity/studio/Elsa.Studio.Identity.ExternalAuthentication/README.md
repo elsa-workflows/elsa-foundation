@@ -23,24 +23,9 @@ Dirty drafts guard tab close/navigation and browser unload. Responses from a pre
 
 The module build ships a React-independent `sdk.js` and `sdk.d.ts` at `_content/Elsa.Studio.Identity.ExternalAuthentication/studio/sdk/external-authentication/`. `ExternalAuthenticationClient` accepts a selected backend base URL and caller-owned `getJson`/`postJson` transport. The transport owns authentication and backend path-base resolution; it must honor `credentials`, antiforgery headers and cancellation. The client reads configured protocol paths and actual antiforgery field/header names rather than assuming defaults. It exposes source/catalog/detail, assessment/commands, test, existing roles, metadata-only secret picking, preview submission/results, bounded user/link/session inspection, link attachment/removal and selected-session revocation. Identity commands discover their protocol path through the user directory without reading provider configuration. It never resolves secret values.
 
-## Source-preparation and acceptance state
+## Acceptance
 
-The current Studio host source includes this optional module's project, assembly and shell feature. The
-contributions still require the selected backend capability and current user permissions. Presence in the host
-or package inventory does not establish an available or qualified administration experience.
-
-Component/SDK and long-identity dialog regression source is included. The module uses the current public Studio
-SDK/UI, shared styles and navigation/workspace/dialog contracts. Draft, cancellation/focus, delayed request and
-backend-switch behavior remain explicit acceptance boundaries. Module styles use the public token contract.
-
-After execution is authorized, run the affected component/SDK/type/declaration/frontend/Studio .NET gates,
-then inspect current-source composed studio/backend journeys across module, permission, ownership, source,
-loading/error, theme and narrow-layout states. Retain downloadable exact-head visual evidence and independent
-UX acceptance under [Studio UX acceptance](../../../../docs/contributing/studio-ux-acceptance.md).
-
-The owned [Probe and shared controls](../../../../tools/identity/ExternalAuthentication.Probe/README.md) and its
-browser helper modules are now source-staged. The `test:browser` entry points to those present dependencies;
-invoking it would start owned processes and is still outside the current source-only authorization. It has not installed dependencies, built, typechecked,
-executed tests, opened a browser/provider or established product/visual acceptance. Historical
-records on the [closed carrier PR3806](https://github.com/elsa-workflows/elsa-foundation/pull/3806) remain bound
-to their recorded source.
+The Studio host includes this module's project, assembly and shell feature. Contributions require the selected backend
+capability and current user permissions. The nightly workflow runs the managed sign-in UX acceptance; see
+[Studio UX acceptance](../../../../docs/contributing/studio-ux-acceptance.md) and the
+[qualification runners](../../../../tools/identity/ExternalAuthentication.Probe/README.md).

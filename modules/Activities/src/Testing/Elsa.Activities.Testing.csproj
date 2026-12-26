@@ -1,9 +1,5 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
-  <PropertyGroup>
-    <ElsaTrackPublicApi>true</ElsaTrackPublicApi>
-  </PropertyGroup>
-
   <ItemGroup>
     <ProjectReference Include="../../../../engine/src/Activities/Contracts/Elsa.Activities.Contracts.csproj" />
   </ItemGroup>

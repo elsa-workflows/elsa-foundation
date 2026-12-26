@@ -2,7 +2,6 @@
   <PropertyGroup>
     <Description>Adds Elsa to a .NET app with one AddElsa() call, and runs workflows written in C#.</Description>
     <PackageReadmeFile>README.md</PackageReadmeFile>
-    <ElsaTrackPublicApi>true</ElsaTrackPublicApi>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="CShells" />

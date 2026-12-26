@@ -1,0 +1,182 @@
+#nullable enable
+Elsa.Diagnostics.StructuredLogs.Persistence.EntityFrameworkCore.Configuration.StructuredLogAppendOperationConfiguration
+Elsa.Diagnostics.StructuredLogs.Persistence.EntityFrameworkCore.Configuration.StructuredLogAppendOperationConfiguration.Configure(Microsoft.EntityFrameworkCore.Metadata.Builders.EntityTypeBuilder<Elsa.Diagnostics.StructuredLogs.Persistence.EntityFrameworkCore.Entities.StructuredLogAppendOperation!>! builder) -> void
+Elsa.Diagnostics.StructuredLogs.Persistence.EntityFrameworkCore.Configuration.StructuredLogAppendOperationConfiguration.StructuredLogAppendOperationConfiguration() -> void
+Elsa.Diagnostics.StructuredLogs.Persistence.EntityFrameworkCore.Configuration.StructuredLogRecordConfiguration
+Elsa.Diagnostics.StructuredLogs.Persistence.EntityFrameworkCore.Configuration.StructuredLogRecordConfiguration.Configure(Microsoft.EntityFrameworkCore.Metadata.Builders.EntityTypeBuilder<Elsa.Diagnostics.StructuredLogs.Persistence.EntityFrameworkCore.Entities.StructuredLogRecord!>! builder) -> void
+Elsa.Diagnostics.StructuredLogs.Persistence.EntityFrameworkCore.Configuration.StructuredLogRecordConfiguration.StructuredLogRecordConfiguration() -> void
+Elsa.Diagnostics.StructuredLogs.Persistence.EntityFrameworkCore.Configuration.StructuredLogStreamStateConfiguration
+Elsa.Diagnostics.StructuredLogs.Persistence.EntityFrameworkCore.Configuration.StructuredLogStreamStateConfiguration.Configure(Microsoft.EntityFrameworkCore.Metadata.Builders.EntityTypeBuilder<Elsa.Diagnostics.StructuredLogs.Persistence.EntityFrameworkCore.Entities.StructuredLogStreamState!>! builder) -> void
+Elsa.Diagnostics.StructuredLogs.Persistence.EntityFrameworkCore.Configuration.StructuredLogStreamStateConfiguration.StructuredLogStreamStateConfiguration() -> void
+Elsa.Diagnostics.StructuredLogs.Persistence.EntityFrameworkCore.DependencyInjection.StructuredLogsEntityFrameworkCoreOptions
+Elsa.Diagnostics.StructuredLogs.Persistence.EntityFrameworkCore.DependencyInjection.StructuredLogsEntityFrameworkCoreOptions.ConnectionName.get -> string?
+Elsa.Diagnostics.StructuredLogs.Persistence.EntityFrameworkCore.DependencyInjection.StructuredLogsEntityFrameworkCoreOptions.ConnectionName.set -> void
+Elsa.Diagnostics.StructuredLogs.Persistence.EntityFrameworkCore.DependencyInjection.StructuredLogsEntityFrameworkCoreOptions.ConnectionString.get -> string?
+Elsa.Diagnostics.StructuredLogs.Persistence.EntityFrameworkCore.DependencyInjection.StructuredLogsEntityFrameworkCoreOptions.ConnectionString.set -> void
+Elsa.Diagnostics.StructuredLogs.Persistence.EntityFrameworkCore.DependencyInjection.StructuredLogsEntityFrameworkCoreOptions.Pooling.get -> bool
+Elsa.Diagnostics.StructuredLogs.Persistence.EntityFrameworkCore.DependencyInjection.StructuredLogsEntityFrameworkCoreOptions.Pooling.set -> void
+Elsa.Diagnostics.StructuredLogs.Persistence.EntityFrameworkCore.DependencyInjection.StructuredLogsEntityFrameworkCoreOptions.Provider.get -> string!
+Elsa.Diagnostics.StructuredLogs.Persistence.EntityFrameworkCore.DependencyInjection.StructuredLogsEntityFrameworkCoreOptions.Provider.set -> void
+Elsa.Diagnostics.StructuredLogs.Persistence.EntityFrameworkCore.DependencyInjection.StructuredLogsEntityFrameworkCoreOptions.Schema.get -> string?
+Elsa.Diagnostics.StructuredLogs.Persistence.EntityFrameworkCore.DependencyInjection.StructuredLogsEntityFrameworkCoreOptions.Schema.set -> void
+Elsa.Diagnostics.StructuredLogs.Persistence.EntityFrameworkCore.DependencyInjection.StructuredLogsEntityFrameworkCoreOptions.StructuredLogsEntityFrameworkCoreOptions() -> void
+Elsa.Diagnostics.StructuredLogs.Persistence.EntityFrameworkCore.DependencyInjection.StructuredLogsEntityFrameworkCoreRegistration
+Elsa.Diagnostics.StructuredLogs.Persistence.EntityFrameworkCore.Entities.StructuredLogAppendOperation
+Elsa.Diagnostics.StructuredLogs.Persistence.EntityFrameworkCore.Entities.StructuredLogAppendOperation.BatchId.get -> string!
+Elsa.Diagnostics.StructuredLogs.Persistence.EntityFrameworkCore.Entities.StructuredLogAppendOperation.BatchId.set -> void
+Elsa.Diagnostics.StructuredLogs.Persistence.EntityFrameworkCore.Entities.StructuredLogAppendOperation.Fingerprint.get -> string!
+Elsa.Diagnostics.StructuredLogs.Persistence.EntityFrameworkCore.Entities.StructuredLogAppendOperation.Fingerprint.set -> void
+Elsa.Diagnostics.StructuredLogs.Persistence.EntityFrameworkCore.Entities.StructuredLogAppendOperation.IssuedAtTicks.get -> long
+Elsa.Diagnostics.StructuredLogs.Persistence.EntityFrameworkCore.Entities.StructuredLogAppendOperation.IssuedAtTicks.set -> void
+Elsa.Diagnostics.StructuredLogs.Persistence.EntityFrameworkCore.Entities.StructuredLogAppendOperation.OutcomeJson.get -> string!
+Elsa.Diagnostics.StructuredLogs.Persistence.EntityFrameworkCore.Entities.StructuredLogAppendOperation.OutcomeJson.set -> void
+Elsa.Diagnostics.StructuredLogs.Persistence.EntityFrameworkCore.Entities.StructuredLogAppendOperation.SchemaVersion.get -> string!
+Elsa.Diagnostics.StructuredLogs.Persistence.EntityFrameworkCore.Entities.StructuredLogAppendOperation.SchemaVersion.set -> void
+Elsa.Diagnostics.StructuredLogs.Persistence.EntityFrameworkCore.Entities.StructuredLogAppendOperation.ScopeId.get -> string!
+Elsa.Diagnostics.StructuredLogs.Persistence.EntityFrameworkCore.Entities.StructuredLogAppendOperation.ScopeId.set -> void
+Elsa.Diagnostics.StructuredLogs.Persistence.EntityFrameworkCore.Entities.StructuredLogAppendOperation.ScopeKey.get -> string!
+Elsa.Diagnostics.StructuredLogs.Persistence.EntityFrameworkCore.Entities.StructuredLogAppendOperation.ScopeKey.set -> void
+Elsa.Diagnostics.StructuredLogs.Persistence.EntityFrameworkCore.Entities.StructuredLogAppendOperation.StreamId.get -> string!
+Elsa.Diagnostics.StructuredLogs.Persistence.EntityFrameworkCore.Entities.StructuredLogAppendOperation.StreamId.set -> void
+Elsa.Diagnostics.StructuredLogs.Persistence.EntityFrameworkCore.Entities.StructuredLogAppendOperation.StructuredLogAppendOperation() -> void
+Elsa.Diagnostics.StructuredLogs.Persistence.EntityFrameworkCore.Entities.StructuredLogAppendOperation.TenantId.get -> string!
+Elsa.Diagnostics.StructuredLogs.Persistence.EntityFrameworkCore.Entities.StructuredLogAppendOperation.TenantId.set -> void
+Elsa.Diagnostics.StructuredLogs.Persistence.EntityFrameworkCore.Entities.StructuredLogRecord
+Elsa.Diagnostics.StructuredLogs.Persistence.EntityFrameworkCore.Entities.StructuredLogRecord.CategoryKey.get -> string!
+Elsa.Diagnostics.StructuredLogs.Persistence.EntityFrameworkCore.Entities.StructuredLogRecord.CategoryKey.set -> void
+Elsa.Diagnostics.StructuredLogs.Persistence.EntityFrameworkCore.Entities.StructuredLogRecord.Level.get -> int
+Elsa.Diagnostics.StructuredLogs.Persistence.EntityFrameworkCore.Entities.StructuredLogRecord.Level.set -> void
+Elsa.Diagnostics.StructuredLogs.Persistence.EntityFrameworkCore.Entities.StructuredLogRecord.PayloadJson.get -> string!
+Elsa.Diagnostics.StructuredLogs.Persistence.EntityFrameworkCore.Entities.StructuredLogRecord.PayloadJson.set -> void
+Elsa.Diagnostics.StructuredLogs.Persistence.EntityFrameworkCore.Entities.StructuredLogRecord.Position.get -> long
+Elsa.Diagnostics.StructuredLogs.Persistence.EntityFrameworkCore.Entities.StructuredLogRecord.Position.set -> void
+Elsa.Diagnostics.StructuredLogs.Persistence.EntityFrameworkCore.Entities.StructuredLogRecord.ReplayToken.get -> string!
+Elsa.Diagnostics.StructuredLogs.Persistence.EntityFrameworkCore.Entities.StructuredLogRecord.ReplayToken.set -> void
+Elsa.Diagnostics.StructuredLogs.Persistence.EntityFrameworkCore.Entities.StructuredLogRecord.SchemaVersion.get -> string!
+Elsa.Diagnostics.StructuredLogs.Persistence.EntityFrameworkCore.Entities.StructuredLogRecord.SchemaVersion.set -> void
+Elsa.Diagnostics.StructuredLogs.Persistence.EntityFrameworkCore.Entities.StructuredLogRecord.ScopeId.get -> string!
+Elsa.Diagnostics.StructuredLogs.Persistence.EntityFrameworkCore.Entities.StructuredLogRecord.ScopeId.set -> void
+Elsa.Diagnostics.StructuredLogs.Persistence.EntityFrameworkCore.Entities.StructuredLogRecord.ScopeKey.get -> string!
+Elsa.Diagnostics.StructuredLogs.Persistence.EntityFrameworkCore.Entities.StructuredLogRecord.ScopeKey.set -> void
+Elsa.Diagnostics.StructuredLogs.Persistence.EntityFrameworkCore.Entities.StructuredLogRecord.SourceKey.get -> string!
+Elsa.Diagnostics.StructuredLogs.Persistence.EntityFrameworkCore.Entities.StructuredLogRecord.SourceKey.set -> void
+Elsa.Diagnostics.StructuredLogs.Persistence.EntityFrameworkCore.Entities.StructuredLogRecord.StreamId.get -> string!
+Elsa.Diagnostics.StructuredLogs.Persistence.EntityFrameworkCore.Entities.StructuredLogRecord.StreamId.set -> void
+Elsa.Diagnostics.StructuredLogs.Persistence.EntityFrameworkCore.Entities.StructuredLogRecord.StructuredLogRecord() -> void
+Elsa.Diagnostics.StructuredLogs.Persistence.EntityFrameworkCore.Entities.StructuredLogRecord.TenantId.get -> string!
+Elsa.Diagnostics.StructuredLogs.Persistence.EntityFrameworkCore.Entities.StructuredLogRecord.TenantId.set -> void
+Elsa.Diagnostics.StructuredLogs.Persistence.EntityFrameworkCore.Entities.StructuredLogRecord.TimestampOffsetMinutes.get -> short
+Elsa.Diagnostics.StructuredLogs.Persistence.EntityFrameworkCore.Entities.StructuredLogRecord.TimestampOffsetMinutes.set -> void
+Elsa.Diagnostics.StructuredLogs.Persistence.EntityFrameworkCore.Entities.StructuredLogRecord.TimestampTicks.get -> long
+Elsa.Diagnostics.StructuredLogs.Persistence.EntityFrameworkCore.Entities.StructuredLogRecord.TimestampTicks.set -> void
+Elsa.Diagnostics.StructuredLogs.Persistence.EntityFrameworkCore.Entities.StructuredLogStreamState
+Elsa.Diagnostics.StructuredLogs.Persistence.EntityFrameworkCore.Entities.StructuredLogStreamState.AppendOperationCutoffTicks.get -> long
+Elsa.Diagnostics.StructuredLogs.Persistence.EntityFrameworkCore.Entities.StructuredLogStreamState.AppendOperationCutoffTicks.set -> void
+Elsa.Diagnostics.StructuredLogs.Persistence.EntityFrameworkCore.Entities.StructuredLogStreamState.HighWater.get -> long
+Elsa.Diagnostics.StructuredLogs.Persistence.EntityFrameworkCore.Entities.StructuredLogStreamState.HighWater.set -> void
+Elsa.Diagnostics.StructuredLogs.Persistence.EntityFrameworkCore.Entities.StructuredLogStreamState.SchemaVersion.get -> string!
+Elsa.Diagnostics.StructuredLogs.Persistence.EntityFrameworkCore.Entities.StructuredLogStreamState.SchemaVersion.set -> void
+Elsa.Diagnostics.StructuredLogs.Persistence.EntityFrameworkCore.Entities.StructuredLogStreamState.ScopeId.get -> string!
+Elsa.Diagnostics.StructuredLogs.Persistence.EntityFrameworkCore.Entities.StructuredLogStreamState.ScopeId.set -> void
+Elsa.Diagnostics.StructuredLogs.Persistence.EntityFrameworkCore.Entities.StructuredLogStreamState.ScopeKey.get -> string!
+Elsa.Diagnostics.StructuredLogs.Persistence.EntityFrameworkCore.Entities.StructuredLogStreamState.ScopeKey.set -> void
+Elsa.Diagnostics.StructuredLogs.Persistence.EntityFrameworkCore.Entities.StructuredLogStreamState.StreamId.get -> string!
+Elsa.Diagnostics.StructuredLogs.Persistence.EntityFrameworkCore.Entities.StructuredLogStreamState.StreamId.set -> void
+Elsa.Diagnostics.StructuredLogs.Persistence.EntityFrameworkCore.Entities.StructuredLogStreamState.StructuredLogStreamState() -> void
+Elsa.Diagnostics.StructuredLogs.Persistence.EntityFrameworkCore.Entities.StructuredLogStreamState.TenantId.get -> string!
+Elsa.Diagnostics.StructuredLogs.Persistence.EntityFrameworkCore.Entities.StructuredLogStreamState.TenantId.set -> void
+Elsa.Diagnostics.StructuredLogs.Persistence.EntityFrameworkCore.Entities.StructuredLogStreamState.UpdatedAtTicks.get -> long
+Elsa.Diagnostics.StructuredLogs.Persistence.EntityFrameworkCore.Entities.StructuredLogStreamState.UpdatedAtTicks.set -> void
+Elsa.Diagnostics.StructuredLogs.Persistence.EntityFrameworkCore.Entities.StructuredLogStreamState.Version.get -> string!
+Elsa.Diagnostics.StructuredLogs.Persistence.EntityFrameworkCore.Entities.StructuredLogStreamState.Version.set -> void
+Elsa.Diagnostics.StructuredLogs.Persistence.EntityFrameworkCore.Migrations.StructuredLogs.MySql.Initial
+Elsa.Diagnostics.StructuredLogs.Persistence.EntityFrameworkCore.Migrations.StructuredLogs.MySql.Initial.Initial() -> void
+Elsa.Diagnostics.StructuredLogs.Persistence.EntityFrameworkCore.Migrations.StructuredLogs.PostgreSql.Initial
+Elsa.Diagnostics.StructuredLogs.Persistence.EntityFrameworkCore.Migrations.StructuredLogs.PostgreSql.Initial.Initial() -> void
+Elsa.Diagnostics.StructuredLogs.Persistence.EntityFrameworkCore.Migrations.StructuredLogs.SqlServer.Initial
+Elsa.Diagnostics.StructuredLogs.Persistence.EntityFrameworkCore.Migrations.StructuredLogs.SqlServer.Initial.Initial() -> void
+Elsa.Diagnostics.StructuredLogs.Persistence.EntityFrameworkCore.Migrations.StructuredLogs.Sqlite.Initial
+Elsa.Diagnostics.StructuredLogs.Persistence.EntityFrameworkCore.Migrations.StructuredLogs.Sqlite.Initial.Initial() -> void
+Elsa.Diagnostics.StructuredLogs.Persistence.EntityFrameworkCore.Stores.EfPendingAppend
+Elsa.Diagnostics.StructuredLogs.Persistence.EntityFrameworkCore.Stores.EfPendingAppend.<Clone>$() -> Elsa.Diagnostics.StructuredLogs.Persistence.EntityFrameworkCore.Stores.EfPendingAppend!
+Elsa.Diagnostics.StructuredLogs.Persistence.EntityFrameworkCore.Stores.EfPendingAppend.Deconstruct(out string! RecordToken, out string! PayloadJson) -> void
+Elsa.Diagnostics.StructuredLogs.Persistence.EntityFrameworkCore.Stores.EfPendingAppend.EfPendingAppend(string! RecordToken, string! PayloadJson) -> void
+Elsa.Diagnostics.StructuredLogs.Persistence.EntityFrameworkCore.Stores.EfPendingAppend.Equals(Elsa.Diagnostics.StructuredLogs.Persistence.EntityFrameworkCore.Stores.EfPendingAppend? other) -> bool
+Elsa.Diagnostics.StructuredLogs.Persistence.EntityFrameworkCore.Stores.EfPendingAppend.PayloadJson.get -> string!
+Elsa.Diagnostics.StructuredLogs.Persistence.EntityFrameworkCore.Stores.EfPendingAppend.PayloadJson.init -> void
+Elsa.Diagnostics.StructuredLogs.Persistence.EntityFrameworkCore.Stores.EfPendingAppend.RecordToken.get -> string!
+Elsa.Diagnostics.StructuredLogs.Persistence.EntityFrameworkCore.Stores.EfPendingAppend.RecordToken.init -> void
+Elsa.Diagnostics.StructuredLogs.Persistence.EntityFrameworkCore.Stores.EfStructuredLogStore
+Elsa.Diagnostics.StructuredLogs.Persistence.EntityFrameworkCore.Stores.EfStructuredLogStore.AppendAsync(Elsa.Diagnostics.StructuredLogs.Core.StructuredLogEntry! entry, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Diagnostics.StructuredLogs.Core.StructuredLogEntry!>
+Elsa.Diagnostics.StructuredLogs.Persistence.EntityFrameworkCore.Stores.EfStructuredLogStore.ApplyPendingRetentionAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+Elsa.Diagnostics.StructuredLogs.Persistence.EntityFrameworkCore.Stores.EfStructuredLogStore.DisposeAsync() -> System.Threading.Tasks.ValueTask
+Elsa.Diagnostics.StructuredLogs.Persistence.EntityFrameworkCore.Stores.EfStructuredLogStore.EfStructuredLogStore(Microsoft.Extensions.DependencyInjection.IServiceScopeFactory! scopeFactory, Microsoft.Extensions.Options.IOptions<Elsa.Diagnostics.StructuredLogs.Core.StructuredLogsOptions!>! options, Elsa.Diagnostics.StructuredLogs.Core.Storage.StructuredLogStoreBinding! binding, Elsa.Diagnostics.Persistence.Observability.IDiagnosticsPersistenceObserver? observer = null, int maxRetainedEntries = 100000, int retentionInterval = 5000) -> void
+Elsa.Diagnostics.StructuredLogs.Persistence.EntityFrameworkCore.Stores.EfStructuredLogStore.GetRecentAsync(Elsa.Diagnostics.StructuredLogs.Core.Storage.StructuredLogFilter! filter, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<Elsa.Diagnostics.StructuredLogs.Core.StructuredLogEntry!>!>!
+Elsa.Diagnostics.StructuredLogs.Persistence.EntityFrameworkCore.Stores.EfStructuredLogStore.GetTailCursorAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Elsa.Diagnostics.StructuredLogs.Core.Storage.StructuredLogReplayCursor?>!
+Elsa.Diagnostics.StructuredLogs.Persistence.EntityFrameworkCore.Stores.EfStructuredLogStore.ReadAfterAsync(Elsa.Diagnostics.StructuredLogs.Core.Storage.StructuredLogReplayCursor? afterCursor, Elsa.Diagnostics.StructuredLogs.Core.Storage.StructuredLogFilter! filter, int maxCount, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Elsa.Diagnostics.StructuredLogs.Core.Storage.StructuredLogReadPage!>!
+Elsa.Diagnostics.StructuredLogs.Persistence.EntityFrameworkCore.Stores.EfStructuredLogStore.Start() -> void
+Elsa.Diagnostics.StructuredLogs.Persistence.EntityFrameworkCore.Stores.EfStructuredLogStore.StopAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+Elsa.Diagnostics.StructuredLogs.Persistence.EntityFrameworkCore.Stores.EfStructuredLogStore.TrimAsync(int keepNewest, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+Elsa.Diagnostics.StructuredLogs.Persistence.EntityFrameworkCore.Stores.StructuredLogAppendFingerprint
+Elsa.Diagnostics.StructuredLogs.Persistence.EntityFrameworkCore.StructuredLogsDbContext
+Elsa.Diagnostics.StructuredLogs.Persistence.EntityFrameworkCore.StructuredLogsDbContext.AppendOperations.get -> Microsoft.EntityFrameworkCore.DbSet<Elsa.Diagnostics.StructuredLogs.Persistence.EntityFrameworkCore.Entities.StructuredLogAppendOperation!>!
+Elsa.Diagnostics.StructuredLogs.Persistence.EntityFrameworkCore.StructuredLogsDbContext.Records.get -> Microsoft.EntityFrameworkCore.DbSet<Elsa.Diagnostics.StructuredLogs.Persistence.EntityFrameworkCore.Entities.StructuredLogRecord!>!
+Elsa.Diagnostics.StructuredLogs.Persistence.EntityFrameworkCore.StructuredLogsDbContext.StreamStates.get -> Microsoft.EntityFrameworkCore.DbSet<Elsa.Diagnostics.StructuredLogs.Persistence.EntityFrameworkCore.Entities.StructuredLogStreamState!>!
+Elsa.Diagnostics.StructuredLogs.Persistence.EntityFrameworkCore.StructuredLogsDbContext.StructuredLogsDbContext(Microsoft.EntityFrameworkCore.DbContextOptions! options) -> void
+Elsa.Diagnostics.StructuredLogs.Persistence.EntityFrameworkCore.StructuredLogsEfModule
+Elsa.Diagnostics.StructuredLogs.Persistence.EntityFrameworkCore.StructuredLogsEntityFrameworkCoreFeature
+Elsa.Diagnostics.StructuredLogs.Persistence.EntityFrameworkCore.StructuredLogsEntityFrameworkCoreFeature.ConfigureServices(Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> void
+Elsa.Diagnostics.StructuredLogs.Persistence.EntityFrameworkCore.StructuredLogsEntityFrameworkCoreFeature.ConnectionName.get -> string?
+Elsa.Diagnostics.StructuredLogs.Persistence.EntityFrameworkCore.StructuredLogsEntityFrameworkCoreFeature.ConnectionName.set -> void
+Elsa.Diagnostics.StructuredLogs.Persistence.EntityFrameworkCore.StructuredLogsEntityFrameworkCoreFeature.ConnectionString.get -> string?
+Elsa.Diagnostics.StructuredLogs.Persistence.EntityFrameworkCore.StructuredLogsEntityFrameworkCoreFeature.ConnectionString.set -> void
+Elsa.Diagnostics.StructuredLogs.Persistence.EntityFrameworkCore.StructuredLogsEntityFrameworkCoreFeature.Pooling.get -> bool
+Elsa.Diagnostics.StructuredLogs.Persistence.EntityFrameworkCore.StructuredLogsEntityFrameworkCoreFeature.Pooling.set -> void
+Elsa.Diagnostics.StructuredLogs.Persistence.EntityFrameworkCore.StructuredLogsEntityFrameworkCoreFeature.Provider.get -> string!
+Elsa.Diagnostics.StructuredLogs.Persistence.EntityFrameworkCore.StructuredLogsEntityFrameworkCoreFeature.Provider.set -> void
+Elsa.Diagnostics.StructuredLogs.Persistence.EntityFrameworkCore.StructuredLogsEntityFrameworkCoreFeature.Schema.get -> string?
+Elsa.Diagnostics.StructuredLogs.Persistence.EntityFrameworkCore.StructuredLogsEntityFrameworkCoreFeature.Schema.set -> void
+Elsa.Diagnostics.StructuredLogs.Persistence.EntityFrameworkCore.StructuredLogsEntityFrameworkCoreFeature.StructuredLogsEntityFrameworkCoreFeature() -> void
+Elsa.Diagnostics.StructuredLogs.Persistence.EntityFrameworkCore.StructuredLogsMySqlDbContext
+Elsa.Diagnostics.StructuredLogs.Persistence.EntityFrameworkCore.StructuredLogsMySqlDbContext.StructuredLogsMySqlDbContext(Microsoft.EntityFrameworkCore.DbContextOptions<Elsa.Diagnostics.StructuredLogs.Persistence.EntityFrameworkCore.StructuredLogsMySqlDbContext!>! options) -> void
+Elsa.Diagnostics.StructuredLogs.Persistence.EntityFrameworkCore.StructuredLogsPostgreSqlDbContext
+Elsa.Diagnostics.StructuredLogs.Persistence.EntityFrameworkCore.StructuredLogsPostgreSqlDbContext.StructuredLogsPostgreSqlDbContext(Microsoft.EntityFrameworkCore.DbContextOptions<Elsa.Diagnostics.StructuredLogs.Persistence.EntityFrameworkCore.StructuredLogsPostgreSqlDbContext!>! options) -> void
+Elsa.Diagnostics.StructuredLogs.Persistence.EntityFrameworkCore.StructuredLogsSqlServerDbContext
+Elsa.Diagnostics.StructuredLogs.Persistence.EntityFrameworkCore.StructuredLogsSqlServerDbContext.StructuredLogsSqlServerDbContext(Microsoft.EntityFrameworkCore.DbContextOptions<Elsa.Diagnostics.StructuredLogs.Persistence.EntityFrameworkCore.StructuredLogsSqlServerDbContext!>! options) -> void
+Elsa.Diagnostics.StructuredLogs.Persistence.EntityFrameworkCore.StructuredLogsSqliteDbContext
+Elsa.Diagnostics.StructuredLogs.Persistence.EntityFrameworkCore.StructuredLogsSqliteDbContext.StructuredLogsSqliteDbContext(Microsoft.EntityFrameworkCore.DbContextOptions<Elsa.Diagnostics.StructuredLogs.Persistence.EntityFrameworkCore.StructuredLogsSqliteDbContext!>! options) -> void
+abstract Elsa.Diagnostics.StructuredLogs.Persistence.EntityFrameworkCore.StructuredLogsDbContext.ConfigureProvider(Microsoft.EntityFrameworkCore.ModelBuilder! modelBuilder) -> void
+const Elsa.Diagnostics.StructuredLogs.Persistence.EntityFrameworkCore.StructuredLogsEfModule.AppendOperationsTableName = "elsa_structured_log_append_operations" -> string!
+const Elsa.Diagnostics.StructuredLogs.Persistence.EntityFrameworkCore.StructuredLogsEfModule.DefaultConnectionName = "Elsa" -> string!
+const Elsa.Diagnostics.StructuredLogs.Persistence.EntityFrameworkCore.StructuredLogsEfModule.DefaultSqliteConnectionString = "Data Source=elsa.db" -> string!
+const Elsa.Diagnostics.StructuredLogs.Persistence.EntityFrameworkCore.StructuredLogsEfModule.HistoryModuleName = "ElsaStructuredLogs" -> string!
+const Elsa.Diagnostics.StructuredLogs.Persistence.EntityFrameworkCore.StructuredLogsEfModule.RecordsTableName = "elsa_structured_log_records" -> string!
+const Elsa.Diagnostics.StructuredLogs.Persistence.EntityFrameworkCore.StructuredLogsEfModule.SchemaFamily = "StructuredLogs" -> string!
+const Elsa.Diagnostics.StructuredLogs.Persistence.EntityFrameworkCore.StructuredLogsEfModule.SchemaVersion = "1.0.0" -> string!
+const Elsa.Diagnostics.StructuredLogs.Persistence.EntityFrameworkCore.StructuredLogsEfModule.StreamStatesTableName = "elsa_structured_log_stream_states" -> string!
+const Elsa.Diagnostics.StructuredLogs.Persistence.EntityFrameworkCore.StructuredLogsMySqlDbContext.ExpectedProviderName = "MySql.EntityFrameworkCore" -> string!
+const Elsa.Diagnostics.StructuredLogs.Persistence.EntityFrameworkCore.StructuredLogsPostgreSqlDbContext.ExpectedProviderName = "Npgsql.EntityFrameworkCore.PostgreSQL" -> string!
+const Elsa.Diagnostics.StructuredLogs.Persistence.EntityFrameworkCore.StructuredLogsSqlServerDbContext.ExpectedProviderName = "Microsoft.EntityFrameworkCore.SqlServer" -> string!
+const Elsa.Diagnostics.StructuredLogs.Persistence.EntityFrameworkCore.StructuredLogsSqliteDbContext.ExpectedProviderName = "Microsoft.EntityFrameworkCore.Sqlite" -> string!
+override Elsa.Diagnostics.StructuredLogs.Persistence.EntityFrameworkCore.Stores.EfPendingAppend.Equals(object? obj) -> bool
+override Elsa.Diagnostics.StructuredLogs.Persistence.EntityFrameworkCore.Stores.EfPendingAppend.GetHashCode() -> int
+override Elsa.Diagnostics.StructuredLogs.Persistence.EntityFrameworkCore.Stores.EfPendingAppend.ToString() -> string!
+override Elsa.Diagnostics.StructuredLogs.Persistence.EntityFrameworkCore.StructuredLogsDbContext.OnModelCreating(Microsoft.EntityFrameworkCore.ModelBuilder! modelBuilder) -> void
+static Elsa.Diagnostics.StructuredLogs.Persistence.EntityFrameworkCore.DependencyInjection.StructuredLogsEntityFrameworkCoreRegistration.AddStructuredLogsEntityFrameworkCore(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services, Elsa.Diagnostics.StructuredLogs.Persistence.EntityFrameworkCore.DependencyInjection.StructuredLogsEntityFrameworkCoreOptions! options) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
+static Elsa.Diagnostics.StructuredLogs.Persistence.EntityFrameworkCore.Stores.EfPendingAppend.operator !=(Elsa.Diagnostics.StructuredLogs.Persistence.EntityFrameworkCore.Stores.EfPendingAppend? left, Elsa.Diagnostics.StructuredLogs.Persistence.EntityFrameworkCore.Stores.EfPendingAppend? right) -> bool
+static Elsa.Diagnostics.StructuredLogs.Persistence.EntityFrameworkCore.Stores.EfPendingAppend.operator ==(Elsa.Diagnostics.StructuredLogs.Persistence.EntityFrameworkCore.Stores.EfPendingAppend? left, Elsa.Diagnostics.StructuredLogs.Persistence.EntityFrameworkCore.Stores.EfPendingAppend? right) -> bool
+static Elsa.Diagnostics.StructuredLogs.Persistence.EntityFrameworkCore.Stores.StructuredLogAppendFingerprint.Compute(Elsa.Diagnostics.StructuredLogs.Core.Storage.StructuredLogStoreBinding! binding, System.Collections.Generic.IReadOnlyList<Elsa.Diagnostics.StructuredLogs.Persistence.EntityFrameworkCore.Stores.EfPendingAppend!>! items) -> string!
+static Elsa.Diagnostics.StructuredLogs.Persistence.EntityFrameworkCore.StructuredLogsEfModule.HistoryTableName.get -> string!
+static readonly Elsa.Diagnostics.StructuredLogs.Persistence.EntityFrameworkCore.StructuredLogsEfModule.Chain -> Elsa.Persistence.EntityFramework.EfSchemaChain!
+~override Elsa.Diagnostics.StructuredLogs.Persistence.EntityFrameworkCore.Migrations.StructuredLogs.MySql.Initial.BuildTargetModel(Microsoft.EntityFrameworkCore.ModelBuilder modelBuilder) -> void
+~override Elsa.Diagnostics.StructuredLogs.Persistence.EntityFrameworkCore.Migrations.StructuredLogs.MySql.Initial.Down(Microsoft.EntityFrameworkCore.Migrations.MigrationBuilder migrationBuilder) -> void
+~override Elsa.Diagnostics.StructuredLogs.Persistence.EntityFrameworkCore.Migrations.StructuredLogs.MySql.Initial.Up(Microsoft.EntityFrameworkCore.Migrations.MigrationBuilder migrationBuilder) -> void
+~override Elsa.Diagnostics.StructuredLogs.Persistence.EntityFrameworkCore.Migrations.StructuredLogs.PostgreSql.Initial.BuildTargetModel(Microsoft.EntityFrameworkCore.ModelBuilder modelBuilder) -> void
+~override Elsa.Diagnostics.StructuredLogs.Persistence.EntityFrameworkCore.Migrations.StructuredLogs.PostgreSql.Initial.Down(Microsoft.EntityFrameworkCore.Migrations.MigrationBuilder migrationBuilder) -> void
+~override Elsa.Diagnostics.StructuredLogs.Persistence.EntityFrameworkCore.Migrations.StructuredLogs.PostgreSql.Initial.Up(Microsoft.EntityFrameworkCore.Migrations.MigrationBuilder migrationBuilder) -> void
+~override Elsa.Diagnostics.StructuredLogs.Persistence.EntityFrameworkCore.Migrations.StructuredLogs.SqlServer.Initial.BuildTargetModel(Microsoft.EntityFrameworkCore.ModelBuilder modelBuilder) -> void
+~override Elsa.Diagnostics.StructuredLogs.Persistence.EntityFrameworkCore.Migrations.StructuredLogs.SqlServer.Initial.Down(Microsoft.EntityFrameworkCore.Migrations.MigrationBuilder migrationBuilder) -> void
+~override Elsa.Diagnostics.StructuredLogs.Persistence.EntityFrameworkCore.Migrations.StructuredLogs.SqlServer.Initial.Up(Microsoft.EntityFrameworkCore.Migrations.MigrationBuilder migrationBuilder) -> void
+~override Elsa.Diagnostics.StructuredLogs.Persistence.EntityFrameworkCore.Migrations.StructuredLogs.Sqlite.Initial.BuildTargetModel(Microsoft.EntityFrameworkCore.ModelBuilder modelBuilder) -> void
+~override Elsa.Diagnostics.StructuredLogs.Persistence.EntityFrameworkCore.Migrations.StructuredLogs.Sqlite.Initial.Down(Microsoft.EntityFrameworkCore.Migrations.MigrationBuilder migrationBuilder) -> void
+~override Elsa.Diagnostics.StructuredLogs.Persistence.EntityFrameworkCore.Migrations.StructuredLogs.Sqlite.Initial.Up(Microsoft.EntityFrameworkCore.Migrations.MigrationBuilder migrationBuilder) -> void

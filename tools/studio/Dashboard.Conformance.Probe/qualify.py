@@ -212,6 +212,10 @@ class Probe:
         ET.ElementTree(solution).write(producer / "Dashboard.Candidates.slnx", encoding="unicode")
         # Example projects stay outside publishing. The owned producer opts in for
         # both build and pack so their version stamps describe the same inputs.
+        # A packed library needs PublicAPI files to compile, and the examples have none.
+        for project in selected:
+            for name in ("PublicAPI.Shipped.txt", "PublicAPI.Unshipped.txt"):
+                (producer / project.relative_to(REPO).parent / name).touch()
         properties = ["-p:IsPackable=true", "-p:Version=" + self.version, "-p:SourceRevisionId=" + self.source]
         self.run("producer-build", [self.dotnet, "build", "Dashboard.Candidates.slnx", "-c", "Release", *properties], producer)
         for index, project in enumerate(selected):

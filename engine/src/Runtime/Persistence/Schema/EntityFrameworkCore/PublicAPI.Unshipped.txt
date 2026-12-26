@@ -1,0 +1,621 @@
+#nullable enable
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Configuration.ExecutableActivityTemplateEntityConfiguration
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Configuration.ExecutableActivityTemplateEntityConfiguration.Configure(Microsoft.EntityFrameworkCore.Metadata.Builders.EntityTypeBuilder<Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.ExecutableActivityTemplateEntity!>! b) -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Configuration.ExecutableActivityTemplateEntityConfiguration.ExecutableActivityTemplateEntityConfiguration() -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Configuration.ExecutableActivityTemplateHashClaimEntityConfiguration
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Configuration.ExecutableActivityTemplateHashClaimEntityConfiguration.Configure(Microsoft.EntityFrameworkCore.Metadata.Builders.EntityTypeBuilder<Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.ExecutableActivityTemplateHashClaimEntity!>! b) -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Configuration.ExecutableActivityTemplateHashClaimEntityConfiguration.ExecutableActivityTemplateHashClaimEntityConfiguration() -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Configuration.RecurringTriggerScheduleEntityConfiguration
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Configuration.RecurringTriggerScheduleEntityConfiguration.Configure(Microsoft.EntityFrameworkCore.Metadata.Builders.EntityTypeBuilder<Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.RecurringTriggerScheduleEntity!>! b) -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Configuration.RecurringTriggerScheduleEntityConfiguration.RecurringTriggerScheduleEntityConfiguration() -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Configuration.RecurringTriggerScheduleProjectionStateEntityConfiguration
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Configuration.RecurringTriggerScheduleProjectionStateEntityConfiguration.Configure(Microsoft.EntityFrameworkCore.Metadata.Builders.EntityTypeBuilder<Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.RecurringTriggerScheduleProjectionStateEntity!>! b) -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Configuration.RecurringTriggerScheduleProjectionStateEntityConfiguration.RecurringTriggerScheduleProjectionStateEntityConfiguration() -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Configuration.RuntimePostCommitOutboxEntityConfiguration
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Configuration.RuntimePostCommitOutboxEntityConfiguration.Configure(Microsoft.EntityFrameworkCore.Metadata.Builders.EntityTypeBuilder<Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.RuntimePostCommitOutboxEntity!>! b) -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Configuration.RuntimePostCommitOutboxEntityConfiguration.RuntimePostCommitOutboxEntityConfiguration() -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Configuration.WorkflowActivationSlotEntityConfiguration
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Configuration.WorkflowActivationSlotEntityConfiguration.Configure(Microsoft.EntityFrameworkCore.Metadata.Builders.EntityTypeBuilder<Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowActivationSlotEntity!>! b) -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Configuration.WorkflowActivationSlotEntityConfiguration.WorkflowActivationSlotEntityConfiguration() -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Configuration.WorkflowExecutableCoordinationEntityConfiguration
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Configuration.WorkflowExecutableCoordinationEntityConfiguration.Configure(Microsoft.EntityFrameworkCore.Metadata.Builders.EntityTypeBuilder<Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowExecutableCoordinationEntity!>! b) -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Configuration.WorkflowExecutableCoordinationEntityConfiguration.WorkflowExecutableCoordinationEntityConfiguration() -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Configuration.WorkflowExecutableEntityConfiguration
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Configuration.WorkflowExecutableEntityConfiguration.Configure(Microsoft.EntityFrameworkCore.Metadata.Builders.EntityTypeBuilder<Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowExecutableEntity!>! b) -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Configuration.WorkflowExecutableEntityConfiguration.WorkflowExecutableEntityConfiguration() -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Configuration.WorkflowExecutableRootWriteLeaseEntityConfiguration
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Configuration.WorkflowExecutableRootWriteLeaseEntityConfiguration.Configure(Microsoft.EntityFrameworkCore.Metadata.Builders.EntityTypeBuilder<Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowExecutableRootWriteLeaseEntity!>! b) -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Configuration.WorkflowExecutableRootWriteLeaseEntityConfiguration.WorkflowExecutableRootWriteLeaseEntityConfiguration() -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Configuration.WorkflowExecutableSourceReferenceEntityConfiguration
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Configuration.WorkflowExecutableSourceReferenceEntityConfiguration.Configure(Microsoft.EntityFrameworkCore.Metadata.Builders.EntityTypeBuilder<Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowExecutableSourceReferenceEntity!>! b) -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Configuration.WorkflowExecutableSourceReferenceEntityConfiguration.WorkflowExecutableSourceReferenceEntityConfiguration() -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Configuration.WorkflowTestScopeEntityConfiguration
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Configuration.WorkflowTestScopeEntityConfiguration.Configure(Microsoft.EntityFrameworkCore.Metadata.Builders.EntityTypeBuilder<Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowTestScopeEntity!>! b) -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Configuration.WorkflowTestScopeEntityConfiguration.WorkflowTestScopeEntityConfiguration() -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Configuration.WorkflowTriggerBindingEntityConfiguration
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Configuration.WorkflowTriggerBindingEntityConfiguration.Configure(Microsoft.EntityFrameworkCore.Metadata.Builders.EntityTypeBuilder<Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowTriggerBindingEntity!>! b) -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Configuration.WorkflowTriggerBindingEntityConfiguration.WorkflowTriggerBindingEntityConfiguration() -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Configuration.WorkflowTriggerBindingProjectionStateEntityConfiguration
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Configuration.WorkflowTriggerBindingProjectionStateEntityConfiguration.Configure(Microsoft.EntityFrameworkCore.Metadata.Builders.EntityTypeBuilder<Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowTriggerBindingProjectionStateEntity!>! b) -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Configuration.WorkflowTriggerBindingProjectionStateEntityConfiguration.WorkflowTriggerBindingProjectionStateEntityConfiguration() -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.ActivationProjectionStateLifecycle
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.ExecutableActivityTemplateEntity
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.ExecutableActivityTemplateEntity.ContentJson.get -> string!
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.ExecutableActivityTemplateEntity.ContentJson.set -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.ExecutableActivityTemplateEntity.ExecutableActivityTemplateEntity() -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.ExecutableActivityTemplateEntity.Id.get -> string!
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.ExecutableActivityTemplateEntity.Id.set -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.ExecutableActivityTemplateEntity.IncarnationId.get -> string!
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.ExecutableActivityTemplateEntity.IncarnationId.set -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.ExecutableActivityTemplateEntity.Revision.get -> long
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.ExecutableActivityTemplateEntity.Revision.set -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.ExecutableActivityTemplateEntity.SchemaVersion.get -> string!
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.ExecutableActivityTemplateEntity.SchemaVersion.set -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.ExecutableActivityTemplateEntity.ScopeKey.get -> string!
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.ExecutableActivityTemplateEntity.ScopeKey.set -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.ExecutableActivityTemplateEntity.ScopeKeyHash.get -> string!
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.ExecutableActivityTemplateEntity.ScopeKeyHash.set -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.ExecutableActivityTemplateEntity.TemplateHash.get -> string!
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.ExecutableActivityTemplateEntity.TemplateHash.set -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.ExecutableActivityTemplateEntity.TemplateHashHash.get -> string!
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.ExecutableActivityTemplateEntity.TemplateHashHash.set -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.ExecutableActivityTemplateEntity.TemplateId.get -> string!
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.ExecutableActivityTemplateEntity.TemplateId.set -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.ExecutableActivityTemplateEntity.TemplateIdHash.get -> string!
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.ExecutableActivityTemplateEntity.TemplateIdHash.set -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.ExecutableActivityTemplateEntity.TemplateIdOrderKey.get -> string!
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.ExecutableActivityTemplateEntity.TemplateIdOrderKey.set -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.ExecutableActivityTemplateHashClaimEntity
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.ExecutableActivityTemplateHashClaimEntity.ContentJson.get -> string!
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.ExecutableActivityTemplateHashClaimEntity.ContentJson.set -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.ExecutableActivityTemplateHashClaimEntity.ExecutableActivityTemplateHashClaimEntity() -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.ExecutableActivityTemplateHashClaimEntity.Id.get -> string!
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.ExecutableActivityTemplateHashClaimEntity.Id.set -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.ExecutableActivityTemplateHashClaimEntity.IncarnationId.get -> string!
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.ExecutableActivityTemplateHashClaimEntity.IncarnationId.set -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.ExecutableActivityTemplateHashClaimEntity.Revision.get -> long
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.ExecutableActivityTemplateHashClaimEntity.Revision.set -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.ExecutableActivityTemplateHashClaimEntity.SchemaVersion.get -> string!
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.ExecutableActivityTemplateHashClaimEntity.SchemaVersion.set -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.ExecutableActivityTemplateHashClaimEntity.ScopeKey.get -> string!
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.ExecutableActivityTemplateHashClaimEntity.ScopeKey.set -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.ExecutableActivityTemplateHashClaimEntity.ScopeKeyHash.get -> string!
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.ExecutableActivityTemplateHashClaimEntity.ScopeKeyHash.set -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.ExecutableActivityTemplateHashClaimEntity.TemplateHash.get -> string!
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.ExecutableActivityTemplateHashClaimEntity.TemplateHash.set -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.ExecutableActivityTemplateHashClaimEntity.TemplateHashHash.get -> string!
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.ExecutableActivityTemplateHashClaimEntity.TemplateHashHash.set -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.ExecutableActivityTemplateHashClaimEntity.TemplateId.get -> string!
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.ExecutableActivityTemplateHashClaimEntity.TemplateId.set -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.RecurringTriggerScheduleEntity
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.RecurringTriggerScheduleEntity.ActivationId.get -> string?
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.RecurringTriggerScheduleEntity.ActivationId.set -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.RecurringTriggerScheduleEntity.ActivationIdHash.get -> string?
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.RecurringTriggerScheduleEntity.ActivationIdHash.set -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.RecurringTriggerScheduleEntity.ActivationIdOrderKey.get -> string?
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.RecurringTriggerScheduleEntity.ActivationIdOrderKey.set -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.RecurringTriggerScheduleEntity.ArtifactId.get -> string?
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.RecurringTriggerScheduleEntity.ArtifactId.set -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.RecurringTriggerScheduleEntity.ArtifactIdHash.get -> string?
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.RecurringTriggerScheduleEntity.ArtifactIdHash.set -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.RecurringTriggerScheduleEntity.ArtifactIdOrderKey.get -> string?
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.RecurringTriggerScheduleEntity.ArtifactIdOrderKey.set -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.RecurringTriggerScheduleEntity.ClaimOwnerId.get -> string?
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.RecurringTriggerScheduleEntity.ClaimOwnerId.set -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.RecurringTriggerScheduleEntity.ClaimToken.get -> long
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.RecurringTriggerScheduleEntity.ClaimToken.set -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.RecurringTriggerScheduleEntity.ClaimedAtOffsetMinutes.get -> int?
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.RecurringTriggerScheduleEntity.ClaimedAtOffsetMinutes.set -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.RecurringTriggerScheduleEntity.ClaimedAtUtcTicks.get -> long?
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.RecurringTriggerScheduleEntity.ClaimedAtUtcTicks.set -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.RecurringTriggerScheduleEntity.ContentJson.get -> string!
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.RecurringTriggerScheduleEntity.ContentJson.set -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.RecurringTriggerScheduleEntity.CreatedAtOffsetMinutes.get -> int
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.RecurringTriggerScheduleEntity.CreatedAtOffsetMinutes.set -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.RecurringTriggerScheduleEntity.CreatedAtUtcTicks.get -> long
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.RecurringTriggerScheduleEntity.CreatedAtUtcTicks.set -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.RecurringTriggerScheduleEntity.ExecutableNodeId.get -> string?
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.RecurringTriggerScheduleEntity.ExecutableNodeId.set -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.RecurringTriggerScheduleEntity.Expression.get -> string!
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.RecurringTriggerScheduleEntity.Expression.set -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.RecurringTriggerScheduleEntity.FailureCount.get -> int
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.RecurringTriggerScheduleEntity.FailureCount.set -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.RecurringTriggerScheduleEntity.Id.get -> string!
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.RecurringTriggerScheduleEntity.Id.set -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.RecurringTriggerScheduleEntity.IsActive.get -> bool
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.RecurringTriggerScheduleEntity.IsActive.set -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.RecurringTriggerScheduleEntity.Kind.get -> int
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.RecurringTriggerScheduleEntity.Kind.set -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.RecurringTriggerScheduleEntity.NextOccurrenceOffsetMinutes.get -> int
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.RecurringTriggerScheduleEntity.NextOccurrenceOffsetMinutes.set -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.RecurringTriggerScheduleEntity.NextOccurrenceUtcTicks.get -> long
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.RecurringTriggerScheduleEntity.NextOccurrenceUtcTicks.set -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.RecurringTriggerScheduleEntity.RecurringTriggerScheduleEntity() -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.RecurringTriggerScheduleEntity.Revision.get -> long
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.RecurringTriggerScheduleEntity.Revision.set -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.RecurringTriggerScheduleEntity.ScheduleId.get -> string!
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.RecurringTriggerScheduleEntity.ScheduleId.set -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.RecurringTriggerScheduleEntity.ScheduleIdHash.get -> string!
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.RecurringTriggerScheduleEntity.ScheduleIdHash.set -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.RecurringTriggerScheduleEntity.ScheduleIdOrderKey.get -> string!
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.RecurringTriggerScheduleEntity.ScheduleIdOrderKey.set -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.RecurringTriggerScheduleEntity.SchemaVersion.get -> string!
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.RecurringTriggerScheduleEntity.SchemaVersion.set -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.RecurringTriggerScheduleEntity.ScopeKey.get -> string!
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.RecurringTriggerScheduleEntity.ScopeKey.set -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.RecurringTriggerScheduleEntity.ScopeKeyHash.get -> string!
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.RecurringTriggerScheduleEntity.ScopeKeyHash.set -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.RecurringTriggerScheduleEntity.SlotId.get -> string?
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.RecurringTriggerScheduleEntity.SlotId.set -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.RecurringTriggerScheduleEntity.StimulusHash.get -> string?
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.RecurringTriggerScheduleEntity.StimulusHash.set -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.RecurringTriggerScheduleEntity.StimulusType.get -> string?
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.RecurringTriggerScheduleEntity.StimulusType.set -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.RecurringTriggerScheduleEntity.VisibleAfterOffsetMinutes.get -> int?
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.RecurringTriggerScheduleEntity.VisibleAfterOffsetMinutes.set -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.RecurringTriggerScheduleEntity.VisibleAfterUtcTicks.get -> long?
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.RecurringTriggerScheduleEntity.VisibleAfterUtcTicks.set -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.RecurringTriggerScheduleProjectionStateEntity
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.RecurringTriggerScheduleProjectionStateEntity.ActivationId.get -> string!
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.RecurringTriggerScheduleProjectionStateEntity.ActivationId.set -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.RecurringTriggerScheduleProjectionStateEntity.ActivationIdHash.get -> string!
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.RecurringTriggerScheduleProjectionStateEntity.ActivationIdHash.set -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.RecurringTriggerScheduleProjectionStateEntity.ActivationIdOrderKey.get -> string!
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.RecurringTriggerScheduleProjectionStateEntity.ActivationIdOrderKey.set -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.RecurringTriggerScheduleProjectionStateEntity.ArtifactId.get -> string?
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.RecurringTriggerScheduleProjectionStateEntity.ArtifactId.set -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.RecurringTriggerScheduleProjectionStateEntity.ArtifactIdHash.get -> string?
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.RecurringTriggerScheduleProjectionStateEntity.ArtifactIdHash.set -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.RecurringTriggerScheduleProjectionStateEntity.ArtifactIdOrderKey.get -> string?
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.RecurringTriggerScheduleProjectionStateEntity.ArtifactIdOrderKey.set -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.RecurringTriggerScheduleProjectionStateEntity.ContentJson.get -> string!
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.RecurringTriggerScheduleProjectionStateEntity.ContentJson.set -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.RecurringTriggerScheduleProjectionStateEntity.Id.get -> string!
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.RecurringTriggerScheduleProjectionStateEntity.Id.set -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.RecurringTriggerScheduleProjectionStateEntity.IsActive.get -> bool
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.RecurringTriggerScheduleProjectionStateEntity.IsActive.set -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.RecurringTriggerScheduleProjectionStateEntity.ProjectionFingerprint.get -> string!
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.RecurringTriggerScheduleProjectionStateEntity.ProjectionFingerprint.set -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.RecurringTriggerScheduleProjectionStateEntity.RecurringTriggerScheduleProjectionStateEntity() -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.RecurringTriggerScheduleProjectionStateEntity.Revision.get -> long
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.RecurringTriggerScheduleProjectionStateEntity.Revision.set -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.RecurringTriggerScheduleProjectionStateEntity.ScheduleCount.get -> int
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.RecurringTriggerScheduleProjectionStateEntity.ScheduleCount.set -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.RecurringTriggerScheduleProjectionStateEntity.ScheduleFingerprintsJson.get -> string!
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.RecurringTriggerScheduleProjectionStateEntity.ScheduleFingerprintsJson.set -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.RecurringTriggerScheduleProjectionStateEntity.ScheduleIdsJson.get -> string!
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.RecurringTriggerScheduleProjectionStateEntity.ScheduleIdsJson.set -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.RecurringTriggerScheduleProjectionStateEntity.SchemaVersion.get -> string!
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.RecurringTriggerScheduleProjectionStateEntity.SchemaVersion.set -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.RecurringTriggerScheduleProjectionStateEntity.ScopeKey.get -> string!
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.RecurringTriggerScheduleProjectionStateEntity.ScopeKey.set -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.RecurringTriggerScheduleProjectionStateEntity.ScopeKeyHash.get -> string!
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.RecurringTriggerScheduleProjectionStateEntity.ScopeKeyHash.set -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.RuntimePostCommitOutboxEntity
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.RuntimePostCommitOutboxEntity.ClaimableAtUtcTicks.get -> long
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.RuntimePostCommitOutboxEntity.ClaimableAtUtcTicks.set -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.RuntimePostCommitOutboxEntity.ClaimableIsEligible.get -> bool
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.RuntimePostCommitOutboxEntity.ClaimableIsEligible.set -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.RuntimePostCommitOutboxEntity.ContentJson.get -> string!
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.RuntimePostCommitOutboxEntity.ContentJson.set -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.RuntimePostCommitOutboxEntity.Id.get -> string!
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.RuntimePostCommitOutboxEntity.Id.set -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.RuntimePostCommitOutboxEntity.OutboxItemId.get -> string!
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.RuntimePostCommitOutboxEntity.OutboxItemId.set -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.RuntimePostCommitOutboxEntity.OutboxItemIdOrderKey.get -> string!
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.RuntimePostCommitOutboxEntity.OutboxItemIdOrderKey.set -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.RuntimePostCommitOutboxEntity.RecordedAtUtcTicks.get -> long
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.RuntimePostCommitOutboxEntity.RecordedAtUtcTicks.set -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.RuntimePostCommitOutboxEntity.Revision.get -> long
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.RuntimePostCommitOutboxEntity.Revision.set -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.RuntimePostCommitOutboxEntity.RuntimePostCommitOutboxEntity() -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.RuntimePostCommitOutboxEntity.SchemaVersion.get -> string!
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.RuntimePostCommitOutboxEntity.SchemaVersion.set -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.RuntimePostCommitOutboxEntity.ScopeKey.get -> string!
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.RuntimePostCommitOutboxEntity.ScopeKey.set -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.RuntimePostCommitOutboxEntity.ScopeKeyHash.get -> string!
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.RuntimePostCommitOutboxEntity.ScopeKeyHash.set -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.RuntimePostCommitOutboxEntity.Status.get -> int
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.RuntimePostCommitOutboxEntity.Status.set -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowActivationSlotEntity
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowActivationSlotEntity.ActiveActivationId.get -> string?
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowActivationSlotEntity.ActiveActivationId.set -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowActivationSlotEntity.ActiveActivationIdHash.get -> string?
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowActivationSlotEntity.ActiveActivationIdHash.set -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowActivationSlotEntity.ActiveActivationIdOrderKey.get -> string?
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowActivationSlotEntity.ActiveActivationIdOrderKey.set -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowActivationSlotEntity.ActiveActivationUniquenessKey.get -> string!
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowActivationSlotEntity.ActiveActivationUniquenessKey.set -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowActivationSlotEntity.ContentJson.get -> string!
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowActivationSlotEntity.ContentJson.set -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowActivationSlotEntity.Id.get -> string!
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowActivationSlotEntity.Id.set -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowActivationSlotEntity.Revision.get -> long
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowActivationSlotEntity.Revision.set -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowActivationSlotEntity.SchemaVersion.get -> string!
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowActivationSlotEntity.SchemaVersion.set -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowActivationSlotEntity.ScopeKey.get -> string!
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowActivationSlotEntity.ScopeKey.set -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowActivationSlotEntity.ScopeKeyHash.get -> string!
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowActivationSlotEntity.ScopeKeyHash.set -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowActivationSlotEntity.SlotId.get -> string!
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowActivationSlotEntity.SlotId.set -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowActivationSlotEntity.SlotIdHash.get -> string!
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowActivationSlotEntity.SlotIdHash.set -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowActivationSlotEntity.SlotIdOrderKey.get -> string!
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowActivationSlotEntity.SlotIdOrderKey.set -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowActivationSlotEntity.SlotName.get -> string!
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowActivationSlotEntity.SlotName.set -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowActivationSlotEntity.SlotNameHash.get -> string!
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowActivationSlotEntity.SlotNameHash.set -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowActivationSlotEntity.SlotNameOrderKey.get -> string!
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowActivationSlotEntity.SlotNameOrderKey.set -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowActivationSlotEntity.SourceId.get -> string?
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowActivationSlotEntity.SourceId.set -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowActivationSlotEntity.SourceKind.get -> string?
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowActivationSlotEntity.SourceKind.set -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowActivationSlotEntity.UnpublishedArtifactIdHash.get -> string?
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowActivationSlotEntity.UnpublishedArtifactIdHash.set -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowActivationSlotEntity.UpdatedAtOffsetMinutes.get -> int
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowActivationSlotEntity.UpdatedAtOffsetMinutes.set -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowActivationSlotEntity.UpdatedAtUtcTicks.get -> long
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowActivationSlotEntity.UpdatedAtUtcTicks.set -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowActivationSlotEntity.WorkflowActivationSlotEntity() -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowActivationSlotEntity.WorkflowDefinitionId.get -> string!
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowActivationSlotEntity.WorkflowDefinitionId.set -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowActivationSlotEntity.WorkflowDefinitionIdHash.get -> string!
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowActivationSlotEntity.WorkflowDefinitionIdHash.set -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowActivationSlotEntity.WorkflowDefinitionIdOrderKey.get -> string!
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowActivationSlotEntity.WorkflowDefinitionIdOrderKey.set -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowExecutableCoordinationEntity
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowExecutableCoordinationEntity.ArtifactId.get -> string!
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowExecutableCoordinationEntity.ArtifactId.set -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowExecutableCoordinationEntity.ArtifactIdHash.get -> string!
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowExecutableCoordinationEntity.ArtifactIdHash.set -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowExecutableCoordinationEntity.ContentJson.get -> string!
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowExecutableCoordinationEntity.ContentJson.set -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowExecutableCoordinationEntity.Id.get -> string!
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowExecutableCoordinationEntity.Id.set -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowExecutableCoordinationEntity.IncarnationId.get -> string!
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowExecutableCoordinationEntity.IncarnationId.set -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowExecutableCoordinationEntity.Revision.get -> long
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowExecutableCoordinationEntity.Revision.set -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowExecutableCoordinationEntity.SavedAtUtcTicks.get -> long
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowExecutableCoordinationEntity.SavedAtUtcTicks.set -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowExecutableCoordinationEntity.SchemaVersion.get -> string!
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowExecutableCoordinationEntity.SchemaVersion.set -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowExecutableCoordinationEntity.ScopeKey.get -> string!
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowExecutableCoordinationEntity.ScopeKey.set -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowExecutableCoordinationEntity.ScopeKeyHash.get -> string!
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowExecutableCoordinationEntity.ScopeKeyHash.set -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowExecutableCoordinationEntity.WorkflowExecutableCoordinationEntity() -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowExecutableEntity
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowExecutableEntity.ArtifactHash.get -> string!
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowExecutableEntity.ArtifactHash.set -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowExecutableEntity.ArtifactId.get -> string!
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowExecutableEntity.ArtifactId.set -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowExecutableEntity.ArtifactIdHash.get -> string!
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowExecutableEntity.ArtifactIdHash.set -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowExecutableEntity.ArtifactIdOrderKey.get -> string!
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowExecutableEntity.ArtifactIdOrderKey.set -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowExecutableEntity.ContentJson.get -> string!
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowExecutableEntity.ContentJson.set -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowExecutableEntity.Id.get -> string!
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowExecutableEntity.Id.set -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowExecutableEntity.IncarnationId.get -> string!
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowExecutableEntity.IncarnationId.set -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowExecutableEntity.IsModelMaterial.get -> bool
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowExecutableEntity.IsModelMaterial.set -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowExecutableEntity.SchemaVersion.get -> string!
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowExecutableEntity.SchemaVersion.set -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowExecutableEntity.ScopeKey.get -> string!
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowExecutableEntity.ScopeKey.set -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowExecutableEntity.ScopeKeyHash.get -> string!
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowExecutableEntity.ScopeKeyHash.set -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowExecutableEntity.WorkflowExecutableEntity() -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowExecutableRootWriteLeaseEntity
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowExecutableRootWriteLeaseEntity.ArtifactId.get -> string!
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowExecutableRootWriteLeaseEntity.ArtifactId.set -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowExecutableRootWriteLeaseEntity.ArtifactIdHash.get -> string!
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowExecutableRootWriteLeaseEntity.ArtifactIdHash.set -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowExecutableRootWriteLeaseEntity.ExpiresAtUtcTicks.get -> long
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowExecutableRootWriteLeaseEntity.ExpiresAtUtcTicks.set -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowExecutableRootWriteLeaseEntity.Id.get -> string!
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowExecutableRootWriteLeaseEntity.Id.set -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowExecutableRootWriteLeaseEntity.IncarnationId.get -> string!
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowExecutableRootWriteLeaseEntity.IncarnationId.set -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowExecutableRootWriteLeaseEntity.LeaseId.get -> string!
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowExecutableRootWriteLeaseEntity.LeaseId.set -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowExecutableRootWriteLeaseEntity.Revision.get -> long
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowExecutableRootWriteLeaseEntity.Revision.set -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowExecutableRootWriteLeaseEntity.SchemaVersion.get -> string!
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowExecutableRootWriteLeaseEntity.SchemaVersion.set -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowExecutableRootWriteLeaseEntity.ScopeKey.get -> string!
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowExecutableRootWriteLeaseEntity.ScopeKey.set -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowExecutableRootWriteLeaseEntity.ScopeKeyHash.get -> string!
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowExecutableRootWriteLeaseEntity.ScopeKeyHash.set -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowExecutableRootWriteLeaseEntity.Token.get -> string!
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowExecutableRootWriteLeaseEntity.Token.set -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowExecutableRootWriteLeaseEntity.WorkflowExecutableRootWriteLeaseEntity() -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowExecutableSourceReferenceEntity
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowExecutableSourceReferenceEntity.ArtifactId.get -> string!
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowExecutableSourceReferenceEntity.ArtifactId.set -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowExecutableSourceReferenceEntity.ArtifactIdHash.get -> string!
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowExecutableSourceReferenceEntity.ArtifactIdHash.set -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowExecutableSourceReferenceEntity.ContentJson.get -> string!
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowExecutableSourceReferenceEntity.ContentJson.set -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowExecutableSourceReferenceEntity.DefinitionId.get -> string!
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowExecutableSourceReferenceEntity.DefinitionId.set -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowExecutableSourceReferenceEntity.DefinitionIdHash.get -> string!
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowExecutableSourceReferenceEntity.DefinitionIdHash.set -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowExecutableSourceReferenceEntity.DefinitionVersionId.get -> string!
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowExecutableSourceReferenceEntity.DefinitionVersionId.set -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowExecutableSourceReferenceEntity.DefinitionVersionIdHash.get -> string!
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowExecutableSourceReferenceEntity.DefinitionVersionIdHash.set -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowExecutableSourceReferenceEntity.ExpiresAtUtcTicks.get -> long?
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowExecutableSourceReferenceEntity.ExpiresAtUtcTicks.set -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowExecutableSourceReferenceEntity.Id.get -> string!
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowExecutableSourceReferenceEntity.Id.set -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowExecutableSourceReferenceEntity.IncarnationId.get -> string!
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowExecutableSourceReferenceEntity.IncarnationId.set -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowExecutableSourceReferenceEntity.IsRetired.get -> bool
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowExecutableSourceReferenceEntity.IsRetired.set -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowExecutableSourceReferenceEntity.Revision.get -> long
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowExecutableSourceReferenceEntity.Revision.set -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowExecutableSourceReferenceEntity.SchemaVersion.get -> string!
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowExecutableSourceReferenceEntity.SchemaVersion.set -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowExecutableSourceReferenceEntity.Scope.get -> string!
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowExecutableSourceReferenceEntity.Scope.set -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowExecutableSourceReferenceEntity.ScopeKey.get -> string!
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowExecutableSourceReferenceEntity.ScopeKey.set -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowExecutableSourceReferenceEntity.ScopeKeyHash.get -> string!
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowExecutableSourceReferenceEntity.ScopeKeyHash.set -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowExecutableSourceReferenceEntity.ScopeKeyOrderKey.get -> string!
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowExecutableSourceReferenceEntity.ScopeKeyOrderKey.set -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowExecutableSourceReferenceEntity.SourceReferenceId.get -> string!
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowExecutableSourceReferenceEntity.SourceReferenceId.set -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowExecutableSourceReferenceEntity.SourceReferenceIdHash.get -> string!
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowExecutableSourceReferenceEntity.SourceReferenceIdHash.set -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowExecutableSourceReferenceEntity.SourceReferenceIdOrderKey.get -> string!
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowExecutableSourceReferenceEntity.SourceReferenceIdOrderKey.set -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowExecutableSourceReferenceEntity.WorkflowExecutableSourceReferenceEntity() -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowTestScopeEntity
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowTestScopeEntity.AccessScopeKey.get -> string!
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowTestScopeEntity.AccessScopeKey.set -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowTestScopeEntity.AccessScopeKeyHash.get -> string!
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowTestScopeEntity.AccessScopeKeyHash.set -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowTestScopeEntity.ContentJson.get -> string!
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowTestScopeEntity.ContentJson.set -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowTestScopeEntity.ExpiresAtUtcTicks.get -> long
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowTestScopeEntity.ExpiresAtUtcTicks.set -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowTestScopeEntity.Id.get -> string!
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowTestScopeEntity.Id.set -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowTestScopeEntity.Partition.get -> string!
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowTestScopeEntity.Partition.set -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowTestScopeEntity.PartitionHash.get -> string!
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowTestScopeEntity.PartitionHash.set -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowTestScopeEntity.PartitionOrderKey.get -> string!
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowTestScopeEntity.PartitionOrderKey.set -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowTestScopeEntity.Revision.get -> long
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowTestScopeEntity.Revision.set -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowTestScopeEntity.SchemaVersion.get -> string!
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowTestScopeEntity.SchemaVersion.set -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowTestScopeEntity.ScopeId.get -> string!
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowTestScopeEntity.ScopeId.set -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowTestScopeEntity.ScopeIdHash.get -> string!
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowTestScopeEntity.ScopeIdHash.set -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowTestScopeEntity.ScopeIdOrderKey.get -> string!
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowTestScopeEntity.ScopeIdOrderKey.set -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowTestScopeEntity.State.get -> int
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowTestScopeEntity.State.set -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowTestScopeEntity.TenantId.get -> string?
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowTestScopeEntity.TenantId.set -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowTestScopeEntity.TenantIdHash.get -> string?
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowTestScopeEntity.TenantIdHash.set -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowTestScopeEntity.WorkflowTestScopeEntity() -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowTriggerBindingEntity
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowTriggerBindingEntity.ActivationId.get -> string?
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowTriggerBindingEntity.ActivationId.set -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowTriggerBindingEntity.ActivationIdHash.get -> string?
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowTriggerBindingEntity.ActivationIdHash.set -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowTriggerBindingEntity.ActivationIdOrderKey.get -> string?
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowTriggerBindingEntity.ActivationIdOrderKey.set -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowTriggerBindingEntity.ArtifactHash.get -> string!
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowTriggerBindingEntity.ArtifactHash.set -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowTriggerBindingEntity.ArtifactId.get -> string!
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowTriggerBindingEntity.ArtifactId.set -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowTriggerBindingEntity.ArtifactIdHash.get -> string!
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowTriggerBindingEntity.ArtifactIdHash.set -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowTriggerBindingEntity.ArtifactIdOrderKey.get -> string!
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowTriggerBindingEntity.ArtifactIdOrderKey.set -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowTriggerBindingEntity.ArtifactVersion.get -> string!
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowTriggerBindingEntity.ArtifactVersion.set -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowTriggerBindingEntity.Cardinality.get -> int
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowTriggerBindingEntity.Cardinality.set -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowTriggerBindingEntity.ContentJson.get -> string!
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowTriggerBindingEntity.ContentJson.set -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowTriggerBindingEntity.CorrelationScope.get -> string?
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowTriggerBindingEntity.CorrelationScope.set -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowTriggerBindingEntity.CreatedAtOffsetMinutes.get -> int
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowTriggerBindingEntity.CreatedAtOffsetMinutes.set -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowTriggerBindingEntity.CreatedAtUtcTicks.get -> long
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowTriggerBindingEntity.CreatedAtUtcTicks.set -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowTriggerBindingEntity.DefinitionId.get -> string!
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowTriggerBindingEntity.DefinitionId.set -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowTriggerBindingEntity.ExecutableNodeId.get -> string!
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowTriggerBindingEntity.ExecutableNodeId.set -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowTriggerBindingEntity.Id.get -> string!
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowTriggerBindingEntity.Id.set -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowTriggerBindingEntity.IsActive.get -> bool
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowTriggerBindingEntity.IsActive.set -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowTriggerBindingEntity.Revision.get -> long
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowTriggerBindingEntity.Revision.set -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowTriggerBindingEntity.SchemaVersion.get -> string!
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowTriggerBindingEntity.SchemaVersion.set -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowTriggerBindingEntity.ScopeKey.get -> string!
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowTriggerBindingEntity.ScopeKey.set -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowTriggerBindingEntity.ScopeKeyHash.get -> string!
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowTriggerBindingEntity.ScopeKeyHash.set -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowTriggerBindingEntity.SlotId.get -> string?
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowTriggerBindingEntity.SlotId.set -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowTriggerBindingEntity.StimulusHash.get -> string!
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowTriggerBindingEntity.StimulusHash.set -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowTriggerBindingEntity.StimulusLookupKey.get -> string!
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowTriggerBindingEntity.StimulusLookupKey.set -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowTriggerBindingEntity.StimulusType.get -> string!
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowTriggerBindingEntity.StimulusType.set -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowTriggerBindingEntity.StimulusTypeLookupKey.get -> string!
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowTriggerBindingEntity.StimulusTypeLookupKey.set -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowTriggerBindingEntity.TriggerBindingId.get -> string!
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowTriggerBindingEntity.TriggerBindingId.set -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowTriggerBindingEntity.TriggerBindingIdHash.get -> string!
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowTriggerBindingEntity.TriggerBindingIdHash.set -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowTriggerBindingEntity.TriggerBindingIdOrderKey.get -> string!
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowTriggerBindingEntity.TriggerBindingIdOrderKey.set -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowTriggerBindingEntity.WorkflowTriggerBindingEntity() -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowTriggerBindingProjectionStateEntity
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowTriggerBindingProjectionStateEntity.ActivationId.get -> string!
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowTriggerBindingProjectionStateEntity.ActivationId.set -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowTriggerBindingProjectionStateEntity.ActivationIdHash.get -> string!
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowTriggerBindingProjectionStateEntity.ActivationIdHash.set -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowTriggerBindingProjectionStateEntity.ActivationIdOrderKey.get -> string!
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowTriggerBindingProjectionStateEntity.ActivationIdOrderKey.set -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowTriggerBindingProjectionStateEntity.BindingCount.get -> int
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowTriggerBindingProjectionStateEntity.BindingCount.set -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowTriggerBindingProjectionStateEntity.ContentJson.get -> string!
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowTriggerBindingProjectionStateEntity.ContentJson.set -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowTriggerBindingProjectionStateEntity.Id.get -> string!
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowTriggerBindingProjectionStateEntity.Id.set -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowTriggerBindingProjectionStateEntity.IsActive.get -> bool
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowTriggerBindingProjectionStateEntity.IsActive.set -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowTriggerBindingProjectionStateEntity.ProjectionFingerprint.get -> string!
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowTriggerBindingProjectionStateEntity.ProjectionFingerprint.set -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowTriggerBindingProjectionStateEntity.Revision.get -> long
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowTriggerBindingProjectionStateEntity.Revision.set -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowTriggerBindingProjectionStateEntity.SchemaVersion.get -> string!
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowTriggerBindingProjectionStateEntity.SchemaVersion.set -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowTriggerBindingProjectionStateEntity.ScopeKey.get -> string!
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowTriggerBindingProjectionStateEntity.ScopeKey.set -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowTriggerBindingProjectionStateEntity.ScopeKeyHash.get -> string!
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowTriggerBindingProjectionStateEntity.ScopeKeyHash.set -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowTriggerBindingProjectionStateEntity.WorkflowTriggerBindingProjectionStateEntity() -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Migrations.Runtime.MySql.Initial
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Migrations.Runtime.MySql.Initial.Initial() -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Migrations.Runtime.PostgreSql.Initial
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Migrations.Runtime.PostgreSql.Initial.Initial() -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Migrations.Runtime.SqlServer.Initial
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Migrations.Runtime.SqlServer.Initial.Initial() -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Migrations.Runtime.Sqlite.Initial
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Migrations.Runtime.Sqlite.Initial.Initial() -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.RuntimeActivationSlotEfModule
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.RuntimeArtifactEfModule
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.RuntimeDbContext
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.RuntimeDbContext.ExecutableActivityTemplateHashClaims.get -> Microsoft.EntityFrameworkCore.DbSet<Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.ExecutableActivityTemplateHashClaimEntity!>!
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.RuntimeDbContext.ExecutableActivityTemplates.get -> Microsoft.EntityFrameworkCore.DbSet<Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.ExecutableActivityTemplateEntity!>!
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.RuntimeDbContext.RecurringTriggerScheduleProjectionStates.get -> Microsoft.EntityFrameworkCore.DbSet<Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.RecurringTriggerScheduleProjectionStateEntity!>!
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.RuntimeDbContext.RecurringTriggerSchedules.get -> Microsoft.EntityFrameworkCore.DbSet<Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.RecurringTriggerScheduleEntity!>!
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.RuntimeDbContext.RuntimeDbContext(Microsoft.EntityFrameworkCore.DbContextOptions! options) -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.RuntimeDbContext.RuntimePostCommitOutbox.get -> Microsoft.EntityFrameworkCore.DbSet<Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.RuntimePostCommitOutboxEntity!>!
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.RuntimeDbContext.WorkflowActivationSlots.get -> Microsoft.EntityFrameworkCore.DbSet<Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowActivationSlotEntity!>!
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.RuntimeDbContext.WorkflowExecutableCoordinations.get -> Microsoft.EntityFrameworkCore.DbSet<Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowExecutableCoordinationEntity!>!
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.RuntimeDbContext.WorkflowExecutableRootWriteLeases.get -> Microsoft.EntityFrameworkCore.DbSet<Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowExecutableRootWriteLeaseEntity!>!
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.RuntimeDbContext.WorkflowExecutableSourceReferences.get -> Microsoft.EntityFrameworkCore.DbSet<Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowExecutableSourceReferenceEntity!>!
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.RuntimeDbContext.WorkflowExecutables.get -> Microsoft.EntityFrameworkCore.DbSet<Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowExecutableEntity!>!
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.RuntimeDbContext.WorkflowTestScopes.get -> Microsoft.EntityFrameworkCore.DbSet<Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowTestScopeEntity!>!
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.RuntimeDbContext.WorkflowTriggerBindingProjectionStates.get -> Microsoft.EntityFrameworkCore.DbSet<Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowTriggerBindingProjectionStateEntity!>!
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.RuntimeDbContext.WorkflowTriggerBindings.get -> Microsoft.EntityFrameworkCore.DbSet<Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.WorkflowTriggerBindingEntity!>!
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.RuntimeEfModule
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.RuntimeMySqlDbContext
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.RuntimeMySqlDbContext.RuntimeMySqlDbContext(Microsoft.EntityFrameworkCore.DbContextOptions<Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.RuntimeMySqlDbContext!>! options) -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.RuntimeOperationalStateEfModule
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.RuntimePostCommitOutboxEfModule
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.RuntimePostgreSqlDbContext
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.RuntimePostgreSqlDbContext.RuntimePostgreSqlDbContext(Microsoft.EntityFrameworkCore.DbContextOptions<Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.RuntimePostgreSqlDbContext!>! options) -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.RuntimeSqlServerDbContext
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.RuntimeSqlServerDbContext.RuntimeSqlServerDbContext(Microsoft.EntityFrameworkCore.DbContextOptions<Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.RuntimeSqlServerDbContext!>! options) -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.RuntimeSqliteDbContext
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.RuntimeSqliteDbContext.RuntimeSqliteDbContext(Microsoft.EntityFrameworkCore.DbContextOptions<Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.RuntimeSqliteDbContext!>! options) -> void
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.RuntimeTriggerBindingEfModule
+Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.RuntimeWorkflowTestScopeEfModule
+abstract Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.RuntimeDbContext.ConfigureProvider(Microsoft.EntityFrameworkCore.ModelBuilder! modelBuilder) -> void
+const Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.ActivationProjectionStateLifecycle.CreationRevision = 1 -> long
+const Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.RuntimeActivationSlotEfModule.SchemaFamily = "RuntimeActivationSlot" -> string!
+const Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.RuntimeActivationSlotEfModule.SchemaVersion = "1.0.0" -> string!
+const Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.RuntimeActivationSlotEfModule.SlotIdMaximumLength = 281 -> int
+const Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.RuntimeActivationSlotEfModule.SlotIdOrderKeyMaximumLength = 1128 -> int
+const Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.RuntimeActivationSlotEfModule.SlotIdProjectionMaximumLength = 752 -> int
+const Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.RuntimeActivationSlotEfModule.TableName = "elsa_runtime_workflow_activation_slot" -> string!
+const Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.RuntimeArtifactEfModule.ExecutableActivityTemplateHashClaimTableName = "elsa_runtime_executable_activity_template_hash_claim" -> string!
+const Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.RuntimeArtifactEfModule.ExecutableActivityTemplateTableName = "elsa_runtime_executable_activity_template" -> string!
+const Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.RuntimeArtifactEfModule.HashMaximumLength = 450 -> int
+const Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.RuntimeArtifactEfModule.IdentityMaximumLength = 128 -> int
+const Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.RuntimeArtifactEfModule.IdentityProjectionMaximumLength = 512 -> int
+const Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.RuntimeArtifactEfModule.SchemaFamily = "RuntimeArtifact" -> string!
+const Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.RuntimeArtifactEfModule.SchemaVersion = "1.0.0" -> string!
+const Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.RuntimeArtifactEfModule.ScopeMaximumLength = 32 -> int
+const Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.RuntimeArtifactEfModule.SourceReferenceTableName = "elsa_runtime_workflow_executable_source_reference" -> string!
+const Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.RuntimeArtifactEfModule.WorkflowExecutableCoordinationTableName = "elsa_runtime_workflow_executable_coordination" -> string!
+const Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.RuntimeArtifactEfModule.WorkflowExecutableDependencyTableName = "elsa_runtime_workflow_executable_dependency" -> string!
+const Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.RuntimeArtifactEfModule.WorkflowExecutableRootWriteLeaseTableName = "elsa_runtime_workflow_executable_root_write_lease" -> string!
+const Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.RuntimeArtifactEfModule.WorkflowExecutableTableName = "elsa_runtime_workflow_executable" -> string!
+const Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.RuntimeEfModule.DefaultConnectionName = "Elsa" -> string!
+const Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.RuntimeEfModule.DefaultSqliteConnectionString = "Data Source=elsa.db" -> string!
+const Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.RuntimeEfModule.HistoryModuleName = "ElsaRuntime" -> string!
+const Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.RuntimeMySqlDbContext.ExpectedProviderName = "MySql.EntityFrameworkCore" -> string!
+const Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.RuntimeOperationalStateEfModule.CompositeIdentityMaximumLength = 264 -> int
+const Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.RuntimeOperationalStateEfModule.IdentityMaximumLength = 128 -> int
+const Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.RuntimeOperationalStateEfModule.IdentityProjectionMaximumLength = 344 -> int
+const Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.RuntimeOperationalStateEfModule.OrderKeyMaximumLength = 516 -> int
+const Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.RuntimeOperationalStateEfModule.RecurringScheduleIdMaximumLength = 1539 -> int
+const Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.RuntimeOperationalStateEfModule.RecurringScheduleIdOrderKeyMaximumLength = 6160 -> int
+const Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.RuntimeOperationalStateEfModule.RecurringScheduleIdProjectionMaximumLength = 4104 -> int
+const Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.RuntimeOperationalStateEfModule.RecurringScheduleProjectionStateTableName = "elsa_runtime_recurring_schedule_projection_state" -> string!
+const Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.RuntimeOperationalStateEfModule.RecurringScheduleTableName = "elsa_runtime_recurring_trigger_schedule" -> string!
+const Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.RuntimeOperationalStateEfModule.SchemaFamily = "RuntimeOperationalState" -> string!
+const Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.RuntimeOperationalStateEfModule.SchemaVersion = "1.0.0" -> string!
+const Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.RuntimeOperationalStateEfModule.ScopeProjectionMaximumLength = 684 -> int
+const Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.RuntimePostCommitOutboxEfModule.PhysicalIdentityMaximumLength = 256 -> int
+const Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.RuntimePostCommitOutboxEfModule.SchemaFamily = "RuntimePostCommitOutbox" -> string!
+const Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.RuntimePostCommitOutboxEfModule.SchemaVersion = "1.0.0" -> string!
+const Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.RuntimePostCommitOutboxEfModule.TableName = "elsa_runtime_post_commit_outbox" -> string!
+const Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.RuntimePostgreSqlDbContext.ExpectedProviderName = "Npgsql.EntityFrameworkCore.PostgreSQL" -> string!
+const Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.RuntimeSqlServerDbContext.ExpectedProviderName = "Microsoft.EntityFrameworkCore.SqlServer" -> string!
+const Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.RuntimeSqliteDbContext.ExpectedProviderName = "Microsoft.EntityFrameworkCore.Sqlite" -> string!
+const Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.RuntimeTriggerBindingEfModule.IdentityMaximumLength = 128 -> int
+const Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.RuntimeTriggerBindingEfModule.IdentityProjectionMaximumLength = 344 -> int
+const Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.RuntimeTriggerBindingEfModule.ProjectionStateTableName = "elsa_runtime_trigger_binding_projection_state" -> string!
+const Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.RuntimeTriggerBindingEfModule.SchemaFamily = "RuntimeTriggerBinding" -> string!
+const Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.RuntimeTriggerBindingEfModule.SchemaVersion = "1.0.0" -> string!
+const Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.RuntimeTriggerBindingEfModule.StimulusTypeMaximumLength = 240 -> int
+const Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.RuntimeTriggerBindingEfModule.StimulusTypeProjectionMaximumLength = 640 -> int
+const Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.RuntimeTriggerBindingEfModule.TableName = "elsa_runtime_workflow_trigger_binding" -> string!
+const Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.RuntimeWorkflowTestScopeEfModule.IdentityMaximumLength = 128 -> int
+const Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.RuntimeWorkflowTestScopeEfModule.IdentityProjectionMaximumLength = 450 -> int
+const Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.RuntimeWorkflowTestScopeEfModule.MaximumPageSize = 100 -> int
+const Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.RuntimeWorkflowTestScopeEfModule.OrderKeyMaximumLength = 516 -> int
+const Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.RuntimeWorkflowTestScopeEfModule.SchemaFamily = "RuntimeWorkflowTestScope" -> string!
+const Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.RuntimeWorkflowTestScopeEfModule.SchemaVersion = "1.0.0" -> string!
+const Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.RuntimeWorkflowTestScopeEfModule.TableName = "elsa_runtime_workflow_test_scope" -> string!
+const Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.RuntimeWorkflowTestScopeEfModule.TenantProjectionMaximumLength = 684 -> int
+override Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.RuntimeDbContext.OnModelCreating(Microsoft.EntityFrameworkCore.ModelBuilder! modelBuilder) -> void
+static Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.ActivationProjectionStateLifecycle.EnsurePreparable(bool isActive, long revision, string! projection, string! activationId) -> void
+static Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.ActivationProjectionStateLifecycle.Read(bool isActive, long revision) -> Elsa.Workflows.Runtime.Core.Models.WorkflowActivationProjectionState
+static Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.RuntimeEfModule.HistoryTableName.get -> string!
+static readonly Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.RuntimeActivationSlotEfModule.Chain -> Elsa.Persistence.EntityFramework.EfSchemaChain!
+static readonly Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.RuntimeArtifactEfModule.Chain -> Elsa.Persistence.EntityFramework.EfSchemaChain!
+static readonly Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.RuntimeOperationalStateEfModule.Chain -> Elsa.Persistence.EntityFramework.EfSchemaChain!
+static readonly Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.RuntimePostCommitOutboxEfModule.Chain -> Elsa.Persistence.EntityFramework.EfSchemaChain!
+static readonly Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.RuntimeTriggerBindingEfModule.Chain -> Elsa.Persistence.EntityFramework.EfSchemaChain!
+static readonly Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.RuntimeWorkflowTestScopeEfModule.Chain -> Elsa.Persistence.EntityFramework.EfSchemaChain!
+~override Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Migrations.Runtime.MySql.Initial.BuildTargetModel(Microsoft.EntityFrameworkCore.ModelBuilder modelBuilder) -> void
+~override Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Migrations.Runtime.MySql.Initial.Down(Microsoft.EntityFrameworkCore.Migrations.MigrationBuilder migrationBuilder) -> void
+~override Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Migrations.Runtime.MySql.Initial.Up(Microsoft.EntityFrameworkCore.Migrations.MigrationBuilder migrationBuilder) -> void
+~override Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Migrations.Runtime.PostgreSql.Initial.BuildTargetModel(Microsoft.EntityFrameworkCore.ModelBuilder modelBuilder) -> void
+~override Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Migrations.Runtime.PostgreSql.Initial.Down(Microsoft.EntityFrameworkCore.Migrations.MigrationBuilder migrationBuilder) -> void
+~override Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Migrations.Runtime.PostgreSql.Initial.Up(Microsoft.EntityFrameworkCore.Migrations.MigrationBuilder migrationBuilder) -> void
+~override Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Migrations.Runtime.SqlServer.Initial.BuildTargetModel(Microsoft.EntityFrameworkCore.ModelBuilder modelBuilder) -> void
+~override Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Migrations.Runtime.SqlServer.Initial.Down(Microsoft.EntityFrameworkCore.Migrations.MigrationBuilder migrationBuilder) -> void
+~override Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Migrations.Runtime.SqlServer.Initial.Up(Microsoft.EntityFrameworkCore.Migrations.MigrationBuilder migrationBuilder) -> void
+~override Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Migrations.Runtime.Sqlite.Initial.BuildTargetModel(Microsoft.EntityFrameworkCore.ModelBuilder modelBuilder) -> void
+~override Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Migrations.Runtime.Sqlite.Initial.Down(Microsoft.EntityFrameworkCore.Migrations.MigrationBuilder migrationBuilder) -> void
+~override Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Migrations.Runtime.Sqlite.Initial.Up(Microsoft.EntityFrameworkCore.Migrations.MigrationBuilder migrationBuilder) -> void

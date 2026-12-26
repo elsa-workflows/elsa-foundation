@@ -80,14 +80,14 @@ as:
 ```
 
 A `Secret` binding is not evaluated as an expression. Publish compiles it into a secret read that carries the reference
-and no value, the persisted activity input holds only that reference, and the workflow runtime resolves it each time the
-activity is activated, through its own `IRuntimeSecretResolver` contract (spec 188).
+and no value, the engine keeps that reference on the hosted node, never in inputs, only credential inputs of installed activities
+accept one, and the host resolves it each time the activity runs, through the engine's `IRuntimeSecretResolver` contract (spec 188).
 
 The bridge [`Elsa.Secrets.Workflows`](../Workflows/README.md) (feature `SecretsWorkflows`) implements that contract over
 `ISecretValueResolver`, so replacing `ISecretValueResolver` also changes what workflows resolve:
 
-- The tenant is the one the runtime hands over: the execution partition read at activation, which on the background
-  drain path is the host's persistence scope (spec 188 research R2). No binding, setting or default selects it.
+- The tenant is the shell's, and only for a run of that tenant or its Test Run namespace. No binding, setting or default
+  selects it.
 - The latest active version is read at every activation and never written back into workflow state, so a rotation takes
   effect at the next activation without republishing.
 - A failure faults the activity with the reference name and the failure code only. `StoreUnavailable` is retryable and
@@ -103,8 +103,7 @@ The bridge [`Elsa.Secrets.Workflows`](../Workflows/README.md) (feature `SecretsW
   throw, with a fixed error that carries nothing from the exception; a canceled token still propagates as a
   cancellation. A name `ISecretNameValidator` refuses is `NotFound`, before the repository is read. The full table is
   in spec 188's `contracts/runtime-secret-resolution.md`.
-- In the pinned classic runtime, a secret-bound activity without a resolver waits with an
-  activation-failure incident instead of faulting. A shell that composes another `IRuntimeSecretResolver` beside it
+- Without a resolver the step faults with `hosted.secret-unavailable`. A shell that composes another `IRuntimeSecretResolver` beside it
   does not activate: the bridge refuses one registered before it, and the activities runtime's startup check refuses
   one registered after it, each naming both.
 

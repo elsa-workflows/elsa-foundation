@@ -89,15 +89,15 @@ Development identity with the seeded administrator from `shells.json` (`admin` /
 
 ## Studio
 
-Use the repository's essentials Studio host, `studio/src/apps/Elsa.Studio.Essentials.Host`, pointed at this host:
+Use the repository's Studio host, `studio/src/apps/Elsa.Studio.Foundation.Host`, pointed at this host:
 
 ```bash
-dotnet run --project studio/src/apps/Elsa.Studio.Essentials.Host --launch-profile http -- --Studio:BackendBaseUrl=http://localhost:5096
+dotnet run --project studio/src/apps/Elsa.Studio.Foundation.Host --launch-profile http -- --Studio:BackendBaseUrl=http://localhost:5096
 ```
 
 Open `http://localhost:5087` and sign in with the development administrator. CORS and the identity return URLs of
 this host allow that Studio host's two local addresses (`http://localhost:5087`, `https://localhost:7028`). Build the Studio
-frontend first (`pnpm build` in `Studio`), as for any Studio app from source.
+frontend first (`pnpm build` in `studio`), as for any Studio app from source.
 
 This host doesn't advertise `elsa.api.standalone-triggers`, `elsa.api.workflow-dashboard`, `elsa.api.attention` or
 `elsa.api.secrets`, so Studio hides the standalone triggers screens, the portfolio and run-health widgets, the Attention

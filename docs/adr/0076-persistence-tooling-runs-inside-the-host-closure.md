@@ -576,7 +576,7 @@ infer equivalence for differently formatted strings or separate migration creden
 context transport, redacted failures and compatibility gates are specified and reviewed under
 [specification 173](https://github.com/elsa-workflows/elsa-foundation/blob/2e994579112fb01293ac4055591416990131a8bb/specs/173-shared-persistence/decisions/tooling-target-verification.md)
 and its [configuration-context contract](https://github.com/elsa-workflows/elsa-foundation/blob/2e994579112fb01293ac4055591416990131a8bb/specs/173-shared-persistence/decisions/tooling-configuration-context.md).
-The specification contracts passed integrated design review on 2026-09-23; publication and implementation evidence remain pending. The legacy connection-input contract remains as
+The specification contracts passed integrated design review on 2026-09-23; implementation was merged later. The legacy connection-input contract remains as
 stated above.
 
 ### D8 — Post-migration actions are declared, audited at startup, and never auto-run
@@ -658,8 +658,7 @@ placeholder a client submitted. A guard must never put a connection string in a 
 log line; only the feature name, the module name, and the policy may appear there. Under `Validate`,
 a guard that cannot open the database or read its history table treats every migration as pending and
 refuses — fail closed, naming the feature and the module and saying the database could not be
-reached, never the connection itself. Under `AutoMigrate` the guard does not open the database at all
-and passes, except that a provider engine that cannot bind is still a refusal regardless of policy,
+reached, never the connection itself. Under `AutoMigrate` the guard still opens the database to read the finalization record and check contracting migrations (amended). A record table that does not exist yet passes. It refuses a database or record it cannot read, a connection or schema it cannot resolve, a finalized version this host cannot read and a withheld contracting migration. A provider engine that cannot bind is a refusal regardless of policy,
 exactly like D1's resolution failures (`EfRelationalProviderBinding.DescribeBindingFailure`).
 
 A mapped feature with no `Provider` or connection of its own —

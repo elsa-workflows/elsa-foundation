@@ -1,23 +1,4 @@
 #nullable enable
-const Elsa.Expressions.JavaScript.Rendering.Core.Constants.DeclarationKeywords.Class = "class" -> string!
-const Elsa.Expressions.JavaScript.Rendering.Core.Constants.DeclarationKeywords.Enum = "enum" -> string!
-const Elsa.Expressions.JavaScript.Rendering.Core.Constants.DeclarationKeywords.Interface = "interface" -> string!
-const Elsa.Expressions.JavaScript.Rendering.Core.Constants.DeclarationKeywords.Type = "type" -> string!
-const Elsa.Expressions.JavaScript.Rendering.Core.Constants.WellKnownTypeNames.Any = "any" -> string!
-const Elsa.Expressions.JavaScript.Rendering.Core.Constants.WellKnownTypeNames.Bool = "boolean" -> string!
-const Elsa.Expressions.JavaScript.Rendering.Core.Constants.WellKnownTypeNames.Buffer = "Buffer" -> string!
-const Elsa.Expressions.JavaScript.Rendering.Core.Constants.WellKnownTypeNames.ByteArray = "Byte[]" -> string!
-const Elsa.Expressions.JavaScript.Rendering.Core.Constants.WellKnownTypeNames.Date = "Date" -> string!
-const Elsa.Expressions.JavaScript.Rendering.Core.Constants.WellKnownTypeNames.Decimal = "Decimal" -> string!
-const Elsa.Expressions.JavaScript.Rendering.Core.Constants.WellKnownTypeNames.Double = "Double" -> string!
-const Elsa.Expressions.JavaScript.Rendering.Core.Constants.WellKnownTypeNames.Guid = "Guid" -> string!
-const Elsa.Expressions.JavaScript.Rendering.Core.Constants.WellKnownTypeNames.Number = "number" -> string!
-const Elsa.Expressions.JavaScript.Rendering.Core.Constants.WellKnownTypeNames.ObjectDictionary = "ObjectDictionary" -> string!
-const Elsa.Expressions.JavaScript.Rendering.Core.Constants.WellKnownTypeNames.Single = "Single" -> string!
-const Elsa.Expressions.JavaScript.Rendering.Core.Constants.WellKnownTypeNames.Stream = "Stream" -> string!
-const Elsa.Expressions.JavaScript.Rendering.Core.Constants.WellKnownTypeNames.String = "string" -> string!
-const Elsa.Expressions.JavaScript.Rendering.Core.Constants.WellKnownTypeNames.StringArray = "string[]" -> string!
-const Elsa.Expressions.JavaScript.Rendering.Core.Constants.WellKnownTypeNames.Void = "void" -> string!
 Elsa.Expressions.JavaScript.Rendering.Core.Constants.DeclarationKeywords
 Elsa.Expressions.JavaScript.Rendering.Core.Constants.WellKnownTypeNames
 Elsa.Expressions.JavaScript.Rendering.Core.Contracts.IJavaScriptDeclarationContributor
@@ -30,10 +11,10 @@ Elsa.Expressions.JavaScript.Rendering.Core.Contracts.IJavaScriptTypeDeclarationF
 Elsa.Expressions.JavaScript.Rendering.Core.Contracts.IJavaScriptTypeDeclarationFactory.Create(System.Type! type) -> Elsa.Expressions.JavaScript.Rendering.Core.Models.JavaScriptTypeDeclaration!
 Elsa.Expressions.JavaScript.Rendering.Core.Models.JavaScriptFunctionDeclaration
 Elsa.Expressions.JavaScript.Rendering.Core.Models.JavaScriptFunctionDeclaration.JavaScriptFunctionDeclaration() -> void
+Elsa.Expressions.JavaScript.Rendering.Core.Models.JavaScriptFunctionDeclaration.JavaScriptFunctionDeclaration(string! name, System.Collections.Generic.IEnumerable<Elsa.Expressions.JavaScript.Rendering.Core.Models.JavaScriptParameterDeclaration!>! parameters) -> void
 Elsa.Expressions.JavaScript.Rendering.Core.Models.JavaScriptFunctionDeclaration.JavaScriptFunctionDeclaration(string! name, string! returnType) -> void
 Elsa.Expressions.JavaScript.Rendering.Core.Models.JavaScriptFunctionDeclaration.JavaScriptFunctionDeclaration(string! name, string? returnType, Elsa.Expressions.JavaScript.Rendering.Core.Models.JavaScriptParameterDeclaration! parameter) -> void
 Elsa.Expressions.JavaScript.Rendering.Core.Models.JavaScriptFunctionDeclaration.JavaScriptFunctionDeclaration(string! name, string? returnType, System.Collections.Generic.IEnumerable<Elsa.Expressions.JavaScript.Rendering.Core.Models.JavaScriptParameterDeclaration!>! parameters) -> void
-Elsa.Expressions.JavaScript.Rendering.Core.Models.JavaScriptFunctionDeclaration.JavaScriptFunctionDeclaration(string! name, System.Collections.Generic.IEnumerable<Elsa.Expressions.JavaScript.Rendering.Core.Models.JavaScriptParameterDeclaration!>! parameters) -> void
 Elsa.Expressions.JavaScript.Rendering.Core.Models.JavaScriptFunctionDeclaration.Name.get -> string!
 Elsa.Expressions.JavaScript.Rendering.Core.Models.JavaScriptFunctionDeclaration.Name.set -> void
 Elsa.Expressions.JavaScript.Rendering.Core.Models.JavaScriptFunctionDeclaration.Parameters.get -> System.Collections.Generic.ICollection<Elsa.Expressions.JavaScript.Rendering.Core.Models.JavaScriptParameterDeclaration!>!
@@ -86,5 +67,24 @@ Elsa.Expressions.JavaScript.Rendering.Core.Options.JavaScriptDeclarationOptions.
 Elsa.Expressions.JavaScript.Rendering.Core.Options.JavaScriptDeclarationOptions.JavaScriptDeclarationOptions() -> void
 Elsa.Expressions.JavaScript.Rendering.Core.Options.JavaScriptDeclarationOptions.TypeDeclarations.get -> System.Collections.Generic.ICollection<Elsa.Expressions.JavaScript.Rendering.Core.Models.JavaScriptTypeDeclaration!>!
 Elsa.Expressions.JavaScript.Rendering.Core.Options.JavaScriptDeclarationOptions.VariableDeclarations.get -> System.Collections.Generic.ICollection<Elsa.Expressions.JavaScript.Rendering.Core.Models.JavaScriptVariableDeclaration!>!
+const Elsa.Expressions.JavaScript.Rendering.Core.Constants.DeclarationKeywords.Class = "class" -> string!
+const Elsa.Expressions.JavaScript.Rendering.Core.Constants.DeclarationKeywords.Enum = "enum" -> string!
+const Elsa.Expressions.JavaScript.Rendering.Core.Constants.DeclarationKeywords.Interface = "interface" -> string!
+const Elsa.Expressions.JavaScript.Rendering.Core.Constants.DeclarationKeywords.Type = "type" -> string!
+const Elsa.Expressions.JavaScript.Rendering.Core.Constants.WellKnownTypeNames.Any = "any" -> string!
+const Elsa.Expressions.JavaScript.Rendering.Core.Constants.WellKnownTypeNames.Bool = "boolean" -> string!
+const Elsa.Expressions.JavaScript.Rendering.Core.Constants.WellKnownTypeNames.Buffer = "Buffer" -> string!
+const Elsa.Expressions.JavaScript.Rendering.Core.Constants.WellKnownTypeNames.ByteArray = "Byte[]" -> string!
+const Elsa.Expressions.JavaScript.Rendering.Core.Constants.WellKnownTypeNames.Date = "Date" -> string!
+const Elsa.Expressions.JavaScript.Rendering.Core.Constants.WellKnownTypeNames.Decimal = "Decimal" -> string!
+const Elsa.Expressions.JavaScript.Rendering.Core.Constants.WellKnownTypeNames.Double = "Double" -> string!
+const Elsa.Expressions.JavaScript.Rendering.Core.Constants.WellKnownTypeNames.Guid = "Guid" -> string!
+const Elsa.Expressions.JavaScript.Rendering.Core.Constants.WellKnownTypeNames.Number = "number" -> string!
+const Elsa.Expressions.JavaScript.Rendering.Core.Constants.WellKnownTypeNames.ObjectDictionary = "ObjectDictionary" -> string!
+const Elsa.Expressions.JavaScript.Rendering.Core.Constants.WellKnownTypeNames.Single = "Single" -> string!
+const Elsa.Expressions.JavaScript.Rendering.Core.Constants.WellKnownTypeNames.Stream = "Stream" -> string!
+const Elsa.Expressions.JavaScript.Rendering.Core.Constants.WellKnownTypeNames.String = "string" -> string!
+const Elsa.Expressions.JavaScript.Rendering.Core.Constants.WellKnownTypeNames.StringArray = "string[]" -> string!
+const Elsa.Expressions.JavaScript.Rendering.Core.Constants.WellKnownTypeNames.Void = "void" -> string!
 static Elsa.Expressions.JavaScript.Rendering.Core.Constants.DeclarationKeywords.GetDeclarationKeyword(System.Type! type) -> string!
 static Elsa.Expressions.JavaScript.Rendering.Core.Models.JavaScriptPropertyDeclaration.TextProperty(string! name, bool isOptional = false) -> Elsa.Expressions.JavaScript.Rendering.Core.Models.JavaScriptPropertyDeclaration!
