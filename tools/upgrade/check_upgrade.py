@@ -63,7 +63,7 @@ def start_host(container, image, folder, postgres):
         "--env-file", folder / "hosts.env", "--env", f"ASPNETCORE_URLS={address}", "--env", "Elsa__Cluster__Membership__HostId=upgraded",
         "--env", f"ConnectionStrings__Elsa={elsa}", "--env", f"Elsa__DataProtection__EntityFrameworkCore__ConnectionString={elsa}",
         "--env", f"CShells__Shells__default__Features__WorkflowsRuntimeHosting__ConnectionString={engine}", image)
-    host = Elsa(address)
+    host = Elsa(address, folder / "hosts.env")
     wait_for("the host is ready", 300, host.is_ready)
     host.sign_in()
     print("ok: the host starts")

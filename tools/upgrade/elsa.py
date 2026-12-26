@@ -41,8 +41,9 @@ class Postgres:
 class Elsa:
     """The API of one host, signed in as the administrator of the endurance test."""
 
-    def __init__(self, address):
+    def __init__(self, address, settings):
         self.address, self.cookie = address, ""
+        self.password = re.search(r"SeedAdminPassword=(.+)", settings.read_text())[1]
 
     def is_ready(self):
         try:
@@ -52,7 +53,7 @@ class Elsa:
             return False
 
     def sign_in(self):
-        with self._send("POST", "_elsa/identity/login", {"username": "admin", "password": "Endurance123!"}) as response:
+        with self._send("POST", "_elsa/identity/login", {"username": "admin", "password": self.password}) as response:
             self.cookie = "; ".join(cookie.split(";")[0] for cookie in response.headers.get_all("Set-Cookie"))
 
     def ask(self, method, path, body=None):

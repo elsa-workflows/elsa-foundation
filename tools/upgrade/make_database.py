@@ -125,7 +125,7 @@ def main():
         postgres = containers("name=elsa-endurance-") - hosts
         if len(postgres) != 1:
             raise SystemExit("FAILED: another endurance test runs on this machine.")
-        elsa = Elsa(f"http://127.0.0.1:{min(hosts).rsplit('-', 1)[1]}")
+        elsa = Elsa(f"http://127.0.0.1:{min(hosts).rsplit('-', 1)[1]}", work / "hosts.env")
         elsa.sign_in()
         facts = fill(elsa)
         time.sleep(arguments.minutes * 60)
