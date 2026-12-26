@@ -199,7 +199,7 @@ public sealed class EngineCoordinatorTests
         public ValueTask<bool> TryRevertAsync(WorkflowActivationRevert revert, CancellationToken cancellationToken = default) => inner.TryRevertAsync(revert, cancellationToken);
         public ValueTask<WorkflowActivationTransition> TryDeactivateAsync(WorkflowDeactivationSlotRequest request, IReadOnlyCollection<string> alsoServing,
             CancellationToken cancellationToken = default) => inner.TryDeactivateAsync(request, alsoServing, cancellationToken);
-        public ValueTask<bool> TryDiscardAsync(WorkflowExecutableSourceReference reference, CancellationToken cancellationToken = default) => inner.TryDiscardAsync(reference, cancellationToken);
+        public ValueTask<bool> TryDiscardAsync(string activationId, CancellationToken cancellationToken = default) => inner.TryDiscardAsync(activationId, cancellationToken);
         public ValueTask<bool> TryRepairAsync(WorkflowActivationSlot slot, IReadOnlyCollection<string> alsoServing, CancellationToken cancellationToken = default) =>
             inner.TryRepairAsync(slot, alsoServing, cancellationToken);
     }
@@ -218,9 +218,28 @@ public sealed class EngineCoordinatorTests
             throw new TimeoutException("The connection dropped after the commit.");
         }
 
-        public ValueTask<bool> TryDiscardAsync(WorkflowExecutableSourceReference reference, CancellationToken cancellationToken = default) => inner.TryDiscardAsync(reference, cancellationToken);
+        public ValueTask<bool> TryDiscardAsync(string activationId, CancellationToken cancellationToken = default) => inner.TryDiscardAsync(activationId, cancellationToken);
         public ValueTask<bool> TryRepairAsync(WorkflowActivationSlot slot, IReadOnlyCollection<string> alsoServing, CancellationToken cancellationToken = default) =>
             inner.TryRepairAsync(slot, alsoServing, cancellationToken);
+    }
+
+    /// <summary>A switch whose database is away: neither the operation nor what should undo it reaches the stores.</summary>
+    private sealed class SwitchWithoutDatabase : IWorkflowActivationSwitch
+    {
+        public ValueTask<WorkflowActivationTransition> TryActivateAsync(WorkflowActivationSlotRequest request, CancellationToken cancellationToken = default) => throw new TimeoutException();
+        public ValueTask<bool> TryRevertAsync(WorkflowActivationRevert revert, CancellationToken cancellationToken = default) => throw new TimeoutException();
+        public ValueTask<WorkflowActivationTransition> TryDeactivateAsync(WorkflowDeactivationSlotRequest request, IReadOnlyCollection<string> alsoServing, CancellationToken cancellationToken = default) => throw new TimeoutException();
+        public ValueTask<bool> TryDiscardAsync(string activationId, CancellationToken cancellationToken = default) => throw new TimeoutException();
+        public ValueTask<bool> TryRepairAsync(WorkflowActivationSlot slot, IReadOnlyCollection<string> alsoServing, CancellationToken cancellationToken = default) => throw new TimeoutException();
+    }
+
+    private sealed class EventPublicationsWithoutDatabase : IEngineEventPublicationRegistration
+    {
+        public bool SupportsDurableMode => false;
+        public void Validate(EngineServingPlan plan, WorkflowExecutableIdentity identity, WorkflowExecutableSourceReference reference, long revision,
+            IReadOnlyList<WorkflowTriggerBinding> claims) { }
+        public ValueTask<RuntimeEventPublication?> ReadAsync(string slotId, long revision, CancellationToken cancellationToken) => throw new TimeoutException();
+        public ValueTask ApplyAsync(RuntimeEventPublication publication, CancellationToken cancellationToken) => throw new TimeoutException();
     }
 
     private sealed class AdoptingScheduleSwitch(InMemoryWorkflowTriggerBindingStore bindings) : IWorkflowActivationSwitch, IWorkflowScheduleAdoption
@@ -228,7 +247,7 @@ public sealed class EngineCoordinatorTests
         public ValueTask<WorkflowActivationTransition> TryActivateAsync(WorkflowActivationSlotRequest request, CancellationToken cancellationToken = default) => throw new NotSupportedException();
         public ValueTask<bool> TryRevertAsync(WorkflowActivationRevert revert, CancellationToken cancellationToken = default) => throw new NotSupportedException();
         public ValueTask<WorkflowActivationTransition> TryDeactivateAsync(WorkflowDeactivationSlotRequest request, IReadOnlyCollection<string> alsoServing, CancellationToken cancellationToken = default) => throw new NotSupportedException();
-        public ValueTask<bool> TryDiscardAsync(WorkflowExecutableSourceReference reference, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public ValueTask<bool> TryDiscardAsync(string activationId, CancellationToken cancellationToken = default) => throw new NotSupportedException();
         public ValueTask<bool> TryRepairAsync(WorkflowActivationSlot slot, IReadOnlyCollection<string> alsoServing, CancellationToken cancellationToken = default) => throw new NotSupportedException();
 
         public async ValueTask<bool> TryAdoptSchedulesAsync(WorkflowActivationSlot slot, WorkflowExecutableSourceReference source,
@@ -312,12 +331,13 @@ public sealed class EngineCoordinatorTests
         public EngineActivationCoordinator NewCoordinator(IWorkflowActivationSwitch activationSwitch, IScheduleActors? schedules = null,
             EngineServing? serving = null, Elsa.Activities.IActivityRegistry? activityRegistry = null, bool useStandaloneMapper = false,
             IReadOnlyList<Elsa.Activities.ITriggerIndex>? triggerIndexes = null, PersistenceMode defaultMode = PersistenceMode.Balanced,
-            IReadOnlyList<IWorkflowActivationStrategy>? strategies = null) =>
+            IReadOnlyList<IWorkflowActivationStrategy>? strategies = null, IEngineEventPublicationRegistration? eventPublications = null) =>
             new(Authority, activationSwitch, References,
                 new WorkflowExecutableRootWriteLeaseManager(Executables, Options.Create(new WorkflowExecutableGarbageCollectionOptions()), Clock),
                 Executables, Bindings, serving ?? Serving, schedules ?? Schedules, Clock, RecurringSchedules, _channels, [Observer])
             {
                 TriggerIndexes = triggerIndexes ?? [],
+                EventPublications = eventPublications,
                 PersistenceModes = new EnginePersistenceModeResolver(defaultMode),
                 ActivationStrategies = new(strategies ?? [new SingletonStrategy(), new CorrelatedSingletonStrategy(), new CorrelationStrategy()]),
                 ActivityRegistry = useStandaloneMapper ? null : activityRegistry ?? FixtureActivityRegistry((serving ?? Serving).Capabilities,
@@ -985,6 +1005,48 @@ public sealed class EngineCoordinatorTests
 
         Assert.Equal(WorkflowActivationOutcome.Activated, activated.Outcome);
         Assert.Null((await host.ReferenceAsync("second-1"))!.PublicationScope);
+    }
+
+    [Fact]
+    public async Task A_publish_or_unpublish_that_the_database_interrupts_leaves_what_was_published_and_can_be_repeated()
+    {
+        using var host = new Host();
+        await host.ActivateAsync(Orders("orders@1"), "orders-1");
+        host.Coordinator = host.NewCoordinator(new SwitchWithoutDatabase());
+
+        await Assert.ThrowsAsync<TimeoutException>(() => host.ActivateAsync(Orders("orders@2", "changed"), "orders-2"));
+        await Assert.ThrowsAsync<TimeoutException>(() => host.DeactivateAsync(Orders("orders@1")));
+
+        AssertStarts(host.Serving, "orders", "orders@1", "in");
+        Assert.True((await host.ReferenceAsync("orders-1"))!.IsLive(host.Clock.GetUtcNow()));
+        Assert.False((await host.ReferenceAsync("orders-2"))!.IsLive(host.Clock.GetUtcNow()));
+
+        host.Coordinator = host.NewCoordinator(host.Switch);
+        Assert.Equal(WorkflowActivationOutcome.Activated, (await host.ActivateAsync(Orders("orders@2", "changed"), "orders-2")).Outcome);
+        Assert.True((await host.ReferenceAsync("orders-2"))!.IsLive(host.Clock.GetUtcNow()));
+        Assert.Equal(WorkflowActivationOutcome.Deactivated, (await host.DeactivateAsync(Orders("orders@2", "changed"))).Outcome);
+        Assert.False((await host.ReferenceAsync("orders-2"))!.IsLive(host.Clock.GetUtcNow()));
+    }
+
+    [Fact]
+    public async Task A_publish_or_unpublish_that_the_database_interrupts_after_its_commit_can_be_repeated()
+    {
+        using var host = new Host();
+        var interrupted = host.NewCoordinator(host.Switch, eventPublications: new EventPublicationsWithoutDatabase());
+        host.Coordinator = interrupted;
+
+        await Assert.ThrowsAsync<TimeoutException>(() => host.ActivateAsync(Orders("orders@1"), "orders-1"));
+
+        host.Coordinator = host.NewCoordinator(host.Switch);
+        Assert.Equal(WorkflowActivationOutcome.AlreadyActive, (await host.ActivateAsync(Orders("orders@1"), "orders-2")).Outcome);
+        AssertStarts(host.Serving, "orders", "orders@1", "in");
+
+        host.Coordinator = interrupted;
+        await Assert.ThrowsAsync<TimeoutException>(() => host.DeactivateAsync(Orders("orders@1")));
+
+        host.Coordinator = host.NewCoordinator(host.Switch);
+        Assert.Equal(WorkflowActivationOutcome.AlreadyInactive, (await host.Coordinator.EnsureServingAsync("orders", EngineServing.DefaultSlotName)).Outcome);
+        Assert.Empty(host.Serving.Slots);
     }
 
     [Fact]

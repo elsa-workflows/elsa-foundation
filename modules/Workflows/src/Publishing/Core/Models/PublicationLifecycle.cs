@@ -117,6 +117,9 @@ public static class PublicationFailureCodes
     /// <summary>Publication trigger preflight found one or more authoritative conflicts.</summary>
     public const string TriggerConflict = "trigger_conflict";
 
+    /// <summary>The database was busy or could not be reached. The same request can be sent again.</summary>
+    public const string DatabaseUnavailable = "database_unavailable";
+
     /// <summary>
     /// The host does not run the definition: an engine host could not map an activity or a binding onto its execution model.
     /// The diagnostic starts with the refusal's own code (<c>activity-unsupported</c> or <c>binding-unsupported</c>) and

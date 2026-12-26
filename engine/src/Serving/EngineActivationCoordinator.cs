@@ -1,4 +1,8 @@
+extern alias PublicationValues;
+
+using System.Runtime.ExceptionServices;
 using System.Text.Json;
+using Elsa.Persistence.Core;
 using Elsa.Persistence.Core.Contracts;
 using Elsa.Workflows.Runtime.Core.Contracts;
 using Elsa.Workflows.Runtime.Core.Exceptions;
@@ -10,6 +14,7 @@ using Elsa.Workflows.Engine.Serving.ActivationStrategies;
 using Elsa.Workflows.Engine.Model;
 using Elsa.Workflows.Engine.Model.WorkflowActors;
 using Microsoft.Extensions.Logging;
+using WorkflowActivationSwitchRules = PublicationValues::Elsa.Workflows.Runtime.Services.Executables.WorkflowActivationSwitchRules;
 
 namespace Elsa.Workflows.Engine.Serving;
 
@@ -17,10 +22,9 @@ namespace Elsa.Workflows.Engine.Serving;
 /// The activation coordinator of an engine host (definitions on the engine, owner decision 1). It keeps the old core's
 /// duties: it mints or resumes the activation's source reference, runs each sequence under a root-write lease, enforces the
 /// channel policy, answers an unchanged republish as <see cref="WorkflowActivationOutcome.AlreadyActive"/>, checks and
-/// repairs serving, discards an activation that fails before the switch and reverts one that fails after it, and on
-/// deactivate retires the references of the other serving activations. It moves the slot through
-/// <see cref="IWorkflowActivationSwitch"/> with reservation claims for recurring start triggers. What serves is its
-/// <see cref="EngineServing"/>:
+/// repairs serving, and discards an activation that fails before the switch and reverts one that fails after it. It
+/// moves the slot through <see cref="IWorkflowActivationSwitch"/> with reservation claims for recurring start triggers. What
+/// serves is its <see cref="EngineServing"/>:
 /// <list type="number">
 /// <item>Map: the executable becomes a Native workflow (<see cref="NativeExecutableMapper"/>), or the activation fails at
 /// <see cref="WorkflowActivationStep.Mapping"/> before anything is minted.</item>
@@ -51,9 +55,6 @@ public sealed class EngineActivationCoordinator(
     ILogger<EngineActivationCoordinator>? logger = null,
     IPersistenceAccessContextAccessor? access = null) : IWorkflowActivationCoordinator
 {
-    public const string ReplacedRetireReason = "activation-replaced";
-    public const string FailedRetireReason = "activation-failed";
-
     private const int MaximumDiagnosticLength = 512;
     private readonly ActivationChannelOptions _channels = channels ?? new();
     private readonly IReadOnlyCollection<IWorkflowTriggerIndexObserver> _observers = triggerObservers?.ToArray() ?? [];
@@ -186,7 +187,7 @@ public sealed class EngineActivationCoordinator(
         {
             plan = await PlanActivationAsync(requested, cancellationToken);
         }
-        catch (Exception refused) when (refused is ArgumentException or InvalidOperationException)
+        catch (Exception refused) when (refused is ArgumentException or InvalidOperationException && IsOwnFailure(refused, cancellationToken))
         {
             return new(false, WorkflowActivationOutcome.Failed, await CurrentSlotAsync(definitionId, command.SlotName),
                 Diagnostic: Truncate(refused.Message), FailedStep: WorkflowActivationStep.ServingCheck);
@@ -228,10 +229,9 @@ public sealed class EngineActivationCoordinator(
                 result = await RunSequenceAsync(command, reference, selectedPlan, publishStarts, leaseToken);
             }, cancellationToken);
         }
-        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
         catch (WorkflowActivationException) { throw; }
         catch (Exception exception) when (exception is WorkflowExecutableRootWriteLeaseUnavailableException or WorkflowExecutableRootWriteLeaseLostException) { throw; }
-        catch (Exception exception)
+        catch (Exception exception) when (IsOwnFailure(exception, cancellationToken))
         {
             throw new WorkflowActivationException(definitionId, command.SlotName, command.ActivationId,
                 $"Activation '{command.ActivationId}' of definition '{definitionId}' slot '{command.SlotName}' could not acquire its executable retention lease.", exception);
@@ -324,7 +324,7 @@ public sealed class EngineActivationCoordinator(
         // and observer refresh on this path must preserve that committed generation.
         RuntimeEventPublication? eventPublication;
         try { eventPublication = await ReadEventPublicationAsync(transition.Slot, CancellationToken.None); }
-        catch (Exception error) when (EventPublications is not null)
+        catch (Exception error) when (IsOwnFailure(error, CancellationToken.None))
         {
             return EventPublicationPending(transition.Slot, error);
         }
@@ -337,9 +337,10 @@ public sealed class EngineActivationCoordinator(
         }
         catch (Exception exception)
         {
-            return eventPublication is null
-                ? await RevertAsync(command, reference, plan, transition, exception, WorkflowActivationStep.ProjectionActivation)
-                : EventPublicationPending(transition.Slot, exception);
+            if (eventPublication is null)
+                return await RevertAsync(command, reference, plan, transition, exception, WorkflowActivationStep.ProjectionActivation);
+            if (!IsOwnFailure(exception, CancellationToken.None)) throw;
+            return EventPublicationPending(transition.Slot, exception);
         }
         try
         {
@@ -505,6 +506,7 @@ public sealed class EngineActivationCoordinator(
                 NotifyObserversAsync(definitionId, plan.Previous?.Workflow.Id ?? command.Identity.ArtifactId, CancellationToken.None));
         }
 
+        if (DatabaseFailures.IsTemporary(failure)) ExceptionDispatchInfo.Throw(failure);
         var compensationFailure = failures.Count == 0 ? null : string.Join(" ", failures);
         return new(false, WorkflowActivationOutcome.Failed, slot, ReplacedActivationId: transition.ReplacedActivationId,
             Diagnostic: Truncate(Join(SafeMessage(failure), compensationFailure)), FailedStep: failedStep,
@@ -587,6 +589,7 @@ public sealed class EngineActivationCoordinator(
             }
             else
             {
+                if (!IsOwnFailure(exception, cancellationToken)) throw;
                 if (current.ActiveActivationId is { } other && other != activationId) await CheckServingAsync(current, CancellationToken.None);
                 return new(false, WorkflowActivationOutcome.Failed, current, ReplacedActivationId: activationId,
                     Diagnostic: Truncate(SafeMessage(exception)), FailedStep: WorkflowActivationStep.SlotTransition);
@@ -601,7 +604,7 @@ public sealed class EngineActivationCoordinator(
         // schedule that could not be stopped is reported in the result and the log.
         RuntimeEventPublication? eventPublication;
         try { eventPublication = await ReadEventPublicationAsync(transition.Slot, CancellationToken.None); }
-        catch (Exception error) when (EventPublications is not null)
+        catch (Exception error) when (IsOwnFailure(error, CancellationToken.None))
         {
             return EventPublicationPending(transition.Slot, error);
         }
@@ -627,7 +630,6 @@ public sealed class EngineActivationCoordinator(
             LogEventObserverFailure(transition.Slot, exception);
         }
 
-        await RetireReferencesAsync(slot, others);
         return await ApplyEventPublicationAsync(transition.Slot, eventPublication, CancellationToken.None) ??
             new(true, WorkflowActivationOutcome.Deactivated, transition.Slot, ReplacedActivationId: activationId,
             Diagnostic: servingFailure, CompensationDiagnostic: servingFailure);
@@ -664,6 +666,7 @@ public sealed class EngineActivationCoordinator(
                 NotifyObserversAsync(definitionId, served?.Workflow.Id ?? command.ArtifactId, CancellationToken.None));
         }
 
+        if (DatabaseFailures.IsTemporary(failure)) ExceptionDispatchInfo.Throw(failure);
         var compensationFailure = failures.Count == 0 ? null : string.Join(" ", failures);
         return new(false, WorkflowActivationOutcome.Failed, await CurrentSlotAsync(definitionId, slot.SlotName), ReplacedActivationId: activationId,
             Diagnostic: Truncate(Join(SafeMessage(failure), compensationFailure)), FailedStep: WorkflowActivationStep.TriggerObserverNotification,
@@ -686,7 +689,7 @@ public sealed class EngineActivationCoordinator(
                 await executableStore.FindAsync(reference.ArtifactId, cancellationToken) is { } stored)
                 executable = stored;
         }
-        catch (Exception exception) when (NotRequestedCancellation(exception, cancellationToken))
+        catch (Exception exception) when (IsOwnFailure(exception, cancellationToken))
         {
             logger?.LogWarning(exception, "The executable of activation {ActivationId} could not be read; the deactivation's own is used", activationId);
         }
@@ -857,7 +860,10 @@ public sealed class EngineActivationCoordinator(
     /// Serves every active slot, as a host does when it starts (step 6): the live activation references name the definitions
     /// with activations, the slot authority their slots, and each active one is served as <see cref="EnsureServingAsync"/> serves it.
     /// </summary>
-    /// <returns>Each active slot's result; a slot that could not be served is reported failed, and the others still serve.</returns>
+    /// <returns>
+    /// Each active slot's result; a slot that could not be served is reported failed, and the others still serve. Only a
+    /// database that is away ends it, as an exception.
+    /// </returns>
     public async ValueTask<IReadOnlyList<WorkflowActivationResult>> ServeActiveSlotsAsync(CancellationToken cancellationToken = default)
     {
         if (!HasPublicationScope())
@@ -972,7 +978,7 @@ public sealed class EngineActivationCoordinator(
             if (repaired || publication is not null) await NotifyServingAsync(slot, restore.Identity.ArtifactId);
             return (slot, await ApplyEventPublicationAsync(slot, publication, cancellationToken));
         }
-        catch (Exception exception) when (NotRequestedCancellation(exception, cancellationToken))
+        catch (Exception exception) when (IsOwnFailure(exception, cancellationToken))
         {
             logger?.LogError(exception, "Whether activation {ActivationId} of definition {DefinitionId} slot {SlotName} serves could not be checked or repaired",
                 activationId, slot.WorkflowDefinitionId, slot.SlotName);
@@ -1073,7 +1079,7 @@ public sealed class EngineActivationCoordinator(
     private async ValueTask<WorkflowActivationResult?> EnsureEventPublicationAsync(WorkflowActivationSlot slot, CancellationToken token)
     {
         try { return await ApplyEventPublicationAsync(slot, await ReadEventPublicationAsync(slot, token), token); }
-        catch (Exception error) when (EventPublications is not null && NotRequestedCancellation(error, token))
+        catch (Exception error) when (IsOwnFailure(error, token))
         {
             return EventPublicationPending(slot, error);
         }
@@ -1088,7 +1094,7 @@ public sealed class EngineActivationCoordinator(
             await EventPublications!.ApplyAsync(publication, token);
             return null;
         }
-        catch (Exception error) when (NotRequestedCancellation(error, token))
+        catch (Exception error) when (IsOwnFailure(error, token))
         {
             return EventPublicationPending(slot, error);
         }
@@ -1246,7 +1252,7 @@ public sealed class EngineActivationCoordinator(
         {
             try
             {
-                await sourceReferenceStore.SaveAsync(candidate, cancellationToken);
+                await sourceReferenceStore.SaveAsync(WorkflowActivationSwitchRules.NotServingYet(candidate, timeProvider.GetUtcNow()), cancellationToken);
                 return candidate;
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
@@ -1254,7 +1260,7 @@ public sealed class EngineActivationCoordinator(
             {
                 // Another attempt with the same deterministic id may have won between the read and the insert.
                 existing = await sourceReferenceStore.FindAsync(candidate.SourceReferenceId, cancellationToken);
-                if (existing is null) System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(saveFailure).Throw();
+                if (existing is null) ExceptionDispatchInfo.Throw(saveFailure);
             }
         }
 
@@ -1262,24 +1268,20 @@ public sealed class EngineActivationCoordinator(
         var atOriginalTime = candidate with { CreatedAt = existing!.CreatedAt, PublishedAt = existing.PublishedAt };
         if (!WorkflowExecutableSourceReferenceComparer.SameIdentity(existing, atOriginalTime))
             throw new SourceReferenceResumeConflictException($"Source reference '{candidate.SourceReferenceId}' already belongs to a different activation payload.");
-        if (existing.DeletedAt is null) return existing;
-        if (!StringComparer.Ordinal.Equals(existing.DeletedReason, FailedRetireReason))
+        if (!WorkflowActivationSwitchRules.CanServe(existing))
             throw new SourceReferenceResumeConflictException(
                 $"Source reference '{candidate.SourceReferenceId}' was retired for '{existing.DeletedReason ?? "an unspecified reason"}' and cannot be resumed.");
-        var restored = existing with { DeletedAt = null, DeletedReason = null };
-        if (!await sourceReferenceStore.TryRestoreAsync(existing, restored, cancellationToken))
-            throw new SourceReferenceResumeConflictException($"Source reference '{candidate.SourceReferenceId}' changed while its failed activation was being resumed.");
-        return restored;
+        return WorkflowActivationSwitchRules.MakeLive(existing) ?? existing;
     }
 
-    private ValueTask<WorkflowActivationResult> AbandonAsync(ActivationCandidate command, WorkflowExecutableSourceReference reference, EngineServingPlan plan,
+    private async ValueTask<WorkflowActivationResult> AbandonAsync(ActivationCandidate command, WorkflowExecutableSourceReference reference, EngineServingPlan plan,
         CancellationToken cancellationToken, Exception exception, WorkflowActivationStep failedStep)
     {
-        if (!NotRequestedCancellation(exception, cancellationToken))
-            System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(exception).Throw();
-        return AbandonAsync(command, reference, plan,
+        var result = await AbandonAsync(command, reference, plan,
             slot => new(false, WorkflowActivationOutcome.Failed, slot, Diagnostic: Truncate(SafeMessage(exception)), FailedStep: failedStep),
             $"failed at step {failedStep}", exception);
+        if (!result.Succeeded && !IsOwnFailure(exception, cancellationToken)) ExceptionDispatchInfo.Throw(exception);
+        return result;
     }
 
     /// <summary>
@@ -1292,7 +1294,7 @@ public sealed class EngineActivationCoordinator(
     {
         var definitionId = command.Identity.DefinitionId;
         bool discarded;
-        try { discarded = await activationSwitch.TryDiscardAsync(reference, CancellationToken.None); }
+        try { discarded = await activationSwitch.TryDiscardAsync(command.ActivationId, CancellationToken.None); }
         catch (Exception exception)
         {
             var compensationFailure = $"Candidate compensation failed: {SafeMessage(exception)}";
@@ -1313,7 +1315,7 @@ public sealed class EngineActivationCoordinator(
         {
             RuntimeEventPublication? eventPublication;
             try { eventPublication = await ReadEventPublicationAsync(slot, CancellationToken.None); }
-            catch (Exception error) when (EventPublications is not null)
+            catch (Exception error) when (IsOwnFailure(error, CancellationToken.None))
             {
                 return EventPublicationPending(slot, error);
             }
@@ -1324,7 +1326,7 @@ public sealed class EngineActivationCoordinator(
                 return await ApplyEventPublicationAsync(slot, eventPublication, CancellationToken.None) ??
                     new(true, WorkflowActivationOutcome.Activated, slot, await FindLiveReferenceAsync(slot, CancellationToken.None) ?? reference);
             }
-            catch (Exception exception)
+            catch (Exception exception) when (IsOwnFailure(exception, CancellationToken.None))
             {
                 if (eventPublication is not null) return EventPublicationPending(slot, exception);
                 logger?.LogError(exception, "Activation {ActivationId} of definition {DefinitionId} slot {SlotName} serves the slot but could not be served on this host",
@@ -1334,22 +1336,6 @@ public sealed class EngineActivationCoordinator(
 
         var result = failed(slot);
         return result with { Diagnostic = Truncate(Join(result.Diagnostic, "The activation serves, so it was left to the slot rather than compensated.")) };
-    }
-
-    private async ValueTask RetireReferencesAsync(WorkflowActivationSlot slot, IEnumerable<string> activationIds)
-    {
-        foreach (var activationId in activationIds)
-        {
-            try
-            {
-                await sourceReferenceStore.RetireAsync(WorkflowActivationReferenceIdentity.Create(activationId), timeProvider.GetUtcNow(), ReplacedRetireReason, CancellationToken.None);
-            }
-            catch (Exception exception)
-            {
-                logger?.LogError(exception, "The source reference of activation {ActivationId}, which no longer serves definition {DefinitionId} slot {SlotName}, could not be retired",
-                    activationId, slot.WorkflowDefinitionId, slot.SlotName);
-            }
-        }
     }
 
     private async ValueTask<WorkflowActivationSlot> CurrentSlotAsync(string definitionId, string slotName)
@@ -1370,6 +1356,13 @@ public sealed class EngineActivationCoordinator(
         try { await step(); }
         catch (Exception exception) { failures.Add($"{label} failed: {SafeMessage(exception)}"); }
     }
+
+    /// <summary>
+    /// Whether a failure is the activation's own, and so the answer to the call. A cancelled request and a database that is away
+    /// for a moment say nothing about the activation: they go on to the caller, who can ask again.
+    /// </summary>
+    private static bool IsOwnFailure(Exception exception, CancellationToken cancellationToken) =>
+        NotRequestedCancellation(exception, cancellationToken) && !DatabaseFailures.IsTemporary(exception);
 
     private static bool NotRequestedCancellation(Exception exception, CancellationToken cancellationToken) =>
         exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested;

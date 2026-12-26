@@ -157,7 +157,7 @@ public sealed class WorkflowMaterialActivationTests
         Assert.Equal(first.Slot, result.Slot);
         Assert.Equal(WorkflowActivationProjectionState.Missing, await host.Bindings.FindActivationStateAsync("candidate"));
         Assert.Equal(WorkflowActivationProjectionState.Missing, await host.Schedules.FindActivationStateAsync("candidate"));
-        Assert.Equal(WorkflowActivationCoordinator.FailedRetireReason,
+        Assert.Equal(WorkflowActivationSwitchRules.NotServingRetireReason,
             (await host.References.FindAsync(WorkflowActivationReferenceIdentity.Create("candidate")))!.DeletedReason);
     }
 
@@ -199,8 +199,7 @@ public sealed class WorkflowMaterialActivationTests
         Assert.True(removed.Succeeded);
         Assert.Equal(WorkflowActivationOutcome.Deactivated, removed.Outcome);
         Assert.Null(removed.Slot.ActiveActivationId);
-        // Publishing retires the selected reference after its coordinated unpublish, as on the native path.
-        Assert.Null((await host.References.FindAsync(active.Reference!.SourceReferenceId))!.DeletedAt);
+        Assert.Equal(WorkflowActivationSwitchRules.UnpublishedRetireReason, (await host.References.FindAsync(active.Reference!.SourceReferenceId))!.DeletedReason);
         Assert.Equal(WorkflowActivationProjectionState.Missing, await host.Bindings.FindActivationStateAsync("active"));
     }
 

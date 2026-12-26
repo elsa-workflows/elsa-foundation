@@ -121,6 +121,7 @@ internal static class PublicationJournalConvergence
         ["a-publish-whose-switch-commits-and-then-throws-beside-a-leaked-leftover-retires-the-replaced-record"] = APublishWhoseSwitchCommitsAndThenThrowsBesideALeakedLeftoverAsync,
         ["a-same-version-publish-that-read-the-slot-before-it-moved-is-answered-with-the-slots-publication"] = SameVersionPublishThatReadTheSlotBeforeItMovedAsync,
         ["two-same-version-publishes-racing-leave-one-active-record"] = TwoSameVersionPublishesRacingAsync,
+        ["an-unpublish-that-stopped-halfway-is-finished-by-the-next-one"] = UnpublishAfterAnInterruptedUnpublishAsync,
         ["restore-after-an-unpublish-that-stopped-halfway-brings-the-unpublished-version-back"] = RestoreAfterAnInterruptedUnpublishAsync,
         ["restore-after-a-publish-and-its-unpublish-that-both-stopped-halfway-brings-that-version-back"] = RestoreAfterAnInterruptedPublishAndUnpublishAsync,
         ["restore-brings-back-the-last-unpublished-version-when-an-earlier-unpublish-stopped-halfway"] = RestoreAfterAnEarlierInterruptedUnpublishAsync,
@@ -452,6 +453,18 @@ internal static class PublicationJournalConvergence
                 return (null, refusal);
             }
         }
+    }
+
+    private static async Task UnpublishAfterAnInterruptedUnpublishAsync(JournalDatabases databases)
+    {
+        var unpublished = await PublishAsync(databases, "version-1");
+        await using var node = new PublishingNode(databases);
+        await node.StopAfterUnpublishSwitchAsync("version-1");
+        await node.AssertStatusAsync(unpublished, PublicationStatus.Active);
+
+        await node.UnpublishAsync();
+
+        await node.AssertStatusAsync(unpublished, PublicationStatus.Retired);
     }
 
     /// <summary>

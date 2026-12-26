@@ -21,7 +21,7 @@ public sealed partial class EfWorkflowExecutableSourceReferenceStore
         catch (InvalidOperationException) { return false; }
     }
 
-    /// <summary>Commits one immutable live source root with native/model full-closure lease fencing.</summary>
+    /// <summary>Commits one immutable source root with native/model full-closure lease fencing.</summary>
     /// <exception cref="InvalidOperationException">Caller writes/transactions are pending, or full root/source identity conflicts.</exception>
     /// <exception cref="RuntimeArtifactEntityFrameworkPersistenceException">Provider/IO failure or unrequested cancellation; preserves source identity and original cause.</exception>
     public ValueTask<WorkflowExecutableSourceReference> SaveWithRootWriteLeasesAsync(WorkflowExecutableSourceReference reference,
@@ -89,18 +89,18 @@ public sealed partial class EfWorkflowExecutableSourceReferenceStore
             await using var transaction = await RuntimeArtifactEfPersistenceBoundary.QueryAsync(context, "publishing source", reference.SourceReferenceId,
                 () => context.Database.BeginTransactionAsync(cancellationToken));
             var deadlines = await artifacts.FenceRootWriteLeasesAsync(grants, timeProvider, cancellationToken);
-            EnsureLive();
+            EnsureCurrent();
             await RuntimeArtifactEfPersistenceBoundary.ExecuteAsync(context, "publishing source", reference.SourceReferenceId,
                 () => context.SaveChangesAsync(cancellationToken));
-            EnsureLive();
+            EnsureCurrent();
             await RuntimeArtifactEfPersistenceBoundary.ExecuteAsync(context, "publishing source", reference.SourceReferenceId,
                 () => transaction.CommitAsync(cancellationToken));
             return source.Reference;
 
-            void EnsureLive()
+            void EnsureCurrent()
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                if (!reference.IsLive(timeProvider.GetUtcNow()) || !source.Reference.IsLive(timeProvider.GetUtcNow()))
+                if (reference.IsExpired(timeProvider.GetUtcNow()) || source.Reference.IsExpired(timeProvider.GetUtcNow()))
                     throw new InvalidOperationException("The source reference expired before publication committed.");
                 foreach (var deadline in deadlines)
                     if (timeProvider.GetUtcNow() >= deadline.ExpiresAt)

@@ -1018,6 +1018,7 @@ const Elsa.Workflows.Publishing.Core.Models.CompiledStructureFields.IterationVal
 const Elsa.Workflows.Publishing.Core.Models.PublicationFailureCodes.ActivationCompensationFailed = "activation_compensation_failed" -> string!
 const Elsa.Workflows.Publishing.Core.Models.PublicationFailureCodes.ArtifactAlreadyServing = "artifact_already_serving" -> string!
 const Elsa.Workflows.Publishing.Core.Models.PublicationFailureCodes.ChannelNotDeclared = "channel_not_declared" -> string!
+const Elsa.Workflows.Publishing.Core.Models.PublicationFailureCodes.DatabaseUnavailable = "database_unavailable" -> string!
 const Elsa.Workflows.Publishing.Core.Models.PublicationFailureCodes.DefinitionUnsupported = "definition_unsupported" -> string!
 const Elsa.Workflows.Publishing.Core.Models.PublicationFailureCodes.ExpectedPublicationMismatch = "expected_publication_mismatch" -> string!
 const Elsa.Workflows.Publishing.Core.Models.PublicationFailureCodes.ExplicitSlotRequired = "explicit_slot_required" -> string!

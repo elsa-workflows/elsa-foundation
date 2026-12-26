@@ -29,7 +29,7 @@ public sealed partial class EfWorkflowActivationSwitch
 
             var states = await StageStatesAsync(scope, plan.ActivationId, cancellationToken);
             var repair = IsRepairable(states);
-            var effectiveSource = repair ? plan.ResumeOwn(source) ?? source : source;
+            var effectiveSource = repair ? MakeLive(source) ?? source : source;
             if (source.SourceReferenceId != plan.ReferenceId || source.ActivationId != plan.ActivationId || source.SlotId != slot.SlotId ||
                 !effectiveSource.IsLive(_timeProvider.GetUtcNow()))
                 throw new InvalidDataException("Schedule adoption requires the active slot's exact live publication source.");
@@ -61,6 +61,6 @@ public sealed partial class EfWorkflowActivationSwitch
             var afterSave = await StageReservationsAsync(slot, cancellationToken, desired, repair, slotFenced: true);
             if (!effectiveSource.IsLive(_timeProvider.GetUtcNow())) return Step.Discard(false);
             return Step.Commit(true, afterSave);
-        }, cancellationToken, retryStageConflicts: true);
+        }, cancellationToken);
     }
 }

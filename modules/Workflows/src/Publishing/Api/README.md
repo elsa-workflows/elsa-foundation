@@ -56,16 +56,15 @@ operation:
    starts, the HTTP route table, or the recurring pump.
 4. Activate the slot with compare-and-swap using its expected revision, then switch the prepared serving
    projections to the new publication and retire the replaced projection.
-5. The runtime `IWorkflowActivationCoordinator` runs steps 3 and 4: the slot, the serving projections and the replaced
-   publication's source reference switch in one `IWorkflowActivationSwitch` commit, so a failure, a cancellation or a
+5. The runtime `IWorkflowActivationCoordinator` runs steps 3 and 4: the slot, the serving projections and the source
+   references switch in one `IWorkflowActivationSwitch` commit, so a failure, a cancellation or a
    stopped process leaves the slot and its projections agreeing (ADR 0043). `EnsureServingAsync` repairs a slot a
    version before #2230 left half done. The publication records are written after that commit and follow the slot
    through `IPublicationActivator.CompleteAsync` (#2223); a same-version republish after such a crash answers once its
    record is active. Unpublish turns off every activation that serves the slot, whatever its history. Observers
    refresh only from the final serving state. The engine's
    [README](../Elsa.Workflows.Publishing/README.md) and [extension points](../Elsa.Workflows.Publishing/EXTENSION_POINTS.md) describe the flow in full.
-6. Retire or restore the publication source reference as provenance. Existing executions remain pinned to their
-   immutable executable artifact; unpublishing does not delete that artifact.
+6. Existing executions remain pinned to their immutable executable artifact; unpublishing does not delete that artifact.
 
 Clients should call preflight immediately before publish, display the resolved action/slot and conflicts, and
 send `ExpectedPublicationId` when protecting against a stale Studio view. A `409` means the client must refresh
@@ -156,7 +155,7 @@ a new preflight; `OutcomeUnknown` requires receipt reconciliation before choosin
 
 ### Problem codes
 
-A `400` or `409` raised on the preflight, publish, slot restore, slot unpublish, or policy routes carries a
+A `400`, `409` or `503` raised on the preflight, publish, slot restore, slot unpublish, or policy routes carries a
 machine-readable failure code, additive to the module's established problem shape (RFC 7807 fields plus the
 FastEndpoints-era `traceId` and `errors` extensions): a top-level `errorCode` string, positioned after
 `instance`. A problem with no failure code (a `404`, or a plain `400` argument error) omits the member
@@ -182,6 +181,7 @@ at every raise and map site (issue #1699).
 | `invalid_default_slot`            | 400    | The resolved policy's default slot name is missing or blank; configure a default slot name. |
 | `unsupported_action`              | 400    | The requested publication action is not supported. |
 | `named_slot_required`             | 400    | Side-by-side publication requires a meaningful named slot other than the default slot. |
+| `database_unavailable`            | 503    | The database was busy or could not be reached. Send the same request again after `Retry-After`: what was published stays published until a request succeeds, and repeating one that did succeed changes nothing. |
 
 A publication record's `failure.code` (`GET publishing/publications/{publicationId}`) uses the same vocabulary;
 `publication_activation_refused` and `artifact_already_serving` (a same-version publish that lost

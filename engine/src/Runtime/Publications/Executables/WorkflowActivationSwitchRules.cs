@@ -17,6 +17,15 @@ public static class WorkflowActivationSwitchRules
     /// </summary>
     public const int MaximumAttempts = 16;
 
+    /// <summary>Why the reference of an activation that another one replaced is retired.</summary>
+    public const string ReplacedRetireReason = "activation-replaced";
+
+    /// <summary>Why the reference of an activation that was unpublished is retired.</summary>
+    public const string UnpublishedRetireReason = "publication-unpublished";
+
+    /// <summary>Why the reference of an activation that is not switched on yet, or was reverted, is retired.</summary>
+    public const string NotServingRetireReason = "activation-not-serving";
+
     /// <summary>The activation a successful transition switched off: the one it replaced, unless that is the one it names.</summary>
     public static string? ReplacedActivation(WorkflowActivationTransition transition) =>
         transition is { Succeeded: true, ReplacedActivationId: { } replaced } &&
@@ -24,36 +33,47 @@ public static class WorkflowActivationSwitchRules
             ? replaced
             : null;
 
+    /// <summary>
+    /// A new activation's reference, as it is stored before the switch: retired, so that a call that stops before the switch, for
+    /// whatever reason, leaves nothing that looks published or holds the artifact. The switch makes it live (<see cref="MakeLive"/>).
+    /// </summary>
+    public static WorkflowExecutableSourceReference NotServingYet(WorkflowExecutableSourceReference reference, DateTimeOffset now) =>
+        reference.Retire(now, NotServingRetireReason);
+
+    /// <summary>Whether an activation can still be switched on with this stored reference: it serves, or it never has since it was stored or reverted.</summary>
+    public static bool CanServe(WorkflowExecutableSourceReference stored) =>
+        stored.DeletedAt is null || StringComparer.Ordinal.Equals(stored.DeletedReason, NotServingRetireReason);
+
+    /// <summary>The refusal of a switch to an activation whose source reference was never stored.</summary>
+    public static InvalidOperationException HasNoReference(string activationId) =>
+        new($"Activation '{activationId}' has no source reference to serve.");
+
     /// <summary>The reference of an activation a switch replaced, retired as replaced unless it is retired already.</summary>
     public static WorkflowExecutableSourceReference? RetireReplaced(WorkflowExecutableSourceReference current, DateTimeOffset now) =>
-        current.DeletedAt is null ? current.Retire(now, WorkflowActivationCoordinator.ReplacedRetireReason) : null;
+        current.DeletedAt is null ? current.Retire(now, ReplacedRetireReason) : null;
+
+    /// <summary>The reference of an activation that was unpublished, retired unless it is retired already.</summary>
+    public static WorkflowExecutableSourceReference? RetireUnpublished(WorkflowExecutableSourceReference current, DateTimeOffset now) =>
+        current.DeletedAt is null ? current.Retire(now, UnpublishedRetireReason) : null;
 
     /// <summary>
-    /// The reference of an activation that was discarded or reverted, retired as failed so that a retry can resume it. Only
-    /// the caller's own live reference is retired: one with another identity belongs to another activation payload.
+    /// The reference of an activation that was reverted, retired so that a retry can serve it again. Only the caller's own
+    /// live reference is retired: one with another identity belongs to another activation payload.
     /// </summary>
-    public static WorkflowExecutableSourceReference? RetireFailed(
+    public static WorkflowExecutableSourceReference? RetireReverted(
         WorkflowExecutableSourceReference current,
         WorkflowExecutableSourceReference own,
         DateTimeOffset now) =>
         current.DeletedAt is null && WorkflowExecutableSourceReferenceComparer.SameIdentity(current, own)
-            ? current.Retire(now, WorkflowActivationCoordinator.FailedRetireReason)
+            ? current.Retire(now, NotServingRetireReason)
             : null;
 
     /// <summary>
-    /// The reference of the activation a revert switches back on, made live again. Only a retirement as replaced, which the
-    /// reverted switch made, is undone: a reference retired for any other reason, or another activation's, is left alone.
+    /// The reference of the activation a switch turns on, made live. The activation serves from the switch on, so its reference
+    /// must hold its artifact against garbage collection.
     /// </summary>
-    public static WorkflowExecutableSourceReference? RestoreReplaced(WorkflowExecutableSourceReference current, string activationId) =>
-        Restore(current, activationId, WorkflowActivationCoordinator.ReplacedRetireReason);
-
-    /// <summary>
-    /// The reference of the activation a switch turns on, made live again when a call that shares its activation id
-    /// discarded it as failed after this call minted it (#2251). The activation serves from the switch on, so it must
-    /// hold its artifact against garbage collection; a reference retired for any other reason is left alone.
-    /// </summary>
-    public static WorkflowExecutableSourceReference? ResumeFailed(WorkflowExecutableSourceReference current, string activationId) =>
-        Restore(current, activationId, WorkflowActivationCoordinator.FailedRetireReason);
+    public static WorkflowExecutableSourceReference? MakeLive(WorkflowExecutableSourceReference current) =>
+        current.DeletedAt is null ? null : current with { DeletedAt = null, DeletedReason = null };
 
     /// <summary>
     /// Whether an activation whose projection stands as <paramref name="states"/> in the projection stores is one a
@@ -79,13 +99,6 @@ public static class WorkflowActivationSwitchRules
             throw new ArgumentException("The activations serving in place of the slot's own cannot include it.", nameof(alsoServing));
         return new(slot, activationId, alsoServing.Distinct(StringComparer.Ordinal).ToArray());
     }
-
-    private static WorkflowExecutableSourceReference? Restore(WorkflowExecutableSourceReference current, string activationId, string retiredFor) =>
-        current.DeletedAt is not null &&
-        StringComparer.Ordinal.Equals(current.DeletedReason, retiredFor) &&
-        StringComparer.Ordinal.Equals(current.ActivationId, activationId)
-            ? current with { DeletedAt = null, DeletedReason = null }
-            : null;
 }
 
 /// <summary>
@@ -106,10 +119,6 @@ public sealed record WorkflowActivationRepairPlan(WorkflowActivationSlot Slot, s
         current.Revision == Slot.Revision &&
         StringComparer.Ordinal.Equals(current.ActiveActivationId, ActivationId) &&
         WorkflowActivationSwitchRules.IsRepairable(states);
-
-    /// <summary>The activation's own reference, made live again if a call that shares its id discarded it as failed.</summary>
-    public WorkflowExecutableSourceReference? ResumeOwn(WorkflowExecutableSourceReference current) =>
-        WorkflowActivationSwitchRules.ResumeFailed(current, ActivationId);
 
     /// <summary>The references of the activations serving in its place, each with the rule that retires it as replaced.</summary>
     public IEnumerable<(string ReferenceId, Func<WorkflowExecutableSourceReference, WorkflowExecutableSourceReference?> Retire)> Retirements(DateTimeOffset now) =>
