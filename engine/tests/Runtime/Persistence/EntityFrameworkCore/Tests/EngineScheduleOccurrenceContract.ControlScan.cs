@@ -19,37 +19,15 @@ internal static partial class EngineScheduleOccurrenceContract
     private const string ControlNode = "tick";
     private static TriggerScope ControlScope => new(new PersistenceScope(ControlTenant), ControlTenant);
 
-    internal static async Task InstallWithLegacyControlsAsync(RuntimeDbContext context)
-    {
-        await context.Database.MigrateAsync();
-        foreach (var control in LegacyControls())
-        {
-            var id = ControlId(control.ScheduleKey);
-            var scopeHash = Hash(ControlTenant);
-            var tenantHash = Hash(JsonSerializer.Serialize(ControlTenant));
-            var json = RuntimeArtifactJson.Serialize(control);
-            await context.Database.ExecuteSqlInterpolatedAsync($"""
-                INSERT INTO "elsa_runtime_schedule_control" ("Id", "ScopeKeyHash", "TenantKeyHash", "ContentJson", "SchemaVersion", "Revision", "InsertionOrdinal")
-                VALUES ({id}, {scopeHash}, {tenantHash}, {json}, '1.0.0', {control.Revision}, 0)
-                """);
-        }
-        var scanScope = Hash(ControlTenant);
-        var scanTenant = Hash(JsonSerializer.Serialize(ControlTenant));
-        await context.Database.ExecuteSqlInterpolatedAsync($"""
-            INSERT INTO "elsa_runtime_schedule_control_scan" ("ScopeKeyHash", "TenantKeyHash", "LastOrdinal", "Pass", "AfterOrdinal")
-            VALUES ({scanScope}, {scanTenant}, 0, 1, 0)
-            """);
-    }
-
     private static async Task CheckControlScanAsync(Func<RuntimeDbContext> open, Func<IInterceptor, RuntimeDbContext> intercepted)
     {
         var scope = ControlScope;
         var access = new Accessor(scope.Persistence);
-        var legacy = LegacyControls();
-        var legacyKeys = legacy.Select(control => control.ScheduleKey).ToArray();
-        var orderedLegacy = legacyKeys.Select(ControlId).ToArray();
         await using var writer = open();
-        var priorKey = await PublishAsync("before-control-scan");
+        // The first two controls have the lowest and the highest hash of the candidates.
+        var candidates = Enumerable.Range(0, 32).Select(index => "before-control-scan-" + index)
+            .OrderBy(definition => ControlId(ControlKey(definition)), StringComparer.Ordinal).ToArray();
+        string[] early = [await PublishAsync(candidates[0]), await PublishAsync(candidates[^1]), await PublishAsync("before-control-scan")];
         IRuntimeScheduleControlScanPage obsolete;
         await using (var firstRead = open())
         await using (var contender = open())
@@ -59,16 +37,16 @@ internal static partial class EngineScheduleOccurrenceContract
             var page = Assert.IsAssignableFrom<IRuntimeScheduleControlScanPage>(await first.ReadScanPageAsync(scope, 1));
             obsolete = Assert.IsAssignableFrom<IRuntimeScheduleControlScanPage>(await peer.ReadScanPageAsync(scope, 1));
             Assert.True(page.HasMore);
-            Assert.Equal(legacy[0], Assert.Single(page.Items));
-            Assert.Equal(legacy[0], Assert.Single(obsolete.Items));
+            Assert.Equal(early[0], Assert.Single(page.Items).ScheduleKey);
+            Assert.Equal(early[0], Assert.Single(obsolete.Items).ScheduleKey);
             Assert.True(await first.TryAdvanceScanAsync(scope, page));
             Assert.False(await peer.TryAdvanceScanAsync(scope, obsolete));
         }
 
-        // Every new hash is inside the initial legacy hash interval. Publication continues between pages.
+        // Every new hash is between those of the first two controls. Publication continues between pages.
         var lateDefinitions = Enumerable.Range(0, 80).Select(index => "during-control-scan-" + index)
-            .Where(definition => string.CompareOrdinal(orderedLegacy[0], ControlId(ControlKey(definition))) < 0 &&
-                string.CompareOrdinal(ControlId(ControlKey(definition)), orderedLegacy[1]) < 0).Take(4).ToArray();
+            .Where(definition => string.CompareOrdinal(ControlId(early[0]), ControlId(ControlKey(definition))) < 0 &&
+                string.CompareOrdinal(ControlId(ControlKey(definition)), ControlId(early[1])) < 0).Take(4).ToArray();
         Assert.Equal(4, lateDefinitions.Length);
         var late = new List<string> { await PublishAsync(lateDefinitions[0]) };
 
@@ -76,32 +54,31 @@ internal static partial class EngineScheduleOccurrenceContract
         var reader = new EfRuntimeScheduleControlStore(restarted, access);
         var secondPage = Assert.IsAssignableFrom<IRuntimeScheduleControlScanPage>(await reader.ReadScanPageAsync(scope, 1));
         Assert.True(secondPage.HasMore);
-        Assert.Equal(legacy[1], Assert.Single(secondPage.Items));
+        Assert.Equal(early[1], Assert.Single(secondPage.Items).ScheduleKey);
         late.Add(await PublishAsync(lateDefinitions[1]));
         Assert.True(await reader.TryAdvanceScanAsync(scope, secondPage));
         var lastPage = Assert.IsAssignableFrom<IRuntimeScheduleControlScanPage>(await reader.ReadScanPageAsync(scope, 1));
         Assert.False(lastPage.HasMore);
-        Assert.Equal(priorKey, Assert.Single(lastPage.Items).ScheduleKey);
+        Assert.Equal(early[2], Assert.Single(lastPage.Items).ScheduleKey);
         late.Add(await PublishAsync(lateDefinitions[2]));
         Assert.True(await reader.TryAdvanceScanAsync(scope, lastPage));
 
         var freshPass = Assert.IsAssignableFrom<IRuntimeScheduleControlScanPage>(await reader.ReadScanPageAsync(scope, 32));
         late.Add(await PublishAsync(lateDefinitions[3]));
-        Assert.Equal([.. legacyKeys, priorKey, .. late.Take(3)], freshPass.Items.Select(control => control.ScheduleKey));
+        Assert.Equal([.. early, .. late.Take(3)], freshPass.Items.Select(control => control.ScheduleKey));
         Assert.False(await reader.TryAdvanceScanAsync(scope, obsolete));
         Assert.True(await reader.TryAdvanceScanAsync(scope, freshPass));
         var followingPass = Assert.IsAssignableFrom<IRuntimeScheduleControlScanPage>(await reader.ReadScanPageAsync(scope, 32));
-        Assert.Equal([.. legacyKeys, priorKey, .. late], followingPass.Items.Select(control => control.ScheduleKey));
+        Assert.Equal([.. early, .. late], followingPass.Items.Select(control => control.ScheduleKey));
         Assert.True(await reader.TryAdvanceScanAsync(scope, followingPass));
 
         var scopeHash = Hash(ControlTenant);
         var physical = await restarted.EngineScheduleControls.AsNoTracking().Where(row => row.ScopeKeyHash == scopeHash)
-            .OrderBy(row => row.InsertionOrdinal).ThenBy(row => row.Id).ToArrayAsync();
-        Assert.Equal([0L, 0L, 1L, 2L, 3L, 4L, 5L], physical.Select(row => row.InsertionOrdinal));
-        Assert.Equal(legacy.Select(RuntimeArtifactJson.Serialize), physical.Take(2).Select(row => row.ContentJson));
+            .OrderBy(row => row.InsertionOrdinal).ToArrayAsync();
+        Assert.Equal([1L, 2L, 3L, 4L, 5L, 6L, 7L], physical.Select(row => row.InsertionOrdinal));
         Assert.All(physical, row => Assert.Equal("1.0.0", row.SchemaVersion));
-        await CheckContendersAsync(rollBack: false, previousOrdinal: 5);
-        await CheckContendersAsync(rollBack: true, previousOrdinal: 7);
+        await CheckContendersAsync(rollBack: false, previousOrdinal: 7);
+        await CheckContendersAsync(rollBack: true, previousOrdinal: 9);
         var staleVersion = Assert.IsAssignableFrom<IRuntimeScheduleControlScanPage>(await reader.ReadScanPageAsync(scope, 32));
         await restarted.EngineScheduleControlScans.Where(row => row.ScopeKeyHash == scopeHash)
             .ExecuteUpdateAsync(setters => setters.SetProperty(row => row.SchemaVersion, "9.0.0"));
@@ -212,14 +189,6 @@ internal static partial class EngineScheduleOccurrenceContract
             if (rollBack) throw new InvalidOperationException("The fixture refused the staged publication commit.");
             return result;
         }
-    }
-
-    private static RuntimeScheduleControl[] LegacyControls()
-    {
-        var candidates = Enumerable.Range(0, 32).Select(index => "legacy-control-scan-" + index)
-            .OrderBy(definition => ControlId(ControlKey(definition)), StringComparer.Ordinal).ToArray();
-        return new[] { candidates[0], candidates[^1] }.Select(definition =>
-            new RuntimeScheduleControl(ControlScope, ControlKey(definition), definition, ControlNode, 7, null)).ToArray();
     }
 
     private static string ControlKey(string definition) => $"schedule:{definition}:{ControlNode}";

@@ -299,7 +299,6 @@ public sealed class SecretsEfPersistencePilotArchitectureTests
         "modules/Secrets/tests/Persistence/EntityFrameworkCore/Tests/SqliteEfSecretRepositoryContractTests.cs",
         "modules/Secrets/tests/Persistence/EntityFrameworkCore/Tests/SqliteEfSecretRepositoryTests.cs",
         "modules/Secrets/tests/Persistence/EntityFrameworkCore/Tests/Support/PersistenceCliProcessRunner.cs",
-        "modules/Secrets/tests/Persistence/EntityFrameworkCore/Tests/Support/PreReuseSecretsModel.cs",
         "modules/Secrets/tests/Persistence/EntityFrameworkCore/Tests/Support/SecretNameReuseScenario.cs",
     ];
 

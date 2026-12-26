@@ -15,7 +15,7 @@ public sealed class EngineScheduleOccurrenceTests
             var connection = new SqliteConnectionStringBuilder { DataSource = Path.Combine(directory.FullName, "runtime.db"), Pooling = false };
             var options = new DbContextOptionsBuilder<RuntimeSqliteDbContext>().UseSqlite(connection.ToString()).Options;
             await using (var context = new RuntimeSqliteDbContext(options))
-                await EngineScheduleOccurrenceContract.InstallWithLegacyControlsAsync(context);
+                await context.Database.MigrateAsync();
 
             await EngineScheduleOccurrenceContract.RunAsync(() => new RuntimeSqliteDbContext(options), interceptor =>
                 new RuntimeSqliteDbContext(new DbContextOptionsBuilder<RuntimeSqliteDbContext>(options).AddInterceptors(interceptor).Options));

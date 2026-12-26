@@ -48,15 +48,14 @@ public sealed record SecretDocument(
 
     /// <summary>
     /// The key part that tells this secret's row from the others under its name: empty while it holds the name, and its
-    /// id once it is deleted. Derived, never serialized, so the stored document is the same as before names could be
-    /// reused.
+    /// id once it is deleted. Derived, never serialized, so the stored document does not repeat it.
     /// </summary>
     [JsonIgnore]
     public string Tombstone => Secret.Status == SecretStatus.Deleted ? Secret.Id : "";
 
     public string ToPayload() => JsonSerializer.Serialize(this, options: SecretsEfJson.Options);
 
-    public SecretRecord ToRecord(byte[]? concurrencyToken = null) => new()
+    public SecretRecord ToRecord() => new()
     {
         TenantId = TenantId,
         NormalizedName = NormalizedName,
@@ -71,7 +70,7 @@ public sealed record SecretDocument(
         MaxActiveVersionExpiresAt = MaxActiveVersionExpiresAt,
         Payload = ToPayload(),
         SchemaVersion = SecretsEfModule.SchemaVersion,
-        ConcurrencyToken = concurrencyToken ?? []
+        ConcurrencyToken = []
     };
 
     private static DateTimeOffset? MaxUtcExpiry(IEnumerable<SecretVersion> activeVersions)

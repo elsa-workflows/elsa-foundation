@@ -67,7 +67,7 @@ namespace Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Migrations.Runt
                     Revision = table.Column<long>(type: "bigint", nullable: false),
                     ScopeHash = table.Column<string>(type: "character varying(64)", maxLength: 64, nullable: false),
                     TenantHash = table.Column<string>(type: "character varying(64)", maxLength: 64, nullable: false),
-                    InsertionOrdinal = table.Column<long>(type: "bigint", nullable: true),
+                    InsertionOrdinal = table.Column<long>(type: "bigint", nullable: false),
                     ArtifactId = table.Column<string>(type: "character varying(512)", maxLength: 512, nullable: true),
                     ContentJson = table.Column<string>(type: "text", nullable: false),
                     SchemaVersion = table.Column<string>(type: "character varying(32)", maxLength: 32, nullable: false),
@@ -330,12 +330,11 @@ namespace Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Migrations.Runt
                 {
                     ScopeKeyHash = table.Column<string>(type: "character varying(64)", maxLength: 64, nullable: false),
                     TenantKeyHash = table.Column<string>(type: "character varying(64)", maxLength: 64, nullable: false),
-                    SchemaVersion = table.Column<string>(type: "character varying(32)", maxLength: 32, nullable: false, defaultValue: "1.0.0"),
+                    SchemaVersion = table.Column<string>(type: "character varying(32)", maxLength: 32, nullable: false),
                     LastOrdinal = table.Column<long>(type: "bigint", nullable: false),
                     Pass = table.Column<long>(type: "bigint", nullable: false),
                     Through = table.Column<long>(type: "bigint", nullable: true),
-                    AfterOrdinal = table.Column<long>(type: "bigint", nullable: false),
-                    AfterId = table.Column<string>(type: "character varying(64)", maxLength: 64, nullable: true)
+                    AfterOrdinal = table.Column<long>(type: "bigint", nullable: false)
                 },
                 constraints: table =>
                 {
@@ -751,29 +750,9 @@ namespace Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Migrations.Runt
                 columns: new[] { "ScopeHash", "SlotHash", "Current" });
 
             migrationBuilder.CreateIndex(
-                name: "IX_EventPublication_Apply",
-                table: "elsa_runtime_event_publication",
-                columns: new[] { "ScopeHash", "TenantHash", "Current", "Applied", "SlotHash", "Revision" });
-
-            migrationBuilder.CreateIndex(
-                name: "IX_EventPublication_ApplyLegacy",
-                table: "elsa_runtime_event_publication",
-                columns: new[] { "ScopeHash", "TenantHash", "InsertionOrdinal", "Current", "Applied", "SlotHash", "Revision" });
-
-            migrationBuilder.CreateIndex(
                 name: "IX_EventPublication_ApplyScan",
                 table: "elsa_runtime_event_publication",
                 columns: new[] { "ScopeHash", "TenantHash", "Current", "Applied", "InsertionOrdinal" });
-
-            migrationBuilder.CreateIndex(
-                name: "IX_EventPublication_Retain",
-                table: "elsa_runtime_event_publication",
-                columns: new[] { "ScopeHash", "TenantHash", "Current", "SlotHash", "Revision" });
-
-            migrationBuilder.CreateIndex(
-                name: "IX_EventPublication_RetainLegacy",
-                table: "elsa_runtime_event_publication",
-                columns: new[] { "ScopeHash", "TenantHash", "InsertionOrdinal", "Current", "SlotHash", "Revision" });
 
             migrationBuilder.CreateIndex(
                 name: "IX_EventPublication_RetainScan",
@@ -949,7 +928,7 @@ namespace Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Migrations.Runt
             migrationBuilder.CreateIndex(
                 name: "IX_ScheduleControl_Scan",
                 table: "elsa_runtime_schedule_control",
-                columns: new[] { "ScopeKeyHash", "TenantKeyHash", "InsertionOrdinal", "Id" });
+                columns: new[] { "ScopeKeyHash", "TenantKeyHash", "InsertionOrdinal" });
 
             migrationBuilder.CreateIndex(
                 name: "IX_ScheduleControl_Tenant",

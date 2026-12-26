@@ -99,28 +99,12 @@ one, so a reader can tell "deleted" from "never existed". This is a plain key on
 no filtered index, which MySQL lacks, and no dependence on how a provider treats nulls in a unique
 index.
 
-A host on a preview build from before the tombstone knows none, so a secret it deletes stays in the row
-that holds its name, and the name stays taken. Host startup then fails closed naming `post-migrate`, whose `SecretsProjectionReindex` moves
-that row under the secret's id, which frees the name.
-
 A secret's tenant id, name and id together are limited to 450 characters
 (`SecretNameConstraints.MaximumKeyLength`) on every provider, because the row a delete writes is keyed
 by all three, and 450 UTF-16 characters are the 900 bytes SQL Server allows a clustered key. Generated
 ids have 11 characters, so a tenant id and a name have 439 between them. A create past the limit is
-refused with a validation error that names the longest name the tenant can have, so a secret created
-since this limit was introduced can always be deleted.
-
-Known limits, all on SQL Server only, where the key is bounded at 900 bytes; PostgreSQL, MySQL and
-SQLite have no such bound here, so the audit does not check key length:
-
-- A live secret created before this limit, whose tenant id and name together have 440 to 450
-  characters, cannot be deleted: the row its delete writes is refused. Shorten or recreate it.
-- `post-migrate` cannot repair a 440-to-450-character row of that kind that an older host deleted in
-  place, because the row it would move the secret to is refused. `SecretsProjectionReindex` then
-  fails with a `SecretsProjectionException` that names the tenant and secret name and rolls back its
-  batch. Shorten or remove that row by hand and rerun `post-migrate`. Only SQL Server's key-length
-  refusal (error 1946) is reported this way; any other failure of a move, such as a deadlock, a timeout
-  or a lost concurrency race, propagates as itself and also rolls back the batch.
+refused with a validation error that names the longest name the tenant can have, so every
+secret can be deleted.
 
 Derived contexts: `SecretsSqliteDbContext`, `SecretsSqlServerDbContext`,
 `SecretsPostgreSqlDbContext`, and `SecretsMySqlDbContext`. Each has its own
@@ -151,10 +135,8 @@ authoritative `Secret` payload in bounded keyset transactions over the whole key
 whose runtime casing data differed from this pinned table otherwise remain unreadable through
 canonical lookups. Host startup — and `apply`/`validate` — audit every row in bounded, read-only
 keyset pages over the same key and fail closed naming `post-migrate` instead of silently serving a
-partially readable store. A deleted secret still in the row that holds its name, which a host on a
-build from before `FreeNameOnDelete` leaves, makes `post-migrate` required in the same way, and the
-reindex moves it under the secret's id. A live secret under a tombstone fails closed as a damaged
-row. No command ever reindexes as a side effect; only `post-migrate` does (ADR 0076 D8).
+partially readable store. A live secret under a tombstone and a deleted secret without one fail closed
+as damaged rows. No command ever reindexes as a side effect; only `post-migrate` does (ADR 0076 D8).
 
 The mapping deviates from plain Unicode 16 only at the exact, exhaustively tested boundary `U+017F`
 and `U+16EBB` through `U+16ED3`. This module persists projected text rather than a separate
