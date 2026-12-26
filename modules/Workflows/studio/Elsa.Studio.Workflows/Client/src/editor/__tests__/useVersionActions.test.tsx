@@ -23,7 +23,7 @@ const setOperation = vi.fn();
 let stored: WorkflowDraft;
 let beforeReload: () => void;
 let loads: number;
-let editor: { shown: WorkflowDraft; edit(content: string): void; saveState: string; remove(): Promise<boolean> };
+let editor: { shown: WorkflowDraft; edit(content: string): void; saveState: string; remove(): Promise<string> };
 let restoreVersion: MockInstance<typeof designApi.restoreWorkflowVersion>;
 let promote: MockInstance<typeof designApi.promoteDraft>;
 let root: Root;
@@ -72,7 +72,7 @@ function Editor() {
     }
   });
   editor = { shown: draft, edit: content => flushSync(() => setDraft(draftOf(content))), saveState: persistence.saveState.state, remove: () => actions!.remove(old) };
-  return <>{actions ? <button onClick={() => actions.restore(old)}>Restore</button> : null}{dialog}</>;
+  return <>{actions ? <button onClick={() => void actions.restore(old)}>Restore</button> : null}{dialog}</>;
 }
 
 const button = (label: string) => [...document.querySelectorAll("button")].find(item => item.textContent === label)!;
@@ -160,12 +160,12 @@ it("leaves the draft and its undo history alone when the version is gone", async
 it("deletes a version after a confirmation, and leaves the draft alone", async () => {
   const remove = vi.spyOn(designApi, "deleteWorkflowVersion").mockResolvedValue();
   confirm.mockResolvedValueOnce(false);
-  expect(await editor.remove()).toBe(false);
+  expect(await editor.remove()).toBe("kept");
   expect(confirm).toHaveBeenCalledWith(expect.objectContaining({ title: "Delete version 1.0.0?", tone: "danger" }));
   expect(remove).not.toHaveBeenCalled();
 
   confirm.mockResolvedValueOnce(true);
-  expect(await editor.remove()).toBe(true);
+  expect(await editor.remove()).toBe("gone");
   expect(remove).toHaveBeenCalledWith(context, "v-1");
   expect(loads).toBe(0);
 });
@@ -173,6 +173,15 @@ it("deletes a version after a confirmation, and leaves the draft alone", async (
 it("gives the server's reason when a version is still in use", async () => {
   vi.spyOn(designApi, "deleteWorkflowVersion").mockRejectedValue(new StudioHttpError(409, "Version 1.0.0 has runs that are not finished."));
   confirm.mockResolvedValueOnce(true);
-  expect(await editor.remove()).toBe(false);
+  expect(await editor.remove()).toBe("kept");
   expect(setError).toHaveBeenLastCalledWith(expect.objectContaining({ message: "Version 1.0.0 has runs that are not finished." }));
+});
+
+it("counts a version that someone else already deleted as deleted", async () => {
+  vi.spyOn(designApi, "deleteWorkflowVersion").mockRejectedValue(new StudioHttpError(404, "Entity cannot be found"));
+  const refreshed = vi.fn();
+  beforeReload = refreshed;
+  confirm.mockResolvedValueOnce(true);
+  expect(await editor.remove()).toBe("gone");
+  expect(refreshed).toHaveBeenCalled();
 });

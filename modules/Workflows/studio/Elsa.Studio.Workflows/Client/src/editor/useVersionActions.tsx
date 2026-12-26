@@ -12,10 +12,12 @@ import type { WorkflowEditorOperation, WorkflowErrorInput } from "./editorTypes"
 
 export interface WorkflowVersionActions {
   busy: boolean;
-  restore(version: WorkflowVersionSummary): void;
-  /** Whether the version is gone. */
-  remove(version: WorkflowVersionSummary): Promise<boolean>;
+  restore(version: WorkflowVersionSummary): Promise<VersionOutcome>;
+  remove(version: WorkflowVersionSummary): Promise<VersionOutcome>;
 }
+
+/** Whether the version is still there after the action. */
+type VersionOutcome = "kept" | "gone";
 
 /** Restores and deletes versions. A restore asks first when it would lose changes in the draft. */
 export function useVersionActions({ context, enabled, busy, draftId, flushPendingSave, isSaved, hasUnsavedEdits, markUnsaved, reload, setAutosavePaused, setOperation, setError }: {
@@ -40,18 +42,16 @@ export function useVersionActions({ context, enabled, busy, draftId, flushPendin
     queryFn: () => supportsWorkflowVersionChanges(context)
   }).data;
 
-  const run = async (version: WorkflowVersionSummary, work: (notify: (done: string) => void) => Promise<void>) => {
+  const run = async (work: (notify: (done: string) => void) => Promise<VersionOutcome>): Promise<VersionOutcome> => {
     const canNotify = captureNotificationGuard();
     setOperation("changingVersions");
     setAutosavePaused(true);
     setError("");
     try {
-      await work(done => { if (canNotify()) notifySuccess(done); });
-      return true;
+      return await work(done => { if (canNotify()) notifySuccess(done); });
     } catch (error) {
-      const refusal = describeWorkflowError(error, "The server could not change the versions.");
-      setError(refusal.status === 404 ? `Version ${version.version} no longer exists.` : refusal);
-      return false;
+      setError(describeWorkflowError(error, "The server could not change the versions."));
+      return "kept";
     } finally {
       setAutosavePaused(false);
       setOperation("idle");
@@ -72,18 +72,24 @@ export function useVersionActions({ context, enabled, busy, draftId, flushPendin
     }
   };
 
-  const restore = (version: WorkflowVersionSummary, draftChanges: "keep" | "save" | "discard") => run(version, async notify => {
+  const restore = (version: WorkflowVersionSummary, draftChanges: "keep" | "save" | "discard") => run(async notify => {
     await flushPendingSave();
     if (draftChanges === "save" && draftId) await promoteDraft(context, draftId);
     let restored: WorkflowVersionSummary;
     try {
       restored = await restoreWorkflowVersion(context, version.id, draftChanges === "discard");
     } catch (error) {
+      const { code, status } = describeWorkflowError(error, "");
+      if (code === "draft-has-changes") {
+        if (draftChanges === "save") await reload({ shouldLoadDraft: () => false });
+        setDraftConflict(version);
+        return "kept";
+      }
       // The server puts the old content in the draft before it checks it, so there it can be corrected.
       await refresh().catch(() => undefined);
-      if (describeWorkflowError(error, "").code !== "draft-has-changes") throw error;
-      setDraftConflict(version);
-      return;
+      if (status !== 404) throw error;
+      setError(`Version ${version.version} no longer exists.`);
+      return "gone";
     }
     const done = `Version ${version.version} restored as version ${restored.version}`;
     try {
@@ -92,14 +98,21 @@ export function useVersionActions({ context, enabled, busy, draftId, flushPendin
       throw new Error(`${done}, but the editor could not refresh and still shows the draft from before. ${describeWorkflowError(error, "").message}`);
     }
     notify(done);
+    return "kept";
   });
 
   const remove = async (version: WorkflowVersionSummary) => {
-    if (!(await getDialogs().confirm({ title: `Delete version ${version.version}?`, message: "You can't undo this.", confirmLabel: "Delete", tone: "danger" }))) return false;
-    return run(version, async notify => {
-      await deleteWorkflowVersion(context, version.id);
+    if (!(await getDialogs().confirm({ title: `Delete version ${version.version}?`, message: "You can't undo this.", confirmLabel: "Delete", tone: "danger" }))) return "kept";
+    return run(async notify => {
+      try {
+        await deleteWorkflowVersion(context, version.id);
+      } catch (error) {
+        // Someone else deleted it already.
+        if (describeWorkflowError(error, "").status !== 404) throw error;
+      }
       notify(`Version ${version.version} deleted`);
       await reload({ shouldLoadDraft: () => false });
+      return "gone";
     });
   };
 
@@ -110,7 +123,7 @@ export function useVersionActions({ context, enabled, busy, draftId, flushPendin
   };
   const actions: WorkflowVersionActions | undefined = supported ? {
     busy,
-    restore: version => void restore(version, "keep"),
+    restore: version => restore(version, "keep"),
     remove
   } : undefined;
   return {

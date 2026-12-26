@@ -59,9 +59,10 @@ export function WorkflowVersionHistory({ definitionId, versions, latestVersionId
       definitionId, versionId: selected.id, version: selected.version, attached: Boolean(assistant.controller?.inspection)
     });
   };
-  const remove = async (version: WorkflowVersionSummary) => {
+  const change = async (action: WorkflowVersionActions["restore"], version: WorkflowVersionSummary) => {
+    const history = detailRef.current?.closest(".studio-version-history");
     // The focused button goes away with the version.
-    if (await actions?.remove(version)) document.querySelector<HTMLElement>(".wf-versions-view .studio-version-history-entry")?.focus();
+    if (await action(version) === "gone") history?.querySelector<HTMLElement>(".studio-version-history-entry")?.focus();
   };
   const selectVersion = (id: string) => {
     const version = versions.find(item => item.id === id);
@@ -94,8 +95,8 @@ export function WorkflowVersionHistory({ definitionId, versions, latestVersionId
       <div className="wf-version-actions">
         {assistant?.explainAction ? <StudioButton size="sm" onClick={explain}><Sparkles size={14} aria-hidden="true" /> Explain</StudioButton> : null}
         {actions && selected.id !== latestId ? <>
-          <StudioButton size="sm" aria-disabled={actions.busy} onClick={() => { if (!actions.busy) actions.restore(selected); }}><RotateCcw size={14} aria-hidden="true" /> Restore this version</StudioButton>
-          {published ? null : <StudioButton size="sm" aria-disabled={actions.busy} onClick={() => { if (!actions.busy) void remove(selected); }}><Trash2 size={14} aria-hidden="true" /> Delete version</StudioButton>}
+          <StudioButton size="sm" aria-disabled={actions.busy} onClick={() => { if (!actions.busy) void change(actions.restore, selected); }}><RotateCcw size={14} aria-hidden="true" /> Restore this version</StudioButton>
+          {published ? null : <StudioButton size="sm" aria-disabled={actions.busy} onClick={() => { if (!actions.busy) void change(actions.remove, selected); }}><Trash2 size={14} aria-hidden="true" /> Delete version</StudioButton>}
         </> : null}
       </div>
     </header>
