@@ -17,11 +17,11 @@ public static partial class JsonHashInput
     /// <summary>Serializes an owned contract with explicitly fixed hash settings, then hashes its canonical value.</summary>
     public static string Hash<T>(T value) => Hash(JsonSerializer.SerializeToElement(value, options: OperationOptions()));
 
-    /// <summary>The hash of one contract type for code that hashes it often. The caller keeps the result in a static field.</summary>
-    public static JsonHashContract<T> ContractOf<T>() => new(OperationOptions());
-
     /// <summary>Serializes with the declared contract type, then hashes the canonical value.</summary>
     public static string Hash(object? value, Type type) => Hash(JsonSerializer.SerializeToElement(value, type, options: OperationOptions()));
+
+    /// <summary>The hash of one contract type for code that hashes it often. The caller keeps the result, usually in a static field.</summary>
+    public static JsonHashContract<T> For<T>() => new(OperationOptions());
 
     /// <summary>Parses a JSON document and hashes its canonical value, never its whitespace or escape spelling.</summary>
     public static string HashJson(string json)
@@ -61,8 +61,9 @@ public static partial class JsonHashInput
     /// <summary>Authenticates an explicit binary frame whose JSON components have already been canonicalized.</summary>
     public static byte[] HashKeyedFramed(ReadOnlySpan<byte> frame, ReadOnlySpan<byte> key) => HMACSHA256.HashData(key, frame);
 
-    // The settings contract is singular and frozen. Metadata belongs to this operation, so an arbitrary
-    // collectible contract (also nested in a BCL generic/object slot) cannot be pinned by Core's static options.
+    // The settings contract is singular and frozen. Metadata belongs to the caller, for one operation or for as long as
+    // it keeps a JsonHashContract, so an arbitrary collectible contract (also nested in a BCL generic/object slot)
+    // cannot be pinned by Core's static options.
     private static JsonSerializerOptions OperationOptions()
     {
         var options = new JsonSerializerOptions(Options) { TypeInfoResolver = new DefaultJsonTypeInfoResolver() };

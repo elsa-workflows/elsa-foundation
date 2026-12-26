@@ -114,6 +114,10 @@ An owner may add a resolver for its own contracts or a converter required by its
 Every option set starts from `JsonBaseline.Options` and changes only the settings that its format needs. A hash of JSON
 comes from `JsonHashInput`. HTTP, EF value converters, expression helpers and runtime persistence follow the same rule.
 
+`JsonHashInput.Hash<T>` builds the type's serialization metadata for every call, so that it never keeps a type of an
+unloadable assembly alive. Code that hashes one type on a hot path keeps a `JsonHashInput.For<T>()` contract in a static
+field instead. That is only for a type whose members are all closed types; the hash is the same.
+
 `JsonSourceRuleTests` enforces this. It reads the source of every shipped project in seconds, and refuses options built
 without the baseline, `JsonSerializerDefaults`, `JsonSerializerOptions.Web` and `Default`, and a plain SHA or MD5 over
 serialized JSON. The few files that may do otherwise are listed in the test, each with its reason. They are mostly packages
