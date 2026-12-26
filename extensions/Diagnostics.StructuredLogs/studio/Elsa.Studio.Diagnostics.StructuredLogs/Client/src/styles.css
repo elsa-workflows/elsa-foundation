@@ -88,10 +88,10 @@
 .structured-logs-grid-header,
 .structured-log-row {
   display: grid;
-  grid-template-columns: 86px 92px 80px 100px minmax(250px, 1fr) 28px;
+  grid-template-columns: var(--column-time) var(--column-level) var(--column-source) var(--column-category) minmax(200px, 1fr) 28px;
   align-items: center;
   gap: 10px;
-  min-width: 710px;
+  min-width: min-content;
 }
 
 .structured-logs-grid-header {
@@ -235,10 +235,14 @@
 }
 
 .structured-log-level {
+  box-sizing: border-box;
   width: fit-content;
-  min-width: 64px;
-  display: inline-flex;
-  justify-content: center;
+  min-width: min(64px, 100%);
+  max-width: 100%;
+  overflow: hidden;
+  text-align: center;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   border: 1px solid var(--sl-border);
   border-radius: var(--studio-radius-sm);
   background: var(--sl-surface-muted);
@@ -417,7 +421,14 @@
   overflow: hidden;
 }
 
-@container structured-logs (width <= 620px) {
+@container structured-logs (width <= 470px) {
+  .structured-logs-panel .structured-logs-filter { flex: 1 1 8rem; }
+}
+
+/* Below this width the default columns don't fit. */
+@container structured-logs (width < 750px) {
+  .structured-logs-grid-header [role="separator"] { display: none; }
+
   .structured-logs-grid-header {
     position: absolute;
     width: 1px;

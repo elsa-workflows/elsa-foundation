@@ -326,6 +326,11 @@ scrolling regions an accessible name and keyboard focus. `StudioDataGrid` provid
 selectable rows; existing ARIA tables can use `studio-collection-table` for the same
 visual recipe while retaining their column geometry and interaction code.
 
+To let users make columns wider, keep the widths with `useStudioColumnWidths("my-table", { time: 86 })`, set its
+`style` on the table, use `var(--column-time)` in `grid-template-columns`, and render the header with
+`StudioResizableColumnHeader`. It handles the pointer and the keyboard, and the browser remembers the widths. Leave one column
+flexible and the gap 10px or wider, because the handle stands in it.
+
 Use `studioRowInteraction` on rows that open or select a resource. It provides
 whole-row hover, keyboard focus and activation with Enter or Space. Keep native
 links and buttons for distinct actions. Once the whole row opens with a pointer and
