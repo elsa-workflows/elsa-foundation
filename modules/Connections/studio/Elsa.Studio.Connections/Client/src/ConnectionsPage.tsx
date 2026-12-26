@@ -1,9 +1,10 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Cable } from "lucide-react";
-import { StudioHttpError, useStudioWorkspaceRetainedEffect, type StudioDialogApi, type StudioEndpointContext, type StudioNotificationApi } from "@elsa-workflows/studio-sdk";
+import { StudioHttpError, useMay, useStudioWorkspaceRetainedEffect, type StudioDialogApi, type StudioEndpointContext, type StudioNotificationApi } from "@elsa-workflows/studio-sdk";
 import { StudioAlert, StudioCollectionPage, StudioTimestamp, useStudioListSearch } from "@elsa-workflows/studio-ui";
 import { connectionListLimit, deleteConnection, getConnectionDescriptors, listConnections, revokeConnection, testConnection } from "./connectionsApi";
 import type { ConnectionDescriptorsResponse, ConnectionMetadata } from "./connectionTypes";
+import { connectionPermissions } from "./connectionPermissions";
 import { ConnectionCreateDialog } from "./ConnectionCreateDialog";
 import { ConnectionDetailDialog, type ConnectionAction } from "./ConnectionDetailDialog";
 import { connectionSchemeLabel, ConnectionStatusBadge, connectionTypeLabel } from "./connectionPresentation";
@@ -11,6 +12,7 @@ import { connectionSchemeLabel, ConnectionStatusBadge, connectionTypeLabel } fro
 type Notice = { message: string; error?: boolean };
 
 export function ConnectionsPage({ context, dialogs, notifications }: { context: StudioEndpointContext; dialogs: StudioDialogApi; notifications?: StudioNotificationApi }) {
+  const mayManage = useMay()(connectionPermissions.manage);
   const [search, setSearch] = useStudioListSearch();
   const searchRef = useRef(search); searchRef.current = search;
   const requestedSearch = useRef<string | null>(null);
@@ -149,10 +151,10 @@ export function ConnectionsPage({ context, dialogs, notifications }: { context: 
     <StudioCollectionPage title="Connections" description="Connect your services once, then reuse them in your workflows."
       resource={{ singular: "connection", plural: "connections" }} items={visibleItems} getKey={item => item.name}
       loading={loading || !contextIsLoaded} error={contextIsLoaded ? loadError : null} onRefresh={() => load(searchRef.current)}
-      create={{ onCreate: openCreate, disabled: !visibleDescriptors }}
+      create={mayManage ? { onCreate: openCreate, disabled: !visibleDescriptors } : undefined}
       search={{ value: search, onChange: value => { setSearch(value); setNotice(null); } }}
       onOpen={item => { setNotice(null); setSelected(item); }}
-      empty={{ icon: <Cable size={20} />, description: "Connect a service to use it in your workflows." }}
+      empty={{ icon: <Cable size={20} />, description: mayManage ? "Connect a service to use it in your workflows." : "Creating a connection requires permission to manage connections." }}
       truncated={visibleItems.length === connectionListLimit}
       notice={selected ? null : notification}
       columns={[

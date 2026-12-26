@@ -64,7 +64,7 @@ nice -n 10 python3 tools/studio/Weaver.Conformance.Probe/qualify.py \
   --version 4.0.0-weaver3443.local1
 ```
 
-Use [the existing witness guide](../../tools/studio/Weaver.Conformance.Probe/README.md) and current `evidence.witness_manifest()` as authority for the original 38, current-authority, autonomy, workflow and restart inventories. Preserve them all; do not freeze an obsolete total count or substitute `qualify_autonomy.py`. Retain immutable product/SDK/module archive identities, consumer source/frontend invocation controls, resource readback, host exit/cache results and source SHA. No Weaver core/host/provider domain additions may be needed to install the external resource.
+Use [the existing witness guide](https://github.com/elsa-workflows/elsa-foundation/blob/5683ef1ccdc81edd7ebde73ae9e2d0a6aec5a76a/tools/studio/Weaver.Conformance.Probe/README.md) and current `evidence.witness_manifest()` as authority for the original 38, current-authority, autonomy, workflow and restart inventories. Preserve them all; do not freeze an obsolete total count or substitute `qualify_autonomy.py`. Retain immutable product/SDK/module archive identities, consumer source/frontend invocation controls, resource readback, host exit/cache results and source SHA. No Weaver core/host/provider domain additions may be needed to install the external resource.
 
 This fixture is deterministic provider-protocol evidence through actual adapters. Label component, protocol and live-provider evidence separately. No live-provider success is claimed unless an authorized real provider run establishes it; provider purchase/credential extraction remains outside scope.
 

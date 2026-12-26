@@ -54,6 +54,12 @@ describe("workflow tag pages", () => {
     expect(container.querySelector('nav[aria-label="Breadcrumb"] [aria-current="page"]')?.textContent).toBe("New workflow tag");
   });
 
+  it("tells a user who may not manage tags why an empty list has no way to create one", async () => {
+    const { container } = await renderWorkflowRoute("/workflows/tags", vi.fn(async () => response({ items: [], permissions: {} })), capabilities());
+    await waitForText(container, "Creating a tag requires permission to manage tags.");
+    expect(button(container, "New tag")).toBeNull();
+  });
+
   it("loads continuation pages including retired tags and searches on the server", async () => {
     const { fetcher, reads } = fixture();
     const { container } = await renderWorkflowRoute("/workflows/tags", fetcher, capabilities());

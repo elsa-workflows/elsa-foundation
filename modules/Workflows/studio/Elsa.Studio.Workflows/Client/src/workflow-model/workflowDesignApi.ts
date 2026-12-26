@@ -307,6 +307,8 @@ export interface PromotionPreflightAssessment {
   requestedVersion?: string | null;
   resolvedVersion?: string | null;
   latestVersion?: string | null;
+  /** The version that the saved draft equals. Promoting the draft makes no new one. */
+  existingVersionId?: string | null;
   issues: PromotionPreflightIssue[];
 }
 

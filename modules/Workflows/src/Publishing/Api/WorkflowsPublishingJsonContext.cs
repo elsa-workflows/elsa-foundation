@@ -119,7 +119,6 @@ internal static class WorkflowsPublishingJsonOptions
 [JsonSerializable(typeof(PublicationTriggerClaimView))]
 [JsonSerializable(typeof(PublicationTriggerChangeView))]
 [JsonSerializable(typeof(PublicationTriggerConflictView))]
-[JsonSerializable(typeof(PublicationSnapshotPreflightView))]
 [JsonSerializable(typeof(ActivityPublishingDiagnosticView))]
 [JsonSerializable(typeof(ActivityPublishingProblemDetails))]
 [JsonSerializable(typeof(Endpoints.WorkflowPublishingLegacyProblem))]

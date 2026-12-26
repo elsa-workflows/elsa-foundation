@@ -23,7 +23,7 @@ export function ActivityDataMemberBrowser({ host, target, result, current, docke
   /** Beside an editor: the focus stays there until the user goes to the data, and the data stays after an insertion. */
   docked: boolean;
   refreshing: boolean; onSelect(binding: ActivityDataBinding): void;
-  onRefusal(result: ActivityDataContextResult, requestedBase: string): boolean; onRefresh(): void;
+  onRefusal(result: ActivityDataContextResult): void; onRefresh(): void;
   expression?: { type: string; onSelect(result: ActivityDataContextResult, source: ActivityDataSourceFacts): void };
 }) {
   const [selection, setSelection] = useState<Selection | null>(null);
@@ -32,8 +32,7 @@ export function ActivityDataMemberBrowser({ host, target, result, current, docke
   const [error, setError] = useState<string | null>(null);
   const [literal, setLiteral] = useState("");
   const [search, setSearch] = useState("");
-  // The selection the author asked to store, until an answer settles it. A save that lands in between asks again for the
-  // same selection, so the choice is stored from the newer answer, as the whole-output list does.
+  // The selection the author asked to store, until an answer settles it.
   const pendingChoice = useRef<Selection | null>(null);
   const rootRef = useRef<HTMLDivElement>(null);
   const literalGuidanceId = useId();
@@ -58,13 +57,14 @@ export function ActivityDataMemberBrowser({ host, target, result, current, docke
   const { nodeId, inputKey } = target;
   useEffect(() => {
     if (!selection) { setPacket(null); setError(null); setPending(false); return; }
-    setPending(true);
-    setError(null);
-    // The server answers only for the document of the current listing. The refreshed listing asks for this selection again.
-    if (!current) return;
     const controller = new AbortController();
     const revision = documentRevision;
     const base = baseRevision;
+    setPending(true);
+    setError(null);
+    // The server refuses a question about an older listing. The refreshed listing asks for this selection, so a choice made
+    // while a save lands is stored from the newer answer, as the whole-output list does.
+    if (!current) return;
     requestSources({ nodeId, inputKey }, controller.signal, 0, {
       ...(expressionType ? { expressionType, parameterSource: selection.parameterSource, expectedSnapshotHash: result.snapshotHash ?? undefined } : { source: selection.source }),
       memberPath: selection.path, ...(listedMemberReads ? { includeMemberShapes: true } : {})
@@ -72,15 +72,12 @@ export function ActivityDataMemberBrowser({ host, target, result, current, docke
       if (controller.signal.aborted) return;
       const now = latest.current;
       if (now.host.ownerContext !== ownerContext || now.host.documentRevision !== revision || now.host.baseRevision !== base || now.target.nodeId !== nodeId || now.target.inputKey !== inputKey) return;
-      const refused = answer.state !== "supported" && answer.state !== "empty" && answer.state !== "invalid";
-      // After the editor's own save the listing is asked again, and then this selection.
-      if (refused && !now.onRefusal(answer, base)) return;
       setPending(false);
       const chosen = pendingChoice.current === selection;
       pendingChoice.current = null;
       if (answer.state !== "supported" && answer.state !== "empty") {
         setPacket(null);
-        if (refused) return;
+        if (answer.state !== "invalid") { now.onRefusal(answer); return; }
         if (expressionType && selection.path.length > 0 && answer.findings?.some(finding => finding.type === "ActivityData/UnsupportedMemberBinding")) {
           // The server refuses an expression member path while member reads are off (#4754). Treat it as withdrawn
           // member reads: go back to the sources before the one refresh, so the stale path is never asked again.
@@ -167,15 +164,15 @@ export function ActivityDataMemberBrowser({ host, target, result, current, docke
     packet.source.id, packet.selection.path, labels) : null;
   // A host that splits member paths on '.' cannot name a dotted member; an empty name just leaves the button off (#6692).
   const literalRefused = plainMemberNames && literal.includes(".");
-  const literalPath = shown && (!plainMemberNames || isPlainMemberName(literal)) ? appendActivityDataMember(shown.path, literal) : null;
+  // Opening a member empties the field while the old view is still shown, so a second Enter would open the empty name there.
+  const literalPath = packet && packet.selection === selection && (!plainMemberNames || isPlainMemberName(literal))
+    ? appendActivityDataMember(packet.selection.path, literal) : null;
   // The chooser scrolls inside its popover; keep the reason in view next to the input it explains.
   useEffect(() => { if (literalRefused) literalGuidanceRef.current?.scrollIntoView?.({ block: "nearest" }); }, [literalRefused]);
   const canonicalRoot = packet?.selection.path.length === 0 && packet.source.binding ? packet.source.binding : selection?.source;
   const canonicalParameter = packet?.source.parameterSource ?? selection?.parameterSource;
   const selectedId = packet?.source.id ?? selection?.sourceId;
   const changePath = (path: string[], choose = false) => {
-    // Moving away cancels a choice even while a newer draft revision keeps this view from moving yet.
-    if (!choose) pendingChoice.current = null;
     if (path.length > 0 && !memberNavigation) return;
     if ((canonicalRoot || expressionType && canonicalParameter) && shown)
       open(canonicalRoot, selectedId, shown.label, path, choose, canonicalParameter ?? undefined);

@@ -24,7 +24,7 @@ specification #1967 under program [#1959](https://github.com/elsa-workflows/elsa
 Tracking:
 
 - [#1861](https://github.com/elsa-workflows/elsa-foundation/issues/1861)
-- [Spec 171](../../specs/171-persistence-script-cli/spec.md)
+- [Spec 171](https://github.com/elsa-workflows/elsa-foundation/blob/0ca147264ba72bca1bfa7b8a6e8aae30e52f418d/specs/171-persistence-script-cli/spec.md)
 - related: [#1667](https://github.com/elsa-workflows/elsa-foundation/issues/1667), the epic that
   delivered the shared EF foundation and independent module migrations; [#1629](https://github.com/elsa-workflows/elsa-foundation/issues/1629),
   the Secrets EF pilot phase that delivered runtime and CI/CD migration modes

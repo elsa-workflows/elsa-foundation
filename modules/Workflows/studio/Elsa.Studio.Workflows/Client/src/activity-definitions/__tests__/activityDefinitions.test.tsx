@@ -12,10 +12,10 @@ import { activityDefinitionsObservationEvent, observeActivityDefinitions } from 
 import type { ActivityDefinitionDraftManagementView, ActivityDefinitionManagementView, ActivityDefinitionVersionManagementView, ActivityManagementPage } from "../activityDefinitionTypes";
 
 const auth = vi.hoisted(() => ({ permissions: undefined as string[] | undefined }));
-vi.mock("@elsa-workflows/studio-sdk", async original => ({
-  ...await original<object>(),
-  useOptionalAuthContext: () => auth.permissions && { session: { status: "authenticated", permissions: auth.permissions } }
-}));
+vi.mock("@elsa-workflows/studio-sdk", async original => {
+  const sdk = await original<typeof import("@elsa-workflows/studio-sdk")>();
+  return { ...sdk, useMay: () => (permission: string) => sdk.sessionMay(auth.permissions && { ...sdk.anonymousAuthSession, status: "authenticated", permissions: auth.permissions }, permission) };
+});
 
 const mountedRoots = new Map<Root, HTMLElement>();
 const queryClients = new Set<QueryClient>();

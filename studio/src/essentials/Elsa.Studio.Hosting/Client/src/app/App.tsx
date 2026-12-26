@@ -54,9 +54,8 @@ import {
 import { isNavigationItemActive, resolveActiveNavigationItem } from "./navigation/active";
 import { ShellFrame, phoneQuery } from "./shell/ShellFrame";
 import { useMediaQuery } from "./useMediaQuery";
-import { AssistantSurface } from "./assistant";
 import "./styles.css";
-import { AssistantLauncher, createAssistantClient, type AssistantSessionIndicatorSession } from "./assistant";
+import { ASSISTANT_PANEL_ID, AssistantLauncher, AssistantSurface, createAssistantClient, type AssistantSessionIndicatorSession } from "./assistant";
 import "./assistant/assistant.css";
 import { HostAuthContext } from "./auth/HostAuthContext";
 import { useWorkspaceTabs } from "./workspace/useWorkspaceTabs";
@@ -88,6 +87,7 @@ function AppContent({ authManager,backendSession,connections,modules,manifest }:
   const [registryGeneration,setRegistryGeneration]=useState(0);
   const [moduleRegistryRevision, setModuleRegistryRevision] = useState(0);
   const [assistantOpen, setAssistantOpen] = useState(false);
+  const assistantLauncher = useRef<HTMLButtonElement>(null);
   const [toastDurationPreference, setToastDurationPreference] = useState<ToastDurationPreference>(() => readToastDurationPreference());
   useNotificationScope(backendSession, notificationController, notificationStorage);
   const [assistantSessions, setAssistantSessions] = useState<AssistantSessionIndicatorSession[]>([]);
@@ -126,6 +126,17 @@ function AppContent({ authManager,backendSession,connections,modules,manifest }:
     if (incomingPromptRef.current?.id === id) incomingPromptRef.current = null;
     setIncomingPrompt(current => current?.id === id ? null : current);
   }, []);
+
+  // The panel stands after the page in the tab order, and covers it on a narrow window.
+  useEffect(() => {
+    if (assistantOpen) document.getElementById(ASSISTANT_PANEL_ID)?.focus();
+  }, [assistantOpen]);
+
+  const closeAssistant = () => {
+    setAssistantOpen(false);
+    // On a phone the launcher scrolls away with the page, which keeps its position.
+    assistantLauncher.current?.focus({ preventScroll: true });
+  };
 
   const updateToastDurationPreference = (preference: ToastDurationPreference) => {
     setToastDurationPreference(preference);
@@ -418,7 +429,8 @@ function AppContent({ authManager,backendSession,connections,modules,manifest }:
         onNavigate={navigateTo}
         backendAction={<ShellContributions api={api} modules={modules} placement="connection" navigate={navigateTo}/>}
         enabledFeatures={enabledFeatures}
-        assistantAction={evaluateBackendRequirements(backendSession,[{id:"elsa.api.assistant",contractVersion:"1"}]).state === "available" ? <AssistantLauncher open={assistantOpen} sessions={assistantSessions} onClick={() => setAssistantOpen(current => !current)} /> : null}
+        assistant={assistantOpen ? <AssistantSurface key={registryGeneration} api={api!} surface={{ route: path }} variant="dock" onClose={closeAssistant} onSessionIndicatorChange={setAssistantSessions} incomingPrompt={incomingPrompt} onPromptConsumed={consumeIncomingPrompt} /> : null}
+        assistantAction={evaluateBackendRequirements(backendSession,[{id:"elsa.api.assistant",contractVersion:"1"}]).state === "available" ? <AssistantLauncher ref={assistantLauncher} open={assistantOpen} sessions={assistantSessions} onClick={() => setAssistantOpen(current => !current)} /> : null}
         notificationAction={<NotificationCenter navigate={navigateTo} toastDurationPreference={toastDurationPreference} onToastDurationPreferenceChange={updateToastDurationPreference} />}
         accountAction={<UserMenu />}
         contentRef={contentRef}
@@ -467,9 +479,6 @@ function AppContent({ authManager,backendSession,connections,modules,manifest }:
           onCloseTab={workspace.close}
         />
       </ShellFrame>
-      {assistantOpen ? (
-        <AssistantSurface key={registryGeneration} api={api!} surface={{ route: path }} variant="dock" onClose={() => setAssistantOpen(false)} onSessionIndicatorChange={setAssistantSessions} incomingPrompt={incomingPrompt} onPromptConsumed={consumeIncomingPrompt} />
-      ) : null}
     </>
   );
 }

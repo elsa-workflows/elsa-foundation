@@ -327,7 +327,7 @@ describe("Assistant session recovery", () => {
     const notice = view.container.querySelector('[data-kind="limit"]');
     // The bound comes from the server; Studio adds only what the continuation carries over.
     expect(notice?.getAttribute("data-limit")).toBe(limit);
-    expect(notice?.textContent).toBe(`${message} It stays readable and nothing was discarded; continue in a new session, which carries over only a link to this one.Continue in a new session`);
+    expect(notice?.textContent).toBe(`${message}Continue in a new session`);
     expect(server.client.createSession).toHaveBeenCalledTimes(1);
     click(buttonIn(notice, "Continue in a new session"));
     await settle(() => expect(view.container.textContent).toContain("Only a link to it was carried over"));
@@ -453,7 +453,7 @@ describe("Assistant recovery with session autonomy", () => {
     // B's revision 1 was Autopilot; A's revision 1 is A's own, and only the server's record names its mode.
     expect(policyLabel(view.container, "a1")).toBe("Accepted under policy revision 1");
     expect(policyLabel(view.container, "a2")).toBe("Accepted under Manual review");
-    expect(modeButton(view.container)?.textContent).toBe("Auto-apply low-risk");
+    expect(modeButton(view.container)?.textContent).toBe("Run read-only steps");
     view.unmount();
   });
 });
@@ -517,7 +517,7 @@ describe("Assistant recovery through the real assistant client", () => {
     await settle(() => expect(proposalByTitle(container, "Rename wire sample")?.getAttribute("data-status")).toBe("expired"));
     expect(container.textContent).toContain("Earlier wire question");
     expect(policyLabel(container, "w2")).toBe("Accepted under Autopilot");
-    expect(modeButton(container)?.textContent).toBe("Auto-apply low-risk");
+    expect(modeButton(container)?.textContent).toBe("Run read-only steps");
     expect(autonomyState(container)).toBe("acknowledged");
 
     // The stream's error code and limit, parsed from SSE, become the session limit notice.
@@ -567,7 +567,7 @@ describe("Assistant recovery through the real assistant client", () => {
     flushSync(() => root.render(<AssistantSurface api={readyApi("ada")} surface={{ route: "/sample" }} variant="dock" client={client} subscribeStream={vi.fn()} />));
 
     await composerReady(container);
-    expect(container.querySelector(".assistant-recovery-scope")?.textContent ?? null).toBe(note);
+    expect(container.querySelector(".assistant-composer-note")?.textContent ?? null).toBe(note);
     flushSync(() => root.unmount());
     container.remove();
   });
@@ -782,7 +782,7 @@ function proposalByTitle(container: HTMLElement, title: string) {
 }
 
 function buttonIn(container: Element | null | undefined, text: string) {
-  return [...(container?.querySelectorAll<HTMLButtonElement>("button") ?? [])].find(button => button.textContent?.trim() === text) ?? null;
+  return [...(container?.querySelectorAll<HTMLButtonElement>("button") ?? [])].find(button => (button.getAttribute("aria-label") ?? button.textContent?.trim()) === text) ?? null;
 }
 
 function buttonsIn(container: Element | null | undefined) {

@@ -14,6 +14,11 @@ import { WorkflowExecutables, type ExecutableBrowseLocation } from "../WorkflowE
 import { updateWorkflowDefinitionIdInUrl } from "../../definitions/workflowDefinitionUrl";
 import { publishedSlot } from "../../__tests__/fixtures/publicationSlots";
 
+const auth = vi.hoisted(() => ({ permissions: undefined as string[] | undefined }));
+vi.mock("@elsa-workflows/studio-sdk", async original => {
+  const sdk = await original<typeof import("@elsa-workflows/studio-sdk")>();
+  return { ...sdk, useMay: () => (permission: string) => sdk.sessionMay(auth.permissions && { ...sdk.anonymousAuthSession, status: "authenticated", permissions: auth.permissions }, permission) };
+});
 vi.mock("../../runs/runtimeApi", () => ({ listExecutables: vi.fn() }));
 vi.mock("../../workflow-model/workflowDesignApi", () => ({ listDefinitions: vi.fn() }));
 vi.mock("../../publishing/publishingApi", () => ({
@@ -29,7 +34,7 @@ vi.mock("../../run-workflow/useExecutableWorkflowRun", () => ({
   useExecutableWorkflowRun: () => ({ pending: null, runningArtifactId: null, request: vi.fn(), confirm: vi.fn(), cancel: vi.fn() })
 }));
 vi.mock("../useExecutableArtifactExport", () => ({
-  useExecutableArtifactDownload: () => ({ supported: false, exportingArtifactId: null, exportArtifact: vi.fn() })
+  useExecutableArtifactDownload: () => ({ supported: auth.permissions !== undefined, exportingArtifactId: null, exportArtifact: vi.fn() })
 }));
 
 let root: Root;
@@ -48,6 +53,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  auth.permissions = undefined;
   setStudioTimeZonePreference("browser");
   flushSync(() => root.unmount());
   container.remove();
@@ -67,6 +73,24 @@ describe("WorkflowExecutables", () => {
     await flushAsyncUpdates();
     expect(listExecutables).toHaveBeenCalledTimes(2);
     expect(container.querySelector("footer")?.textContent).toBe("130 executables");
+  });
+
+  it.each([
+    { permissions: ["workflows/runtime:read", "workflows/publishing:read"], offered: ["Export"] },
+    { permissions: ["workflows/runtime:read", "workflows/design:read"], offered: ["Open workflow"] },
+    { permissions: ["*:read", "workflows/runtime:execute"], offered: ["Run", "Open workflow", "Export"] },
+    { permissions: ["*:read", "workflows/publishing:manage"], offered: ["Open workflow", "Manage publication", "Export", "Unpublish…"] }
+  ])("offers the actions that $permissions allow", async ({ permissions, offered }) => {
+    auth.permissions = permissions;
+    const menu = await openExecutableRowActions(executableSummary({ references: [executableReference()] }));
+    expect([...menu.querySelectorAll("[role=menuitem]")].map(item => item.textContent)).toEqual(offered);
+  });
+
+  it("suggests publishing for an empty list only to a user who may publish", async () => {
+    auth.permissions = ["*:read"];
+    vi.mocked(listExecutables).mockResolvedValue([]);
+    render(<WorkflowExecutables context={{ baseUrl: "https://server.example" } as StudioEndpointContext} ai={emptyAi()} runInputEditors={[]} browse={{ view: "published", search: "" }} onBrowseChange={() => {}} publishingAvailable />);
+    await vi.waitFor(() => expect(container.textContent).toContain("This backend has no published workflows."));
   });
 
   it("reads retired executables only for the view of all", async () => {
@@ -137,7 +161,7 @@ describe("WorkflowExecutables", () => {
       ai={emptyAi()}
       runInputEditors={[]}
       browse={{ view: "published", search: "" }} onBrowseChange={() => {}}
-      canManagePublications
+      publishingAvailable
     />);
     await flushAsyncUpdates();
 
@@ -180,8 +204,8 @@ describe("WorkflowExecutables", () => {
     ["a test run", { scope: "TestRun", definitionId: "test-definition" }, true],
     ["a reference without a workflow", { definitionId: "   " }, true],
     ["a user who may not publish", {}, false]
-  ])("does not offer publication management for %s", async (_case, reference, canManagePublications) => {
-    const menu = await openExecutableRowActions(executableSummary({ references: [executableReference(reference)] }), {}, canManagePublications);
+  ])("does not offer publication management for %s", async (_case, reference, publishingAvailable) => {
+    const menu = await openExecutableRowActions(executableSummary({ references: [executableReference(reference)] }), {}, publishingAvailable);
     expect(menu.textContent).not.toMatch(/publication|Unpublish/);
   });
 
@@ -409,7 +433,7 @@ function emptyAi() {
   } as unknown as StudioAssistantRegistry;
 }
 
-async function openExecutableRowActions(executable: WorkflowExecutableSummary, names: Record<string, string> = {}, canManagePublications = true) {
+async function openExecutableRowActions(executable: WorkflowExecutableSummary, names: Record<string, string> = {}, publishingAvailable = true) {
   const definitionIds = Array.from(new Set([executable.definitionId, ...(executable.references ?? []).map(reference => reference.definitionId)]))
     .filter((id): id is string => Boolean(id?.trim()));
   vi.mocked(listExecutables).mockResolvedValue([executable]);
@@ -424,7 +448,7 @@ async function openExecutableRowActions(executable: WorkflowExecutableSummary, n
     ai={emptyAi()}
     runInputEditors={[]}
     browse={{ view: "published", search: "" }} onBrowseChange={() => {}}
-    canManagePublications={canManagePublications}
+    publishingAvailable={publishingAvailable}
   />);
   await flushAsyncUpdates();
   const trigger = container.querySelector<HTMLButtonElement>('button[aria-label^="Actions for"]')!;

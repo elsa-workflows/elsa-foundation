@@ -25,7 +25,7 @@ describe("AssistantComposer", () => {
 
     expect(container.querySelector(".assistant-send")).toBeNull();
     expect(container.querySelector("textarea")!.disabled).toBe(false);
-    flushSync(() => container.querySelector<HTMLButtonElement>(".assistant-stop")!.click());
+    flushSync(() => container.querySelector<HTMLButtonElement>("[aria-label='Stop the assistant']")!.click());
 
     expect(onStop).toHaveBeenCalledTimes(1);
 

@@ -1,6 +1,6 @@
 # Feature Specification: Runtime Volatile Wait Contract
 
-> **Current status (2026-07-16): wait semantics remain historical input; all value transport is governed by [spec 095](../095-value-flow-redesign/spec.md).** A wait may not revive memory blocks, argument wrappers, ambient expression state, or generic value references.
+> **Current status (2026-07-16): wait semantics remain historical input; all value transport is governed by [spec 095](https://github.com/elsa-workflows/elsa-foundation/blob/0ca147264ba72bca1bfa7b8a6e8aae30e52f418d/specs/095-value-flow-redesign/spec.md).** A wait may not revive memory blocks, argument wrappers, ambient expression state, or generic value references.
 
 **Feature Branch**: `codex/runtime-volatile-wait-contract`
 **Created**: 2026-06-10

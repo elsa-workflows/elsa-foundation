@@ -109,7 +109,7 @@ describe("AssistantProposalReview", () => {
     expect(container.textContent).toContain("Production NuGet feed");
     expect(container.textContent).toContain("package-feed");
     expect(container.textContent).toContain("nuget-prod");
-    expect(container.textContent).toContain("awaiting execution");
+    expect(container.textContent).toContain("Awaiting execution");
 
     clickButton(container, "Apply");
 
@@ -165,7 +165,7 @@ describe("AssistantProposalReview", () => {
     // (admin/critical -> strong danger tone) has a hook to key off.
     const article = container.querySelector(".assistant-proposal");
     expect(article?.getAttribute("data-risk")).toBe("admin");
-    expect(container.querySelector(".assistant-proposal-risk")?.textContent).toContain("admin");
+    expect(container.querySelector(".assistant-proposal-risk")?.textContent).toContain("Admin");
 
     buttons.forEach(button => button.click());
 

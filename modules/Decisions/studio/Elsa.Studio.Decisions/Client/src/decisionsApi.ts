@@ -1,4 +1,4 @@
-import { getBackendCapabilities, resolveBackendPath, type ElsaStudioModuleApi } from "@elsa-workflows/studio-sdk";
+import { getBackendCapabilities, resolveBackendPath, sessionMay, type ElsaStudioModuleApi } from "@elsa-workflows/studio-sdk";
 export const decisionsCapability = [{ id: "elsa.api.decisions", contractVersion: "1", relations: ["decisions"] }];
 export type Scalar = { kind: "number" | "string" | "boolean" | "null"; value: string | null };
 export type DecisionValue = Scalar | DecisionValue[] | { [key: string]: DecisionValue };
@@ -59,10 +59,7 @@ export async function exportDecision(api: ElsaStudioModuleApi, id: string, versi
   if (!response.ok) throw new Error(`Decision export failed (${response.status}).`);
   return response.text();
 }
-export function can(api: ElsaStudioModuleApi, permission: string) {
-  const identity = api.backendSession?.identity;
-  return !identity || identity.status !== "authenticated" || identity.permissions.includes(permission) || identity.permissions.includes("*");
-}
+export const can = (api: ElsaStudioModuleApi, permission: string) => sessionMay(api.backendSession?.identity, permission);
 const isRecord = (value: unknown): value is Record<string, unknown> => !!value && typeof value === "object" && !Array.isArray(value);
 const problemPayload = (error: unknown) => isRecord(error) && isRecord(error.payload) ? error.payload : null;
 export const failureMessage = (error: unknown) => {

@@ -87,5 +87,5 @@ answered neither question about a step, its inputs and its outputs, and needed h
 ## Related decisions
 
 - [ADR 0099](0099-clean-slate-execution-kernel.md) describes turns, commits and the run history.
-- [Spec 1266](../../specs/1266-kernel-run-variables/spec.md) covers the *current* value of a run's variables, which is shown under
+- [Spec 1266](https://github.com/elsa-workflows/elsa-foundation/blob/0ca147264ba72bca1bfa7b8a6e8aae30e52f418d/specs/1266-kernel-run-variables/spec.md) covers the *current* value of a run's variables, which is shown under
   the sensitive-inspect permission without an audit record for each read.

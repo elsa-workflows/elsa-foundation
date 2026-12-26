@@ -1,5 +1,5 @@
 import { StatusChip, StudioAlert, StudioCollectionPage, StudioTimestamp } from "@elsa-workflows/studio-ui";
-import { useStudioListError, type ElsaStudioModuleApi } from "@elsa-workflows/studio-sdk";
+import { useMay, useStudioListError, type ElsaStudioModuleApi } from "@elsa-workflows/studio-sdk";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import React, { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import type { ComponentProps } from "react";
@@ -15,6 +15,7 @@ import { getDialogs } from "../shared/dialogs";
 import { applyCreateDialogPrefill, createDialogAttachment, createDialogKind, templateListAttachment, templateListKind } from "../assistant/workflowLibraryAssistant";
 import { useWorkflowPageAssistant } from "../assistant/useWorkflowLibraryAssistant";
 import { StudioLink } from "../shared/StudioLink";
+import { workflowPermissions } from "../shared/workflowPermissions";
 import { WorkflowLazyBoundary } from "../shared/WorkflowLazyBoundary";
 
 const WorkflowEditor = lazy(() => import("../editor/WorkflowEditor").then(module => ({ default: module.WorkflowEditor })));
@@ -32,6 +33,7 @@ const templatePath = (id: string) => `/workflows/templates?template=${encodeURIC
 
 export function WorkflowTemplatesPage(props: Props) {
   const { context, ai, navigate } = props;
+  const mayManage = useMay()(workflowPermissions.manage);
   const [busy, setBusy] = useState(false), [error, setError] = useState(""), [search, setSearch] = useState("");
   const [templateId, setTemplateId] = useState(() => new URLSearchParams(window.location.search).get("template"));
   const [dialog, setDialog] = useState<{ kind: "template" | "workflow"; draft: CreateWorkflowDraft } | null>(null);
@@ -120,10 +122,10 @@ export function WorkflowTemplatesPage(props: Props) {
     <StudioCollectionPage title="Workflow templates" description="Starting points for new workflows. A workflow made from a template is an independent copy."
       resource={{ singular: "template", plural: "templates" }} items={filteredTemplates} getKey={template => template.id}
       loading={library.isFetching} error={loadError} onRefresh={async () => { await library.refetch(); }}
-      create={{ onCreate: () => begin("template"), disabled: !loaded }}
+      create={mayManage ? { onCreate: () => begin("template"), disabled: !loaded } : undefined}
       search={{ value: search, onChange: next => { setSearch(next); setError(""); }, inputRef: searchInput }}
       onOpen={template => open(template.id)}
-      rowActions={{ getLabel: template => template.name, getItems: template => {
+      rowActions={mayManage ? { getLabel: template => template.name, getItems: template => {
         const reason = templateAvailabilityReason(template, catalog);
         // Both copy the listed content, which is old until the refresh after an edit succeeds.
         const outdated = library.isFetching || library.isError;
@@ -132,9 +134,9 @@ export function WorkflowTemplatesPage(props: Props) {
           { id: "copy", label: "Copy", disabled: busy || outdated, onSelect: () => begin("template", template) },
           { id: "delete", label: "Delete", destructive: true, disabled: busy, onSelect: () => void remove(template) }
         ];
-      } }}
+      } } : undefined}
       notice={error && !dialog ? <StudioAlert tone="danger" dismiss={{ label: "Dismiss error", onDismiss: () => { setError(""); searchInput.current?.focus(); } }}>{error}</StudioAlert> : null}
-      empty={{ icon: <LayoutTemplate size={20} />, description: "Create a template to reuse a workflow as a starting point." }}
+      empty={{ icon: <LayoutTemplate size={20} />, description: mayManage ? "Create a template to reuse a workflow as a starting point." : "Creating a template requires workflow design access." }}
       columns={[
         { id: "name", header: "Name", detail: template => templateAvailabilityReason(template, catalog),
           render: template => <StudioLink className="studio-row-link" href={templatePath(template.id)} navigateToStudioPath={() => open(template.id)}>{template.name}</StudioLink> },

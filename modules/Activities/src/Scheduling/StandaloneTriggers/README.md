@@ -22,4 +22,4 @@ The management projection reports the actual cursor/generation and, when support
 
 `ScheduleResourcePlanner` implements Core's `IStandaloneSchedulePlanner`; `ScheduleResourceSource` implements `IStandaloneScheduleSource`. `ScheduleSourceContext` is registered scoped as both `IStandaloneTriggerSourceContext<TimerScheduleSource>` and `IStandaloneTriggerSourceContext<CronScheduleSource>` and binds only the actual pump claim. Static source/resource ownership is checked here; the protected native/EF admission writer fences the current physical claim deadline, including renewals. The snapshot deadline is not an independent expiry authority. The owning SPI and provider obligations are in the [Runtime source contracts](../../../../../engine/src/Runtime/Core/StandaloneTriggers).
 
-See [spec 1217](../../../../../specs/1217-standalone-triggers/contracts/transports.md) for source ownership, retained overdue occurrences, admission and qualification.
+See [spec 1217](../../../../../docs/reference/standalone-trigger-transports.md) for source ownership, retained overdue occurrences, admission and qualification.

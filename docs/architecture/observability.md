@@ -1385,10 +1385,9 @@ calls one new model hook.
     Native's `WaitEntry` holds frame, kind, key and creation, and its timer arm stores only the send's id
     (NativeModel.cs, `WaitEntry` and `Register`), so it gains `long Due`: the arm reads `turn.Now` once, adds the
     timer's milliseconds, sends with that value as `DueAt` and stores the same value. Its plan returns `TimerSpec(entry.Key, NativeKinds.Timer, new TimerFired(wait), entry.Due)`
-    for each timer entry that still has a key, with the `TimerFired(wait)` payload its timer handler reads. Native's
-    state version steps from 13 to 14, one step for both new `WaitEntry` fields (`Due` here, `Job` in the next
-    bullet), neither of which is built; release 1 starts with no stored state (the switch basis), so no older entry
-    needs a due or a job spec.
+    for each timer entry that still has a key, with the `TimerFired(wait)` payload its timer handler reads. Neither new
+    `WaitEntry` field (`Due` here, `Job` in the next bullet) is built. Release 1 starts with no stored state (the
+    switch basis), so no older entry needs a due or a job spec.
   - **The job spec (proposed, fourth review R4-M3).** A restart must run the invocation the model started, and the
     only durable home of its arguments today is the ticket the restart replaces. At arm, the model records an
     immutable `JobSpec` in its wait record, as it records a timer's spec: its job key, the arguments it passes to
@@ -2335,7 +2334,7 @@ forced handover after it. Cross-tenant support uses ADR 0097's support context
 inspecting metadata, reading inbox and delivery payloads, recovering, discarding and handing over are separate
 permissions, and each action is audited with its principal, reason and outcome. A workflow run's inspection is not
 this API: its current variable values follow the outputs rule, unaudited
-([spec 1266](../../specs/1266-kernel-run-variables/spec.md), D1).
+([spec 1266](https://github.com/elsa-workflows/elsa-foundation/blob/0ca147264ba72bca1bfa7b8a6e8aae30e52f418d/specs/1266-kernel-run-variables/spec.md), D1).
 
 > **Third review: counterexample and answer** ([third gate 2 review, R3-m2](https://github.com/elsa-workflows/elsa-foundation/issues/4229#issuecomment-6960856712)).
 > The trace: this paragraph said that release, drain and handover touch no tenant rows, while the tenancy page, T12 and
@@ -2923,7 +2922,7 @@ unchanged prototype code and executes no proposed transition.
    absent. A payload-free marker or a swept row leaves nothing to copy (`ExecuteJobAsync` throws
    `ArgumentNullException` on a ticket with no arguments, executed in this repair), and evaluating the bindings again would send
    `beta`.
-2. Revised: the model records an immutable `JobSpec` at arm, Native's `WaitEntry` gains it under state version 14,
+2. Revised: the model records an immutable `JobSpec` at arm, Native's `WaitEntry` gains it,
    and every restart writes its ticket from the spec under the next `JobGeneration`, keeping the invocation's effect
    key ("The job spec" and "A restarted job" above). Run from the arm-time arguments, the probe's real background
    activity received `alpha` and the original effect key.
