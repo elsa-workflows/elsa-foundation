@@ -33,6 +33,8 @@ internal static class SqliteRootIngressChecks
             await RefusedAsync<StoreFormatException>(() => SqliteEmbeddedHosting.OpenFoundationAsync(path, ActorType, cancellationToken: token),
                 "SQLite ingress requires an installed store");
             await using var db = Open();
+            await RefusedAsync<ArgumentOutOfRangeException>(() => ProductStore.PrepareAsync(db, token, FoundationRootCreator.MaxPartitions + 1),
+                "a store refuses more partitions than a reference can name");
             await ProductStore.PrepareAsync(db, token, 2);
             var foundation = await SqliteEmbeddedHosting.OpenFoundationAsync(path, ActorType, cancellationToken: token);
             var start = new Contract.Target.Start(new(ActorType, "definition", Payload));

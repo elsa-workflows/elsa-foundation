@@ -115,6 +115,14 @@ See [Messages](../../essentials/src/ActorFoundation/BuiltIn/Durable/Messages.cs)
 [DurableKeyJson](../../essentials/src/ActorFoundation/BuiltIn/Durable/DurableKeyJson.cs) and
 [ChildIssuer](../../essentials/src/ActorFoundation/BuiltIn/Durable/ChildIssuer.cs).
 
+### References name their partition
+
+The reference of a run, which callers see as its id, is 64 uppercase hexadecimal digits. The first three are the run's partition, and the other 61 come from an HMAC-SHA-256 over the tenant, the actor's address and its creation, with a key that only the store holds (`elsa_engine_reference_issuer`). `FoundationRootCreator.ReferenceFor` is the only place that makes one.
+
+The partition is in the reference so that a host can tell where a run lives without asking a store. One database does not need that: `elsa_engine_root` finds a run by its reference. A deployment that spreads partitions over several databases does, and callers keep references for as long as they like, so the format cannot change after 4.0. Callers treat a reference as opaque. A reference with other partition digits names no run, because lookups compare the whole reference.
+
+Three digits allow 4,096 partitions, so a store refuses to be prepared with more (`EfStore.PrepareMigratedStoreAsync`). The shipped PostgreSQL store creates 1,024 by default and the SQLite store 1.
+
 ### Values and embedded shape
 
 The two physical providers store the same opaque `State` content. MongoDB does **not** turn the execution model's
