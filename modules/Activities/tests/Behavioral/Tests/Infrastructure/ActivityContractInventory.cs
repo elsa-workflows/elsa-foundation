@@ -15,6 +15,8 @@ public static class ActivityContractInventory
         typeof(Flowchart.Activities.Flowchart),
         typeof(Graph.Runtime.Activities.Complete),
         typeof(Http.Receiving.HttpEndpoint),
+        typeof(Integrations.Connectors.Microsoft365.Activities.SendMail),
+        typeof(Integrations.Connectors.Slack.Activities.SendMessage),
         typeof(Primitives.Activities.WriteLine),
         typeof(Scheduling.Activities.Delay),
         typeof(Scripting.Activities.RunJavaScript),
