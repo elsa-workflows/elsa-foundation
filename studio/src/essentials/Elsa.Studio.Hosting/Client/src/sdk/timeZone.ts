@@ -83,16 +83,20 @@ export function formatStudioDate(value: string | number | Date | null | undefine
   return `${new Intl.DateTimeFormat(undefined, { timeZone: zone, ...options }).format(date)} UTC${offsetText(offsetMinutes(date, zone))}`;
 }
 
-/** The shared timestamp keeps its date/time layout while using the selected zone and a visible offset. */
+/** The shared timestamp keeps its date/time layout while using the selected zone and a visible offset. A list can show the offset once, beside its clock times. */
 export function formatStudioDateParts(date: Date, preference = getStudioTimeZonePreference()) {
   const timeZone = resolveStudioTimeZone(preference);
   const beforeCommonEra = date.getUTCFullYear() <= 1 && wallParts(date, timeZone)[0] <= 0;
   const dateOptions: Intl.DateTimeFormatOptions = beforeCommonEra
     ? { calendar: "gregory", year: "numeric", month: "short", day: "numeric", era: "short" }
     : { dateStyle: "medium" };
+  const clock = new Intl.DateTimeFormat(undefined, { timeZone, timeStyle: "medium" }).format(date);
+  const offset = `UTC${offsetText(offsetMinutes(date, timeZone))}`;
   return {
     date: new Intl.DateTimeFormat(undefined, { timeZone, ...dateOptions }).format(date),
-    time: `${new Intl.DateTimeFormat(undefined, { timeZone, timeStyle: "medium" }).format(date)} UTC${offsetText(offsetMinutes(date, timeZone))}`,
+    clock,
+    offset,
+    time: `${clock} ${offset}`,
     dateTime: formatStudioDate(date, preference)
   };
 }
