@@ -7,8 +7,6 @@ using Elsa.Workflows.Runtime.Core.StandaloneTriggers;
 using Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Stores;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
-using Microsoft.EntityFrameworkCore.Infrastructure;
-using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.Extensions.Time.Testing;
 using Xunit;
 using static Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Stores.EfRuntimeOperationalStoreSupport;
@@ -23,8 +21,7 @@ internal static partial class EngineScheduleOccurrenceContract
 
     internal static async Task InstallWithLegacyControlsAsync(RuntimeDbContext context)
     {
-        var prior = context.Database.GetMigrations().Single(id => id.EndsWith("_EngineScheduleOccurrenceRetirement", StringComparison.Ordinal));
-        await context.GetService<IMigrator>().MigrateAsync(prior);
+        await context.Database.MigrateAsync();
         foreach (var control in LegacyControls())
         {
             var id = ControlId(control.ScheduleKey);
@@ -32,22 +29,16 @@ internal static partial class EngineScheduleOccurrenceContract
             var tenantHash = Hash(JsonSerializer.Serialize(ControlTenant));
             var json = RuntimeArtifactJson.Serialize(control);
             await context.Database.ExecuteSqlInterpolatedAsync($"""
-                INSERT INTO "elsa_runtime_schedule_control" ("Id", "ScopeKeyHash", "TenantKeyHash", "ContentJson", "SchemaVersion", "Revision")
-                VALUES ({id}, {scopeHash}, {tenantHash}, {json}, '1.0.0', {control.Revision})
+                INSERT INTO "elsa_runtime_schedule_control" ("Id", "ScopeKeyHash", "TenantKeyHash", "ContentJson", "SchemaVersion", "Revision", "InsertionOrdinal")
+                VALUES ({id}, {scopeHash}, {tenantHash}, {json}, '1.0.0', {control.Revision}, 0)
                 """);
         }
-        var unstampedScan = context.Database.GetMigrations().Single(id => id.EndsWith("_EngineScheduleControlOrder", StringComparison.Ordinal));
-        await context.GetService<IMigrator>().MigrateAsync(unstampedScan);
         var scanScope = Hash(ControlTenant);
         var scanTenant = Hash(JsonSerializer.Serialize(ControlTenant));
         await context.Database.ExecuteSqlInterpolatedAsync($"""
             INSERT INTO "elsa_runtime_schedule_control_scan" ("ScopeKeyHash", "TenantKeyHash", "LastOrdinal", "Pass", "AfterOrdinal")
             VALUES ({scanScope}, {scanTenant}, 0, 1, 0)
             """);
-        await context.Database.MigrateAsync();
-        var migrated = await context.EngineScheduleControlScans.AsNoTracking().SingleAsync();
-        Assert.Equal("1.0.0", migrated.SchemaVersion);
-        Assert.Equal(1, migrated.Pass);
     }
 
     private static async Task CheckControlScanAsync(Func<RuntimeDbContext> open, Func<IInterceptor, RuntimeDbContext> intercepted)

@@ -16,3 +16,23 @@ static Elsa.Decisions.Persistence.EntityFrameworkCore.DecisionsEntityFrameworkCo
 static Elsa.Decisions.Persistence.EntityFrameworkCore.DecisionsModelBuilderExtensions.AddDecisionsModel(this Microsoft.EntityFrameworkCore.ModelBuilder! modelBuilder, string! providerName) -> Microsoft.EntityFrameworkCore.ModelBuilder!
 static readonly Elsa.Decisions.Persistence.EntityFrameworkCore.DecisionsEfModule.Chain -> Elsa.Persistence.EntityFramework.EfSchemaChain!
 virtual Elsa.Decisions.Persistence.EntityFrameworkCore.DecisionsEntityFrameworkCoreFeature.ConfigureServices(Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> void
+Elsa.Decisions.Persistence.EntityFrameworkCore.Migrations.Decisions.MySql.Initial
+Elsa.Decisions.Persistence.EntityFrameworkCore.Migrations.Decisions.MySql.Initial.Initial() -> void
+Elsa.Decisions.Persistence.EntityFrameworkCore.Migrations.Decisions.PostgreSql.Initial
+Elsa.Decisions.Persistence.EntityFrameworkCore.Migrations.Decisions.PostgreSql.Initial.Initial() -> void
+Elsa.Decisions.Persistence.EntityFrameworkCore.Migrations.Decisions.SqlServer.Initial
+Elsa.Decisions.Persistence.EntityFrameworkCore.Migrations.Decisions.SqlServer.Initial.Initial() -> void
+Elsa.Decisions.Persistence.EntityFrameworkCore.Migrations.Decisions.Sqlite.Initial
+Elsa.Decisions.Persistence.EntityFrameworkCore.Migrations.Decisions.Sqlite.Initial.Initial() -> void
+~override Elsa.Decisions.Persistence.EntityFrameworkCore.Migrations.Decisions.MySql.Initial.BuildTargetModel(Microsoft.EntityFrameworkCore.ModelBuilder modelBuilder) -> void
+~override Elsa.Decisions.Persistence.EntityFrameworkCore.Migrations.Decisions.MySql.Initial.Down(Microsoft.EntityFrameworkCore.Migrations.MigrationBuilder migrationBuilder) -> void
+~override Elsa.Decisions.Persistence.EntityFrameworkCore.Migrations.Decisions.MySql.Initial.Up(Microsoft.EntityFrameworkCore.Migrations.MigrationBuilder migrationBuilder) -> void
+~override Elsa.Decisions.Persistence.EntityFrameworkCore.Migrations.Decisions.PostgreSql.Initial.BuildTargetModel(Microsoft.EntityFrameworkCore.ModelBuilder modelBuilder) -> void
+~override Elsa.Decisions.Persistence.EntityFrameworkCore.Migrations.Decisions.PostgreSql.Initial.Down(Microsoft.EntityFrameworkCore.Migrations.MigrationBuilder migrationBuilder) -> void
+~override Elsa.Decisions.Persistence.EntityFrameworkCore.Migrations.Decisions.PostgreSql.Initial.Up(Microsoft.EntityFrameworkCore.Migrations.MigrationBuilder migrationBuilder) -> void
+~override Elsa.Decisions.Persistence.EntityFrameworkCore.Migrations.Decisions.SqlServer.Initial.BuildTargetModel(Microsoft.EntityFrameworkCore.ModelBuilder modelBuilder) -> void
+~override Elsa.Decisions.Persistence.EntityFrameworkCore.Migrations.Decisions.SqlServer.Initial.Down(Microsoft.EntityFrameworkCore.Migrations.MigrationBuilder migrationBuilder) -> void
+~override Elsa.Decisions.Persistence.EntityFrameworkCore.Migrations.Decisions.SqlServer.Initial.Up(Microsoft.EntityFrameworkCore.Migrations.MigrationBuilder migrationBuilder) -> void
+~override Elsa.Decisions.Persistence.EntityFrameworkCore.Migrations.Decisions.Sqlite.Initial.BuildTargetModel(Microsoft.EntityFrameworkCore.ModelBuilder modelBuilder) -> void
+~override Elsa.Decisions.Persistence.EntityFrameworkCore.Migrations.Decisions.Sqlite.Initial.Down(Microsoft.EntityFrameworkCore.Migrations.MigrationBuilder migrationBuilder) -> void
+~override Elsa.Decisions.Persistence.EntityFrameworkCore.Migrations.Decisions.Sqlite.Initial.Up(Microsoft.EntityFrameworkCore.Migrations.MigrationBuilder migrationBuilder) -> void

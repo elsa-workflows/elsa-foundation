@@ -23,8 +23,6 @@ using Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Tests;
 using Elsa.Workflows.Runtime.Scheduling;
 using Elsa.Workflows.Runtime.Scheduling.Options;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.EntityFrameworkCore.Infrastructure;
-using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -200,11 +198,6 @@ public sealed partial class EngineStandalonePreparedStartTests
                 // Nothing listens, so the receipt is the only row. Its time is what a cleanup can go by.
                 Assert.Equal(clock.GetUtcNow().UtcTicks, await context.Database.SqlQuery<long>(
                     $"""SELECT "AcceptedAtUtcTicks" AS "Value" FROM elsa_runtime_authored_event_cohort""").SingleAsync(token));
-                var unstamped = context.Database.GetMigrations().Single(id => id.EndsWith("_AuthoredEventCohorts", StringComparison.Ordinal));
-                // Keep the real empty-cohort receipt across the old physical shape. A replay below must
-                // still see it after matching triggers exist and therefore avoid selecting them.
-                await context.GetService<IMigrator>().MigrateAsync(unstamped, token);
-                await context.Database.MigrateAsync(token);
                 var firstWrite = TriggerWrite(slot, first, "event", new { eventName }) with { ObservedTargets = null };
                 foreach (var wrongScope in new PersistenceScope?[] { null, new("another-tenant") })
                 {

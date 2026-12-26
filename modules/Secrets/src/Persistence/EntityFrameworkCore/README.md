@@ -7,7 +7,7 @@ configuration selects PostgreSQL.
 
 The full CI tier includes the PostgreSQL composition suite and the SQL Server and
 [MySQL tests](../../../tests/Persistence/EntityFrameworkCore/MySql/Tests) in its EF container
-shards for nightly and manual runs. MySQL has had its own migration chain since #1755.
+shards for nightly and manual runs.
 
 ## Governing decision
 
@@ -97,16 +97,10 @@ tombstone in one save, guarded by the row's revision; a new secret then takes th
 and versions of its own. Lookups by name return the secret holding it, or, when none does, a deleted
 one, so a reader can tell "deleted" from "never existed". This is a plain key on every provider:
 no filtered index, which MySQL lacks, and no dependence on how a provider treats nulls in a unique
-index. The `FreeNameOnDelete` migration gives rows that were already deleted the tombstone
-`-deleted-before-reuse`, because their ids live in the JSON payload and a migration cannot read them
-there without raw SQL, which a host-configured schema cannot redirect. On MySQL the key moves in one
-raw `ALTER TABLE`: `MySql.EntityFrameworkCore` generates no SQL for `DropPrimaryKey` or `AddPrimaryKey`,
-so a migration relying on them applies and is recorded while the old key stays. MySQL refuses a
-configured schema, so raw SQL cannot be misdirected there.
+index.
 
-Stop every host on a build from before `FreeNameOnDelete` before applying it. Such a host knows no
-tombstone, so a secret it deletes afterwards stays in the row that holds its name, and the name stays
-taken. Host startup then fails closed naming `post-migrate`, whose `SecretsProjectionReindex` moves
+A host on a preview build from before the tombstone knows none, so a secret it deletes stays in the row
+that holds its name, and the name stays taken. Host startup then fails closed naming `post-migrate`, whose `SecretsProjectionReindex` moves
 that row under the secret's id, which frees the name.
 
 A secret's tenant id, name and id together are limited to 450 characters
@@ -121,9 +115,6 @@ SQLite have no such bound here, so the audit does not check key length:
 
 - A live secret created before this limit, whose tenant id and name together have 440 to 450
   characters, cannot be deleted: the row its delete writes is refused. Shorten or recreate it.
-- `FreeNameOnDelete` fails loudly for an already-deleted row whose tenant id and name together exceed
-  429 characters, because its 21-character `-deleted-before-reuse` tombstone takes the key past 450.
-  Shorten or remove that row by hand, then apply the migration again.
 - `post-migrate` cannot repair a 440-to-450-character row of that kind that an older host deleted in
   place, because the row it would move the secret to is refused. `SecretsProjectionReindex` then
   fails with a `SecretsProjectionException` that names the tenant and secret name and rolls back its
@@ -180,11 +171,10 @@ The repository pins `dotnet-ef` in `.config/dotnet-tools.json`; run `dotnet tool
 the repository root. An executable `.tools/dotnet-ef` is an explicit override for an operator
 checkout, while a stale global `dotnet-ef` is never preferred over the repository manifest.
 
-This module is the one that keeps a historical migration chain on Sqlite, SqlServer and PostgreSql, so a
-model change adds a named migration to each of those rather than regenerating an `Initial`:
+After a model change, regenerate the module's one `Initial` on all four providers:
 
 ```bash
-bash tools/ef/generate-ef-migrations.sh <MigrationName>
+bash tools/ef/generate-module-migrations.sh 'Secrets.*DbContext'
 ```
 
 Out of process (no host):
@@ -214,6 +204,4 @@ migration identity, and a least-privilege runtime identity after verification. K
 Verify the `__EFMigrationsHistory_ElsaSecrets` history table and the `elsa_secrets` table
 shape before rollout. Stop on any failure and inspect the database before retrying. Keep schema
 changes additive where possible and roll back application code only after compatibility is checked.
-Never blindly down-migrate. `WidenLookupKeys.Down` narrows SQL Server/PostgreSQL lookup columns to 64
-characters, so longer values can make rollback fail or lose data. Restore a verified backup or
-ship a forward migration for schema recovery.
+Never blindly down-migrate. Restore a verified backup or ship a forward migration for schema recovery.

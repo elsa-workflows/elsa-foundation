@@ -535,7 +535,6 @@
     <Project Path="modules/Decisions/src/Core/Elsa.Decisions.Core.csproj" />
     <Project Path="modules/Decisions/src/Design/Elsa.Decisions.Design.csproj" />
     <Project Path="modules/Decisions/src/Elsa.Decisions/Elsa.Decisions.csproj" />
-    <Project Path="modules/Decisions/src/Tooling/Elsa.Decisions.Tooling.csproj" />
   </Folder>
   <Folder Name="/modules/Decisions/src/Persistence/">
     <Project Path="modules/Decisions/src/Persistence/Core/Elsa.Decisions.Persistence.Core.csproj" />

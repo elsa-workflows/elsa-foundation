@@ -1,6 +1,5 @@
 using Elsa.Persistence.EntityFramework;
 using Elsa.Persistence.EntityFramework.Tests;
-using Elsa.Secrets.Persistence.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Migrations;
@@ -120,36 +119,6 @@ public sealed class ExpandOnlyMigrationScanTests
             failure.Contains("Secrets/Sqlite", StringComparison.Ordinal) &&
             failure.Contains(duplicatedId, StringComparison.Ordinal) &&
             failure.Contains("more than once", StringComparison.Ordinal));
-    }
-
-    /// <summary>
-    /// Today's answer to "Secrets already has incremental migrations such as SchemaVersionStamp — do they pass
-    /// the guard, or does the spec say why not?" The baseline for Secrets is the historical chain
-    /// it already keeps. Scanned as post-freeze — the fallback a manifest entry with no ids recorded
-    /// yet produces, exactly the shape #1976 leaves behind for a module or provider it has not reached —
-    /// Secrets' pre-guard chain genuinely violates expand-only on every provider but SQLite:
-    /// <c>SchemaVersionStamp</c> adds a non-nullable, defaulted column (a default does not give "unset" for an
-    /// older host's write) on all four, and <c>WidenLookupKeys</c> and <c>OrdinalCollation</c> retype existing
-    /// columns — OrdinalCollation's SQL Server migration also rebuilds the primary key — on SQL Server,
-    /// PostgreSQL and MySQL. That baseline definition is what makes this expected rather than a defect this guard
-    /// needs to work around: #1976 folds this whole chain into Secrets' baseline, at which point none of it is
-    /// scanned again, proved clean in that exact shape by the test above.
-    /// </summary>
-    [Fact]
-    public void Secrets_kept_chain_scanned_as_post_freeze_today_shows_why_1976_must_fold_it_into_the_baseline()
-    {
-        var descriptor = Assert.Single(EfModuleCatalog.Discover(ModuleContextCatalog.Modules), d => d.Name == "Secrets");
-        var manifest = new FreezeManifest(ModuleContextCatalog.Providers
-            .Where(provider => descriptor.ProviderContext(provider) is not null)
-            .ToDictionary(provider => ("Secrets", provider), IReadOnlyList<string> (_) => []));
-
-        var report = ExpandOnlyMigrationScanner.Scan([typeof(SecretsDbContext).Assembly], ModuleContextCatalog.Providers, manifest);
-
-        Assert.NotEmpty(report.Failures);
-        // Every failure here is a genuine content violation, never the structural "no baseline
-        // entry at all" — this manifest gave every supported provider context an entry, just an empty one.
-        Assert.DoesNotContain(report.Failures, failure => failure.Contains("no baseline entry", StringComparison.Ordinal));
-        Assert.All(report.Failures, failure => Assert.Contains("violates expand-only", failure, StringComparison.Ordinal));
     }
 
     /// <summary>

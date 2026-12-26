@@ -655,17 +655,6 @@
           "Microsoft.Extensions.DependencyInjection": "[10.0.10, )"
         }
       },
-      "elsa.decisions.tooling": {
-        "type": "Project",
-        "dependencies": {
-          "Elsa.Decisions.Persistence.EntityFrameworkCore": "[4.0.0-dev, )",
-          "Elsa.Persistence.EntityFramework": "[4.0.0-dev, )",
-          "Microsoft.EntityFrameworkCore.SqlServer": "[10.0.10, )",
-          "Microsoft.EntityFrameworkCore.Sqlite": "[10.0.10, )",
-          "MySql.EntityFrameworkCore": "[10.0.9, )",
-          "Npgsql.EntityFrameworkCore.PostgreSQL": "[10.0.0, )"
-        }
-      },
       "elsa.diagnostics.opentelemetry": {
         "type": "Project",
         "dependencies": {
@@ -758,6 +747,7 @@
           "Elsa.Agent.Persistence.EntityFrameworkCore": "[4.0.0-dev, )",
           "Elsa.Cluster.EntityFrameworkCore": "[4.0.0-dev, )",
           "Elsa.Connections.Persistence.EntityFrameworkCore": "[4.0.0-dev, )",
+          "Elsa.Decisions.Persistence.EntityFrameworkCore": "[4.0.0-dev, )",
           "Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore": "[4.0.0-dev, )",
           "Elsa.Diagnostics.StructuredLogs.Persistence.EntityFrameworkCore": "[4.0.0-dev, )",
           "Elsa.Foundation.DataProtection.EntityFrameworkCore": "[4.0.0-dev, )",

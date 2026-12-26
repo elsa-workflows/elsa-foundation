@@ -11,7 +11,6 @@ using Elsa.Persistence.Core.Models;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
-using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Elsa.Foundation.Identity.Tests;
@@ -165,23 +164,6 @@ public sealed class AuthenticationSessionPersistenceTests
         Assert.Null((await store.FindAsync("default", current.Id))!.RevokedAt);
     }
 
-    [Fact]
-    public async Task Incremental_schema_upgrade_preserves_a_preceding_one_time_flow()
-    {
-        using var data = new OwnedData(); await using var node = await Node(data, migrate: false); await using var scope = Scope(node);
-        var context = scope.ServiceProvider.GetRequiredService<ExternalAuthenticationDbContext>();
-        var migrator = context.GetService<Microsoft.EntityFrameworkCore.Migrations.IMigrator>();
-        var initial = context.Database.GetMigrations().First();
-        await migrator.MigrateAsync(initial);
-        var artifacts = scope.ServiceProvider.GetRequiredService<IAuthenticationArtifactStore>();
-        var item = new AuthenticationArtifact(new('d', 64), "default", AuthenticationArtifactPurpose.SignIn, new('e', 64), null, Now, Now.AddMinutes(5), "old-protected-payload");
-        Assert.True(await artifacts.TryCreateAsync(item));
-        await context.Database.ExecuteSqlRawAsync("UPDATE identity_authentication_artifacts SET SchemaVersion = '1.0.0'");
-        await migrator.MigrateAsync();
-        Assert.Equal(item, await artifacts.TryConsumeAsync("default", item.Id, item.Purpose, item.BrowserBinding, null, Now));
-        Assert.True(await scope.ServiceProvider.GetRequiredService<IAuthenticationSessionStore>().TryCreateAsync(Session()));
-    }
-
     [Theory]
     [InlineData("create-session")]
     [InlineData("find-session")]
@@ -234,14 +216,12 @@ public sealed class AuthenticationSessionPersistenceTests
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
-    public async Task Qualified_content_upgrade_preserves_prior_payload_without_fabricating_a_link_revision(bool hasLinkRevision)
+    public async Task Older_session_content_is_read_without_fabricating_a_link_revision(bool hasLinkRevision)
     {
         using var data = new OwnedData();
-        await using var node = await Node(data, migrate: false);
+        await using var node = await Node(data);
         await using var scope = Scope(node);
         var context = scope.ServiceProvider.GetRequiredService<ExternalAuthenticationDbContext>();
-        var migrator = context.GetService<Microsoft.EntityFrameworkCore.Migrations.IMigrator>();
-        await migrator.MigrateAsync(context.Database.GetMigrations().Single(id => id.EndsWith("_DurableSessions", StringComparison.Ordinal)));
         var store = scope.ServiceProvider.GetRequiredService<IAuthenticationSessionStore>();
         var session = Session() with
         {
@@ -259,12 +239,11 @@ public sealed class AuthenticationSessionPersistenceTests
             session.ExpiresAt.ToUnixTimeMilliseconds().ToString(System.Globalization.CultureInfo.InvariantCulture));
         var protectedPayload = protector.Protect(JsonSerializer.Serialize(legacy));
         await context.Database.ExecuteSqlInterpolatedAsync($"UPDATE identity_authentication_sessions SET ProtectedPayload = {protectedPayload}, SchemaVersion = '1.1.0'");
-        await migrator.MigrateAsync();
         Assert.Equal(legacy with { Revision = written.Revision }, await store.FindAsync(session.TenantId, session.Id));
         Assert.Equal(protectedPayload, await context.Database.SqlQueryRaw<string>("SELECT ProtectedPayload AS Value FROM identity_authentication_sessions").SingleAsync());
         Assert.Equal("1.1.0", await context.Database.SqlQueryRaw<string>("SELECT SchemaVersion AS Value FROM identity_authentication_sessions").SingleAsync());
         // Readable historical content is not current sign-in authority. The later canonical session guard
-        // must reject a missing/stale link revision; a migration must never manufacture that authority.
+        // must reject a missing/stale link revision; a read must never manufacture that authority.
     }
 
     [Fact]

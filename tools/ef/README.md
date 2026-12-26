@@ -14,9 +14,7 @@ gains a context. `module-migrate.sh` also builds this same project as the `--hos
 
 ```bash
 bash tools/ef/generate-module-migrations.sh [context-regex]   # regenerate Initial after a model change
-bash tools/ef/generate-module-migrations.sh --runtime-incremental MigrationName # retain Runtime history
-bash tools/ef/generate-module-migrations.sh --design-incremental MigrationName # retain Design history
-bash tools/ef/generate-module-migrations.sh --activities-incremental MigrationName # retain Activities Design history
+bash tools/ef/generate-module-migrations.sh --add MigrationName context-regex # only once 4.0 has shipped, see below
 bash tools/ef/module-migrate.sh pending                        # CI-safe: fails on an unmigrated model change
 bash tools/ef/module-migrate.sh apply PostgreSql --connection-env ELSA_EF_CONNECTION # out-of-process apply, every module except the engine
 bash tools/ef/module-migrate.sh validate PostgreSql --connection-env ELSA_EF_CONNECTION
@@ -32,29 +30,26 @@ CLI's own canonical module names (`dotnet elsa persistence list`), comma-separat
 regex this script used to take — and defaults to every module except the engine (`Engine`). A host finds the
 engine's database through settings of its own, so run it by name, with its own connection and the same `--schema`, if any.
 
-Elsa is pre-release with no production data, so a module keeps a single `Initial` migration per provider
-that is regenerated whenever its model changes; Secrets keeps its historical chain. The generator rewrites
-the few provider-package calls EF emits so modules stay provider-free.
+### One `Initial` until 4.0 ships
 
-**Saved-execution and authoring exception (#2898):** Runtime, Workflows Design and Activities Design retain actual saved
-executions and their authoring for upgraded-host recovery. Their existing migration IDs/files are retained. The
-default generator skips them even when their contexts match the filter; use `--runtime-incremental MigrationName`,
-`--design-incremental MigrationName` or `--activities-incremental MigrationName` to append one additive migration per selected module/provider and update
-those snapshots. No incremental mode deletes an existing migration directory.
-Review the diff and prove migration of the captured baseline as well as fresh installation. This exception
-does not freeze other modules or complete the release-wide baseline policy under #1976.
+Until 4.0 ships as a stable release, every context has exactly one migration per provider, `Initial`. When you
+change a model, regenerate it for that context on all four providers and commit the result:
 
-The template change #3472 briefly regenerated Design's September Initial as an October cumulative Initial.
-Both histories exist in actual captured stores. Design retains the original September migration and uses the
-same October ID for the additive template migration. Its four template migrations declare the included September baseline with `EfMigrationIncludes`. The shared
-history decorator reads this metadata per context, including the guards in offline idempotent SQL. The provider
-binding installs the same service before pooling freezes options; module-specific service registrations must
-not split EF's internal provider cache.
-The workflow-library change #3503 wrote a further cumulative October Initial. The retained chain appends its generated library delta under that same ID, with metadata naming the template predecessor. Logical history and offline guards follow the declared September → templates → library lineage, so all three already-written histories are recognized. The generated final model snapshots match upstream exactly.
+```bash
+bash tools/ef/generate-module-migrations.sh 'Secrets.*DbContext'
+```
 
-It leaves every physical history row unchanged; a database created by either cumulative writer must not recreate
-its existing tables. A fresh installation records both migrations normally, while an original September store
-applies only the template addition. This narrowly scoped preview bridge is not a general baseline-alias API.
+- Don't add a second migration. `ModuleMigrationTests` fails on one, and on an `Initial` that no longer describes
+  its model.
+- A regenerated `Initial` has a new id, so a database of an earlier build can't be upgraded: create it again. Say so
+  to whoever keeps one.
+- When two branches change the same model, merge the model and regenerate; don't merge the generated files.
+
+From the stable release on, each `Initial` is frozen (#1976) and a model change adds a migration with `--add`,
+which deletes nothing.
+
+The generator rewrites the few provider-package calls EF emits so modules stay provider-free. It uses the `dotnet-ef`
+version that `.config/dotnet-tools.json` pins.
 
 At runtime each EF shell feature registers `EfModuleMigrator<TContext>` for its context. It runs on shell
 activation (`IShellInitializer`) and plain host start, applying migrations under `EfMigrateOptions.Policy =
@@ -171,29 +166,6 @@ files compile into the assembly Nuplane loads at apply time.
 History table: `EfMigrationsHistory.TableName("<Module>")` → `__EFMigrationsHistory_<Module>`.
 It comes from the module's own `[EfModule]` declaration, not from a magic base-context property.
 
-## Secrets: the one historical migration chain
-
-Every module keeps a single regenerated `Initial` per provider except Secrets, which keeps its historical
-chain on Sqlite, SqlServer and PostgreSql (its MySQL set is regenerated with everything else). A model
-change there adds a named migration to each of those three chains:
-
-```bash
-dotnet tool restore   # restores the pinned dotnet-ef 10.0.10 from .config/dotnet-tools.json
-# or: dotnet tool install dotnet-ef --version 10.0.10 --tool-path .tools
-
-bash tools/ef/generate-ef-migrations.sh <MigrationName>
-```
-
-That script is the only thing about Secrets that is special. It uses the same shared startup project and
-the same provider-free module assembly as every other module: #1878 retired the Secrets-only `Tooling/`
-project, and `dual-migrate.sh` with it.
-
-The helper resolves EF tooling in this order: an executable repository-local `.tools/dotnet-ef`,
-the repository-manifest `dotnet ef` after `dotnet tool restore`, and only then a `dotnet-ef`
-executable on `PATH`. This prevents a stale global tool from silently overriding the repository's
-pinned version. The explicit `--tool-path .tools` installation is useful for a clean operator
-checkout; the manifest path is the normal CI path.
-
 ## Applying out of process
 
 Applying, validating and repairing any module — Secrets included — goes through the same commands:
@@ -252,10 +224,8 @@ clear. If `pending` or `apply` fails, stop the rollout and inspect both the prov
 before retrying; a failed command is not deployment proof.
 
 Prefer additive/expand-contract schema changes so an application binary can be rolled back only
-after compatibility is checked. Do not blindly run a down-migration as an application rollback:
-Secrets' `WidenLookupKeys.Down` narrows SQL Server/PostgreSQL lookup columns back to 64 characters and can
-fail or lose values longer than that. Use a verified backup restore or a forward migration for
-schema recovery; treat application rollback and schema recovery as separate decisions.
+after compatibility is checked. Do not blindly run a down-migration as an application rollback: it can
+fail or lose data. Use a verified backup restore or a forward migration for schema recovery; treat application rollback and schema recovery as separate decisions.
 
 Runtime (in-process) apply after CShells enable or reload uses the same `EfMigratePolicy` /
 `EfDatabaseMigrator` path as a plain host, through the shared `EfModuleMigrator<TContext>`. That is

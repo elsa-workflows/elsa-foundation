@@ -215,6 +215,7 @@ Costs and risks:
 | 2026-09-30 | Amendment | The Context's "almost no provider-specific SQL" claim gains two named sites, `EfInsertIfAbsent` (#2162) and `EfSchemaFinalizationCheck`, guarded by `RawSqlArchitectureTests`; the decision is unchanged. |
 | 2026-10-10 | Amendment | `RawSqlArchitectureTests` is deleted by #2573 (ADR 0080 D1: tests do not assert on source text). The two named sites still hold, kept by review. |
 | 2026-10-21 | Amendment | A third named site: the MySQL `FreeNameOnDelete` migration in Secrets (#2855) moves the key with `migrationBuilder.Sql`. The Context now names the classifier's per-provider arms by method, not line, and adds `IsKeyTooLong`, a SQL Server arm for a key too long to write. The decision is unchanged. |
+| 2026-12-26 | Amendment | The third site is gone: #2580 replaced each module's migrations with one `Initial`, which creates the Secrets key directly. No migration sends raw SQL. |
 
 ## Amendment — 2026-09-30, factual
 

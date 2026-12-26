@@ -44,18 +44,8 @@ public sealed class PostgreSqlEfSecretRepositoryTests(PostgresContainerFixture f
         Skip.IfNot(fixture.IsAvailable, fixture.SkipReason ?? "Docker unavailable.");
         var connectionString = await fixture.CreateIsolatedDatabaseAsync();
         await using var context = CreateContext(connectionString);
-        var migrator = context.GetService<IMigrator>();
-        await migrator.MigrateAsync("20260910210216_Initial");
-
-        await using (var preStamp = CreatePreStampContext(connectionString))
-            await PreStampSecretsModel.WriteAsync(preStamp, Secret("tenant-a", "before.upgrade", "preserved", scope: "Finance"));
         var repository = new EfSecretRepository(context);
         await EfDatabaseMigrator.ApplyAsync(context, SecretsPostgreSqlDbContext.ExpectedProviderName);
-        Assert.Equal(
-            "before.upgrade",
-            Assert.Single((await repository.ListPageAsync(
-                "tenant-a",
-                new SecretRepositoryListRequest(scope: "FINANCE"))).Items).Name);
 
         Assert.True(await repository.TryAddAsync(Secret("tenant-a", "payments.api", "alpha", "Payments API")));
         Assert.False(await repository.TryAddAsync(Secret("tenant-a", "payments.api", "duplicate")));
@@ -120,30 +110,37 @@ public sealed class PostgreSqlEfSecretRepositoryTests(PostgresContainerFixture f
     {
         Skip.IfNot(fixture.IsAvailable, fixture.SkipReason ?? "Docker unavailable.");
         var connectionString = await fixture.CreateIsolatedDatabaseAsync();
-        byte[] originalToken;
-
-        await using (var olderContext = CreateContext(connectionString))
+        await using (var emptyDatabase = CreateContext(connectionString))
         {
-            await olderContext.GetService<IMigrator>().MigrateAsync("20260910210216_Initial");
-            var pending = (await olderContext.Database.GetPendingMigrationsAsync()).ToArray();
-            Assert.Contains("20260911011058_WidenLookupKeys", pending);
-
             var exception = await Assert.ThrowsAsync<EfPendingMigrationsException>(() =>
                 EfDatabaseMigrator.ApplyAsync(
-                    olderContext,
+                    emptyDatabase,
                     SecretsPostgreSqlDbContext.ExpectedProviderName,
-                EfMigratePolicy.Validate));
-            Assert.Contains("20260911011058_WidenLookupKeys", exception.Message, StringComparison.Ordinal);
+                    EfMigratePolicy.Validate));
+            Assert.All(emptyDatabase.Database.GetMigrations(), migration => Assert.Contains(migration, exception.Message, StringComparison.Ordinal));
+        }
 
-            var legacySecret = Secret("tenant-a", "legacy.postgres.projection", "value");
-            legacySecret.TypeName = "\u019B";
-            var current = SecretDocument.FromSecret(legacySecret);
-            var record = (current with { TypeNameLookupKey = "\u019B" }).ToRecord();
-            await using (var preStamp = CreatePreStampContext(connectionString))
-            {
-                preStamp.Secrets.Add(record);
-                await preStamp.SaveChangesAsync();
-            }
+        var installed = PersistenceCliProcessRunner.Run(
+            "apply",
+            Provider,
+            connectionString,
+            ConnectionTransport.Environment);
+        AssertNothingSensitiveWasWritten(installed, connectionString, "apply");
+        Assert.True(installed.ExitCode == EfToolingExitCode.Success, installed.Describe());
+
+        byte[] originalToken;
+        await using (var writer = CreateContext(connectionString))
+        {
+            Assert.Equal(writer.Database.GetMigrations(), await writer.Database.GetAppliedMigrationsAsync());
+            Assert.True(await TableExistsAsync(writer, SecretsEfModule.TableName));
+            Assert.True(await TableExistsAsync(writer, SecretsEfModule.HistoryTableName));
+
+            // A row whose lookup key an older .NET casing table wrote.
+            var secret = Secret("tenant-a", "legacy.postgres.projection", "value");
+            secret.TypeName = "\u019B";
+            var record = (SecretDocument.FromSecret(secret) with { TypeNameLookupKey = "\u019B" }).ToRecord();
+            writer.Secrets.Add(record);
+            await writer.SaveChangesAsync();
             originalToken = record.ConcurrencyToken.ToArray();
         }
 
@@ -154,7 +151,7 @@ public sealed class PostgreSqlEfSecretRepositoryTests(PostgresContainerFixture f
             ConnectionTransport.Environment);
         AssertNothingSensitiveWasWritten(applied, connectionString, "apply");
 
-        // A refusal, not a failure to apply: the schema moved forward and the declared data repair did not
+        // A refusal, not a failure to apply: the schema is current and the declared data repair did not
         // run by itself. Exiting 0 here would tell an operator the database was ready when it is not.
         Assert.Equal(EfToolingExitCode.NegativeResult, applied.ExitCode);
         Assert.Contains("post-migration-required", applied.Error, StringComparison.Ordinal);
@@ -166,13 +163,7 @@ public sealed class PostgreSqlEfSecretRepositoryTests(PostgresContainerFixture f
 
         await using (var afterApply = CreateContext(connectionString))
         {
-            var history = (await afterApply.Database.GetAppliedMigrationsAsync()).ToArray();
-            Assert.Contains("20260910210216_Initial", history);
-            Assert.Contains("20260911011058_WidenLookupKeys", history);
-            Assert.Empty(await afterApply.Database.GetPendingMigrationsAsync());
-            Assert.True(await TableExistsAsync(afterApply, SecretsEfModule.TableName));
-            Assert.True(await TableExistsAsync(afterApply, SecretsEfModule.HistoryTableName));
-            // …and the repair genuinely did not run: a row quietly reindexed by the audit would look exactly
+            // The repair genuinely did not run: a row quietly reindexed by the audit would look exactly
             // like a healthy apply from here on.
             Assert.Equal("\u019B", (await afterApply.Secrets.AsNoTracking().SingleAsync()).TypeNameLookupKey);
         }
@@ -280,9 +271,6 @@ public sealed class PostgreSqlEfSecretRepositoryTests(PostgresContainerFixture f
     }
 
     /// <summary>A context with the model builds from before the schema-version stamp had, to write rows the way they did.</summary>
-    private static SecretsPostgreSqlDbContext CreatePreStampContext(string connectionString) =>
-        new(PreStampSecretsModel.Use(Options(connectionString)).Options);
-
     private static DbContextOptionsBuilder<SecretsPostgreSqlDbContext> Options(string connectionString) =>
         new DbContextOptionsBuilder<SecretsPostgreSqlDbContext>()
             .UseNpgsql(connectionString, npgsql => npgsql

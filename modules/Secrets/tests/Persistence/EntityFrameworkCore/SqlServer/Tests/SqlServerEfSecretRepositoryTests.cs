@@ -11,7 +11,6 @@ using Elsa.Secrets.Tests.Support;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata;
 using Microsoft.EntityFrameworkCore.Infrastructure;
-using Microsoft.EntityFrameworkCore.Migrations;
 using Xunit;
 
 namespace Elsa.Secrets.Persistence.EntityFrameworkCore.SqlServer.Tests;
@@ -57,18 +56,8 @@ public sealed class SqlServerEfSecretRepositoryTests(SqlServerContainerFixture f
         Skip.IfNot(fixture.IsAvailable, fixture.SkipReason ?? "Docker unavailable.");
         var connectionString = await fixture.CreateIsolatedDatabaseAsync();
         await using var context = CreateContext(connectionString);
-        var migrator = context.GetService<IMigrator>();
-        await migrator.MigrateAsync("20260910210213_Initial");
-
-        await using (var preStamp = CreatePreStampContext(connectionString))
-            await PreStampSecretsModel.WriteAsync(preStamp, Secret("tenant-a", "before.upgrade", "preserved", scope: "Finance"));
         var repository = new EfSecretRepository(context);
         await EfDatabaseMigrator.ApplyAsync(context, SecretsSqlServerDbContext.ExpectedProviderName);
-        Assert.Equal(
-            "before.upgrade",
-            Assert.Single((await repository.ListPageAsync(
-                "tenant-a",
-                new SecretRepositoryListRequest(scope: "FINANCE"))).Items).Name);
 
         Assert.True(await repository.TryAddAsync(Secret("tenant-a", "payments.api", "alpha")));
         Assert.False(await repository.TryAddAsync(Secret("tenant-a", "payments.api", "duplicate")));
@@ -195,9 +184,6 @@ public sealed class SqlServerEfSecretRepositoryTests(SqlServerContainerFixture f
     private static SecretsSqlServerDbContext CreateContext(string connectionString) => new(Options(connectionString).Options);
 
     /// <summary>A context with the model builds from before the schema-version stamp had, to write rows the way they did.</summary>
-    private static SecretsSqlServerDbContext CreatePreStampContext(string connectionString) =>
-        new(PreStampSecretsModel.Use(Options(connectionString)).Options);
-
     private static DbContextOptionsBuilder<SecretsSqlServerDbContext> Options(string connectionString) =>
         new DbContextOptionsBuilder<SecretsSqlServerDbContext>()
             .UseSqlServer(connectionString, sqlServer => sqlServer

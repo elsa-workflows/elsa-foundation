@@ -54,8 +54,6 @@
          and vice versa. This project already references all four provider engines and every module
          project, so it can also reference the tooling project rather than duplicating its factory list. -->
     <ProjectReference Include="..\..\..\..\..\..\tools\ef\Elsa.EntityFrameworkCore.Tooling\Elsa.EntityFrameworkCore.Tooling.csproj" />
-    <!-- Decisions links its own copy of ModuleDesignTimeFactory; keep both real CLR identities explicit. -->
-    <ProjectReference Include="../../../../../../modules/Decisions/src/Tooling/Elsa.Decisions.Tooling.csproj" Aliases="DecisionsTooling" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../../../../../../modules/Identity/src/ExternalAuthentication/Persistence/EntityFrameworkCore/Elsa.Foundation.Identity.ExternalAuthentication.Persistence.EntityFrameworkCore.csproj" />

@@ -12,8 +12,6 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.EntityFrameworkCore.Infrastructure;
-using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
@@ -28,9 +26,6 @@ namespace Elsa.Secrets.Persistence.EntityFrameworkCore.Tests;
 public sealed class SecretsEntityFrameworkCoreShellReloadTests
 {
     private const string ShellName = "secrets-ef-migrate";
-
-    /// <summary>The one migration this module's SQLite chain adds after <c>Initial</c>.</summary>
-    private const string WidenLookupKeys = "20260911010717_WidenLookupKeys";
 
     [Fact]
     public async Task AutoMigrate_applies_on_activation_and_again_after_reload_drops_the_schema()
@@ -109,9 +104,9 @@ public sealed class SecretsEntityFrameworkCoreShellReloadTests
 
     /// <summary>
     /// The operator path a stale database is unblocked through, end to end (#1878): a Validate-policy shell
-    /// refuses to activate over a database left at <c>Initial</c>, the real <c>dotnet elsa persistence
-    /// apply</c> — a separate process, against a built host's output, with no source tree — brings it
-    /// forward, and a fresh host then activates against the very migration the refusal named.
+    /// refuses to activate over an empty database, the real <c>dotnet elsa persistence
+    /// apply</c> — a separate process, against a built host's output, with no source tree — installs
+    /// the schema, and a fresh host then activates against the very migration the refusal named.
     /// </summary>
     /// <remarks>
     /// Run as a real subprocess rather than through <see cref="EfDatabaseMigrator"/> in process, because what
@@ -120,20 +115,19 @@ public sealed class SecretsEntityFrameworkCoreShellReloadTests
     /// Before #1878 this drove <c>tools/ef/dual-migrate.sh</c>, which the CLI replaced.
     /// </remarks>
     [Fact]
-    public async Task Older_database_is_rejected_then_real_operator_apply_allows_fresh_validate()
+    public async Task Empty_database_is_rejected_then_real_operator_apply_allows_fresh_validate()
     {
         var path = NewDbPath();
         try
         {
-            await CreateInitialSchemaAsync(path);
-
+            var migrations = Migrations(path);
             await using (var validatingHost = await StartHostAsync(path, EfMigratePolicy.Validate))
             {
                 var registry = validatingHost.Services.GetRequiredService<IShellRegistry>();
                 var exception = await Assert.ThrowsAnyAsync<Exception>(() => registry.GetOrActivateAsync(ShellName));
                 var message = Flatten(exception);
                 Assert.Contains($"EF module '{PersistenceCliProcessRunner.Module}'", message, StringComparison.Ordinal);
-                Assert.Contains(WidenLookupKeys, message, StringComparison.Ordinal);
+                Assert.All(migrations, migration => Assert.Contains(migration, message, StringComparison.Ordinal));
             }
 
             var result = PersistenceCliProcessRunner.Run("apply", "Sqlite", SqliteConnectionString(path));
@@ -142,10 +136,10 @@ public sealed class SecretsEntityFrameworkCoreShellReloadTests
             Assert.Contains(PersistenceCliProcessRunner.Module, result.Output, StringComparison.Ordinal);
             Assert.Contains(nameof(SecretsSqliteDbContext), result.Output, StringComparison.Ordinal);
             Assert.Contains(SecretsEfModule.HistoryTableName, result.Output, StringComparison.Ordinal);
-            // Read back rather than taken from the report: what has to be true is that the migration the
-            // refusal named is recorded in this module's own history table, which is what a Validate host
+            // Read back rather than taken from the report: what has to be true is that the migrations the
+            // refusal named are recorded in this module's own history table, which is what a Validate host
             // reads. A report saying so while the database disagreed is the failure worth catching.
-            Assert.Contains(WidenLookupKeys, await AppliedMigrationsAsync(path));
+            Assert.Equal(migrations, await AppliedMigrationsAsync(path));
 
             await using var freshHost = await StartHostAsync(path, EfMigratePolicy.Validate);
             var freshRegistry = freshHost.Services.GetRequiredService<IShellRegistry>();
@@ -200,10 +194,10 @@ public sealed class SecretsEntityFrameworkCoreShellReloadTests
         Assert.Empty(await context.Database.GetPendingMigrationsAsync());
     }
 
-    private static async Task CreateInitialSchemaAsync(string path)
+    private static string[] Migrations(string path)
     {
-        await using var context = Context(path);
-        await context.GetService<IMigrator>().MigrateAsync("20260910210210_Initial");
+        using var context = Context(path);
+        return [.. context.Database.GetMigrations()];
     }
 
     private static async Task<string[]> AppliedMigrationsAsync(string path)
