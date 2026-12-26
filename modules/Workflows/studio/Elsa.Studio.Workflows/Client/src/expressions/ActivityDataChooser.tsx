@@ -11,7 +11,7 @@ import {
   type ReactNode,
   type RefObject
 } from "react";
-import { AlertTriangle, LocateFixed } from "lucide-react";
+import { AlertTriangle, CornerDownRight, LocateFixed } from "lucide-react";
 import { AnchoredPopover, SkeletonRows, StudioButton, StudioField } from "@elsa-workflows/studio-ui";
 import { authSessionEndedEvent, type StudioExpressionEditorProps } from "@elsa-workflows/studio-sdk";
 import { matchesMemberOffer, type ActivityDataBinding, ActivityDataContextResult, ActivityDataSourceFacts, ActivityDataTarget } from "./activityDataSelectionApi";
@@ -32,7 +32,6 @@ import { activityDataBreadcrumbs, describeActivityDataMember, describeActivityDa
   readActivityDataMemberReference } from "./activityDataPickerModel";
 import { useWorkflowReferenceAuthoring } from "./workflowReferenceAuthoring";
 import { ActivityDataMemberBrowser } from "./ActivityDataMemberBrowser";
-import { ActivityOutputIcon } from "../activities/activityOutputIcon";
 import { getInputPropertyName } from "../activity-properties/activityProperties";
 import { parseValidationErrorPath } from "../validation/validationDiagnostics";
 import { provideActivityResultReferenceEditor } from "./activityResultReferenceContribution";
@@ -451,52 +450,10 @@ function describeRefusal(result: ActivityDataContextResult): { message: string; 
   }
 }
 
-/**
- * The property row's Choose data action. Renders nothing where the document owner offers no source analysis. The row
- * owns whether it is open, because the syntax picker's "Activity output…" entry opens the same browser.
- */
-export function ChooseDataButton({ target, inputLabel, open, disabled, onToggle, onClose, onSelect }: {
-  target: ActivityDataTarget;
-  inputLabel: string;
-  open: boolean;
-  disabled?: boolean;
-  onToggle(): void;
-  onClose(focus: "opener" | "next" | "previous" | "none"): void;
-  onSelect(binding: ActivityDataBinding): void;
-}) {
+/** The source browser of a property row, opened from the row's menu or from the syntax picker's "Activity output…" entry. */
+export function DataChooser({ target, ...props }: Pick<ActivityDataBrowserProps, "target" | "inputLabel" | "anchorRef" | "onClose" | "onSelect">) {
   const host = useActivityDataSelectionHost();
-  const triggerRef = useRef<HTMLButtonElement>(null);
-  if (!host) return null;
-  return (
-    <>
-      <StudioButton
-        ref={triggerRef}
-        type="button"
-        className={open ? "wf-choose-data-trigger open" : "wf-choose-data-trigger"}
-        aria-label={`Choose data for ${inputLabel}`}
-        title="Choose data from an earlier activity"
-        aria-haspopup="dialog"
-        aria-expanded={open}
-        disabled={disabled}
-        onClick={onToggle}
-      >
-        <ActivityOutputIcon size={14} aria-hidden="true" />
-      </StudioButton>
-      {open ? (
-        <ActivityDataBrowser
-          key={`${target.nodeId}\u001f${target.inputKey}`}
-          host={host}
-          target={target}
-          inputLabel={inputLabel}
-          anchorRef={triggerRef}
-          open={open}
-          current={null}
-          onSelect={onSelect}
-          onClose={onClose}
-        />
-      ) : null}
-    </>
-  );
+  return host ? <ActivityDataBrowser key={`${target.nodeId}\u001f${target.inputKey}`} host={host} target={target} open current={null} {...props} /> : null;
 }
 
 /** Moves focus from an element to the next or previous one in tab order. */
@@ -568,7 +525,7 @@ function WholeActivityResultReferenceEditor({ descriptor, value, disabled, initi
       <div className="wf-data-reference">
         {reference ? (
           <p className="wf-data-reference-source">
-            <ActivityOutputIcon size={14} aria-hidden="true" />
+            <CornerDownRight size={14} aria-hidden="true" />
             <span>
               <span className="wf-visually-hidden">Source: </span>
               <strong>{producerLabel}</strong>
@@ -728,7 +685,7 @@ function ActivityDataMemberReferenceEditor({ descriptor, syntax, value, disabled
   const unnameable = host?.plainMemberNames && !disabled && member?.memberPath.some(segment => !isPlainMemberName(segment)) ? plainMemberNameGuidance : null;
   const problem = focusedProblem ?? host?.findingsFor(target).map(describeReferenceFinding).find(text => text != null) ?? unnameable;
   return <StudioField label={descriptor.displayName || descriptor.name}><div className="wf-data-reference">
-    {text ? <p className="wf-data-reference-source"><ActivityOutputIcon size={14} aria-hidden="true" /><span><span className="wf-visually-hidden">Source: </span>{text}</span></p>
+    {text ? <p className="wf-data-reference-source"><CornerDownRight size={14} aria-hidden="true" /><span><span className="wf-visually-hidden">Source: </span>{text}</span></p>
       : <p className="wf-data-reference-problem"><AlertTriangle size={13} aria-hidden="true" /><span>This reference is not supported here. Its value is preserved.</span></p>}
     {description?.typeLabel ? <p className="wf-data-chooser-note">{description.typeLabel}</p> : member && member.kind !== "ActivityResultMember" ? <p className="wf-data-chooser-note">The member type is checked when the workflow runs.</p> : null}
     {problem ? <p className="wf-data-reference-problem"><AlertTriangle size={13} aria-hidden="true" /><span>{problem}</span></p> : null}

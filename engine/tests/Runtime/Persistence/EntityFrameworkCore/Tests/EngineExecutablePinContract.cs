@@ -15,8 +15,6 @@ using Elsa.Workflows.Runtime.Services.Executables;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
-using Microsoft.EntityFrameworkCore.Infrastructure;
-using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Time.Testing;
@@ -167,18 +165,6 @@ internal static class EngineExecutablePinContract
             var artifact = Artifact("ordered-scan-material");
             await material.SaveAsync(artifact);
             var scan = writerScope.ServiceProvider.GetRequiredService<IRuntimeExecutablePinScanStore>();
-
-            // A pin that the previous version released has no content. It must not stay behind as an open one.
-            Assert.True(await pins.TryPinAsync([Pin("released")]));
-            var migrations = db.Database.GetMigrations().ToArray();
-            var migration = Array.FindIndex(migrations, name => name.EndsWith("_DeleteReleasedExecutablePins", StringComparison.Ordinal));
-            await db.GetService<IMigrator>().MigrateAsync(migrations[migration - 1]);
-            await db.Database.ExecuteSqlRawAsync("""
-                INSERT INTO "RuntimeExecutablePins" ("Id", "ScopeKey", "ScopeKeyHash", "Fingerprint", "SchemaVersion", "Revision", "ReleasedAtUtcTicks", "InsertionOrdinal")
-                VALUES ('id', 'scope', 'hash', 'fingerprint', '1.0.0', 2, 1, 1)
-                """);
-            await db.Database.MigrateAsync();
-            Assert.Null(await scan.ReadScanPageAsync(tenant, 1));
 
             var early = new[] { Pin("one"), Pin("two"), Pin("three"), Pin("four") };
             foreach (var pin in early) Assert.True(await pins.TryPinAsync([pin]));

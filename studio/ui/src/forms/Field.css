@@ -8,7 +8,7 @@
 }
 
 /* A field named by text elsewhere, such as the variable picker of an activity input, has no label on its border. */
-.studio-form-control:has(> .studio-form-legend > .studio-field-label:empty) {
+.studio-form-control:has(> .studio-form-legend[data-hidden="true"], > .studio-form-legend > .studio-field-label:empty) {
   --field-control-height: calc(var(--studio-control-height) - 2px);
   --field-control-rise: 0px;
 }
@@ -58,6 +58,17 @@
   line-height: 1.3;
   white-space: normal;
   overflow-wrap: anywhere;
+}
+
+.studio-field > .studio-form-control > .studio-form-legend[data-hidden="true"],
+.studio-choice-control > label[data-hidden="true"] {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
 }
 
 .studio-form-legend > .studio-field-label {

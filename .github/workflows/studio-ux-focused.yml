@@ -79,6 +79,8 @@ jobs:
           retention-days: 14
       - name: Retain selected traces and diagnostic logs
         if: ${{ !cancelled() && contains(fromJSON('["success","failure"]'), steps.composed.outcome) }}
+        timeout-minutes: 5
+        continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
           name: studio-ux-focused-diagnostics-${{ steps.scope.outputs.source_sha }}-${{ github.run_attempt }}

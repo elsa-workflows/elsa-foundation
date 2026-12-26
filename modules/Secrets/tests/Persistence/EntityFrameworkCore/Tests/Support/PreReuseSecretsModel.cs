@@ -9,7 +9,7 @@ namespace Elsa.Secrets.Persistence.EntityFrameworkCore.Tests.Support;
 /// tombstone that lets a deleted secret free its name. A context built with it writes the way a host still on such a build
 /// does into a database the migration has already been applied to: a delete updates the row in place.
 /// </summary>
-internal class PreReuseSecretsModel(ModelCustomizerDependencies dependencies) : ModelCustomizer(dependencies)
+internal sealed class PreReuseSecretsModel(ModelCustomizerDependencies dependencies) : ModelCustomizer(dependencies)
 {
     public override void Customize(ModelBuilder modelBuilder, DbContext context)
     {

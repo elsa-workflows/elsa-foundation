@@ -20,7 +20,7 @@ services.AddAssistantEntityFrameworkCore(new()
 ```
 
 SQLite, SQL Server, Npgsql PostgreSQL and Oracle MySQL have separate context/migration sets under
-`Migrations/AI/<Provider>/`. The module uses the shared EF startup policy, named connections,
+`Migrations/Assistant/<Provider>/`. The module uses the shared EF startup policy, named connections,
 schema selection and pooling. The stable history module is `ElsaAI`.
 
 ## Selection
@@ -103,6 +103,5 @@ including the assistant restart, deduplication, execution and ownership scenario
 2022 and MySQL 8.4 through Testcontainers and exercises round-trips, fencing and competing writers. It
 skips without Docker unless `ELSA_REQUIRE_NATIVE_PROVIDER_MATRIX=1`.
 
-See [extension points](EXTENSION_POINTS.md). Regenerate the pre-GA Initial migrations with
-`bash tools/ef/generate-module-migrations.sh 'The assistant.*DbContext'`; temporarily remove the generated
-migration API entries while their types are absent, then restore the API baseline and build normally.
+See [extension points](EXTENSION_POINTS.md). Regenerate the `Initial` migrations with
+`bash tools/ef/generate-module-migrations.sh 'Assistant.*DbContext'`.

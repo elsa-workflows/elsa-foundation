@@ -510,6 +510,13 @@ describe("TechnicalDetails", () => {
 });
 
 describe("OverflowMenu", () => {
+  it.each([undefined, true])("names a menu item by its label and describes it with the line below (checked: %s)", checked => {
+    mount(<OverflowMenu defaultOpen items={[{ id: "a", label: "Show conversion", description: "Text to number", checked, onSelect() {} }]} />);
+    const item = document.querySelector<HTMLElement>(".studio-overflow-menu-item")!;
+    expect(document.getElementById(item.getAttribute("aria-labelledby")!)!.textContent).toBe("Show conversion");
+    expect(document.getElementById(item.getAttribute("aria-describedby")!)!.textContent).toBe("Text to number");
+  });
+
   it("places destructive items last and separated", () => {
     expect(orderOverflowMenuItems([
       { id: "delete", label: "Delete", destructive: true, onSelect: () => undefined },

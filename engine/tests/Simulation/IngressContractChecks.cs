@@ -36,18 +36,9 @@ internal static class IngressContractChecks
         check(await held.WaitAsync(TimeSpan.FromSeconds(2)) is { Error: "timeout", Status: Contract.ActorStatus.Running } &&
             requests.All.Count == 0, "an unanswered exact request reports the committed actor status at the deadline");
 
-        using var exactCaller = new CancellationTokenSource();
-        var next = ingress.RequestAsync(scope, exact, "exact", "ping", "next", null, new("exact-ambient", now + 100),
-            exactCaller.Token).AsTask();
+        var next = ingress.RequestAsync(scope, exact, "exact", "ping", "next", null, new("exact-ambient", now + 100)).AsTask();
         await Pump(owner);
-        var delivered = next.IsCompletedSuccessfully || requests.All.Any(request => request.Id == "exact" && request.Done);
-        if (!delivered)
-        {
-            exactCaller.Cancel();
-            try { await next; }
-            catch (OperationCanceledException) when (exactCaller.IsCancellationRequested) { }
-        }
-        check(delivered && await next.WaitAsync(TimeSpan.FromSeconds(2)) is { Channel: "answer", Item: Observation { Actor: var actor, Input: "next", Ambient: "exact-ambient" } } &&
+        check(await next.WaitAsync(TimeSpan.FromSeconds(2)) is { Channel: "answer", Item: Observation { Actor: var actor, Input: "next", Ambient: "exact-ambient" } } &&
             actor == reference && transport.ReadBeforeAnswer,
             "the public exact request carries the reply address in the admitted delivery");
 

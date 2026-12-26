@@ -43,7 +43,7 @@ describe("Secret Reference Activity Property Editor Slot", () => {
 
     request.resolve(pickerResponse());
     await waitFor(() => document.activeElement === container.querySelector("select"));
-    expect(container.querySelectorAll(".wf-property-row-caption")).toHaveLength(0);
+    expect(container.querySelectorAll(".wf-property-row-caption")).toHaveLength(1);
     expect(container.querySelector("select")?.labels?.[0].textContent).toBe("Credential");
   });
 });

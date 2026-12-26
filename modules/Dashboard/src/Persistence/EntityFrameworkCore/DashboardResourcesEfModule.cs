@@ -16,5 +16,6 @@ public static class DashboardResourcesEfModule
     public const string HistoryModuleName = "ElsaStudioDashboard";
     public const string SchemaVersion = "1.0.0";
     public const string SchemaFamily = "StudioDashboard";
+    public static string HistoryTableName => EfMigrationsHistory.TableName(HistoryModuleName);
     public static readonly EfSchemaChain Chain = EfSchemaChain.Of(typeof(DashboardResourcesEfModule).Assembly, SchemaFamily);
 }

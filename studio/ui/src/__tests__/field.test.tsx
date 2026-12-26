@@ -77,7 +77,6 @@ it("keeps the render control mounted through invalid recovery and leaves auxilia
   expect(document.getElementById(input.getAttribute("aria-describedby")!)?.textContent).toBe("Choose a credential");
 });
 
-
 it("names an opaque contributed control through its explicit contract without cloning it", () => {
   function ContributedEditor() { return <input id="contributed" data-studio-field-control="" defaultValue="draft" />; }
   const { container } = mount(<fields.StudioField controlId="contributed" label="Contributed value"><ContributedEditor /></fields.StudioField>);
@@ -136,7 +135,6 @@ it("associates legacy sibling help without including it in the accessible name",
   expect(document.getElementById(input.getAttribute("aria-describedby")!)?.textContent).toBe("Use an absolute URL");
 });
 
-
 it("keeps a standalone choice individually named and activates it from its caption", () => {
   const { container } = mount(<fields.StudioField label="Protect decision source and values"><input type="checkbox" defaultChecked={false} /></fields.StudioField>);
   const input = container.querySelector("input")!;
@@ -147,13 +145,11 @@ it("keeps a standalone choice individually named and activates it from its capti
   expect(container.querySelector("fieldset")).toBeNull();
 });
 
-
 it("separates metadata from the caption in an RTL legend without changing the control name", () => {
   const { container } = mount(<div dir="rtl"><fields.StudioField label="Translated label" meta="Optional"><input /></fields.StudioField></div>);
   expect(container.querySelector("legend")?.textContent).toBe("Translated label Optional");
   expect(container.querySelector("input")?.labels?.[0].textContent).toBe("Translated label");
 });
-
 
 it("keeps inline errors described without duplicating a caller's alert announcement", () => {
   const { container } = mount(<><p role="alert">Enter a name</p>
@@ -166,11 +162,10 @@ it("keeps inline errors described without duplicating a caller's alert announcem
   expect(container.querySelector("textarea")?.closest(".studio-field")?.querySelector('[role="alert"]')?.textContent).toBe("Invalid JSON");
 });
 
-it("names a group by its label alone while its caption holds buttons", () => {
-  const { container } = mount(<fields.StudioFieldAdornmentProvider caption={<button aria-label="Mark as sensitive" />}>
-    <fields.StudioField label="Text"><button>Replace</button><button>Clear</button></fields.StudioField>
+it("keeps the name of a control whose label the host shows itself", () => {
+  const { container } = mount(<fields.StudioFieldAdornmentProvider labelHidden>
+    <fields.StudioField label="Text"><input /></fields.StudioField>
   </fields.StudioFieldAdornmentProvider>);
-  const group = container.querySelector("fieldset")!;
-  expect(document.getElementById(group.getAttribute("aria-labelledby")!)?.textContent).toBe("Text");
-  expect(container.querySelector("legend button")).not.toBeNull();
+  expect(container.querySelector("input")!.labels![0].textContent).toBe("Text");
+  expect(container.querySelector("legend")!.dataset.hidden).toBe("true");
 });

@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { chooseFieldAction, fieldMenu } from "../fieldMenu";
 import { mockGraphAuthoring } from "./graphAuthoringMocks";
 
 test.setTimeout(60_000);
@@ -182,35 +183,26 @@ test("Activity Definition input bindings select a public input directly from Lit
   await page.locator("[data-graph-node-id='write-line-1']").click();
   const syntax = page.getByRole("button", { name: "Message expression syntax: Literal", exact: true });
   await expect(syntax).toBeVisible();
-  const bindingTool = page.locator(".wf-input-bindings-toggle");
-  await expect(bindingTool).toBeVisible();
-  await expect(bindingTool).toHaveAttribute("aria-expanded", "false");
-
-  await bindingTool.click();
+  await chooseFieldAction(page, "Message", "Show activity input bindings");
   const bindings = page.locator(".wf-js-input-bindings");
   await expect(bindings).toBeVisible();
   const picker = bindings.getByLabel("Use input directly");
   await expect(picker).toBeVisible();
   await expect(syntax).toBeVisible();
-  await expect(bindingTool).toHaveAttribute("aria-expanded", "true");
   await picker.selectOption("customer-id");
   await expect(page.getByRole("button", { name: "Message expression syntax: Request input", exact: true })).toBeVisible();
   await expect(picker).toHaveValue("customer-id");
-  await expect(bindingTool).toHaveAttribute("aria-label", "Activity input bindings (1)");
 
-  await bindingTool.click();
+  await chooseFieldAction(page, "Message", "Hide activity input bindings");
   await expect(bindings).toBeHidden();
-  await bindingTool.click();
+  await chooseFieldAction(page, "Message", "Show activity input bindings");
   await expect(bindings).toBeVisible();
   await expect(picker).toHaveValue("customer-id");
   await picker.selectOption("order-id");
   await expect(picker).toHaveValue("order-id");
 
   await page.setViewportSize({ width: 390, height: 900 });
-  const headerTools = page.locator(".wf-property-row-header .studio-field-caption-actions");
-  await expect(headerTools.locator(".wf-conversion-toggle")).toBeVisible();
-  await expect(headerTools.locator(".wf-input-bindings-toggle")).toBeVisible();
-  await expect(headerTools).toHaveCSS("gap", "4px");
+  await expect(fieldMenu(page, "Message")).toBeVisible();
   await expect(await page.locator(".wf-property-row").evaluate(element => element.scrollWidth === element.clientWidth)).toBe(true);
   await page.screenshot({ path: test.info().outputPath("activity-input-bindings-narrow.png"), fullPage: true });
 });
@@ -224,8 +216,7 @@ test("Activity Definition empty JavaScript inputs bind directly and restore the 
   await node.click();
   const syntax = page.getByRole("button", { name: "Message expression syntax: JavaScript", exact: true });
   await expect(syntax).toBeVisible();
-  const bindingTool = page.locator(".wf-input-bindings-toggle");
-  await bindingTool.click();
+  await chooseFieldAction(page, "Message", "Show activity input bindings");
 
   const bindings = page.locator(".wf-js-input-bindings");
   const picker = bindings.getByLabel("Use input directly");
@@ -256,10 +247,10 @@ test("Activity Definition empty JavaScript inputs bind directly and restore the 
 
   await page.getByRole("tab", { name: "Designer" }).click();
   await page.locator(".react-flow__pane").click({ position: { x: 10, y: 10 } });
-  await expect(page.locator(".wf-input-bindings-toggle")).toHaveCount(0);
+  await expect(fieldMenu(page, "Message")).toHaveCount(0);
   await node.click();
   await expect(page.getByRole("button", { name: "Message expression syntax: Request input", exact: true })).toBeVisible();
-  await page.locator(".wf-input-bindings-toggle").click();
+  await chooseFieldAction(page, "Message", "Show activity input bindings");
   await expect(page.locator(".wf-js-input-bindings").getByLabel("Use input directly")).toHaveValue("customer-id");
 });
 
@@ -270,8 +261,7 @@ test("Activity Definition empty JavaScript inputs can bind as an argument before
 
   const node = page.locator("[data-graph-node-id='write-line-1']");
   await node.click();
-  const bindingTool = page.locator(".wf-input-bindings-toggle");
-  await bindingTool.click();
+  await chooseFieldAction(page, "Message", "Show activity input bindings");
 
   const bindings = page.locator(".wf-js-input-bindings");
   const argumentPicker = bindings.getByLabel("Bind as JavaScript argument");
@@ -314,31 +304,24 @@ test("Activity Definition empty JavaScript inputs can bind as an argument before
   await page.getByRole("button", { name: "JavaScript expression. Activate to edit.", exact: true }).click();
   const reopenedSource = page.locator(".cm-content[contenteditable='true']");
   await expect(reopenedSource).toHaveText("args.CustomerId");
-  await page.locator(".wf-input-bindings-toggle").click();
+  await chooseFieldAction(page, "Message", "Show activity input bindings");
   await expect(page.locator(".wf-js-input-binding-list")).toContainText("CustomerId → args.CustomerId");
 });
 
-test("Activity Definition input bindings use a compact inspector tool beside conversion", async ({ page }) => {
+test("Activity Definition input bindings open from the field menu, and Escape leads back to it", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 1000 });
   await mockGraphAuthoring(page);
   await page.goto("/?mode=activity-definition-graph-authoring&theme=dark&bindings=true");
 
   await page.locator("[data-graph-node-id='write-line-1']").click();
-  const bindingTool = page.getByRole("button", { name: "Activity input bindings (1)" });
-  await expect(bindingTool).toBeVisible();
-  await expect(bindingTool).toHaveAttribute("aria-expanded", "false");
-  const fieldTools = page.locator(".studio-field-caption-actions");
-  await expect(fieldTools.locator(".wf-input-bindings-toggle")).toBeVisible();
-  await expect(fieldTools.locator(".wf-conversion-toggle")).toBeVisible();
   const bindings = page.locator(".wf-js-input-bindings");
   await expect(bindings).toBeHidden();
 
-  await bindingTool.click();
-  await expect(bindingTool).toHaveAttribute("aria-expanded", "true");
+  await chooseFieldAction(page, "Message", "Show activity input bindings");
   await expect(bindings).toBeVisible();
   await expect(bindings.locator(".wf-js-input-binding-list")).toContainText("CustomerId → args.customer");
   await bindings.getByLabel("Bind as JavaScript argument").focus();
   await page.keyboard.press("Escape");
-  await expect(bindingTool).toHaveAttribute("aria-expanded", "false");
-  await expect(bindingTool).toBeFocused();
+  await expect(bindings).toBeHidden();
+  await expect(fieldMenu(page, "Message")).toBeFocused();
 });

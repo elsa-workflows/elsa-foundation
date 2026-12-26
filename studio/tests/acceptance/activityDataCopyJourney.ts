@@ -166,8 +166,11 @@ export async function activityDataCopyJourney(page: Page, info: TestInfo, captur
     }
     // Right click preserves the real Flowchart multi-selection and opens the existing native action.
     await node("producer").click({ button: "right" });
-    const menu = page.getByRole("menu", { name: "Activity actions", exact: true });
+    const menu = page.getByRole("menu", { name: "Actions for 2 activities", exact: true });
     await expect(menu).toBeVisible(); await menu.getByRole("menuitem", { name: /Duplicate/ }).click();
+    // The copies are what the user goes on with.
+    for (const original of ["producer", "consumer"]) await expect(node(original)).not.toHaveClass(/(^|\s)selected(\s|$)/);
+    await expect(page.locator(".wf-canvas .react-flow__node.selected")).toHaveCount(2);
   }
   async function selectPair() {
     await s.canvas();
@@ -211,7 +214,7 @@ export async function activityDataCopyJourney(page: Page, info: TestInfo, captur
       const producer: Node = role === "whole" ? echo() : { nodeId: "producer", activityVersionId: customerVersion, inputs: [], outputs: [] };
       const created = await s.seed(`copy ${sequencePairs ? "sequence" : "flowchart"} ${role}`,
         s.root(sequencePairs ? [canonicalLeaf(producer), canonicalLeaf(consumerLeaf())] : [producer, consumerLeaf()], sequencePairs ? "sequence" : "flowchart"));
-      await s.settleContext(); await s.open(created); await s.trigger().click();
+      await s.settleContext(); await s.open(created); await s.openChooser();
       const projection = role === "whole" ? "Result" : "Customer";
       await s.chooser().getByRole("option").filter({ has: page.locator(".wf-data-chooser-option-label", { hasText: new RegExp(`› ${projection}$`) }) }).click();
       if (role === "member") await s.commit(created, member, () => s.chooser().getByRole("option", { name: /^customerId/ }).click());
@@ -398,13 +401,17 @@ export async function activityDataCopyJourney(page: Page, info: TestInfo, captur
     await expect(condition).toContainText("Payload (Workflow)");
     await condition.scrollIntoViewIfNeeded(); await capture(page, info, "switch-copied-condition");
     await sections.getByRole("tab", { name: "Inputs", exact: true }).click();
-    // The preserved body reads args.customer. Beside a canvas, keep its remapped producer, the copied Get Customer,
-    // in view; narrow layouts cannot show the canvas beside the inspector, so give the inspector the full width.
+    // The preserved body reads args.customer. Beside a canvas, widen the inspector until it fits and keep its remapped
+    // producer, the copied Get Customer, in view; narrow layouts show the inspector over the full width.
     await s.select(copiedPortable.nodeId);
     const source = page.locator(".wf-inspector-content .studio-code-editor-preview code");
     await expect(source).toHaveText("args.customer.customerId");
     const narrow = page.viewportSize()!.width <= 600;
-    if (!narrow) { await node(copiedProducer.nodeId).scrollIntoViewIfNeeded(); await expect(node(copiedProducer.nodeId)).toBeInViewport(); }
+    if (!narrow) {
+      await page.getByRole("separator", { name: "Resize inspector panel" }).press("End");
+      await node(copiedProducer.nodeId).scrollIntoViewIfNeeded();
+      await expect(node(copiedProducer.nodeId)).toBeInViewport();
+    }
     await expect.poll(() => source.evaluate(code => code.scrollWidth <= code.clientWidth), { message: "Portable source is not truncated" }).toBe(true);
     await capture(page, info, "portable-copied-preserved");
     const minimal = process.env.UX_ACTIVITY_DATA_COMPOSITION === "minimal";

@@ -850,12 +850,12 @@ export function ActivityGraphImplementationEditor({
     updateOwnerActivities(activities.filter(activity => activity.nodeId !== selected.nodeId));
     setSelectedNodeId(null);
   };
-  const deleteSequenceActivity = async (nodeId: string) => {
+  const deleteSequenceActivities = async (nodeIds: string[]) => {
     if (readOnly || slot?.mode !== "sequence" || slot.cardinality !== "many") return;
-    const node = nodes.find(candidate => candidate.id === nodeId);
-    if (!node || !await confirmGraphChange("Delete this activity and any nested graph content? This change will autosave.", "Delete")) return;
-    interactions.onNodesDelete([node]);
-    if (nodes.length === 1) {
+    const deleted = nodes.filter(node => nodeIds.includes(node.id));
+    if (!deleted.length || !await confirmGraphChange(`Delete ${deleted.length === 1 ? "this activity" : `these ${deleted.length} activities`} and any nested graph content? This change will autosave.`, "Delete")) return;
+    interactions.onNodesDelete(deleted);
+    if (nodes.length === deleted.length) {
       window.requestAnimationFrame(() => interactions.canvasRef.current?.focus({ preventScroll: true }));
     }
   };
@@ -1056,15 +1056,7 @@ export function ActivityGraphImplementationEditor({
       clientY={interactions.connectMenu.clientY}
       activities={availableActivities}
       elements={interactions.connectMenu.kind === "fromEmpty" ? elements : emptyGraphElements}
-      onPick={activity => {
-        // Empty single slots assign an activity; use the same descent as the cards and inspector.
-        if (slot?.cardinality === "single" && activities.length === 0 && interactions.connectMenu?.kind === "fromEmpty") {
-          interactions.setConnectMenu(null);
-          placeActivity(activity);
-        } else {
-          interactions.onConnectMenuPick(activity);
-        }
-      }}
+      onPick={interactions.onConnectMenuPick}
       onPickElement={interactions.onConnectMenuPickElement}
       onClose={() => interactions.setConnectMenu(null)}
     />
@@ -1159,7 +1151,7 @@ export function ActivityGraphImplementationEditor({
             if (activity) interactions.insertSequenceActivity(activity, index);
           }}
           onMove={interactions.moveSequenceActivity}
-          onDelete={deleteSequenceActivity}
+          onDelete={deleteSequenceActivities}
           onDuplicate={duplicateSequenceActivity}
           onAddCollectionItem={addCollectionSlotItem}
           onOpenSlot={(ownerNodeId, ownerLabel, childSlot) =>

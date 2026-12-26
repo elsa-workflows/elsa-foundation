@@ -123,6 +123,14 @@ describe("Sequence commands", () => {
     expect(fixture.menu()).toBeNull();
   });
 
+  it("lets the owner place a choice for an empty canvas, because there may be no root activity to write into", () => {
+    const fixture = renderInteractions({ nodes: [], mode: "flowchart" });
+    fixture.act(interactions => interactions.openEmptyConnectMenu({ clientX: 40, clientY: 60 }));
+    fixture.act(interactions => interactions.onConnectMenuPick(activityDescriptor("inserted")));
+    expect(fixture.placeActivity).toHaveBeenCalledWith(expect.objectContaining({ activityTypeKey: "Elsa.inserted" }), { x: 0, y: 0 });
+    expect(fixture.commits).toHaveLength(0);
+  });
+
   it("commits an insertion once and syncs list order without changing authored inputs or connections", () => {
     const first = activityNode("a", "First input");
     const second = activityNode("b", "Second input");
@@ -199,6 +207,7 @@ function renderInteractions(initialArgs: HarnessArgs) {
   let renderedEdges: WorkflowEdge[] = sequenceEdges(args.nodes);
   const commits: Commit[] = [];
   const select = vi.fn();
+  const placeActivity = vi.fn(() => null);
   const container = document.createElement("div");
   document.body.append(container);
   const root = createRoot(container);
@@ -221,7 +230,7 @@ function renderInteractions(initialArgs: HarnessArgs) {
       catalogByVersion: new Map([[catalogItem.activityVersionId, catalogItem]]),
       select,
       commitCanvas: (nextNodes, nextEdges, options) => commits.push({ nodes: nextNodes, edges: nextEdges, options }),
-      placeActivity: vi.fn(() => null)
+      placeActivity
     });
     return null;
   }
@@ -243,7 +252,8 @@ function renderInteractions(initialArgs: HarnessArgs) {
     edges: () => renderedEdges,
     menu: () => interactions.connectMenu as ConnectMenuState | null,
     commits,
-    select
+    select,
+    placeActivity
   };
 }
 

@@ -133,8 +133,8 @@ jobs:
             --jq '.workflow_runs[] | select(.conclusion == "success" or .conclusion == "failure") | [.id, .html_url] | @tsv' > "$RUNNER_TEMP/runs.tsv"
           while IFS=$'\t' read -r id url; do
             outcomes="$RUNNER_TEMP/outcomes/$id"
-            # A documentation-only run uploads no outcomes. A failed download fails the job before it comments, so a
-            # re-run on the same day records everything once.
+            # A documentation-only run uploads no outcomes, and CI doesn't fail when an upload does. A failed download
+            # fails the job before it comments, so a re-run on the same day records everything once.
             found=$(gh api "repos/$GH_REPO/actions/runs/$id/artifacts?per_page=100" \
               --jq '[.artifacts[] | select(.name | startswith("test-outcomes-"))] | length')
             if [[ "$found" == 0 ]]; then continue; fi

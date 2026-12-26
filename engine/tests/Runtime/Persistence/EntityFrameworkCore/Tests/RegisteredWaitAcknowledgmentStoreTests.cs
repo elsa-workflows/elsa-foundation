@@ -4,8 +4,6 @@ using Elsa.Persistence.EntityFramework;
 using Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Stores;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.EntityFrameworkCore.Infrastructure;
-using Microsoft.EntityFrameworkCore.Migrations;
 using Xunit;
 
 namespace Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Tests;
@@ -21,8 +19,6 @@ public sealed class RegisteredWaitAcknowledgmentStoreTests
             .UseSqlite(connection, sql => sql.MigrationsHistoryTable(RuntimeEfModule.HistoryTableName)).Options;
         await using var context = new RuntimeSqliteDbContext(options);
         Assert.False(context.Database.HasPendingModelChanges());
-        var predecessor = context.Database.GetMigrations().Reverse().Skip(1).First();
-        await context.GetService<IMigrator>().MigrateAsync(predecessor);
         await context.Database.MigrateAsync();
 
         const string tenant = "tenant";

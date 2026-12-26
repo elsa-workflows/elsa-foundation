@@ -31,5 +31,4 @@ retains history and capture pins.
 The reader and writer ports are paired replacement contracts. A competing context selection fails immediately; startup also
 refuses late duplicate or substituted registrations. The database is never selected by registration order.
 
-Regenerate the Initial migrations with `bash tools/ef/generate-module-migrations.sh 'Agent.*DbContext'`; temporarily remove
-the generated migration API entries while their types are absent, then restore the API baseline and build normally.
+Regenerate the Initial migrations with `bash tools/ef/generate-module-migrations.sh 'Agent.*DbContext'`.

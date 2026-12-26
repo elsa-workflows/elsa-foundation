@@ -16,6 +16,8 @@ import { activityDataMemberReferenceContribution, activityResultReferenceContrib
 import type { ActivityDataSelectionHost, ActivityDataInputFinding } from "../activityDataSelection";
 import type { ActivityDataContextResult, ActivityDataShape, ActivityDataSourceFacts, ActivityDataSourceQuery, ActivityDataTarget } from "../activityDataSelectionApi";
 import type { ActivityNode } from "../../workflow-model/workflowTypes";
+import { chooseFieldAction, fieldAction } from "../../__tests__/fieldMenu";
+import { fieldMenuTrigger } from "../../activity-properties/FieldMenu";
 
 // Choose data at an ordinary activity input (spec 1215 T020/T021/T023, whole outputs): the panel stores the server's
 // binding unchanged as one edit, explains what cannot be chosen and keeps every protected input's own contract.
@@ -175,9 +177,7 @@ async function settle() {
   await Promise.resolve();
 }
 
-function trigger(container: HTMLElement) {
-  return container.querySelector<HTMLButtonElement>(".wf-choose-data-trigger");
-}
+const chooseData = (container: HTMLElement) => fieldAction(container, "Choose data");
 
 function options() {
   return [...document.querySelectorAll<HTMLButtonElement>(".wf-data-chooser [role='option']")];
@@ -190,7 +190,7 @@ function option(label: string, group: string) {
 }
 
 async function openChooser(container: HTMLElement) {
-  flushSync(() => trigger(container)!.click());
+  chooseFieldAction(container, "Choose data");
   await vi.waitFor(() => expect(document.querySelector(".wf-data-chooser")).not.toBeNull());
 }
 
@@ -199,15 +199,19 @@ function chooser() {
 }
 
 describe("Choose data for an activity input", () => {
+  it("closes when the menu of its field is pressed", async () => {
+    const container = render();
+    await openChooser(container);
+    flushSync(() => fieldMenuTrigger(container)!.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true })));
+    expect(document.querySelector(".wf-data-chooser")).toBeNull();
+  });
+
   it("stores the server's binding unchanged as one edit on an untouched input", async () => {
     const changes: ActivityNode[] = [];
     const dataHost = host();
     const container = render({ dataHost, onChange: next => changes.push(next) });
 
-    expect(trigger(container)?.getAttribute("aria-label")).toBe("Choose data for Customer ID");
-    const conversion = container.querySelector(".wf-conversion-toggle");
-    expect(conversion).not.toBeNull();
-    expect(trigger(container)?.previousElementSibling).toBe(conversion);
+    expect(fieldMenuTrigger(container)?.getAttribute("aria-label")).toBe("Options for Customer ID");
     await openChooser(container);
     await vi.waitFor(() => expect(option("Whole output", "Get customer")).toBeDefined());
     expect(dataHost.requests).toEqual([{ nodeId: "node-1", inputKey: "customerId" }]);
@@ -340,7 +344,7 @@ describe("Choose data for an activity input", () => {
     flushSync(() => document.activeElement!.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })));
 
     expect(document.querySelector(".wf-data-chooser")).toBeNull();
-    expect(document.activeElement).toBe(trigger(container));
+    expect(document.activeElement).toBe(fieldMenuTrigger(container));
     expect(changes).toHaveLength(0);
 
     // Tab leaves the browser the same way, so focus never falls to the end of the document.
@@ -348,7 +352,7 @@ describe("Choose data for an activity input", () => {
     await vi.waitFor(() => expect(document.activeElement).toBe(option("Whole output", "Get customer")));
     flushSync(() => document.activeElement!.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", bubbles: true })));
     expect(document.querySelector(".wf-data-chooser")).toBeNull();
-    expect(document.activeElement).toBe(trigger(container));
+    expect(document.activeElement).toBe(fieldMenuTrigger(container));
 
     await openChooser(container);
     await vi.waitFor(() => expect(document.activeElement).toBe(option("Whole output", "Get customer")));
@@ -529,13 +533,13 @@ describe("Choose data for an activity input", () => {
     ["an input a module edits with its own control", input("Assignee", { uiHint: "module-assignee" })]
   ])("does not offer Choose data on %s", (_name, protectedInput) => {
     const container = render({ inputs: [protectedInput] });
-    expect(trigger(container)).toBeNull();
+    expect(chooseData(container)).toBeNull();
   });
 
   it("offers nothing on a read-only document or without the owner's source analysis", () => {
-    expect(trigger(render({ readOnly: true }))).toBeNull();
+    expect(chooseData(render({ readOnly: true }))).toBeNull();
     afterEachUnmount();
-    expect(trigger(render({ dataHost: null }))).toBeNull();
+    expect(chooseData(render({ dataHost: null }))).toBeNull();
   });
 });
 
@@ -559,7 +563,7 @@ describe("a stored activity output", () => {
     expect(container.querySelector(".wf-data-reference-source")?.textContent).toContain("Get customer");
     expect(container.querySelector(".wf-syntax-picker-trigger")?.getAttribute("aria-label")).toBe("Customer ID expression syntax: Activity output");
     // A stored reference offers Replace and requests only its bound conversion.
-    expect(trigger(container)).toBeNull();
+    expect(chooseData(container)).toBeNull();
     expect(dataHost.requestSources).toHaveBeenCalledTimes(1);
     expect(dataHost.requestSources).toHaveBeenCalledWith(
       { nodeId: "node-1", inputKey: "customerId" }, expect.any(AbortSignal), 0, { previewBindingConversion: true });
@@ -637,7 +641,7 @@ describe("a stored activity output", () => {
       ...result, documentRevision: "rev-2", bindingConversion: { ...conversion, canSerializeJsonString: false }
     })) }));
     await vi.waitFor(() => expect(container.querySelector(".wf-data-reference-problem button")).toBeNull());
-    expect(container.querySelector(".wf-conversion-toggle")?.getAttribute("aria-label")).toContain("Serialize to JSON");
+    expect(fieldAction(container, "Hide conversion")?.textContent).toContain("Serialize to JSON");
 
     flushSync(() => setHost({ ...dataHost, documentRevision: "rev-3", requestSources: vi.fn(async () => answer("empty", {
       ...result, documentRevision: "rev-3", bindingConversion: { ...conversion, canSerializeJsonString: true }
@@ -702,7 +706,7 @@ describe("a stored activity output", () => {
     expect(Object.prototype.hasOwnProperty.call(changes[0], "customerId")).toBe(false);
     await settle();
     expect(container.querySelector(".wf-data-reference")).toBeNull();
-    expect(document.activeElement).toBe(trigger(container));
+    expect(document.activeElement).toBe(fieldMenuTrigger(container));
   });
 
   it("explains a missing source activity and keeps replace and clear working", async () => {
@@ -764,18 +768,6 @@ describe("Choose data after review round 1", () => {
     flushSync(() => option("Whole output", "Get customer")!.click());
     expect(changes).toHaveLength(1);
     expect((changes[0]!.customerId as { expression: { type: string } }).expression.type).toBe("ActivityResult");
-  });
-
-  it("uses one icon for the action, the stored reference and its mode", async () => {
-    const container = render();
-    expect(trigger(container)?.querySelector("svg.lucide-corner-down-right")).not.toBeNull();
-    afterEachUnmount();
-    const stored = render({ activity: { nodeId: "node-1", activityVersionId: "invoice-1", inputs: [], outputs: [],
-      customerId: { typeName: "System.String", expression: { type: "ActivityResult", value: customerBinding.value } } } });
-    await settle();
-    expect(stored.querySelector(".wf-data-reference-source svg.lucide-corner-down-right")).not.toBeNull();
-    expect(stored.querySelector(".wf-syntax-picker-trigger svg.lucide-corner-down-right")).not.toBeNull();
-    expect(stored.querySelector(".wf-syntax-picker-trigger svg.lucide-cable")).toBeNull();
   });
 
   it("tells a stored reference to one of two same-named activities apart by its identity", async () => {
@@ -879,7 +871,7 @@ describe("Choose data after review round 1", () => {
 
   it("does not offer Choose data on an input typed as a connection reference", () => {
     const container = render({ inputs: [input("Connection", { typeName: "Elsa.Activities.ConnectionReference, Elsa.Activities.Contracts" })] });
-    expect(trigger(container)).toBeNull();
+    expect(chooseData(container)).toBeNull();
   });
 
   it("closes on Tab and keeps focus in the row", async () => {
@@ -978,7 +970,6 @@ describe("Choose data after review round 2", () => {
     expect(container.querySelector(".wf-data-reference-actions button")?.getAttribute("aria-label")).toBe("Go to Timer · get-customer");
   });
 });
-
 
 function memberShape(overrides: Partial<ActivityDataShape> = {}): ActivityDataShape {
   return { state: "known", kind: "object", type: { alias: "Customer", collectionKind: "Single" }, members: [],
@@ -1523,7 +1514,7 @@ describe("Choose data with member capability", () => {
     expect(changes).not.toHaveBeenCalled();
     flushSync(() => document.activeElement!.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })));
     await vi.waitFor(() => expect(document.querySelector(".wf-data-members")).toBeNull());
-    expect(document.activeElement).toBe(trigger(container));
+    expect(document.activeElement).toBe(fieldMenuTrigger(container));
     expect(changes).not.toHaveBeenCalled();
   });
 
@@ -1575,7 +1566,7 @@ describe("Choose data with member capability", () => {
     await vi.waitFor(() => expect(document.activeElement).toBe(dataOption("Get customer")));
     flushSync(() => document.querySelector(".wf-data-members")!.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })));
     await vi.waitFor(() => expect(document.querySelector(".wf-data-members")).toBeNull());
-    expect(document.activeElement?.getAttribute("aria-label")).toContain("Choose data");
+    expect(document.activeElement?.getAttribute("aria-label")).toBe("Options for Customer ID");
   });
 
   it("retries a focused failure and falls back to whole-output browsing when capability is withdrawn", async () => {

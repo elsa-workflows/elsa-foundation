@@ -192,7 +192,7 @@ function ExpressionEditor({ editor: Editor, contribution, ownerValue, reusableOu
     else { pending.current = { fix, source: sourceText }; setActivating(true); }
   };
   const action = available || diagnostic ? <>
-    {available ? <button ref={trigger} type="button" className="wf-choose-data-trigger wf-expression-insert-data" aria-haspopup="dialog"
+    {available ? <button ref={trigger} type="button" className="wf-expression-insert-data" aria-haspopup="dialog"
       aria-expanded={open || scopeOpen} disabled={!canInsert} title={!contribution?.sourceInsertion ? "This editor does not support data insertion." : !state.supported ? state.reason : "Insert a reference at the current selection"}
       onPointerDown={event => { if (controller.current?.capture()) event.preventDefault(); }} onClick={() => open || scopeOpen ? close("opener") : begin()}>
       Insert data

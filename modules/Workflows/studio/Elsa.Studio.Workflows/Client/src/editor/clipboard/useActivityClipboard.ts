@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef } from "react";
 import { flushSync } from "react-dom";
 import type { ActivityCatalogItem, WorkflowDraft } from "../../workflow-model/workflowTypes";
 import { resolveScope, type ScopeFrame } from "../../workflow-model/workflowAdapter";
@@ -20,6 +20,12 @@ import {
   type ActivityCopyOrigin
 } from "./activityClipboardOrigin";
 
+/** A sequence takes the copies after a step, a graph at a position. */
+interface PastePlace {
+  insertAfterNodeId?: string;
+  at?: { x: number; y: number };
+}
+
 interface ActivityClipboardParams {
   resourceKind: ActivityReferenceResourceKind;
   draft: WorkflowDraft | null;
@@ -29,7 +35,7 @@ interface ActivityClipboardParams {
   disabled: boolean;
   definitionId: string;
   editDraft(recipe: WorkflowDraftRecipe): void;
-  select(selectedNodeId: string | null): void;
+  select(nodeIds: string[]): void;
   setStatus(value: string): void;
   /** The backend and principal whose copy record this editor reads and writes. */
   storageScope?: BrowserStorageScope;
@@ -62,12 +68,10 @@ export function useActivityClipboard({
   // The copy ID of this editor's snapshot, to tell whether a newer copy was made elsewhere since.
   const copyIdRef = useRef<string | undefined>(undefined);
   const originKey = activityCopyOriginKey(storageScope);
-  const [contextMenu, setContextMenu] = useState<{ x: number; y: number; nodeIds: string[] } | null>(null);
 
   useEffect(() => {
     clipboardRef.current = null;
     copyIdRef.current = undefined;
-    setContextMenu(null);
   }, [definitionId]);
 
   const scope = useMemo(
@@ -88,10 +92,9 @@ export function useActivityClipboard({
     });
   }, [catalogByVersion, draft, scope]);
 
-  const applySnapshot = useCallback((snapshot: ActivityClipboardSnapshot, status: string, insertAfterNodeId?: string) => {
+  const applySnapshot = useCallback((snapshot: ActivityClipboardSnapshot, status: string, place: PastePlace = {}) => {
     if (disabled) return false;
-    let selectedNodeId: string | null = null;
-    let applied = false;
+    let copies: string[] | null = null;
     // Window-level keydown is outside React's event system, so the document reducer
     // is scheduled instead of flushed. preventDefault and the status line need the
     // recipe result in this turn.
@@ -104,16 +107,15 @@ export function useActivityClipboard({
           snapshot,
           resourceKind,
           catalog: catalogByVersion,
-          insertAfterNodeId
+          ...place
         });
         if (!result) return null;
-        selectedNodeId = result.selectedNodeIds[0] ?? null;
-        applied = true;
+        copies = result.selectedNodeIds;
         return result.draft;
       });
     });
-    if (!applied) return false;
-    select(selectedNodeId);
+    if (!copies) return false;
+    select(copies);
     setStatus(status);
     return true;
   }, [catalogByVersion, disabled, editDraft, resourceKind, select, setStatus]);
@@ -127,7 +129,7 @@ export function useActivityClipboard({
     return true;
   }, [definitionId, originKey, resourceKind, selectedNodeIds, setStatus, snapshotFrom]);
 
-  const paste = useCallback(() => {
+  const paste = useCallback((place?: PastePlace) => {
     const snapshot = clipboardRef.current;
     if (disabled) return false;
     const origin = readActivityCopyOrigin(originKey);
@@ -149,11 +151,19 @@ export function useActivityClipboard({
     }
     return applySnapshot(
       snapshot,
-      snapshot.activities.length === 1 ? "Pasted 1 activity." : `Pasted ${snapshot.activities.length} activities.`
+      snapshot.activities.length === 1 ? "Pasted 1 activity." : `Pasted ${snapshot.activities.length} activities.`,
+      place
     );
   }, [applySnapshot, definitionId, disabled, originKey, resourceKind, scope, setStatus]);
 
-  const duplicate = useCallback((nodeIds = selectedNodeIds) => {
+  /** Whether pasting does something, or at least can say why not. */
+  const hasCopy = () => {
+    if (clipboardRef.current) return true;
+    const origin = readActivityCopyOrigin(originKey);
+    return !!origin && refusedPasteStatus(origin, definitionId, resourceKind) !== null;
+  };
+
+  const duplicate = useCallback((nodeIds: string[] = selectedNodeIds) => {
     const snapshot = snapshotFrom(nodeIds);
     if (!snapshot) return false;
     if (scope && !canDuplicate) {
@@ -166,24 +176,15 @@ export function useActivityClipboard({
     return applySnapshot(
       snapshot,
       snapshot.activities.length === 1 ? "Duplicated 1 activity." : `Duplicated ${snapshot.activities.length} activities.`,
-      snapshot.activities.at(-1)?.nodeId
+      { insertAfterNodeId: snapshot.activities.at(-1)?.nodeId }
     );
   }, [applySnapshot, canDuplicate, definitionId, originKey, resourceKind, scope, selectedNodeIds, setStatus, snapshotFrom]);
-
-  const openContextMenu = useCallback((x: number, y: number, nodeIds: string[]) => {
-    if (!canDuplicate || nodeIds.length === 0) return;
-    setContextMenu({ x, y, nodeIds });
-  }, [canDuplicate]);
-
-  const closeContextMenu = useCallback(() => setContextMenu(null), []);
 
   return {
     copy,
     paste,
+    hasCopy,
     duplicate,
-    canDuplicate,
-    contextMenu,
-    openContextMenu,
-    closeContextMenu
+    canDuplicate
   };
 }

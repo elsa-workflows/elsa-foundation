@@ -133,7 +133,7 @@ describe("workspace tab menu", () => {
     const props = renderMenu(tabs, "c");
     expect(container.querySelector('[aria-label="All tabs (3)"]')?.getAttribute("aria-expanded")).toBe("true");
     const radios = [...document.querySelectorAll<HTMLButtonElement>('[role="menuitemradio"]')];
-    expect(radios.map(radio => [radio.firstChild?.textContent, radio.getAttribute("aria-checked")]))
+    expect(radios.map(radio => [radio.textContent, radio.getAttribute("aria-checked")]))
       .toEqual([["Settings", "false"], ["Order flow · Draft (unsaved changes)", "false"], ["Runs", "true"]]);
     flushSync(() => radios[1].click());
     expect(props.onActivate).toHaveBeenCalledWith("b");
