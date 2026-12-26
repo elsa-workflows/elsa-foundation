@@ -15,7 +15,7 @@ internal sealed class Singleton : Scenario
     public override bool MayBeRefused => true;
     public override TimeSpan PlannedWait => TimeSpan.FromSeconds(3);
 
-    public override async Task PublishAsync(ElsaClient elsa, Uri effects) => _workflow = await elsa.PublishAsync(Name, new Workflow(effects, PlannedWait));
+    public override async Task PublishAsync(ElsaClient elsa, Uri effects, CancellationToken cancellationToken) => _workflow = await elsa.PublishAsync(Name, new Workflow(effects, PlannedWait), cancellationToken);
 
     public override async Task DriveAsync(Order order, ElsaClient elsa, CancellationToken cancellationToken) =>
         (order.Start, _) = await elsa.StartAsync(_workflow, new OrderRequest(order.Id), order.Id, cancellationToken);

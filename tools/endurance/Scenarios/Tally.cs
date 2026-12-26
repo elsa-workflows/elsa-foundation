@@ -15,7 +15,7 @@ internal sealed class Tally : Scenario
 
     public override string Name => "tally";
 
-    public override async Task PublishAsync(ElsaClient elsa, Uri effects) => _workflow = await elsa.PublishAsync(Name, new Workflow(effects), "Durable");
+    public override async Task PublishAsync(ElsaClient elsa, Uri effects, CancellationToken cancellationToken) => _workflow = await elsa.PublishAsync(Name, new Workflow(effects), cancellationToken, "Durable");
 
     public override async Task DriveAsync(Order order, ElsaClient elsa, CancellationToken cancellationToken) =>
         (order.Start, _) = await elsa.StartAsync(_workflow, new OrderRequest(order.Id), order.Id, cancellationToken);

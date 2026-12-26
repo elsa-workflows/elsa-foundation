@@ -830,6 +830,7 @@ public sealed class DelayedCommit(IKernelStore inner) : IKernelStore
     public Action<Polled>? BeforePollReply;
     public Action<CommitBatch>? BeforeCommit;
     public Func<Task>? HoldNext;    // the next commit reaches the store only after this, whatever its token does
+    public Committed? Held;         // what the store then made of it
     public Func<Polled, Task>? HoldPollReply;
     public int PollCalls, LoadCalls, CommitCalls;
     public TaskCompletionSource Taken = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -845,7 +846,7 @@ public sealed class DelayedCommit(IKernelStore inner) : IKernelStore
         {
             HoldNext = null;
             await hold();
-            cancellationToken = CancellationToken.None;
+            return Held = await inner.CommitAsync(batch, CancellationToken.None);
         }
         var result = await inner.CommitAsync(batch, cancellationToken);
         using var abort = OnAbort is { } onAbort ? cancellationToken.Register(onAbort) : default;      // A3: an abort that throws or blocks
