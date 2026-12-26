@@ -131,14 +131,22 @@ it("offers a reader no action that changes workflows, in the list and in the Rec
 it("tells a reader why an empty list has no way to create a workflow, also when another page asked for a new one", async () => {
   auth.permissions = ["*:read"];
   definitions = [];
+  // Loaded beforehand, so that a dialog that opens is there at once.
+  await import("../create/CreateWorkflowDialog");
   const onCreateRequestHandled = vi.fn();
   flushSync(() => root.render(<QueryClientProvider client={new QueryClient()}>
     <WorkflowDefinitions context={context} ai={createAssistantRegistry()} onOpen={onOpen} createRequested onCreateRequestHandled={onCreateRequestHandled} />
   </QueryClientProvider>));
   await vi.waitFor(() => expect(host.textContent).toContain("Creating a workflow requires workflow design access."));
   expect(onCreateRequestHandled).toHaveBeenCalled();
-  expect(document.body.textContent).not.toContain("Loading create dialog");
+  await new Promise(resolve => setTimeout(resolve));
   expect(document.querySelector("[role=dialog]")).toBeNull();
+});
+
+it("offers the executables of a workflow only to a user who may read them", async () => {
+  auth.permissions = ["workflows/design:read"];
+  await open();
+  expect(await openMenu("Order intake")).not.toContain("Show executables");
 });
 
 it("lets a user who may only assign tags select workflows, but not delete them", async () => {

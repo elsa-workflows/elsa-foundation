@@ -87,6 +87,13 @@ describe("WorkflowExecutables", () => {
     expect([...menu.querySelectorAll("[role=menuitem]")].map(item => item.textContent)).toEqual(offered);
   });
 
+  it("suggests publishing for an empty list only to a user who may publish", async () => {
+    auth.permissions = ["*:read"];
+    vi.mocked(listExecutables).mockResolvedValue([]);
+    render(<WorkflowExecutables context={{ baseUrl: "https://server.example" } as StudioEndpointContext} ai={emptyAi()} runInputEditors={[]} browse={{ view: "published", search: "" }} onBrowseChange={() => {}} publishingAvailable />);
+    await vi.waitFor(() => expect(container.textContent).toContain("This backend has no published workflows."));
+  });
+
   it("reads retired executables only for the view of all", async () => {
     vi.mocked(listExecutables).mockResolvedValue([]);
     const List = () => {
