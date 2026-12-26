@@ -3136,6 +3136,40 @@
       ]
     },
     {
+      "path": "engine/tests/Tests/Elsa.Workflows.Engine.Tests.csproj",
+      "name": "Elsa.Workflows.Engine.Tests",
+      "kind": "test",
+      "domain": "Elsa.Workflows",
+      "sub_domain": "Engine.Tests",
+      "role": "test",
+      "declared_target_framework": null,
+      "packable": false,
+      "package_id": null,
+      "line": null,
+      "edges": [
+        {
+          "type": "internal",
+          "id": "Elsa.Workflows.Engine",
+          "path": "engine/src/Elsa.Workflows.Engine/Elsa.Workflows.Engine.csproj"
+        },
+        {
+          "type": "external",
+          "id": "Microsoft.NET.Test.Sdk",
+          "version": "18.0.0"
+        },
+        {
+          "type": "external",
+          "id": "xunit",
+          "version": "2.9.3"
+        },
+        {
+          "type": "external",
+          "id": "xunit.runner.visualstudio",
+          "version": "3.1.5"
+        }
+      ]
+    },
+    {
       "path": "foundation/Api/src/AspNetCore/Elsa.Api.AspNetCore.csproj",
       "name": "Elsa.Api.AspNetCore",
       "kind": "source",
