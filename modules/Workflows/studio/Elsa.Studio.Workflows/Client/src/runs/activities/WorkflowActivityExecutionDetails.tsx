@@ -59,7 +59,7 @@ export function WorkflowActivityExecutionDetails({
   refreshKey = 0,
   compact = false,
   prepared,
-  initialView = compact ? "inputs" : "overview",
+  initialView = "overview",
   historyRefreshKey,
   onFocusHistory
 }: {
@@ -101,6 +101,7 @@ export function WorkflowActivityExecutionDetails({
   const normalizedInitialView = normalizeInitialView(initialView);
   const [activeDetailTab, setActiveDetailTab] = useState<ActivityExecutionDetailView>(() => focusInputKey ? "inputs" : normalizedInitialView);
   const detailTabsId = useId();
+  const [eventsOpen, setEventsOpen] = useState(false);
 
   useEffect(() => {
     if (focusInputKey) setActiveDetailTab("inputs");
@@ -206,26 +207,17 @@ export function WorkflowActivityExecutionDetails({
   const completedLabel = formatDate(recorded.completedAt);
   const durationLabel = formatDuration(recorded.startedAt, recorded.completedAt) || "Unknown";
   const incidentCount = resolveReportedCount(activity.incidentCount, activity.incidentIds);
-  const overviewTab: StudioTabItem = { id: "overview", label: "Overview" };
   const detailTabs: StudioTabItem[] = [
-    ...(compact ? [] : [overviewTab]),
-    {
-      id: "inputs",
-      label: "Inputs",
-      count: inputRows.length || undefined
-    },
-    {
-      id: "outputs",
-      label: "Outputs",
-      count: outputCount || undefined
-    },
-    ...(compact ? [overviewTab] : []),
+    { id: "overview", label: "Overview" },
+    { id: "inputs", label: "Inputs", count: inputRows.length || undefined },
+    { id: "outputs", label: "Outputs", count: outputCount || undefined },
     { id: "events", label: "Events" }
   ];
   const panelFor = (tab: ActivityExecutionDetailView) => ({ baseId: detailTabsId, index: detailTabs.findIndex(item => item.id === tab), hidden: activeDetailTab !== tab });
   const executionDetailRows = [
     ...(compact ? [
       { label: "Status", value: recorded.status, copiedLabel: "activity status" },
+      { label: "Outcome", value: currentInspectionState.inspection?.outcomeNames?.join(", ") || "None recorded", copiedLabel: "outcome" },
       { label: "Started", value: startedLabel, copiedLabel: "start time" },
       { label: "Elapsed", value: durationLabel, copiedLabel: "duration" },
       { label: "Incidents", value: incidentCount == null ? "Unavailable" : String(incidentCount), copiedLabel: "incident count" }
@@ -247,6 +239,45 @@ export function WorkflowActivityExecutionDetails({
       {compact ? null : <WorkflowStatusBadge status={incident.status} />}<p>{incident.message}</p><small>{incident.failureType}</small>
     </li>)}</ul>}
   </section> : null;
+
+  const executionDetails = <details className="wf-activity-inspection-disclosure wf-activity-execution-details">
+    <summary>
+      <ChevronRight size={14} aria-hidden="true" />
+      <span>Execution details</span>
+      <small>{executionDetailRows.length} values</small>
+    </summary>
+    <dl className="wf-activity-detail-list">
+      {executionDetailRows.map(row => (
+        <ActivityMetadataValue scope={copyScope} key={row.label} {...row} onCopied={markCopied} onCopyFailed={markCopyFailed} />
+      ))}
+    </dl>
+  </details>;
+  const inputs = <WorkflowActivityInputEvidence
+    state={currentInspectionState}
+    rows={inputRows}
+    executableNodeFacts={executableNodeFacts}
+    expressionEditors={expressionEditors}
+    focusInputKey={focusInputKey}
+  />;
+  const outputs = <WorkflowActivityValueEvidence
+    state={currentInspectionState}
+    subject="ActivityOutput"
+    title="Outputs"
+    loadingText="Loading recorded outputs..."
+    failureText="Recorded outputs are unavailable."
+    emptyText="No outputs recorded."
+  />;
+  const events = <Suspense fallback={<p className="wf-instance-note" role="status">Loading activity events…</p>}>
+    <ActivityHistoryJournal
+      key={historyIdentity}
+      context={context}
+      workflowExecutionId={activity.workflowExecutionId}
+      activityExecutionId={activity.activityExecutionId}
+      refreshKey={journalRefreshKey}
+      onOpenTimeline={onFocusHistory}
+      onActivity={onSelectEvidence}
+    />
+  </Suspense>;
 
   return (
     <>
@@ -305,76 +336,44 @@ export function WorkflowActivityExecutionDetails({
         ) : null}
         {currentInspectionState.status === "ready" ? <ExecutionWarningsSection warnings={currentInspectionState.inspection?.warnings} /> : null}
         {compact ? incidents : null}
-        <StudioTabs
-          baseId={detailTabsId}
-          tabs={detailTabs}
-          activeTab={activeDetailTab}
-          onSelect={tab => setActiveDetailTab(tab as ActivityExecutionDetailView)}
-          ariaLabel="Activity execution details"
-          className="wf-activity-inspection-tabs"
-          compact
-        />
-        <StudioTabPanel {...panelFor("overview")} className="wf-activity-inspection-tab-panel">
-          {!compact ? <dl className="wf-activity-summary-grid">
-            <ActivityMetadataValue scope={copyScope} label="Started" value={startedLabel} copiedLabel="start time" onCopied={markCopied} onCopyFailed={markCopyFailed} />
-            <ActivityMetadataValue scope={copyScope} label="Duration" value={durationLabel} copiedLabel="duration" onCopied={markCopied} onCopyFailed={markCopyFailed} />
-            <ActivityMetadataValue scope={copyScope} label="Incidents" value={incidentCount == null ? "Unavailable" : String(incidentCount)} copiedLabel="incident count" onCopied={markCopied} onCopyFailed={markCopyFailed} />
-          </dl> : null}
-          {compact ? null : incidents}
-          <WorkflowActivityOutcomeEvidence state={currentInspectionState} />
-          <section className="wf-instance-section">
-            <details className="wf-activity-inspection-disclosure wf-activity-execution-details">
-              <summary>
-                <ChevronRight size={14} aria-hidden="true" />
-                <span>Execution details</span>
-                <small>{executionDetailRows.length} values</small>
-              </summary>
-              <dl className="wf-activity-detail-list">
-                {executionDetailRows.map(row => (
-                  <ActivityMetadataValue scope={copyScope} key={row.label} {...row} onCopied={markCopied} onCopyFailed={markCopyFailed} />
-                ))}
-              </dl>
-            </details>
-          </section>
-        </StudioTabPanel>
-        <StudioTabPanel {...panelFor("inputs")} className="wf-activity-inspection-tab-panel">
-          {activeDetailTab !== "events" ? (
-            <WorkflowActivityInputEvidence
-              state={currentInspectionState}
-              rows={inputRows}
-              executableNodeFacts={executableNodeFacts}
-              expressionEditors={expressionEditors}
-              focusInputKey={focusInputKey}
-            />
-          ) : null}
-        </StudioTabPanel>
-        <StudioTabPanel {...panelFor("outputs")} className="wf-activity-inspection-tab-panel">
-          {activeDetailTab !== "events" ? (
-            <WorkflowActivityValueEvidence
-              state={currentInspectionState}
-              subject="ActivityOutput"
-              title="Outputs"
-              loadingText="Loading recorded outputs..."
-              failureText="Recorded outputs are unavailable."
-              emptyText="No outputs recorded."
-            />
-          ) : null}
-        </StudioTabPanel>
-        <StudioTabPanel {...panelFor("events")} className="wf-activity-inspection-tab-panel wf-activity-inspection-tab-panel--flush">
-          {activeDetailTab === "events" ? (
-            <Suspense fallback={<p className="wf-instance-note" role="status">Loading activity events…</p>}>
-              <ActivityHistoryJournal
-                key={historyIdentity}
-                context={context}
-                workflowExecutionId={activity.workflowExecutionId}
-                activityExecutionId={activity.activityExecutionId}
-                refreshKey={journalRefreshKey}
-                onOpenTimeline={onFocusHistory}
-                onActivity={onSelectEvidence}
-              />
-            </Suspense>
-          ) : null}
-        </StudioTabPanel>
+        {compact ? <div className="wf-activity-inspection-sections">
+          {inputs}
+          {outputs}
+          {executionDetails}
+          <details className="wf-activity-inspection-disclosure" onToggle={event => setEventsOpen(event.currentTarget.open)}>
+            <summary><ChevronRight size={14} aria-hidden="true" /><span>Events</span></summary>
+            {eventsOpen ? events : null}
+          </details>
+        </div> : <>
+          <StudioTabs
+            baseId={detailTabsId}
+            tabs={detailTabs}
+            activeTab={activeDetailTab}
+            onSelect={tab => setActiveDetailTab(tab as ActivityExecutionDetailView)}
+            ariaLabel="Activity execution details"
+            className="wf-activity-inspection-tabs"
+            compact
+          />
+          <StudioTabPanel {...panelFor("overview")} className="wf-activity-inspection-tab-panel">
+            <dl className="wf-activity-summary-grid">
+              <ActivityMetadataValue scope={copyScope} label="Started" value={startedLabel} copiedLabel="start time" onCopied={markCopied} onCopyFailed={markCopyFailed} />
+              <ActivityMetadataValue scope={copyScope} label="Duration" value={durationLabel} copiedLabel="duration" onCopied={markCopied} onCopyFailed={markCopyFailed} />
+              <ActivityMetadataValue scope={copyScope} label="Incidents" value={incidentCount == null ? "Unavailable" : String(incidentCount)} copiedLabel="incident count" onCopied={markCopied} onCopyFailed={markCopyFailed} />
+            </dl>
+            {incidents}
+            <WorkflowActivityOutcomeEvidence state={currentInspectionState} />
+            <section className="wf-instance-section">{executionDetails}</section>
+          </StudioTabPanel>
+          <StudioTabPanel {...panelFor("inputs")} className="wf-activity-inspection-tab-panel">
+            {activeDetailTab !== "events" ? inputs : null}
+          </StudioTabPanel>
+          <StudioTabPanel {...panelFor("outputs")} className="wf-activity-inspection-tab-panel">
+            {activeDetailTab !== "events" ? outputs : null}
+          </StudioTabPanel>
+          <StudioTabPanel {...panelFor("events")} className="wf-activity-inspection-tab-panel wf-activity-inspection-tab-panel--flush">
+            {activeDetailTab === "events" ? events : null}
+          </StudioTabPanel>
+        </>}
       </RuntimeValueEvidenceResolutionProvider>
     </>
   );
@@ -476,7 +475,7 @@ function WorkflowActivityInputEvidence({
           {state.error ? <p className="wf-instance-note">{state.error}</p> : null}
         </>
       ) : null}
-      {rows.length === 0 && state.status === "ready" ? <p>No declared inputs, pinned bindings, or recorded inputs are available for this execution.</p> : null}
+      {rows.length === 0 && state.status === "ready" ? <p>No inputs.</p> : null}
       {rows.length > 0 && state.status === "ready" && !rows.some(inputRuntimeSnapshot)
         ? <p className="wf-instance-note">No inputs recorded. {valueRecordingHint}</p> : null}
       {rows.length > 0 ? (

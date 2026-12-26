@@ -2,8 +2,10 @@ import type { ReactNode } from "react";
 import { StatusChip } from "@elsa-workflows/studio-ui";
 import { inSlot, type WorkflowPublicationStatus } from "./workflowPublicationStatus";
 
-export function WorkflowDraftStatus({ template }: { template: boolean }) {
-  return <StatusChip tone="neutral">{template ? "Template" : "Draft"}</StatusChip>;
+/** A published workflow keeps its draft, which only counts once it differs from what is live, as in the list of definitions. */
+export function WorkflowDraftStatus({ template, draftIsLive }: { template: boolean; draftIsLive: boolean }) {
+  if (template) return <StatusChip tone="neutral">Template</StatusChip>;
+  return draftIsLive ? <StatusChip tone="success">Published</StatusChip> : <StatusChip tone="accent">Draft</StatusChip>;
 }
 
 /** Which version runs now, beside the name of the workflow. */
