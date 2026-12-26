@@ -1149,6 +1149,33 @@ describe("Choose data with member capability", () => {
     expect(changes).not.toHaveBeenCalled();
   });
 
+  it("stores a source picked while the sources are updating, from the newer answer", async () => {
+    const root = { ...sources[0]!, shape: memberShape({ kind: "scalar", type: { alias: "String", collectionKind: "Single" } }) };
+    const reply = (documentRevision: string) => answer("supported", { documentRevision, memberReadsEnabled: true,
+      target: { displayName: "Customer ID", constraint: null, type: { alias: "String", collectionKind: "Single" } }, sources: [root] });
+    let release: () => void = () => undefined;
+    const requestSources = vi.fn(async (_target: ActivityDataTarget, _signal: AbortSignal, _skip: number, _query?: ActivityDataSourceQuery) => reply("rev-1"));
+    const changes = vi.fn();
+    const first = host({ requestSources });
+    const container = render({ dataHost: first, onChange: changes });
+    await openChooser(container);
+    await vi.waitFor(() => expect(dataOption("Get customer")).toBeDefined());
+
+    requestSources.mockImplementation(() => new Promise(resolve => { release = () => resolve(reply("rev-2")); }));
+    flushSync(() => setHost({ ...first, documentRevision: "rev-2" }));
+    await vi.waitFor(() => expect(requestSources).toHaveBeenCalledTimes(2));
+    flushSync(() => dataOption("Get customer")!.click());
+    await settle();
+    // Nothing is asked about the source until the sources of the saved document are here.
+    expect(requestSources).toHaveBeenCalledTimes(2);
+    expect(changes).not.toHaveBeenCalled();
+
+    requestSources.mockImplementation(async () => reply("rev-2"));
+    release();
+    await vi.waitFor(() => expect(changes).toHaveBeenCalledTimes(1));
+    expect(changes.mock.calls[0]![0].customerId.expression).toEqual({ type: customerBinding.expressionType, value: customerBinding.value });
+  });
+
   it("drops a chosen member when the author goes Back while a save lands", async () => {
     const leaf = memberShape({ kind: "scalar", type: { alias: "String", collectionKind: "Single" } });
     const root = { ...sources[0]!, shape: memberShape({ members: [{ serializedName: "customerId", displayName: "Customer ID", shape: leaf }] }) };

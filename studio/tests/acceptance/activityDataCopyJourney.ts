@@ -5,7 +5,7 @@ import { expect, type Page, type TestInfo } from "@playwright/test";
 import { activityDataSupport, attachActivityDataJson, wireIdentity, type Binding, type Capture, type Created, type Node, type State, resolvedFeatureClosure, optionalBackendFeatures, type FeatureFact } from "./activityDataJourneySupport";
 import { studioBackendLink } from "./studioBackendLink";
 import { executeWorkflow } from "./executeWorkflow.mjs";
-import { actionMessage, closeSidePanels, expectSaved, issueList, reviewPublication } from "../workflowEditor";
+import { actionMessage, closeSidePanels, expectSaved, issueList, issuesToggle, reviewPublication } from "../workflowEditor";
 
 type Execution = { authoredActivityId: string; activityExecutionId: string; status: string };
 type CopyReceipt = { definitionId: string; operation: string; before: unknown; after: unknown; producerId?: string; consumerId: string };
@@ -578,8 +578,9 @@ export async function activityDataCopyJourney(page: Page, info: TestInfo, captur
       const snapshot = () => JSON.parse(execFileSync("python3", [resolve("../e2e-tests/activity-data-selection/publication_snapshot.py"),
         mainHostData(), created.definition.id, root.nodeId], { encoding: "utf8" }));
       const before = snapshot();
+      // Until the check of the saved draft is in, the editor would open a review; after it, it leads to the issue.
+      await expect(issuesToggle(page)).toHaveText(/^\d+ issue/);
       await reviewPublication(page);
-      // The saved draft already carries the refusal, so the editor leads to the issue instead of asking for a review.
       await expect(issueList(page).getByRole("button", { name: /missing-producer/ }).first()).toBeFocused();
       await expect(page.getByRole("dialog", { name: "Publish workflow", exact: true })).toHaveCount(0);
       const current = await s.saved(created);
