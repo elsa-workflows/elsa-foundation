@@ -1,3 +1,6 @@
+using Elsa.Workflows.Design.Persistence.Core.Entities;
+using Elsa.Workflows.Design.Persistence.Core.Stores;
+using Elsa.Workflows.Design.Core.Models;
 using Elsa.Api.Compatibility.Testing.Endpoints;
 using Elsa.Foundation.Identity.Core.Authentication;
 using Elsa.Foundation.Identity.Authorization;
@@ -313,6 +316,8 @@ internal sealed class PublishingAuthorizationHost(IHost host) : IAsyncDisposable
                         provider.GetRequiredService<PublishingAuthorizationRequestSender>());
                     services.RemoveAll<IWorkflowExecutableCompiler>();
                     services.AddScoped<IWorkflowExecutableCompiler, PublishingAuthorizationCompiler>();
+                    services.AddSingleton<IWorkflowDefinitionVersionStore>(new FakeVersionStore(
+                        new WorkflowDefinitionVersion("definition-a", "1.0.0") { Id = "version-1", State = WorkflowDefinitionState.Empty }));
                     services.AddSingleton<PublishingAuthorizationBoundaryProbe>();
                     services.AddFastEndpoints(options =>
                     {

@@ -307,7 +307,7 @@ These tasks are OPEN and carry into the tasks list.
 
 - The [migration CLI, spec 1237](../1237-elsa3-migration-cli/spec.md), converts the run set and the
   [migration host, spec 1236](../1236-elsa3-migration-host/spec.md), runs it. Both use the converter of
-  [startup reconciliation, spec 235](../235-elsa3-json-reconciliation/spec.md) as it is; this specification changes no
+  [startup reconciliation, spec 235](https://github.com/elsa-workflows/elsa-foundation/blob/7fd539281749f1c1c4626710a82bf053ab805d26/specs/235-elsa3-json-reconciliation/spec.md) as it is; this specification changes no
   converter behaviour except through a separate defect or specification.
 - [Mapping rules](../../extensions/Elsa3/src/Mapping/README.md) and
   [migration readiness](../../docs/reference/elsa3-migration-readiness.md) explain expected diagnostics.

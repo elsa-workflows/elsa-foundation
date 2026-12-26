@@ -1,6 +1,10 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <ItemGroup>
+    <InternalsVisibleTo Include="Elsa.Workflows.Design.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="../../../../../../foundation/Persistence/src/Core/Elsa.Persistence.Core.csproj" />
     <PackageReference Include="Microsoft.Extensions.DependencyInjection.Abstractions" />
     <ProjectReference Include="..\..\..\..\..\..\foundation\Events\src\Core\Elsa.Events.Core.csproj" />

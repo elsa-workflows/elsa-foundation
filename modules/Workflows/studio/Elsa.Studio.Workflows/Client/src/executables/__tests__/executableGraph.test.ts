@@ -543,7 +543,7 @@ describe("buildExecutableInspectorCanvas", () => {
     expect(canvas.edges).toEqual([]);
   });
 
-  it("omits null and non-string endpoint ports", () => {
+  it("reads a null source port as Done and omits a malformed target port", () => {
     const rawRoot = {
       ...flowchartRoot([
         executableNode({ authoredActivityId: "write-line-1" }),
@@ -562,7 +562,7 @@ describe("buildExecutableInspectorCanvas", () => {
     expect(canvas.edges[0]).toMatchObject({
       source: "write-line-1",
       target: "write-line-2",
-      sourceHandle: undefined,
+      sourceHandle: "Done",
       targetHandle: undefined,
       label: undefined
     });

@@ -3,7 +3,7 @@
 Status: accepted (2026-11-12). It follows from analysis A-2.
 
 It records the eligibility rules of spec 241
-([native durable background activities](../../specs/241-native-durable-offload/spec.md)) as an architecture
+([native durable background activities](https://github.com/elsa-workflows/elsa-foundation/blob/0ca147264ba72bca1bfa7b8a6e8aae30e52f418d/specs/241-native-durable-offload/spec.md)) as an architecture
 decision, adds four criteria, and requires the rules to live in one place. It depends on
 [ADR 0092](0092-variable-reads-and-writes-share-one-versioned-lifecycle.md) for how a background step's
 reads and writes are protected.

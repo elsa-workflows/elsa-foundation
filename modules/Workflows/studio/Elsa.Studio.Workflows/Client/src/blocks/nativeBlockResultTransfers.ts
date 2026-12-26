@@ -1,5 +1,6 @@
 import type { ActivityNode, ArgumentType, VariableDefinition } from "../workflow-model/workflowTypes";
 import { normalizeCollectionKind } from "../workflow-model/workflowProperties";
+import { normalizeOutcome } from "../workflow-model/outcomes";
 import { getChildSlots, sequenceStructureKind, flowchartStructureKind } from "../workflow-model/workflowAdapter";
 import { compensationScopeStructureKind, compensationStepsSlotId } from "../compensation/compensationScope";
 import { WORKFLOW_SCOPE_ID } from "../variables/scopedVariables";
@@ -142,7 +143,7 @@ export function transferNativeBlockResults(context: NativeBlockContext, proposed
     if (Array.isArray(payload.connections)) for (const edge of payload.connections) if (record(edge)) {
       if (typeof edge.id === "string" && edge.id.trim()) occupied.add(edge.id.trim());
       else if (record(edge.source) && record(edge.target) && typeof edge.source.nodeId === "string" && typeof edge.target.nodeId === "string")
-        occupied.add(`${edge.source.nodeId}:${typeof edge.source.port === "string" && edge.source.port.trim() || "Done"}->${edge.target.nodeId}`);
+        occupied.add(`${edge.source.nodeId}:${normalizeOutcome(edge.source.port)}->${edge.target.nodeId}`);
     }
   }
   const allocate = (suffix: string) => {
@@ -198,7 +199,7 @@ export function transferNativeBlockResults(context: NativeBlockContext, proposed
         while (typeof next === "string" && !visited.has(next)) {
           visited.add(next);
           const outgoing = edges.filter(edge => edge.source.nodeId === next);
-          if (outgoing.length > 1 || outgoing.some(edge => (edge.source.port?.trim() || "Done") !== "Done")) break;
+          if (outgoing.length > 1 || outgoing.some(edge => normalizeOutcome(edge.source.port) !== "Done")) break;
           next = outgoing[0]?.target.nodeId;
         }
         if (next !== undefined || visited.size !== originalChildren.length || edges.length !== originalChildren.length - 1)

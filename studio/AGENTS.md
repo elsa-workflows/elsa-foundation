@@ -24,9 +24,3 @@ Before domain-sensitive exploration, follow `docs/agents/domain.md`: read the ro
 
 Module CSS uses the `--studio-*` variables, never raw color literals or another module's private
 variables. The tokens and the rules are in `docs/design-tokens.md`. `pnpm lint` enforces them.
-
-<!-- SPECKIT START -->
-For additional context about technologies, project structure, contracts, and
-validation scenarios for the active work unit, read
-`specs/094-expression-code-intelligence/plan.md`.
-<!-- SPECKIT END -->

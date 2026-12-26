@@ -164,13 +164,13 @@ The frozen `BpmnProcess`/`BpmnDecision` authoring fingerprint remains
 The authored envelope remains `elsa.bpmn.structure` 1.0.0. Qualified complete old version-1
 checkpoints continue with their version and original wire names; new executions use version 2.
 Ambiguous or unsupported persisted layouts refuse dispatch without replacing the stored document.
-The [compatibility contract](../../specs/1006-bpmn-library-adoption/contracts/compatibility.md)
+The [compatibility contract](https://github.com/elsa-workflows/elsa-foundation/blob/0ca147264ba72bca1bfa7b8a6e8aae30e52f418d/specs/1006-bpmn-library-adoption/contracts/compatibility.md)
 records the exact qualified profiles and limits, including rollback limits after pruning.
 
 Verification includes actual checkpoints captured before deletion of the old writer, upgraded-host
 continuation, native-composite integration, called error/escalation recovery, retry-safe broadcast,
 and normal Studio import/edit/publish/run/reload/export. The
-[implementation task ledger](../../specs/1006-bpmn-library-adoption/tasks.md) links each source-bound
+[implementation task ledger](https://github.com/elsa-workflows/elsa-foundation/blob/0ca147264ba72bca1bfa7b8a6e8aae30e52f418d/specs/1006-bpmn-library-adoption/tasks.md) links each source-bound
 receipt; the [latest pre-merge host/Studio qualification](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/specs/1006-bpmn-library-adoption/evidence/round3-fixed-host-qualification.md)
 and [review round 5](https://github.com/elsa-workflows/elsa-foundation/pull/3338#issuecomment-6459660974)
 keep their own revision scopes. Resulting-main verification is linked above separately.

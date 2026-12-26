@@ -471,7 +471,7 @@ describe("Choose data for an activity input", () => {
     expect(document.querySelector(".wf-data-chooser")).not.toBeNull();
   });
 
-  it("asks again once a save it was waiting for is acknowledged", async () => {
+  it("asks again once the workflow has a newer saved revision", async () => {
     const requestSources = vi.fn()
       .mockResolvedValueOnce(answer("stale", { code: "activity-data.base-changed" }))
       .mockResolvedValueOnce(answer("supported", { sources }));
@@ -792,18 +792,22 @@ describe("Choose data after review round 1", () => {
     for (const label of document.querySelectorAll(".wf-data-chooser-group-label")) expect(label.getAttribute("aria-hidden")).toBe("true");
   });
 
-  it("waits out a stale answer while the editor's own save is in flight", async () => {
-    const requestSources = vi.fn()
-      .mockResolvedValueOnce(answer("stale", { code: "activity-data.base-changed" }))
-      .mockResolvedValueOnce(answer("supported", { sources }));
-    const first = host({ requestSources, saving: true });
-    const container = render({ dataHost: first });
+  it("asks nothing while the editor's own save is in flight, and stores a choice made meanwhile", async () => {
+    const changes: ActivityNode[] = [];
+    const requestSources = vi.fn(async () => answer("supported", { sources }));
+    const first = host({ requestSources });
+    const container = render({ dataHost: first, onChange: next => changes.push(next) });
     await openChooser(container);
-    await vi.waitFor(() => expect(chooser()?.textContent).toContain("Updating for your latest changes"));
-    expect(chooser()?.textContent).not.toContain("changed somewhere else");
-    expect(requestSources).toHaveBeenCalledTimes(1);
-    flushSync(() => setHost({ ...first, saving: false, baseRevision: "base-2" }));
     await vi.waitFor(() => expect(option("Whole output", "Get customer")).toBeDefined());
+    flushSync(() => setHost({ ...first, saving: true }));
+    await vi.waitFor(() => expect(chooser()?.textContent).toContain("Updating for your latest changes"));
+    flushSync(() => option("Whole output", "Get customer")!.click());
+    await settle();
+    expect(requestSources).toHaveBeenCalledTimes(1);
+    expect(changes).toHaveLength(0);
+
+    flushSync(() => setHost({ ...first, saving: false, baseRevision: "base-2" }));
+    await vi.waitFor(() => expect(changes).toHaveLength(1));
   });
 
   it("offers a reload when the workflow changed somewhere else", async () => {
@@ -884,13 +888,13 @@ describe("Choose data after review round 2", () => {
   const lostNote = () => document.querySelector(".wf-data-chooser-lost");
 
   // Opens the chooser on a first listing, starts a refresh for rev-2 and chooses Get order while it runs.
-  async function chooseWhileRefreshing(changes: ActivityNode[], hostOverrides: Partial<ActivityDataSelectionHost> = {}) {
+  async function chooseWhileRefreshing(changes: ActivityNode[]) {
     const pending: Array<(result: ActivityDataContextResult) => void> = [];
     const failures: Array<(error: Error) => void> = [];
     const first = host({ requestSources: vi.fn(() => new Promise<ActivityDataContextResult>((resolve, reject) => {
       pending.push(resolve);
       failures.push(reject);
-    })), ...hostOverrides });
+    })) });
     const container = render({ dataHost: first, onChange: next => changes.push(next) });
     await openChooser(container);
     pending[0]!(answer("supported", { sources }));
@@ -920,26 +924,12 @@ describe("Choose data after review round 2", () => {
     ["is refused", answer("denied", { documentRevision: "rev-2", code: "activity-data.denied" })]
   ])("drops a pending choice silently when the refresh %s", async (_name, outcome) => {
     const changes: ActivityNode[] = [];
-    const { pending, failures } = await chooseWhileRefreshing(changes, { saving: true });
+    const { pending, failures } = await chooseWhileRefreshing(changes);
     if (outcome) pending[1]!(outcome);
     else failures[1]!(new Error("offline"));
     await vi.waitFor(() => expect(chooser()?.querySelector("[role='listbox']")).toBeNull());
     expect(lostNote()).toBeNull();
     expect(changes).toHaveLength(0);
-  });
-
-  it("keeps the list and a pending choice through the editor's own save", async () => {
-    const changes: ActivityNode[] = [];
-    const { pending, first } = await chooseWhileRefreshing(changes, { saving: true });
-    pending[1]!(answer("stale", { documentRevision: "rev-2", code: "activity-data.base-changed" }));
-    await settle();
-    expect(option("Whole output", "Get order")).toBeDefined();
-    expect(changes).toHaveLength(0);
-
-    flushSync(() => setHost({ ...first, saving: false, documentRevision: "rev-2", baseRevision: "base-2" }));
-    await vi.waitFor(() => expect(pending[2]).toBeDefined());
-    pending[2]!(answer("supported", { documentRevision: "rev-2", baseRevision: "base-2", sources }));
-    await vi.waitFor(() => expect(changes).toHaveLength(1));
   });
 
   it("never stores from a list shown for an older revision than the one on screen", async () => {
@@ -1151,6 +1141,56 @@ describe("Choose data with member capability", () => {
     flushSync(() => setHost({ ...first, documentRevision: "rev-3" }));
     await settle();
     expect(changes).not.toHaveBeenCalled();
+  });
+
+  it("stores a source picked while the sources are updating, from the newer answer", async () => {
+    const root = { ...sources[0]!, shape: memberShape({ kind: "scalar", type: { alias: "String", collectionKind: "Single" } }) };
+    const reply = (documentRevision: string) => answer("supported", { documentRevision, memberReadsEnabled: true,
+      target: { displayName: "Customer ID", constraint: null, type: { alias: "String", collectionKind: "Single" } }, sources: [root] });
+    let release: () => void = () => undefined;
+    const requestSources = vi.fn(async (_target: ActivityDataTarget, _signal: AbortSignal, _skip: number, _query?: ActivityDataSourceQuery) => reply("rev-1"));
+    const changes = vi.fn();
+    const first = host({ requestSources });
+    const container = render({ dataHost: first, onChange: changes });
+    await openChooser(container);
+    await vi.waitFor(() => expect(dataOption("Get customer")).toBeDefined());
+
+    requestSources.mockImplementation(() => new Promise(resolve => { release = () => resolve(reply("rev-2")); }));
+    flushSync(() => setHost({ ...first, documentRevision: "rev-2" }));
+    await vi.waitFor(() => expect(requestSources).toHaveBeenCalledTimes(2));
+    flushSync(() => dataOption("Get customer")!.click());
+    await settle();
+    // Nothing is asked about the source until the sources of the saved document are here.
+    expect(requestSources).toHaveBeenCalledTimes(2);
+    expect(changes).not.toHaveBeenCalled();
+
+    requestSources.mockImplementation(async () => reply("rev-2"));
+    release();
+    await vi.waitFor(() => expect(changes).toHaveBeenCalledTimes(1));
+    expect(changes.mock.calls[0]![0].customerId.expression).toEqual({ type: customerBinding.expressionType, value: customerBinding.value });
+  });
+
+  it.each([
+    ["a member", "ActivityResultMember", () => dataOption("customerId")!],
+    ["the whole value", "ActivityResult", () => document.querySelector<HTMLButtonElement>(".wf-data-member-use")!]
+  ])("stores %s picked during a save, once the save is done", async (_name, type, control) => {
+    const { dataHost } = nestedHost();
+    const changes = vi.fn();
+    const container = render({ dataHost, onChange: changes });
+    await openChooser(container);
+    await vi.waitFor(() => expect(dataOption("Get customer")).toBeDefined());
+    flushSync(() => dataOption("Get customer")!.click());
+    await vi.waitFor(() => expect(dataOption("customerId")).toBeDefined());
+
+    flushSync(() => setHost({ ...dataHost, saving: true }));
+    await vi.waitFor(() => expect(chooser()?.textContent).toContain("Updating for your latest changes"));
+    flushSync(() => control().click());
+    await settle();
+    expect(changes).not.toHaveBeenCalled();
+
+    flushSync(() => setHost(dataHost));
+    await vi.waitFor(() => expect(changes).toHaveBeenCalledTimes(1));
+    expect(changes.mock.calls[0]![0].customerId.expression.type).toBe(type);
   });
 
   it("drops a chosen member when the author goes Back while a save lands", async () => {
@@ -1665,6 +1705,14 @@ describe("Expression insertion and member reads", () => {
     await vi.waitFor(() => expect(document.querySelector("input[aria-label='Member name']")).not.toBeNull());
     await vi.waitFor(() => expect(document.querySelector<HTMLInputElement>("input[aria-label='Member name']")!.disabled).toBe(false));
     expect([...document.querySelectorAll("button")].some(candidate => candidate.textContent === "Open empty member")).toBe(true);
+
+    // A second Enter, before the answer to the first is in, opens nothing else.
+    enterMemberText("Member name", "address");
+    const input = document.querySelector<HTMLInputElement>("input[aria-label='Member name']")!;
+    for (let press = 0; press < 2; press++)
+      flushSync(() => input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })));
+    await settle();
+    expect(requestSources.mock.calls.at(-1)![3]?.memberPath).toEqual(["a.b", "address"]);
   });
 
   it("with member reads off, lists whole outputs and variables without member navigation and inserts a whole object", async () => {

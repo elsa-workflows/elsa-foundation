@@ -227,7 +227,7 @@ The implementing Speckit unit must cover:
 
 ## Unordered-capture amendment (2026-10-23)
 
-[Spec 266](../../specs/266-capture-concurrency/spec.md) ([issue #3198](https://github.com/elsa-workflows/elsa-foundation/issues/3198))
+[Spec 266](https://github.com/elsa-workflows/elsa-foundation/blob/0ca147264ba72bca1bfa7b8a6e8aae30e52f418d/specs/266-capture-concurrency/spec.md) ([issue #3198](https://github.com/elsa-workflows/elsa-foundation/issues/3198))
 builds the §5 check for captures. Review of that spec showed that refusing publication was the wrong
 enforcement:
 

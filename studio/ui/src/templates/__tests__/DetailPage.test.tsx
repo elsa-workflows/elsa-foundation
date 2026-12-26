@@ -49,7 +49,7 @@ describe("StudioDetailPage", () => {
 
   it("keeps the focus on the page when the entry that had it is deleted", () => {
     const table = (names: string[]) => <StudioPageSection title="Feeds"><StudioSectionTable title="Feeds" items={names} getKey={name => name}
-      columns={[{ id: "name", header: "Name", render: name => name }]} rowActions={{ getLabel: name => name, getItems: () => [] }} /></StudioPageSection>;
+      columns={[{ id: "name", header: "Name", render: name => name }]} rowActions={{ getLabel: name => name, getItems: () => [{ id: "delete", label: "Delete", onSelect() {} }] }} /></StudioPageSection>;
     const { host, update } = render({ children: table(["One", "Two"]) });
     host.querySelector<HTMLButtonElement>("button[aria-label='Actions for Two']")!.focus();
     update({ children: table(["One"]) });
