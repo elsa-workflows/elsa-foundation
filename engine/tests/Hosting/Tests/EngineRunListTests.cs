@@ -809,6 +809,31 @@ public sealed class EngineRunListTests
         AssertInvalidHistoryPage(Assert.IsType<RuntimeHistoryPageView>(await history.ReadAsync(new("run-1"))));
     }
 
+    [Theory]
+    [InlineData(1, "complete")]
+    [InlineData(3, "partial")]
+    public async Task Standard_history_is_partial_only_when_its_start_was_removed(long retainedFrom, string state)
+    {
+        var reads = new SequencedReads(Views)
+        {
+            Sequence = [],
+            SequencePage = page => page with
+            {
+                Items = [new(retainedFrom, 1, 0, HistoryStart, 1_200)], RetainedFromSequence = retainedFrom,
+                UpperSequence = retainedFrom, ScannedThroughSequence = retainedFrom
+            }
+        };
+        using var shell = Shell(reads, HostTenant);
+        using var scope = shell.CreateScope();
+        var history = scope.ServiceProvider.GetRequiredService<IRuntimeHistoryReader>();
+        var page = Assert.IsType<RuntimeHistoryPageView>(await history.ReadAsync(new("run-1")));
+
+        Assert.Single(page.Items);
+        Assert.Equal(state, page.Coverage.State);
+        Assert.Equal(state == "complete", page.Coverage.Limitation is null);
+        Assert.Equal(retainedFrom - 1, page.Coverage.PurgedThroughSequence);
+    }
+
     [Fact]
     public async Task Standard_history_refuses_an_unrepresentable_page_timestamp()
     {

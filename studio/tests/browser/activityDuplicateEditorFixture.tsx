@@ -397,7 +397,7 @@ export function createEditorContext(live?: { status: string; disconnected: boole
     activityExecutionId: record.activityExecutionId, executableNodeId: record.executableNodeId,
     occurredAt: record.scheduledAt, recordedAt: record.scheduledAt, metadata: {}
   }));
-  const historyCoverage = { state: "partial", policyId: "browser-fixture", policyVersion: 1,
+  const historyCoverage = { state: "complete", policyId: "browser-fixture", policyVersion: 1,
     supportedKinds: ["ActivityCompleted"],
     firstSequence: 1, lastSequence: historyEvents.length, purgedThroughSequence: 0 };
   const runView = { testRunId: "editor-test", definitionId: draft.definitionId, definitionVersionId: "draft-1", artifactId: "editor-artifact", workflowExecutionId: "editor-execution", status: "Dispatched", ...(runExpiresAt ? { expiresAt: runExpiresAt } : {}) };
