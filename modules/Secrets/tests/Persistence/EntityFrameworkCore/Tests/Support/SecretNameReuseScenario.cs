@@ -47,7 +47,7 @@ internal static class SecretNameReuseScenario
         Assert.Equal(original.Id, deleted.Id);
         Assert.Equal(["first", "second"], deleted.Versions.Select(version => version.Payload.Value));
 
-        bypass.Secrets.Add(SecretDocument.FromSecret(Secret("bypassing-the-repository")).ToRecord());
+        bypass.Secrets.Add(SecretRecordMapper.ToRecord(Secret("bypassing-the-repository")));
         var refused = await Assert.ThrowsAsync<DbUpdateException>(() => bypass.SaveChangesAsync());
         Assert.True(EfRelationalExceptionClassifier.IsUniqueConstraintViolation(refused));
         Assert.Equal(2, await context.Secrets.CountAsync(row => row.TenantId == TenantId && row.NormalizedName == Name));

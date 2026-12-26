@@ -40,11 +40,6 @@ public interface IRuntimeEventPublicationStore
     ValueTask<RuntimeEventPublication?> FindCurrentAsync(TriggerScope scope, string slotId,
         CancellationToken cancellationToken = default);
 
-    /// <summary>Read a bounded page of current unapplied registrations or retained superseded generations.</summary>
-    /// <remarks>Restart a sweep with a null cursor so changes behind an earlier cursor are visited.</remarks>
-    ValueTask<IReadOnlyList<RuntimeEventPublication>> ListAsync(TriggerScope scope, bool superseded, string? afterSlot,
-        long afterRevision, int limit, CancellationToken cancellationToken = default);
-
     /// <summary>Reads the committed positive upper ordinal shared by both scan lanes, or zero when none has been assigned.</summary>
     ValueTask<long> ReadScanTailAsync(TriggerScope scope, CancellationToken cancellationToken = default);
 
@@ -52,11 +47,6 @@ public interface IRuntimeEventPublicationStore
     /// <remarks>Start a new pass at zero to revisit failures and older generations that have since become superseded.</remarks>
     ValueTask<IReadOnlyList<RuntimeEventPublicationScanItem>> ListScanAsync(TriggerScope scope, bool superseded,
         long after, long through, int limit, CancellationToken cancellationToken = default);
-
-    /// <summary>Reads immutable predecessor membership in slot-hash and revision order, excluding all new generations.</summary>
-    /// <remarks>The private predecessor writer must stop before upgrade. A new pass begins at a null slot.</remarks>
-    ValueTask<IReadOnlyList<RuntimeEventPublication>> ListLegacyScanAsync(TriggerScope scope, bool superseded,
-        string? afterSlot, long afterRevision, int limit, CancellationToken cancellationToken = default);
 
     ValueTask<bool> AcknowledgeAsync(RuntimeEventPublication publication, CancellationToken cancellationToken = default);
 

@@ -78,7 +78,6 @@ public sealed class SecretValueResolverRepositoryFailureTests : IDisposable
         { new InvalidOperationException("An exception has been raised that is likely due to a transient failure.", new ProviderException(StoreDetail, sqlState: "42703")), SecretResolutionFailureCode.CorruptState },
         { new SqliteException(StoreDetail, SqliteError), SecretResolutionFailureCode.CorruptState },
         { new SqliteException(StoreDetail, SqliteCorrupt), SecretResolutionFailureCode.CorruptState },
-        { new SecretsProjectionException("tenant-1", "payments.api", StoreDetail), SecretResolutionFailureCode.CorruptState },
         // EfSecretRepository: a document whose tenant does not match its row, or that does not parse.
         { new InvalidOperationException(StoreDetail), SecretResolutionFailureCode.CorruptState },
         { new JsonException(StoreDetail), SecretResolutionFailureCode.CorruptState },

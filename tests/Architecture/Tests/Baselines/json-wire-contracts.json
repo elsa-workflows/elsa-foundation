@@ -1947,7 +1947,7 @@
   "shape|Elsa.Workflows.Publishing.Api.WorkflowsPublishingJsonContext|Elsa.Workflows.Publishing.Api.Models.ArgumentView": "07fe503a8fbbdeb3bbfc4fcaffd878da56156c1b0b6ece24a60589ce35dbc192",
   "shape|Elsa.Workflows.Publishing.Api.WorkflowsPublishingJsonContext|Elsa.Workflows.Publishing.Api.Models.CancelActivityDraftTestRun": "8169d98fa6b950b9bbfb38d70034514e329851953932d9634391594dec406427",
   "shape|Elsa.Workflows.Publishing.Api.WorkflowsPublishingJsonContext|Elsa.Workflows.Publishing.Api.Models.ConstructableActivityView": "1f78da54ab4aa92435d7576f4d00aa1d9c8bae30c4e3f69d00eb2515351761b9",
-  "shape|Elsa.Workflows.Publishing.Api.WorkflowsPublishingJsonContext|Elsa.Workflows.Publishing.Api.Models.ConstructedActivityView": "952dfc323c756c0825c31e574c3b8b0abd142ba2ccf6add16ed40b85461e390f",
+  "shape|Elsa.Workflows.Publishing.Api.WorkflowsPublishingJsonContext|Elsa.Workflows.Publishing.Api.Models.ConstructedActivityView": "239e09cb07110af0e461ab1a7ac850557b54da97f8e318270c16e6ea22d679d9",
   "shape|Elsa.Workflows.Publishing.Api.WorkflowsPublishingJsonContext|Elsa.Workflows.Publishing.Api.Models.DraftTestRunOptionsView": "e349eb363ecda28d41dbb5feb46df2e88d3b0817ede522587261e8c73db95ba6",
   "shape|Elsa.Workflows.Publishing.Api.WorkflowsPublishingJsonContext|Elsa.Workflows.Publishing.Api.Models.ExpressionPublicationValidationDiagnosticView": "3b89eacba88f908e2ddc201461c768a53c45951029a4829e11bf6329ca363672",
   "shape|Elsa.Workflows.Publishing.Api.WorkflowsPublishingJsonContext|Elsa.Workflows.Publishing.Api.Models.ExpressionPublicationValidationProblemDetails": "a0b14bdf7d312ce89233f06a13ebad51d5a12e493d450cc89a1924e423503e87",

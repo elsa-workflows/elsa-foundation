@@ -26,40 +26,15 @@ internal sealed class EfRuntimeEventPublicationStore(RuntimeDbContext context, I
         return row is null ? null : ReadScoped(row, scope, slotId);
     }
 
-    public ValueTask<IReadOnlyList<RuntimeEventPublication>> ListAsync(TriggerScope scope, bool superseded,
-        string? afterSlot, long afterRevision, int limit, CancellationToken cancellationToken = default) =>
-        ListBySlotAsync(scope, Eligible(scope, superseded), afterSlot, afterRevision, limit, cancellationToken);
-
-    public ValueTask<IReadOnlyList<RuntimeEventPublication>> ListLegacyScanAsync(TriggerScope scope, bool superseded,
-        string? afterSlot, long afterRevision, int limit, CancellationToken cancellationToken = default) =>
-        ListBySlotAsync(scope, Eligible(scope, superseded).Where(row => row.InsertionOrdinal == null),
-            afterSlot, afterRevision, limit, cancellationToken);
-
-    private static async ValueTask<IReadOnlyList<RuntimeEventPublication>> ListBySlotAsync(TriggerScope scope,
-        IQueryable<RuntimeEventPublicationEntity> query, string? afterSlot, long afterRevision, int limit, CancellationToken cancellationToken)
-    {
-        RuntimeStorePageRequest.ValidateLimit(limit, nameof(limit));
-        if (afterSlot is not null)
-        {
-            var afterHash = Hash(afterSlot);
-            query = query.Where(item => item.SlotHash.CompareTo(afterHash) > 0 ||
-                item.SlotHash == afterHash && item.Revision > afterRevision);
-        }
-
-        var rows = await query.OrderBy(item => item.SlotHash).ThenBy(item => item.Revision).Take(limit).ToArrayAsync(cancellationToken);
-        return rows.Select(row => ReadScoped(row, scope)).ToArray();
-    }
-
     public async ValueTask<long> ReadScanTailAsync(TriggerScope scope, CancellationToken cancellationToken = default)
     {
-        var tail = await Scoped(scope).Where(row => row.InsertionOrdinal != null).OrderByDescending(row => row.InsertionOrdinal)
+        var tail = await Scoped(scope).OrderByDescending(row => row.InsertionOrdinal)
             .Select(row => new { row.InsertionOrdinal, row.SchemaVersion, row.Current }).FirstOrDefaultAsync(cancellationToken);
         if (tail is null) return 0;
         EfSchemaVersion.EnsureReadable(RuntimeEventPublicationEfModule.Chain, tail.SchemaVersion);
-        var ordinal = tail.InsertionOrdinal.GetValueOrDefault();
-        if (ordinal <= 0 || !tail.Current)
+        if (tail.InsertionOrdinal <= 0 || !tail.Current)
             throw new InvalidDataException("The Event publication order does not have a current tail.");
-        return ordinal;
+        return tail.InsertionOrdinal;
     }
 
     public async ValueTask<IReadOnlyList<RuntimeEventPublicationScanItem>> ListScanAsync(TriggerScope scope, bool superseded,
@@ -70,7 +45,7 @@ internal sealed class EfRuntimeEventPublicationStore(RuntimeDbContext context, I
         RuntimeStorePageRequest.ValidateLimit(limit, nameof(limit));
         var rows = await Eligible(scope, superseded).Where(row => row.InsertionOrdinal > after && row.InsertionOrdinal <= through)
             .OrderBy(row => row.InsertionOrdinal).Take(limit).ToArrayAsync(cancellationToken);
-        return rows.Select(row => new RuntimeEventPublicationScanItem(row.InsertionOrdinal.GetValueOrDefault(), ReadScoped(row, scope))).ToArray();
+        return rows.Select(row => new RuntimeEventPublicationScanItem(row.InsertionOrdinal, ReadScoped(row, scope))).ToArray();
     }
 
     public async ValueTask<bool> AcknowledgeAsync(RuntimeEventPublication publication, CancellationToken cancellationToken = default)
@@ -183,7 +158,7 @@ internal sealed class EfRuntimeEventPublicationStore(RuntimeDbContext context, I
         EfSchemaVersion.EnsureReadable(RuntimeEventPublicationEfModule.Chain, row.SchemaVersion);
         var value = RuntimeArtifactJson.Deserialize<RuntimeEventPublication>(row.ContentJson);
         if (value.Scope.Persistence != scope || Hash(scope.Value) != row.ScopeHash || TenantHash(value.Scope) != row.TenantHash ||
-            Hash(value.SlotId) != row.SlotHash || value.Revision <= 0 || value.Revision != row.Revision || row.InsertionOrdinal is <= 0 ||
+            Hash(value.SlotId) != row.SlotHash || value.Revision <= 0 || value.Revision != row.Revision || row.InsertionOrdinal <= 0 ||
             value.Source?.Executable.ArtifactId != row.ArtifactId || (value.Source is null) != (value.Entries.Count == 0))
             throw new InvalidDataException("The stored Event publication does not match its indexed authority.");
         return value;

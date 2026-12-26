@@ -498,10 +498,8 @@ namespace Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Migrations.Runt
 
                     b.Property<string>("SchemaVersion")
                         .IsRequired()
-                        .ValueGeneratedOnAdd()
                         .HasMaxLength(16)
-                        .HasColumnType("nvarchar(16)")
-                        .HasDefaultValue("1.0.0");
+                        .HasColumnType("nvarchar(16)");
 
                     b.Property<string>("SourceFingerprint")
                         .IsRequired()
@@ -545,7 +543,7 @@ namespace Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Migrations.Runt
                         .IsConcurrencyToken()
                         .HasColumnType("bit");
 
-                    b.Property<long?>("InsertionOrdinal")
+                    b.Property<long>("InsertionOrdinal")
                         .HasColumnType("bigint");
 
                     b.Property<string>("SchemaVersion")
@@ -566,26 +564,13 @@ namespace Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Migrations.Runt
 
                     b.HasIndex("ScopeHash", "TenantHash", "InsertionOrdinal")
                         .IsUnique()
-                        .HasDatabaseName("UX_EventPublication_InsertionOrdinal")
-                        .HasFilter("[InsertionOrdinal] IS NOT NULL");
+                        .HasDatabaseName("UX_EventPublication_InsertionOrdinal");
 
                     b.HasIndex("ScopeHash", "TenantHash", "Current", "InsertionOrdinal")
                         .HasDatabaseName("IX_EventPublication_RetainScan");
 
                     b.HasIndex("ScopeHash", "TenantHash", "Current", "Applied", "InsertionOrdinal")
                         .HasDatabaseName("IX_EventPublication_ApplyScan");
-
-                    b.HasIndex("ScopeHash", "TenantHash", "Current", "SlotHash", "Revision")
-                        .HasDatabaseName("IX_EventPublication_Retain");
-
-                    b.HasIndex("ScopeHash", "TenantHash", "Current", "Applied", "SlotHash", "Revision")
-                        .HasDatabaseName("IX_EventPublication_Apply");
-
-                    b.HasIndex("ScopeHash", "TenantHash", "InsertionOrdinal", "Current", "SlotHash", "Revision")
-                        .HasDatabaseName("IX_EventPublication_RetainLegacy");
-
-                    b.HasIndex("ScopeHash", "TenantHash", "InsertionOrdinal", "Current", "Applied", "SlotHash", "Revision")
-                        .HasDatabaseName("IX_EventPublication_ApplyLegacy");
 
                     b.ToTable("elsa_runtime_event_publication", (string)null);
                 });
@@ -912,7 +897,7 @@ namespace Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Migrations.Runt
                     b.HasIndex("ScopeKeyHash", "TenantKeyHash", "Id")
                         .HasDatabaseName("IX_ScheduleControl_Tenant");
 
-                    b.HasIndex("ScopeKeyHash", "TenantKeyHash", "InsertionOrdinal", "Id")
+                    b.HasIndex("ScopeKeyHash", "TenantKeyHash", "InsertionOrdinal")
                         .HasDatabaseName("IX_ScheduleControl_Scan");
 
                     b.ToTable("elsa_runtime_schedule_control", (string)null);
@@ -925,10 +910,6 @@ namespace Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Migrations.Runt
                         .HasColumnType("nvarchar(64)");
 
                     b.Property<string>("TenantKeyHash")
-                        .HasMaxLength(64)
-                        .HasColumnType("nvarchar(64)");
-
-                    b.Property<string>("AfterId")
                         .HasMaxLength(64)
                         .HasColumnType("nvarchar(64)");
 
@@ -946,10 +927,8 @@ namespace Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Migrations.Runt
                     b.Property<string>("SchemaVersion")
                         .IsConcurrencyToken()
                         .IsRequired()
-                        .ValueGeneratedOnAdd()
                         .HasMaxLength(32)
-                        .HasColumnType("nvarchar(32)")
-                        .HasDefaultValue("1.0.0");
+                        .HasColumnType("nvarchar(32)");
 
                     b.Property<long?>("Through")
                         .HasColumnType("bigint");

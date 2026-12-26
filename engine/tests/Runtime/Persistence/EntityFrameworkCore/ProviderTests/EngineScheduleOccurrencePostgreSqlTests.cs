@@ -16,7 +16,7 @@ public sealed class EngineScheduleOccurrencePostgreSqlTests(RuntimeBookmarksPost
         await using var context = new RuntimePostgreSqlDbContext(options);
         try
         {
-            await EngineScheduleOccurrenceContract.InstallWithLegacyControlsAsync(context);
+            await context.Database.MigrateAsync();
             await EngineScheduleOccurrenceContract.RunAsync(() => new RuntimePostgreSqlDbContext(options), interceptor =>
                 new RuntimePostgreSqlDbContext(new DbContextOptionsBuilder<RuntimePostgreSqlDbContext>(options).AddInterceptors(interceptor).Options));
         }

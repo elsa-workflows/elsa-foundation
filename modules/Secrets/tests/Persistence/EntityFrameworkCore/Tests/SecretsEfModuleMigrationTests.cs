@@ -134,7 +134,7 @@ public sealed class SecretsEfModuleMigrationTests
     /// does with a mismatch is <see cref="EfProviderGuard"/>'s own tested behaviour, not this module's.
     /// </summary>
     [Fact]
-    public async Task The_registration_hands_the_migrator_the_expected_provider_and_the_declared_action()
+    public async Task The_registration_hands_the_migrator_its_module_and_the_expected_provider()
     {
         await using var fixture = await MigrationHostFixture.CreateAsync();
         var migration = fixture.Provider.GetRequiredService<EfModuleMigration<SecretsDbContext>>();
@@ -142,7 +142,6 @@ public sealed class SecretsEfModuleMigrationTests
         Assert.Equal(EfProviderNames.Sqlite, migration.ExpectedProviderName);
         Assert.Equal("Secrets", migration.Module);
         Assert.Equal("Sqlite", migration.Provider);
-        Assert.IsType<SecretsProjectionReindex>(Assert.Single(migration.PostMigration));
     }
 
     /// <summary>

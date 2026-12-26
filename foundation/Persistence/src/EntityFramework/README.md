@@ -518,7 +518,7 @@ Some repairs cannot be expressed as a migration — rewriting rows a changed pro
 stale, for instance. A module declares them on its own `[EfModule]`:
 
 ```csharp
-[assembly: EfModule("Secrets", typeof(SecretsDbContext), …, PostMigration = [typeof(SecretsProjectionReindex)])]
+[assembly: EfModule("Acme.Orders", typeof(OrdersDbContext), …, PostMigration = [typeof(OrderSearchKeyReindex)])]
 ```
 
 An action implements `IEfPostMigrationAction`: a concrete type with a public parameterless
@@ -535,7 +535,7 @@ Two rules make this safe, and both are enforced rather than documented:
   required, throws `EfPostMigrationRequiredException` naming the exact command:
 
   ```
-  dotnet elsa persistence post-migrate --modules Secrets --provider Sqlite
+  dotnet elsa persistence post-migrate --modules Acme.Orders --provider Sqlite
   ```
 
   `post-migrate` is the only caller of `RunAsync`. It audits first, runs only what is required, then

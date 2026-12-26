@@ -2018,10 +2018,9 @@ components:
         consumerSchemaVersion: { type: string }
     ConstructedActivity:
       type: object
-      required: [activityVersionId, descriptorType, descriptorPayload, inputs, outputs]
+      required: [activityVersionId, descriptorPayload, inputs, outputs]
       properties:
         activityVersionId: { type: string }
-        descriptorType: { type: string }
         descriptorPayload:
           type: object
           additionalProperties: true

@@ -21,7 +21,6 @@ public sealed class PublicationRecordEntityConfiguration : IEntityTypeConfigurat
         builder.Property(row => row.ArtifactId).HasMaxLength(PublishingPolicyEfModule.EncodedIdentityMaximumLength).IsRequired();
         builder.Property(row => row.SourceReferenceId).HasMaxLength(PublishingPolicyEfModule.EncodedIdentityMaximumLength);
         builder.Property(row => row.ExpectedSlotRevision).IsRequired();
-        builder.Property(row => row.RequestFingerprint).HasMaxLength(PublishingPolicyEfModule.EncodedIdentityMaximumLength);
         builder.Property(row => row.Status).HasMaxLength(PublishingPolicyEfModule.EnumMaximumLength).IsRequired();
         builder.Property(row => row.CreatedAtUtcTicks).IsRequired();
         builder.Property(row => row.CreatedAtOffsetMinutes).IsRequired();

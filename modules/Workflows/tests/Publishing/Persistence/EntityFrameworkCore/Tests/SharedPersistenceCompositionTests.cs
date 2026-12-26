@@ -82,8 +82,7 @@ public sealed class SharedPersistenceCompositionTests : IDisposable
                 TenantId = "tenant-a",
                 TenantIdHash = "tenant-hash-a",
                 Revision = 2,
-                // Raw predecessor fixture: version 2 is not yet finalized by this shell.
-                SchemaVersion = PublishingLedgerEfModule.LegacyContentSchemaVersion
+                SchemaVersion = PublishingLedgerEfModule.ContentSchemaVersion
             });
             await database.SaveChangesAsync();
         }
@@ -100,7 +99,7 @@ public sealed class SharedPersistenceCompositionTests : IDisposable
             Assert.Equal(PublicationStatus, publication.Status);
             Assert.Equal(4, publication.ExpectedSlotRevision);
             Assert.Equal(2, publication.Revision);
-            Assert.Equal(PublishingLedgerEfModule.LegacyContentSchemaVersion, publication.SchemaVersion);
+            Assert.Equal(PublishingLedgerEfModule.ContentSchemaVersion, publication.SchemaVersion);
         }
     }
 
