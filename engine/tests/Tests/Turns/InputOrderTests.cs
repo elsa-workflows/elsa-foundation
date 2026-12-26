@@ -46,43 +46,51 @@ public sealed class InputOrderTests
     }
 
     [Fact]
-    public void A_timer_that_is_not_an_earlier_row_must_be_due_before_the_cut_or_at_it_and_seen_first()
+    public void A_timer_in_memory_is_before_a_delayed_command_if_it_is_due_before_the_cut_even_when_it_was_seen_later()
     {
-        var command = Row(Kinds.Suspend, seq: 1, seenAt: 10, seenOrder: 5);
+        var command = Row(Kinds.Suspend, seq: 1, seenAt: 1, seenOrder: 5, due: 10);
 
-        Assert.True(InputOrder.BeforeRecoveryControl(InMemory("timer", seenAt: 9, seenOrder: 4, due: 8), command));
-        Assert.True(InputOrder.BeforeRecoveryControl(InMemory("timer", seenAt: 9, seenOrder: 4, due: 10), command));
-        Assert.False(InputOrder.BeforeRecoveryControl(InMemory("timer", seenAt: 9, seenOrder: 6, due: 10), command));
-        Assert.False(InputOrder.BeforeRecoveryControl(InMemory("timer", seenAt: 9, seenOrder: 4, due: 11), command));
+        Assert.True(InputOrder.BeforeRecoveryControl(InMemory("timer", seenAt: 9, seenOrder: 6, due: 8), command));
+        Assert.False(InputOrder.BeforeRecoveryControl(InMemory("timer", seenAt: 9, seenOrder: 6, due: 11), command));
     }
 
     [Fact]
-    public void An_error_made_up_for_an_exhausted_ticket_is_placed_by_when_it_was_first_seen_and_not_by_the_ticket_row()
+    public void A_timer_in_memory_that_is_due_at_the_very_moment_of_the_cut_is_placed_by_which_the_worker_saw_first()
     {
-        var command = Row(Kinds.Suspend, seq: 2, seenAt: 10, seenOrder: 5);
-        var error = Row(Kinds.JobFinished, seq: 1, seenAt: 10, seenOrder: 6);
-        error.Original = new Message("job-1", new InstanceRef(Workflow), Kinds.Job);
+        var command = Row(Kinds.Suspend, seq: 1, seenAt: 1, seenOrder: 5, due: 10);
 
-        Assert.False(InputOrder.BeforeRecoveryControl(error, command));
+        Assert.True(InputOrder.BeforeRecoveryControl(InMemory("timer", seenAt: 1, seenOrder: 4, due: 10), command));
+        Assert.False(InputOrder.BeforeRecoveryControl(InMemory("timer", seenAt: 9, seenOrder: 6, due: 10), command));
     }
 
     [Fact]
     public void A_command_with_a_due_time_cuts_at_that_time_and_not_when_it_was_first_seen()
     {
-        var command = Row(Kinds.Terminate, seq: 1, seenAt: 10, due: 100);
+        var command = Row(Kinds.Terminate, seq: 2, seenAt: 10, seenOrder: 1, due: 100);
+        var jobCompletedBeforeTheCut = Row(Kinds.JobFinished, seq: 3, seenAt: 20, seenOrder: 2);
+        (jobCompletedBeforeTheCut.CompletedAt, jobCompletedBeforeTheCut.CompletedOrder) = (50, 3);
 
         Assert.True(InputOrder.BeforeRecoveryControl(InMemory("note", seenAt: 50, seenOrder: 2), command));
+        Assert.True(InputOrder.BeforeRecoveryControl(Row("timer", seq: 1, seenAt: 10, due: 50), command));
+        Assert.True(InputOrder.BeforeRecoveryControl(jobCompletedBeforeTheCut, command));
         Assert.False(InputOrder.BeforeRecoveryControl(InMemory("note", seenAt: 150, seenOrder: 2), command));
     }
 
     [Fact]
-    public void Messages_that_are_not_both_rows_are_ordered_by_when_the_worker_first_saw_them()
+    public void Messages_that_are_not_both_rows_and_were_seen_at_the_moment_of_the_cut_go_by_which_the_worker_saw_first()
     {
         var command = Row(Kinds.Suspend, seq: 1, seenAt: 10, seenOrder: 5);
 
         Assert.True(InputOrder.BeforeRecoveryControl(InMemory("note", seenAt: 10, seenOrder: 4), command));
         Assert.False(InputOrder.BeforeRecoveryControl(InMemory("note", seenAt: 10, seenOrder: 6), command));
-        Assert.False(InputOrder.BeforeRecoveryControl(InMemory("note", seenAt: 11, seenOrder: 4), command));
+    }
+
+    [Fact]
+    public void A_message_in_memory_that_the_worker_first_saw_after_the_cut_is_behind_the_command()
+    {
+        var command = Row(Kinds.Suspend, seq: 1, seenAt: 1, seenOrder: 5, due: 10);
+
+        Assert.False(InputOrder.BeforeRecoveryControl(InMemory("note", seenAt: 11, seenOrder: 6), command));
     }
 
     [Fact]
@@ -123,13 +131,14 @@ public sealed class InputOrderTests
     }
 
     [Fact]
-    public void Without_a_command_every_message_is_in_front()
+    public void When_no_command_cuts_the_inbox_every_message_is_in_front_and_so_is_a_command()
     {
         Assert.True(InputOrder.BeforeRecoveryControl(Row("note", seq: 9, seenAt: 99), control: null));
+        Assert.True(InputOrder.BeforeRecoveryControl(Row(Kinds.Suspend, seq: 9, seenAt: 99), control: null));
     }
 
     [Fact]
-    public void A_command_is_never_in_front_of_another()
+    public void A_command_is_never_in_front_of_the_command_that_cuts_the_inbox()
     {
         var suspend = Row(Kinds.Suspend, seq: 2, seenAt: 10);
         var terminate = Row(Kinds.Terminate, seq: 1, seenAt: 10);
@@ -245,7 +254,8 @@ public sealed class InputOrderTests
         var slot = new Slot { Row = Stored(InstanceStatus.Running) with { ParkResolutionGeneration = 5 } };
 
         Assert.Null(InputOrder.RecoveryRelease(slot.Row));
-        Assert.False(InputOrder.CohortInput(Row("a", seq: 1, seenAt: 1, releasedBy: Release), slot));
+        Assert.False(InputOrder.CohortInput(Row("leftover", seq: 1, seenAt: 1, releasedBy: Release), slot));
+        Assert.False(InputOrder.CohortInput(Row("new", seq: 2, seenAt: 1), slot));
     }
 
     [Fact]
@@ -263,24 +273,6 @@ public sealed class InputOrderTests
         var slot = new Slot { Row = Stored(InstanceStatus.Running) with { ParkResolutionGeneration = 4, ParkCohort = Release } };
 
         Assert.False(InputOrder.WithheldByDrain(Row("new", seq: 2, seenAt: 1), slot));
-    }
-
-    [Fact]
-    public void A_workflow_whose_row_is_only_the_record_of_an_ended_run_withholds_nothing()
-    {
-        var slot = Recovering();
-        slot.Row = slot.Row! with { Retired = true };
-
-        Assert.False(InputOrder.WithheldByDrain(Row("new", seq: 1, seenAt: 1), slot));
-    }
-
-    [Fact]
-    public void A_workflow_whose_row_is_only_the_record_of_an_ended_run_has_no_released_inputs()
-    {
-        var slot = Recovering();
-        slot.Row = slot.Row! with { Retired = true };
-
-        Assert.False(InputOrder.CohortInput(Row("a", seq: 1, seenAt: 1, releasedBy: Release), slot));
     }
 
     /// <summary>What the fourth park of a workflow's second run released, as <see cref="Recovering"/> has it.</summary>

@@ -25,8 +25,8 @@ internal static class InputOrder
         // running the job; that row cannot prove the result existed before a command.
         if (item.CompletedOrder != 0)
             return item.CompletedAt < at || item.CompletedAt == at && item.CompletedOrder < control.ObservedOrder;
-        // An exhausted ticket's error is synthesized on poll. Its first observation is the
-        // available evidence that the error was ready, even when the ticket itself is much older.
+        // Only with Flaw.JobPoisonAsError, which restores an old rule: an exhausted ticket's error is made up on poll.
+        // Its first observation is then the evidence that the error was ready, even when the ticket is much older.
         var orderedRows = item.Original is null && item.Durable && control.Durable;
         var earlier = orderedRows ? item.Seq < control.Seq : item.ObservedOrder < control.ObservedOrder;
         // Durable sequence proves an earlier immediate input was accepted before the command. An earlier timer

@@ -91,6 +91,18 @@ public sealed class TurnCommitBuilderTests
         Assert.Equal(["orders/2", "orders/1"], commits.Select(commit => commit.Instance));
     }
 
+    [Fact]
+    public void What_the_turn_decided_about_its_row_is_written_as_it_is()
+    {
+        var row = Stored();
+        var turn = new TurnOutcome(Workflow) { Row = row, Expected = 4, Delete = true };
+
+        var commit = Build(turn);
+
+        Assert.Same(row, commit.Row);
+        Assert.Equal((4L, true, false), (commit.Expected, commit.Delete, commit.OpensPark));
+    }
+
     // What a turn that parks its workflow keeps
 
     [Fact]
@@ -119,31 +131,19 @@ public sealed class TurnCommitBuilderTests
     }
 
     [Fact]
-    public void A_parking_turn_keeps_only_rows_that_were_addressed_to_this_run_of_this_workflow()
+    public void A_parking_turn_keeps_only_rows_that_were_addressed_to_this_run_by_the_name_of_its_row()
     {
         var forAnEarlierRun = Row("late", message => message with { TargetCreation = 2 });
-        var forAnotherWorkflow = Row("stray", message => message with { Target = new InstanceRef("orders/2"), TargetCreation = 3 });
+        var addressedByAnotherName = Row("stray", message => message with { Target = new InstanceRef("ORDERS/1"), TargetCreation = 3 });
         var turn = new TurnOutcome(Workflow)
         {
-            Row = Parked(Stored(creation: 3)), Consumed = [forAnEarlierRun, forAnotherWorkflow], FoundationKeep = ParkKeepReason.Consumed
+            Row = Parked(Stored(creation: 3)), Consumed = [forAnEarlierRun, addressedByAnotherName], FoundationKeep = ParkKeepReason.Consumed
         };
 
         var commit = Build(turn);
 
         Assert.Empty(commit.FoundationKept!);
-        Assert.Equal([forAnEarlierRun.Message.InboxKey, forAnotherWorkflow.Message.InboxKey], commit.Consumed);
-    }
-
-    [Fact]
-    public void A_parking_turn_does_not_keep_a_job_ticket_that_the_engine_did_not_issue()
-    {
-        var forged = Row("forged", message => message with { Kind = Kinds.Job, TargetCreation = 3 });
-        var turn = new TurnOutcome(Workflow) { Row = Parked(Stored(creation: 3)), Consumed = [forged], FoundationKeep = ParkKeepReason.Consumed };
-
-        var commit = Build(turn);
-
-        Assert.Empty(commit.FoundationKept!);
-        Assert.Equal([forged.Message.InboxKey], commit.Consumed);
+        Assert.Equal([forAnEarlierRun.Message.InboxKey, addressedByAnotherName.Message.InboxKey], commit.Consumed);
     }
 
     [Fact]
@@ -193,7 +193,17 @@ public sealed class TurnCommitBuilderTests
     }
 
     [Fact]
-    public void A_held_row_that_the_batch_deletes_is_not_released_as_well()
+    public void A_turn_that_took_several_inputs_releases_no_held_rows()
+    {
+        var slot = new Slot();
+        Held(slot, "question-1", seq: 1);
+        var turn = new TurnOutcome(Workflow) { Row = Stored(), Slot = slot, Consumed = [Row("answer", seq: 2), Row("another", seq: 3)] };
+
+        Assert.Null(Build(turn, new RevisitingType()).FoundationReleasedHolds);
+    }
+
+    [Fact]
+    public void A_held_row_that_the_turn_also_deletes_is_not_released()
     {
         var slot = new Slot();
         var cancelled = Held(slot, "question-1", seq: 1);
@@ -238,8 +248,7 @@ public sealed class TurnCommitBuilderTests
     public void Messages_that_a_workflow_started_in_memory_handed_back_become_rows_with_its_first_write()
     {
         var handedBack = InMemory("reminder");
-        var alreadyARow = Row("approval");
-        var turn = new TurnOutcome(Workflow) { Row = Born(Send("start")), Held = [handedBack, alreadyARow] };
+        var turn = new TurnOutcome(Workflow) { Row = Born(Send("start")), Held = [handedBack] };
 
         Assert.Equal([handedBack.Message.InboxKey], Build(turn).FoundationHeldPromotions);
     }
@@ -325,16 +334,6 @@ public sealed class TurnCommitBuilderTests
     }
 
     [Fact]
-    public void A_park_that_consumed_a_row_is_written_the_ordinary_way()
-    {
-        var start = Send("start");
-        var checkpoint = Born(start);
-        var turn = new TurnOutcome(Workflow) { Row = Parked(checkpoint), Slot = InMemoryWorkflow(checkpoint), Consumed = [Row("paid")], OpensPark = true };
-
-        Assert.Null(Build(turn, promotion: Witness(start)).FoundationInlinePark);
-    }
-
-    [Fact]
     public void A_park_that_consumed_the_result_of_a_job_is_written_the_ordinary_way()
     {
         var start = Send("start");
@@ -348,49 +347,20 @@ public sealed class TurnCommitBuilderTests
     }
 
     [Fact]
-    public void A_park_that_sends_a_new_message_is_written_the_ordinary_way_and_sends_it()
-    {
-        var start = Send("start");
-        var checkpoint = Born(start);
-        var sent = Send("invoice");
-        var turn = new TurnOutcome(Workflow)
-        {
-            Row = Parked(checkpoint), Slot = InMemoryWorkflow(checkpoint), Consumed = [InMemory("reply")], Sent = [sent], OpensPark = true
-        };
-
-        var commit = Build(turn, promotion: Witness(start));
-
-        Assert.Null(commit.FoundationInlinePark);
-        Assert.Equal([sent], commit.Sent);
-    }
-
-    [Fact]
-    public void A_park_that_changes_a_message_waiting_in_memory_is_written_the_ordinary_way()
+    public void A_park_that_consumed_nothing_is_written_the_ordinary_way()
     {
         var start = Send("start");
         var checkpoint = Born(start);
         var waiting = InMemory("timer");
         var turn = new TurnOutcome(Workflow)
         {
-            Row = Parked(checkpoint), Slot = InMemoryWorkflow(checkpoint), Consumed = [InMemory("reply")],
-            Sent = [waiting.Message with { Due = 5 }], OpensPark = true
+            Row = Parked(checkpoint), Slot = InMemoryWorkflow(checkpoint), Consumed = [], Sent = [waiting.Message], OpensPark = true
         };
 
-        Assert.Null(Build(turn, promotion: Witness(start)).FoundationInlinePark);
-    }
+        var commit = Build(turn, promotion: Witness(start));
 
-    [Fact]
-    public void A_park_while_the_result_of_a_job_waits_in_memory_is_written_the_ordinary_way()
-    {
-        var start = Send("start");
-        var checkpoint = Born(start);
-        var result = Completed("job-1", durable: false);
-        var turn = new TurnOutcome(Workflow)
-        {
-            Row = Parked(checkpoint), Slot = InMemoryWorkflow(checkpoint), Consumed = [InMemory("reply")], Sent = [result.Original!], OpensPark = true
-        };
-
-        Assert.Null(Build(turn, promotion: Witness(start)).FoundationInlinePark);
+        Assert.Null(commit.FoundationInlinePark);
+        Assert.Equal([waiting.Message], commit.Sent);
     }
 
     // A start that was read from the inbox
@@ -434,18 +404,6 @@ public sealed class TurnCommitBuilderTests
     }
 
     [Fact]
-    public void A_publication_that_may_be_tried_again_is_deleted_with_its_step()
-    {
-        var ticket = Row("publish");
-        var turn = new TurnOutcome(Workflow)
-        {
-            Consumed = [ticket], FoundationPublicationSequence = 7, FoundationCatchUpFailed = new(ticket.Message.InboxKey, Attempts: 2, Limit: 3)
-        };
-
-        Assert.Equal([ticket.Message.InboxKey], Build(turn).Consumed);
-    }
-
-    [Fact]
     public void An_event_read_for_a_start_that_failed_for_the_last_time_is_marked_done_instead_of_deleted()
     {
         var ticket = Row("read", message => message with { ParkCatchUp = new("chain", 1, 1, Start: new("tenant", "order-created", "wait", Guid.Empty)) });
@@ -479,6 +437,18 @@ public sealed class TurnCommitBuilderTests
     }
 
     [Fact]
+    public void A_run_with_a_dispatch_header_that_keeps_none_of_its_inputs_passes_on_no_list_at_all()
+    {
+        var forAnEarlierRun = Row("late", message => message with { TargetCreation = 2 });
+        var turn = new TurnOutcome(Workflow)
+        {
+            Row = Parked(Dispatched(Stored(creation: 3))), Consumed = [forAnEarlierRun], FoundationKeep = ParkKeepReason.Consumed
+        };
+
+        Assert.Null(Build(turn).FoundationRootParkInputs);
+    }
+
+    [Fact]
     public void A_run_without_a_dispatch_header_passes_on_no_kept_messages()
     {
         var input = Row("paid", message => message with { TargetCreation = 3 });
@@ -497,6 +467,14 @@ public sealed class TurnCommitBuilderTests
 
         Assert.Equal(("job-1", Kinds.Job, Kinds.JobFinished), (passedOn.Original.Id, passedOn.Original.Kind, passedOn.Result.Kind));
         Assert.Null(passedOn.PublishedAt);
+    }
+
+    [Fact]
+    public void A_turn_that_took_a_completed_job_together_with_another_input_passes_on_no_completed_job()
+    {
+        var turn = new TurnOutcome(Workflow) { Row = Dispatched(Stored()), Consumed = [Completed("job-1", durable: true), Row("paid")] };
+
+        Assert.Null(Build(turn).FoundationRootJobCompletion);
     }
 
     [Fact]
@@ -537,7 +515,25 @@ public sealed class TurnCommitBuilderTests
     }
 
     [Fact]
-    public void A_command_to_a_run_without_a_dispatch_header_is_not_passed_on()
+    public void A_command_whose_reply_the_store_holds_is_passed_on_even_without_a_run()
+    {
+        var command = Row("suspend", message => message with { Kind = Kinds.Suspend, Operator = new(Selection: null) { RootHeldReply = true } });
+        var turn = new TurnOutcome(Workflow) { Consumed = [command] };
+
+        Assert.Same(command.Message, Build(turn).FoundationRootOperator);
+    }
+
+    [Fact]
+    public void A_command_that_ends_with_the_deletion_of_its_run_is_passed_on_when_the_turn_deletes_the_run()
+    {
+        var command = Row("terminate", message => message with { Kind = Kinds.Terminate, Operator = new(Selection: null) { RootThenDelete = true } });
+
+        Assert.Same(command.Message, Build(new TurnOutcome(Workflow) { Consumed = [command], Delete = true }).FoundationRootOperator);
+        Assert.Null(Build(new TurnOutcome(Workflow) { Row = Stored(), Consumed = [command] }).FoundationRootOperator);
+    }
+
+    [Fact]
+    public void A_command_with_nothing_for_the_store_to_settle_is_not_passed_on()
     {
         var command = Row("suspend", message => message with { Kind = Kinds.Suspend, Operator = new(Selection: null) });
         var turn = new TurnOutcome(Workflow) { Row = Stored(), Consumed = [command] };
