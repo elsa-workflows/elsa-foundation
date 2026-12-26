@@ -3,8 +3,8 @@ name: CI
 # The required gate and the test tiers. The heavy suites are in nightly.yml and the engine's checks in engine.yml.
 #
 #   pull request, merge queue   `Build & test`, the one required check: the PR-tier test shards, Architecture guards,
-#                               Generated maps, the Studio frontend checks when Studio changed and, on a pull request
-#                               that changes the engine, the engine gate.
+#                               Generated maps, the Studio frontend checks when Studio changed, the engine gate on a
+#                               pull request that changes the engine, and the Essentials image outside pull requests.
 #   push to main                The same gate, but only for a commit the merge queue did not test. Publishes the maps.
 #   nightly                     Both test tiers and Core-only. `alert` files an issue per failing one.
 #   manual run                  One test tier, or both. See the input below.
@@ -359,13 +359,51 @@ jobs:
       issues: write
     uses: ./.github/workflows/engine.yml
 
+  # What a customer runs: the host image, which loads its features from packages, on PostgreSQL through our compose file.
+  # The PR tier tests build output, which holds one copy of each assembly, so it can't see a package that brings a second
+  # copy. It runs wherever the gate does, except on a pull request: `nightly.yml -f suite=essentials-image` does the same
+  # and more on a branch.
+  server-image:
+    name: Essentials image on PostgreSQL
+    needs: plan
+    if: ${{ github.event_name != 'pull_request' && needs.plan.outputs.docs_only != 'true' && inputs.tier != 'full' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.x
+
+      - name: Build the image from source
+        run: |
+          mkdir "$RUNNER_TEMP/profile"
+          python3 tools/docker-profiles/local-server-profile.py --platform linux/amd64 --output-root "$RUNNER_TEMP/profile"
+
+      - name: Start it on an empty database and wait until it is ready
+        working-directory: docker/profiles/essentials
+        run: |
+          source "$RUNNER_TEMP"/profile/*/demo.env
+          docker tag "$ELSA_PROFILE_IMAGE" elsaworkflows/elsa-essentials-host:local
+          export ELSA_VERSION=local ADMIN_PASSWORD="Elsa-$(openssl rand -hex 12)"
+          for secret in POSTGRES_PASSWORD CONTINUATION_SIGNING_KEY SECRETS_ENCRYPTION_KEY MODULE_MANAGEMENT_KEY; do
+            export "$secret=$(openssl rand -hex 32)"
+          done
+          export TOKEN_SIGNING_KEY=$(openssl genpkey -algorithm RSA | openssl pkcs8 -topk8 -nocrypt -outform DER | openssl base64 -A)
+          docker compose up --wait --wait-timeout 180 server || { docker compose logs; exit 1; }
+
   # The required context, and the one gate. It reports one result for the plan, every PR-tier shard, the architecture
-  # guards, the generated maps (on a pull request), and the Studio frontend checks and engine gate when selected.
+  # guards, the generated maps (on a pull request), the Studio frontend checks and engine gate when selected, and the
+  # server image outside pull requests.
   # The heavy suites run nightly, not here. !cancelled() rather than always(): a superseded run must not turn into a red
   # aggregate.
   build-and-test:
     name: "${{ inputs.tier == 'full' && 'Build & test (not requested)' || 'Build & test' }}"
-    needs: [plan, pr-shard, architecture-guards, generated-maps, studio-lint-and-test, engine-gate]
+    needs: [plan, pr-shard, architecture-guards, generated-maps, studio-lint-and-test, engine-gate, server-image]
     # A manual tier=full run leaves the PR tier out, so it must not report the required check.
     if: ${{ !cancelled() && inputs.tier != 'full' }}
     runs-on: ubuntu-latest
@@ -405,6 +443,7 @@ jobs:
           ARCHITECTURE: ${{ needs.architecture-guards.result }}
           ENGINE_SELECTED: ${{ github.event_name == 'pull_request' && needs.plan.outputs.engine == 'true' }}
           ENGINE: ${{ needs.engine-gate.result }}
+          IMAGE: ${{ needs.server-image.result }}
         run: |
           if [[ "$DOCS_ONLY" == true ]]; then
             echo "Documentation-only change (spec 257), or a commit the merge queue already tested: the .NET build and tests were skipped."; exit 0
@@ -415,8 +454,9 @@ jobs:
             echo "No PR-tier shard is affected by this change (see Plan's summary)."; SHARDS=success
           fi
           if [[ "$ENGINE_SELECTED" == false && "$ENGINE" == skipped ]]; then ENGINE=success; fi
+          if [[ "$GITHUB_EVENT_NAME" == pull_request && "$IMAGE" == skipped ]]; then IMAGE=success; fi
           failed=0
-          for pair in "PR shards:$SHARDS" "Architecture guards:$ARCHITECTURE" "Engine gate:$ENGINE"; do
+          for pair in "PR shards:$SHARDS" "Architecture guards:$ARCHITECTURE" "Engine gate:$ENGINE" "Essentials image:$IMAGE"; do
             if [[ "${pair##*:}" != success ]]; then
               echo "::error::${pair%%:*} did not succeed (${pair##*:})."; failed=1
             fi
