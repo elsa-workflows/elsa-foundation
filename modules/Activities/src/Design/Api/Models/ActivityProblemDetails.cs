@@ -7,7 +7,7 @@ using Microsoft.AspNetCore.Http;
 
 namespace Elsa.Activities.Design.Api.Models;
 
-public static class ActivityProblemDetails
+internal static class ActivityProblemDetails
 {
     public static ActivityProblemDetailsView From(ActivityAuthoringException exception, HttpContext context)
     {

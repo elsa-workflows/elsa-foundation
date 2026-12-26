@@ -8,7 +8,7 @@ See the [domain-owned API specification](https://github.com/elsa-workflows/elsa-
 
 Add `ActivitiesDesignApiFeature` to the active shell together with an Activity Design persistence provider and the reconciliation features that populate its definitions. The feature supplies default availability evaluation, diagnostics projection, and an in-memory availability-settings store; durable hosts should replace that store as appropriate.
 
-The package has no dependency on `Elsa.Workbench`. Custom hosts expose the same routes by composing the feature in their own shell. `ActivitiesDesignApiFeature` calls the public `ActivitiesDesignApi.MapActivitiesDesignApi(IEndpointRouteBuilder)` mapping entry point; its routes are ordinary ASP.NET Core Minimal API endpoints with standard route, authorization, API Explorer, and OpenAPI metadata.
+The package has no dependency on `Elsa.Workbench`. Custom hosts expose the same routes by composing the feature in their own shell. `ActivitiesDesignApiFeature.MapEndpoints` maps the routes, which are ordinary ASP.NET Core Minimal API endpoints with standard route, authorization, API Explorer, and OpenAPI metadata.
 
 The independent activity-data context route adds authorized metadata analysis at
 `POST /design/activities/drafts/{draftId}/activity-data/context`. It requires the shared
@@ -22,7 +22,7 @@ when Tasks runs, once per shell activation as an `IStartupTask`; it registers no
 analyzer's separate Prepare-phase check requires exactly one scoped authority. See
 [EXTENSION_POINTS.md](EXTENSION_POINTS.md) for ownership, lifetimes and replacement rules.
 
-API-visible request and response types live in `Elsa.Activities.Design.Core` and the Design API project. The project supplies owner-local source-generated JSON metadata, and keeps providers, stores, handlers, and transport adapters outside endpoint/OpenAPI contract metadata. This separation lets a retired feature generation release its endpoint, DI, serializer, and API-description state.
+Request and response types are internal: clients use the HTTP contract, not these .NET types. Only the feature and the seams in [EXTENSION_POINTS.md](EXTENSION_POINTS.md) are public. The package supplies its own source-generated JSON metadata and keeps providers, stores and services outside endpoint and OpenAPI metadata, so that a retired feature generation can release its endpoint, DI, serializer and API-description state.
 
 Complete unsaved graph proposals use `POST /design/activities/drafts/{draftId}/candidate-validation`
 (`activity-draft-candidate-validation`). This request runs the normal contract/provider and shared

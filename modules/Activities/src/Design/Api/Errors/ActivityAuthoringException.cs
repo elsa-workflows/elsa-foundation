@@ -4,7 +4,7 @@ using Elsa.Primitives.Diagnostics;
 
 namespace Elsa.Activities.Design.Api.Models;
 
-public sealed class ActivityAuthoringException(
+internal sealed class ActivityAuthoringException(
     int statusCode,
     string errorCode,
     string title,

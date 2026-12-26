@@ -16,7 +16,7 @@ namespace Elsa.Activities.Design.Api.Services;
 /// Default HTTP request adapter for reusable-activity authoring and dependency visibility.
 /// Permission decisions use the Foundation Identity authorization service.
 /// </summary>
-public sealed class HttpContextActivityDesignAuthorizationContext :
+internal sealed class HttpContextActivityDesignAuthorizationContext :
     IActivityAuthoringContextAsync,
     IActivityDependencyContextAsync
 {

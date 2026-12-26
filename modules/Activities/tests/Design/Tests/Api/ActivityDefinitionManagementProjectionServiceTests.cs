@@ -1,3 +1,4 @@
+using Elsa.Activities.Design.Api.Contracts;
 using Elsa.Activities.Design.Api.Commands;
 using Elsa.Activities.Design.Api.Models;
 using Elsa.Activities.Design.Api.Services;

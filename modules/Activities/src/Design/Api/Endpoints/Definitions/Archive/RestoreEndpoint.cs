@@ -1,6 +1,6 @@
 using Elsa.Activities.Design.Api.Authorization;
 using Elsa.Activities.Design.Api.Commands;
-using Elsa.Activities.Design.Api.Handlers;
+using Elsa.Activities.Design.Api.Services;
 using Elsa.Api.AspNetCore;
 using Elsa.Foundation.Identity.Authorization;
 using MinimalEndpoints;
@@ -10,7 +10,7 @@ namespace Elsa.Activities.Design.Api.Endpoints.Definitions.Restore;
 [Post("/design/activities/definitions/{definitionId}/restore")]
 [RequirePermission(ActivityDesignPermissions.Manage)]
 [AuthoringProblems]
-public sealed class RestoreEndpoint(IReusableActivityAuthoringService service) : ApiEndpoint<RestoreReusableActivityDefinition>
+internal sealed class RestoreEndpoint(IReusableActivityAuthoringService service) : ApiEndpoint<RestoreReusableActivityDefinition>
 {
     public override void Configure(ApiEndpointOptions options)
     {

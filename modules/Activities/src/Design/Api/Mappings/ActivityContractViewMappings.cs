@@ -5,7 +5,7 @@ using System.Text.Json;
 
 namespace Elsa.Activities.Design.Api.Models;
 
-public static class ActivityContractViewMappings
+internal static class ActivityContractViewMappings
 {
     public static ActivityContract ToDomain(this ActivityContractView view) => new(
         view.ContractSchemaVersion,

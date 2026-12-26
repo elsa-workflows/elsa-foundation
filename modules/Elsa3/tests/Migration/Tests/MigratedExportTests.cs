@@ -1,12 +1,14 @@
 using System.Text.Json;
-using Elsa.Activities.Design.Api.Commands;
-using Elsa.Activities.Design.Api.Services;
+using Elsa.Activities.Design.Api;
 using Elsa.Activities.Design.Core.Reconciliation;
 using Elsa.Activities.Design.Persistence.Core.Stores;
 using Elsa.Persistence.Core.Contracts;
 using Elsa.Serialization.Core;
+using Elsa.Testing;
 using Elsa.Workflows.Runtime.Core.Contracts;
 using Elsa3.Migration.Tests.Support;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Elsa3.Migration.Tests;
@@ -174,10 +176,24 @@ public sealed class MigratedExportTests(MigratedExportTests.Runs runs) : IClassF
         var exported = new Dictionary<string, JsonElement>(StringComparer.Ordinal);
         await scope.ServiceProvider.GetRequiredService<IPersistenceScopeRunner>().RunAsync(async (_, operation, token) =>
         {
-            var exporter = ActivatorUtilities.CreateInstance<ActivityCatalogExporter>(operation.ServiceProvider, new Reader());
+            var routes = new TestEndpointRouteBuilder(operation.ServiceProvider);
+            new ActivitiesDesignApiFeature().MapEndpoints(routes, null);
+            var export = routes.DataSources.SelectMany(source => source.Endpoints).OfType<RouteEndpoint>()
+                .Single(endpoint => endpoint.RoutePattern.RawText == "/design/activities/versions/{versionId}/export");
             foreach (var id in read.Keys)
-                foreach (var entry in (await exporter.ExportAsync(new(id), token)).EnumerateArray())
-                    exported[CatalogVersionId(entry)] = entry;
+            {
+                var context = new DefaultHttpContext { RequestServices = operation.ServiceProvider, RequestAborted = token };
+                context.SetEndpoint(export);
+                context.Request.Method = HttpMethods.Get;
+                context.Request.RouteValues["versionId"] = id;
+                context.Response.Body = new MemoryStream();
+                await export.RequestDelegate!(context);
+                context.Response.Body.Position = 0;
+                using var response = await JsonDocument.ParseAsync(context.Response.Body, cancellationToken: token);
+                Assert.True(context.Response.StatusCode == StatusCodes.Status200OK, response.RootElement.GetRawText());
+                foreach (var entry in response.RootElement.EnumerateArray())
+                    exported[CatalogVersionId(entry)] = entry.Clone();
+            }
         });
 
         Assert.Equal(read.Keys.Order(StringComparer.Ordinal), exported.Keys.Order(StringComparer.Ordinal));
@@ -249,15 +265,5 @@ public sealed class MigratedExportTests(MigratedExportTests.Runs runs) : IClassF
             _host.Dispose();
             return Task.CompletedTask;
         }
-    }
-
-    private sealed class Reader : IActivityAuthoringContextAsync
-    {
-        public string? TenantId => null;
-        public string ActorId => "reader";
-        public ValueTask<string> GetAuthorizationProfileAsync(CancellationToken cancellationToken = default) => ValueTask.FromResult("profile");
-        public ValueTask<bool> CanAuthorProviderAsync(string providerKey, CancellationToken cancellationToken = default) => ValueTask.FromResult(false);
-        public ValueTask<bool> CanReadProviderPayloadAsync(string providerKey, CancellationToken cancellationToken = default) => ValueTask.FromResult(true);
-        public ValueTask<bool> CanManageActivityDefinitionsAsync(CancellationToken cancellationToken = default) => ValueTask.FromResult(false);
     }
 }

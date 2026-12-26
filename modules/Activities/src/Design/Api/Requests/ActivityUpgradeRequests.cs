@@ -1,10 +1,9 @@
 using Elsa.Activities.Design.Api.Models;
-using Elsa.Mediator.Core.Contracts;
 
 namespace Elsa.Activities.Design.Api.Requests;
 
-public sealed record GetActivityUpgradePlan(string PlanId) : IRequest<ActivityUpgradePlanView>;
+internal sealed record GetActivityUpgradePlan(string PlanId);
 
-public sealed record GetActivityUpgradeApplyReceipt(
+internal sealed record GetActivityUpgradeApplyReceipt(
     string PlanId,
-    string ReceiptId) : IRequest<ActivityUpgradeApplyReceiptView>;
+    string ReceiptId);

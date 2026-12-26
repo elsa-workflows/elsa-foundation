@@ -13,7 +13,7 @@ namespace Elsa.Activities.Design.Api.Endpoints.UpgradePlans.Create;
 [Post("/design/activities/upgrade-plans")]
 [RequirePermission(ActivityDesignPermissions.Manage)]
 [AuthoringProblems]
-public sealed class Endpoint(IActivityUpgradeOperations service) : ApiEndpoint<CreateActivityUpgradePlan, ActivityUpgradePlanView>
+internal sealed class Endpoint(IActivityUpgradeOperations service) : ApiEndpoint<CreateActivityUpgradePlan, ActivityUpgradePlanView>
 {
     public override void Configure(ApiEndpointOptions options)
     {

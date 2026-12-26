@@ -11,7 +11,7 @@ namespace Elsa.Activities.Design.Api.Endpoints.Definitions.ListDrafts;
 [Get("/design/activities/definitions/{definitionId}/drafts")]
 [RequirePermission(ActivityDesignPermissions.Read)]
 [AuthoringProblems]
-public sealed class Endpoint(IActivityDefinitionManagementProjectionService service) : ApiEndpoint<ListReusableActivityDrafts, ActivityManagementPageView<ReusableActivityDraftManagementView>>
+internal sealed class Endpoint(IActivityDefinitionManagementProjectionService service) : ApiEndpoint<ListReusableActivityDrafts, ActivityManagementPageView<ReusableActivityDraftManagementView>>
 {
     public override void Configure(ApiEndpointOptions options)
     {

@@ -1,3 +1,4 @@
+using Elsa.Activities.Design.Api.Contracts;
 using Elsa.Activities.Design.Api.Commands;
 using Elsa.Activities.Design.Api.Models;
 using Elsa.Activities.Design.Api.Requests;
@@ -10,7 +11,7 @@ using Elsa.Primitives.Diagnostics;
 namespace Elsa.Activities.Design.Api.Services;
 
 /// <summary>The recommended-definition picker projection the Design endpoints dispatch to.</summary>
-public sealed class RecommendedActivityDefinitionReader(
+internal sealed class RecommendedActivityDefinitionReader(
     IRecommendedActivityDefinitionPickerStore picker,
     IActivityAvailabilityEvaluator availabilityEvaluator,
     IActivityAvailabilitySettingsStore settingsStore,
@@ -48,7 +49,7 @@ public sealed class RecommendedActivityDefinitionReader(
 }
 
 /// <summary>The recommended-definition picker seam.</summary>
-public interface IRecommendedActivityDefinitionReader
+internal interface IRecommendedActivityDefinitionReader
 {
     Task<RecommendedActivityDefinitionPageView> ListAsync(ListRecommendedActivityDefinitions request, CancellationToken cancellationToken);
 }

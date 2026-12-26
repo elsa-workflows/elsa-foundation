@@ -1,23 +1,22 @@
 using Elsa.Activities.Design.Api.Models;
 using Elsa.Activities.Design.Core.Models;
-using Elsa.Mediator.Core.Contracts;
 using System.Text.Json.Serialization;
 
 namespace Elsa.Activities.Design.Api.Commands;
 
-public sealed record RetireReusableActivityVersion(
+internal sealed record RetireReusableActivityVersion(
     [property: JsonIgnore] string VersionId,
     ActivityDefinitionVersionLifecycle ExpectedLifecycle,
     string Reason,
-    ActivityRecommendationDecision? RecommendationDecision = null) : ICommand<ReusableActivityVersionLifecycleView>;
+    ActivityRecommendationDecision? RecommendationDecision = null);
 
-public sealed record RestoreReusableActivityVersion(
+internal sealed record RestoreReusableActivityVersion(
     [property: JsonIgnore] string VersionId,
     ActivityDefinitionVersionLifecycle ExpectedLifecycle,
-    string Reason) : ICommand<ReusableActivityVersionLifecycleView>;
+    string Reason);
 
-public sealed record RevokeReusableActivityVersion(
+internal sealed record RevokeReusableActivityVersion(
     [property: JsonIgnore] string VersionId,
     ActivityDefinitionVersionLifecycle ExpectedLifecycle,
     string Reason,
-    ActivityRecommendationDecision? RecommendationDecision = null) : ICommand<ReusableActivityVersionLifecycleView>;
+    ActivityRecommendationDecision? RecommendationDecision = null);

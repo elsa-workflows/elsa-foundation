@@ -8,7 +8,6 @@ using Elsa.Foundation.Identity.Core.Authentication;
 using Elsa.Foundation.Identity.Authorization;
 using Elsa.Foundation.Identity.Core.Authorization;
 using Elsa.Foundation.Identity.Extensions;
-using Elsa.Mediator.Core.Contracts;
 using FastEndpoints;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Builder;
@@ -73,12 +72,6 @@ public sealed class ActivitiesDesignAuthorizationHost : IAsyncDisposable
                     services.AddScoped<IPermissionResourceHandler, AuthorizationResourceHandler>();
                     services.AddOpenApi();
                     new ActivitiesDesignApiFeature().ConfigureServices(services);
-                    services.AddSingleton<AuthorizationRequestSender>();
-                    services.AddSingleton<IRequestSender>(provider => provider.GetRequiredService<AuthorizationRequestSender>());
-                    services.AddSingleton<AuthorizationCommandSender>();
-                    services.AddSingleton<ICommandSender>(provider => provider.GetRequiredService<AuthorizationCommandSender>());
-                    // The Minimal API endpoints dispatch to the operation seams; the senders above
-                    // remain for the retained FastEndpoints canary and the probe routes.
                     services.AddActivitiesDesignDomainSeams<AuthorizationDomainSeams>();
                     services.AddSingleton<AuthorizationProviderProbe>();
                     services.AddSingleton<AuthorizationStoreProbe>();
@@ -142,11 +135,11 @@ public sealed class ActivitiesDesignAuthorizationHost : IAsyncDisposable
         endpoints.MapGet("/test/activity-denial-boundary", (
                 AuthorizationProviderProbe provider,
                 AuthorizationStoreProbe store,
-                AuthorizationRequestSender sender) =>
+                AuthorizationObservationState observations) =>
             {
                 provider.Touch();
                 store.Touch();
-                sender.Touch();
+                observations.RecordRead();
                 return Results.Ok();
             })
             .RequirePermission("activities/design:manage");
@@ -157,16 +150,16 @@ public sealed class AuthorizationObservationState
 {
     private int _resourceCalls;
     private int _evaluatorCalls;
-    private int _requestSenderCalls;
-    private int _commandSenderCalls;
+    private int _readCalls;
+    private int _writeCalls;
     private int _providerCalls;
     private int _storeCalls;
     private int _normalizerCalls;
 
     public int ResourceCalls => Volatile.Read(ref _resourceCalls);
     public int EvaluatorCalls => Volatile.Read(ref _evaluatorCalls);
-    public int RequestSenderCalls => Volatile.Read(ref _requestSenderCalls);
-    public int CommandSenderCalls => Volatile.Read(ref _commandSenderCalls);
+    public int ReadCalls => Volatile.Read(ref _readCalls);
+    public int WriteCalls => Volatile.Read(ref _writeCalls);
     public int ProviderCalls => Volatile.Read(ref _providerCalls);
     public int StoreCalls => Volatile.Read(ref _storeCalls);
     public int NormalizerCalls => Volatile.Read(ref _normalizerCalls);
@@ -179,8 +172,8 @@ public sealed class AuthorizationObservationState
     {
         Interlocked.Exchange(ref _resourceCalls, 0);
         Interlocked.Exchange(ref _evaluatorCalls, 0);
-        Interlocked.Exchange(ref _requestSenderCalls, 0);
-        Interlocked.Exchange(ref _commandSenderCalls, 0);
+        Interlocked.Exchange(ref _readCalls, 0);
+        Interlocked.Exchange(ref _writeCalls, 0);
         Interlocked.Exchange(ref _providerCalls, 0);
         Interlocked.Exchange(ref _storeCalls, 0);
         Interlocked.Exchange(ref _normalizerCalls, 0);
@@ -210,8 +203,8 @@ public sealed class AuthorizationObservationState
             EvaluatorImplementations.Add(typeof(RecordingPermissionEvaluator).FullName!);
     }
 
-    internal void RecordRequestSender() => Interlocked.Increment(ref _requestSenderCalls);
-    internal void RecordCommandSender() => Interlocked.Increment(ref _commandSenderCalls);
+    internal void RecordRead() => Interlocked.Increment(ref _readCalls);
+    internal void RecordWrite() => Interlocked.Increment(ref _writeCalls);
     internal void RecordProvider() => Interlocked.Increment(ref _providerCalls);
     internal void RecordStore() => Interlocked.Increment(ref _storeCalls);
     internal void RecordNormalizer() => Interlocked.Increment(ref _normalizerCalls);
@@ -273,18 +266,6 @@ public sealed class AuthorizationResourceHandler(IHttpContextAccessor httpContex
     }
 }
 
-public sealed class AuthorizationRequestSender(AuthorizationObservationState observations) : IRequestSender
-{
-    public void Touch() => observations.RecordRequestSender();
-
-    public Task<T> Send<T>(IRequest<T> request, CancellationToken cancellationToken = default) where T : notnull
-    {
-        observations.RecordRequestSender();
-        cancellationToken.ThrowIfCancellationRequested();
-        return Task.FromResult((T)CaptureResponseFactory.Create(typeof(T)));
-    }
-}
-
 public sealed class AuthorizationProviderProbe(AuthorizationObservationState observations)
 {
     public void Touch() => observations.RecordProvider();
@@ -293,23 +274,6 @@ public sealed class AuthorizationProviderProbe(AuthorizationObservationState obs
 public sealed class AuthorizationStoreProbe(AuthorizationObservationState observations)
 {
     public void Touch() => observations.RecordStore();
-}
-
-public sealed class AuthorizationCommandSender(AuthorizationObservationState observations) : ICommandSender
-{
-    public Task<T> Send<T>(Elsa.Mediator.Core.Contracts.ICommand<T> command, CancellationToken cancellationToken = default) where T : notnull
-    {
-        observations.RecordCommandSender();
-        cancellationToken.ThrowIfCancellationRequested();
-        return Task.FromResult((T)CaptureResponseFactory.Create(typeof(T)));
-    }
-
-    public Task Send(Elsa.Mediator.Core.Contracts.ICommand command, CancellationToken cancellationToken = default)
-    {
-        observations.RecordCommandSender();
-        cancellationToken.ThrowIfCancellationRequested();
-        return Task.CompletedTask;
-    }
 }
 
 public sealed class AuthorizationAuthenticationHandler(

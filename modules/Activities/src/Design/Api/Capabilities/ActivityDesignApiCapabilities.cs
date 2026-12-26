@@ -2,7 +2,7 @@ using Elsa.Api.Capabilities.Models;
 
 namespace Elsa.Activities.Design.Api.Capabilities;
 
-public static class ActivityDesignApiCapabilities
+internal static class ActivityDesignApiCapabilities
 {
     public const string CapabilityId = "elsa.api.activity-design";
     public const string SourceFeatureId = "ActivitiesDesignApi";

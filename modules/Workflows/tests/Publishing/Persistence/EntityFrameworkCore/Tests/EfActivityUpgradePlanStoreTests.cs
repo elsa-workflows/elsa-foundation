@@ -1,15 +1,18 @@
-using Elsa.Activities.Design.Api.Services;
+using Elsa.Activities.Design.Api;
+using Elsa.Activities.Design.Api.Contracts;
 using Elsa.Activities.Design.Core.Contracts;
 using Elsa.Activities.Design.Core.Models;
 using Elsa.Activities.Design.Persistence.Core.Entities;
 using Elsa.Activities.Design.Persistence.Core.Stores;
 using Elsa.Activities.Design.Persistence.EntityFrameworkCore.Stores;
 using Elsa.Persistence.EntityFramework;
+using Elsa.Primitives.Contracts;
 using Elsa.Serialization.Core;
 using Elsa.Workflows.Design.Persistence.Core.Entities;
 using Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Services;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
+using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 using static Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Tests.ActivityUpgradeFixtures;
 
@@ -17,6 +20,7 @@ namespace Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Tests;
 
 public sealed class EfActivityUpgradePlanStoreTests : IAsyncLifetime
 {
+    private readonly List<ServiceProvider> designs = [];
     private ActivityUpgradeDatabase database = null!;
     private readonly IPayloadSerializer payloads = Serializer();
 
@@ -26,7 +30,12 @@ public sealed class EfActivityUpgradePlanStoreTests : IAsyncLifetime
         await ActivityUpgradeSeed.BaseGraphAsync(database.Contexts, payloads);
     }
 
-    public async Task DisposeAsync() => await database.DisposeAsync();
+    public async Task DisposeAsync()
+    {
+        foreach (var design in designs)
+            await design.DisposeAsync();
+        await database.DisposeAsync();
+    }
 
     // -----------------------------------------------------------------------------------------
     // Atomic apply
@@ -575,7 +584,7 @@ public sealed class EfActivityUpgradePlanStoreTests : IAsyncLifetime
         }
 
         await using var nextRequest = Scope();
-        var successor = await Planner(nextRequest, "successor").RefreshAsync(new(
+        var successor = await Design(nextRequest, "successor").GetRequiredService<IActivityUpgradePlanRefresher>().RefreshAsync(new(
             plan.PlanId, [new(applied.ReceiptId!, [new(draft.DraftId, "b-v2")])], Tenant, "access"));
 
         Assert.Empty(successor.Diagnostics);
@@ -622,15 +631,28 @@ public sealed class EfActivityUpgradePlanStoreTests : IAsyncLifetime
             .ExecuteUpdateAsync(x => x.SetProperty(draft => draft.LastModifiedAt, at));
     }
 
-    private ActivityUpgradePlanner Planner(ActivityUpgradeScope scope, string identityPrefix = "plan") => new(
-        scope.Store,
-        scope.Design,
-        scope.Design,
-        scope.Store,
-        new CompatibleDiffBuilder(),
-        new AllowAllAuthorization(),
-        new SequentialIdentities(identityPrefix),
-        new FrozenClock(Now));
+    private ServiceProvider Design(ActivityUpgradeScope scope, string identityPrefix = "plan")
+    {
+        var services = new ServiceCollection();
+        services.AddSingleton<IActivityUpgradeDiscoverySource>(scope.Store);
+        services.AddSingleton<IActivityUpgradePublishedDraftResolver>(scope.Store);
+        services.AddSingleton<IActivityUpgradePlanStore>(scope.Design);
+        services.AddSingleton<IActivityUpgradeApplyReceiptStore>(scope.Design);
+        services.AddSingleton<IActivityDefinitionVersionPublicationStore>(scope.Design);
+        services.AddSingleton<IActivityDirectDependencyStore>(scope.Design);
+        services.AddSingleton<IActivityDefinitionLayoutStore>(scope.Design);
+        services.AddSingleton<IActivityDraftDiffCandidateCompiler, CleanCandidateCompiler>();
+        services.AddSingleton<IActivityVersionDiffer, CompatibleDiffer>();
+        services.AddSingleton<IActivityDependencyContextAsync>(new AllowAllAuthorization());
+        services.AddSingleton<IIdentityGenerator>(new SequentialIdentities(identityPrefix));
+        services.AddSingleton<ISystemClock>(new FrozenClock(Now));
+        new ActivitiesDesignApiFeature().ConfigureServices(services);
+        var design = services.BuildServiceProvider();
+        designs.Add(design);
+        return design;
+    }
+
+    private IActivityUpgradePlanner Planner(ActivityUpgradeScope scope) => Design(scope).GetRequiredService<IActivityUpgradePlanner>();
 
     private async Task AssertNothingWasAppliedAsync(string planId, string receiptId)
     {

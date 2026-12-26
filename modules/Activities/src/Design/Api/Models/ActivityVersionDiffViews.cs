@@ -3,7 +3,7 @@ using System.Text.Json;
 
 namespace Elsa.Activities.Design.Api.Models;
 
-public sealed record ActivityVersionDiffIdentityView(
+internal sealed record ActivityVersionDiffIdentityView(
     string Kind,
     string DefinitionId,
     string? VersionId,
@@ -12,26 +12,26 @@ public sealed record ActivityVersionDiffIdentityView(
     string? Version,
     string? TemplateHash);
 
-public sealed record ActivityVersionProviderDiffView(
+internal sealed record ActivityVersionProviderDiffView(
     string? FromKey,
     string? FromSchemaVersion,
     string? ToKey,
     string? ToSchemaVersion,
     bool Changed);
 
-public sealed record ActivityVersionDiffSummaryView(
+internal sealed record ActivityVersionDiffSummaryView(
     int Breaking,
     int Additive,
     int NonBehavioral,
     int Warnings);
 
-public sealed record ActivityVersionChangeSubjectView(
+internal sealed record ActivityVersionChangeSubjectView(
     string? MemberKind,
     string? ReferenceKey,
     string? DependencyVersionId,
     string? OccurrenceId);
 
-public sealed record ActivityVersionChangeView(
+internal sealed record ActivityVersionChangeView(
     string ChangeId,
     string Area,
     string Kind,
@@ -42,7 +42,7 @@ public sealed record ActivityVersionChangeView(
     string RequiredBump,
     string Message);
 
-public sealed record ActivityVersionDiffView(
+internal sealed record ActivityVersionDiffView(
     ActivityVersionDiffIdentityView From,
     ActivityVersionDiffIdentityView To,
     string Compatibility,

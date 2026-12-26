@@ -5,7 +5,6 @@ using CShells.DependencyInjection;
 using CShells.Features;
 using CShells.Lifecycle;
 using Elsa.Activities.Design.Api;
-using Elsa.Activities.Design.Api.Capabilities;
 using Elsa.Api.Capabilities.Models;
 using Elsa.Api.Capabilities.Contracts;
 using Elsa.Api.Capabilities;
@@ -39,7 +38,7 @@ public sealed class DomainApiCapabilityRegistrationTests
         { typeof(Elsa.AI.Api.AssistantApiFeature), new("elsa.api.assistant",1,[new("assistant-bootstrap","_elsa/assistant/bootstrap"),new("assistant-sessions","_elsa/assistant/sessions")],"AssistantApi") },
         { typeof(Elsa.Diagnostics.OpenTelemetry.OpenTelemetryFeature), new("elsa.api.open-telemetry",1,[new("telemetry-resources","diagnostics/opentelemetry/resources/search")],"DiagnosticsOpenTelemetry") },
         { typeof(WorkflowsDesignApiFeature), WorkflowDesignApiCapabilities.StaticDeclaration },
-        { typeof(ActivitiesDesignApiFeature), ActivityDesignApiCapabilities.StaticDeclaration },
+        { typeof(ActivitiesDesignApiFeature), ExpectedApiCapabilities.ActivityDesign },
         // The expressions declaration is internal to its API, so its wire values are stated here.
         {
             typeof(ExpressionsApiFeature),

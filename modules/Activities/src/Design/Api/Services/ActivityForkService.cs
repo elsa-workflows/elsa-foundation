@@ -1,28 +1,27 @@
+using Elsa.Activities.Design.Api.Contracts;
 using System.Security.Cryptography;
 using System.Text;
 using Elsa.Activities.Design.Api.Commands;
 using Elsa.Activities.Design.Api.Models;
-using Elsa.Activities.Design.Api.Services;
 using Elsa.Activities.Design.Core.Contracts;
 using Elsa.Activities.Design.Core.Models;
 using Elsa.Activities.Design.Core.Services;
 using Elsa.Activities.Design.Persistence.Core.Contracts;
 using Elsa.Activities.Design.Persistence.Core.Entities;
 using Elsa.Activities.Design.Persistence.Core.Stores;
-using Elsa.Mediator.Core.Contracts;
 using Elsa.Primitives.Contracts;
 using Elsa.Primitives.Exceptions;
 using Microsoft.Extensions.Options;
 using Elsa.Primitives.Diagnostics;
 
-namespace Elsa.Activities.Design.Api.Handlers;
+namespace Elsa.Activities.Design.Api.Services;
 
 /// <summary>
 /// Deep authoring module for the review-before-apply fork flow. It owns canonical request binding,
-/// provider revalidation, reservation lifecycle, and safe receipt projection behind three public
+/// provider revalidation, reservation lifecycle, and safe receipt projection behind three
 /// operations; persistence adapters own only durable exact reads and the final atomic commit.
 /// </summary>
-public sealed class ActivityForkService(
+internal sealed class ActivityForkService(
     IActivityDefinitionStore definitionStore,
     IActivityDefinitionAuthoringStore authoringStore,
     IActivityDefinitionVersionPublicationStore publicationStore,
@@ -666,7 +665,7 @@ public sealed class ActivityForkService(
 }
 
 /// <summary>The fork operations the Design endpoints dispatch to.</summary>
-public interface IActivityForkService
+internal interface IActivityForkService
 {
     Task<ActivityForkPreviewView> PreviewAsync(PreviewReusableActivityFork command, CancellationToken cancellationToken);
     Task<ActivityForkReceiptView> ApplyAsync(ApplyReusableActivityFork command, CancellationToken cancellationToken);

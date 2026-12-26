@@ -1,3 +1,4 @@
+using Elsa.Activities.Design.Api.Contracts;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -9,7 +10,7 @@ using Elsa.Activities.Design.Core.Contracts;
 namespace Elsa.Activities.Design.Api.Services;
 
 /// <summary>The authoring capabilities projection the Design endpoints dispatch to.</summary>
-public sealed class ActivityAuthoringCapabilitiesReader(
+internal sealed class ActivityAuthoringCapabilitiesReader(
     IActivityProviderRegistry providers,
     IActivityContractCapabilityCatalog contractTypes,
     IActivityTypeKeyPolicy typeKeys,
@@ -78,7 +79,7 @@ public sealed class ActivityAuthoringCapabilitiesReader(
 }
 
 /// <summary>The authoring capabilities seam.</summary>
-public interface IActivityAuthoringCapabilitiesReader
+internal interface IActivityAuthoringCapabilitiesReader
 {
     Task<ActivityAuthoringCapabilitiesView> GetAsync(GetActivityAuthoringCapabilities request, CancellationToken cancellationToken);
 }

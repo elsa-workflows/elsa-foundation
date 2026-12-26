@@ -21,6 +21,7 @@
     <!-- The CLI brings the migration host and its feature projects into deps.json for WithHostAssemblies() (T001). -->
     <ProjectReference Include="..\..\..\..\..\hosts\src\Elsa3.Migration.Cli\Elsa3.Migration.Cli.csproj" />
     <ProjectReference Include="..\..\..\..\..\foundation\Expressions\src\Liquid\Elsa.Expressions.Liquid.csproj" />
+    <ProjectReference Include="..\..\..\..\..\tests\Testing\Elsa.Testing.csproj" />
     <!-- The fixture feature project (spec 1237 T003). -->
     <ProjectReference Include="..\Fixtures\AcmeFeature\Acme.Elsa3MigrationFixture.csproj" />
   </ItemGroup>

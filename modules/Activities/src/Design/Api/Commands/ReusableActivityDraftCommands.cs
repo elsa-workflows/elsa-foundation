@@ -1,24 +1,23 @@
 using Elsa.Activities.Design.Api.Models;
 using Elsa.Activities.Design.Core.Models;
-using Elsa.Mediator.Core.Contracts;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
 namespace Elsa.Activities.Design.Api.Commands;
 
-public sealed record CreateReusableActivityDefinition(
+internal sealed record CreateReusableActivityDefinition(
     string Category,
     string DisplayName,
     string? Description,
     ActivityProviderManifest Provider,
     ActivityContractView Contract,
     IReadOnlyList<ActivityLayoutRecord> Layout,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ActivityTypeKey = null) : ICommand<ReusableActivityDefinitionMutationView>
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ActivityTypeKey = null)
 {
     public ActivityNodePresentationPayload? ActivityPresentation { get; init; }
 }
 
-public sealed record PreviewReusableActivityFork(
+internal sealed record PreviewReusableActivityFork(
     [property: JsonIgnore] string DefinitionId,
     string IdempotencyKey,
     string SourceVersionId,
@@ -26,33 +25,33 @@ public sealed record PreviewReusableActivityFork(
     string DisplayName,
     string? Description,
     string TargetProviderKey,
-    string TargetProviderSchemaVersion) : ICommand<ActivityForkPreviewView>;
+    string TargetProviderSchemaVersion);
 
-public sealed record ApplyReusableActivityFork(
+internal sealed record ApplyReusableActivityFork(
     [property: JsonIgnore] string CandidateId,
     string RequestFingerprint,
-    string IdempotencyKey) : ICommand<ActivityForkReceiptView>;
+    string IdempotencyKey);
 
-public sealed record GetReusableActivityForkStatus(
-    [property: JsonIgnore] string IdempotencyKey) : IRequest<ActivityForkReceiptView>;
+internal sealed record GetReusableActivityForkStatus(
+    [property: JsonIgnore] string IdempotencyKey);
 
-public sealed record UpdateReusableActivityDefinition(
+internal sealed record UpdateReusableActivityDefinition(
     [property: JsonIgnore] string DefinitionId,
     string Category,
     string DisplayName,
-    string? Description) : ICommand<ActivityDefinitionIdentityView>;
+    string? Description);
 
-public sealed record ArchiveReusableActivityDefinition([property: JsonIgnore] string DefinitionId) : ICommand;
+internal sealed record ArchiveReusableActivityDefinition([property: JsonIgnore] string DefinitionId);
 
-public sealed record RestoreReusableActivityDefinition([property: JsonIgnore] string DefinitionId) : ICommand;
+internal sealed record RestoreReusableActivityDefinition([property: JsonIgnore] string DefinitionId);
 
-public sealed record CreateReusableActivityDraft(
+internal sealed record CreateReusableActivityDraft(
     [property: JsonIgnore] string DefinitionId,
     string? SourceVersionId,
     ActivityProviderManifest? Provider = null,
     ActivityContractView? Contract = null,
     IReadOnlyList<ActivityLayoutRecord>? Layout = null,
-    string? PresentationLabel = null) : ICommand<ReusableActivityDraftView>
+    string? PresentationLabel = null)
 {
     public ActivityNodePresentationPayload? ActivityPresentation { get; init; }
 }
@@ -62,7 +61,7 @@ public sealed record CreateReusableActivityDraft(
 /// <see cref="Layout"/> is wrapped so MinimalEndpoints treats an omitted body array as absent rather
 /// than falling through to an empty query collection.
 /// </summary>
-public sealed record CreateReusableActivityDraftRequest(
+internal sealed record CreateReusableActivityDraftRequest(
     [property: JsonIgnore] string DefinitionId,
     string? SourceVersionId,
     ActivityProviderManifest? Provider = null,
@@ -74,11 +73,11 @@ public sealed record CreateReusableActivityDraftRequest(
 }
 
 [JsonConverter(typeof(ActivityLayoutRecordsPayloadJsonConverter))]
-public sealed record ActivityLayoutRecordsPayload(IReadOnlyList<ActivityLayoutRecord> Records);
+internal sealed record ActivityLayoutRecordsPayload(IReadOnlyList<ActivityLayoutRecord> Records);
 
 /// <summary>Preserves omitted versus explicit-empty arrays through endpoint body binding.</summary>
 [JsonConverter(typeof(ActivityPresentationPayloadConverter))]
-public sealed record ActivityNodePresentationPayload(IReadOnlyList<ActivityNodePresentationRecord> Records);
+internal sealed record ActivityNodePresentationPayload(IReadOnlyList<ActivityNodePresentationRecord> Records);
 
 internal sealed class ActivityPresentationPayloadConverter : JsonConverter<ActivityNodePresentationPayload>
 {
@@ -121,94 +120,94 @@ internal sealed class ActivityLayoutRecordsPayloadJsonConverter : JsonConverter<
     }
 }
 
-public sealed record UpdateReusableActivityDraftPresentation(
+internal sealed record UpdateReusableActivityDraftPresentation(
     [property: JsonIgnore] string DraftId,
     long ExpectedRevision,
-    string? PresentationLabel) : ICommand<ReusableActivityDraftView>;
+    string? PresentationLabel);
 
-public sealed record CreateReusableActivityDraftConflictCopy(
+internal sealed record CreateReusableActivityDraftConflictCopy(
     [property: JsonIgnore] string DraftId,
     long ExpectedSourceRevision,
     ActivityContractView Contract,
     ActivityProviderManifest Provider,
     IReadOnlyList<ActivityLayoutRecord> Layout,
-    string? PresentationLabel = null) : ICommand<ReusableActivityDraftView>
+    string? PresentationLabel = null)
 {
     public ActivityNodePresentationPayload? ActivityPresentation { get; init; }
 }
 
-public sealed record ReplaceReusableActivityDraft(
+internal sealed record ReplaceReusableActivityDraft(
     [property: JsonIgnore] string DraftId,
     long ExpectedRevision,
     ActivityContractView Contract,
     ActivityProviderManifest Provider,
     IReadOnlyList<ActivityLayoutRecord> Layout,
-    string? PresentationLabel = null) : ICommand<ReusableActivityDraftView>
+    string? PresentationLabel = null)
 {
     public ActivityNodePresentationPayload? ActivityPresentation { get; init; }
 }
 
-public sealed record DiscardReusableActivityDraft([property: JsonIgnore] string DraftId, long ExpectedRevision) : ICommand;
+internal sealed record DiscardReusableActivityDraft([property: JsonIgnore] string DraftId, long ExpectedRevision);
 
-public sealed record ValidateReusableActivityDraft([property: JsonIgnore] string DraftId, long ExpectedRevision) : ICommand<ActivityDraftValidationView>;
+internal sealed record ValidateReusableActivityDraft([property: JsonIgnore] string DraftId, long ExpectedRevision);
 
-public sealed record MigrateReusableActivityDraft(
+internal sealed record MigrateReusableActivityDraft(
     [property: JsonIgnore] string DraftId,
     long ExpectedRevision,
     string TargetProviderKey,
-    string TargetSchemaVersion) : ICommand<ReusableActivityDraftView>;
+    string TargetSchemaVersion);
 
-public sealed record ProposeReusableActivityContract(
+internal sealed record ProposeReusableActivityContract(
     [property: JsonIgnore] string DraftId,
     long ExpectedRevision,
     string ExpectedProviderKey,
     string ExpectedProviderSchemaVersion,
-    string ExpectedManifestFingerprint) : IRequest<ActivityContractProposalView>;
+    string ExpectedManifestFingerprint);
 
-public sealed record ApplyReusableActivityContractProposal(
+internal sealed record ApplyReusableActivityContractProposal(
     [property: JsonIgnore] string DraftId,
     long ExpectedRevision,
     string ExpectedProviderKey,
     string ExpectedProviderSchemaVersion,
     string ExpectedManifestFingerprint,
     string ProposalFingerprint,
-    IReadOnlyList<string> SelectedChangeIds) : ICommand<ReusableActivityDraftView>;
+    IReadOnlyList<string> SelectedChangeIds);
 
-public sealed record ListReusableActivityDefinitions(
+internal sealed record ListReusableActivityDefinitions(
     int Limit = 25,
     string? Cursor = null,
     string? Search = null,
     string? Authority = null,
     string? ProviderKey = null,
     string Sort = "identity-asc",
-    bool ArchivedOnly = false) : IRequest<ActivityManagementPageView<ReusableActivityDefinitionManagementView>>;
+    bool ArchivedOnly = false);
 
-public sealed record GetReusableActivityDefinition(string DefinitionId) : IRequest<ReusableActivityDefinitionManagementView>;
+internal sealed record GetReusableActivityDefinition(string DefinitionId);
 
-public sealed record ListReusableActivityDrafts(
+internal sealed record ListReusableActivityDrafts(
     string DefinitionId,
     int Limit = 25,
     string? Cursor = null,
     string? Search = null,
     string? ProviderKey = null,
     string? Status = null,
-    string Sort = "identity-asc") : IRequest<ActivityManagementPageView<ReusableActivityDraftManagementView>>;
+    string Sort = "identity-asc");
 
-public sealed record GetReusableActivityDraft(string DraftId) : IRequest<ReusableActivityDraftView>;
+internal sealed record GetReusableActivityDraft(string DraftId);
 
-public sealed record ListReusableActivityVersions(
+internal sealed record ListReusableActivityVersions(
     string DefinitionId,
     int Limit = 25,
     string? Cursor = null,
     string? Search = null,
     string? ProviderKey = null,
     string? Lifecycle = null,
-    string Sort = "identity-asc") : IRequest<ActivityManagementPageView<ReusableActivityVersionManagementView>>;
+    string Sort = "identity-asc");
 
-public sealed record GetReusableActivityVersion(string VersionId) : IRequest<ReusableActivityVersionView>;
+internal sealed record GetReusableActivityVersion(string VersionId);
 
 /// <summary>Validates the complete unsaved proposal without writing the draft or a persisted validation receipt.</summary>
-public sealed record ValidateReusableActivityCandidate(
+internal sealed record ValidateReusableActivityCandidate(
     [property: JsonIgnore] string DraftId,
     long ExpectedRevision,
     ActivityContractView Contract,
@@ -219,7 +218,7 @@ public sealed record ValidateReusableActivityCandidate(
 }
 
 /// <summary>Validates an unsaved proposal against the exact published version without writing a draft.</summary>
-public sealed record ValidateReusableActivityVersionCandidate(
+internal sealed record ValidateReusableActivityVersionCandidate(
     [property: JsonIgnore] string VersionId,
     ActivityContractView Contract,
     ActivityProviderManifest Provider,

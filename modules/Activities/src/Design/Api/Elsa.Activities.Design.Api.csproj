@@ -8,13 +8,11 @@
   <ItemGroup>
     <ProjectReference Include="..\Persistence\Core\Elsa.Activities.Design.Persistence.Core.csproj" />
     <ProjectReference Include="..\..\..\..\Workflows\src\Design\Persistence\Core\Elsa.Workflows.Design.Persistence.Core.csproj" />
-    <ProjectReference Include="..\..\..\..\..\foundation\Events\src\Core\Elsa.Events.Core.csproj" />
     <ProjectReference Include="..\..\..\..\..\foundation\Identity\src\Core\Elsa.Foundation.Identity.Core.csproj" />
     <ProjectReference Include="..\..\..\..\..\foundation\Identity\src\Elsa.Foundation.Identity\Elsa.Foundation.Identity.csproj" />
     <ProjectReference Include="..\..\..\..\..\foundation\Api\src\Capabilities\Elsa.Api.Capabilities\Elsa.Api.Capabilities.csproj" />
     <ProjectReference Include="..\..\..\..\..\foundation\Api\src\AspNetCore\Elsa.Api.AspNetCore.csproj" />
     <ProjectReference Include="..\..\..\..\..\foundation\Expressions\src\Core\Elsa.Expressions.Core.csproj" />
-    <ProjectReference Include="..\..\..\..\..\foundation\Mediator\src\Core\Elsa.Mediator.Core.csproj" />
     <ProjectReference Include="..\..\..\..\..\foundation\Serialization\src\Core\Elsa.Serialization.Core.csproj" />
     <ProjectReference Include="..\..\..\..\..\foundation\Tasks\src\Core\Elsa.Tasks.Core.csproj" />
     <ProjectReference Include="..\Core\Elsa.Activities.Design.Core.csproj" />
@@ -28,6 +26,7 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="Elsa.Activities.Design.Api.Tests" />
+    <InternalsVisibleTo Include="Elsa.Activities.Design.Tests" />
   </ItemGroup>
 
 </Project>
