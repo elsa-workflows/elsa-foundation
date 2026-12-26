@@ -1,4 +1,5 @@
 using Elsa.Workflows.Engine.TestSupport;
+using Elsa.Workflows.Engine.Actors;
 using Elsa.Workflows.Engine.Durable;
 using Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 using Elsa.Workflows.Engine.Persistence.PostgreSql;
@@ -16,7 +17,7 @@ internal static class PostgresStartBrakeChecks
     private const int Partitions = 8;
     private static readonly TimeSpan Lease = TimeSpan.FromMinutes(1);
 
-    private sealed record Host(string Node, RootAdmissionPressure Pressure, EfStore Store, Contract.IIngress Ingress)
+    private sealed record Host(string Node, RootAdmissionPressure Pressure, EfStore Store, Contract.IIngress Ingress, PostgresDirectRequests Requests)
     {
         internal StartBrake Brake => Pressure.Brake;
         internal ValueTask<NodeBeat> BeatAsync(CancellationToken token) => Store.NodeHeartbeatAsync(Node, Lease, Lease, token);
@@ -84,6 +85,23 @@ internal static class PostgresStartBrakeChecks
         var edge = await EfStore.OpenStandalonePostgresPressureAsync(Open, token);
         Check(edge.Brake.IsBehindAt(0) && !edge.Brake.IsBehindAt(4), "a host that only receives requests learns it when it reads the store");
 
+        // A host for which no partition is open. It protects the executable of a start first, as a product does.
+        var reachable = true;
+        EngineDb Reach() => reachable ? Open() : throw new InvalidOperationException("A start that is refused on arrival asks the database for nothing.");
+        var closed = await OpenAsync("closed", Allow, Reach);
+        closed.Brake.Elsewhere(Enumerable.Range(0, Partitions).ToHashSet(), Partitions);
+        var due = await PostgresPreviewHosting.BindPreparedRootStartQualification(Reach, closed.Requests, tenant).StartAsync("closed-due", start.Spec, Allow, token);
+        Check(due.Outcome == Contract.AdmissionOutcome.Accepted, "a start that a timer, a schedule or an event of a standalone trigger is due for is taken while no partition is open");
+        reachable = false;
+        var held = await closed.Ingress.RequestAsync(tenant, start, "closed-held", Contract.Kinds.Start, null, null,
+            new(null, DateTimeOffset.UtcNow.AddMinutes(1).ToUnixTimeMilliseconds()), token);
+        Check(Braked(await closed.Ingress.SendAsync(tenant, start, "closed-one-way", Contract.Kinds.Start, cancellationToken: token)) &&
+            Braked(await closed.Requests.BindProtectedRootStarts(tenant).StartAsync("closed-published", start.Spec, token)) &&
+            held is { RefusalReason: Contract.RefusalReason.NodeBusy, RetryAfter: { } retry, Actor: null } && retry == TimeSpan.FromSeconds(1),
+            "a start from outside is refused there without a call to the database: one-way, of a published workflow, and with a caller who waits for the answer");
+        farStarts = await StartsAsync(farOwned);
+        nearStarts = await StartsAsync(nearOwned);
+
         var moved = nearLease.Taken[0];
         await near.Store.ReleaseAsync(moved.Partition, moved.Epoch, token);
         await far.Store.TakeAsync([moved.Partition], far.Node, Lease, token);
@@ -106,12 +124,13 @@ internal static class PostgresStartBrakeChecks
         Check(await LagAsync(near.Node) == 0, "a new process under an owner's name clears what the old one left in the store");
         return 0;
 
-        async Task<Host> OpenAsync(string node)
+        async Task<Host> OpenAsync(string node, ProtectRootStartAsync? protect = null, Func<EngineDb>? open = null)
         {
+            open ??= Open;
             var pressure = RootAdmissionPressure.CreateDefault(timeProvider: clock);
-            var requests = PostgresPreviewHosting.CreateRequests(Open, node, actor.Type, deduplicationWindow: null, pressure);
-            var ingress = await PostgresPreviewHosting.OpenFoundationAsync(Open, actor.Type, requests, cancellationToken: token);
-            return new(node, pressure, new EfStore(Open, postgres: true) { AdmissionPressure = pressure }, ingress);
+            var requests = PostgresPreviewHosting.CreateRequests(open, node, actor.Type, deduplicationWindow: null, pressure, protect);
+            var ingress = await PostgresPreviewHosting.OpenFoundationAsync(open, actor.Type, requests, cancellationToken: token);
+            return new(node, pressure, new EfStore(open, postgres: true) { AdmissionPressure = pressure }, ingress, requests);
         }
 
         // Offers new starts to a host, and tells how many it took and how many its brake refused.
@@ -122,7 +141,7 @@ internal static class PostgresStartBrakeChecks
             {
                 var admission = await host.Ingress.SendAsync(tenant, start, "start-" + offered++, Contract.Kinds.Start, cancellationToken: token);
                 if (admission.Outcome == Contract.AdmissionOutcome.Accepted) accepted++;
-                else if (admission is { Reason: Contract.RefusalReason.NodeBusy, RetryAfter: { } retry } && retry == TimeSpan.FromSeconds(1)) braked++;
+                else if (Braked(admission)) braked++;
                 else throw new InvalidOperationException($"Expected a start to be accepted or refused by the brake, got {admission}.");
             }
             return (accepted, braked);
@@ -140,6 +159,11 @@ internal static class PostgresStartBrakeChecks
             return await read.Nodes.Where(row => row.Id == node).Select(row => row.LagMs).SingleAsync(token);
         }
     }
+
+    private static bool Braked(Contract.Admission admission) =>
+        admission is { Outcome: Contract.AdmissionOutcome.Refused, Reason: Contract.RefusalReason.NodeBusy, RetryAfter: { } retry } && retry == TimeSpan.FromSeconds(1);
+
+    private static ValueTask<bool> Allow(PendingRootStart start, CancellationToken token) => ValueTask.FromResult(true);
 
     private static void Check(bool pass, string description)
     {

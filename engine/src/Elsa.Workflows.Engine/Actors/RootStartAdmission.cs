@@ -70,8 +70,8 @@ internal sealed class RootStartAdmission(IRootStartStore store, TimeSpan dedupli
     }
 
     /// <summary>
-    /// Gives the start a new reference in a partition with room, and takes its place in the tenant's rate limit. When there is no room,
-    /// an earlier start of the same operation still answers.
+    /// Gives the start a new reference in a partition with room, and takes its place in the tenant's rate limit. When its partition has no
+    /// room, an earlier start of the same operation still answers. A start that was refused on arrival does not come this far.
     /// </summary>
     internal static async Task<(string? Started, RootCreation? Root)> PlaceAsync(RootStart start, RootIssuer issuer,
         RootAdmissionPressure.Attempt? attempt, Func<CancellationToken, Task<string?>> findStarted, CancellationToken token)

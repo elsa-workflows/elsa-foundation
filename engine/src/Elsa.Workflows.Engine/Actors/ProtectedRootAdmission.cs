@@ -9,9 +9,13 @@ namespace Elsa.Workflows.Engine.Actors;
 /// <param name="KeepFor">How long the receipt answers a repeat, when shorter than the store's window.</param>
 /// <param name="Reply">Set when a caller waits for the workflow's answer.</param>
 /// <param name="EventTarget">Set when a published Event asks for this start.</param>
+/// <param name="Triggered">Set when the start is due for a trigger that the runtime stored earlier: a timer, a schedule, an event, or a request to a standalone trigger.</param>
 internal sealed record ProtectedStart(string Tenant, string Operation, StartSpec Spec, TimeSpan? KeepFor = null,
-    HeldReply? Reply = null, string? EventTarget = null)
+    HeldReply? Reply = null, string? EventTarget = null, bool Triggered = false)
 {
+    /// <summary>Whether a caller outside the engine asks for it now. Every other start was accepted before, and is never held back.</summary>
+    internal bool IsFromOutside => EventTarget is null && !Triggered;
+
     internal string StoredOperation { get; } =
         EventTarget is not null ? ProtectedStartRules.EventOperation(EventTarget) :
         Reply is null ? ProtectedStartRules.OneWayOperation(Operation) : Operation;
@@ -39,7 +43,7 @@ internal sealed class ProtectedRootAdmission(IProtectedStartStore store, TimeSpa
         var window = RootAdmissionWire.ReceiptWindow(deduplicationWindow, start.KeepFor);
         var digest = FoundationRootCreator.OperationDigest(start.StoredOperation);
         // The attempt keeps its place in the tenant's rate limit while the host protects the executable.
-        using var attempt = start.EventTarget is null ? pressure?.BeginStart(start.Tenant) : pressure?.Begin(start.Tenant, RootAdmissionKind.TriggeredStart);
+        using var attempt = start.IsFromOutside ? pressure?.BeginStart(start.Tenant) : pressure?.Begin(start.Tenant, RootAdmissionKind.TriggeredStart);
         try
         {
             // A busy attempt can only find an earlier start, so it does not wait for the right to write.

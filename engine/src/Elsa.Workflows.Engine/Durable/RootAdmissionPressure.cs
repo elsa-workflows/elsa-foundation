@@ -8,7 +8,10 @@ internal enum RootAdmissionKind
 {
     /// <summary>A start that a caller outside the engine asks for.</summary>
     Start,
-    /// <summary>A start that is due because of a timer, a schedule or an event that the engine accepted earlier. It counts as a start, and is never held back by <see cref="StartBrake"/>.</summary>
+    /// <summary>
+    /// A start that is due for something that was stored earlier: a timer, a schedule, an event, or a request to a standalone trigger.
+    /// It counts as a start, and is never held back by <see cref="StartBrake"/>.
+    /// </summary>
     TriggeredStart,
     Input,
     ShedLoad
@@ -50,7 +53,7 @@ internal sealed class RootAdmissionPressure
         ordinaryCapacity: 256, operatorCapacity: 32, ordinaryRate: new(tenantRequestsPerSecond, tenantRequestsPerSecond), operatorRate: new(100, 100), timeProvider);
 
     internal RootAdmissionPressure(BacklogOptions backlog, int ordinaryCapacity, int operatorCapacity,
-        Rate ordinaryRate, Rate operatorRate, TimeProvider? timeProvider = null, StartBrakeOptions? brake = null)
+        Rate ordinaryRate, Rate operatorRate, TimeProvider? timeProvider = null)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(ordinaryCapacity);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(operatorCapacity);
@@ -65,7 +68,7 @@ internal sealed class RootAdmissionPressure
         _ordinary = new(ordinaryCapacity, ordinaryCapacity);
         _operators = new(operatorCapacity, operatorCapacity);
         _time = timeProvider ?? TimeProvider.System;
-        Brake = new(brake ?? StartBrakeOptions.Default, _time);
+        Brake = new(_time);
         _ordinaryRate = ordinaryRate;
         _operatorRate = operatorRate;
     }
@@ -100,23 +103,31 @@ internal sealed class RootAdmissionPressure
 
     internal Attempt Begin(string tenant, RootAdmissionKind kind)
     {
-        if (_coldRead is { } read) ScheduleColdRead(read);
+        ScheduleColdRead();
         var lane = kind == RootAdmissionKind.ShedLoad ? _operators : _ordinary;
         // A busy attempt can still replay a receipt. The store presents the refusal only after checking the receipt.
         return new(this, tenant, kind, lane.Wait(0) ? lane : null);
     }
 
-    /// <summary>
-    /// Begins a start that a caller outside the engine asks for. It is refused here, before any work in the database, when its tenant has used
-    /// up its rate or when every owner is behind. That also refuses a caller that repeats a start which was accepted: it gets its first answer
-    /// once there is room again.
-    /// </summary>
+    /// <summary>Begins a start that a caller outside the engine asks for, once <see cref="RequireRoomForStart"/> lets it in.</summary>
     internal Attempt BeginStart(string tenant)
     {
+        RequireRoomForStart(tenant);
+        return Begin(tenant, RootAdmissionKind.Start);
+    }
+
+    /// <summary>
+    /// Refuses a start that a caller outside the engine asks for, before any work in the database, when its tenant has used up its rate or
+    /// when every owner is on a host that is behind. That also refuses a caller that repeats a start which was accepted: it gets its first
+    /// answer once there is room again.
+    /// </summary>
+    internal void RequireRoomForStart(string tenant)
+    {
+        // A host that only receives requests learns of the owners through this read, so a refusal must not keep it from asking again.
+        ScheduleColdRead();
         lock (_sync)
             if (_buckets.TryGetValue((tenant, RootAdmissionKind.Start), out var bucket)) RequireTenantRate(bucket, _ordinaryRate);
-        if (Brake.IsBehindEverywhere) throw StartBrake.Refuse("arrival");
-        return Begin(tenant, RootAdmissionKind.Start);
+        Brake.RequireRoom();
     }
 
     internal Attempt BeginInlineStart(string tenant) => new(this, tenant, RootAdmissionKind.Start, reserved: null);
@@ -133,8 +144,9 @@ internal sealed class RootAdmissionPressure
 
     // A standalone receiving edge has no node heartbeat. Refresh at most once per interval and continue using
     // the existing sample while the read runs. An idle edge starts no background work.
-    private void ScheduleColdRead(Func<CancellationToken, Task> read)
+    private void ScheduleColdRead()
     {
+        if (_coldRead is not { } read) return;
         lock (_sync)
         {
             var now = _time.GetTimestamp();
@@ -206,8 +218,7 @@ internal sealed class RootAdmissionPressure
             lock (owner._sync)
             {
                 RequireBacklog(partition, partitions);
-                // A start for a host that is behind is refused, not moved: the hosts that keep up would get all of them.
-                if (kind == RootAdmissionKind.Start && partition is { } placed && owner.Brake.IsBehindAt(placed)) throw StartBrake.Refuse("placement");
+                if (kind == RootAdmissionKind.Start && partition is { } placed) owner.Brake.RequireRoomAt(placed);
                 ReserveTenantRate();
                 if (kind is RootAdmissionKind.Start or RootAdmissionKind.TriggeredStart) _stored = partition;
             }
@@ -216,7 +227,7 @@ internal sealed class RootAdmissionPressure
         /// <summary>Requires that this host, which would run the start in memory, keeps up, and takes the start's place in the tenant's rate.</summary>
         internal void RequireInlineStart()
         {
-            if (owner.Brake.IsBehind) throw StartBrake.Refuse("arrival");
+            owner.Brake.RequireRoomHere();
             lock (owner._sync) ReserveTenantRate();
         }
 

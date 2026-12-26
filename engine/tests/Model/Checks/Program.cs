@@ -106,6 +106,7 @@ if (args is ["root-due-backlog", var backlogProvider and ("postgres" or "sqlite"
 if (args is ["root-admission-pressure", var pressureProvider and ("postgres" or "sqlite"), var pressureFence and ("checked" or "in-batch")])
     return await RootAdmissionPressureChecks.RunAsync(pressureProvider == "postgres", pressureFence == "in-batch");
 if (args is ["pg-start-brake"]) return await PostgresStartBrakeChecks.RunAsync();
+if (args is ["sqlite-start-brake"]) return await SqliteStartBrakeChecks.RunAsync();
 if (args is ["shipped-delay-recovery", var delayProvider and ("postgres" or "sqlite"), var delayFence and ("checked" or "in-batch")])
     return await ShippedDelayRecoveryChecks.RunAsync(delayProvider == "postgres", delayFence == "in-batch");
 if (args is ["root-sequenced-journal", var journalProvider and ("postgres" or "sqlite"), var journalFence and ("checked" or "in-batch")])

@@ -222,7 +222,7 @@ smaller and so make this less likely. A per-tenant share of a virtual partition'
 
 ## A bound on the wait of a start
 
-**Built, for PostgreSQL hosts.** The ingress threshold bounds a partition at 10,000 messages, far more than a host begins
+**Built, for hosts on PostgreSQL and on SQLite.** The ingress threshold bounds a partition at 10,000 messages, far more than a host begins
 in a minute. A tenant whose rate is above what its host finishes therefore fills the durable inbox, and every start and
 every step of running work waits behind it: 530 expression starts a second against a host that finishes 335 made a quiet
 run's first step wait 11 to 66 seconds (4 cores shared with PostgreSQL, 26 December 2026). The start brake (`StartBrake`)
@@ -231,8 +231,8 @@ bounds that wait.
 **The measure.** A host counts the stored starts that wait for its owners: one more for each start it commits into a
 partition that one of its owners holds, fewer for those an owner begins, and the store's own count at each node
 heartbeat, which also knows what other hosts accepted. It measures its pace: the stored starts its owners begin per
-second of their own pass time, counted only while starts wait, because without them the number shows how fast starts
-came. What waits, divided by the pace, is how long a new start would wait. The host is **behind** once that reaches
+second of their own pass time. A pass counts only when starts waited for its owner, because without them the number
+shows how fast starts came. What waits, divided by the pace, is how long a new start would wait. The host is **behind** once that reaches
 5 seconds and has caught up at 2 seconds. Fewer than 64 waiting starts never make it behind. The age of the oldest
 waiting message was tried first and rejected: it shows an overload only after the queue has grown for that long.
 
@@ -242,17 +242,25 @@ that starts wait for has not ended a pass for 5 seconds, counted from when the f
 This is the only rule that holds before a host has a pace.
 
 **What is refused.** Only a start that a caller outside the engine asks for. It is refused as `NodeBusy` with a
-`Retry-After` of one second: on arrival and without a database call when every partition belongs to a host that is
-behind, otherwise once it has its partition. It is not moved to another partition, because the hosts that keep up would
-then get every start. A caller that repeats a start which was accepted is refused the same way, and gets its first answer
-once there is room. A start that a timer, a schedule or an event is due for, a child workflow and every message for a
-running workflow are taken as before; a triggered start counts as waiting.
+`Retry-After` of one second. When every partition belongs to a host that is behind it is refused on arrival, without a
+call to the database, also when its caller waits for the workflow's answer. Otherwise it is refused once it has its
+partition, after the read that looks for an earlier start with the same id. It is not moved to another partition,
+because the hosts that keep up would then get every start. A caller that repeats a start which was accepted is refused
+on arrival the same way, and gets its first answer once there is room.
+
+A start that a timer, a schedule or an event is due for, a child workflow and every message for a running workflow are
+taken as before; a triggered start counts as waiting. Everything that a standalone trigger starts is such a start, a
+request to a standalone HTTP trigger included: the runtime stored it before it handed it to the engine, so the engine
+must not drop it.
 
 **Several hosts.** The owners of one host are judged together: they share its processor, and a caller that one of them
 refuses reaches another. Each owner writes the host's wait into its node row (`LagMs`, 0 while the host keeps up) at its
-heartbeat when the value changed, and reads which partitions belong to owners with a value above 0. A host therefore
-refuses a start for another host that is behind up to one heartbeat late, and takes one again up to one heartbeat after
-that host caught up. A partition whose owner died while its host was behind stays closed until another owner takes it.
+heartbeat when the value changed, and reads which partitions belong to owners with a value above 0. One host writes at
+its heartbeat and the other reads at its own, so a host refuses a start for another host that is behind up to two
+heartbeats late (3.3 seconds each on PostgreSQL), and takes one again as long after that host caught up. A host that
+only receives requests has no heartbeat: it reads the store when a request arrives, at most every 5 seconds, also when
+it refuses that request. A partition whose owner died while its host was behind stays closed until another owner takes
+it.
 
 **What an operator sees.** A warning when the host falls behind and an information line when it has caught up, the gauge
 `elsa.engine.starts.wait` (milliseconds) and the counter `elsa.engine.starts.braked`, whose `at` says where the start
@@ -262,7 +270,9 @@ was refused: `arrival` or `placement`.
 after a process starts therefore gets in until an owner ends such a pass, or for 5 seconds when the pass takes longer,
 and the host then works through what it took. A quiet host keeps the pace it measured last. The two levels are fixed.
 Under lasting overload the queue settles between the levels, so each step of running work also waits 2 to 5 seconds.
-SQLite hosts have no brake.
+A host judges itself when something happens: a start that it stores, a pass that ends, a heartbeat. Requests to
+standalone HTTP triggers are not held back, because the runtime accepts them before the engine sees them; a brake at
+that door is not built.
 
 **Measured** with the same flood, two alternating rounds against the build before (26 December 2026): at most 2,900
 messages wait instead of 26,900, the host finishes 291 runs a second while it refuses the rest (312 before), and the
@@ -306,6 +316,22 @@ productive actor, equal and weighted rounds, a cold owner, and a weight spread a
 ready actor. The tests check per-actor order, the pass cap and the quiet tenant's first turn. The
 `--scope-age-check` and runtime `scope-rounds` check cover future timers, a shared Worker and the built-in node's
 oldest-first rounds.
+
+**Reading the partitions in turn (`InboxRound`), on PostgreSQL.** A poll on PostgreSQL does not look at every message
+that is due: it fills its page from one partition after the other (`InboxPoll.PageOfTargets`). A backlog in one
+partition therefore filled every page, and a message in another partition waited behind all of it. When a poll comes
+back full, the owner now goes round its partitions in stretches: a stretch that comes back full is halved, one that
+brings less than half a page is doubled, and a single partition that fills a page has had its turn. The owner reads on
+without being woken until it has read every partition to its end and found nothing new, so a message waits for one
+round at most. While every poll brings all that waits, nothing changes: one poll reads all partitions.
+
+A store says whether its page is filled that way (`IPollsByPartition`). SQLite and the in-memory store do not: their
+page holds the oldest messages of all partitions, so their owner reads all partitions with every poll. Reading in turn
+would gain nothing there and would cost order: a message that the owner already holds could be handled before an older
+one of the same workflow that became due in a partition it did not read this time. On PostgreSQL a message is read up
+to ten seconds before it is due, and a round takes a few passes, so the owner holds the older message before either is
+due. `--inbox-round-check` covers the round, an owner with a backlog in one of eight partitions on both kinds of store,
+and `pg-start-brake` and `sqlite-start-brake` check that each database's page is what its store says.
 
 **What it cannot do.** The poll stays first in, first out: one query, one index. A tenant's message beyond the poll
 window is not in memory, so the in-pass selection cannot reach it. The ingress threshold limits how far outside starts

@@ -18,7 +18,7 @@ internal static class RootAdmissionPressureChecks
     {
         CheckRollbackDuringRefill(TimeSpan.FromSeconds(2), refresh: true);
         CheckRollbackDuringRefill(TimeSpan.FromMilliseconds(500), refresh: false);
-        CheckStartBrake();
+        await CheckStartBrakeAsync();
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(60));
         var token = timeout.Token;
         var directory = Directory.CreateTempSubdirectory("root-admission-pressure-");
@@ -252,7 +252,7 @@ internal static class RootAdmissionPressureChecks
         Console.WriteLine("ok " + description);
     }
 
-    private static void CheckStartBrake()
+    private static async Task CheckStartBrakeAsync()
     {
         const string node = "brake-node";
         var own = new HashSet<int> { 0, 1 };
@@ -262,8 +262,8 @@ internal static class RootAdmissionPressureChecks
             var pressure = new RootAdmissionPressure(new(2, 1, TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(1)),
                 ordinaryCapacity: 2, operatorCapacity: 1, ordinaryRate: new(1, burst), operatorRate: new(1, 1), clock);
             // The host has four partitions in its store, holds two of them, and begins 100 starts a second.
-            pressure.Brake.Refresh(new HashSet<int>(), 4);
-            pressure.Brake.Refresh(node, own, 100);
+            pressure.Brake.Elsewhere(new HashSet<int>(), 4);
+            pressure.Brake.Counted(node, own, 100);
             pressure.Brake.Worked(node, TimeSpan.FromSeconds(1), 100);
             return pressure;
         }
@@ -302,22 +302,38 @@ internal static class RootAdmissionPressureChecks
         Check(Refusal(() => Admit(pressure, RootAdmissionKind.Input, 0)) is null && brake.ToPublish(node) == 5_010,
             "a message for a running workflow is taken, and does not wait as a start");
 
-        brake.Refresh(new HashSet<int> { 2, 3 }, 4);
+        brake.Elsewhere(new HashSet<int> { 2, 3 }, 4);
         Check(Braked(Refusal(() => pressure.BeginStart("tenant").Dispose())), "a start is refused on arrival once every owner is on a host that is behind");
         Check(Refusal(() => Admit(pressure, RootAdmissionKind.TriggeredStart, 2)) is null, "a triggered start is taken even then");
-        brake.Refresh(node, own, 0);
+        brake.Counted(node, own, 0);
         Check(Refusal(() => Admit(pressure, RootAdmissionKind.Start, 0)) is null && Braked(Refusal(() => Admit(pressure, RootAdmissionKind.Start, 2))),
             "a host that has caught up takes starts again, except those for the host that is still behind");
 
         var limited = Pressure(2);
-        limited.Brake.Refresh(node, own, 500);
+        limited.Brake.Counted(node, own, 500);
         var braked = Enumerable.Range(0, 5).Count(_ => Braked(Refusal(() => Admit(limited, RootAdmissionKind.Start, 0))));
-        limited.Brake.Refresh(node, own, 0);
+        limited.Brake.Counted(node, own, 0);
         Admit(limited, RootAdmissionKind.TriggeredStart, 0);
         Check(braked == 5 && Refusal(() => Admit(limited, RootAdmissionKind.Start, 0)) is null, "a start that the brake refuses uses none of its tenant's rate");
         Check(Refusal(() => limited.BeginStart("tenant").Dispose()) is { Reason: Contract.RefusalReason.RateLimited },
             "a tenant's starts share one rate, whatever asks for them, and a start over it is refused on arrival");
         Check(Refusal(() => Admit(limited, RootAdmissionKind.Start, 0, "other")) is null, "another tenant's start is taken");
+
+        // A host that only receives requests has no heartbeat. It reads the store when a request arrives, once in a while.
+        var edge = new RootAdmissionPressure(new(2, 1, TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(1)),
+            ordinaryCapacity: 2, operatorCapacity: 1, ordinaryRate: new(1, 1_000), operatorRate: new(1, 1), clock);
+        var read = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        edge.Brake.Elsewhere(new HashSet<int> { 0, 1, 2, 3 }, 4);   // what it read last: every owner is on a host that is behind
+        edge.RefreshOnDemand(_ =>
+        {
+            edge.Brake.Elsewhere(new HashSet<int>(), 4);            // the owners have caught up since
+            read.TrySetResult();
+            return Task.CompletedTask;
+        });
+        clock.Advance(edge.Backlog.SampleInterval);
+        Check(Braked(Refusal(() => edge.BeginStart("tenant").Dispose())), "a host that only receives requests refuses a start while every owner that it read of is behind");
+        await read.Task.WaitAsync(TimeSpan.FromSeconds(30));
+        Check(Refusal(() => edge.BeginStart("tenant").Dispose()) is null, "the start that it refused made it read the store again, so it opens once the owners have caught up");
     }
 
     private static void CheckRollbackDuringRefill(TimeSpan elapsed, bool refresh)

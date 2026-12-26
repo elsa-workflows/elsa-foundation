@@ -17,6 +17,9 @@ public sealed partial class EfStore
         return await PollAsync(snapshot, owned, horizon, limit, cancellationToken);
     }
 
+    // On PostgreSQL the page of a workflow store comes from InboxPoll.PageOfTargets.
+    bool IPollsByPartition.PollsByPartition => postgres && _owner is not null;
+
     bool IOwnerPollLookups.CanPollLookups => postgres && _owner is not null;
 
     async ValueTask<(Polled Poll, IReadOnlyList<ActorLookup>? Lookups)> IOwnerPollLookups.PollLookupsAsync(

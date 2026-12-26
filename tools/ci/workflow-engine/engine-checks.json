@@ -74,6 +74,7 @@
     "root-authored-standalone-events sqlite in-batch enabled",
     "sqlite-root-terminal-envelope in-batch",
     "sqlite-prepared-starts in-batch",
+    "sqlite-start-brake",
     "pg-root-terminal-envelope owned in-batch",
     "pg-http-owner-loss in-batch before",
     "pg-http-owner-loss in-batch after",

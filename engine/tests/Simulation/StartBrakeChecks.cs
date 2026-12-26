@@ -16,6 +16,7 @@ internal static class StartBrakeChecks
         Silence(check);
         Count(check);
         Hosts(check);
+        Refusals(check);
         Publication(check);
         await Owner(check);
     }
@@ -23,31 +24,31 @@ internal static class StartBrakeChecks
     private static void Pace(Action<bool, string> check)
     {
         var brake = New();
-        brake.Refresh("a", Left, 100_000);
+        brake.Counted("a", Left, 100_000);
         check(!brake.IsBehind, "a host that has not measured its pace is not behind, whatever waits for it");
         brake.Worked("a", Second / 2, 5);
         check(!brake.IsBehind, "half a second of work is no measurement");
 
         var idle = New();
-        idle.Refresh("a", Left, 0);
+        idle.Counted("a", Left, 0);
         idle.Worked("a", Second, 10);
-        idle.Refresh("a", Left, 1_000);
+        idle.Counted("a", Left, 1_000);
         check(!idle.IsBehind, "work on starts that did not wait says nothing about the pace");
 
         brake = Paced(100);
-        brake.Refresh("a", Left, 1_000);
+        brake.Counted("a", Left, 1_000);
         check(Wait(brake) == 10_000, "the wait is what waits, divided by what an owner begins in a second of work");
         brake.Worked("a", Second / 2, 100);
         brake.Worked("a", Second / 2, 100);
         check(Wait(brake) == 4_000, "passes add up to a measurement, and a faster pace is believed at once");
-        brake.Refresh("a", Left, 1_500);
+        brake.Counted("a", Left, 1_500);
         brake.Worked("a", Second, 100);
         check(Wait(brake) == 9_333, "a slower pace is believed by half");
 
         var quiet = Paced(100);
-        quiet.Refresh("a", Left, 0);
+        quiet.Counted("a", Left, 0);
         quiet.Worked("a", TimeSpan.FromMinutes(1), 0);
-        quiet.Refresh("a", Left, 500);
+        quiet.Counted("a", Left, 500);
         check(quiet.IsBehind, "a quiet host keeps the pace that it measured last");
     }
 
@@ -56,21 +57,21 @@ internal static class StartBrakeChecks
         var changes = new List<(bool Behind, TimeSpan Wait)>();
         var brake = Paced(100);
         brake.Changed = (behind, wait) => changes.Add((behind, wait));
-        brake.Refresh("a", Left, 499);
+        brake.Counted("a", Left, 499);
         check(!brake.IsBehind, "a wait under the upper level leaves the host as it was");
-        brake.Refresh("a", Left, 500);
+        brake.Counted("a", Left, 500);
         check(brake.IsBehind && changes is [(true, var wait)] && wait == 5 * Second, "at the upper level the host is behind, and says so once");
-        brake.Refresh("a", Left, 201);
+        brake.Counted("a", Left, 201);
         check(brake.IsBehind && changes.Count == 1, "between the levels a host that is behind stays behind");
-        brake.Refresh("a", Left, 200);
+        brake.Counted("a", Left, 200);
         check(!brake.IsBehind && changes is [_, (false, _)], "at the lower level the host has caught up, and says so once");
-        brake.Refresh("a", Left, 499);
+        brake.Counted("a", Left, 499);
         check(!brake.IsBehind && changes.Count == 2, "between the levels a host that has caught up stays so");
 
         var slow = Paced(1);
-        slow.Refresh("a", Left, 63);
+        slow.Counted("a", Left, 63);
         check(!slow.IsBehind, "63 waiting starts never make a host behind");
-        slow.Refresh("a", Left, 64);
+        slow.Counted("a", Left, 64);
         check(slow.IsBehind, "64 waiting starts can");
     }
 
@@ -78,22 +79,22 @@ internal static class StartBrakeChecks
     {
         var clock = new Clock();
         var brake = New(clock);
-        brake.Refresh("a", Left, 1_000);
+        brake.Counted("a", Left, 1_000);
         clock.Advance(4 * Second);
         brake.Accepted(0);
         check(!brake.IsBehind, "a host without a pace is not behind while its owner has taken 4 seconds over a pass");
         clock.Advance(Second);
-        brake.Refresh("a", Left, 1_000);
+        brake.Counted("a", Left, 1_000);
         check(Wait(brake) == 5_000, "it is behind once an owner that starts wait for has not ended a pass for 5 seconds, whatever the store counts");
         brake.Worked("a", 5 * Second, 100);
         check(Wait(brake) == 45_000, "when the pass ends, the pace that it showed decides");
 
         brake = Paced(100, clock);
         clock.Advance(TimeSpan.FromHours(1));
-        brake.Refresh("a", Left, 64);
+        brake.Counted("a", Left, 64);
         check(!brake.IsBehind, "an owner is silent from when starts began to wait for it, not from its last pass");
         clock.Advance(5 * Second);
-        brake.Refresh("b", Right, 1);
+        brake.Counted("b", Right, 1);
         check(brake.IsBehind, "which makes a host with a pace behind too, whatever its other owners do");
         brake.Worked("a", Second / 100, 0);
         check(!brake.IsBehind, "the host has caught up when the pass ends and few starts wait");
@@ -104,23 +105,23 @@ internal static class StartBrakeChecks
         for (var start = 0; start < 64; start++) brake.Accepted(0);
         check(!brake.IsBehind, "nor from before the first start that the host accepted for it");
         brake.Worked("a", Second, 64);
-        brake.Refresh("b", Right, 64);
+        brake.Counted("b", Right, 64);
         clock.Advance(TimeSpan.FromHours(1));
         brake.Worked("b", Second / 100, 0);
         check(!brake.IsBehind, "an owner that no start waits for is not silent");
 
         clock.Advance(TimeSpan.FromHours(1));
-        brake.Refresh("b", Right, 0);
-        brake.Refresh("a", Left, 63);
+        brake.Counted("b", Right, 0);
+        brake.Counted("a", Left, 63);
         clock.Advance(TimeSpan.FromHours(1));
-        brake.Refresh("b", Right, 0);
+        brake.Counted("b", Right, 0);
         check(!brake.IsBehind, "63 starts never make a host behind, however long they wait");
     }
 
     private static void Count(Action<bool, string> check)
     {
         var brake = Paced(100);
-        brake.Refresh("a", Left, 0);
+        brake.Counted("a", Left, 0);
         for (var start = 0; start < 1_000; start++) brake.Accepted(2);
         check(!brake.IsBehind, "a start stored for another host's owner does not count");
         for (var start = 0; start < 499; start++) brake.Accepted(start % 2);
@@ -130,42 +131,70 @@ internal static class StartBrakeChecks
         brake.Worked("a", Second / 10, 300);
         check(!brake.IsBehind, "the starts that an owner begins no longer wait");
 
-        brake.Refresh("a", Left, 10);
+        brake.Counted("a", Left, 10);
         brake.Worked("a", Second / 10, 50);
         for (var start = 0; start < 499; start++) brake.Accepted(0);
         var before = brake.IsBehind;
         brake.Accepted(0);
         check(!before && brake.IsBehind, "an owner that begins more starts than the host knew of leaves none waiting, not fewer than none");
 
-        brake.Refresh("a", Left, 0);
+        brake.Counted("a", Left, 0);
         check(!brake.IsBehind, "the store's count at a heartbeat replaces the host's own");
     }
 
     private static void Hosts(Action<bool, string> check)
     {
         var brake = Paced(100);
-        brake.Refresh("b", Right, 100);
+        brake.Counted("b", Right, 100);
         brake.Worked("b", Second, 100);
         check(string.Join(' ', brake.LocalNodes) == "a b", "the brake knows the owners of its host");
-        brake.Refresh(new HashSet<int>(), 6);
-        brake.Refresh("a", Left, 600);
-        brake.Refresh("b", Right, 399);
+        brake.Elsewhere(new HashSet<int>(), 6);
+        brake.Counted("a", Left, 600);
+        brake.Counted("b", Right, 399);
         check(!brake.IsBehind && !brake.IsBehindAt(0), "999 starts wait under 5 seconds for two owners that begin 100 a second each");
-        brake.Refresh("b", Right, 400);
+        brake.Counted("b", Right, 400);
         check(brake.IsBehind && brake.IsBehindAt(0) && brake.IsBehindAt(2), "the owners of a host are behind together");
         check(!brake.IsBehindAt(4), "a partition of a host that keeps up stays open");
         check(!brake.IsBehindEverywhere, "so a start still has somewhere to go");
 
-        brake.Refresh(new HashSet<int> { 4 }, 6);
+        brake.Elsewhere(new HashSet<int> { 4 }, 6);
         check(brake.IsBehindAt(4) && !brake.IsBehindAt(5) && !brake.IsBehindEverywhere,
             "a partition of another host that is behind is closed, and one without an owner is not");
-        brake.Refresh(new HashSet<int> { 4, 5 }, 6);
+        brake.Elsewhere(new HashSet<int> { 4, 5 }, 6);
         check(brake.IsBehindEverywhere, "a start has nowhere to go once every partition has an owner on a host that is behind");
-        brake.Refresh("a", Left, 0);
-        brake.Refresh("b", Right, 0);
+        brake.Counted("a", Left, 0);
+        brake.Counted("b", Right, 0);
         check(!brake.IsBehindAt(0) && brake.IsBehindAt(4) && !brake.IsBehindEverywhere, "this host has caught up while the other is still behind");
 
         check(!New().IsBehindEverywhere, "a host that has heard nothing from the store yet refuses nothing");
+
+        var moved = Paced(100);
+        moved.Counted("a", new HashSet<int>(), 0);
+        moved.Counted("b", Right, 100_000);
+        check(!moved.IsBehind, "the pace of an owner that holds no partition any more does not count for its host");
+    }
+
+    private static void Refusals(Action<bool, string> check)
+    {
+        var brake = Paced(100);
+        brake.Elsewhere(new HashSet<int> { 4 }, 6);
+        check(Refusal(brake.RequireRoom) is null && Refusal(brake.RequireRoomHere) is null && Refusal(() => brake.RequireRoomAt(0)) is null,
+            "a host that keeps up refuses no start");
+        check(Refusal(() => brake.RequireRoomAt(4)) is { Reason: Contract.RefusalReason.NodeBusy, RetryAfter: var retry } && retry == Second,
+            "a start for a partition of a host that is behind is refused as NodeBusy, to try again in a second");
+        brake.Counted("a", Left, 500);
+        check(Refusal(brake.RequireRoomHere) is not null && Refusal(() => brake.RequireRoomAt(1)) is not null,
+            "a host that is behind refuses a start that would run in its memory, and one for its own partitions");
+        check(Refusal(brake.RequireRoom) is null && Refusal(() => brake.RequireRoomAt(5)) is null,
+            "it takes a start on arrival while a partition is open, and one that goes to an open partition");
+        brake.Elsewhere(new HashSet<int> { 2, 3, 4, 5 }, 6);
+        check(Refusal(brake.RequireRoom) is not null, "a start is refused on arrival once no partition is open");
+
+        static Contract.Admission? Refusal(Action require)
+        {
+            try { require(); return null; }
+            catch (RootAdmissionRefused refused) { return refused.Admission; }
+        }
     }
 
     private static void Publication(Action<bool, string> check)
@@ -174,18 +203,27 @@ internal static class StartBrakeChecks
         check(brake.ToPublish("a") == 0, "an owner's first heartbeat clears what an earlier process left in the store");
         brake.Published("a", 0);
         check(brake.ToPublish("a") is null, "nothing is written while the store holds what the host knows");
-        brake.Refresh("a", Left, 700);
+        brake.Counted("a", Left, 700);
         check(brake.ToPublish("a") == 7_000 && brake.ToPublish("b") == 7_000, "every owner of a host that is behind publishes the host's wait");
         brake.Published("a", 7_000);
-        brake.Refresh("a", Left, 300);
+        brake.Counted("a", Left, 300);
         check(brake.ToPublish("a") == 3_000, "a wait that changed is published again");
         brake.Published("a", 3_000);
-        brake.Refresh("a", Left, 100);
+        brake.Counted("a", Left, 100);
         check(brake.ToPublish("a") == 0, "a host that has caught up publishes that");
 
-        var refused = StartBrake.Refuse("arrival").Admission;
-        check(refused.Reason == Contract.RefusalReason.NodeBusy && refused.RetryAfter == Second,
-            "a start that would wait too long is refused as NodeBusy, to try again in a second");
+        var lost = Paced(100);
+        lost.Published("a", 0);
+        lost.Counted("a", Left, 700);
+        check(lost.ToPublish("a") == 7_000, "a host that falls behind asks for a write");
+        lost.Counted("a", Left, 0);
+        check(lost.ToPublish("a") == 0, "a write whose outcome nobody learned is made again, also when the host is back at what the store held before");
+
+        var slow = New();
+        slow.Counted("a", Left, 1);
+        slow.Worked("a", TimeSpan.FromDays(1), 1);      // an owner that begins one start in a day
+        slow.Counted("a", Left, int.MaxValue);
+        check(slow.ToPublish("a") == int.MaxValue, "a wait that is longer than the store can hold is published as the longest that it can");
     }
 
     /// <summary>What an owner tells the brake after each pass.</summary>
@@ -251,13 +289,13 @@ internal static class StartBrakeChecks
         }
     }
 
-    private static StartBrake New(Clock? clock = null) => new(StartBrakeOptions.Default, clock ?? new Clock());
+    private static StartBrake New(Clock? clock = null) => new(clock ?? new Clock());
 
     /// <summary>A host whose owner "a" begins <paramref name="perSecond"/> starts in a second, with none left waiting.</summary>
     private static StartBrake Paced(int perSecond, Clock? clock = null)
     {
         var brake = New(clock);
-        brake.Refresh("a", Left, perSecond);
+        brake.Counted("a", Left, perSecond);
         brake.Worked("a", Second, perSecond);
         return brake;
     }

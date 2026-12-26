@@ -276,7 +276,7 @@ public class EngineDb : DbContext
 /// clock instead of the database's. <paramref name="fenceInBatch"/> chooses; null takes the engine's default
 /// (<see cref="FenceInBatch"/>).
 /// </summary>
-public sealed partial class EfStore(Func<EngineDb> create, bool postgres, bool? fenceInBatch = null) : IWorkerStore, IDueBacklogStore, IOwnerPollLookups
+public sealed partial class EfStore(Func<EngineDb> create, bool postgres, bool? fenceInBatch = null) : IWorkerStore, IDueBacklogStore, IOwnerPollLookups, IPollsByPartition
 {
     public Func<long>? FoundationClock => null;
 

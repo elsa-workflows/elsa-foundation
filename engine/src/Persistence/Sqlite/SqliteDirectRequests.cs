@@ -80,9 +80,10 @@ public static partial class SqliteEmbeddedHosting
             return BindProtectedRootStarts(scope, protect);
         }
 
-        internal IProtectedRootStarts BindProtectedRootStarts(Contract.BoundScope scope, ProtectRootStartAsync protect) =>
+        /// <param name="triggered">Whether these starts are due for a trigger that the runtime stored earlier, so that they are never held back.</param>
+        internal IProtectedRootStarts BindProtectedRootStarts(Contract.BoundScope scope, ProtectRootStartAsync protect, bool triggered = false) =>
             new BoundProtectedRootStarts(actorType,
-                (operation, spec, token, caller) => admission.StartProtectedAsync(new(scope.Tenant, operation, spec), protect, token, caller),
+                (operation, spec, token, caller) => admission.StartProtectedAsync(new(scope.Tenant, operation, spec, Triggered: triggered), protect, token, caller),
                 (reference, token) => admission.ReadRootBirthFingerprintAsync(scope.Tenant, reference, token));
 
         internal Task<string?> ClaimExclusiveKeyAsync(string tenant, string reference, string exclusiveKey, CancellationToken token) =>
@@ -208,6 +209,8 @@ public static partial class SqliteEmbeddedHosting
                 using var file = AcquireFile(path);
                 return await ForFile(file).ReadTimeAsync(token);
             }
+
+            public void RequireRoomForStart(string tenant) => owner.Pressure?.RequireRoomForStart(tenant);
 
             public async Task<string?> StartAsync(HeldRootRequest request, StartSpec spec, CancellationToken token)
             {

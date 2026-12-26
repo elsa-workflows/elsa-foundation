@@ -24,6 +24,8 @@ public sealed partial class EfStore
         await RefreshAdmissionPressureAsync(db, null, cancellationToken);
     }
 
+    private int? _partitionCount;   // a store's number of partitions never changes
+
     /// <param name="beat">The owner whose heartbeat this is, with the partitions that it holds and the store's time. Null on a host that only receives requests.</param>
     private async Task RefreshAdmissionPressureAsync(EngineDb db, (string Node, IReadOnlyList<OwnedEpoch> Owned, long Now)? beat, CancellationToken cancellationToken)
     {
@@ -39,17 +41,15 @@ public sealed partial class EfStore
                 db.Nodes.Any(owner => owner.Id == partition.Owner && owner.LagMs > 0))
             .Select(partition => partition.Id).ToListAsync(cancellationToken);
         _partitionCount ??= await db.Partitions.CountAsync(cancellationToken);
-        pressure.Brake.Refresh(behind.ToHashSet(), _partitionCount.Value);
+        pressure.Brake.Elsewhere(behind.ToHashSet(), _partitionCount.Value);
         if (beat is not var (node, owned, now)) return;
         var partitions = owned.Select(held => held.Partition).ToArray();
         // A start that an owner lost in a crash may never begin, so it does not count as waiting. The count reads every message that waits
         // in these partitions, through the index of messages that are not done, never the finished ones.
         var waiting = await db.Messages.CountAsync(row => partitions.Contains(row.Partition) && !row.Done && row.Kind == Kinds.Start &&
             row.Due <= now && row.Attempts == 0, cancellationToken);
-        pressure.Brake.Refresh(node, partitions.ToHashSet(), waiting);
+        pressure.Brake.Counted(node, partitions.ToHashSet(), waiting);
     }
-
-    private int? _partitionCount;   // a store's number of partitions never changes
 
     private bool SupportsDueBacklog => _owner is not null && OwnedCommit;
 

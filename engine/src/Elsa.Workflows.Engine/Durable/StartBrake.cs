@@ -1,12 +1,8 @@
 using System.Diagnostics.Metrics;
+using Microsoft.Extensions.Logging;
+using Contract = Elsa.Workflows.Engine.Contracts;
 
 namespace Elsa.Workflows.Engine.Durable;
-
-/// <summary>A host is behind once a new start would wait <paramref name="On"/> before it begins, and it has caught up when that wait is down to <paramref name="Off"/>.</summary>
-internal sealed record StartBrakeOptions(TimeSpan On, TimeSpan Off)
-{
-    internal static StartBrakeOptions Default { get; } = new(TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(2));
-}
 
 /// <summary>
 /// Keeps a host from accepting more starts than it can begin in time. A start that is accepted is stored, and waits there
@@ -14,11 +10,11 @@ internal sealed record StartBrakeOptions(TimeSpan On, TimeSpan Off)
 /// <para>
 /// The host counts the stored starts that wait for its owners: one more for each that it accepts (<see cref="Accepted"/>),
 /// fewer for those that an owner begins (<see cref="Worked"/>), and the store's own count at each heartbeat, which also knows
-/// the starts that other hosts accepted (<see cref="Refresh(string, IReadOnlySet{int}, int)"/>). It also measures its pace:
-/// how many stored starts its owners begin in a second of work. Only work that an owner does while starts wait for it
-/// counts, because without them it shows how fast starts came, not how fast the owner is. The count and the pace together
-/// say how long a new start would wait. The two levels of <see cref="StartBrakeOptions"/> keep the brake from going on and
-/// off with every start.
+/// the starts that other hosts accepted (<see cref="Counted"/>). It also measures its pace: how many stored starts its
+/// owners begin in a second of work. Only a pass that an owner began with starts waiting for it counts, because without
+/// them it shows how fast starts came, not how fast the owner is. The count and the pace together say how long a new start
+/// would wait. The host is behind once that reaches <see cref="On"/>, and has caught up when it is down to
+/// <see cref="Off"/>: two levels, so that the brake does not go on and off with every start.
 /// </para>
 /// <para>
 /// An owner tells of its work when a pass ends, and under a heavy load one pass can take many seconds. So a start has also
@@ -30,10 +26,15 @@ internal sealed record StartBrakeOptions(TimeSpan On, TimeSpan Off)
 /// <para>
 /// The owners of one host are judged together. They share its processor and its connections, and a caller that is refused
 /// by one of them and tries again reaches another. Other hosts learn at each heartbeat how long a start would wait here
-/// (<see cref="ToPublish"/>), and this host learns which partitions belong to hosts that are behind.
+/// (<see cref="ToPublish"/>), and this host learns which partitions belong to hosts that are behind (<see cref="Elsewhere"/>).
+/// </para>
+/// <para>
+/// A start is refused in one of three places: on arrival when no partition could take it (<see cref="RequireRoom"/>), once it
+/// has its partition (<see cref="RequireRoomAt"/>), or before it runs in this host's memory (<see cref="RequireRoomHere"/>).
+/// The caller decides which starts these apply to: only those that somebody outside the engine asks for.
 /// </para>
 /// </summary>
-internal sealed class StartBrake
+internal sealed class StartBrake(TimeProvider clock)
 {
     private sealed class Owner(string node)
     {
@@ -44,35 +45,38 @@ internal sealed class StartBrake
         internal TimeSpan Worked;                           // the work that the next measurement of its pace covers,
         internal int Begun;                                 // and the starts that it began in it
         internal IReadOnlySet<int> Partitions = None;       // what the store said it holds, at its last heartbeat
-        internal int Published = -1;                        // what the store holds for it; unknown before the first heartbeat
+        internal int Published = Unknown;                   // what the store holds for it
     }
 
     private static readonly IReadOnlySet<int> None = new HashSet<int>();
+    private static readonly TimeSpan On = TimeSpan.FromSeconds(5);          // a host is behind once a new start would wait this long,
+    private static readonly TimeSpan Off = TimeSpan.FromSeconds(2);         // and has caught up when the wait is down to this
     private static readonly TimeSpan Measured = TimeSpan.FromSeconds(1);    // how much work one measurement of the pace covers
+    private static readonly TimeSpan Longest = TimeSpan.FromMilliseconds(int.MaxValue);     // the longest wait that the store can hold
     private const int Fewest = 64;                                          // fewer waiting starts never make a host behind
+    private const int Unknown = -1;                                         // the store may hold anything: before the first heartbeat, or after a write whose outcome nobody learned
     private static readonly Gauge<long> Wait = EngineMetrics.Meter.CreateGauge<long>("elsa.engine.starts.wait", "ms",
         "How long a new start would wait on this host before it begins.");
     private static readonly Lazy<Counter<long>> Refusals = EngineMetrics.CreateCounter("elsa.engine.starts.braked", "{start}",
         "Number of starts refused because they would have waited too long.");
 
-    private readonly StartBrakeOptions _options;
-    private readonly TimeProvider _time;
     private readonly object _sync = new();
     private Owner[] _owners = [];
-    private long _behindMs;         // how long a start would wait on this host while it is behind; 0 while it keeps up
+    private int _behindMs;          // how long a start would wait on this host while it is behind; 0 while it keeps up
     private IReadOnlySet<int> _elsewhere = None;    // the partitions of owners on other hosts that are behind
     private int _partitions;                        // how many partitions the store has; 0 before the first heartbeat
 
-    internal StartBrake(StartBrakeOptions options, TimeProvider time)
-    {
-        ArgumentOutOfRangeException.ThrowIfLessThan(options.Off, TimeSpan.FromMilliseconds(1));
-        ArgumentOutOfRangeException.ThrowIfLessThan(options.On, options.Off);
-        _options = options;
-        _time = time;
-    }
-
     /// <summary>Called when this host falls behind (true) or has caught up (false), with how long a start would wait on it.</summary>
     internal Action<bool, TimeSpan>? Changed { get; set; }
+
+    /// <summary>Tells an operator through <paramref name="logger"/> when this host falls behind and when it has caught up.</summary>
+    internal void LogTo(ILogger logger) => Changed = (behind, wait) =>
+    {
+        if (behind)
+            logger.LogWarning("A new workflow would wait {Wait} on this host before it begins. Until the host has caught up, new starts for it " +
+                "are refused as NodeBusy. Timers, schedules, events and running workflows are not held back.", wait);
+        else logger.LogInformation("This host has caught up. It takes new workflow starts again.");
+    };
 
     /// <summary>The owners on this host that the brake knows.</summary>
     internal IReadOnlyList<string> LocalNodes => [.. Volatile.Read(ref _owners).Select(owner => owner.Node)];
@@ -94,6 +98,27 @@ internal sealed class StartBrake
                 foreach (var owner in Volatile.Read(ref _owners)) behind += Volatile.Read(ref owner.Partitions).Count;
             return behind > 0 && behind >= Volatile.Read(ref _partitions);
         }
+    }
+
+    /// <summary>Refuses a start on arrival when no partition could take it.</summary>
+    internal void RequireRoom()
+    {
+        if (IsBehindEverywhere) throw Refused("arrival");
+    }
+
+    /// <summary>
+    /// Refuses a start that goes to <paramref name="partition"/> when the host of its owner is behind. It is not moved to
+    /// another partition: the hosts that keep up would then get every start.
+    /// </summary>
+    internal void RequireRoomAt(int partition)
+    {
+        if (IsBehindAt(partition)) throw Refused("placement");
+    }
+
+    /// <summary>Refuses a start that would run in this host's memory when this host is behind.</summary>
+    internal void RequireRoomHere()
+    {
+        if (IsBehind) throw Refused("arrival");
     }
 
     /// <summary>Counts a start that this host stored in <paramref name="partition"/>, if one of its own owners holds that.</summary>
@@ -124,48 +149,60 @@ internal sealed class StartBrake
                 }
             }
             owner.Waiting = Math.Max(0, owner.Waiting - starts);
-            owner.Heard = _time.GetTimestamp();
+            owner.Heard = clock.GetTimestamp();
         }
         Judge();
     }
 
-    /// <summary>What the store should hold for <paramref name="node"/> now, in milliseconds, or null when it holds that already.</summary>
+    /// <summary>
+    /// What the store should hold for <paramref name="node"/> now, in milliseconds, or null when it holds that already. The
+    /// caller writes the value and confirms it with <see cref="Published"/>. Until then the store may hold anything, so a
+    /// write whose outcome nobody learned is made again at the next heartbeat.
+    /// </summary>
     internal int? ToPublish(string node)
     {
-        var wait = (int)Math.Min(int.MaxValue, Volatile.Read(ref _behindMs));
-        return wait == Volatile.Read(ref Local(node).Published) ? null : wait;
+        var owner = Local(node);
+        var wait = Volatile.Read(ref _behindMs);
+        if (wait == Volatile.Read(ref owner.Published)) return null;
+        Volatile.Write(ref owner.Published, Unknown);
+        return wait;
     }
 
     /// <summary>Tells that the store holds <paramref name="waitMs"/> for <paramref name="node"/>.</summary>
     internal void Published(string node, int waitMs) => Volatile.Write(ref Local(node).Published, waitMs);
 
-    /// <summary>Takes in what the store knew at the heartbeat of the owner <paramref name="node"/> on this host.</summary>
+    /// <summary>Takes in what the store counted at the heartbeat of the owner <paramref name="node"/> on this host.</summary>
     /// <param name="node">That owner.</param>
     /// <param name="owned">The partitions that it holds.</param>
     /// <param name="waiting">The stored starts that wait in them, whichever host accepted them.</param>
-    internal void Refresh(string node, IReadOnlySet<int> owned, int waiting)
+    internal void Counted(string node, IReadOnlySet<int> owned, int waiting)
     {
         var owner = Local(node);
         Volatile.Write(ref owner.Partitions, owned);
-        lock (_sync) SetWaiting(owner, waiting);
+        lock (_sync)
+        {
+            SetWaiting(owner, waiting);
+            // An owner that holds nothing begins nothing. Its last pace must not count for the host.
+            if (owned.Count == 0) (owner.PerSecond, owner.Worked, owner.Begun) = (0, TimeSpan.Zero, 0);
+        }
         Judge();
     }
 
     /// <summary>Takes in what the store knew of the other hosts.</summary>
-    /// <param name="behindElsewhere">The partitions of owners on other hosts that are behind.</param>
+    /// <param name="behind">The partitions of owners on other hosts that are behind.</param>
     /// <param name="partitions">How many partitions the store has.</param>
-    internal void Refresh(IReadOnlySet<int> behindElsewhere, int partitions)
+    internal void Elsewhere(IReadOnlySet<int> behind, int partitions)
     {
-        Volatile.Write(ref _elsewhere, behindElsewhere);
+        Volatile.Write(ref _elsewhere, behind);
         Volatile.Write(ref _partitions, partitions);
     }
 
     /// <summary>The refusal of a start that would wait too long. Its caller may try again in a second.</summary>
     /// <param name="at">Where it was refused, for the metric: on arrival, or once it had a partition.</param>
-    internal static RootAdmissionRefused Refuse(string at)
+    private static RootAdmissionRefused Refused(string at)
     {
         EngineMetrics.Add(Refusals, 1, new("at", at));
-        return new(Elsa.Workflows.Engine.Contracts.RefusalReason.NodeBusy, TimeSpan.FromSeconds(1));
+        return new(Contract.RefusalReason.NodeBusy, TimeSpan.FromSeconds(1));
     }
 
     /// <summary>Says again whether the host is behind, after a change to what waits or to its pace.</summary>
@@ -175,22 +212,28 @@ internal sealed class StartBrake
         TimeSpan wait;
         lock (_sync)
         {
-            var (waiting, perSecond) = (_owners.Sum(owner => owner.Waiting), _owners.Sum(owner => owner.PerSecond));
-            var silent = _owners.Where(owner => owner.Waiting > 0).Select(owner => _time.GetElapsedTime(owner.Heard)).DefaultIfEmpty().Max();
-            var estimate = perSecond == 0 ? TimeSpan.Zero : TimeSpan.FromSeconds(waiting / perSecond);
-            wait = waiting < Fewest ? TimeSpan.Zero : silent > estimate ? silent : estimate;
+            var (waiting, perSecond, silence) = (0, 0d, TimeSpan.Zero);
+            foreach (var owner in _owners)
+            {
+                waiting += owner.Waiting;
+                perSecond += owner.PerSecond;
+                if (owner.Waiting > 0 && clock.GetElapsedTime(owner.Heard) is var silent && silent > silence) silence = silent;
+            }
+            // A start waits for those before it at the host's pace, and at least for as long as an owner has been silent.
+            var seconds = Math.Max(perSecond == 0 ? 0 : waiting / perSecond, silence.TotalSeconds);
+            wait = waiting < Fewest ? TimeSpan.Zero : seconds < Longest.TotalSeconds ? TimeSpan.FromSeconds(seconds) : Longest;
             was = _behindMs > 0;
-            behind = wait >= _options.On || was && wait > _options.Off;
-            Volatile.Write(ref _behindMs, behind ? (long)wait.TotalMilliseconds : 0);
+            behind = wait >= On || was && wait > Off;
+            Volatile.Write(ref _behindMs, behind ? (int)wait.TotalMilliseconds : 0);
         }
-        Wait.Record((long)wait.TotalMilliseconds);
+        EngineMetrics.Record(Wait, (long)wait.TotalMilliseconds);
         if (behind != was) Changed?.Invoke(behind, wait);
     }
 
     /// <summary>Sets how many starts wait for <paramref name="owner"/>. Its silence counts from when the first of them began to wait.</summary>
     private void SetWaiting(Owner owner, int waiting)
     {
-        if (owner.Waiting == 0) owner.Heard = _time.GetTimestamp();
+        if (owner.Waiting == 0) owner.Heard = clock.GetTimestamp();
         owner.Waiting = waiting;
     }
 

@@ -42,7 +42,11 @@ internal sealed class InboxPoll(StoreSnapshot snapshot, long until, int limit)
     /// </summary>
     private IQueryable<StoredMessage> PageOfTargets(IQueryable<StoredMessage> offered, int[] partitions)
     {
-        var owned = Partitions.Where(partition => partitions.Contains(partition.Id)).OrderBy(partition => partition.Id).Take(partitions.Length);
+        // In the order in which the worker asks for them, which is where its round has come to. Without this sort PostgreSQL touches three
+        // times as many pages for an idle owner of 1,024 partitions (pg-root-poll-plan).
+        var first = partitions[0];
+        var owned = Partitions.Where(partition => partitions.Contains(partition.Id))
+            .OrderBy(partition => partition.Id < first ? 1 : 0).ThenBy(partition => partition.Id).Take(partitions.Length);
         // Messages without a delay and those with one each have their own order in the index, and neither waits for the other.
         var sent = owned.SelectMany(partition => offered.Where(row => row.Partition == partition.Id && row.Seen < partition.Epoch && row.Due <= 0)
             .OrderBy(row => row.Due).ThenBy(row => row.Seq).Take(limit), (partition, row) => new { partition.Id, partition.Epoch, row.Target }).Take(limit);

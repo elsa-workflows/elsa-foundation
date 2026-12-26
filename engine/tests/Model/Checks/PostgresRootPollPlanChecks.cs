@@ -94,6 +94,8 @@ internal static class PostgresRootPollPlanChecks
         store.BindWorkerNode();
         var owned = await store.TakeAsync(Enumerable.Range(0, Partitions).ToArray(), "poll-plan", Defaults.Lease, stop);
         Check(owned.Taken.Count == Partitions, "one owner takes every partition, so its poll is the owned-set form");
+        Check(store is IPollsByPartition { PollsByPartition: true },
+            "the owner's store says that it fills a page from one partition after the other, so that the owner reads its partitions in turn");
         // A store with no roots bound polls the owned set in the plain row form.
         var unbound = new EfStore(Open, postgres: true, fenceInBatch: true) { CommitSql = CommitSql.Owned };
         Check((await unbound.PollAsync(owned.Taken, TimeSpan.FromSeconds(10), 500, stop)).Messages.Count == 0,
@@ -140,6 +142,9 @@ internal static class PostgresRootPollPlanChecks
             $"a target whose due-order window is all later rows starts at its earliest due row ({ordered.Count} rows)");
         await db.Database.ExecuteSqlRawAsync("""UPDATE "elsa_engine_message" SET "Done" = true WHERE "Id" LIKE 'order-%' OR "Id" LIKE 'stall-%'""", stop);
         var (tenThousand, tenThousandGeneric) = await PollDue(10_000);
+        var full = await PageIds();
+        Check(full.Count == limit && full.Select(id => int.Parse(id["due-".Length..], System.Globalization.CultureInfo.InvariantCulture) % Partitions).Distinct().Count() == 1,
+            "a full page comes from one partition, although rows as old wait in the others");
         var (hundredThousand, hundredThousandGeneric) = await PollDue(100_000);
         foreach (var (mode, small, large) in new[] { ("custom", tenThousand, hundredThousand), ("generic", tenThousandGeneric, hundredThousandGeneric) })
         {
