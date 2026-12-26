@@ -467,7 +467,7 @@ describe("Choose data for an activity input", () => {
     expect(document.querySelector(".wf-data-chooser")).not.toBeNull();
   });
 
-  it("asks again once a save it was waiting for is acknowledged", async () => {
+  it("asks again once the workflow has a newer saved revision", async () => {
     const requestSources = vi.fn()
       .mockResolvedValueOnce(answer("stale", { code: "activity-data.base-changed" }))
       .mockResolvedValueOnce(answer("supported", { sources }));
@@ -800,18 +800,22 @@ describe("Choose data after review round 1", () => {
     for (const label of document.querySelectorAll(".wf-data-chooser-group-label")) expect(label.getAttribute("aria-hidden")).toBe("true");
   });
 
-  it("waits out a stale answer while the editor's own save is in flight", async () => {
-    const requestSources = vi.fn()
-      .mockResolvedValueOnce(answer("stale", { code: "activity-data.base-changed" }))
-      .mockResolvedValueOnce(answer("supported", { sources }));
-    const first = host({ requestSources, saving: true });
-    const container = render({ dataHost: first });
+  it("asks nothing while the editor's own save is in flight, and stores a choice made meanwhile", async () => {
+    const changes: ActivityNode[] = [];
+    const requestSources = vi.fn(async () => answer("supported", { sources }));
+    const first = host({ requestSources });
+    const container = render({ dataHost: first, onChange: next => changes.push(next) });
     await openChooser(container);
-    await vi.waitFor(() => expect(chooser()?.textContent).toContain("Updating for your latest changes"));
-    expect(chooser()?.textContent).not.toContain("changed somewhere else");
-    expect(requestSources).toHaveBeenCalledTimes(1);
-    flushSync(() => setHost({ ...first, saving: false, baseRevision: "base-2" }));
     await vi.waitFor(() => expect(option("Whole output", "Get customer")).toBeDefined());
+    flushSync(() => setHost({ ...first, saving: true }));
+    await vi.waitFor(() => expect(chooser()?.textContent).toContain("Updating for your latest changes"));
+    flushSync(() => option("Whole output", "Get customer")!.click());
+    await settle();
+    expect(requestSources).toHaveBeenCalledTimes(1);
+    expect(changes).toHaveLength(0);
+
+    flushSync(() => setHost({ ...first, saving: false, baseRevision: "base-2" }));
+    await vi.waitFor(() => expect(changes).toHaveLength(1));
   });
 
   it("offers a reload when the workflow changed somewhere else", async () => {
@@ -892,13 +896,13 @@ describe("Choose data after review round 2", () => {
   const lostNote = () => document.querySelector(".wf-data-chooser-lost");
 
   // Opens the chooser on a first listing, starts a refresh for rev-2 and chooses Get order while it runs.
-  async function chooseWhileRefreshing(changes: ActivityNode[], hostOverrides: Partial<ActivityDataSelectionHost> = {}) {
+  async function chooseWhileRefreshing(changes: ActivityNode[]) {
     const pending: Array<(result: ActivityDataContextResult) => void> = [];
     const failures: Array<(error: Error) => void> = [];
     const first = host({ requestSources: vi.fn(() => new Promise<ActivityDataContextResult>((resolve, reject) => {
       pending.push(resolve);
       failures.push(reject);
-    })), ...hostOverrides });
+    })) });
     const container = render({ dataHost: first, onChange: next => changes.push(next) });
     await openChooser(container);
     pending[0]!(answer("supported", { sources }));
@@ -925,11 +929,10 @@ describe("Choose data after review round 2", () => {
 
   it.each([
     ["fails", null],
-    ["ends stale while saving", answer("stale", { documentRevision: "rev-2", code: "activity-data.base-changed" })],
     ["is refused", answer("denied", { documentRevision: "rev-2", code: "activity-data.denied" })]
   ])("drops a pending choice silently when the refresh %s", async (_name, outcome) => {
     const changes: ActivityNode[] = [];
-    const { pending, failures } = await chooseWhileRefreshing(changes, { saving: true });
+    const { pending, failures } = await chooseWhileRefreshing(changes);
     if (outcome) pending[1]!(outcome);
     else failures[1]!(new Error("offline"));
     await vi.waitFor(() => expect(chooser()?.querySelector("[role='listbox']")).toBeNull());

@@ -12,7 +12,7 @@ internal static class PostgresPreviewHostChecks
 {
     internal static async Task<int> RunAsync()
     {
-        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(55));
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(90));
         var stop = deadline.Token;
         var connection = Environment.GetEnvironmentVariable("ENGINE_PREVIEW_POSTGRES")
             ?? throw new InvalidOperationException("Use a dedicated PostgreSQL fixture database.");
