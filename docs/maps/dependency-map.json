@@ -14121,8 +14121,23 @@
         },
         {
           "type": "internal",
+          "id": "Elsa.Decisions.Workflows",
+          "path": "modules/Decisions/src/Workflows/Elsa.Decisions.Workflows.csproj"
+        },
+        {
+          "type": "internal",
           "id": "Elsa.Activities.Http",
           "path": "modules/Http/src/Elsa.Activities.Http/Elsa.Activities.Http.csproj"
+        },
+        {
+          "type": "internal",
+          "id": "Elsa.Integrations.Connectors.Microsoft365",
+          "path": "modules/Integrations/src/Connectors/Microsoft365/Elsa.Integrations.Connectors.Microsoft365.csproj"
+        },
+        {
+          "type": "internal",
+          "id": "Elsa.Integrations.Connectors.Slack",
+          "path": "modules/Integrations/src/Connectors/Slack/Elsa.Integrations.Connectors.Slack.csproj"
         },
         {
           "type": "internal",
