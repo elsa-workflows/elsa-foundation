@@ -10,7 +10,10 @@ namespace Elsa.Workflows.Engine.Actors;
 /// A place where the engine can keep its state. A host selects one by <see cref="Name"/>. A provider brings its own settings,
 /// such as a connection string, when it is registered.
 /// </summary>
-/// <remarks>The store that a provider creates is experimental in Elsa 4.0 (<see cref="IEngineStore"/>).</remarks>
+/// <remarks>
+/// The store that a provider creates is experimental in Elsa 4.0 (<see cref="IEngineStore"/>). A provider can only be
+/// written in this repository for now: a store also needs types that are internal to the engine.
+/// </remarks>
 public interface IEngineStoreProvider
 {
     /// <summary>The name that selects this provider. Case and surrounding spaces are ignored.</summary>
