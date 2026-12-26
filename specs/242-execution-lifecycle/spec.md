@@ -6,7 +6,7 @@ Delivery: [#2960](https://github.com/elsa-workflows/elsa-foundation/issues/2960)
 
 ## Purpose
 
-Prove the existing durable background-work path with a second composition consumer before extracting a neutral execution API. [Spec 241](../241-native-durable-offload/spec.md) remains the completed native proof; this unit does not expand its acceptance retroactively.
+Prove the existing durable background-work path with a second composition consumer before extracting a neutral execution API. [Spec 241](https://github.com/elsa-workflows/elsa-foundation/blob/0ca147264ba72bca1bfa7b8a6e8aae30e52f418d/specs/241-native-durable-offload/spec.md) remains the completed native proof; this unit does not expand its acceptance retroactively.
 
 ## This change
 
@@ -53,7 +53,7 @@ These are required semantic boundaries, not a new universal DTO hierarchy. BPMN 
 
 ## Evidence and limits
 
-Record commands and results in [plan.md](plan.md). Existing native acceptance lives in [spec 241 quickstart](../241-native-durable-offload/quickstart.md). New BPMN cases exercise the current embedded interpreter; they do not prove released `Bpmn.Semantics` parity, direct hosting, simultaneous cluster ownership, Orleans or the full connector/agent program.
+Record commands and results in [plan.md](plan.md). Existing native acceptance lives in [spec 241 quickstart](https://github.com/elsa-workflows/elsa-foundation/blob/0ca147264ba72bca1bfa7b8a6e8aae30e52f418d/specs/241-native-durable-offload/quickstart.md). New BPMN cases exercise the current embedded interpreter; they do not prove released `Bpmn.Semantics` parity, direct hosting, simultaneous cluster ownership, Orleans or the full connector/agent program.
 
 The current child-fault protocol is opt-in: Flowchart handles child faults and becomes Faulted, while Sequence halts with a blocking incident and retains its Running activity status even when the workflow is Faulted. The compatibility tests preserve this existing distinction; they do not prescribe it for a future direct host or normalize all composite statuses.
 

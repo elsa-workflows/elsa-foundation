@@ -12,7 +12,7 @@ namespace Elsa.Activities.Compensation.Activities;
 /// </para>
 /// <para>
 /// Only a scope that is running forward confirms; during recovery the scope decides alone and a Confirm changes
-/// nothing. See <c>specs/258-compensation-nesting</c>.
+/// nothing.
 /// </para>
 /// </remarks>
 [ActivityPalette(AncestorActivityTypes = [CompensationScope.ActivityTypeKey], Description = "Confirm requires an enclosing Compensation Scope.")]

@@ -76,6 +76,7 @@ export function PublicationReviewDialog({
       && (versionSelection.mode === "automatic"
         || review.versionPreflight.requestedVersion === versionSelection.requestedVersion.trim()));
   const matchingVersionPreflight = versionEvidenceMatches ? review.versionPreflight : undefined;
+  const versionExists = Boolean(matchingVersionPreflight?.existingVersionId);
   const currentSelectionMatches = review.intent.action === intent.action
     && review.intent.slotName === intent.slotName
     && review.intent.expectedPublicationId === intent.expectedPublicationId
@@ -212,10 +213,10 @@ export function PublicationReviewDialog({
                       : occupancy.kind === "publication")
                       ? <>Update the published workflow{selectedChannel !== review.policy.defaultSlotName
                           ? <> in <strong>{selectedChannel}</strong></>
-                          : " with your latest changes"}.</>
+                          : versionExists ? null : " with your latest changes"}.</>
                       : selectedChannel && selectedChannel !== review.policy.defaultSlotName
-                      ? <>Publish your changes to <strong>{selectedChannel}</strong>.</>
-                      : "Make your latest changes available to run."}
+                      ? <>Publish {versionExists ? "this version" : "your changes"} to <strong>{selectedChannel}</strong>.</>
+                      : versionExists ? "Make this version available to run." : "Make your latest changes available to run."}
                   </p>}
             </div>
           </header>
@@ -354,7 +355,7 @@ export function PublicationReviewDialog({
                 ) : null}
 
                 <div className="wf-publication-overview">
-                  {versionSelection.mode === "automatic" ? <p className="wf-publication-selection">Version <strong>{matchingVersionPreflight?.resolvedVersion || review.proposedVersion}</strong></p> : null}
+                  {versionSelection.mode === "automatic" ? <p className="wf-publication-selection">Version <strong>{matchingVersionPreflight?.resolvedVersion || review.proposedVersion}</strong>{versionExists ? " already matches your draft, so no new version is made." : null}</p> : null}
                   <p className="wf-publication-change-summary"><strong>Changes:</strong> {summaryChanges ? compactChangeSummary(summaryChanges, !!reviewedPreflight) : comparisonUnavailableMessage(occupancy, selectedChannel)}</p>
                   {!reviewedPreflight || !changes ? <p className="wf-publication-change-summary">{reviewedPreflight ? `Trigger changes: ${triggerSummary}` : "Trigger changes have not been checked."}</p> : null}
                 </div>
@@ -413,7 +414,7 @@ export function PublicationReviewDialog({
                         <legend>Version assignment</legend>
                         {versionSelection.mode === "automatic" ? (
                           <p className="wf-publication-selection">
-                            Next version: <strong>{matchingVersionPreflight?.resolvedVersion || review.proposedVersion}</strong>
+                            {versionExists ? "Latest version" : "Next version"}: <strong>{matchingVersionPreflight?.resolvedVersion || review.proposedVersion}</strong>
                           </p>
                         ) : null}
                         <label className="wf-publication-version-option">
@@ -532,7 +533,7 @@ function PublicationSuccess({ review }: { review: PublicationReviewState }) {
         <dl className="wf-publication-detail-grid">
           <DecisionFact label="Executable" value={review.published?.artifactId ?? "—"} />
           <DecisionFact label="Source Reference" value={review.published?.sourceReferenceId ?? "—"} />
-          <DecisionFact label="Promoted version ID" value={review.promotedVersionId ?? "—"} />
+          <DecisionFact label="Version ID" value={review.published?.versionId ?? "—"} />
         </dl>
       </TechnicalDetails>
     </section>
@@ -642,7 +643,7 @@ function publicationStatusMessage(
   if (review.phase === "publishing") {
     const messages = {
       saving: "Saving changes…",
-      promoting: "Creating a version…",
+      promoting: "Preparing the version…",
       preflight: "Checking for conflicts…",
       publishing: "Publishing…"
     };

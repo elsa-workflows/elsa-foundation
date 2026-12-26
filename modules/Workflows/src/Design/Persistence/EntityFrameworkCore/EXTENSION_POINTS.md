@@ -47,7 +47,9 @@ reads there and throws `WorkflowDraftChangedException` when they differ, so a pr
 caller saw. The draft row has no concurrency token, so its content is the compare-and-set operand; the comparison knows
 nothing of what the caller checked. A null or blank hash is refused before anything is read. The hash is not part of
 the promotion's request fingerprint: a replay of a succeeded promotion returns the original version id and writes
-nothing, whatever hash it carries.
+nothing, whatever hash it carries. A draft that equals the latest version, with its layout and its activity names and
+descriptions, is not saved again: without a requested version, the promotion returns the id of that version.
+`WorkflowPromotionAssessor` decides this for the promotion and for the preflight, so a replacement uses it too.
 
 A save that loses an optimistic-concurrency race, because a row changed after it was read, surfaces
 as a `DesignPersistenceException` with `FailureKind` `Concurrency`. Nothing was committed, so reading

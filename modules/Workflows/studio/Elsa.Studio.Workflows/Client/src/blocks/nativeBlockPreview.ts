@@ -1,3 +1,4 @@
+import { normalizeOutcome } from "../workflow-model/outcomes";
 import { getChildSlots, sequenceStructureKind, flowchartStructureKind } from "../workflow-model/workflowAdapter";
 import { indexActivityPresentation, resolveActivityLabel } from "../activities/activityPresentation";
 import { bpmnElementTypeLabel, bpmnStructureKind, type BpmnElement } from "../bpmn/bpmnTypes";
@@ -53,7 +54,7 @@ export function describeNativeBlockChange(before: NativeBlockDocument, after: Na
         if (!connection || typeof connection !== "object") continue;
         const value = connection as { source?: { nodeId?: string; port?: string }; target?: { nodeId?: string } };
         if (!value.source?.nodeId || !value.target?.nodeId) continue;
-        connections.set(JSON.stringify([node.nodeId, connection]), `${label(value.source.nodeId)} (${value.source.port || "Done"}) → ${label(value.target.nodeId)} in ${label(node.nodeId)}`);
+        connections.set(JSON.stringify([node.nodeId, connection]), `${label(value.source.nodeId)} (${normalizeOutcome(value.source.port)}) → ${label(value.target.nodeId)} in ${label(node.nodeId)}`);
       }
       if (node.structure?.kind === bpmnStructureKind && Array.isArray(payload?.elements)) {
         const authored = payload.elements as BpmnElement[];

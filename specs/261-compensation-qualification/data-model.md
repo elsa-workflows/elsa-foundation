@@ -1,6 +1,6 @@
 # Data model: qualifying native compensation (M5)
 
-Extends [spec 260 data-model.md](../260-compensation-operator-actions/data-model.md). The authored step structure is unchanged, and so is every table: there is no schema migration. What changes is three scope inputs, a scope state version, one runtime intent field, one additive journal field and new validation codes.
+Extends [spec 260 data-model.md](https://github.com/elsa-workflows/elsa-foundation/blob/7fd539281749f1c1c4626710a82bf053ab805d26/specs/260-compensation-operator-actions/data-model.md). The authored step structure is unchanged, and so is every table: there is no schema migration. What changes is three scope inputs, a scope state version, one runtime intent field, one additive journal field and new validation codes.
 
 ## Scope inputs (new, OD17 A)
 

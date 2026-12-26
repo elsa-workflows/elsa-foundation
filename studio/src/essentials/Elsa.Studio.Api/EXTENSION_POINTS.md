@@ -73,7 +73,7 @@ Studio API is the composition root for Studio.Core contracts. Frontend lifecycle
 - Kind: Contributor; optional metadata on a route contribution.
 - Signature: `StudioRouteContribution.workspace?: { resourceKey?(location: URL): string | null | undefined }`, with `useStudioWorkspaceTitle(title, detail?)`, `useStudioRouteLocation()`, `useStudioWorkspaceWhenActive()`, `useStudioWorkspaceRetainedEffect(effect, deps, onReturn?)` and `openStudioWorkspaceTab(path, { activate? })` for screens.
 - Register: set `workspace` on `api.routes.add(...)` or a feature-area route. Navigation guards read `StudioNavigationRequest.intent` (`navigate`, `close`, `probe`).
-- Known implementations: Workflows definitions, templates, Activity Definitions and upgrade plans (intra-domain). The workspace tab host itself is not replaceable. See spec [1188](../../../../specs/1188-studio-workspace-tabs/spec.md).
+- Known implementations: Workflows definitions, templates, Activity Definitions and upgrade plans (intra-domain). The workspace tab host itself is not replaceable. See spec [1188](https://github.com/elsa-workflows/elsa-foundation/blob/0ca147264ba72bca1bfa7b8a6e8aae30e52f418d/specs/1188-studio-workspace-tabs/spec.md).
 
 ### Activity implementation editor admission (SDK — Elsa.Studio.Hosting)
 

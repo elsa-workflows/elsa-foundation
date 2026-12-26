@@ -1,7 +1,7 @@
 # Elsa.Workflows.Design.Reconciliation.Git
 
 GitOps for workflow definitions ([ADR 0034](../../../../docs/adr/0034-workflow-definitions-reconcile-from-and-export-to-git.md),
-[spec 085](../../../../specs/085-workflow-definition-gitops/spec.md)). Git is a **reconciliation
+[spec 085](https://github.com/elsa-workflows/elsa-foundation/blob/0ca147264ba72bca1bfa7b8a6e8aae30e52f418d/specs/085-workflow-definition-gitops/spec.md)). Git is a **reconciliation
 source + export sink layered on the operational catalog** — never a replacement store, never on the
 runtime read path. v1 is **single-writer**.
 

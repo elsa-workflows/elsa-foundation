@@ -61,6 +61,15 @@ describe("activity version change model", () => {
     expect(impact.unresolvedOutcomeKeys).toEqual(["Removed"]);
   });
 
+  it.each([undefined, null])("counts a connection with port %s as a connected Done outcome", port => {
+    const draft = makeDraft(), root = draft.state.rootActivity!;
+    root.structure!.payload.connections = [{ source: { nodeId: "first", port }, target: { nodeId: "other" } }];
+
+    const impact = analyzeActivityVersionChange(draft, findActivityOccurrence(root, "first")!, oldVersion, version("version-3", "3.0.0", [], ["Approved"]), diff, "occurrence");
+
+    expect(impact.unresolvedOutcomeKeys).toEqual(["Done"]);
+  });
+
   it("rejects a stale draft or occurrence precondition without producing an edit", () => {
     const draft = makeDraft();
     const occurrence = findActivityOccurrence(draft.state.rootActivity, "first")!;
