@@ -49,8 +49,8 @@ test("keeps the block toolbar on one row until a block is selected", async ({ pa
 
 test("shows the minimap once the graph outgrows the canvas", async ({ page }) => {
   await openFlowchartWithOneStep(page);
-  await addWriteLinesFromPalette(page, 4);
-  await expect(page.locator("[data-graph-node-id]")).toHaveCount(5);
+  await addWriteLinesFromPalette(page, 14);
+  await expect(page.locator("[data-graph-node-id]")).toHaveCount(15);
   await expect.poll(async () => page.locator(".react-flow__minimap").count()).toBe(1);
 });
 
