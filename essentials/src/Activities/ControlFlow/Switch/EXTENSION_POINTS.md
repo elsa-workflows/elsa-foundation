@@ -4,7 +4,7 @@ This module does not expose replaceable service contracts in v1. Its activity-ow
 
 - `Switch.Case[{match}]` child slots (one per case, at most one branch activity each)
 - `Switch.Default` child slot (at most one branch activity)
-- A composite outcome per case match value, plus a `Default` outcome for the no-match branch
+- A composite outcome per case match value (`Done` for a blank one), plus a `Default` outcome for the no-match branch
 
 ## Cross-domain contributions
 

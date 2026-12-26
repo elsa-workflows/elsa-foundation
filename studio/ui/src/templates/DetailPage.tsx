@@ -1,4 +1,4 @@
-import React, { useEffect, useId, useRef, useState } from "react";
+import React, { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { RefreshCw } from "lucide-react";
 import { SkeletonRows, StudioAlert } from "../feedback/FeedbackStates";
 import { StudioButton } from "../forms/Button";
@@ -85,13 +85,16 @@ function SaveForm({ dirty, saving, error, onSave, onDiscard, loading, titleId, c
   useEffect(() => {
     if (!saving && document.activeElement === document.body && focused.current instanceof HTMLElement) focused.current.focus();
   }, [saving]);
-  const barRef = useSaveBarHeight();
+  const barRef = useSaveBarHeight(error);
   const formRef = useRef<HTMLFormElement>(null);
   const [attempted, setAttempted] = useState(false);
   useEffect(() => {
     if (!attempted) return;
     setAttempted(false);
-    formRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
+    const invalid = formRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]');
+    if (!invalid) return;
+    invalid.focus();
+    showWholeField(invalid);
   }, [attempted]);
   const save = async () => {
     await onSave();
@@ -103,7 +106,7 @@ function SaveForm({ dirty, saving, error, onSave, onDiscard, loading, titleId, c
     focused.current = document.activeElement;
     void save();
   }}>
-    <fieldset disabled={saving} onKeyUp={showWholeField}>{children}</fieldset>
+    <fieldset disabled={saving} onKeyUp={event => { if (event.key === "Tab") showWholeField(event.target as HTMLElement); }}>{children}</fieldset>
     <footer ref={barRef} className="studio-save-bar">
       {error ? <StudioAlert tone="danger">{error}</StudioAlert> : null}
       <span role="status">{dirty ? "You have unsaved changes." : ""}</span>
@@ -114,29 +117,32 @@ function SaveForm({ dirty, saving, error, onSave, onDiscard, loading, titleId, c
 }
 
 /**
- * Tab scrolls to the text cursor of a multi-line field, which leaves the field behind the save bar. A click must not
- * scroll, because the text would move away under the pointer.
+ * The browser scrolls no further than to the control, or only to the text cursor in it. That leaves the text under the
+ * field behind the save bar. Not for a click, because the text would move away under the pointer.
  */
-function showWholeField(event: React.KeyboardEvent<HTMLElement>) {
-  if (event.key === "Tab") (event.target as HTMLElement).scrollIntoView({ block: "nearest" });
+function showWholeField(control: HTMLElement) {
+  (control.closest(".studio-field") ?? control).scrollIntoView?.({ block: "nearest" });
 }
 
 /**
  * Tells the page and Studio's notices how much room the visible save bar takes: a failed save makes it taller, and the
  * bar of a page in a background tab takes none.
  */
-function useSaveBarHeight() {
+function useSaveBarHeight(error: React.ReactNode) {
   const barRef = useRef<HTMLElement>(null);
+  // Before the focus moves to an invalid field, which the observer below would be too late for.
+  useLayoutEffect(publishSaveBarHeight, [error]);
   useEffect(() => {
-    const publish = () => {
-      const heights = [...document.querySelectorAll<HTMLElement>(".studio-save-bar")].map(bar => bar.offsetHeight);
-      document.documentElement.style.setProperty("--studio-save-bar-height", `${Math.max(0, ...heights)}px`);
-    };
-    const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(publish);
+    const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(publishSaveBarHeight);
     observer?.observe(barRef.current!);
-    return () => { observer?.disconnect(); publish(); };
+    return () => { observer?.disconnect(); publishSaveBarHeight(); };
   }, []);
   return barRef;
+}
+
+function publishSaveBarHeight() {
+  const heights = [...document.querySelectorAll<HTMLElement>(".studio-save-bar")].map(bar => bar.offsetHeight);
+  document.documentElement.style.setProperty("--studio-save-bar-height", `${Math.max(0, ...heights)}px`);
 }
 
 export interface StudioPageSectionProps {

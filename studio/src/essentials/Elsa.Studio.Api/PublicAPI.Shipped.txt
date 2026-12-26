@@ -1,8 +1,8 @@
 #nullable enable
 Elsa.Studio.Api.Authorization.StudioBridgeAuthorization
 Elsa.Studio.Api.Authorization.StudioBridgePermissionRequirement
-Elsa.Studio.Api.Authorization.StudioBridgePermissionRequirement.SatisfyingPermissions.get -> System.Collections.Generic.IReadOnlyList<string!>!
-Elsa.Studio.Api.Authorization.StudioBridgePermissionRequirement.StudioBridgePermissionRequirement(params string![]! satisfyingPermissions) -> void
+Elsa.Studio.Api.Authorization.StudioBridgePermissionRequirement.Permission.get -> string!
+Elsa.Studio.Api.Authorization.StudioBridgePermissionRequirement.StudioBridgePermissionRequirement(string! permission) -> void
 Elsa.Studio.Api.Contracts.IStudioModuleManifestProvider
 Elsa.Studio.Api.Contracts.IStudioModuleManifestProvider.GetModuleRegistry(System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<Elsa.Studio.Api.Models.StudioModuleRegistryResponse!>!
 Elsa.Studio.Api.Contracts.IStudioModuleManifestProvider.GetModules(System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<Elsa.Studio.Api.Models.StudioModulesResponse!>!
@@ -189,9 +189,9 @@ override Elsa.Studio.Api.Models.StudioModulesResponse.ToString() -> string!
 override Elsa.Studio.Api.Options.StudioBackendManagementOptions.Equals(object? obj) -> bool
 override Elsa.Studio.Api.Options.StudioBackendManagementOptions.GetHashCode() -> int
 override Elsa.Studio.Api.Options.StudioBackendManagementOptions.ToString() -> string!
-static Elsa.Studio.Api.Authorization.StudioBridgeAuthorization.BuildPermissionPolicy(params string![]! satisfyingPermissions) -> Microsoft.AspNetCore.Authorization.AuthorizationPolicy!
+static Elsa.Studio.Api.Authorization.StudioBridgeAuthorization.BuildPermissionPolicy(string! permission) -> Microsoft.AspNetCore.Authorization.AuthorizationPolicy!
 static Elsa.Studio.Api.Extensions.StudioApiServiceCollectionExtensions.AddElsaStudioApi(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services, System.Action<Elsa.Studio.Api.Options.StudioApiOptions!>? configure = null) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
-static Elsa.Studio.Api.Extensions.StudioBridgeAuthorizationExtensions.RequireStudioBridgePermission<TBuilder>(this TBuilder builder, params string![]! satisfyingPermissions) -> TBuilder
+static Elsa.Studio.Api.Extensions.StudioBridgeAuthorizationExtensions.RequireStudioBridgePermission<TBuilder>(this TBuilder builder, string! permission) -> TBuilder
 static Elsa.Studio.Api.Models.StudioBackendManagementStatus.operator !=(Elsa.Studio.Api.Models.StudioBackendManagementStatus? left, Elsa.Studio.Api.Models.StudioBackendManagementStatus? right) -> bool
 static Elsa.Studio.Api.Models.StudioBackendManagementStatus.operator ==(Elsa.Studio.Api.Models.StudioBackendManagementStatus? left, Elsa.Studio.Api.Models.StudioBackendManagementStatus? right) -> bool
 static Elsa.Studio.Api.Models.StudioBackendReadSurface.operator !=(Elsa.Studio.Api.Models.StudioBackendReadSurface? left, Elsa.Studio.Api.Models.StudioBackendReadSurface? right) -> bool

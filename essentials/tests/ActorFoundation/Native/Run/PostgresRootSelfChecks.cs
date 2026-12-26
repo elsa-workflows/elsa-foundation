@@ -20,14 +20,14 @@ internal static class PostgresRootSelfChecks
         var stop = timeout.Token;
         var bare = Client();
         var scoped = Client();
-        var ingress = new PostgresRootAdmission(Open, TimeSpan.FromHours(1));
+        var ingress = new RootAdmission(Open, TimeSpan.FromHours(1));
         const string tenant = "issued-content";
         await ProductStore.PrepareAsync(Open, stop);
         KernelDb Ordinary() => new(options);
         var directOnly = new EfStore(Ordinary, postgres: true);
         await RequireFormatRefusal(() => directOnly.PartitionCountAsync(stop).AsTask());
         await RequireFormatRefusal(() => directOnly.TakeAsync(0, "old-reader", TimeSpan.FromMinutes(1), stop).AsTask());
-        await RequireFormatRefusal(() => new PostgresRootAdmission(Ordinary, TimeSpan.Zero).OpenJournalCursorAsync(stop));
+        await RequireFormatRefusal(() => new RootAdmission(Ordinary, TimeSpan.Zero).OpenJournalCursorAsync(stop));
         var reference = (await ingress.AdmitAsync(tenant, "birth", new("native", "wait"), cancellationToken: stop)).Reference;
         var creator = (await ingress.ReadPendingCreatorAsync(tenant, reference, stop))!;
         var actor = creator.Target.Id;

@@ -1,7 +1,16 @@
+using System.Text.Json;
+using Elsa.Activities;
+
 namespace Kernel.Native.Preview;
 
+using CompositeContext = Elsa.Activities.CompositeContext;
+using ChildCompleted = Elsa.Activities.ChildCompleted;
+using ChildFaulted = Elsa.Activities.ChildFaulted;
+
 /// <summary>An approval that waits for two direct, creation-bound messages, one for each of its gates.</summary>
-internal sealed class DirectApprovalWorkflow : CompositeActivity
+[Activity("Tests.DirectApproval"), Version("1.0.0"), ActivityOutcome("Done")]
+[ActivityChildSlot("Items", "items", "Items", ActivityChildSlotCardinalities.Many)]
+public sealed class DirectApprovalWorkflow : Elsa.Activities.CompositeActivity
 {
     internal const string Definition = "direct-approval";
     internal const string JobDefinition = "direct-approval-with-job";
@@ -15,9 +24,8 @@ internal sealed class DirectApprovalWorkflow : CompositeActivity
     internal const string SuccessorJobNode = "approval-follow-up";
     internal const string JobResult = "approval processed";
     internal const string First = "first", Second = "second";
-    public DirectApprovalWorkflow() { }
 
-    internal static Node Approval(string id) => TestWf.Node<DirectApprovalWorkflow>(id).With(TestWf.Node<Gate>(First), TestWf.Node<Gate>(Second));
+    internal static Node Approval(string id) => TestWf.Container<DirectApprovalWorkflow>(id, TestWf.Node<Gate>(First), TestWf.Node<Gate>(Second));
 
     internal static Workflow Build() => Wf.Workflow(Definition, Approval("approve"));
 
@@ -29,7 +37,7 @@ internal sealed class DirectApprovalWorkflow : CompositeActivity
         var work = TestWf.Job(JobNode, timesOut ? typeof(WaitForCancellation) : typeof(ProcessApproval), TimeSpan.FromSeconds(timesOut ? 2 : 20));
         var approve = Approval("approve");
         if (timesOut)
-            return Wf.Workflow(TimeoutDefinition, TestWf.Sequence("main", approve, TestWf.Node<CatchTimeout>(TimeoutBoundary).With(work)));
+            return Wf.Workflow(TimeoutDefinition, TestWf.Sequence("main", approve, TestWf.Container<CatchTimeout>(TimeoutBoundary, work)));
 
         var followUp = TestWf.Job<ProcessApproval>(SuccessorJobNode, TimeSpan.FromSeconds(20));
         return Wf.Workflow(TimedDefinition, TestWf.Sequence("main", approve, work, followUp));
@@ -41,7 +49,7 @@ internal sealed class DirectApprovalWorkflow : CompositeActivity
         if (releaseFile is not null)
             work.Inputs[nameof(WaitForTakeover.ReleaseFile)] = releaseFile;
         return Wf.Workflow(releaseFile is null ? TakeoverDefinition : TakeoverCompletionDefinition, TestWf.Sequence("main", Approval("approve"),
-            TestWf.Node<CatchTimeout>(TimeoutBoundary).With(work)));
+            TestWf.Container<CatchTimeout>(TimeoutBoundary, work)));
     }
 
     public sealed class WaitForTakeover : Activity<string>
@@ -70,11 +78,14 @@ internal sealed class DirectApprovalWorkflow : CompositeActivity
         }
     }
 
-    public sealed class CatchTimeout : CompositeActivity
+    [Activity("Tests.CatchTimeout"), Version("1.0.0"), ActivityOutcome("Done")]
+    [ActivityChildSlot("Items", "items", "Items", ActivityChildSlotCardinalities.Many)]
+    public sealed class CatchTimeout : CompositeActivity<string>
     {
-        protected override void Execute(CompositeContext context) => context.Schedule(context.Children.Single());
-        protected override void OnChildCompleted(CompositeContext context, ChildCompleted child) => context.Complete(result: child.Result);
-        protected override void OnChildFaulted(CompositeContext context, ChildFaulted child) => context.Complete(result: Values.From(child.Fault.Message));
+        public override void Execute(CompositeContext context) => context.Schedule(context.Children("Items").Single());
+        public override void OnChildCompleted(CompositeContext context, ChildCompleted child) => context.Complete(result: child.Result);
+        public override void OnChildFaulted(CompositeContext context, ChildFaulted child) =>
+            context.Complete(result: JsonSerializer.SerializeToElement(child.Fault.Message));
     }
 
     public sealed class ProcessApproval : Activity<string>
@@ -86,14 +97,17 @@ internal sealed class DirectApprovalWorkflow : CompositeActivity
     internal static IEnumerable<string> Approvals(NativeState state) =>
         new[] { First, Second }.Where(state.Results.ContainsKey).Select(gate => state.Results[gate]!.GetValue<string>());
 
-    protected override void Execute(CompositeContext context)
+    /// <summary>The gate that a journal entry records the approval of, or null for any other entry.</summary>
+    internal static string? ApprovalOf(string entry) => entry.Split(":approved:") is [_, var gate] ? gate : null;
+
+    public override void Execute(CompositeContext context)
     {
-        foreach (var approval in context.Children) context.Schedule(approval);
+        foreach (var approval in context.Children("Items")) context.Schedule(approval);
     }
 
-    protected override void OnChildCompleted(CompositeContext context, ChildCompleted child)
+    public override void OnChildCompleted(CompositeContext context, ChildCompleted child)
     {
-        context.Record("approved:" + child.Node);
+        context.Record(JsonSerializer.SerializeToElement("approved:" + child.Child));
         if (context.Running.Count == 0) context.Complete();
     }
 }

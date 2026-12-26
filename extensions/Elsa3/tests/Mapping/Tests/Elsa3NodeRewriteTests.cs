@@ -466,6 +466,7 @@ public sealed class Elsa3NodeRewriteTests
     [Theory]
     [InlineData("Break")]
     [InlineData("Done")]
+    [InlineData(" Break ")]
     public async Task Match_any_refuses_own_control_labels_before_they_change_Sequence_behavior(string label)
     {
         var body = Activity("body", "Elsa.WriteLine", ("text", Literal("body")));

@@ -1,6 +1,6 @@
 import { useContext, useMemo } from "react";
-import { useOptionalAuthContext } from "@elsa-workflows/studio-sdk";
-import { hostControlPermissions, moduleManagementReadKeys } from "./hostControlPermissions";
+import { hasEffectivePermission, useOptionalAuthContext } from "@elsa-workflows/studio-sdk";
+import { hostControlPermissions } from "./hostControlPermissions";
 import { HostAuthContext } from "./auth/HostAuthContext";
 
 // Whether the signed-in user may perform each host-control action, from their session permissions. Used to PROACTIVELY
@@ -23,13 +23,11 @@ export function useHostControlAccess(): HostControlAccess {
 
   return useMemo(() => {
     const session = auth?.session;
-    const enforced = session?.status === "authenticated";
-    const permissions = new Set(session?.permissions ?? []);
-    const hasAny = (keys: readonly string[]) => keys.some(key => permissions.has(key));
+    const may = (permission: string) => session?.status !== "authenticated" || hasEffectivePermission(session.permissions, permission);
 
     return {
-      canReadModuleManagement: !enforced || hasAny(moduleManagementReadKeys),
-      canManageModuleManagement: !enforced || permissions.has(hostControlPermissions.moduleManagementManage)
+      canReadModuleManagement: may(hostControlPermissions.moduleManagementRead),
+      canManageModuleManagement: may(hostControlPermissions.moduleManagementManage)
     };
   }, [auth]);
 }

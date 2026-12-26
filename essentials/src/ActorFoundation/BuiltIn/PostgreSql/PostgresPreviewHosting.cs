@@ -32,14 +32,15 @@ public static partial class PostgresPreviewHosting
     public static Contract.IScheduleRootControls BindScheduleControls(Func<KernelDb> create, string scheduleActorType)
     {
         ArgumentNullException.ThrowIfNull(create);
-        return new RootSchedules(new PostgresRootAdmission.ScheduleStore(create), scheduleActorType);
+        return new RootSchedules(new AdmissionStore(create), scheduleActorType);
     }
 
     /// <summary>
     /// Writes the starting rows of a store whose tables the EF migrations of the Actor Foundation created, or checks that an
     /// existing store belongs to this host. Apply the migrations first. The tables may share a database with other modules.
     /// </summary>
-    /// <param name="partitions">How many partitions a new store gets. An existing store keeps its own number.</param>
+    /// <param name="partitions">How many partitions a new store gets: at most 4,096, because a reference names its partition in three
+    /// hexadecimal digits. An existing store keeps its own number.</param>
     public static async Task PrepareStoreAsync(DbContextOptions<KernelDb> options, string actorType,
         Contract.BoundScope? publisherScope, CancellationToken cancellationToken, int partitions = Defaults.ServerPartitions)
     {
@@ -76,22 +77,18 @@ public static partial class PostgresPreviewHosting
         Func<Contract.BoundScope, Contract.ActorRef, string, bool>? authorizeOperator)
     {
         ArgumentNullException.ThrowIfNull(create);
-        PostgresRootAdmission.RequireActorType(actorType);
+        RootAdmission.RequireActorType(actorType);
         requests?.RequireSharedStore(create, actorType);
         if (requests is not null && deduplicationWindow is { } asked && asked != requests.DeduplicationWindow)
             throw new ArgumentException("Held requests carry their own deduplication window.", nameof(deduplicationWindow));
         var window = requests?.DeduplicationWindow ?? deduplicationWindow ?? TimeSpan.FromHours(1);
         ArgumentOutOfRangeException.ThrowIfLessThan(window, TimeSpan.Zero);
         await using (var db = create())
-        {
             if (!db.Database.IsNpgsql())
                 throw new NotSupportedException("The Foundation requires a PostgreSQL store that a workflow host can open.");
-            await EfStore.RequireStoreVersionsAsync(db, cancellationToken);
-            await PostgresRootAdmission.RequirePublicEventHostAsync(db, new(actorType), cancellationToken);
-            await EfStore.RequireWorkerIndexesAsync(db, cancellationToken);
-        }
+        await new RootAdmission(create, window).VerifyAsync(cancellationToken, new(actorType));
         var pressure = requests?.Pressure ?? await EfStore.OpenStandalonePostgresPressureAsync(create, cancellationToken);
-        var admission = new PostgresRootAdmission(create, window, pressure: pressure, wake: requests?.Wake);
+        var admission = new RootAdmission(create, window, pressure: pressure, wake: requests?.Wake);
         var store = new EfStore(create, postgres: true);
         return new PostgresPreviewFoundation(admission, new(store, await admission.OpenJournalCursorAsync(cancellationToken), pageSize),
             actorType, directRequests: requests, authorizeExactOperator: authorizeOperator);
@@ -111,13 +108,13 @@ public static partial class PostgresPreviewHosting
         TimeSpan? deduplicationWindow, RootAdmissionPressure pressure, ProtectRootStartAsync? protectRootStart = null)
     {
         ArgumentNullException.ThrowIfNull(create);
-        PostgresRootAdmission.RequireActorType(actorType);
+        RootAdmission.RequireActorType(actorType);
         var window = deduplicationWindow ?? TimeSpan.FromHours(1);
         ArgumentOutOfRangeException.ThrowIfLessThan(window, TimeSpan.Zero);
         using var db = create();
         if (db.PublicEventHost is { } host && !host.MatchesEventAuthority(new(actorType)))
             throw new ArgumentException("Held requests must match the public Event host actor type.");
-        var admission = new PostgresRootAdmission(create, window, pressure: pressure, wake: new OwnerWake());
+        var admission = new RootAdmission(create, window, pressure: pressure, wake: new OwnerWake());
         return new PostgresDirectRequests(admission, new EfStore(create, postgres: true), node, actorType, protectRootStart) { DeduplicationWindow = window };
     }
 
@@ -154,7 +151,7 @@ public static partial class PostgresPreviewHosting
         ArgumentNullException.ThrowIfNull(endProcess);
         if (node.Contains('\0') || !FoundationMetadataLimits.FitsName(node))
             throw new ArgumentException("Invalid PostgreSQL node name.", nameof(node));
-        PostgresRootAdmission.RequireActorType(actor.Type);
+        RootAdmission.RequireActorType(actor.Type);
         var requestEdge = replies as PostgresDirectRequests ?? localRequests;
         requestEdge?.RequireSharedStore(create, actor.Type);
         if (requestEdge is not null && requestEdge.Node != node)
@@ -168,6 +165,7 @@ public static partial class PostgresPreviewHosting
             RuntimeNode.Cadence(Defaults.Lease, options) < millisecond)
             throw new ArgumentException("Configure positive millisecond loop intervals and a membership window of at least two balance rounds.", nameof(options));
 
+        var publicEvents = new RootAdmission(create, TimeSpan.Zero, wake: requestEdge?.Wake);
         int partitions;
         string? wakeConnection = null;
         await using (var db = create())
@@ -177,11 +175,7 @@ public static partial class PostgresPreviewHosting
                 throw new NotSupportedException("Hosting requires a PostgreSQL Core Preview format.");
             if (replies is null)
                 throw new NotSupportedException("A node needs the reply transport that held callers wait on.");
-            await EfStore.RequireStoreVersionsAsync(db, cancellationToken);
-            await PostgresRootAdmission.RequirePublicEventHostAsync(db, new(actor.Type), cancellationToken);
-            await EfStore.RequireWorkerIndexesAsync(db, cancellationToken);
-            partitions = await PostgresRootAdmission.ReadInstalledPartitionCountAsync(db, cancellationToken);
-            await PostgresRootAdmission.BindScheduleOwnerAsync(db, auxiliaryActor?.Type, cancellationToken);
+            partitions = await publicEvents.VerifyOwnerAsync(auxiliaryActor?.Type, cancellationToken, new(actor.Type));
             if (requestEdge?.ProtectsRootStarts == true) wakeConnection = db.Database.GetConnectionString();
         }
 
@@ -201,7 +195,6 @@ public static partial class PostgresPreviewHosting
         // A store error a drain retried is reported as a loop error of the node made below: counted, and reported once per
         // distinct error per window, so a drain the deadline kills shows why it made no progress.
         RuntimeNode? reporter = null;
-        var publicEvents = new PostgresRootAdmission(create, TimeSpan.Zero, wake: requestEdge?.Wake);
         var relay = requestEdge is null ? null : await requestEdge.OpenLiveRepliesAsync(create,
             RecordLoopError, cancellationToken);
         var workers = new WorkerOptions

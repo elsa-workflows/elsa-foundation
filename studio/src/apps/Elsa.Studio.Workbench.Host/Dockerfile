@@ -32,6 +32,7 @@ COPY essentials/src/Modularity/Core/ ./essentials/src/Modularity/Core/
 COPY essentials/src/Modularity/Nuplane/ ./essentials/src/Modularity/Nuplane/
 COPY essentials/src/Preferences/Core/ ./essentials/src/Preferences/Core/
 COPY essentials/src/Events/ ./essentials/src/Events/
+COPY essentials/src/Foundation/Identity/Core/ ./essentials/src/Foundation/Identity/Core/
 COPY essentials/src/Pipelines/Core/ ./essentials/src/Pipelines/Core/
 COPY essentials/src/Primitives/Primitives/ ./essentials/src/Primitives/Primitives/
 COPY essentials/src/Tasks/Core/ ./essentials/src/Tasks/Core/

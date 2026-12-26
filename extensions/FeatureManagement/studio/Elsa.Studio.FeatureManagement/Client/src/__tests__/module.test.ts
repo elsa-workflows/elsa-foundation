@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import React from "react";
 import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
-import { AnonymousAuthProvider, AuthProvider, defaultStudioHostId, studioBackendCapabilitiesChangedEvent, studioNavigationRequestedEvent, type AuthProviderManager } from "@elsa-workflows/studio-sdk";
+import { AnonymousAuthProvider, AuthProvider, defaultStudioHostId, studioBackendCapabilitiesChangedEvent, requestStudioNavigation, type AuthProviderManager } from "@elsa-workflows/studio-sdk";
 import {
   applyFeatureToggle,
   buildDependentsIndex,
@@ -573,6 +573,24 @@ describe("feature management module", () => {
     expect(container.querySelector(".feature-management-inspector-tabs")).toBeNull();
     expect(container.querySelector(".feature-management-sticky-actions")).toBeNull();
 
+    await unmount();
+  });
+
+  it("protects staged changes when Studio navigates or the page closes, and releases them once they are applied", async () => {
+    const catalog = (enabled: boolean) => ({ revision: "rev", features: [feature("FeatureA", enabled, {})] });
+    register(stubApi({
+      getJson: async () => catalog(true),
+      postJson: async () => ({ catalog: catalog(false), featureDescriptorCount: 1, reloadedShellCount: 1 })
+    }));
+    const { container, unmount } = await renderFeatureManagementPage();
+    const mayLeave = () => [requestStudioNavigation("/settings/feature-management", "/"), window.dispatchEvent(new Event("beforeunload", { cancelable: true }))];
+    expect(mayLeave()).toEqual([true, true]);
+
+    await click(container.querySelector("[aria-label='Disable FeatureA']"));
+    expect(mayLeave()).toEqual([false, false]);
+
+    await click(buttonByText(await openImpactReview(container), "Apply"));
+    expect(mayLeave()).toEqual([true, true]);
     await unmount();
   });
 
@@ -2324,7 +2342,6 @@ describe("backend feature administration isolation",() => {
     register(api);const page=await renderFeatureManagementPage();
     try {
       await editSettingValue(page.container,"Configured","Limit","7");
-      const leave=new Event(studioNavigationRequestedEvent,{cancelable:true});window.dispatchEvent(leave);expect(leave.defaultPrevented).toBe(true);
       const review=await openImpactReview(page.container);await click(buttonByText(review,"Apply"));
       expect(payload.revision).toBe("rev-a");expect(payload.features[0].configuration.Limit).toBe(7);expect(events).toEqual(["exact-backend-session"]);
     } finally {window.removeEventListener(studioBackendCapabilitiesChangedEvent,listener);await page.unmount();}

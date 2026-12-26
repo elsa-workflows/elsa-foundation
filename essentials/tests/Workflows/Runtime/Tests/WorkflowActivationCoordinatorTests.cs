@@ -130,6 +130,19 @@ public sealed class WorkflowActivationCoordinatorTests
     }
 
     [Fact]
+    public async Task Same_artifact_of_another_version_replaces_active_reference()
+    {
+        var first = await _harness.ActivateAsync("activation-1", "artifact-1");
+        var command = _harness.Command("activation-2", "artifact-1", expectedRevision: first.Slot.Revision);
+
+        var updated = await _harness.Coordinator.ActivateAsync(command with { Reference = command.Reference with { DefinitionVersionId = "version-2" } });
+
+        Assert.Equal((WorkflowActivationOutcome.Activated, "activation-1"), (updated.Outcome, updated.ReplacedActivationId));
+        Assert.Equal("version-2", updated.Reference!.DefinitionVersionId);
+        await _harness.AssertRetiredAsync("activation-1", WorkflowActivationCoordinator.ReplacedRetireReason);
+    }
+
+    [Fact]
     public async Task Same_artifact_with_updated_activity_presentation_replaces_active_reference()
     {
         var first = await _harness.ActivateAsync("activation-1", "artifact-1");

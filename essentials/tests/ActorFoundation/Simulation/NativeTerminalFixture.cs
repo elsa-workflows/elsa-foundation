@@ -21,14 +21,6 @@ internal static class NativeTerminalFixture
         + (row.Cascade?.Entries.StorageBytes ?? 0)
         + Bytes(row.State) + Bytes(row.CustomHandles) + Bytes(row.CommitTimes) + Bytes(row.Model) + Bytes(row.Definition);
 
-    /// <summary>Keeps its workflow running and waits for nothing.</summary>
-    internal sealed class Idle : CompositeActivity
-    {
-        protected override void Execute(CompositeContext context) { }
-        protected override void OnChildCompleted(CompositeContext context, ChildCompleted child) =>
-            throw new InvalidOperationException("Idle has no authored children.");
-    }
-
     /// <summary>
     /// The Native model with receipts of its own in the runs that <paramref name="keeps"/> selects. A receipt is open until
     /// the run is terminated, which makes the state <paramref name="growth"/> bytes longer, and protects the run from deletion.

@@ -158,11 +158,7 @@ public sealed class SharedPersistenceFixtureTests(PostgreSqlTargetFixture target
         var shell = WorkbenchShell.Development with { Settings = settings };
 
         var failure = await Assert.ThrowsAsync<InvalidOperationException>(() =>
-            WorkbenchProcess.StartAsync(shell, contentRoot =>
-            {
-                SharedPersistenceHostFixture.ConfigureNamedRuntimeTargets(contentRoot);
-                SharedPersistenceHostFixture.RemoveLegacyDiagnosticsTargets(contentRoot);
-            }));
+            WorkbenchProcess.StartAsync(shell, SharedPersistenceHostFixture.RemoveLegacyDiagnosticsTargets));
         Assert.Contains("resource-context-conflict", failure.Message, StringComparison.Ordinal);
         Assert.DoesNotContain(primary, failure.Message, StringComparison.Ordinal);
         Assert.DoesNotContain(diagnostics, failure.Message, StringComparison.Ordinal);
@@ -241,7 +237,7 @@ public sealed class SharedPersistenceFixtureTests(PostgreSqlTargetFixture target
             [$"CShells:Shells:default:Configuration:Elsa:Persistence:Bindings:{testScope}"] = "primary"
         };
         await using var host = new SharedPersistenceHostFixture(targets, settings,
-            contentRoot => SharedPersistenceHostFixture.ConfigureNamedRuntimeTargets(contentRoot, preparedStandalone));
+            contentRoot => SharedPersistenceHostFixture.EnableFeature(contentRoot, preparedStandalone));
         await host.StartAsync();
 
         var catalog = (await host.Process.ReadFeatureCatalogAsync()).ToDictionary(feature => feature.Id, StringComparer.Ordinal);

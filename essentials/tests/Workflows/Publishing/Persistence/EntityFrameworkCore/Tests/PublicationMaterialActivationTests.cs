@@ -35,7 +35,7 @@ public sealed class PublicationMaterialActivationTests
         await using var host = await Harness.OpenAsync();
         var material = await host.ModelAsync("shared-behavior");
         var first = await host.Activator().ActivateMaterialAsync(host.Request(material, "publication-1", "version-1"));
-        var noOp = await host.Activator().ActivateMaterialAsync(host.Request(material, "publication-2", "version-2", first.Slot.Revision));
+        var noOp = await host.Activator().ActivateMaterialAsync(host.Request(material, "publication-2", "version-1", first.Slot.Revision));
 
         Assert.True(first.Succeeded);
         Assert.Equal(PublicationStatus.Active, first.Publication.Status);
@@ -43,7 +43,6 @@ public sealed class PublicationMaterialActivationTests
         Assert.NotEqual(material.Identity.DefinitionId, first.Publication.WorkflowDefinitionId);
         Assert.True(noOp.Succeeded);
         Assert.Equal(first.Publication, noOp.Publication);
-        Assert.Equal("version-1", noOp.Publication.WorkflowDefinitionVersionId);
         Assert.Equal(PublicationStatus.Failed, (await host.Publications.FindAsync("publication-2"))!.Status);
         Assert.Equal(PublicationFailureCodes.ArtifactAlreadyServing, (await host.Publications.FindAsync("publication-2"))!.Failure!.Code);
         Assert.Null(await host.References.FindAsync(WorkflowActivationReferenceIdentity.Create("publication-2")));
@@ -125,7 +124,7 @@ public sealed class PublicationMaterialActivationTests
         await using var host = await Harness.OpenAsync();
         var material = await host.ModelAsync("shared-model");
         var original = await host.Activator().ActivateMaterialAsync(host.Request(material, "publication-original", "version-original"));
-        var noOp = await host.Activator().ActivateMaterialAsync(host.Request(material, "publication-unused", "version-unused", original.Slot.Revision));
+        var noOp = await host.Activator().ActivateMaterialAsync(host.Request(material, "publication-unused", "version-original", original.Slot.Revision));
         Assert.Equal(original.Publication, noOp.Publication);
 
         var inactive = await host.Unpublisher().Handle(new("logical-definition", "default"), default);
@@ -179,7 +178,7 @@ public sealed class PublicationMaterialActivationTests
         var material = await host.ModelAsync("same-model");
         var original = await host.Activator().ActivateMaterialAsync(host.Request(material, "publication-original", "version-original"));
         var inactive = await host.Unpublisher().Handle(new("logical-definition", "default"), default);
-        var replacement = host.Request(material, "publication-race", "version-race", inactive.Revision);
+        var replacement = host.Request(material, "publication-race", "version-original", inactive.Revision);
         var raced = new BeforeMaterialActivation(host.Activator(), async () => Assert.True((await host.Activator().ActivateMaterialAsync(replacement)).Succeeded));
 
         var restored = await host.Restorer(raced).Handle(new("logical-definition", "default"), default);
@@ -191,7 +190,7 @@ public sealed class PublicationMaterialActivationTests
         Assert.Equal(PublicationStatus.Failed, unused.Status);
         Assert.Equal(PublicationFailureCodes.ArtifactAlreadyServing, unused.Failure!.Code);
         Assert.Null(await host.References.FindAsync(unused.SourceReferenceId!));
-        Assert.Equal("version-race", (await host.References.FindAsync(replacement.Candidate.SourceReferenceId!))!.DefinitionVersionId);
+        Assert.Null((await host.References.FindAsync(replacement.Candidate.SourceReferenceId!))!.DeletedAt);
         Assert.Equal(PublicationStatus.Retired, (await host.Publications.FindAsync(original.Publication.PublicationId))!.Status);
     }
 

@@ -48,7 +48,7 @@ CAPTURES = {
     'phone authoring and settings content priority': ['reference', 'phone-authoring-entry', 'phone-inspector', 'phone-inspector-maximized', 'phone-activities', 'authoring-768', 'authoring-1280', 'phone-settings-navigation'],
     'settings tabs and preserved edits': ['reference', 'modules-server', 'modules-studio', 'module-detail', 'module-manifest', 'feeds-server', 'feeds-studio', 'feeds-edit-dialog', 'feeds-unsaved', 'features-studio', 'features-server', 'features-error', 'features-studio-list-content', 'features-studio-inspector-content', 'features-server-list-content', 'features-server-inspector-content'],
     'structured logs readability and recovery': ['reference', 'readability-1440', 'readability-1280', 'readability-1024', 'readability-390', 'readability-wrap', 'readability-compact', 'readability-empty', 'readability-reset', 'readability-dock'],
-    'structured logs table accessibility': ['reference', 'logs-page', 'logs-selected', 'logs-empty', 'logs-dock'],
+    'structured logs table accessibility': ['reference', 'logs-page', 'logs-selected', 'logs-empty', 'logs-dock', 'logs-dock-switched'],
     'review and apply an exact activity version change': ['reference', 'version-change-available', 'version-change-review', 'version-change-evidence', 'version-change-evidence-end', 'version-change-all', 'version-change-applied', 'version-change-reopened'],
     'installed activity runs on its own from Studio': ['reference', 'installed-run-result', 'installed-run-refused'],
     'exact published activity Test Run shows committed results': ['reference', 'published-version-selection', 'published-run-inputs', 'published-run-result', 'published-run-rerun-details', 'published-run-inspection'],

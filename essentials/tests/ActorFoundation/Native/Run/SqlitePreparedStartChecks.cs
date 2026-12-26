@@ -235,7 +235,7 @@ internal static class SqlitePreparedStartChecks
             return 0;
 
             SqliteEmbeddedFoundation OpenFoundation() => SqliteEmbeddedFoundation.WithRootStartProtection(path,
-                "prepared-start-owner", ActorType, ProtectAsync);
+                "prepared-start-owner", ActorType, ProtectAsync, RootAdmissionPressure.DefaultTenantRequestsPerSecond);
 
             async ValueTask<bool> ProtectAsync(PendingRootStart start, CancellationToken ct)
             {
@@ -317,16 +317,16 @@ internal static class SqlitePreparedStartChecks
             .UseSqlite(new SqliteConnectionStringBuilder { DataSource = path, Pooling = false }.ToString())
             .AddInterceptors(pause).Options;
         KernelDb Open() => KernelDb.ForRoots(options);
-        var admission = new SqliteRootAdmission(Open, TimeSpan.FromHours(1));
+        var admission = new RootAdmission(Open, TimeSpan.FromHours(1));
         var caller = new Requests().OpenBound("deadline-during-enqueue", deadline, scope.Tenant, null);
         var request = new HeldRootRequest(scope.Tenant, "prepared-start-owner", caller, ReleaseBeforeCommit: false, KeepFor: null);
         PendingRootStart? offered = null;
-        var starts = new ProtectedRootAdmission(new BareStartStore(admission), TimeSpan.FromHours(1), pressure: null);
+        var starts = new ProtectedRootAdmission(admission.Store, TimeSpan.FromHours(1), pressure: null);
         var result = await starts.AdmitAsync(new(request.Tenant, caller.Id, new StartSpec(ActorType, "deadline"),
             Reply: new(request.Address, deadline)), (start, _) => { offered = start; return ValueTask.FromResult(true); }, token, token);
         var offer = offered ?? throw new InvalidOperationException("The deadline witness did not issue a protection offer.");
         await using var db = Open();
-        var key = await SqliteRootAdmission.ReadRootIssuerKeyAsync(db, token);
+        var key = (await StoreIssuer.ReadAsync(db, token)).Key;
         var stage = PreparedStartRules.Verify(key, scope, offer.Actor, offer.Issuance)
             ?? throw new InvalidOperationException("The deadline witness did not prepare an exact root.");
         var rolledBack = await db.Database.SqlQuery<bool>($"""
@@ -341,23 +341,11 @@ internal static class SqlitePreparedStartChecks
             "the expired preparation can subsequently be disarmed and durably proved absent");
     }
 
-    private sealed class BareStartStore(SqliteRootAdmission admission) : IProtectedStartStore
-    {
-        public Task<T> ReadAsync<T>(Func<IProtectedStartTransaction, CancellationToken, Task<T>> work, CancellationToken token) =>
-            admission.InStartTransactionAsync(work, writing: false, token);
-
-        public Task<T> WriteAsync<T>(Func<IProtectedStartTransaction, CancellationToken, Task<T>> work, CancellationToken token,
-            CancellationToken caller) => admission.InStartTransactionAsync(work, writing: true, token);
-
-        public Task<T> ProveAsync<T>(Func<IProtectedStartTransaction, CancellationToken, Task<T>> work, bool writing,
-            CancellationToken token) => admission.InStartTransactionAsync(work, writing, token);
-    }
-
     private sealed class WaitForEnqueueDeadline(long deadline) : DbCommandInterceptor
     {
         internal bool Reached { get; private set; }
 
-        public override async ValueTask<int> NonQueryExecutedAsync(DbCommand command, CommandExecutedEventData eventData, int result,
+        public override async ValueTask<DbDataReader> ReaderExecutedAsync(DbCommand command, CommandExecutedEventData eventData, DbDataReader result,
             CancellationToken cancellationToken = default)
         {
             if (!command.CommandText.TrimStart().StartsWith("INSERT INTO \"elsa_engine_message\"", StringComparison.Ordinal))

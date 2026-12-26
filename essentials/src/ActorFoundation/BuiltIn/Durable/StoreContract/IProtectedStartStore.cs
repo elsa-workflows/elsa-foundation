@@ -19,7 +19,7 @@ internal interface IProtectedStartStore
     Task<T> WriteAsync<T>(Func<IProtectedStartTransaction, CancellationToken, Task<T>> work, CancellationToken token, CancellationToken caller);
 
     /// <summary>
-    /// Runs <paramref name="work"/> on one snapshot of the store. It throws <see cref="TimeoutException"/> when the store cannot
+    /// Runs <paramref name="work"/> in one transaction and commits it. It throws <see cref="TimeoutException"/> when the store cannot
     /// answer for a reason that passes.
     /// </summary>
     Task<T> ProveAsync<T>(Func<IProtectedStartTransaction, CancellationToken, Task<T>> work, bool writing, CancellationToken token);

@@ -21,8 +21,7 @@ public sealed partial class EfStore
     }
 
     // Holds the store's format for the whole operation.
-    internal static async ValueTask<IDbContextTransaction?> BeginPinnedRootOperationAsync(KernelDb db, CancellationToken token,
-        bool genericPlans = false)
+    internal static async ValueTask<IDbContextTransaction?> BeginPinnedRootOperationAsync(KernelDb db, CancellationToken token)
     {
         if (db.Database.IsSqlite())
         {
@@ -33,7 +32,7 @@ public sealed partial class EfStore
         var transaction = await db.Database.BeginTransactionAsync(token);
         try
         {
-            await RootAdmissionStatements.For(db).LockFormatAsync(db, token, genericPlans);
+            await EngineDialect.For(db).HoldFormatAsync(db, token);
             return transaction;
         }
         catch

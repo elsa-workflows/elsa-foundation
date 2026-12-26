@@ -5,12 +5,10 @@
   --otel-row-hover: var(--studio-accent-soft);
   --otel-row-selected: var(--studio-accent-soft);
   --otel-border: var(--studio-border);
-  --otel-input: var(--studio-surface);
   --otel-text: var(--studio-text);
   --otel-text-muted: var(--studio-text-muted);
   --otel-accent: var(--studio-accent);
   --otel-accent-text: var(--studio-accent);
-  --otel-accent-soft: var(--studio-accent-soft);
   --otel-success: var(--studio-success);
   --otel-danger: var(--studio-danger);
   height: 100%;
@@ -106,7 +104,6 @@
   outline-offset: 2px;
 }
 
-.otel-toolbar,
 .otel-trace-detail-header {
   display: flex;
   align-items: center;
@@ -120,47 +117,9 @@
   min-width: 0;
 }
 
-.otel-toolbar button,
-.otel-trace-detail-header button {
-  height: 30px;
-  border: 1px solid var(--otel-border);
-  border-radius: var(--studio-radius-sm);
-  background: var(--otel-surface);
-  color: var(--otel-text);
-  cursor: pointer;
-  font: inherit;
-  font-size: var(--studio-label-size);
-  font-weight: 600;
-  padding: 0 10px;
-}
-
-.otel-toolbar button:hover,
-.otel-trace-detail-header button:hover {
-  border-color: var(--otel-accent);
-  background: var(--otel-accent-soft);
-  color: var(--otel-accent-text);
-}
-
-.otel-toolbar {
+.otel-trace-list > .otel-toolbar {
   border-bottom: 1px solid var(--otel-border);
-  padding: 8px;
-}
-
-.otel-toolbar input,
-.otel-toolbar select {
-  height: 30px;
-  min-width: 120px;
-  border: 1px solid var(--otel-border);
-  border-radius: var(--studio-radius-sm);
-  background: var(--otel-input);
-  color: var(--otel-text);
-  font: inherit;
-  font-size: var(--studio-label-size);
-  padding: 0 8px;
-}
-
-.otel-toolbar input::placeholder {
-  color: var(--otel-text-muted);
+  padding: var(--studio-space-3) var(--studio-space-4);
 }
 
 .otel-traces-layout {

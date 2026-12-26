@@ -11,7 +11,7 @@ export function FieldMenu({ label, items, anchorRef }: {
   if (items.length === 0) return null;
   return <span className="wf-field-menu">
     <span ref={anchorRef} />
-    <OverflowMenu ariaLabel={`Options for ${label}`} triggerTitle="Options" triggerClassName="wf-field-menu-trigger" minWidth={260} maxHeight={360} items={items} />
+    <OverflowMenu ariaLabel={`Options for ${label}`} triggerTitle="Options" triggerClassName="wf-field-menu-trigger" minWidth={260} items={items} />
   </span>;
 }
 

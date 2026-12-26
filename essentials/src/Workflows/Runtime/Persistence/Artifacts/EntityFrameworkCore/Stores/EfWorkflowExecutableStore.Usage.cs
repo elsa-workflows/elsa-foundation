@@ -1,12 +1,13 @@
 using Elsa.Persistence.EntityFramework;
 using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities;
+using Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Exceptions;
 using Microsoft.EntityFrameworkCore;
 
 namespace Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Stores;
 
-// What the cleanup of unused executables (EfUnusedRuntimeData) relies on: which executable runs which other one,
-// and when each was last saved.
+// Which executable runs which other one, and when each was last saved. The cleanup of unused executables
+// (EfUnusedRuntimeData) relies on it.
 public sealed partial class EfWorkflowExecutableStore
 {
     // Publishes that share a child would otherwise keep changing the same row. The cleanup waits much longer than this after a save.
@@ -38,6 +39,18 @@ public sealed partial class EfWorkflowExecutableStore
             // A child in the same batch is staged already. One that is not stored makes the publish fail, not the save.
             await StageNeededAsync(childId, cancellationToken);
         }
+    }
+
+    public async ValueTask<IReadOnlyList<string>> ListCallersAsync(string artifactId, CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(artifactId);
+        var scope = RequireScope();
+        var (scopeHash, childHash) = (Hash(scope), Hash(artifactId));
+        var callers = await RuntimeArtifactEfPersistenceBoundary.QueryAsync(context, "listing callers", artifactId, () =>
+            context.WorkflowExecutables.AsNoTracking().Where(row => row.ScopeKeyHash == scopeHash && context.WorkflowExecutableDependencies.Any(edge =>
+                    edge.ScopeKeyHash == scopeHash && edge.ChildArtifactIdHash == childHash && edge.ParentArtifactIdHash == row.ArtifactIdHash))
+                .Select(row => row.ArtifactId).ToArrayAsync(cancellationToken));
+        return callers.Select(Decode).ToArray();
     }
 
     /// <summary>

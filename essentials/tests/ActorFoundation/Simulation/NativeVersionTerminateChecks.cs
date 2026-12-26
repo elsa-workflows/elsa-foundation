@@ -38,7 +38,7 @@ internal static class NativeVersionTerminateChecks
         var reads = new ActorList(store, 16);
         var registry = new WorkflowRegistry()
             .Add(Wf.Workflow("root", TestWf.Parallel("parallel", null,
-                TestWf.Node<Idle>("idle"),
+                TestWf.Node<Gate>("idle"),
                 TestWf.Dispatch("child", "descendant", wait: true))))
             .Add(Wf.Workflow("descendant", TestWf.Event("wait", "never-delivered")));
         var native = new NativeExecutionModel(registry, new NativeOptions());

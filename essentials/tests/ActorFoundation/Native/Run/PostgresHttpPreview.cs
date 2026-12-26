@@ -42,7 +42,7 @@ internal static class PostgresHttpPreview
         Require(await PostgresFixtureDatabase.IsEmptyAsync(db, stop), "The HTTP preview needs a fresh database.");
         EfStore Store() => new(Open, postgres: true, fenceInBatch: inBatch) { CommitSql = CommitSql.Owned };
         var store = Store();
-        var admission = new PostgresRootAdmission(Open, TimeSpan.FromHours(1));
+        var admission = new RootAdmission(Open, TimeSpan.FromHours(1));
         await ProductStore.PrepareAsync(Open, stop);
         var tenant = EmbeddedTenant.Bind("approval");
         var receiver = new PostgresDirectRequests(admission, store, Receiver);
@@ -92,7 +92,7 @@ internal static class PostgresHttpPreview
                 "A request for another tenant's live reference must leave both workflow inboxes empty.");
 
             var expired = await ingress.RequestAsync(tenant, new Contract.Target.Ref(actor), Operation, NativeKinds.Resume,
-                null, null, new(null, await admission.ReadReplyTimeAsync(stop) - 1), stop);
+                null, null, new(null, await admission.ReadTimeAsync(stop) - 1), stop);
             Require(expired is { Error: "timeout", Status: Contract.ActorStatus.Running } && (await PendingAsync()).Count == 0,
                 "An already-expired public request must report the running actor without admitting input.");
 
@@ -171,7 +171,7 @@ internal static class PostgresHttpPreview
             "A duplicate operation must leave the journal unchanged and cannot attach to an earlier reply.");
 
         var replayStatus = await ingress.RequestAsync(tenant, new Contract.Target.Ref(actor), Operation, NativeKinds.Resume,
-            "changed", null, new(null, await admission.ReadReplyTimeAsync(stop) + 250), stop);
+            "changed", null, new(null, await admission.ReadTimeAsync(stop) + 250), stop);
         Require(replayStatus is { Error: "timeout", Status: Contract.ActorStatus.Finished },
             "The public contract must include the finished status when a duplicate times out.");
         var outcome = disconnect ? "disconnected" : late ? "504" : "202 approved";
@@ -262,7 +262,7 @@ internal static class PostgresHttpPreview
                 if (clockDelay && reference == actor && !observedDeadline.Task.IsCompleted)
                 {
                     // The database took this independent sample between handler entry and receipt.
-                    var latest = await admission.ReadReplyTimeAsync(token) + wait;
+                    var latest = await admission.ReadTimeAsync(token) + wait;
                     var elapsed = (long)Math.Ceiling(Stopwatch.GetElapsedTime(enteredAt).TotalMilliseconds);
                     // Include both round trips' uncertainty and millisecond rounding.
                     observedDeadline.TrySetResult((latest - elapsed - ClockSampleLimitMs - 2, latest + 1));
@@ -284,13 +284,13 @@ internal static class PostgresHttpPreview
     }
 
     internal static async Task<(long DatabaseTime, long ClockObservedAt)> SampleClockAsync(
-        PostgresRootAdmission admission, bool delayedSample, CancellationToken stop)
+        RootAdmission admission, bool delayedSample, CancellationToken stop)
     {
         var samples = 0;
         while (true)
         {
             var began = Stopwatch.GetTimestamp();
-            var databaseTime = await admission.ReadReplyTimeAsync(stop);
+            var databaseTime = await admission.ReadTimeAsync(stop);
             if (++samples == 1 && delayedSample) await Task.Delay(1_200, stop);
             var clockObservedAt = Stopwatch.GetTimestamp();
             if (Stopwatch.GetElapsedTime(began, clockObservedAt).TotalMilliseconds > ClockSampleLimitMs) continue;

@@ -195,6 +195,17 @@
     <WarningsAsErrors>$(WarningsAsErrors);CS1570;CS1571;CS1572;CS1574;CS1580;CS1581;CS1584;CS1587;CS1710;CS1711;CS1734;CS1735</WarningsAsErrors>
   </PropertyGroup>
 
+  <!--
+    Experimental API. ELSAEXP001 marks the engine's storage contract (IKernelStore, IEngineStore,
+    ITransactionSharingEngineStore): public, but free to change in a minor release. The compiler refuses code that
+    names these types unless the project accepts the diagnostic. The engine's own projects accept it here. Any other
+    project that implements or hosts a store says so in its project file, so nothing starts to depend on the contract
+    unnoticed.
+  -->
+  <PropertyGroup Condition="$([System.Text.RegularExpressions.Regex]::IsMatch('$(_ElsaProjectDirectoryFromRoot)', '^essentials/(src|tests)/ActorFoundation/'))">
+    <NoWarn>$(NoWarn);ELSAEXP001</NoWarn>
+  </PropertyGroup>
+
   <ItemGroup Condition="'$(ElsaIsProductionProject)' == 'true'">
     <ProjectReference Include="$(_ElsaNamingAnalyzerProject)"
                       OutputItemType="Analyzer"

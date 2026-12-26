@@ -2,12 +2,10 @@
 .structured-logs-panel {
   --sl-surface: var(--studio-surface);
   --sl-surface-muted: var(--studio-surface-muted);
-  --sl-input: var(--studio-surface);
   --sl-border: var(--studio-border);
   --sl-text: var(--studio-text);
   --sl-text-muted: var(--studio-text-muted);
   --sl-accent: var(--studio-accent);
-  --sl-accent-soft: var(--studio-accent-soft);
   --sl-success: var(--studio-success);
   --sl-warning: var(--studio-warning);
   --sl-danger: var(--studio-danger);
@@ -28,40 +26,11 @@
   background: var(--sl-surface);
 }
 
-.structured-logs-tools {
-  display: flex;
+.structured-logs-connection {
+  display: inline-flex;
   align-items: center;
-  justify-content: flex-end;
-  flex-wrap: wrap;
   gap: 8px;
   color: var(--sl-text-muted);
-  font-size: var(--studio-label-size);
-  font-weight: 600;
-}
-
-.structured-logs-tools input,
-.structured-logs-tools select {
-  height: 28px;
-  max-width: min(260px, 30vw);
-  border: 1px solid var(--sl-border);
-  border-radius: var(--studio-radius-sm);
-  background: var(--sl-input);
-  color: var(--sl-text);
-  font-size: var(--studio-label-size);
-  font-weight: 600;
-  padding: 0 28px 0 8px;
-}
-
-.structured-logs-tools input {
-  width: 180px;
-  padding: 0 8px;
-}
-
-.structured-logs-tools > span:not(.structured-logs-status) {
-  padding: 3px 7px;
-  border: 1px solid var(--sl-border);
-  border-radius: var(--studio-radius-sm);
-  background: var(--sl-surface);
 }
 
 .structured-logs-status {
@@ -88,30 +57,6 @@
 .structured-logs-status.unauthorized {
   background: var(--sl-danger);
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--sl-danger) 16%, transparent);
-}
-
-.structured-logs-tools button {
-  height: 28px;
-  display: inline-flex;
-  align-items: center;
-  border: 1px solid var(--sl-border);
-  border-radius: var(--studio-radius-sm);
-  background: var(--sl-surface);
-  color: var(--sl-text);
-  font-size: var(--studio-label-size);
-  font-weight: 600;
-  padding: 0 8px;
-}
-
-.structured-logs-tools button:disabled {
-  cursor: not-allowed;
-  opacity: 0.48;
-}
-
-.structured-logs-tools button:where(:not([aria-pressed="true"])):hover:not(:disabled) {
-  border-color: var(--sl-accent);
-  background: color-mix(in srgb, var(--sl-accent) 10%, transparent);
-  color: var(--sl-accent);
 }
 
 .structured-logs-workbench {
@@ -173,6 +118,8 @@
   text-align: left;
   padding: 6px 12px;
 }
+
+.structured-logs-panel :is(.structured-logs-grid-header, .structured-log-row) { padding-inline: var(--studio-space-4); }
 
 .structured-log-row:focus-visible {
   outline: 2px solid var(--sl-accent);
@@ -443,13 +390,6 @@
   .structured-logs-workbench:not(.no-selection) {
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: minmax(180px, 1fr) minmax(220px, 0.9fr);
-  }
-}
-
-@media (max-width: 720px) {
-
-  .structured-logs-tools {
-    justify-content: flex-start;
   }
 }
 

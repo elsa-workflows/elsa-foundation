@@ -41,7 +41,7 @@ export function ContextMenu({ at, label, items, onClose }: ContextMenuProps) {
 
   return <>
     {pointer ? createPortal(<span ref={anchorRef} aria-hidden="true" style={{ position: "fixed", left: pointer.x, top: pointer.y, width: 1, height: 1, pointerEvents: "none" }} />, document.body) : null}
-    <AnchoredPopover key={pointer ? `${pointer.x},${pointer.y}` : undefined} anchorRef={anchorRef} open gap={pointer ? 0 : undefined} minWidth={220} maxHeight={360}
+    <AnchoredPopover key={pointer ? `${pointer.x},${pointer.y}` : undefined} anchorRef={anchorRef} open gap={pointer ? 0 : undefined} minWidth={220}
       className="studio-overflow-menu-popover" onDismiss={onClose} onPositioned={() => enabled.length ? focusIndexedItem(menuId, activeIndex) : document.getElementById(menuId)?.focus()}>
       <div id={menuId} className="studio-overflow-menu-list" role="menu" tabIndex={-1} aria-label={label} onContextMenu={event => event.preventDefault()}
         onKeyDown={event => {

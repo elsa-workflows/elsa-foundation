@@ -41,12 +41,16 @@ public sealed class EfHostConfigurationReader(Func<string, Exception> refuse)
         };
     }
 
-    /// <summary>Reads the provider, connection, schema and pooling under <paramref name="section"/> into <paramref name="options"/>.</summary>
-    public TOptions ReadStore<TOptions>(IConfigurationSection section, TOptions options) where TOptions : EfHostStoreOptions
+    /// <summary>
+    /// Reads the provider, connection, schema and pooling under <paramref name="section"/> into <paramref name="options"/>. A
+    /// section that names no provider takes the one of the <paramref name="host"/> (<see cref="EfHostProvider"/>).
+    /// </summary>
+    public TOptions ReadStore<TOptions>(IConfiguration host, IConfigurationSection section, TOptions options) where TOptions : EfHostStoreOptions
     {
+        ArgumentNullException.ThrowIfNull(host);
         ArgumentNullException.ThrowIfNull(section);
         ArgumentNullException.ThrowIfNull(options);
-        options.Provider = section[nameof(EfHostStoreOptions.Provider)] ?? options.Provider;
+        options.Provider = EfHostProvider.NonBlank(section[nameof(EfHostStoreOptions.Provider)]) ?? EfHostProvider.Read(host) ?? options.Provider;
         options.ConnectionString = section[nameof(EfHostStoreOptions.ConnectionString)];
         options.ConnectionName = section[nameof(EfHostStoreOptions.ConnectionName)];
         options.Schema = section[nameof(EfHostStoreOptions.Schema)];

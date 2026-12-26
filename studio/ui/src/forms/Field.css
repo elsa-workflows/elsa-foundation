@@ -1,4 +1,18 @@
-/* Native legend gaps avoid guessing the background behind the label. */
+/*
+ * Native legend gaps avoid guessing the background behind the label. The browser draws the border through the middle of
+ * the legend, so the box a user sees starts half a label lower than the field. That box is as tall as a button.
+ */
+.studio-form-control {
+  --field-control-height: calc(var(--studio-control-height) - var(--studio-label-size) * .65 - 1.5px);
+  --field-control-rise: 4px;
+}
+
+/* A field named by text elsewhere, such as the variable picker of an activity input, has no label on its border. */
+.studio-form-control:has(> .studio-form-legend[data-hidden="true"], > .studio-form-legend > .studio-field-label:empty) {
+  --field-control-height: calc(var(--studio-control-height) - 2px);
+  --field-control-rise: 0px;
+}
+
 .studio-field.studio-form-field,
 .studio-field.studio-field-group,
 .studio-field.studio-choice-field {
@@ -76,9 +90,9 @@
   display: block;
   inline-size: 100%;
   min-inline-size: 0;
-  min-block-size: var(--studio-control-height);
+  min-block-size: var(--field-control-height);
   margin: 0;
-  padding: 4px 10px 6px;
+  padding: 0 10px var(--field-control-rise);
   border: 0;
   border-radius: var(--studio-radius);
   background-color: transparent;
@@ -87,8 +101,12 @@
   line-height: 1.4;
 }
 
+/* The parts of a date make its input taller than the others. */
+.studio-field.studio-form-field > .studio-form-control input[data-studio-field-control] { block-size: var(--field-control-height); }
+
 /* Native editor owners retain their read-only/record resize policy. */
 :where(.studio-field.studio-form-field > .studio-form-control) textarea:where([data-studio-field-control]) { resize: vertical; }
+.studio-field.studio-form-field > .studio-form-control textarea[data-studio-field-control] { padding-block: 4px 6px; }
 .studio-field.studio-form-field > .studio-form-control select[data-studio-field-control]:not([multiple]):not([size]) { padding-inline-end: 30px; }
 .studio-field.studio-form-field > .studio-form-control [data-studio-field-control]:focus { outline: none; box-shadow: none; }
 .studio-field > .studio-form-control:focus-within { border-color: var(--studio-focus); }
@@ -118,8 +136,9 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  align-self: stretch;
   min-inline-size: var(--studio-control-height);
-  min-block-size: var(--studio-control-height);
+  padding-block: 0 var(--field-control-rise);
   border: 0;
   border-radius: var(--studio-radius);
   background: transparent;

@@ -409,6 +409,12 @@ SQLite ignores a schema and MySQL refuses one. A module context applies what it 
 `EfConnectionDefaults` also makes the host-wide schema the connection's search path, for the workflow engine's own SQL. See the package README for
 the operator-facing description of both settings.
 
+## The host's provider
+
+Not an extension point either: a module's feature follows `Elsa:Persistence:EntityFramework:Provider` when it carries
+`[UsesEfModule]` and declares both a `Provider` and a `ConnectionName` string setting. See
+[The host's provider](README.md#the-hosts-provider).
+
 ## Provider binding validation
 
 `EfRelationalProviderBinding` reaches each engine's `Use*` extension by type and method name, so nothing in a

@@ -42,7 +42,7 @@ internal static partial class SqliteHostLifetimeChecks
             var sibling = (await ingress.SendAsync(scope, start, "sibling", Contract.Kinds.Start, cancellationToken: token)).Actor!.Value;
             var target = new Contract.Target.Ref(actor);
             await using var db = OpenFoundationDb(file);
-            var cursor = await SqliteRootAdmission.ReadSelectionCursorAsync(db, token);
+            var cursor = FoundationReadCursor.For(await StoreIssuer.ReadAsync(db, token));
             var probe = new ParkOpeningActor();
             var raw = new EfStore(() => OpenFoundationDb(file), postgres: false, fenceInBatch);
             Contract.ActorView park;
@@ -60,7 +60,7 @@ internal static partial class SqliteHostLifetimeChecks
                 var observing = new EfStore(() => OpenFoundationDb(file, observation), postgres: false, fenceInBatch);
                 var previous = observing.ReadRootActorAsync(scope.Tenant, actor.Id, token);
                 await observation.ClockSampled.Task.WaitAsync(token);
-                var later = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() + 60_000;
+                var later = HostClock.Now + 60_000;
                 Require(await ingress.SendAsync(scope, target, "poison", "fail", "\"poison\"", cancellationToken: token) is
                     { Outcome: Contract.AdmissionOutcome.Accepted }, "the inspection fixture admits its faulting input");
                 await probe.FaultEntered.Task.WaitAsync(token);

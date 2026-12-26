@@ -28,6 +28,7 @@ public sealed class DesignPersistenceBackend
         typeof(Elsa.Workflows.Design.Persistence.Core.Contracts.ICreateDraftCommand),
         typeof(Elsa.Workflows.Design.Persistence.Core.Contracts.ICloneDraftFromVersionCommand),
         typeof(Elsa.Workflows.Design.Persistence.Core.Contracts.IDeleteWorkflowDefinitionPermanentlyCommand),
+        typeof(Elsa.Workflows.Design.Persistence.Core.Contracts.IDeleteWorkflowDefinitionVersionCommand),
         typeof(Elsa.Workflows.Design.Persistence.Core.Contracts.IDiscardDraftCommand),
         typeof(Elsa.Workflows.Design.Persistence.Core.Contracts.IMaterializeWorkflowDefinitionCommand),
         typeof(Elsa.Workflows.Design.Persistence.Core.Contracts.IMaterializeWorkflowDefinitionVersionCommand),

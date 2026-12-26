@@ -102,20 +102,6 @@ public sealed record ExpressionBinding(string Text) : Binding;
 // ---- the graph -----------------------------------------------------------------------------------------------------
 
 /// <summary>
-/// What a flowchart node is besides its activity: main's gateway kinds (the graph engine's policy kinds). A node with
-/// none routes on its outcome, and a node with several inbound connections is an implicit join, decided by the
-/// dead-path join (main's default). The join modes are explicit: ParallelJoin and InclusiveJoin wait for every inbound
-/// connection, live or dead; Merge never waits; FirstWins races its outbound branches and cancels the losers.
-/// </summary>
-public enum Gateway { Decision, ParallelFork, ParallelJoin, InclusiveFork, InclusiveJoin, FirstWins, Merge }
-
-/// <summary>
-/// One case of a Switch: its label, which is also the outcome the Switch completes with, and its condition. A case
-/// without a condition matches when the Switch's <c>Value</c> equals its label (ordinal), as the old core's retained cases do.
-/// </summary>
-public sealed record SwitchCase(string Label, Binding? Condition = null);
-
-/// <summary>
 /// What a GraphActivity declares, as the old core's pinned descriptor does for a placed reusable activity: its inputs,
 /// its local variables, its outputs and the outcomes it completes with. The body is the boundary's one child.
 /// </summary>
@@ -160,10 +146,7 @@ public static class NullInputCodes
     public const string Defaulted = "VF-NULL-001";
 }
 
-/// <summary>A flowchart connection from a source's outcome to a target.</summary>
-public sealed record Connection(string Source, string Target, string Outcome = "Done");
-
-/// <summary>One node of a definition: an activity type, its input bindings, its children and (for a flowchart) its connections.</summary>
+/// <summary>One node of a definition: an activity type, its input bindings and its children.</summary>
 public sealed class Node(string id, Type type)
 {
     public string Id { get; } = id;
@@ -171,11 +154,6 @@ public sealed class Node(string id, Type type)
     internal string? DeclaredActivityType { get; init; }
     public Dictionary<string, Binding> Inputs { get; } = new(StringComparer.OrdinalIgnoreCase);
     public List<Node> Children { get; } = [];
-    public List<Connection> Connections { get; } = [];
-    /// <summary>For a flowchart: the gateway kind of a child, by its id.</summary>
-    public Dictionary<string, Gateway> Gateways { get; } = new(StringComparer.Ordinal);
-    /// <summary>For a Switch: its cases, in the order they are tried, and the slot each branch fills.</summary>
-    public List<SwitchCase> Cases { get; } = [];
     /// <summary>For a GraphActivity: what it declares.</summary>
     public GraphBoundary? Graph { get; set; }
     /// <summary>The pinned contract on an authored reusable activity's Set Output node.</summary>
@@ -264,8 +242,6 @@ public sealed class Workflow
             node.External = node.Hosted is { External: true } && node.Type == typeof(RegisteredLeaf);
             if (node.JobTimeout is { } timeout && (!node.Background || timeout < TimeSpan.Zero))
                 throw new ArgumentException($"Node '{node.Id}' requires a nonnegative timeout on a background activity.");
-            if (PrototypeCompositeShape.Definition(node.Type) is { } prototype) prototype.Validate(node, id);
-            else if (node.Cases.Count != 0) throw new InvalidOperationException($"Node '{node.Id}' in '{id}' has cases and is no Switch.");
             if (node.Type == typeof(GraphActivity)) GraphActivity.Validate(node, id);
             else if (node.Graph is not null) throw new InvalidOperationException($"Node '{node.Id}' in '{id}' declares a boundary and is no GraphActivity.");
             if (node.Type == typeof(SetOutput))
@@ -438,21 +414,15 @@ public sealed record ChildCompleted(string Frame, string Node, string Outcome, J
 }
 public sealed record ChildFaulted(string Frame, string Node, ActivityFault Fault, string? Tag);
 
-/// <summary>A structural activity: it schedules children and decides on their callbacks. A fresh object per callback.</summary>
+/// <summary>A structural activity: it schedules children and decides on their callbacks. A fresh object per callback.
+/// The engine's own two run a reusable activity and every installed container.</summary>
 public abstract class CompositeActivity : ActivityBase
 {
+    private protected CompositeActivity() { }
+
     protected internal abstract void Execute(CompositeContext context);
     protected internal abstract void OnChildCompleted(CompositeContext context, ChildCompleted child);
     protected internal virtual void OnChildFaulted(CompositeContext context, ChildFaulted child) => context.Fault(child.Fault);
-
-    /// <summary>
-    /// Which activation of a child this is, for the effect key's iteration path (round 5 C): null when this composite
-    /// runs each child once, else a number or name from this composite's committed state (a ForEach index, a While
-    /// iteration, a Flowchart round and token) that two activations of one child never share and
-    /// that a replay cannot reorder. Called on a bare instance (no inputs) with the parent frame's state and the child's
-    /// scheduling tag, iteration scope and lexical scope.
-    /// </summary>
-    protected internal virtual string? IterationOf(JsonNode? state, string? childTag, IReadOnlyDictionary<string, JsonNode?>? childScope, string? childLexicalScope) => null;
 }
 
 internal static class Hydrator

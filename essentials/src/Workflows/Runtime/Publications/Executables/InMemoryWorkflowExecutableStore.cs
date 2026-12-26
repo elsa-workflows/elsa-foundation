@@ -258,6 +258,16 @@ public sealed class InMemoryWorkflowExecutableStore : IWorkflowExecutableStore
             return ValueTask.FromResult(_executables.GetValueOrDefault(artifactId));
     }
 
+    public ValueTask<IReadOnlyList<string>> ListCallersAsync(string artifactId, CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(artifactId);
+
+        lock (_gate)
+            return ValueTask.FromResult<IReadOnlyList<string>>([.. _executables.Values
+                .Where(executable => executable.Dependencies.Any(dependency => dependency.ArtifactId == artifactId))
+                .Select(executable => executable.Identity.ArtifactId)]);
+    }
+
     public ValueTask<RuntimeStorePage<WorkflowExecutable>> ListPageAsync(
         RuntimeStorePageRequest request,
         CancellationToken cancellationToken = default)

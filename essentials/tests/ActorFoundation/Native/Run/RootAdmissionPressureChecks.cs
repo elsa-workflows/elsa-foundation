@@ -77,7 +77,7 @@ internal static class RootAdmissionPressureChecks
             {
                 var requests = SqliteEmbeddedHosting.CreateRequests(path, node, actor.Type, pressure: pressure);
                 ingress = await SqliteEmbeddedHosting.OpenFoundationWithOperatorsAsync(path, actor.Type, Authorize, requests, token);
-                reads = new RootReads(store, await SqliteRootAdmission.ReadSelectionCursorAsync(db, token), 8);
+                reads = new RootReads(store, FoundationReadCursor.For(await StoreIssuer.ReadAsync(db, token)), 8);
                 owner = await SqliteEmbeddedHosting.StartFoundationAsync(path, node, actor, Fatal, loops, inBatch, token, requests: requests);
             }
 
@@ -259,7 +259,7 @@ internal static class RootAdmissionPressureChecks
         using var stalled = pressure.Begin("one", RootAdmissionKind.Input);
         stalled.Require(0);
         clock.Advance(elapsed);
-        if (refresh) pressure.Refresh(new Dictionary<int, int>(), nodes: 1);
+        if (refresh) pressure.Refresh(new Dictionary<int, int>());
         using (var admitted = pressure.Begin("one", RootAdmissionKind.Input))
         {
             admitted.Require(0);

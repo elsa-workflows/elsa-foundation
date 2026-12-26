@@ -4,12 +4,18 @@ This page covers the defaults that make a PostgreSQL host fast without extra set
 
 ## One connection string
 
-Configure one connection string, `ConnectionStrings:Elsa`. Put the Runtime store and the kernel on PostgreSQL, and leave the kernel's own connection string empty:
+Name the provider and the connection once, for every module of the host, and put the kernel on PostgreSQL with its own connection string left empty:
 
 ```json
-"WorkflowsRuntimeKernelHosting": { "Provider": "PostgreSql" },
-"WorkflowsRuntimeArtifactsEntityFrameworkCorePersistence": { "Provider": "PostgreSql" }
+"ConnectionStrings": { "Elsa": "<connection string>" },
+"Elsa": { "Persistence": { "EntityFramework": { "Provider": "PostgreSql" } } }
 ```
+
+```json
+"WorkflowsRuntimeKernelHosting": { "Provider": "PostgreSql" }
+```
+
+A module you add later uses them too. A feature that names its own `Provider` or connection keeps it. One that connects to another engine must name both. Workbench's own `shells.json` does that to keep Structured Logs and OpenTelemetry in a SQLite file.
 
 The kernel then shares the Runtime store's connection. With a shared connection, the host turns on two things by itself:
 
@@ -18,9 +24,9 @@ The kernel then shares the Runtime store's connection. With a shared connection,
 
 At startup the host logs one line that names the path it chose. In a database it shares with the Runtime store, the kernel creates its tables beside those of other modules and of the application, in any order. Like every EF module it follows the migration policy: `AutoMigrate` applies its migrations and `Validate` refuses to start when any is pending. It also refuses a database whose [worker indexes](adr/0102-the-engine-uses-standard-ef-persistence-behind-one-storage-contract.md#worker-indexes) are missing or altered, and names the index.
 
-## One database for the module stores
+## A named database for the module stores
 
-In Foundation Host and Workbench, one persistence resource can select the database of the Runtime, Design, Publishing, Decisions, Structured Logs and OpenTelemetry stores:
+In Foundation Host and Workbench, a persistence resource can select another database for the Runtime, Design, Publishing, Decisions, Structured Logs and OpenTelemetry stores:
 
 ```json
 {
@@ -36,7 +42,7 @@ In Foundation Host and Workbench, one persistence resource can select the databa
 }
 ```
 
-Remove `Provider`, `ConnectionName` and `ConnectionString` from those features: a shell that sets both refuses to start. Workbench's own `shells.json` sets a connection string on the Structured Logs and OpenTelemetry stores, so remove those too.
+Remove `Provider`, `ConnectionName` and `ConnectionString` from those features: a shell that sets both refuses to start. Workbench's own `shells.json` sets a provider and a connection string on the Structured Logs and OpenTelemetry stores, so remove those too.
 
 While a shell uses a resource, Studio's feature editor refuses to change its features. Edit the configuration and reload the shell instead. The [persistence README](../essentials/src/Persistence/EntityFramework/README.md#shared-persistence-resources) names the features that take part. The kernel still needs its own `Provider`, as above.
 
@@ -54,6 +60,7 @@ Set `WorkflowsRuntimeKernelHosting:PostgresConnectionString` to a different data
 | `AtomicGroupCommit` | On | With more than one owner, the owners' first turns that queue behind two commits in flight go in one transaction. A host under light load commits each first turn at once. `false` commits each owner's first turns on their own. |
 | `JobsPerHost` | 64 | Background jobs this host runs at once. A running job holds no connection, but starting, renewing and finishing one uses some: a host under a full load of jobs had 58 connections open at its peak. |
 | `JobsPerWorkflow` | 2 | Background jobs of one workflow that run at once, over all hosts. |
+| `TenantRequestsPerSecond` | 1000 | Workflow starts this host accepts from one tenant per second, and at once after a quiet second. The same number applies separately to messages and events for workflows. Beyond it the host answers `429` with `Retry-After`. Every host has its own limit, so two hosts accept twice as many. Raise it when a host has CPU and connections to spare while it answers `429` with `reason` `RateLimited`. |
 
 Every Elsa EF module and the kernel add the following Npgsql settings to the PostgreSQL connection string, unless the string already sets them under any spelling:
 

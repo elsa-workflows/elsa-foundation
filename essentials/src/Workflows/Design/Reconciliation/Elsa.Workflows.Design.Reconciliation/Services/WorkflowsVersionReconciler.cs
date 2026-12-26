@@ -235,7 +235,7 @@ public sealed class WorkflowsVersionReconciler(
     {
         // Reconcile soft-delete as a latest-wins flag: set when the source marks it deleted and it is
         // currently live; clear (un-delete) when the source reports it live and it is currently deleted.
-        // A version row is never deleted (retention authority) — only this definition-level flag moves,
+        // A source never deletes a version row (retention authority) — only this definition-level flag moves,
         // and only on definitions the source materialized itself (IsSourceOwned): a catalog-authored
         // definition's lifecycle belongs to the catalog, so a source's delete intent is ignored on it.
         var incomingDeleted = incoming.DeletedAt is not null;

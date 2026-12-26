@@ -42,7 +42,8 @@ public sealed partial class ArchitectureGuardTests
         typeof(ISaveWorkflowDefinitionCommand),
         typeof(IMaterializeWorkflowDefinitionCommand),
         typeof(IDiscardDraftCommand),
-        typeof(IDeleteWorkflowDefinitionPermanentlyCommand)
+        typeof(IDeleteWorkflowDefinitionPermanentlyCommand),
+        typeof(IDeleteWorkflowDefinitionVersionCommand)
     ];
 
     [Fact]

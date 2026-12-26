@@ -1,5 +1,7 @@
 import React, { createContext, useContext } from "react";
 import { createPortal } from "react-dom";
+import { rememberOpenedAfterBreadcrumb } from "../templates/useReturnToRow";
+import { withLastSearch } from "../templates/useStudioListSearch";
 import "./Breadcrumbs.css";
 
 export interface StudioBreadcrumbLink {
@@ -15,13 +17,14 @@ export interface StudioBreadcrumbsProps extends Omit<React.ComponentPropsWithout
 }
 
 export function StudioBreadcrumbs({ items, current, renderLink, className, ...props }: StudioBreadcrumbsProps) {
-  return <nav className={["studio-breadcrumbs", className].filter(Boolean).join(" ")} aria-label="Breadcrumb" {...props}>
+  const link = (item: StudioBreadcrumbLink) => renderLink ? renderLink(item) : <a href={item.href}>{item.label}</a>;
+  return <nav className={["studio-breadcrumbs", className].filter(Boolean).join(" ")} aria-label="Breadcrumb" onClick={rememberOpenedAfterBreadcrumb} {...props}>
     <ol>
       {items.map((item, index) => <li key={`${"href" in item ? item.href : "action"}:${index}`}>
         {index > 0 ? <span className="studio-breadcrumb-separator" aria-hidden="true">›</span> : null}
         {"onClick" in item
           ? <button className="studio-breadcrumb-action" type="button" disabled={item.disabled} onClick={item.onClick}>{item.label}</button>
-          : renderLink ? renderLink(item) : <a href={item.href}>{item.label}</a>}
+          : link({ ...item, href: withLastSearch(item.href) })}
       </li>)}
       {current == null ? null : <li className="studio-breadcrumb-current-item">
         {items.length ? <span className="studio-breadcrumb-separator" aria-hidden="true">›</span> : null}

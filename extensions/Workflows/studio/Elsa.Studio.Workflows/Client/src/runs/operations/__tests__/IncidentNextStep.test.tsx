@@ -139,6 +139,11 @@ describe("incident next-step state guidance", () => {
     expect(active!.container.textContent).toContain("then retry it at the top of this run");
   });
 
+  it("tells a user who can't manage the run that somebody else has to retry", () => {
+    const container = render(undefined, summary({ needsAttention: true, canManage: false }), incident({ isBlocking: false }));
+    expect(container.textContent).toContain("waits for a retry by somebody who can manage this run");
+  });
+
   it.each([
     ["historical", incident({ status: "Resolved", isBlocking: false }), "This incident is historical."],
     ["active non-blocking", incident({ isBlocking: false }), "active but does not block the run"],

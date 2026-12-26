@@ -64,7 +64,7 @@ activity reconciliation, main's OpenIddict store library (R-7), and `jtest` for 
 | # | Decision | Detail |
 |---|---|---|
 | P-1 | Host | R-1: `Elsa.Migration.Host` at `apps/Elsa.Migration.Host/`, with explicit guard entries. |
-| P-2 | Wiring | R-2: a plain CShells host (`WithHostAssemblies`), no Nuplane or admin endpoints; temporary until #5800's app profiles (Q12). |
+| P-2 | Wiring | R-2: a plain CShells host (`WithHostAssemblies`), no Nuplane or admin endpoints. |
 | P-3 | Composition | R-3: `shells.json`, with every composed feature listed; reasons in `composition-reasons.json`, shown by the README. |
 | P-4 | Feature list | R-4: candidates, each confirmed with a reason or dropped. |
 | P-5 | Tests | R-5. |

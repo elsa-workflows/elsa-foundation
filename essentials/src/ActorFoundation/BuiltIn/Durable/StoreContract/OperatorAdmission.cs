@@ -81,14 +81,14 @@ internal sealed class OperatorAdmission(IOperatorStore store, TimeSpan deduplica
         var digest = OperatorEnvelope.Digest(command.Operation, command.RetryFailedDelivery ? parked : null);
         if (attempt?.IsBusy == true)
         {
-            if (await transaction.ReadReceiptAsync(command.Tenant, digest, liveOnly: true, token) is { } earlier) return Repeat(earlier);
+            if (await transaction.ReadReceiptAsync(command.Tenant, digest, token) is { } earlier) return Repeat(earlier);
             attempt.RequireCapacity();
         }
 
         // Lock the checkpoint before reading the receipt. If the command already ended the workflow, its receipt committed before the
         // owner could apply it.
         var target = await transaction.LockTargetAsync(root, command.Tenant, command.Reference, token);
-        if (await transaction.ReadReceiptAsync(command.Tenant, digest, liveOnly: true, token) is { } prior) return Repeat(prior);
+        if (await transaction.ReadReceiptAsync(command.Tenant, digest, token) is { } prior) return Repeat(prior);
         if (!await FitsAsync()) return stale;
         string? failedDelivery = null;
         if (command.RetryFailedDelivery)
@@ -107,11 +107,11 @@ internal sealed class OperatorAdmission(IOperatorStore store, TimeSpan deduplica
         catch (RootAdmissionRefused)
         {
             // Another caller may have committed the same command since the read above.
-            if (await transaction.ReadReceiptAsync(command.Tenant, digest, liveOnly: true, token) is not { } winner) throw;
+            if (await transaction.ReadReceiptAsync(command.Tenant, digest, token) is not { } winner) throw;
             return Repeat(winner);
         }
-        if (await transaction.TryWriteReceiptAsync(command.Tenant, digest, command.Reference, windows.ReceiptMs, token) is not { } until)
-            return await transaction.ReadReceiptAsync(command.Tenant, digest, liveOnly: false, token) is { } other ? Repeat(other) : stale;
+        if (await transaction.TryAddReceiptAsync(command.Tenant, digest, command.Reference, windows.ReceiptMs, token) is not { } until)
+            return await transaction.ReadReceiptAsync(command.Tenant, digest, token) is { } other ? Repeat(other) : stale;
 
         var (id, header) = OperatorEnvelope.Encode(command, digest, root.Creation, ended, parked,
             parked is null ? null : windows.ParkMs, failedDelivery);
@@ -127,7 +127,7 @@ internal sealed class OperatorAdmission(IOperatorStore store, TimeSpan deduplica
             if (target is not null) return Fits(command, target, ended, parked);
             // Without a selection a workflow that waits for its first turn counts as running.
             if (command.Selection is not null) return false;
-            if (await transaction.LockPendingCreatorAsync(command.Reference, token)) return true;
+            if (await transaction.LockPendingCreatorAsync(root, token)) return true;
             // Its first turn may have committed since.
             return await transaction.LockTargetAsync(root, command.Tenant, command.Reference, token) is { } born && Fits(command, born, null, null);
         }

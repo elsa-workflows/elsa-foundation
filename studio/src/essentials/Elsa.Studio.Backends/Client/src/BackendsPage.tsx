@@ -20,7 +20,7 @@ export function BackendSwitcher({connections,onNavigate}:{connections:BackendCon
     <StudioButton ref={button} type="button" variant="ghost" className="backend-switcher-trigger" title={active ? new URL(active.profile.baseUrl).host : undefined} aria-label={`Select backend. Current: ${active?.profile.name ?? "No connection"}`} aria-expanded={open} onClick={() => setOpen(value => !value)}>
       <Server size={17} aria-hidden="true" /><span>{active?.profile.name ?? "Choose backend"}{active?.profile.environment === "Production" ? " · Production" : ""}</span><ChevronDown size={14} aria-hidden="true" />
     </StudioButton>
-    <AnchoredPopover open={open} anchorRef={button} className="backend-switcher-popover" minWidth={260} maxHeight={420} onDismiss={() => setOpen(false)}>
+    <AnchoredPopover open={open} anchorRef={button} className="backend-switcher-popover" minWidth={260} onDismiss={() => setOpen(false)}>
       <div aria-label="Backend connections" className="backend-switcher-popover-content">
         <div className="backend-switcher-popover-header">Connect to backend</div>
         <div className="backend-switcher-popover-profiles">
@@ -79,18 +79,18 @@ export function BackendsPage({ connections, navigate, notifications, path: expli
 
   // Shown at any address while no backend is connected, so only its own addresses name a backend.
   const id = path.startsWith(`${backendsPath}/`) ? path.slice(backendsPath.length + 1) : "";
-  const creating = id === "new" && connections.allowPersonal;
+  const creating = id === "new" && connections.canChangePersonal;
   const profile = snapshot.profiles.find(item => encodeURIComponent(item.id) === id);
 
   if (profile) return <BackendDetailPage key={profile.id} {...{ connections, profile, navigate, notifications, featureManagementAvailable }}
     onDeleted={() => { if (currentPath.current === path && workspaceTab?.isActive() !== false) navigate(backendsPath); }} />;
-  if (id && !creating) return <UnavailableBackendPage navigate={navigate} error={snapshot.profileError} loading={refreshing} onRefresh={refresh} />;
+  if (id && id !== "new") return <UnavailableBackendPage navigate={navigate} error={snapshot.profileError} loading={refreshing} onRefresh={refresh} />;
 
   return <>
     <StudioCollectionPage title="Backends" description="Choose where you design and run workflows."
       resource={{ singular: "backend", plural: "backends" }} items={snapshot.profiles} getKey={item => item.id}
       loading={refreshing} error={snapshot.profileError} onRefresh={refresh}
-      create={connections.allowPersonal ? { onCreate: () => navigate(`${backendsPath}/new`) } : undefined}
+      create={connections.canChangePersonal ? { onCreate: () => navigate(`${backendsPath}/new`) } : undefined}
       onOpen={item => navigate(backendPath(item.id))}
       empty={{ icon: <Server size={20} />, description: "Add the address of an Elsa server to work with it." }}
       columns={[

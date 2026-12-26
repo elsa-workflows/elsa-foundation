@@ -71,7 +71,7 @@ internal static class ParkTicketChecks
                 await ef.CreateAsync(1);
                 Store = ef;
             }
-            else Store = new InMemoryStore(1, () => DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
+            else Store = new InMemoryStore(1, () => HostClock.Now);
             Owner = new Worker("ticket-owner", 0, Store, new WorkflowInstance([model]));
             await new DurableHost([Owner]).ActivateAsync(0);
             await Store.AddAsync(new("start", Id, Kinds.Start, Start: new(model.Key, "d",

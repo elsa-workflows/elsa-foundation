@@ -234,7 +234,7 @@ internal static class EfPersistenceResourceValidator
     private static bool IsActivityUpgradeDesignModule(string moduleName) =>
         moduleName is "Activities.Design" or "Workflows.Design";
 
-    private static string? Get(IReadOnlyDictionary<string, string?> settings, string key)
+    internal static string? Get(IReadOnlyDictionary<string, string?> settings, string key)
     {
         if (settings.TryGetValue(key, out var value))
             return value;

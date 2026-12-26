@@ -36,7 +36,7 @@ internal static class PostgresRootTerminateChecks
             Check(await PostgresFixtureDatabase.IsEmptyAsync(db, stop), "the qualification uses an empty PostgreSQL database");
         var cold = Store();
         await ProductStore.PrepareAsync(Open, stop);
-        var admission = new PostgresRootAdmission(Open, TimeSpan.FromHours(1));
+        var admission = new RootAdmission(Open, TimeSpan.FromHours(1));
         var cursor = await admission.OpenJournalCursorAsync(stop);
         var reads = new RootReads(cold, cursor, 12);
         var tenant = EmbeddedTenant.Bind("operators");
@@ -45,7 +45,7 @@ internal static class PostgresRootTerminateChecks
             (scope, kind) => ReferenceEquals(scope, tenant) && kind is Contract.Kinds.Terminate or Contract.Kinds.Suspend);
         var runtime = new WorkflowRuntime(basic, basic);
         var registry = new WorkflowRegistry().Add(Wf.Workflow(definition, TestWf.Parallel("root", null,
-            DirectApprovalWorkflow.Approval("approval"), TestWf.Node<Idle>("idle"))))
+            DirectApprovalWorkflow.Approval("approval"), TestWf.Node<Gate>("idle"))))
             .Add(Wf.Workflow(instantDefinition, TestWf.Sequence("instant")));
         var native = new NativeExecutionModel(registry, new NativeOptions());
         var writer = new ObservedNative(native, native.StateVersion);
@@ -147,18 +147,18 @@ internal static class PostgresRootTerminateChecks
                   await admission.ReadDueRootOperatorAsync(tenant.Tenant, other.Id, stop) is null,
                 "missing, mismatched and unsupported selections leave both command queues untouched");
 
-            latePause = new CommandPause("""SELECT i."Status", i."Suspended" """.TrimEnd());
+            latePause = new CommandPause("\"ParkClearing\" IS NOT NULL");
             var delayed = await SelectedRuntime(connection, latePause);
             lateReceipt = contenders.Start(token => delayed.TerminateAsync(tenant, operation, selected, cancellationToken: token));
             await latePause.WaitUntilPausedAsync(lateReceipt, stop);
 
             await using var db = Open();
-            var firstPause = new CommandPause("""INSERT INTO "elsa_engine_message" """.TrimEnd());
+            var firstPause = new CommandPause("""INSERT INTO elsa_engine_message """.TrimEnd());
             var first = await SelectedRuntime(connection, firstPause);
             var original = contenders.Start(token => first.TerminateAsync(tenant, operation, selected, cancellationToken: token));
             await firstPause.WaitUntilPausedAsync(original, stop);
 
-            var otherPause = new CommandPause("""INSERT INTO "elsa_engine_operator_receipt" """.TrimEnd());
+            var otherPause = new CommandPause("""INSERT INTO elsa_engine_operator_receipt """.TrimEnd());
             var competingRuntime = await SelectedRuntime(connection, otherPause);
             authorized = other;
             var competingOperation = contenders.Start(token => competingRuntime.TerminateAsync(tenant, operation, competing!, cancellationToken: token));
@@ -238,7 +238,7 @@ internal static class PostgresRootTerminateChecks
             var history = await cold.ReadJournalOfAsync(0, ended.Actor.Id, 0, stop);
             var entries = history.SelectMany(row => Json.Read<string[]>(row.Entries)).ToArray();
             Check(history.Last() is { Revision: 4, Entries: """["end"]""" } && history.Count(row => row.Revision == 4) == 1 &&
-                entries.Count(entry => entry == "approved:first") == 1 && !entries.Contains("approved:second"),
+                entries.Count(entry => DirectApprovalWorkflow.ApprovalOf(entry) == DirectApprovalWorkflow.First) == 1 && !entries.Any(entry => DirectApprovalWorkflow.ApprovalOf(entry) == DirectApprovalWorkflow.Second),
                 "the journal records the original approval once and the exact ending entry");
             if (neighbor is { } other && neighborBefore is { } neighborImage && adjacentInput is { } originalInput)
             {
@@ -259,7 +259,7 @@ internal static class PostgresRootTerminateChecks
                 results[DirectApprovalWorkflow.First]!.GetValue<string>() == neighborApproval &&
                 (await admission.ReadPendingDirectAsync(tenant.Tenant, remaining.Id, stop)).Count == 0 &&
                 (await cold.ReadJournalOfAsync(0, advanced.Actor.Id, 0, stop)).SelectMany(row => Json.Read<string[]>(row.Entries))
-                    .Count(entry => entry == "approved:first") == 1,
+                    .Count(entry => DirectApprovalWorkflow.ApprovalOf(entry) == DirectApprovalWorkflow.First) == 1,
                 "releasing the selected owner lets the neighboring actor resume exactly once");
         }
         await CheckTerminalSelections();

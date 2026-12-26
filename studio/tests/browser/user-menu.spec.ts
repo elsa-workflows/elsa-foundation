@@ -165,7 +165,7 @@ test.describe("shell user menu", () => {
     await expect(menu.getByRole("menuitem", { name: "Sign out" })).toBeVisible();
   });
 
-  test("opens from the keyboard, focuses Sign out and returns focus on Escape", async ({ page }) => {
+  test("opens from the keyboard and returns focus on Escape", async ({ page }) => {
     await openShell(page);
 
     await account(page).focus();
@@ -173,11 +173,27 @@ test.describe("shell user menu", () => {
     await expect(page.getByRole("menu")).toBeVisible();
     // The open menu hides the rest of the page from assistive tech, trigger included, so read it by class.
     await expect(page.locator(".user-menu-button:visible")).toHaveAttribute("aria-expanded", "true");
-    await expect(page.getByRole("menuitem", { name: "Sign out" })).toBeFocused();
+    await expect(page.getByRole("menuitemradio", { name: "System" })).toBeFocused();
 
     await page.keyboard.press("Escape");
     await expect(page.getByRole("menu")).toHaveCount(0);
     await expect(account(page)).toBeFocused();
+  });
+
+  test("asks before signing out with unsaved work, and returns to the shell when the user keeps editing", async ({ page }) => {
+    const state = await openShell(page);
+    // Stands in for a screen with unsaved changes.
+    await page.evaluate(() => window.addEventListener("beforeunload", event => event.preventDefault()));
+    await account(page).click();
+    await page.getByRole("menuitem", { name: "Sign out" }).click();
+
+    const question = page.getByRole("dialog", { name: "Discard unsaved changes?" });
+    await expect(question.getByRole("button", { name: "Keep editing" })).toBeFocused();
+    await page.keyboard.press("Enter");
+
+    await expect(question).toHaveCount(0);
+    await expect(account(page)).toBeFocused();
+    expect(state.logoutCalls).toEqual([]);
   });
 
   for (const width of [320, 360]) {
@@ -271,10 +287,22 @@ test.describe("shell user menu", () => {
     const state = await openShell(page);
     await account(page).focus();
     await page.keyboard.press("Enter");
+    await page.keyboard.press("End");
     await expect(page.getByRole("menuitem", { name: "Sign out", exact: true })).toBeFocused();
     await page.keyboard.press("Enter");
     await expect(page.getByRole("heading", { name: "Backend sign-in page" })).toBeVisible();
     expect(state.logoutCalls).toEqual([`/_elsa/identity/logout/${provider}`]);
+  });
+
+  test("reaches Sign out by scrolling on a phone in landscape", async ({ page }) => {
+    await page.setViewportSize({ width: 640, height: 260 });
+    await openShell(page);
+    await account(page).click();
+    const signOut = page.getByRole("menuitem", { name: "Sign out", exact: true });
+    await expect(signOut).not.toBeInViewport({ ratio: 1 });
+    await page.getByRole("menu").hover();
+    await page.mouse.wheel(0, 400);
+    await expect(signOut).toBeInViewport({ ratio: 1 });
   });
 
   test("fits a dense Weaver status summary into a 320px top bar as an icon", async ({ page }) => {
@@ -296,11 +324,17 @@ test.describe("shell user menu", () => {
     expectHeaderToFit(await readShellGeometry(page), 1440);
   });
 
-  test("fits the anonymous shell without an account action", async ({ page }) => {
+  test("switches the appearance at 320px when sign-in is off", async ({ page }) => {
     await page.setViewportSize({ width: 320, height: 900 });
     await openShell(page, { authEnabled: false, weaver: true });
-    await expect(page.locator(".user-menu-button")).toHaveCount(0);
     expectHeaderToFit(await readShellGeometry(page), 320);
+    await page.getByRole("button", { name: "Appearance", exact: true }).click();
+    await expect(page.getByRole("menuitem")).toHaveCount(0);
+    for (const [name, appearance] of [["Dark", "dark"], ["High contrast", "high-contrast"], ["Light", "light"]]) {
+      await page.getByRole("menuitemradio", { name }).click();
+      await expect(page.getByRole("menuitemradio", { name })).toBeChecked();
+      await expect(page.locator("html")).toHaveAttribute("data-theme-appearance", appearance);
+    }
   });
 
   test("signs out through the provider and lands on the backend sign-in page", async ({ page }) => {

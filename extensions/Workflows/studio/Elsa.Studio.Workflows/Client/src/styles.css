@@ -2446,6 +2446,7 @@
 
 .wf-properties-table td > .studio-field.studio-form-field > .studio-form-control [data-studio-field-control],
 .wf-properties-table .wf-input-default-editor > .studio-field.studio-form-field > .studio-form-control [data-studio-field-control] {
+  min-block-size: calc(var(--studio-control-height) - 2px);
   padding-block: 5px;
 }
 
@@ -3871,7 +3872,7 @@ button.wf-reference-select {
   display: flex;
   flex: 0 0 auto;
   align-self: flex-start;
-  height: var(--studio-control-height);
+  height: calc(var(--studio-control-height) - 2px);
 }
 
 .wf-expression-field .studio-form-adornment:has(> .wf-expression-actions) {
@@ -3928,7 +3929,7 @@ button.wf-reference-select {
 }
 
 .wf-expression-field .studio-code-editor-compact :is(.studio-code-editor-preview, .cm-editor) {
-  min-block-size: calc(var(--studio-control-height) + 2px);
+  min-block-size: var(--studio-control-height);
 }
 
 .wf-expression-editor-diagnostics {
@@ -3990,6 +3991,7 @@ button.wf-reference-select {
 
 .wf-syntax-picker-trigger.inline {
   height: 100%;
+  min-height: 0;
   gap: 4px;
   border: 0;
   border-inline-start: 1px solid var(--studio-border);
@@ -4042,7 +4044,6 @@ button.wf-reference-select {
 }
 
 .wf-syntax-picker-menu {
-  overflow-y: auto;
   border: 1px solid color-mix(in srgb, var(--studio-accent) 35%, var(--studio-border));
   border-radius: var(--studio-radius);
   background: var(--studio-surface-raised);
@@ -5784,7 +5785,6 @@ fieldset.wf-container-variables {
 }
 
 .wf-canvas-focus-popover {
-  overflow: auto;
   max-width: min(296px, calc(100vw - 16px));
   border: 1px solid var(--studio-border);
   border-radius: var(--studio-radius-md);

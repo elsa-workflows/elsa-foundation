@@ -17,6 +17,7 @@ public sealed partial class EfStore
     internal static async Task PrepareMigratedStoreAsync(KernelDb db, int partitions, CancellationToken token)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(partitions);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(partitions, FoundationRootCreator.MaxPartitions);
         await db.Database.OpenConnectionAsync(token);
         try
         {
@@ -45,7 +46,8 @@ public sealed partial class EfStore
             {
                 await RootPublicEventHost.InstallAsync(db, db.PublicEventHost, create, token);
                 await RootAuthoredStandaloneEvents.InstallAsync(db, create, token);
-                await PostgresRootAdmission.ReadInstalledPartitionCountAsync(db, token);
+                await using var engine = EngineDialect.For(db).Open(db);
+                await RootAdmission.RequirePartitionsAsync(engine, (await StoreIssuer.ReadAsync(db, token)).PartitionCount, token);
             }
             await transaction.CommitAsync(token);
         }

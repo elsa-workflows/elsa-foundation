@@ -5,7 +5,10 @@ namespace Kernel.Durable;
 
 internal enum RootAdmissionKind { Start, Input, ShedLoad }
 
-/// <summary>One receiving node's limits. The worker publishes backlog separately from incoming requests.</summary>
+/// <summary>
+/// What one host admits. The owners of a host share one instance, so a tenant gets the same rate however many owners run,
+/// and every further host adds its own. The workers publish backlog separately from incoming requests.
+/// </summary>
 internal sealed class RootAdmissionPressure
 {
     private sealed class Bucket(double tokens, long at)
@@ -23,16 +26,19 @@ internal sealed class RootAdmissionPressure
     private readonly Rate _ordinaryRate;
     private readonly Rate _operatorRate;
     private HashSet<int> _full = [];
-    private int _nodes = 1;
     private Func<CancellationToken, Task>? _coldRead;
     private long _lastColdRead;
     private bool _coldReading;
 
     internal sealed record Rate(int PerSecond, int Burst);
 
-    internal static RootAdmissionPressure CreateDefault() => new(
+    /// <summary>How many starts, and separately how many messages, one tenant may send a host per second.</summary>
+    internal const int DefaultTenantRequestsPerSecond = 1_000;
+
+    /// <param name="tenantRequestsPerSecond">Also the burst: after a quiet second a tenant may send this many at once.</param>
+    internal static RootAdmissionPressure CreateDefault(int tenantRequestsPerSecond = DefaultTenantRequestsPerSecond) => new(
         new(10_000, 8_000, TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(5)),
-        ordinaryCapacity: 256, operatorCapacity: 32, ordinaryRate: new(1_000, 1_000), operatorRate: new(100, 100));
+        ordinaryCapacity: 256, operatorCapacity: 32, ordinaryRate: new(tenantRequestsPerSecond, tenantRequestsPerSecond), operatorRate: new(100, 100));
 
     internal RootAdmissionPressure(BacklogOptions backlog, int ordinaryCapacity, int operatorCapacity,
         Rate ordinaryRate, Rate operatorRate, TimeProvider? timeProvider = null)
@@ -63,19 +69,18 @@ internal sealed class RootAdmissionPressure
     }
 
     // A complete pressure-list refresh is also an opportunity to release idle tenant buckets.
-    internal void Refresh(IReadOnlyDictionary<int, int> estimates, int nodes)
+    internal void Refresh(IReadOnlyDictionary<int, int> estimates)
     {
         lock (_sync)
         {
             var full = estimates.Where(p => p.Value > Backlog.HighWater || p.Value >= Backlog.LowWater && _full.Contains(p.Key))
                 .Select(p => p.Key).ToHashSet();
             Volatile.Write(ref _full, full);
-            _nodes = Math.Max(1, nodes);
             var now = _time.GetTimestamp();
             foreach (var (key, bucket) in _buckets.ToArray())
             {
                 var rate = Limits(key.Kind);
-                if (bucket.Reserved == 0 && _time.GetElapsedTime(bucket.At, now).TotalSeconds >= (double)rate.Burst * _nodes / rate.PerSecond)
+                if (bucket.Reserved == 0 && _time.GetElapsedTime(bucket.At, now).TotalSeconds >= (double)rate.Burst / rate.PerSecond)
                     _buckets.Remove(key);
             }
         }
@@ -129,12 +134,10 @@ internal sealed class RootAdmissionPressure
 
     private Rate Limits(RootAdmissionKind kind) => kind == RootAdmissionKind.ShedLoad ? _operatorRate : _ordinaryRate;
 
-    private double Refill(Bucket bucket, Rate limits, long now)
+    private void Refill(Bucket bucket, Rate limits, long now)
     {
-        var rate = (double)limits.PerSecond / _nodes;
-        bucket.Tokens = Math.Min(limits.Burst, bucket.Tokens + _time.GetElapsedTime(bucket.At, now).TotalSeconds * rate);
+        bucket.Tokens = Math.Min(limits.Burst, bucket.Tokens + _time.GetElapsedTime(bucket.At, now).TotalSeconds * limits.PerSecond);
         bucket.At = now;
-        return rate;
     }
 
     internal sealed class Attempt(RootAdmissionPressure owner, string tenant, RootAdmissionKind kind, SemaphoreSlim? reserved) : IDisposable
@@ -198,10 +201,10 @@ internal sealed class RootAdmissionPressure
             var now = owner._time.GetTimestamp();
             if (!owner._buckets.TryGetValue(key, out var bucket))
                 owner._buckets.Add(key, bucket = new(limits.Burst, now));
-            var rate = owner.Refill(bucket, limits, now);
+            owner.Refill(bucket, limits, now);
             var available = bucket.Tokens - bucket.Reserved;
             if (available < 1)
-                throw new RootAdmissionRefused(Contract.RefusalReason.RateLimited, TimeSpan.FromSeconds((1 - available) / rate));
+                throw new RootAdmissionRefused(Contract.RefusalReason.RateLimited, TimeSpan.FromSeconds((1 - available) / limits.PerSecond));
             bucket.Reserved++;
             _reservation = bucket;
         }

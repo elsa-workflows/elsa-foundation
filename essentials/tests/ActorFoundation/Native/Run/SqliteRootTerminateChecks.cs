@@ -32,7 +32,7 @@ internal static partial class SqliteHostLifetimeChecks
             var first = await AdmitAsync("ordinary");
             var second = await AdmitAsync("job");
             var withheld = await AdmitAsync("withheld");
-            var cursor = await SqliteRootAdmission.ReadSelectionCursorAsync(db, token);
+            var cursor = FoundationReadCursor.For(await StoreIssuer.ReadAsync(db, token));
             var firstSelection = RootSelection.SealRunning(cursor, scope.Tenant, first.Id);
             var secondSelection = RootSelection.SealRunning(cursor, scope.Tenant, second.Id);
             Require(await SendTerminateAsync(ingress, scope, first, "first", firstSelection) is
@@ -143,7 +143,7 @@ internal static partial class SqliteHostLifetimeChecks
     private static async Task<string> InsertLaterOperatorAsync(KernelDb db, string reference, string actor, CancellationToken token,
         string? replyTo = null)
     {
-        var deadline = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() + 60_000;
+        var deadline = HostClock.Now + 60_000;
         var (id, header) = OperatorCalls.Encode(reference, "later-park-terminate", Kinds.Terminate,
             park: new(1, deadline - 60_000), window: 60_000, replyAddress: replyTo);
         var home = new InstanceRef(actor).Partition;

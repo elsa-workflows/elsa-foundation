@@ -10,8 +10,8 @@ Add `WorkflowsDesignApiFeature` to the active shell and compose a Workflow Desig
 
 ## Credential literals (spec 188)
 
-Every route that writes workflow state (Definitions/Add, Drafts/Replace, Versions/Add, Definitions/Submit and
-Drafts/Promote, and the `UpdateDefinition` mediator command) admits the state it writes through the credential-literal
+Every route that writes workflow state (Definitions/Add, Drafts/Replace, Versions/Add, Versions/Restore,
+Definitions/Submit and Drafts/Promote, and the `UpdateDefinition` mediator command) admits the state it writes through the credential-literal
 rule before its command runs. A literal, an object, a value read or an expression on an input its activity declares a
 credential is refused with 400; `errors` holds one entry per refused binding, keyed `{nodeId}/inputs/{referenceKey}`,
 each message starting with the rule id `Inputs/CredentialLiteral` and never carrying the value, and nothing is stored.
@@ -31,7 +31,7 @@ All routes are relative to the active shell route base.
 |---|---|
 | Definitions | `GET/POST /design/workflows/definitions`, `POST /design/workflows/definitions/submit`, `GET/PATCH/DELETE /design/workflows/definitions/{definitionId}`, `POST .../{definitionId}/restore`, `DELETE .../{definitionId}/permanent` |
 | Drafts | `GET/PUT/DELETE /design/workflows/drafts/{draftId}`, `POST .../{draftId}/promote` |
-| Versions | `GET /design/workflows/definitions/{definitionId}/versions`, `GET /design/workflows/versions/{versionId}`, privileged `POST /design/workflows/versions/ingest` |
+| Versions | `GET /design/workflows/definitions/{definitionId}/versions`, `GET/DELETE /design/workflows/versions/{versionId}`, `POST .../{versionId}/restore`, privileged `POST /design/workflows/versions/ingest` |
 | Authoring | `POST /design/workflows/scoped-variables/analyze`, `POST /design/workflows/scoped-variables/rename-plan` (the script edits a variable rename needs, spec 1222; advertised as `scoped-variable-rename-plan` when a planner is composed), `POST /design/workflows/activities/{activityVersionId}/inputs/{inputName}/options` |
 | Authoring schema | `GET /design/workflows/definitions/submit/schema`, `GET /design/workflows/structures` |
 
@@ -42,6 +42,18 @@ Definition list and detail views expose optional `publicationState` (`draft`, `p
 Definition reads and authoring analysis require `workflows/design:read`; mutations and direct ingestion require `workflows/design:manage`. The shared wildcard permission remains supported. Authentication and RFC 7807 error handling come from the shared identity and ASP.NET Core endpoint conventions. Context-sensitive option responses are non-cacheable.
 
 The authoring-schema endpoints make the design API a complete headless authoring surface (issue #1164). `GET .../definitions/submit/schema` returns a versioned, fingerprinted JSON Schema for the submit body, generated at request time from the actual wire types so it cannot drift from the contract. `GET .../structures` enumerates the composite-activity structure kinds registered in the active shell (`IActivityStructureHandler` set) with each kind's `schemaVersion`, scoped-variable support, and a generated JSON Schema of its authored payload. Polymorphic argument values and activity-owned structure payloads intentionally render as unconstrained schemas in the submit-body document; per-kind payload shapes come from the structures endpoint instead.
+
+### Restoring and deleting versions
+
+A version never changes. `POST .../versions/{versionId}/restore` puts the content of an older version, with its layout, in
+the draft and saves it as the next version. Nothing is published. When the draft has changes that are not saved as a
+version, it answers 409 with `errorCode` `draft-has-changes` and changes nothing; `replaceDraftChanges: true` confirms that
+they may be lost. Content that is no longer valid is refused like any promotion, and stays in the draft to be corrected.
+
+`DELETE .../versions/{versionId}` deletes an older version. It answers 409 with `errorCode` `version-in-use`, and the reason
+in the message, for the latest version and for a version that is published, that can still be restored after an unpublish,
+that has unfinished runs, or that another workflow in one of those states starts. A host without Publishing or without
+workflow runs can't check that and answers 501.
 
 ## Extension points
 
@@ -101,7 +113,7 @@ checks only organization metadata.
 `IWorkflowDefinitionAuthorizer` in Workflow Design Core exposes the same current per-definition
 read/manage decisions to other participating modules. Its HTTP implementation checks typed native
 resources and tenant-scoped existence; the definition GET and the version GET honor the selected replacement before
-returning details. See the [owner authorization contract](EXTENSION_POINTS.md#iworkflowdefinitionauthorizer-contract--elsaworkflowsdesigncore).
+returning details, and restoring or deleting a version honors its management decision. See the [owner authorization contract](EXTENSION_POINTS.md#iworkflowdefinitionauthorizer-contract--elsaworkflowsdesigncore).
 See the [visibility contract](EXTENSION_POINTS.md#overridable-contracts).
 
 See [EXTENSION_POINTS.md](EXTENSION_POINTS.md) for persistence ports, structure handlers, and input-option providers. API clients should use the published HTTP contracts rather than implementation services.

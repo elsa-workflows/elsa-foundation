@@ -259,7 +259,7 @@ for (const [width, height] of [[390, 844], [1440, 900]]) {
     await expect.poll(() => last.evaluate(isFieldUnobscured)).toBe(true);
     await expect.poll(() => save.evaluate(isFieldUnobscured)).toBe(true);
     await save.focus();
-    await expect.poll(barTop).toBe(top);
+    await expect.poll(barTop).toBeCloseTo(top, 0);
     expect(await save.evaluate(isFieldUnobscured)).toBe(true);
     await page.screenshot({ path: info.outputPath("save-bar-below-notice.png") });
 

@@ -55,6 +55,23 @@ describe("auth React SDK", () => {
     await unmount();
   });
 
+  it("doesn't announce a sign-out when a refresh finds the session ended, so recovery drafts survive", async () => {
+    const manager = stubManager(authenticatedSession());
+    manager.refresh = vi.fn(async (): Promise<AuthSession> => ({ status: "anonymous", roles: [], permissions: [] }));
+    const listener = vi.fn();
+    window.addEventListener(authSessionEndedEvent, listener);
+    const { container, unmount } = renderWithAuth(manager, <><RefreshButtonProbe /><SessionProbe /></>);
+    await flushPromises();
+
+    flushSync(() => container.querySelector("button")!.click());
+    await flushPromises();
+
+    expect(container.textContent).toContain("anonymous");
+    expect(listener).not.toHaveBeenCalled();
+    window.removeEventListener(authSessionEndedEvent, listener);
+    await unmount();
+  });
+
   it("exposes normalized session, permissions, and capabilities through hooks", async () => {
     const manager = stubManager(authenticatedSession());
     const { container, unmount } = renderWithAuth(manager, <AuthProbe />);
@@ -72,10 +89,10 @@ describe("auth React SDK", () => {
     const manager = stubManager(authenticatedSession());
     const { container, unmount } = renderWithAuth(manager, (
       <>
-        <AuthGuard requires="workflows.read" fallback={<span>hidden-read</span>}>
+        <AuthGuard requires="workflows:read" fallback={<span>hidden-read</span>}>
           <span>shown-read</span>
         </AuthGuard>
-        <AuthGuard requires="workflows.write" fallback={<span>hidden-write</span>}>
+        <AuthGuard requires="workflows:write" fallback={<span>hidden-write</span>}>
           <span>shown-write</span>
         </AuthGuard>
       </>
@@ -337,7 +354,7 @@ function AuthProbe() {
   return (
     <span>
       {session.displayName}
-      {permissions.has("workflows.read") ? " can-read" : " cannot-read"}
+      {permissions.has("workflows:read") ? " can-read" : " cannot-read"}
       {capabilities?.ownershipMode}
     </span>
   );
@@ -418,7 +435,7 @@ function authenticatedSession(): AuthSession {
     subject: "alice",
     displayName: "Alice",
     roles: ["operator"],
-    permissions: ["workflows.read"],
+    permissions: ["*:read"],
     provider: { id: "entra", kind: "external-oidc" }
   };
 }

@@ -70,7 +70,7 @@ public static class WorkflowsDesignEntityFrameworkCoreRegistration
         services.AddScoped<IAddWorkflowDefinitionCommand, EfAddWorkflowDefinitionCommand>();
         services.AddScoped<IAddWorkflowDefinitionVersionCommand, EfAddWorkflowDefinitionVersionCommand>();
         services.AddScoped<ICreateDraftCommand, EfCreateDraftCommand>(); services.AddScoped<ICloneDraftFromVersionCommand, EfCloneDraftFromVersionCommand>();
-        services.AddScoped<IDeleteWorkflowDefinitionPermanentlyCommand, EfDeleteWorkflowDefinitionPermanentlyCommand>(); services.AddScoped<IDiscardDraftCommand, EfDiscardDraftCommand>();
+        services.AddScoped<IDeleteWorkflowDefinitionPermanentlyCommand, EfDeleteWorkflowDefinitionPermanentlyCommand>(); services.AddScoped<IDeleteWorkflowDefinitionVersionCommand, EfDeleteWorkflowDefinitionVersionCommand>(); services.AddScoped<IDiscardDraftCommand, EfDiscardDraftCommand>();
         services.AddScoped<IMaterializeWorkflowDefinitionCommand, EfMaterializeWorkflowDefinitionCommand>(); services.AddScoped<IMaterializeWorkflowDefinitionVersionCommand, EfMaterializeWorkflowDefinitionVersionCommand>();
         services.AddScoped<IPromoteDraftToVersionCommand, EfPromoteDraftToVersionCommand>(); services.AddScoped<ISaveWorkflowDefinitionCommand, EfSaveWorkflowDefinitionCommand>(); services.AddScoped<ISubmitWorkflowDefinitionCommand, EfSubmitWorkflowDefinitionCommand>(); services.AddScoped<IUpdateDraftCommand, EfUpdateDraftCommand>();
         // Capture the exact descriptors emitted by this registration, including the provider's
@@ -143,6 +143,7 @@ public static class WorkflowsDesignEntityFrameworkCoreRegistration
         typeof(ICreateDraftCommand),
         typeof(ICloneDraftFromVersionCommand),
         typeof(IDeleteWorkflowDefinitionPermanentlyCommand),
+        typeof(IDeleteWorkflowDefinitionVersionCommand),
         typeof(IDiscardDraftCommand),
         typeof(IMaterializeWorkflowDefinitionCommand),
         typeof(IMaterializeWorkflowDefinitionVersionCommand),

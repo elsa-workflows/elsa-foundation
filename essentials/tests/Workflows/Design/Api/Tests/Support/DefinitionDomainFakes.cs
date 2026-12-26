@@ -45,6 +45,18 @@ public sealed class DefinitionDomainFakes(IHttpContextAccessor contextAccessor)
     /// <summary>The state of every draft the draft store serves.</summary>
     public WorkflowDefinitionState DraftState { get; set; } = WorkflowDefinitionState.Empty;
 
+    /// <summary>The draft that the definition has, when set. Cloning a version into a draft sets it.</summary>
+    public string? DefinitionDraftId { get; set; }
+
+    /// <summary>The state of every version the version store serves, until a submission replaces it.</summary>
+    public WorkflowDefinitionState VersionState { get; set; } = WorkflowDefinitionState.Empty;
+
+    public string? LastDeletedVersionId { get; private set; }
+    public string? LastVersionDeleteOperationKey { get; private set; }
+
+    /// <summary>A failure the version delete command throws instead of deleting, when set.</summary>
+    public Exception? VersionDeleteFailure { get; set; }
+
     /// <summary>A failure the promotion command throws instead of promoting, when set.</summary>
     public Exception? PromoteFailure { get; set; }
 
@@ -117,7 +129,7 @@ public sealed class DefinitionDomainFakes(IHttpContextAccessor contextAccessor)
         private WorkflowDefinitionVersion Sample(string versionId) => new("sample-definition", "1.0.0")
         {
             Id = versionId,
-            State = fakes.LastSubmittedState ?? WorkflowDefinitionState.Empty,
+            State = fakes.LastSubmittedState ?? fakes.VersionState,
             Definition = new WorkflowDefinition { Id = "sample-definition", Name = "Sample definition" }
         };
 
@@ -157,7 +169,7 @@ public sealed class DefinitionDomainFakes(IHttpContextAccessor contextAccessor)
         }
 
         public Task<WorkflowDefinitionDraft?> FindByWorkflowDefinitionIdAsync(string workflowDefinitionId, CancellationToken cancellationToken = default) =>
-            Task.FromResult<WorkflowDefinitionDraft?>(null);
+            Task.FromResult(fakes.DefinitionDraftId is { } draftId ? Draft(draftId) : null);
         public Task<IReadOnlyList<WorkflowDefinitionDraft>> ListByWorkflowDefinitionIdAsync(string workflowDefinitionId, CancellationToken cancellationToken = default) =>
             Task.FromResult<IReadOnlyList<WorkflowDefinitionDraft>>([]);
         public Task<IReadOnlyCollection<DesignMetadataRecord>> FindLayoutByDraftIdAsync(string draftId, CancellationToken cancellationToken = default) =>
@@ -281,7 +293,27 @@ public sealed class DefinitionDomainFakes(IHttpContextAccessor contextAccessor)
             fakes.LastDraftUpdateOperationKey = operationKey.Value;
             fakes.LastDraftUpdate = request;
             fakes.StateWrites.Add(nameof(IUpdateDraftCommand));
+            fakes.DraftState = request.State;
             return Task.CompletedTask;
+        }
+    }
+
+    private sealed class CloneCommand(DefinitionDomainFakes fakes) : ICloneDraftFromVersionCommand
+    {
+        public Task<string> Execute(DesignOperationKey operationKey, string sourceVersionId, CancellationToken cancellationToken = default)
+        {
+            fakes.DraftState = fakes.VersionState;
+            return Task.FromResult(fakes.DefinitionDraftId = "route-draft");
+        }
+    }
+
+    private sealed class DeleteVersionCommand(DefinitionDomainFakes fakes) : IDeleteWorkflowDefinitionVersionCommand
+    {
+        public Task Execute(DesignOperationKey operationKey, string versionId, CancellationToken cancellationToken = default)
+        {
+            fakes.LastVersionDeleteOperationKey = operationKey.Value;
+            fakes.LastDeletedVersionId = versionId;
+            return fakes.VersionDeleteFailure is { } failure ? Task.FromException(failure) : Task.CompletedTask;
         }
     }
 
@@ -304,6 +336,8 @@ public sealed class DefinitionDomainFakes(IHttpContextAccessor contextAccessor)
         services.AddSingleton<ISubmitWorkflowDefinitionCommand>(sp => new SubmitCommand(sp.GetRequiredService<DefinitionDomainFakes>()));
         services.AddSingleton<IAddWorkflowDefinitionCommand>(sp => new AddCommand(sp.GetRequiredService<DefinitionDomainFakes>()));
         services.AddSingleton<IUpdateDraftCommand>(sp => new UpdateDraft(sp.GetRequiredService<DefinitionDomainFakes>()));
+        services.AddSingleton<ICloneDraftFromVersionCommand>(sp => new CloneCommand(sp.GetRequiredService<DefinitionDomainFakes>()));
+        services.AddSingleton<IDeleteWorkflowDefinitionVersionCommand>(sp => new DeleteVersionCommand(sp.GetRequiredService<DefinitionDomainFakes>()));
         services.AddSingleton<IDiscardDraftCommand>(sp => new DiscardCommand(sp.GetRequiredService<DefinitionDomainFakes>()));
         services.AddSingleton<IAddWorkflowDefinitionVersionCommand>(sp => new AddVersionCommand(sp.GetRequiredService<DefinitionDomainFakes>()));
         services.AddSingleton<IPromoteDraftToVersionCommand>(sp => new PromoteCommand(sp.GetRequiredService<DefinitionDomainFakes>()));

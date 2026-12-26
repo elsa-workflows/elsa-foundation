@@ -218,7 +218,7 @@ public sealed class EfToolingSelection
 
 /// <summary>
 /// One feature a shell enables, reduced to what the provider-agreement check needs: which shell enabled it,
-/// the CShells feature name it was enabled under, and its configured <c>Provider</c> setting.
+/// the CShells feature name it was enabled under, its configured <c>Provider</c> setting and the host's.
 /// </summary>
 /// <remarks>
 /// A feature the shell disables never reaches this list — an unenabled feature is ignored — and no
@@ -236,6 +236,9 @@ public sealed class EfToolingShellFeature
 
     /// <summary>The configured <c>Provider</c> value, or <c>null</c> when the shell sets none.</summary>
     public string? Provider { get; init; }
+
+    /// <summary>The provider the host names for features that name none (<see cref="EfHostProvider"/>), or <c>null</c> when it names none.</summary>
+    public string? HostProvider { get; init; }
 }
 
 /// <summary>The <c>host</c> block of <c>migration-plan.json</c>.</summary>

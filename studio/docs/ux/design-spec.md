@@ -248,14 +248,17 @@ time zone.
 
 - The trigger shows the initials of the display name (or of the account id when there is none), with the full name
   as its accessible name.
-- The menu shows the name under "Signed in as" and offers **Sign out**.
+- The menu shows the name under "Signed in as", switches the appearance (System, Light, Dark, High contrast) and offers
+  **Sign out**. It stays open after a switch, so the modes can be compared.
+- Sign out first asks "Discard unsaved changes?" when any workspace tab holds work that closing the browser would lose.
 - Sign out calls `useAuthContext().logout()`, which posts to `/_elsa/identity/logout/{provider}`.
   The session it leaves is anonymous, so `RequireAuth` sends the browser to the provider's
   challenge: the backend-owned login page. Studio renders no login page of its own.
 - A failed sign-out keeps the menu open and says so in place.
-- When no auth provider is configured, the menu is omitted.
+- Without a signed-in user, such as with sign-in off, the trigger is an icon named "Appearance" and the menu has only that part.
 - When the server ends the session while Studio is open, the screens stay and `SessionEndedNotice` above them offers
   **Sign in**. After signing in, the user is back on the same screen. The browser asks first when there are unsaved changes.
+  Recovery drafts of reusable activities stay for that user.
 
 ## Toasts vs banners
 

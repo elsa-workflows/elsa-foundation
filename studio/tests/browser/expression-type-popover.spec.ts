@@ -23,8 +23,7 @@ for (const theme of ["light", "dark"] as const) {
     expect(box!.y).toBeGreaterThanOrEqual(0);
     expect(box!.x + box!.width).toBeLessThanOrEqual(900);
     expect(box!.y + box!.height).toBeLessThanOrEqual(600);
-    // Every choice is in view: a cut-off list would not show that it scrolls.
-    expect(await popover.evaluate(element => element.scrollHeight - element.clientHeight)).toBe(0);
+    expect(await popover.evaluate(element => element.scrollHeight - element.clientHeight), "all options fit the window").toBe(0);
     const variable = listbox.getByRole("option", { name: /Variable/ });
     await expect(variable).toBeDisabled();
     await expect(variable).toContainText("requires an inline editor Contribution");

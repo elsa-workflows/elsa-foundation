@@ -126,9 +126,7 @@ public static partial class SqliteEmbeddedHosting
             {
                 using var file = AcquireFile(path);
                 KernelDb Open() => KernelDb.ForRoots(file.Options);
-                await using var db = Open();
-                await EfStore.RequireSqliteRootAdmissionAsync(db, token);
-                var cursor = await SqliteRootAdmission.ReadSelectionCursorAsync(db, token);
+                var cursor = await new RootAdmission(Open, TimeSpan.Zero).OpenJournalCursorAsync(token);
                 var store = new EfStore(Open, postgres: false, fenceInBatch: true);
                 return await read(new RootReads(store, cursor, pageSize));
             }

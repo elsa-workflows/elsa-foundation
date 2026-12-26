@@ -143,15 +143,14 @@ and the actions. The page supplies the layout, the button and state texts, the l
 no-match and error states, and the phone layout, so every module's list looks and behaves the same.
 
 ```tsx
-import { useState } from "react";
 import { Server } from "lucide-react";
 import { useStudioPagedCollection, type StudioEndpointContext } from "@elsa-workflows/studio-sdk";
-import { StatusChip, StudioCollectionPage } from "@elsa-workflows/studio-ui";
+import { StatusChip, StudioCollectionPage, useStudioListSearch } from "@elsa-workflows/studio-ui";
 
 type Service = { id: string; name: string; endpoint: string; healthy: boolean };
 
 export function ServicesPage({ context, navigate }: { context: StudioEndpointContext; navigate(path: string): void }) {
-  const [search, setSearch] = useState("");
+  const [search, setSearch] = useStudioListSearch();
   const services = useStudioPagedCollection(["services", context.baseUrl, search], (cursor, signal) =>
     context.http.getJson<{ items: Service[]; next?: string }>(`/services?${new URLSearchParams({ search, after: cursor ?? "" })}`, { signal }));
 
@@ -169,12 +168,14 @@ export function ServicesPage({ context, navigate }: { context: StudioEndpointCon
 }
 ```
 
-`useStudioPagedCollection` loads the list, also when the server returns it in one part. It supplies `items`, `loading`,
-`error`, `onRefresh` and `paging`, ignores the answer to an earlier request, and hides the items once the user lost
-access to them. A user who opens an item and comes back sees every part they had loaded. Put everything that selects
-items in its key, the search and filters together as the last part: the items stay while a new search loads. A change to
-another part, such as a folder or view, starts with an empty list. The page itself doesn't depend on the hook: a module
-that loads its data in another way passes the same props.
+`useStudioPagedCollection` loads the list, also when the server returns it in one part. It supplies `items`,
+`loading`, `error`, `onRefresh` and `paging`, ignores the answer to an earlier request, and hides the items once the
+user lost access to them. A user who opens an item and comes back sees every part they had loaded, and the page puts
+the focus on that item again. `useStudioListSearch` keeps the search in the address, as `search`, so Back returns to
+it too. A breadcrumb does as well, if its item has an `href` and `renderLink` follows it. Put everything that selects
+items in its key, the search and filters together as the last part: the items stay while a new search loads. A change
+to another part, such as a folder or view, starts with an empty list. The page itself doesn't depend on
+`useStudioPagedCollection`: a module that loads its data in another way passes the same props.
 
 | Prop | Use it for |
 |---|---|
@@ -361,7 +362,7 @@ the Menu key and Shift+F10, and offer each action in a visible place too.
 - Use `StudioIconButton` for an icon-only action. Pass one decorative 16px lucide icon and a sentence-case `aria-label`; the label also supplies the default tooltip. Use `variant="danger"` for a destructive icon action.
 - Keep embedded editors, diagnostic streams, dashboards and graph workspaces shaped
   for their task. Use the same typography, controls, semantic colors and feedback.
-  A compact page header is available through `studio-page-header--compact` for docked panels.
+  A docked panel uses `<StudioPageHeader compact>`; the dock gives that header its padding.
 
 Collection layouts should follow Connections and Workflow Definitions: keep the header,
 filter toolbar, bordered results and footer separated by the shared page gap. Size the

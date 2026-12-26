@@ -1,5 +1,5 @@
 import {
-  anonymousAuthSession, createBackendAuthProviderManager, reviewStudioNavigation, StudioHttpError,
+  anonymousAuthSession, createBackendAuthProviderManager, hasEffectivePermission, reviewStudioNavigation, StudioHttpError,
   studioBackendCapabilitiesChangedEvent, StudioBackendConnection as PreparedBackend,
   studioConnectionError as connectionError,
   type AuthProviderManager, type AuthSession, type StudioDialogApi, type StudioBackendProfile, type StudioEndpointContext
@@ -93,6 +93,8 @@ export class BackendConnections {
   private readonly localKey: string;
   readonly defaultId: string;
   readonly allowPersonal: boolean;
+  /** False for a user who can use their own backends, but not add or change any. */
+  readonly canChangePersonal: boolean;
 
   constructor(readonly config: BackendRuntimeConfig, readonly hostContext: StudioEndpointContext, readonly hostManager: AuthProviderManager | null,
     readonly hostIdentity: AuthSession, readonly dialogs: Pick<StudioDialogApi, "confirm">,
@@ -102,7 +104,9 @@ export class BackendConnections {
       {id:"default",name:"Default backend",baseUrl:canonicalBackendUrl(config.backendBaseUrl ?? ""),environment:"Development",source:"configuration"}
     ];
     this.defaultId = config.backends?.defaultId ?? this.configured[0].id;
-    this.allowPersonal = config.backends?.allowPersonalProfiles !== false;
+    const may = (permission: string) => hostIdentity.status !== "authenticated" || hasEffectivePermission(hostIdentity.permissions, permission);
+    this.allowPersonal = config.backends?.allowPersonalProfiles !== false && may("studio/preferences:read");
+    this.canChangePersonal = this.allowPersonal && may("studio/preferences:write");
     this.localKey = `elsa.studio.backend-profiles.v1:${JSON.stringify([window.location.origin,config.hostId ?? "default",hostIdentity.subject ?? "anonymous",hostIdentity.tenantId ?? "default"])}`;
     this.snapshot = {profiles:this.configured,active:null,loading:true,busy:false,error:null,profileError:null,signInProfile:null};
   }

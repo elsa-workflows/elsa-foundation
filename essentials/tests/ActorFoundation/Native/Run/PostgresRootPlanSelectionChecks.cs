@@ -32,7 +32,7 @@ internal static class PostgresRootPlanSelectionChecks
 
         var store = Store();
         await ProductStore.PrepareAsync(Open, stop);
-        var admission = new PostgresRootAdmission(Open, TimeSpan.FromHours(1));
+        var admission = new RootAdmission(Open, TimeSpan.FromHours(1));
         var blue = ContractScopes.Bind("plan-blue");
         var red = ContractScopes.Bind("plan-red");
         var ingress = new PostgresRootIngress(admission, PublicActor.ActorType);
@@ -41,8 +41,8 @@ internal static class PostgresRootPlanSelectionChecks
         var fixture = new MigrationSelectionFixture(Source, Target, NativeExecutionModel.ModelKey, OtherModel.ModelKey);
         var registry = new WorkflowRegistry()
             .Add(Wf.Workflow(Source, TestWf.If("finish-or-wait", Binding.Expr("input.complete"),
-                TestWf.Sequence("finished"), TestWf.Node<Idle>("wait"))))
-            .Add(Wf.Workflow(Target, TestWf.Node<Idle>("wait")));
+                TestWf.Sequence("finished"), TestWf.Node<Gate>("wait"))))
+            .Add(Wf.Workflow(Target, TestWf.Node<Gate>("wait")));
         var actorType = new PublicActor([new NativeExecutionModel(registry, new NativeOptions()), new OtherModel(), fixture.PlanModel]);
 
         var eligible = await Start(blue, "eligible", NativeSource(complete: false));

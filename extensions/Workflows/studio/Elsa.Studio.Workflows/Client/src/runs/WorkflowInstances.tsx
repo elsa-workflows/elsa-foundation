@@ -1611,7 +1611,6 @@ export function WorkflowInstanceDetailsWorkbench({ context, ai, weaver, expressi
                 aria-label="Run overview"
                 className="wf-history-popover"
                 minWidth={300}
-                maxHeight={420}
                 onDismiss={() => setOverviewOpen(false)}
                 onKeyDown={event => {
                   if (event.key === "Escape") {
@@ -2894,6 +2893,7 @@ export function WorkflowIncidentList({
                 <strong>{activityLabel ? `${activityLabel}${inputLabel ? ` · ${inputLabel}` : ""}` : inputLabel ? `Input · ${inputLabel}` : incident.failureType}</strong>
                 <p className="wf-instance-incident-cause">{getIncidentRootCause(incident, incidentRootCauseProviders)}</p>
                 <span className="wf-instance-incident-status" data-health={incident.isBlocking && isActiveIncident(incident) ? "blocking" : "neutral"}>{incidentHealthLabel} · {incident.status}</span>
+                <small><StudioTimestamp value={incident.createdAt} format="date-time" /></small>
                 {expressionLanguage ? <small>Expression language · {expressionLanguage}</small> : null}
               </StudioButton>
               <div className="wf-instance-incident-actions">

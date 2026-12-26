@@ -1,3 +1,4 @@
+using Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Entities;
 using Kernel.Foundation.Hosting;
 using Microsoft.EntityFrameworkCore;
 
@@ -5,8 +6,6 @@ namespace Kernel.EntityFramework;
 
 public sealed partial class EfStore
 {
-    private const string RootWorkerAssignmentsTable = "elsa_engine_worker_assignment";
-
     /// <summary>The background jobs of this store. Prepare the owner first: only its adapter may run them.</summary>
     internal WorkerJobs WorkerJobs => new(WorkerAssignments, RootSelfIssuer);
 
@@ -19,6 +18,8 @@ public sealed partial class EfStore
     private async Task<bool> BindWorkerJobChangesAsync(KernelDb db, QualifiedRootCheckpoint? root,
         IReadOnlyList<TurnCommit> turns, CancellationToken token)
     {
+        await using var engine = EngineDialect.For(db).Open(db);
+        var assignments = engine.Set<WorkerAssignmentEntity>();
         // A terminal checkpoint closes the executing actor's registrations, including any outstanding grants.
         // Origin siblings belong to other executing actors. Accepted acknowledgements survive this cleanup.
         if (root is RootCheckpoints checkpoints)
@@ -26,24 +27,18 @@ public sealed partial class EfStore
             {
                 var actor = checkpoint.Current.Actor;
                 var partition = new InstanceRef(actor.Id).Partition;
+                var open = assignments.Where(row => row.Tenant == checkpoint.Tenant && row.Partition == partition &&
+                    row.Actor == actor.Id && row.Creation == actor.Creation && row.ReceiptUntil == null);
                 if (checkpoint.Status != InstanceStatus.Running && checkpoint.Current.Jobs is not null &&
                     checkpoint.ChildEffects?.JobPage is null)
                 {
-                    await db.Database.ExecuteSqlInterpolatedAsync($"""
-                        DELETE FROM "elsa_engine_worker_assignment"
-                        WHERE "Tenant" = {checkpoint.Tenant} AND "Partition" = {partition} AND "Actor" = {actor.Id} AND "Creation" = {actor.Creation}
-                            AND "ReceiptUntil" IS NULL
-                        """, token);
+                    await open.ExecuteDeleteAsync(token);
                 }
                 else if (checkpoint is { TimedJob: true, Inputs: [{ Kind: Kinds.JobDeadline }, { Kind: Kinds.Job } ticket] })
                 {
                     // The validated ticket carries the generation of the pair consumed by this checkpoint.
                     var expiredKey = DurableKeyJson.Write((ticket.Read<JobTicket>() ?? throw RootShape()).Key);
-                    await db.Database.ExecuteSqlInterpolatedAsync($"""
-                        DELETE FROM "elsa_engine_worker_assignment"
-                        WHERE "Tenant" = {checkpoint.Tenant} AND "Partition" = {partition} AND "Actor" = {actor.Id} AND "Creation" = {actor.Creation}
-                            AND "Generation" = {ticket.JobGeneration} AND "JobKey" = {expiredKey} AND "ReceiptUntil" IS NULL
-                        """, token);
+                    await open.Where(row => row.Generation == ticket.JobGeneration && row.JobKey == expiredKey).ExecuteDeleteAsync(token);
                 }
             }
         foreach (var turn in turns)
@@ -73,14 +68,16 @@ public sealed partial class EfStore
             foreach (var message in tickets)
             {
                 var ticket = message.Read<JobTicket>();
-                if (await db.Database.ExecuteSqlInterpolatedAsync($"""
-                    INSERT INTO "elsa_engine_worker_assignment" ("Tenant", "Partition", "Actor", "Creation", "Generation", "JobKey", "Deadline",
-                        "OriginPartition", "OriginActor", "OriginCreation", "Pool")
-                    VALUES ({tenant}, {partition}, {actor.Id}, {actor.Creation}, {message.JobGeneration}, {DurableKeyJson.Write(ticket.Key)}, {ticket.Deadline},
-                        {origin.Partition}, {origin.Actor}, {origin.Creation}, {ticket.Pool ?? JobPool.Default}) ON CONFLICT DO NOTHING
-                    """, token) != 1) return false;
+                assignments.Add(new()
+                {
+                    Tenant = tenant, Partition = partition, Actor = actor.Id, Creation = actor.Creation,
+                    Generation = message.JobGeneration, JobKey = DurableKeyJson.Write(ticket.Key), Deadline = ticket.Deadline ?? throw RootShape(),
+                    OriginPartition = origin.Partition, OriginActor = origin.Actor, OriginCreation = origin.Creation,
+                    Pool = ticket.Pool ?? JobPool.Default
+                });
             }
         }
+        await engine.SaveChangesAsync(token);
         return true;
     }
 }

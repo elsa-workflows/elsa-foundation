@@ -4,7 +4,8 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { authSessionEndedEvent } from "@elsa-workflows/studio-sdk";
 import type { useActivityClipboard } from "../useActivityClipboard";
-import { activityCopyOriginKey, type ActivityClipboardScope } from "../activityClipboardOrigin";
+import type { BrowserStorageScope } from "../../../shared/browserStorageScope";
+import { activityCopyOriginKey } from "../activityClipboardOrigin";
 import { useWorkflowDocument, type WorkflowDocumentApi } from "../../workflowDocument";
 import { useDraftHistory } from "../../useDraftHistory";
 import { canonicalizeStateForWire, expandStateFromWire } from "../../../workflow-model/activityInputWire";
@@ -25,7 +26,7 @@ let disable: (value: boolean) => void;
 // The copy origin is page-level state, so every test gets a fresh hook module. A fresh import also stands in for a full
 // page load in this tab, or, with a new tab ID, for another tab of the same browser, which shares localStorage.
 let useClipboard: typeof useActivityClipboard;
-let scope: ActivityClipboardScope | undefined;
+let scope: BrowserStorageScope | undefined;
 let originModule: typeof import("../activityClipboardOrigin");
 async function freshClipboardModule() {
   vi.resetModules();

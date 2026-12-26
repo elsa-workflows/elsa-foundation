@@ -23,7 +23,7 @@ internal static partial class KernelAuthoredEventChecks
                 Path.Combine(directory.FullName, "store.db"), inBatch: false, token);
             await owner.DisposeAsync();
 
-            var now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+            var now = HostClock.Now;
             const string eventId = "expired-publication";
             var occurrence = FoundationRootCreator.OperationDigest(eventId);
             var until = now - 10_000;
@@ -170,8 +170,8 @@ internal static partial class KernelAuthoredEventChecks
             async Task LockAsync(KernelDb db)
             {
                 if (!db.Database.IsNpgsql()) return;
-                await RootAdmissionStatements.For(db).LockFormatAsync(db, token);
-                await RootAdmissionStatements.For(db).LockKeysAsync(db, [key], token);
+                await EngineDialect.For(db).HoldFormatAsync(db, token);
+                await EngineDialect.For(db).LockKeysAsync(db, [key], token);
             }
         }
         finally { directory.Delete(recursive: true); }

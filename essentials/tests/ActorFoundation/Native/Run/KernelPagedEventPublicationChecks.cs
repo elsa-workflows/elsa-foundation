@@ -208,7 +208,7 @@ internal static partial class KernelAuthoredEventChecks
         var qualified = tenant + "_" + PagedEventActor.Key;
         var occurrence = FoundationRootCreator.OperationDigest(eventId);
         var incarnation = Guid.NewGuid();
-        var now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+        var now = HostClock.Now;
         var keepUntil = now + (long)TimeSpan.FromMinutes(5).TotalMilliseconds;
         var ticket = RootPublicEventTicket.Outside(new(qualified, eventId, null, keepUntil), incarnation, occurrence, 1, keepUntil);
         const long trialEpoch = 11;
@@ -302,8 +302,8 @@ internal static partial class KernelAuthoredEventChecks
         async Task LockAsync(KernelDb db)
         {
             if (!db.Database.IsNpgsql()) return;
-            await RootAdmissionStatements.For(db).LockFormatAsync(db, token);
-            await RootAdmissionStatements.For(db).LockKeysAsync(db, [qualified], token);
+            await EngineDialect.For(db).HoldFormatAsync(db, token);
+            await EngineDialect.For(db).LockKeysAsync(db, [qualified], token);
         }
 
         async Task<int> CountDeliveriesAsync()
@@ -326,15 +326,15 @@ internal static partial class KernelAuthoredEventChecks
         var issued = "fixture-publication-" + Guid.NewGuid().ToString("N");
         var material = new EventRow(key, "~" + issued, PagedEventActor.Payload, (long)TimeSpan.FromMinutes(5).TotalMilliseconds)
             { Tenant = tenant };
-        var now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+        var now = HostClock.Now;
         var until = now + material.KeepUntil;
         var ticket = RootPublicEventTicket.Authored(material, new(issued, target, Kinds.Publish), now)
             with { Initial = false, Payload = default };
         await using var tx = await db.Database.BeginTransactionAsync(token);
         if (db.Database.IsNpgsql())
         {
-            await RootAdmissionStatements.For(db).LockFormatAsync(db, token);
-            await RootAdmissionStatements.For(db).LockKeysAsync(db, [key], token);
+            await EngineDialect.For(db).HoldFormatAsync(db, token);
+            await EngineDialect.For(db).LockKeysAsync(db, [key], token);
         }
         await using var engine = EngineDialect.For(db).Open(db);
         var publication = RootPublicEventPublications.Add(engine, tenant, key, material.Id, ticket.Occurrence, ticket.Incarnation, ticket.Occurrence,

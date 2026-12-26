@@ -382,8 +382,8 @@ public sealed partial class WorkflowActivationCoordinator(
 
     /// <summary>
     /// <see cref="WorkflowActivationOutcome.AlreadyActive"/> when <paramref name="slot"/>'s activation activates the
-    /// command's artifact for its tenant through <paramref name="activeReference"/> with identical non-behavioral
-    /// inspection sidecars, and the command does not take the slot over from another owner; otherwise
+    /// command's artifact for its tenant through <paramref name="activeReference"/>, from the same definition version with
+    /// identical non-behavioral inspection sidecars, and the command does not take the slot over from another owner; otherwise
     /// <see langword="null"/>.
     /// </summary>
     private WorkflowActivationResult? TryResolveSameArtifactNoOp(
@@ -396,7 +396,7 @@ public sealed partial class WorkflowActivationCoordinator(
             activeReference is null ||
             !StringComparer.Ordinal.Equals(activeReference.ArtifactId, command.Identity.ArtifactId) ||
             !StringComparer.Ordinal.Equals(activeReference.TenantId, command.Reference.TenantId) ||
-            !WorkflowExecutableSourceReferenceComparer.SameInspectionSidecars(activeReference, command.Reference))
+            !WorkflowExecutableSourceReferenceComparer.SameVersionAndSidecars(activeReference, command.Reference))
             return null;
 
         logger?.LogDebug(

@@ -26,9 +26,8 @@ internal sealed class PostgresReplyRelay(Func<KernelDb> create, string node, Pos
     internal static async Task<PostgresReplyRelay> OpenAsync(Func<KernelDb> create, string node,
         Action<Reply> receive, Action<Exception>? onFault, CancellationToken token)
     {
-        await using var db = create();
-        await using var pinned = await EfStore.BeginPinnedRootOperationAsync(db, token);
-        var issuer = await PostgresRootAdmission.ReadRootIssuerKeyAsync(db, token);
+        byte[] issuer;
+        await using (var store = await StoreTransaction.OpenAsync(create, token, readOnly: true)) issuer = store.Issuer.Key;
         try
         {
             if (issuer.Length != 32) throw new StoreFormatException("The live reply carrier needs a valid store issuer.");

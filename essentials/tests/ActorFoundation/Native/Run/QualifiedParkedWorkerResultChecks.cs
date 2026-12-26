@@ -44,8 +44,8 @@ internal static class QualifiedParkedWorkerResultChecks
                 await ProductStore.PrepareAsync(db, token);
             }
 
-            var pg = new PostgresRootAdmission(Open, TimeSpan.FromMinutes(1));
-            var sqlite = new SqliteRootAdmission(Open, TimeSpan.FromMinutes(1));
+            var pg = new RootAdmission(Open, TimeSpan.FromMinutes(1));
+            var sqlite = new RootAdmission(Open, TimeSpan.FromMinutes(1));
             var scope = EmbeddedTenant.Bind(Tenant);
             var initial = new StartSpec(Kind, scenario);
             var target = postgres ? new Contract.ActorRef((await pg.AdmitAsync(Tenant, "start", initial, cancellationToken: token)).Reference)

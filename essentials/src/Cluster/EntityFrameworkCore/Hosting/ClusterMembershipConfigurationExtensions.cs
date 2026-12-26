@@ -56,7 +56,7 @@ public static class ClusterMembershipConfigurationExtensions
             options.SkewAllowance = skewAllowance ?? options.SkewAllowance;
         });
 
-        var settings = Reader.ReadStore(ef, new EfClusterMembershipOptions());
+        var settings = Reader.ReadStore(configuration, ef, new EfClusterMembershipOptions());
         settings.CleanupPeriod = Reader.ReadTimeSpan(ef, nameof(settings.CleanupPeriod)) ?? settings.CleanupPeriod;
         return services.AddEfClusterMembership(settings);
     }

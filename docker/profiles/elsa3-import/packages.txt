@@ -54,6 +54,5 @@ Elsa3.Activities.Design.Import.Publishing
 Elsa3.Activities.Design.Import.Reconciliation
 Elsa3.Mapping
 
-# Shared SQLite provider and readers for already-converted files.
+# Shared SQLite provider.
 @sqlite
-@migrated-files

@@ -27,7 +27,7 @@ export class StudioBackendConnection implements StudioManagedBackendSession {
       ...createEndpointContext(profile.baseUrl),
       http:createHttpClient(profile.baseUrl,{fetch:(input,init) => fetch(input,{...init,credentials:"omit"})})
     };
-    if (manager) raw.http = createAuthenticatedHttpClient(profile.baseUrl,boundAuth!,{requireAuthorization:true,notifySessionLoss:false});
+    if (manager) raw.http = createAuthenticatedHttpClient(profile.baseUrl,boundAuth!,{requireAuthorization:true});
     const run = async <T>(url: string, init: StudioRequestInit | undefined, write: boolean, action: (url:string,init:StudioRequestInit) => Promise<T>, hostAction=false): Promise<T> => {
       this.assertActive();
       if (write) this.writes++;

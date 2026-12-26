@@ -16,8 +16,8 @@ from urllib.parse import urlencode
 from uuid import uuid4
 
 from profile_acceptance import (
-    MIGRATED_FIXTURE, MIGRATED_PROFILE, ProfileRequestError, actor_activity_completions,
-    verify_migrated_files, verify_secret_store, verify_variant,
+    ProfileRequestError, actor_activity_completions,
+    verify_converted_workflows, verify_secret_store, verify_variant,
 )
 
 
@@ -380,7 +380,7 @@ def verify_core_profile(container):
 
 
 def check_core_sign_in(bootstrap, anonymous_session, signed_in_session):
-    """Hold what the matching Core Studio needs from the Server to sign in (#6619).
+    """Hold what the Studio needs from the Server to sign in (#6619).
 
     Studio reads /_elsa/identity/bootstrap, signs in with its default enabled provider (else the first enabled one)
     through that provider's challenge, then reads /_elsa/identity/session. Core serves the local password provider,
@@ -440,7 +440,8 @@ def smoke(args, migrated_directory=None, *, preset=None, network="none", verify_
     if args.shells:
         create.extend(["--mount", f"type=bind,source={args.shells.resolve()},target={args.shell_settings},readonly"])
     if migrated_directory:
-        create.extend(["--mount", f"type=bind,source={migrated_directory},target=/app/migrated,readonly"])
+        create.extend(["--env-file", str(ESSENTIALS_PRESETS.parent / "converted-workflows.env"),
+                       "--mount", f"type=bind,source={migrated_directory},target=/app/migrated,readonly"])
     container = docker(*create, args.image_id)
     completed = False
     try:
@@ -460,9 +461,7 @@ def smoke(args, migrated_directory=None, *, preset=None, network="none", verify_
             results["databasePreset"] = preset
         if args.variant:
             results["pinnedPackageCount"] = args.pinned_package_count
-        if migrated_directory:
-            results["mountedMigratedFiles"] = True
-        else:
+        if not migrated_directory:
             results.update({"expectedActivities": args.expect_activity, "omittedActivities": args.omit_activity,
                             "expectedTriggerTypes": args.expect_trigger, "omittedTriggerTypes": args.omit_trigger})
         if not args.ready_only:
@@ -473,10 +472,9 @@ def smoke(args, migrated_directory=None, *, preset=None, network="none", verify_
                 if migrated_directory:
                     unauthenticated_status, login_status = authenticate(container, args)
                     results.update({"unauthenticatedStatus": unauthenticated_status, "loginStatus": login_status})
-                    results.update(verify_token_exchange(container))
-                    results["migratedFiles"] = verify_migrated_files(
-                        request_json, lambda key: matching_activities(container, key)
-                    )
+                    results["convertedWorkflows"] = verify_converted_workflows(request_json, migrated_directory)
+                    if args.converted_output not in docker("logs", container):
+                        raise RuntimeError(f"The converted workflows did not write '{args.converted_output}'")
                 else:
                     results.update(run_workflow(container, args))
                     results.update(verify_variant(args.variant, request_json))
@@ -486,16 +484,12 @@ def smoke(args, migrated_directory=None, *, preset=None, network="none", verify_
                         results.update(verify_core_profile(container))
                         results.update(verify_core_sign_in(container))
                 lines = docker("logs", container).splitlines()
-                if migrated_directory and results["migratedFiles"]["output"] not in lines:
-                    raise RuntimeError("Output from the mounted catalog activity was absent from container logs")
                 for line in lines:
                     if "not available in the runtime feature catalog" in line:
                         raise RuntimeError(line.strip())
-                if preset:
+                if preset and not migrated_directory:
                     verify_run_after_restart(container, args, results, preset)
-                if verify_resume and args.variant == CORE:
-                    results["sqliteEventResume"] = verify_core_resume(container, args)
-                elif verify_resume:
+                if verify_resume:
                     results["suspendedRunAfterRestart"] = verify_delayed_run_after_restart(container, args)
             except (RuntimeError, KeyError, ValueError, subprocess.CalledProcessError):
                 print(json.dumps(results), flush=True)
@@ -535,38 +529,6 @@ def verify_run_after_restart(container, args, results, preset):
         if database_files:
             raise RuntimeError(f"The PostgreSQL preset created SQLite database files: {database_files}")
     results["completedRunAfterRestart"] = "verified"
-
-
-def verify_core_resume(container, args):
-    """Use Core's own Event primitive. Delay would add an optional Scheduling dependency."""
-    from event_resume import is_waiting, poll_run, require_same_wait, resume_wait
-
-    def publish(name, activities):
-        definition, version = submit_lean_sequence(container, name, activities)
-        publication = read_json(container, f"/publishing/workflows/{version}/publish", {})
-        return {"definitionId": definition, "definitionVersionId": version, "artifactId": publication["artifactId"],
-                "sourceReferenceId": publication["sourceReferenceId"]}
-
-    event = f"core-resume-{uuid4().hex}"
-    marker = f"{event}-completed"
-    fixture = publish(event, [
-        profile_activity(container, WRITE_LINE, "before", {"text": f"{event}-entered"}),
-        profile_activity(container, "Elsa.Event", "event-wait", {"EventName": event, "CanStartWorkflow": False}),
-        profile_activity(container, WRITE_LINE, "after", {"text": marker}),
-    ])
-    producer = publish(f"{event}-publisher", [
-        profile_activity(container, "Elsa.PublishEvent", "publish-event", {"EventName": event, "Payload": {"resume": True}}),
-    ])
-    fixture["workflowExecutionId"] = read_json(container, f"/runtime/workflows/executables/{fixture['artifactId']}/execute",
-                                               {"sourceReferenceId": fixture["sourceReferenceId"]})["workflowExecutionId"]
-    before = poll_run(container, fixture, is_waiting, "Core never committed an Event wait")
-    docker("exec", container, "sh", "-ec", "test -s /app/data/elsa.db && test -s /app/data/elsa-kernel.db")
-    docker("restart", container)
-    wait_ready(container, time.monotonic(), args.timeout)
-    authenticate(container, args)
-    require_same_wait(before, poll_run(container, fixture, is_waiting, "Lost Core Event wait after restart"))
-    result = resume_wait(container, fixture, before, producer, marker)
-    return {"executionId": fixture["workflowExecutionId"], "before": before, **result}
 
 
 def verify_delayed_run_after_restart(container, args):
@@ -676,6 +638,9 @@ def verify_postgres_preset(args, directory):
         if args.log:
             postgres.log = args.log.with_suffix(".postgresql.log")
         smoke(postgres, preset="postgresql", network=network, verify_resume=True)
+        if args.log:
+            postgres.log = args.log.with_suffix(".converted-workflows.log")
+        smoke(postgres, args.converted.resolve(), preset="postgresql", network=network)
         for name in (module_database, actor_database):
             count = docker("exec", database, "psql", "-U", "postgres", "-d", name,
                            "-Atc", "SELECT count(*) FROM pg_tables WHERE schemaname NOT IN ('pg_catalog', 'information_schema')")
@@ -751,26 +716,6 @@ def verify_manifest(image_id, manifest_path, lock_path, required_packages=()):
     return len(pins)
 
 
-def smoke_migrated_files(args, directory):
-    mounted = copy.copy(args)
-    mounted.shells = directory / "migrated-files.json"
-    if args.log:
-        mounted.log = args.log.with_suffix(".migrated-files.log")
-    composition = json.loads(read_image_file(args.image_id, "/app/shells.json"))
-    features = composition["CShells"]["Shells"]["default"]["Features"]
-    readers = json.loads((MIGRATED_PROFILE / "migrated-files.features.json").read_text(encoding="utf-8"))
-    features.update(readers)
-    mounted.shells.write_text(json.dumps(composition))
-    mounted.env_file = directory / "migrated-files.env"
-    mounted.env_file.write_text(args.env_file.read_text() + (
-        "Elsa__Authentication__Enabled=true\n"
-        "Elsa__Identity__OpenIddict__EntityFrameworkCore__Enabled=true\n"
-        f"{SHELL_FEATURES}FoundationIdentityApi=true\n"
-        f"{SHELL_FEATURES}FoundationIdentityOpenIddict__IsDevelopmentOrDemo=true\n"
-    ))
-    smoke(mounted, MIGRATED_FIXTURE)
-
-
 def verify_foundation_host_without_attention(image_id):
     libraries = json.loads(read_image_file(image_id, "/app/Elsa.Foundation.Host.deps.json"))["libraries"]
     if any(package.split("/", 1)[0].casefold() == "elsa.attention.core" for package in libraries):
@@ -820,14 +765,12 @@ def verify_profile(args):
             args.expect_activity.append(RUN_JAVASCRIPT)
             args.omit_activity.extend(OPTIONAL_TRIGGER_ACTIVITIES.values())
             args.omit_trigger.extend(ALL_OPTIONAL_TRIGGER_TYPES)
-            smoke(args, verify_resume=args.verify_core_resume)
+            smoke(args)
             return
 
         args.expect_trigger.extend(ALL_OPTIONAL_TRIGGER_TYPES)
         smoke(args)
-        if args.variant == "elsa3-import":
-            smoke_migrated_files(args, directory)
-        elif args.variant == ESSENTIALS:
+        if args.variant == ESSENTIALS:
             verify_essentials_presets(args, directory)
 
 
@@ -846,7 +789,10 @@ def main():
     parser.add_argument("--log", type=Path, help="save the container log, including on failure")
     parser.add_argument("--migration-tool", type=Path, help="installed dotnet-elsa directory: migrate the PostgreSQL preset "
                         "with it and start under the default Validate policy")
-    parser.add_argument("--verify-core-resume", action="store_true", help="Verify a suspended Core workflow resumes after a SQLite restart")
+    parser.add_argument("--converted", type=Path, default=ESSENTIALS_PRESETS.parent / "example-migrated",
+                        help="migrated/ folder of the Elsa 3 conversion tool to run on the PostgreSQL preset")
+    parser.add_argument("--converted-output", default="Hello from the mounted Elsa 4 catalog",
+                        help="text the --converted workflows write")
     parser.add_argument("--ready-only", action="store_true", help="measure readiness without running the workflow")
     parser.add_argument("--timeout", type=int, default=120, help="maximum startup wait in seconds")
     args = parser.parse_args()

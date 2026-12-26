@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Text.Json.Serialization;
 using Kernel.Runtime;
 
@@ -392,6 +393,11 @@ internal interface IDueBacklogStore
 /// The durable layer's storage contract, stated by what each operation guarantees. It also keeps the built-in runtime's
 /// membership (<see cref="IMembership"/>): the node rows and which partitions nobody holds.
 /// </summary>
+/// <remarks>
+/// Experimental in Elsa 4.0: the storage contract may change in a minor release. A commit may write to several partitions
+/// at once, which a store that spreads partitions over several databases cannot keep.
+/// </remarks>
+[Experimental("ELSAEXP001")]
 public interface IKernelStore : IMembership
 {
     /// <summary>The shared Unix-millisecond source, when the built-in foundation can read it locally.</summary>

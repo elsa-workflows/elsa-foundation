@@ -1,7 +1,7 @@
 # =============================================================================
 # Elsa published-image stack: Elsa.Workbench + Elsa Studio — no clone, no build.
 #
-# Runs the images published to Docker Hub by CI (elsaworkflows/elsa-workbench and
+# Runs the images on Docker Hub (elsaworkflows/elsa-workbench and
 # elsaworkflows/elsa-studio). Download just this file and start it:
 #
 #   docker compose -f docker-compose.images.yml up
@@ -16,10 +16,8 @@
 # /app, such as diagnostics and Studio dashboards, stay in the container.
 # Use docker-compose.yml for the source-built PostgreSQL reference stack.
 #
-# Pin for reproducible runs. Published tags are latest, 4.0.0-preview.<n> and
-# sha-<short-commit> — there are no 4 / 4.0 / 4.0.0 release tags yet, e.g.
-# elsaworkflows/elsa-workbench:4.0.0-preview.471 or :sha-2e7dbf0. The two images
-# are built by separate pipelines, so their run numbers do not line up.
+# The Workbench image is no longer published, so its latest tag stays at the build of
+# 17 December 2026. For a current version, see docs/try-a-preview.md.
 # =============================================================================
 
 name: elsa-stack

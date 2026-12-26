@@ -85,6 +85,10 @@ export async function runsNeedingAttentionJourney(page: Page, info: TestInfo, ca
   await capture(page, info, "run-after-retry");
   await page.getByRole("button", { name: /1 incident/ }).last().click();
   await page.getByRole("tab", { name: /^Issues/ }).click();
+  // Both failures have the same text. Their times tell them apart.
+  const times = await page.locator(".wf-instance-incident-summary time").allTextContents();
+  expect(times).toHaveLength(2);
+  expect(new Set(times).size).toBe(2);
   await page.getByRole("button", { name: "Open incident details", exact: true }).last().click();
   await expect(page.getByRole("dialog")).toContainText("retry it at the top of this run");
   await page.goto("/workflows/instances?needsAttention=true");

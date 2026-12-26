@@ -357,6 +357,34 @@ describe("Activity Definition authoring", () => {
     await waitForText(rendered.container, "Activity version unavailable");
   });
 
+  it.each(["ended session", "expired cache"])("keeps unsaved edits when the user returns to the workspace tab after an %s", async cause => {
+    let active = true;
+    let sessionEnded = false;
+    const workspace: StudioWorkspaceTabHandle = { id: "activity-editor", get active() { return active; }, location: "/workflows/activity-definitions", isActive: () => active, holdWork: vi.fn(() => () => {}), setTitle: vi.fn() };
+    const getJson = vi.fn(async (url: string) => {
+      if (sessionEnded) throw new StudioHttpError(401, "Authentication required.");
+      return url === "/design/activities/drafts/activity-draft-1" ? fullDraft({ revision: 3, payload: { edit: 0 } }) : publishedEditorGet()(url);
+    });
+    const rendered = renderPage({ workspace, editor: { draftId: "activity-draft-1" }, contributions: [editingContribution()], getJson, putJson: async () => { throw new StudioHttpError(401, "Authentication required."); } });
+    await waitForText(rendered.container, "Edit implementation 0");
+    click(buttonByText(rendered.container, "Edit implementation 0"));
+    await waitForText(rendered.container, "Edit implementation 1");
+
+    active = false;
+    rendered.rerender();
+    if (cause === "ended session") sessionEnded = true;
+    else rendered.queryClient.clear();
+    getJson.mockClear();
+    active = true;
+    rendered.rerender();
+    await waitFor(() => expect(getJson).toHaveBeenCalledWith("/design/activities/drafts/activity-draft-1"));
+    await waitFor(() => expect(rendered.queryClient.isFetching()).toBe(0));
+    // The query client reports a finished read to the screen in the next task.
+    await new Promise(resolve => setTimeout(resolve, 0));
+
+    expect(buttonByText(rendered.container, "Edit implementation 1")).toBeTruthy();
+  });
+
   it("closes History with Escape or a selection, returns focus and routes management progressively", async () => {
     const onManage = vi.fn();
     const rendered = renderPage({ editor: { versionId: "activity-version-1", onManage }, getJson: publishedEditorGet() });

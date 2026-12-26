@@ -43,6 +43,10 @@ describe("modules", () => {
     const page = await open("/settings/modules?host=studio");
     await page.fill("Search modules", "elsa.studio.sec");
     expect(page.rows()).toHaveLength(1);
+    await page.click("Server");
+    expect(window.location.search).toBe("?host=server&search=elsa.studio.sec");
+    await page.click("Studio");
+    expect(page.rows()).toHaveLength(1);
     await page.fill("Search modules", "");
     await page.select("Source", "Built in");
     expect(page.rows()).toEqual(["Workflows Disabled 1.0.0 Built in"]);

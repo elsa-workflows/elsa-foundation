@@ -281,6 +281,7 @@ export function ActivityDataBrowser({ host, target, inputLabel, anchorRef, open,
       className="wf-data-chooser"
       minWidth={288}
       maxHeight={360}
+      keepAnchorVisible
       onDismiss={reason => onClose(reason === "anchor-hidden" ? "none" : "opener")}
     >
       <div

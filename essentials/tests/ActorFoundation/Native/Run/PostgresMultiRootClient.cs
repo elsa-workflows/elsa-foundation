@@ -41,8 +41,8 @@ internal static class PostgresMultiRootClient
         Contract.ActorRef foreign, CancellationToken token)
     {
         var journal = await foundation.TailAsync(scope, own, cancellationToken: token);
-        var approvals = journal.Items.Where(e => e.Entry.StartsWith("\"approved:", StringComparison.Ordinal)).Select(e => (e.Revision, Json.Read<string>(e.Entry)));
-        string[] order = scope.Tenant == Primary ? ["approved:first", "approved:second"] : ["approved:second", "approved:first"];
+        var approvals = journal.Items.Select(e => (e.Revision, Gate: DirectApprovalWorkflow.ApprovalOf(ProductStore.Decode(e)))).Where(e => e.Gate is not null);
+        string[] order = scope.Tenant == Primary ? [DirectApprovalWorkflow.First, DirectApprovalWorkflow.Second] : [DirectApprovalWorkflow.Second, DirectApprovalWorkflow.First];
         var inaccessible = await foundation.TailAsync(scope, foreign, cancellationToken: token);
         if (!journal.Items.Select(e => e.Revision).Distinct().SequenceEqual([1L, 2L, 3L]) ||
             !approvals.SequenceEqual([(2L, order[0]), (3L, order[1])]) ||
@@ -57,7 +57,7 @@ internal static class PostgresMultiRootClient
         var scope = EmbeddedTenant.Bind(Secondary);
         var open = Database();
         var store = new EfStore(open, postgres: true);
-        var ingress = new PostgresRootAdmission(open, TimeSpan.FromHours(1));
+        var ingress = new RootAdmission(open, TimeSpan.FromHours(1));
         using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(30));
         var token = limit.Token;
         var foundation = new PostgresPreviewFoundation(ingress, new(store, await ingress.OpenJournalCursorAsync(token), 64), WorkflowActor.WorkflowActor.ActorType);

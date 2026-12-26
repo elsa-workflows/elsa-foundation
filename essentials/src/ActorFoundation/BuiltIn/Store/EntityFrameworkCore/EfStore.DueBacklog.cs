@@ -21,17 +21,15 @@ public sealed partial class EfStore
     {
         if (AdmissionPressure is null) return;
         await using var db = create();
-        await using var pinned = await BeginPinnedRootOperationAsync(db, cancellationToken);
-        var nodes = await RootWorkerStatements.For(db).CountLiveNodesAsync(db, cancellationToken);
-        await RefreshAdmissionPressureAsync(db, nodes, cancellationToken);
+        await RefreshAdmissionPressureAsync(db, cancellationToken);
     }
 
-    private async Task RefreshAdmissionPressureAsync(KernelDb db, int nodes, CancellationToken cancellationToken)
+    private async Task RefreshAdmissionPressureAsync(KernelDb db, CancellationToken cancellationToken)
     {
         if (AdmissionPressure is not { } pressure) return;
         var depths = await db.Partitions.Where(partition => partition.Backlog >= pressure.Backlog.LowWater)
             .ToDictionaryAsync(partition => partition.Id, partition => partition.Backlog, cancellationToken);
-        pressure.Refresh(depths, nodes);
+        pressure.Refresh(depths);
     }
 
     private bool SupportsDueBacklog => _ordinaryRoots is not null && OwnedCommit;

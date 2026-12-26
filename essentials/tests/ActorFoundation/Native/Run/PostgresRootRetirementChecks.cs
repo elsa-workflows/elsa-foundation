@@ -27,7 +27,7 @@ internal static class PostgresRootRetirementChecks
             Check(await PostgresFixtureDatabase.IsEmptyAsync(db, stop), "the retirement fixture uses an empty store");
         var cold = Store();
         await ProductStore.PrepareAsync(Open, stop);
-        var admission = new PostgresRootAdmission(Open, TimeSpan.FromHours(1));
+        var admission = new RootAdmission(Open, TimeSpan.FromHours(1));
         var tenant = EmbeddedTenant.Bind("retirement");
         var cursor = await admission.OpenJournalCursorAsync(stop);
         var reads = new RootReads(cold, cursor, 12);
@@ -38,7 +38,7 @@ internal static class PostgresRootRetirementChecks
         var runtime = new WorkflowRuntime(ingress, reads);
         var registry = new WorkflowRegistry()
             .Add(Wf.Workflow("finish", TestWf.Sequence("instant")))
-            .Add(Wf.Workflow("protect", TestWf.Node<Idle>("idle")));
+            .Add(Wf.Workflow("protect", TestWf.Node<Gate>("idle")));
         var model = new ProtectedReceiptModel(new NativeExecutionModel(registry, new NativeOptions()));
         var actorType = new PublicActor([model]);
 

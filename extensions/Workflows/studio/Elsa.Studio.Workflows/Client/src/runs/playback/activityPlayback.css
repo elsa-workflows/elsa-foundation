@@ -133,7 +133,6 @@
 }
 
 .wf-playback-options-popover {
-  overflow: auto;
   max-width: min(440px, calc(100vw - 16px));
   border: 1px solid var(--studio-border);
   border-radius: var(--studio-radius-md);

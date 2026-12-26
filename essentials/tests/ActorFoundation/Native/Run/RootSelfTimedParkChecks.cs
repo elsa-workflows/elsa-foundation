@@ -33,8 +33,8 @@ internal static class RootSelfTimedParkChecks
             var store = new EfStore(Open, postgres, fenceInBatch) { CommitSql = CommitSql.Owned };
             await using var db = Open();
             var scope = EmbeddedTenant.Bind("mixed-park");
-            var pg = new PostgresRootAdmission(Open, TimeSpan.FromMinutes(1));
-            var sqlite = new SqliteRootAdmission(Open, TimeSpan.FromMinutes(1));
+            var pg = new RootAdmission(Open, TimeSpan.FromMinutes(1));
+            var sqlite = new RootAdmission(Open, TimeSpan.FromMinutes(1));
             var ingress = new PostgresRootIngress(pg, Probe.ActorType, authorizeRecover: (_, _) => true);
             await ProductStore.PrepareAsync(db, token);
 
@@ -44,7 +44,7 @@ internal static class RootSelfTimedParkChecks
             var adapter = new ActorAdapter(new EfStore.RootHeaders(roots), probe, store.RootSelfIssuer,
                 rootJobHandle: store.RootJobHandle, rootTimedJobClock: store.ReadRootTimedJobPublicationTimeAsync);
             var reads = postgres ? await ProductStore.OpenReadsAsync(store, Open, token)
-                : new RootReads(store, await SqliteRootAdmission.ReadSelectionCursorAsync(db, token), 8);
+                : new RootReads(store, FoundationReadCursor.For(await StoreIssuer.ReadAsync(db, token)), 8);
             var spec = new StartSpec(Probe.ActorType, "{}");
             var root = postgres ? new Contract.ActorRef((await pg.AdmitAsync(scope.Tenant, "start", spec, cancellationToken: token)).Reference)
                 : (await sqlite.StartAsync(scope.Tenant, "start", spec, null, null, token)).Actor!.Value;

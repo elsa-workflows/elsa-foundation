@@ -104,12 +104,13 @@ public static class EfPersistencePreparation
                 refusals.Add("resource-ownership-unresolved");
         }
 
+        var hostProvided = HostProvided(context, rootConfiguration, resolution);
         if (applicable && refusals.Count == 0)
         {
             var validation = EfPersistenceResourceValidator.Validate(
                 resolution,
                 modules,
-                context.ConfigurationData,
+                context.ConfigurationData.Where(entry => !hostProvided.ContainsKey(entry.Key)).Concat(hostProvided).ToDictionary(),
                 rootConfiguration,
                 verifyConnectionValues);
             refusals.AddRange(validation.Refusals);
@@ -119,6 +120,8 @@ public static class EfPersistencePreparation
         var patch = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase);
         if (refusals.Count == 0)
         {
+            foreach (var (key, provider) in hostProvided)
+                patch[key] = provider;
             foreach (var selected in resolution.Participants.Where(x => x.Selection != PersistenceSelectionKind.Legacy))
             {
                 if (selected.Provider is null || selected.ConnectionName is null)
@@ -142,6 +145,35 @@ public static class EfPersistencePreparation
             ResourceDefinitions = read.Input.RootCatalog.Resources,
             ActiveFeatureIds = context.OrderedFeatures.Select(feature => feature.Id).ToArray()
         };
+    }
+
+    /// <summary>
+    /// The <c>Provider</c> setting of each feature that names none itself and takes none from a resource: the host's
+    /// (<see cref="EfHostProvider"/>). A feature configured in code is left alone, because its code may name one.
+    /// </summary>
+    private static IReadOnlyDictionary<string, string?> HostProvided(
+        ShellSettingsPreparationContext context,
+        IConfiguration rootConfiguration,
+        PersistenceResolutionResult resolution)
+    {
+        var settings = context.ConfigurationData;
+        var patch = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase);
+        if ((EfHostProvider.NonBlank(EfPersistenceResourceValidator.Get(settings, EfHostProvider.ConfigurationKey)) ??
+             EfHostProvider.Read(rootConfiguration)) is not { } provider)
+            return patch;
+
+        var resourceManaged = resolution.Participants.Where(x => x.Selection != PersistenceSelectionKind.Legacy)
+            .Select(x => x.Participant.FeatureId)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        foreach (var feature in context.OrderedFeatures)
+        {
+            var key = $"{feature.Id}:Provider";
+            if (!feature.HasConfigurator && !resourceManaged.Contains(feature.Id) &&
+                feature.StartupType is { } type && EfProviderAgreement.Describe(type) is { Modules.Count: > 0, FollowsHostProvider: true } &&
+                string.IsNullOrWhiteSpace(EfPersistenceResourceValidator.Get(settings, key)))
+                patch[key] = provider;
+        }
+        return patch;
     }
 }
 

@@ -139,13 +139,10 @@ dotnet build Elsa.Server.pack.slnf -c Release -p:CustomBeforeDirectoryBuildProps
 dotnet pack Elsa.Server.pack.slnf -c Release --no-build -p:CustomBeforeDirectoryBuildProps="$PWD/package-versions.props"
 ```
 
-The Docker Images workflow builds the Workbench image through the same file, so the image's Elsa assemblies and its
+Release images builds the Foundation host image through the same file, so the image's Elsa assemblies and its
 `deps.json` carry the versions the feed does (#2084). Its restore reads the file too: `deps.json` takes a project
-reference's version from the restore, not the build. Images are built only for main (#2751), and the image build
-does not plan again - planning twice for the same commit would race the Packages workflow's own plan and write-back
-to `publish-state` (spec 150 FR-020) - it instead takes the file the Packages run for that commit already produced,
-from that run's `elsa-foundation-nuget-packages` artifact, so its Elsa package versions are exactly what Packages
-computed (and, on a publish, exactly what it wrote to the feed).
+reference's version from the restore, not the build. It does not plan again. It takes the file from the
+`elsa-foundation-nuget-packages` artifact of the Packages run that built the same commit.
 
 The file sets `ElsaVersionComputationCommit`, and for each packable project, selected by project name,
 `ElsaComputedPackageVersion` and `ElsaInputFingerprint`. [`PackageVersioning.props`](../../PackageVersioning.props) at
@@ -205,8 +202,8 @@ Both exit 0 when done, 1 when they refused or a publish failed, and 2 on invalid
 with an empty `--force-reason` means none, so the workflow passes its dispatch inputs as they are.
 
 The workflow runs nightly on `main` and by hand; a push to `main` does not start it. The nightly run packs what a publish
-would push, as a check, and publishes nothing. `docker.yml` builds images from the artifact of a nightly or manual run, so
-run Packages on the commit first. A run with `publish` or `bootstrap` refuses at once unless `Build & test` has passed on
+would push, as a check, and publishes nothing. Release images builds from the artifact of a manual
+run with `publish` or `candidate`. A run with `publish` or `bootstrap` refuses at once unless `Build & test` has passed on
 its commit (#4002).
 
 **`plan`**, the pack job's first publisher step, asks the remote whether `publish-state` exists (an unanswered question fails;
@@ -277,8 +274,8 @@ afterwards makes the candidate stale; compare the `state_commit` in its `plan.js
 
 The run uploads the packages, their SBOMs and the plan, attests them, and publishes nothing. To verify a candidate or
 released package, pass its branch: `verify.py <package> --source-ref refs/heads/release/4.0`. NuGet.org adds a
-signature to the archive, so verify the file from the release artifact. It is refused on `main`, because image builds
-and the publish job take runs from `main` only. Packing fails when a stable package depends on a prerelease one
+signature to the archive, so verify the file from the release artifact. It is refused on `main`, because the publish job
+takes runs from `main` only. Packing fails when a stable package depends on a prerelease one
 (NU5104). `publish` refuses versions without a prerelease label, so emptying `ElsaPrereleaseLabel` cannot start a
 stable release by accident. After the Release workflow has pushed the packages, `record-release --plan-dir <dir>`
 writes their versions to `publish-state`, once. The order of a whole release is in [Releasing Elsa

@@ -31,7 +31,7 @@ internal static class PostgresClusterChecks
         var options = new DbContextOptionsBuilder<KernelDb>().UseNpgsql(connection).Options;
         KernelDb Open() => ProductStore.OpenPostgres(options);
         var store = new EfStore(Open, postgres: true);
-        var admission = new PostgresRootAdmission(Open, TimeSpan.FromHours(1));
+        var admission = new RootAdmission(Open, TimeSpan.FromHours(1));
         if (!peer)
         {
             await ProductStore.PrepareAsync(Open, stop, partitions);
@@ -131,7 +131,7 @@ internal static class PostgresClusterChecks
             await Until(async () => await Image(target) is { Revision: 2 });
             Check(await Placement(target) == beforeApproval, "the same peer epoch spans approval admission and the second checkpoint");
             var prefix = await api.TailAsync(scope, target.Ref, cancellationToken: stop);
-            Check(prefix.Items.Count(e => e.Revision == 2 && ProductStore.Decode(e) == "approved:first") == 1 && prefix.Next is not null,
+            Check(prefix.Items.Count(e => e.Revision == 2 && DirectApprovalWorkflow.ApprovalOf(ProductStore.Decode(e)) == DirectApprovalWorkflow.First) == 1 && prefix.Next is not null,
                 "the public journal records the first approval once before peer departure");
             if (abrupt)
                 await PostgresClusterExit.ObserveAsync(Open, target.Actor.Partition, Peer, beforeApproval.Epoch, Primary, child, stop);
@@ -151,12 +151,12 @@ internal static class PostgresClusterChecks
             var image = (await Image(target))!;
             var results = DirectApprovalWorkflow.Approvals(Json.Read<NativeState>(image.State!));
             var suffix = await api.TailAsync(scope, target.Ref, prefix.Next, stop);
-            Check(suffix.Items.All(e => e.Revision == 3 && ProductStore.Decode(e) != "approved:first") &&
-                suffix.Items.Count(e => ProductStore.Decode(e) == "approved:second") == 1,
+            Check(suffix.Items.All(e => e.Revision == 3 && DirectApprovalWorkflow.ApprovalOf(ProductStore.Decode(e)) != DirectApprovalWorkflow.First) &&
+                suffix.Items.Count(e => DirectApprovalWorkflow.ApprovalOf(ProductStore.Decode(e)) == DirectApprovalWorkflow.Second) == 1,
                 "the pre-exit bookmark returns only the third revision and its single second approval");
             var journal = await api.TailAsync(scope, target.Ref, cancellationToken: stop);
-            Check(journal.Items.Count(e => ProductStore.Decode(e) == "approved:first") == 1 &&
-                journal.Items.Count(e => e.Revision == 3 && ProductStore.Decode(e) == "approved:second") == 1,
+            Check(journal.Items.Count(e => DirectApprovalWorkflow.ApprovalOf(ProductStore.Decode(e)) == DirectApprovalWorkflow.First) == 1 &&
+                journal.Items.Count(e => e.Revision == 3 && DirectApprovalWorkflow.ApprovalOf(ProductStore.Decode(e)) == DirectApprovalWorkflow.Second) == 1,
                 "public journal contains both applied approvals once");
             Check(image.Revision == 3 && results.SequenceEqual(["Ada", "Grace"]) &&
                 journal.Items.Select(x => x.Revision).Distinct().SequenceEqual([1L, 2L, 3L]), "exactly one approval of each kind landed across handover");
@@ -247,7 +247,8 @@ internal static class PostgresClusterChecks
             var finished = (await Image(target))!;
             state = PurchaseFlowchart.State(finished);
             var suffix = await api.TailAsync(scope, target.Ref, birth.Next, stop);
-            Check(finished.Revision == waiting.Revision + 1 &&
+            // One turn completes finance and opens the join, the next runs it: Durable ends the turn after every activity.
+            Check(finished.Revision == waiting.Revision + 2 &&
                 state.Results["risk"]?.GetValue<string>() == "Risk accepted" &&
                 state.Results["finance"]?.GetValue<string>() == "Finance accepted" &&
                 state.Variables["ready"]?.GetValue<bool>() == true && suffix.Items.Count(PurchaseFlowchart.IsJoin) == 1 &&
@@ -262,7 +263,7 @@ internal static class PostgresClusterChecks
             Check(journal is [1L, ..] && journal[^1] == finished.Revision && journal.SequenceEqual(journal.Distinct().Order()) && positions.SequenceEqual(Enumerable.Range(1, positions.Count).Select(i => (long)i)) &&
                 !await final.Messages.AnyAsync(m => m.Target == target.Actor.Id && m.InboxScope == EfStore.RootSelfScope, stop),
                 "the partition journal is gapless through the last revision and no private message is left");
-            Console.WriteLine($"ok PostgreSQL Durable Flowchart Cluster: {partitions} partitions, processes {Environment.ProcessId} and {peerProcess.Id}, partition {target.Actor.Partition}, peer epoch {before.Epoch}, successor epoch {after.Epoch}, original continuation applied once, revisions 1/2/3/6/7, one join.");
+            Console.WriteLine($"ok PostgreSQL Durable Flowchart Cluster: {partitions} partitions, processes {Environment.ProcessId} and {peerProcess.Id}, partition {target.Actor.Partition}, peer epoch {before.Epoch}, successor epoch {after.Epoch}, original continuation applied once, revisions 1/2/3/6/7/8, one join.");
         }
 
         async Task Start(Models.WorkflowStart? spec = null)

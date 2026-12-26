@@ -24,17 +24,13 @@ internal sealed class EfWorkerAssignmentStore(Func<KernelDb> create) : IWorkerAs
         return await work(new EfWorkerAssignmentTransaction(snapshot.Db, snapshot.Engine), token);
     }
 
-    // Read Committed: a statement that follows a lock sees what the previous holder committed.
     public async Task<T> WriteAsync<T>(Func<IWorkerAssignmentTransaction, CancellationToken, Task<T>> work, CancellationToken token)
     {
-        await using var db = create();
-        var dialect = EngineDialect.For(db);
-        await using var transaction = await dialect.BeginWriteAsync(db, token);
-        await using var engine = dialect.Open(db);
-        var jobs = new EfWorkerAssignmentTransaction(db, engine);
+        await using var store = await StoreTransaction.OpenAsync(create, token);
+        var jobs = new EfWorkerAssignmentTransaction(store.Db, store.Engine);
         var result = await work(jobs, token);
         // PostgreSQL waits for the disk to commit row locks, but not to roll them back.
-        if (jobs.HasWritten) await transaction.CommitAsync(token);
+        if (jobs.HasWritten) await store.CommitAsync(token);
         return result;
     }
 }

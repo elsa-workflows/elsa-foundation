@@ -7,7 +7,7 @@ namespace Kernel.Foundation.Hosting;
 /// <summary>What <see cref="InlineRootRequests"/> asks of the store behind a local owner.</summary>
 internal interface IInlineRootStore
 {
-    /// <summary>The admission pressure of the owner's node.</summary>
+    /// <summary>The limits of the owner's host, which its other owners share.</summary>
     RootAdmissionPressure? AdmissionPressure { get; }
 
     /// <summary>Lets the owner's first turns run before they are stored. Call it once, before the worker is bound.</summary>

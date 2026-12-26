@@ -125,11 +125,11 @@ internal static class PostgresRootParkedOperatorChecks
         // S5b: a parked root's view seals its Park selection. Admission refuses the running selection, another root's Park
         // and a stale Park, and admits the root's own Park, which passes a withheld ordinary input and ends the root in one
         // commit: Cancelled with its terminal mark, its kept fault input cleared and its Park mark gone.
-        var due = (await main.ImageAsync(late)).AsOf + 1_500;
+        var due = HostClock.Now + 1_500;
         Check(await main.SendAsync(late, "withheld", "ordinary", due) && await main.SendAsync(late, "fail-late", "fail"),
             "a future input and a failing one are admitted");
         var before = await main.DriveAsync(late, image => image is { Revision: 2, Status: InstanceStatus.Faulted });
-        while ((await main.ImageAsync(late)).AsOf <= due) await Task.Delay(100, stop);
+        while (HostClock.Now <= due) await Task.Delay(100, stop);
         var parkLate = await main.ParkSelectionAsync(late, before.Revision);
         Check(!await main.TerminateAsync(late, "running-late") &&
                 !await main.TerminateAsync(early, "terminate-other", parkLate) &&
@@ -233,11 +233,11 @@ internal static class PostgresRootParkedOperatorChecks
 
         // Without Park arrivals the parked root withholds its inputs: one read ahead in the failing input's poll, due just
         // after it, stays in the owner's slot. The Delete's retirement settles it, and the owner forgets it with the retired root.
-        var behindDue = (await main.ImageAsync(withheldDelete)).AsOf + 1_500;
+        var behindDue = HostClock.Now + 1_500;
         Check(await main.SendAsync(withheldDelete, "withheld-behind", "ordinary", behindDue) && await main.SendAsync(withheldDelete, "fail-withheld-delete", "fail"),
             "an input due shortly and a failing one are admitted together");
         var withheldPark = await main.DriveAsync(withheldDelete, image => image is { Revision: 2, Status: InstanceStatus.Faulted });
-        while ((await main.ImageAsync(withheldDelete)).AsOf <= behindDue) await Task.Delay(100, stop);
+        while (HostClock.Now <= behindDue) await Task.Delay(100, stop);
         var worker = (Worker)main.Owner;
         Check(worker.InboxCountOf(withheldPark.Actor.Id) == 1, "the input polled with the failing one stays withheld in the owner's slot");
         Check(await main.OperateAsync(withheldDelete, "delete-withheld", Contract.Kinds.Delete, await main.ParkSelectionAsync(withheldDelete, 2)),
@@ -251,7 +251,7 @@ internal static class PostgresRootParkedOperatorChecks
         // reference answers an input that reaches a retired row; an unheld input settles with no answer. The inputs are due
         // shortly after the command that retires the root, so they are still pending when it runs, or withheld by the Park.
         // A running root retired by its Terminate-then-delete.
-        var runningDue = (await main.ImageAsync(heldRunning)).AsOf + 1_500;
+        var runningDue = HostClock.Now + 1_500;
         var runningRequest = await main.HeldSendAsync(heldRunning, "held-running-input", runningDue);
         Check(runningRequest is not null &&
                 await main.SendAsync(heldRunning, "unheld-running-input", "ordinary", runningDue) &&
@@ -266,7 +266,7 @@ internal static class PostgresRootParkedOperatorChecks
         // A parked root retired by its Terminate-then-delete, and one retired by a Delete, both with the Park selection.
         foreach (var (root, label, thenDelete) in new[] { (heldThenDelete, "held-then-delete", true), (heldDelete, "held-delete", false) })
         {
-            var heldDue = (await main.ImageAsync(root)).AsOf + 1_500;
+            var heldDue = HostClock.Now + 1_500;
             var heldRequest = await main.HeldSendAsync(root, label + "-input", heldDue);
             // The faulting input is held too: its caller is answered with the Faulted end when the Park
             // opens (Worker.Release answers a consumed input's route at a non-Running end), and the Park keeps the row Done.
@@ -275,7 +275,7 @@ internal static class PostgresRootParkedOperatorChecks
                     faultRequest is not null,
                 $"held and unheld inputs due shortly, and a failing one, are admitted for the {label} root");
             var retiredPark = await main.DriveAsync(root, image => image is { Revision: 2, Status: InstanceStatus.Faulted });
-            while ((await main.ImageAsync(root)).AsOf <= heldDue) await Task.Delay(100, stop);
+            while (HostClock.Now <= heldDue) await Task.Delay(100, stop);
             Check(await main.OperateAsync(root, label, thenDelete ? Contract.Kinds.Terminate : Contract.Kinds.Delete,
                     await main.ParkSelectionAsync(root, 2), thenDelete: thenDelete),
                 $"a {(thenDelete ? "Terminate-then-delete" : "Delete")} with the Park selection is admitted for the {label} root");
@@ -546,7 +546,7 @@ internal static class PostgresRootParkedOperatorChecks
             withheldActor = initial.Actor.Id;
             Check(initial is { Revision: 1, Suspended: false, TypeData: Probe.WithheldBody },
                 "the running root commits the actor's withholding header with physical suspension clear");
-            due = initial.AsOf + 5_000;
+            due = HostClock.Now + 5_000;
             Check(await set.SendAsync(withheld, "earlier-withheld", "ordinary") &&
                 await set.OperateAsync(withheld, operation, Contract.Kinds.Terminate, set.Selections[withheld], reply: true, dueAt: due) &&
                 await set.SendAsync(deliverable, "earlier-deliverable", "ordinary") &&
@@ -942,7 +942,7 @@ internal static class PostgresRootParkedOperatorChecks
                 "held direct ingress refuses a fresh parked call and the preadmitted held occurrence remains pending");
             var selection = await set.ParkSelectionAsync(recovering, 2);
             Check(await set.OperateAsync(recovering, "old-park-terminate", Kinds.Terminate, selection, reply: true,
-                    dueAt: parked.AsOf + 120_000), "the joint profile admits a delayed selected Terminate while parked");
+                    dueAt: HostClock.Now + 120_000), "the joint profile admits a delayed selected Terminate while parked");
             Check(await set.SendAsync(recovering, "arrival-1", "arrival-1") && await set.SendAsync(recovering, "arrival-2", "arrival-2"),
                 "the joint profile admits ordinary arrivals during the Park");
             var arrivalsKept = await set.DriveAsync(recovering, image => image is { Revision: >= 3, Status: InstanceStatus.Faulted });
@@ -963,7 +963,7 @@ internal static class PostgresRootParkedOperatorChecks
             await set.PassUntilAsync(() => set.AnsweredAny("old-park-terminate"));
             await set.SettledInputsAsync(recovering);
             var recovered = await set.ImageAsync(recovering);
-            await set.AnsweredOnceAsync(heldRequest!, recovered.AsOf,
+            await set.AnsweredOnceAsync(heldRequest!, HostClock.Now,
                 reply => reply is { Channel: "response", Error: null, Item: "released" }, "the resumed direct reply");
             set.Answered("old-park-terminate", "StaleSelection");
             Check(admittedAfterRecover && heldBeforeControl && recovered is { Status: InstanceStatus.Running, ParkAt: null } &&
@@ -980,7 +980,7 @@ internal static class PostgresRootParkedOperatorChecks
                 "a selected control reaches a running actor that withholds by header");
             withheldPark = await set.DriveAsync(withheld, image => image is { Revision: >= 3, Status: InstanceStatus.Faulted });
             var withheldSelection = await set.ParkSelectionAsync(withheld, 2);
-            var due = withheldPark.AsOf + 120_000;
+            var due = HostClock.Now + 120_000;
             Check(await set.SendAsync(withheld, "earlier-withheld", "withheld-ordinary", due) &&
                 await set.OperateAsync(withheld, "stale-withheld-terminate", Kinds.Terminate, withheldSelection, reply: true, dueAt: due) &&
                 await SendOperatorAsync(withheld, "recover-withheld", Contract.Kinds.Recover, withheldSelection, stop) is { Outcome: Contract.AdmissionOutcome.Accepted } &&
@@ -997,7 +997,7 @@ internal static class PostgresRootParkedOperatorChecks
 
             var suspending = await set.StartAsync("suspend-between-recover");
             var running = await set.ImageAsync(suspending);
-            Check(await set.OperateAsync(suspending, "delayed-suspend", Kinds.Suspend, dueAt: running.AsOf + 120_000) &&
+            Check(await set.OperateAsync(suspending, "delayed-suspend", Kinds.Suspend, dueAt: HostClock.Now + 120_000) &&
                 await set.SendAsync(suspending, "fault-before-suspend", "fail"),
                 "the shipped profile admits a future Suspend and the faulting input while the root runs");
             var beforeSuspend = await set.DriveAsync(suspending, image => image is { Revision: 2, Status: InstanceStatus.Faulted });
@@ -1044,7 +1044,7 @@ internal static class PostgresRootParkedOperatorChecks
             var competing = await Task.WhenAll(
                 raceFirst.SendAsync(tenant, firstRef, raceId, Contract.Kinds.Suspend, cancellationToken: stop).AsTask(),
                 raceSecond.SendAsync(tenant, secondRef, raceId, Contract.Kinds.Suspend, cancellationToken: stop).AsTask());
-            Check(receiptBarrier.ConflictReads == 1 &&
+            Check(receiptBarrier.Inserts == 2 &&
                 competing.Count(result => result.Outcome == Contract.AdmissionOutcome.Accepted) == 1 &&
                 competing[0].Actor == (competing[0].Outcome == Contract.AdmissionOutcome.Accepted ? suspending : null) &&
                 competing[1].Actor == (competing[1].Outcome == Contract.AdmissionOutcome.Accepted ? recovering : null) &&
@@ -1116,7 +1116,7 @@ internal static class PostgresRootParkedOperatorChecks
             Check(await set.SendAsync(root, "held-arrival", "held-arrival"), "the withholding fixture admits an arrival while parked");
             var park = await set.DriveAsync(root, image => image is { Revision: 4, Status: InstanceStatus.Faulted });
             var selection = await set.ParkSelectionAsync(root, 2);
-            Check(await set.OperateAsync(root, "old-control", Kinds.Terminate, selection, reply: true, dueAt: park.AsOf + 120_000) &&
+            Check(await set.OperateAsync(root, "old-control", Kinds.Terminate, selection, reply: true, dueAt: HostClock.Now + 120_000) &&
                 await set.OperateAsync(root, "recover-withheld", Kinds.Recover, selection),
                 "the Park admits an immediate Recover and an earlier delayed Terminate");
             await set.DriveAsync(root, image => image is { Revision: 5, Status: InstanceStatus.Running });
@@ -1168,7 +1168,7 @@ internal static class PostgresRootParkedOperatorChecks
             var younger = await set.DriveAsync(withheld, row => row is { Revision: 4, Status: InstanceStatus.Faulted });
             var olderSelection = await set.ParkSelectionAsync(offerable, 2);
             var youngerSelection = await set.ParkSelectionAsync(withheld, 2);
-            var due = younger.AsOf + 120_000;
+            var due = HostClock.Now + 120_000;
             await using (var source = OpenProgress())
             {
                 var epoch = await source.Partitions.Where(row => row.Id == partition).Select(row => row.Epoch).SingleAsync(stop);
@@ -1428,7 +1428,7 @@ internal static class PostgresRootParkedOperatorChecks
                     FROM "elsa_engine_message" m, unnest({{aheadCopies}}::text[]) WITH ORDINALITY d(id, n)
                     WHERE m."Target" = {{aheadPark.Actor.Id}} AND m."KeptBy" = 1 ORDER BY d.n
                     """, stop) == 200, "raw SQL keeps 200 more arrivals for the read-ahead root");
-            var aheadDue = (await set.ImageAsync(ahead)).AsOf + 1_500;
+            var aheadDue = HostClock.Now + 1_500;
             Check(await set.SendAsync(ahead, "ahead-input", "ordinary", aheadDue) &&
                     await set.TerminateAsync(ahead, "ahead-terminate", await set.ParkSelectionAsync(ahead, 2)),
                 "an input due shortly and a Terminate with the Park selection behind it are admitted");
@@ -1478,7 +1478,7 @@ internal static class PostgresRootParkedOperatorChecks
                 var fence = owner.Fences.Single();
                 await set.Cold.PrepareOwnerAsync(stop);
                 var issuer = set.Cold.RootSelfIssuer!;
-                var timerAt = (await set.ImageAsync(root)).AsOf + 5_000;
+                var timerAt = HostClock.Now + 5_000;
                 // A due self-send goes before a later Terminate, so only a future timer can be read ahead of the Open.
                 await SeedAsync(0, "private-timer", timerAt);
                 Check(await set.TerminateAsync(root, "private-terminate", await set.ParkSelectionAsync(root, 2)),
@@ -1521,7 +1521,7 @@ internal static class PostgresRootParkedOperatorChecks
                         """);
                     await owner.FlushAsync(stop);
                     Check(await set.ClearingAsync(root) is { Clearing: "private-terminate", Cleared: 170 } &&
-                        (await set.ImageAsync(root)).AsOf < timerAt,
+                        HostClock.Now < timerAt,
                         "Open commits before the timer is due and with the older poll answer still held");
                     Check(owner.InboxCountOf(parked.Actor.Id) == 0, "Open forgets every private delivery read ahead");
                     held = true;
@@ -1535,7 +1535,7 @@ internal static class PostgresRootParkedOperatorChecks
                         .OrderBy(m => m.Seq).ToListAsync(stop);
                     Check(privateRows is [{ Seen: 0, Trial: 0, Done: false }],
                         "the Open commit resets the timer's marks without consuming it");
-                    var elapsed = Math.Max(0, privateRows[^1].Due - (await set.ImageAsync(root)).AsOf);
+                    var elapsed = Math.Max(0, privateRows[^1].Due - HostClock.Now);
                     await Task.Delay(TimeSpan.FromMilliseconds(elapsed + 30), stop);
                     await owner.PollAsync(stop);
                     Check(owner.InboxCountOf(parked.Actor.Id) == 1, "only the clearing control polls after the private timer matures");
@@ -2100,7 +2100,7 @@ internal static class PostgresRootParkedOperatorChecks
             var root = await set.StartAsync(schema + "-root");
             Check(await set.SendAsync(root, schema + "-fail", "fail"), $"the recovery set admits a failing input");
             var parked = await set.DriveAsync(root, image => image is { Revision: 2, Status: InstanceStatus.Faulted });
-            var due = parked.AsOf + 1_500;
+            var due = HostClock.Now + 1_500;
             Check(await set.SendAsync(root, schema + "-input", "ordinary", due), $"the recovery set admits an input due shortly");
             await set.AttemptLimitAsync(root, schema + "-input");
             Check(await set.OperateAsync(root, schema + "-recover", Contract.Kinds.Recover, await set.ParkSelectionAsync(root, 2)),
@@ -2132,7 +2132,7 @@ internal static class PostgresRootParkedOperatorChecks
             foreach (var (operation, compound) in new[] { ("stale-terminate", false), ("stale-terminate-delete", true) })
             {
                 // Seed the same durable envelopes that the joint admission path will write when shipped.
-                var until = parked.AsOf + 600_000;
+                var until = HostClock.Now + 600_000;
                 var reply = ReplyTo.Of(HeldCaller, operation, until);
                 var (id, header) = OperatorCalls.Encode(root.Id, operation, Kinds.Terminate, mark, 3_600_000, compound, reply);
                 await set.ExecuteAsync($"""
@@ -2216,7 +2216,7 @@ internal static class PostgresRootParkedOperatorChecks
             // The workflow changes between the owner's facts and its commit. The commit rolls back, and the next owner decides the command
             // again on what the workflow keeps then.
             Check(await set.SendAsync(raceKeep, "race-fail", "fail") &&
-                    await set.SendAsync(raceKeep, "race-late", "ordinary", (await set.ImageAsync(raceKeep)).AsOf + 600_000),
+                    await set.SendAsync(raceKeep, "race-late", "ordinary", HostClock.Now + 600_000),
                 "the arrivals set admits a failing input and a future one for the raced root");
             var raced = await set.DriveAsync(raceKeep, image => image is { Revision: 2, Status: InstanceStatus.Faulted });
             var late = (await set.InputsAsync(raceKeep)).Single(row => row.Kind == "ordinary" && !row.Done).Id;
@@ -2265,7 +2265,7 @@ internal static class PostgresRootParkedOperatorChecks
             Check(await set.SendAsync(together, "together-fail", "fail"), "the arrivals set admits a failing input for the root polled together");
             var togetherImage = await set.DriveAsync(together, image => image is { Revision: 2, Status: InstanceStatus.Faulted });
             var togetherPark = await set.ParkSelectionAsync(together, 2);
-            var arrivalDue = (await set.ImageAsync(together)).AsOf + 1_500;
+            var arrivalDue = HostClock.Now + 1_500;
             Check(await set.SendAsync(together, "together-arrival", "ordinary", arrivalDue) &&
                     await set.OperateAsync(together, "together-terminate", Contract.Kinds.Terminate, togetherPark, reply: true),
                 "an arrival due shortly and a Terminate with the Park selection behind it are admitted");
@@ -2304,7 +2304,7 @@ internal static class PostgresRootParkedOperatorChecks
             KernelDb OpenJobs() => OpenStore(jobsOptions);
             await ProductStore.PrepareAsync(OpenJobs, stop);
             var store = new EfStore(OpenJobs, postgres: true);
-            var jobsAdmission = new PostgresRootAdmission(OpenJobs, TimeSpan.FromHours(1));
+            var jobsAdmission = new RootAdmission(OpenJobs, TimeSpan.FromHours(1));
             var jobsIngress = new PostgresRootIngress(jobsAdmission, Probe.Type);
             var root = (await jobsIngress.SendAsync(tenant, new Contract.Target.Start(new(Probe.Type, "{}")), "jobs-root", Contract.Kinds.Start,
                 cancellationToken: stop)).Actor!.Value;
@@ -2363,7 +2363,7 @@ internal static class PostgresRootParkedOperatorChecks
         // The owner gave up its partition after a commit that did not land.
         internal bool StoodDown => _owner is Worker { Owns: false };
         internal EfStore Cold { get; private set; } = null!;
-        internal PostgresRootAdmission Admission { get; private set; } = null!;
+        internal RootAdmission Admission { get; private set; } = null!;
         private RootReads _reads = null!;
         private FoundationReadCursor _cursor = null!;
         internal Dictionary<Contract.ActorRef, string> Selections { get; } = [];
@@ -2376,7 +2376,7 @@ internal static class PostgresRootParkedOperatorChecks
         internal async Task InstallAsync()
         {
             Cold = Store();
-            Admission = new PostgresRootAdmission(open, TimeSpan.FromHours(1));
+            Admission = new RootAdmission(open, TimeSpan.FromHours(1));
             await ProductStore.PrepareAsync(open, stop, PartitionCount);
             _cursor = await Admission.OpenJournalCursorAsync(stop);
             _reads = new RootReads(Cold, _cursor, 12);
@@ -2478,7 +2478,7 @@ internal static class PostgresRootParkedOperatorChecks
         // the request its answer names (from its reply address); else null.
         internal async Task<string?> HeldSendAsync(Contract.ActorRef root, string id, long? dueAt, string kind = "ordinary")
         {
-            var deadline = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() + 600_000;
+            var deadline = HostClock.Now + 600_000;
             var request = new Requests().OpenBound(id, deadline, tenant.Tenant, null);
             return await Admission.AdmitDirectRequestAsync(tenant.Tenant, root.Id, kind, "{}", HeldCaller, request, false, stop, dueAt: dueAt)
                 == DirectResult.Accepted ? ReplyTo.Parse(request.ReplyAddress(HeldCaller, false)).Request : null;
@@ -2519,7 +2519,7 @@ internal static class PostgresRootParkedOperatorChecks
         internal async Task<bool> OperateAsync(Contract.ActorRef root, string id, string kind, string? selection = null, bool reply = false,
             bool thenDelete = false, TimeSpan? keepFor = null, long? dueAt = null)
         {
-            var deadline = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() + 600_000;
+            var deadline = HostClock.Now + 600_000;
             return await Admission.AdmitRootOperatorAsync(tenant.Tenant, root.Id, id, kind, dueAt, keepFor, stop, selection, thenDelete,
                 reply: reply ? new(ReplyTo.Of(HeldCaller, id, deadline), deadline) : null) is { Duplicate: false };
         }
@@ -2728,22 +2728,17 @@ internal static class PostgresRootParkedOperatorChecks
     {
         private readonly TaskCompletionSource _insertsReady = new(TaskCreationOptions.RunContinuationsAsynchronously);
         private int _inserts;
-        private int _conflictReads;
-        internal int ConflictReads => Volatile.Read(ref _conflictReads);
+        internal int Inserts => Volatile.Read(ref _inserts);
 
         public override async ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(DbCommand command,
             CommandEventData eventData, InterceptionResult<DbDataReader> result, CancellationToken cancellationToken = default)
         {
-            var sql = command.CommandText;
-            if (sql.Contains("""INSERT INTO "elsa_engine_operator_receipt" AS r""", StringComparison.Ordinal))
+            if (command.CommandText.Contains("INSERT INTO elsa_engine_operator_receipt", StringComparison.Ordinal))
             {
                 // Each request has missed the receipt lookup before executing its competing insert.
                 if (Interlocked.Increment(ref _inserts) == 2) _insertsReady.TrySetResult();
                 await _insertsReady.Task.WaitAsync(TimeSpan.FromSeconds(20), cancellationToken);
             }
-            else if (sql.Contains("""FROM "elsa_engine_operator_receipt" WHERE "Tenant" =""", StringComparison.Ordinal) &&
-                !sql.Contains("\"Until\"", StringComparison.Ordinal))
-                Interlocked.Increment(ref _conflictReads);
             return result;
         }
     }

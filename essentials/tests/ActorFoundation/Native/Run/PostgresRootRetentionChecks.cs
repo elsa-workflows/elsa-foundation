@@ -40,11 +40,11 @@ internal static class PostgresRootRetentionChecks
         var runtime = new WorkflowRuntime(ingress, reads);
         var registry = new WorkflowRegistry()
             .Add(Wf.Workflow(Done, TestWf.Sequence("done")))
-            .Add(Wf.Workflow(Wait, TestWf.Node<Idle>("receive")));
+            .Add(Wf.Workflow(Wait, TestWf.Node<Gate>("receive")));
         Contract.ActorRef? protectedRun = null;
         var actor = new PublicActor([new ReceiptModel(new NativeExecutionModel(registry, new NativeOptions()), run => run.Ref == protectedRun)]);
         var policies = (Contract.IActorRetentionPolicies)new PostgresPreviewFoundation(
-            new PostgresRootAdmission(Open, TimeSpan.FromHours(1)), reads, PublicActor.ActorType);
+            new RootAdmission(Open, TimeSpan.FromHours(1)), reads, PublicActor.ActorType);
         var sweeps = new RetentionSweepChecks(policies, actor, blue, Open, stop);
 
         await using var owner = await OwnAsync();

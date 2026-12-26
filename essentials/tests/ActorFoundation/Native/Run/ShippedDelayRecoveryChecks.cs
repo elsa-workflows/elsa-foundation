@@ -103,15 +103,15 @@ internal static class ShippedDelayRecoveryChecks
                         Node("wait", Types.Delay, [Literal("Duration", TimeSpan.FromMilliseconds(FlowDelay).ToString("c", CultureInfo.InvariantCulture), "TimeSpan")]),
                         Set("after-delay", "v-finished", Literal("value", true, "Boolean")))]),
                 Variable("v-finished", "finished", false, "Boolean")), capabilities);
-            await serving.ServeHostWorkflowAsync(native, token);
-            await serving.ServeHostWorkflowAsync(flowchart, token);
-            await serving.ServeHostWorkflowAsync(Wf.Workflow(TerminalDefinition, TestWf.Sequence("root",
-                TestWf.Delay("wait", FarFutureDelay), Wf.Set("never-reached", "finished", true))), token);
-            await serving.ServeHostWorkflowAsync(Wf.Workflow(RaceDefinition, TestWf.Sequence("root",
+            serving.Serve(native);
+            serving.Serve(flowchart);
+            serving.Serve(Wf.Workflow(TerminalDefinition, TestWf.Sequence("root",
+                TestWf.Delay("wait", FarFutureDelay), Wf.Set("never-reached", "finished", true))));
+            serving.Serve(Wf.Workflow(RaceDefinition, TestWf.Sequence("root",
                 TestWf.Parallel("race", 1, TestWf.Delay("quick", RaceWin), TestWf.Delay("slow", RaceLose)),
-                Wf.Set("after-race", "finished", true))), token);
-            await serving.ServeHostWorkflowAsync(Wf.Workflow(AfterEndDefinition, TestWf.Sequence("root",
-                TestWf.Delay("wait", AfterEndDelay), Wf.Set("after-delay", "finished", true))), token);
+                Wf.Set("after-race", "finished", true))));
+            serving.Serve(Wf.Workflow(AfterEndDefinition, TestWf.Sequence("root",
+                TestWf.Delay("wait", AfterEndDelay), Wf.Set("after-delay", "finished", true))));
             Check(capabilities is { Timers: true, SelfSends: true, Schedules: false, Children: false, RequestWaits: false },
                 "the shipped capabilities serve Native and mapped Flowchart Delay with no schedule-actor dependency");
 
@@ -413,7 +413,7 @@ internal static class ShippedDelayRecoveryChecks
                     is { Outcome: Contract.AdmissionOutcome.Accepted }, "the shipped provider admits Terminate of a running Delay");
                 var ended = await UntilAsync(async () => await cold.ReadFirstRootAsync(scope.Tenant, plain.Id, token)
                     is { Status: InstanceStatus.Cancelled, TerminalRevision: not null } row ? row : null);
-                Check(ended.AsOf < plainTimer.Due && await FindTimerAsync(plainTimer.Actor, plainTimer.PhysicalKey) is null,
+                Check(HostClock.Now < plainTimer.Due && await FindTimerAsync(plainTimer.Actor, plainTimer.PhysicalKey) is null,
                     "Terminate clears the authentic far-future private timer in the terminal checkpoint");
 
                 var terminal = (await reads.GetAsync(scope, plain, token))!.Selection;
@@ -527,7 +527,7 @@ internal static class ShippedDelayRecoveryChecks
                         return null;
                     var physical = CreationProtocol.Origin(image.Actor.Id, image.Actor.Creation) + "#" + wait.Key;
                     var timer = await FindTimerAsync(image.Actor.Id, physical);
-                    Check(timer is { Done: false } && timer.Due == wait.Due && wait.Due - image.AsOf > 0 && wait.Due - image.AsOf <= duration,
+                    Check(timer is { Done: false } && timer.Due == wait.Due && wait.Due - HostClock.Now > 0 && wait.Due - HostClock.Now <= duration,
                         "the authored Delay checkpoint and its private timer agree on the absolute deadline");
                     return new DelayWait(image.Actor.Id, physical, wait.Key, timer!.Due, timer.Sequence);
                 });

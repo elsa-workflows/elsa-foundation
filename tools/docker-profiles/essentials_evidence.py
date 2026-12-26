@@ -19,12 +19,11 @@ from urllib.parse import quote, urlencode
 from urllib.request import ProxyHandler, build_opener
 from uuid import uuid4
 
-from core_pair_signin import disposable_signing_key
 from profile_acceptance import actor_activity_completions, publish_and_execute
-from plan_core_pair import ROOT, SERVER
+from server_recipe import ROOT, SERVER
 from smoke import (
     LOGIN_PATH, COOKIE_DIRECTORY, SHELL_FEATURES, WRITE_LINE, WRITE_LINE_NODE,
-    docker, prepare_cookie_header, profile_activity, read_image_file, read_json, request, submit_lean_sequence, wait_ready,
+    disposable_signing_key, docker, prepare_cookie_header, profile_activity, read_image_file, read_json, request, submit_lean_sequence, wait_ready,
 )
 
 

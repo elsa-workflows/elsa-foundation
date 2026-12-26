@@ -39,7 +39,7 @@ and portable/offline authoring.
 **The reconciliation policy this must obey (Model X / FR-016, `specs/002`).** Lookup a candidate by
 `(id, version)`; absent → create with immutable provenance; present + matching content hash →
 skip-or-throw per config; present + **mismatched** hash → **throw** (same logical identity must mean
-same content; a mismatch means the source is broken). Versions are never deleted.
+same content; a mismatch means the source is broken). A source never deletes a version.
 
 This ADR was sharpened through a design grilling; the decisions are recorded as D1–D11 below.
 
@@ -52,8 +52,9 @@ This ADR was sharpened through a design grilling; the decisions are recorded as 
 - **[Content authority](../glossary/elsa.md)** — the source (git). For a given `(definitionId,
   version)`, git's *canonical content* (see D3) is the version's content; the catalog never rewrites
   it.
-- **[Retention authority](../glossary/elsa.md)** — the catalog. An append-only, write-once ledger a
-  source can add to but never mutate or delete from (source disappearance is informational only).
+- **[Retention authority](../glossary/elsa.md)** — the catalog. A write-once ledger a source can add to but
+  never mutate or delete from (source disappearance is informational only). Only a person deletes a
+  version, and only an older one that nothing uses.
 
 Because a version is immutable, a fixed `(id, version)` is single-valued everywhere, so the two
 authorities never contend. The only cross-authority event possible is "same `(id, version)`,

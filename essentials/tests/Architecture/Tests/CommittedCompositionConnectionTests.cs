@@ -1,7 +1,11 @@
 using System.Reflection;
 using CShells.Configuration;
+using CShells;
 using CShells.Features;
+using CShells.Lifecycle;
 using Elsa.Persistence.EntityFramework;
+using Elsa.Persistence.EntityFramework.ResourceResolution;
+using Elsa.Persistence.EntityFramework.Tooling;
 using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.Configuration;
 using Xunit;
@@ -11,7 +15,7 @@ using static Elsa.Architecture.Tests.RepoPaths;
 namespace Elsa.Architecture.Tests;
 
 /// <summary>
-/// A committed composition names a provider per EF feature but almost never names a connection, so every
+/// A committed composition names one provider, or none, and almost never names a connection, so every
 /// entry lands on <see cref="EfConnectionDefaults.ResolveConnectionString"/>'s fallbacks. That is only safe
 /// while the composition and the modules agree on what those fallbacks are, and they can disagree two ways:
 /// a module whose default connection name is not the shared <c>Elsa</c> finds nothing when a stack supplies
@@ -115,6 +119,31 @@ public sealed class CommittedCompositionConnectionTests
             shellsJson);
 
     /// <summary>
+    /// The shells a host ships with run on a database server once the host names one: no feature keeps SQLite without a file of
+    /// its own, and none is given the server's provider with a SQLite file.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(ShippedShells))]
+    public void Every_ef_feature_of_a_shipped_shell_follows_a_host_on_a_database_server(string shellsJson) =>
+        AssertEveryEfFeatureResolves(
+            WorkbenchConfiguration().AddJsonFile(Path.Join(RepoRoot, shellsJson)).AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                [EfHostProvider.ConfigurationKey] = "PostgreSql",
+                ["ConnectionStrings:Elsa"] = "Host=db;Database=elsa"
+            }).Build(),
+            shellsJson);
+
+    /// <summary>The workflow engine keeps its own provider, so a host can keep it in a database of its own.</summary>
+    [Fact]
+    public void The_workflow_engine_does_not_follow_the_host()
+    {
+        var engine = EfProviderAgreement.Discover(RuntimeLibraries.Assemblies).Where(usage => usage.Modules.Contains("ActorFoundation")).ToArray();
+
+        Assert.NotEmpty(engine);
+        Assert.All(engine, usage => Assert.False(usage.FollowsHostProvider));
+    }
+
+    /// <summary>
     /// These two are the Sqlite compositions, and <c>appsettings.json</c> underneath them supplies a Sqlite
     /// <c>ConnectionStrings:Elsa</c>. Resolution alone therefore cannot fail here: a feature switched to
     /// PostgreSql would quietly resolve <c>Data Source=elsa.db</c> and only die inside the provider at
@@ -169,6 +198,15 @@ public sealed class CommittedCompositionConnectionTests
             Environment.NewLine + string.Join(Environment.NewLine, unknown));
     }
 
+    /// <summary>The shells a host or an image ships with.</summary>
+    public static TheoryData<string> ShippedShells =>
+    [
+        "server/apps/Elsa.Workbench.Host/shells.json",
+        "server/apps/Elsa.Workbench.Host/shells.baseline.json",
+        "server/apps/Elsa.Foundation.Host/shells.json",
+        "docker/profiles/essentials/shells.json"
+    ];
+
     private static IConfiguration ComposeStack(string composeFile, string shellsJson) =>
         WorkbenchConfiguration()
             .AddJsonFile(Path.Join(RepoRoot, shellsJson))
@@ -191,7 +229,7 @@ public sealed class CommittedCompositionConnectionTests
     {
         yield return ("docker-compose.yml", ComposeStack("docker-compose.yml", "docker/compose/elsa-workbench.shells.json"));
         yield return ("docker-compose.images.yml", ComposeStack("docker-compose.images.yml", "server/apps/Elsa.Workbench.Host/shells.json"));
-        foreach (var shellsJson in new[] { "server/apps/Elsa.Workbench.Host/shells.json", "server/apps/Elsa.Workbench.Host/shells.baseline.json" })
+        foreach (string shellsJson in ShippedShells)
             yield return (shellsJson, WorkbenchConfiguration().AddJsonFile(Path.Join(RepoRoot, shellsJson)).Build());
     }
 
@@ -222,6 +260,7 @@ public sealed class CommittedCompositionConnectionTests
 
     private sealed record ConnectionSettings(string Key, string? Provider, string? ConnectionName, string? ConnectionString);
 
+    /// <summary>The features a composition requests, each with the host's provider where it names none, as the host starts them.</summary>
     private static IReadOnlyList<ConnectionSettings> Features(IConfiguration configuration)
     {
         var shell = configuration.GetSection("CShells:Shells:default");
@@ -233,8 +272,20 @@ public sealed class CommittedCompositionConnectionTests
         foreach (var diagnostic in inspection.Diagnostics.Where(d => !d.IsConditional && d.Code == "MissingValue"))
             throw new InvalidOperationException($"Missing named value for {diagnostic.Path}.");
 
-        return inspection.RequestedFeatures.Select(name => new ConnectionSettings(name,
-            Setting(name, "Provider"), Setting(name, "ConnectionName"), Setting(name, "ConnectionString"))).ToArray();
+        var requested = inspection.RequestedFeatures.ToArray();
+        var prepared = EfPersistencePreparation.Prepare(
+            new ShellSettingsPreparationContext(
+                new ShellId(shell.Key),
+                inspection.BindingPreview.ToDictionary(setting => setting.Key, setting => setting.Value.GetValue(), StringComparer.OrdinalIgnoreCase),
+                requested, [], [],
+                [.. requested.Where(EfFeatures.ContainsKey).Select(name => new ShellFeaturePreparationDescriptor(name, [], EfFeatures[name].Type, false))],
+                requested, [], []),
+            configuration);
+        Assert.Empty(prepared.RefusalCodes);
+
+        return requested.Select(name => new ConnectionSettings(name,
+            prepared.Patch.ConfigurationData.GetValueOrDefault($"{name}:Provider") ?? Setting(name, "Provider"),
+            Setting(name, "ConnectionName"), Setting(name, "ConnectionString"))).ToArray();
 
         string? Setting(string name, string key) =>
             inspection.BindingPreview.GetValueOrDefault($"{name}:{key}")?.GetValue();
@@ -281,7 +332,10 @@ public sealed class CommittedCompositionConnectionTests
             // marked Secret, and a committed demo password has no business being echoed into a CI log.
             // Select is what a module itself calls, so an unknown provider is refused here exactly as it would
             // be at activation, rather than quietly failing the "is it Sqlite" comparison Normalize would allow.
-            return EfRelationalProviderBinding.Select(provider, entry.Key, true, false, false, false) && SqliteRefusal(resolved) is { } refusal
+            var sqlite = EfRelationalProviderBinding.Select(provider, entry.Key, true, false, false, false);
+            if (!sqlite && !string.IsNullOrWhiteSpace(entry.ConnectionString) && SqliteRefusal(entry.ConnectionString) is null)
+                return $"  {entry.Key}: selects {provider}, but its ConnectionString is a Sqlite one. Name Sqlite as its Provider.";
+            return sqlite && SqliteRefusal(resolved) is { } refusal
                 ? $"  {entry.Key}: selects the Sqlite provider, but {source} is not a Sqlite connection — {refusal} " +
                   "Name the provider that connection belongs to, or point the feature at a connection of its own."
                 : null;

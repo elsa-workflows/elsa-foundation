@@ -20,9 +20,9 @@ internal interface IRootTargetTransaction
     Task<RootTarget?> LockTargetAsync(CreationAddress root, string tenant, string reference, CancellationToken token);
 
     /// <summary>Whether the workflow's first message still waits. It is not consumed until the transaction ends.</summary>
-    Task<bool> LockPendingCreatorAsync(string reference, CancellationToken token);
+    Task<bool> LockPendingCreatorAsync(CreationAddress root, CancellationToken token);
 
-    /// <summary>Puts the message in the workflow's inbox.</summary>
+    /// <summary>Puts the message in the workflow's inbox, and writes its receipt.</summary>
     Task EnqueueAsync(InboxRow row, CancellationToken token);
 }
 

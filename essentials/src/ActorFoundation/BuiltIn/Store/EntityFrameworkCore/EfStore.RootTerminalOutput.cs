@@ -1,15 +1,22 @@
+using Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Entities;
 
 namespace Kernel.EntityFramework;
 
 public sealed partial class EfStore
 {
+    /// <summary>Keeps the outputs of a workflow that the checkpoint before this one ended.</summary>
     internal sealed record RootTerminalOutputCheckpoint(WorkerRoot Root, long Revision, TerminalOutput Output)
         : QualifiedRootCheckpoint(0)
     {
         internal override async Task<bool> BindCheckpointAsync(KernelDb db, CancellationToken token)
         {
-            // The preceding checkpoint must have advanced this root's committed history in this fenced transaction.
-            return await RootCheckpointStatements.For(db).InsertTerminalOutputAsync(db, Root, Revision, Output, token) == 1;
+            await using var engine = EngineDialect.For(db).Open(db);
+            engine.Add(new TerminalOutputEntity
+            {
+                Tenant = Root.Tenant, Reference = Root.Reference, Revision = Revision, CapturedAt = db.FencedAt, Names = Output.Names, Output = Output.Value
+            });
+            await engine.SaveChangesAsync(token);
+            return true;
         }
     }
 }

@@ -1,6 +1,8 @@
+using Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore;
 using Kernel.Foundation.Hosting;
 using Microsoft.EntityFrameworkCore;
 using Contract = Kernel.Foundation.Contracts;
+using StoredMessage = Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Entities.MessageEntity;
 
 namespace Kernel.EntityFramework;
 
@@ -94,7 +96,7 @@ public sealed partial class EfStore : IInlineRootStore
         if (prepared is null) return new(false, 0, []);
         var checkpoint = (InlineRootCheckpoint)prepared.Checkpoint;
         return await CommitAsync(new CommitBatch(fence.Partition, fence.Epoch, fence.Position, lease, false, [prepared.JournalTurn!], [], []),
-            checkpoint with { Position = checked(fence.Position + 1) }, sentAt, token);
+            checkpoint, sentAt, token);
     }
 
     private async Task<PreparedRoot?> PrepareInlineCheckpointAsync(Contract.BoundScope scope, Message creator, TurnCommit turn,
@@ -186,7 +188,7 @@ public sealed partial class EfStore : IInlineRootStore
         var sends = EncodeRootFirstSends(root, row, turn, promotingInline: true);
         var first = WithRootChildEffects(PrepareFirstRoot(binding.Tenant, binding.Reference, creator, fence,
             row.FoundationNullState ? null : row.State, row.StateVersion, header.TypeData, header.Labels, turn.Journal,
-            jobState: row.NextJobGeneration is null ? null : new RootJobState(row.Jobs, row.NextJobGeneration), status: row.Status,
+            new(row.Jobs, row.NextJobGeneration), status: row.Status,
             terminalGrowth: dispatch.TerminalGrowth, creatorFault: park is null ? null : row.Fault, revision: row.Revision), children, null);
         var journal = RootEventWaits.Lower(root, turn, first.JournalTurn! with { Sent = sends });
         PreparedRootStart stage;
@@ -202,8 +204,7 @@ public sealed partial class EfStore : IInlineRootStore
             stage = new PreparedRootStart(binding.Tenant, binding.Reference, binding.Actor, fence.Partition,
                 spec.InlineCommitOperation!, fingerprint, cutoff, row.Revision);
             offer = PreparedStartRules.Offer(stage, spec, installed.Key);
-            // The shared commit's own statements complete the row that the ordinary writer adds.
-            return new(journal with { Row = ((FirstRootCheckpoint)first.Checkpoint).Row }, MakeCheckpoint(stage, offer) with { SharedStart = offer });
+            return new(journal, MakeCheckpoint(stage, offer) with { SharedStart = offer });
         }
 
         var remaining = leaseRemaining();
@@ -239,7 +240,7 @@ public sealed partial class EfStore : IInlineRootStore
 
         InlineRootCheckpoint MakeCheckpoint(PreparedRootStart prepared, PendingRootStart authorized) =>
             new((FirstRootCheckpoint)first.Checkpoint, scope, prepared, authorized.Issuance,
-                (long)receiptWindow.TotalMilliseconds, 0, turn.Journal, fence.Epoch, witness?.LeaseRemaining,
+                (long)receiptWindow.TotalMilliseconds, fence.Epoch, witness?.LeaseRemaining,
                 turn.FoundationTerminalOutput is { } output ? new RootTerminalOutputCheckpoint(root, row.Revision, output) : null,
                 turn.FoundationRecordedValues is { } values ? new RecordedValuesCheckpoint(root, row.Revision, values) : null,
                 park, publications ?? []);
@@ -254,10 +255,10 @@ public sealed partial class EfStore : IInlineRootStore
         {
             await using var db = create();
             await using var transaction = await (Engine?.BeginAsync(db, ct) ?? db.Database.BeginTransactionAsync(ct));
-            var issuer = await LockFormatAndReadIssuerKeyAsync(db, ct);
+            var store = await EngineDialect.For(db).HoldFormatAsync(db, ct);
+            var (now, issuer) = (store.Now, (store.Issuer ?? throw StoreIssuer.Missing()).Key);
             if (installed is not null && !issuer.AsSpan().SequenceEqual(installed.Key))
                 return null;
-            var now = await ReadInlineClockAsync(db, ct);
             var timeLeft = leaseRemaining();
             var serverLease = await ReadInlineLeaseUntilAsync(db, fence.Partition, fence.Epoch, fence.Position, ct);
             if (timeLeft.TotalMilliseconds < 1 || serverLease is null || serverLease <= now) return null;
@@ -265,12 +266,12 @@ public sealed partial class EfStore : IInlineRootStore
             var preparation = new PreparedRootStart(binding.Tenant, binding.Reference, binding.Actor,
                 fence.Partition, FoundationRootCreator.OperationDigest(creator.Id), fingerprint, deadline,
                 row.Revision);
-            var priorDeadline = witness is null ? null : await PreparedStartStatements.For(db).ReadInlineDeadlineAsync(db, preparation, ct);
+            await using var engine = EngineDialect.For(db).Open(db);
+            var priorDeadline = witness is null ? null : await PreparedStarts.ReadDeadlineAsync(engine, preparation, ct);
             if (priorDeadline <= now) return null;
             if (priorDeadline is { } prior) preparation = preparation with { Deadline = prior };
             var pending = PreparedStartRules.Offer(preparation, spec, issuer);
-            if (priorDeadline is null && !await PreparedStartStatements.For(db).RecordAsync(db, preparation, StartLabels.Executable(spec), ct))
-                throw new StoreFormatException("The inline root preparation no longer names the selected store.");
+            if (priorDeadline is null) await PreparedStarts.RecordAsync(engine, preparation, StartLabels.Executable(spec), ct);
             await transaction.CommitAsync(ct);
             return (preparation, pending, TimeSpan.FromMilliseconds(preparation.Deadline - now));
         }
@@ -281,7 +282,8 @@ public sealed partial class EfStore : IInlineRootStore
             await using var transaction = await (Engine?.BeginAsync(db, ct) ?? db.Database.BeginTransactionAsync(ct));
             var issuer = await LockFormatAndReadIssuerKeyAsync(db, ct);
             if (PreparedStartRules.Verify(issuer, scope, new(preparation.Reference), issuance) != preparation) return;
-            await PreparedStartStatements.For(db).ConsumeAsync(db, preparation, ct);
+            await using var engine = EngineDialect.For(db).Open(db);
+            await PreparedStarts.TryRemoveAsync(engine, preparation, ct);
             await transaction.CommitAsync(ct);
         }
     }
@@ -334,66 +336,63 @@ public sealed partial class EfStore : IInlineRootStore
     }
 
     internal sealed record InlineRootCheckpoint(FirstRootCheckpoint First, Contract.BoundScope Scope, PreparedRootStart Stage, string Issuance,
-        long ReceiptWindow, long Position, string Journal, long Epoch,
+        long ReceiptWindow, long Epoch,
         Func<TimeSpan>? LeaseRemaining, RootTerminalOutputCheckpoint? Output, RecordedValuesCheckpoint? RecordedValues,
         InlineParkOpening? Park, IReadOnlyList<AuthoredRootPublication> Publications)
         : QualifiedRootCheckpoint(First.JournalRevision)
     {
         internal PendingRootStart? SharedStart { get; init; }
-        internal override bool WritesJournal(string actor) => actor == Stage.Actor;
         internal override ValueTask CheckBeforeWriteAsync(KernelDb db, CancellationToken token) => First.CheckBeforeWriteAsync(db, token);
 
         internal override async Task<bool> BindCheckpointAsync(KernelDb db, CancellationToken token)
         {
             if (LeaseRemaining?.Invoke() <= TimeSpan.Zero) return false;
-            var issuer = await LockFormatAndReadIssuerKeyAsync(db, token);
+            var dialect = EngineDialect.For(db);
+            var store = await dialect.HoldFormatAsync(db, token);
             if ((Stage.FirstRevision ?? 1) != JournalRevision ||
-                PreparedStartRules.Verify(issuer, Scope, new(Stage.Reference), Issuance) != Stage)
+                PreparedStartRules.Verify((store.Issuer ?? throw StoreIssuer.Missing()).Key, Scope, new(Stage.Reference), Issuance) != Stage)
                 return false;
-            var now = await ReadInlineClockAsync(db, token);
-            if (await ReadInlineLeaseUntilAsync(db, Stage.Partition, Epoch, null, token) is not { } currentLease || currentLease <= now)
+            if (await ReadInlineLeaseUntilAsync(db, Stage.Partition, Epoch, null, token) is not { } currentLease || currentLease <= store.Now)
                 return false;
-            if (!await RootPreparedStarts.AdmitInlineBirthAsync(db, Stage, StartLabels.Executable(First.Creator.Start), now,
-                checked(now + ReceiptWindow), token, requiresPreparation: SharedStart is null))
+            await using var engine = dialect.Open(db);
+            if (!await PreparedStarts.TryCreateAsync(dialect, engine, Stage, StartLabels.Executable(First.Creator.Start), store.Now,
+                checked(store.Now + ReceiptWindow), token))
                 return false;
-            await AppendRunJournalAsync(db, Stage.Partition, Position, Stage.Actor, JournalRevision, Journal, token);
-            await using var engine = EngineDialect.For(db).Open(db);
-            FirstTurnWriter.AddWorkflow(db, engine, First, now);
+            FirstTurnWriter.AddWorkflow(db, engine, First);
             await engine.SaveChangesAsync(token);
             return (Output is null || await Output.BindCheckpointAsync(db, token)) &&
                 (RecordedValues is null || await RecordedValues.BindCheckpointAsync(db, token)) &&
                 await ChildWriter.TrySaveAsync(db, engine, Stage.Tenant, First.ChildEffects, token) &&
-                (Park is null || await BindParkAsync(db, Park, now, token)) &&
-                await ReadInlineClockAsync(db, token) < Math.Min(Stage.Deadline, currentLease) &&
+                (Park is null || await TrySaveParkAsync(db, engine, Park, token)) &&
+                await dialect.ReadTimeAsync(db, token) < Math.Min(Stage.Deadline, currentLease) &&
                 !(LeaseRemaining?.Invoke() <= TimeSpan.Zero);
         }
 
-        private async Task<bool> BindParkAsync(KernelDb db, InlineParkOpening park, long at, CancellationToken token)
+        /// <summary>
+        /// Keeps the messages that the workflow took so far, in their order, for its recovery. One that is not due yet stays in the inbox as any other.
+        /// </summary>
+        private async Task<bool> TrySaveParkAsync(KernelDb db, ActorFoundationDbContext engine, InlineParkOpening park, CancellationToken token)
         {
-            if (park.Inputs.Any(input => input.Failed && input.Wire.Due > at)) return false;
-            // Preserve the local mailbox order in physical sequences, including a pending timer that matures before Recover.
-            var payload = Json.Write(park.Inputs.Select((input, position) => new
+            if (park.Inputs.Any(input => input.Failed && input.Wire.Due > db.FencedAt)) return false;
+            var messages = park.Inputs.Select(input =>
             {
-                Id = input.Wire.InboxKey.Id, input.Wire.Kind, input.Wire.Payload, Due = input.Wire.Due ?? 0, Position = position
-            }).ToArray());
-            var statements = InlineParkStatements.For(db);
-            if (await statements.InsertParkInputsAsync(db, Stage.Actor, Stage.Partition, at, payload, token) != park.Inputs.Count)
-                return false;
-            var ids = park.Inputs.Select(input => input.Wire.InboxKey.Id).ToArray();
-            var kept = await statements.ReadParkInputsAsync(db, Stage.Actor, Stage.Partition, at, ids, token);
-            return kept.Select(row => DecodeRootInput(db, row, Stage.Reference, park.Issuer)).SequenceEqual(park.Inputs.Select(input => input.Input));
+                var message = new StoredMessage
+                {
+                    Id = input.Wire.InboxKey.Id, InboxScope = RootSelfScope, Target = Stage.Actor, Partition = Stage.Partition, Kind = input.Wire.Kind,
+                    Payload = input.Wire.Payload, Sender = Stage.Actor, Due = input.Wire.Due ?? 0
+                };
+                if (message.Due <= db.FencedAt) WorkflowInbox.Keep(message, ParkKeepReason.Arrived);
+                return message;
+            }).ToArray();
+            if (!messages.Select(row => DecodeRootInput(db, WorkflowInbox.ToKernel(row), Stage.Reference, park.Issuer))
+                .SequenceEqual(park.Inputs.Select(input => input.Input))) return false;
+            await MessageWriter.SaveAsync(db, engine, messages, token);
+            return true;
         }
     }
 
-    private static async Task<byte[]> LockFormatAndReadIssuerKeyAsync(KernelDb db, CancellationToken token)
-    {
-        if (db.Database.IsNpgsql()) return (await RootAdmissionStatements.For(db).LockFormatAndReadIssuerAsync(db, token)).Key;
-        await RequireSqliteOperationalFormatAsync(db, token);
-        return await SqliteRootAdmission.ReadRootIssuerKeyAsync(db, token);
-    }
-
-    private static Task<long> ReadInlineClockAsync(KernelDb db, CancellationToken token) =>
-        InlineParkStatements.For(db).ReadClockAsync(db, token);
+    private static async Task<byte[]> LockFormatAndReadIssuerKeyAsync(KernelDb db, CancellationToken token) =>
+        ((await EngineDialect.For(db).HoldFormatAsync(db, token)).Issuer ?? throw StoreIssuer.Missing()).Key;
 
     private static Task<long?> ReadInlineLeaseUntilAsync(KernelDb db, int partition, long epoch, long? position, CancellationToken token) =>
         (from placement in db.Partitions

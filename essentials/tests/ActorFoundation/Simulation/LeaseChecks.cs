@@ -34,6 +34,7 @@ public static class LeaseChecks
         await ContractNativeChecks.Run(Check);
         await ContractNativeChecks.CheckRecoveryTimers(Check);
         await PassTurnBudgetChecks.Run(Check);
+        await FlushSizeChecks.Run(Check);
         await TenantPassChecks.Run(Check);
         await ScopeAgeChecks.Run(Check);
         await BacklogStoreChecks.Run(Check);
@@ -827,6 +828,7 @@ public sealed class DelayedCommit(IKernelStore inner) : IKernelStore
     public List<CommitBatch> Batches { get; } = [];
     public Func<CancellationToken, Task>? BeforePoll, AfterLoad;
     public Action<Polled>? BeforePollReply;
+    public Action<CommitBatch>? BeforeCommit;
     public Func<Polled, Task>? HoldPollReply;
     public int PollCalls, LoadCalls, CommitCalls;
     public TaskCompletionSource Taken = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -837,6 +839,7 @@ public sealed class DelayedCommit(IKernelStore inner) : IKernelStore
     {
         CommitCalls++;
         Batches.Add(batch);
+        BeforeCommit?.Invoke(batch);
         var result = await inner.CommitAsync(batch, cancellationToken);
         using var abort = OnAbort is { } onAbort ? cancellationToken.Register(onAbort) : default;      // A3: an abort that throws or blocks
         if (DelayNext) { DelayNext = false; Landed.TrySetResult(); await (AbortOnToken ? Reply.Task.WaitAsync(cancellationToken) : Reply.Task); }

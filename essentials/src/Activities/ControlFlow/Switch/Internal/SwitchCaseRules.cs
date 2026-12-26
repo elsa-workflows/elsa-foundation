@@ -1,5 +1,7 @@
 using Elsa.Activities.Switch.Models;
 using Elsa.Workflows.Design.Core.Models;
+using Elsa.Workflows.Runtime.Core.Constants;
+using Elsa.Workflows.Runtime.Core.Models;
 using SwitchActivity = Elsa.Activities.Switch.Activities.Switch;
 
 namespace Elsa.Activities.Switch.Internal;
@@ -13,8 +15,8 @@ internal static class SwitchCaseRules
     public static IEnumerable<string> StructureErrors(ActivityNode activity, SwitchAuthoredStructure structure)
     {
         if (structure.MatchesAny && structure.Cases.Any(item => item.Activity is not null)
-            && structure.Cases.Any(item => item.Match == "Done"))
-            yield return "A MatchAny Switch with case activities cannot use the reserved case label 'Done'. Choose another label.";
+            && structure.Cases.Any(item => ActivityOutcomeProjection.ForCase(item.Match) == ActivityOutcomes.Done))
+            yield return "A MatchAny Switch with case activities cannot use the reserved case label 'Done' or a blank one. Choose another label.";
         var ids = new HashSet<string>(StringComparer.Ordinal);
         foreach (var item in structure.Cases)
         {

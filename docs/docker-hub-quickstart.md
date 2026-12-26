@@ -14,26 +14,13 @@ the unpinned `:latest` commands here are not that recorded run.
 | Elsa Workbench | `elsaworkflows/elsa-workbench` | http://localhost:13000 | —                        |
 | Elsa Studio    | `elsaworkflows/elsa-studio`    | http://localhost:14000 | `admin` / `Password123!` |
 
-> **Image tags.** Both images use `latest`, `4.0.0-preview.<n>` and `sha-<short-commit>`. Workbench
-> is published by hand with `.github/workflows/docker.yml`, after a successful Packages run for the
-> same `main` commit, and Studio with `.github/workflows/studio-docker.yml`, so Hub tags can lag
-> `main`. Neither publishes from a push or a PR. A Studio publish names its
-> preview number, above the highest on Docker Hub, and also publishes a full-SHA tag. The counters are independent:
-> the same preview number does not identify a matching backend/Studio pair. The exception is a number from `4000` up that
-> both `elsa-essentials-host` and `elsa-studio` have: that is one tested pair, see [Try a preview](try-a-preview.md). `latest` is promoted
-> only while the source is still the main tip; rapid merges can supersede queued builds.
-> Studio NuGet/npm releases remain manual. There are no `4` / `4.0` / `4.0.0` release tags
-> yet; to pin a version, use a preview or commit tag.
+> **Image tags.** The Workbench image is no longer published, so its `latest` tag stays at the build of 17 December 2026,
+> and this stack runs that build. For a current version, use a tested pair of `elsa-essentials-host` and `elsa-studio` with the
+> same number, as [Try a preview](try-a-preview.md) describes.
 
 > **Studio flavors.** `elsaworkflows/elsa-studio` runs the Studio Essentials profile, which pairs with `elsaworkflows/elsa-essentials-host`.
-> Against Workbench it shows the screens of the curated modules. The Studio app with every module compiled in publishes as
-> `elsaworkflows/elsa-studio-workbench`, and the bare shell publishes as `elsaworkflows/elsa-studio-foundation`.
-> See [Studio Docker](../studio/docs/docker.md).
-> The three Studio images take their preview numbers from one shared counter, so one commit often carries the same
-> preview number in all three. During rapid merges each image's queue can run at a different pace, and the same preview
-> number can then name different commits in different repositories. A manual publish whose number sits between the
-> images' highest numbers has the same effect: the images already at or above it refuse it, the others publish it. Pair
-> images by their `sha-<commit>` tag.
+> Against Workbench it shows the screens of the curated modules. The bare shell publishes as
+> `elsaworkflows/elsa-studio-foundation`. See [Studio Docker](../studio/docs/docker.md).
 
 > **Development posture.** The `docker run` examples below set `ASPNETCORE_ENVIRONMENT=Development`
 > so they can rely on the image's baked-in `shells.json` demo defaults. The canonical published-image

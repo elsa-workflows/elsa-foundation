@@ -28,13 +28,6 @@ internal static class NativeRecoveryMaterial
         return material;
     }
 
-    /// <summary>A Switch's cases in order: each label and its condition's binding.</summary>
-    internal static JsonArray DescribeCases(Node n) => new(n.Cases.Select(c => (JsonNode?)new JsonObject
-    {
-        ["Label"] = c.Label,
-        ["Condition"] = DescribeBinding(c.Condition),
-    }).ToArray());
-
     /// <summary>A GraphActivity's declaration: its inputs, variables and outputs in order, and its outcome maps by key; null for any other node.</summary>
     internal static JsonObject? DescribeGraph(Node n) => n.Graph is not { } g ? null : new JsonObject
     {
@@ -78,8 +71,8 @@ internal static class NativeRecoveryMaterial
         var material = JsonSerializer.SerializeToNode(new
         {
             n.Id, Type = n.Type.Name, n.Slot, n.Background,
-            Children = n.Children.Select(c => c.Id).ToArray(), n.Connections,
-            Gateways = n.Gateways.OrderBy(p => p.Key, StringComparer.Ordinal).ToArray(), Captures = n.Captures.OrderBy(p => p.Key, StringComparer.Ordinal).ToArray(),
+            Children = n.Children.Select(c => c.Id).ToArray(),
+            Captures = n.Captures.OrderBy(p => p.Key, StringComparer.Ordinal).ToArray(),
             Inputs = n.Inputs.OrderBy(p => p.Key, StringComparer.Ordinal).Select(p => new
                 { p.Key, Kind = p.Value.GetType().Name, Value = p.Value is HostExpressionBinding or ConvertedBinding ? DescribeBinding(p.Value) : JsonSerializer.SerializeToNode(p.Value, p.Value.GetType()) }).ToArray()
         })!.AsObject();
@@ -87,8 +80,6 @@ internal static class NativeRecoveryMaterial
         // A capture's conversion is part of what the capture writes; a node without any describes as before.
         if (n.CaptureConversions.Count != 0)
             material["CaptureConversions"] = new JsonObject(n.CaptureConversions.OrderBy(p => p.Key, StringComparer.Ordinal).Select(p => KeyValuePair.Create(p.Key, Values.From(p.Value))));
-        // A Switch's cases are part of what it is; a node without any describes as before.
-        if (n.Cases.Count != 0) material["Cases"] = DescribeCases(n);
         if (n.Graph is not null) material["Graph"] = DescribeGraph(n);
         if (n.OutputAssignment is { } assignment) material["OutputAssignment"] = Values.From(assignment);
         // The workflow state a script may use is part of what it reads and writes (spec 1264); any other node describes as before.

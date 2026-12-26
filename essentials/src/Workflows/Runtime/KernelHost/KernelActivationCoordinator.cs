@@ -761,7 +761,7 @@ public sealed class KernelActivationCoordinator(
 
     private bool ServesSnapshot(IReadOnlyCollection<WorkflowActivationStamp> active)
     {
-        var local = serving.Slots.Where(slot => slot.Revision > 0).ToDictionary(slot => slot.SlotId, StringComparer.Ordinal);
+        var local = serving.Slots.ToDictionary(slot => slot.SlotId, StringComparer.Ordinal);
         return local.Count == active.Count && active.All(slot => KernelPeerRouteGuard.Matches(local.GetValueOrDefault(slot.SlotId), slot));
     }
 
@@ -1190,7 +1190,7 @@ public sealed class KernelActivationCoordinator(
     {
         var starts = (reach == Elsa.Activities.TriggerReach.Recurrence
             ? NativeStartTriggers.RecurrenceStartsOf(workflow.Root)
-            : NativeStartTriggers.StartsOf(workflow.Root, events: true)).ToHashSet();
+            : NativeStartTriggers.StartsOf(workflow.Root)).ToHashSet();
         var triggers = new List<Elsa.Activities.ServedTrigger>();
         foreach (var node in workflow.Nodes.Values.OrderBy(node => node.Id, StringComparer.Ordinal))
         {
@@ -1234,7 +1234,7 @@ public sealed class KernelActivationCoordinator(
             activeReference is null ||
             !StringComparer.Ordinal.Equals(activeReference.ArtifactId, command.Identity.ArtifactId) ||
             !StringComparer.Ordinal.Equals(activeReference.TenantId, command.Reference.TenantId) ||
-            !WorkflowExecutableSourceReferenceComparer.SameInspectionSidecars(activeReference, command.Reference))
+            !WorkflowExecutableSourceReferenceComparer.SameVersionAndSidecars(activeReference, command.Reference))
             return null;
         return new(true, WorkflowActivationOutcome.AlreadyActive, slot, activeReference);
     }

@@ -25,6 +25,8 @@ not another physical schema.
 
 The owner accepted recording a send atomically with sender state, with deduplicated later delivery when cross-partition transactions are unavailable. That future outbox path permits delivery lag; it does not promise exactly-once external effects. The current EF/Mongo shared-store transaction still inserts destination inbox rows atomically, as documented below. Non-owner queries, including lists and counts, belong on read models in the proposed design. The paper does not change today's tables, query paths or APIs.
 
+**The storage contract is experimental in Elsa 4.0.** `IKernelStore`, `IEngineStore` and `ITransactionSharingEngineStore` carry `[Experimental("ELSAEXP001")]`: they are public, but may change in a minor release. A project that names them, for example to implement a store or a provider, must accept that diagnostic (`<NoWarn>$(NoWarn);ELSAEXP001</NoWarn>`). A host that only selects a store does not. Today a commit may write to several partitions at once, and a start may commit together with the Runtime store. A store that spreads partitions over several databases, or a Log provider, cannot keep those two promises, so the contract will change before it becomes stable.
+
 ## Physical records
 
 EF Core maps nine **model tables**. Initialization also creates allocator and serialization objects described below:
@@ -112,6 +114,14 @@ See [Messages](../../essentials/src/ActorFoundation/BuiltIn/Durable/Messages.cs)
 [IssuedMailKey](../../essentials/src/ActorFoundation/BuiltIn/Store/EntityFrameworkCore/IssuedMailKey.cs),
 [DurableKeyJson](../../essentials/src/ActorFoundation/BuiltIn/Durable/DurableKeyJson.cs) and
 [ChildIssuer](../../essentials/src/ActorFoundation/BuiltIn/Durable/ChildIssuer.cs).
+
+### References name their partition
+
+The reference of a run, which callers see as its id, is 64 uppercase hexadecimal digits. The first three are the run's partition, and the other 61 come from an HMAC-SHA-256 over the tenant, the actor's address and its creation, with a key that only the store holds (`elsa_engine_reference_issuer`). `FoundationRootCreator.ReferenceFor` is the only place that makes one.
+
+The partition is in the reference so that a host can tell where a run lives without asking a store. One database does not need that: `elsa_engine_root` finds a run by its reference. A deployment that spreads partitions over several databases does, and callers keep references for as long as they like, so the format cannot change after 4.0. Callers treat a reference as opaque. A reference with other partition digits names no run, because lookups compare the whole reference.
+
+Three digits allow 4,096 partitions, so a store refuses to be prepared with more (`EfStore.PrepareMigratedStoreAsync`). The shipped PostgreSQL store creates 1,024 by default and the SQLite store 1.
 
 ### Values and embedded shape
 

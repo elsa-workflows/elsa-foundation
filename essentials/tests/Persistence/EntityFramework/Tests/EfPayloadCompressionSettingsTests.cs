@@ -186,7 +186,7 @@ public sealed class EfPayloadCompressionSettingsTests
     private static PayloadContext Context(Microsoft.Data.Sqlite.SqliteConnection connection, IServiceProvider services)
     {
         var builder = new DbContextOptionsBuilder<PayloadContext>();
-        new EfModuleBinding(Owner, "__history", null).Apply(builder, services, "Sqlite", "ignored", null);
+        new EfModuleBinding(Owner, "__history", null).Apply(builder, services, "Sqlite", "Data Source=ignored", null);
         // Apply resolves the connection string; this fixture needs the shared in-memory handle instead.
         builder.UseSqlite(connection);
         return new(builder.Options);

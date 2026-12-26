@@ -19,43 +19,11 @@
   overflow: hidden;
 }
 
-.console-stream-tools {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  flex-wrap: wrap;
-  gap: 8px;
-  color: var(--studio-text-muted);
-  font-size: var(--studio-label-size);
-  font-weight: 600;
-}
-
-.console-stream-hosts {
+.console-stream-connection {
   display: inline-flex;
   align-items: center;
-  border: 1px solid var(--studio-border);
-  border-radius: var(--studio-radius-sm);
-  overflow: hidden;
-}
-
-.console-stream-hosts button {
-  border: 0;
-  border-radius: 0;
-}
-
-.console-stream-hosts button:focus-visible {
-  outline-offset: -3px;
-}
-
-.console-stream-hosts button + button {
-  border-left: 1px solid var(--studio-border);
-}
-
-.console-stream-tools > span:not(.console-stream-status) {
-  padding: 3px 7px;
-  border: 1px solid var(--studio-border);
-  border-radius: var(--studio-radius-sm);
-  background: var(--studio-surface);
+  gap: 8px;
+  color: var(--studio-text-muted);
 }
 
 .console-stream-status {
@@ -69,37 +37,6 @@
 .console-stream-status.online {
   background: var(--studio-success);
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--studio-success) 18%, transparent);
-}
-
-.console-stream-tools button {
-  height: 28px;
-  display: inline-flex;
-  align-items: center;
-  border: 1px solid var(--studio-border);
-  border-radius: var(--studio-radius-sm);
-  background: var(--studio-surface);
-  color: var(--studio-text);
-  font-size: var(--studio-label-size);
-  font-weight: 600;
-  padding: 0 8px;
-}
-
-.console-stream-tools select {
-  height: 28px;
-  max-width: min(260px, 32vw);
-  border: 1px solid var(--studio-border);
-  border-radius: var(--studio-radius-sm);
-  background: var(--studio-surface);
-  color: var(--studio-text);
-  font-size: var(--studio-label-size);
-  font-weight: 600;
-  padding: 0 28px 0 8px;
-}
-
-.console-stream-tools button:where(:not([aria-pressed="true"])):hover {
-  border-color: var(--studio-accent);
-  background: var(--studio-accent-soft);
-  color: var(--studio-accent);
 }
 
 .console-stream-lines {
@@ -355,11 +292,6 @@ html[data-theme-mode="dark"] .console-stream-ansi-bg-bright-white {
 /* stylelint-enable elsa/no-raw-color-literal */
 
 @media (max-width: 720px) {
-
-  .console-stream-tools {
-    justify-content: flex-start;
-  }
-
   .console-stream-line {
     grid-template-columns: max-content minmax(0, 1fr);
     row-gap: var(--studio-space-1);

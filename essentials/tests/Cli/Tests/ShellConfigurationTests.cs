@@ -1,4 +1,7 @@
+using System.Reflection;
+using System.Text.Json;
 using Elsa.Cli.Worker;
+using Elsa.Persistence.EntityFramework;
 using Xunit;
 
 namespace Elsa.Cli.Tests;
@@ -58,6 +61,36 @@ public sealed class ShellConfigurationTests : IDisposable
         Assert.Equal(ToolExitCode.ResolutionFailure, run.ExitCode);
         Assert.Contains("shells-configuration-unreadable", run.Text, StringComparison.Ordinal);
         Assert.DoesNotContain("CShells", run.Text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void The_key_of_the_hosts_provider_is_the_one_the_host_reads()
+    {
+        // Elsa.Cli keeps its internals to itself, so the constant is read by reflection.
+        var key = typeof(ShellConfiguration).GetField("HostProviderKey", BindingFlags.NonPublic | BindingFlags.Static)!.GetRawConstantValue();
+
+        Assert.Equal(EfHostProvider.ConfigurationKey, key);
+    }
+
+    /// <summary>A shell's own configuration wins over the shells files, and those over the host's appsettings.</summary>
+    [Theory]
+    [InlineData("MySql", "PostgreSql", "SqlServer", "MySql")]
+    [InlineData(null, "PostgreSql", "SqlServer", "PostgreSql")]
+    [InlineData(null, " ", "SqlServer", "SqlServer")]
+    [InlineData(null, null, null, null)]
+    public void Each_feature_carries_the_provider_its_host_names(string? shell, string? shells, string? appSettings, string? expected)
+    {
+        File.WriteAllText(host.File("appsettings.json"), $"{{{HostProvider(appSettings)}}}");
+        File.WriteAllText(host.File("shells.json"),
+            $$"""{ {{HostProvider(shells)}}, "CShells": { "Shells": { "default": { "Configuration": { {{HostProvider(shell)}} }, "Features": { "Module": {} } } } } }""");
+
+        var feature = Assert.Single(ShellConfiguration.Read(host.Path, "Production")!.EnabledFeatures("default"));
+
+        Assert.Null(feature.Provider);
+        Assert.Equal(expected, feature.HostProvider);
+
+        static string HostProvider(string? provider) =>
+            $$""" "Elsa": { "Persistence": { "EntityFramework": { "Provider": {{JsonSerializer.Serialize(provider)}} } } }""";
     }
 
     private CliRun List(string shells)

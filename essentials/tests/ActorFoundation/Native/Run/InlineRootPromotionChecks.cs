@@ -46,8 +46,7 @@ internal static class InlineRootPromotionChecks
             var fence = await TakeAsync("inline-first");
             byte[] key;
             await using (var db = Open())
-                key = postgres ? await PostgresRootAdmission.ReadRootIssuerKeyAsync(db, token)
-                    : await SqliteRootAdmission.ReadRootIssuerKeyAsync(db, token);
+                key = (await StoreIssuer.ReadAsync(db, token)).Key;
 
             var (creator, turn) = Sealed("selected-operation", 1);
             var selected = creator.FoundationRootBinding!.Value.Reference;
@@ -171,17 +170,17 @@ internal static class InlineRootPromotionChecks
                     TestWf.Dispatch("dispatch", selectedChild.Id, wait: true), Wf.SetOutput("parent", "result", Binding.Result("dispatch", "Output.value"))))
                     { ExecutableSelection = "private-125-parent" };
                 var parkWorkflow = new Workflow("inline-park", TestWf.Sequence("run", TestWf.WriteLine("once", "before inline Park"), TestWf.Delay("failed-timer", 90),
-                    TestWf.Node<FailAfterLocalTimer>("trigger-failure"), TestWf.WriteLine("after", "after inline Park")))
+                    TestWf.Container<FailAfterLocalTimer>("trigger-failure"), TestWf.WriteLine("after", "after inline Park")))
                     { ExecutableSelection = "private-125-park" };
-                var initialParkWorkflow = new Workflow("inline-park-first", TestWf.Sequence("run", TestWf.Node<FailInitialTurn>("first-failure"),
+                var initialParkWorkflow = new Workflow("inline-park-first", TestWf.Sequence("run", TestWf.Container<FailInitialTurn>("first-failure"),
                     Wf.SetOutput("result", "input", Binding.Var("input", "marker")))) { ExecutableSelection = "private-125-initial-park" };
                 var orderedParkWorkflow = new Workflow("inline-park-ordered", TestWf.Parallel("fork", null,
-                    TestWf.Sequence("left", TestWf.Delay("left-timer", 90), TestWf.Node<FailOrderedTurn>("ordered-failure"), TestWf.WriteLine("left-output", "left after recovery")),
+                    TestWf.Sequence("left", TestWf.Delay("left-timer", 90), TestWf.Container<FailOrderedTurn>("ordered-failure"), TestWf.WriteLine("left-output", "left after recovery")),
                     TestWf.Sequence("right", TestWf.Delay("right-timer", 90), TestWf.WriteLine("right-output", "right after recovery")),
                     TestWf.Sequence("later", TestWf.Delay("later-timer", 1_200), TestWf.WriteLine("later-output", "later after recovery"))))
                     { ExecutableSelection = "private-125-ordered-park" };
                 var shortJob = TestWf.Job<ControlledJob>("short-job", TimeSpan.FromMilliseconds(900));
-                var catchTimeout = TestWf.Node<DirectApprovalWorkflow.CatchTimeout>("catch-timeout").With(shortJob);
+                var catchTimeout = TestWf.Container<DirectApprovalWorkflow.CatchTimeout>("catch-timeout", shortJob);
                 var shortJobWorkflow = new Workflow("inline-short-job", TestWf.Sequence("run", catchTimeout,
                     Wf.SetOutput("job-result", "result", Binding.Result("catch-timeout")))) { ExecutableSelection = "private-125-short-job" };
                 var mixedJob = TestWf.Job<CallService>("mixed-job", TimeSpan.FromMilliseconds(900));
@@ -282,8 +281,7 @@ internal static class InlineRootPromotionChecks
                 requests.Attach(physical, owner, _ => { });
                 // The owner's node renews its lease as a host does: a heartbeat after completed passes, at a third of the lease.
                 // Without it a slow run reached the later scenarios after the lease expired (#6922). The short-lease case below
-                // uses its own owner. A beat also refreshes admission pressure with the fixture's live node count; the rate
-                // checks advance their clock far enough that this count does not change them.
+                // uses its own owner.
                 var ownerBeat = new NodeHeartbeat(owner.Node, physical, [owner], lease, lease);
                 var lastBeat = Environment.TickCount64;
                 Check(await StartAsync("unowned-pressure", pure) is { Disposition: InlineStartDisposition.Unavailable, RefusalReason: null },
@@ -462,11 +460,8 @@ internal static class InlineRootPromotionChecks
                     });
                     Check(await coldOwner.GainAsync(0, token), "a fresh physical owner claims the promoted root's partition");
                     var input = Durable.Json.Write(new ResumeStimulus("resume"));
-                    var resumed = postgres
-                        ? await new PostgresRootAdmission(Open, TimeSpan.FromHours(1)).AdmitDirectAsync(scope.Tenant, reference,
-                            "resume-inline", NativeKinds.Resume, input, cancellationToken: token) == true
-                        : (await new SqliteRootAdmission(Open, TimeSpan.FromHours(1)).SendAsync(scope.Tenant,
-                            new(reference), "resume-inline", NativeKinds.Resume, input, null, null, token)).Outcome == Contract.AdmissionOutcome.Accepted;
+                    var resumed = await new RootAdmission(Open, TimeSpan.FromHours(1)).AdmitDirectAsync(scope.Tenant, reference,
+                            "resume-inline", NativeKinds.Resume, input, cancellationToken: token) == true;
                     Check(resumed, "trusted ordinary ingress admits the cold continuation");
                     await coldOwner.WokenAsync(address, token);
                     for (var attempt = 0; attempt < 20 &&
@@ -791,11 +786,8 @@ internal static class InlineRootPromotionChecks
                     const string arrival = "arrival-during-initial-park";
                     var resume = Durable.Json.Write(new ResumeStimulus("while-parked"));
                     var window = TimeSpan.FromHours(1);
-                    var admitted = postgres
-                        ? await new PostgresRootAdmission(Open, window).AdmitDirectAsync(scope.Tenant, parked.Id,
-                            arrival, NativeKinds.Resume, resume, cancellationToken: token) == true
-                        : (await new SqliteRootAdmission(Open, window).SendAsync(scope.Tenant, parked,
-                            arrival, NativeKinds.Resume, resume, null, null, token)).Outcome == Contract.AdmissionOutcome.Accepted;
+                    var admitted = await new RootAdmission(Open, window).AdmitDirectAsync(scope.Tenant, parked.Id,
+                            arrival, NativeKinds.Resume, resume, cancellationToken: token) == true;
                     Check(admitted, "an ordinary arrival is admitted while the initial retry is parked");
                     await successor.WokenAsync(new InstanceRef(initial.Actor.Id), token);
 
@@ -864,14 +856,11 @@ internal static class InlineRootPromotionChecks
                     var (projected, _) = await backend.ReadRootActorAsync(scope.Tenant, parked.Id, token) ??
                         throw new InvalidOperationException("The committed Park is missing.");
                     var window = TimeSpan.FromHours(1);
-                    var pg = postgres ? new PostgresRootAdmission(Open, window) : null;
-                    await using var db = Open();
-                    var cursor = pg is not null ? await pg.OpenJournalCursorAsync(token) : await SqliteRootAdmission.ReadSelectionCursorAsync(db, token);
+                    var admission = new RootAdmission(Open, window);
+                    var cursor = await admission.OpenJournalCursorAsync(token);
                     var selection = RootSelection.SealPark(cursor, scope.Tenant, parked.Id, projected.ParkRevision!.Value, projected.ParkAt!.Value);
-                    var admitted = pg is not null
-                        ? await pg.AdmitRootOperatorAsync(scope.Tenant, parked.Id, operation, Kinds.Recover, null, null, token, selection) is not null
-                        : (await new SqliteRootAdmission(Open, window).OperateAsync(scope.Tenant, parked, operation,
-                            Kinds.Recover, selection, null, null, token)).Outcome == Contract.AdmissionOutcome.Accepted;
+                    var admitted = (await admission.OperateAsync(scope.Tenant, parked, operation, Kinds.Recover, selection, null, null, token))
+                        .Outcome == Contract.AdmissionOutcome.Accepted;
                     Check(admitted, "the cold store accepts Recover for the exact Park selection");
                     var physicalActor = await backend.ReadFirstRootAsync(scope.Tenant, parked.Id, token);
                     await successor.WokenAsync(new InstanceRef(physicalActor!.Actor.Id), token);
@@ -964,11 +953,11 @@ internal static class InlineRootPromotionChecks
                     try
                     {
                         if (postgres)
-                            await new PostgresRootAdmission(Open, TimeSpan.FromHours(1), pressure: pressure)
+                            await new RootAdmission(Open, TimeSpan.FromHours(1), pressure: pressure)
                                 .StartProtectedAsync(new(scope.Tenant, "same-tenant-durable", durableStart),
                                     (_, _) => ValueTask.FromResult(true), token, token);
                         else
-                            await new SqliteRootAdmission(Open, TimeSpan.FromHours(1), pressure)
+                            await new RootAdmission(Open, TimeSpan.FromHours(1), pressure)
                                 .StartAsync(scope.Tenant, "same-tenant-durable", durableStart, null, null, token);
                         throw new InvalidOperationException("The inline and durable starts did not share their tenant rate bucket.");
                     }
@@ -1115,7 +1104,8 @@ internal static class InlineRootPromotionChecks
                 if (postgres) return await Kernel.Foundation.Postgres.PostgresPreviewHosting.Proofs(Open, scope).HasLiveExecutableAsync(executable, token);
                 await using var db = Open();
                 await using var transaction = await db.Database.BeginTransactionAsync(token);
-                return await PreparedStartStatements.For(db).HasLiveExecutableAsync(db, scope.Tenant, executable, token);
+                await using var engine = EngineDialect.For(db).Open(db);
+                return await PreparedStarts.HasLiveExecutableAsync(engine, scope.Tenant, executable, token);
             }
 
             async Task<int> CountAsync(Message message, string table, string column, CancellationToken ct)
@@ -1181,36 +1171,42 @@ internal static class InlineRootPromotionChecks
         protected override ValueTask<Transition> ExecuteAsync(TestContext context) => new(Cancel("The step cancelled its run."));
     }
 
-    public sealed class FailAfterLocalTimer : CompositeActivity
+    /// <summary>
+    /// Ends the turn that reaches it with an error, by reporting what a host reports when it cannot evaluate for now. Any
+    /// other error of a container only faults the step.
+    /// </summary>
+    public abstract class InterruptsTurn : Elsa.Activities.CompositeActivity
     {
-        internal static bool Allow;
-        internal static int Entries;
-
-        protected override void Execute(CompositeContext context)
-        {
-            Interlocked.Increment(ref Entries);
-            if (!Allow) throw new InvalidOperationException("The Native timer continuation could not execute.");
-            context.Complete();
-        }
-
-        protected override void OnChildCompleted(CompositeContext context, ChildCompleted child) =>
+        public override void OnChildCompleted(Elsa.Activities.CompositeContext context, Elsa.Activities.ChildCompleted child) =>
             throw new InvalidOperationException("This activity does not start any children.");
     }
 
-    public sealed class FailInitialTurn : CompositeActivity
+    [Elsa.Activities.Activity("Tests.FailAfterLocalTimer"), Elsa.Activities.Version("1.0.0"), Elsa.Activities.ActivityOutcome("Done")]
+    public sealed class FailAfterLocalTimer : InterruptsTurn
     {
         internal static bool Allow;
         internal static int Entries;
 
-        protected override void Execute(CompositeContext context)
+        public override void Execute(Elsa.Activities.CompositeContext context)
         {
             Interlocked.Increment(ref Entries);
-            if (!Allow) throw new InvalidOperationException("The Native first turn could not execute.");
+            if (!Allow) throw new NativeExpressionsUnavailableException("The Native timer continuation could not execute.");
             context.Complete();
         }
+    }
 
-        protected override void OnChildCompleted(CompositeContext context, ChildCompleted child) =>
-            throw new InvalidOperationException("This activity does not start any children.");
+    [Elsa.Activities.Activity("Tests.FailInitialTurn"), Elsa.Activities.Version("1.0.0"), Elsa.Activities.ActivityOutcome("Done")]
+    public sealed class FailInitialTurn : InterruptsTurn
+    {
+        internal static bool Allow;
+        internal static int Entries;
+
+        public override void Execute(Elsa.Activities.CompositeContext context)
+        {
+            Interlocked.Increment(ref Entries);
+            if (!Allow) throw new NativeExpressionsUnavailableException("The Native first turn could not execute.");
+            context.Complete();
+        }
     }
 
     public sealed class ControlledJob : Activity<string>
@@ -1224,20 +1220,18 @@ internal static class InlineRootPromotionChecks
         }
     }
 
-    public sealed class FailOrderedTurn : CompositeActivity
+    [Elsa.Activities.Activity("Tests.FailOrderedTurn"), Elsa.Activities.Version("1.0.0"), Elsa.Activities.ActivityOutcome("Done")]
+    public sealed class FailOrderedTurn : InterruptsTurn
     {
         internal static bool Allow;
         internal static int Entries;
 
-        protected override void Execute(CompositeContext context)
+        public override void Execute(Elsa.Activities.CompositeContext context)
         {
             Interlocked.Increment(ref Entries);
-            if (!Allow) throw new InvalidOperationException("The ordered Native cohort could not execute.");
+            if (!Allow) throw new NativeExpressionsUnavailableException("The ordered Native cohort could not execute.");
             context.Complete();
         }
-
-        protected override void OnChildCompleted(CompositeContext context, ChildCompleted child) =>
-            throw new InvalidOperationException("This activity does not start any children.");
     }
 
     private static void Check(bool result, string description)

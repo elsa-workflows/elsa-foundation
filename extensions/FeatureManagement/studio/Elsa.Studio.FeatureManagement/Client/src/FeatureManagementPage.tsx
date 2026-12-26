@@ -1,14 +1,12 @@
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   defaultStudioHostId,
-  notifyStudioNavigationGuardReleased,
+  hasEffectivePermission,
   studioBackendCapabilitiesChangedEvent,
-  studioNavigationRequestedEvent,
   type ElsaStudioModuleApi,
-  type StudioNavigationRequest,
   type StudioSettingDescriptor,
   useAuthSession,
-  usePermissions
+  useStudioUnsavedChanges
 } from "@elsa-workflows/studio-sdk";
 import {
   SkeletonRows,
@@ -121,7 +119,6 @@ function retainFeatureCompletion(hostId: FeatureHostId, message: string, visitVe
 export function FeatureManagementScreen({ moduleApi }: { moduleApi: ElsaStudioModuleApi }) {
   const hostTabsBaseId = useId();
   const session = useAuthSession();
-  const permissions = usePermissions();
   const hosts = useMemo(() => getFeatureHosts(moduleApi), [moduleApi]);
   const [activeHostId, setActiveHostId] = useState<FeatureHostId>(() => {const target=new URLSearchParams(window.location.search).get("target");return target === "studio" || target === "server" ? target : featureCompletion?.hostId ?? defaultStudioHostId;});
   const completionRef = useRef<HTMLDivElement | null>(null);
@@ -213,25 +210,16 @@ export function FeatureManagementScreen({ moduleApi }: { moduleApi: ElsaStudioMo
   const checkedFeatures = draft.filter(feature => checkedFeatureIds.has(feature.id));
   const targetSession = activeHost.session ?? session;
   const readOnly = !activeHost.writable
-    || (targetSession.status === "authenticated" && !(activeHost.session ? (targetSession.permissions.includes("*") || targetSession.permissions.includes("module-management:manage")) : permissions.has("module-management:manage")));
+    || (targetSession.status === "authenticated" && !hasEffectivePermission(targetSession.permissions, "module-management:manage"));
   const editingDisabled = loading || applying || readOnly;
   const currentTargetKey = (id:FeatureHostId) => getFeatureHosts(moduleApi).find(host => host.id === id)?.key;
-  useEffect(() => {
-    const guard = (event:Event) => {
-      if (Object.values(hostStates).some(state => state.applying || isDirty(state.catalog,state.draft))) {
-        event.preventDefault();
-        // A probe only asks whether unsaved work exists; it must not change what the page shows.
-        if ((event as CustomEvent<StudioNavigationRequest>).detail?.intent === "probe") return;
-        updateHostState(activeHost.id,state => ({...state,error:"Review and apply, or reset, the current feature draft before leaving this backend."}));
-      }
-    };
-    window.addEventListener(studioNavigationRequestedEvent,guard);
-    return () => window.removeEventListener(studioNavigationRequestedEvent,guard);
-  },[hostStates,activeHost.id]);
-  useEffect(() => {
-    if (!Object.values(hostStates).some(state => state.applying || isDirty(state.catalog,state.draft)))
-      notifyStudioNavigationGuardReleased();
-  },[hostStates]);
+  const states = Object.values(hostStates);
+  useStudioUnsavedChanges({
+    dirty: states.some(state => isDirty(state.catalog, state.draft)),
+    saving: states.some(state => state.applying),
+    dialogs: moduleApi.dialogs,
+    subject: "feature selection"
+  });
 
   useEffect(() => {
     if (selectedFeature && selectedFeature.id !== selectedId) {

@@ -16,7 +16,7 @@ namespace Elsa.Workflows.Design.Persistence.Core.Contracts;
 /// effects are observed through the persisted Draft and the published events.
 /// </para>
 /// <para>
-/// <b>Last-writer-wins.</b> No optimistic-concurrency / version check. A desired
+/// <b>Last-writer-wins,</b> unless the request names the revision its caller read. A desired
 /// state built on a stale read overwrites concurrent edits wholesale; the diff emits the
 /// resulting events. By design.
 /// </para>

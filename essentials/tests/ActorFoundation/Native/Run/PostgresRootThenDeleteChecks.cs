@@ -27,7 +27,7 @@ internal static class PostgresRootThenDeleteChecks
             Check(await PostgresFixtureDatabase.IsEmptyAsync(db, stop), "the fixture uses an empty PostgreSQL database");
         var cold = Store();
         await ProductStore.PrepareAsync(Open, stop);
-        var admission = new PostgresRootAdmission(Open, TimeSpan.FromHours(1));
+        var admission = new RootAdmission(Open, TimeSpan.FromHours(1));
         var tenant = EmbeddedTenant.Bind("then-delete");
         var reads = new RootReads(cold, await admission.OpenJournalCursorAsync(stop), 12);
         Contract.ActorRef? protectedTarget = null;
@@ -38,7 +38,7 @@ internal static class PostgresRootThenDeleteChecks
             (scope, _) => allowDelete && ReferenceEquals(scope, tenant));
         var runtime = new WorkflowRuntime(ingress, reads);
         var registry = new WorkflowRegistry()
-            .Add(Wf.Workflow("wait", TestWf.Node<Idle>("idle")))
+            .Add(Wf.Workflow("wait", TestWf.Node<Gate>("idle")))
             .Add(Wf.Workflow("approve", TestWf.Node<Gate>("approve")));
         var actorType = new PublicActor([new ReceiptModel(new NativeExecutionModel(registry, new NativeOptions()), run => run.Ref == protectedTarget)]);
 

@@ -9,7 +9,7 @@ import {
 import { createStudioRegistry } from "../app/registry";
 import { reloadConnectionOnPageRestore as reloadBackendOnPageRestore } from "../app/connection";
 
-const user:AuthSession = {status:"authenticated",subject:"alice",tenantId:"tenant-a",roles:[],permissions:[]};
+const user:AuthSession = {status:"authenticated",subject:"alice",tenantId:"tenant-a",roles:[],permissions:["studio/preferences:read","studio/preferences:write"]};
 const a:StudioBackendProfile = {id:"a",name:"Backend A",baseUrl:"https://backend.example/shell-a/",environment:"Development",source:"configuration"};
 const b:StudioBackendProfile = {id:"b",name:"Backend B",baseUrl:"https://other.example/shell-b/",environment:"Test",source:"configuration"};
 const document = {capabilities:[{id:"elsa.api.runtime",contractVersion:"1",links:[{rel:"workflow-instances",href:"runtime/workflows/instances"}]}]};
@@ -188,6 +188,15 @@ describe("personal backends of a signed-in user",()=>{
     expect(http.putJson).toHaveBeenCalledWith("/_elsa/studio/backends/profiles",
       {schemaVersion:1,value:{profiles:[stored(mine("other-tab")),stored(mine("this-tab"))]}},expect.objectContaining({headers:{"If-Match":'"2"'}}));
     expect(connections.getSnapshot().profiles.map(profile=>profile.id)).toEqual(["a","b","other-tab","this-tab"]);
+  });
+  it("offers changes only to a user who may write, and asks for none without permission",async()=>{
+    for (const [permissions,names,mayChange] of [[["studio/*:*"],["a","b","mine"],true],[["studio/preferences:read"],["a","b","mine"],false],[["workflows/*:*"],["a","b"],false]] as const) {
+      const {connections} = controller(undefined,{...user,permissions:[...permissions]});
+      connections.hostContext.http.getJson = vi.fn().mockResolvedValue({revision:"1",value:{profiles:[stored(mine("mine"))]}});
+      await connections.reloadProfiles();
+      expect(connections.getSnapshot()).toMatchObject({profiles:names.map(id=>({id})),profileError:null});
+      expect(connections.canChangePersonal).toBe(mayChange);
+    }
   });
   it("drops an earlier connection error once a backend is saved",async()=>{
     const {connections} = controller();
