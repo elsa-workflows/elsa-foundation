@@ -12735,11 +12735,6 @@
         },
         {
           "type": "internal",
-          "id": "Elsa.Events.Core",
-          "path": "foundation/Events/src/Core/Elsa.Events.Core.csproj"
-        },
-        {
-          "type": "internal",
           "id": "Elsa.Expressions.Core",
           "path": "foundation/Expressions/src/Core/Elsa.Expressions.Core.csproj"
         },
@@ -12752,11 +12747,6 @@
           "type": "internal",
           "id": "Elsa.Foundation.Identity",
           "path": "foundation/Identity/src/Elsa.Foundation.Identity/Elsa.Foundation.Identity.csproj"
-        },
-        {
-          "type": "internal",
-          "id": "Elsa.Mediator.Core",
-          "path": "foundation/Mediator/src/Core/Elsa.Mediator.Core.csproj"
         },
         {
           "type": "internal",
@@ -20866,6 +20856,11 @@
           "type": "internal",
           "id": "Acme.Elsa3MigrationFixture",
           "path": "modules/Elsa3/tests/Migration/Fixtures/AcmeFeature/Acme.Elsa3MigrationFixture.csproj"
+        },
+        {
+          "type": "internal",
+          "id": "Elsa.Testing",
+          "path": "tests/Testing/Elsa.Testing.csproj"
         },
         {
           "type": "external",
