@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.IO.Compression;
+using System.Net;
 using System.Text.Json.Nodes;
 using Microsoft.Extensions.Options;
 using CShells.DependencyInjection;
@@ -11,11 +12,14 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Elsa.Studio.Hosting;
+using Elsa.Studio.Hosting.Distribution;
 using Elsa.Studio.Hosting.Nuplane;
 using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.TestHost;
 using Nuplane.Abstractions;
 using Nuplane.Admin;
 using Nuplane.Feeds.Configuration;
+using Nuplane.Loading;
 using Nuplane.Reconciliation;
 using Nuplane.Reconciliation.Configuration;
 using Nuplane.Reconciliation.LockFile;
@@ -24,6 +28,57 @@ namespace Elsa.Studio.Tests;
 
 public sealed class StudioPackageLifecycleTests
 {
+    [Fact]
+    public async Task DistributionLeavesRetiredExtensionBuilderArchiveInTheFeedAndLoadsOtherAddOns()
+    {
+        const string retired = "Elsa.Studio.ExtensionBuilder";
+        const string supported = "Acme.StudioLifecycle";
+        const string version = "1.0.0";
+        var root = Directory.CreateTempSubdirectory("studio-retired-package-");
+        try
+        {
+            var feed = root.CreateSubdirectory("packages");
+            File.Copy(Path.Combine(AppContext.BaseDirectory, "WebHost", "nuplane-management.json"), Path.Combine(root.FullName, "nuplane-management.json"));
+            Pack(feed.FullName, retired, version, "First");
+            Pack(feed.FullName, supported, version, "Second");
+
+            var builder = WebApplication.CreateSlimBuilder(new WebApplicationOptions { ContentRootPath = root.FullName });
+            builder.WebHost.UseTestServer();
+            builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["CShells:Shells:Default:Features:StudioApi"] = "true",
+                ["CShells:Shells:Default:Features:ExtensionBuilderStudio"] = "true",
+                ["CShells:Shells:Default:Features:StudioReuseProbe"] = "true"
+            });
+            builder.AddElsaStudioDistribution([], options => options.ShellsFile = null);
+            builder.Services.PostConfigure<ReconciliationOptions>(options => options.EnableAutomaticReconciliation = false);
+
+            await using var host = builder.Build();
+            host.UseElsaStudioDistribution();
+            await host.StartAsync();
+            var admin = host.Services.GetRequiredService<INuplaneAdminOperations>();
+            var outcome = await admin.TriggerReconcileAsync(CancellationToken.None);
+            Assert.True(outcome.RunResult is { IsDegraded: false });
+            Assert.DoesNotContain((await admin.GetPackagesAsync(CancellationToken.None)).Packages, package => package.PackageId == retired);
+
+            var packages = host.Services.GetRequiredService<IPackageAssemblyCatalog>();
+            Assert.Null(await packages.GetPackagedAssembliesAsync(retired, CancellationToken.None));
+            Assert.NotNull(await packages.GetPackagedAssembliesAsync(supported, CancellationToken.None));
+            Assert.True(File.Exists(Path.Combine(feed.FullName, $"{retired}.{version}.nupkg")));
+
+            using var client = host.GetTestClient();
+            using var manifest = await client.GetAsync("/_elsa/studio/modules");
+            Assert.Equal(HttpStatusCode.OK, manifest.StatusCode);
+            using var bridge = await client.GetAsync("/_elsa/studio/backend-management/extension-builder/capabilities");
+            Assert.Equal(HttpStatusCode.NotFound, bridge.StatusCode);
+            await host.StopAsync();
+        }
+        finally
+        {
+            root.Delete(recursive: true);
+        }
+    }
+
     [Fact]
     public async Task ProductionProfileDiscoversUpdatesRetriesFailuresAndRemovesRealPackages()
     {
@@ -70,7 +125,7 @@ public sealed class StudioPackageLifecycleTests
             var registeredFeed = Assert.Single(host.Services.GetRequiredService<IOptions<FeedResolutionOptions>>().Value.Feeds);
             Assert.Equal(feed, Path.TrimEndingDirectorySeparator(registeredFeed.ServiceIndex.LocalPath));
 
-            Pack("1.0.0", "First");
+            Pack(feed, packageId, "1.0.0", "First");
             await Reconcile();
             Assert.Empty(registry.GetActiveShells());
             Assert.Empty(logs.ReloadResults);
@@ -83,7 +138,7 @@ public sealed class StudioPackageLifecycleTests
                 Assert.Contains((await catalog.GetSnapshotAsync(token)).FeatureDescriptors, feature => feature.Id == "StudioReuseProbe");
 
                 File.Delete(Path.Combine(feed, packageId + ".1.0.0.nupkg"));
-                Pack("2.0.0", "Second");
+                Pack(feed, packageId, "2.0.0", "Second");
                 builder.Configuration["CShells:Shells:Default:Features:StudioReloadGate:Fail"] = "true";
                 await Reconcile();
                 Assert.Same(first, registry.GetActive("Default"));
@@ -140,21 +195,21 @@ public sealed class StudioPackageLifecycleTests
                 var outcome = await admin.TriggerReconcileAsync(token);
                 Assert.True(outcome.OutcomeCode == ManualReconcileOutcomeCode.Completed && outcome.RunResult is { IsDegraded: false }, System.Text.Json.JsonSerializer.Serialize(outcome));
             }
-
-            void Pack(string version, string fixture)
-            {
-                using var archive = ZipFile.Open(Path.Combine(feed, packageId + "." + version + ".nupkg"), ZipArchiveMode.Create);
-                using (var writer = new StreamWriter(archive.CreateEntry(packageId + ".nuspec").Open()))
-                    writer.Write($"<package><metadata><id>{packageId}</id><version>{version}</version><authors>Studio tests</authors><description>Owned lifecycle fixture</description></metadata></package>");
-                archive.CreateEntryFromFile(Path.Combine(AppContext.BaseDirectory, fixture + ".dll"), "lib/net10.0/" + fixture + ".dll");
-                // A bundled contract copy must still bind to the host identity selected by Studio's sharing policy.
-                archive.CreateEntryFromFile(typeof(IShellFeature).Assembly.Location, "lib/net10.0/CShells.Abstractions.dll");
-            }
         }
         finally
         {
             Directory.Delete(root, recursive: true);
         }
+    }
+
+    private static void Pack(string feed, string packageId, string version, string fixture)
+    {
+        using var archive = ZipFile.Open(Path.Combine(feed, $"{packageId}.{version}.nupkg"), ZipArchiveMode.Create);
+        using (var writer = new StreamWriter(archive.CreateEntry(packageId + ".nuspec").Open()))
+            writer.Write($"<package><metadata><id>{packageId}</id><version>{version}</version><authors>Studio tests</authors><description>Owned lifecycle fixture</description></metadata></package>");
+        archive.CreateEntryFromFile(Path.Combine(AppContext.BaseDirectory, fixture + ".dll"), "lib/net10.0/" + fixture + ".dll");
+        // A bundled contract copy must still bind to the host identity selected by Studio's sharing policy.
+        archive.CreateEntryFromFile(typeof(IShellFeature).Assembly.Location, "lib/net10.0/CShells.Abstractions.dll");
     }
 
     [ShellFeature("StudioReloadGate")]
