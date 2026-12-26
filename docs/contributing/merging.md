@@ -56,8 +56,6 @@ gh workflow run nightly.yml --ref <branch> -f suite=studio
 ```
 
 Other suite values are `studio-ux`, `backend-source`, `essentials-image`, `published-images`, and `studio-order`.
-The manual `assistant` value replays the [classic assistant package witness](../../tools/studio/Assistant.Conformance.Probe/README.md)
-from its pinned source.
 The test tiers are started through `CI` itself, [described below](#full-tier-on-a-branch). Marking a PR ready starts no run:
 the draft's last run covers the same commit with the same jobs, and a second suite would make GitHub wait for the required
 checks again (#3708). A later push starts a new run and supersedes one in progress.

@@ -12,7 +12,7 @@ namespace Elsa.Workbench.Tests;
 /// #3441 on the stock Workbench: the durable assistant session store is opt-in. The stock Development shell does not run it,
 /// and listing the feature with its provider in the shell configuration composes it with SQLite: the store's migrations
 /// create the configured database and the Assistant API serves from it. Restart recovery itself is proved by the persistence
-/// tests and the package witness's restart inventory.
+/// tests.
 /// </summary>
 public sealed class WorkbenchAssistantDurableStoreTests : IDisposable
 {
