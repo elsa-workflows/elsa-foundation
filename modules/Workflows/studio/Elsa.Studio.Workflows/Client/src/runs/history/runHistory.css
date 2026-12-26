@@ -374,7 +374,8 @@
 }
 
 .wf-history-events {
-  --wf-history-time-width: 80px;
+  /* Fits a 12-hour time such as "10:58:58 p.m." at any label size. */
+  --wf-history-time-width: calc(var(--studio-label-size) * 7);
 
   margin: 0;
   padding: 4px 6px;

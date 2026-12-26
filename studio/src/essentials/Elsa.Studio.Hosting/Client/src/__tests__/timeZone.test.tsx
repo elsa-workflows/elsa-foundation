@@ -31,6 +31,11 @@ describe("Studio date conversion", () => {
     expect(formatStudioDate("1900-01-01T00:00:00Z", "Europe/Paris")).toContain("UTC+00:09:21");
     expect(formatStudioDate("bad date", "UTC")).toBe("bad date");
   });
+  it("offers the clock time and the offset apart for a list that names the offset once", () => {
+    const parts = formatStudioDateParts(new Date("2026-07-15T12:30:00Z"), "Europe/Amsterdam");
+    expect(parts.offset).toBe("UTC+02:00");
+    expect(parts.time).toBe(`${parts.clock} ${parts.offset}`);
+  });
   it("keeps the era visible when a minimum .NET instant crosses into BCE in the selected zone", () => {
     const instant = "0001-01-01T00:00:00Z";
     const date = new Date(instant);
