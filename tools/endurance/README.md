@@ -26,7 +26,7 @@ of [`EnduranceSettings`](EnduranceSettings.cs), which says what it does and what
 | `--sharedDatabase true` | The engine uses the same database as the rest of Elsa, and then starts runs in another way. Test both. |
 | `--retention 00:15:00` | How long finished runs stay. Growth is only judged in a run of at least four times this. |
 
-Ctrl+C ends the load early, and the run is still judged. A second Ctrl+C ends it at once.
+Ctrl+C ends the load early, and the run is still judged. Before the load has started there is nothing to judge. A second Ctrl+C ends it at once.
 
 The output folder, `endurance-output` unless `--output` names another, must be new or empty. It holds `report.md`, `events.log` with
 every fault and finding in order, `resources.csv`, and the logs of each host.
@@ -49,7 +49,7 @@ exactly once. Elsa promises this instead:
 | A timer never starts more runs than it was due, and goes on after every fault. | The runs are counted, and the timer may not be silent for two minutes. |
 | Only one run of a singleton workflow is active. | The times between the first and the last step of the runs never overlap. |
 | A waiting run can be cancelled, and no later step runs once Elsa has confirmed it. | The cancellation has to be confirmed before a wait of three minutes is over. The order stays open until after the moment at which the next step would have run. |
-| Nothing stays behind. | At the end no run, overdue message, wait or job of an ended run is left in the tables of the engine. |
+| Nothing stays behind. | At the end the tables of the engine hold no run, overdue message, wait or job of an ended run that is still there a minute later. What stays is named. |
 | A host that was down or cut off takes part again, and no host ends by itself, also when PostgreSQL is silent for a minute. | A restarted host is ready within five minutes. Every ten minutes everything is repaired, and within two minutes every host must own a share of the work. A host that can't reach PostgreSQL while it starts may end, and is started again. |
 | A host that disappears does not hold up the others. | The connections of a host without power stay open in PostgreSQL. The orders of the other hosts must still finish in time. |
 | A host does not leak, and tables do not grow once runs are deleted at the same rate as they are added. | Memory, threads, files and connections of a host that lives through the whole run, and the size of every table, in the last quarter against the second quarter. Two tables keep a small row for a week after a run is deleted, so only a run of more than a week could judge them. |

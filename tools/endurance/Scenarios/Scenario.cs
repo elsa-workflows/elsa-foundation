@@ -23,7 +23,7 @@ internal abstract class Scenario
     /// <summary>Whether Elsa may refuse a start, because another run excludes it.</summary>
     public virtual bool MayBeRefused => false;
 
-    public abstract Task PublishAsync(ElsaClient elsa, Uri effects);
+    public abstract Task PublishAsync(ElsaClient elsa, Uri effects, CancellationToken cancellationToken);
 
     /// <summary>Gives one order to the cluster, and sets <see cref="Order.Start"/> once the answer is known.</summary>
     public abstract Task DriveAsync(Order order, ElsaClient elsa, CancellationToken cancellationToken);

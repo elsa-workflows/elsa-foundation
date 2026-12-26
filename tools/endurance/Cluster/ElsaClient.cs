@@ -36,7 +36,7 @@ internal sealed class ElsaClient(IReadOnlyList<ElsaHost> hosts) : IDisposable
         _signIn = [.. response.Headers.GetValues("Set-Cookie").Select(cookie => cookie.Split(';')[0])];
     }
 
-    public async Task<PublishedWorkflow> PublishAsync(string name, ICodeFirstWorkflow workflow, string? persistenceMode = null)
+    public async Task<PublishedWorkflow> PublishAsync(string name, ICodeFirstWorkflow workflow, CancellationToken cancellationToken, string? persistenceMode = null)
     {
         var state = workflow.Compile(ActivityCatalogStableIds.VersionId("Elsa.Sequence", VersionAttribute.Of(typeof(Sequence)))!);
         if (persistenceMode is not null)
@@ -46,8 +46,8 @@ internal sealed class ElsaClient(IReadOnlyList<ElsaHost> hosts) : IDisposable
             state = state with { StrategyOptions = options };
         }
 
-        var submitted = await AskAsync(HttpMethod.Post, "design/workflows/definitions/submit", new { name, state = await UseActivitiesOfHostAsync(state) });
-        var published = await AskAsync(HttpMethod.Post, $"publishing/workflows/{Text(submitted.GetProperty("version"), "id")}/publish", new { });
+        var submitted = await AskAsync(HttpMethod.Post, "design/workflows/definitions/submit", new { name, state = await UseActivitiesOfHostAsync(state, cancellationToken) }, cancellationToken);
+        var published = await AskAsync(HttpMethod.Post, $"publishing/workflows/{Text(submitted.GetProperty("version"), "id")}/publish", new { }, cancellationToken);
         return new(Text(submitted.GetProperty("definition"), "id"), Text(published, "artifactId"), Text(published, "sourceReferenceId"));
     }
 
@@ -93,19 +93,19 @@ internal sealed class ElsaClient(IReadOnlyList<ElsaHost> hosts) : IDisposable
     public void Dispose() => _http.Dispose();
 
     /// <summary>A workflow names the version of each activity, and the packages in the image have other versions than this build.</summary>
-    private async Task<JsonNode> UseActivitiesOfHostAsync(WorkflowDefinitionState state)
+    private async Task<JsonNode> UseActivitiesOfHostAsync(WorkflowDefinitionState state, CancellationToken cancellationToken)
     {
-        var catalog = await AskAsync(HttpMethod.Get, "design/activities/catalog");
+        var catalog = await AskAsync(HttpMethod.Get, "design/activities/catalog", null, cancellationToken);
         var json = JsonSerializer.Serialize(state, JsonBaseline.Options);
         foreach (var activity in catalog.GetProperty("activities").EnumerateArray())
             json = Regex.Replace(json, $"\"{Regex.Escape(Text(activity, "activityTypeKey"))}@[^\"]+\"", $"\"{Text(activity, "activityVersionId")}\"");
         return JsonNode.Parse(json)!;
     }
 
-    private async Task<JsonElement> AskAsync(HttpMethod method, string path, object? content = null)
+    private async Task<JsonElement> AskAsync(HttpMethod method, string path, object? content, CancellationToken cancellationToken)
     {
-        using var response = await SendAsync(method, path, content, CancellationToken.None);
-        var body = await response.Content.ReadAsStringAsync();
+        using var response = await SendAsync(method, path, content, cancellationToken);
+        var body = await response.Content.ReadAsStringAsync(cancellationToken);
         return response.IsSuccessStatusCode
             ? JsonSerializer.Deserialize<JsonElement>(body)
             : throw new InvalidOperationException($"{path} answered {(int)response.StatusCode}: {body}");
