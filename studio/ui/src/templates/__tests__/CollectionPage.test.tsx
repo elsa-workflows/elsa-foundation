@@ -137,6 +137,21 @@ describe("StudioCollectionPage", () => {
     expect(onOpen).not.toHaveBeenCalled();
   });
 
+  it("lists the optional columns in a menu, and leaves out those the user didn't choose", () => {
+    const onChange = vi.fn();
+    const host = render({ items: secrets, columns: [
+      { id: "name", header: "Name", render: secret => secret.name },
+      { id: "owner", header: "Owner", optional: { shown: false, onChange }, render: () => "Finance" },
+      { id: "status", header: "Status", optional: { shown: true, onChange: () => {} }, render: secret => secret.status }
+    ] });
+    expect([...host.querySelectorAll("th")].map(header => header.textContent)).toEqual(["Name", "Status"]);
+    flushSync(() => buttons(host, "Columns")[0].click());
+    const items = [...document.querySelectorAll<HTMLElement>('[role="menuitemcheckbox"]')];
+    expect(items.map(item => [item.textContent, item.ariaChecked ?? item.getAttribute("aria-checked")])).toEqual([["Owner", "false"], ["Status", "true"]]);
+    items[0].click();
+    expect(onChange).toHaveBeenCalledWith(true);
+  });
+
   it("says when the server returned only the first items", () => {
     expect(render({ items: secrets, truncated: true, search: { value: "s", onChange() {} } }).textContent)
       .toContain("First 2 secrets. Search to find others.");

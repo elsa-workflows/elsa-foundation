@@ -23,8 +23,8 @@ internal static class IdentityMetadataChecks
             var row=(await c.S.LoadAsync([id])).Single();var stateFree=ephemeral && profile is "state-free" or "plain";
             Context.That(row.Status==InstanceStatus.Finished && row.IdentityOnly==stateFree && row.IdentityMetadataRequired==(ephemeral && profile=="state-free") &&
                 (stateFree || profile=="null-checkpoint"?row.State=="null":Json.Read<ValueState>(row.State).Value==1),"terminal profile payload/discriminator mismatch");
-            await new Projector(c.S,0).RoundAsync();var view=(await c.S.ReadViewsAsync([id])).SingleOrDefault();
-            Context.That(history==History.Minimal?view is null:view==new ViewRow(id,1,1),"terminal profile projection changed");
+            var journal=await c.S.ReadJournalOfAsync(0,id,0);
+            Context.That(history==History.Minimal?journal.Count==0:journal is [{Revision:1}],"terminal profile journal changed");
             await owner.DisposeAsync();owner=Owner(model);await Activate(owner);
             async Task Give(string kind)
             {

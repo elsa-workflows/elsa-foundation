@@ -1465,13 +1465,12 @@ export function WorkflowInstanceDetailsWorkbench({ context, ai, weaver, expressi
             {currentData ? <WorkflowStatusBadge status={currentData.details.instance.status} subStatus={currentData.details.instance.subStatus} /> : null}
           </></>
         </div>
-        <div className="wf-detail-header__actions">
+        <div className="studio-page-actions wf-detail-header__actions">
           <StudioRefreshControl refresh={{ id: "run", label: "Refresh execution", refreshing: observation.refreshing || reloadingDetails,
             onRefresh: () => { cancellation.clearFeedback(); activityRetries.clearFeedback(); refreshWorkspace(); } }} />
           {currentData ? (
             <StudioButton
               type="button"
-              size="sm"
               className="wf-playback-toggle-btn"
               aria-pressed={playbackOpen}
               aria-label={playbackOpen ? "Hide playback" : "Playback"}
@@ -1484,7 +1483,7 @@ export function WorkflowInstanceDetailsWorkbench({ context, ai, weaver, expressi
               <Play size={14} aria-hidden="true" /> Playback
             </StudioButton>
           ) : null}
-          {currentData && selectedDefinitionCanBeReviewed && selectedDefinitionId ? <StudioButton size="sm"
+          {currentData && selectedDefinitionCanBeReviewed && selectedDefinitionId ? <StudioButton
             onClick={() => openDefinitionDesigner(selectedDefinitionId)}><WorkflowIcon size={14} aria-hidden="true" /> Open definition</StudioButton> : null}
           {currentData && (instanceAction || cancellableRun) ? <><KeepFocusWhenRemoved
             owns={element => element.getAttribute("aria-label") === "More run actions" && runHeader.current?.contains(element) === true}

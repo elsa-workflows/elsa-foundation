@@ -144,13 +144,13 @@ public sealed class DefinitionPageEndpoint(IWorkflowLibraryStore? store = null,
             ? null : await publicationStateLookup.ListByDefinitionIdsAsync(definitionIds, cancellationToken);
         var publishedVersionIds = publicationSummaries?.Where(pair => definitionIds.Contains(pair.Key, StringComparer.Ordinal))
             .Select(pair => pair.Value.PublishedVersionId).OfType<string>().Distinct(StringComparer.Ordinal).ToArray() ?? [];
-        var labels = publishedVersionIds.Length == 0 ? null : await library.GetVersionLabelsAsync(publishedVersionIds, cancellationToken);
+        var publishedVersions = publishedVersionIds.Length == 0 ? null : await library.GetVersionsAsync(publishedVersionIds, cancellationToken);
         var items = page.Items.Select(item =>
         {
             // The membership index answers the filter. Current publication identities and lifecycle
             // come from Publishing; unavailable evidence remains unknown rather than inferred.
             var view = WorkflowLibraryProjection.ToView(item, WorkflowLibraryAccess.OrganizationEnabled(HttpContext)) with { PublicationState = null, PublishedVersionId = null, PublishedVersion = null };
-            return view.WithPublicationState(publicationSummaries, labels);
+            return view.WithPublicationState(publicationSummaries, publishedVersions);
         }).ToArray();
         return new(items, page.NextContinuationToken, page.TotalCount,
             await WorkflowLibraryAccess.PermissionsAsync(HttpContext, null, cancellationToken));

@@ -17,14 +17,14 @@ internal static partial class SqliteHostLifetimeChecks
         try
         {
             var file = Path.Combine(directory.FullName, "parked-operators.db");
-            await InstallFoundationAsync(file, ParkKind, token);
+            await InstallAsync(file, ParkKind, token);
             var scope = EmbeddedTenant.Bind("sqlite-parked-operators");
             var reads = SqliteEmbeddedHosting.CreateFoundationReads(file);
             var requests = SqliteEmbeddedHosting.CreateRequests(file, "park-control-node", ParkKind);
             var ingress = await SqliteEmbeddedHosting.OpenFoundationWithOperatorsAsync(file, ParkKind,
                 (_, _, kind) => kind is Contract.Kinds.Terminate or Contract.Kinds.Delete, requests: requests, cancellationToken: token);
-            var store = new EfStore(() => OpenFoundationDb(file), postgres: false, fenceInBatch);
-            await using var db = OpenFoundationDb(file);
+            var store = new EfStore(() => OpenDb(file), postgres: false, fenceInBatch);
+            await using var db = OpenDb(file);
             var plain = await AdmitAsync("plain", "throw-at-start");
             var delete = await AdmitAsync("delete", "plain");
             var pair = await AdmitAsync("pair", "plain");
@@ -88,7 +88,7 @@ internal static partial class SqliteHostLifetimeChecks
             while (!await db.Messages.AnyAsync(row => row.Target == largeDeleteActor && row.Kind == Kinds.Delete && !row.Done, token))
                 await Task.Delay(25, token);
             var observation = new QueryPlanObservation("octet_length(");
-            var probe = new EfStore(() => OpenFoundationDb(file, observation), postgres: false, fenceInBatch) { CommitSql = CommitSql.Owned };
+            var probe = new EfStore(() => OpenDb(file, observation), postgres: false, fenceInBatch) { CommitSql = CommitSql.Owned };
             await probe.PrepareOwnerAsync(token);
             probe.BindSqliteWorkerNode();
             var probeFence = (await probe.TakeAsync(0, "park-page-plan", Defaults.Lease, token))!;
@@ -170,7 +170,7 @@ internal static partial class SqliteHostLifetimeChecks
                     throw new InvalidOperationException("The protection source remains unavailable.");
                 return false;
             });
-            await using var successor = SqliteEmbeddedHostedService.ForFoundation(file, "park-control-successor", replacement,
+            await using var successor = SqliteNode.Over(file, "park-control-successor", replacement,
                 reason => throw new InvalidOperationException(reason), Loops, fenceInBatch);
             await successor.StartAsync(token);
             while (await reads.GetAsync(scope, largeDelete, token) is not null) await Task.Delay(25, token);
@@ -215,7 +215,7 @@ internal static partial class SqliteHostLifetimeChecks
             Require(successor.LastError is null, "the replacement parked-operator owner stops cleanly");
             return 0;
 
-            SqliteEmbeddedHostedService Host() => SqliteEmbeddedHostedService.ForFoundation(file, "park-control-node", executor,
+            SqliteEmbeddedHostedService Host() => SqliteNode.Over(file, "park-control-node", executor,
                 reason => throw new InvalidOperationException(reason), Loops, fenceInBatch, requests: requests);
 
             async Task<Contract.ActorRef> AdmitAsync(string id, string definition) => (await ingress.SendAsync(scope,

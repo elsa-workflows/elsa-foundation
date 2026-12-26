@@ -6,6 +6,7 @@
  * dialog and notification controllers live in the host.
  */
 export * from "./data-grid/DataGrid";
+export * from "./data-grid/ResizableColumns";
 export * from "./data-grid/rowInteraction";
 export * from "./data-grid/StudioTimestamp";
 export * from "./feedback/FeedbackStates";
@@ -41,3 +42,4 @@ export { useStudioListSearch } from "./templates/useStudioListSearch";
 export * from "./templates/DetailPage";
 export * from "./templates/EditorPage";
 export * from "./templates/EditorWorkspace";
+export { useReturnToRow } from "./templates/useReturnToRow";

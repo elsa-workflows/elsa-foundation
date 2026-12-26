@@ -29,14 +29,14 @@ The owner accepted recording a send atomically with sender state, with deduplica
 
 ## Physical records
 
-EF Core maps nine **model tables**. Initialization also creates allocator and serialization objects described below:
-SQLite has ten physical tables, MySQL eleven, PostgreSQL and SQL Server nine. MongoDB uses ten **collections**:
+EF Core maps seven **model tables**. Initialization also creates allocator and serialization objects described below:
+SQLite has eight physical tables, MySQL nine, PostgreSQL and SQL Server seven. MongoDB uses eight **collections**:
 the extra `clocks` collection allocates order keys
 for outside message insertion without writing the owner's partition document.
 Capitalization below is physical: `Messages` is an EF table; `messages` is a MongoDB collection.
 The EF tables are named `elsa_engine_` and a singular noun (#6906): `Partitions`, `Nodes`, `Instances`, `Subscriptions`, `Messages` and
 `Journal` below are `elsa_engine_partition`, `_node`, `_actor`, `_subscription`, `_message` and `_journal`, and their column `Instance` is
-`Actor`. Only the plain store that the tests use has `Events`, `Projections` and `Views`.
+`Actor`. Only the plain store that the tests use has `Events`.
 Column types follow each SQL provider's EF mappings; the lists below name columns, not a portable SQL DDL script.
 Logical creation headers, retired high-water marks, pending-start identity and `InstanceRow.CommitTimes` are not
 EF columns or MongoDB fields. Their capabilities remain in-memory only; unsupported physical writes are refused.
@@ -45,7 +45,7 @@ MongoDB `_id` is a scalar or an embedded key document as shown. Other listed fie
 
 | Purpose | EF Core table and columns | MongoDB collection and document fields |
 |---|---|---|
-| Partition ownership and journal allocation | `Partitions`: `Id`, `Owner`, `Epoch`, `Position`, `Died`, nullable `WindowStart`, `WindowEnd`. Key: `Id`. Node lease amendment (19 November): `LeaseUntil` moves to `Nodes`. | `partitions`: `_id` (partition), `owner`, `epoch`, `position`, `fenced` (the fence count every fenced commit increments), `died`, `clock`, `now`. |
+| Partition ownership and journal allocation | `Partitions`: `Id`, `Owner`, `Epoch`, `Position`, `Died`. Key: `Id`. Node lease amendment (19 November): `LeaseUntil` moves to `Nodes`. | `partitions`: `_id` (partition), `owner`, `epoch`, `position`, `fenced` (the fence count every fenced commit increments), `died`, `clock`, `now`. |
 | Outside inbox order-key allocation | No table: engine-generated `Messages.Seq`, or SQLite's allocation under its write transaction. | `clocks`: `_id` (target partition), `clock`. |
 | Runtime membership and the node lease | `Nodes`: `Id` (process name, unique per process start), `SeenAt`. Key: `Id`. Node lease amendment (19 November): `LeaseUntil` added. | `nodes`: `_id` (process name), `seenAt`, `leaseUntil`. |
 | Instance checkpoint | `Instances`: `Id`, `Partition`, `Model`, `Definition`, `Status`, `State`, `Jobs`, `Revision`, `Parent`, `Fault`, `History`, `Suspended`, `Children`, `StateVersion`, `CustomHandles`. Key: `Id`. | `instances`: `_id` (instance), `partition`, `model`, `definition`, `status`, `state`, `jobs`, `revision`, `parent`, `fault`, `history`, `suspended`, `children`, `stateVersion`, `customHandles`. |
@@ -53,8 +53,6 @@ MongoDB `_id` is a scalar or an embedded key document as shown. Other listed fie
 | Instance wait or start subscription | `Subscriptions`: `Key`, `Instance`, `Wait`, `Partition`, `Start`. Key: `(Key, Instance, Wait)`. | `subscriptions`: `_id: {k: key, i: instance, w: wait}`, plus `key`, `instance`, `wait`, `partition`, `start`. |
 | Kept published event | `Events`: `Key`, `Id`, `Payload`, `KeepUntil`. Key: `(Key, Id)`. | `events`: `_id: {k: key, id: id}`, plus `key`, `id`, `payload`, `keepUntil`. |
 | Committed history | `Journal`: `Partition`, `Position`, `Instance`, `Revision`, `Entries`. Key: `(Partition, Position)`. | `journal`: `_id: {p: partition, n: position}`, plus `partition`, `position`, `instance`, `revision`, `entries`. |
-| Projector cursor | `Projections`: `Partition`, `Position`. Key: `Partition`. | `projections`: `_id` (partition), `position`. |
-| Projected instance summary | `Views`: `Instance`, `Partition`, `Revision`, `Commits`. Key: `Instance`. | `views`: `_id` (instance), `partition`, `revision`, `commits`. |
 
 ### Allocators and serialization objects
 
@@ -186,22 +184,8 @@ later commit; the workflow owner separately keeps `workflow:end` when an opted-i
 terminal checkpoint, including control and parking paths. Removing the instance removes its facts. Resolving a
 reference only reads already-loaded metadata; it neither creates a fact nor adds a journal or clock query. Ordinary models retain null metadata.
 
-This optional fact-storage contract is distinct from the `SupportsCommitWindow` guard: immutable
-past timestamps do not authorize job effects or enforce an authority window at commit. Neither feature selects a
-product provider profile, retention duration, key-reuse rule or default.
-
-### Optional commit window
-
-A guarded batch can require a closed-open database-time interval, `[from, until)`. The memory store supports it;
-the bounded PostgreSQL experiment supports it only when explicitly installed with the in-batch fence.
-Other physical providers refuse a requested window. Normal commits carry no window and keep their existing path.
-
-EF maps nullable `WindowStart` and `WindowEnd` on every engine, even with enforcement disabled. A guarded PostgreSQL
-fence explicitly updates them. A deferred constraint trigger checks database time as COMMIT processes that trigger;
-an expired interval rolls the transaction back with the distinct `WindowExpired` outcome. The worker then resets
-and rereads under a new take, rather than retrying the same time-dependent decision. The stored bounds are not
-immutable commit timestamps. This experiment does not qualify portable clock facts, exactly-once external effects,
-or a standalone job-actor budget. See [PgCommitWindow](../../essentials/src/ActorFoundation/BuiltIn/Store/EntityFrameworkCore/PgCommitWindow.cs).
+This optional fact-storage contract does not select a product provider profile, retention duration, key-reuse rule
+or default.
 
 ## Record lifecycles
 
@@ -215,8 +199,6 @@ or a standalone job-actor budget. See [PgCommitWindow](../../essentials/src/Acto
 | Subscription | A turn subscribes/unsubscribes atomically with its checkpoint. A registrar separately upserts start subscriptions. Repeated subscribe/unsubscribe is idempotent. | A turn can remove a wait; forced termination or parking can remove all waits of the instance. No subscription TTL or periodic subscription sweep is configured. |
 | Event | Publisher inserts `(key,id)` once. Both publisher and start registrar read the other side to close their registration race. Proposed (fifth review R5-M2): every publish, outside ones included, is first a kernel-issued publish ticket whose paged match step reads the committed subscriptions; a turn's first match step inserts the event row from its ticket, while an outside publish inserts its event row with its ticket and its match step reads that existing row; a non-keeping wait receives exactly the events whose match step reads its row; a keeping wait is entitled to the events of its keys with `KeepUntil` ≥ `P0` that its catch-up finds; a start subscription is a keeping wait whose catch-up is a kernel-issued meet ticket; a repeated idempotent subscribe keeps the row's first `RegisteredAt` ([observability](observability.md#recover)). | Kept-event lookup includes events with `KeepUntil >= now`; sweep deletes those with `KeepUntil < now`. Proposed: in batches of at most `P_page` events ordered by `KeepUntil`, each its own transaction, the sweep locks the tenant's horizon row, deletes in one statement only events whose `KeepUntil` has passed, whose publish ticket is not pending, within its window or Park-kept (a turn's dead letter does not count; a dead-lettered outside ticket holds its event row until its deduplication window ends), and that no coverage entry of their key covers with `P0` ≤ `KeepUntil`, filtered before the batch limit, and raises `H`; a registering commit takes the horizon share locks of its tenants first, in tenant-id order (on MongoDB, a write to the conflict document of each key, `eventConflict (tenant, hash of key)`, whose conflicts the owner retries); an outside publish inserts its event row by insert-or-read under provider equality with its ticket, so the event row is its receipt, and an admission after the sweep is a new publication with a new incarnation (sixth review R6-B2); the message sweep keeps a `Done` event delivery while an event row has its `Match`, which names the incarnation; on MongoDB a batch reads candidates past a persistent cursor and writes conflict documents only for the events it deletes (sixth review R6-M3). |
 | Journal | A commit with non-null journal content appends at the partition's allocated positions. Full stores history entries; State stores `[]`; ordinary Minimal turns omit a journal row. | Explicit instance delete removes its positive-revision history. Deletion markers and other non-positive rows remain. No age-based journal sweep exists here. |
-| Projection cursor | Initialized to zero per partition. A projector moves it with a compare-and-set against its previous position. | Not swept; advancing it is atomic with the corresponding view writes. |
-| View | Projector creates or updates the instance summary from positive journal rows and removes it for a deletion marker. | Removal is projector work, so it can lag the instance delete. Views have no independent TTL. |
 | Custom-handle registry | The checkpoint commit records composed recallable sends and creator handles with their private origin identity. | A successful commit can remove a locally consumed matching custom entry or a recalled extant unfinished delivery. Remote consumption does not update the sender checkpoint. Recalling an already-removed delivery can fail the required row-count check and roll back the registry update; stale entries can remain until instance deletion. No registry TTL or sweeper is configured. |
 | Event-start allocator and insertion stripes | Initialization creates the fixed objects. Accepted event starts advance the provider sequence/counter. | Counters, sequences and the fixed MySQL stripe rows are not swept. The delivery's retention boundary determines its acceptance receipt's lifetime. |
 
@@ -257,7 +239,7 @@ is which operation is authorized to write which records. An outside insert canno
 
 | Operation / caller | Reads and conditions | Writes |
 |---|---|---|
-| Store initialization | Existing tables/collections and partition initialization | Partitions and projection cursors; MongoDB also initializes clocks. Creates declared indexes and the provider allocator/serialization objects. Optional PostgreSQL window enforcement is installed separately by explicit opt-in. |
+| Store initialization | Existing tables/collections and partition initialization | Partitions; MongoDB also initializes clocks. Creates declared indexes and the provider allocator/serialization objects. |
 | Take / runtime activation | Partition free, its owner's node record missing or expired (`Nodes.LeaseUntil < now`, read in the take's transaction without a lock), or already held by this process name; a set take decides each row so, and keeps what it gets | Owner, epoch and death flag, and the taker's own node record (`SeenAt`, `LeaseUntil`); only a take from another process whose node lease has expired, or whose node record is missing, increments attempts of the previous epoch's unfinished trial messages, in the same transaction. A free-partition take or same-process retake does not, except a Worker's retake of the partitions it stood down after its guard expired, which counts the death. A retake after a reset requires this node at the held epoch. |
 | Release / runtime | Matching partition epoch, per row of the released subset | Clears owner; does not record a death or delete instances. |
 | Heartbeat / runtime membership and the node lease | Database time and the partitions this process owns with their epochs (a read, in the node write's statement or transaction); then, outside it, the live node count and free/expired partitions | Upserts the node's `SeenAt` and `LeaseUntil`, its only write; the Worker stands down every partition it held when it sent the heartbeat that is missing from the answer or at another epoch, and releases (or takes back) every listed partition it does not hold at that epoch and is not taking, pending partitions being taken back and never released; an answer from before a reset is discarded. The host renews only while its Workers complete passes. |
@@ -268,13 +250,11 @@ is which operation is authorized to write which records. An outside insert canno
 | AddEvent / publisher or registrar | Exact stored event/subscription match and existing receipt | Inserts a private matched delivery or returns the prior accepted target. A new event start also allocates its physical address. SQL serialization and insertion are one transaction. |
 | Publish / event publisher | Event key and ID | Inserts the kept event; the publisher selects canonical persisted event/subscription matches and adds their delivery messages as separate operations. |
 | Register start subscription / registrar | Subscription identity | Upserts/inserts the subscription; catch-up reads kept events and adds deliveries separately. |
-| Project / projector | Journal page and cursor; cursor must still equal `from` | Moves projection cursor and writes/removes view rows in its own transaction, separate from owner commits. |
-| Viewer/API reads | Projection cursor, instance views and a consistent per-instance journal tail | None. No owner commit is forced by these reads. |
-| Sweep / maintenance | Database time and expiry predicates | Deletes handled expired inbox rows and expired events; no checkpoint, subscription, node, view or journal TTL cleanup. |
+| Sweep / maintenance | Database time and expiry predicates | Deletes handled expired inbox rows and expired events; no checkpoint, subscription, node or journal TTL cleanup. |
 
 Clock-bearing writes add the optional metadata validation/stamping described above to the same in-memory commit;
 there is no separate clock writer or transaction. EF/Mongo refuse those writes rather than silently omit the facts.
-Guarded-window writes and exact inbox identities do not grant those unsupported clock/creation capabilities.
+Exact inbox identities do not grant those unsupported clock/creation capabilities.
 
 The separate checked fence runs before the data writes. The batch path includes the partition update among the writes. In the PostgreSQL trace, the subscription insert followed the fence. Both paths check the affected-row count before COMMIT.
 SQL Server defaults to a checked fence; PostgreSQL, SQLite and MySQL default to the batch fence.
@@ -339,8 +319,6 @@ engine-generated index names. All MongoDB collections have the ordinary unique `
 | Find kept events by key | Composite key `(Key, Id)` | `_id: {k,id}` plus secondary `(key)` |
 | Read a partition's history in position order | Composite key `(Partition, Position)` | Unique secondary `(partition, position)`; `_id: {p,n}` |
 | Delete an instance's positive history | Secondary `(Partition, Instance)` | Secondary `(partition, instance)` |
-| Move a projector cursor | Key `(Partition)` | `_id` (partition) |
-| Read/update an instance view | Key `(Instance)` | `_id` (instance) |
 | Take a partition / heartbeat a node | Keys `Partitions.Id`, `Nodes.Id` | Respective `_id` keys |
 
 MySQL also declares `Messages.Seq` as an alternate key so its auto-increment column leads a key.
@@ -389,20 +367,6 @@ The [qualification findings](https://github.com/elsa-workflows/elsa-foundation/b
 - **Optional clock facts:** an enabled store must commit each requested stamp atomically with its row, preserve
   retained values and attest the same timestamp to the worker. Unsupported providers must refuse clock-bearing
   writes; the ordinary checkpoint contract does not implicitly qualify this optional feature.
-- **Projection:** advancing the projector cursor and changing its views is atomic and conditional on the old cursor.
-  The cursor does not participate in the owner's checkpoint fence.
-
-### Viewer read
-
-The [viewer](../../essentials/src/ActorFoundation/BuiltIn/Durable/Viewer.cs) reads the projection cursor, the instance's
-projected view, then `ReadJournalOfAsync(partition, instance, after)` for a consistent per-instance journal tail.
-These are three logical store reads. A projector round can commit between them; the in-memory merge ignores
-revisions already represented in the view, applies deletion markers and resets the previous run's view and count.
-
-The tail query returns its rows from one committed snapshot. Paging across unrelated snapshots can race a deletion
-and lose both history and its later marker, so providers must preserve this consistency across any cursor batches.
-Snapshot and locking mechanisms, and therefore physical round trips, depend on the provider. The query reuses the
-journal's partition/instance access path and adds no table, collection or owner hot-path write.
 
 ## Growth, retention and measurement limits
 
@@ -417,7 +381,7 @@ Logical row growth and physical write amplification are different quantities.
 | Events | Kept until expiry, then sweep | Event volume and window length determine the retained set; lookup and removal are separate operations. |
 | Subscriptions | Explicit unsubscribe or instance-wide removal | Waits and start subscriptions need their owning lifecycle; sweep does not age them out. |
 | Journal | History level and explicit removal of positive rows on instance delete | Full/State append with history-bearing commits; deletion markers and other non-positive rows remain. No default journal-retention policy is implemented here. |
-| Views and membership | View removal by projector; live membership count uses heartbeat age | Projection can lag; stale node documents/rows are not removed by current sweep. |
+| Membership | Live membership count uses heartbeat age | Stale node documents/rows are not removed by current sweep. |
 | Partition metadata | Fixed partition count | One ownership/cursor record per virtual partition (1,024 by default), plus MongoDB's outside-add clock per partition. Before the node lease amendment, every owned row was renewed by its owner's beat about three times per lease: on PostgreSQL about 161 MB of WAL an hour on an idle four-node cluster at 1,024 (below). Under the amendment an idle process renews one node record per heartbeat; K1b measures it. |
 | Optional commit facts, in-memory prototype only | Retained in the logical instance row; model-owned references can be released in a later commit | Unreleased captures grow the metadata map. The workflow-owned terminal fact remains until instance removal. No EF/Mongo column, TTL or measured WAL cost follows from this probe. |
 
@@ -449,9 +413,9 @@ burst workload; the same two-table experiment's roughly 4% improvement in the st
 measurement's resolution. None is a selected host default.
 The 13 November report did not establish MongoDB/oplog volume, SQL Server/MySQL/SQLite write amplification, production capacity,
 WAL savings from the subsequently built external-values witness, or the size/write amplification of scoped/private
-inbox identity, event allocators, custom handles, guarded windows or immutable commit-time facts. The clock probe
-has no qualified physical-provider mapping. Further measurements must isolate new identity domains, sequence/lock work and contention, and separate baseline
-from guarded-window runs; the updated baseline below does not isolate every such cost.
+inbox identity, event allocators, custom handles or immutable commit-time facts. The clock probe
+has no qualified physical-provider mapping. Further measurements must isolate new identity domains, sequence/lock work and contention;
+the updated baseline below does not isolate every such cost.
 
 The [14 November scoped-inbox measurement](https://github.com/elsa-workflows/elsa-foundation/blob/28911f13c6831438b7e8bd54071bca4ead7a3fe9/prototypes/kernel-model/WRITES.md#14-november-scoped-inbox-foundation)
 uses the current provider shape at kernel source `1b101defd87ae0275f0e2c2762ee317315a881e3`, PostgreSQL 17.11 and
@@ -469,8 +433,8 @@ This is a bounded cost/burst sample, separate from the earlier checked-fence cha
 | Same combined case with the 4 KiB pad | 7,104.464 B | Per start |
 
 The 16-case matrix per variant includes child creation, event-start acceptance, projection and membership. It is
-not a separate stress test of every private identity domain or allocator contention. No guarded commit window or
-physical commit-time facts are enabled. WAL windows include transaction/alignment, catalog and background work;
+not a separate stress test of every private identity domain or allocator contention. No physical
+commit-time facts are enabled. WAL windows include transaction/alignment, catalog and background work;
 State/Minimal windows show catalog activity, so cross-run differences do not identify a causal cost of one field,
 fence or worker change. Driver command and transaction counters are retained; physical wire trips were not measured.
 

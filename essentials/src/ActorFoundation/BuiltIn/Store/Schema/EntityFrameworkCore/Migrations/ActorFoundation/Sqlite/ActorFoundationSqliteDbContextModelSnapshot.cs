@@ -925,12 +925,6 @@ namespace Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.Migratio
                         .IsConcurrencyToken()
                         .HasColumnType("INTEGER");
 
-                    b.Property<long?>("WindowEnd")
-                        .HasColumnType("INTEGER");
-
-                    b.Property<long?>("WindowStart")
-                        .HasColumnType("INTEGER");
-
                     b.HasKey("Id");
 
                     b.ToTable("elsa_engine_partition", (string)null);

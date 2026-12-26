@@ -1,4 +1,5 @@
-import type { KeyboardEventHandler, PointerEventHandler } from "react";
+import type { KeyboardEventHandler, MouseEventHandler, PointerEventHandler } from "react";
+import "./ResizeHandle.css";
 
 export type StudioResizeOrientation = "horizontal" | "vertical";
 
@@ -16,6 +17,7 @@ export function StudioResizeHandle({
   onPointerUp,
   onPointerCancel,
   onLostPointerCapture,
+  onDoubleClick,
   onKeyDown
 }: {
   orientation: StudioResizeOrientation;
@@ -31,6 +33,7 @@ export function StudioResizeHandle({
   onPointerUp?: PointerEventHandler<HTMLDivElement>;
   onPointerCancel?: PointerEventHandler<HTMLDivElement>;
   onLostPointerCapture?: PointerEventHandler<HTMLDivElement>;
+  onDoubleClick?: MouseEventHandler<HTMLDivElement>;
   onKeyDown?: KeyboardEventHandler<HTMLDivElement>;
 }) {
   return <div
@@ -48,6 +51,7 @@ export function StudioResizeHandle({
     onPointerUp={onPointerUp}
     onPointerCancel={onPointerCancel}
     onLostPointerCapture={onLostPointerCapture}
+    onDoubleClick={onDoubleClick}
     onKeyDown={onKeyDown}
   />;
 }

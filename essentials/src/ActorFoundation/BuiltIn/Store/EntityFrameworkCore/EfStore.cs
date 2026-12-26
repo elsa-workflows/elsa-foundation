@@ -12,8 +12,6 @@ public sealed class PartitionEntity
     public int Id { get; set; }
     public string? Owner { get; set; }
     public long Epoch { get; set; }
-    public long? WindowStart { get; set; }
-    public long? WindowEnd { get; set; }
     public long Position { get; set; }
     public bool Died { get; set; }          // the last take found another owner's lease expired
     internal int Backlog { get; set; }
@@ -48,20 +46,6 @@ public sealed class InstanceEntity
     public string? Children { get; set; }
     public int StateVersion { get; set; }
     public bool Retired { get; set; }
-}
-
-public sealed class ProjectionEntity
-{
-    public int Partition { get; set; }
-    public long Position { get; set; }
-}
-
-public sealed class ViewEntity
-{
-    public string Actor { get; set; } = "";
-    public int Partition { get; set; }
-    public long Revision { get; set; }
-    public int Commits { get; set; }
 }
 
 public sealed class MessageEntity
@@ -161,8 +145,6 @@ public class KernelDb : DbContext
     public DbSet<SubscriptionEntity> Subscriptions => Set<SubscriptionEntity>();
     public DbSet<EventEntity> Events => Set<EventEntity>();
     public DbSet<JournalEntity> Journal => Set<JournalEntity>();
-    public DbSet<ProjectionEntity> Projections => Set<ProjectionEntity>();
-    public DbSet<ViewEntity> Views => Set<ViewEntity>();
 
     protected override void OnConfiguring(DbContextOptionsBuilder optionsBuilder)
     {
@@ -269,30 +251,13 @@ public class KernelDb : DbContext
             e.HasKey(j => new { j.Partition, j.Position });
             e.HasIndex(j => new { j.Partition, j.Actor });     // a delete removes its instance's rows, as above
         });
-        if (HoldsRoots)
-        {
-            // The actor list replaces the view of a plain store, and the publications its events.
-            model.Ignore<EventEntity>();
-            model.Ignore<ProjectionEntity>();
-            model.Ignore<ViewEntity>();
-        }
+        if (HoldsRoots) model.Ignore<EventEntity>();       // the publications replace them
         else
         {
             model.Entity<EventEntity>(e =>
             {
                 e.ToTable("Events");
                 e.HasKey(x => new { x.Key, x.Id });
-            });
-            model.Entity<ProjectionEntity>(e =>
-            {
-                e.ToTable("Projections");
-                e.HasKey(p => p.Partition);
-                e.Property(p => p.Partition).ValueGeneratedNever();
-            });
-            model.Entity<ViewEntity>(e =>
-            {
-                e.ToTable("Views");
-                e.HasKey(v => v.Actor);
             });
         }
         Engine.Model(Database, model);      // SQL Server and MySQL: Engines.cs
@@ -309,7 +274,7 @@ public class KernelDb : DbContext
 /// clock instead of the database's. <paramref name="fenceInBatch"/> chooses; null takes the engine's default
 /// (<see cref="FenceInBatch"/>).
 /// </summary>
-public sealed partial class EfStore(Func<KernelDb> create, bool postgres, bool? fenceInBatch = null, bool enableCommitWindow = false) : IKernelStore, IDueBacklogStore, IOwnerPollLookups
+public sealed partial class EfStore(Func<KernelDb> create, bool postgres, bool? fenceInBatch = null) : IKernelStore, IDueBacklogStore, IOwnerPollLookups
 {
     public Func<long>? FoundationClock => null;
 
@@ -317,10 +282,8 @@ public sealed partial class EfStore(Func<KernelDb> create, bool postgres, bool? 
     /// Whether the fence rides in the batch. The default is in the batch on every engine (with
     /// <c>CommitSql.EntityFramework</c> SQL Server keeps the checked fence). The checked fence stays selectable.
     /// </summary>
-    private bool _windowInstalled;
     public bool PhysicalRetirementAvailable => true;
-    public bool SupportsCommitWindow => _windowInstalled;
-    public bool SupportsJobTrialClear => _ordinaryRoots is null && Engine is null or SqlServerEngine or MySqlEngine;
+    public bool SupportsJobTrialClear => _owner is null && Engine is null or SqlServerEngine or MySqlEngine;
 
     public bool FenceInBatch => fenceInBatch ?? Engine?.FenceInBatchByDefault(OwnedCommit) ?? true;
 
@@ -364,12 +327,6 @@ public sealed partial class EfStore(Func<KernelDb> create, bool postgres, bool? 
         if (db.HoldsRoots) throw new NotSupportedException("The EF migrations create this store.");
         await db.Database.EnsureCreatedAsync();
         await RequireStoreVersionsAsync(db, CancellationToken.None);
-        if (enableCommitWindow)
-        {
-            if (!postgres || Engine is not null || !FenceInBatch) throw new NotSupportedException("Commit windows require PostgreSQL and the fence in the batch.");
-            await db.Database.ExecuteSqlRawAsync(PgCommitWindow.Install);
-            _windowInstalled = true;
-        }
         if (Engine is not null) await Engine.CreatedAsync(db, default);
         // The count is fixed when the database is created: one opened at another count would address partitions with no
         // row, or leave some unserved. Nothing is migrated (no data exists before release): recreate it. The
@@ -380,7 +337,6 @@ public sealed partial class EfStore(Func<KernelDb> create, bool postgres, bool? 
             return;
         }
         db.Partitions.AddRange(Enumerable.Range(0, count).Select(id => new PartitionEntity { Id = id }));
-        db.Projections.AddRange(Enumerable.Range(0, count).Select(id => new ProjectionEntity { Partition = id }));
         await db.SaveChangesAsync();
     }
 
@@ -421,7 +377,7 @@ public sealed partial class EfStore(Func<KernelDb> create, bool postgres, bool? 
         var sentAt = System.Diagnostics.Stopwatch.GetTimestamp();
         if (batch.PublicationReservation is not null || batch.Turns.Any(turn => turn.FoundationPublicationSequence is not null && !turn.OpensPark))
             return CommitRootPublicationAsync(batch, sentAt, cancellationToken);
-        return _ordinaryRoots is { } roots ? CommitWorkerRootAsync(roots, batch, sentAt, cancellationToken)
+        return _owner is not null ? CommitWorkerRootAsync(batch, sentAt, cancellationToken)
             : CommitAsync(batch, null, sentAt, cancellationToken);
     }
 
@@ -454,8 +410,6 @@ public sealed partial class EfStore(Func<KernelDb> create, bool postgres, bool? 
         // count that does not match is on a wait, or that subscribes anything and fails with a definite error while the
         // fence holds (a key violation may be a wait that is there), is sent once more with its subscriptions as
         // statements that tolerate both: round trips of their own, on that path only.
-        if (batch.Window is not null && !SupportsCommitWindow)
-            throw new NotSupportedException("This provider cannot enforce the requested commit window.");
         var waits = Waits(batch);
         var careful = false;
         // Both attempts use the original commit-step deadline, including any scoped preparation reads.
@@ -478,10 +432,6 @@ public sealed partial class EfStore(Func<KernelDb> create, bool postgres, bool? 
                 }
                 System.Runtime.ExceptionServices.ExceptionDispatchInfo.Throw(cause);
                 throw;
-            }
-            catch (PostgresException error) when (error.SqlState == PgCommitWindow.Expired)
-            {
-                throw new StoreException(Failure.WindowExpired, "Database commit window expired.", error);
             }
             catch (OutsideFencedSet outside)
             {
@@ -600,13 +550,6 @@ public sealed partial class EfStore(Func<KernelDb> create, bool postgres, bool? 
                 (tokenEpoch, tokenPosition) = (current.Epoch, current.Position);
             }
             var fence = db.Attach(new PartitionEntity { Id = batch.Partition, Epoch = tokenEpoch, Position = tokenPosition }).Entity;
-            if (batch.Window is { } window)
-            {
-                fence.WindowStart = window.FromInclusive;
-                fence.WindowEnd = window.UntilExclusive;
-                db.Entry(fence).Property(p => p.WindowStart).IsModified = true;
-                db.Entry(fence).Property(p => p.WindowEnd).IsModified = true;
-            }
             fence.Position = batch.Position + batch.Positions;
             db.Entry(fence).Property(p => p.Position).IsModified = true;     // a fence must still lock and count the row when k = 0
         }
@@ -810,13 +753,11 @@ public sealed partial class EfStore(Func<KernelDb> create, bool postgres, bool? 
 
     public async ValueTask<IReadOnlyList<InstanceRow>> LoadAsync(IReadOnlyCollection<string> ids, CancellationToken cancellationToken = default)
     {
-        if (_ordinaryRoots is { } roots)
+        if (_owner is not null)
         {
-            if (!roots.Discover)
-                foreach (var id in ids) roots.ForActor(id);
             if (ids.Count == 0) return [];
             await using var snapshot = await StoreSnapshot.OpenAsync(create, cancellationToken, keepPlans: true);
-            return await LoadWorkerRootsAsync(snapshot.Engine, roots, ids, cancellationToken);
+            return await LoadWorkerRootsAsync(snapshot.Engine, ids, cancellationToken);
         }
         await using var db = create();
         await RequireSqliteOperationalFormatAsync(db, cancellationToken);
@@ -966,94 +907,6 @@ public sealed partial class EfStore(Func<KernelDb> create, bool postgres, bool? 
         await RequireStoreVersionsAsync(db, cancellationToken);
         var rows = await db.Journal.AsNoTracking().Where(j => j.Partition == partition && j.Position > after).OrderBy(j => j.Position).Take(take).ToListAsync(cancellationToken);
         return rows.Select(j => new JournalRow(j.Partition, j.Position, j.Actor, j.Revision, j.Entries)).ToList();
-    }
-
-    public async ValueTask<IReadOnlyList<JournalRow>> ReadJournalOfAsync(int partition, string instance, long after, CancellationToken cancellationToken = default)
-    {
-        await using var db = create();      // the index on the journal (Partition, Actor)
-        await RequireStoreVersionsAsync(db, cancellationToken);
-        // With RCSI disabled a SQL Server scan needs range locks to hold its committed image for this statement.
-        var journal = Engine is SqlServerEngine { ReadCommittedSnapshot: false }
-            ? db.Journal.FromSqlRaw("SELECT * FROM [elsa_engine_journal] WITH (HOLDLOCK)")
-            : db.Journal.AsQueryable();
-        var rows = await journal.AsNoTracking().Where(j => j.Partition == partition && j.Actor == instance && j.Position > after).OrderBy(j => j.Position).ToListAsync(cancellationToken);
-        return rows.Select(j => new JournalRow(j.Partition, j.Position, j.Actor, j.Revision, j.Entries)).ToList();
-    }
-
-    private sealed class ProjectionRow
-    {
-        public long Position { get; set; }
-        public long Written { get; set; }
-    }
-
-    public async ValueTask<Projection> ProjectedAsync(int partition, CancellationToken cancellationToken = default)
-    {
-        await using var db = create();
-        await RequireStoreVersionsAsync(db, cancellationToken);
-        var rows = await db.Database.SqlQueryRaw<ProjectionRow>(
-            Q("""SELECT (SELECT "Position" FROM "Projections" WHERE "Partition" = {0}) AS "Position", (SELECT "Position" FROM "elsa_engine_partition" WHERE "Id" = {0}) AS "Written" """),
-            partition).ToListAsync(cancellationToken);
-        return new Projection(rows[0].Position, rows[0].Written);
-    }
-
-    private static readonly TimeSpan ProjectionIdle = TimeSpan.FromSeconds(10);
-
-    public async ValueTask<bool> ProjectAsync(int partition, long from, long to, IReadOnlyList<JournalRow> rows, CancellationToken cancellationToken = default)
-    {
-        await using var db = create();
-        await using var limits = Engine is not MySqlEngine || MySqlSessionLimits.UseOwnPool(db) ? null : await MySqlSessionLimits.SaveAsync(db, cancellationToken);
-        await RequireStoreVersionsAsync(db, cancellationToken);
-        var changes = ViewChange.From(rows);
-        var deleted = changes.Where(v => v.Commits == 0).Select(v => v.Instance).ToArray();
-        var views = changes.Where(v => v.Commits > 0).ToList();
-        if (postgres && Engine is null)
-        {
-            // After the format check, PostgreSQL writes the view and cursor in one statement.
-            // The view rows change only if the cursor still matches the round's starting position.
-            var moved = await db.Database.SqlQueryRaw<int>(
-                """
-                WITH moved AS (UPDATE "Projections" SET "Position" = {0} WHERE "Partition" = {1} AND "Position" = {2} RETURNING 1),
-                up AS (INSERT INTO "Views" ("Actor", "Partition", "Revision", "Commits")
-                       SELECT v.i, {1}, v.r, v.c FROM unnest({3}::text[], {4}::bigint[], {5}::integer[]) AS v(i, r, c) WHERE EXISTS (SELECT 1 FROM moved)
-                       ON CONFLICT ("Actor") DO UPDATE SET "Revision" = excluded."Revision", "Commits" = CASE WHEN excluded."Actor" = ANY({7}::text[]) THEN excluded."Commits" ELSE "Views"."Commits" + excluded."Commits" END),
-                gone AS (DELETE FROM "Views" WHERE "Actor" = ANY({6}::text[]) AND EXISTS (SELECT 1 FROM moved))
-                SELECT COUNT(*)::int AS "Value" FROM moved
-                """,
-                to, partition, from, views.Select(v => v.Instance).ToArray(), views.Select(v => v.Revision).ToArray(), views.Select(v => v.Commits).ToArray(), deleted, views.Where(v => v.Reset).Select(v => v.Instance).ToArray())
-                .ToListAsync(cancellationToken);
-            return moved[0] == 1;
-        }
-        await using var transaction = await (Engine?.BeginAsync(db, cancellationToken) ?? db.Database.BeginTransactionAsync(cancellationToken));
-        // A projection has no lease. Its row lock would hold up the next owner's projector, not its take.
-        if (Engine is MySqlEngine) await db.Database.ExecuteSqlRawAsync("SET " + MySqlSessionAbort.IdleLimit(ProjectionIdle), cancellationToken);
-        var movedRows = await db.Database.ExecuteSqlRawAsync(Q("""UPDATE "Projections" SET "Position" = {0} WHERE "Partition" = {1} AND "Position" = {2}"""), [to, partition, from], cancellationToken);
-        if (movedRows != 1) return false;
-        if (Engine is not null)
-        {
-            await Engine.ProjectViewsAsync(db, partition, rows, cancellationToken);
-            await transaction.CommitAsync(cancellationToken);
-            return true;
-        }
-        foreach (var group in views.GroupBy(v => v.Reset))
-        {
-            string commits = group.Key ? "excluded.\"Commits\"" : "\"Views\".\"Commits\" + excluded.\"Commits\"";
-            foreach (var chunk in group.Chunk(200))     // SQLite: 4 parameters per row
-                await db.Database.ExecuteSqlRawAsync(
-                    $$"""INSERT INTO "Views" ("Actor", "Partition", "Revision", "Commits") VALUES {{string.Join(", ", chunk.Select((_, i) => $"({{{4 * i}}}, {{{4 * i + 1}}}, {{{4 * i + 2}}}, {{{4 * i + 3}}})"))}} ON CONFLICT ("Actor") DO UPDATE SET "Revision" = excluded."Revision", "Commits" = {{commits}} """,
-                    chunk.SelectMany(v => new object[] { v.Instance, partition, v.Revision, v.Commits }), cancellationToken);
-        }
-        foreach (var chunk in deleted.Chunk(500))
-            await db.Database.ExecuteSqlRawAsync(Q($"""DELETE FROM "Views" WHERE "Actor" IN ({string.Join(", ", chunk.Select((_, i) => $"{{{i}}}"))})"""), chunk, cancellationToken);
-        await transaction.CommitAsync(cancellationToken);
-        return true;
-    }
-
-    public async ValueTask<IReadOnlyList<ViewRow>> ReadViewsAsync(IReadOnlyCollection<string> instances, CancellationToken cancellationToken = default)
-    {
-        await using var db = create();
-        await RequireStoreVersionsAsync(db, cancellationToken);
-        var rows = await db.Views.AsNoTracking().Where(v => instances.Contains(v.Actor)).ToListAsync(cancellationToken);
-        return rows.Select(v => new ViewRow(v.Actor, v.Revision, v.Commits)).ToList();
     }
 
     public async ValueTask<int> SweepAsync(CancellationToken cancellationToken = default)

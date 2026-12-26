@@ -57,6 +57,15 @@ export async function structuredLogsJourney(page: Page, info: TestInfo, capture:
   }));
   expect(new Set(heights), "one height for buttons and fields").toEqual(new Set([32]));
   expect(await header.evaluate(element => parseFloat(getComputedStyle(element).paddingInlineStart))).toBeGreaterThanOrEqual(12);
+  // A narrow dock shows cards, which have no columns to resize.
+  const handle = dockTable.getByRole("separator", { name: "Resize Category column", exact: true });
+  if (await handle.count() > 0) {
+    const cell = dockTable.getByRole("row", { name: /Select Information structured log/ }).first().getByRole("cell").nth(3);
+    const width = (await cell.boundingBox())!.width;
+    await handle.focus();
+    for (let step = 0; step < 5; step++) await handle.press("ArrowRight");
+    await expect.poll(async () => Math.round((await cell.boundingBox())!.width - width)).toBe(40);
+  } else expect(info.project.name, "a wide dock has columns to resize").toContain("narrow");
   await dock.getByRole("button", { name: "More structured log actions", exact: true }).click();
   const menu = page.locator(".studio-overflow-menu-popover");
   await expect(menu.getByRole("menuitem", { name: "Clear", exact: true })).toBeInViewport({ ratio: 1 });

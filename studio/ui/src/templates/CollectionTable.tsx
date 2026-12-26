@@ -8,6 +8,11 @@ import "./CollectionPage.css";
 const placeholderRows = 5;
 export const canSelect = <T,>(selection: StudioCollectionPageSelection<T>, item: T) => selection.canSelect?.(item) ?? true;
 
+function ItemName<T>({ column, item }: { column: StudioCollectionPageColumn<T>; item: T }) {
+  const detail = column.detail?.(item);
+  return <>{column.render(item)}{detail ? <div className="studio-collection-detail">{detail}</div> : null}</>;
+}
+
 /** Without items, the table shows placeholder rows. Roles are explicit because the phone layout replaces the table display. */
 export function CollectionTable<T>({ title, items, getKey, columns, onOpen, rowActions, selection, loadingLabel }:
   Pick<StudioCollectionPageProps<T>, "title" | "items" | "getKey" | "columns" | "onOpen" | "rowActions" | "selection"> & { loadingLabel?: string }) {
@@ -36,10 +41,10 @@ export function CollectionTable<T>({ title, items, getKey, columns, onOpen, rowA
         {items.length === 0
           ? Array.from({ length: placeholderRows }, (_, index) => <tr key={index} aria-hidden="true">{cells(() => <span className="studio-skeleton" />)}</tr>)
           : items.map(item => <tr key={getKey(item)} role="row" aria-selected={selection?.selected.has(getKey(item))} {...studioRowInteraction<HTMLTableRowElement>(onOpen && (() => onOpen(item)))}>
-              {cells((column, index) => index === 0 && selection && selectable.includes(getKey(item))
+              {cells((column, index) => index > 0 ? column.render(item) : selection && selectable.includes(getKey(item))
                 ? <div className="studio-collection-selectable"><input type="checkbox" className="studio-collection-select" aria-label={`Select ${selection.getLabel(item)}`}
-                    checked={selection.selected.has(getKey(item))} onChange={event => select([getKey(item)], event.currentTarget.checked)} /><div>{column.render(item)}</div></div>
-                : column.render(item))}
+                    checked={selection.selected.has(getKey(item))} onChange={event => select([getKey(item)], event.currentTarget.checked)} /><div><ItemName column={column} item={item} /></div></div>
+                : <ItemName column={column} item={item} />)}
               {rowActions ? <td role="cell" data-kind="actions"><OverflowMenu ariaLabel={`Actions for ${rowActions.getLabel(item)}`} items={rowActions.getItems(item)} /></td> : null}
             </tr>)}
       </tbody>

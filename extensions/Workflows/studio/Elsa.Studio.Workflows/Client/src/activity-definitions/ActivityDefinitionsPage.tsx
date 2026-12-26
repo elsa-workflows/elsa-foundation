@@ -14,7 +14,7 @@ import type {
   StudioWorkflowRunInputEditorContribution
 } from "@elsa-workflows/studio-sdk";
 import { authSessionEndedEvent, authSessionStartedEvent, useStudioWorkspaceWhenActive } from "@elsa-workflows/studio-sdk";
-import { StatusChip, StudioDataGrid, StudioDataGridRow, StudioCollectionFooter, CopyableIdentifier, OverflowMenu, StudioButton, StudioCollectionEmptyState, StudioPageHeader, StudioSearchInput, StudioResultState, SkeletonRows, StudioField, StudioTimestamp, type OverflowMenuItem } from "@elsa-workflows/studio-ui";
+import { StatusChip, StudioDataGrid, StudioDataGridRow, StudioCollectionFooter, CopyableIdentifier, OverflowMenu, StudioButton, StudioCollectionEmptyState, StudioPageHeader, StudioSearchInput, StudioResultState, SkeletonRows, StudioField, StudioTimestamp, useReturnToRow, type OverflowMenuItem } from "@elsa-workflows/studio-ui";
 import {
   isActivityDefinitionEnumValue,
   type ActivityDefinitionCollectionRequest,
@@ -25,6 +25,7 @@ import { isActivityDefinitionTimestamp, formatActivityVersion, resolveActivityDe
 import { activityDesignKeys, archiveActivityDefinition, classifyActivityDefinitionReadFailure, isInvalidActivityDefinitionCursor, redactActivityDefinitionManagementCache, restoreActivityDefinition, useActivityAuthoringCapabilities, useActivityDefinitions } from "./activityDesignApi";
 import { activityDefinitionDurationBucket, activityDefinitionResultBand, observeActivityDefinitions } from "./activityDefinitionObservability";
 import { WorkflowLazyBoundary } from "../shared/WorkflowLazyBoundary";
+import { useMayManageActivities } from "../shared/useMayManageActivities";
 import { WorkflowListIdentifiers } from "../shared/WorkflowListIdentifiers";
 import { getDialogs } from "../shared/dialogs";
 import { getNotifications } from "../shared/notifications";
@@ -259,6 +260,7 @@ function writeRouteState(route: RouteState, mode: "push" | "replace", collection
 function ActivityDefinitionCollection({ context, baseUrl, authorityRevision, authorizationInvalidating, activityEditors, onHistoryContextChange, tools, onNavigateToTool, onOpen, onCreated }: { context: StudioEndpointContext; baseUrl: string; authorityRevision: number; authorizationInvalidating: boolean; activityEditors: StudioActivityDefinitionImplementationEditorContribution[]; onHistoryContextChange(context: ActivityCollectionHistoryContext): void; tools: readonly CollectionTool[]; onNavigateToTool(path: string): void; onOpen(definitionId: string, section?: string | null, publicationReview?: boolean): void; onCreated(definitionId: string, draftId: string): void }) {
   useStudioTimeZone();
   const queryClient = useQueryClient();
+  const mayManage = useMayManageActivities();
   const capabilitiesQuery = useActivityAuthoringCapabilities(context);
   const providers = capabilitiesQuery.data?.providers ?? [];
   const [restoredContext] = useState(() => readActivityHistoryMetadata()?.collection ?? null);
@@ -318,6 +320,8 @@ function ActivityDefinitionCollection({ context, baseUrl, authorityRevision, aut
   const mustDiscardData = failure === "forbidden" || failure === "unavailable";
   const rejectedContinuation = failure === "expired" || invalidCursor;
   const data = authorizationInvalidating || scopeChanged || mustDiscardData || rejectedContinuation || freshPageRequired ? undefined : query.data;
+  const pageRef = useRef<HTMLElement>(null);
+  const rememberOpened = useReturnToRow(pageRef, data?.items.map(item => item.definition.definitionId) ?? [], !data);
   const canOpenRowActions = Boolean(data && query.isSuccess && !query.isError && !query.isPlaceholderData && !authorizationInvalidating && !scopeChanged && !mustDiscardData && !rejectedContinuation && !freshPageRequired);
   const defaultDesignedView = !archivedOnly && authority === "Design" && !searchInput.trim() && !selectedProviderKey;
   const filtersActive = Boolean(archivedOnly || searchInput.trim() || selectedProviderKey || authority !== "Design");
@@ -392,6 +396,7 @@ function ActivityDefinitionCollection({ context, baseUrl, authorityRevision, aut
   const openDefinition = (definition: ActivityDefinitionManagementView, section: string | null = null, publicationReview = false) => {
     observeActivityDefinitions({ event: "open-definition", surface: "collection" });
     onHistoryContextChange(historyContext);
+    rememberOpened(definition.definition.definitionId);
     onOpen(definition.definition.definitionId, section, publicationReview);
   };
   const refresh = () => {
@@ -489,9 +494,9 @@ function ActivityDefinitionCollection({ context, baseUrl, authorityRevision, aut
   };
 
   return (
-    <main className="studio-page ad-page ad-designed-collection" aria-labelledby="activity-definitions-title">
+    <main ref={pageRef} className="studio-page ad-page ad-designed-collection" aria-labelledby="activity-definitions-title">
       <StudioPageHeader title="Activity definitions" titleId="activity-definitions-title" description={archivedOnly ? "Archived definitions are hidden from new authoring and activity selection until restored." : "Design reusable activities here. Drafts stay editable, while published versions remain in history."} refresh={{ id: "activity-definitions", label: "Refresh activity definitions", onRefresh: refresh, refreshing: refreshPending, autoRefresh: true }} actions={<div className="studio-page-actions">
-        {!archivedOnly ? <StudioButton variant="primary" size="md" onClick={() => setCreateOpen(true)}>New activity definition</StudioButton> : null}
+        {mayManage && !archivedOnly ? <StudioButton variant="primary" size="md" onClick={() => setCreateOpen(true)}>New activity definition</StudioButton> : null}
         <details className="ad-collection-disclosure ad-tools-disclosure">
           <summary>Tools</summary>
           <div className="ad-disclosure-panel">
@@ -527,8 +532,8 @@ function ActivityDefinitionCollection({ context, baseUrl, authorityRevision, aut
       {data && !query.isError && !authorizationInvalidating && data.items.length === 0 ? <StudioCollectionEmptyState
         icon={<Database size={24} aria-hidden />}
         title={archivedOnly ? "No archived Activity Definitions" : defaultDesignedView ? "No designed activities yet" : filtersActive ? "No Activity Definitions match" : "No Activity Definitions available"}
-        description={archivedOnly ? "Definitions appear here after they are archived." : defaultDesignedView ? "Create a reusable activity definition, or browse built-in activities to see source-owned entries." : filtersActive ? "Clear or change the server-side filters to search the authorized collection again." : "No authorized Activity Definitions are available in this scope."}
-        actions={defaultDesignedView ? <><StudioButton variant="primary" onClick={() => setCreateOpen(true)}>New activity definition</StudioButton><StudioButton onClick={() => { setArchivedOnly(false); setAuthority("ProviderSource"); }}>Browse built-in activities</StudioButton></> : filtersActive ? <StudioButton onClick={() => { setSearchInput(""); setSelectedProviderKey(""); setArchivedOnly(false); setAuthority("Design"); }}>Clear filters</StudioButton> : null}
+        description={archivedOnly ? "Definitions appear here after they are archived." : defaultDesignedView ? `${mayManage ? "Create a reusable activity definition, or browse" : "Browse"} built-in activities to see source-owned entries.` : filtersActive ? "Clear or change the server-side filters to search the authorized collection again." : "No authorized Activity Definitions are available in this scope."}
+        actions={defaultDesignedView ? <>{mayManage ? <StudioButton variant="primary" onClick={() => setCreateOpen(true)}>New activity definition</StudioButton> : null}<StudioButton onClick={() => { setArchivedOnly(false); setAuthority("ProviderSource"); }}>Browse built-in activities</StudioButton></> : filtersActive ? <StudioButton onClick={() => { setSearchInput(""); setSelectedProviderKey(""); setArchivedOnly(false); setAuthority("Design"); }}>Clear filters</StudioButton> : null}
       /> : null}
       {data && data.items.length > 0 ? <>
         <StudioDataGrid className="studio-table-container studio-collection-table ad-collection" aria-label="Activity Definitions" aria-rowcount={data.totalCount}>
@@ -556,7 +561,7 @@ function ActivityDefinitionCollection({ context, baseUrl, authorityRevision, aut
                 ? (definition.actions.some(action => action.action === "restore-definition" && action.allowed)
                   ? [{ id: "restore", label: "Restore", onSelect: () => void restoreDefinition(definition) }]
                   : [])
-                : designOwned ? [
+                : designOwned && mayManage ? [
                   { id: "edit", label: "Edit", onSelect: () => openDefinition(definition) },
                   ...(definition.lifecycle.draftCount > 0 ? [{ id: "publish", label: "Publish", onSelect: () => openDefinition(definition, "drafts", true) }] : []),
                   ...(definition.actions.some(action => action.action === "archive-definition" && action.allowed)

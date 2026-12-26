@@ -8,11 +8,20 @@ using IsolationLevel = System.Data.IsolationLevel;
 namespace Kernel.EntityFramework;
 
 /// <summary>
-/// What PostgreSQL does in the first round trip of a transaction: it holds the store's format, checks it, and answers the first
-/// commands of the transaction.
+/// What PostgreSQL does in the first round trip of a transaction: it holds the store's format, checks it, limits how long the transaction may
+/// idle, and answers the first commands of the transaction.
 /// </summary>
 internal static class PostgresFormatHold
 {
+    /// <summary>How long a transaction of the engine may idle before PostgreSQL ends it.</summary>
+    internal static readonly long LongestIdleMilliseconds = (long)Defaults.Lease.TotalMilliseconds;
+
+    // A host that loses power or its network can't tell PostgreSQL that its transaction is over. Without a limit the transaction keeps its
+    // locks for as long as TCP takes to notice, which is hours, and the host that takes over waits for them. An owner that idles for a lease has
+    // lost its partitions anyway.
+    private static readonly string LimitIdleTime = FormattableString.Invariant(
+        $"pg_catalog.set_config('idle_in_transaction_session_timeout', '{LongestIdleMilliseconds}', true)");
+
     /// <summary>
     /// Keeps the store's format from changing until the transaction ends, and refuses a store of another format.
     /// </summary>
@@ -20,18 +29,17 @@ internal static class PostgresFormatHold
         HoldAsync(db, [], static (_, head, _) => Task.FromResult(head), token);
 
     /// <summary>
-    /// Holds the store's format and reads the first-generation bindings of <paramref name="actors"/> and <paramref name="references"/> in
-    /// <paramref name="partition"/>. With <paramref name="checkedFences"/> it also locks those unchanged fences and returns the database
+    /// Holds the store's format and reads the first-generation bindings of <paramref name="actors"/> and <paramref name="references"/>.
+    /// With <paramref name="checkedFences"/> it also locks those unchanged fences and returns the database
     /// time, or null when one changed.
     /// </summary>
-    internal static Task<(IReadOnlyList<EfStore.WorkerRoot> Roots, long? FenceTime)> ReadMarkBindingsAsync(KernelDb db, int? partition,
+    internal static Task<(IReadOnlyList<EfStore.WorkerRoot> Roots, long? FenceTime)> ReadMarkBindingsAsync(KernelDb db,
         string[] actors, string[] references, IReadOnlyList<PartitionFence>? checkedFences, CancellationToken token)
     {
         var bindings = new NpgsqlBatchCommand("""
             SELECT "Tenant", "Reference", "Actor", "Partition", "Fingerprint" FROM "elsa_engine_root"
-            WHERE ($1::integer IS NULL OR "Partition" = $1) AND "Creation" = 1 AND ("Actor" = ANY($2) OR "Reference" = ANY($3))
+            WHERE "Creation" = 1 AND ("Actor" = ANY($1) OR "Reference" = ANY($2))
             """);
-        bindings.Parameters.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Integer, Value = (object?)partition ?? DBNull.Value });
         bindings.Parameters.Add(new NpgsqlParameter<string[]> { TypedValue = actors });
         bindings.Parameters.Add(new NpgsqlParameter<string[]> { TypedValue = references });
         List<NpgsqlBatchCommand> commands = [bindings];
@@ -85,7 +93,8 @@ internal static class PostgresFormatHold
             else
                 batch.BatchCommands.Add(VersionCommand("""SELECT 1 FROM "elsa_engine_store_version" WHERE "Id" = $1 FOR SHARE"""));
             batch.BatchCommands.Add(VersionCommand($"""
-                SELECT version."StoreSchema", version."MessageProtocol", version."JournalCodec", {EfStore.RootClockMilliseconds}, issuer."Key", issuer."PartitionCount"
+                SELECT version."StoreSchema", version."MessageProtocol", version."JournalCodec", {EfStore.RootClockMilliseconds}, issuer."Key", issuer."PartitionCount",
+                    {LimitIdleTime}
                 FROM "elsa_engine_store_version" version LEFT JOIN "elsa_engine_reference_issuer" issuer ON issuer."Singleton"
                 WHERE version."Id" = $1
                 """));

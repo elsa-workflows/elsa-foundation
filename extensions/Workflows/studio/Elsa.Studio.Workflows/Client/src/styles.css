@@ -163,17 +163,10 @@
 }
 
 .wf-detail-header__actions {
-  display: flex;
-  min-width: 0;
   flex: 0 1 auto;
-  align-items: center;
   justify-content: flex-end;
-  gap: 6px;
-  flex-wrap: wrap;
   margin-left: auto;
 }
-
-.wf-detail-header__actions .studio-refresh-buttons .studio-refresh-main { width: 28px; height: 28px; }
 
 .wf-page--run-workbench > .wf-lazy-state {
   min-height: 0;

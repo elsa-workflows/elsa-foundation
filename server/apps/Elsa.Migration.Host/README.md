@@ -100,8 +100,8 @@ this host allow that Studio host's two local addresses (`http://localhost:5087`,
 frontend first (`pnpm build` in `Studio`), as for any Studio app from source.
 
 This host doesn't advertise `elsa.api.standalone-triggers`, `elsa.api.workflow-dashboard`, `elsa.api.attention` or
-`elsa.api.secrets`, so Studio hides the standalone triggers screens, the portfolio, run-health and needs-attention widgets,
-the Attention widget and Secrets.
+`elsa.api.secrets`, so Studio hides the standalone triggers screens, the portfolio and run-health widgets, the Attention
+widget and Secrets.
 
 The definitions list shows the imported definitions. At startup the host gives each imported definition that has no
 draft one, cloned from its newest imported version, so Studio opens it in the designer. Edit it there and publish:

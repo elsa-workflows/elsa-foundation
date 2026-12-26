@@ -19,16 +19,15 @@ internal static class ProductStore
     internal static KernelDb OpenPostgres(DbContextOptions<KernelDb> options) =>
         PostgresPreviewHosting.CreateShippedContext(options, WorkflowActor.WorkflowActor.ActorType);
 
-    /// <summary>Binds partition 0 of a new owner and returns the adapter its worker runs <paramref name="actor"/> through.</summary>
+    /// <summary>Binds a new owner and returns the adapter its worker runs <paramref name="actor"/> through.</summary>
     internal static async Task<ActorAdapter> BindOwnerAsync(EfStore store, Contract.IActorType actor, CancellationToken token)
     {
         await store.PrepareOwnerAsync(token);
-        var (roots, _) = await store.BindWorkerPartitionAsync(0, token);
-        return Adapter(store, roots, actor);
+        return Adapter(store, store.BindWorkerNode(), actor);
     }
 
-    internal static ActorAdapter Adapter(EfStore store, EfStore.WorkerRoots roots, Contract.IActorType actor) =>
-        new(store.WorkerHeaders(roots), actor, store.RootSelfIssuer, store.RootJobHandle,
+    internal static ActorAdapter Adapter(EfStore store, EfStore.OwnerBinding owner, Contract.IActorType actor) =>
+        new(store.WorkerHeaders(owner), actor, store.RootSelfIssuer, store.RootJobHandle,
             rootTimedJobClock: store.ReadRootTimedJobPublicationTimeAsync, rootHeldReplies: true,
             rootTerminalOutputLimit: EfStore.RootContentBytes);
 

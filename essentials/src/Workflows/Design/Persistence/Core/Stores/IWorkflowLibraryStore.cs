@@ -16,7 +16,8 @@ public interface IWorkflowLibraryStore
     Task<WorkflowLibraryPage> ListDefinitionsAsync(WorkflowLibraryQuery query, string? subjectId, CancellationToken cancellationToken = default);
     Task<WorkflowLibraryPage> ListDefinitionsAsync(WorkflowLibraryQuery query, string? subjectId,
         WorkflowLibraryReadScope readScope, CancellationToken cancellationToken = default);
-    Task<IReadOnlyDictionary<string, string>> GetVersionLabelsAsync(IReadOnlyList<string> versionIds, CancellationToken cancellationToken = default);
+    /// <summary>The saved versions with these identities, keyed by identity. An unknown identity is left out.</summary>
+    Task<IReadOnlyDictionary<string, WorkflowDefinitionVersionProjection>> GetVersionsAsync(IReadOnlyList<string> versionIds, CancellationToken cancellationToken = default);
     Task<WorkflowOrganization?> GetOrganizationAsync(string definitionId, CancellationToken cancellationToken = default);
     Task<WorkflowOrganization> ReplaceTagsAsync(string definitionId, string revision, IReadOnlyList<WorkflowTagAssignment> tags,
         string actorId, string operationKey, CancellationToken cancellationToken = default);

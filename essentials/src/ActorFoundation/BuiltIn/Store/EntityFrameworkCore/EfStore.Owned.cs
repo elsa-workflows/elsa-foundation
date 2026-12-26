@@ -107,12 +107,11 @@ public sealed partial class EfStore
             await eventCheckpoint.PrepareAsync(db, cancellationToken);
         var commands = new List<OwnedCommand>();
         var c = new OwnedCommand(dialect, db.Model) { HasFence = checkedMarkTime is null };
-        var window = batch.Window;
         if (abort is not null) c.Statement("SET " + MySqlSessionAbort.IdleLimit(batch.Lease));       // in the fence's own round trip
         // The fence is the first write (the partition rows are locked first, k of them in ascending partition id).
         // The checked mode sends other writes after the fence holds. The in-batch mode sends them with the fence.
         var fences = Fenced(batch);
-        if (c.HasFence) dialect.Fence(c, fences, window, Unfenced, FenceIgnoresCount);
+        if (c.HasFence) dialect.Fence(c, fences, Unfenced, FenceIgnoresCount);
         // An owned batch, one fence or several: each turn writes its own partition's rows and journal, each mark takes the
         // epoch of its message's partition, and a mark, consume or done may touch only the fenced partitions' messages
         // (InboxKey does not name its partition, so the statements carry the bound and their counts check it).
@@ -244,25 +243,6 @@ public sealed partial class EfStore
         {
             RetiredReplies = db.RetiredReplies ?? [], InboxWrites = db.InboxWrites
         };
-    }
-
-    /// <summary>
-    /// The fence alone, for k rows, as a transaction of its own: positions move where every
-    /// (Id, Epoch, Position) is what the owner believes; one row that does not match refuses the whole statement. Returns
-    /// database time, or null when refused.
-    /// </summary>
-    public async ValueTask<long?> FenceAsync(IReadOnlyList<FenceRow> rows, CancellationToken cancellationToken = default)
-    {
-        var dialect = RequireDialect();
-        await using var db = create();
-        await using var transaction = await (Engine?.BeginAsync(db, cancellationToken) ?? db.Database.BeginTransactionAsync(cancellationToken));
-        await RequireSqliteOperationalFormatAsync(db, cancellationToken);
-        var c = new OwnedCommand(dialect, db.Model) { HasFence = true };
-        dialect.Fence(c, rows.OrderBy(r => r.Id).ToArray(), null, Unfenced, FenceIgnoresCount);
-        var result = await RunAsync(db, dialect, c, cancellationToken);
-        if (!result.Landed) return null;
-        await transaction.CommitAsync(cancellationToken);
-        return result.Now;
     }
 
     /// <summary>
