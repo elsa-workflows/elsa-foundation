@@ -39,6 +39,35 @@ internal static class InputOrder
     }
 
     /// <summary>
+    /// The command that cuts the inbox, of the commands that are due: the one that became due first. Of those due at the
+    /// same moment, rows go by the order in which they were written and messages in memory by when the worker first saw
+    /// them; a row and a message in memory are compared by when the worker first saw each, because a message in memory
+    /// has no place among the rows.
+    /// </summary>
+    public static Delivery? EarliestCommand(IEnumerable<Delivery> due)
+    {
+        Delivery? durable = null, local = null;
+        var earliest = long.MaxValue;
+        foreach (var item in due)
+        {
+            var at = item.Message.Due ?? item.ObservedAt;
+            if (at > earliest) continue;
+            if (at < earliest)
+            {
+                earliest = at;
+                durable = local = null;
+            }
+            if (item.Durable)
+            {
+                if (durable is null || item.Seq < durable.Seq) durable = item;
+            }
+            else if (local is null || item.ObservedOrder < local.ObservedOrder) local = item;
+        }
+        if (durable is null) return local;
+        return local is not null && local.ObservedOrder < durable.ObservedOrder ? local : durable;
+    }
+
+    /// <summary>
     /// Whether the workflow takes a message before the command that cuts its inbox. Without such a command every
     /// message is in front, and a command is never in front of another.
     /// </summary>
