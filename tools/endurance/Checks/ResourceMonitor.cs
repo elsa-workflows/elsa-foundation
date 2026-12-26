@@ -32,8 +32,8 @@ internal sealed class ResourceMonitor(ElsaCluster cluster, PostgresServer postgr
     {
         if (DateTimeOffset.UtcNow - _startedAt < settings.Retention * 4) return;
 
-        // Only the first host lives through the whole run.
-        foreach (var (name, series) in All.Where(series => series.Key.StartsWith(cluster.Hosts[0].Name) || !series.Key.StartsWith("host-")))
+        // Only the first host lives through the whole run, and in a run with an upgrade no host does.
+        foreach (var (name, series) in All.Where(series => !series.Key.StartsWith("host-") || series.Key.StartsWith(cluster.Hosts[0].Name) && settings.UpgradeTo is null))
         {
             var quarter = series.Values.Count / 4;
             var before = Median(series.Values.Skip(quarter).Take(quarter));

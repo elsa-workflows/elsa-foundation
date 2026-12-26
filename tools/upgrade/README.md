@@ -39,4 +39,4 @@ It takes one to eight minutes, and the exit code is 0 when it passes. The log of
 another file.
 
 It judges how runs end, not each step on the way: that a repeated step keeps its key and its results is what the endurance test
-checks, within one version. It doesn't cover SQL Server and MySQL, or old and new hosts that work side by side.
+checks, and with `--upgradeTo` it does so while old and new hosts work side by side. It doesn't cover SQL Server and MySQL.
