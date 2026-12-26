@@ -1259,6 +1259,22 @@ describe("Activity Definitions experience", () => {
     await rendered.unmount();
   });
 
+  it("opens a published version for someone who may not edit it", async () => {
+    auth.permissions = ["activities/design:read"];
+    const rendered = renderPage(async (url: string) => {
+      if (url === "/capabilities") return capabilities();
+      if (url === "/design/activities/definitions/definition-1") return definition();
+      if (url.startsWith("/design/activities/definitions/definition-1/versions?")) return page([version()]);
+      if (url === "/design/activities/versions/version-1") return versionDetail();
+      throw new Error(`Unexpected GET ${url}`);
+    }, undefined, "/workflows/activity-definitions?definition=definition-1&section=versions&version=version-1");
+    await waitFor(() => buttonByText(rendered.container, "Open this version"));
+    click(buttonByText(rendered.container, "Open this version"));
+    expect(new URLSearchParams(window.location.search).get("section")).toBe("editor");
+    expect(new URLSearchParams(window.location.search).get("version")).toBe("version-1");
+    await rendered.unmount();
+  });
+
   it("opens an authorized exact immutable version directly in the editor without eagerly creating a draft", async () => {
     const navigateToStudioPath = vi.fn();
     const postJson = vi.fn();

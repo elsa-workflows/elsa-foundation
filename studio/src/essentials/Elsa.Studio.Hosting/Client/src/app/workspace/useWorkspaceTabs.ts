@@ -328,7 +328,13 @@ export function useWorkspaceTabs({ scope, qualifyPath, resourceKeyOf, titleOf, c
       const owner = findShowing(location, { excludeId: current.activeId, matchLists: false });
       if (owner) {
         event.stopImmediatePropagation();
+        // A screen that replaced its own address, such as an overview that forwards to its only draft, has nothing
+        // left to show: its tab closes. Keeping it would leave two tabs that send each other to the same resource.
+        const forwarded = locationBeforePushRef.current === null && activeLocationRef.current === location;
+        if (forwarded) activeLocationRef.current = getActiveTab(current).location;
         switchTo(owner.id, "replace");
+        const left = stateRef.current.tabs.find(tab => tab.id === current.activeId);
+        if (forwarded && left && !left.pinned && !left.guarded) commit(removeTabs(stateRef.current, new Set([left.id])));
         return;
       }
       const nextPath = locationPathname(location);
