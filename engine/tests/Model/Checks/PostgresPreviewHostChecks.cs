@@ -60,15 +60,10 @@ internal static class PostgresPreviewHostChecks
 
         var hang = new StalledHeartbeat();
         var watched = new DbContextOptionsBuilder<EngineDb>(data).AddInterceptors(hang).Options;
-        var escalated = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
-        var failure = new InvalidOperationException("Fixture escalation failed.");
+        var escalations = new List<string>();
         EngineDb OpenWatched() => Open(watched);
         await using var service = new PostgresPreviewHostedService(OpenWatched, "preview-host",
-            actor, message =>
-            {
-                escalated.TrySetResult(message);
-                throw failure;
-            }, new() { PollInterval = TimeSpan.FromMilliseconds(25) },
+            actor, escalations.Add, new() { PollInterval = TimeSpan.FromMilliseconds(25) },
             requests: PostgresPreviewHosting.CreateRequests(OpenWatched, "preview-host", actor.Type));
         if (service.LastError is not null)
             throw new InvalidOperationException("A node that has not started has no runtime error.");
@@ -88,18 +83,19 @@ internal static class PostgresPreviewHostChecks
 
             hang.Arm();
             await hang.Entered.Task.WaitAsync(stop);
-            var message = await escalated.Task.WaitAsync(stop);
-            if (!message.Contains("heartbeat", StringComparison.Ordinal) || hang.Released.Task.IsCompleted)
-                throw new InvalidOperationException("The watchdog did not escalate the stalled owner heartbeat.");
-            Console.WriteLine("ok the host watchdog invokes the supplied escalation policy for an entered heartbeat");
-            while (service.LastError is null) await Task.Delay(25, stop);
-            if (service.LastError != failure)
-                throw new InvalidOperationException("The hosted service must report the watchdog loop error.", service.LastError);
-            Console.WriteLine("ok the hosted service reports the watchdog loop error");
+            // By now the lease is over, and the watchdog has cancelled the heartbeat and left it behind.
+            await Task.Delay(3 * Defaults.Lease, stop);
+
+            var next = await ingress.SendAsync(scope, new Contract.Target.Start(new(actor.Type, "fixture")),
+                "start-after-stall", Contract.Kinds.Start, cancellationToken: stop);
+            while (await reads.GetAsync(scope, next.Actor!.Value, stop) is not { Header.Status: Contract.ActorStatus.Finished })
+                await Task.Delay(25, stop);
+            if (escalations.Count > 0)
+                throw new InvalidOperationException("The host must go on beside the stalled heartbeat, without ending the process.");
+            Console.WriteLine("ok the host takes its partitions again and serves a new actor, while the old heartbeat still hangs");
         }
         finally
         {
-            // This fixture records the process-termination policy and releases the synthetic call to leave normally.
             hang.Released.TrySetResult();
         }
         await service.StopAsync(stop);
