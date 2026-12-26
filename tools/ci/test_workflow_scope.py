@@ -30,6 +30,19 @@ class WorkflowScopeTests(unittest.TestCase):
                 self.assertTrue(self.selected(paths=[path])['engine'])
         self.assertFalse(self.selected(paths=['studio/src/Feature.ts'])['engine'])
 
+    def test_central_api_inputs_follow_only_the_owning_projects_filters(self):
+        projects = ['studio/src/essentials/Elsa.Studio.Core/Elsa.Studio.Core.csproj',
+                    'foundation/Mediator/src/Elsa.Mediator/Elsa.Mediator.csproj',
+                    'engine/src/Activities/Contracts/Elsa.Activities.Contracts.csproj']
+        for project in projects:
+            baseline = f'eng/public-api/{Path(project).stem}/PublicAPI.Unshipped.txt'
+            with self.subTest(project=project), patch.object(scope.subprocess, 'run') as run:
+                run.side_effect = [scope.subprocess.CompletedProcess([], 0, baseline),
+                                   scope.subprocess.CompletedProcess([], 0, '\0'.join(projects))]
+                paths = scope.changed_paths('pull_request', {}, 'a' * 40)
+                self.assertEqual([baseline, project], paths)
+                self.assertEqual(self.selected(paths=[project]), self.selected(paths=paths))
+
     def test_package_evidence_sees_the_whole_change(self):
         changed = ['tools/versioning/package-evidence/generate.mjs', 'docs/README.md']
         self.assertTrue(self.selected('merge_group', changed)['package-evidence'])

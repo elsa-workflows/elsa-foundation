@@ -676,6 +676,11 @@ jobs:
       - name: Restore the evaluated source dependency graphs
         run: bash tools/architecture/restore-ci-project-graph.sh --locked-mode -p:WarningsNotAsErrors=NU1603
 
+      - name: Verify the public API baseline inventory
+        run: |
+          python3 tools/versioning/test_public_api.py
+          python3 tools/versioning/public_api.py --check
+
       - name: Build the architecture guards
         run: dotnet build tests/Architecture/Tests/Elsa.Architecture.Tests.csproj -c Release --no-restore -p:WarningsNotAsErrors=NU1603
 
