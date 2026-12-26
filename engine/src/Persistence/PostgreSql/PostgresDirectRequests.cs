@@ -65,12 +65,13 @@ public sealed class PostgresDirectRequests : IReplyTransport
         return BindProtectedRootStarts(scope, protect);
     }
 
-    internal IProtectedRootStarts BindProtectedRootStarts(Contract.BoundScope scope, ProtectRootStartAsync protect)
+    /// <param name="triggered">Whether these starts are due for a trigger that the runtime stored earlier, so that they are never held back.</param>
+    internal IProtectedRootStarts BindProtectedRootStarts(Contract.BoundScope scope, ProtectRootStartAsync protect, bool triggered = false)
     {
         if (_startType is not { } actorType)
             throw new InvalidOperationException("Configure PostgreSQL root start protection before binding one-way starts.");
         return new BoundProtectedRootStarts(actorType,
-            (operation, spec, token, caller) => admission.StartProtectedAsync(new(scope.Tenant, operation, spec), protect, token, caller),
+            (operation, spec, token, caller) => admission.StartProtectedAsync(new(scope.Tenant, operation, spec, Triggered: triggered), protect, token, caller),
             (reference, token) => admission.ReadRootBirthFingerprintAsync(scope.Tenant, reference, token));
     }
 
@@ -157,6 +158,8 @@ public sealed class PostgresDirectRequests : IReplyTransport
             admission.PublishRequestAsync(request, key, payload, token);
 
         public ValueTask<long> ReadClockAsync(CancellationToken token) => admission.ReadTimeAsync(token);
+
+        public void RequireRoomForStart(string tenant) => admission.Pressure?.RequireRoomForStart(tenant);
 
         public async Task<string?> StartAsync(HeldRootRequest request, StartSpec spec, CancellationToken token)
         {

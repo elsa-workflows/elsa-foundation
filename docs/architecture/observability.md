@@ -1171,7 +1171,7 @@ Park decision.
     `PayloadLength` column on the message row, written at insert from the encoded `Payload` and `Start.Input` and
     never changed, which the page projects with the other metadata (proposed, a K3 store field; it is one of the
     fixed-width fields the metadata bound already counts). Existing prototype behaviour: no store keeps a length
-    today; the EF row holds `Payload` and `Start` as text with no length column (`MessageEntity`, `EfStore.cs` 60–82)
+    today; the EF row holds `Payload` and `Start` as text with no length column (`MessageEntity` in `EngineEntities.cs`)
     and the in-memory row holds the message itself (`MessageRow`, `InMemoryStore.cs` 23–29).
   - **The owner's count.** A healthy owner knows u and b from memory: which restored rows it has polled and handed
     off. The rows of the open Resolution are the not-`Done` rows with its `ReleasedBy`; where the owner needs the

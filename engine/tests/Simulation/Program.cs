@@ -257,6 +257,12 @@ if (args.Contains("--backlog-worker-check"))
     await BacklogWorkerChecks.Run((ok, name) => { Console.WriteLine($"{(ok ? "ok" : "FAIL")} {name}"); failed |= !ok; });
     return failed ? 1 : 0;
 }
+if (args.Contains("--start-brake-check"))
+{
+    var failed = false;
+    await StartBrakeChecks.Run((ok, name) => { Console.WriteLine($"{(ok ? "ok" : "FAIL")} {name}"); failed |= !ok; });
+    return failed ? 1 : 0;
+}
 if (args.Contains("--backlog-store-check"))
 {
     var failed = false;

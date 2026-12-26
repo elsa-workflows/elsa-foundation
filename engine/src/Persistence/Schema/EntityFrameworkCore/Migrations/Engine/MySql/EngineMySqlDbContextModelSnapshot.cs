@@ -1034,6 +1034,10 @@ namespace Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.Migration
                         .UseCollation("utf8mb4_0900_bin")
                         .HasAnnotation("MySQL:Collation", "utf8mb4_0900_bin");
 
+                    b.Property<int>("LagMs")
+                        .HasColumnType("int")
+                        .HasDefaultValue(0);
+
                     b.Property<long>("LeaseUntil")
                         .HasColumnType("bigint")
                         .HasDefaultValue(0L);

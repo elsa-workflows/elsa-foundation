@@ -115,6 +115,8 @@ public sealed record WorkerOptions
     /// <summary>A store error a drain round retried (transient, unknown or a missed Park deadline), for the host to
     /// report: a drain that keeps failing so and then runs into its deadline shows its cause. It runs inline and must not block.</summary>
     internal Action<StoreException>? OnDrainStoreError { get; init; }
+    /// <summary>Told after each pass how long it took and how many stored starts it began. It runs inline and must not block.</summary>
+    internal Action<TimeSpan, int>? OnWorked { get; init; }
     /// <summary>Called at the start of each drain round, outside its retry; for fault witnesses.</summary>
     internal Action? BeforeDrainRound { get; init; }
     /// <summary>Called where a drain round judges the heartbeat answer, inside its retry; for transient-error witnesses.</summary>
@@ -180,6 +182,9 @@ public sealed partial class Worker : IScopeActivation, ITurnServices
     private readonly Dictionary<string, Slot> _slots = new(StringComparer.Ordinal);
     private readonly PassTurnSchedule _passTurns;
     private readonly BacklogSampling? _backlog;
+    // The stored starts that landed commits began since a pass last told of them. Under _turnSync. It outlives a period of ownership: a start
+    // whose commit landed has begun, also when the owner stands down right after, and the next pass tells of it.
+    private int _startsBegun;
     private readonly Dictionary<string, string> _aliases = new(StringComparer.Ordinal);
     private readonly Dictionary<InboxKey, Delivery> _items = [];    // every message held, by id
     private readonly HashSet<Delivery> _timedJobs = [];
@@ -581,6 +586,7 @@ public sealed partial class Worker : IScopeActivation, ITurnServices
         if (Volatile.Read(ref _answered) is not null && !cancellationToken.IsCancellationRequested) await AnsweredAsync(cancellationToken);
         if (!LeaseUsable()) return null;
         if (cancellationToken.IsCancellationRequested) return TimeSpan.Zero;
+        var started = _options.Monotonic();
         PolledLookups? lookups = null;
         if (_woken)
         {
@@ -643,6 +649,12 @@ public sealed partial class Worker : IScopeActivation, ITurnServices
             await FlushAsync(cancellationToken);
             if (_backlog is not null && LeaseUsable())
                 await PublishBacklogAsync(cancellationToken);
+        }
+        if (_options.OnWorked is { } worked)
+        {
+            int begun;
+            lock (_turnSync) (begun, _startsBegun) = (_startsBegun, 0);
+            worked(TimeSpan.FromMilliseconds(_options.Monotonic() - started), begun);
         }
         if (!Owns) return null;
         Evict();
@@ -3522,6 +3534,7 @@ public sealed partial class Worker : IScopeActivation, ITurnServices
                 }
                 Observe(result.Now);
                 _backlog?.Landed(batch, _options.Monotonic());
+                _startsBegun += units.Count(unit => unit.Consumed.Exists(item => item.Durable && item.Message.Kind == Kinds.Start));
             }
             if (result.InboxWrites.Count > 0) _options.WakeInboxes?.Invoke(result.InboxWrites);
             if (!LeaseUsable()) return Outcome.Lost; // a late acknowledgement cannot revive the old local deadline
