@@ -77,6 +77,14 @@ public sealed class InputOrderTests
     }
 
     [Fact]
+    public void A_command_cuts_at_its_due_time_even_if_the_worker_first_saw_it_later()
+    {
+        var polledLate = Row(Kinds.Terminate, seq: 1, seenAt: 10, seenOrder: 2, due: 5);
+
+        Assert.False(InputOrder.BeforeRecoveryControl(InMemory("note", seenAt: 7, seenOrder: 1), polledLate));
+    }
+
+    [Fact]
     public void Messages_that_are_not_both_rows_and_were_seen_at_the_moment_of_the_cut_go_by_which_the_worker_saw_first()
     {
         var command = Row(Kinds.Suspend, seq: 1, seenAt: 10, seenOrder: 5);
@@ -147,7 +155,7 @@ public sealed class InputOrderTests
     }
 
     [Fact]
-    public void The_release_of_an_open_recovery_is_named_by_its_run_and_the_number_of_its_park()
+    public void The_release_of_an_open_recovery_is_named_by_its_run_and_its_count_of_park_resolutions()
     {
         Assert.Equal(new ParkRelease(Creation: 2, Generation: 4), InputOrder.RecoveryRelease(Recovering().Row));
     }
@@ -168,9 +176,9 @@ public sealed class InputOrderTests
     }
 
     [Fact]
-    public void What_arrived_since_the_park_comes_after_the_released_inputs_in_inbox_order()
+    public void After_a_recovery_has_finished_what_arrived_since_comes_after_the_released_inputs_in_inbox_order()
     {
-        var slot = Recovering();
+        var slot = Recovered();
         var released = Row("a", seq: 9, seenAt: 1, releasedBy: Release);
         var arrived = Row("b", seq: 1, seenAt: 1);
         var arrivedLater = Row("c", seq: 3, seenAt: 1);
@@ -184,11 +192,11 @@ public sealed class InputOrderTests
     }
 
     [Fact]
-    public void A_message_that_another_park_released_is_not_an_input_of_this_recovery()
+    public void A_message_that_an_earlier_resolution_released_is_not_an_input_of_this_recovery()
     {
-        var earlierPark = Release with { Generation = 3 };
+        var earlierResolution = Release with { Generation = 3 };
 
-        Assert.False(InputOrder.CohortInput(Row("old", seq: 1, seenAt: 1, releasedBy: earlierPark), Recovering()));
+        Assert.False(InputOrder.CohortInput(Row("old", seq: 1, seenAt: 1, releasedBy: earlierResolution), Recovering()));
     }
 
     [Fact]
@@ -227,7 +235,7 @@ public sealed class InputOrderTests
     }
 
     [Fact]
-    public void While_a_park_is_cleared_only_what_an_earlier_park_of_the_same_run_released_waits()
+    public void While_a_park_is_cleared_only_what_an_earlier_resolution_in_the_same_run_released_waits()
     {
         var slot = new Slot
         {
@@ -261,7 +269,7 @@ public sealed class InputOrderTests
     [Fact]
     public void After_a_recovery_has_finished_its_remaining_inputs_are_still_the_released_ones()
     {
-        var slot = new Slot { Row = Stored(InstanceStatus.Running) with { ParkResolutionGeneration = 4, ParkCohort = Release } };
+        var slot = Recovered();
 
         Assert.Equal(Release, InputOrder.RecoveryRelease(slot.Row));
         Assert.True(InputOrder.CohortInput(Row("a", seq: 1, seenAt: 1, releasedBy: Release), slot));
@@ -270,15 +278,18 @@ public sealed class InputOrderTests
     [Fact]
     public void After_a_recovery_has_finished_what_arrived_since_no_longer_waits()
     {
-        var slot = new Slot { Row = Stored(InstanceStatus.Running) with { ParkResolutionGeneration = 4, ParkCohort = Release } };
+        var slot = Recovered();
 
         Assert.False(InputOrder.WithheldByDrain(Row("new", seq: 2, seenAt: 1), slot));
     }
 
-    /// <summary>What the fourth park of a workflow's second run released, as <see cref="Recovering"/> has it.</summary>
+    /// <summary>What the fourth resolution of a park in a workflow's second run released, as <see cref="Recovering"/> has it.</summary>
     private static readonly ParkRelease Release = new(Creation: 2, Generation: 4);
 
-    /// <summary>A workflow in its second run that recovers from its fourth park.</summary>
+    /// <summary>The same workflow after that recovery has finished, while released inputs are still to be taken.</summary>
+    private static Slot Recovered() => new() { Row = Stored(InstanceStatus.Running) with { ParkResolutionGeneration = 4, ParkCohort = Release } };
+
+    /// <summary>A workflow in its second run whose open recovery is the fourth resolution of a park.</summary>
     private static Slot Recovering(InstanceStatus status = InstanceStatus.Running) => new()
     {
         Row = Stored(status) with

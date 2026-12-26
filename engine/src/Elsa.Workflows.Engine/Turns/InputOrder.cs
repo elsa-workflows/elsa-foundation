@@ -5,7 +5,7 @@ namespace Elsa.Workflows.Engine.Turns;
 /// <summary>
 /// The order in which a workflow takes its waiting messages where inbox order alone does not decide it. Normally a
 /// workflow takes its messages in inbox order and a command ends the sequence. A command becomes a cut that messages
-/// are compared with only when that order cannot be trusted: after a takeover, during a poison trial, and while a
+/// are compared with only when that order cannot be trusted: after a takeover, during the trial of a suspect message, and while a
 /// parked workflow recovers. The Worker decides when that is; these rules compare one message with one workflow in
 /// memory. They read their arguments and change nothing, so any thread may call them that may read those arguments.
 /// </summary>
@@ -25,8 +25,8 @@ internal static class InputOrder
         // running the job; that row cannot prove the result existed before a command.
         if (item.CompletedOrder != 0)
             return item.CompletedAt < at || item.CompletedAt == at && item.CompletedOrder < control.ObservedOrder;
-        // Only with Flaw.JobPoisonAsError, which restores an old rule: an exhausted ticket's error is made up on poll.
-        // Its first observation is then the evidence that the error was ready, even when the ticket is much older.
+        // Only Flaw.JobPoisonAsError produces this: the error of an exhausted ticket, made up on poll. Its first
+        // observation is the evidence that the error was ready, even when the ticket is much older.
         var orderedRows = item.Original is null && item.Durable && control.Durable;
         var earlier = orderedRows ? item.Seq < control.Seq : item.ObservedOrder < control.ObservedOrder;
         // Durable sequence proves an earlier immediate input was accepted before the command. An earlier timer
@@ -75,7 +75,7 @@ internal static class InputOrder
     /// <summary>
     /// Whether a message must wait for a park to be resolved. While the workflow recovers, everything waits that this
     /// recovery did not release, and all of it while the workflow is not running. While a park is cleared, only what an
-    /// earlier park of the same run released waits. Commands never wait.
+    /// earlier resolution in the same run released waits. Commands never wait.
     /// </summary>
     public static bool WithheldByDrain(Delivery item, Slot slot)
     {
@@ -86,7 +86,7 @@ internal static class InputOrder
         return row.ParkDiscard is not null && EarlierParkRelease(item, row);
     }
 
-    /// <summary>Whether a message was released by an earlier park of this same run than the one being resolved now.</summary>
+    /// <summary>Whether a message was released by an earlier resolution of a park in this same run than the one under way now.</summary>
     public static bool EarlierParkRelease(Delivery item, InstanceRow row) => item.ReleasedBy is { } prior &&
         prior.Creation == row.Creation && prior.Generation < row.ParkResolutionGeneration;
 }

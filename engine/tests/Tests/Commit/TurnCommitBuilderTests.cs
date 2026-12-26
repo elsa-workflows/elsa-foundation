@@ -92,30 +92,67 @@ public sealed class TurnCommitBuilderTests
     }
 
     [Fact]
-    public void What_the_turn_decided_about_its_row_is_written_as_it_is()
+    public void The_row_a_turn_wrote_and_the_revision_it_expects_are_written_as_they_are()
     {
         var row = Stored();
-        var turn = new TurnOutcome(Workflow) { Row = row, Expected = 4, Delete = true };
+        var turn = new TurnOutcome(Workflow) { Row = row, Expected = 4 };
 
         var commit = Build(turn);
 
         Assert.Same(row, commit.Row);
-        Assert.Equal((4L, true, false), (commit.Expected, commit.Delete, commit.OpensPark));
+        Assert.Equal((4L, false, false), (commit.Expected, commit.Delete, commit.OpensPark));
+    }
+
+    [Fact]
+    public void A_turn_that_deletes_its_workflow_says_so_in_what_it_writes()
+    {
+        Assert.True(Build(new TurnOutcome(Workflow) { Expected = 4, Delete = true }).Delete);
+    }
+
+    [Fact]
+    public void A_turn_that_opens_a_park_says_so_in_what_it_writes()
+    {
+        Assert.True(Build(new TurnOutcome(Workflow) { Row = Parked(Stored()), Expected = 4, OpensPark = true }).OpensPark);
+    }
+
+    [Fact]
+    public void The_waits_a_turn_added_and_the_waits_it_removed_are_written_as_such()
+    {
+        var added = new SubscriptionRow("order-paid", Workflow, "wait-1");
+        var removed = new SubscriptionRow("order-shipped", Workflow, "wait-2");
+        var turn = new TurnOutcome(Workflow) { Subscribed = [added], Unsubscribed = [removed] };
+
+        var commit = Build(turn);
+
+        Assert.Equal([added], commit.Subscribed);
+        Assert.Equal([removed], commit.Unsubscribed);
     }
 
     // What a turn that parks its workflow keeps
 
     [Fact]
-    public void A_turn_that_parks_its_workflow_marks_the_rows_it_consumed_done_and_says_why_they_are_kept()
+    public void A_turn_that_parks_its_workflow_marks_the_rows_it_consumed_done_and_keeps_them_as_consumed()
     {
         var input = Row("paid", message => message with { TargetCreation = 3 });
-        var turn = new TurnOutcome(Workflow) { Row = Parked(Stored(creation: 3)), Consumed = [input], FoundationKeep = ParkKeepReason.Arrived };
+        var turn = new TurnOutcome(Workflow)
+        {
+            Row = Parked(Stored(creation: 3)), Consumed = [input], FoundationKeep = ParkKeepReason.Consumed, OpensPark = true
+        };
 
         var commit = Build(turn);
 
         Assert.Equal([input.Message.InboxKey], commit.Done);
         Assert.Empty(commit.Consumed);
-        Assert.Equal([KeyValuePair.Create(input.Message.InboxKey, ParkKeepReason.Arrived)], commit.FoundationKept!);
+        Assert.Equal([KeyValuePair.Create(input.Message.InboxKey, ParkKeepReason.Consumed)], commit.FoundationKept!);
+    }
+
+    [Fact]
+    public void A_message_that_arrives_at_a_parked_workflow_is_kept_as_arrived()
+    {
+        var input = Row("paid", message => message with { TargetCreation = 3 });
+        var turn = new TurnOutcome(Workflow) { Row = Parked(Stored(creation: 3)), Consumed = [input], FoundationKeep = ParkKeepReason.Arrived };
+
+        Assert.Equal([KeyValuePair.Create(input.Message.InboxKey, ParkKeepReason.Arrived)], Build(turn).FoundationKept!);
     }
 
     [Fact]
@@ -149,7 +186,7 @@ public sealed class TurnCommitBuilderTests
     [Fact]
     public void A_parking_turn_cannot_keep_a_message_that_exists_in_memory_only()
     {
-        var inMemory = InMemory("reminder", change: message => message with { TargetCreation = 3 });
+        var inMemory = InMemory("reminder", message => message with { TargetCreation = 3 });
         var turn = new TurnOutcome(Workflow) { Row = Parked(Stored(creation: 3)), Consumed = [inMemory], FoundationKeep = ParkKeepReason.Consumed };
 
         Assert.Empty(Build(turn).FoundationKept!);
@@ -223,13 +260,14 @@ public sealed class TurnCommitBuilderTests
     public void A_job_result_the_turn_handed_back_replaces_its_ticket_row_with_a_result_row()
     {
         var ticket = Completed("job-1", durable: true);
-        var result = HeldResult(ticket);
-        var turn = new TurnOutcome(Workflow) { Held = [ticket], HeldJobResults = new() { [ticket] = result } };
+        var turn = new TurnOutcome(Workflow) { Row = Stored(), Held = [ticket] };
+        var result = HandBackResult(turn, ticket);
 
-        var commit = Build(turn);
+        var commit = Build(turn, new RevisitingType());
 
         Assert.Equal([ticket.Message.InboxKey], commit.Consumed);
         Assert.Empty(commit.Held!);
+        Assert.Equal([result], commit.Sent);
         Assert.Equal([result.InboxKey], commit.FoundationHeldPromotions);
     }
 
@@ -237,9 +275,10 @@ public sealed class TurnCommitBuilderTests
     public void A_handed_back_job_result_whose_ticket_was_never_written_has_no_ticket_row_to_delete()
     {
         var ticket = Completed("job-1", durable: false);
-        var turn = new TurnOutcome(Workflow) { Held = [ticket], HeldJobResults = new() { [ticket] = HeldResult(ticket) } };
+        var turn = new TurnOutcome(Workflow) { Row = Stored(), Held = [ticket] };
+        HandBackResult(turn, ticket);
 
-        Assert.Empty(Build(turn).Consumed);
+        Assert.Empty(Build(turn, new RevisitingType()).Consumed);
     }
 
     // A workflow whose start was handed over in memory
@@ -248,9 +287,12 @@ public sealed class TurnCommitBuilderTests
     public void Messages_that_a_workflow_started_in_memory_handed_back_become_rows_with_its_first_write()
     {
         var handedBack = InMemory("reminder");
-        var turn = new TurnOutcome(Workflow) { Row = Born(Send("start")), Held = [handedBack] };
+        var turn = new TurnOutcome(Workflow) { Row = Born(Send("start")), Held = [handedBack], Sent = [handedBack.Message] };
 
-        Assert.Equal([handedBack.Message.InboxKey], Build(turn).FoundationHeldPromotions);
+        var commit = Build(turn);
+
+        Assert.Equal([handedBack.Message], commit.Sent);
+        Assert.Equal([handedBack.Message.InboxKey], commit.FoundationHeldPromotions);
     }
 
     [Fact]
@@ -265,10 +307,10 @@ public sealed class TurnCommitBuilderTests
     public void A_job_result_that_a_workflow_started_in_memory_handed_back_becomes_a_row_as_the_result_and_not_as_its_ticket()
     {
         var ticket = Completed("job-1", durable: false);
-        var result = HeldResult(ticket);
-        var turn = new TurnOutcome(Workflow) { Row = Born(Send("start")), Held = [ticket], HeldJobResults = new() { [ticket] = result } };
+        var turn = new TurnOutcome(Workflow) { Row = Born(Send("start")), Held = [ticket] };
+        var result = HandBackResult(turn, ticket);
 
-        Assert.Equal([result.InboxKey], Build(turn).FoundationHeldPromotions);
+        Assert.Equal([result.InboxKey], Build(turn, new RevisitingType()).FoundationHeldPromotions);
     }
 
     [Fact]
@@ -426,12 +468,9 @@ public sealed class TurnCommitBuilderTests
     [Fact]
     public void A_run_with_a_dispatch_header_passes_on_the_messages_it_keeps()
     {
-        var input = Row("paid", message => message with { TargetCreation = 3 });
-        var forAnEarlierRun = Row("late", message => message with { TargetCreation = 2 });
-        var turn = new TurnOutcome(Workflow)
-        {
-            Row = Parked(Dispatched(Stored(creation: 3))), Consumed = [input, forAnEarlierRun], FoundationKeep = ParkKeepReason.Consumed
-        };
+        var input = Row("paid", message => message with { TargetCreation = 1 });
+        var notForThisRun = Row("late");
+        var turn = new TurnOutcome(Workflow) { Row = Parked(RootRun()), Consumed = [input, notForThisRun], FoundationKeep = ParkKeepReason.Consumed };
 
         Assert.Equal([input.Message], Build(turn).FoundationRootParkInputs);
     }
@@ -439,11 +478,8 @@ public sealed class TurnCommitBuilderTests
     [Fact]
     public void A_run_with_a_dispatch_header_that_keeps_none_of_its_inputs_passes_on_no_list_at_all()
     {
-        var forAnEarlierRun = Row("late", message => message with { TargetCreation = 2 });
-        var turn = new TurnOutcome(Workflow)
-        {
-            Row = Parked(Dispatched(Stored(creation: 3))), Consumed = [forAnEarlierRun], FoundationKeep = ParkKeepReason.Consumed
-        };
+        var notForThisRun = Row("late");
+        var turn = new TurnOutcome(Workflow) { Row = Parked(RootRun()), Consumed = [notForThisRun], FoundationKeep = ParkKeepReason.Consumed };
 
         Assert.Null(Build(turn).FoundationRootParkInputs);
     }
@@ -461,7 +497,7 @@ public sealed class TurnCommitBuilderTests
     public void A_run_with_a_dispatch_header_passes_on_the_job_it_completed_as_ticket_and_result()
     {
         var completion = Completed("job-1", durable: true);
-        var turn = new TurnOutcome(Workflow) { Row = Dispatched(Stored()), Consumed = [completion] };
+        var turn = new TurnOutcome(Workflow) { Row = RootRun(), Consumed = [completion] };
 
         var passedOn = Build(turn).FoundationRootJobCompletion!;
 
@@ -472,7 +508,7 @@ public sealed class TurnCommitBuilderTests
     [Fact]
     public void A_turn_that_took_a_completed_job_together_with_another_input_passes_on_no_completed_job()
     {
-        var turn = new TurnOutcome(Workflow) { Row = Dispatched(Stored()), Consumed = [Completed("job-1", durable: true), Row("paid")] };
+        var turn = new TurnOutcome(Workflow) { Row = RootRun(), Consumed = [Completed("job-1", durable: true), Row("paid")] };
 
         Assert.Null(Build(turn).FoundationRootJobCompletion);
     }
@@ -490,7 +526,7 @@ public sealed class TurnCommitBuilderTests
     {
         var completion = Completed("job-1", durable: true);
         (completion.JobDeadline, completion.CompletedAt) = (500, 42);
-        var turn = new TurnOutcome(Workflow) { Row = Dispatched(Stored()), Consumed = [completion] };
+        var turn = new TurnOutcome(Workflow) { Row = RootRun(), Consumed = [completion] };
 
         Assert.Equal(42, Build(turn, new TimedJobType()).FoundationRootJobCompletion!.PublishedAt);
     }
@@ -500,7 +536,7 @@ public sealed class TurnCommitBuilderTests
     {
         var completion = Completed("job-1", durable: true);
         (completion.JobDeadline, completion.CompletedAt) = (500, 42);
-        var turn = new TurnOutcome(Workflow) { Row = Dispatched(Stored()), Consumed = [completion] };
+        var turn = new TurnOutcome(Workflow) { Row = RootRun(), Consumed = [completion] };
 
         Assert.Null(Build(turn).FoundationRootJobCompletion);
     }
@@ -509,7 +545,7 @@ public sealed class TurnCommitBuilderTests
     public void A_command_to_a_run_with_a_dispatch_header_is_passed_on()
     {
         var command = Row("suspend", message => message with { Kind = Kinds.Suspend, Operator = new(Selection: null) });
-        var turn = new TurnOutcome(Workflow) { Row = Dispatched(Stored()), Consumed = [command] };
+        var turn = new TurnOutcome(Workflow) { Row = RootRun(), Consumed = [command] };
 
         Assert.Same(command.Message, Build(turn).FoundationRootOperator);
     }
@@ -533,6 +569,22 @@ public sealed class TurnCommitBuilderTests
     }
 
     [Fact]
+    public void A_command_that_names_the_end_of_its_run_is_passed_on_when_the_turn_deletes_the_run()
+    {
+        var command = Row("delete", message => message with { Kind = Kinds.Delete, Operator = new(Selection: null) { QualifiedTerminal = new(Revision: 7, At: 100) } });
+
+        Assert.Same(command.Message, Build(new TurnOutcome(Workflow) { Consumed = [command], Delete = true }).FoundationRootOperator);
+    }
+
+    [Fact]
+    public void A_command_that_names_the_park_of_its_run_is_passed_on_when_the_turn_deletes_the_run()
+    {
+        var command = Row("delete", message => message with { Kind = Kinds.Delete, Operator = new(Selection: null) { RootParkMark = new(Revision: 7, At: 100) } });
+
+        Assert.Same(command.Message, Build(new TurnOutcome(Workflow) { Consumed = [command], Delete = true }).FoundationRootOperator);
+    }
+
+    [Fact]
     public void A_command_with_nothing_for_the_store_to_settle_is_not_passed_on()
     {
         var command = Row("suspend", message => message with { Kind = Kinds.Suspend, Operator = new(Selection: null) });
@@ -544,7 +596,7 @@ public sealed class TurnCommitBuilderTests
     [Fact]
     public void An_ordinary_message_to_a_run_with_a_dispatch_header_is_not_passed_on_as_a_command()
     {
-        var turn = new TurnOutcome(Workflow) { Row = Dispatched(Stored()), Consumed = [Row("paid")] };
+        var turn = new TurnOutcome(Workflow) { Row = RootRun(), Consumed = [Row("paid")] };
 
         Assert.Null(Build(turn).FoundationRootOperator);
     }
@@ -563,8 +615,9 @@ public sealed class TurnCommitBuilderTests
     /// <summary>The row of a workflow whose start was handed to the worker in memory and that has not been written yet.</summary>
     private static InstanceRow Born(Message start) => Stored() with { FoundationInlineBirth = ("tenant", start.InboxKey) };
 
-    private static InstanceRow Dispatched(InstanceRow row) =>
-        row with { FoundationDispatchHeader = new("tenant", "run-1", new("{}", new Dictionary<string, string>())) };
+    /// <summary>A run that the host started by reference and that carries a dispatch header. Such a run is always the first of its workflow.</summary>
+    private static InstanceRow RootRun() =>
+        Stored(creation: 1) with { FoundationDispatchHeader = new("tenant", "run-1", new("{}", new Dictionary<string, string>())) };
 
     /// <summary>A workflow that has had turns and whose last checkpoint is in memory only.</summary>
     private static Slot InMemoryWorkflow(InstanceRow checkpoint) => new() { Row = checkpoint, Unwritten = true };
@@ -584,7 +637,7 @@ public sealed class TurnCommitBuilderTests
     private Delivery Row(string id, Func<Message, Message>? change = null, long seq = 1) => Hold(id, durable: true, change, seq);
 
     /// <summary>A message that the worker holds in memory and has not written.</summary>
-    private Delivery InMemory(string id, long seq = 1, Func<Message, Message>? change = null) => Hold(id, durable: false, change, seq);
+    private Delivery InMemory(string id, Func<Message, Message>? change = null, long seq = 1) => Hold(id, durable: false, change, seq);
 
     /// <summary>A row that waits in the workflow's inbox.</summary>
     private Delivery Waiting(Slot slot, string id, long seq)
@@ -610,9 +663,15 @@ public sealed class TurnCommitBuilderTests
         return completion;
     }
 
-    /// <summary>The message that replaces a completed job's ticket when the workflow hands the result back.</summary>
-    private static Message HeldResult(Delivery completion) =>
-        completion.Message with { Id = completion.Message.Id + "/result", FoundationJobResult = true, FoundationHeldJobResult = true };
+    /// <summary>What the Worker does when a turn hands back the result of a job: a new message replaces the ticket and is written with the turn.</summary>
+    private static Message HandBackResult(TurnOutcome turn, Delivery completion)
+    {
+        var result = completion.Message with { Id = completion.Message.Id + "/result", FoundationJobResult = true, FoundationHeldJobResult = true };
+        (turn.HeldJobResults ??= []).Add(completion, result);
+        turn.Sent.Add(result);
+        turn.Promoted.Add(result.InboxKey);
+        return result;
+    }
 
     private Delivery Hold(string id, bool durable, Func<Message, Message>? change, long seq)
     {
