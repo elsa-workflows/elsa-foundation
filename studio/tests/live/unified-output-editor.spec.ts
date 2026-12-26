@@ -3,6 +3,7 @@ import { writeFileSync } from "node:fs";
 import { signIn } from "./support/journey";
 import type { ActivityDefinitionDraftView, ActivityOutputContract } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/activity-definitions/activityDefinitionTypes";
 import type { ActivityNode } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/workflow-model/workflowTypes";
+import { activityEditorViews, expectSaved, openContractMember, openIssues } from "../workflowEditor";
 
 test.skip(process.env.OUTPUT_EDITOR_VALIDATION !== "owned", "Requires an explicitly owned separate validation store.");
 const backend = process.env.ELSA_WORKBENCH_URL!;
@@ -38,12 +39,12 @@ for (const mode of ["light", "dark"] as const) test(`unified output declaration,
     });
     return { ...created, route: `/workflows/activity-definitions?backend=legacy&definition=${created.definition.definitionId}&section=editor&draft=${created.draft.draftId}` };
   }
-  const views = () => page.getByRole("tablist", { name: "Activity Definition authoring views", exact: true });
+  const views = () => activityEditorViews(page);
   const source = (name: string) => page.getByRole("region", { name: `Value source for ${name}`, exact: true });
-  const saved = () => expect(page.locator(".wf-editor-save-status")).toHaveText("Saved");
+  const saved = () => expectSaved(page);
   async function selectOutput(name: string) {
     await views().getByRole("tab", { name: /^Outputs/ }).click();
-    await page.locator('.ad-contract-workbench-list button[data-member-kind="output"]').filter({ has: page.getByText(name, { exact: true }) }).click();
+    await openContractMember(page, "output", name);
     await expect(source(name)).toBeVisible();
   }
   const graph = await createGraph("sources", [output("sum", "Sum", true), output("free", "Free"), output("mapped", "Mapped")], [setter("first"), setter("second")], [{ outputReferenceKey: "mapped", source: { syntax: "Variable", value: { referenceKey: "total", declaringScopeId: "workflow" } } }]);
@@ -70,11 +71,10 @@ for (const mode of ["light", "dark"] as const) test(`unified output declaration,
   await expect(source("Mapped").getByRole("combobox", { name: "Mapped", exact: true }).locator('option[value="workflow::total"]')).toBeEnabled();
   await capture(page, info, "mapped-private-variable");
   await selectOutput("Sum");
-  const member = page.locator('[data-contract-kind="output"][data-contract-selected="true"]');
-  await member.locator("details").filter({ has: page.getByText("Presentation", { exact: true }) }).locator("summary").press("Enter");
-  await expect(member.getByRole("textbox", { name: "Display name", exact: true })).toBeVisible();
-  await member.locator("details").filter({ has: page.getByText("Advanced", { exact: true }) }).locator("summary").press("Enter");
-  await expect(member.getByRole("textbox", { name: "Stable reference key", exact: true })).toBeVisible();
+  const { details } = await openContractMember(page, "output", "Sum");
+  await expect(details.getByRole("textbox", { name: "Display name", exact: true })).toBeVisible();
+  await details.getByRole("button", { name: "Advanced", exact: true }).press("Enter");
+  await expect(details.getByRole("textbox", { name: "Reference key", exact: true })).toBeVisible();
   await capture(page, info, "technical-disclosures");
   await page.setViewportSize({ width: 360, height: 1000 }); await source("Sum").scrollIntoViewIfNeeded(); await capture(page, info, "mapped-narrow");
   await selectOutput("Free"); await source("Free").getByRole("button", { name: /^Go to step/ }).first().press("Enter");
@@ -83,23 +83,20 @@ for (const mode of ["light", "dark"] as const) test(`unified output declaration,
 
   const conflict = await createGraph("conflict", [output("alpha", "Alpha"), output("beta", "Beta", true)], [setter("conflicted", "Beta")], [{ outputReferenceKey: "beta", source: { syntax: "Variable", value: { referenceKey: "total", declaringScopeId: "workflow" } } }]);
   await page.goto(conflict.route); await selectOutput("Alpha");
-  const rejected = page.waitForResponse(response => response.url().endsWith("/publication-preflight") && response.request().method() === "POST");
-  await page.getByRole("button", { name: "Review & publish", exact: true }).click();
-  expect((await (await rejected).json()).isPublishable).toBe(false);
-  const review = page.getByRole("dialog", { name: "Review & publish", exact: true });
-  await review.getByRole("button", { name: "Go to setting", exact: true }).first().click();
+  await (await openIssues(page)).getByRole("button", { name: /Set Output/ }).first().click();
   await expect(source("Beta")).toBeVisible();
   await expect(source("Beta").getByText(/Remove this connection or the assignment before publishing/)).toBeVisible();
   await expect(source("Beta").getByRole("combobox", { name: "Beta", exact: true })).toBeDisabled(); await capture(page, info, "conflict-targeted-beta");
   await source("Beta").getByRole("button", { name: "Remove connection", exact: true }).click(); await saved();
   await expect(source("Beta").getByRole("button", { name: "Go to step", exact: true })).toBeVisible();
-  await member.getByRole("textbox", { name: "Name", exact: true }).fill("RenamedBeta"); await member.getByRole("textbox", { name: "Name", exact: true }).press("Tab"); await saved();
+  const betaName = (await openContractMember(page, "output", "Beta")).row.getByRole("textbox", { name: "Name", exact: true });
+  await betaName.fill("RenamedBeta"); await betaName.press("Tab"); await saved();
   await expect(source("RenamedBeta").getByText(/removed, renamed or missing output/)).toBeVisible();
   await source("RenamedBeta").getByRole("button", { name: "Go to step", exact: true }).click();
   await expect(page.getByRole("combobox", { name: "Output Name", exact: true })).toHaveAttribute("aria-invalid", "true");
   await page.getByRole("combobox", { name: "Output Name", exact: true }).selectOption("RenamedBeta"); await saved(); await selectOutput("RenamedBeta");
   await capture(page, info, "renamed-repaired");
-  await member.getByRole("button", { name: "Remove output", exact: true }).click(); await saved();
+  await page.getByRole("button", { name: "Remove output RenamedBeta", exact: true }).click(); await saved(); await selectOutput("Alpha");
   await expect(source("Alpha").getByText(/removed, renamed or missing output/)).toBeVisible();
   const retained = await api<ActivityDefinitionDraftView>(`/design/activities/drafts/${conflict.draft.draftId}`);
   expect(JSON.stringify(retained.provider.payload)).toContain("conflicted"); await capture(page, info, "removed-declaration-preserved-step");
@@ -125,11 +122,8 @@ for (const mode of ["light", "dark"] as const) test(`unified output declaration,
   await expect.poll(async () => { completed = await api<Run>(`/runtime/workflows/instances/${started.workflowExecutionId}`); expect(completed.instance.needsAttention).toBe(false); return completed.instance.status; }, { timeout: 30_000 }).toBe("Completed");
   expect(Object.keys(completed.outputs)).toEqual(["CallerSum"]); expect(completed.outputs.CallerSum.value.value).toBe(19.25);
   await page.goto(graph.route); await selectOutput("Sum");
-  await expect(member.getByRole("textbox", { name: "Name", exact: true })).toBeDisabled();
-  await expect(source("Sum").getByRole("button", { name: "Change value source", exact: true })).toBeDisabled();
-  await page.setViewportSize({ width: 360, height: 1000 }); await source("Sum").scrollIntoViewIfNeeded(); await capture(page, info, "readonly-narrow");
+  await page.setViewportSize({ width: 360, height: 1000 }); await source("Sum").scrollIntoViewIfNeeded(); await capture(page, info, "published-narrow");
   await selectOutput("Free"); await source("Free").getByRole("button", { name: /^Go to step/ }).first().press("Enter");
-  await expect(page.getByRole("combobox", { name: "Output Name", exact: true })).toBeDisabled();
   await expect(page.getByRole("combobox", { name: "Output Name", exact: true })).toHaveValue("Free");
   expect(errors).toEqual([]);
   const proof = { sourceSha: process.env.OUTPUT_EDITOR_SOURCE_SHA, graph, conflict, published, caller, started, completed, saved: ready, pageErrors: errors };

@@ -1,3 +1,4 @@
+import "./editorFrame.css";
 import "./WorkflowEditor.css";
 import type { StudioExpressionEditorEdit } from "@elsa-workflows/studio-sdk";
 import type { StudioLinkTarget } from "../shared/StudioLink";
@@ -78,9 +79,9 @@ import {
 } from "./editorHelpers";
 import {
   hasNonCollapsedTextSelection,
-  isActivityClipboardShortcutBlocked,
-  isWorkflowEditorKeyboardTarget
+  isActivityClipboardShortcutBlocked
 } from "./clipboard/activityClipboardShortcuts";
+import { useUndoShortcuts } from "./useUndoShortcuts";
 import { CanvasContextMenu, type CanvasContextMenuTarget } from "./CanvasContextMenu";
 import { matchActivityClipboardShortcut } from "./clipboard/duplicateActivities";
 import { useActivityClipboard } from "./clipboard/useActivityClipboard";
@@ -862,12 +863,10 @@ export function WorkflowEditor({
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
       if (templateNavigationPending || canvasView !== "designer" || editorDoc.pinned) return;
-      if (!(event.metaKey || event.ctrlKey)) return;
       const clipboardShortcut = matchActivityClipboardShortcut(event);
-      const key = event.key.toLowerCase();
       if (canvasMenu) {
-        // An undo below the open menu could change what its actions are about, and the browser has its own Ctrl+D.
-        if (clipboardShortcut || key === "z" || key === "y") event.preventDefault();
+        // The browser has its own Ctrl+D.
+        if (clipboardShortcut) event.preventDefault();
         return;
       }
       if (clipboardShortcut === "copy") {
@@ -884,21 +883,14 @@ export function WorkflowEditor({
       if (clipboardShortcut === "duplicate") {
         if (isActivityClipboardShortcutBlocked(event, editorRootRef.current)) return;
         if (duplicateSelectedActivities()) event.preventDefault();
-        return;
-      }
-      if (isWorkflowEditorKeyboardTarget(event)) return;
-      if (key === "z" && !event.shiftKey) {
-        event.preventDefault();
-        undo();
-      } else if ((key === "z" && event.shiftKey) || key === "y") {
-        event.preventDefault();
-        redo();
       }
     };
 
     window.addEventListener("keydown", handleKeyDown, true);
     return () => window.removeEventListener("keydown", handleKeyDown, true);
-  }, [canvasMenu, templateNavigationPending, canvasView, copySelectedActivities, duplicateSelectedActivities, editorDoc.pinned, pasteCopiedActivities, undo, redo]);
+  }, [canvasMenu, templateNavigationPending, canvasView, copySelectedActivities, duplicateSelectedActivities, editorDoc.pinned, pasteCopiedActivities]);
+
+  useUndoShortcuts(!templateNavigationPending && canvasView === "designer" && !editorDoc.pinned, undo, redo);
 
   // Enter a slot from the inspector list or a canvas slot badge, along the planned frame path: a slot
   // holding a single canvas container is descended THROUGH (the canvas shows the container's contents),
@@ -1657,7 +1649,7 @@ export function WorkflowEditor({
     ...publicationActions
   ];
   const dataViews = ([["variables", "Variables"], ["inputs", "Inputs"], ["outputs", "Outputs"]] as const).map(([id, label]) => ({
-    id, label, content: <fieldset className="wf-snapshot-properties" disabled={editorDoc.pinned}>
+    id, label, count: draft.state[id]?.length ?? 0, content: <fieldset className="wf-snapshot-properties" disabled={editorDoc.pinned}>
       <VariableRenameContext.Provider value={documentAdapter ? null : { scopeId: workflowVariableScopeId, onVariableRenamed: variableRename.onVariableRenamed }}>
         <WorkflowDataView section={id} draft={draft} descriptors={dataDescriptors} onStateChange={updateDraftState} />
       </VariableRenameContext.Provider>

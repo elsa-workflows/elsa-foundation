@@ -9,7 +9,7 @@ import {
   parseLiteralDefault,
   selectTypeForMember
 } from "../activityContractAuthoring";
-import { classifyBreakingContractTransition } from "../ActivityDefinitionContractEditor";
+import { classifyBreakingContractTransition } from "../activityContractComparison";
 import type { ActivityAuthoringCapabilities, ActivityContract } from "../../activityDefinitionTypes";
 
 describe("Activity contract authoring model", () => {
@@ -152,7 +152,7 @@ describe("Activity contract authoring model", () => {
     expect(defaultMode({ syntax: "JavaScript", value: "input + 1" })).toBe("expression");
     expect(parseLiteralDefault("null")).toEqual({ ok: true, value: null });
     expect(parseLiteralDefault("\"present\"")).toEqual({ ok: true, value: "present" });
-    expect(parseLiteralDefault("not-json")).toEqual({ ok: false });
+    expect(parseLiteralDefault("not-json")).toMatchObject({ ok: false });
   });
 
   it("classifies backend-breaking transitions while leaving presentation changes frictionless", () => {

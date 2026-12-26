@@ -234,7 +234,7 @@ describe("workflows module", () => {
 
       const alert = container.querySelector("[role='alert']");
       expect(alert?.textContent).toContain("Unable to load template designer");
-      expect(alert?.textContent).toContain("unexpected error");
+      expect(alert?.textContent).toContain("Something went wrong here");
       expect(alert?.textContent).not.toContain("updated while this page was open");
       expect(buttonByText(container, "Reload page")).toBeTruthy();
       flushSync(() => buttonByText(container, "Back to templates")?.click());
@@ -265,7 +265,7 @@ describe("workflows module", () => {
       const alert = container.querySelector("[role='alert']");
       expect(alert?.textContent).toContain("Unable to load template designer");
       expect(alert?.textContent).toContain("updated while this page was open");
-      expect(alert?.textContent).not.toContain("unexpected error");
+      expect(alert?.textContent).not.toContain("Something went wrong here");
     } finally {
       flushSync(() => root.unmount());
       consoleError.mockRestore();

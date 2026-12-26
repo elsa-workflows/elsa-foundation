@@ -11,12 +11,11 @@ import { composePromotionExpressionSupport } from "../../blocks/promotionExpress
 import { activityGraphPromotionPayload } from "../../blocks/blockPromotionHostDocuments";
 import type { BlockPromotionHost } from "../../blocks/BlockPromotionDialog";
 import type { NativeBlockDocument } from "../../blocks/nativeBlocks";
-import { indexActivityPresentation, normalizeActivityPresentation, resolveActivityLabel, updateActivityPresentation } from "../../activities/activityPresentation";
+import { indexActivityPresentation, resolveActivityLabel, updateActivityPresentation } from "../../activities/activityPresentation";
 import { activityPaletteNotice, getActivityPaletteContext, isActivityOfferedInContext } from "../../canvas/activityPaletteContext";
-import { useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
-import { createPortal } from "react-dom";
+import { useCallback, useContext, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
 import type { Edge, Node, XYPosition } from "@xyflow/react";
-import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Boxes, ListTree, Plus, Trash2 } from "lucide-react";
+import { ArrowDown, ArrowUp, Copy, Plus, Trash2 } from "lucide-react";
 import type {
   StudioActivityDefinitionContract,
   StudioActivityDefinitionImplementationEditorProps,
@@ -25,7 +24,7 @@ import type {
   StudioExpressionDescriptor,
   StudioExpressionEditorContribution
 } from "@elsa-workflows/studio-sdk";
-import { StudioButton, StudioField } from "@elsa-workflows/studio-ui";
+import { copyText, StudioButton, StudioEditorWorkspace, StudioField, type OverflowMenuItem, type StudioEditorTabbedPanel, type StudioEditorWorkspaceHandle } from "@elsa-workflows/studio-ui";
 import type { ActivityCatalogItem, ActivityNode, ArgumentType, VariableDefinition, WorkflowDefinitionState, WorkflowDraft, WorkflowInput } from "../../workflow-model/workflowTypes";
 import {
   buildCanvas,
@@ -47,14 +46,13 @@ import {
   type WorkflowNodeData
 } from "../../workflow-model/workflowAdapter";
 import { createNodeId } from "../../editor/editorHelpers";
-import { useActivityAuthoringCapabilities, useWorkflowActivities } from "../activityDesignApi";
-import { activityGraphDiagnosticFocusEvent, type ActivityGraphDiagnosticFocusEventDetail } from "./activityGraphDiagnosticFocus";
+import { useActivityAuthoringCapabilities, useActivityDefinition, useWorkflowActivities } from "../activityDesignApi";
+import { activityGraphDiagnosticFocusEvent, unsupportedGraphFocus, type ActivityGraphDiagnosticFocusEventDetail } from "./activityGraphDiagnosticFocus";
 import { ActivityPalettePanel } from "../../canvas/ActivityPalettePanel";
 import { groupActivityPalette } from "../../editor/editorHelpers";
 import { GraphAuthoringCanvas } from "../../canvas/GraphAuthoringCanvas";
 import { activityGraphDocumentAdapter, activityGraphLayoutToDesign } from "./activityGraphDocumentAdapter";
-import type { WorkflowEdge, WorkflowEditorPanelTab } from "../../editor/editorTypes";
-import { GraphAuthoringWorkbench } from "../../canvas/GraphAuthoringWorkbench";
+import type { WorkflowEdge } from "../../editor/editorTypes";
 import { useGraphAuthoringCanvas } from "../../canvas/useGraphAuthoringCanvas";
 import { persistedNodeWidth } from "../../canvas/nodeWidth";
 import {
@@ -81,7 +79,7 @@ import {
   updateBpmnFlow,
   type BpmnNodeData
 } from "../../bpmn/bpmnAdapter";
-import { BpmnElementInspector, BpmnElementConfiguration, BpmnElementNameField } from "../../bpmn/BpmnElementInspector";
+import { BpmnElementConfiguration, BpmnElementNameField } from "../../bpmn/BpmnElementInspector";
 import { BpmnNotRunnableNotice } from "../../bpmn/BpmnNotRunnableNotice";
 import { bpmnPaletteElements } from "../../bpmn/bpmnPaletteElements";
 import { emptyGraphElements } from "../../canvas/graphPaletteElements";
@@ -95,24 +93,14 @@ import { SlotEmptyState } from "../../canvas/SlotEmptyState";
 import { ConnectMenu } from "../../canvas/graph";
 import { listExpressionDescriptors } from "../../expressions/expressionsApi";
 import { WorkflowReferenceAuthoringProvider } from "../../expressions/workflowReferenceAuthoring";
-import { ActivityDefinitionAuthoringTabsHostContext } from "../activityDefinitionAuthoringTabsHost";
-import {
-  activityGraphInspectorCollapsedStorageKey,
-  activityGraphInspectorWidthStorageKey,
-  activityGraphPaletteCollapsedStorageKey,
-  activityGraphPaletteWidthStorageKey,
-  activityGraphSidePanelMaximizedStorageKey
-} from "../../editor/constants";
+import { ActivityImplementationHostContext } from "../activityImplementationHost";
 import { getDialogs } from "../../shared/dialogs";
-import { useSidePanelLayout, type SidePanelLayoutStorageKeys } from "../../shared/useSidePanelLayout";
-import { InspectorPanel } from "../../activity-properties/InspectorPanel";
-import type { ActivityInspectorTabId } from "../../activity-properties/activityInspectorTabs";
-import { compareWorkflowPanelTabs } from "../../shared/PanelTabList";
+import { getNotifications } from "../../shared/notifications";
+import { ActivityInspectorNotice, ActivityInspectorSections, activityInspectorTabs, type ActivityInspectorTabId } from "../../activity-properties/activityInspectorTabs";
 import { supportsScopedVariables, WORKFLOW_SCOPE_ID } from "../../variables/scopedVariables";
 import { getActivityGraphOutcomeMappingOptions, type ActivityGraphOutcomeChoice } from "./activityGraphOutcomeMappingOptions";
 import { SequenceDesigner } from "../../canvas/SequenceDesigner";
 import { addCollectionItem, getCollectionSlots, type CollectionSlot } from "../../workflow-model/collectionSlots";
-import { WorkflowCanvasCommandBar, WorkflowCanvasToolsHostContext } from "../../editor/WorkflowEditorToolbar";
 export { getActivityGraphOutcomeMappingOptions } from "./activityGraphOutcomeMappingOptions";
 export type { ActivityGraphOutcomeChoice } from "./activityGraphOutcomeMappingOptions";
 
@@ -140,13 +128,6 @@ export interface ActivityGraphOutputMapping {
 
 const emptyActivities: ActivityNode[] = [];
 const emptyOutcomeContracts: StudioActivityDefinitionContract["outcomes"] = [];
-const activityGraphSidePanelStorageKeys: SidePanelLayoutStorageKeys = {
-  paletteWidth: activityGraphPaletteWidthStorageKey,
-  inspectorWidth: activityGraphInspectorWidthStorageKey,
-  paletteCollapsed: activityGraphPaletteCollapsedStorageKey,
-  inspectorCollapsed: activityGraphInspectorCollapsedStorageKey,
-  maximized: activityGraphSidePanelMaximizedStorageKey
-};
 
 export function ActivityGraphPublicInterfaceEditor({
   draftId,
@@ -226,9 +207,9 @@ export function ActivityGraphPublicInterfaceEditor({
 
   return (
     <div className={`ad-graph-public-interface wf-tokens${contractSection ? " is-section-focused" : ""}`}>
-      <header className="ad-interface-connections-header"><h2>Designer connections</h2><p>Connect designer results to the public interface.</p></header>
+      <header className="ad-interface-connections-header"><h3>Designer connections</h3><p>Connect designer results to the public interface.</p></header>
       {(!contractSection || contractSection === "outputs") && <section className="ad-graph-output-mappings" aria-labelledby="activity-graph-output-mappings-title">
-        <h3 id="activity-graph-output-mappings-title">Output values</h3>
+        <h4 id="activity-graph-output-mappings-title">Output values</h4>
         {(contract?.outputs ?? []).length > 0 ? <p>Assign outputs in the designer with Set Output, or choose a value here.</p> : null}
         {(contract?.outputs ?? []).length === 0
           ? <p className="wf-muted">Add an output above to connect a value.</p>
@@ -261,7 +242,7 @@ export function ActivityGraphPublicInterfaceEditor({
       </section>}
 
       {(!contractSection || contractSection === "outcomes") && (providerSchemaVersion === "2" ? <section className="ad-graph-outcome-mappings" aria-labelledby="activity-graph-outcome-mappings-title">
-        <h3 id="activity-graph-outcome-mappings-title">Completion paths</h3>
+        <h4 id="activity-graph-outcome-mappings-title">Completion paths</h4>
         <p>Choose an activity outcome for each designer path. Several paths can share an outcome.</p>
         {payload.outcomeMappings.length ? <ul>{payload.outcomeMappings.map(mapping => <li key={mapping.sourceOutcomeReferenceKey}>
           <span>{outcomeName(outcomeMappingOptions.sourceOutcomes, mapping.sourceOutcomeReferenceKey)} → {outcomeName(outcomeMappingOptions.boundaryOutcomes, mapping.boundaryOutcomeReferenceKey)}</span>
@@ -306,7 +287,6 @@ export function ActivityGraphImplementationEditor({
   propertyEditors = [],
   expressionEditors = [],
   graphAuthoringPanels = [],
-  historyResetKey = `${draftId}:active`,
   readOnly,
   onChange
 }: StudioActivityDefinitionImplementationEditorProps) {
@@ -316,27 +296,21 @@ export function ActivityGraphImplementationEditor({
   const catalogQuery = useWorkflowActivities(context);
   const catalog = useMemo(() => catalogQuery.data?.activities ?? [], [catalogQuery.data?.activities]);
   const catalogByVersion = useMemo(() => new Map(catalog.map(item => [item.activityVersionId, item])), [catalog]);
+  const ownTypeKey = useActivityDefinition(context, definitionId).data?.definition.activityTypeKey;
   const [scopePath, setScopePath] = useState<ScopeFrame[]>([]);
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
   const [paletteSearch, setPaletteSearch] = useState("");
-  const [activeLeftPanelId, setActiveLeftPanelId] = useState("activities");
   const [activeRightPanelId, setActiveRightPanelId] = useState("inspector");
   const [activeInspectorTabId, setActiveInspectorTabId] = useState<ActivityInspectorTabId>("inputs");
   const [diagnosticFocusVersion, setDiagnosticFocusVersion] = useState(0);
-  const [nativeBlockToolsHost, setNativeBlockToolsHost] = useState<HTMLElement | null>(null);
-  const canvasToolbarHost = useContext(WorkflowCanvasToolsHostContext);
-  const authoringTabsHostRef = useContext(ActivityDefinitionAuthoringTabsHostContext);
-  const designerViewIsActive = !authoringTabsHostRef || authoringTabsHostRef.activeView === "designer";
+  const { active, viewRef } = useContext(ActivityImplementationHostContext);
+  const workspaceRef = useRef<StudioEditorWorkspaceHandle>(null);
   const editorRef = useRef<HTMLDivElement | null>(null);
   const pendingDiagnosticFocusRef = useRef<{
     target: "root" | string;
     complete(result: StudioActivityDiagnosticFocusResult): void;
   } | null>(null);
-  const confirmationContextRef = useRef({ value, scopePath, selectedNodeId, readOnly });
-  confirmationContextRef.current = { value, scopePath, selectedNodeId, readOnly };
   const expressionState = useActivityGraphExpressionDescriptors(context);
-  const sidePanelLayout = useSidePanelLayout(activityGraphSidePanelStorageKeys, { palettePresent: true });
-  const { setInspectorCollapsed } = sidePanelLayout;
 
   const historyView = useRef<GraphAuthoringView>({ frames: [], selectedNodeIds: [], primaryNodeId: null });
   const pendingHistoryView = useRef<GraphAuthoringView | null>(null);
@@ -414,15 +388,16 @@ export function ActivityGraphImplementationEditor({
   const canvas = useGraphAuthoringCanvas({
     document: value,
     adapter: activityGraphDocumentAdapter,
-    resetKey: historyResetKey,
     selectedNodeId,
     buildModel,
     applyModel,
     reconcileDocument,
-    documentSignature: activityGraphDocumentSignature,
-    captureView: () => structuredClone(historyView.current),
-    restoreView(view, document) {
-      const documentRoot = activityGraphDocumentAdapter.readRoot(document);
+    onChange
+  });
+  useImperativeHandle(viewRef, () => ({
+    capture: () => historyView.current,
+    restore(view, restored) {
+      const documentRoot = activityGraphDocumentAdapter.readRoot(restored);
       const path = resolveScopeFrames(documentRoot, view.frames, catalogByVersion);
       const restoredScope = resolveScope(documentRoot, path, catalogByVersion);
       const visible = restoredScope?.slot.mode === "bpmn"
@@ -433,10 +408,9 @@ export function ActivityGraphImplementationEditor({
       pendingHistoryView.current = { frames: path, selectedNodeIds: ids, primaryNodeId: primary };
       setScopePath(path);
       setSelectedNodeId(primary);
-    },
-    onChange
-  });
-  const { nodes, edges, setNodes, setEdges, commitCanvas, commitDocument, undo, redo, canUndo, canRedo } = canvas;
+    }
+  }), [catalogByVersion]);
+  const { nodes, edges, setNodes, setEdges, commitCanvas, commitDocument } = canvas;
   const payload = normalizePayload(value.payload);
   // Promotion may rewrite graph-owned mappings outside the root (output mappings reading block results). The
   // public contract belongs to the definition editor, so a proposal that would change it is refused here.
@@ -490,7 +464,8 @@ export function ActivityGraphImplementationEditor({
   const selectedCatalogItem = selected ? catalogByVersion.get(selected.activityVersionId) : undefined;
   const selectedIndex = selected ? activities.findIndex(activity => activity.nodeId === selected.nodeId) : -1;
   const selectedSupported = selected ? supportsActivityNode(selected, selectedCatalogItem) : true;
-  const supportedActivities = catalog.filter(item => item.available !== false && supportsActivityGraphAuthoring(item));
+  // An activity can't contain itself.
+  const supportedActivities = catalog.filter(item => item.available !== false && item.activityTypeKey !== ownTypeKey && supportsActivityGraphAuthoring(item));
   const paletteContext = getActivityPaletteContext("activity-definition-graph", root, owner.nodeId, slot, catalogByVersion);
   const isOfferedActivity = (activity: ActivityCatalogItem) => isActivityOfferedInContext(activity, paletteContext);
   const availableActivities = supportedActivities.filter(isOfferedActivity);
@@ -761,10 +736,10 @@ export function ActivityGraphImplementationEditor({
       if (!selectionId) return;
       setScopePath(targetPath);
       setSelectedNodeId(selectionId);
-      if (location.jsonPointer?.endsWith("/inputs")) {
+      if (/\/inputs(\/|$)/.test(location.jsonPointer ?? "")) {
         setActiveRightPanelId("inspector");
         setActiveInspectorTabId("inputs");
-        setInspectorCollapsed(false);
+        workspaceRef.current?.openInspector();
       }
       pendingDiagnosticFocusRef.current?.complete(unsupportedGraphFocus());
       pendingDiagnosticFocusRef.current = { target: selectionId, complete: event.detail.complete };
@@ -772,7 +747,7 @@ export function ActivityGraphImplementationEditor({
     };
     editor.addEventListener(activityGraphDiagnosticFocusEvent, focusDiagnostic);
     return () => editor.removeEventListener(activityGraphDiagnosticFocusEvent, focusDiagnostic);
-  }, [catalogByVersion, payload, root, setInspectorCollapsed]);
+  }, [catalogByVersion, payload, root]);
 
   useEffect(() => {
     const pending = pendingDiagnosticFocusRef.current;
@@ -796,7 +771,7 @@ export function ActivityGraphImplementationEditor({
       target.focus();
       if (document.activeElement !== target) return;
       target.scrollIntoView?.({ block: "center", inline: "center" });
-      complete({ kind: "focused", announcement: "Focused the provider-owned Activity Graph location. Use Return to diagnostic to restore the diagnostics context." });
+      complete({ kind: "focused", announcement: pending.target === "root" ? "Focused the designer." : "Focused the step." });
     };
     const observer = new MutationObserver(focus);
     observer.observe(editor, { childList: true, subtree: true, attributes: true, attributeFilter: ["style", "tabindex"] });
@@ -810,48 +785,33 @@ export function ActivityGraphImplementationEditor({
     pendingDiagnosticFocusRef.current = null;
   }, []);
 
-  const confirmGraphChange = async (message: string, confirmLabel: string) => {
-    const originalContext = confirmationContextRef.current;
-    const confirmed = await getDialogs().confirm({ message, confirmLabel, tone: "danger" });
-    const currentContext = confirmationContextRef.current;
-    return confirmed
-      && !currentContext.readOnly
-      && currentContext.value === originalContext.value
-      && currentContext.scopePath === originalContext.scopePath
-      && currentContext.selectedNodeId === originalContext.selectedNodeId;
-  };
   const chooseRoot = async (activityVersionId: string) => {
     const activity = catalogByVersion.get(activityVersionId);
     if (!activity || !supportsActivityGraphAuthoring(activity) || activityVersionId === root.activityVersionId) return;
-    if (root.activityVersionId && !await confirmGraphChange("Replace the root activity and all nested graph content? This change will autosave.", "Replace")) return;
+    if (root.activityVersionId && !await getDialogs().confirm({ message: "Replace the root activity? All steps in it will be removed.", confirmLabel: "Replace", tone: "danger" })) return;
     setScopePath([]);
     setSelectedNodeId(null);
     const nextRoot = createActivityNode(activity, root.nodeId || "root");
     commitDocument(replaceGraphRootAndClearOutcomes(value, nextRoot));
   };
-  const deleteSelected = async () => {
+  const deleteSelected = () => {
     if (isBpmnSlot) {
       // Delete the ELEMENT through the canvas so its sequence flows go with it; dropping a bound
       // activity alone would leave an element pointing at a childNodeId that no longer exists, and a
       // pure structure element has no activity to drop in the first place.
       const elementNode = nodes.find(node => node.id === selectedNodeId);
       if (!elementNode) return;
-      const message = selected
-        ? "Delete this element, the activity it binds, and any nested graph content? This change will autosave."
-        : "Delete this BPMN element and its sequence flows? This change will autosave.";
-      if (!await confirmGraphChange(message, "Delete")) return;
       interactions.onNodesDelete([elementNode]);
       return;
     }
     if (!selected) return;
-    if (!await confirmGraphChange("Delete this activity and any nested graph content? This change will autosave.", "Delete")) return;
     updateOwnerActivities(activities.filter(activity => activity.nodeId !== selected.nodeId));
     setSelectedNodeId(null);
   };
-  const deleteSequenceActivities = async (nodeIds: string[]) => {
+  const deleteSequenceActivities = (nodeIds: string[]) => {
     if (readOnly || slot?.mode !== "sequence" || slot.cardinality !== "many") return;
     const deleted = nodes.filter(node => nodeIds.includes(node.id));
-    if (!deleted.length || !await confirmGraphChange(`Delete ${deleted.length === 1 ? "this activity" : `these ${deleted.length} activities`} and any nested graph content? This change will autosave.`, "Delete")) return;
+    if (!deleted.length) return;
     interactions.onNodesDelete(deleted);
     if (nodes.length === deleted.length) {
       window.requestAnimationFrame(() => interactions.canvasRef.current?.focus({ preventScroll: true }));
@@ -907,7 +867,7 @@ export function ActivityGraphImplementationEditor({
     setSelectedNodeId(nodes.find(node => node.id === ownerNodeId || (node.data as unknown as BpmnNodeData).boundActivity?.nodeId === ownerNodeId)?.id ?? ownerNodeId);
     setActiveRightPanelId("inspector");
     setActiveInspectorTabId("slots");
-    setInspectorCollapsed(false);
+    workspaceRef.current?.openInspector();
   };
   const inspectedNode = selected ?? owner;
   // Keep raw editor text: normalizing here removes a space before the next word is typed.
@@ -915,9 +875,8 @@ export function ActivityGraphImplementationEditor({
   const inspectedCatalogItem = selected ? selectedCatalogItem : ownerCatalogItem;
   const inspectedDescriptor = inspectedCatalogItem ? toActivityDescriptor(inspectedCatalogItem) : null;
   const inspectedSlots = inspectedNode ? getChildSlots(inspectedNode, catalogByVersion) : [];
-  const inspectedSupportsVariables = selected
-    ? supportsScopedVariables(selected, selectedCatalogItem)
-    : scopePath.length === 0 || supportsScopedVariables(owner, ownerCatalogItem);
+  // The variables of the outermost activity are those of the definition, which have a view of their own.
+  const inspectedSupportsVariables = inspectedNode !== root && supportsScopedVariables(inspectedNode, inspectedCatalogItem);
   const scopedVariableAnalysis = {
     visibleVariables,
     shadowingWarnings: [],
@@ -935,118 +894,120 @@ export function ActivityGraphImplementationEditor({
     enterChildSlot(ownerNodeId, { ...targetSlot, activities: [next] }, label);
   };
 
-  const contributedPanelTabs = supportedPanels.map(panel => {
-    const Panel = panel.component;
-    return {
-      id: panel.id,
-      title: panel.title,
-      order: panel.order ?? 500,
-      icon: null,
-      render: () => <Panel context={panelContext} />
-    };
-  });
-  const leftPanelTabs: WorkflowEditorPanelTab[] = [
-    {
-      id: "activities",
-      title: elements.length ? "Elements" : "Activities",
-      order: 0,
-      icon: <Boxes size={15} />,
-      render: () => (
-        <div className="ad-graph-palette">
-          <section tabIndex={-1} className="ad-graph-scope-owner"><span>Activity graph</span><strong>{ownerCatalogItem ? getActivityDisplay(ownerCatalogItem) : "Choose a composition"}</strong><small>The root owns this graph scope and is not a canvas node.</small></section>
-          {catalogQuery.isPending ? <span role="status">Loading the authorized activity catalog…</span> : null}
-          {catalogQuery.isError ? <span role="alert">The activity catalog is unavailable. Existing graph state remains unchanged.</span> : null}
-          {!root.activityVersionId ? <div className="ad-graph-root-options" role="group" aria-label="Graph composition">{availableActivities.filter(activity => getChildSlots(createActivityNode(activity, "root"), activity).length > 0).map(activity => <button key={activity.activityVersionId} type="button" onClick={() => chooseRoot(activity.activityVersionId)} disabled={readOnly || !designerViewIsActive}>{getActivityDisplay(activity)}</button>)}</div> : null}
-          <ActivityPalettePanel
-            paletteSearch={paletteSearch}
-            onSearchChange={setPaletteSearch}
-            groups={filteredPaletteGroups}
-            elements={elements}
-            onElementClick={interactions.onElementClick}
-            onElementDragStart={interactions.onElementDragStart}
-            onElementDragEnd={interactions.onElementDragEnd}
-            onElementPointerDown={interactions.onElementPointerDown}
-            expandedCategories={expandedCategories}
-            disabled={readOnly || !designerViewIsActive}
-            onToggleCategory={category => setExpandedCategories(current => {
-              const next = new Set(current);
-              if (next.has(category)) next.delete(category);
-              else next.add(category);
-              return next;
-            })}
-            onActivityClick={interactions.onPaletteClick}
-            onActivityDragStart={interactions.onPaletteDragStart}
-            onActivityDragEnd={interactions.onPaletteDragEnd}
-            onActivityPointerDown={interactions.onPalettePointerDown}
-          />
-        </div>
-      )
-    }
-  ];
-  const rightPanelTabs: WorkflowEditorPanelTab[] = [
-    {
-      id: "inspector",
-      title: "Inspector",
-      order: 0,
-      icon: <ListTree size={15} />,
-      render: () => (
-        <>
-          {/* A pure BPMN structure element has no bound activity, but is still removable. */}
-          {selected || selectedBpmnElement ? <div className="ad-graph-node-actions" role="group" aria-label="Selected activity actions">
-            {/* Ordering is a slot-list concept; a BPMN process is ordered by its sequence flows. */}
-            <StudioButton variant="ghost" size="sm" aria-label={slot?.mode === "sequence" ? "Move activity up" : "Move activity left"} onClick={() => moveSelected(-1)} disabled={readOnly || isBpmnSlot || selectedIndex <= 0}>{slot?.mode === "sequence" ? <ArrowUp size={15} aria-hidden="true" /> : <ArrowLeft size={15} aria-hidden="true" />}</StudioButton>
-            <StudioButton variant="ghost" size="sm" aria-label={slot?.mode === "sequence" ? "Move activity down" : "Move activity right"} onClick={() => moveSelected(1)} disabled={readOnly || isBpmnSlot || selectedIndex < 0 || selectedIndex === activities.length - 1}>{slot?.mode === "sequence" ? <ArrowDown size={15} aria-hidden="true" /> : <ArrowRight size={15} aria-hidden="true" />}</StudioButton>
-            <StudioButton size="sm" className="danger" onClick={deleteSelected} disabled={readOnly}><Trash2 size={15} aria-hidden="true" /> Delete</StudioButton>
-          </div> : null}
-          {!selectedSupported ? <span role="alert">This existing nested structure is preserved but cannot be structurally edited here.</span> : null}
-          {!ownerSupported ? <span role="alert">This existing multi-slot structure is preserved but cannot be structurally edited by this graph host.</span> : null}
-          {bpmnInspectorProps && !selected ? <BpmnElementInspector {...bpmnInspectorProps} /> : <InspectorPanel
-            bpmnRoutingPanel={bpmnInspectorProps && selected ? <BpmnElementConfiguration {...bpmnInspectorProps} showElementName={false} /> : undefined}
-            bpmnDetailsPanel={bpmnInspectorProps && selected ? <BpmnElementNameField element={bpmnInspectorProps.element} onChangeElement={bpmnInspectorProps.onChangeElement} readOnly={bpmnInspectorProps.readOnly} label="BPMN element name" /> : undefined}
-            key={`${inspectedNode?.nodeId ?? "no-activity"}:${selected ? "selected" : "owner"}`}
-            context={context}
-            workflowState={workflowState}
-            selectedNode={inspectedNode}
-            selectedNodeLabel={resolveActivityLabel(indexActivityPresentation(value.activityPresentation).get(inspectedNode?.nodeId ?? ""), inspectedCatalogItem, inspectedNode?.nodeId ?? "Activity graph")}
-            selectedPresentation={inspectedPresentation}
-            onSelectedPresentationChange={inspectedNode ? presentation => {
-              if (readOnly) return;
-              commitDocument({ ...value, activityPresentation: updateActivityPresentation(value.activityPresentation ?? [], inspectedNode.nodeId, presentation) });
-            } : undefined}
-            selectedActivityType={inspectedDescriptor?.typeName ?? inspectedCatalogItem?.activityTypeKey ?? "Unknown"}
-            selectedDescriptor={inspectedDescriptor}
-            selectedNodeAvailability={null}
-            selectedSlots={inspectedSlots}
-            inspectingScopeOwner={!selected}
-            catalog={supportedActivities}
-            choicesForSlot={choicesForSlot}
-            placementNotice={selected ? activityPaletteNotice(selectedCatalogItem, paletteContext) : undefined}
-            catalogByVersion={catalogByVersion}
-            selectedSupportsScopedVariables={inspectedSupportsVariables}
-            readOnly={readOnly}
-            variablesPanel={!selected && scopePath.length === 0 ? (
-              <ActivityGraphVariablesEditor context={context} value={value} readOnly={readOnly} onChange={commitDocument} />
-            ) : undefined}
-            propertyEditors={propertyEditors}
-            expressionEditors={expressionEditors}
-            expressionDescriptors={expressionState.descriptors}
-            expressionDescriptorStatus={expressionState.status}
-            descriptorStatus={catalogQuery.isPending ? "loading" : catalogQuery.isError ? "failed" : "ready"}
-            onRetryExpressionDescriptors={expressionState.retry}
-            scopedVariableAnalysis={scopedVariableAnalysis}
-            activeTabId={activeInspectorTabId}
-            onActiveTabChange={setActiveInspectorTabId}
-            onSelectedActivityChange={updateSelected}
-            onEnterSlot={(ownerNodeId, childSlot, label) => enterChildSlot(ownerNodeId, childSlot, label)}
-            onReplaceSlotActivity={replaceInspectedSlotActivity}
-          />}
-        </>
-      )
+  const inspectedLabel = resolveActivityLabel(indexActivityPresentation(value.activityPresentation).get(inspectedNode.nodeId), inspectedCatalogItem, inspectedNode.nodeId || "Activity");
+  // An element of a BPMN process without an activity, such as a gateway.
+  const bpmnElement = selected ? null : selectedBpmnElement;
+  const palette = {
+    title: elements.length ? "Elements" : "Activities",
+    content: <>
+      {catalogQuery.isPending ? <p role="status">Loading activities…</p> : null}
+      {catalogQuery.isError ? <p role="alert">The activities could not be loaded. Your activity is unchanged.</p> : null}
+      {!root.activityVersionId ? <div className="ad-graph-root-options" role="group" aria-label="Choose a layout">
+        {availableActivities.filter(activity => getChildSlots(createActivityNode(activity, "root"), activity).length > 0).map(activity =>
+          <StudioButton key={activity.activityVersionId} size="sm" onClick={() => chooseRoot(activity.activityVersionId)} disabled={readOnly}>{getActivityDisplay(activity)}</StudioButton>)}
+      </div> : null}
+      <ActivityPalettePanel
+        paletteSearch={paletteSearch}
+        onSearchChange={setPaletteSearch}
+        groups={filteredPaletteGroups}
+        elements={elements}
+        onElementClick={element => { interactions.onElementClick(element); workspaceRef.current?.showCanvas(); }}
+        onElementDragStart={interactions.onElementDragStart}
+        onElementDragEnd={interactions.onElementDragEnd}
+        onElementPointerDown={interactions.onElementPointerDown}
+        expandedCategories={expandedCategories}
+        disabled={readOnly}
+        onToggleCategory={category => setExpandedCategories(current => {
+          const next = new Set(current);
+          if (next.has(category)) next.delete(category);
+          else next.add(category);
+          return next;
+        })}
+        onActivityClick={activity => { interactions.onPaletteClick(activity); workspaceRef.current?.showCanvas(); }}
+        onActivityDragStart={interactions.onPaletteDragStart}
+        onActivityDragEnd={interactions.onPaletteDragEnd}
+        onActivityPointerDown={interactions.onPalettePointerDown}
+      />
+    </>
+  };
+  const activityTabs = activityInspectorTabs({
+    bpmnRoutingPanel: bpmnInspectorProps && selected ? <BpmnElementConfiguration {...bpmnInspectorProps} showElementName={false} /> : undefined,
+    bpmnDetailsPanel: bpmnInspectorProps && selected ? <BpmnElementNameField element={bpmnInspectorProps.element} onChangeElement={bpmnInspectorProps.onChangeElement} readOnly={bpmnInspectorProps.readOnly} label="BPMN element name" /> : undefined,
+    context,
+    readOnly,
+    workflowState,
+    selectedNode: inspectedNode,
+    selectedNodeLabel: inspectedLabel,
+    selectedActivityType: inspectedDescriptor?.typeName ?? inspectedCatalogItem?.activityTypeKey ?? "Unknown",
+    selectedPresentation: inspectedPresentation,
+    onSelectedPresentationChange: presentation => {
+      if (readOnly) return;
+      commitDocument({ ...value, activityPresentation: updateActivityPresentation(value.activityPresentation ?? [], inspectedNode.nodeId, presentation) });
     },
-    ...contributedPanelTabs
-  ].sort(compareWorkflowPanelTabs);
-  const activeLeftPanel = leftPanelTabs.find(tab => tab.id === activeLeftPanelId) ?? leftPanelTabs[0];
-  const activeRightPanel = rightPanelTabs.find(tab => tab.id === activeRightPanelId) ?? rightPanelTabs[0];
+    selectedDescriptor: inspectedDescriptor,
+    // The canvas already shows the only slot of its owner.
+    selectedSlots: !selected && inspectedSlots.length === 1 ? [] : inspectedSlots,
+    catalog: supportedActivities,
+    choicesForSlot,
+    catalogByVersion,
+    selectedSupportsScopedVariables: inspectedSupportsVariables,
+    propertyEditors,
+    expressionEditors,
+    expressionDescriptors: expressionState.descriptors,
+    expressionDescriptorStatus: expressionState.status,
+    descriptorStatus: catalogQuery.isPending ? "loading" : catalogQuery.isError ? "failed" : "ready",
+    onRetryExpressionDescriptors: expressionState.retry,
+    scopedVariableAnalysis,
+    onSelectedActivityChange: updateSelected,
+    onEnterSlot: enterChildSlot,
+    onReplaceSlotActivity: replaceInspectedSlotActivity
+  });
+  const inSequence = slot?.mode === "sequence";
+  const inspectorMenu: OverflowMenuItem[] = [
+    ...(selected && inSequence ? [
+      { id: "up", label: "Move up", icon: <ArrowUp size={15} />, disabled: readOnly || selectedIndex <= 0, onSelect: () => moveSelected(-1) },
+      { id: "down", label: "Move down", icon: <ArrowDown size={15} />, disabled: readOnly || selectedIndex === activities.length - 1, onSelect: () => moveSelected(1) }
+    ] : []),
+    { id: "copy-id", label: bpmnElement ? "Copy element ID" : "Copy node ID", icon: <Copy size={15} />, onSelect: () => {
+      copyText(bpmnElement?.elementId ?? inspectedNode.nodeId).then(
+        () => getNotifications().notify({ level: "success", title: "ID copied." }),
+        () => getNotifications().notify({ level: "error", title: "The ID could not be copied." }));
+    } },
+    { id: "delete", label: "Delete", icon: <Trash2 size={15} />, destructive: true, disabled: readOnly, onSelect: deleteSelected }
+  ];
+  const inspector: StudioEditorTabbedPanel = selected || bpmnElement ? {
+    title: "Inspector",
+    subject: bpmnElement ? bpmnElement.name?.trim() || bpmnElementTypeLabel(bpmnElement) : inspectedLabel,
+    menu: inspectorMenu,
+    notice: selected ? <>
+      {!selectedSupported ? <p role="note">You can't change what is inside this activity here. It stays as it is.</p> : null}
+      <ActivityInspectorNotice availability={null} placement={activityPaletteNotice(selectedCatalogItem, paletteContext)} />
+    </> : undefined,
+    tabs: bpmnInspectorProps && bpmnElement
+      ? [{ id: "settings", label: "Settings", content: <BpmnElementConfiguration key={bpmnElement.elementId} {...bpmnInspectorProps} /> }]
+      : activityTabs,
+    activeTab: bpmnElement ? "settings" : activityTabs.some(tab => tab.id === activeInspectorTabId) ? activeInspectorTabId : "inputs",
+    onSelectTab: id => setActiveInspectorTabId(id as ActivityInspectorTabId)
+  } : {
+    title: "Inspector",
+    subject: "Activity",
+    tabs: [
+      { id: "inspector", label: inspectedLabel, content: <>
+        {ownerSupported ? <p className="wf-muted">Select an activity to set it up.</p>
+          : <p role="note">You can't change what is inside this activity here. It stays as it is.</p>}
+        <ActivityInspectorSections tabs={activityTabs} />
+      </> },
+      ...supportedPanels.sort((left, right) => (left.order ?? 500) - (right.order ?? 500)).map(({ id, title, component: ContributedPanel }) => ({
+        id, label: title, content: <ContributedPanel context={panelContext} />
+      }))
+    ],
+    activeTab: supportedPanels.some(panel => panel.id === activeRightPanelId) ? activeRightPanelId : "inspector",
+    onSelectTab: setActiveRightPanelId
+  };
+  const select = (nodeId: string | null) => {
+    setSelectedNodeId(nodeId);
+    if (nodeId) workspaceRef.current?.revealInspector();
+  };
   const isSequenceSlot = slot?.mode === "sequence" && slot.cardinality === "many";
   const connectMenu = interactions.connectMenu ? (
     <ConnectMenu
@@ -1059,59 +1020,20 @@ export function ActivityGraphImplementationEditor({
       onClose={() => interactions.setConnectMenu(null)}
     />
   ) : null;
-  const canvasCommandBar = <WorkflowCanvasCommandBar
-    ariaLabel="Activity Graph canvas tools"
-    undoLabel="Undo Activity Graph edit"
-    redoLabel="Redo Activity Graph edit"
-    autoLayoutLabel="Auto-layout Activity Graph"
-    undoTitle="Undo Activity Graph edit"
-    redoTitle="Redo Activity Graph edit"
-    autoLayoutTitle="Auto-layout Activity Graph"
-    canUndo={!readOnly && canUndo}
-    canRedo={!readOnly && canRedo}
-    canAutoLayout={!readOnly && !isSequenceSlot && interactions.canAutoLayout}
-    onUndo={undo}
-    onRedo={redo}
-    onAutoLayout={interactions.autoLayout}
-    canvasToolsSlot={setNativeBlockToolsHost}
-  />;
 
   return <WorkflowReferenceAuthoringProvider inputBindingTarget="referenceKey" workflowState={workflowState} workflowInputs={publicInputs} visibleVariables={visibleVariables} status="ready">
   <div ref={editorRef} className="ad-graph-editor" data-provider-diagnostic-focus-root>
-    <GraphAuthoringWorkbench
-      resourceKind="activity-definition-graph"
-      className={`ad-graph-workspace${designerViewIsActive ? "" : " ad-graph-interface-workspace"}`}
-      layout={sidePanelLayout}
-      palette={{
-        ariaLabel: elements.length ? "Elements panel" : "Activities panel",
-        tabLabel: elements.length ? "Elements panel tabs" : "Activities panel tabs",
-        tabs: leftPanelTabs,
-        activeTabId: activeLeftPanel.id,
-        onSelect: setActiveLeftPanelId
-      }}
-      canvas={<main className="wf-canvas-shell ad-graph-canvas" aria-label="Activity Graph designer" tabIndex={-1} data-graph-root-location="">
-        <div ref={authoringTabsHostRef?.setTablistHost} className="wf-canvas-tabs ad-authoring-canvas-tabs" />
-        <div className="ad-graph-center-content">
-        <section
-          id={authoringTabsHostRef?.designerPanelId}
-          className="ad-graph-designer-panel"
-          role={authoringTabsHostRef ? "tabpanel" : undefined}
-          aria-label={authoringTabsHostRef ? "Designer" : undefined}
-          aria-labelledby={authoringTabsHostRef?.designerTabId}
-          hidden={Boolean(authoringTabsHostRef && authoringTabsHostRef.activeView !== "designer")}
-        >
-        <ScopeBreadcrumb
+    <StudioEditorWorkspace ref={workspaceRef} storageId="activity-graph" canvasLabel="Activity designer canvas" palette={palette} inspector={inspector}>
+      <div className="wf-canvas-shell ad-graph-canvas" tabIndex={-1} data-graph-root-location="">
+        {scopeFrames.length ? <ScopeBreadcrumb
           frames={presentationScopeFrames(root, scopeFrames, catalogByVersion, value.activityPresentation)}
           onNavigate={nextFrames => {
             setScopePath(nextFrames);
             setSelectedNodeId(null);
           }}
-        />
-        {scopePath.length > 0 ? <div className="ad-graph-scope-label"><span>{ownerCatalogItem ? getActivityDisplay(ownerCatalogItem) : "Activity graph"}</span><strong>{slot?.label ?? "Leaf implementation"}</strong></div> : null}
+        /> : null}
         {isBpmnSlot ? <BpmnNotRunnableNotice resource="activity" /> : null}
-        {canvasToolbarHost ? createPortal(canvasCommandBar, canvasToolbarHost) : canvasCommandBar}
         <NativeBlockCommands
-          toolbarHost={nativeBlockToolsHost}
           endpoint={context}
           promotion={blockPromotion}
           context={{
@@ -1141,7 +1063,7 @@ export function ActivityGraphImplementationEditor({
           selectedNodeId={selectedNodeId}
           readOnly={readOnly}
           canvasRef={interactions.canvasRef}
-          onSelect={setSelectedNodeId}
+          onSelect={select}
           onSelectMany={interactions.selectNodes}
           onInsert={interactions.openSequenceInsertMenu}
           onDropActivity={(activityVersionId, index) => {
@@ -1186,12 +1108,16 @@ export function ActivityGraphImplementationEditor({
             onDragLeave: interactions.onCanvasDragLeave,
             onDrop: interactions.onCanvasDrop,
             onPaneClick: () => setSelectedNodeId(null),
-            onNodeClick: (_, node) => interactions.inspectSelectedNode(node.id),
+            onNodeClick: (_, node) => {
+              interactions.inspectSelectedNode(node.id);
+              workspaceRef.current?.revealInspector();
+            },
             onNodeDragStop: interactions.commitLayout,
             nodesConnectable: interactions.canCreateActivityFromPort,
             nodesDraggable: !readOnly,
-            deleteKeyCode: readOnly ? null : ["Backspace", "Delete"]
+            deleteKeyCode: readOnly || !active ? null : ["Backspace", "Delete"]
           }}
+          onAutoLayout={interactions.canAutoLayout && !readOnly ? interactions.autoLayout : undefined}
           overlays={<>
             {nodes.length === 0 && scopePath.length > 0 ? (
               <SlotEmptyState
@@ -1200,15 +1126,11 @@ export function ActivityGraphImplementationEditor({
                 onPickActivity={activity => placeActivity(activity)}
                 onBrowseAll={interactions.openEmptyConnectMenu}
               />
-            ) : nodes.length > 0 ? null : slot.mode === "flowchart" || slot.mode === "bpmn" ? (
+            ) : nodes.length === 0 ? (
               <button type="button" className="wf-empty-canvas-add" onClick={() => interactions.openEmptyConnectMenu()} disabled={readOnly}>
                 <Plus size={15} /> Add activity
               </button>
-            ) : (
-              <div className="ad-graph-empty"><strong>{slot.label} is empty</strong><span>{isBpmnSlot
-                ? "Add a BPMN shape, or an authorized activity from the palette, to compose this process."
-                : "Choose an authorized activity from the palette to compose this graph."}</span></div>
-            )}
+            ) : null}
             {connectMenu}
           </>}
         /> : <div
@@ -1218,20 +1140,10 @@ export function ActivityGraphImplementationEditor({
           onDragLeave={interactions.onCanvasDragLeave}
           onDrop={interactions.onCanvasDrop}
         >
-          <div className="ad-graph-empty"><strong>{root.activityVersionId ? "Leaf implementation" : "Choose a composition"}</strong><span>{root.activityVersionId ? "This activity does not own a child graph scope." : "Drop a Flowchart, Sequence, or BPMN activity here — or pick one from the palette — to begin."}</span></div>
+          <div className="ad-graph-empty"><strong>{root.activityVersionId ? "Nothing to design here" : "Choose a layout"}</strong><span>{root.activityVersionId ? "This activity can't contain other activities." : "Start with a Flowchart or a Sequence from the list on the left."}</span></div>
         </div>}
-        </section>
-        <div ref={authoringTabsHostRef?.setCenterViewHost} className="ad-graph-authoring-view-host" hidden={authoringTabsHostRef?.activeView === "designer"} />
-        </div>
-      </main>}
-      inspector={{
-        ariaLabel: "Inspector panel",
-        tabLabel: "Inspector panel tabs",
-        tabs: rightPanelTabs,
-        activeTabId: activeRightPanel.id,
-        onSelect: setActiveRightPanelId
-      }}
-    />
+      </div>
+    </StudioEditorWorkspace>
   </div>
   </WorkflowReferenceAuthoringProvider>;
 }
@@ -1676,19 +1588,6 @@ function nodeIdAtJsonPointer(payload: ActivityGraphPayload, pointer: string | nu
     if (typeof nodeId === "string" && nodeId) closestNodeId = nodeId;
   }
   return closestNodeId;
-}
-
-function activityGraphDocumentSignature(document: StudioActivityDefinitionImplementationEditorProps["value"]) {
-  // Server normalization (trimmed strings and explicit nulls) acknowledges the same edit.
-  // A different provider, layout, or presentation value still resets external-change history.
-  return JSON.stringify({ ...document, activityPresentation: normalizeActivityPresentation(document.activityPresentation) });
-}
-
-function unsupportedGraphFocus(): StudioActivityDiagnosticFocusResult {
-  return {
-    kind: "unsupported",
-    announcement: "The Activity Graph editor retained this diagnostic but cannot focus its typed location."
-  };
 }
 
 function nodeLabel(node: ActivityNode | null, catalog: Map<string, ActivityCatalogItem>) {

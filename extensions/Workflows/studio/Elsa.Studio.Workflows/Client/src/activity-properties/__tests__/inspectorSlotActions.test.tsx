@@ -3,7 +3,7 @@ import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { StudioActivityDescriptor, StudioEndpointContext } from "@elsa-workflows/studio-sdk";
-import { InspectorPanel } from "../InspectorPanel";
+import { InspectorPanel } from "./InspectorPanel";
 import type { ChildSlot } from "../../workflow-model/workflowAdapter";
 import type { ActivityCatalogItem, ActivityNode } from "../../workflow-model/workflowTypes";
 import { writeLine } from "../../__tests__/fixtures";

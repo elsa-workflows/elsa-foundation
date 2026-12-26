@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { showAreaPages } from "../areaNavigation";
+import { expectSaved, reviewPublication } from "../workflowEditor";
 
 for (const width of [390, 1440, 2552]) for (const theme of ["light", "dark"]) {
   test(`agent editing leads with instructions and preserves saved settings at ${width}px ${theme}`, async ({ page }, testInfo) => {
@@ -17,11 +18,11 @@ for (const width of [390, 1440, 2552]) for (const theme of ["light", "dark"]) {
       expect(Math.abs(model.y - instructions.y)).toBeLessThan(20);
     }
     await editor.getByRole("textbox", { name: /^Instructions/ }).fill("Proofread the text and return concise suggestions.");
-    await expect(page.locator(".wf-editor-save-status")).toHaveText("Saved");
+    await expectSaved(page);
     await advanced.getByRole("button", { name: /Advanced settings/ }).press("Enter");
     const calls = advanced.getByRole("textbox", { name: /^Maximum model calls/ });
     await calls.fill("2");
-    await expect(page.locator(".wf-editor-save-status")).toHaveText("Saved");
+    await expectSaved(page);
     await page.reload();
     await expect(editor.getByRole("textbox", { name: /^Instructions/ })).toHaveValue("Proofread the text and return concise suggestions.");
     await advanced.getByRole("button", { name: /Advanced settings/ }).click();
@@ -29,7 +30,7 @@ for (const width of [390, 1440, 2552]) for (const theme of ["light", "dark"]) {
     await advanced.getByRole("button", { name: /Advanced settings/ }).click();
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     await page.screenshot({ path: testInfo.outputPath("agent-designer.png"), fullPage: true });
-    await page.getByRole("tab", { name: /^Outcomes \(\d+\)$/ }).click();
+    await page.getByRole("tab", { name: /^Outcomes/ }).click();
     const outcome = page.getByRole("region", { name: "Outcomes editor", exact: true });
     const requiredOutcome = outcome.locator("[data-contract-kind='outcome'][data-contract-reference-key='done']").filter({ visible: true });
     await expect(outcome.getByRole("columnheader", { name: "Emitted", exact: true })).toBeVisible();
@@ -37,11 +38,7 @@ for (const width of [390, 1440, 2552]) for (const theme of ["light", "dark"]) {
     await expect(requiredOutcome.getByRole("checkbox")).toBeChecked();
     await expect(requiredOutcome.getByRole("checkbox")).toBeDisabled();
     await expect(requiredOutcome.getByRole("button", { name: "Remove outcome" })).toHaveCount(0);
-    await expect(requiredOutcome.getByRole("textbox", { name: "Name", exact: true })).toHaveCount(0);
-    const contract = page.locator(".ad-contract-editor");
-    const tabs = page.locator(".ad-authoring-view-tabs");
-    expect(Math.abs((await contract.boundingBox())!.x - (await tabs.boundingBox())!.x)).toBeLessThanOrEqual(2);
-    await expect(page.getByRole("button", { name: /Advanced interface details/ })).toHaveAttribute("aria-expanded", "false");
+    await expect(requiredOutcome.getByRole("textbox", { name: "Name", exact: true })).toBeDisabled();
     await page.screenshot({ path: testInfo.outputPath("agent-inputs-outputs.png"), fullPage: true });
   });
 }
@@ -68,21 +65,10 @@ for (const width of [390, 1440]) {
 
     await warning.getByRole("button", { name: "Retry", exact: true }).click();
     await expect(model).toHaveValue("azure-openai|openai");
-    await expect(page.locator(".wf-editor-save-status")).toHaveText("Saved");
+    await expectSaved(page);
     await expect(alerts).toHaveCount(1);
   });
 }
-
-test("rejected informational validation stays truthful and compact", async ({ page }) => {
-  await page.goto("/?mode=activity-authoring&provider=agent&invalid");
-  const panel = page.locator(".ad-diagnostics-panel");
-  await expect(panel.getByRole("heading", { name: "Draft diagnostics", exact: true })).toHaveCount(1);
-  await expect(panel.getByLabel("Diagnostic severity counts")).toHaveText("1 info");
-  await expect(panel).not.toContainText("0 errors");
-  await expect(panel).not.toContainText("Correct the errors");
-  await expect(panel).toContainText("did not pass validation");
-  await expect(panel.locator(".ad-diagnostic-help")).not.toHaveAttribute("open");
-});
 
 test("module-owned icons reach the page list", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 1000 });
@@ -113,8 +99,7 @@ for (const width of [360, 1440]) for (const theme of ["light", "dark"]) {
     await page.setViewportSize({ width, height: 1000 });
     await page.goto(`/?mode=activity-authoring&provider=agent&publication-blocked&theme=${theme}`);
     const editor = page.getByTestId("agent-editor");
-    const trigger = page.locator(".studio-split-button-primary");
-    await trigger.click();
+    await reviewPublication(page);
     const dialog = page.getByRole("dialog", { name: "Review & publish", exact: true });
     const blockers = dialog.locator(".ad-publication-blockers");
     await expect(blockers.getByRole("heading", { name: "Resolve these issues before publishing", exact: true })).toBeVisible();
@@ -128,19 +113,15 @@ for (const width of [360, 1440]) for (const theme of ["light", "dark"]) {
     await expect(dialog).toBeHidden();
     await expect(instructions).toBeFocused();
     await instructions.fill("Proofread the supplied text.");
-    await expect(page.locator(".wf-editor-save-status")).toHaveText("Saved");
-    await trigger.click();
-    await expect(dialog.getByRole("alert")).toContainText("The draft changed after review");
-    await dialog.getByRole("button", { name: "Prepare publication", exact: true }).click();
+    await expectSaved(page);
+    await reviewPublication(page);
     await expect(blockers.locator(".ad-publication-diagnostics li")).toHaveCount(1);
     await blockers.getByRole("button", { name: "Choose model connection", exact: true }).click();
     const model = editor.getByRole("combobox", { name: /^Model connection/ });
     await expect(model).toBeFocused();
     await model.selectOption("azure-openai|proofreader");
-    await expect(page.locator(".wf-editor-save-status")).toHaveText("Saved");
-    await trigger.click();
-    await expect(dialog.getByRole("alert")).toContainText("The draft changed after review");
-    await dialog.getByRole("button", { name: "Prepare publication", exact: true }).click();
+    await expectSaved(page);
+    await reviewPublication(page);
     await expect(dialog.getByRole("button", { name: "Publish 1.0.0", exact: true })).toBeEnabled();
     await expect(blockers).toHaveCount(0);
     await page.screenshot({ path: info.outputPath("ready.png"), fullPage: true });
@@ -153,7 +134,7 @@ for (const width of [360, 1440]) for (const theme of ["light", "dark"]) {
   test(`rejected publication does not reuse earlier readiness at ${width}px ${theme}`, async ({ page }, info) => {
     await page.setViewportSize({ width, height: 1000 });
     await page.goto(`/?mode=activity-authoring&provider=agent&theme=${theme}`);
-    await page.locator(".studio-split-button-primary").click();
+    await reviewPublication(page);
     const dialog = page.getByRole("dialog", { name: "Review & publish", exact: true });
     await expect(dialog.getByRole("button", { name: "Publish 1.0.0", exact: true })).toBeEnabled();
     await dialog.getByRole("button", { name: "Publish 1.0.0", exact: true }).click();

@@ -31,7 +31,7 @@ export function applyActivityDefinitionDraftJson(
   try {
     value = JSON.parse(text);
   } catch {
-    return { error: "Activity Definition JSON must be valid JSON." };
+    return { error: "This is not valid JSON." };
   }
   if (!isRecord(value)) return { error: "Activity Definition JSON must contain an object." };
 

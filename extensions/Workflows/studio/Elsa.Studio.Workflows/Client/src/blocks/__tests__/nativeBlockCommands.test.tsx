@@ -11,14 +11,13 @@ import type { ActivityNode } from "../../workflow-model/workflowTypes";
 import { composeExpressionScopePreservation } from "../../expressions/expressionScopePreservation";
 import { bpmnActivity, sequenceActivity, flowchartActivity, sequenceNode, writeLine, leafNode, setVariableActivity } from "../../__tests__/fixtures";
 
-let root: Root, container: HTMLDivElement, portalHost: HTMLDivElement | null;
+let root: Root, container: HTMLDivElement;
 let context: NativeBlockContext;
 let createPosition: { x: number; y: number };
 const validate = vi.fn<(document: NativeBlockDocument) => Promise<NativeBlockValidation>>();
 const apply = vi.fn();
 const open = vi.fn();
 beforeEach(() => {
-  portalHost = null;
   createPosition = { x: 800, y: 100 };
   container = document.createElement("div"); document.body.append(container); root = createRoot(container);
   context = { document: { rootActivity: sequenceNode("root", [leafNode("one"), leafNode("two")]), layout: [], activityPresentation: [] },
@@ -26,8 +25,8 @@ beforeEach(() => {
   validate.mockReset().mockResolvedValue({ state: "validated", messages: [] }); apply.mockReset(); open.mockReset();
   render();
 });
-afterEach(() => { flushSync(() => root.unmount()); container.remove(); portalHost?.remove(); });
-function render(authority: React.ComponentProps<typeof NativeBlockAuthorityProvider>["value"] = null, toolbarHost?: HTMLElement | null) { flushSync(() => root.render(<NativeBlockAuthorityProvider value={authority}><NativeBlockCommands context={context} selectedNodeIds={["one", "two"]} createPosition={createPosition} validate={validate} apply={apply} open={open} toolbarHost={toolbarHost} /></NativeBlockAuthorityProvider>)); }
+afterEach(() => { flushSync(() => root.unmount()); container.remove(); });
+function render(authority: React.ComponentProps<typeof NativeBlockAuthorityProvider>["value"] = null) { flushSync(() => root.render(<NativeBlockAuthorityProvider value={authority}><NativeBlockCommands context={context} selectedNodeIds={["one", "two"]} createPosition={createPosition} validate={validate} apply={apply} open={open} /></NativeBlockAuthorityProvider>)); }
 function button(label: string) {
   let item = [...document.querySelectorAll<HTMLButtonElement>("button")].find(item => item.textContent?.trim() === label);
   if (!item) {
@@ -124,18 +123,6 @@ it("keeps block commands in a menu and restores focus to its trigger after Escap
   flushSync(() => menu!.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })));
   expect(document.body.querySelector('[role="menu"][aria-label="Block commands"]')).toBeNull();
   expect(document.activeElement).toBe(trigger);
-});
-
-it("renders block commands in the toolbar host and waits when the host is not mounted", () => {
-  portalHost = document.createElement("div");
-  document.body.append(portalHost);
-  render(null, portalHost);
-  expect(portalHost.querySelector('[aria-label="Named block commands"]')).not.toBeNull();
-  expect(container.querySelector('[aria-label="Named block commands"]')).toBeNull();
-
-  render(null, null);
-  expect(portalHost.querySelector('[aria-label="Named block commands"]')).toBeNull();
-  expect(container.querySelector('[aria-label="Named block commands"]')).toBeNull();
 });
 
 it.each(["source", "selection", "permission", "catalog"])("refuses a stale %s before confirmation without a history edit", async change => {

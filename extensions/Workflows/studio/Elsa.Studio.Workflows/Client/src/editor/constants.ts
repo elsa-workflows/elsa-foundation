@@ -30,10 +30,5 @@ export const workflowInspectorWidthStorageKey = "elsa-studio-workflow-inspector-
 export const workflowPaletteCollapsedStorageKey = "elsa-studio-workflow-palette-collapsed";
 export const workflowInspectorCollapsedStorageKey = "elsa-studio-workflow-inspector-collapsed";
 export const workflowSidePanelMaximizedStorageKey = "elsa-studio-workflow-side-panel-maximized";
-export const activityGraphPaletteWidthStorageKey = "elsa-studio-activity-graph-palette-width";
-export const activityGraphInspectorWidthStorageKey = "elsa-studio-activity-graph-inspector-width";
-export const activityGraphPaletteCollapsedStorageKey = "elsa-studio-activity-graph-palette-collapsed";
-export const activityGraphInspectorCollapsedStorageKey = "elsa-studio-activity-graph-inspector-collapsed";
-export const activityGraphSidePanelMaximizedStorageKey = "elsa-studio-activity-graph-side-panel-maximized";
 // Shown on AI-only toolbar actions (Risks/Propose) when the Weaver provider is not configured/reachable.
 export const weaverUnavailableTitle = "Risk analysis requires the Weaver assistant, which is not configured.";

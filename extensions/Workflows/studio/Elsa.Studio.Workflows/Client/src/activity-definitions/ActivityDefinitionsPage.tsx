@@ -208,7 +208,7 @@ export function ActivityDefinitionsPage({
         }
         void queryClient.invalidateQueries({ queryKey: activityDesignKeys.definitionCollections });
         navigate({ definitionId: null, section: null, draftId: null, versionId: null }, force);
-      }} onManage={section => navigate({ definitionId: route.definitionId, section, draftId: null, versionId: null, originDraftId: route.draftId, originVersionId: route.versionId, returnPlanId: route.returnPlanId })} onOpenDraft={(definitionId, draftId) => navigate({ definitionId, section: "editor", draftId, versionId: null, returnPlanId: route.returnPlanId }, true)} onOpenVersion={(definitionId, versionId) => navigate({ definitionId, section: "versions", draftId: null, versionId, originDraftId: route.draftId, originVersionId: route.versionId, returnPlanId: route.returnPlanId }, true)} onOpenStudioPath={navigateToStudioPath} /></WorkflowLazyBoundary>;
+      }} onManage={section => navigate({ definitionId: route.definitionId, section, draftId: null, versionId: null, originDraftId: route.draftId, originVersionId: route.versionId, returnPlanId: route.returnPlanId })} onOpenDraft={(definitionId, draftId) => navigate({ definitionId, section: "editor", draftId, versionId: null, returnPlanId: route.returnPlanId }, true)} onOpenVersion={(definitionId, versionId) => navigate({ definitionId, section: "editor", draftId: null, versionId, returnPlanId: route.returnPlanId }, true, true)} onOpenStudioPath={navigateToStudioPath} /></WorkflowLazyBoundary>;
     }
     return (
       <WorkflowLazyBoundary label="activity definition workbench">

@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { expectSaved, reviewPublication } from "../workflowEditor";
 
 for (const width of [390, 1440]) {
   test(`opens, saves and reviews an Agent revision in one workspace at ${width}px`, async ({ page }, testInfo) => {
@@ -11,14 +12,14 @@ for (const width of [390, 1440]) {
     await expect(instructions).toBeVisible();
     await expect(page.getByRole("navigation", { name: "Breadcrumb", exact: true }).getByRole("link", { name: "Agents", exact: true })).toHaveAttribute("href", "/agents");
     await instructions.fill("Proofread the supplied text and return concise suggestions.");
-    await expect(page.locator(".wf-editor-save-status")).toHaveText("Saved");
+    await expectSaved(page);
 
     await page.reload();
     await expect(editor.getByRole("textbox", { name: /^Instructions/ })).toHaveValue("Proofread the supplied text and return concise suggestions.");
-    await expect(page.locator(".wf-editor-save-status")).toHaveText("Saved");
+    await expectSaved(page);
 
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-    await page.locator(".studio-split-button-primary").click();
+    await reviewPublication(page);
     const review = page.getByRole("dialog", { name: "Review & publish", exact: true });
     await expect(review).toBeVisible();
     await expect(review).toContainText(/Exact draft revision\s*2/);
@@ -27,47 +28,23 @@ for (const width of [390, 1440]) {
   });
 }
 
-for (const width of [360, 390, 1440]) {
-  test(`keeps the Agent toolbar actions apart at ${width}px`, async ({ page }) => {
+for (const width of [360, 1440]) {
+  test(`the editor of an Agent fills the page at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 1100 });
     await page.goto("/?mode=activity-authoring&provider=agent&agent-workspace");
-    const toolbar = page.locator(".ad-authoring-toolbar-actions");
-    await expect(toolbar.locator(".ad-authoring-more-actions > summary")).toBeVisible();
-    const actions = await toolbar.evaluate(element => {
-      const bounds = element.getBoundingClientRect();
-      return [".studio-split-button > button", ":scope > button", ".ad-authoring-more-actions > summary"]
-        .flatMap(selector => Array.from(element.querySelectorAll<HTMLElement>(selector)))
-        .map(action => {
-          const box = action.getBoundingClientRect();
-          return {
-            group: action.closest(".studio-split-button") ? "publish" : action.className || action.tagName,
-            name: action.getAttribute("aria-label") || action.textContent?.trim() || action.className,
-            left: box.left, right: box.right, top: box.top, bottom: box.bottom,
-            inside: box.left >= bounds.left - 1 && box.right <= bounds.right + 1
-          };
-        });
-    });
-    expect(actions).toHaveLength(4);
-    // An action squeezed below its icon is unreadable and hard to tap.
-    expect(actions.filter(action => action.right - action.left < 26)).toEqual([]);
-    // Save is an icon, so it must not take a whole row.
-    const save = actions.find(action => action.name === "Save")!;
-    expect(save.right - save.left).toBe(32);
-    expect(actions.filter(action => !action.inside)).toEqual([]);
-    const tooClose = actions.flatMap((first, index) => actions.slice(index + 1)
-      .filter(second => first.group !== second.group
-        && Math.max(first.left, second.left) - Math.min(first.right, second.right) < 4
-        && Math.max(first.top, second.top) - Math.min(first.bottom, second.bottom) < 4)
-      .map(second => `${first.name} / ${second.name}`));
-    expect(tooClose).toEqual([]);
+    await expect(page.getByRole("button", { name: "Publish", exact: true })).toBeInViewport({ ratio: 1 });
+    await expect(page.getByRole("button", { name: "More activity actions", exact: true })).toBeInViewport({ ratio: 1 });
+    const statusBar = page.locator(".studio-editor-status-bar");
+    await expect(statusBar).toBeInViewport({ ratio: 1 });
+    expect((await statusBar.boundingBox())!.y).toBeGreaterThan(900);
   });
 }
 
-test("offers no Test Run, because no host can run an agent yet", async ({ page }) => {
+test("offers no test run, because no host can run an agent yet", async ({ page }) => {
   await page.goto("/?mode=activity-authoring&provider=agent&agent-workspace");
   await expect(page.getByTestId("agent-editor")).toBeVisible();
-  await expect(page.getByRole("button", { name: "Test Run", exact: true })).toHaveCount(0);
-  await expect(page.locator(".studio-split-button-primary")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Test run", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Publish", exact: true })).toBeVisible();
 });
 
 for (const width of [390, 1440]) {

@@ -1,96 +1,18 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import { chooseFieldAction, fieldMenu } from "../fieldMenu";
+import { inspectorTab } from "../workflowEditor";
 import { mockGraphAuthoring } from "./graphAuthoringMocks";
-
-test.setTimeout(60_000);
-
-for (const width of [390, 1440]) {
-  for (const theme of ["light", "dark"] as const) {
-    test(`Activity Definition graph workbench matches the shared designer at ${width}px in ${theme} mode`, async ({ page }) => {
-      await page.setViewportSize({ width, height: 1000 });
-      await page.addInitScript(mode => localStorage.setItem("elsa-studio-theme-mode", mode), theme);
-      await mockGraphAuthoring(page);
-      await page.goto(`/?mode=activity-definition-graph-authoring&theme=${theme}`);
-      await expect(page.locator("html")).toHaveAttribute("data-theme-mode", theme);
-
-      const toolbar = page.locator(".ad-draft-editor-toolbar > .wf-editor-toolbar");
-      const canvas = page.locator(".ad-graph-canvas");
-      await expect(page.getByRole("heading", { name: "Browser graph activity" })).toBeVisible();
-      await expect(toolbar).toHaveClass(/wf-editor-toolbar/);
-      await expect(toolbar.locator("nav[aria-label='Breadcrumb']")).toContainText("Activity Definitions");
-      await expect(toolbar.locator(".wf-editor-title")).toContainText("Browser graph activity");
-      await expect(toolbar.locator(".wf-canvas-tools")).toBeVisible();
-      await expect(toolbar.getByRole("button", { name: "Undo Activity Graph edit" })).toBeVisible();
-      await expect(toolbar.getByRole("button", { name: "Auto-layout Activity Graph" })).toBeVisible();
-      await expect(toolbar.getByRole("button", { name: "Test Run" })).toBeVisible();
-      await expect(toolbar.locator(".ad-authoring-history")).toBeVisible();
-      await expect(toolbar.locator(".ad-authoring-advanced")).toBeVisible();
-      await expect(page.getByRole("tablist", { name: "Activity Definition authoring views" })).toBeVisible();
-      await expect(page.locator(".ad-graph-scope-label")).toHaveCount(0);
-      await expect(canvas.locator(".wf-canvas-tools")).toHaveCount(0);
-      await expect(canvas).toHaveAttribute("data-graph-root-location", "");
-      await expect(page.locator(".ad-graph-palette [data-graph-root-location]")).toHaveCount(0);
-      const expandActivities = page.getByRole("button", { name: "Expand activities panel" });
-      if (await expandActivities.isVisible()) await expandActivities.click();
-      await expect(page.locator(".wf-palette-category-toggle").first()).toHaveAttribute("aria-expanded", "true");
-      await expect(page.locator(".wf-palette-activity").first()).toBeVisible();
-
-      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
-      await page.screenshot({ path: test.info().outputPath(`activity-graph-${theme}-${width}.png`), fullPage: true });
-    });
-  }
-}
-
-for (const graph of ["sequence", "flowchart"] as const) {
-  test(`Activity Definition ${graph} canvas fills the center pane across authoring tabs`, async ({ page }, testInfo) => {
-    await page.setViewportSize({ width: 1440, height: 1000 });
-    await mockGraphAuthoring(page);
-    await page.goto(`/?mode=activity-definition-graph-authoring&graph=${graph}&theme=dark`);
-
-    const canvas = page.locator(graph === "sequence" ? ".ad-graph-designer-panel .wf-sequence-designer" : ".ad-graph-designer-panel .wf-canvas");
-    const centerContent = page.locator(".ad-graph-center-content");
-    const viewHost = page.locator(".ad-graph-authoring-view-host");
-    await expect(canvas).toBeVisible();
-    await expect(viewHost).toHaveAttribute("hidden", "");
-    const assertCanvasFillsCenter = async () => {
-      const canvasBounds = (await canvas.boundingBox())!;
-      const centerBounds = (await centerContent.boundingBox())!;
-      expect(Math.abs(centerBounds.y + centerBounds.height - canvasBounds.y - canvasBounds.height)).toBeLessThanOrEqual(1);
-    };
-
-    await assertCanvasFillsCenter();
-    await page.screenshot({ path: testInfo.outputPath(`${graph}-canvas-fills-center.png`) });
-
-    await page.getByRole("tab", { name: "Code", exact: true }).click();
-    await expect(page.getByRole("tabpanel", { name: "Code", exact: true })).toBeVisible();
-    await expect(viewHost).toBeVisible();
-    await expect(viewHost).not.toHaveAttribute("hidden");
-
-    await page.getByRole("tab", { name: "Designer", exact: true }).click();
-    await expect(canvas).toBeVisible();
-    await expect(viewHost).toHaveAttribute("hidden", "");
-    await assertCanvasFillsCenter();
-  });
-}
 
 test("Activity Definition graph authoring shares the designer without workflow lifecycle UI", async ({ page }) => {
   const requests = await mockGraphAuthoring(page);
-  await page.goto("/?mode=activity-definition-graph-authoring&theme=dark");
+  await page.goto("/?mode=activity-definition-graph-authoring&theme=dark&bindings=empty");
 
   await expect(page.getByRole("heading", { name: "Browser graph activity" })).toBeVisible();
-  await expect(page.getByLabel("Activity Graph designer")).toBeVisible();
-  await expect(page.getByRole("button", { name: "Undo Activity Graph edit" })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Auto-layout Activity Graph" })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Collapse activities panel" })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Maximize activities panel" })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Collapse inspector panel" })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Maximize inspector panel" })).toBeVisible();
-  await expect(page.getByRole("separator", { name: "Resize activities panel" })).toBeVisible();
-  await expect(page.getByRole("separator", { name: "Resize inspector panel" })).toBeVisible();
-  await expect(page.getByRole("tablist", { name: "Activity inspector sections" }).getByRole("tab")).toContainText(["Inputs", "Outputs", "Variables", "Settings"]);
+  await page.locator("[data-graph-node-id='write-line-1']").click();
+  for (const name of ["Inputs", "Outputs", "Settings"]) await expect(inspectorTab(page, name)).toBeVisible();
   await expect(page.getByRole("button", { name: /Publish|Deploy|Instances|Triggers|Schedule/i })).toHaveCount(0);
 
-  await page.getByRole("button", { name: "New activity definition" }).click();
+  await openMenu(page, "New activity definition");
   const create = page.getByRole("dialog", { name: "New activity definition" });
   await expect(create.getByText("Implementation type")).toHaveCount(0);
   await create.getByRole("textbox", { name: "Display name" }).fill("Payment decision");
@@ -130,8 +52,8 @@ test("Activity Definition graph authoring shares the designer without workflow l
     }
   });
 
-  await page.getByRole("tab", { name: "Public Interface" }).click();
-  await expect(page.getByRole("tabpanel", { name: "Public Interface" }).getByRole("heading", { name: "Completion paths", exact: true })).toBeVisible();
+  await page.getByRole("tab", { name: "Connections" }).click();
+  await expect(page.getByRole("tabpanel", { name: "Connections" }).getByRole("heading", { name: "Completion paths", exact: true })).toBeVisible();
   const source = page.getByRole("combobox", { name: "Designer outcome" });
   const target = page.getByRole("combobox", { name: "Activity outcome" });
   await source.selectOption("completed");
@@ -151,21 +73,15 @@ test("Activity Definition graph authoring shares the designer without workflow l
   await page.getByRole("button", { name: "Apply", exact: true }).click();
   await expect(code).toHaveValue(/Reviewed in JSON/);
 
-  const diagnostics = page.locator(".ad-diagnostics-panel");
-  await expect(diagnostics.getByText("Public contract")).toBeVisible();
-  await expect(diagnostics.getByText("Boundary mappings")).toBeVisible();
-  await expect(diagnostics.getByText("Graph", { exact: true })).toBeVisible();
-  await expect(diagnostics.getByText("Provider", { exact: true })).toBeVisible();
-
-  await page.getByRole("button", { name: "Test Run" }).click();
+  await page.getByRole("button", { name: "Test run" }).click();
   const testRun = page.getByRole("dialog", { name: "Browser graph activity" });
   await expect(testRun).toContainText("Runs draft revision 3 without publishing.");
   await expect(testRun.getByRole("button", { name: "Run test", exact: true })).toBeEnabled();
   expect(requests).toHaveLength(1);
   await testRun.getByRole("button", { name: "Close Test Run" }).click();
 
-  await page.getByRole("button", { name: "Preview legacy schema" }).click();
-  await page.getByRole("tab", { name: "Public Interface" }).click();
+  await openMenu(page, "Preview legacy schema");
+  await page.getByRole("tab", { name: "Connections" }).click();
   await page.getByText("Compatibility details", { exact: true }).click();
   await expect(page.getByText(/Schema 1 retains its historical single/)).toBeVisible();
   await expect(page.getByRole("button", { name: "Connect", exact: true })).toHaveCount(0);
@@ -321,3 +237,8 @@ test("Activity Definition input bindings open from the field menu, and Escape le
   await expect(bindings).toBeHidden();
   await expect(fieldMenu(page, "Message")).toBeFocused();
 });
+
+async function openMenu(page: Page, item: string) {
+  await page.getByRole("button", { name: "More activity actions", exact: true }).click();
+  await page.getByRole("menuitem", { name: item, exact: true }).click();
+}

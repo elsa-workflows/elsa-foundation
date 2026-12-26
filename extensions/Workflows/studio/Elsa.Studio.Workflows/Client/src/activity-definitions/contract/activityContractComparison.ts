@@ -6,6 +6,7 @@ import type {
 } from "../activityDefinitionTypes";
 
 export type ActivityContractMemberKind = "input" | "output" | "outcome";
+export type ChangedReferenceKey = { kind: ActivityContractMemberKind; from: string; to: string };
 export type ActivityContractMember = ActivityInputContract | ActivityOutputContract | ActivityOutcomeContract;
 
 export function findActivityContractMember(

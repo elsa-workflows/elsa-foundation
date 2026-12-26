@@ -2,7 +2,6 @@ import { ActivityIconsFixture } from "./activityIconsFixture";
 import { ActivityInputEvidenceFixture } from "./activityInputEvidenceFixture";
 import React, { Suspense, lazy, useEffect, useMemo, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { createPortal } from "react-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { ActivityPropertiesPanel } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/activity-properties/ActivityPropertiesPanel";
 import { ActivityDefinitionsPage } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/activity-definitions/ActivityDefinitionsPage";
@@ -14,11 +13,9 @@ import {
 } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/activity-definitions/graph/activityGraphContribution";
 import { ActivityDefinitionCreateDialog } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/activity-definitions/ActivityDefinitionCreateDialog";
 import { ActivityDefinitionDraftCodeView } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/activity-definitions/ActivityDefinitionDraftCodeView";
-import { ActivityDefinitionDiagnosticsPanel } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/activity-definitions/ActivityDefinitionDiagnosticsPanel";
 import { ActivityDefinitionTestRunDialog } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/activity-definitions/ActivityDefinitionTestRunDialog";
-import { ActivityDefinitionAuthoringTabsHostContext } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/activity-definitions/activityDefinitionAuthoringTabsHost";
 import { WorkflowLazyBoundary } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/shared/WorkflowLazyBoundary";
-import { WorkflowCanvasToolsHostContext, WorkflowEditorToolbarFrame } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/editor/WorkflowEditorToolbar";
+import { ActivityGraphEditorPage } from "./ActivityGraphEditorPage";
 import { StudioBreadcrumbs } from "@elsa-workflows/studio-ui";
 import { builtInPropertyEditors } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/propertyEditors";
 import { setDialogs } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/shared/dialogs";
@@ -49,7 +46,7 @@ import { getDraft, updateDraft } from "../../../extensions/Workflows/studio/Elsa
 import { createActivityNode, getActivityDisplay, sequenceStructureKind } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/workflow-model/workflowAdapter";
 import { decorateReusableCatalog, projectRecommendedPalette } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/editor/useWorkflowEditorData";
 import { ActivityPalettePanel } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/canvas/ActivityPalettePanel";
-import { InspectorPanel } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/activity-properties/InspectorPanel";
+import { InspectorPanel } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/activity-properties/__tests__/InspectorPanel";
 import { ActivityVersionChangeDialog } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/editor/version-change/ActivityVersionChangeDialog";
 import { PublicationReviewDialog } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/publishing/PublicationReviewDialog";
 import { createPublicationReview, type PublicationReviewState, type PublicationVersionSelection } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/publishing/publicationReview";
@@ -78,7 +75,6 @@ import "../../../extensions/Connections/studio/Elsa.Studio.Connections/Client/sr
 import "./fixture.css";
 
 const searchParams = new URLSearchParams(window.location.search);
-const ActivityGraphImplementationEditor = lazy(() => import("../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/activity-definitions/graph/ActivityGraphImplementationEditor").then(module => ({ default: module.ActivityGraphImplementationEditor })));
 const ActivityGraphPublicInterfaceEditor = lazy(() => import("../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/activity-definitions/graph/ActivityGraphImplementationEditor").then(module => ({ default: module.ActivityGraphPublicInterfaceEditor })));
 const scrollingFixture = searchParams.get("mode") === "scroll";
 const dictionaryFixture = searchParams.get("mode") === "dictionary";
@@ -137,7 +133,7 @@ function ActivityDefinitionRoutesFixture() {
   };
   const route = path.startsWith("/workflows/activity-definitions/upgrades")
     ? <ActivityUpgradesPage context={endpointContext} navigate={navigate} />
-    : <ActivityDefinitionsPage context={endpointContext} activityEditors={() => [activityGraphImplementationEditorContribution]} runtime={{ identity: { tenantId: "browser-tenant", subject: "browser-author" }, activityDefinitions: { localRecovery: { enabled: true, ttlMinutes: 30 } } }} navigateToStudioPath={navigate} />;
+    : <div className="activity-definitions-host"><ActivityDefinitionsPage context={endpointContext} activityEditors={() => [activityGraphImplementationEditorContribution]} runtime={{ identity: { tenantId: "browser-tenant", subject: "browser-author" }, activityDefinitions: { localRecovery: { enabled: true, ttlMinutes: 30 } } }} navigateToStudioPath={navigate} /></div>;
   return <>
     <QueryClientProvider client={queryClient}>{route}</QueryClientProvider>
     <ToastHost controller={notifications} navigate={navigate} />
@@ -147,10 +143,6 @@ function ActivityDefinitionRoutesFixture() {
 
 function ActivityDefinitionGraphAuthoringFixture() {
   const [draft, setDraft] = useState<ActivityDefinitionDraftView>(browserGraphAuthoringDraft());
-  const [activeView, setActiveView] = useState<"designer" | "public-interface" | "code">("designer");
-  const [authoringTabsHost, setAuthoringTabsHost] = useState<HTMLDivElement | null>(null);
-  const [authoringViewHost, setAuthoringViewHost] = useState<HTMLDivElement | null>(null);
-  const [canvasToolsHost, setCanvasToolsHost] = useState<HTMLElement | null>(null);
   const [createOpen, setCreateOpen] = useState(false);
   const [testRunOpen, setTestRunOpen] = useState(false);
   const [createdMessage, setCreatedMessage] = useState("");
@@ -173,135 +165,29 @@ function ActivityDefinitionGraphAuthoringFixture() {
     propertyEditors: [],
     expressionEditors: expressionCodeEditors,
     graphAuthoringPanels: [],
-    historyResetKey: `${draft.draftId}:${draft.provider.schemaVersion}`,
     value: { payload: draft.provider.payload, layout: draft.layout },
     readOnly: false,
     onChange: updateImplementation
   };
-  const validation = {
-    draftId: draft.draftId,
-    revision: draft.revision,
-    isValid: false,
-    validatedAt: "2026-07-28T00:00:00Z",
-    diagnostics: [
-      browserGraphDiagnostic("activity.contract.outcome-required", "Error", "/contract/outcomes"),
-      browserGraphDiagnostic("activity.graph.outcome-mapping-required", "Error", "/outcomeMappings"),
-      browserGraphDiagnostic("activity.graph.node-incomplete", "Warning", "/rootActivity/structure"),
-      browserGraphDiagnostic("activity.graph.provider-note", "Info", "/provider", "elsa.activity-graph")
-    ]
-  } satisfies NonNullable<ActivityDefinitionDraftView["validation"]>;
-  const authoringTabsHostContext = useMemo(() => ({
-    activeView,
-    designerPanelId: "browser-graph-designer-panel",
-    designerTabId: "browser-graph-designer-tab",
-    setTablistHost: setAuthoringTabsHost,
-    setCenterViewHost: setAuthoringViewHost
-  }), [activeView]);
-  const authoringTabs = authoringTabsHost ? createPortal(
-    <nav className="ad-authoring-view-tabs" role="tablist" aria-label="Activity Definition authoring views">
-      {([
-        ["designer", "Designer", "browser-graph-designer-panel"],
-        ["public-interface", "Public Interface", "browser-graph-public-interface-panel"],
-        ["code", "Code", "browser-graph-code-panel"]
-      ] as const).map(([id, label, panelId]) => (
-        <button
-          key={id}
-          id={id === "designer" ? "browser-graph-designer-tab" : `browser-graph-${id}-tab`}
-          type="button"
-          role="tab"
-          aria-controls={panelId}
-          aria-selected={activeView === id}
-          onClick={() => setActiveView(id)}
-        >
-          {label}
-        </button>
-      ))}
-    </nav>,
-    authoringTabsHost
-  ) : null;
-  const authoringViewPanels = authoringViewHost ? createPortal(<>
-    <section
-      id="browser-graph-public-interface-panel"
-      role="tabpanel"
-      aria-label="Public Interface"
-      aria-labelledby="browser-graph-public-interface-tab"
-      hidden={activeView !== "public-interface"}
-    >
-      <Suspense fallback={<p role="status">Loading public interface…</p>}><ActivityGraphPublicInterfaceEditor {...implementationProps} /></Suspense>
-    </section>
-    <section
-      id="browser-graph-code-panel"
-      role="tabpanel"
-      aria-label="Code"
-      aria-labelledby="browser-graph-code-tab"
-      hidden={activeView !== "code"}
-    >
-      <ActivityDefinitionDraftCodeView
-        draft={draft}
-        readOnly={false}
-        canUndo={false}
-        canRedo={false}
-        onApply={setDraft}
-        onUndo={() => {}}
-        onRedo={() => {}}
-        onBufferStateChange={() => {}}
-      />
-    </section>
-  </>, authoringViewHost) : null;
-
+  const usesSchema2 = draft.provider.schemaVersion === "2";
   return (
     <QueryClientProvider client={queryClient}>
-      <main className={`ad-page ad-draft-editor is-graph-designer wf-editor${activeView !== "designer" ? " is-interface-workspace" : ""}`} aria-label="Activity Definition graph authoring fixture">
-        <div className="ad-draft-editor-toolbar">
-          <WorkflowEditorToolbarFrame
-            className="ad-workbench-header"
-            identity={<StudioBreadcrumbs
-              items={[{ href: "/workflows/activity-definitions", label: "Activity Definitions" }]}
-              current={<span className="wf-editor-title"><strong role="heading" aria-level={1}>Browser graph activity</strong><span className="wf-chip">Draft</span></span>}
-            />}
-            metadata={<span>Unsaved changes</span>}
-            actions={<div className="ad-header-actions ad-authoring-toolbar-actions">
-              <span ref={setCanvasToolsHost} className="wf-canvas-command-host" />
-              <button type="button" onClick={() => setCreateOpen(true)}>New activity definition</button>
-              <button type="button" onClick={() => setTestRunOpen(true)}>Test Run</button>
-              <button type="button">Save now</button>
-              <details className="ad-authoring-history"><summary>History</summary></details>
-              <details className="ad-authoring-advanced"><summary>Advanced</summary></details>
-              <button
-                type="button"
-                onClick={() => setDraft(current => ({
-                  ...current,
-                  provider: {
-                    ...current.provider,
-                    schemaVersion: current.provider.schemaVersion === "2" ? "1" : "2"
-                  }
-                }))}
-              >
-                {draft.provider.schemaVersion === "2" ? "Preview legacy schema" : "Return to schema 2"}
-              </button>
-            </div>}
-          />
-        </div>
-        {createdMessage ? <p role="status">{createdMessage}</p> : null}
-        <section className="ad-designer-view">
-          <section className="ad-implementation-shell" aria-label="Provider implementation editor">
-            <WorkflowCanvasToolsHostContext.Provider value={canvasToolsHost}>
-              <ActivityDefinitionAuthoringTabsHostContext.Provider value={authoringTabsHostContext}>
-                <Suspense fallback={<p role="status">Loading graph designer…</p>}><ActivityGraphImplementationEditor {...implementationProps} /></Suspense>
-              </ActivityDefinitionAuthoringTabsHostContext.Provider>
-            </WorkflowCanvasToolsHostContext.Provider>
-          </section>
-        </section>
-        {authoringTabs}
-        {authoringViewPanels}
-        <ActivityDefinitionDiagnosticsPanel
-          validation={validation}
-          canReturn={false}
-          onFocus={async diagnostic => ({
-            kind: "focused",
-            announcement: `Focused ${diagnostic.code}.`
-          })}
-          onReturn={() => {}}
+      <div className="activity-duplicate-editor">
+        <ActivityGraphEditorPage
+          editor={implementationProps}
+          notice={createdMessage ? <p role="status">{createdMessage}</p> : undefined}
+          secondaryAction={{ label: "Test run", busyLabel: "Starting…", busy: false, onAction: () => setTestRunOpen(true) }}
+          menu={[
+            { id: "create", label: "New activity definition", onSelect: () => setCreateOpen(true) },
+            { id: "schema", label: usesSchema2 ? "Preview legacy schema" : "Return to schema 2", onSelect: () => setDraft(current => ({
+              ...current,
+              provider: { ...current.provider, schemaVersion: usesSchema2 ? "1" : "2" }
+            })) }
+          ]}
+          views={[
+            { id: "connections", label: "Connections", content: <Suspense fallback={<p role="status">Loading connections…</p>}><ActivityGraphPublicInterfaceEditor {...implementationProps} /></Suspense> },
+            { id: "code", label: "Code", content: <ActivityDefinitionDraftCodeView draft={draft} readOnly={false} onApply={setDraft} onBufferStateChange={() => {}} /> }
+          ]}
         />
         {createOpen ? <ActivityDefinitionCreateDialog
           context={endpointContext}
@@ -321,14 +207,14 @@ function ActivityDefinitionGraphAuthoringFixture() {
             onPhase("validating");
             return {
               revision: draft.revision,
-              validation: { ...validation, isValid: true, diagnostics: [] }
+              validation: { draftId: draft.draftId, revision: draft.revision, isValid: true, validatedAt: "2026-07-28T00:00:00Z", diagnostics: [] }
             };
           }}
           onFocusDiagnostic={async () => ({ kind: "unsupported", announcement: "No diagnostic location." })}
           onClose={() => setTestRunOpen(false)}
           onOpenRun={() => {}}
         /> : null}
-      </main>
+      </div>
     </QueryClientProvider>
   );
 }
@@ -351,12 +237,14 @@ function browserGraphAuthoringDraft(): ActivityDefinitionDraftView {
         referenceKey: "customer-id",
         name: "CustomerId",
         displayName: "Customer ID",
-        type: { alias: "String", collectionKind: "Single" }
+        type: { alias: "String", collectionKind: "Single" },
+        storageDriverKey: "elsa.json"
       }, {
         referenceKey: "order-id",
         name: "OrderId",
         displayName: "Order ID",
-        type: { alias: "String", collectionKind: "Single" }
+        type: { alias: "String", collectionKind: "Single" },
+        storageDriverKey: "elsa.json"
       }] : [],
       outputs: [],
       outcomes: [
@@ -413,26 +301,6 @@ function browserGraphAuthoringDraft(): ActivityDefinitionDraftView {
     createdAt: "2026-07-28T00:00:00Z",
     updatedAt: "2026-07-28T00:00:00Z",
     presentationLabel: "Browser graph"
-  };
-}
-
-function browserGraphDiagnostic(
-  code: string,
-  severity: "Error" | "Warning" | "Info",
-  jsonPointer: string,
-  providerKey?: string
-) {
-  return {
-    code,
-    severity,
-    message: `${code} browser diagnostic`,
-    subject: {
-      kind: "ActivityDefinitionDraft",
-      id: "activity-graph-authoring-draft",
-      revision: 3
-    },
-    location: { jsonPointer, providerKey },
-    metadata: {}
   };
 }
 

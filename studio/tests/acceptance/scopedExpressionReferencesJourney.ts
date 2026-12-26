@@ -1,6 +1,7 @@
 import { expect, type Page, type TestInfo } from "@playwright/test";
 import { activityDataSupport, type Capture } from "./activityDataJourneySupport";
 import { studioBackendLink } from "./studioBackendLink";
+import { activityEditorViews } from "../workflowEditor";
 
 export async function scopedExpressionReferencesJourney(page: Page, info: TestInfo, capture: Capture,
   registerCleanup: (cleanup: () => Promise<void>) => void) {
@@ -34,7 +35,7 @@ export async function scopedExpressionReferencesJourney(page: Page, info: TestIn
     return typeof value === "string" ? value : value.source;
   };
   const route = studioBackendLink(page, `/workflows/activity-definitions?definition=${created.definition.definitionId}&section=editor&draft=${created.draft.draftId}`);
-  const outputs = page.getByRole("tablist", { name: "Activity Definition authoring views" }).getByRole("tab", { name: /^Outputs/ });
+  const outputs = activityEditorViews(page).getByRole("tab", { name: /^Outputs/ });
   const source = page.getByRole("region", { name: "Value source for Sum" });
   const expression = source.getByRole("textbox", { name: "JavaScript expression" });
   await page.goto(route);
@@ -107,9 +108,7 @@ export async function scopedExpressionReferencesJourney(page: Page, info: TestIn
   await expression.fill(stable);
   await expect.poll(savedSource).toBe(stable);
 
-  await page.getByRole("tablist", { name: "Activity Definition authoring views" }).getByRole("tab", { name: /^Inputs/ }).click();
-  // An input is renamed in its editor, opened from the inputs table.
-  await page.getByRole("button", { name: "Edit input Numbers", exact: true }).click();
+  await activityEditorViews(page).getByRole("tab", { name: /^Inputs/ }).click();
   const inputName = page.getByRole("textbox", { name: "Name", exact: true });
   await inputName.fill("Values");
   await inputName.press("Enter");

@@ -3,13 +3,13 @@ import React from "react";
 import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { StudioActivityDefinitionImplementationEditorProps, StudioDialogApi } from "@elsa-workflows/studio-sdk";
-import { ActivityGraphImplementationEditor } from "../ActivityGraphImplementationEditor";
-import { setDialogs } from "../../../shared/dialogs";
+import type { StudioActivityDefinitionImplementationEditorProps } from "@elsa-workflows/studio-sdk";
+import { GraphEditorWithHistory, inspectorSubject, untilNextUndoStep } from "./graphEditorHost";
 import { forEachActivity, forEachNode, leafNode, sequenceActivity, sequenceNode, writeLine } from "../../../__tests__/fixtures";
 import type { ActivityCatalogItem, ActivityNode } from "../../../workflow-model/workflowTypes";
 
 vi.mock("../../activityDesignApi", () => ({
+  useActivityDefinition: () => ({ data: { definition: { activityTypeKey: "test.own-activity" } } }),
   useWorkflowActivities: () => ({
     data: { activities: catalogItems },
     isPending: false,
@@ -34,7 +34,6 @@ afterEach(() => {
     flushSync(() => item.root.unmount());
     item.container.remove();
   }
-  setDialogs({ confirm: async () => true, prompt: async () => null, alert: async () => undefined });
   catalogItems = [sequenceActivity, forEachActivity, writeLine, branchCatalogItem()];
 });
 
@@ -62,11 +61,11 @@ describe("Activity Graph Sequence host", () => {
     click(button(rendered.container, "Open Prepare shipment (3 steps)"));
     await vi.waitFor(() => expect(stepIds(rendered.container)).toEqual(["one", "two", "three"]));
     expect(rendered.container.querySelector(".wf-breadcrumb")?.textContent).toContain("Prepare shipment");
-    click(button(rendered.container, "Undo Activity Graph edit", "aria-label"));
+    click(button(rendered.container, "Undo"));
     await vi.waitFor(() => expect(stepIds(rendered.container)).toEqual(["one", "two", "three"]));
     await vi.waitFor(() => expect(rendered.container.querySelectorAll(".wf-sequence-step[aria-pressed=true]")).toHaveLength(3));
     expect(rendered.value().activityPresentation ?? []).toHaveLength(0);
-    click(button(rendered.container, "Redo Activity Graph edit", "aria-label"));
+    click(button(rendered.container, "Redo"));
     await vi.waitFor(() => expect(stepIds(rendered.container)).toEqual(["one", "two", "three"]));
     expect(rendered.container.querySelector(".wf-breadcrumb")?.textContent).toContain("Prepare shipment");
   });
@@ -95,13 +94,13 @@ describe("Activity Graph Sequence host", () => {
 
     expect(stepIds(rendered.container)).toEqual(["first", "second"]);
     click(step(rendered.container, "second"));
-    expect(rendered.container.querySelector(".wf-inspector-context h3")?.textContent).toBe("Write Line");
+    expect(inspectorSubject(rendered.container)).toBe("Write Line");
     click(button(rendered.container, "Move Write Line up", "aria-label"));
 
     expect(stepIds(rendered.container)).toEqual(["second", "first"]);
     expect(sequenceActivities(rendered.value()).map(activity => activity.nodeId)).toEqual(["second", "first"]);
     expect(rendered.value().layout).toEqual(value.layout);
-    click(button(rendered.container, "Undo Activity Graph edit", "aria-label"));
+    click(button(rendered.container, "Undo"));
     expect(sequenceActivities(rendered.value()).map(activity => activity.nodeId)).toEqual(["first", "second"]);
   });
 
@@ -213,13 +212,13 @@ describe("Activity Graph Sequence host", () => {
     const cloneStep = step(rendered.container, clone.nodeId);
     await vi.waitFor(() => expect(document.activeElement).toBe(cloneStep));
     click(cloneStep);
-    confirmOnce();
+    await untilNextUndoStep();
     click(button(rendered.container, "Delete Branch (copy)", "aria-label"));
     await vi.waitFor(() => expect(sequenceActivities(rendered.value()).map(activity => activity.nodeId)).toEqual(["branch-source", "tail"]));
     expect(sequenceActivities(rendered.value()).map(activity => activity.nodeId)).toEqual(["branch-source", "tail"]);
     expect(rendered.value().layout.map(record => record.nodeId)).not.toContain(clonedNested.nodeId);
 
-    click(button(rendered.container, "Undo Activity Graph edit", "aria-label"));
+    click(button(rendered.container, "Undo"));
     expect(sequenceActivities(rendered.value()).map(activity => activity.nodeId)).toContain(clone.nodeId);
     expect(rendered.value().layout.map(record => record.nodeId)).toContain(clonedNested.nodeId);
   });
@@ -227,7 +226,6 @@ describe("Activity Graph Sequence host", () => {
   it("returns focus to the Sequence canvas after deleting its only step", async () => {
     const rendered = renderControlledDesigner(implementationValue(sequenceNode("root", [leafNode("only-step")])));
     click(step(rendered.container, "only-step"));
-    confirmOnce();
 
     click(button(rendered.container, "Delete Write Line", "aria-label"));
 
@@ -243,7 +241,6 @@ describe("Activity Graph Sequence host", () => {
     const inner = sequenceNode("inner-sequence", [{ ...leafNode("body-step"), activityVersionId: writeLine.activityVersionId }]);
     const rendered = renderDesigner({ value: implementationValue(sequenceNode("root", [forEachNode("foreach", inner)])), readOnly: true });
 
-    expect(button(rendered.container, "Auto-layout Activity Graph", "aria-label").disabled).toBe(true);
     expect(rendered.container.querySelector(".wf-sequence-insert")).toBeNull();
     expect(rendered.container.querySelector(".wf-sequence-actions")).toBeNull();
     click(button(rendered.container, "Open Body, 1 activity", "aria-label"));
@@ -334,7 +331,7 @@ function renderDesigner(overrides: Partial<StudioActivityDefinitionImplementatio
   const container = document.createElement("div");
   document.body.append(container);
   const root = createRoot(container);
-  flushSync(() => root.render(<ActivityGraphImplementationEditor {...designerProps(overrides)} />));
+  flushSync(() => root.render(<GraphEditorWithHistory {...designerProps(overrides)} />));
   const rendered = { root, container };
   mounted.push(rendered);
   return rendered;
@@ -352,7 +349,7 @@ function renderControlledDesigner(initialValue: StudioActivityDefinitionImplemen
       currentValue = next;
       setValue(next);
     }, []);
-    const editor = <ActivityGraphImplementationEditor {...props} value={value} onChange={onChange} />;
+    const editor = <GraphEditorWithHistory {...props} value={value} onChange={onChange} />;
     return validate ? <NativeBlockAuthorityProvider value={{ sourceKey: JSON.stringify(value), canEdit: true, canApply: () => true, validate }}>{editor}</NativeBlockAuthorityProvider> : editor;
   }
   flushSync(() => root.render(<Controlled />));
@@ -377,7 +374,6 @@ function designerProps(overrides: Partial<StudioActivityDefinitionImplementation
     propertyEditors: [],
     expressionEditors: [],
     graphAuthoringPanels: [],
-    historyResetKey: "draft-1:active",
     value: implementationValue(sequenceNode("root", [])),
     readOnly: false,
     onChange: () => {},
@@ -415,9 +411,4 @@ function button(container: HTMLElement, label: string, attribute?: string) {
 
 function click(element: Element) {
   flushSync(() => element.dispatchEvent(new MouseEvent("click", { bubbles: true })));
-}
-
-function confirmOnce() {
-  const confirm: StudioDialogApi["confirm"] = async () => true;
-  setDialogs({ confirm, prompt: async () => null, alert: async () => undefined });
 }

@@ -14,7 +14,7 @@ import { createNotificationController } from "@elsa-workflows/studio-sdk";
 import { setNotifications } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/shared/notifications";
 import { ToastHost } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/feedback/ToastHost";
 import { activityGraphDiagnosticFocusEvent } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/activity-definitions/graph/activityGraphDiagnosticFocus";
-import { ActivityGraphImplementationEditor } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/activity-definitions/graph/ActivityGraphImplementationEditor";
+import { ActivityGraphEditorPage } from "./ActivityGraphEditorPage";
 import { WorkflowInstanceDetailsWorkbench } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/runs/WorkflowInstances";
 import { WorkflowExecutableInspectorWorkbench } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/executables/WorkflowExecutableInspector";
 import {
@@ -319,23 +319,22 @@ function ControlledActivityGraphFixture({ context }: { context: StudioEndpointCo
     ? JSON.parse(sessionStorage.getItem(adaptiveStorageKey)!) : activityGraphSequenceValue());
   const readOnly = new URLSearchParams(window.location.search).has("read-only");
   const [diagnosticResult, setDiagnosticResult] = useState("");
-  return <><ActivityGraphImplementationEditor
-    context={context}
-    definitionId="definition-1"
-    draftId="draft-1"
-    revision={1}
-    providerKey="elsa.activity-graph"
-    providerSchemaVersion="2"
-    manifestFingerprint="sha256:browser-activity-duplicate"
-    contract={{ contractSchemaVersion: "1", inputs: [], outputs: [], outcomes: [] }}
-    propertyEditors={[]}
-    expressionEditors={expressionEditors}
-    graphAuthoringPanels={[]}
-    historyResetKey="draft-1:activity-sequence"
-    value={value}
-    readOnly={readOnly}
-    onChange={next => { setValue(next); if (persistFixture) sessionStorage.setItem(adaptiveStorageKey, JSON.stringify(next)); }}
-  />{rootSlots && readOnly ? <><button onClick={() => document.querySelector("[data-provider-diagnostic-focus-root]")!.dispatchEvent(new CustomEvent(activityGraphDiagnosticFocusEvent, {
+  return <><ActivityGraphEditorPage editor={{
+    context,
+    definitionId: "definition-1",
+    draftId: "draft-1",
+    revision: 1,
+    providerKey: "elsa.activity-graph",
+    providerSchemaVersion: "2",
+    manifestFingerprint: "sha256:browser-activity-duplicate",
+    contract: { contractSchemaVersion: "1", inputs: [], outputs: [], outcomes: [] },
+    propertyEditors: [],
+    expressionEditors,
+    graphAuthoringPanels: [],
+    value,
+    readOnly,
+    onChange: next => { setValue(next); if (persistFixture) sessionStorage.setItem(adaptiveStorageKey, JSON.stringify(next)); }
+  }} />{rootSlots && readOnly ? <><button onClick={() => document.querySelector("[data-provider-diagnostic-focus-root]")!.dispatchEvent(new CustomEvent(activityGraphDiagnosticFocusEvent, {
     cancelable: true, detail: { location: { referenceKey: "else-leaf" }, complete: (result: { kind: string }) => setDiagnosticResult(result.kind) }
   }))}>Focus Else diagnostic</button><output data-testid="diagnostic-result">{diagnosticResult}</output></> : null}{slotAssignment || rootSlots ? <output hidden data-testid="activity-graph-payload">{JSON.stringify(value.payload)}</output> : null}</>;
 }

@@ -3,6 +3,7 @@ import { writeFileSync } from "node:fs";
 import { signIn } from "./support/journey";
 import type { ActivityDefinitionDraftView } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/activity-definitions/activityDefinitionTypes";
 import type { ActivityNode } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/workflow-model/workflowTypes";
+import { activityEditorViews, expectSaved, reviewPublication } from "../workflowEditor";
 
 test.skip(process.env.VARIABLE_OUTPUT_VALIDATION !== "owned", "Requires an explicitly owned separate validation store.");
 const backend = process.env.ELSA_WORKBENCH_URL!;
@@ -43,7 +44,7 @@ test("direct graph Variable source survives Studio publication and returns the f
   const innerVersion = await api<{ outcome: { definitionVersionId: string } }>(`/design/activities/drafts/${innerDraft.draftId}/publish`, "POST", { expectedDraftRevision: innerDraft.revision, expectedDefinitionHeadVersionId: null, version: review.minimumVersion, reviewToken: review.reviewToken, idempotencyKey: crypto.randomUUID() });
   const outer = await graph("private capture", [{ nodeId: "nested-producer", activityVersionId: innerVersion.outcome.definitionVersionId, inputs: ["a", "b"].map(referenceKey => ({ referenceKey, value: { expressionType: "Input", value: { referenceKey } } })), outputs: [{ referenceKey: "sum", value: { expressionType: "Variable", value: reference } }] }], [{ referenceKey: reference.referenceKey, name: "RunningTotal", type, storageDriverKey: "elsa.json", initialValue: { syntax: "Literal", value: 9 } }]);
   await page.goto(outer.route);
-  const views = page.getByRole("tablist", { name: "Activity Definition authoring views", exact: true });
+  const views = activityEditorViews(page);
   await views.getByRole("tab", { name: /^Outputs/ }).click();
   const source = page.getByRole("region", { name: "Value source for Sum", exact: true });
   await expect(source.getByRole("button", { name: "Choose value", exact: true })).toBeEnabled(); await capture(page, info, "variable-source-unassigned");
@@ -54,13 +55,13 @@ test("direct graph Variable source survives Studio publication and returns the f
   const picker = source.getByRole("combobox", { name: "Sum", exact: true });
   await expect(picker.locator('option[value="workflow::running-total"]')).toBeEnabled();
   await picker.focus(); await picker.press("r"); await picker.press("Enter"); await expect(picker).toHaveValue("workflow::running-total");
-  await expect(page.locator(".wf-editor-save-status")).toHaveText("Saved"); await capture(page, info, "variable-source-selected-light");
+  await expectSaved(page); await capture(page, info, "variable-source-selected-light");
   const saved = await api<ActivityDefinitionDraftView>(`/design/activities/drafts/${outer.draft.draftId}`);
   expect((saved.provider.payload as { outputMappings: unknown[] }).outputMappings).toEqual([{ outputReferenceKey: "sum", source: { syntax: "Variable", value: reference } }]);
   await page.reload(); await views.getByRole("tab", { name: /^Outputs/ }).click(); await expect(picker).toHaveValue("workflow::running-total");
   await page.getByRole("radio", { name: "Dark", exact: true }).check(); await page.setViewportSize({ width: 360, height: 1000 }); await source.scrollIntoViewIfNeeded(); await capture(page, info, "variable-source-reopened-dark-narrow");
   await page.setViewportSize({ width: 1440, height: 1000 });
-  await page.getByRole("button", { name: "Review & publish", exact: true }).click();
+  await reviewPublication(page);
   const dialog = page.getByRole("dialog", { name: "Review & publish", exact: true }); const publish = dialog.getByRole("button", { name: /^Publish 1\./ }); await expect(publish).toBeEnabled();
   await capture(page, info, "variable-source-ready-to-publish");
   const publishedResponse = page.waitForResponse(r => r.url().endsWith(`/drafts/${outer.draft.draftId}/publish`) && r.request().method() === "POST"); await publish.click();

@@ -30,7 +30,7 @@ export async function nativeBlockValidationJourney(page: Page, info: TestInfo, c
   const draftPath = `/design/activities/drafts/${created.draft.draftId}`;
   const route = `/workflows/activity-definitions?definition=${created.definition.definitionId}&section=editor&draft=${created.draft.draftId}`;
   await page.goto(route);
-  await expect(page.getByRole("region", { name: "Provider implementation editor", exact: true })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Activity designer canvas", exact: true })).toBeVisible();
   const beforeInvalid = await api<ActivityDefinitionDraftView>(draftPath);
   await chooseBlockCommand(page, "Create Flowchart block");
   let dialog = page.getByRole("dialog", { name: "Create Flowchart block", exact: true });
@@ -88,7 +88,7 @@ export async function nativeBlockValidationJourney(page: Page, info: TestInfo, c
   await expect.poll(async () => (await api<ActivityDefinitionDraftView>(draftPath)).activityPresentation?.map(item => item.displayName)).toContain("Current block");
   expect(saves).toBe(1);
   await page.reload();
-  await expect(page.getByRole("region", { name: "Provider implementation editor", exact: true })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Activity designer canvas", exact: true })).toBeVisible();
   await expect(page.locator("[data-graph-node-id]").filter({ hasText: "Current block" })).toHaveCount(1);
   await capture(page, info, "block-validation-persisted");
   await info.attach("validation-control.json", { body: JSON.stringify({ invalidStatus: invalid.status(), unchangedInvalid: true, transientOutage: "one simulated503 response; retry and subsequent validations use real backend", unchangedOutage: true, attempts, saves }), contentType: "application/json" });

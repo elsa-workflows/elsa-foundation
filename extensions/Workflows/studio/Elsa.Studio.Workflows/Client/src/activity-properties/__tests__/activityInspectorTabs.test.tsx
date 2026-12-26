@@ -3,7 +3,7 @@ import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { StudioActivityDescriptor, StudioEndpointContext } from "@elsa-workflows/studio-sdk";
-import { InspectorPanel } from "../InspectorPanel";
+import { InspectorPanel } from "./InspectorPanel";
 import type { ActivityInspectorTabId } from "../activityInspectorTabs";
 import { createActivityNode, type ChildSlot } from "../../workflow-model/workflowAdapter";
 import type { ActivityCatalogItem, ActivityNode } from "../../workflow-model/workflowTypes";
@@ -166,7 +166,7 @@ describe("activity Inspector tabs", () => {
   it("keeps the IDs in Settings, closed until the author asks for them", () => {
     const container = render(<Harness />);
 
-    expect(container.querySelector(".wf-inspector-context")?.textContent).toBe("Send HTTP Request");
+    expect(container.querySelector("h3")?.textContent).toBe("Send HTTP Request");
     click(tab(container, "Settings"));
     const ids = container.querySelector<HTMLElement>("[role='tabpanel']:not([hidden]) .studio-disclosure-fold-body")!;
     expect(ids.hidden).toBe(true);

@@ -1,21 +1,18 @@
-import { useStudioTimeZone } from "@elsa-workflows/studio-sdk";
-import { formatStudioDate } from "@elsa-workflows/studio-sdk";
-import { activityDiagnosticSeverity } from "./activityDiagnosticSeverity";
-import { keepSettingFocus } from "./settingFocus";
-import { getActivityGraphOutputSetters } from "./graph/activityGraphOutputSources";
-import { activityGraphDocumentAdapter } from "./graph/activityGraphDocumentAdapter";
-import { NativeBlockAuthorityProvider } from "../blocks/nativeBlockAuthority";
-import { validateActivityDefinitionCandidate, validateActivityDefinitionVersionCandidate } from "./activityDesignApi";
-import { Component, lazy, Suspense, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { createPortal, flushSync } from "react-dom";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { StudioButton, tabElementIds, StudioAlert, StudioResultState, StudioShellBreadcrumbs, StudioField, StudioTabs, type StudioTabItem } from "@elsa-workflows/studio-ui";
-import { AlertTriangle, ArrowLeft, CheckCircle2, Code2, CopyPlus, Info, ListTree, LogIn, LogOut, MoreHorizontal, Play, Save, Variable, Workflow as WorkflowIcon } from "lucide-react";
+import { AlertTriangle, ArrowRightLeft, Copy, Files, History, Info, Pencil, Workflow } from "lucide-react";
 import {
-  studioNavigationRequestedEvent,
+  copyText, StatusChip, StudioAlert, StudioButton, StudioEditorPage, StudioResultState, StudioShellBreadcrumbs,
+  type OverflowMenuItem, type StudioEditorIssue, type StudioEditorSaveState
+} from "@elsa-workflows/studio-ui";
+import {
   authSessionStartedEvent,
   authSessionEndedEvent,
+  formatStudioDate,
   StudioHttpError,
+  useStudioTimeZone,
+  useStudioUnsavedChanges,
   useStudioWorkspaceTitle,
   useStudioWorkspaceWhenActive,
   type StudioActivityDefinitionImplementationEditorContribution,
@@ -32,36 +29,42 @@ import {
 } from "@elsa-workflows/studio-sdk";
 import { codeActivityProviderKey, type ActivityDefinitionDraftView, type ActivityDefinitionVersionView, type ActivityDefinitionWorkspaceContribution } from "./activityDefinitionTypes";
 import { activityDesignKeys, createActivityDefinitionDraft, createActivityDefinitionConflictCopy, getActivityDefinitionVersion, replaceActivityDefinitionDraft, useActivityAuthoringCapabilities, useActivityContractExpressionDescriptors, useActivityDefinition, useFullActivityDefinitionDraft, useFullActivityDefinitionVersion, validateActivityDefinitionDraft } from "./activityDesignApi";
-import { createActivityDefinitionRecoveryStore, type ActivityDefinitionRecoverySnapshot } from "./activityDefinitionRecovery";
+import { validateActivityDefinitionCandidate, validateActivityDefinitionVersionCandidate } from "./activityDesignApi";
+import { activityDiagnosticSeverity } from "./activityDiagnosticSeverity";
+import {
+  contractDiagnosticView, focusBoundaryMappingDiagnostic, focusContractDiagnostic, focusSettingControl, isBoundaryMappingPointer,
+  hasDiagnosticPlace, isContractDiagnostic, unsupportedDiagnosticFocus, waitForNextFrame, waitForSettingTarget, type ContractView
+} from "./activityDiagnosticFocus";
+import { ActivityImplementationHostContext, type ActivityImplementationView } from "./activityImplementationHost";
+import { ActivityDraftNameDialog } from "./ActivityDraftNameDialog";
+import { keepSettingFocus } from "./settingFocus";
+import { getActivityGraphOutputSetters } from "./graph/activityGraphOutputSources";
+import { activityGraphDocumentAdapter } from "./graph/activityGraphDocumentAdapter";
+import { followContract } from "./graph/activityGraphBoundaryMappings";
+import { createActivityDefinitionRecoveryStore } from "./activityDefinitionRecovery";
 import { observeActivityDefinitions } from "./activityDefinitionObservability";
+import type { ChangedReferenceKey } from "./contract/activityContractComparison";
 import { ActivityDefinitionContractEditor, type ActivityDefinitionContractEditorHandle } from "./contract/ActivityDefinitionContractEditor";
 import { ClrActivityDefinitionOverview, type ClrOverviewPort } from "./ClrActivityDefinitionOverview";
-import { ActivityDefinitionDiagnosticsPanel, type ActivityDraftValidationFailure } from "./ActivityDefinitionDiagnosticsPanel";
-import { ActivityDefinitionPublicationReview } from "./ActivityDefinitionPublicationReview";
+import { ActivityDefinitionPublicationReview, type ActivityPublicationHandle } from "./ActivityDefinitionPublicationReview";
 import { ActivityDefinitionContractProposalReview } from "./contract/ActivityDefinitionContractProposalReview";
+import { draftMigrationChoices } from "./activityDefinitionDraftManagementShared";
 import { ActivityDefinitionProviderMigrationDialog } from "./ActivityDefinitionDraftManagementDialogs";
-import { ApiCapabilityUnavailableError, ApiCapabilityVersionMismatchError, capabilityIds, hasCapabilityLink } from "../shared/capabilities";
-import type { ActivityPublicationOutcome } from "../publishing/publishingApi";
+import { ActivityDefinitionDraftCodeView, type ActivityDefinitionDraftCodeBufferState } from "./ActivityDefinitionDraftCodeView";
 import type { PreparedActivityTestRunRevision } from "./ActivityDefinitionTestRunDialog";
-import {
-  ActivityDefinitionDraftCodeView,
-  type ActivityDefinitionDraftCodeBufferState
-} from "./ActivityDefinitionDraftCodeView";
-import { isWorkflowChunkLoadFailure } from "../shared/WorkflowLazyBoundary";
+import "../editor/editorFrame.css";
 import "./activityDefinitionAuthoring.css";
-import { ActivityDefinitionAuthoringTabsHostContext } from "./activityDefinitionAuthoringTabsHost";
+import { NativeBlockAuthorityProvider, type NativeBlockAuthority } from "../blocks/nativeBlockAuthority";
+import { capabilityIds, hasCapabilityLink } from "../shared/capabilities";
+import { getDialogs } from "../shared/dialogs";
 import { getNotifications, useNotificationGuard } from "../shared/notifications";
-import { WorkflowCanvasToolsHostContext, WorkflowEditorSaveStatus, WorkflowEditorToolbarFrame } from "../editor/WorkflowEditorToolbar";
+import { useUndoShortcuts } from "../editor/useUndoShortcuts";
+import { WorkflowLazyBoundary } from "../shared/WorkflowLazyBoundary";
 import { StudioLink, type StudioLinkTarget } from "../shared/StudioLink";
-import {
-  canRedo,
-  canUndo,
-  createHistory,
-  pushSnapshot,
-  redo,
-  undo,
-  type HistoryState
-} from "../editor/workflowHistory";
+import type { ActivityPublicationOutcome } from "../publishing/publishingApi";
+import { useSnapshotHistory } from "../editor/useSnapshotHistory";
+import { describeWorkflowError } from "../editor/editorHelpers";
+import type { WorkflowEditorError } from "../editor/editorTypes";
 
 type SaveStatus = "saved" | "pending" | "saving" | "offline" | "conflict" | "failed";
 type ActivityDefinitionAuthoringView = "designer" | "inputs" | "outputs" | "outcomes" | "variables" | "code";
@@ -71,6 +74,7 @@ const ActivityGraphOutputValueEditor = lazy(() => import("./graph/ActivityGraphO
 const ActivityGraphVariablesEditor = lazy(() => import("./graph/ActivityGraphImplementationEditor").then(module => ({ default: module.ActivityGraphVariablesEditor })));
 
 type ManagementSection = "drafts" | "versions" | "overview" | "relationships";
+const contractViewNames: Record<ContractView, string> = { inputs: "Inputs", outputs: "Outputs", outcomes: "Outcomes" };
 type DraftSourceVersion = { definitionId: string; versionId: string; providerKey: string; schemaVersion: string };
 
 export function ActivityDefinitionDraftEditor({ agentWorkspace = false, context, definitionId, draftId, versionId, allowStartEditing = false, readOnly = false, openPublicationReviewOnMount = false, onManage, onDraftStarted, activityEditors, propertyEditors = [], expressionEditors = [], graphAuthoringPanels = [], inputEditors = [], recoverySettings, identity, workspaceContribution, onNavigationGuardChange, backTo, onBack, onOpenDraft, onOpenVersion, onOpenStudioPath }: {
@@ -154,11 +158,24 @@ export function ActivityDefinitionDraftEditor({ agentWorkspace = false, context,
   if (opened && shown !== opened) setOpened(null);
   const version = shown?.version ?? (!draftId ? versionQuery.data : undefined);
   const initialDraft = shown?.draft ?? (draftId ? query.data : version ? publishedEditorDocument(version) : undefined);
-  const loading = !shown && (draftId ? query.isPending || query.isFetching && !query.isFetchedAfterMount : versionQuery.isPending || versionQuery.isFetching && !versionQuery.isFetchedAfterMount);
+  // A draft can't be edited once it is published. The activity's latest version can: editing that starts a new draft.
+  const openedPublishedDraft = !shown && draftId && query.data?.status.toLowerCase() === "published";
+  const publishedAs = openedPublishedDraft ? definitionQuery.data?.definition.headVersionId : undefined;
+  useEffect(() => {
+    if (publishedAs) onOpenVersion(definitionId, publishedAs);
+  }, [definitionId, publishedAs]);
+  const loading = !shown && (openedPublishedDraft && definitionQuery.isPending || Boolean(publishedAs) || (draftId ? query.isPending || query.isFetching && !query.isFetchedAfterMount : versionQuery.isPending || versionQuery.isFetching && !versionQuery.isFetchedAfterMount));
   const failed = !shown && (draftId ? query.isError : versionQuery.isError);
 
-  if (loading) return <main className="ad-page ad-draft-editor" aria-busy="true"><div className="ad-skeleton" role="status">Loading the exact Activity Definition {draftId ? "draft" : "version"}…</div></main>;
-  if (failed || !initialDraft || initialDraft.definitionId !== definitionId || version && version.versionId !== (shown?.version?.versionId ?? versionId)) return <main className="ad-page ad-draft-editor"><button type="button" className="ad-back" onClick={() => onBack()}><ArrowLeft size={16} /> {onManage ? "Activity Definitions" : "Activity Definition"}</button><StudioResultState tone="danger" headingLevel={1} icon={<AlertTriangle size={22} aria-hidden />} title={<>Activity {draftId ? "draft" : "version"} unavailable</>} description={<>Studio could not confirm the exact authorized {draftId ? "draft" : "version"}. No provider state is shown.</>} actions={<><StudioButton type="button" onClick={() => void (draftId ? query.refetch() : versionQuery.refetch())}>Retry</StudioButton></>} /></main>;
+  if (loading || failed || !initialDraft || initialDraft.definitionId !== definitionId || version && version.versionId !== (shown?.version?.versionId ?? versionId)) return <StudioEditorPage
+    title={definitionQuery.data?.definition.displayName?.trim() || "Activity"}
+    subject="activity"
+    breadcrumbs={<StudioShellBreadcrumbs items={[editorHome(backTo, workspaceContribution, agentWorkspace)]} current="Activity"
+      renderLink={item => <StudioLink href={item.href} navigateToStudioPath={() => onBack()}>{item.label}</StudioLink>} />}
+    loading={loading}
+    error={loading ? null : `The server did not return this ${draftId ? "draft" : "version"}. It may have been removed, or you may not have access to it.`}
+    onRetry={() => { void (draftId ? query.refetch() : versionQuery.refetch()); }}
+  />;
 
   if (!shown) setOpened({ documentKey, draft: initialDraft, version });
 
@@ -177,10 +194,10 @@ export function ActivityDefinitionDraftEditor({ agentWorkspace = false, context,
     });
     onDraftStarted?.(draft);
     onOpenDraft(definitionId, draft.draftId);
-  }} blockAuthoringAllowed={designAuthoringAllowed} definitionDisplayName={definitionQuery.data?.definition.displayName?.trim() || version?.definition.displayName?.trim() || undefined} definitionLabel={definitionQuery.data?.definition.displayName?.trim() || version?.definition.displayName?.trim() || initialDraft.presentationLabel?.trim() || generatedDraftLabel(initialDraft)} activityEditors={activityEditors} propertyEditors={propertyEditors} expressionEditors={expressionEditors} graphAuthoringPanels={graphAuthoringPanels} inputEditors={inputEditors} recoverySettings={recoverySettings} identity={identity} workspaceContribution={workspaceContribution} onNavigationGuardChange={onNavigationGuardChange} backTo={backTo} onBack={onBack} onOpenDraft={onOpenDraft} onOpenVersion={onOpenVersion} onOpenStudioPath={onOpenStudioPath} />;
+  }} blockAuthoringAllowed={designAuthoringAllowed} headVersion={definitionQuery.data?.lifecycle.head?.version} definitionDisplayName={definitionQuery.data?.definition.displayName?.trim() || version?.definition.displayName?.trim() || undefined} definitionLabel={definitionQuery.data?.definition.displayName?.trim() || version?.definition.displayName?.trim() || initialDraft.presentationLabel?.trim() || generatedDraftLabel(initialDraft)} activityEditors={activityEditors} propertyEditors={propertyEditors} expressionEditors={expressionEditors} graphAuthoringPanels={graphAuthoringPanels} inputEditors={inputEditors} recoverySettings={recoverySettings} identity={identity} workspaceContribution={workspaceContribution} onNavigationGuardChange={onNavigationGuardChange} backTo={backTo} onBack={onBack} onOpenDraft={onOpenDraft} onOpenStudioPath={onOpenStudioPath} />;
 }
 
-function LoadedActivityDefinitionDraftEditor({ agentWorkspace, context, initialDraft, initialVersion, allowStartEditing, readOnly, openPublicationReviewOnMount, onManage, onDraftStarted, blockAuthoringAllowed, definitionDisplayName, definitionLabel, activityEditors, propertyEditors, expressionEditors, graphAuthoringPanels, inputEditors, recoverySettings, identity, workspaceContribution, onNavigationGuardChange, backTo, onBack, onOpenDraft, onOpenVersion, onOpenStudioPath }: {
+function LoadedActivityDefinitionDraftEditor({ agentWorkspace, context, initialDraft, initialVersion, allowStartEditing, readOnly, openPublicationReviewOnMount, onManage, onDraftStarted, blockAuthoringAllowed, headVersion, definitionDisplayName, definitionLabel, activityEditors, propertyEditors, expressionEditors, graphAuthoringPanels, inputEditors, recoverySettings, identity, workspaceContribution, onNavigationGuardChange, backTo, onBack, onOpenDraft, onOpenStudioPath }: {
   agentWorkspace: boolean;
   context: StudioEndpointContext;
   initialDraft: ActivityDefinitionDraftView;
@@ -191,6 +208,8 @@ function LoadedActivityDefinitionDraftEditor({ agentWorkspace, context, initialD
   onManage?(section: ManagementSection): void;
   onDraftStarted(draft: ActivityDefinitionDraftView, sourceVersionId: string): void;
   blockAuthoringAllowed: boolean;
+  /** The latest published version of the activity. */
+  headVersion?: string;
   definitionDisplayName?: string;
   definitionLabel: string;
   activityEditors: StudioActivityDefinitionImplementationEditorContribution[];
@@ -206,7 +225,6 @@ function LoadedActivityDefinitionDraftEditor({ agentWorkspace, context, initialD
   backTo?: StudioLinkTarget;
   onBack(force?: boolean): void;
   onOpenDraft(definitionId: string, draftId: string): void;
-  onOpenVersion(definitionId: string, versionId: string): void;
   onOpenStudioPath(path: string): void;
 }) {
   useStudioTimeZone();
@@ -241,31 +259,26 @@ function LoadedActivityDefinitionDraftEditor({ agentWorkspace, context, initialD
   useEffect(() => { mountedRef.current = true; return () => { mountedRef.current = false; }; }, []);
   useStudioWorkspaceTitle(definitionLabel, isActiveDraft(draft.status) ? "Draft" : "Published");
   const [status, setStatus] = useState<SaveStatus>("saved");
+  const [saveFailure, setSaveFailure] = useState<WorkflowEditorError | null>(null);
   const [conflictRevision, setConflictRevision] = useState<number | null>(null);
   const [copying, setCopying] = useState(false);
   const [copyError, setCopyError] = useState(false);
-  const [validating, setValidating] = useState(false);
-  const [validationFailure, setValidationFailure] = useState<ActivityDraftValidationFailure | null>(null);
-  const [focusAnnouncement, setFocusAnnouncement] = useState<string | null>(null);
-  const [recoveryReviewed, setRecoveryReviewed] = useState(false);
+  /** The findings of the last check stay on screen while the next one runs. */
+  const [validation, setValidation] = useState(initialDraft.validation ?? null);
+  const [validationFailed, setValidationFailed] = useState(false);
   const [providerEditorFailed, setProviderEditorFailed] = useState(false);
-  const [contractLocallyValid, setContractLocallyValid] = useState(true);
+  const [invalidContractViews, setInvalidContractViews] = useState<readonly ContractView[]>([]);
+  const contractLocallyValid = invalidContractViews.length === 0;
   const [proposalApplying, setProposalApplying] = useState(false);
   const [publicationPending, setPublicationPending] = useState(false);
   const [migrationOpen, setMigrationOpen] = useState(false);
-  const testRunTriggerRef = useRef<HTMLButtonElement>(null);
   const [testRunOpen, setTestRunOpen] = useState(false);
   const [publishedTestRunAvailability, setPublishedTestRunAvailability] = useState<"unavailable" | "unverified" | null>(null);
   const [checkingPublishedTestRunAvailability, setCheckingPublishedTestRunAvailability] = useState(false);
   const [boundaryMappingsRequested, setBoundaryMappingsRequested] = useState(false);
   const [activeView, setActiveView] = useState<ActivityDefinitionAuthoringView>("designer");
-  const pendingOverviewPort = useRef<ClrOverviewPort | null>(null);
-  const [canvasToolsHost, setCanvasToolsHost] = useState<HTMLElement | null>(null);
-  const [authoringTabsHost, setAuthoringTabsHost] = useState<HTMLDivElement | null>(null);
-  const [authoringViewHost, setAuthoringViewHost] = useState<HTMLDivElement | null>(null);
-  const authoringTabFocusTransferRef = useRef(false);
-  const authoringTabsId = useId();
-  const draftDiagnosticsId = useId();
+  const [suggestionsOpen, setSuggestionsOpen] = useState(false);
+  const [draftNameOpen, setDraftNameOpen] = useState(false);
   const [codeBufferState, setCodeBufferState] = useState<ActivityDefinitionDraftCodeBufferState>({
     dirty: false,
     valid: true
@@ -282,18 +295,21 @@ function LoadedActivityDefinitionDraftEditor({ agentWorkspace, context, initialD
   const autosavePausedRef = useRef(!initialDraftIsActive);
   const queueRef = useRef(Promise.resolve());
   const timerRef = useRef<number | null>(null);
-  const codeApplyHistoryRef = useRef<HistoryState<ActivityDefinitionDraftView>>(createHistory());
-  const [, setCodeApplyHistoryVersion] = useState(0);
-  const contractEditorRef = useRef<HTMLDivElement | null>(null);
-  const contractEditorHandle = useRef<ActivityDefinitionContractEditorHandle | null>(null);
+  const implementationViewRef = useRef<ActivityImplementationView>(null);
+  const history = useSnapshotHistory(
+    () => ({ draft: currentRef.current, view: implementationViewRef.current?.capture() }),
+    ({ draft: snapshot, view }) => {
+      scheduleSave(snapshot, { undoable: false });
+      if (activeView === "designer" && view) implementationViewRef.current?.restore(view, implementationValue(snapshot));
+    }
+  );
+  const publicationRef = useRef<ActivityPublicationHandle>(null);
+  const [publicationBusy, setPublicationBusy] = useState(false);
+  const contractElements = useRef<Partial<Record<ContractView, HTMLDivElement | null>>>({});
+  const contractHandles = useRef<Partial<Record<ContractView, ActivityDefinitionContractEditorHandle | null>>>({});
+  const boundaryElements = useRef<Partial<Record<ContractView, HTMLElement | null>>>({});
   const providerEditorRef = useRef<HTMLElement | null>(null);
-  const moreActionsTriggerRef = useRef<HTMLElement | null>(null);
-  const publicationFocusPendingRef = useRef(false);
   const variablesEditorRef = useRef<HTMLElement | null>(null);
-  const diagnosticsPanelRef = useRef<HTMLElement | null>(null);
-  const providerPublicInterfaceRef = useRef<HTMLElement | null>(null);
-  const diagnosticReturnRef = useRef<HTMLButtonElement | null>(null);
-  const publicationToolbarRef = useRef<HTMLButtonElement | null>(null);
   const publicationNotificationGuardRef = useRef<(() => boolean) | null>(null);
   const diagnosticFocusRequestRef = useRef(0);
   const setPublicationPendingLock = useCallback((pending: boolean) => {
@@ -302,6 +318,7 @@ function LoadedActivityDefinitionDraftEditor({ agentWorkspace, context, initialD
     publicationNotificationGuardRef.current = pending ? captureNotificationGuard() : null;
   }, [captureNotificationGuard]);
   const contribution = useMemo(() => activityEditors.find(item => item.providerKey === draft.provider.providerKey && item.providerSchemaVersion === draft.provider.schemaVersion), [activityEditors, draft.provider.providerKey, draft.provider.schemaVersion]);
+  const isActivityGraph = draft.provider.providerKey === "elsa.activity-graph";
   const hasPayload = Object.prototype.hasOwnProperty.call(draft.provider, "payload");
 
   useEffect(() => {
@@ -313,10 +330,6 @@ function LoadedActivityDefinitionDraftEditor({ agentWorkspace, context, initialD
   }, [contribution, draft.provider.providerKey, draft.provider.schemaVersion, hasPayload, providerEditorFailed]);
 
   useEffect(() => {
-    currentRef.current = draft;
-  }, [draft]);
-
-  useEffect(() => {
     if (isActiveDraft(draft.status)) return;
     if (timerRef.current !== null) window.clearTimeout(timerRef.current);
     timerRef.current = null;
@@ -325,35 +338,46 @@ function LoadedActivityDefinitionDraftEditor({ agentWorkspace, context, initialD
     setRecovery(null);
   }, [draft, recoveryStore]);
 
+  const blocked = publicationPending || status !== "saved" || !contractLocallyValid || proposalApplying || codeBufferState.dirty;
+  /** The edits that a save can't take over yet: the user has to finish them first. */
+  const hasUnfinishedEdits = !contractLocallyValid || proposalApplying || codeBufferState.dirty;
+  const canSaveBeforeLeaving = isActiveDraft(draft.status) && !hasUnfinishedEdits && status !== "conflict" && !publicationPending;
   useEffect(() => {
-    setRecoveryReviewed(false);
-  }, [recovery]);
-
-  useEffect(() => {
-    const blocked = publicationPending || status !== "saved" || !contractLocallyValid || proposalApplying || codeBufferState.dirty;
     onNavigationGuardChange(blocked);
-    if (!blocked) return () => onNavigationGuardChange(false);
-    const preventUnload = (event: BeforeUnloadEvent) => event.preventDefault();
-    const preventStudioNavigation = (event: Event) => event.preventDefault();
-    window.addEventListener("beforeunload", preventUnload);
-    window.addEventListener(studioNavigationRequestedEvent, preventStudioNavigation);
-    return () => {
-      window.removeEventListener("beforeunload", preventUnload);
-      window.removeEventListener(studioNavigationRequestedEvent, preventStudioNavigation);
-      onNavigationGuardChange(false);
-    };
-  }, [codeBufferState.dirty, contractLocallyValid, draft.status, onNavigationGuardChange, publicationPending, proposalApplying, status]);
-
-  useEffect(() => () => {
-    if (timerRef.current !== null) window.clearTimeout(timerRef.current);
-    diagnosticFocusRequestRef.current += 1;
-  }, []);
-
-  const resetCodeApplyHistory = () => {
-    if (!canUndo(codeApplyHistoryRef.current) && !canRedo(codeApplyHistoryRef.current)) return;
-    codeApplyHistoryRef.current = createHistory();
-    setCodeApplyHistoryVersion(version => version + 1);
+    return () => onNavigationGuardChange(false);
+  }, [blocked, onNavigationGuardChange]);
+  const releaseUnsavedChanges = useStudioUnsavedChanges({
+    dirty: blocked,
+    saving: publicationPending,
+    save: canSaveBeforeLeaving ? async () => Boolean(await flushExactSavedRevision()) : undefined,
+    dialogs: getDialogs(),
+    subject: "activity"
+  });
+  /** Leaves for another page of this activity or of Studio, which the guard above doesn't hear about. */
+  const leave = async (go: () => void) => {
+    if (publicationPending) return;
+    const saved = !blocked || canSaveBeforeLeaving && Boolean(await flushExactSavedRevision());
+    if (!saved) {
+      if (!await getDialogs().confirm({
+        title: "Discard unsaved changes?", message: "Your changes to this activity will be lost.",
+        confirmLabel: "Discard changes", cancelLabel: "Keep editing", tone: "danger"
+      })) return;
+      recoveryStore?.clear(currentRef.current);
+    }
+    onNavigationGuardChange(false);
+    releaseUnsavedChanges();
+    go();
   };
+
+  useEffect(() => {
+    // Effects also stop while the workspace tab is hidden, and with them the timer of an edit that was not saved yet.
+    if (editableSignature(currentRef.current) !== savedSignatureRef.current) void enqueueSave(currentRef.current);
+    return () => {
+      if (timerRef.current !== null) window.clearTimeout(timerRef.current);
+      timerRef.current = null;
+      diagnosticFocusRequestRef.current += 1;
+    };
+  }, []);
 
   const startDraft = async () => {
     const source = sourceVersionRef.current;
@@ -376,13 +400,8 @@ function LoadedActivityDefinitionDraftEditor({ agentWorkspace, context, initialD
         activityPresentation: local.activityPresentation ?? created.activityPresentation ?? [],
         presentationLabel: local.presentationLabel ?? null
       };
-      if (!layoutEditedRef.current) {
-        const bindLayout = (snapshot: ActivityDefinitionDraftView) => ({ ...snapshot, layout: created.layout });
-        codeApplyHistoryRef.current = {
-          past: codeApplyHistoryRef.current.past.map(bindLayout),
-          future: codeApplyHistoryRef.current.future.map(bindLayout)
-        };
-      }
+      // A published version has no layout of its own, so the steps before the draft existed don't know it.
+      if (!layoutEditedRef.current) history.rewrite(step => ({ ...step, draft: { ...step.draft, layout: created.layout } }));
       sourceVersionRef.current = null;
       revisionRef.current = created.revision;
       savedSignatureRef.current = editableSignature(created);
@@ -408,7 +427,7 @@ function LoadedActivityDefinitionDraftEditor({ agentWorkspace, context, initialD
 
   const scheduleSave = (
     next: ActivityDefinitionDraftView,
-    options: { preserveCodeApplyHistory?: boolean } = {}
+    { undoable = true }: { undoable?: boolean } = {}
   ) => {
     if (readOnlyRef.current || publicationPendingRef.current) return;
     const current = currentRef.current;
@@ -417,14 +436,12 @@ function LoadedActivityDefinitionDraftEditor({ agentWorkspace, context, initialD
     next = { ...current, contract: next.contract, provider: { ...current.provider, payload: next.provider.payload }, layout: next.layout, activityPresentation: next.activityPresentation, presentationLabel: next.presentationLabel };
     if (editableSignature(next) === editableSignature(current)) return;
     if (unstarted && JSON.stringify(next.layout) !== JSON.stringify(current.layout)) layoutEditedRef.current = true;
-    if (!options.preserveCodeApplyHistory) resetCodeApplyHistory();
+    if (undoable) history.record();
     const unvalidated = { ...next, validation: null };
     currentRef.current = unvalidated;
     setDraft(unvalidated);
-    setValidationFailure(null);
-    setFocusAnnouncement(null);
+    setValidationFailed(false);
     diagnosticFocusRequestRef.current += 1;
-    diagnosticReturnRef.current = null;
     setStatus("pending");
     setConflictRevision(null);
     setCopyError(false);
@@ -464,9 +481,12 @@ function LoadedActivityDefinitionDraftEditor({ agentWorkspace, context, initialD
         });
         revisionRef.current = saved.revision;
         savedSignatureRef.current = signature;
+        setValidationFailed(false);
         const latest = currentRef.current;
         if (editableSignature(latest) === signature) {
           currentRef.current = saved;
+          // The server can answer with normalized content, which is not a new edit.
+          savedSignatureRef.current = editableSignature(saved);
           setDraft(saved);
           setStatus("saved");
           recoveryStore?.clear(saved);
@@ -486,6 +506,7 @@ function LoadedActivityDefinitionDraftEditor({ agentWorkspace, context, initialD
         } else if (isOfflineFailure(error)) {
           setStatus("offline");
         } else {
+          setSaveFailure(isRefusal(error) ? describeWorkflowError(error, "The server did not accept them.") : null);
           setStatus("failed");
         }
       }
@@ -502,26 +523,30 @@ function LoadedActivityDefinitionDraftEditor({ agentWorkspace, context, initialD
       activityPresentation: value.activityPresentation ?? currentRef.current.activityPresentation ?? []
     });
   };
-  const updateContract = (contract: ActivityDefinitionDraftView["contract"]) => {
+  const updateContract = (contract: ActivityDefinitionDraftView["contract"], changedKey?: ChangedReferenceKey) => {
     if (readOnlyRef.current || publicationPendingRef.current || proposalApplying) return;
+    const { provider } = currentRef.current;
     scheduleSave({
       ...currentRef.current,
-      contract
+      contract,
+      provider: isActivityGraph ? { ...provider, payload: followContract(provider.payload, contract, changedKey) } : provider
     });
   };
-  const updateLocalContractValidity = useCallback((valid: boolean) => setContractLocallyValid(valid), []);
+  const contractValidityHandlers = useMemo(() => {
+    const handler = (view: ContractView) => (valid: boolean) => setInvalidContractViews(current =>
+      valid === !current.includes(view) ? current : valid ? current.filter(item => item !== view) : [...current, view]);
+    return { inputs: handler("inputs"), outputs: handler("outputs"), outcomes: handler("outcomes") };
+  }, []);
   const acceptAppliedProposal = useCallback((saved: ActivityDefinitionDraftView) => {
     if (readOnlyRef.current || publicationPendingRef.current || !isActiveDraft(currentRef.current.status)) return;
+    history.record();
     revisionRef.current = saved.revision;
     savedSignatureRef.current = editableSignature(saved);
     currentRef.current = saved;
     autosavePausedRef.current = false;
     setDraft(saved);
     setStatus("saved");
-    setValidationFailure(null);
-    setFocusAnnouncement(null);
-    codeApplyHistoryRef.current = createHistory();
-    setCodeApplyHistoryVersion(version => version + 1);
+    setValidationFailed(false);
     recoveryStore?.clear(saved);
     setRecovery(null);
   }, [recoveryStore]);
@@ -599,21 +624,6 @@ function LoadedActivityDefinitionDraftEditor({ agentWorkspace, context, initialD
     }
   };
 
-  const validateSavedRevision = async () => {
-    if (readOnlyRef.current || publicationPendingRef.current || !isActiveDraft(currentRef.current.status) || status === "conflict" || !contractLocallyValid || validating) return;
-    diagnosticFocusRequestRef.current += 1;
-    diagnosticReturnRef.current = null;
-    setValidating(true);
-    setValidationFailure(null);
-    setFocusAnnouncement(null);
-    setDraft(current => ({ ...current, validation: null }));
-    try {
-      await requestExactDraftValidation();
-    } finally {
-      setValidating(false);
-    }
-  };
-
   const flushExactSavedRevision = async () => {
     if (readOnlyRef.current || publicationPendingRef.current || !isActiveDraft(currentRef.current.status)) return null;
     if (timerRef.current !== null) window.clearTimeout(timerRef.current);
@@ -637,10 +647,7 @@ function LoadedActivityDefinitionDraftEditor({ agentWorkspace, context, initialD
     let validationSignature: string | null = null;
     try {
       const saved = await flushExactSavedRevision();
-      if (!saved) {
-        setValidationFailure("transport");
-        return null;
-      }
+      if (!saved) return null;
       validationRevision = saved.revision;
       validationSignature = editableSignature(currentRef.current);
       onSaved?.(validationRevision);
@@ -652,7 +659,9 @@ function LoadedActivityDefinitionDraftEditor({ agentWorkspace, context, initialD
         revisionRef.current !== validationRevision ||
         editableSignature(currentRef.current) !== validationSignature
       ) return null;
-      setDraft(current => ({ ...current, validation }));
+      setValidation(validation);
+      currentRef.current = { ...currentRef.current, validation };
+      setDraft(currentRef.current);
       return validation;
     } catch (error) {
       if (validationRevision !== null && (
@@ -663,75 +672,72 @@ function LoadedActivityDefinitionDraftEditor({ agentWorkspace, context, initialD
         autosavePausedRef.current = true;
         setConflictRevision(readCurrentRevision(error) ?? revisionRef.current);
         setStatus("conflict");
-        setValidationFailure("rejected");
-      } else {
-        setValidationFailure(classifyValidationFailure(error));
+        return null;
       }
+      setValidation(null);
+      setValidationFailed(true);
       return null;
     }
   };
 
+  // Every saved revision is checked, so that the list of issues is always about what is on screen.
+  const needsCheck = !readOnly && isActiveDraft(draft.status) && Boolean(draft.draftId) && status === "saved" && !draft.validation && !validationFailed;
+  const checkRef = useRef(requestExactDraftValidation);
+  checkRef.current = requestExactDraftValidation;
+  useEffect(() => {
+    if (needsCheck) void checkRef.current();
+  }, [draft.revision, needsCheck]);
+
   const prepareExactTestRunRevision = async (
     onPhase: (phase: "saving" | "validating") => void
   ): Promise<PreparedActivityTestRunRevision | null> => {
-    if (readOnlyRef.current || publicationPendingRef.current || !isActiveDraft(currentRef.current.status) || status === "conflict" || !contractLocallyValid || validating || proposalApplying || codeBufferState.dirty) return null;
+    if (readOnlyRef.current || publicationPendingRef.current || !isActiveDraft(currentRef.current.status) || status === "conflict" || hasUnfinishedEdits) return null;
     diagnosticFocusRequestRef.current += 1;
-    diagnosticReturnRef.current = null;
-    setValidating(true);
-    setValidationFailure(null);
-    setFocusAnnouncement(null);
-    setDraft(current => ({ ...current, validation: null }));
     onPhase("saving");
-    try {
-      const validation = await requestExactDraftValidation(() => onPhase("validating"));
-      return validation ? { revision: validation.revision, validation } : null;
-    } finally {
-      setValidating(false);
-    }
+    const validation = await requestExactDraftValidation(() => onPhase("validating"));
+    return validation ? { revision: validation.revision, validation } : null;
   };
 
   const [outputNavigationFailure, setOutputNavigationFailure] = useState<string | null>(null);
-  const waitForAuthoringView = async () => {
+  /** The view mounts when it is opened for the first time, and its editor after the types have loaded. */
+  const showContractView = async (view: ContractView) => {
+    setActiveView(view);
     await waitForNextFrame();
-    // The panels mount with the graph editor, which loads on demand.
-    await waitForSettingTarget(() => contractEditorRef.current, () => true);
+    await waitForSettingTarget(() => contractElements.current[view] ?? null, () => true);
   };
   const revealOutputStep = async (nodeId: string): Promise<StudioActivityDiagnosticFocusResult> => {
     setOutputNavigationFailure(null);
     setActiveView("designer");
-    await waitForAuthoringView();
+    await waitForNextFrame();
     let result = unsupportedDiagnosticFocus();
     try {
       if (providerEditorRef.current && contribution?.focusDiagnosticLocation) result = await contribution.focusDiagnosticLocation({
         location: { providerKey: draft.provider.providerKey, jsonPointer: "/rootActivity/inputs", referenceKey: nodeId },
         subject: { kind: "ActivityDraft", id: draft.draftId }, editorElement: providerEditorRef.current
       });
-    } catch { /* Preserve the graph and explain unsupported or stale navigation. */ }
-    if (result.kind === "focused") {
-      setFocusAnnouncement("Opened the Set Output step in the designer.");
-    } else {
+    } catch { /* The message below covers a step that is gone as well as an editor that can't open it. */ }
+    if (result.kind !== "focused") {
       setActiveView("outputs");
-      setOutputNavigationFailure("This step could not be opened. The graph is unchanged. Open Designer to find the step or reload this draft if it changed elsewhere.");
+      setOutputNavigationFailure("This step could not be opened. It may have been removed. Look for it in the designer.");
     }
     return result;
   };
 
-  const focusDiagnostic = async (diagnostic: StudioActivityDiagnostic, trigger: HTMLButtonElement): Promise<StudioActivityDiagnosticFocusResult> => {
+  const focusDiagnostic = async (diagnostic: StudioActivityDiagnostic): Promise<StudioActivityDiagnosticFocusResult> => {
     const request = ++diagnosticFocusRequestRef.current;
     const focusAtRequest = document.activeElement;
-    diagnosticReturnRef.current = trigger;
     const location = diagnostic.location;
     let result: StudioActivityDiagnosticFocusResult;
     if (!location) {
       result = unsupportedDiagnosticFocus();
     } else if (isContractDiagnostic(location.providerKey, location.jsonPointer, location.referenceKey, draft)) {
-      setActiveView(contractDiagnosticView(location.jsonPointer, location.referenceKey, draft.contract));
-      await waitForAuthoringView();
+      const view = contractDiagnosticView(location.jsonPointer, location.referenceKey, draft.contract);
+      await showContractView(view);
       if (request !== diagnosticFocusRequestRef.current) return unsupportedDiagnosticFocus();
-      result = focusContractDiagnostic(contractEditorRef.current, location.jsonPointer, location.referenceKey, contractEditorHandle.current);
+      result = focusContractDiagnostic(contractElements.current[view] ?? null, location.jsonPointer, location.referenceKey, contractHandles.current[view] ?? null);
     } else if (location.providerKey === draft.provider.providerKey && location.jsonPointer?.startsWith("/variables")) {
       setActiveView("variables");
-      await waitForAuthoringView();
+      await waitForNextFrame();
       if (request !== diagnosticFocusRequestRef.current) return unsupportedDiagnosticFocus();
       const index = /^\/variables\/(0|[1-9][0-9]{0,3})(?:\/|$)/.exec(location.jsonPointer)?.[1];
       const findCell = () => index === undefined ? variablesEditorRef.current
@@ -748,8 +754,8 @@ function LoadedActivityDefinitionDraftEditor({ agentWorkspace, context, initialD
       isBoundaryMappingPointer(location.jsonPointer)
     ) {
       setBoundaryMappingsRequested(true);
-      setActiveView(location.jsonPointer?.startsWith("/outputMappings") ? "outputs" : "outcomes");
-      await waitForAuthoringView();
+      const view = location.jsonPointer?.startsWith("/outputMappings") ? "outputs" : "outcomes";
+      await showContractView(view);
       if (request !== diagnosticFocusRequestRef.current) return unsupportedDiagnosticFocus();
       if (draft.provider.providerKey === "elsa.activity-graph" && location.jsonPointer?.startsWith("/outputMappings")) {
         const index = Number(location.jsonPointer.split("/")[2]);
@@ -761,24 +767,25 @@ function LoadedActivityDefinitionDraftEditor({ agentWorkspace, context, initialD
           const conflicts = draft.contract.outputs.filter(output => mappings?.some(mapping => mapping.outputReferenceKey === output.referenceKey) && setters.some(setter => setter.outputName === output.name));
           if (conflicts.length === 1) key = conflicts[0].referenceKey;
         }
-        if (key) flushSync(() => contractEditorHandle.current?.revealMember("output", key));
-        await waitForAuthoringView();
+        if (key) flushSync(() => contractHandles.current.outputs?.revealMember(key));
+        await waitForNextFrame();
         const isCurrent = () => request === diagnosticFocusRequestRef.current;
         const findTarget = () => {
           const candidate = key
-            ? [...(contractEditorRef.current?.querySelectorAll<HTMLElement>(".ad-output-value-source") ?? [])]
+            ? [...(contractElements.current.outputs?.querySelectorAll<HTMLElement>(".ad-output-value-source") ?? [])]
               .find(element => element.dataset.outputReferenceKey === key)
-            : contractEditorRef.current;
+            : contractElements.current.outputs;
           return candidate?.isConnected && !candidate.closest("[hidden], [inert]") ? candidate : null;
         };
-        // The output's value editor loads lazily. Move focus only while the original request is still active.
+        // The output's value editor loads lazily. Move the focus unless the user has moved it. On a phone the list of
+        // issues closes, and the page takes over the focus of its button.
         const target = await waitForSettingTarget(() => {
           const candidate = findTarget();
           if (!candidate) return null;
           candidate.tabIndex = -1;
           candidate.focus();
           return candidate.ownerDocument.activeElement === candidate ? candidate : null;
-        }, () => isCurrent() && (!key || document.activeElement === focusAtRequest));
+        }, () => isCurrent() && (!key || document.activeElement === focusAtRequest || !focusAtRequest?.isConnected));
         if (!isCurrent()) return unsupportedDiagnosticFocus();
         if (target) {
           target.scrollIntoView?.({ block: "center" });
@@ -789,20 +796,19 @@ function LoadedActivityDefinitionDraftEditor({ agentWorkspace, context, initialD
             announcement: key ? "Focused the output value source." : "Focused Outputs. Select an output to review its value source; this diagnostic does not identify a single output."
           } : unsupportedDiagnosticFocus();
         } else {
-          if (key && document.activeElement !== focusAtRequest) diagnosticReturnRef.current = null;
           result = unsupportedDiagnosticFocus();
         }
       } else {
-        await waitForSettingTarget(() => providerPublicInterfaceRef.current?.querySelector<HTMLElement>("[data-output-source], .ad-graph-outcome-mappings") ?? null, () => request === diagnosticFocusRequestRef.current);
+        await waitForSettingTarget(() => boundaryElements.current[view]?.querySelector<HTMLElement>("[data-output-source], .ad-graph-outcome-mappings") ?? null, () => request === diagnosticFocusRequestRef.current);
         if (request !== diagnosticFocusRequestRef.current) return unsupportedDiagnosticFocus();
-        result = focusBoundaryMappingDiagnostic(providerPublicInterfaceRef.current, location.jsonPointer, draft.provider.payload);
+        result = focusBoundaryMappingDiagnostic(boundaryElements.current[view] ?? null, location.jsonPointer, draft.provider.payload);
       }
     } else if (
       location.providerKey === draft.provider.providerKey &&
       contribution?.focusDiagnosticLocation
     ) {
       setActiveView("designer");
-      await waitForAuthoringView();
+      await waitForNextFrame();
       if (request !== diagnosticFocusRequestRef.current) return unsupportedDiagnosticFocus();
       try {
         result = providerEditorRef.current
@@ -819,20 +825,8 @@ function LoadedActivityDefinitionDraftEditor({ agentWorkspace, context, initialD
       result = unsupportedDiagnosticFocus();
     }
     if (request !== diagnosticFocusRequestRef.current) return result;
-    setFocusAnnouncement(result.announcement);
-    if (result.kind === "unsupported") diagnosticReturnRef.current = null;
+    if (result.kind === "unsupported") getNotifications().notify({ level: "warning", title: result.announcement });
     return result;
-  };
-
-  const returnToDiagnostic = () => {
-    diagnosticFocusRequestRef.current += 1;
-    const target = diagnosticReturnRef.current;
-    diagnosticReturnRef.current = null;
-    setFocusAnnouncement("Returned to the selected diagnostic.");
-    for (let parent = target?.parentElement; parent; parent = parent.parentElement) {
-      if (parent instanceof HTMLDetailsElement) parent.open = true;
-    }
-    target?.focus();
   };
 
   const Editor = contribution?.component;
@@ -843,9 +837,6 @@ function LoadedActivityDefinitionDraftEditor({ agentWorkspace, context, initialD
   const documentEditable = !readOnly && (draftIsActive || canStartEditing);
   const providerReadOnly = !documentEditable || publicationPending || status === "conflict" || proposalApplying;
   const canEditProvider = !readOnly && draftIsActive && !publicationPending && hasPayload && Boolean(contribution && Editor) && !providerEditorFailed;
-  const revisionSensitiveActionsBlocked = publicationPending || status !== "saved" || !contractLocallyValid || proposalApplying || codeBufferState.dirty;
-  const dependentActionsBlocked = readOnly || publicationPending || Boolean(recovery) || !draftIsActive || !contractLocallyValid || status === "conflict" || validating || proposalApplying || codeBufferState.dirty;
-  const testRunActionsBlocked = readOnly || publicationPending || Boolean(recovery) || !contractLocallyValid || status === "conflict" || validating || proposalApplying || codeBufferState.dirty || (!draftIsActive && !testRunSourceVersion);
   const openTestRun = async () => {
     if (!testRunSourceVersion) {
       setTestRunOpen(true);
@@ -865,119 +856,22 @@ function LoadedActivityDefinitionDraftEditor({ agentWorkspace, context, initialD
       setTestRunOpen(true);
     }
   };
-  useLayoutEffect(() => {
-    if (!publicationFocusPendingRef.current || draftIsActive) return;
-    publicationFocusPendingRef.current = false;
-    moreActionsTriggerRef.current?.focus();
-  }, [draft.status, draftIsActive]);
   const showClrOverview = Boolean(initialVersion) && !draftIsActive && draft.provider.providerKey === codeActivityProviderKey;
-  const implementationTabLabel = showClrOverview ? "Overview" : "Designer";
-  const graphDesignerViewActive = activeView === "designer" && draft.provider.providerKey === "elsa.activity-graph";
-  const hasGraphVariables = hasPayload && Boolean(contribution) && draft.provider.providerKey === "elsa.activity-graph" && ["1", "2"].includes(draft.provider.schemaVersion);
-  const authoringViewTabIndices: Record<ActivityDefinitionAuthoringView, number> = {
-    designer: 0,
-    inputs: 1,
-    outputs: 2,
-    outcomes: 3,
-    variables: 4,
-    code: hasGraphVariables ? 5 : 4
+  const canMigrate = draftMigrationChoices(capabilitiesQuery.data, activityEditors, draft.provider).length > 0;
+  const hasGraphVariables = hasPayload && Boolean(contribution) && isActivityGraph && ["1", "2"].includes(draft.provider.schemaVersion);
+  const openOverviewPort = async ({ kind, referenceKey }: ClrOverviewPort) => {
+    const view = `${kind}s` as const;
+    await showContractView(view);
+    contractHandles.current[view]?.revealMember(referenceKey, true);
   };
-  const activeViewTabIndex = authoringViewTabIndices[activeView];
-  const authoringTabs: StudioTabItem[] = [
-    { id: "designer", label: implementationTabLabel, icon: showClrOverview ? <Info size={14} /> : <WorkflowIcon size={14} />, disabled: !contractLocallyValid && activeView !== "designer" },
-    { id: "inputs", label: `Inputs (${draft.contract.inputs.length})`, icon: <LogIn size={14} />, panelIndex: 1 },
-    { id: "outputs", label: `Outputs (${draft.contract.outputs.length})`, icon: <LogOut size={14} />, panelIndex: 1 },
-    { id: "outcomes", label: `Outcomes (${draft.contract.outcomes.length})`, icon: <ListTree size={14} />, panelIndex: 1 },
-    ...(hasGraphVariables ? [{ id: "variables", label: "Variables", icon: <Variable size={14} />, disabled: !contractLocallyValid && activeView !== "variables", panelIndex: authoringViewTabIndices.variables }] : []),
-    ...(activeView === "code" ? [{ id: "code", label: "Code", icon: <Code2 size={14} />, panelIndex: authoringViewTabIndices.code }] : [])
-  ];
-  const graphEditorAvailable = hasPayload && Boolean(contribution && Editor) && draft.provider.providerKey === "elsa.activity-graph" && !providerEditorFailed;
-  const graphWorkbenchActive = graphDesignerViewActive || graphEditorAvailable;
-  // The graph editor hosts the tabs and panels. They wait for it, because a move would replace the control that has the focus.
-  const inAuthoringHost = (content: ReactNode, host: HTMLElement | null) => {
-    if (!graphEditorAvailable) return content;
-    return host ? createPortal(content, host) : null;
-  };
-  const authoringTabsHostContext = useMemo(() => ({
-    activeView,
-    designerPanelId: tabElementIds(authoringTabsId, authoringViewTabIndices.designer).panelId,
-    designerTabId: tabElementIds(authoringTabsId, authoringViewTabIndices.designer).tabId,
-    setTablistHost: setAuthoringTabsHost,
-    setCenterViewHost: setAuthoringViewHost
-  }), [activeView, authoringTabsId, authoringViewTabIndices.designer]);
-  const selectAuthoringView = (id: string) => {
-    pendingOverviewPort.current = null;
-    authoringTabFocusTransferRef.current = true;
-    setActiveView(id as ActivityDefinitionAuthoringView);
-  };
-  const openOverviewPort = (port: ClrOverviewPort) => {
-    pendingOverviewPort.current = port;
-    setActiveView(`${port.kind}s`);
-  };
-  useLayoutEffect(() => {
-    const port = pendingOverviewPort.current;
-    if (!port || activeView !== `${port.kind}s` || capabilitiesQuery.isPending) return;
-    pendingOverviewPort.current = null;
-    contractEditorHandle.current?.revealMember(port.kind, port.referenceKey, true);
-  }, [activeView, capabilitiesQuery.isPending]);
-  const authoringViewTablist = <StudioTabs
-    tabs={authoringTabs}
-    activeTab={activeView}
-    onSelect={selectAuthoringView}
-    ariaLabel="Activity Definition authoring views"
-    baseId={authoringTabsId}
-    className="ad-authoring-view-tabs"
-    compact
-  />;
-  useLayoutEffect(() => {
-    if (!authoringTabFocusTransferRef.current || (graphEditorAvailable && (!authoringTabsHost || !authoringViewHost))) return;
-    const tab = document.getElementById(tabElementIds(authoringTabsId, activeViewTabIndex).tabId);
-    if (!tab) return;
-    tab.focus();
-    authoringTabFocusTransferRef.current = false;
-  }, [activeView, activeViewTabIndex, authoringTabsHost, authoringTabsId, authoringViewHost, graphEditorAvailable]);
+  const canStepBack = !providerReadOnly && !codeBufferState.dirty;
+  useUndoShortcuts(canStepBack && activeView !== "code", history.undo, history.redo);
   const updateCodeBufferState = useCallback((next: ActivityDefinitionDraftCodeBufferState) => {
     setCodeBufferState(current => current.dirty === next.dirty && current.valid === next.valid ? current : next);
   }, []);
-  const applyCodeDraft = (next: ActivityDefinitionDraftView) => {
-    if (readOnlyRef.current || publicationPendingRef.current || !documentEditable) return;
-    codeApplyHistoryRef.current = pushSnapshot(
-      codeApplyHistoryRef.current,
-      structuredClone(currentRef.current)
-    );
-    setCodeApplyHistoryVersion(version => version + 1);
-    scheduleSave(next, { preserveCodeApplyHistory: true });
-  };
-  const undoCodeApply = () => {
-    if (readOnlyRef.current || publicationPendingRef.current || !documentEditable) return;
-    const step = undo(codeApplyHistoryRef.current, structuredClone(currentRef.current));
-    if (!step) return;
-    codeApplyHistoryRef.current = step.history;
-    setCodeApplyHistoryVersion(version => version + 1);
-    scheduleSave(step.snapshot, { preserveCodeApplyHistory: true });
-  };
-  const redoCodeApply = () => {
-    if (readOnlyRef.current || publicationPendingRef.current || !documentEditable) return;
-    const step = redo(codeApplyHistoryRef.current, structuredClone(currentRef.current));
-    if (!step) return;
-    codeApplyHistoryRef.current = step.history;
-    setCodeApplyHistoryVersion(version => version + 1);
-    scheduleSave(step.snapshot, { preserveCodeApplyHistory: true });
-  };
-  const discardLocalChanges = () => {
-    if (readOnlyRef.current || publicationPendingRef.current || startingRef.current) return;
-    if (timerRef.current !== null) window.clearTimeout(timerRef.current);
-    timerRef.current = null;
-    autosavePausedRef.current = true;
-    if (currentRef.current.draftId) recoveryStore?.clear(currentRef.current);
-    onNavigationGuardChange(false);
-    onBack(true);
-  };
-
   const markDraftPublished = (outcome: ActivityPublicationOutcome) => {
     const current = currentRef.current;
     if (!isActiveDraft(current.status)) return;
-    publicationFocusPendingRef.current = true;
     autosavePausedRef.current = true;
     const published: ActivityDefinitionDraftView = {
       ...current,
@@ -1018,214 +912,236 @@ function LoadedActivityDefinitionDraftEditor({ agentWorkspace, context, initialD
     });
   };
 
-  const historyResetKey = `${historyIdentity}:${draft.provider.providerKey}:${draft.provider.schemaVersion}:${status === "conflict" ? `conflict-${conflictRevision ?? "unknown"}` : documentEditable ? "active" : "published"}`;
-  const saveStatusNeedsAttention = status === "offline" || status === "failed" || !contractLocallyValid;
-  const saveStatusDetail = draftIsActive || status !== "saved" ? <div className={`ad-save-state is-${contractLocallyValid ? status : "failed"}`} role={status === "failed" || status === "conflict" || !contractLocallyValid || status === "offline" ? "alert" : "status"} aria-live="polite"><strong>{startFailure ? "Your changes are still here" : contractLocallyValid ? saveStatusLabel(status, draft.revision) : "An input needs attention"}</strong><span>{startFailure ? "A draft could not be confirmed. Retry to save your changes; keep this editor open." : contractLocallyValid ? saveStatusDescription(status, revisionSensitiveActionsBlocked) : "Apply or correct the highlighted input fields before leaving this editor, testing, or publishing."}</span>{startFailure ? <button type="button" onClick={saveNow} disabled={starting || !effectiveAllowStartEditing}>Retry saving changes</button> : null}</div> : null;
-  const visibleSaveStatus = saveStatusNeedsAttention ? saveStatusDetail : null;
-  const advancedSaveStatus = saveStatusNeedsAttention || status === "conflict" ? null : saveStatusDetail;
-
-  const viewDraftDiagnostics = () => {
-    const panel = diagnosticsPanelRef.current;
-    const details = panel?.querySelector<HTMLDetailsElement>("details");
-    const summary = details?.querySelector<HTMLElement>("summary");
-    if (details && !details.open) summary?.click();
-    const first = panel?.querySelector<HTMLElement>(".ad-diagnostic-item[tabindex]");
-    const target = first ?? panel;
-    target?.focus();
-    target?.scrollIntoView?.({ block: "center" });
+  const blockAuthority: NativeBlockAuthority = {
+    sourceKey: JSON.stringify([draft, blockAuthoringAllowed, providerReadOnly, proposalApplying, publicationPending]),
+    canEdit: Boolean(draft.draftId) || canStartEditing ? blockAuthoringAllowed && !providerReadOnly : false,
+    canApply: () => {
+      const current = currentRef.current;
+      const editable = current.draftId ? isActiveDraft(current.status) : Boolean(sourceVersionRef.current && startAllowedRef.current);
+      return editable && blockAuthoringAllowed && !providerReadOnly && !publicationPendingRef.current && JSON.stringify(current) === JSON.stringify(draft);
+    },
+    async validate(candidate) {
+      const source = currentRef.current;
+      const signature = JSON.stringify(source);
+      const sourceVersion = sourceVersionRef.current;
+      const unstartedVersion = !source.draftId && Boolean(sourceVersion && startAllowedRef.current);
+      if (!blockAuthoringAllowed || providerReadOnly || proposalApplying || publicationPendingRef.current || (!isActiveDraft(source.status) && !unstartedVersion)) return { state: "denied", messages: [] };
+      const candidateRequest = {
+        contract: source.contract,
+        provider: { providerKey: source.provider.providerKey, schemaVersion: source.provider.schemaVersion, payload: candidate.payload },
+        layout: candidate.layout, activityPresentation: candidate.activityPresentation ?? []
+      };
+      const result = source.draftId
+        ? await validateActivityDefinitionCandidate(context, source.draftId, { ...candidateRequest, expectedRevision: revisionRef.current })
+        : sourceVersion
+          ? await validateActivityDefinitionVersionCandidate(context, sourceVersion.versionId, candidateRequest)
+          : { state: "denied", validation: null };
+      if (signature !== JSON.stringify(currentRef.current) || (unstartedVersion && sourceVersionRef.current?.versionId !== sourceVersion?.versionId)) return { state: "stale", messages: [] };
+      return { state: result.state, messages: result.validation?.diagnostics.map(item => `${item.code}: ${item.message}`) ?? [] };
+    }
   };
-  const draftErrorCount = draft.validation?.diagnostics.filter(item => activityDiagnosticSeverity(item.severity) === "Error").length ?? 0;
-  const diagnosticsLabel = codeBufferState.dirty ? "View draft diagnostics" : validationFailure ? "View validation problem" : draftErrorCount ? `View ${draftErrorCount} draft error${draftErrorCount === 1 ? "" : "s"}` : "View draft diagnostics";
-  const saveStatusText = codeBufferState.dirty ? "Unapplied changes" : !contractLocallyValid ? "Finish editing" : saveStatusLabel(status, draft.revision, false);
-  const saveStatusAttention = status === "offline" || status === "failed" || status === "conflict" || !contractLocallyValid || codeBufferState.dirty;
-  const authoringViewPanels = <>
-    <section id={tabElementIds(authoringTabsId, 1).panelId} className={`ad-public-interface-view${graphEditorAvailable ? " is-graph-hosted wf-properties-view" : ""}`} role="tabpanel" aria-label={activeView === "outputs" ? "Outputs" : activeView === "outcomes" ? "Outcomes" : "Inputs"} aria-labelledby={tabElementIds(authoringTabsId, isContractView(activeView) ? authoringViewTabIndices[activeView] : 1).tabId} hidden={!isContractView(activeView)}>
-      {activeView === "outputs" && outputNavigationFailure ? <p role="alert">{outputNavigationFailure}</p> : null}
-      {capabilitiesQuery.isPending ? <div className="ad-inline-status" role="status">Loading available input and output types…</div> : <div ref={contractEditorRef}><ActivityDefinitionContractEditor
-        ref={contractEditorHandle}
-        memberKind={activeView === "outputs" ? "output" : activeView === "outcomes" ? "outcome" : "input"}
-        contract={draft.contract}
-        baselineContract={publishedBaselineContract ?? initialVersion?.contract ?? (baselineQuery.data?.definition.definitionId === draft.definitionId ? baselineQuery.data.contract : undefined)}
-        capabilities={capabilitiesQuery.data}
-        expressions={expressionsQuery.data ?? []}
-        propertyEditors={propertyEditors}
-        providerRequiredOutcomes={capabilitiesQuery.data?.providers.find(provider => provider.providerKey === draft.provider.providerKey)?.requiredOutcomes ?? []}
-        sourceVersionId={draft.sourceVersionId}
-        baselineUnavailable={baselineQuery.isError}
-        readOnly={providerReadOnly}
-        capabilitiesUnavailable={capabilitiesQuery.isError || !capabilitiesQuery.data}
-        renderOutputValue={draft.provider.providerKey === "elsa.activity-graph" ? output => <ProviderEditorBoundary label="Output value editor" onFailure={() => setProviderEditorFailed(true)}><Suspense fallback={<p role="status">Loading value source…</p>}><ActivityGraphOutputValueEditor output={output} onRevealStep={revealOutputStep} context={context} definitionId={draft.definitionId} draftId={draft.draftId} revision={draft.revision} providerKey={draft.provider.providerKey} providerSchemaVersion={draft.provider.schemaVersion} manifestFingerprint={draft.provider.manifestFingerprint} contract={draft.contract} expressionEditors={expressionEditors} value={{ payload: draft.provider.payload, layout: draft.layout, activityPresentation: draft.activityPresentation ?? [] }} readOnly={providerReadOnly} onChange={updateImplementation} /></Suspense></ProviderEditorBoundary> : undefined}
-        onChange={updateContract}
-        onLocalValidityChange={updateLocalContractValidity}
-      /></div>}
-      {PublicInterfaceEditor && !(draft.provider.providerKey === "elsa.activity-graph" && activeView === "outputs") && (boundaryMappingsRequested || hasBoundaryMappings(draft.provider.payload) || draft.contract.outputs.length > 0 || draft.contract.outcomes.some(outcome => outcome.isEmitted)) ? <section ref={providerPublicInterfaceRef} className="ad-provider-public-interface" aria-label="Provider boundary mappings" hidden={activeView !== "outputs" && activeView !== "outcomes"}>
-        <ProviderEditorBoundary label="Provider boundary mappings" onFailure={() => setProviderEditorFailed(true)}>
-          <Suspense fallback={<div className="ad-inline-status" role="status" data-boundary-mappings-loading>Loading provider boundary mappings…</div>}>
-            <PublicInterfaceEditor
-              contractSection={activeView === "outputs" ? "outputs" : "outcomes"}
-              context={context}
-              definitionId={draft.definitionId}
-              draftId={draft.draftId}
-              revision={draft.revision}
-              providerKey={draft.provider.providerKey}
-              providerSchemaVersion={draft.provider.schemaVersion}
-              manifestFingerprint={draft.provider.manifestFingerprint}
-              contract={draft.contract}
-              propertyEditors={propertyEditors}
-              expressionEditors={expressionEditors}
-              graphAuthoringPanels={graphAuthoringPanels}
-              historyResetKey={historyResetKey}
-              value={{ payload: draft.provider.payload, layout: draft.layout, activityPresentation: draft.activityPresentation ?? [] }}
-              readOnly={providerReadOnly}
-              onChange={updateImplementation}
-            />
-          </Suspense>
-        </ProviderEditorBoundary>
-      </section> : null}
-      {draft.draftId ? <details className="ad-interface-suggestions"><summary>Suggestions from the designer</summary>
-        <ActivityDefinitionContractProposalReview
-          context={context}
-          draft={draft}
-          enabled={!readOnly && draftIsActive && !publicationPending && status === "saved" && contractLocallyValid && !validating && !proposalApplying && !codeBufferState.dirty}
-          onApplyingChange={setProposalApplying}
-          onApplied={acceptAppliedProposal}
-          onFocusDiagnostic={focusDiagnostic}
-        />
-      </details> : null}
-    </section>
-    {hasGraphVariables ? <section ref={variablesEditorRef} id={tabElementIds(authoringTabsId, authoringViewTabIndices.variables).panelId} className={`ad-variables-view${graphEditorAvailable ? " wf-properties-view" : ""}`} role="tabpanel" aria-label="Variables" aria-labelledby={tabElementIds(authoringTabsId, authoringViewTabIndices.variables).tabId} hidden={activeView !== "variables"}>
-      {activeView === "variables" ? <>
-        <p className="wf-muted">Private to each execution of this activity and available throughout its designer.</p>
-        <ProviderEditorBoundary label="Variables editor" onFailure={() => setProviderEditorFailed(true)}>
-          <Suspense fallback={<p role="status">Loading variables…</p>}>
-            <ActivityGraphVariablesEditor context={context} value={{ payload: draft.provider.payload, layout: draft.layout, activityPresentation: draft.activityPresentation ?? [] }} readOnly={providerReadOnly} onChange={updateImplementation} />
-          </Suspense>
-        </ProviderEditorBoundary>
-      </> : null}
-    </section> : null}
-    <section id={tabElementIds(authoringTabsId, authoringViewTabIndices.code).panelId} className={`ad-authoring-code-panel${graphEditorAvailable ? " is-graph-hosted" : ""}`} role="tabpanel" aria-label="Code" aria-labelledby={activeView === "code" ? tabElementIds(authoringTabsId, authoringViewTabIndices.code).tabId : undefined} hidden={activeView !== "code"}>
-      <ActivityDefinitionDraftCodeView
-        draft={draft}
-        readOnly={providerReadOnly}
-        canUndo={canUndo(codeApplyHistoryRef.current)}
-        canRedo={canRedo(codeApplyHistoryRef.current)}
-        onApply={applyCodeDraft}
-        onUndo={undoCodeApply}
-        onRedo={redoCodeApply}
-        onBufferStateChange={updateCodeBufferState}
-      />
-    </section>
-  </>;
+  const implementationHost = useMemo(() => ({ active: activeView === "designer", viewRef: implementationViewRef }), [activeView]);
+  const implementationProps = {
+    context,
+    definitionId: draft.definitionId,
+    draftId: draft.draftId,
+    revision: draft.revision,
+    providerKey: draft.provider.providerKey,
+    providerSchemaVersion: draft.provider.schemaVersion,
+    manifestFingerprint: draft.provider.manifestFingerprint,
+    contract: draft.contract,
+    expressionEditors,
+    value: implementationValue(draft),
+    readOnly: providerReadOnly,
+    onChange: updateImplementation
+  };
+  /** The outputs of an activity graph have their value beside their other settings. */
+  const showsBoundaryMappings = (view: ContractView) => (view === "outcomes" || view === "outputs" && !isActivityGraph)
+    && (boundaryMappingsRequested || hasBoundaryMappings(draft.provider.payload) || draft.contract.outputs.length > 0 || draft.contract.outcomes.some(outcome => outcome.isEmitted));
+  const finishFirst = codeBufferState.dirty ? "Apply or reset your changes in Code first." : !contractLocallyValid ? `Finish the field with the error in ${contractViewNames[invalidContractViews[0]]} first.`
+    : proposalApplying ? "Wait until the suggestion is applied." : recovery ? "Restore or discard the changes from your last visit first." : status === "conflict" ? "Someone else changed this draft." : undefined;
 
-  return <main className={`ad-page ad-draft-editor${graphWorkbenchActive ? " is-graph-designer wf-editor" : " wf-tokens"}${graphWorkbenchActive && !graphDesignerViewActive ? " is-interface-workspace" : ""}`} aria-labelledby="activity-draft-title">
-    <div className={`ad-draft-editor-body${workspaceContribution ? " has-workspace-contribution" : ""}`}>
-    <div className="ad-draft-editor-content">
-    <div className="ad-draft-editor-toolbar">
-      <WorkflowEditorToolbarFrame
-        className="ad-workbench-header"
-        identity={<><StudioShellBreadcrumbs
-          items={[backTo ?? { href: workspaceContribution?.homePath ?? (agentWorkspace ? "/agents" : "/workflows/activity-definitions"), label: workspaceContribution?.homeLabel ?? (agentWorkspace ? "Agents" : onManage ? "Activity Definitions" : "Activity Definition") }]}
-          current={draftHeaderTitle(definitionDisplayName, draft)}
-          renderLink={item => <StudioLink href={item.href} aria-disabled={revisionSensitiveActionsBlocked || undefined} tabIndex={revisionSensitiveActionsBlocked ? -1 : undefined} onClick={event => {
-            if (revisionSensitiveActionsBlocked) { event.preventDefault(); return; }
-            if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-            event.preventDefault();
-            onBack();
-          }}>{item.label}</StudioLink>} />
-          <span className="wf-editor-title"><strong id="activity-draft-title" role="heading" aria-level={1} title={draftHeaderTitle(definitionDisplayName, draft)}>{draftHeaderTitle(definitionDisplayName, draft)}</strong><span className="wf-chip">{draftIsActive ? "Draft" : "Published"}</span></span></>}
-        metadata={<div className="ad-draft-context">
-          {publishedVersion && !draftIsActive ? <span>Version {publishedVersion}</span> : null}
-          {draftIsActive || saveStatusAttention ? <WorkflowEditorSaveStatus
-            status={saveStatusText}
-            saving={status === "pending" || status === "saving"}
-            success={draftIsActive && status === "saved" && contractLocallyValid && !codeBufferState.dirty}
-            attention={saveStatusAttention}
-          /> : null}
-          {draft.validation || validationFailure || codeBufferState.dirty ? <button type="button" className={`ad-draft-diagnostics-link${draftErrorCount || validationFailure || codeBufferState.dirty ? " needs-attention" : ""}`} aria-label={diagnosticsLabel} title={diagnosticsLabel} aria-controls={draftDiagnosticsId} onClick={viewDraftDiagnostics}>
-            {draftErrorCount || validationFailure || codeBufferState.dirty ? <><AlertTriangle size={14} aria-hidden /><span>{codeBufferState.dirty ? "Diagnostics" : validationFailure ? "Validation problem" : `${draftErrorCount} error${draftErrorCount === 1 ? "" : "s"}`}</span></> : <span>Diagnostics</span>}
-          </button> : null}
-        </div>}
-        actions={<div className="ad-header-actions ad-authoring-toolbar-actions">
-          {graphDesignerViewActive ? <span ref={setCanvasToolsHost} className="wf-canvas-command-host" /> : null}
-          <button type="button" className="wf-icon-button wf-save-button" aria-label="Save" title="Save Activity Definition" onClick={saveNow} disabled={!documentEditable || publicationPending || !contractLocallyValid || status === "saved" || status === "saving" || status === "conflict" || proposalApplying || codeBufferState.dirty}><Save size={15} aria-hidden="true" /><span className="wf-toolbar-sr-only">Save</span></button>
-          {draft.draftId && draftIsActive ? <ActivityDefinitionPublicationReview
-            context={context}
-            definitionId={draft.definitionId}
-            draftId={draft.draftId}
-            openOnMount={openPublicationReviewOnMount}
-            currentRevision={draft.revision}
-            currentSignature={editableSignature(draft)}
-            disabled={dependentActionsBlocked}
-            flushExactSavedRevision={flushExactSavedRevision}
-            onPublicationPending={setPublicationPendingLock}
-            onPublished={markDraftPublished}
-            onFocusDiagnostic={(diagnostic, trigger) => focusDiagnostic(diagnostic, publicationToolbarRef.current ?? trigger)}
-            onOpenDraft={draftId => onOpenDraft(draft.definitionId, draftId)}
-            onOpenVersion={versionId => onOpenVersion(draft.definitionId, versionId)}
-            onOpenWorkflows={() => onOpenStudioPath("/workflows/definitions")}
-            mode="toolbar"
-            triggerRef={publicationToolbarRef}
-          /> : null}
-          {workspaceContribution ? null : <StudioButton size="sm" ref={testRunTriggerRef} type="button" className="wf-run-button" onClick={event => {
-            event.currentTarget.closest(".ad-draft-editor-toolbar")?.querySelectorAll<HTMLDetailsElement>("details[open]").forEach(disclosure => {
-              disclosure.open = false;
-            });
-            void openTestRun();
-          }} disabled={testRunActionsBlocked || checkingPublishedTestRunAvailability} title={testRunSourceVersion ? `Test published version ${testRunSourceVersion.version}` : "Test the exact saved draft revision"}><Play size={16} aria-hidden="true" /> Test Run</StudioButton>}
-          <details className="ad-authoring-more-actions" onKeyDown={event => {
-            if (event.key !== "Escape") return;
-            event.preventDefault();
-            event.currentTarget.open = false;
-            event.currentTarget.querySelector<HTMLElement>(":scope > summary")?.focus();
-          }} onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) event.currentTarget.open = false; }}>
-            <summary ref={element => { moreActionsTriggerRef.current = element; }} role="button" aria-label="More activity actions" title="More activity actions"><MoreHorizontal size={18} aria-hidden="true" /></summary>
-            <div className="ad-authoring-more-actions-panel">
-              {onManage ? <details className="ad-authoring-history" onKeyDown={event => {
-                if (event.key !== "Escape") return;
-                event.preventDefault();
-                event.currentTarget.open = false;
-                event.currentTarget.querySelector("summary")?.focus();
-              }} onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) event.currentTarget.open = false; }}>
-                <summary>History</summary>
-                <div className="ad-authoring-history-panel">
-                  {([["drafts", "Drafts"], ["versions", "Versions"], ["relationships", "Used by"], ["overview", "Details"]] as const).filter(([section]) => !workspaceContribution || section === "versions").map(([section, label]) => <button key={section} type="button" disabled={revisionSensitiveActionsBlocked} onClick={event => {
-                    const disclosure = event.currentTarget.closest("details");
-                    if (disclosure) { disclosure.open = false; disclosure.querySelector("summary")?.focus(); }
-                    onManage(section);
-                  }}>{label}</button>)}
-                </div>
-              </details> : null}
-              <details className="ad-authoring-advanced">
-                <summary>Advanced</summary>
-                <div className="ad-authoring-advanced-panel">
-                  <dl className="ad-authoring-identity">
-                    {draft.draftId ? <div><dt>Draft ID</dt><dd><code>{draft.draftId}</code></dd></div> : <div><dt>Version ID</dt><dd><code>{publishedRunSource?.versionId ?? initialVersion?.versionId}</code></dd></div>}
-                    <div><dt>Definition ID</dt><dd><code>{draft.definitionId}</code></dd></div>
-                    <div><dt>Provider</dt><dd><code>{draft.provider.providerKey}</code></dd></div>
-                    <div><dt>Provider schema</dt><dd>{draft.provider.schemaVersion}</dd></div>
-                    {draft.draftId ? <div><dt>Saved revision</dt><dd>{draft.revision}</dd></div> : <div><dt>Version</dt><dd>{publishedRunSource?.version ?? initialVersion?.version}</dd></div>}
-                  </dl>
-                  <StudioField className="ad-draft-label" label={<><span>Draft label </span></>}><input value={draft.presentationLabel ?? ""} maxLength={200} disabled={readOnly || !draftIsActive || publicationPending || status === "conflict"} placeholder={generatedDraftLabel(draft)} onChange={event => scheduleSave({ ...currentRef.current, presentationLabel: event.target.value || null })} /><small>The generated fallback is derived from the stable draft identity.</small><small>Optional · need not be unique</small></StudioField>
-                  {advancedSaveStatus}
-                  <div className="ad-authoring-advanced-actions">
-                    <button type="button" onClick={async event => { setActiveView("code"); event.currentTarget.closest("details")?.removeAttribute("open"); (await waitForSettingTarget(() => document.getElementById(tabElementIds(authoringTabsId, authoringViewTabIndices.code).tabId), () => true))?.focus(); }} disabled={!contractLocallyValid}>Edit code</button>
-                    <button type="button" onClick={() => setMigrationOpen(true)} disabled={readOnly || !draftIsActive || revisionSensitiveActionsBlocked}>Migrate provider</button>
-                    <button type="button" onClick={() => {
-                      // Validation disables this button, and a focused button that is disabled drops focus out of the menu.
-                      moreActionsTriggerRef.current?.focus();
-                      void validateSavedRevision();
-                    }} disabled={dependentActionsBlocked}><CheckCircle2 size={16} /> {validating ? "Saving & validating…" : "Validate saved revision"}</button>
-                  </div>
-                </div>
-              </details>
-            </div>
-          </details>
-        </div>}
-      />
-    </div>
-    {visibleSaveStatus}
-    {inAuthoringHost(authoringViewTablist, authoringTabsHost)}
-    {testRunOpen && !readOnly ? <Suspense fallback={<div className="ad-inline-status" role="status">Loading the Activity Definition Test Run workbench…</div>}><ActivityDefinitionTestRunDialog
+  const unavailableEditor = showClrOverview ? null : !hasPayload
+    ? { title: "The content of this activity is not available", description: "The server did not send it. Your activity is unchanged." }
+    : !contribution || !Editor
+      ? { title: "This activity can't be edited here", description: <>No installed Studio module edits <code>{draft.provider.providerKey}</code> version {draft.provider.schemaVersion}. Your activity is unchanged.</> }
+      : null;
+  const designer = showClrOverview && initialVersion ? <ClrActivityDefinitionOverview
+    context={context}
+    version={initialVersion}
+    contract={draft.contract}
+    capabilities={capabilitiesQuery.data}
+    onOpenPort={port => { void openOverviewPort(port); }}
+  /> : unavailableEditor || !Editor ? <StudioResultState tone="danger" icon={<AlertTriangle size={22} aria-hidden="true" />} title={unavailableEditor?.title} description={unavailableEditor?.description} />
+    : <section ref={providerEditorRef} className="ad-implementation-shell" aria-label="Designer">
+      <NativeBlockAuthorityProvider value={blockAuthority}>
+        <ActivityImplementationHostContext.Provider value={implementationHost}>
+          <WorkflowLazyBoundary key={`${historyIdentity}:${draft.provider.providerKey}:${draft.provider.schemaVersion}`} label="the designer" onFailure={() => setProviderEditorFailed(true)}>
+            <Editor {...implementationProps} propertyEditors={propertyEditors} graphAuthoringPanels={graphAuthoringPanels} />
+          </WorkflowLazyBoundary>
+        </ActivityImplementationHostContext.Provider>
+      </NativeBlockAuthorityProvider>
+    </section>;
+
+  const contractView = (view: ContractView, memberKind: "input" | "output" | "outcome") => <div className="wf-properties-view ad-public-interface-view">
+    {view === "outputs" && outputNavigationFailure ? <p role="alert">{outputNavigationFailure}</p> : null}
+    {capabilitiesQuery.isPending ? <p role="status">Loading data types…</p> : <div ref={element => { contractElements.current[view] = element; }}><ActivityDefinitionContractEditor
+      ref={handle => { contractHandles.current[view] = handle; }}
+      memberKind={memberKind}
+      contract={draft.contract}
+      baselineContract={publishedBaselineContract ?? initialVersion?.contract ?? (baselineQuery.data?.definition.definitionId === draft.definitionId ? baselineQuery.data.contract : undefined)}
+      capabilities={capabilitiesQuery.data}
+      expressions={expressionsQuery.data ?? []}
+      propertyEditors={propertyEditors}
+      providerRequiredOutcomes={capabilitiesQuery.data?.providers.find(provider => provider.providerKey === draft.provider.providerKey)?.requiredOutcomes ?? []}
+      sourceVersionId={draft.sourceVersionId}
+      baselineUnavailable={baselineQuery.isError}
+      readOnly={providerReadOnly}
+      capabilitiesUnavailable={capabilitiesQuery.isError || !capabilitiesQuery.data}
+      renderOutputValue={isActivityGraph ? output => <WorkflowLazyBoundary label="the output value" onFailure={() => setProviderEditorFailed(true)}>
+        <ActivityGraphOutputValueEditor output={output} onRevealStep={revealOutputStep} {...implementationProps} />
+      </WorkflowLazyBoundary> : undefined}
+      onChange={updateContract}
+      onLocalValidityChange={contractValidityHandlers[view]}
+    /></div>}
+    {PublicInterfaceEditor && showsBoundaryMappings(view) ? <section ref={element => { boundaryElements.current[view] = element; }} className="ad-provider-public-interface" aria-label="Designer connections">
+      <WorkflowLazyBoundary label="the designer connections" onFailure={() => setProviderEditorFailed(true)}>
+        <PublicInterfaceEditor contractSection={view === "outputs" ? "outputs" : "outcomes"} {...implementationProps} propertyEditors={propertyEditors} graphAuthoringPanels={graphAuthoringPanels} />
+      </WorkflowLazyBoundary>
+    </section> : null}
+    {draft.draftId ? <details className="ad-interface-suggestions" open={suggestionsOpen} onToggle={event => setSuggestionsOpen(event.currentTarget.open)}>
+      <summary>Suggestions from the designer</summary>
+      {suggestionsOpen && activeView === view ? <ActivityDefinitionContractProposalReview
+        context={context}
+        draft={draft}
+        enabled={!readOnly && draftIsActive && !blocked}
+        onApplyingChange={setProposalApplying}
+        onApplied={acceptAppliedProposal}
+        onFocusDiagnostic={focusDiagnostic}
+      /> : null}
+    </details> : null}
+  </div>;
+
+  const save: StudioEditorSaveState | undefined = !documentEditable ? undefined
+    : startFailure ? { state: "failed", message: "A draft could not be created.", onRetry: () => { void startDraft(); } }
+    : status === "conflict" ? { state: "failed", message: "Someone else changed this draft since you opened it.", detail: <div className="studio-page-alert">
+        <StudioButton onClick={() => { void createConflictCopy(); }} disabled={readOnly || copying}>Keep my changes in a new draft</StudioButton>
+        <StudioButton onClick={() => { void leave(() => window.location.reload()); }}>Reload</StudioButton>
+        {copyError ? <span>The new draft could not be created. Your changes are still here.</span> : null}
+      </div> }
+    : status === "offline" ? { state: "failed", message: "Studio can't reach the server. Your changes are still here.", onRetry: saveNow }
+    : status === "failed" ? { state: "failed", message: saveFailure?.message ?? "They are still here.", detail: saveFailure?.detail, onRetry: saveNow }
+    : hasUnfinishedEdits ? { state: "unsaved" }
+    : status === "saved" ? { state: "saved", at: draft.updatedAt }
+    : { state: "saving" };
+  const issues: StudioEditorIssue[] = [
+    ...(validation?.diagnostics ?? []).flatMap((diagnostic, index): StudioEditorIssue[] => {
+      const severity = activityDiagnosticSeverity(diagnostic.severity);
+      return severity === "Info" ? [] : [{
+        id: `${index}:${diagnostic.code}`,
+        message: diagnostic.message,
+        tone: severity === "Warning" ? "warning" : undefined,
+        detail: diagnostic.remediation ?? undefined,
+        onSelect: hasDiagnosticPlace(diagnostic) ? () => { void focusDiagnostic(diagnostic); } : undefined
+      }];
+    }),
+    ...(validationFailed ? [{
+      id: "unavailable", tone: "warning" as const, message: "The server can't check this activity now. Some problems may only show when you publish.",
+      fix: { label: "Check again", onFix: () => setValidationFailed(false) }
+    }] : [])
+  ];
+  const openSection = (section: ManagementSection) => { void leave(() => onManage?.(section)); };
+  const copyId = (id: string, name: string) => {
+    copyText(id).then(() => getNotifications().notify({ level: "success", title: `${name} copied.` }),
+      () => getNotifications().notify({ level: "error", title: `${name} could not be copied.` }));
+  };
+  const menu: OverflowMenuItem[] = [
+    ...(onManage ? [
+      { id: "versions", label: "Versions", icon: <History size={15} />, onSelect: () => openSection("versions") },
+      ...(workspaceContribution ? [] : [
+        { id: "drafts", label: "Drafts", icon: <Files size={15} />, onSelect: () => openSection("drafts") },
+        { id: "relationships", label: "Used by", icon: <Workflow size={15} />, onSelect: () => openSection("relationships") },
+        { id: "overview", label: "Details", icon: <Info size={15} />, onSelect: () => openSection("overview") }
+      ])
+    ] : []),
+    ...(draftIsActive && !readOnly ? [
+      { id: "draft-name", group: "Draft", label: "Name this draft…", icon: <Pencil size={15} />, disabled: publicationPending || status === "conflict", onSelect: () => setDraftNameOpen(true) },
+      ...(canMigrate ? [{ id: "migrate", group: "Draft", label: "Change implementation type…", icon: <ArrowRightLeft size={15} />, disabled: blocked, onSelect: () => setMigrationOpen(true) }] : [])
+    ] : []),
+    { id: "copy-definition", group: "Copy", label: "Copy activity ID", icon: <Copy size={15} />, onSelect: () => copyId(draft.definitionId, "Activity ID") },
+    draft.draftId ? { id: "copy-draft", group: "Copy", label: "Copy draft ID", icon: <Copy size={15} />, onSelect: () => copyId(draft.draftId, "Draft ID") }
+      : { id: "copy-version", group: "Copy", label: "Copy version ID", icon: <Copy size={15} />, onSelect: () => copyId(publishedRunSource?.versionId ?? initialVersion!.versionId, "Version ID") }
+  ];
+  const home = editorHome(backTo, workspaceContribution, agentWorkspace);
+
+  return <div className="wf-editor ad-draft-editor" data-studio-workspace-backdrop="none">
+    <StudioEditorPage
+      title={draftHeaderTitle(definitionDisplayName, draft)}
+      subject="activity"
+      breadcrumbs={<StudioShellBreadcrumbs items={[home]} current={draftHeaderTitle(definitionDisplayName, draft)}
+        renderLink={item => <StudioLink href={item.href} navigateToStudioPath={() => { void leave(() => onBack(true)); }}>{item.label}</StudioLink>} />}
+      status={<StatusChip tone="neutral">{draftIsActive ? "Draft" : "Published"}</StatusChip>}
+      live={draftIsActive ? headVersion ? `Version ${headVersion} is published` : "Not published" : publishedVersion ? `Version ${publishedVersion}` : undefined}
+      save={save}
+      history={documentEditable ? { canUndo: canStepBack && history.canUndo, canRedo: canStepBack && history.canRedo, onUndo: history.undo, onRedo: history.redo } : undefined}
+      secondaryAction={workspaceContribution || readOnly ? undefined : {
+        label: "Test run",
+        busyLabel: "Opening…",
+        busy: checkingPublishedTestRunAvailability,
+        disabledReason: finishFirst ?? (!draftIsActive && !testRunSourceVersion ? "There is no version to test." : undefined),
+        onAction: () => { void openTestRun(); }
+      }}
+      primaryAction={draft.draftId && draftIsActive && !readOnly ? {
+        label: "Publish",
+        busyLabel: "Publishing…",
+        busy: publicationBusy,
+        disabledReason: finishFirst,
+        onAction: () => publicationRef.current?.publish(),
+        options: [{ id: "review", label: "Review & publish", disabled: Boolean(finishFirst) || publicationBusy, onSelect: () => publicationRef.current?.review() }]
+      } : undefined}
+      menu={menu}
+      notice={recovery ? <StudioAlert tone="warning"><div className="studio-page-alert">
+        <span>Studio kept changes from {formatRecoveryTime(recovery.capturedAt)} that were not saved.{!canEditProvider ? " They can't be restored here."
+          : recovery.baseRevision === draft.revision ? "" : " This draft was saved again after that, so they go into a new draft."}{copyError ? " They could not be restored. Try again." : ""}</span>
+        {canEditProvider ? <StudioButton onClick={() => { void applyRecovery(); }} disabled={copying}>Restore</StudioButton> : null}
+        <StudioButton onClick={() => { recoveryStore?.clear(initialDraft); setRecovery(null); }} disabled={copying}>Discard</StudioButton>
+      </div></StudioAlert> : null}
+      issues={draftIsActive && !readOnly ? issues : undefined}
+      checking={status === "failed" || status === "offline" || status === "conflict" ? "Not checked, because your last changes are not saved." : status === "pending" || status === "saving" || needsCheck}
+      activeView={activeView}
+      onSelectView={view => setActiveView(view as ActivityDefinitionAuthoringView)}
+      views={[
+        { id: "designer", label: showClrOverview ? "Overview" : "Designer", content: designer },
+        { id: "inputs", label: "Inputs", count: draft.contract.inputs.length, content: contractView("inputs", "input") },
+        { id: "outputs", label: "Outputs", count: draft.contract.outputs.length, content: contractView("outputs", "output") },
+        { id: "outcomes", label: "Outcomes", count: draft.contract.outcomes.length, content: contractView("outcomes", "outcome") },
+        ...(hasGraphVariables ? [{ id: "variables", label: "Variables", count: graphVariableCount(draft.provider.payload), content: <section ref={variablesEditorRef} className="wf-properties-view ad-variables-view">
+          <p className="wf-muted">Only the steps of this activity can use these variables. Every run starts with its own values.</p>
+          <WorkflowLazyBoundary label="the variables" onFailure={() => setProviderEditorFailed(true)}>
+            <ActivityGraphVariablesEditor context={context} value={implementationProps.value} readOnly={providerReadOnly} onChange={updateImplementation} />
+          </WorkflowLazyBoundary>
+        </section> }] : []),
+        { id: "code", label: "Code", content: <ActivityDefinitionDraftCodeView draft={draft} readOnly={providerReadOnly} onApply={scheduleSave} onBufferStateChange={updateCodeBufferState} /> }
+      ]}
+    />
+    {draft.draftId && draftIsActive ? <ActivityDefinitionPublicationReview
+      ref={publicationRef}
+      context={context}
+      definitionId={draft.definitionId}
+      draftId={draft.draftId}
+      openOnMount={openPublicationReviewOnMount}
+      currentRevision={draft.revision}
+      currentSignature={editableSignature(draft)}
+      disabled={Boolean(finishFirst)}
+      flushExactSavedRevision={flushExactSavedRevision}
+      onPublicationPending={setPublicationPendingLock}
+      onBusyChange={setPublicationBusy}
+      onPublished={markDraftPublished}
+      onFocusDiagnostic={focusDiagnostic}
+      onOpenDraft={nextDraftId => { void leave(() => onOpenDraft(draft.definitionId, nextDraftId)); }}
+      mode="dialog"
+    /> : null}
+    {testRunOpen && !readOnly ? <Suspense fallback={null}><ActivityDefinitionTestRunDialog
       context={context}
       draft={draft}
       sourceVersion={testRunSourceVersion}
@@ -1236,97 +1152,18 @@ function LoadedActivityDefinitionDraftEditor({ agentWorkspace, context, initialD
       prepareExactRevision={prepareExactTestRunRevision}
       onFocusDiagnostic={focusDiagnostic}
       onClose={() => { setTestRunOpen(false); setPublishedTestRunAvailability(null); }}
-      restoreFocus={() => testRunTriggerRef.current?.focus()}
       onOpenRun={onOpenStudioPath}
     /></Suspense> : null}
-    {recovery ? <StudioAlert tone="warning"><div className="ad-recovery-card"><div><h2>Unsaved local recovery available</h2><p>Captured {formatRecoveryTime(recovery.capturedAt)} from saved revision {recovery.baseRevision}; it expires {formatRecoveryTime(recovery.expiresAt)}. {!canEditProvider ? "The exact provider editor is unavailable, so Studio will preserve the server draft and will not apply this opaque state." : recovery.baseRevision === draft.revision ? "Review the recovered content before applying; Studio never restores it silently." : `The server is now at revision ${draft.revision}, so recovery creates a parallel draft and never overwrites it.`}</p><details onToggle={event => { if (event.currentTarget.open) setRecoveryReviewed(true); }}><summary>Review recovered content</summary><pre>{formatRecoveryPreview(recovery)}</pre></details></div><div>{canEditProvider ? <StudioButton type="button" onClick={() => void applyRecovery()} disabled={copying || !recoveryReviewed}>{copying ? "Creating recovery draft…" : !recoveryReviewed ? "Review content before recovery" : recovery.baseRevision === draft.revision ? "Apply local recovery" : "Create recovery draft"}</StudioButton> : null}<StudioButton variant="danger" onClick={() => { recoveryStore?.clear(initialDraft); setRecovery(null); }} disabled={copying}>Discard recovery</StudioButton>{copyError ? <span>Recovery could not be confirmed. The local snapshot remains available.</span> : null}</div></div></StudioAlert> : null}
-    {status === "conflict" ? <StudioAlert tone="warning"><div className="ad-conflict-card"><AlertTriangle size={20} /><div><h2>Local work preserved</h2><p>The server draft advanced to revision {conflictRevision}. Studio paused autosave and will not force overwrite or merge opaque provider state.</p><StudioButton type="button" onClick={() => void createConflictCopy()} disabled={readOnly || copying}><CopyPlus size={16} /> {copying ? "Creating recovery draft…" : "Create parallel recovery draft"}</StudioButton>{copyError ? <span>Recovery could not be confirmed. The local work remains in this editor.</span> : null}</div></div></StudioAlert> : null}
-    {inAuthoringHost(authoringViewPanels, authoringViewHost)}
-    <section
-      id={graphEditorAvailable ? undefined : tabElementIds(authoringTabsId, 0).panelId}
-      className="ad-designer-view"
-      role={graphEditorAvailable ? undefined : "tabpanel"}
-      aria-label={graphEditorAvailable ? undefined : implementationTabLabel}
-      aria-labelledby={graphEditorAvailable ? undefined : tabElementIds(authoringTabsId, 0).tabId}
-      hidden={!graphEditorAvailable && activeView !== "designer"}
-    >
-    {showClrOverview && initialVersion ? <ClrActivityDefinitionOverview
-      context={context}
-      version={initialVersion}
-      contract={draft.contract}
-      capabilities={capabilitiesQuery.data}
-      onOpenPort={openOverviewPort}
-    /> : !hasPayload ? <StudioResultState tone="danger" headingLevel={2} icon={<AlertTriangle size={22} aria-hidden />} title={<>Implementation payload unavailable</>} description={<>The exact provider payload was not disclosed. Studio preserves the server draft and does not invent provider state.</>} actions={<></>} /> : !contribution || !Editor ? <StudioResultState tone="danger" headingLevel={2} icon={<AlertTriangle size={22} aria-hidden />} title={<>Implementation editor unavailable</>} description={<>No exact Studio contribution is available for <code>{draft.provider.providerKey}</code> schema {draft.provider.schemaVersion}. The server draft is preserved and no fallback editor is invoked.</>} actions={<></>} /> : <section ref={providerEditorRef} className="ad-implementation-shell" aria-label="Provider implementation editor"><NativeBlockAuthorityProvider value={{
-      sourceKey: JSON.stringify([draft, blockAuthoringAllowed, providerReadOnly, proposalApplying, publicationPending]),
-      canEdit: Boolean(draft.draftId) || canStartEditing ? blockAuthoringAllowed && !providerReadOnly : false,
-      canApply: () => {
-        const current = currentRef.current;
-        const editable = current.draftId ? isActiveDraft(current.status) : Boolean(sourceVersionRef.current && startAllowedRef.current);
-        return editable && blockAuthoringAllowed && !providerReadOnly && !publicationPendingRef.current && JSON.stringify(current) === JSON.stringify(draft);
-      },
-      async validate(candidate) {
-        const source = currentRef.current;
-        const signature = JSON.stringify(source);
-        const sourceVersion = sourceVersionRef.current;
-        const unstartedVersion = !source.draftId && Boolean(sourceVersion && startAllowedRef.current);
-        if (!blockAuthoringAllowed || providerReadOnly || proposalApplying || publicationPendingRef.current || (!isActiveDraft(source.status) && !unstartedVersion)) return { state: "denied", messages: [] };
-        const candidateRequest = {
-          contract: source.contract,
-          provider: { providerKey: source.provider.providerKey, schemaVersion: source.provider.schemaVersion, payload: candidate.payload },
-          layout: candidate.layout, activityPresentation: candidate.activityPresentation ?? []
-        };
-        const result = source.draftId
-          ? await validateActivityDefinitionCandidate(context, source.draftId, { ...candidateRequest, expectedRevision: revisionRef.current })
-          : sourceVersion
-            ? await validateActivityDefinitionVersionCandidate(context, sourceVersion.versionId, candidateRequest)
-            : { state: "denied", validation: null };
-        if (signature !== JSON.stringify(currentRef.current) || (unstartedVersion && sourceVersionRef.current?.versionId !== sourceVersion?.versionId)) return { state: "stale", messages: [] };
-        return { state: result.state, messages: result.validation?.diagnostics.map(item => `${item.code}: ${item.message}`) ?? [] };
-      }
-    }}><WorkflowCanvasToolsHostContext.Provider value={graphWorkbenchActive ? canvasToolsHost : null}><ActivityDefinitionAuthoringTabsHostContext.Provider value={authoringTabsHostContext}><ProviderEditorBoundary key={`${historyIdentity}:${draft.provider.providerKey}:${draft.provider.schemaVersion}`} label="Implementation editor" onFailure={() => setProviderEditorFailed(true)}><Suspense fallback={<div className="ad-inline-status" role="status">Loading the exact provider editor…</div>}><Editor context={context} definitionId={draft.definitionId} draftId={draft.draftId} revision={draft.revision} providerKey={draft.provider.providerKey} providerSchemaVersion={draft.provider.schemaVersion} manifestFingerprint={draft.provider.manifestFingerprint} contract={draft.contract} propertyEditors={propertyEditors} expressionEditors={expressionEditors} graphAuthoringPanels={graphAuthoringPanels} historyResetKey={historyResetKey} value={{ payload: draft.provider.payload, layout: draft.layout, activityPresentation: draft.activityPresentation ?? [] }} readOnly={providerReadOnly} onChange={updateImplementation} /></Suspense></ProviderEditorBoundary></ActivityDefinitionAuthoringTabsHostContext.Provider></WorkflowCanvasToolsHostContext.Provider></NativeBlockAuthorityProvider></section>}
-    </section>
-    <ActivityDefinitionDiagnosticsPanel
-      panelRef={diagnosticsPanelRef}
-      id={draftDiagnosticsId}
-      validation={draft.validation}
-      failure={validationFailure}
-      localDiagnostics={codeBufferState.dirty ? [{
-        area: "JSON",
-        severity: codeBufferState.valid ? "warning" : "error",
-        message: codeBufferState.valid
-          ? "The valid JSON buffer is unapplied. Apply or Reset it before validation, testing, migration, publication, or navigation."
-          : "The JSON buffer is invalid and remains local. Correct or Reset it before validation, testing, migration, publication, or navigation."
-      }] : []}
-      focusAnnouncement={focusAnnouncement}
-      canReturn={Boolean(diagnosticReturnRef.current)}
-      onFocus={focusDiagnostic}
-      onReturn={returnToDiagnostic}
-    />
-    {revisionSensitiveActionsBlocked && contractLocallyValid && (status === "failed" || status === "offline" || status === "conflict" || codeBufferState.dirty) ? <div className="ad-revision-gate" role="status"><span>Revision-sensitive lifecycle actions and navigation are paused until this exact draft revision is saved.</span><StudioButton variant="danger" onClick={discardLocalChanges} disabled={status === "pending" || status === "saving"}>{status === "pending" || status === "saving" ? "Waiting for save before navigation" : "Discard local changes and return"}</StudioButton></div> : null}
+    {draftNameOpen ? <ActivityDraftNameDialog name={draft.presentationLabel ?? ""} onClose={() => setDraftNameOpen(false)}
+      onSave={name => { scheduleSave({ ...currentRef.current, presentationLabel: name || null }); setDraftNameOpen(false); }} /> : null}
     {migrationOpen && !readOnly ? <ActivityDefinitionProviderMigrationDialog context={context} draft={draft} activityEditors={activityEditors} onClose={() => setMigrationOpen(false)} onCreated={created => { setMigrationOpen(false); onOpenDraft(created.definitionId, created.draftId); }} /> : null}
-    </div>
-    </div>
-  </main>;
+  </div>;
 }
 
-class ProviderEditorBoundary extends Component<{ children: ReactNode; label: string; onFailure(): void }, { error: Error | null }> {
-  state = { error: null as Error | null };
-
-  static getDerivedStateFromError(error: unknown) {
-    return { error: error instanceof Error ? error : new Error(String(error)) };
-  }
-
-  componentDidCatch() {
-    this.props.onFailure();
-  }
-
-  render() {
-    if (this.state.error) {
-      const assetFailure = isWorkflowChunkLoadFailure(this.state.error);
-      return <StudioResultState tone="danger" headingLevel={2} icon={<AlertTriangle size={22} aria-hidden />} title={<>{this.props.label} unavailable</>} description={assetFailure ? "The provider editor could not load its Studio assets. Reload this draft to fetch the latest assets; unsaved work remains protected by the save and navigation guard." : "The exact provider editor failed to render. Studio kept the draft shell and any local recovery state intact."} actions={<>{assetFailure ? <StudioButton type="button" onClick={() => window.location.reload()}>Reload draft</StudioButton> : null}</>} />;
-    }
-    return this.props.children;
-  }
+function editorHome(backTo: StudioLinkTarget | undefined, contribution: ActivityDefinitionWorkspaceContribution | undefined, agentWorkspace: boolean): StudioLinkTarget {
+  if (backTo) return backTo;
+  if (contribution) return { href: contribution.homePath, label: contribution.homeLabel };
+  return agentWorkspace ? { href: "/agents", label: "Agents" } : { href: "/workflows/activity-definitions", label: "Activity definitions" };
 }
 
 function publishedEditorDocument(version: ActivityDefinitionVersionView): ActivityDefinitionDraftView {
@@ -1344,6 +1181,10 @@ function publishedEditorDocument(version: ActivityDefinitionVersionView): Activi
     createdAt: version.publishedAt,
     updatedAt: version.publishedAt
   };
+}
+
+function implementationValue(draft: ActivityDefinitionDraftView): StudioActivityDefinitionImplementationState {
+  return { payload: draft.provider.payload, layout: draft.layout, activityPresentation: draft.activityPresentation ?? [] };
 }
 
 function mergeActivityDefinitionLayout(
@@ -1367,9 +1208,6 @@ function generatedDraftLabel(draft: Pick<ActivityDefinitionDraftView, "draftId">
   return `Draft ${draft.draftId}`;
 }
 
-/**
- * Keep operational identities out of the page title; they remain available in Advanced details.
- */
 function draftHeaderTitle(definitionDisplayName: string | undefined, draft: ActivityDefinitionDraftView) {
   const draftLabel = draft.presentationLabel?.trim();
   const name = definitionDisplayName?.trim();
@@ -1387,201 +1225,13 @@ function readCurrentRevision(error: unknown) {
   return typeof value === "number" && Number.isFinite(value) ? value : null;
 }
 
+/** The server says what is wrong with the content, which the user can correct. */
+function isRefusal(error: unknown) {
+  return error instanceof StudioHttpError && error.status >= 400 && error.status < 500;
+}
+
 function isOfflineFailure(error: unknown) {
   return (typeof navigator !== "undefined" && navigator.onLine === false) || error instanceof TypeError;
-}
-
-function classifyValidationFailure(error: unknown): ActivityDraftValidationFailure {
-  if (error instanceof ApiCapabilityUnavailableError || error instanceof ApiCapabilityVersionMismatchError) return "unavailable";
-  if (error instanceof StudioHttpError && error.status === 403) return "forbidden";
-  if (error instanceof StudioHttpError && error.status === 404) return "not-found";
-  if (error instanceof StudioHttpError && (error.status === 501 || error.status === 503)) return "unavailable";
-  return "transport";
-}
-
-function isContractDiagnostic(
-  providerKey: string | null | undefined,
-  jsonPointer: string | null | undefined,
-  referenceKey: string | null | undefined,
-  draft: ActivityDefinitionDraftView
-) {
-  if (providerKey) return false;
-  if (jsonPointer?.startsWith("/contract")) return true;
-  if (!referenceKey) return false;
-  return [...draft.contract.inputs, ...draft.contract.outputs, ...draft.contract.outcomes]
-    .some(member => member.referenceKey === referenceKey);
-}
-
-function isContractView(view: ActivityDefinitionAuthoringView): view is "inputs" | "outputs" | "outcomes" {
-  return view === "inputs" || view === "outputs" || view === "outcomes";
-}
-
-function contractDiagnosticView(pointer: string | null | undefined, referenceKey: string | null | undefined, contract: ActivityDefinitionDraftView["contract"]): "inputs" | "outputs" | "outcomes" {
-  const section = /^\/contract\/(inputs|outputs|outcomes)(?:\/|$)/.exec(pointer ?? "")?.[1];
-  if (section === "inputs" || section === "outputs" || section === "outcomes") return section;
-  if (referenceKey) {
-    if (contract.inputs.some(member => member.referenceKey === referenceKey)) return "inputs";
-    if (contract.outputs.some(member => member.referenceKey === referenceKey)) return "outputs";
-    if (contract.outcomes.some(member => member.referenceKey === referenceKey)) return "outcomes";
-  }
-  return "inputs";
-}
-
-function focusContractDiagnostic(
-  editor: HTMLElement | null,
-  jsonPointer: string | null | undefined,
-  referenceKey: string | null | undefined,
-  handle: ActivityDefinitionContractEditorHandle | null
-): StudioActivityDiagnosticFocusResult {
-  if (!editor) return unsupportedDiagnosticFocus();
-  const members = [...editor.querySelectorAll<HTMLElement>("[data-contract-index][data-contract-reference-key]")];
-  const pointedMember = contractMemberAtPointer(members, jsonPointer);
-  const pointerKind = /^\/contract\/(inputs|outputs|outcomes)(?:\/|$)/.exec(jsonPointer ?? "")?.[1].replace(/s$/, "");
-  const referenced = referenceKey
-    ? members.find(element => element.dataset.contractReferenceKey === referenceKey && (!pointerKind || element.dataset.contractKind === pointerKind))
-    : null;
-  const member = pointedMember && (!referenceKey || pointedMember.dataset.contractReferenceKey === referenceKey)
-    ? pointedMember
-    : referenced ?? pointedMember;
-  if (member?.dataset.contractKind && member.dataset.contractReferenceKey) {
-    flushSync(() => handle?.revealMember(member.dataset.contractKind as "input" | "output" | "outcome", member.dataset.contractReferenceKey!));
-  }
-  const field = contractFieldAtPointer(jsonPointer)
-    ?? (member && referenceKey && /^\/contract\/(?:inputs|outputs|outcomes)$/.test(jsonPointer ?? "") ? "referenceKey" : null);
-  const memberContexts = member ? [...editor.querySelectorAll<HTMLElement>("[data-contract-kind][data-contract-index][data-contract-reference-key]")]
-    .filter(element => element.dataset.contractKind === member.dataset.contractKind && element.dataset.contractIndex === member.dataset.contractIndex && element.dataset.contractReferenceKey === member.dataset.contractReferenceKey) : [];
-  const exact = member && field
-    ? memberContexts.flatMap(context => [context, ...context.querySelectorAll<HTMLElement>("[data-contract-field]")])
-      .find(element => element.dataset.contractField === field)
-    : null;
-  const memberDetails = memberContexts.find(context => context.matches("section.ad-contract-workbench-member"));
-  const target = exact ?? memberDetails ?? member ?? editor.querySelector<HTMLElement>("[data-contract-schema]");
-  if (!target) return unsupportedDiagnosticFocus();
-  const memberPanel = target.closest<HTMLElement>(".ad-member-settings > [role='tabpanel']");
-  if (memberPanel?.hidden && member) {
-    const tab = [...target.closest<HTMLElement>(".ad-member-settings")?.querySelectorAll<HTMLButtonElement>("[role='tab']") ?? []].find(button => button.getAttribute("aria-controls") === memberPanel.id);
-    flushSync(() => tab?.click());
-  }
-  const fold = target.closest(".studio-disclosure-fold") ?? target.querySelector(".studio-disclosure-fold");
-  const trigger = fold?.querySelector<HTMLButtonElement>(":scope > button[aria-expanded='false']");
-  if (trigger) flushSync(() => trigger.click());
-  const disabledContext = target.matches(":disabled")
-    ? target.closest<HTMLElement>(".studio-form-control, label") ?? member
-    : null;
-  const control = disabledContext ?? target;
-  if (disabledContext) disabledContext.tabIndex = -1;
-  control.focus();
-  control.scrollIntoView?.({ block: "center" });
-  return {
-    kind: "focused",
-    announcement: disabledContext
-      ? "Focused the exact accessible context for a disabled provider-neutral contract control. Use Return to diagnostic to restore the diagnostics context."
-      : "Focused the exact provider-neutral contract location. Use Return to diagnostic to restore the diagnostics context."
-  };
-}
-
-function isBoundaryMappingPointer(pointer?: string | null) {
-  return pointer?.startsWith("/outcomeMappings") || pointer?.startsWith("/outputMappings");
-}
-
-function focusBoundaryMappingDiagnostic(
-  root: HTMLElement | null,
-  pointer?: string | null,
-  payload?: unknown
-): StudioActivityDiagnosticFocusResult {
-  const mappingIndex = /^\/outputMappings\/(0|[1-9][0-9]{0,3})(?:\/|$)/.exec(pointer ?? "")?.[1];
-  if (mappingIndex !== undefined && payload && typeof payload === "object" && "outputMappings" in payload && Array.isArray(payload.outputMappings)) {
-    const mapping = payload.outputMappings[Number(mappingIndex)] as { outputReferenceKey?: unknown } | undefined;
-    const target = [...root?.querySelectorAll<HTMLElement>("[data-output-reference-key]") ?? []]
-      .find(item => item.dataset.outputReferenceKey === mapping?.outputReferenceKey);
-    return focusSettingControl(target?.querySelector<HTMLElement>("[data-output-source]") ?? null, "output value source");
-  }
-  const exactTarget = root?.querySelector<HTMLElement>(
-    pointer?.startsWith("/outputMappings")
-      ? ".ad-graph-output-mappings"
-      : ".ad-graph-outcome-mappings"
-  );
-  const target = exactTarget ?? (root?.querySelector("[data-boundary-mappings-loading]") ? root : null);
-  if (!target) return unsupportedDiagnosticFocus();
-  target.tabIndex = -1;
-  target.focus();
-  target.scrollIntoView?.({ block: "center" });
-  return {
-    kind: "focused",
-    announcement: !exactTarget
-      ? "Focused the boundary mappings editor while its controls load. Use Focus location again when loading finishes."
-      : pointer?.startsWith("/outputMappings")
-      ? "Focused the boundary output mappings."
-      : "Focused the boundary outcome mappings."
-  };
-}
-
-async function waitForSettingTarget(read: () => HTMLElement | null, isCurrent: () => boolean) {
-  for (let attempt = 0; attempt < 80 && isCurrent(); attempt++) {
-    const target = read();
-    if (target) return target;
-    await new Promise<void>(resolve => window.setTimeout(resolve, 25));
-  }
-  return null;
-}
-
-function focusSettingControl(target: HTMLElement | null, label: string): StudioActivityDiagnosticFocusResult {
-  if (!target) return unsupportedDiagnosticFocus();
-  const control = target.querySelector<HTMLElement>("input:not(:disabled),select:not(:disabled),textarea:not(:disabled),button:not(:disabled)");
-  const focused = control ?? target;
-  if (!control) focused.tabIndex = -1;
-  focused.focus();
-  focused.scrollIntoView?.({ block: "center" });
-  return { kind: "focused", announcement: `Focused the ${label}${control ? " control" : " settings context"}. Use Return to diagnostic to restore the diagnostics context.` };
-}
-
-function waitForNextFrame() {
-  return new Promise<void>(resolve => {
-    if (typeof window.requestAnimationFrame === "function") {
-      window.requestAnimationFrame(() => resolve());
-      return;
-    }
-    window.setTimeout(resolve, 0);
-  });
-}
-
-function contractMemberAtPointer(members: HTMLElement[], jsonPointer: string | null | undefined) {
-  const match = /^\/contract\/(inputs|outputs|outcomes)\/(\d+)(?:\/|$)/.exec(jsonPointer ?? "");
-  if (!match) return null;
-  const kind = match[1]?.slice(0, -1);
-  const index = Number(match[2]);
-  return members.find(element => element.dataset.contractKind === kind && Number(element.dataset.contractIndex) === index) ?? null;
-}
-
-function contractFieldAtPointer(jsonPointer: string | null | undefined) {
-  const match = /^\/contract\/(?:inputs|outputs|outcomes)\/\d+\/(.+)$/.exec(jsonPointer ?? "");
-  if (!match?.[1]) return null;
-  return match[1].split("/").join(".");
-}
-
-function unsupportedDiagnosticFocus(): StudioActivityDiagnosticFocusResult {
-  return {
-    kind: "unsupported",
-    announcement: "The exact diagnostic location is unavailable in the current authorized editor. The diagnostic remains visible without disclosing a hidden provider or resource identity."
-  };
-}
-
-function saveStatusLabel(status: SaveStatus, revision: number, includeRevision = true) {
-  if (status === "saved") return includeRevision ? `Saved revision ${revision}` : "Saved";
-  if (status === "pending") return "Saving queued";
-  if (status === "saving") return "Saving";
-  if (status === "offline") return "Offline";
-  if (status === "conflict") return "Conflict";
-  return "Save failed";
-}
-
-function saveStatusDescription(status: SaveStatus, blocked: boolean) {
-  if (status === "saved") return "The exact server revision includes the current implementation state.";
-  if (status === "pending") return "Local changes are waiting for serialized autosave.";
-  if (status === "saving") return "Studio is replacing the full draft against its exact expected revision.";
-  if (status === "offline") return "Local work is preserved, but the server revision is not current.";
-  if (status === "conflict") return "Autosave is paused because the server revision changed.";
-  return blocked ? "Local work is preserved. Retry before using revision-sensitive lifecycle actions." : "The save could not be confirmed.";
 }
 
 function formatRecoveryTime(value: string) {
@@ -1589,18 +1239,9 @@ function formatRecoveryTime(value: string) {
   return Number.isNaN(date.getTime()) ? "at an unknown time" : formatStudioDate(date);
 }
 
-function formatRecoveryPreview(recovery: ActivityDefinitionRecoverySnapshot) {
-  return JSON.stringify({
-    presentationLabel: recovery.presentationLabel ?? null,
-    contract: recovery.contract,
-    provider: {
-      providerKey: recovery.providerKey,
-      schemaVersion: recovery.providerSchemaVersion,
-      payload: recovery.payload
-    },
-    layout: recovery.layout,
-    activityPresentation: recovery.activityPresentation ?? []
-  }, null, 2);
+function graphVariableCount(payload: unknown): number {
+  const variables = (payload as { variables?: unknown } | null | undefined)?.variables;
+  return Array.isArray(variables) ? variables.length : 0;
 }
 
 function hasBoundaryMappings(payload: unknown): boolean {

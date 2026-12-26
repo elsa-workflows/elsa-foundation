@@ -1,5 +1,6 @@
 import { expect, test, type APIRequestContext, type Locator, type Page } from "@playwright/test";
 import { autosaveDelayMs } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/editor/constants";
+import { expectSaved } from "../workflowEditor";
 
 const definitionId = process.env.ELSA_WEAVER_WORKFLOW_ID;
 const nodeId = process.env.ELSA_WEAVER_ACTIVITY_ID;
@@ -29,7 +30,7 @@ test("real composed Studio reviews a native layout edit, observes working state 
   await page.goto(`/workflows/definitions?definition=${encodeURIComponent(definitionId!)}`);
   const node = page.locator(`.react-flow__node[data-id="${nodeId}"]`);
   await expect(node).toBeVisible();
-  await expect(page.locator(".wf-editor-save-status")).not.toHaveAttribute("data-pending", "true");
+  await expectSaved(page);
   const before = await readDefinition(request);
   const priorPosition = await node.getAttribute("style");
   await page.getByRole("button", { name: /^Weaver/ }).click();
@@ -71,7 +72,7 @@ test("real composed Studio reviews a native layout edit, observes working state 
 test("whole-change Undo retries after leaving a captured read-only Test Run snapshot", async ({ page }, testInfo) => {
   await page.goto(`/workflows/definitions?definition=${encodeURIComponent(definitionId!)}`);
   const node = page.locator(`.react-flow__node[data-id="${nodeId}"]`); await expect(node).toBeVisible();
-  await expect(page.locator(".wf-editor-save-status")).not.toHaveAttribute("data-pending", "true");
+  await expectSaved(page);
   const before = await readDefinition(page.request); const priorPosition = await node.getAttribute("style");
   const capabilities = await (await page.request.get(backendPath("/capabilities"))).json();
   const runHref = capabilities.capabilities.flatMap((item: { links: { rel: string; href: string }[] }) => item.links)
@@ -155,7 +156,7 @@ test("a real Save A response delayed until after native Weaver B cannot release 
   await page.goto(`/workflows/definitions?definition=${encodeURIComponent(definitionId!)}`);
   const node = page.locator(`.react-flow__node[data-id="${nodeId}"]`);
   await expect(node).toBeVisible();
-  await expect(page.locator(".wf-editor-save-status")).not.toHaveAttribute("data-pending", "true");
+  await expectSaved(page);
   const baseline = await readDefinition(page.request); const priorPosition = await node.getAttribute("style");
   const capabilities = await (await page.request.get(backendPath("/capabilities"))).json();
   const draftLink = capabilities.capabilities.find((item: { id: string }) => item.id === "elsa.api.workflow-design")
@@ -209,7 +210,7 @@ test("a real Save A response delayed until after native Weaver B cannot release 
 test("a dropped real accepted acknowledgement response retries its exact receipt without another native edit", async ({ page }, testInfo) => {
   await page.goto(`/workflows/definitions?definition=${encodeURIComponent(definitionId!)}`);
   const node = page.locator(`.react-flow__node[data-id="${nodeId}"]`); await expect(node).toBeVisible();
-  await expect(page.locator(".wf-editor-save-status")).not.toHaveAttribute("data-pending", "true");
+  await expectSaved(page);
   const before = await readDefinition(page.request); const priorPosition = await node.getAttribute("style");
   const acknowledgements: unknown[] = []; let accepted: unknown; let executions = 0;
   page.on("request", request => { if (request.method() === "POST" && request.url().endsWith("/execute")) executions++; });
@@ -250,7 +251,7 @@ test("a dropped real accepted acknowledgement response retries its exact receipt
 test("Stop detaches a paused accepted-ACK conversation and the next prompt uses a fresh server session", async ({ page }, testInfo) => {
   await page.goto(`/workflows/definitions?definition=${encodeURIComponent(definitionId!)}`);
   const node = page.locator(`.react-flow__node[data-id="${nodeId}"]`); await expect(node).toBeVisible();
-  await expect(page.locator(".wf-editor-save-status")).not.toHaveAttribute("data-pending", "true");
+  await expectSaved(page);
   const before = await readDefinition(page.request); const priorPosition = await node.getAttribute("style");
   let release!: () => void, arrived!: () => void, accepted: unknown, executions = 0;
   const held = new Promise<void>(resolve => { arrived = resolve; }); const released = new Promise<void>(resolve => { release = resolve; });

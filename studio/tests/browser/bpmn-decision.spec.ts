@@ -13,9 +13,9 @@ for (const host of ["workflow", "activity"]) {
     await routing(page).getByLabel("Gateway type").selectOption("exclusiveGateway");
     await expect(element(page).locator(".wf-bpmn-gateway-marker")).toHaveText("×");
     await expect(element(page).locator(".wf-bpmn-caption")).toHaveText("BPMN Decision");
-    await page.getByRole("button", { name: /^Undo(?: Activity Graph edit)?$/ }).click();
+    await page.getByRole("button", { name: "Undo", exact: true }).click();
     await expect(element(page).locator(".wf-bpmn-task")).toBeVisible();
-    await page.getByRole("button", { name: /^Redo(?: Activity Graph edit)?$/ }).click();
+    await page.getByRole("button", { name: "Redo", exact: true }).click();
     await expect(element(page).locator(".wf-bpmn-gateway-marker")).toHaveText("×");
     await element(page).click();
     await outcome(page).fill("High");

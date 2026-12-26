@@ -53,7 +53,7 @@ import {
   type ActivityTestRunInputDraft,
   type ActivityTestRunStage
 } from "./activityDefinitionTestRuns";
-import { ActivityDiagnosticList } from "./ActivityDefinitionDiagnosticsPanel";
+import { ActivityDiagnosticList } from "./ActivityDiagnosticList";
 import { observeActivityDefinitions } from "./activityDefinitionObservability";
 import { getActivityExecutionInspection } from "../runs/runtimeApi";
 import type { ActivityExecutionInspection, ActivityExecutionInspectionValueSnapshot } from "../workflow-model/workflowTypes";
@@ -81,7 +81,6 @@ export function ActivityDefinitionTestRunDialog({
   prepareExactRevision,
   onFocusDiagnostic,
   onClose,
-  restoreFocus,
   onOpenRun
 }: {
   context: StudioEndpointContext;
@@ -94,7 +93,6 @@ export function ActivityDefinitionTestRunDialog({
   prepareExactRevision(onPhase: (phase: "saving" | "validating") => void): Promise<PreparedActivityTestRunRevision | null>;
   onFocusDiagnostic(diagnostic: StudioActivityDiagnostic, trigger: HTMLButtonElement): Promise<StudioActivityDiagnosticFocusResult>;
   onClose(): void;
-  restoreFocus?(): void;
   onOpenRun(path: string): void;
 }) {
 
@@ -331,7 +329,6 @@ export function ActivityDefinitionTestRunDialog({
   return (
     <StudioDialog open size="wide" className="ad-test-run-dialog wf-tokens" title={`Test run: ${definitionLabel}`} onClose={onClose}
       closeLabel="Close Test Run" dismissDisabled={busy}
-      onCloseAutoFocus={restoreFocus ? event => { event.preventDefault(); restoreFocus(); } : undefined}
       description={sourceVersion ? `Runs published version ${sourceVersion.version}. It does not use or change any draft.` : `Runs draft revision ${prepared?.revision ?? draft.revision} without publishing.`}>
 
         <div className="ad-test-run-body">

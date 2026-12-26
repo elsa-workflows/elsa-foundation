@@ -12,7 +12,7 @@ import {
   applyActivityDefinitionContractProposal,
   proposeActivityDefinitionContract
 } from "../activityDesignApi";
-import { ActivityDiagnosticList } from "../ActivityDefinitionDiagnosticsPanel";
+import { ActivityDiagnosticList } from "../ActivityDiagnosticList";
 import { ActivityDefinitionContractProposalChangeList } from "./ActivityDefinitionContractProposalChangeList";
 import {
   activityContractProposalBinding,
@@ -49,7 +49,8 @@ export function ActivityDefinitionContractProposalReview({
   onApplied(draft: ActivityDefinitionDraftView): void;
   onFocusDiagnostic(diagnostic: StudioActivityDiagnostic, trigger: HTMLButtonElement): Promise<StudioActivityDiagnosticFocusResult>;
 }) {
-  const binding = useMemo<ActivityContractProposalBinding>(() => activityContractProposalBinding(draft), [draft]);
+  const binding = useMemo<ActivityContractProposalBinding>(() => activityContractProposalBinding(draft),
+    [draft.draftId, draft.revision, draft.provider.providerKey, draft.provider.schemaVersion, draft.provider.manifestFingerprint]);
   const [phase, setPhase] = useState<ActivityContractProposalPhase>(enabled ? "debouncing" : "waiting");
   const [proposal, setProposal] = useState<ActivityContractProposalView | null>(null);
   const [decisions, setDecisions] = useState<Record<string, boolean>>({});

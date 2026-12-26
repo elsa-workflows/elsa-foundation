@@ -39,11 +39,6 @@
   font-size: .8125rem;
   padding: .375rem .625rem;
 }
-.ad-definition-header .ad-header-actions > .ad-back-to-designer {
-  min-height: 2rem;
-  font-size: .8125rem;
-  padding: .375rem .625rem;
-}
 .ad-definition-header .ad-header-actions > button:not(:disabled):hover { background: var(--studio-surface-muted); }
 .ad-workbench .ad-definition-header .ad-primary-action:not(:disabled):hover {
   background: color-mix(in srgb, var(--studio-accent) 90%, var(--studio-text));

@@ -65,7 +65,6 @@ export interface ActivityInspectorProps {
   bpmnDetailsPanel?: ReactNode;
   catalogByVersion?: Map<string, ActivityCatalogItem>;
   selectedSupportsScopedVariables: boolean;
-  variablesPanel?: ReactNode;
   readOnly?: boolean;
   propertyEditors: StudioActivityPropertyEditorContribution[];
   expressionEditors: StudioExpressionEditorContribution[];
@@ -133,7 +132,7 @@ export function activityInspectorTabs(props: ActivityInspectorProps): ActivityIn
   if (props.selectedSupportsScopedVariables) tabs.push({
     id: "variables",
     label: "Variables",
-    content: props.variablesPanel ?? <ContainerVariables {...props} />
+    content: <ContainerVariables {...props} />
   });
   if (selectedSlots.length || collections.length) tabs.push({
     id: "slots",

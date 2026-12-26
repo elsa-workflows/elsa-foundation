@@ -65,7 +65,7 @@ async function render(context: StudioEndpointContext, payload: unknown, options:
   let value: StudioActivityDefinitionImplementationState = { payload, layout: [] };
   const draw = () => flushSync(() => root.render(
     <AgentEditor context={context} definitionId="definition-1" draftId="draft-1" revision={1} providerKey="elsa.agent"
-      providerSchemaVersion={options.schema ?? "2"} manifestFingerprint="fingerprint" historyResetKey="draft-1:1" value={value} readOnly={options.readOnly ?? false}
+      providerSchemaVersion={options.schema ?? "2"} manifestFingerprint="fingerprint" value={value} readOnly={options.readOnly ?? false}
       onChange={next => { changes.push(next); value = next; draw(); }} />));
   draw();
   await settle();

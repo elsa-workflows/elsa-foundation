@@ -1,8 +1,9 @@
 import { expect, test, type Locator, type Page, type Route } from "@playwright/test";
+import { activityEditorViews, chooseActivityCommand, expectSaved, openContractMember, reviewPublication } from "../workflowEditor";
 
 for (const theme of ["light", "dark"]) {
   for (const width of [1440, 390]) {
-    test(`Activity editor opens directly with history disclosed on demand (${theme}, ${width})`, async ({ page }, testInfo) => {
+    test(`Activity editor opens directly and leads to the drafts (${theme}, ${width})`, async ({ page }, testInfo) => {
       const state = await mockActivityDefinitionAuthoring(page);
       await mockEditorEntry(page, state);
       await page.setViewportSize({ width, height: 1000 });
@@ -10,32 +11,15 @@ for (const theme of ["light", "dark"]) {
       const row = page.getByRole("row", { name: "Open Activity Definition Browser graph activity" });
       await row.focus();
       await row.press("Enter");
-      await expect(page.getByLabel("Activity Graph designer")).toBeVisible();
+      await expect(page.getByRole("region", { name: "Activity designer canvas", exact: true })).toBeVisible();
       await expect(page.getByRole("tab", { name: "Overview", exact: true })).toHaveCount(0);
-      await expect(page.getByRole("button", { name: "Create parallel draft", exact: true })).toHaveCount(0);
-      const history = page.locator(".ad-authoring-history");
-      await expect(history).not.toHaveAttribute("open");
-      await expect(page.locator(".ad-authoring-advanced")).not.toHaveAttribute("open");
-      const moreActions = page.getByRole("button", { name: "More activity actions", exact: true });
-      await expect(moreActions).toBeVisible();
       expect(state.draftCreationRequests).toHaveLength(0);
       expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
       await page.screenshot({ path: testInfo.outputPath(`editor-${theme}-${width}.png`) });
-      await moreActions.click();
-      await expect(history).toBeVisible();
-      await history.locator("summary").focus();
-      await page.keyboard.press("Enter");
-      await expect(history.getByRole("button", { name: "Versions", exact: true })).toBeVisible();
-      await page.keyboard.press("Escape");
-      await expect(history).not.toHaveAttribute("open");
-      await expect(moreActions).toBeFocused();
-      await expect(page.locator("details.ad-authoring-more-actions")).not.toHaveAttribute("open");
-      await moreActions.click();
-      await history.locator("summary").click();
-      await history.getByRole("button", { name: "Drafts", exact: true }).click();
+      await openManagement(page, "Drafts");
       await expect(page.getByRole("tab", { name: "Drafts", exact: true })).toHaveAttribute("aria-selected", "true");
       await page.getByRole("button", { name: "Open editor", exact: true }).click();
-      await expect(page.getByLabel("Activity Graph designer")).toBeVisible();
+      await expect(page.getByRole("region", { name: "Activity designer canvas", exact: true })).toBeVisible();
       await page.getByRole("link", { name: /^activity definitions$/i }).click();
       await expect(page.getByRole("row", { name: "Open Activity Definition Browser graph activity" })).toBeVisible();
     });
@@ -137,12 +121,12 @@ for (const { theme, width, useCatalogDescription } of [
     ].join("\n"));
 
     for (const { name, tab, key } of [
-      { name: /^Method /, tab: "Inputs (2)", key: "method" },
-      { name: /^ResponseBody /, tab: "Outputs (2)", key: "body" },
-      { name: /^Timeout$/, tab: "Outcomes (1)", key: "timeout" }
+      { name: /^Method /, tab: /^Inputs/, key: "method" },
+      { name: /^ResponseBody /, tab: /^Outputs/, key: "body" },
+      { name: /^Timeout$/, tab: /^Outcomes/, key: "timeout" }
     ]) {
       await panel.getByRole("button", { name }).press("Enter");
-      await expect(page.getByRole("tab", { name: tab, exact: true })).toHaveAttribute("aria-selected", "true");
+      await expect(page.getByRole("tab", { name: tab })).toHaveAttribute("aria-selected", "true");
       const details = page.locator(`[data-contract-selected="true"][data-contract-reference-key="${key}"]`);
       await expect(details).toBeFocused();
       await expect(details.getByRole("textbox", { name: "Description" })).toBeDisabled();
@@ -152,336 +136,32 @@ for (const { theme, width, useCatalogDescription } of [
   });
 }
 
-for (const theme of ["light", "dark"]) {
-  for (const width of [1440, 390]) {
-    test(`Activity Definition graph chrome stays joined around diagnostics (${theme}, ${width})`, async ({ page }, testInfo) => {
-      const state = await mockActivityDefinitionAuthoring(page);
-      await page.setViewportSize({ width, height: 1000 });
-      await createBrowserActivity(page, theme);
-      state.validationMode = "valid";
-      await page.getByRole("button", { name: "Validate saved revision", exact: true }).click();
-      await expect(page.getByRole("button", { name: "More activity actions", exact: true })).toBeFocused();
-      const advancedDetails = page.locator("details.ad-authoring-advanced").first();
-      const advancedSummary = advancedDetails.locator(":scope > summary");
-      await advancedSummary.focus();
-      await page.keyboard.press("Enter");
-      await expect(advancedDetails).toHaveJSProperty("open", false);
-      await advancedSummary.evaluate(element => (element as HTMLElement).blur());
-
-      const editor = page.locator(".ad-draft-editor");
-      const workspace = page.locator(".ad-graph-workspace");
-      const diagnostics = page.locator(".ad-diagnostics-panel");
-      const details = diagnostics.locator(":scope > details");
-      await expect(diagnostics).toBeVisible();
-      await expect(editor).toHaveClass(/is-graph-designer/);
-      await expect(details).not.toHaveAttribute("open");
-      await expect(editor).toHaveClass(/wf-editor/);
-      await expect(editor).toHaveCSS("border-top-width", "0px");
-      await expect(editor).toHaveCSS("border-radius", "0px");
-      await expect(workspace).toHaveClass(/wf-editor-body/);
-      await expect(workspace).toHaveCSS("border-top-width", "0px");
-      await expect(workspace).toHaveCSS("border-radius", "0px");
-      const toolbar = page.locator(".ad-draft-editor-toolbar > .wf-editor-toolbar");
-      const authoringViews = page.getByRole("tablist", { name: "Activity Definition authoring views" });
-      const designerTab = authoringViews.getByRole("tab", { name: "Designer", exact: true });
-      const inputsTab = authoringViews.getByRole("tab", { name: /^Inputs/ });
-      const publicationTrigger = page.locator(".studio-split-button-primary");
-      await expect(publicationTrigger).toBeVisible();
-      // The button fades from its busy color, so only a settled reading counts.
-      const publicationContrast = () => publicationTrigger.evaluate(element => {
-        const canvas = document.createElement("canvas");
-        canvas.width = canvas.height = 1;
-        const context = canvas.getContext("2d")!;
-        const luminance = (color: string) => {
-          context.clearRect(0, 0, 1, 1);
-          context.fillStyle = color;
-          context.fillRect(0, 0, 1, 1);
-          const channels = [...context.getImageData(0, 0, 1, 1).data].slice(0, 3).map(channel => {
-            const value = channel / 255;
-            return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
-          });
-          return channels[0] * 0.2126 + channels[1] * 0.7152 + channels[2] * 0.0722;
-        };
-        const style = getComputedStyle(element);
-        const foreground = luminance(style.color);
-        const background = luminance(style.backgroundColor);
-        const ratio = (Math.max(foreground, background) + 0.05) / (Math.min(foreground, background) + 0.05);
-        const settled = !element.getAnimations().some(animation => animation instanceof CSSTransition);
-        return settled ? ratio : 0;
-      });
-      await expect.poll(publicationContrast).toBeGreaterThanOrEqual(4.5);
-      const canvas = page.locator(".ad-graph-canvas");
-      const canvasTabs = canvas.locator(".ad-authoring-canvas-tabs");
-      const centerContent = canvas.locator(".ad-graph-center-content");
-      const centerView = canvas.locator(".ad-graph-authoring-view-host");
-      const designerPanel = centerContent.getByRole("tabpanel", { name: "Designer" });
-      const paletteSearch = page.getByRole("searchbox", { name: "Search activity palette", includeHidden: true });
-      const palette = page.locator(".wf-palette");
-      const inspector = page.locator(".wf-inspector");
-      await expect(palette).toHaveCount(1);
-      await expect(inspector).toHaveCount(1);
-      await palette.evaluate(element => element.setAttribute("data-view-switch-sentinel", "mounted"));
-      await inspector.evaluate(element => element.setAttribute("data-view-switch-sentinel", "mounted"));
-      await expect(canvasTabs.locator(".ad-authoring-view-tabs")).toBeVisible();
-      if (width > 600) await paletteSearch.fill("Sequence");
-      const toolbarBounds = (await toolbar.boundingBox())!;
-      const tabsBounds = (await canvasTabs.locator(".ad-authoring-view-tabs").boundingBox())!;
-      const canvasBounds = (await canvas.boundingBox())!;
-      expect(tabsBounds.y).toBeGreaterThanOrEqual(toolbarBounds.y + toolbarBounds.height - 1);
-      expect(tabsBounds.x).toBeGreaterThanOrEqual(canvasBounds.x);
-      expect(tabsBounds.x + tabsBounds.width).toBeLessThanOrEqual(canvasBounds.x + canvasBounds.width + 1);
-      const widths = await page.evaluate(() => {
-        const editorBounds = document.querySelector(".ad-draft-editor.is-graph-designer")!.getBoundingClientRect();
-        const diagnosticsBounds = document.querySelector(".ad-diagnostics-panel")!.getBoundingClientRect();
-        return { editorLeft: editorBounds.left, editorRight: editorBounds.right, diagnosticsLeft: diagnosticsBounds.left, diagnosticsRight: diagnosticsBounds.right };
-      });
-      expect(Math.abs(widths.editorLeft - widths.diagnosticsLeft)).toBeLessThanOrEqual(1);
-      expect(Math.abs(widths.editorRight - widths.diagnosticsRight)).toBeLessThanOrEqual(1);
-      expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
-      await page.screenshot({ path: testInfo.outputPath(`graph-chrome-${theme}-${width}-collapsed.png`) });
-
-      const diagnosticsSummary = details.locator(":scope > summary");
-      await diagnosticsSummary.focus();
-      await page.keyboard.press("Enter");
-      await expect(details).toHaveAttribute("open", "");
-      await expect(diagnostics.getByText("Valid draft")).toBeVisible();
-      await diagnosticsSummary.evaluate(element => (element as HTMLElement).blur());
-      await page.screenshot({ path: testInfo.outputPath(`graph-chrome-${theme}-${width}-expanded.png`) });
-
-      await designerTab.focus();
-      await page.keyboard.press("ArrowRight");
-      await expect(inputsTab).toBeFocused();
-      await expect(inputsTab).toHaveAttribute("aria-selected", "true");
-      await expect(editor).toHaveClass(/is-graph-designer/);
-      await expect(canvasTabs.locator(".ad-authoring-view-tabs")).toBeVisible();
-      await expect(designerPanel).toBeHidden();
-      const inputsPanel = centerContent.getByRole("tabpanel", { name: "Inputs" });
-      await expect(inputsPanel).toBeVisible();
-      await expect(diagnostics).toBeVisible();
-      await inputsPanel.getByRole("button", { name: "Add input", exact: true }).click();
-      await inputsPanel.getByRole("textbox", { name: "Input name" }).fill("Greeting");
-      await inputsPanel.getByRole("button", { name: "Add input", exact: true }).last().click();
-      const greetingRow = inputsPanel.locator("tr[data-contract-row-kind='input'][data-contract-reference-key='greeting']");
-      const greetingDetails = inputsPanel.locator(".ad-contract-workbench-member[data-contract-kind='input'][data-contract-index='0']");
-      const greetingName = greetingDetails.locator("input[data-contract-field='name']");
-      await expect(greetingName).toHaveValue("Greeting");
-      await greetingName.fill("Greeting input");
-      await greetingName.press("Enter");
-      await expect(greetingName).toHaveValue("Greeting input");
-      await expect(greetingDetails.getByRole("checkbox", { name: "Greeting input required" })).toBeVisible();
-      const greetingToggle = greetingRow.locator(".ad-contract-details-toggle");
-      if (await greetingToggle.getAttribute("aria-expanded") !== "true") await greetingToggle.click();
-      await expect(greetingDetails).toBeVisible();
-      const greetingDetailRow = greetingDetails.locator("xpath=ancestor::tr[contains(@class, 'ad-contract-detail-row')]");
-      await expect(centerView).toHaveCSS("overflow-y", "auto");
-      await expect(inputsPanel).toHaveCSS("padding-left", "20px");
-      const inputRows = await Promise.all([greetingRow.boundingBox(), greetingDetailRow.boundingBox()]);
-      expect(inputRows[0]).not.toBeNull();
-      expect(inputRows[1]).not.toBeNull();
-      expect(inputRows[1]!.y).toBeGreaterThanOrEqual(inputRows[0]!.y + inputRows[0]!.height);
-      expect(Math.abs(inputRows[1]!.x - inputRows[0]!.x)).toBeLessThanOrEqual(1);
-      expect(Math.abs(inputRows[1]!.width - inputRows[0]!.width)).toBeLessThanOrEqual(1);
-      await inputsPanel.evaluate(element => {
-        const scrollProbe = document.createElement("div");
-        scrollProbe.setAttribute("data-test-scroll-probe", "");
-        scrollProbe.setAttribute("aria-hidden", "true");
-        scrollProbe.style.height = "1200px";
-        element.append(scrollProbe);
-      });
-      const centerScroll = await centerView.evaluate(element => ({ scrollHeight: element.scrollHeight, clientHeight: element.clientHeight }));
-      expect(centerScroll.scrollHeight).toBeGreaterThan(centerScroll.clientHeight);
-      await centerView.evaluate(element => { element.scrollTop = element.scrollHeight; });
-      expect(await centerView.evaluate(element => element.scrollTop)).toBeGreaterThan(0);
-      await inputsPanel.evaluate(element => element.querySelector("[data-test-scroll-probe]")?.remove());
-      await centerView.evaluate(element => { element.scrollTop = 0; });
-      await expect(palette).toHaveAttribute("data-view-switch-sentinel", "mounted");
-      await expect(palette).toBeHidden();
-      await expect(inspector).toBeHidden();
-      if (width > 600) await expect(paletteSearch).toHaveValue("Sequence");
-      await expect(inspector).toHaveAttribute("data-view-switch-sentinel", "mounted");
-      expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
-      await page.screenshot({ path: testInfo.outputPath(`graph-inputs-${theme}-${width}.png`) });
-
-      await inputsTab.focus();
-      for (const [tabName, panelName] of [["Outputs", "Outputs"], ["Outcomes", "Outcomes"], ["Variables", "Variables"]] as const) {
-        const tab = authoringViews.getByRole("tab", { name: new RegExp(`^${tabName}`) });
-        await page.keyboard.press("ArrowRight");
-        await expect(tab).toBeFocused();
-        await expect(tab).toHaveAttribute("aria-selected", "true");
-        const panel = centerContent.getByRole("tabpanel", { name: panelName });
-        await expect(panel).toBeVisible();
-        await expect(panel).toHaveCSS("padding-left", "20px");
-        await expect(panel.locator(".wf-properties-section").first()).toBeVisible();
-        if (tabName === "Outputs") {
-          await panel.getByRole("button", { name: "Add output", exact: true }).click();
-          await panel.getByRole("textbox", { name: "Output name" }).fill("Total");
-          await panel.getByRole("button", { name: "Add output", exact: true }).last().click();
-          const outputRow = panel.locator("tr[data-contract-row-kind='output'][data-contract-reference-key='total']");
-          await expect(outputRow.locator("input[data-contract-field='name']")).toHaveValue("Total");
-          const outputToggle = outputRow.locator(".ad-contract-details-toggle");
-          if (await outputToggle.getAttribute("aria-expanded") !== "true") await outputToggle.click();
-          const outputDetails = panel.locator(".ad-contract-workbench-member[data-contract-kind='output'][data-contract-reference-key='total']");
-          await expect(outputDetails.locator(".ad-output-primary.has-value-editor")).toBeVisible();
-          const outputDetailRow = outputDetails.locator("xpath=ancestor::tr[contains(@class, 'ad-contract-detail-row')]");
-          const outputBounds = await Promise.all([outputRow.boundingBox(), outputDetailRow.boundingBox()]);
-          expect(outputBounds[0]).not.toBeNull();
-          expect(outputBounds[1]).not.toBeNull();
-          expect(outputBounds[1]!.y).toBeGreaterThanOrEqual(outputBounds[0]!.y + outputBounds[0]!.height);
-          const outputColumns = await panel.locator(".ad-output-primary.has-value-editor").evaluate(element => getComputedStyle(element).gridTemplateColumns.trim().split(/\s+/).length);
-          expect(outputColumns).toBe(1);
-          await tab.focus();
-        }
-        if (tabName === "Outcomes") {
-          await panel.getByRole("button", { name: "Add outcome", exact: true }).click();
-          await panel.getByRole("textbox", { name: "Outcome name" }).fill("Succeeded");
-          await panel.getByRole("button", { name: "Add outcome", exact: true }).last().click();
-          const outcomeRow = panel.locator("tr[data-contract-row-kind='outcome'][data-contract-reference-key='succeeded']");
-          await expect(outcomeRow.locator("input[data-contract-field='name']")).toHaveValue("Succeeded");
-          const emitted = outcomeRow.getByRole("checkbox", { name: "Succeeded emitted" });
-          await expect(emitted).toBeVisible();
-          await emitted.check();
-          await expect(emitted).toBeChecked();
-          const outcomeToggle = outcomeRow.locator(".ad-contract-details-toggle");
-          if (await outcomeToggle.getAttribute("aria-expanded") !== "true") await outcomeToggle.click();
-          await expect(panel.locator(".ad-contract-workbench-member[data-contract-kind='outcome'][data-contract-reference-key='succeeded']")).toBeVisible();
-          await tab.focus();
-        }
-        await expect(palette).toHaveAttribute("data-view-switch-sentinel", "mounted");
-        await expect(inspector).toHaveAttribute("data-view-switch-sentinel", "mounted");
-        await page.screenshot({ path: testInfo.outputPath(`graph-${tabName.toLowerCase()}-${theme}-${width}.png`) });
-      }
-
-      for (const tabName of ["Outcomes", "Outputs", "Inputs", "Designer"] as const) {
-        const tab = authoringViews.getByRole("tab", { name: new RegExp(`^${tabName}`) });
-        await page.keyboard.press("ArrowLeft");
-        await expect(tab).toBeFocused();
-        await expect(tab).toHaveAttribute("aria-selected", "true");
-      }
-      await expect(designerPanel).toBeVisible();
-      await expect(palette).toHaveAttribute("data-view-switch-sentinel", "mounted");
-      if (width > 600) await expect(paletteSearch).toHaveValue("Sequence");
-      await expect(inspector).toHaveAttribute("data-view-switch-sentinel", "mounted");
-      await expect(canvasTabs.locator(".ad-authoring-view-tabs")).toBeVisible();
-
-      await editor.evaluate(element => { element.scrollTop = 0; });
-      await openMoreActions(page);
-      const advanced = page.locator(".ad-authoring-advanced");
-      await advanced.locator(":scope > summary").evaluate(element => (element as HTMLElement).click());
-      await advanced.getByRole("button", { name: "Edit code", exact: true }).evaluate(element => (element as HTMLButtonElement).click());
-      const codeTab = authoringViews.getByRole("tab", { name: "Code", exact: true });
-      await expect(codeTab).toHaveAttribute("aria-selected", "true");
-      const codePanel = centerContent.getByRole("tabpanel", { name: "Code" });
-      await expect(codePanel).toBeVisible();
-      await expect(codePanel.locator(".ad-code-view")).toBeVisible();
-      await expect(codePanel.locator(".ad-code-view")).toHaveCSS("min-height", "0px");
-      await expect(palette).toHaveAttribute("data-view-switch-sentinel", "mounted");
-      await expect(inspector).toHaveAttribute("data-view-switch-sentinel", "mounted");
-      expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
-      await page.screenshot({ path: testInfo.outputPath(`graph-code-${theme}-${width}.png`) });
-    });
-  }
-}
-
-for (const width of [1440, 390]) {
-  test(`Activity Definition workspace toolbar matches Workflow Definition styling at ${width}px`, async ({ page }, testInfo) => {
-    const state = await mockActivityDefinitionAuthoring(page);
-    await mockEditorEntry(page, state);
-    await page.setViewportSize({ width, height: 900 });
-    await page.goto(`/?mode=activity-definitions&definition=activity-def-browser&section=editor&draft=activity-draft-browser&theme=dark`);
-
-    const editorShell = page.locator("main.ad-draft-editor.wf-editor");
-    const activityTitle = page.locator(".wf-editor-title > strong");
-    const activityStatus = page.locator(".ad-draft-context .wf-editor-save-status");
-    const activitySave = page.getByRole("button", { name: "Save", exact: true });
-    const activityPublish = page.locator(".studio-split-button-primary");
-    const activityRun = page.getByRole("button", { name: "Test Run", exact: true });
-    const activityMore = page.getByRole("button", { name: "More activity actions", exact: true });
-    await expect(page.getByLabel("Activity Graph designer")).toBeVisible();
-    await expect(editorShell).toBeVisible();
-    await expect(activityTitle).toHaveText("Browser graph activity");
-    await expect(activityStatus).toHaveText("Saved");
-    await expect(activityStatus.locator("svg.lucide-check")).toBeVisible();
-    await expect(page.locator(".ad-draft-context")).not.toContainText("Unpublished changes");
-    await expect(activitySave).toBeVisible();
-    await expect(activityPublish).toBeVisible();
-    await expect(activityRun).toBeVisible();
-    const publishOptions = page.getByRole("button", { name: "Publish options", exact: true });
-    await publishOptions.focus();
-    await page.keyboard.press("ArrowDown");
-    const publishMenu = page.getByRole("menu", { name: "Publish action" });
-    await expect(publishMenu).toBeVisible();
-    await expect(publishMenu.getByRole("menuitemradio", { name: "Review & publish", exact: true })).toBeFocused();
-    await page.keyboard.press("End");
-    await expect(publishMenu.getByRole("menuitemradio", { name: "Publish", exact: true })).toBeFocused();
-    await page.keyboard.press("Escape");
-    await expect(publishMenu).toHaveCount(0);
-    await expect(publishOptions).toBeFocused();
-    await page.screenshot({ path: testInfo.outputPath("activity-publication-split.png"), fullPage: true });
-    await activityMore.click();
-    await expect(page.locator(".ad-authoring-history > summary")).toBeVisible();
-    await expect(page.locator(".ad-authoring-advanced > summary")).toBeVisible();
-    await page.keyboard.press("Escape");
-    await expect(activityMore).toBeFocused();
-    const statusAndCanvas = await page.evaluate(() => {
-      const status = document.querySelector(".ad-draft-context .wf-editor-save-status")!.getBoundingClientRect();
-      const canvasTools = document.querySelector(".ad-authoring-toolbar-actions .wf-canvas-tools")!.getBoundingClientRect();
-      return { statusRight: status.right, statusBottom: status.bottom, canvasLeft: canvasTools.left, canvasTop: canvasTools.top };
-    });
-    if (width > 600) {
-      expect(statusAndCanvas.canvasLeft - statusAndCanvas.statusRight).toBeGreaterThanOrEqual(0);
-      expect(statusAndCanvas.canvasLeft - statusAndCanvas.statusRight).toBeLessThanOrEqual(24);
-    } else {
-      expect(statusAndCanvas.statusBottom).toBeLessThanOrEqual(statusAndCanvas.canvasTop + 1);
-    }
-
-    if (width > 600) {
-      const centres = await Promise.all([activitySave, activityPublish, activityRun].map(async button => {
-        const box = (await button.boundingBox())!;
-        return box.y + box.height / 2;
-      }));
-      expect(Math.max(...centres) - Math.min(...centres)).toBeLessThanOrEqual(1);
-    }
-  });
-}
-
-test("Activity Definition Save keeps its border and disabled style without the graph editor", async ({ page }) => {
-  await mockActivityDefinitions(page);
-  await page.goto("/?mode=activity-definitions&definition=definition-1&section=editor&draft=draft-1");
-  const save = page.getByRole("button", { name: "Save", exact: true });
-  await expect(save).toBeDisabled();
-  await expect(page.locator("main.ad-draft-editor")).not.toHaveClass(/is-graph-designer/);
-  await expect(save).toHaveCSS("border-top-width", "1px");
-  await expect(save).toHaveCSS("border-top-style", "solid");
-  await expect(save).toHaveCSS("opacity", "0.75");
-});
-
 test("Activity Definition recovers a failed provider editor asset on the same saved draft", async ({ page }) => {
   const state = await mockActivityDefinitionAuthoring(page);
   await mockEditorEntry(page, state);
   let failEditorModule = true;
   let editorModuleRequests = 0;
-  await page.route(/ActivityGraphImplementationEditor\.tsx/, async route => {
+  await page.route(/ActivityGraphImplementationEditor[^/]*\.(tsx|js)/, async route => {
     editorModuleRequests++;
     if (failEditorModule) return route.abort();
     return route.continue();
   });
 
   await page.goto("/?mode=activity-definitions&definition=activity-def-browser&section=editor&draft=activity-draft-browser");
-  const editorFailure = page.locator(".ad-designer-view [role='alert']");
-  await expect(editorFailure).toContainText("Implementation editor unavailable");
-  await expect(editorFailure).toContainText("Studio assets");
+  const editorFailure = page.getByRole("alert").filter({ hasText: "Unable to load the designer" });
+  await expect(editorFailure).toBeVisible();
   await expect.poll(() => editorModuleRequests).toBeGreaterThan(0);
-  await expect(page.getByRole("button", { name: "Reload draft", exact: true })).toBeVisible();
-  await page.getByRole("tablist", { name: "Activity Definition authoring views" }).getByRole("tab", { name: /^Inputs/ }).click();
+  await expect(page.getByRole("button", { name: "Reload page", exact: true })).toBeVisible();
+  await activityEditorViews(page).getByRole("tab", { name: /^Inputs/ }).click();
   await expect(page.getByRole("tab", { name: /^Inputs/ })).toHaveAttribute("aria-selected", "true");
   await expect(page.getByRole("heading", { name: "Browser graph activity" })).toBeVisible();
   expect(new URL(page.url()).searchParams.get("draft")).toBe("activity-draft-browser");
 
-  await page.getByRole("tablist", { name: "Activity Definition authoring views" }).getByRole("tab", { name: "Designer", exact: true }).click();
+  await activityEditorViews(page).getByRole("tab", { name: "Designer", exact: true }).click();
   failEditorModule = false;
-  await page.getByRole("button", { name: "Reload draft", exact: true }).click();
+  await page.getByRole("button", { name: "Reload page", exact: true }).click();
   // The button reloads the whole page, including the editor module.
-  await expect(page.getByLabel("Activity Graph designer")).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByRole("region", { name: "Activity designer canvas", exact: true })).toBeVisible({ timeout: 15_000 });
   await expect(page).toHaveURL(/draft=activity-draft-browser/);
   expect(state.draftCreationRequests).toHaveLength(0);
 });
@@ -494,22 +174,21 @@ test("Activity editor starts a draft only on the first change and keeps that cha
   state.publishedVersions.push({ versionId: "published-version", version: "1.0.0", draft: structuredClone(state.draft) });
   await mockEditorEntry(page, state);
   await page.goto("/?mode=activity-definitions&definition=activity-def-browser&theme=light");
-  await expect(page.getByLabel("Activity Graph designer")).toBeVisible();
+  await expect(page.getByRole("region", { name: "Activity designer canvas", exact: true })).toBeVisible();
   expect(state.draftCreationRequests).toHaveLength(0);
   await page.screenshot({ path: testInfo.outputPath("published-editor.png") });
-  await page.getByRole("tablist", { name: "Activity Definition authoring views" }).getByRole("tab", { name: /^Inputs/ }).click();
+  await activityEditorViews(page).getByRole("tab", { name: /^Inputs/ }).click();
   await page.getByRole("button", { name: "Add input", exact: true }).click();
   await page.getByRole("textbox", { name: "Input name", exact: true }).fill("Customer note");
   await page.getByRole("button", { name: "Add input", exact: true }).last().click();
-  await expectSavedRevision(page, 2);
+  await expectSavedRevision(page, state, 2);
   expect(state.draftCreationRequests).toEqual([{ sourceVersionId: "published-version", presentationLabel: null }]);
   await expect(page).toHaveURL(/draft=activity-draft-browser-follow-up/);
   await page.reload();
-  await page.getByRole("tablist", { name: "Activity Definition authoring views" }).getByRole("tab", { name: /^Inputs/ }).click();
+  await activityEditorViews(page).getByRole("tab", { name: /^Inputs/ }).click();
   const input = page.getByRole("row", { name: /Customer note/ });
   await expect(input).toBeVisible();
-  await input.getByRole("button", { name: "Edit input Customer note", exact: true }).click();
-  await expect(page.getByRole("textbox", { name: "Name", exact: true })).toHaveValue("Customer note");
+  await expect(input.getByRole("textbox", { name: "Name", exact: true })).toHaveValue("Customer note");
   expect(state.draftCreationRequests).toHaveLength(1);
   await page.screenshot({ path: testInfo.outputPath("first-change-persisted.png") });
 });
@@ -543,7 +222,7 @@ for (const includePublishedResult of [true, false]) {
     await mockEditorEntry(page, state);
     await page.goto("/?mode=activity-definitions&definition=activity-def-browser&section=editor&version=published-version-exact");
 
-    const runButton = page.getByRole("button", { name: "Test Run", exact: true });
+    const runButton = page.getByRole("button", { name: "Test run", exact: true });
     await expect(runButton).toBeEnabled();
     expect(state.draftCreationRequests).toHaveLength(0);
     await runButton.click();
@@ -599,7 +278,7 @@ for (const missingRelation of ["activity-version-test-run-dispatch", "activity-v
     await mockEditorEntry(page, state);
     await page.goto("/?mode=activity-definitions&definition=activity-def-browser&section=editor&version=published-version-exact");
     const dialog = page.getByRole("dialog", { name: "Test run: Browser graph activity" });
-    await page.getByRole("button", { name: "Test Run", exact: true }).click();
+    await page.getByRole("button", { name: "Test run", exact: true }).click();
     await expect(dialog.getByText("This server does not advertise published Test Run dispatch and receipt lookup. Restart Workbench with the current Foundation build, then reload Studio. No inputs were entered and no Runtime execution was started.")).toBeVisible();
     await expect(dialog.getByRole("heading", { name: "Inputs" })).toHaveCount(0);
     await expect(dialog.getByRole("button", { name: "Run test" })).toHaveCount(0);
@@ -622,7 +301,7 @@ test("Activity editor previews published block changes without a draft and creat
   );
   await mockEditorEntry(page, state);
   await page.goto("/?mode=activity-definitions&definition=activity-def-browser&section=editor&version=published-version&theme=dark");
-  await expect(page.getByLabel("Activity Graph designer")).toBeVisible();
+  await expect(page.getByRole("region", { name: "Activity designer canvas", exact: true })).toBeVisible();
   const commands = page.getByRole("group", { name: "Named block commands", exact: true });
   const blocksMenu = commands.getByRole("button", { name: "Blocks", exact: true });
   const createSequence = page.getByRole("button", { name: "Create Sequence block", exact: true }).or(page.getByRole("menuitem", { name: "Create Sequence block", exact: true }));
@@ -641,7 +320,7 @@ test("Activity editor previews published block changes without a draft and creat
   await expect(page.locator(".wf-sequence-step").getByText("Audited steps", { exact: true })).toBeVisible();
   await expect(page).toHaveURL(/draft=activity-draft-browser-follow-up/);
   expect(state.draftCreationRequests).toEqual([{ sourceVersionId: "published-version", presentationLabel: null }]);
-  await expectSavedRevision(page, 2);
+  await expectSavedRevision(page, state, 2);
   expect(state.draft.layout).toContainEqual({ nodeId: "root", data: { position: { x: 37, y: 61 } } });
   expect(state.candidateValidationRequests.at(-1)).toMatchObject({ versionId: "published-version" });
 });
@@ -801,8 +480,8 @@ test("Activity Definitions supports keyboard navigation from the editor into his
   await page.keyboard.press("Enter");
 
   await expect(page.getByRole("heading", { name: "Invoice evaluator" })).toBeVisible();
-  await openEditorDetails(page);
-  await openAdvancedDetails(page);
+  await openManagement(page, "Details");
+  await page.getByText("Advanced", { exact: true }).click();
   await expect(page.getByText("Finance", { exact: true })).toBeVisible();
   await expect(page.getByText("Contoso.InvoiceEvaluator")).toBeVisible();
   const overview = page.getByRole("tab", { name: "Overview" });
@@ -1254,7 +933,7 @@ test("Activity Definition draft management keeps parallel labels and supports bl
   await page.getByRole("button", { name: "Create blank draft" }).click();
 
   await expect(page).toHaveURL(/definition=definition-1.*section=editor.*draft=draft-blank/);
-  await expectSavedRevision(page, 1);
+  await expectSaved(page);
   expect(state.draftRequests[0]).toMatchObject({
     sourceVersionId: null,
     presentationLabel: null,
@@ -1272,7 +951,7 @@ test("Activity Definition draft management keeps parallel labels and supports bl
   await dialog.getByRole("button", { name: "Clone exact version" }).click();
 
   await expect(page).toHaveURL(/definition=definition-1.*section=editor.*draft=draft-clone/);
-  await expectSavedRevision(page, 1);
+  await expectSaved(page);
   expect(state.draftRequests[1]).toEqual({ sourceVersionId: "version-1", presentationLabel: "Review" });
   expect(state.sourceVersion).toEqual(sourceVersionDetail());
 });
@@ -1323,8 +1002,7 @@ test("Activity Definition draft History returns to the exact editor and preserve
   await mockEditorEntry(page, state);
   await page.goto("/workflows/activity-definitions?definition=activity-def-browser&section=editor&draft=activity-draft-browser&returnPlan=plan-exact");
 
-  const history = await openEditorHistory(page);
-  await history.getByRole("button", { name: "Versions", exact: true }).click();
+  await openManagement(page, "Versions");
   await expect(page).toHaveURL(/section=versions.*originDraft=activity-draft-browser.*returnPlan=plan-exact/);
 
   await page.reload();
@@ -1338,8 +1016,7 @@ test("Activity Definition published-version History returns to its origin after 
   await mockActivityVersionLifecycle(page);
   await page.goto("/workflows/activity-definitions?definition=definition-1&section=editor&version=version-1");
 
-  const history = await openEditorHistory(page);
-  await history.getByRole("button", { name: "Versions", exact: true }).click();
+  await openManagement(page, "Versions");
   await expect(page).toHaveURL(/section=versions.*originVersion=version-1/);
   const secondVersion = page.getByRole("button", { name: /2\.0\.0/ });
   await secondVersion.click();
@@ -1401,7 +1078,7 @@ test("source-owned Usage starts with inbound evidence for the recommended versio
 test("source-owned Activity Definition fork reviews and applies only the recommended active version", async ({ page }) => {
   const state = await mockActivityFork(page);
   await page.goto("/workflows/activity-definitions?definition=definition-1");
-  await openEditorDetails(page);
+  await openManagement(page, "Details");
 
   await page.getByRole("button", { name: "Fork recommended version" }).click();
   const request = page.getByRole("dialog", { name: "Fork recommended activity version" });
@@ -1417,7 +1094,7 @@ test("source-owned Activity Definition fork reviews and applies only the recomme
   await review.getByRole("button", { name: "Apply reviewed fork" }).click();
 
   await expect(page).toHaveURL(/definition=definition-fork.*section=editor.*draft=draft-fork/);
-  await expectSavedRevision(page, 1);
+  await expectSaved(page);
   expect(state.previewRequests).toHaveLength(1);
   expect(state.previewRequests[0]).toMatchObject({
     sourceVersionId: "version-1",
@@ -1430,7 +1107,7 @@ test("source-owned Activity Definition fork reviews and applies only the recomme
 test("unsupported fork conversion and atomic collision preserve the source without opening a draft", async ({ page }) => {
   const unsupported = await mockActivityFork(page, "unsupported");
   await page.goto("/workflows/activity-definitions?definition=definition-1");
-  await openEditorDetails(page);
+  await openManagement(page, "Details");
   await page.getByRole("button", { name: "Fork recommended version" }).click();
   const unsupportedDialog = page.getByRole("dialog", { name: "Fork recommended activity version" });
   await unsupportedDialog.getByRole("button", { name: "Create fork preview" }).click();
@@ -1442,7 +1119,7 @@ test("unsupported fork conversion and atomic collision preserve the source witho
   await page.unrouteAll({ behavior: "wait" });
   const collision = await mockActivityFork(page, "collision");
   await page.goto("/workflows/activity-definitions?definition=definition-1");
-  await openEditorDetails(page);
+  await openManagement(page, "Details");
   await page.getByRole("button", { name: "Fork recommended version" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Create fork preview" }).click();
   await page.getByRole("dialog", { name: "Review activity fork" }).getByRole("button", { name: "Apply reviewed fork" }).click();
@@ -1510,8 +1187,6 @@ test("Activity Definition Test Run opens as a modal and shows compact results wi
   };
   await page.reload();
   await page.setViewportSize({ width: 360, height: 900 });
-  // The reload resets the collapsed graph-designer lifecycle section that holds the draft label.
-  await openAdvancedDetails(page);
   await page.evaluate(() => {
     const observations: unknown[] = [];
     window.addEventListener("elsa:activity-definitions:observation", event => {
@@ -1520,9 +1195,13 @@ test("Activity Definition Test Run opens as a modal and shows compact results wi
     (window as Window & { activityTestRunObservations?: unknown[] }).activityTestRunObservations = observations;
   });
 
-  await page.getByRole("textbox", { name: /Draft label/ }).fill("Immediate Test Run");
+  await page.getByRole("button", { name: "More activity actions", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Name this draft…", exact: true }).click();
+  const naming = page.getByRole("dialog");
+  await naming.getByRole("textbox").fill("Immediate test run");
+  await naming.getByRole("textbox").press("Enter");
   const draftUrl = page.url();
-  const opener = page.getByRole("button", { name: "Test Run" });
+  const opener = page.getByRole("button", { name: "Test run", exact: true });
   await opener.focus();
   await opener.press("Enter");
   const dialog = page.getByRole("dialog", { name: "Test run: Browser graph activity" });
@@ -1662,7 +1341,7 @@ for (const [mode, expected] of [
     state.testRunInspectionMode = mode;
     await createBrowserActivity(page);
 
-    await page.getByRole("button", { name: "Test Run" }).click();
+    await page.getByRole("button", { name: "Test run", exact: true }).click();
     const dialog = page.getByRole("dialog", { name: "Test run: Browser graph activity" });
     await dialog.getByRole("button", { name: "Run test" }).click();
     await expect(dialog.getByText(expected)).toBeVisible({ timeout: 5_000 });
@@ -1675,7 +1354,7 @@ test("Activity Definition Test Run keeps validation rejection out of Runtime dis
   const state = await mockActivityDefinitionAuthoring(page);
   await createBrowserActivity(page);
 
-  const opener = page.getByRole("button", { name: "Test Run" });
+  const opener = page.getByRole("button", { name: "Test run", exact: true });
   await opener.click();
   const dialog = page.getByRole("dialog", { name: "Test run: Browser graph activity" });
   await expect(dialog.getByRole("heading", { name: "Draft validation rejected revision 1" })).toBeVisible();
@@ -1700,10 +1379,8 @@ test("Activity Definition Test Run explains a pre-dispatch rejection and keeps I
   state.testRunMode = "preparation-rejected";
   await page.setViewportSize({ width: 390, height: 740 });
   await createBrowserActivity(page, "dark");
-  const moreActions = page.locator("details.ad-authoring-more-actions");
-  await moreActions.evaluate(element => { (element as HTMLDetailsElement).open = false; });
 
-  await page.getByRole("button", { name: "Test Run" }).click();
+  await page.getByRole("button", { name: "Test run", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "Test run: Browser graph activity" });
   await dialog.getByRole("button", { name: "Run test" }).click();
   await expect(dialog.getByText("A required activity input has no value or default.")).toBeVisible();
@@ -1740,7 +1417,7 @@ test("Activity Definition Test Run separates Runtime rejection and reconciles am
   state.testRunMode = "dispatch-rejected";
   await createBrowserActivity(page);
 
-  await page.getByRole("button", { name: "Test Run" }).click();
+  await page.getByRole("button", { name: "Test run", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "Test run: Browser graph activity" });
   await dialog.getByRole("button", { name: "Run test" }).click();
   await expect(dialog.getByText("Runtime rejected dispatch")).toBeVisible();
@@ -1769,7 +1446,7 @@ test("Activity Definition Test Run cancels active evidence and distinguishes ful
   state.testRunStatuses = ["Running"];
   await createBrowserActivity(page);
 
-  await page.getByRole("button", { name: "Test Run" }).click();
+  await page.getByRole("button", { name: "Test run", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "Test run: Browser graph activity" });
   await dialog.getByRole("button", { name: "Run test" }).click();
   await expect(dialog.getByText("Activity Definition is running")).toBeVisible({ timeout: 5_000 });
@@ -1962,40 +1639,31 @@ for (const theme of ["light", "dark"]) {
       await mockActivityDefinitionAuthoring(page);
       await page.setViewportSize({ width, height: 1000 });
       await createBrowserActivity(page, theme);
-      await page.locator("details.ad-authoring-advanced, details.ad-technical-disclosure").first().locator("summary").click();
-      await page.getByRole("tab", { name: "Inputs (0)", exact: true }).click();
+      await activityEditorViews(page).getByRole("tab", { name: /^Inputs/ }).click();
       await page.getByRole("button", { name: "Add input", exact: true }).click();
       await page.getByRole("textbox", { name: "Input name", exact: true }).fill("Topic");
       await page.getByRole("button", { name: "Add input", exact: true }).last().click();
-      const member = page.locator("[data-contract-kind='input'][data-contract-selected='true']");
-      await member.getByRole("combobox", { name: "Default", exact: true }).selectOption("literal");
-      await member.getByRole("textbox", { name: "Value", exact: true }).fill("A pending topic");
-      await page.screenshot({ path: info.outputPath("general.png"), fullPage: true });
-      const general = member.getByRole("tab", { name: "General", exact: true });
-      await general.focus();
-      await general.press("ArrowRight");
-      await expect(member.getByRole("tab", { name: "Presentation", exact: true })).toBeFocused();
-      const displayName = member.getByRole("textbox", { name: /^Display name/ });
-      const category = member.getByRole("combobox", { name: /^Category/ });
+      const { details } = await openContractMember(page, "input", "Topic");
+      await details.getByRole("combobox", { name: "Default", exact: true }).selectOption("literal");
+      const value = details.getByRole("textbox", { name: "Default value", exact: true });
+      await value.fill("A topic");
+      const displayName = details.getByRole("textbox", { name: "Display name", exact: true });
+      const category = details.getByRole("combobox", { name: "Category", exact: true });
       await displayName.fill("Writing topic");
       await category.fill("Writing");
       const a = (await displayName.boundingBox())!, b = (await category.boundingBox())!;
       expect(a.height).toBe(b.height);
       if (width > 760) expect(Math.abs(a.y - b.y)).toBeLessThanOrEqual(1);
-      await page.screenshot({ path: info.outputPath("presentation.png"), fullPage: true });
-      await member.getByRole("tab", { name: "Advanced", exact: true }).click();
-      const key = member.getByRole("textbox", { name: "Stable reference key", exact: true });
+      await page.screenshot({ path: info.outputPath("details.png"), fullPage: true });
+      await details.getByRole("button", { name: "Advanced", exact: true }).click();
+      await expect(details.getByRole("combobox", { name: "Storage", exact: true })).toBeVisible();
+      const key = details.getByRole("textbox", { name: "Reference key", exact: true });
       await key.fill("writing-topic");
-      const apply = member.getByRole("button", { name: "Apply key", exact: true });
-      expect((await apply.boundingBox())!.x).toBeGreaterThan((await key.boundingBox())!.x);
-      await apply.click();
-      await expect(apply).toBeDisabled();
-      await member.getByRole("tab", { name: "Advanced", exact: true }).click();
-      await expect(member.getByRole("combobox", { name: "Storage provider", exact: true })).toBeVisible();
+      await key.press("Enter");
+      await expect(page.locator("tr[data-contract-reference-key='writing-topic']")).toBeVisible();
+      await expect(key).toBeFocused();
+      await expect(value).toHaveValue("A topic");
       await page.screenshot({ path: info.outputPath("advanced.png"), fullPage: true });
-      await general.click();
-      await expect(member.getByRole("textbox", { name: "Value", exact: true })).toHaveValue("A pending topic");
-      await member.getByRole("button", { name: "Apply default", exact: true }).click();
       await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     });
   }
@@ -2020,64 +1688,52 @@ test("Activity Definition create, graph autosave, reload, conflict preservation,
   await page.getByRole("button", { name: "Create" }).click();
 
   await expect(page).toHaveURL(/definition=activity-def-browser.*section=editor.*draft=activity-draft-browser/);
-  await expectSavedRevision(page, 1);
-  await page.getByRole("tab", { name: /^Inputs \(\d+\)$/ }).click();
+  await expectSavedRevision(page, state, 1);
+  await activityEditorViews(page).getByRole("tab", { name: /^Inputs/ }).click();
   await page.getByRole("button", { name: "Add input", exact: true }).click();
   await page.getByRole("textbox", { name: "Input name", exact: true }).fill("Customer note");
   await page.getByRole("button", { name: "Add input", exact: true }).last().click();
-  const contractInput = page.getByRole("region", { name: "Customer note", exact: true });
-  await expect(contractInput).toBeVisible();
+  const { row: contractRow, details: contractInput } = await openContractMember(page, "input", "Customer note");
   // Each edit below is an explicit saved boundary. Browser interactions can exceed the
   // debounce window on a loaded runner, so separate changes must not assume one PUT.
-  await expectSavedRevision(page, 2);
+  await expectSavedRevision(page, state, 2);
   // The declared type governs null support. Check the optional input before setting an explicit null.
-  await expect(contractInput.getByRole("checkbox", { name: "Customer note required" })).not.toBeChecked();
+  await expect(contractRow.getByRole("checkbox", { name: "Customer note required" })).not.toBeChecked();
   await expect(contractInput.getByRole("combobox", { name: /^Default/ })).toHaveValue("none");
   expect(state.draft.contract.inputs[0]).toMatchObject({
     type: { alias: "String", collectionKind: "Single" }, isRequired: false, default: null
   });
   await contractInput.getByRole("textbox", { name: "Description" }).fill("Optional note");
-  await expectSavedRevision(page, 3);
+  await expectSavedRevision(page, state, 3);
   await contractInput.getByRole("combobox", { name: /^Default/ }).selectOption("null");
-  await contractInput.getByRole("button", { name: "Apply default" }).click();
-  await expectSavedRevision(page, 4);
-  await page.getByRole("tab", { name: "Designer" }).click();
+  await expectSavedRevision(page, state, 4);
+  await page.getByRole("tab", { name: "Designer", exact: true }).click();
   await expect(page.locator("[data-graph-root-location]")).toContainText("Sequence");
   await addPaletteActivity(page, "Write line");
-  await expectSavedRevision(page, 5);
+  await expectSavedRevision(page, state, 5);
   await expect(page.locator(".wf-sequence-step").getByText("Write line", { exact: true })).toHaveCount(1);
   await addPaletteActivity(page, "Delay");
-  await expectSavedRevision(page, 6);
+  await expectSavedRevision(page, state, 6);
   await expect(page.locator(".wf-sequence-step").getByText("Delay", { exact: true })).toHaveCount(1);
 
   await page.reload();
-  await expectSavedRevision(page, 6);
-  await page.getByRole("tab", { name: /^Inputs \(\d+\)$/ }).click();
-  await page.getByRole("button", { name: "Edit input Customer note", exact: true }).click();
+  await expectSavedRevision(page, state, 6);
+  await activityEditorViews(page).getByRole("tab", { name: /^Inputs/ }).click();
+  await openContractMember(page, "input", "Customer note");
   await expect(contractInput.getByRole("textbox", { name: "Description" })).toHaveValue("Optional note");
   await expect(contractInput.getByRole("combobox", { name: /^Default/ })).toHaveValue("null");
-  await page.getByRole("tab", { name: "Designer" }).click();
+  await page.getByRole("tab", { name: "Designer", exact: true }).click();
   await expect(page.locator(".wf-sequence-step").getByText("Write line", { exact: true })).toHaveCount(1);
   await expect(page.locator(".wf-sequence-step").getByText("Delay", { exact: true })).toHaveCount(1);
-  await selectSequenceStep(page, "Write line");
-  await page.getByRole("button", { name: "Delete", exact: true }).click();
-  const removeConfirmation = page.getByRole("dialog");
-  await expect(removeConfirmation).toContainText("Delete this activity and any nested graph content? This change will autosave.");
-  await expect(removeConfirmation.getByRole("button", { name: "Delete", exact: true })).toHaveAttribute("data-tone", "danger");
-  await removeConfirmation.getByRole("button", { name: "Cancel", exact: true }).click();
-  await expect(page.locator(".wf-sequence-step").getByText("Write line", { exact: true })).toHaveCount(1);
-  await expectSavedRevision(page, 6);
-
   state.conflictNextSave = true;
   await selectSequenceStep(page, "Delay");
-  await page.getByRole("button", { name: "Move activity up" }).click();
-  await expect(page.getByText("Local work preserved")).toBeVisible();
-  await expect(page.getByText(/server draft advanced to revision 7/i)).toBeVisible();
+  await page.getByRole("button", { name: "Move Delay up", exact: true }).click();
+  await expect(page.getByText("Someone else changed this draft since you opened it.")).toBeVisible();
   await expect(page.locator(".wf-sequence-step").getByText("Delay", { exact: true })).toHaveCount(1);
-  await page.getByRole("button", { name: "Create parallel recovery draft" }).click();
+  await page.getByRole("button", { name: "Keep my changes in a new draft" }).click();
 
   await expect(page).toHaveURL(/draft=activity-draft-recovery/);
-  await expectSavedRevision(page, 1);
+  await expectSavedRevision(page, state, 1);
   await expect(page.locator(".wf-sequence-step").getByText("Delay", { exact: true })).toHaveCount(1);
   expect(state.conflictCopyPayload).toMatchObject({ rootActivity: { activityVersionId: "sequence-v1", structure: { payload: { activities: [
     { activityVersionId: "delay-v1" },
@@ -2087,51 +1743,30 @@ test("Activity Definition create, graph autosave, reload, conflict preservation,
   expect(state.draft.contract).toMatchObject({ inputs: [{ referenceKey: "customer-note", description: "Optional note", type: { alias: "String", collectionKind: "Single" }, isRequired: false, default: { syntax: "Literal", value: null }, storageDriverKey: "elsa.json", durability: "Required" }] });
 });
 
-test("Activity Definition activity removal uses Studio confirmations in the inspector and sequence", async ({ page }) => {
+test("steps are deleted from the canvas and the inspector, and come back with undo", async ({ page }) => {
   const state = await mockActivityDefinitionAuthoring(page);
   await createBrowserActivity(page);
   await addPaletteActivity(page, "Write line");
   await addPaletteActivity(page, "Delay");
-  await expectSavedRevision(page, 2);
+  await expectSavedRevision(page, state, 2);
+  const steps = page.locator(".wf-sequence-step");
 
   await selectSequenceStep(page, "Delay");
-  const deleteSequenceStep = page.getByRole("button", { name: "Delete Delay", exact: true });
-  await deleteSequenceStep.focus();
-  await deleteSequenceStep.press("Enter");
-  let confirmation = page.getByRole("dialog");
-  await expect(confirmation).toContainText("Delete this activity and any nested graph content? This change will autosave.");
-  await confirmation.getByRole("button", { name: "Cancel", exact: true }).click();
-  await expect(page.locator(".wf-sequence-step").getByText("Delay", { exact: true })).toHaveCount(1);
-  await expectSavedRevision(page, 2);
-
-  await selectSequenceStep(page, "Delay");
-  await deleteSequenceStep.focus();
-  await deleteSequenceStep.press("Enter");
-  confirmation = page.getByRole("dialog");
-  await confirmation.getByRole("button", { name: "Delete", exact: true }).click();
-  await expect(page.locator(".wf-sequence-step").getByText("Delay", { exact: true })).toHaveCount(0);
-  await expectSavedRevision(page, 3);
-
+  await page.getByRole("button", { name: "Delete Delay", exact: true }).press("Enter");
+  await expect(steps).toHaveCount(1);
   await selectSequenceStep(page, "Write line");
-  const removeInspectorActivity = page.getByRole("button", { name: "Delete", exact: true });
-  await removeInspectorActivity.focus();
-  await removeInspectorActivity.press("Enter");
-  confirmation = page.getByRole("dialog");
-  await expect(confirmation).toContainText("Delete this activity and any nested graph content? This change will autosave.");
-  await confirmation.getByRole("button", { name: "Delete", exact: true }).click();
-  await expect(page.locator(".wf-sequence-step").getByText("Write line", { exact: true })).toHaveCount(0);
-  await expectSavedRevision(page, 4);
-  expect(state.draft.revision).toBe(4);
+  await chooseActivityCommand(page, "Delete");
+  await expect(steps).toHaveCount(0);
+  await page.getByRole("button", { name: "Undo", exact: true }).click();
+  await expect(steps.getByText("Write line", { exact: true })).toHaveCount(1);
+  await expectSaved(page);
 });
 
 test("Activity Definition provider contract proposals require review and apply an exact saved revision", async ({ page }) => {
   const state = await mockActivityDefinitionAuthoring(page);
   await createBrowserActivity(page);
 
-  await page.getByRole("tab", { name: /^Inputs \(\d+\)$/ }).click();
-  const suggestions = page.locator("details.ad-interface-suggestions");
-  await expect(suggestions.getByText("Technical details", { exact: true }).first()).toBeAttached();
-  await expect(suggestions.getByText("Technical details", { exact: true })).toHaveCount(2);
+  await activityEditorViews(page).getByRole("tab", { name: /^Inputs/ }).click();
   await page.locator("details.ad-interface-suggestions > summary").click();
   await expect(page.getByText("Add input Currency")).toBeVisible();
   await expect(page.getByText("1 of 1 changes selected")).toBeVisible();
@@ -2139,7 +1774,7 @@ test("Activity Definition provider contract proposals require review and apply a
   expect(state.draft.revision).toBe(1);
 
   await page.getByRole("button", { name: "Apply selected changes" }).click();
-  await expectSavedRevision(page, 2);
+  await expectSavedRevision(page, state, 2);
   await expect(page.locator("button[data-member-kind='input'][data-member-reference-key='currency']")).toBeVisible();
   expect(state.proposalApplies).toBe(1);
   expect(state.lastProposalApply).toEqual({
@@ -2152,233 +1787,15 @@ test("Activity Definition provider contract proposals require review and apply a
   });
 });
 
-test("Activity Definition validation distinguishes valid, invalid, unavailable, forbidden, missing, unknown, and stale outcomes", async ({ page }) => {
-  const state = await mockActivityDefinitionAuthoring(page);
-  await page.goto("/?mode=activity-definitions");
-  await page.locator(".studio-page-header").getByRole("button", { name: "New activity definition" }).click();
-  await page.getByRole("textbox", { name: "Display name" }).fill("Diagnostic browser activity");
-  await page.getByRole("button", { name: "Create" }).click();
-  await expectSavedRevision(page, 1);
-  await openAdvancedDetails(page);
-
-  state.validationMode = "invalid";
-  await page.getByRole("button", { name: "Validate saved revision" }).click();
-  await expect(page.getByText("Draft rejected")).toBeVisible();
-  await expect(page.getByLabel("Diagnostic severity counts")).toContainText("2 errors");
-  await expect(page.getByLabel("Diagnostic severity counts")).toContainText("2 warnings");
-
-  const contractDiagnostic = page.getByRole("button", { name: "Focus activity.contract.outcome-required" });
-  await contractDiagnostic.click();
-  await expect(page.locator("[data-contract-field='referenceKey']")).toBeDisabled();
-  const focusedContractContext = page.locator(":focus");
-  await expect(focusedContractContext).toHaveAccessibleName("Stable reference key");
-  await expect(focusedContractContext.locator("input, select, textarea")).toHaveCount(1);
-  await expect(focusedContractContext.locator("[data-contract-field='referenceKey']")).toHaveCount(1);
-  await expect(page.getByRole("tab", { name: /^Outcomes \(\d+\)$/ })).toHaveAttribute("aria-selected", "true");
-  await page.getByRole("button", { name: "Return to diagnostic" }).click();
-  await expect(contractDiagnostic).toBeFocused();
-
-  await page.getByRole("button", { name: "Focus activity.graph.root-required" }).click();
-  await expect(page.locator("[data-graph-root-location]")).toBeFocused();
-  await expect(page.getByRole("tab", { name: "Designer" })).toHaveAttribute("aria-selected", "true");
-  await page.getByRole("button", { name: "Return to diagnostic" }).click();
-
-  await page.getByRole("button", { name: "Focus activity.future-location" }).click();
-  await expect(page.getByText(/exact diagnostic location is unavailable/i)).toBeVisible();
-
-  const missingProviderDiagnostic = page.getByRole("button", { name: "Focus activity.provider.editor-unavailable" });
-  await missingProviderDiagnostic.click();
-  await expect(page.getByText(/exact diagnostic location is unavailable/i)).toBeVisible();
-  await expect(missingProviderDiagnostic).toBeFocused();
-  await expect(missingProviderDiagnostic).toBeVisible();
-  await expect(page.getByRole("button", { name: "Return to diagnostic" })).toHaveCount(0);
-  await expect(page.getByText("hidden.provider")).toHaveCount(0);
-  await expect(page.getByText("hidden-provider-subject-id")).toHaveCount(0);
-
-  state.validationMode = "valid";
-  await openAdvancedDetails(page);
-  await page.getByRole("button", { name: "Validate saved revision" }).click();
-  await page.locator(".ad-diagnostics-panel > details > summary").click();
-  await expect(page.getByText("Valid draft")).toBeVisible();
-  await expect(page.getByText(/Revision 1 passed validation/)).toBeVisible();
-
-  state.validationMode = "forbidden";
-  await openAdvancedDetails(page);
-  await page.getByRole("button", { name: "Validate saved revision" }).click();
-  await expect(page.getByText(/Draft validation is not authorized/)).toBeVisible();
-  await expect(page.getByText("hidden validation identity")).toHaveCount(0);
-
-  state.validationMode = "not-found";
-  await page.getByRole("button", { name: "Validate saved revision" }).click();
-  await expect(page.getByText(/exact authorized draft could not be confirmed/)).toBeVisible();
-  await expect(page.getByText("hidden validation identity")).toHaveCount(0);
-
-  state.validationMode = "unavailable";
-  await page.getByRole("button", { name: "Validate saved revision" }).click();
-  await expect(page.getByText(/Draft validation is unavailable/)).toBeVisible();
-  await expect(page.getByText("hidden validation identity")).toHaveCount(0);
-
-  state.validationMode = "stale";
-  await page.getByRole("button", { name: "Validate saved revision" }).click();
-  await expect(page.getByText(/backend rejected validation/)).toBeVisible();
-  await expect(page.getByText(/server draft advanced to revision 2/i)).toBeVisible();
-  await page.getByText("About validation and Test Run", { exact: true }).click();
-  await expect(page.getByText(/Runtime rejection is reported by the Test Run experience/)).toBeVisible();
-});
-
-test("Activity Graph diagnostics focus accessible root context while the exact control is pending", async ({ page }) => {
-  const state = await mockActivityDefinitionAuthoring(page);
-  await createBrowserActivity(page);
-  await expectSavedRevision(page, 1);
-
-  state.draft = {
-    ...state.draft,
-    provider: { ...state.draft.provider, payload: initialGraphPayload() }
-  };
-  state.catalogBlocked = true;
-  await page.reload();
-  state.validationMode = "invalid";
-  await openAdvancedDetails(page);
-  await page.getByRole("button", { name: "Validate saved revision" }).click();
-  await page.getByRole("button", { name: "Focus activity.graph.root-required" }).click();
-  await expect(page.locator("[data-graph-root-location]")).toBeFocused();
-  await expect(page.getByText(/Focused the provider-owned Activity Graph location/)).toBeVisible();
-  state.releaseCatalog();
-});
-
-for (const width of [360, 390, 1440]) {
-  test(`keeps the graph editor Save icon compact at ${width}px`, async ({ page }) => {
-    await mockActivityDefinitionAuthoring(page);
-    await page.setViewportSize({ width, height: 900 });
-    await createBrowserActivity(page);
-    await expect(page.locator(".ad-draft-editor")).toHaveClass(/is-graph-designer/);
-    await expect(page.locator(".ad-authoring-toolbar-actions > .wf-save-button")).toHaveCSS("width", "32px");
-  });
-}
-
-for (const theme of ["light", "dark"]) {
-  for (const width of [320, 768, 1024, 1440, 2048]) {
-    test(`keeps activity authoring actions stationary through publication status changes at ${width}px in ${theme}`, async ({ page }, testInfo) => {
-      const state = await mockActivityDefinitionAuthoring(page);
-      await page.setViewportSize({ width, height: 900 });
-      await createBrowserActivity(page, theme);
-      await expect(page.locator(".wf-editor-title > strong")).toBeVisible();
-      await openMoreActions(page);
-      await page.locator("details.ad-authoring-advanced > summary").click();
-      const toolbar = page.locator(".ad-authoring-toolbar-actions");
-      const actions = [toolbar.locator(".wf-save-button"), toolbar.locator(".studio-split-button-primary"), toolbar.locator(".wf-run-button"), toolbar.locator(".ad-authoring-more-actions > summary")];
-      const initial = await Promise.all(actions.map(action => action.boundingBox()));
-      expect(initial.every(Boolean)).toBe(true);
-      const observations = [];
-      state.validationMode = "valid";
-      await openAdvancedDetails(page);
-      await page.getByRole("button", { name: "Validate saved revision", exact: true }).click();
-      const saveStatus = page.locator(".ad-draft-context .wf-editor-save-status");
-      const diagnostics = page.locator(".ad-draft-context").getByRole("button", { name: "View draft diagnostics", exact: true });
-      await expect(saveStatus).toHaveText("Saved");
-      await expect(saveStatus.locator("svg.lucide-check")).toBeVisible();
-      await expect(diagnostics).toBeVisible();
-      await expect(diagnostics).toHaveText("Diagnostics");
-      await page.locator("details.ad-authoring-advanced > summary").click();
-      await expect(diagnostics).toBeVisible();
-      observations.push({ state: "validated", boxes: await Promise.all(actions.map(action => action.boundingBox())) });
-      await diagnostics.focus();
-      await expect(diagnostics).toBeFocused();
-      await page.screenshot({ path: testInfo.outputPath("validated-toolbar.png"), fullPage: true });
-      let releaseSave!: () => void;
-      const savePending = new Promise<void>(resolve => { releaseSave = resolve; });
-      const savePath = "**/design/activities/drafts/activity-draft-browser";
-      const failSave = async (route: Route) => {
-        if (route.request().method() !== "PUT") return route.fallback();
-        await savePending;
-        await route.fulfill({ status: 503, contentType: "application/json", body: JSON.stringify({ title: "Save unavailable" }) });
-      };
-      await page.route(savePath, failSave);
-      await openAdvancedDetails(page);
-      await page.getByRole("textbox", { name: /Draft label/ }).fill("Geometry draft");
-      await page.locator("details.ad-authoring-advanced > summary").click();
-      await expect(saveStatus).toHaveText(/Saving( queued)?/);
-      await expect(saveStatus.locator("svg.lucide-check")).toHaveCount(0);
-      await expect(saveStatus.locator("svg.lucide-loader-circle")).toBeVisible();
-      observations.push({ state: "queued-or-saving", boxes: await Promise.all(actions.map(action => action.boundingBox())) });
-      await expect(saveStatus).toHaveText(/Saving( queued)?/);
-      observations.push({ state: "saving", boxes: await Promise.all(actions.map(action => action.boundingBox())) });
-      releaseSave();
-      await expect(saveStatus).toHaveText("Save failed");
-      await expect(saveStatus.locator("svg.lucide-check")).toHaveCount(0);
-      await expect(saveStatus).toHaveAttribute("data-attention", "true");
-      await expect(saveStatus.locator("svg")).toBeVisible();
-      await expect(page.locator(".ad-save-state[role='alert']")).toContainText(/local work is preserved/i);
-      observations.push({ state: "save-failed", boxes: await Promise.all(actions.map(action => action.boundingBox())) });
-      await page.unroute(savePath, failSave);
-      await actions[0].click();
-      await expectSavedRevision(page, 2);
-      await expect(saveStatus).toHaveText("Saved");
-      await expect(saveStatus.locator("svg.lucide-check")).toBeVisible();
-      observations.push({ state: "saved", boxes: await Promise.all(actions.map(action => action.boundingBox())) });
-
-      const preflightPath = /\/design\/activities\/drafts\/[^/]+\/publication-preflight$/;
-      let releaseFailure!: () => void;
-      const failurePending = new Promise<void>(resolve => { releaseFailure = resolve; });
-      const failPreflight = async (route: Route) => {
-        await failurePending;
-        await route.fulfill({ status: 503, contentType: "application/json", body: JSON.stringify({ title: "Preflight unavailable" }) });
-      };
-      await page.route(preflightPath, failPreflight);
-      await actions[1].click();
-      const dialog = page.getByRole("dialog", { name: "Review & publish" });
-      await expect(dialog).toBeVisible();
-      observations.push({ state: "preparing", boxes: await Promise.all(actions.map(action => action.boundingBox())) });
-      releaseFailure();
-      await expect(dialog.getByRole("alert")).toContainText("Publication preflight could not be confirmed");
-      await dialog.getByRole("button", { name: "Close publication review" }).click();
-      await expect(toolbar.getByRole("alert")).toContainText("Publication preflight could not be confirmed");
-      observations.push({ state: "failed", boxes: await Promise.all(actions.map(action => action.boundingBox())) });
-      await page.unroute(preflightPath, failPreflight);
-      await actions[1].click();
-      await dialog.getByRole("button", { name: "Prepare publication", exact: true }).click();
-      await expect(dialog.getByRole("button", { name: "Publish 1.0.0", exact: true })).toBeVisible();
-      await dialog.getByRole("button", { name: "Close publication review" }).click();
-      await expect(actions[1]).toHaveText("Review & publish");
-      await expect(toolbar.getByRole("status")).toBeVisible();
-      observations.push({ state: "review", boxes: await Promise.all(actions.map(action => action.boundingBox())) });
-      await page.screenshot({ path: testInfo.outputPath("activity-authoring-toolbar.png"), fullPage: true });
-      await testInfo.attach("activity-publication-geometry", { body: JSON.stringify({ initial, observations }), contentType: "application/json" });
-      expect(state.publicationWrites).toBe(0);
-      for (const action of actions) await expect(action).toBeVisible();
-      for (const { boxes } of observations) for (let index = 0; index < boxes.length; index++) {
-        expect(boxes[index]).not.toBeNull();
-        expect(boxes[index]!.x).toBeGreaterThanOrEqual(0);
-        expect(boxes[index]!.x + boxes[index]!.width).toBeLessThanOrEqual(width);
-        expect(Math.abs(boxes[index]!.x - initial[index]!.x)).toBeLessThanOrEqual(1);
-        expect(Math.abs(boxes[index]!.y - initial[index]!.y)).toBeLessThanOrEqual(1);
-      }
-      if (width === 320 || width === 2048) {
-        state.validationMode = "invalid";
-        await openAdvancedDetails(page);
-        await page.getByRole("button", { name: "Validate saved revision", exact: true }).click();
-        const errors = page.locator(".ad-draft-context").getByRole("button", { name: /View \d+ draft errors?/ });
-        await expect(errors).toBeVisible();
-        await expect(errors).toContainText(/errors?/);
-        await page.locator("details.ad-authoring-advanced > summary").click();
-        await page.screenshot({ path: testInfo.outputPath("invalid-toolbar.png"), fullPage: true });
-        await errors.focus();
-        await page.keyboard.press("Enter");
-        await expect(page.locator(".ad-diagnostics-panel > details")).toHaveAttribute("open");
-        await expect(page.locator(".ad-diagnostics-panel .ad-diagnostic-item").first()).toBeFocused();
-      }
-    });
-  }
-}
-
 test("Activity Definition publication keeps first and later recommendation semantics while preserving exact versions", async ({ page }) => {
   const state = await mockActivityDefinitionAuthoring(page);
+  state.validationMode = "valid";
   await createBrowserActivity(page);
   const publicationDialog = page.getByRole("dialog", { name: "Review & publish" });
   const changesRegion = publicationDialog.getByRole("region", { name: "Changes", exact: true });
   const summarizedVersion = publicationDialog.locator("dt").filter({ hasText: /^Version$/ }).locator("+ dd");
 
-  await page.getByRole("button", { name: "Review & publish" }).click();
+  await reviewPublication(page);
   await expect(page.getByText("First publication", { exact: true })).toBeVisible();
   await expect(page.getByText("No published baseline exists", { exact: true })).toBeVisible();
   await expect(changesRegion).not.toBeVisible();
@@ -2400,13 +1817,7 @@ test("Activity Definition publication keeps first and later recommendation seman
   const firstPublicationToast = page.getByRole("group", { name: "Published Browser graph activity 2.0.0" });
   await expect(firstPublicationToast).toBeVisible();
   await expect(firstPublicationToast.getByRole("button", { name: "View version" })).toBeVisible();
-  await expect(page.locator(".ad-draft-context")).toContainText("2.0.0");
-  const moreActions = page.getByRole("button", { name: "More activity actions", exact: true });
-  await expect(moreActions).toBeFocused();
-  await expect(page.locator(".ad-publication-toolbar")).toHaveCount(0);
-  await expect(page.locator(".ad-save-state.is-published")).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "Review & publish", exact: true })).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "View publication", exact: true })).toHaveCount(0);
+  await expect(page.locator(".studio-editor-header")).toContainText("2.0.0");
   expect(state.recommendedVersionId).toBe("published-version-1");
 
   await firstPublicationToast.getByRole("button", { name: "View version" }).click();
@@ -2415,15 +1826,15 @@ test("Activity Definition publication keeps first and later recommendation seman
   await page.getByRole("button", { name: "Edit this version", exact: true }).click();
   await expect(page).toHaveURL(/definition=activity-def-browser.*section=editor.*version=published-version-1/);
   expect(state.draftCreationRequests).toHaveLength(0);
-  await page.getByRole("tablist", { name: "Activity Definition authoring views" }).getByRole("tab", { name: /^Inputs/ }).click();
+  await activityEditorViews(page).getByRole("tab", { name: /^Inputs/ }).click();
   await page.getByRole("button", { name: "Add input", exact: true }).click();
   await page.getByRole("textbox", { name: "Input name", exact: true }).fill("Follow up note");
   await page.getByRole("button", { name: "Add input", exact: true }).last().click();
   await expect(page).toHaveURL(/definition=activity-def-browser.*section=editor.*draft=activity-draft-browser-follow-up/);
-  await expectSavedRevision(page, 2);
+  await expectSavedRevision(page, state, 2);
   expect(state.draftCreationRequests).toEqual([{ sourceVersionId: "published-version-1", presentationLabel: null }]);
 
-  await page.getByRole("button", { name: "Review & publish" }).click();
+  await reviewPublication(page);
   await expect(page.getByText("Compared with latest published version")).toBeVisible();
   await expect(summarizedVersion).toHaveText("2.1.0");
   await publicationDialog.getByRole("button", { name: "Changes", exact: true }).click();
@@ -2436,10 +1847,7 @@ test("Activity Definition publication keeps first and later recommendation seman
   await expect(publicationDialog).not.toBeVisible();
   const laterPublicationToast = page.getByRole("group", { name: "Published Browser graph activity 3.4.5" });
   await expect(laterPublicationToast).toBeVisible();
-  await expect(page.locator(".ad-draft-context")).toContainText("3.4.5");
-  await expect(page.locator(".ad-publication-toolbar")).toHaveCount(0);
-  await expect(page.locator(".ad-save-state.is-published")).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "View publication", exact: true })).toHaveCount(0);
+  await expect(page.locator(".studio-editor-header")).toContainText("3.4.5");
   expect(state.recommendedVersionId).toBe("published-version-1");
   expect(state.requestedVersions).toEqual(["2.0.0", "3.4.5"]);
   expect(state.publicationWrites).toBe(2);
@@ -2448,10 +1856,7 @@ test("Activity Definition publication keeps first and later recommendation seman
 
   await laterPublicationToast.getByRole("button", { name: "Dismiss notification" }).click();
   await expect(laterPublicationToast).toHaveCount(0);
-  await moreActions.click();
-  const history = page.locator(".ad-authoring-history");
-  await history.locator("summary").click();
-  await history.getByRole("button", { name: "Versions", exact: true }).click();
+  await openManagement(page, "Versions");
   await expect(page.getByRole("tab", { name: "Versions", exact: true })).toHaveAttribute("aria-selected", "true");
 });
 
@@ -2507,14 +1912,11 @@ test("reusable activity Run Overview stays readable with keyboard disclosures at
 
 test("published recommendation is placed exactly, dispatched once, and inspected as one activity", async ({ page }) => {
   const state = await mockActivityDefinitionAuthoring(page);
+  state.validationMode = "valid";
   await createBrowserActivity(page);
 
   await expect(page.locator("[data-graph-root-location]")).toContainText("Sequence");
-  state.validationMode = "valid";
-  await page.getByRole("button", { name: "Validate saved revision" }).click();
-  await page.locator(".ad-diagnostics-panel > details > summary").click();
-  await expect(page.getByText("Valid draft")).toBeVisible();
-  await page.getByRole("button", { name: "Review & publish" }).click();
+  await reviewPublication(page);
   const version = await openPublicationVersion(page.getByRole("dialog", { name: "Review & publish" }));
   await version.fill("2.0.0");
   await page.getByRole("button", { name: "Publish 2.0.0" }).click();
@@ -2569,28 +1971,28 @@ test("published recommendation is placed exactly, dispatched once, and inspected
 
 test("Activity Definition publication reconciles an ambiguous response without duplicate writes", async ({ page }) => {
   const state = await mockActivityDefinitionAuthoring(page);
+  state.validationMode = "valid";
   state.publishMode = "ambiguous";
   await createBrowserActivity(page);
 
-  await page.getByRole("button", { name: "Review & publish" }).click();
+  await reviewPublication(page);
   const publicationDialog = page.getByRole("dialog", { name: "Review & publish" });
   await openPublicationVersion(publicationDialog);
   await expect(publicationDialog.getByText("Minimum valid version: 1.0.0")).toBeVisible();
   await page.getByRole("button", { name: "Publish 1.0.0" }).click();
   await expect(publicationDialog).not.toBeVisible();
   await expect(page.getByRole("group", { name: "Published Browser graph activity 1.0.0" })).toBeVisible();
-  await expect(page.getByRole("button", { name: "More activity actions", exact: true })).toBeFocused();
-  await expect(page.locator(".ad-publication-toolbar")).toHaveCount(0);
   expect(state.publicationWrites).toBe(1);
   expect(state.receiptLookups).toBe(1);
 });
 
 test("Activity Definition publication stays open and recoverable when its outcome is unknown", async ({ page }) => {
   const state = await mockActivityDefinitionAuthoring(page);
+  state.validationMode = "valid";
   state.publishMode = "unknown";
   await createBrowserActivity(page);
 
-  await page.getByRole("button", { name: "Review & publish" }).click();
+  await reviewPublication(page);
   const publicationDialog = page.getByRole("dialog", { name: "Review & publish" });
   await openPublicationVersion(publicationDialog);
   await page.getByRole("button", { name: "Publish 1.0.0" }).click();
@@ -2601,16 +2003,16 @@ test("Activity Definition publication stays open and recoverable when its outcom
 
   await publicationDialog.getByRole("button", { name: "Reconcile authoritative status" }).click();
   await expect(publicationDialog).toBeVisible();
-  await expect(page.getByRole("button", { name: "View publication" })).toHaveCount(0);
   expect(state.publicationWrites).toBe(1);
 });
 
 test("Activity Definition publication blocks invalid preflight and reopens stale head review without writes", async ({ page }) => {
   const state = await mockActivityDefinitionAuthoring(page);
+  state.validationMode = "valid";
   await createBrowserActivity(page);
   state.preflightMode = "invalid";
 
-  await page.getByRole("button", { name: "Review & publish" }).click();
+  await reviewPublication(page);
   await expect(page.getByRole("heading", { name: "Resolve these issues before publishing", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Publish 1.0.0" })).toBeDisabled();
   expect(state.publicationWrites).toBe(0);
@@ -4005,57 +3407,17 @@ async function createBrowserActivity(page: Page, theme = "light") {
   await page.getByRole("textbox", { name: "Display name" }).fill("Published browser activity");
   await selectSequenceComposition(page);
   await page.getByRole("button", { name: "Create" }).click();
-  await expectSavedRevision(page, 1, 15_000);
-  await openAdvancedDetails(page);
+  await expectSaved(page);
 }
 
-async function openEditorHistory(page: Page) {
-  await openMoreActions(page);
-  const history = page.locator(".ad-authoring-history");
-  await history.locator(":scope > summary").click();
-  await expect(history).toHaveJSProperty("open", true);
-  return history;
+async function openManagement(page: Page, section: "Versions" | "Drafts" | "Details") {
+  await page.getByRole("button", { name: "More activity actions", exact: true }).click();
+  await page.getByRole("menuitem", { name: section, exact: true }).click();
 }
 
-async function openEditorDetails(page: Page) {
-  const history = await openEditorHistory(page);
-  await history.getByRole("button", { name: "Details", exact: true }).click();
-}
-
-async function openMoreActions(page: Page) {
-  const details = page.locator("details.ad-authoring-more-actions");
-  await expect(details).toBeVisible();
-  if (await details.evaluate(element => (element as HTMLDetailsElement).open)) return;
-  await details.locator(":scope > summary").click();
-  await expect(details).toHaveJSProperty("open", true);
-}
-
-async function openAdvancedDetails(page: Page) {
-  const details = page.locator("details.ad-authoring-advanced, details.ad-technical-disclosure").first();
-  if (await details.evaluate(element => element.classList.contains("ad-authoring-advanced"))) await openMoreActions(page);
-  await expect(details).toBeVisible();
-  if (await details.evaluate(element => (element as HTMLDetailsElement).open)) return;
-  await details.locator("summary").click();
-  await expect(details).toHaveJSProperty("open", true);
-}
-
-async function expectSavedRevision(page: Page, revision: number, timeout = 15_000) {
-  await expect(page.locator(".ad-draft-context").getByRole("status", { name: "Saved", exact: true })).toHaveText("Saved", { timeout });
-  const details = page.locator("details.ad-authoring-advanced");
-  const moreActions = page.locator("details.ad-authoring-more-actions");
-  const moreActionsWereOpen = await moreActions.count() > 0 && await moreActions.evaluate(element => (element as HTMLDetailsElement).open);
-  const wasOpen = await details.evaluate(element => (element as HTMLDetailsElement).open);
-  if (!wasOpen) await openAdvancedDetails(page);
-  const savedRevision = page.locator(".ad-authoring-identity dt").filter({ hasText: "Saved revision" }).locator("..").locator("dd");
-  await expect(savedRevision).toHaveText(String(revision), { timeout });
-  if (!wasOpen) {
-    await details.locator("summary").click();
-    await expect(details).toHaveJSProperty("open", false);
-  }
-  if (await moreActions.count() && !moreActionsWereOpen && await moreActions.evaluate(element => (element as HTMLDetailsElement).open)) {
-    await moreActions.locator(":scope > summary").click();
-    await expect(moreActions).toHaveJSProperty("open", false);
-  }
+async function expectSavedRevision(page: Page, state: { draft: { revision: number } }, revision: number) {
+  await expect.poll(() => state.draft.revision, { timeout: 15_000 }).toBe(revision);
+  await expectSaved(page);
 }
 
 async function selectSequenceComposition(page: Page) {
@@ -4284,3 +3646,21 @@ for (const width of [320, 1440, 2552]) for (const theme of ["light", "dark"]) {
     await page.screenshot({ path: testInfo.outputPath("activity-collection.png"), fullPage: true });
   });
 }
+
+test("the keyboard undoes and restores a step of a reusable activity", async ({ page }) => {
+  const state = await mockActivityDefinitionAuthoring(page);
+  await createBrowserActivity(page);
+  await addPaletteActivity(page, "Delay");
+  const steps = page.locator(".wf-sequence-step");
+  await expect(steps).toHaveCount(1);
+  await steps.first().click();
+  await page.keyboard.press("Control+z");
+  await expect(steps).toHaveCount(0);
+  await page.keyboard.press("Control+y");
+  await expect(steps).toHaveCount(1);
+  // The search field keeps its own undo.
+  await page.getByRole("searchbox", { name: "Search activity palette" }).press("Control+z");
+  await expect(steps).toHaveCount(1);
+  await expectSaved(page);
+  expect(JSON.stringify(state.draft.provider.payload)).toContain("delay-v1");
+});
