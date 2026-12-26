@@ -425,7 +425,8 @@ namespace Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.Migration
                     ReadableMessageProtocol = table.Column<string>(type: "longtext", nullable: false, collation: "utf8mb4_0900_bin"),
                     ReadableJournalCodec = table.Column<string>(type: "longtext", nullable: false, collation: "utf8mb4_0900_bin"),
                     SeenAt = table.Column<long>(type: "bigint", nullable: false),
-                    LeaseUntil = table.Column<long>(type: "bigint", nullable: false, defaultValue: 0L)
+                    LeaseUntil = table.Column<long>(type: "bigint", nullable: false, defaultValue: 0L),
+                    LagMs = table.Column<int>(type: "int", nullable: false, defaultValue: 0)
                 },
                 constraints: table =>
                 {
