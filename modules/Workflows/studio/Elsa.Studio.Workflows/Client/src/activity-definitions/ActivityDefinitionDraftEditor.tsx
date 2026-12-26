@@ -28,7 +28,7 @@ import {
   type StudioWorkflowRunInputEditorContribution
 } from "@elsa-workflows/studio-sdk";
 import { codeActivityProviderKey, type ActivityDefinitionDraftView, type ActivityDefinitionVersionView, type ActivityDefinitionWorkspaceContribution } from "./activityDefinitionTypes";
-import { activityDesignKeys, createActivityDefinitionDraft, createActivityDefinitionConflictCopy, getActivityDefinitionVersion, replaceActivityDefinitionDraft, useActivityAuthoringCapabilities, useActivityContractExpressionDescriptors, useActivityDefinition, useFullActivityDefinitionDraft, useFullActivityDefinitionVersion, validateActivityDefinitionDraft } from "./activityDesignApi";
+import { activityDesignKeys, createActivityDefinitionDraft, createActivityDefinitionConflictCopy, getActivityDefinition, getActivityDefinitionVersion, replaceActivityDefinitionDraft, useActivityAuthoringCapabilities, useActivityContractExpressionDescriptors, useActivityDefinition, useFullActivityDefinitionDraft, useFullActivityDefinitionVersion, validateActivityDefinitionDraft } from "./activityDesignApi";
 import { validateActivityDefinitionCandidate, validateActivityDefinitionVersionCandidate } from "./activityDesignApi";
 import { activityDiagnosticSeverity } from "./activityDiagnosticSeverity";
 import {
@@ -159,15 +159,22 @@ export function ActivityDefinitionDraftEditor({ agentWorkspace = false, context,
   const version = shown?.version ?? (!draftId ? versionQuery.data : undefined);
   const initialDraft = shown?.draft ?? (draftId ? query.data : version ? publishedEditorDocument(version) : undefined);
   // A draft can't be edited once it is published. The activity's latest version can: editing that starts a new draft.
-  const openedPublishedDraft = !shown && draftId && query.data?.status.toLowerCase() === "published";
-  // The page empties cached definitions when the session or its restored history changes, and then reads them again.
-  const definitionUnknown = !definitionQuery.data && !definitionQuery.isError;
-  const publishedAs = openedPublishedDraft ? definitionQuery.data?.definition.headVersionId : undefined;
+  const openedPublishedDraft = !shown && Boolean(draftId) && query.data?.status.toLowerCase() === "published";
+  // Read apart from the cached definition, which can date from before the publication.
+  const publishedAs = useQuery({
+    queryKey: [...activityDesignKeys.fullDefinitionDraft(draftId ?? ""), "published-as", scope],
+    queryFn: async ({ signal }) => (await getActivityDefinition(context, definitionId, signal)).definition.headVersionId ?? null,
+    enabled: openedPublishedDraft,
+    gcTime: 0,
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
+    retry: false
+  });
   useEffect(() => {
-    if (publishedAs) onOpenVersion(definitionId, publishedAs);
-  }, [definitionId, publishedAs]);
-  const loading = !shown && (openedPublishedDraft && definitionUnknown || Boolean(publishedAs) || (draftId ? query.isPending || query.isFetching && !query.isFetchedAfterMount : versionQuery.isPending || versionQuery.isFetching && !versionQuery.isFetchedAfterMount));
-  const failed = !shown && (draftId ? query.isError : versionQuery.isError);
+    if (openedPublishedDraft && publishedAs.data) onOpenVersion(definitionId, publishedAs.data);
+  }, [definitionId, openedPublishedDraft, publishedAs.data]);
+  const loading = !shown && (openedPublishedDraft && (publishedAs.isPending || publishedAs.isFetching || Boolean(publishedAs.data)) || (draftId ? query.isPending || query.isFetching && !query.isFetchedAfterMount : versionQuery.isPending || versionQuery.isFetching && !versionQuery.isFetchedAfterMount));
+  const failed = !shown && (draftId ? query.isError || openedPublishedDraft && publishedAs.isError : versionQuery.isError);
 
   if (loading || failed || !initialDraft || initialDraft.definitionId !== definitionId || version && version.versionId !== (shown?.version?.versionId ?? versionId)) return <StudioEditorPage
     title={definitionQuery.data?.definition.displayName?.trim() || "Activity"}
@@ -175,8 +182,8 @@ export function ActivityDefinitionDraftEditor({ agentWorkspace = false, context,
     breadcrumbs={<StudioShellBreadcrumbs items={[editorHome(backTo, workspaceContribution, agentWorkspace)]} current="Activity"
       renderLink={item => <StudioLink href={item.href} navigateToStudioPath={() => onBack()}>{item.label}</StudioLink>} />}
     loading={loading}
-    error={loading ? null : `The server did not return this ${draftId ? "draft" : "version"}. It may have been removed, or you may not have access to it.`}
-    onRetry={() => { void (draftId ? query.refetch() : versionQuery.refetch()); }}
+    error={loading ? null : `The server did not return this ${openedPublishedDraft ? "activity" : draftId ? "draft" : "version"}. It may have been removed, or you may not have access to it.`}
+    onRetry={() => { void (openedPublishedDraft ? publishedAs.refetch() : draftId ? query.refetch() : versionQuery.refetch()); }}
   />;
 
   if (!shown) setOpened({ documentKey, draft: initialDraft, version });

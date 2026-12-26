@@ -17,7 +17,8 @@ import type {
   WorkflowDefinitionVersionDetails,
   WorkflowDraft,
   WorkflowFolder,
-  WorkflowFolderDetail
+  WorkflowFolderDetail,
+  WorkflowVersionSummary
 } from "./workflowTypes";
 import {
   ApiCapabilityUnavailableError,
@@ -260,6 +261,24 @@ export async function getWorkflowDefinitionVersion(context: StudioEndpointContex
     state: expandStateFromWire(details.state),
     activityPresentation: normalizeActivityPresentation(details.activityPresentation)
   };
+}
+
+const versionRestoreRelation = "workflow-version-restore";
+
+/** Whether the server can restore and delete versions. */
+export function supportsWorkflowVersionChanges(context: StudioEndpointContext) {
+  return hasCapabilityLink(context, capabilityIds.workflowDesign, versionRestoreRelation);
+}
+
+/** Makes the content of an older version the newest version, and the draft. Refused with `draft-has-changes` when that loses work. */
+export async function restoreWorkflowVersion(context: StudioEndpointContext, versionId: string, replaceDraftChanges: boolean) {
+  const path = await resolveCapabilityLink(context, capabilityIds.workflowDesign, versionRestoreRelation, { versionId });
+  return context.http.postJson<WorkflowVersionSummary>(path, { replaceDraftChanges });
+}
+
+export async function deleteWorkflowVersion(context: StudioEndpointContext, versionId: string) {
+  const path = await resolveCapabilityLink(context, capabilityIds.workflowDesign, "workflow-versions", { versionId });
+  await context.http.deleteJson<unknown>(path);
 }
 
 export async function updateDraft(context: StudioEndpointContext, draft: WorkflowDraft) {

@@ -21,7 +21,7 @@ import { useNativeBlockAuthority } from "../../blocks/nativeBlockAuthority";
 import { getDialogs } from "../../shared/dialogs";
 import { getNotifications } from "../../shared/notifications";
 import { clearApiCapabilityCache } from "../../shared/capabilities";
-import { activityDesignKeys } from "../activityDesignApi";
+import { activityDesignKeys, redactActivityDefinitionManagementCache } from "../activityDesignApi";
 import { clearActivityDefinitionRecoveryForIdentity, createActivityDefinitionRecoveryStore } from "../activityDefinitionRecovery";
 import { activityDefinitionsObservationEvent, type ActivityDefinitionsObservation } from "../activityDefinitionObservability";
 import type { ActivityDefinitionDraftView, ActivityDefinitionManagementView, ActivityDefinitionVersionView } from "../activityDefinitionTypes";
@@ -394,25 +394,52 @@ describe("Activity Definition authoring", () => {
     expect([...rendered.container.querySelectorAll("button")].find(button => button.textContent?.startsWith("Edit implementation"))!.disabled).toBe(false);
   });
 
-  it("waits for the published version when the session starts again while a published draft opens", async () => {
-    const definition = { ...editableDefinition(), definition: { ...definitionIdentity(), headVersionId: "activity-version-1" } };
-    const answers: (() => void)[] = [];
+  it("asks the server for the published version, also when the cached definition is from before the publication", async () => {
+    const onOpenVersion = vi.fn();
+    const published = (headVersionId: string) => ({ ...editableDefinition(), definition: { ...definitionIdentity(), headVersionId } });
+    let answer = (_definition: ReturnType<typeof published>) => {};
     const rendered = renderPage({
-      path: "/workflows/activity-definitions?definition=activity-def-1&section=editor&draft=activity-draft-1",
-      contributions: [editingContribution()],
+      editor: { draftId: "activity-draft-1", onOpenVersion },
+      seedDefinition: published("activity-version-0"),
       getJson: async url => {
-        if (url === "/design/activities/drafts/activity-draft-1") return fullDraft({ revision: 3, status: "Published", payload: { edit: 0 } });
-        if (url === "/design/activities/definitions/activity-def-1") return new Promise(resolve => { answers.push(() => resolve(definition)); });
+        if (url === "/design/activities/drafts/activity-draft-1") return fullDraft({ revision: 3, status: "Published" });
+        if (url === "/design/activities/definitions/activity-def-1") return new Promise(resolve => { answer = resolve; });
         return publishedEditorGet()(url);
       }
     });
-    await vi.waitFor(() => expect(answers).toHaveLength(1));
-    window.dispatchEvent(new Event(authSessionStartedEvent));
-    await vi.waitFor(() => expect(answers).toHaveLength(2));
+    await vi.waitFor(() => expect(rendered.queryClient.isFetching()).toBeGreaterThan(0));
     await new Promise(resolve => window.setTimeout(resolve, 50));
-    answers.forEach(answer => answer());
-    await waitForText(rendered.container, "Edit implementation");
-    expect(new URLSearchParams(window.location.search).get("version")).toBe("activity-version-1");
+    expect(onOpenVersion).not.toHaveBeenCalled();
+    answer(published("activity-version-1"));
+    await vi.waitFor(() => expect(onOpenVersion.mock.calls).toEqual([["activity-def-1", "activity-version-1"]]));
+  });
+
+  it("offers a retry when the published version of a draft can't be read", async () => {
+    const onOpenVersion = vi.fn();
+    let down = true;
+    const rendered = renderPage({
+      editor: { draftId: "activity-draft-1", onOpenVersion },
+      getJson: async url => {
+        if (url === "/design/activities/drafts/activity-draft-1") return fullDraft({ revision: 3, status: "Published" });
+        if (url === "/design/activities/definitions/activity-def-1") {
+          if (down) throw new StudioHttpError(500, "Down", null);
+          return { ...editableDefinition(), definition: { ...definitionIdentity(), headVersionId: "activity-version-1" } };
+        }
+        return publishedEditorGet()(url);
+      }
+    });
+    await waitForText(rendered.container, "The server did not return this activity.");
+    down = false;
+    [...rendered.container.querySelectorAll("button")].find(button => button.textContent === "Try again")!.click();
+    await vi.waitFor(() => expect(onOpenVersion).toHaveBeenCalledWith("activity-def-1", "activity-version-1"));
+  });
+
+  it("reads a definition again after the cache was emptied", async () => {
+    const queryClient = new QueryClient();
+    const options = { queryKey: activityDesignKeys.definition("activity-def-1"), staleTime: Infinity };
+    await queryClient.fetchQuery({ ...options, queryFn: async () => "first" });
+    await redactActivityDefinitionManagementCache(queryClient);
+    expect(await queryClient.fetchQuery({ ...options, queryFn: async () => "second" })).toBe("second");
   });
 
   it("offers a failed check again and drops the findings of the check before it", async () => {
@@ -2992,6 +3019,8 @@ function renderPage(options: {
   historyEntries?: { url: string; state: unknown }[];
   editor?: Partial<React.ComponentProps<typeof ActivityDefinitionDraftEditor>>;
   seedVersion?: ActivityDefinitionVersionView;
+  /** A definition that was read before this page, still fresh as in the real Studio. */
+  seedDefinition?: unknown;
   workspace?: StudioWorkspaceTabHandle;
 }) {
   const baseUrl = options.baseUrl ?? `test://activity-definition-authoring-${Math.random()}`;
@@ -3015,7 +3044,8 @@ function renderPage(options: {
       putJson: options.putJson ?? vi.fn()
     }
   } as unknown as StudioEndpointContext;
-  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: options.seedDefinition ? 30_000 : 0 } } });
+  if (options.seedDefinition) queryClient.setQueryData(activityDesignKeys.definition("activity-def-1"), options.seedDefinition);
   if (options.seedDraft) queryClient.setQueryData(activityDesignKeys.fullDefinitionDraft(options.seedDraft.draftId), options.seedDraft);
   if (options.seedVersion) {
     queryClient.setQueryData(activityDesignKeys.fullDefinitionVersion(options.seedVersion.versionId), options.seedVersion);
