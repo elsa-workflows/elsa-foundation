@@ -15,10 +15,10 @@ from new_mess import blobs, read_blobs
 
 MIGRATION = re.compile(r"/src/(?:.+/)?Migrations/.+\.cs$")
 NAMES = re.compile(
-    r"^\s*(?:using [\w.]+;|namespace [\w.]+;?|\[DbContext\(typeof\(\w+\)\)\]|(?:public )?partial class \w+(?: : \w+)?)[ \r]*$",
+    r"^\s*(?:using [\w.]+;|namespace [\w.]+;?|\[DbContext\(typeof\(\w+\)\)\]|(?:public )?partial class \w+(?: : \w+)?)[ \r]*\n",
     re.MULTILINE)
-FROZEN = ("The database schema is frozen for 4.0, so this file can't be added, changed or deleted, also not to rename a class it "
-          "mentions. See tools/ef/README.md.")
+FROZEN = ("The database schema is frozen for 4.0, so this file can't be added, changed or deleted. After a rename, leave the "
+          "entity names in it as they are. See tools/ef/README.md.")
 
 
 def is_migration(path: str) -> bool:
