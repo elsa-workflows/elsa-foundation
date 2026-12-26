@@ -3,8 +3,7 @@
 .dashboard-widget h3 { margin: 0; color: var(--studio-text); }
 .dashboard-widget-pinned { margin-inline-start: .5rem; color: var(--studio-text-muted); font-size: var(--studio-label-size); font-weight: 500; }
 .dashboard-widget-header p { margin: .25rem 0 0; color: var(--studio-text-muted); }
-.dashboard-widget-actions,
-.dashboard-hidden { display: flex; align-items: center; gap: .5rem; flex-wrap: wrap; }
+.dashboard-widget-actions { display: flex; align-items: center; gap: .5rem; flex-wrap: wrap; }
 .dashboard-page button:not(.studio-button, .studio-icon-button), .dashboard-page select { padding: .35rem .55rem; border: 1px solid var(--studio-border); border-radius: var(--studio-radius-sm); background: var(--studio-surface-muted); color: var(--studio-text); font: inherit; }
 .dashboard-grid { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 1rem; }
 /* A widget holds its own visually hidden text, which would otherwise lengthen the page below the app. */

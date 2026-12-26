@@ -126,30 +126,9 @@
   background: var(--studio-surface-muted);
 }
 
-.ad-contract-details-toggle:focus-visible,
-.ad-contract-default-summary:focus-visible {
+.ad-contract-details-toggle:focus-visible {
   outline: 2px solid var(--studio-focus);
   outline-offset: 2px;
-}
-
-.ad-contract-default-summary {
-  width: 100%;
-  min-height: 30px;
-  padding: 4px 8px;
-  border: 1px solid transparent;
-  border-radius: var(--studio-radius-sm);
-  color: var(--studio-text-muted);
-  background: transparent;
-  font: inherit;
-  font-size: var(--studio-label-size);
-  text-align: left;
-  cursor: pointer;
-}
-
-.ad-contract-default-summary:hover {
-  border-color: var(--studio-border);
-  color: var(--studio-text);
-  background: var(--studio-surface-muted);
 }
 
 .ad-contract-default-status {
