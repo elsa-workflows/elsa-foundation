@@ -9,12 +9,12 @@ namespace Elsa.Modularity.Tests;
 
 public sealed class SharedNuplaneHostProfilesTests
 {
-    [Theory(DisplayName = "Foundation's legacy key maps to its every-completion profile")]
+    [Theory(DisplayName = "Foundation's key maps to changed-or-pending refresh, on by default")]
     [InlineData(null, true)]
     [InlineData("invalid", true)]
     [InlineData("true", true)]
     [InlineData("false", false)]
-    public void Foundation_profile_UsesLegacyEnabledFallback_AndEveryEligibleCompletion(string? setting, bool enabled)
+    public void Foundation_profile_IsEnabledByDefault_AndReloadsForChangesOnly(string? setting, bool enabled)
     {
         using var configuration = NuplaneHostTestComposition.CreateConfiguration(setting);
         using var services = NuplaneHostTestComposition.BuildProfile(configuration, foundation: true);
@@ -22,7 +22,7 @@ public sealed class SharedNuplaneHostProfilesTests
 
         Assert.Equal(enabled, options.Enabled);
         Assert.True(options.AutoReload);
-        Assert.Equal(NuplaneRefreshTrigger.EveryEligibleCompletion, options.RefreshTrigger);
+        Assert.Equal(NuplaneRefreshTrigger.ChangedOrPending, options.RefreshTrigger);
         Assert.NotNull(options.OnReloadResults);
     }
 

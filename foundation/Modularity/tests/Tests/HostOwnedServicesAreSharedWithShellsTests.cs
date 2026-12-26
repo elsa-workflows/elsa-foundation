@@ -395,9 +395,7 @@ public sealed class HostOwnedServicesAreSharedWithShellsTests
 
         Assert.Equal(initialReload, monitor.CurrentValue.AutoReload);
         Assert.True(monitor.CurrentValue.Enabled);
-        Assert.Equal(
-            foundationNuplane ? NuplaneRefreshTrigger.EveryEligibleCompletion : NuplaneRefreshTrigger.ChangedOrPending,
-            monitor.CurrentValue.RefreshTrigger);
+        Assert.Equal(NuplaneRefreshTrigger.ChangedOrPending, monitor.CurrentValue.RefreshTrigger);
 
         content.SetReloadOnPackageChange(!initialReload);
         configuration.Reload();

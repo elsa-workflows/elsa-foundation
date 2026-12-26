@@ -91,7 +91,7 @@ public sealed class EmbeddedFoundationShellHostingTests
             var profile = app.Services.GetRequiredService<IOptionsMonitor<NuplaneIntegrationOptions>>().CurrentValue;
             Assert.True(profile.Enabled);
             Assert.True(profile.AutoReload);
-            Assert.Equal(NuplaneRefreshTrigger.EveryEligibleCompletion, profile.RefreshTrigger);
+            Assert.Equal(NuplaneRefreshTrigger.ChangedOrPending, profile.RefreshTrigger);
 
             using var client = app.GetTestClient();
             Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync("/health/ready")).StatusCode);

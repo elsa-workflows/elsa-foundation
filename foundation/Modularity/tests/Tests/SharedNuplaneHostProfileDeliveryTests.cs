@@ -8,15 +8,15 @@ public sealed class SharedNuplaneHostProfileDeliveryTests
 {
     private static readonly ResolvedPackage Notes = new("Elsa.Samples.Nuplane.Notes", "1.1.0", "local-packages", "/packages/notes", DateTimeOffset.UnixEpoch, "feed");
 
-    [Fact(DisplayName = "Foundation processes every eligible completion and preserves pending work while disabled")]
-    public async Task FoundationDelivery_EveryCompletionAndDisabledPendingWork_ArePreserved()
+    [Fact(DisplayName = "Foundation reloads for a changed package only, and preserves pending work while disabled")]
+    public async Task FoundationDelivery_ReloadsForChangesOnly_AndPreservesDisabledPendingWork()
     {
         using var host = NuplaneHostTestComposition.CreateAdapter(foundation: true, "default");
 
         await host.DispatchAsync(Changed());
         await host.DispatchAsync(Unchanged());
-        Assert.Equal(2, host.Catalog.Refreshes);
-        Assert.Equal(2, host.Registry.Reloads);
+        Assert.Equal(1, host.Catalog.Refreshes);
+        Assert.Equal(1, host.Registry.Reloads);
 
         var failure = new InvalidOperationException("catalog unavailable");
         host.Catalog.Failure = failure;
@@ -31,7 +31,7 @@ public sealed class SharedNuplaneHostProfileDeliveryTests
         await host.DispatchAsync(Unchanged());
 
         Assert.Equal(refreshesWithPendingWork + 1, host.Catalog.Refreshes);
-        Assert.Equal(3, host.Registry.Reloads);
+        Assert.Equal(2, host.Registry.Reloads);
     }
 
     [Fact(DisplayName = "Workbench does not create reload work while disabled or when configuration alone changes")]
