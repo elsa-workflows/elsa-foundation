@@ -1635,6 +1635,9 @@ components:
         definitionId: { type: string }
         version: { type: string }
         createdAt: { type: string, format: date-time }
+        restoredFromVersion:
+          type: [string, 'null']
+          description: The number of the version whose content this version restored. That version may be deleted.
     WorkflowDefinitionVersion:
       type: object
       required: [id, version, definition, state, layout]

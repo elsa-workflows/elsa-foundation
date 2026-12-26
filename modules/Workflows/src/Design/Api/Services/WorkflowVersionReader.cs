@@ -48,7 +48,7 @@ internal sealed class WorkflowVersionReader(IServiceProvider services) : IWorkfl
         cancellationToken.ThrowIfCancellationRequested();
         if (string.IsNullOrWhiteSpace(definitionId)) return [];
         var listed = await versions.ListByDefinitionAsync(definitionId, cancellationToken);
-        return listed.Select(version => new WorkflowDefinitionVersionSummary(version.Id, version.Version, version.CreatedAt)).ToArray();
+        return listed.Select(version => version.ToSummary()).ToArray();
     }
 }
 

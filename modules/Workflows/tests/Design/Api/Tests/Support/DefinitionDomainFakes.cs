@@ -205,7 +205,7 @@ public sealed class DefinitionDomainFakes(IHttpContextAccessor contextAccessor)
     private sealed class PromoteCommand(DefinitionDomainFakes fakes) : IPromoteDraftToVersionCommand
     {
         public Task<string> Execute(
-            DesignOperationKey operationKey, string draftId, string? requestedVersion, string expectedStateHash, CancellationToken cancellationToken = default)
+            DesignOperationKey operationKey, string draftId, string? requestedVersion, string expectedStateHash, string? restoredFromVersion, CancellationToken cancellationToken = default)
         {
             fakes.LastPromoteOperationKey = operationKey.Value;
             fakes.LastPromoteDraftId = draftId;

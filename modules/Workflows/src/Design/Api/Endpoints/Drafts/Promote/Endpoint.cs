@@ -57,6 +57,7 @@ public sealed class Endpoint(
             command.DraftId,
             command.RequestedVersion,
             admittedStateHash,
+            restoredFromVersion: null,
             cancellationToken);
         return await versionReader.ReadAsync(versionId, cancellationToken);
     }

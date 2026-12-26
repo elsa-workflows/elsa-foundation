@@ -243,6 +243,7 @@ namespace Elsa.Workflows.Design.Persistence.EntityFrameworkCore.Migrations.Workf
                     DefinitionId = table.Column<string>(type: "nvarchar(128)", maxLength: 128, nullable: false, collation: "Latin1_General_100_BIN2"),
                     DefinitionIdLookupHash = table.Column<string>(type: "nvarchar(64)", maxLength: 64, nullable: false, collation: "Latin1_General_100_BIN2"),
                     SourceDraftId = table.Column<string>(type: "nvarchar(max)", nullable: true),
+                    RestoredFromVersion = table.Column<string>(type: "nvarchar(128)", maxLength: 128, nullable: true),
                     StateSource = table.Column<string>(type: "nvarchar(max)", nullable: true),
                     SourceCreatedAt = table.Column<DateTimeOffset>(type: "datetimeoffset", nullable: true),
                     SchemaVersion = table.Column<string>(type: "nvarchar(32)", maxLength: 32, nullable: false),

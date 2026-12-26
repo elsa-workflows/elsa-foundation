@@ -88,6 +88,8 @@ export interface WorkflowVersionSummary {
   id: string;
   version: string;
   createdAt: string;
+  /** The number of the version whose content this version restored. That version may be deleted. */
+  restoredFromVersion?: string | null;
 }
 
 export interface WorkflowDefinitionVersionDetails {

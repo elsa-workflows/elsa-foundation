@@ -11,7 +11,7 @@ using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 namespace Elsa.Workflows.Design.Persistence.EntityFrameworkCore.Migrations.WorkflowsDesign.PostgreSql
 {
     [DbContext(typeof(WorkflowsDesignPostgreSqlDbContext))]
-    [Migration("20261226041255_Initial")]
+    [Migration("20261226092832_Initial")]
     partial class Initial
     {
         /// <inheritdoc />
@@ -567,6 +567,10 @@ namespace Elsa.Workflows.Design.Persistence.EntityFrameworkCore.Migrations.Workf
                     b.Property<DateTimeOffset>("LastModifiedAt")
                         .IsConcurrencyToken()
                         .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("RestoredFromVersion")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)");
 
                     b.Property<string>("SchemaVersion")
                         .IsRequired()

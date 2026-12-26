@@ -70,7 +70,7 @@ public sealed class Endpoint(
         var restored = await draftStore.FindByWorkflowDefinitionIdAsync(old.DefinitionId, cancellationToken);
         if (restored?.Id != draftId || Hash(restored.State) != Hash(old.State))
             throw new WorkflowDraftChangedException(draftId);
-        return await versions.ReadAsync(await promoteDraft.Execute(key, draftId, null, WorkflowDraftStateHash.Compute(restored.StateSource), cancellationToken), cancellationToken);
+        return await versions.ReadAsync(await promoteDraft.Execute(key, draftId, null, WorkflowDraftStateHash.Compute(restored.StateSource), old.Version, cancellationToken), cancellationToken);
     }
 
     private static string Hash(WorkflowDefinitionState state) => WorkflowAuthoringRevision.Snapshot(state.ToStateView()).Hash;

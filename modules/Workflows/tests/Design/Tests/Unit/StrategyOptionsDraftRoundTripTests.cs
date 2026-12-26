@@ -42,7 +42,7 @@ public sealed class StrategyOptionsDraftRoundTripTests
         string versionId;
         using (var scope = host.Services.CreateScope())
             versionId = await scope.ServiceProvider.GetRequiredService<IPromoteDraftToVersionCommand>()
-                .Execute(WorkflowsDesignTestHost.TestOperationKey, draftId, requestedVersion: null, stateHash);
+                .Execute(WorkflowsDesignTestHost.TestOperationKey, draftId, requestedVersion: null, stateHash, restoredFromVersion: null);
 
         var version = await host.GetVersionAsync(versionId);
         Assert.NotNull(version);

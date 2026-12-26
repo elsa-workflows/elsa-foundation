@@ -79,6 +79,7 @@ export async function workflowVersionsJourney(page: Page, info: TestInfo, captur
   const [saved, restored] = versions.filter(version => version.id !== first.id && version.id !== second.id)
     .sort((left, right) => left.version.localeCompare(right.version, undefined, { numeric: true }));
   await expect(entry(restored.version)).toContainText("Latest");
+  await expect(entry(restored.version)).toContainText(`Restored from version ${first.version}`);
   await expect(entry(second.version), "A restore publishes nothing").toContainText("Published");
   await expect(restore, "The focus stays where the author was").toBeFocused();
   expect(await durationOfDraft(), "The author continues from the old content").toBe("00:10:00");
