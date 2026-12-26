@@ -13,6 +13,12 @@ vi.mock("../../activity-definitions/activityDesignApi", () => ({ listActivities:
 
 const template = { id: "starter", revision: "1", name: "Order starter", createdAt: "2026-12-25", lastModifiedAt: "2026-12-25",
   content: { state: { rootActivity: null, variables: [], inputs: [], outputs: [] }, layout: [], activityPresentation: [] } } as unknown as WorkflowTemplate;
+const auth = vi.hoisted(() => ({ permissions: undefined as string[] | undefined }));
+vi.mock("@elsa-workflows/studio-sdk", async original => {
+  const sdk = await original<typeof import("@elsa-workflows/studio-sdk")>();
+  return { ...sdk, useMay: () => (permission: string) => !auth.permissions || sdk.hasEffectivePermission(auth.permissions, permission) };
+});
+
 let host: HTMLDivElement;
 let root: Root;
 const button = (name: string) => [...document.querySelectorAll<HTMLButtonElement>("button")].find(item => (item.ariaLabel ?? item.textContent) === name)!;
@@ -24,11 +30,23 @@ beforeEach(async () => {
   setDialogs({ confirm: async () => true } as unknown as ElsaStudioModuleApi["dialogs"]);
   host = document.body.appendChild(document.createElement("div"));
   root = createRoot(host);
-  const props = { context: {}, ai: {}, navigate: vi.fn() } as unknown as Parameters<typeof WorkflowTemplatesPage>[0];
-  flushSync(() => root.render(<QueryClientProvider client={new QueryClient()}><WorkflowTemplatesPage {...props} /></QueryClientProvider>));
+  show();
   await vi.waitFor(() => expect(host.textContent).toContain("1 template"));
 });
-afterEach(() => { flushSync(() => root.unmount()); host.remove(); });
+afterEach(() => { flushSync(() => root.unmount()); host.remove(); auth.permissions = undefined; });
+
+function show() {
+  const props = { context: {}, ai: {}, navigate: vi.fn() } as unknown as Parameters<typeof WorkflowTemplatesPage>[0];
+  flushSync(() => root.render(<QueryClientProvider client={new QueryClient()}><WorkflowTemplatesPage {...props} /></QueryClientProvider>));
+}
+
+it("shows a reader the templates without creating, copying or deleting them", async () => {
+  auth.permissions = ["*:read"];
+  show();
+  await vi.waitFor(() => expect(host.textContent).toContain("1 template"));
+  expect(button("New template")).toBeUndefined();
+  expect(button("Actions for Order starter")).toBeUndefined();
+});
 
 it("hides the templates once the user may no longer see them, also when the next load fails for another reason", async () => {
   vi.mocked(listWorkflowTemplates).mockRejectedValue(new StudioHttpError(403, "Forbidden"));

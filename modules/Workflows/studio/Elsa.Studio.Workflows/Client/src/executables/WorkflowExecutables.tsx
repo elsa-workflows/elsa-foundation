@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { Play } from "lucide-react";
-import { useStudioListError, qualifyStudioBackendPath, type StudioEndpointContext, type StudioAssistantRegistry, type StudioWorkflowRunInputEditorContribution } from "@elsa-workflows/studio-sdk";
+import { useMay, useStudioListError, qualifyStudioBackendPath, type StudioEndpointContext, type StudioAssistantRegistry, type StudioWorkflowRunInputEditorContribution } from "@elsa-workflows/studio-sdk";
 import { StatusChip, StudioAlert, StudioCollectionPage, StudioTimestamp, type OverflowMenuItem } from "@elsa-workflows/studio-ui";
 import { updateWorkflowDefinitionIdInUrl } from "../definitions/workflowDefinitionUrl";
 import { formatExecutableRoot, getExecutableReferenceStatus } from "../editor/editorHelpers";
@@ -13,6 +13,7 @@ import { listExecutables } from "../runs/runtimeApi";
 import { dispatchAiAction, findAiAction } from "../shared/editorListHelpers";
 import { getNotifications, useNotificationGuard } from "../shared/notifications";
 import { StudioLink, defaultStudioPathNavigation } from "../shared/StudioLink";
+import { workflowPermissions } from "../shared/workflowPermissions";
 import { listDefinitions } from "../workflow-model/workflowDesignApi";
 import type { WorkflowExecutableListScope, WorkflowExecutableSummary } from "../workflow-model/workflowTypes";
 import { executableMatchesDefinitionSearch, getExecutableDefinitionIds, loadDefinitionNames } from "./executableDefinitionNames";
@@ -29,15 +30,17 @@ const views: { id: WorkflowExecutableListScope; label: string }[] = [
 const partSize = 100;
 const noNames: ReadonlyMap<string, string> = new Map();
 
-export function WorkflowExecutables({ context, ai, runInputEditors, browse, onBrowseChange, canBrowseDefinitions = true, canManagePublications = false }: {
+export function WorkflowExecutables({ context, ai, runInputEditors, browse, onBrowseChange, canBrowseDefinitions = true, publishingAvailable = false }: {
   context: StudioEndpointContext;
   ai: StudioAssistantRegistry;
   runInputEditors: StudioWorkflowRunInputEditorContribution[];
   browse: ExecutableBrowseLocation;
   onBrowseChange(browse: ExecutableBrowseLocation): void;
   canBrowseDefinitions?: boolean;
-  canManagePublications?: boolean;
+  publishingAvailable?: boolean;
 }) {
+  const may = useMay();
+  const canManagePublications = publishingAvailable && may(workflowPermissions.publish);
   const [shown, setShown] = useState(partSize);
   const [error, setError] = useState("");
   const [status, setStatus] = useState("");
@@ -96,8 +99,8 @@ export function WorkflowExecutables({ context, ai, runInputEditors, browse, onBr
     const published = canManagePublications ? getPublishedWorkflowDefinitionIds(executable) : [];
     const forEachWorkflow = (ids: string[], label: string) => (id: string) => ids.length === 1 ? label : `${label} · ${nameOf(id)}${names.has(id) ? ` (${id})` : ""}`;
     return [
-      { id: "run", label: "Run", disabled: !target || run.runningArtifactId !== null, title: target ? undefined : "Only a published executable can run.",
-        onSelect: () => { if (!target) return; clearFeedback(); void run.request(target); } },
+      ...(may(workflowPermissions.run) ? [{ id: "run", label: "Run", disabled: !target || run.runningArtifactId !== null, title: target ? undefined : "Only a published executable can run.",
+        onSelect: () => { if (!target) return; clearFeedback(); void run.request(target); } }] : []),
       ...sources.map(id => ({ id: `workflow:${id}`, label: forEachWorkflow(sources, "Open workflow")(id), onSelect: () => defaultStudioPathNavigation(`/workflows/definitions?definition=${encodeURIComponent(id)}`) })),
       ...published.map(id => ({ id: `publication:${id}`, label: forEachWorkflow(published, "Manage publication")(id), onSelect: () => openExecutablePublicationManagement(id) })),
       ...(artifactExport.supported ? [{ id: "export", label: "Export", disabled: !executable.definitionVersionId || artifactExport.exportingArtifactId !== null,

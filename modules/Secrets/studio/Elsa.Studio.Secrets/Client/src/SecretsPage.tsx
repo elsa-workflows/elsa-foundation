@@ -1,12 +1,13 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { KeyRound } from "lucide-react";
-import { StudioHttpError, isStudioWorkspaceTabClick, openStudioWorkspaceTab, useStudioPagedCollection, useStudioRouteLocation, useStudioWorkspaceTab, type StudioDialogApi, type StudioNotificationApi, type StudioEndpointContext } from "@elsa-workflows/studio-sdk";
+import { StudioHttpError, isStudioWorkspaceTabClick, openStudioWorkspaceTab, useMay, useStudioPagedCollection, useStudioRouteLocation, useStudioWorkspaceTab, type StudioDialogApi, type StudioNotificationApi, type StudioEndpointContext } from "@elsa-workflows/studio-sdk";
 import { StatusChip, StudioAlert, StudioCollectionPage, StudioTimestamp, type OverflowMenuItem } from "@elsa-workflows/studio-ui";
 import { deleteSecret, getSecretDescriptors, listSecrets, revokeSecret, rotateSecret, secretPageSize, testSecret } from "./secretsApi";
 import { statusLabel, statusTone, type RotateSecretRequest, type SecretDescriptorsResponse, type SecretMetadata, type SecretStatus } from "./secretTypes";
 import { CopySecretNameButton } from "./CopySecretNameButton";
 import { RotateSecretDialog } from "./SecretDialogs";
+import { secretPermissions } from "./secretPermissions";
 import { secretListKey, useSecretLists } from "./secretLists";
 import { readSecretBrowse, secretPath, type SecretBrowse } from "./secretNavigation";
 
@@ -24,6 +25,10 @@ export function SecretsPage({ context, dialogs, navigate, notifications }: { con
   const [busyName, setBusyName] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const lists = useSecretLists(context);
+  const may = useMay();
+  const mayDelete = may(secretPermissions.delete);
+  const mayCreate = may(secretPermissions.write);
+  const hasRowActions = mayDelete || may(secretPermissions.rotate) || may(secretPermissions.test);
 
   const { pages, paging, ...secrets } = useStudioPagedCollection([...secretListKey(context), JSON.stringify(browse)], async cursor => {
     const page = Number(cursor ?? 0);
@@ -150,10 +155,12 @@ export function SecretsPage({ context, dialogs, navigate, notifications }: { con
   const rowActions = (secret: SecretMetadata): OverflowMenuItem[] => {
     const disabled = busyName === secret.name || secret.status === "deleted";
     return [
-      { id: "rotate", label: "Rotate", disabled, onSelect: () => setRotatingName(secret.name) },
-      { id: "test", label: "Test", disabled, onSelect: () => void runTest(secret) },
-      { id: "revoke", label: "Revoke", disabled: disabled || secret.status === "revoked", destructive: true, onSelect: () => void revoke(secret) },
-      { id: "delete", label: "Delete", disabled, destructive: true, onSelect: () => void remove(secret) }
+      ...(may(secretPermissions.rotate) ? [{ id: "rotate", label: "Rotate", disabled, onSelect: () => setRotatingName(secret.name) }] : []),
+      ...(may(secretPermissions.test) ? [{ id: "test", label: "Test", disabled, onSelect: () => void runTest(secret) }] : []),
+      ...(mayDelete ? [
+        { id: "revoke", label: "Revoke", disabled: disabled || secret.status === "revoked", destructive: true, onSelect: () => void revoke(secret) },
+        { id: "delete", label: "Delete", disabled, destructive: true, onSelect: () => void remove(secret) }
+      ] : [])
     ];
   };
 
@@ -161,7 +168,7 @@ export function SecretsPage({ context, dialogs, navigate, notifications }: { con
     <StudioCollectionPage title="Secrets" description="Store passwords and keys once. Their values stay hidden."
       resource={{ singular: "secret", plural: "secrets" }} {...secrets} getKey={secret => secret.name}
       onRefresh={async () => { setError(null); await Promise.all([secrets.onRefresh(), descriptorQuery.refetch()]); }}
-      create={{ onCreate: () => openEditor(), disabled: !descriptors }}
+      create={mayCreate ? { onCreate: () => openEditor(), disabled: !descriptors } : undefined}
       search={{ value: browse.search, onChange: narrow("search"), inputRef: searchInput }}
       filters={[
         { label: "Type", value: browse.type, onChange: narrow("type"), options: toOptions(descriptors?.types) },
@@ -170,13 +177,13 @@ export function SecretsPage({ context, dialogs, navigate, notifications }: { con
         { label: "Status", value: browse.status, onChange: narrow("status"), options: secretStatuses.map(status => ({ value: status, label: statusLabel(status) })) }
       ]}
       paging={{ ...paging, totalCount: pages[0]?.totalCount ?? 0 }}
-      onOpen={secret => openEditor(secret.name)} rowActions={{ getLabel: secret => secret.name, getItems: rowActions }}
+      onOpen={secret => openEditor(secret.name)} rowActions={hasRowActions ? { getLabel: secret => secret.name, getItems: rowActions } : undefined}
       incomplete={descriptorsFailed ? {
-        message: `Secret options could not be refreshed. ${descriptors ? "Previously loaded options remain available." : "Create a secret after retrying."}`,
+        message: `Secret options could not be refreshed.${descriptors ? " Previously loaded options remain available." : mayCreate ? " Create a secret after retrying." : ""}`,
         onRetry: () => void descriptorQuery.refetch()
       } : undefined}
       notice={error ? <StudioAlert tone="danger" dismiss={{ label: "Dismiss error", onDismiss: () => { setError(null); searchInput.current?.focus(); } }}>{error}</StudioAlert> : null}
-      empty={{ icon: <KeyRound size={20} />, description: "Create a secret to use it in your workflows." }}
+      empty={{ icon: <KeyRound size={20} />, description: mayCreate ? "Create a secret to use it in your workflows." : "Creating a secret requires permission to write secrets." }}
       columns={[
         { id: "name", header: "Name", render: secret => {
           const displayName = secret.displayName || secret.name;

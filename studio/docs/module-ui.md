@@ -198,7 +198,10 @@ to another part, such as a folder or view, starts with an empty list. The page i
 
 Without the hook, keep the last good items while a refresh fails: the page then reports the error above them.
 Clear the items when the user lost access to them: `useStudioListError` tells for a React Query result, and forgets what was loaded before.
-Apply a successful action to the local items before refreshing, so that a failed refresh can't show the old state. Omit `create` when the user may not create.
+Apply a successful action to the local items before refreshing, so that a failed refresh can't show the old state. Offer only what the user may do. `useMay` from the SDK tells it with the permission that the server asks for, wildcards included:
+`const may = useMay();` and `create={may("services:manage") ? { onCreate } : undefined}`. Leave out row actions and `selection`
+in the same way, and let the empty text say which access is missing. When the server decides per item, follow its answer instead.
+The server still checks every request.
 The [Weather sample](../../modules/Samples.WeatherForecast/studio/Elsa.Studio.Samples.WeatherForecast/Client/src/module.tsx)
 is the smallest complete module, and Connections adds search, creation and details.
 

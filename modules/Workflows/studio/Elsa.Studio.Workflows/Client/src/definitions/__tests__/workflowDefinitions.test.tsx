@@ -11,6 +11,12 @@ import { registerWorkflowAssistant } from "../../assistant/workflowAssistant";
 import type { WorkflowDefinitionSummary } from "../../workflow-model/workflowTypes";
 import { WorkflowDefinitions } from "../WorkflowDefinitions";
 
+const auth = vi.hoisted(() => ({ permissions: undefined as string[] | undefined }));
+vi.mock("@elsa-workflows/studio-sdk", async original => {
+  const sdk = await original<typeof import("@elsa-workflows/studio-sdk")>();
+  return { ...sdk, useMay: () => (permission: string) => !auth.permissions || sdk.hasEffectivePermission(auth.permissions, permission) };
+});
+
 const hostDialogs = getDialogs();
 const permissions = { canAssignTags: true, canManageFolders: true, canManageTags: true, canShareViews: true };
 const finance = { id: "finance", name: "Finance", parentId: null, revision: "r1" };
@@ -54,6 +60,7 @@ const markDeleted = (id: string, deleted: boolean) => { definitions = definition
 const context = { baseUrl: "https://elsa.test", http: { getJson, postJson, putJson, deleteJson } } as unknown as StudioEndpointContext;
 
 beforeEach(() => {
+  auth.permissions = undefined;
   definitions = [
     { id: "invoice", name: "Invoice evaluator", latestVersion: "2", publishedVersion: "1", publishedVersionId: "v1", publicationState: "published", draftId: "d1", tags: [{ tagId: "team", valueId: "sales" }] },
     { id: "order", name: "Order intake", draftId: "d2" }
@@ -105,6 +112,30 @@ it("offers only what the server supports without folders, tags, views and favori
   expect([...host.querySelectorAll("[role=tab]")].map(item => item.textContent)).toEqual(["All", "Recycle bin"]);
   expect(host.textContent).not.toContain("Saved view");
   expect(await openMenu("Order intake")).toEqual(["Show executables", "Delete"]);
+});
+
+it("offers a reader no action that changes workflows, in the list and in the Recycle bin", async () => {
+  auth.permissions = ["*:read"];
+  answers = { "/tags": async () => ({ items: [], permissions: {} }) };
+  await open();
+  expect(button("New workflow")).toBeUndefined();
+  expect(host.querySelector("input[type=checkbox]")).toBeNull();
+  expect(await openMenu("Invoice evaluator")).toEqual(["Show executables", "Add to favorites"]);
+
+  definitions = definitions.map(item => ({ ...item, deletedAt: "2026-01-01T00:00:00Z" }));
+  click(tab("Recycle bin"));
+  await vi.waitFor(() => expect(row("Order intake")!.textContent).toContain("Deleted"));
+  expect(row("Order intake")!.querySelector("[aria-haspopup=menu]")).toBeNull();
+});
+
+it("lets a user who may only assign tags select workflows, but not delete them", async () => {
+  auth.permissions = ["*:read"];
+  answers = { "/tags": async () => ({ items: [], permissions: { canAssignTags: true } }) };
+  await open();
+  await vi.waitFor(() => expect(host.querySelector("input[type=checkbox]")).not.toBeNull());
+  click(host.querySelector("tbody input[type=checkbox]")!);
+  expect(button("Edit tags")).toBeDefined();
+  expect(button("Delete")).toBeUndefined();
 });
 
 it("leaves out of a link what the server doesn't support without folders, tags, views and favorites", async () => {

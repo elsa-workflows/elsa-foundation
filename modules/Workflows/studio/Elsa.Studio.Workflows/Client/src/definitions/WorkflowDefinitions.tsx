@@ -1,12 +1,13 @@
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Star, Workflow } from "lucide-react";
-import { qualifyStudioBackendPath, useStudioPagedCollection, useStudioRouteLocation, useStudioTimeZone, useStudioWorkspaceWhenActive, type StudioEndpointContext, type StudioAssistantRegistry, type StudioWorkflowRunInputEditorContribution } from "@elsa-workflows/studio-sdk";
+import { qualifyStudioBackendPath, useMay, useStudioPagedCollection, useStudioRouteLocation, useStudioTimeZone, useStudioWorkspaceWhenActive, type StudioEndpointContext, type StudioAssistantRegistry, type StudioWorkflowRunInputEditorContribution } from "@elsa-workflows/studio-sdk";
 import { CopyableIdentifier, StatusChip, StudioButton, StudioCollectionPage, StudioField, StudioTimestamp, type OverflowMenuItem, type StudioCollectionPageColumn, type StudioCollectionPageFilter } from "@elsa-workflows/studio-ui";
 import { capabilityIds, hasCapabilityLink } from "../shared/capabilities";
 import { dispatchAiAction, findAiAction } from "../shared/editorListHelpers";
 import { getNotifications, notifySuccess } from "../shared/notifications";
 import { StudioLink } from "../shared/StudioLink";
+import { workflowPermissions } from "../shared/workflowPermissions";
 import { WorkflowTagFilters } from "../tags/WorkflowTagFilters";
 import { useWorkflowPageAssistant } from "../assistant/useWorkflowLibraryAssistant";
 import { applyListStateChange, libraryAttachment, libraryKind } from "../assistant/workflowLibraryAssistant";
@@ -49,6 +50,8 @@ export function WorkflowDefinitions({ context, ai, assistant, onOpen, createRequ
 }) {
   useStudioTimeZone();
   const client = useQueryClient();
+  const may = useMay();
+  const mayManage = may(workflowPermissions.manage);
   const address = useStudioRouteLocation();
   const whenActive = useStudioWorkspaceWhenActive();
   const [requested, setRequested] = useState(() => parseWorkflowDefinitionBrowseLocation(address.search));
@@ -114,8 +117,8 @@ export function WorkflowDefinitions({ context, ai, assistant, onOpen, createRequ
   useEffect(() => {
     if (!createRequested) return;
     onCreateRequestHandled?.();
-    openCreate();
-  }, [createRequested, onCreateRequestHandled, openCreate]);
+    if (mayManage) openCreate();
+  }, [createRequested, mayManage, onCreateRequestHandled, openCreate]);
 
   // The assistant sees the list only once everything it is told about it is known, so that a change it proposes doesn't go stale by itself.
   const settled = !list.loading && !list.error && !tagCatalog.isLoading && !savedViews.isLoading;
@@ -139,15 +142,15 @@ export function WorkflowDefinitions({ context, ai, assistant, onOpen, createRequ
     { id: "restore", label: "Restore", onSelect: () => void actions.restore(definition) },
     { id: "delete-permanently", label: "Delete permanently", destructive: true, onSelect: () => void actions.removePermanently(definition) }
   ] : [
-    ...(definition.publishedVersionId ? [{ id: "run", label: "Run", onSelect: () => setRun(current => ({ id: (current?.id ?? 0) + 1, definition })) }] : []),
+    ...(definition.publishedVersionId && may(workflowPermissions.run) ? [{ id: "run", label: "Run", onSelect: () => setRun(current => ({ id: (current?.id ?? 0) + 1, definition })) }] : []),
     { id: "executables", label: "Show executables", onSelect: () => openPath(`/workflows/executables?definition=${encodeURIComponent(definition.id)}`) },
     ...(canMove ? [{ id: "move", label: "Move to folder", onSelect: () => setDialog({ kind: "move", definitions: [definition] }) }] : []),
+    ...(canTag ? [{ id: "tags", label: "Edit tags", onSelect: () => setDialog({ kind: "tags", definitions: [definition] }) }] : []),
     ...(organized ? [
-      { id: "tags", label: "Edit tags", onSelect: () => setDialog({ kind: "tags", definitions: [definition] }) },
       { id: "favorite", label: definition.favorite ? "Remove from favorites" : "Add to favorites", onSelect: () => void actions.setFavorite(definition, !definition.favorite) }
     ] : []),
     ...(explain ? [{ id: "explain", label: "Explain", onSelect: () => dispatchAiAction(ai, explain, definition) }] : []),
-    { id: "delete", label: "Delete", destructive: true, onSelect: () => void actions.remove([definition]) }
+    ...(mayManage ? [{ id: "delete", label: "Delete", destructive: true, onSelect: () => void actions.remove([definition]) }] : [])
   ];
 
   const unavailable = [tagCatalog, savedViews].filter(item => item.isError);
@@ -172,7 +175,7 @@ export function WorkflowDefinitions({ context, ai, assistant, onOpen, createRequ
     <StudioCollectionPage title="Workflow definitions" description="The workflows you design. Open one to edit it."
       resource={{ singular: "workflow", plural: "workflows" }} getKey={definition => definition.id}
       {...list} paging={{ ...list.paging, totalCount }} incomplete={incomplete} notice={actions.notice}
-      create={inRecycleBin ? undefined : { onCreate: openCreate }}
+      create={mayManage && !inRecycleBin ? { onCreate: openCreate } : undefined}
       search={{ value: location.search, onChange: search => change({ search }) }}
       views={{
         options: organized ? views : views.filter(view => view.id !== "favorites"),
@@ -193,17 +196,17 @@ export function WorkflowDefinitions({ context, ai, assistant, onOpen, createRequ
           onChanged={() => { void client.invalidateQueries({ queryKey: folderKey }); void lists.refresh(); }} />
       } : undefined}
       onOpen={definition => onOpen(definition.id)}
-      rowActions={{ getLabel: definition => definition.name, getItems: menu }}
-      selection={inRecycleBin ? undefined : {
+      rowActions={mayManage || !inRecycleBin ? { getLabel: definition => definition.name, getItems: menu } : undefined}
+      selection={!inRecycleBin && (mayManage || canMove || canTag) ? {
         selected, onChange: setSelected, getLabel: definition => definition.name,
         actions: chosen => <>
           {(canMove || canTag) && chosen.length > bulkLimit ? <span>Select at most {bulkLimit} workflows to move or tag them.</span> : null}
           {canMove ? <StudioButton disabled={actions.busy || chosen.length > bulkLimit} onClick={() => setDialog({ kind: "move", definitions: chosen })}>Move to folder</StudioButton> : null}
           {canTag ? <StudioButton disabled={actions.busy || chosen.length > bulkLimit} onClick={() => setDialog({ kind: "tags", definitions: chosen })}>Edit tags</StudioButton> : null}
-          <StudioButton variant="danger" disabled={actions.busy} onClick={() => void actions.remove(chosen)}>{actions.busy ? "Deleting…" : "Delete"}</StudioButton>
+          {mayManage ? <StudioButton variant="danger" disabled={actions.busy} onClick={() => void actions.remove(chosen)}>{actions.busy ? "Deleting…" : "Delete"}</StudioButton> : null}
         </>
-      }}
-      empty={{ icon: <Workflow size={20} />, description: folderId ? "Create a workflow here, or move workflows to this folder." : "Create a workflow to automate a process." }}
+      } : undefined}
+      empty={{ icon: <Workflow size={20} />, description: !mayManage ? "Creating a workflow requires workflow design access." : folderId ? "Create a workflow here, or move workflows to this folder." : "Create a workflow to automate a process." }}
       columns={columns()} />
     {create.dialog}
     <Suspense fallback={null}>

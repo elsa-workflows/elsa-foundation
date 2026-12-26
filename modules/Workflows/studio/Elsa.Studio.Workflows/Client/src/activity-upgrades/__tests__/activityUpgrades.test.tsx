@@ -8,10 +8,10 @@ import type { ActivityUpgradeApplyResult, ActivityUpgradePlan } from "../activit
 import { clearApiCapabilityCache } from "../../shared/capabilities";
 
 const auth = vi.hoisted(() => ({ permissions: undefined as string[] | undefined }));
-vi.mock("@elsa-workflows/studio-sdk", async original => ({
-  ...await original<object>(),
-  useOptionalAuthContext: () => auth.permissions && { session: { status: "authenticated", permissions: auth.permissions } }
-}));
+vi.mock("@elsa-workflows/studio-sdk", async original => {
+  const sdk = await original<typeof import("@elsa-workflows/studio-sdk")>();
+  return { ...sdk, useMay: () => (permission: string) => !auth.permissions || sdk.hasEffectivePermission(auth.permissions, permission) };
+});
 
 const upgrades = "/workflows/activity-definitions/upgrades";
 let unmount: (() => void) | undefined;
