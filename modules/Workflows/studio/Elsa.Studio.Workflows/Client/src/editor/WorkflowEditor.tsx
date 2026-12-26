@@ -23,7 +23,7 @@ import type { WorkflowEditorDocumentAdapter } from "./WorkflowEditorDocumentAdap
 import { activityPaletteNotice, getActivityPaletteContext, isActivityOfferedInContext } from "../canvas/activityPaletteContext";
 import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { ArrowLeft, Boxes, Copy, Download, Flag, PackageOpen, Plus, Send, Sparkles, Upload } from "lucide-react";
-import { authSessionEndedEvent, authSessionStartedEvent, expressionEditorSessionEndedEvent, useStudioWorkspaceTitle, type StudioActivityPropertyEditorContribution, type StudioAssistantRegistry, type StudioEndpointContext, type StudioExpressionEditorContribution, type StudioExpressionToolingClient, type StudioWorkflowDesignerPanelContribution, type StudioWorkflowRunInputEditorContribution, type StudioTestStimulusEditorContribution } from "@elsa-workflows/studio-sdk";
+import { authSessionEndedEvent, authSessionStartedEvent, expressionEditorSessionEndedEvent, useMay, useStudioWorkspaceTitle, type StudioActivityPropertyEditorContribution, type StudioAssistantRegistry, type StudioEndpointContext, type StudioExpressionEditorContribution, type StudioExpressionToolingClient, type StudioWorkflowDesignerPanelContribution, type StudioWorkflowRunInputEditorContribution, type StudioTestStimulusEditorContribution } from "@elsa-workflows/studio-sdk";
 import type { ActivityCatalogItem, ActivityExecutionStateSummary, ActivityNode, ValidationError, WorkflowDraft, WorkflowInput } from "../workflow-model/workflowTypes";
 import {
   collectActivityNodeIds,
@@ -71,7 +71,7 @@ import {
   createNodeId,
   dispatchAiAction,
   describeWorkflowError,
-  findAiAction,
+  useAiAction,
   getDraftSignature,
   groupActivityPalette,
   normalizeWorkflowError,
@@ -125,6 +125,7 @@ import { useDraftHistory } from "./useDraftHistory";
 import { editorCommandHistory, forgetRemovedNodes, useWorkflowDocument, type WorkflowDraftRecipe } from "./workflowDocument";
 import { useWorkflowCanvas } from "./useWorkflowCanvas";
 import { useWorkflowGraphOperationBatch } from "../assistant/useWorkflowGraphOperationBatch";
+import { workflowPermissions } from "../shared/workflowPermissions";
 import { useWorkflowPersistence } from "./useWorkflowPersistence";
 import { useWorkflowActivityDataSelection } from "../expressions/useWorkflowActivityDataSelection";
 import { resolveWorkflowActivityCanvasTarget } from "./workflowActivityCanvasTarget";
@@ -222,6 +223,12 @@ export function WorkflowEditor({
   onBack(): void;
 }) {
   const publicationUnavailableReason = operations?.publishing.state === "unavailable" ? operations.publishing.reason ?? "Publication is unavailable on this backend." : undefined;
+  const may = useMay();
+  const mayEdit = may(workflowPermissions.manage);
+  const mayRunLive = may(workflowPermissions.run);
+  const mayTest = may(workflowPermissions.publish);
+  // Publishing also turns the draft into a version.
+  const mayPublish = mayTest && mayEdit;
   const [saveTemplateOpen, setSaveTemplateOpen] = useState(false);
   const [templatesAvailable, setTemplatesAvailable] = useState(false);
   useEffect(() => {
@@ -336,7 +343,7 @@ export function WorkflowEditor({
   const retryLoad = useCallback(() => {
     void reload().catch(e => setError(describeWorkflowError(e, "Could not load the workflow editor.")));
   }, [reload, setError]);
-  const editorDoc = usePinnedEditorDocument({ document: editableDoc, context, definitionId, catalog });
+  const editorDoc = usePinnedEditorDocument({ document: editableDoc, context, definitionId, catalog, mayEdit });
   const { draft, frames, selectedNodeId } = editorDoc.state;
   const commitNativeBlock = useWorkflowNativeBlockCommit(editorDoc, { prepareEdit, recordEdit, cancelPreparedEdit });
   const { loadDraft, editDraft, editDraftAndSelect, select, navigateToScope, resetToRoot, startTestRun } = editorDoc;
@@ -373,7 +380,7 @@ export function WorkflowEditor({
     selectedBpmnElement,
     canAddActivitiesToCanvas: scopeAllowsAuthoring
   } = useWorkflowScope({ context, draft, frames, selectedNodeId, catalog, activityDescriptors, availabilityDiagnostics });
-  const canAddActivitiesToCanvas = scopeAllowsAuthoring && !editorDoc.pinned;
+  const canAddActivitiesToCanvas = scopeAllowsAuthoring && !editorDoc.readOnly;
   const promotionCapabilities = useActivityAuthoringCapabilities(context);
   const promotionExpressionSupport = useMemo(() => composePromotionExpressionSupport(expressionEditors), [expressionEditors]);
   const elements = isBpmnDesigner ? bpmnPaletteElements : emptyGraphElements;
@@ -464,7 +471,7 @@ export function WorkflowEditor({
   // Live HTTP requests need only the published runtime artifact; they do not depend on export support.
   const publishedRuntimeExecutable = executableArtifactExport.publishedTarget;
   const publicationActions = usePublicationActions({
-    context, definitionId, enabled: !documentAdapter, busy, status: publicationStatus, setError,
+    context, definitionId, enabled: !documentAdapter && may(workflowPermissions.publish), busy, status: publicationStatus, setError,
     onChanged: () => {
       executableArtifactExport.reload();
       return reloadPublication();
@@ -536,9 +543,9 @@ export function WorkflowEditor({
       catalogByVersion
     );
   }, [catalogByVersion, expressionEditors, propertyEditors]);
-  const findRisksAction = findAiAction(ai, "assistant.workflows.find-draft-risks");
-  const proposeUpdateAction = findAiAction(ai, "assistant.workflows.propose-update");
-  const explainVersionAction = findAiAction(ai, "assistant.workflows.explain-version");
+  const findRisksAction = useAiAction(ai, "assistant.workflows.find-draft-risks");
+  const proposeUpdateAction = useAiAction(ai, "assistant.workflows.propose-update");
+  const explainVersionAction = useAiAction(ai, "assistant.workflows.explain-version");
   const versionAssistant = useMemo(() => ({ ai, controller: assistant, explainAction: explainVersionAction }), [ai, explainVersionAction, assistant]);
   const aiProviderAvailable = useAiProviderAvailability(ai);
 
@@ -557,7 +564,7 @@ export function WorkflowEditor({
     elements,
     // A compensation scope's steps change only through its step list, never by a palette drop on the canvas.
     canAddActivitiesToCanvas: canAddActivitiesToCanvas && scope?.slot.id !== compensationStepsSlotId,
-    readOnly: editorDoc.pinned,
+    readOnly: editorDoc.readOnly,
     selectedNodeId,
     editDraft,
     editDraftAndSelect,
@@ -777,7 +784,7 @@ export function WorkflowEditor({
   }, [catalog.length, catalogByVersion, draft?.state.rootActivity, editDraft]);
 
   // Mirror the live design onto window for the assistant's out-of-band tooling.
-  useWorkflowContextBridge({ controller: assistant, clientId: ai.clientId, details, draft, selectedNode, selectedNodeId, selectedDescriptor, inspectedNode, inspectedDescriptor, inspectedIsScopeOwner, catalogByVersion, historical: editorDoc.pinned, validationErrors: combinedValidationErrors,
+  useWorkflowContextBridge({ controller: assistant, clientId: ai.clientId, details, draft, selectedNode, selectedNodeId, selectedDescriptor, inspectedNode, inspectedDescriptor, inspectedIsScopeOwner, catalogByVersion, historical: editorDoc.readOnly, validationErrors: combinedValidationErrors,
     assistantResource: documentAdapter?.assistantResource });
 
   // Memoized so contributed panels get a stable context identity and can bail out of re-renders
@@ -871,7 +878,7 @@ export function WorkflowEditor({
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (canvasView !== "designer" || editorDoc.pinned) return;
+      if (canvasView !== "designer" || editorDoc.readOnly) return;
       const clipboardShortcut = matchActivityClipboardShortcut(event);
       if (canvasMenu) {
         // The browser has its own Ctrl+D.
@@ -897,9 +904,9 @@ export function WorkflowEditor({
 
     window.addEventListener("keydown", handleKeyDown, true);
     return () => window.removeEventListener("keydown", handleKeyDown, true);
-  }, [canvasMenu, canvasView, copySelectedActivities, duplicateSelectedActivities, editorDoc.pinned, pasteCopiedActivities]);
+  }, [canvasMenu, canvasView, copySelectedActivities, duplicateSelectedActivities, editorDoc.readOnly, pasteCopiedActivities]);
 
-  useUndoShortcuts(canvasView === "designer" && !editorDoc.pinned, undo, redo);
+  useUndoShortcuts(canvasView === "designer" && !editorDoc.readOnly, undo, redo);
 
   // Enter a slot from the inspector list or a canvas slot badge, along the planned frame path: a slot
   // holding a single canvas container is descended THROUGH (the canvas shows the container's contents),
@@ -1173,7 +1180,7 @@ export function WorkflowEditor({
   }, [scopeOwner]);
   const decisionCatalogItem = paletteCatalog.find(item => isBpmnDecisionType(item.activityTypeKey));
   const addBpmnDecision = () => {
-    if (editorDoc.pinned || !selectedBpmnElement || !decisionCatalogItem) return;
+    if (editorDoc.readOnly || !selectedBpmnElement || !decisionCatalogItem) return;
     const decision = createActivityNode(decisionCatalogItem, createNodeId(decisionCatalogItem));
     updateScopeOwnerBpmnPayload(current => bindBpmnDecision(current, selectedBpmnElement.elementId, decision));
   };
@@ -1184,7 +1191,7 @@ export function WorkflowEditor({
     onChangeFlow: updateSelectedBpmnFlow,
     onSetDefaultFlow: setSelectedBpmnDefaultFlow,
     targetLabelFor: bpmnFlowTargetLabel,
-    readOnly: editorDoc.pinned,
+    readOnly: editorDoc.readOnly,
     isDecision: isBpmnDecisionType(selectedNode ? catalogByVersion.get(selectedNode.activityVersionId)?.activityTypeKey : undefined),
     conversionBlockedReason: bpmnGatewayConversionBlocker(scopeOwner, selectedBpmnElement),
     onAddDecision: decisionCatalogItem ? addBpmnDecision : undefined
@@ -1452,7 +1459,7 @@ export function WorkflowEditor({
     bpmnRoutingPanel: bpmnInspectorProps && selectedNode ? <BpmnElementConfiguration {...bpmnInspectorProps} showElementName={false} /> : undefined,
     bpmnDetailsPanel: bpmnInspectorProps && selectedNode ? <BpmnElementNameField element={bpmnInspectorProps.element} onChangeElement={bpmnInspectorProps.onChangeElement} readOnly={bpmnInspectorProps.readOnly} label="BPMN element name" /> : undefined,
     context,
-    readOnly: editorDoc.pinned,
+    readOnly: editorDoc.readOnly,
     draftId: draft.id,
     expressionTooling: resolvedExpressionTooling,
     expressionEditorSessionScope,
@@ -1544,12 +1551,12 @@ export function WorkflowEditor({
       />) : null}
     </>}</div>
   };
-  const testRunPanels = documentAdapter ? [] : [testRunPanel];
+  const testRunPanels = documentAdapter || !mayTest ? [] : [testRunPanel];
   const inspector: StudioEditorTabbedPanel = selectedNode || bpmnElement ? {
     title: "Inspector",
     subject: bpmnElement ? bpmnElement.name?.trim() || bpmnElementTypeLabel(bpmnElement) : inspectedLabel,
     menu: [
-      ...(selectedNode && isFlowchartScope ? [{ id: "start", label: "Set as start", icon: <Flag size={15} />, disabled: editorDoc.pinned || selectedNode.nodeId === flowchartStartNodeId,
+      ...(selectedNode && isFlowchartScope ? [{ id: "start", label: "Set as start", icon: <Flag size={15} />, disabled: editorDoc.readOnly || selectedNode.nodeId === flowchartStartNodeId,
         title: selectedNode.nodeId === flowchartStartNodeId ? "The workflow already starts here" : undefined, onSelect: () => setStartNode(selectedNode.nodeId) }] : []),
       ...(selectedNode && inspectedIsHttpEndpoint ? [{ id: "http-request", label: "Send HTTP test request…", icon: <Send size={15} />, disabled: editorDoc.pinned || !publishedRuntimeExecutable?.artifactId,
         title: publishedRuntimeExecutable?.artifactId ? "Sends a real request to the published workflow" : "Publish this workflow before testing its HTTP endpoint", onSelect: () => setHttpTestRequestActivityId(selectedNode.nodeId) }] : []),
@@ -1596,7 +1603,7 @@ export function WorkflowEditor({
     expressionBoundary: promotionExpressionSupport,
     refreshCatalog,
     validate: async (document, referenceContext) => {
-      if (!editorDoc.canEdit() || editorDoc.pinned || (!documentAdapter && !persistedDraft)) return { state: "unavailable", messages: ["Candidate validation is unavailable for this resource."] };
+      if (!editorDoc.canEdit() || (!documentAdapter && !persistedDraft)) return { state: "unavailable", messages: ["Candidate validation is unavailable for this resource."] };
       const candidate = { ...draft, state: workflowPromotionState(draft.state, document, referenceContext), layout: document.layout, activityPresentation: document.activityPresentation };
       if (documentAdapter) return documentAdapter.validateCandidate?.(context, candidate) ?? { state: "unavailable", messages: ["This resource does not provide candidate validation."] };
       return validateWorkflowCandidate(context, persistedDraft!, candidate);
@@ -1620,7 +1627,7 @@ export function WorkflowEditor({
     onCopyFailed: (label: string) => setStatus(`Could not copy ${label}.`)
   };
   const saveNow = () => { if (!busy) saveFromToolbar(); };
-  const saveWhenEditing = editorDoc.pinned ? undefined : saveNow;
+  const saveWhenEditing = editorDoc.readOnly ? undefined : saveNow;
   const pageSaveState: StudioEditorSaveState = metadataFailed
     ? { state: "failed", message: "The server did not accept the name and description.", onRetry: saveWhenEditing }
     : saveState.state === "failed" ? {
@@ -1630,50 +1637,51 @@ export function WorkflowEditor({
     : saveState.state === "unsaved" ? { ...saveState, onSave: saveWhenEditing }
     : saveState;
   const pinnedReason = editorDoc.pinned ? "Go back to editing first." : undefined;
+  const runLive = () => { void runPublishedWorkflow(); };
   const publishing = operation === "publicationPreflight" || operation === "promoting" || operation === "publishing";
   const startingTestRun = operation === "testRunPreparing" || operation === "testRunStarting";
   const issues = [
-    ...toEditorIssues(combinedValidationErrors, { activityLabels, onSelectNode: goToValidationNode, onSetAsStartNode: isFlowchartScope ? setStartNode : undefined }),
+    ...toEditorIssues(combinedValidationErrors, { activityLabels, onSelectNode: goToValidationNode, onSetAsStartNode: isFlowchartScope && !editorDoc.readOnly ? setStartNode : undefined }),
     ...(draftValidations.available === false || draftValidations.status === "error"
       ? [{ id: "unavailable", tone: "warning" as const, message: "The server can't check this workflow now. Some problems may only show when you publish." }] : [])
   ];
   const assistantActionTitle = aiProviderAvailable ? undefined : assistantUnavailableTitle;
   const menu: OverflowMenuItem[] = [
-    { id: "autosave", label: "Autosave", selection: { type: "checkbox", checked: autosaveEnabled }, onSelect: () => setAutosaveEnabled(!autosaveEnabled) },
-    ...(documentAdapter ? [{ id: "copy", label: "Save a copy…", icon: <Boxes size={15} />, onSelect: () => setSaveTemplateOpen(true) }]
+    ...(mayEdit ? [{ id: "autosave", label: "Autosave", selection: { type: "checkbox", checked: autosaveEnabled }, onSelect: () => setAutosaveEnabled(!autosaveEnabled) } satisfies OverflowMenuItem] : []),
+    ...(!mayEdit ? [] : documentAdapter ? [{ id: "copy", label: "Save a copy…", icon: <Boxes size={15} />, onSelect: () => setSaveTemplateOpen(true) }]
       : templatesAvailable ? [{ id: "template", label: "Save as template…", icon: <Boxes size={15} />, disabled: busy, onSelect: () => setSaveTemplateOpen(true) }] : []),
     ...(!documentAdapter && findRisksAction ? [{ id: "risks", group: "Assistant", label: "Review risks", icon: <Sparkles size={15} />, disabled: busy || !aiProviderAvailable, title: assistantActionTitle,
       onSelect: () => dispatchAiAction(ai, findRisksAction, { definition: details.definition, draft }) }] : []),
-    ...(!documentAdapter && proposeUpdateAction ? [{ id: "propose", group: "Assistant", label: "Propose an update", icon: <Sparkles size={15} />, disabled: busy || !aiProviderAvailable, title: assistantActionTitle,
+    ...(!documentAdapter && mayEdit && proposeUpdateAction ? [{ id: "propose", group: "Assistant", label: "Propose an update", icon: <Sparkles size={15} />, disabled: busy || !aiProviderAvailable, title: assistantActionTitle,
       onSelect: () => dispatchAiAction(ai, proposeUpdateAction, { definition: details.definition, draft }) }] : []),
     { id: "export", group: "Import and export", label: "Export JSON", icon: <Download size={15} />, onSelect: exportJson },
-    ...(!documentAdapter && executableArtifactExport.supported ? [{ id: "artifact", group: "Import and export", label: "Export artifact", icon: <PackageOpen size={15} />, disabled: busy || !publishedExecutable,
+    ...(!documentAdapter && executableArtifactExport.supported && may(workflowPermissions.readPublishing) ? [{ id: "artifact", group: "Import and export", label: "Export artifact", icon: <PackageOpen size={15} />, disabled: busy || !publishedExecutable,
       title: publishedExecutable ? "Download the compiled workflow for a runtime engine" : "Publish this workflow first. Only a published version is compiled.",
       onSelect: () => { void exportExecutableArtifact(); } }] : []),
     ...(!documentAdapter && canUseBpmnInterchange ? [
-      { id: "import-bpmn", group: "Import and export", label: "Import BPMN…", icon: <Upload size={15} />, disabled: busy, title: "Replaces this process", onSelect: () => bpmnFileInputRef.current?.click() },
+      ...(mayEdit ? [{ id: "import-bpmn", group: "Import and export", label: "Import BPMN…", icon: <Upload size={15} />, disabled: busy, title: "Replaces this process", onSelect: () => bpmnFileInputRef.current?.click() }] : []),
       { id: "export-bpmn", group: "Import and export", label: "Export BPMN", icon: <Download size={15} />, onSelect: () => { void exportBpmn(); } }
     ] : []),
     ...publicationActions
   ];
   const dataViews = ([["variables", "Variables"], ["inputs", "Inputs"], ["outputs", "Outputs"]] as const).map(([id, label]) => ({
-    id, label, count: draft.state[id]?.length ?? 0, content: <fieldset className="wf-snapshot-properties" disabled={editorDoc.pinned}>
+    id, label, count: draft.state[id]?.length ?? 0, content: <fieldset className="wf-snapshot-properties" disabled={editorDoc.readOnly}>
       <VariableRenameContext.Provider value={documentAdapter ? null : { scopeId: workflowVariableScopeId, onVariableRenamed: variableRename.onVariableRenamed }}>
         <WorkflowDataView section={id} draft={draft} descriptors={dataDescriptors} onStateChange={updateDraftState} />
       </VariableRenameContext.Provider>
     </fieldset>
   }));
-  const designer = <StudioEditorWorkspace ref={workspaceRef} storageId="workflow" canvasLabel="Workflow designer canvas" palette={palette}
+  const designer = <StudioEditorWorkspace ref={workspaceRef} storageId="workflow" canvasLabel="Workflow designer canvas" palette={mayEdit ? palette : undefined}
     inspector={inspector}>
     <div className="wf-canvas-shell">
           {frames.length ? <ScopeBreadcrumb frames={visibleFrames} onNavigate={next => navigateToScope(next, null)} /> : null}
-          {draft.state.rootActivity ? <NativeBlockCommands
+          {mayEdit && draft.state.rootActivity ? <NativeBlockCommands
             endpoint={context}
             bpmnImportFile={frames.length === 0 ? bpmnImportFile : null}
             onBpmnImportFileConsumed={() => setBpmnImportFile(null)}
             context={{
               document: { rootActivity: draft.state.rootActivity, layout: draft.layout, activityPresentation: draft.activityPresentation ?? [], workflowVariables: draft.state.variables ?? [] },
-              catalog, scope: frames, canEdit: editorDoc.canEdit() && canAddActivitiesToCanvas && !isUnsupportedDesigner && !editorDoc.pinned,
+              catalog, scope: frames, canEdit: editorDoc.canEdit() && canAddActivitiesToCanvas && !isUnsupportedDesigner,
               referenceContext: [Object.fromEntries(Object.entries(draft.state).filter(([key]) => key !== "rootActivity"))],
               sourceKey: JSON.stringify([draft, persistedDraft, selectedCanvasNodeIds, documentAdapter?.assistantResource?.revision(), descriptorStatus]),
               expressionScopePreservation: composeExpressionScopePreservation(expressionEditors)
@@ -1681,7 +1689,7 @@ export function WorkflowEditor({
             selectedNodeIds={selectedCanvasNodeIds}
             createPosition={nextNativeBlockPosition(authoringNodes, selectedNodeId)}
             validate={async document => {
-              if (!editorDoc.canEdit() || editorDoc.pinned || (!documentAdapter && !persistedDraft)) return { state: "unavailable", messages: ["Candidate validation is unavailable for this resource."] };
+              if (!editorDoc.canEdit() || (!documentAdapter && !persistedDraft)) return { state: "unavailable", messages: ["Candidate validation is unavailable for this resource."] };
               const candidate = { ...draft, state: nativeBlockWorkflowState(draft.state, document), layout: document.layout, activityPresentation: document.activityPresentation };
               if (documentAdapter) return documentAdapter.validateCandidate?.(context, candidate) ?? { state: "unavailable", messages: ["This resource does not provide candidate validation."] };
               return validateWorkflowCandidate(context, persistedDraft!, candidate);
@@ -1754,7 +1762,7 @@ export function WorkflowEditor({
           ) : <GraphAuthoringCanvas
             canvasRef={canvasRef}
             nodeActions={nodeActions}
-            nodeResize={isFlowchartDesigner && !editorDoc.pinned ? resizeNode : null}
+            nodeResize={isFlowchartDesigner && !editorDoc.readOnly ? resizeNode : null}
             collectionAction={canAddActivitiesToCanvas ? addCollectionSlotItem : null}
             canvasProps={{
               tabIndex: -1,
@@ -1801,15 +1809,15 @@ export function WorkflowEditor({
                 event.preventDefault();
                 setCanvasMenu({ kind: "connection", edgeId: edge.id, x: event.clientX, y: event.clientY });
               } : undefined,
-              onNodeDragStop: isUnsupportedDesigner || editorDoc.pinned ? undefined : commitLayout,
+              onNodeDragStop: isUnsupportedDesigner || editorDoc.readOnly ? undefined : commitLayout,
               nodesConnectable: canCreateActivityFromPort,
-              nodesDraggable: !isUnsupportedDesigner && !editorDoc.pinned,
+              nodesDraggable: !isUnsupportedDesigner && !editorDoc.readOnly,
               // The key is heard on the whole page, and this canvas stays mounted behind the other tabs.
-              deleteKeyCode: canvasView !== "designer" || isUnsupportedDesigner || editorDoc.pinned ? null : ["Backspace", "Delete"]
+              deleteKeyCode: canvasView !== "designer" || isUnsupportedDesigner || editorDoc.readOnly ? null : ["Backspace", "Delete"]
             }}
-            onAutoLayout={canAutoLayout && !editorDoc.pinned ? autoLayout : undefined}
+            onAutoLayout={canAutoLayout && !editorDoc.readOnly ? autoLayout : undefined}
             overlays={<>
-            {insideEmptySlot ? (
+            {editorDoc.readOnly ? null : insideEmptySlot ? (
               <SlotEmptyState
                 slotLabel={scope?.slot.label ?? "this slot"}
                 catalog={paletteCatalog}
@@ -1866,20 +1874,22 @@ export function WorkflowEditor({
         title={details.definition.name}
         subject={subject}
         breadcrumbs={breadcrumbs}
-        status={<WorkflowDraftStatus template={!!documentAdapter} draftIsLive={draftIsLive} />}
+        status={<WorkflowDraftStatus template={!!documentAdapter} draftIsLive={draftIsLive} mayEdit={mayEdit} />}
         live={documentAdapter ? undefined : livePublicationLine(publicationStatus)}
-        save={pageSaveState}
-        history={{ canUndo: canUndoNow && !editorDoc.pinned, canRedo: canRedoNow && !editorDoc.pinned, onUndo: undo, onRedo: redo }}
-        secondaryAction={documentAdapter ? undefined : {
+        save={mayEdit ? pageSaveState : undefined}
+        history={!mayEdit ? undefined : { canUndo: canUndoNow && !editorDoc.readOnly, canRedo: canRedoNow && !editorDoc.readOnly, onUndo: undo, onRedo: redo }}
+        secondaryAction={documentAdapter ? undefined : !mayTest ? mayRunLive ? {
+          label: "Run live version", busyLabel: "Starting…", busy: !!publishedRun.runningArtifactId, disabledReason: canRunPublished ? undefined : runPublishedTitle, onAction: runLive
+        } : undefined : {
           label: "Test run",
           busyLabel: "Starting…",
           busy: startingTestRun,
           disabledReason: operations?.testRuns.state === "unavailable" ? operations.testRuns.reason ?? "Test runs are unavailable on this server."
             : pinnedReason ?? (!draft.state.rootActivity ? "Add an activity first." : busy ? "Wait until the current action is done." : undefined),
           onAction: run,
-          options: [{ id: "live", label: "Run live version", detail: canRunPublished ? details.definition.publishedVersion ?? undefined : undefined, disabled: !canRunPublished, title: runPublishedTitle, onSelect: () => { void runPublishedWorkflow(); } }]
+          options: mayRunLive ? [{ id: "live", label: "Run live version", detail: canRunPublished ? details.definition.publishedVersion ?? undefined : undefined, disabled: !canRunPublished, title: runPublishedTitle, onSelect: runLive }] : []
         }}
-        primaryAction={documentAdapter ? undefined : {
+        primaryAction={documentAdapter || !mayPublish ? undefined : {
           label: "Publish",
           busyLabel: "Publishing…",
           busy: publishing,
@@ -1917,7 +1927,7 @@ export function WorkflowEditor({
               organization={!documentAdapter && <React.Suspense fallback={null}>
                 <WorkflowOrganizationButton context={context} definitionId={details.definition.id} name={details.definition.name} onSaved={() => notifySuccess("Workflow organization updated")} />
               </React.Suspense>}
-              readOnly={editorDoc.pinned}
+              readOnly={editorDoc.readOnly}
               onStateChange={updateDraftState}
               onDefinitionMetaChange={updateDefinitionMeta}
             />
@@ -1939,7 +1949,7 @@ export function WorkflowEditor({
             </div>
           ) },
           { id: "code", label: "Code", content: (
-            <WorkflowCodeView draft={editableDraft ?? draft} inspectionSnapshot={editorDoc.pinned ? draft : undefined} onApply={applyEditedJson} />
+            <WorkflowCodeView draft={editableDraft ?? draft} inspectionSnapshot={editorDoc.readOnly ? draft : undefined} onApply={applyEditedJson} />
           ) }
         ]}
       />

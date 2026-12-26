@@ -17,6 +17,12 @@ import { capabilityDocument, definition, renderRegisteredRoute, response, runJav
 import { historyCoverage, historyEvent, historyPage } from "../runs/history/__tests__/runtimeHistoryFixtures";
 import { chooseFieldAction } from "./fieldMenu";
 
+const auth = vi.hoisted(() => ({ permissions: undefined as string[] | undefined }));
+vi.mock("@elsa-workflows/studio-sdk", async () => {
+  const sdk = await vi.importActual<typeof import("@elsa-workflows/studio-sdk")>("@elsa-workflows/studio-sdk");
+  return { ...sdk, useMay: () => (permission: string) => sdk.sessionMay(auth.permissions && { ...sdk.anonymousAuthSession, status: "authenticated", permissions: auth.permissions }, permission) };
+});
+
 // Per-test teardown lives in the shared afterEach in routeRenderingHelpers.tsx.
 
 describe("workflows module", () => {
@@ -596,6 +602,28 @@ describe("workflows module", () => {
     const { container, unmount } = await renderRegisteredRoute("/workflows/definitions?definition=definition-1&panel=versions");
     await waitForEditor(container);
     expect(buttonByText(container, "Versions")?.getAttribute("aria-selected")).toBe("true");
+    await unmount();
+  });
+
+  it.each([
+    { permissions: ["*:read"], offered: [], menu: ["Export JSON"] },
+    { permissions: ["*:read", "workflows/runtime:execute"], offered: ["Run live version"], menu: ["Export JSON"] },
+    { permissions: ["*:read", "workflows/publishing:manage"], offered: ["Test run"], menu: ["Export JSON"] },
+    { permissions: ["*:read", "workflows/design:manage"], offered: ["Undo"], menu: ["Autosave", "Export JSON"] },
+    { permissions: ["*"], offered: ["Test run", "Publish", "Undo"], menu: ["Autosave", "Export JSON"] }
+  ])("offers a user with $permissions only what they may do", async ({ permissions, offered, menu }) => {
+    auth.permissions = permissions;
+    onTestFinished(() => { auth.permissions = undefined; });
+    stubWorkflowEditorFetch();
+    const { container, unmount } = await renderRegisteredRoute("/workflows/definitions?definition=definition-1");
+    await waitForEditor(container);
+
+    const shown = ["Run live version", "Test run", "Publish"].filter(label => buttonByText(container, label));
+    expect([...shown, ...(buttonByLabel(container, "Undo") ? ["Undo"] : [])]).toEqual(offered);
+    expect(Boolean(container.querySelector('[aria-label="Search activity palette"]'))).toBe(offered.includes("Undo"));
+    expect(container.textContent?.includes("Read-only")).toBe(!offered.includes("Undo"));
+    await click(await waitForButtonByLabel(container, "More workflow actions"));
+    await vi.waitFor(() => expect(Array.from(document.querySelectorAll('[role^="menuitem"]')).map(item => item.textContent)).toEqual(menu));
     await unmount();
   });
 

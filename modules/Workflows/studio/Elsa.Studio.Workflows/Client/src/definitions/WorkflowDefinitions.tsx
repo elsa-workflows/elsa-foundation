@@ -4,7 +4,7 @@ import { Star, Workflow } from "lucide-react";
 import { qualifyStudioBackendPath, useMay, useStudioPagedCollection, useStudioRouteLocation, useStudioTimeZone, useStudioWorkspaceWhenActive, type StudioEndpointContext, type StudioAssistantRegistry, type StudioWorkflowRunInputEditorContribution } from "@elsa-workflows/studio-sdk";
 import { CopyableIdentifier, StatusChip, StudioButton, StudioCollectionPage, StudioField, StudioTimestamp, type OverflowMenuItem, type StudioCollectionPageColumn, type StudioCollectionPageFilter } from "@elsa-workflows/studio-ui";
 import { capabilityIds, hasCapabilityLink } from "../shared/capabilities";
-import { dispatchAiAction, findAiAction } from "../shared/editorListHelpers";
+import { dispatchAiAction, useAiAction } from "../shared/editorListHelpers";
 import { getNotifications, notifySuccess } from "../shared/notifications";
 import { StudioLink } from "../shared/StudioLink";
 import { workflowPermissions } from "../shared/workflowPermissions";
@@ -137,7 +137,7 @@ export function WorkflowDefinitions({ context, ai, assistant, onOpen, createRequ
 
   const canMove = organized && permissions.canManageFolders === true;
   const canTag = organized && permissions.canAssignTags === true;
-  const explain = findAiAction(ai, "assistant.workflows.explain-definition");
+  const explain = useAiAction(ai, "assistant.workflows.explain-definition");
   const menu = (definition: WorkflowDefinitionSummary): OverflowMenuItem[] => definition.deletedAt ? mayManage ? [
     { id: "restore", label: "Restore", onSelect: () => void actions.restore(definition) },
     { id: "delete-permanently", label: "Delete permanently", destructive: true, onSelect: () => void actions.removePermanently(definition) }
