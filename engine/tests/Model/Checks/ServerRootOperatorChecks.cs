@@ -183,8 +183,8 @@ internal static class ServerRootOperatorChecks
                 await db.Messages.AnyAsync(m => m.Target == image.Actor.Id && m.Due == long.MaxValue && !m.Done, ct), "sweeping a receipt preserves its pending occurrence");
             var operation = FoundationRootCreator.OperationDigest(SuspendId);
             Check(await db.Database.SqlQuery<bool>($"""
-                SELECT EXISTS (SELECT 1 FROM "elsa_engine_operator_receipt" r JOIN "elsa_engine_message" m ON m.xmin = r.xmin
-                    WHERE r."Tenant" = 'blue' AND r."Operation" = {operation} AND r."Reference" = {refs[0].Id} AND m."Id" = {first!.InboxKey.Id}) AS "Value"
+                SELECT EXISTS (SELECT 1 FROM "elsa_engine_operator_receipt" r JOIN "elsa_engine_message" m ON m."Id" = {first!.InboxKey.Id} AND m.xmin = r.xmin
+                    WHERE r."Tenant" = 'blue' AND r."Operation" = {operation} AND r."Reference" = {refs[0].Id}) AS "Value"
                 """).SingleAsync(ct), "the receipt and exact command were inserted by one transaction");
         }
         await using (var db = Open())
@@ -338,11 +338,11 @@ internal static class ServerRootOperatorChecks
         async Task<bool> Settled(Message message, bool currentCheckpoint = true)
         {
             await using var db = Open();
-            return await db.Database.SqlQuery<bool>($"""
+            var sameTransaction = currentCheckpoint ? " AND m.xmin = i.xmin" : "";
+            return await db.Database.SqlQueryRaw<bool>($$"""
                 SELECT EXISTS (SELECT 1 FROM "elsa_engine_message" m JOIN "elsa_engine_actor" i ON i."Id" = m."Target" AND i."Partition" = m."Partition"
-                    WHERE m."Target" = {message.Target.Id} AND m."Id" = {message.InboxKey.Id} AND m."InboxScope" = {message.InboxKey.Scope}
-                        AND m."Done" AND m."Start" IS NULL AND (NOT {currentCheckpoint} OR m.xmin = i.xmin)) AS "Value"
-                """).SingleAsync(ct);
+                    WHERE m."Target" = {0} AND m."Id" = {1} AND m."InboxScope" = {2} AND m."Done" AND m."Start" IS NULL{{sameTransaction}}) AS "Value"
+                """, message.Target.Id, message.InboxKey.Id, message.InboxKey.Scope).SingleAsync(ct);
         }
 
         async Task<long> PartitionEpoch()

@@ -12,7 +12,7 @@ case "${2:-balanced}" in
   recall) preview=server-delay-recall-preview ;;
   *) echo "Use balanced, durable, or recall for the Delay preview." >&2; exit 2 ;;
 esac
-run=(dotnet bin/Release/net10.0/Elsa.Workflows.Engine.Model.Checks.dll "$preview" owned "$fence")
+run=(dotnet bin/Release/net10.0/Elsa.Workflows.Engine.Model.Checks.dll "$preview" "$fence")
 waiting="$("${run[@]}" birth)"
 printf '%s\n' "$waiting"
 read -r phase pid actor epoch due issued handle cursor <<<"$waiting"
