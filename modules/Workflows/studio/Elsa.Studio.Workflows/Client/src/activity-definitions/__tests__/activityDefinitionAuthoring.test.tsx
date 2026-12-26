@@ -394,6 +394,27 @@ describe("Activity Definition authoring", () => {
     expect([...rendered.container.querySelectorAll("button")].find(button => button.textContent?.startsWith("Edit implementation"))!.disabled).toBe(false);
   });
 
+  it("waits for the published version when the session starts again while a published draft opens", async () => {
+    const definition = { ...editableDefinition(), definition: { ...definitionIdentity(), headVersionId: "activity-version-1" } };
+    const answers: (() => void)[] = [];
+    const rendered = renderPage({
+      path: "/workflows/activity-definitions?definition=activity-def-1&section=editor&draft=activity-draft-1",
+      contributions: [editingContribution()],
+      getJson: async url => {
+        if (url === "/design/activities/drafts/activity-draft-1") return fullDraft({ revision: 3, status: "Published", payload: { edit: 0 } });
+        if (url === "/design/activities/definitions/activity-def-1") return new Promise(resolve => { answers.push(() => resolve(definition)); });
+        return publishedEditorGet()(url);
+      }
+    });
+    await vi.waitFor(() => expect(answers).toHaveLength(1));
+    window.dispatchEvent(new Event(authSessionStartedEvent));
+    await vi.waitFor(() => expect(answers).toHaveLength(2));
+    await new Promise(resolve => window.setTimeout(resolve, 50));
+    answers.forEach(answer => answer());
+    await waitForText(rendered.container, "Edit implementation");
+    expect(new URLSearchParams(window.location.search).get("version")).toBe("activity-version-1");
+  });
+
   it("offers a failed check again and drops the findings of the check before it", async () => {
     let answer: "problem" | "none" | "failure" = "problem";
     const draft = fullDraft({ revision: 3, payload: { edit: 0 } });

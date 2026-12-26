@@ -160,11 +160,13 @@ export function ActivityDefinitionDraftEditor({ agentWorkspace = false, context,
   const initialDraft = shown?.draft ?? (draftId ? query.data : version ? publishedEditorDocument(version) : undefined);
   // A draft can't be edited once it is published. The activity's latest version can: editing that starts a new draft.
   const openedPublishedDraft = !shown && draftId && query.data?.status.toLowerCase() === "published";
+  // The page empties cached definitions when the session or its restored history changes, and then reads them again.
+  const definitionUnknown = !definitionQuery.data && !definitionQuery.isError;
   const publishedAs = openedPublishedDraft ? definitionQuery.data?.definition.headVersionId : undefined;
   useEffect(() => {
     if (publishedAs) onOpenVersion(definitionId, publishedAs);
   }, [definitionId, publishedAs]);
-  const loading = !shown && (openedPublishedDraft && definitionQuery.isPending || Boolean(publishedAs) || (draftId ? query.isPending || query.isFetching && !query.isFetchedAfterMount : versionQuery.isPending || versionQuery.isFetching && !versionQuery.isFetchedAfterMount));
+  const loading = !shown && (openedPublishedDraft && definitionUnknown || Boolean(publishedAs) || (draftId ? query.isPending || query.isFetching && !query.isFetchedAfterMount : versionQuery.isPending || versionQuery.isFetching && !versionQuery.isFetchedAfterMount));
   const failed = !shown && (draftId ? query.isError : versionQuery.isError);
 
   if (loading || failed || !initialDraft || initialDraft.definitionId !== definitionId || version && version.versionId !== (shown?.version?.versionId ?? versionId)) return <StudioEditorPage
