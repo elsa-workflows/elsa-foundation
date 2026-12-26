@@ -106,17 +106,18 @@ export async function publishedActivityTestRunJourney(page: Page, info: TestInfo
   }) }]);
   await capture(page, info, "published-run-result");
 
-  // A deliberate rerun is a new operation. Deliver its real request once, but lose the
-  // acknowledgement at the browser boundary so Studio must look up that same key.
+  // A deliberate rerun is a new operation. Lose its request once on the way out, so that Studio must send the same
+  // start again. Then deliver it but lose the acknowledgement, so that Studio must look up that same key.
   let admittedRerun: Receipt | undefined;
   const exactStart = new RegExp(`/publishing/activity-versions/${encodeURIComponent(first.definitionVersionId)}/test-runs$`);
   await page.route(exactStart, async route => {
     if (route.request().method() !== "POST") return route.fallback();
+    if (starts.length === 2) return route.abort("failed");
     const response = await route.fetch({ maxRedirects: 0 });
     expect(response.ok()).toBe(true);
     admittedRerun = await response.json() as Receipt;
     await route.abort("failed");
-  }, { times: 1 });
+  }, { times: 2 });
   const replay = page.waitForResponse(response => response.request().method() === "GET" && lookupRoute.test(pathOf(response.url())) && response.ok());
   await dialog.getByRole("button", { name: "Run again", exact: true }).press("Enter");
   const replayResponse = await replay;
@@ -125,7 +126,8 @@ export async function publishedActivityTestRunJourney(page: Page, info: TestInfo
   expect(replayed.testRunId).toBe(admittedRerun?.testRunId);
   expect(replayed.testRunId).not.toBe(firstCommitted.testRunId);
   expect(replayed.sourceVersionId).toBe(first.definitionVersionId);
-  expect(starts).toHaveLength(2);
+  expect(starts).toHaveLength(3);
+  expect(starts[2]).toEqual(starts[1]);
   expect(starts[1].version).toBe(first.definitionVersionId);
   expect(starts[1].data.inputs).toEqual(starts[0].data.inputs);
   expect(starts[1].data.idempotencyKey).not.toBe(starts[0].data.idempotencyKey);
