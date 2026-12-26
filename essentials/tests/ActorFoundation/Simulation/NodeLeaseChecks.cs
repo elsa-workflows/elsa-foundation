@@ -43,7 +43,8 @@ internal static class NodeLeaseChecks
         await WatchdogClosesAStuckCommit(check, abortable: true);
         await WatchdogClosesAStuckCommit(check, abortable: false);
         await LeftBehindCommitChangesNothing(check);
-        await WatchdogEndsAProcessWithABlockedCaller(check);
+        await WatchdogEndsAProcessWithABlockedCaller(check, yieldsFirst: false);
+        await WatchdogEndsAProcessWithABlockedCaller(check, yieldsFirst: true);
         await WatchdogClosesAStuckCommit(check, abortable: false, "throws", () => throw new InvalidOperationException("the abort failed"));
         await WatchdogClosesAStuckCommit(check, abortable: false, "blocks", () => Thread.Sleep(4_000));     // past the 2 s the look may take
         await WatchdogAsksAFailedPolicyAgain(check);
@@ -123,31 +124,34 @@ internal static class NodeLeaseChecks
     }
 
     // A call that blocks the thread of its caller can't be left behind: nothing gives the thread back. Then, and only then, the process ends.
-    private static async Task WatchdogEndsAProcessWithABlockedCaller(Action<bool, string> check)
+    private static async Task WatchdogEndsAProcessWithABlockedCaller(Action<bool, string> check, bool yieldsFirst)
     {
         var now = 0L;
         var ended = new List<string>();
         var watchdog = new Watchdog(Lease, ended.Add, () => now);
         using var entered = new ManualResetEventSlim();
         using var resume = new ManualResetEventSlim();
-        var caller = Task.Run(async () => await watchdog.RunAsync("commit", CancellationToken.None, _ =>
+        // One thread at a time, as the scheduler of a node.
+        var node = new ConcurrentExclusiveSchedulerPair().ExclusiveScheduler;
+        var caller = Task.Factory.StartNew(async () => await watchdog.RunAsync("commit", CancellationToken.None, async _ =>
         {
+            if (yieldsFirst) await Task.Yield();
             entered.Set();
-            resume.Wait();
-            return ValueTask.CompletedTask;
-        }));
+            resume.Wait(CancellationToken.None);
+        }), CancellationToken.None, TaskCreationOptions.None, node).Unwrap();
         entered.Wait();
         now = 20_000;
-        watchdog.Check();
-        now = 21_000;
-        watchdog.Check();
-        var waited = ended.Count == 0;
+        watchdog.Check();                   // twice the lease: closed
         now = 23_400;
+        watchdog.Check();                   // a third of a lease later: left behind, but the caller can't go on
+        var waited = ended.Count == 0;
+        now = 26_800;
         watchdog.Check();
+        var left = watchdog.LeftBehind;
         resume.Set();
-        await caller;
-        check(waited && ended.Count == 1 && ended[0].Contains("commit", StringComparison.Ordinal) && watchdog.LeftBehind == 0,
-            $"the watchdog ends a process whose caller is blocked inside a call: waited {waited}, ended [{string.Join("; ", ended)}]");
+        await Task.WhenAny(caller);
+        check(waited && ended.Count == 1 && ended[0].Contains("commit", StringComparison.Ordinal) && left == 0,
+            $"the watchdog ends a process whose caller is blocked inside a call{(yieldsFirst ? " that yielded first" : "")}: waited {waited}, ended [{string.Join("; ", ended)}]");
     }
 
     // A policy that throws did not end the process, so the next look asks it again. Once it returns, it is not asked a third time.
@@ -166,9 +170,11 @@ internal static class NodeLeaseChecks
         entered.Wait();
         now = 20_000;
         watchdog.Check();                   // twice the lease: closed
-        now = 24_000;
+        now = 23_400;
+        watchdog.Check();                   // a third of a lease later: left behind, but the caller can't go on
+        now = 26_800;
         var failed = false;
-        try { watchdog.Check(); }           // a third of a lease after the close
+        try { watchdog.Check(); }
         catch (InvalidOperationException) { failed = watchdog.Ended == 0; }
         watchdog.Check();
         watchdog.Check();

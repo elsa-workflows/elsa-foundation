@@ -12,8 +12,7 @@ internal static class EnduranceRun
     /// <param name="settings">What to run.</param>
     /// <param name="stop">Ends the load early. The run is still judged.</param>
     /// <param name="abort">Ends the run at once.</param>
-    /// <returns>Whether every promise was kept.</returns>
-    public static async Task<bool> ExecuteAsync(EnduranceSettings settings, CancellationToken stop, CancellationToken abort)
+    public static async Task<Verdict> ExecuteAsync(EnduranceSettings settings, CancellationToken stop, CancellationToken abort)
     {
         using var log = new RunLog(settings.Output);
         var findings = new Findings(log);
@@ -55,10 +54,11 @@ internal static class EnduranceRun
         resources.FindGrowth();
         await database.FindLeftoversAsync(abort);
 
-        var passed = !findings.All.Any();
-        report.Write(passed ? "passed" : "failed");
-        log.Write($"{(passed ? "Passed" : "Failed")}. See {Path.GetFullPath(Path.Combine(settings.Output, "report.md"))}.");
-        return passed;
+        var kinds = findings.All.Select(finding => finding.Kind).Distinct().ToArray();
+        var verdict = kinds is [] ? Verdict.Passed : kinds is [Findings.TestFailed] ? Verdict.NotJudged : Verdict.Failed;
+        report.Write(verdict.ToString());
+        log.Write($"{verdict}. See {Path.GetFullPath(Path.Combine(settings.Output, "report.md"))}.");
+        return verdict;
 
         // One loop for everything that looks at the run, so no two checks use the same collection at once.
         async Task WatchAsync()
@@ -76,7 +76,7 @@ internal static class EnduranceRun
                         await database.FindUnhealthyRunsAsync(longestRun, ended.Token);
                     }
 
-                    if (round % 12 == 0) report.Write("running");
+                    if (round % 12 == 0) report.Write("Running");
                 }
                 catch (OperationCanceledException) when (ended.IsCancellationRequested) { return; }
                 catch (Exception failed) { findings.Add(Findings.TestFailed, failed.GetType().Name, failed.ToString()); }

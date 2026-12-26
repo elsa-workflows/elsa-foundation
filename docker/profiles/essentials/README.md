@@ -123,6 +123,13 @@ start with it. Mount a copy of [`shells.json`](shells.json) at `/app/shells.json
 A host that can't reach the database while it starts ends with an error. Let Docker or your orchestrator start it again, for example
 with `--restart unless-stopped`. A host that already runs waits for the database by itself.
 
+A host that loses power, or a network that drops everything, never tells the other side that a connection is over. Both sides then keep
+it for two hours, which is the default of TCP, and PostgreSQL also keeps the lock that the host held while it published a workflow. The
+engine frees its own rows after ten seconds. For the rest, make both sides ask after a minute whether the other one still lives:
+
+- PostgreSQL: `tcp_keepalives_idle = 60`, `tcp_keepalives_interval = 10`, `tcp_keepalives_count = 6`.
+- Both connection strings: `Tcp Keepalive=true;Tcp Keepalive Time=60000;Tcp Keepalive Interval=10000`.
+
 [Running several hosts as a cluster](../../../docs/host-feeds/clustering.md) explains these settings and how to roll out a new
 version. The [endurance test](../../../tools/endurance/README.md) runs this setup and breaks it.
 

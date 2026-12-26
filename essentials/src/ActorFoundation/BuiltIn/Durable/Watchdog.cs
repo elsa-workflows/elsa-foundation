@@ -4,15 +4,15 @@ namespace Kernel.Durable;
 
 /// <summary>
 /// The host's watchdog (ownership-and-fencing, "Liveness follows the Worker's passes"). It guards the owner-path store calls: commit, take,
-/// poll, load and heartbeat. A call that has outlasted twice the lease is cancelled. The store then closes its connection, and the server
-/// rolls the transaction back. For a call that has still not ended a third of a lease later, one of two things happens:
-/// <list type="bullet">
-/// <item>Its caller awaits it, but the driver does not return: Npgsql waits without a limit for the answer to its cancel request while the
-/// server is silent. The watchdog leaves the call behind. The caller gets <see cref="Failure.Unknown"/>, as for any lost answer, so it drops
-/// what it had in memory and must take its partitions again under a new epoch. A commit that still arrives then changes nothing, because it
-/// carries the old epoch.</item>
-/// <item>The call blocks the thread of its caller, which nothing can take back. The watchdog ends the process, through <c>endProcess</c>: in
-/// the Embedded profile, where the host process is the application, that is the application's policy.</item>
+/// poll, load and heartbeat. It takes three steps, a third of a lease apart, when a call has outlasted twice the lease:
+/// <list type="number">
+/// <item>It cancels the call. The store closes its connection, and the server rolls the transaction back.</item>
+/// <item>It leaves the call behind. A driver can fail to return from a cancellation: Npgsql waits without a limit for the answer to its
+/// cancel request while the server is silent. The caller gets <see cref="Failure.Unknown"/>, as for any lost answer, so it drops what it had
+/// in memory and must take its partitions again under a new epoch. A commit that was already on its way lands before that take, which then
+/// reads it, or changes nothing.</item>
+/// <item>It ends the process, through <c>endProcess</c>, because the caller did not go on: the call blocks its thread, and nothing can take
+/// that back. In the Embedded profile, where the host process is the application, that is the application's policy.</item>
 /// </list>
 /// The host wraps its store with <see cref="Watch"/> and runs <see cref="RunAsync(Action{Exception}, CancellationToken)"/> beside its loops.
 /// </summary>
@@ -39,9 +39,8 @@ public sealed class Watchdog
     {
         public string What => what;
         public long Started => started;
-        public long? ClosedAt;
+        public long? ClosedAt, LeftAt;
         public bool Ended;
-        public volatile bool Awaited;       // the caller has its thread back
         public readonly CancellationTokenSource Close = new();
         public readonly TaskCompletionSource Leave = new(TaskCreationOptions.RunContinuationsAsynchronously);
     }
@@ -52,12 +51,12 @@ public sealed class Watchdog
         lock (_calls) _calls.Add(entry);
         try
         {
-            var running = RunAsync(entry, cancellationToken, call);
-            entry.Awaited = true;
+            var running = CallAsync(entry, cancellationToken, call);
             if (await Task.WhenAny(running, entry.Leave.Task) == running) return await running;
 
             // Nobody waits for the call anymore, so nobody else looks at its error.
             _ = running.ContinueWith(static left => left.Exception, CancellationToken.None, TaskContinuationOptions.OnlyOnFaulted, TaskScheduler.Default);
+            Interlocked.Increment(ref _leftBehind);
             throw new StoreException(Failure.Unknown, $"The {what} call did not end when it was cancelled. It was left behind, so its outcome is unknown.");
         }
         finally
@@ -67,7 +66,7 @@ public sealed class Watchdog
     }
 
     // Keeps the token alive until the call itself ends, which can be long after its caller has gone on.
-    private static async Task<T> RunAsync<T>(Call entry, CancellationToken cancellationToken, Func<CancellationToken, ValueTask<T>> call)
+    private static async Task<T> CallAsync<T>(Call entry, CancellationToken cancellationToken, Func<CancellationToken, ValueTask<T>> call)
     {
         using var close = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, entry.Close.Token);
         try { return await call(close.Token); }
@@ -83,8 +82,7 @@ public sealed class Watchdog
         await RunAsync(what, cancellationToken, async token => { await call(token); return true; });
 
     /// <summary>
-    /// One look at the calls in flight: cancels each that has outlasted twice the lease, and a third of a lease later leaves it behind or, when it
-    /// blocks its caller, ends the process. Returns how many it cancelled in this look.
+    /// One look at the calls in flight: takes the next step for each that is due for it. Returns how many it cancelled in this look.
     /// </summary>
     public int Check()
     {
@@ -98,25 +96,22 @@ public sealed class Watchdog
                     call.ClosedAt = now;
                     closing.Add(call);
                 }
-                else if (call.ClosedAt is { } at && now - at >= grace)
+                else if (call.LeftAt is null && now - call.ClosedAt >= grace)
                 {
-                    if (!call.Awaited)
-                    {
-                        if (!call.Ended) blocking.Add(call);
-                    }
-                    else if (call.Leave.TrySetResult()) Interlocked.Increment(ref _leftBehind);
+                    call.LeftAt = now;
+                    call.Leave.SetResult();
                 }
+                else if (!call.Ended && now - call.LeftAt >= grace) blocking.Add(call);
         foreach (var call in closing)
         {
             Interlocked.Increment(ref _closed);
-            // On a thread of its own: an abort that throws or blocks neither ends the watchdog nor holds back its next look, and the blocked
-            // aborts of an outage don't use up the thread pool.
-            _ = Task.Factory.StartNew(() => { try { call.Close.Cancel(); } catch (Exception) { /* the grace covers it */ } },
+            // On a thread of its own, because an abort can throw, or block for as long as the server is silent.
+            _ = Task.Factory.StartNew(() => { try { call.Close.Cancel(); } catch (Exception) { /* the next step covers it */ } },
                 CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
         }
         if (blocking.Count > 0)
         {
-            _endProcess($"the {blocking[0].What} call has blocked its caller for more than twice the lease and could not be cancelled: the process ends");
+            _endProcess($"the {blocking[0].What} call still blocks its caller after its cancellation: the process ends");
             // A policy that throws did not end the process, so the next look asks it again.
             foreach (var call in blocking) call.Ended = true;
             Interlocked.Increment(ref _ended);

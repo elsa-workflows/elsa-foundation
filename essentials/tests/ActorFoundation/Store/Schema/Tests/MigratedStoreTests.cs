@@ -116,7 +116,10 @@ public sealed class MigratedStoreTests : IDisposable
             """));
     }
 
-    /// <summary>Otherwise a host that loses power keeps its rows locked until TCP notices, and no other host can take its work over.</summary>
+    /// <summary>
+    /// Otherwise a host that loses power keeps its rows locked until TCP notices, and no other host can take its work over. Its snapshots lock
+    /// nothing, but keep PostgreSQL from cleaning up.
+    /// </summary>
     [SkippableFact]
     public async Task PostgreSql_ends_an_engine_transaction_that_idles_for_a_lease()
     {
@@ -124,6 +127,7 @@ public sealed class MigratedStoreTests : IDisposable
         var options = new DbContextOptionsBuilder<KernelDb>().UseNpgsql(container.GetConnectionString()).Options;
         await ActorFoundationMigrations.ApplyPostgreSqlAsync(container.GetConnectionString(), AutoMigrate);
         await PostgresPreviewHosting.PrepareStoreAsync(options, ActorType, Tenant, default);
+        await using var snapshot = await StoreSnapshot.OpenAsync(() => PostgresPreviewHosting.CreateShippedContext(options, ActorType, Tenant), default);
         await using var lost = PostgresPreviewHosting.CreateShippedContext(options, ActorType, Tenant);
         await using var transaction = await EfStore.BeginPinnedRootOperationAsync(lost, default);
         const string partition = """SELECT 1 FROM "elsa_engine_partition" WHERE "Id" = 0 FOR UPDATE""";
@@ -134,6 +138,7 @@ public sealed class MigratedStoreTests : IDisposable
         await using var take = new NpgsqlCommand(partition, successor) { CommandTimeout = (int)Defaults.Lease.TotalSeconds * 2 };
 
         Assert.Equal(1, await take.ExecuteScalarAsync());
+        Assert.Equal(["0"], await RowsAsync(successor, "SELECT count(*)::text FROM pg_stat_activity WHERE state LIKE 'idle in transaction%'"));
     }
 
     /// <summary>The engine's own context maps some of the tables. The migrations must create what it expects.</summary>

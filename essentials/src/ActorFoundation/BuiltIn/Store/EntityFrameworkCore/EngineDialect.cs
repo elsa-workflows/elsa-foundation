@@ -125,6 +125,9 @@ internal abstract class EngineDialect
     /// <summary>The statement that makes the queries of a transaction keep their plans, on a database that would plan them again and again.</summary>
     protected virtual string KeepPlans => "";
 
+    /// <summary>The statement that makes the database end a transaction whose client is gone, on one that would keep it open.</summary>
+    protected virtual string LimitIdleTime => "";
+
     /// <summary>Begins a transaction whose queries all see the store as it is at the first one.</summary>
     internal abstract ValueTask<DbTransaction> BeginSnapshotAsync(DbConnection connection, CancellationToken token);
 
@@ -137,7 +140,7 @@ internal abstract class EngineDialect
         try
         {
             var stamp = (await db.Database.SqlQueryRaw<SnapshotStamp>($"""
-                {(keepPlans ? KeepPlans : "")}SELECT "StoreSchema", "MessageProtocol", "JournalCodec", {Clock} AS "Now"
+                {LimitIdleTime}{(keepPlans ? KeepPlans : "")}SELECT "StoreSchema", "MessageProtocol", "JournalCodec", {Clock} AS "Now"
                 FROM "{StoreVersionEntity.Table}" WHERE "Id" = {StoreVersionEntity.MarkerId}
                 """).ToListAsync(token)).SingleOrDefault();
             RequireSnapshotFormat(db, stamp?.StoreSchema, stamp?.MessageProtocol, stamp?.JournalCodec);
@@ -242,6 +245,10 @@ internal abstract class EngineDialect
         // PostgreSQL than the plan it could keep, so it plans the query again on every call. A kept plan can't use a partial index whose condition
         // names a value that the query passes as a parameter. So only the transactions that need it ask for it.
         protected override string KeepPlans => "SET LOCAL plan_cache_mode = force_generic_plan; ";
+
+        // A snapshot locks no rows, but while it is open PostgreSQL can't clean up a row that was deleted or changed after it, in any table.
+        protected override string LimitIdleTime => FormattableString.Invariant(
+            $"SET LOCAL idle_in_transaction_session_timeout = {PostgresFormatHold.LongestIdleMilliseconds}; ");
 
         protected override string Clock => RootClockMilliseconds;
 

@@ -16,8 +16,10 @@ internal static class PostgresFormatHold
     // A host that loses power or its network can't tell PostgreSQL that its transaction is over. Without a limit the transaction keeps its
     // locks for as long as TCP takes to notice, which is hours, and the host that takes over waits for them. An owner that idles for a lease has
     // lost its partitions anyway.
+    internal static readonly long LongestIdleMilliseconds = (long)Defaults.Lease.TotalMilliseconds;
+
     private static readonly string LimitIdleTime = FormattableString.Invariant(
-        $"pg_catalog.set_config('idle_in_transaction_session_timeout', '{(long)Defaults.Lease.TotalMilliseconds}', true)");
+        $"pg_catalog.set_config('idle_in_transaction_session_timeout', '{LongestIdleMilliseconds}', true)");
 
     /// <summary>
     /// Keeps the store's format from changing until the transaction ends, and refuses a store of another format.

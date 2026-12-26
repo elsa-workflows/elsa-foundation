@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Globalization;
 
 namespace Elsa.Endurance.Cluster;
 
@@ -98,7 +99,7 @@ internal sealed class ElsaHost : IAsyncDisposable
     {
         // The first process of the image is an init process, and Elsa is its only child.
         const string script = "cd /proc/$(cat /proc/1/task/1/children) && awk '/^(VmRSS|Threads):/ { print $2 }' status && ls fd | wc -l";
-        try { return [.. (await Command.RunAsync("docker", "exec", _container, "sh", "-c", script)).Split('\n').Select(double.Parse)]; }
+        try { return [.. (await Command.RunAsync("docker", "exec", _container, "sh", "-c", script)).Split('\n').Select(value => double.Parse(value, CultureInfo.InvariantCulture))]; }
         catch (InvalidOperationException) { return null; }
     }
 

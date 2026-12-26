@@ -520,13 +520,14 @@ internal sealed class JobWorkers(IReadOnlyList<string> tenants, string? schedule
         // The lease ends the attempt unless a renewal moves it. A refused renewal ends the wait for the handler, not the save
         // of its result. Giving the job back only cancels its handler.
         using var lease = CancellationTokenSource.CreateLinkedTokenSource(stop);
-        using var granted = CancellationTokenSource.CreateLinkedTokenSource(lease.Token);
+        // The handler has a timer of its own: cancelling a store call blocks while PostgreSQL is silent, and may not hold up the handler's end.
+        using var granted = CancellationTokenSource.CreateLinkedTokenSource(stop);
         using var work = new HandlerCancellation(granted.Token, abandon);
         try
         {
             var now = await store.ReadWorkerTimeAsync(lease.Token);
             if (grant.LeaseUntil <= now) return;
-            lease.CancelAfter(TimeSpan.FromMilliseconds(grant.LeaseUntil - now));
+            EndAttemptAt(grant.LeaseUntil, now);
 
             // A synchronous handler can run before the entry call returns its task.
             var callback = Task.Run(() => store.TryExecuteQualifiedWorkerJobAsync(
@@ -536,6 +537,13 @@ internal sealed class JobWorkers(IReadOnlyList<string> tenants, string? schedule
         }
         catch (OperationCanceledException) { }
         catch (Exception error) { reportError(error); }
+
+        void EndAttemptAt(long leaseUntil, long now)
+        {
+            var left = TimeSpan.FromMilliseconds(Math.Max(0, leaseUntil - now));
+            granted.CancelAfter(left);
+            lease.CancelAfter(left);
+        }
 
         async Task FinishAsync(Task<JobOutcome?> callback)
         {
@@ -589,7 +597,7 @@ internal sealed class JobWorkers(IReadOnlyList<string> tenants, string? schedule
                         if (renewed.LeaseUntil <= current.LeaseUntil) continue;
                         current = renewed;
                         var sampled = await store.ReadWorkerTimeAsync(lease.Token);
-                        lease.CancelAfter(TimeSpan.FromMilliseconds(Math.Max(0, current.LeaseUntil - sampled)));
+                        EndAttemptAt(current.LeaseUntil, sampled);
                     }
                     catch (OperationCanceledException) when (lease.IsCancellationRequested) { return; }
                     catch (Exception error) { reportError(error); }
