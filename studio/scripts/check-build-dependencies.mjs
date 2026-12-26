@@ -2,8 +2,9 @@ import console from "node:console";
 import { readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import process from "node:process";
+import { text } from "node:stream/consumers";
 
-const packages = JSON.parse(readFileSync(0, "utf8"));
+const packages = JSON.parse(await text(process.stdin));
 const missingReact = packages.filter(({ path }) => {
   const { scripts, dependencies, devDependencies, peerDependencies } = JSON.parse(
     readFileSync(join(path, "package.json"), "utf8"),
@@ -22,6 +23,6 @@ if (missingReact.length > 0) {
   for (const { name } of missingReact) {
     console.error(`  ${name}`);
   }
-  console.error("Run `pnpm install --frozen-lockfile` from `studio/` and retry the build.");
+  console.error("Run `pnpm ci` from `studio/` for a clean install, then retry the build.");
   process.exitCode = 1;
 }
