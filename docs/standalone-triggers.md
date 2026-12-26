@@ -18,7 +18,7 @@ Install the following features in the shell that owns the resources. Feature nam
 | Timer/Cron intake on the workflow engine | `PreparedStandaloneScheduleTriggers`, with `WorkflowsRuntimePreparedStandaloneRecurringTriggers` and the selected prepared Actor persistence |
 | Workflow-origin broadcast Events | `ActivitiesPrimitives` and the ordinary durable `PublishEvent`/Runtime delivery composition |
 | Application-origin Event producer | `AddStandaloneEventIngress<TSource>` plus the application's trusted scoped source context; see the [Event module example](../modules/Activities/src/Primitives/StandaloneTriggers/README.md#application-owned-event-producer) |
-| Restart-surviving storage candidate | `WorkflowsRuntimeArtifactsEntityFrameworkCorePersistence`, `WorkflowsRuntimeTestScopeEntityFrameworkCorePersistence` and `WorkflowsRuntimePublicationEntityFrameworkCorePersistence`, as composed by the Foundation host |
+| Restart-surviving storage candidate | `WorkflowsRuntimePreparedStandaloneEntityFrameworkCorePersistence` (trigger resources and ingress), `WorkflowsRuntimeArtifactsEntityFrameworkCorePersistence`, `WorkflowsRuntimeTestScopeEntityFrameworkCorePersistence` and `WorkflowsRuntimePublicationEntityFrameworkCorePersistence`, as composed by the Foundation host |
 
 Authoring metadata does not install intake. `StandaloneTriggersApi` deliberately does not start Runtime, an HTTP listener or a schedule pump. A Design-only host can manage never-activated paused resources only when a resource store, target discovery and input mapper have been supplied. Its default authoring committer refuses enabled associations, activation and changes to previously activated resources. Installing the API feature alone supplies none of those three replacement services.
 
