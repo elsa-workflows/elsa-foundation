@@ -247,8 +247,9 @@ internal static class EngineExecutablePinContract
         private int _ran;
 
         bool IWorkflowExecutableStore.SupportsModelMaterial => Inner.SupportsModelMaterial;
-        ValueTask<RuntimeStorePage<RuntimeExecutionMaterial>> IWorkflowExecutableStore.ListMaterialPageAsync(
-            RuntimeStorePageRequest request, CancellationToken cancellationToken) => Inner.ListMaterialPageAsync(request, cancellationToken);
+
+        ValueTask<RuntimeExecutionMaterial?> IWorkflowExecutableStore.FindMaterialAsync(string artifactId, CancellationToken cancellationToken) =>
+            Inner.FindMaterialAsync(artifactId, cancellationToken);
 
         public override async ValueTask<WorkflowExecutableRootWriteLease?> TryAcquireRootWriteLeaseAsync(string artifactId,
             string leaseId, DateTimeOffset expiresAt, DateTimeOffset now, CancellationToken cancellationToken = default)

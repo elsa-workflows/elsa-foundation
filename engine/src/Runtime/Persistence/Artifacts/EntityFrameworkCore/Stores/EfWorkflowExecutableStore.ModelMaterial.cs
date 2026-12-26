@@ -91,34 +91,6 @@ public sealed partial class EfWorkflowExecutableStore
         }
     }
 
-    /// <inheritdoc />
-    /// <exception cref="RuntimeArtifactEntityFrameworkPersistenceException">The material store failed; its original infrastructure cause and context are retained.</exception>
-    async ValueTask<RuntimeStorePage<RuntimeExecutionMaterial>> IWorkflowExecutableStore.ListMaterialPageAsync(
-        RuntimeStorePageRequest request, CancellationToken cancellationToken)
-    {
-        ArgumentNullException.ThrowIfNull(request);
-        cancellationToken.ThrowIfCancellationRequested();
-        var scope = RequireScope();
-        var cursor = Decode(request.ContinuationToken, scope);
-        try
-        {
-            var rows = await RuntimeArtifactEfPersistenceBoundary.QueryAsync(context, "listing model/native material", scope,
-                () => context.WorkflowExecutables.AsNoTracking()
-                    .Where(x => x.ScopeKeyHash == Hash(scope) && x.ScopeKey == Encode(scope) && (cursor == null || x.ArtifactIdOrderKey.CompareTo(cursor) > 0))
-                    .OrderBy(x => x.ArtifactIdOrderKey).Take(request.Limit + 1).ToArrayAsync(cancellationToken));
-            var more = rows.Length > request.Limit;
-            if (more) rows = rows[..request.Limit];
-            var items = rows.Select(row => ReadMaterial(row, scope, Decode(row.ArtifactId), CreateId(scope, Decode(row.ArtifactId)))).ToArray();
-            return new(request, items, more ? Encode(rows[^1].ArtifactIdOrderKey, scope) : null);
-        }
-        catch (Exception exception) when (exception is IOException or OperationCanceledException)
-        {
-            context.ChangeTracker.Clear();
-            cancellationToken.ThrowIfCancellationRequested();
-            throw NormalizeProviderFailure("listing model/native material", scope, exception, scope);
-        }
-    }
-
     internal static RuntimeExecutionMaterial ReadMaterial(WorkflowExecutableEntity row, string scope, string expected, string id)
     {
         if (!row.IsModelMaterial) return new(Read(row, scope, expected, id), row.IncarnationId);

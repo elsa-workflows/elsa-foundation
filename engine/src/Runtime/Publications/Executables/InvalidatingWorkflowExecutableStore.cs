@@ -13,8 +13,6 @@ public sealed class InvalidatingWorkflowExecutableStore : WorkflowExecutableStor
     bool IWorkflowExecutableStore.SupportsModelMaterial => Inner.SupportsModelMaterial;
     ValueTask<RuntimeExecutionMaterial?> IWorkflowExecutableStore.FindMaterialAsync(string artifactId, CancellationToken cancellationToken) =>
         Inner.FindMaterialAsync(artifactId, cancellationToken);
-    ValueTask<RuntimeStorePage<RuntimeExecutionMaterial>> IWorkflowExecutableStore.ListMaterialPageAsync(RuntimeStorePageRequest request, CancellationToken cancellationToken) =>
-        Inner.ListMaterialPageAsync(request, cancellationToken);
     async ValueTask IWorkflowExecutableStore.SaveModelAsync(RuntimeModelMaterial material, CancellationToken cancellationToken)
     {
         await Inner.SaveModelAsync(material, cancellationToken);

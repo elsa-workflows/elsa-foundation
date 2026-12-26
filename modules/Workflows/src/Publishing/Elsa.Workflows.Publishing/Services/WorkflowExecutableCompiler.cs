@@ -437,17 +437,11 @@ public sealed class WorkflowExecutableCompiler(
         if (dependencies.Count == 0 || _executableStore is null)
             return;
 
+        var graph = new WorkflowExecutableDependencyGraph(_executableStore);
+        var dependencyIds = dependencies.Select(dependency => dependency.ArtifactId);
         if (_executableStore.SupportsModelMaterial)
         {
-            var materials = new List<RuntimeExecutionMaterial>();
-            var seen = new HashSet<string>(StringComparer.Ordinal);
-            string? continuation = null;
-            do
-            {
-                var page = await _executableStore.ListMaterialPageAsync(new(RuntimeStorePageRequest.MaximumLimit, continuation), cancellationToken);
-                materials.AddRange(page.Items); continuation = page.NextContinuationToken;
-                if (continuation is not null && !seen.Add(continuation)) throw new InvalidDataException("The runtime material provider repeated its dependency page.");
-            } while (continuation is not null);
+            var materials = await graph.LoadMaterialsAsync(dependencyIds, cancellationToken);
             var materialRoots = dependencies.Select(dependency => materials.FirstOrDefault(material => material.Identity.ArtifactId == dependency.ArtifactId)?.Identity
                 ?? new WorkflowExecutableIdentity(dependency.ArtifactId, string.Empty, string.Empty, string.Empty, dependency.ArtifactHash)).ToArray();
             foreach (var dependency in dependencies)
@@ -459,7 +453,7 @@ public sealed class WorkflowExecutableCompiler(
             return;
         }
 
-        var storedExecutables = await _executableStore.ListAllAsync(cancellationToken);
+        var storedExecutables = await graph.LoadExecutablesAsync(dependencyIds, cancellationToken);
         var roots = dependencies
             .Select(dependency => new WorkflowExecutableIdentity(
                 dependency.ArtifactId,
