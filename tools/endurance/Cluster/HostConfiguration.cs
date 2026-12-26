@@ -30,7 +30,7 @@ internal sealed class HostConfiguration
             $"{Feature}Secrets__EncryptionKey={RandomKey()}",
             $"Elsa__ModuleManagement__ApiKey={RandomKey()}",
             .. from status in (string[])["Finished", "Cancelled", "Faulted"]
-               select $"{Feature}WorkflowsRuntimeKernelHosting__{status}RetentionSeconds={(int)settings.Retention.TotalSeconds}",
+               select $"{Feature}WorkflowsRuntimeHosting__{status}RetentionSeconds={(int)settings.Retention.TotalSeconds}",
             "Logging__LogLevel__Default=Warning",
             "Logging__LogLevel__CShells=Warning",
             "Logging__LogLevel__Nuplane=Warning",

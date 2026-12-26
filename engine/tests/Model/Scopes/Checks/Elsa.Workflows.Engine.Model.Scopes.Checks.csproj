@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>Elsa.Workflows.Engine.Model.Scopes.Checks</AssemblyName>
+    <RootNamespace>Elsa.Workflows.Engine.Model.Scopes.Checks</RootNamespace>
+    <InvariantGlobalization>true</InvariantGlobalization>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../TestActivities/Elsa.Workflows.Engine.Model.TestActivities.csproj" />
+    <ProjectReference Include="../../../Simulation/Elsa.Workflows.Engine.Simulation.csproj" />
+  </ItemGroup>
+</Project>

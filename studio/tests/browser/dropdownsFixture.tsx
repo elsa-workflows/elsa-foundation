@@ -1,8 +1,8 @@
 import React, { useState } from "react";
 import { createRoot } from "react-dom/client";
-import { VariableTargetSelect } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/variables/variableTargetPicker";
+import { VariableTargetSelect } from "../../../modules/Workflows/studio/Elsa.Studio.Workflows/Client/src/variables/variableTargetPicker";
 import "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/styles.css";
-import "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/styles.css";
+import "../../../modules/Workflows/studio/Elsa.Studio.Workflows/Client/src/styles.css";
 import { setAppearanceMode, type AppearanceMode } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/appearance";
 
 const query = new URLSearchParams(location.search);

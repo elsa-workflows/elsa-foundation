@@ -1,0 +1,117 @@
+{
+  "schemaVersion": "1",
+  "id": "elsa-foundation",
+  "version": "1",
+  "publisher": "elsa-foundation",
+  "profiles": [
+    {
+      "kind": "profile",
+      "id": "workflow-engine",
+      "version": "1",
+      "members": [
+        "ActivitiesControlFlow",
+        "ActivitiesDesignApi",
+        "ActivitiesDesignEntityFrameworkCore",
+        "ActivitiesDesignReconciliation",
+        "ActivitiesFlowchart",
+        "ActivitiesGraphDesign",
+        "ActivitiesGraphRuntimeHosting",
+        "ActivitiesPrimitives",
+        "ActivitiesRuntimeHosting",
+        "ActivitiesSequence",
+        "ApiCapabilities",
+        "ClrActivityReconciliation",
+        "Events",
+        "Expressions",
+        "FileSystemDistributedLocking",
+        "FoundationIdentityAbstractions",
+        "FoundationIdentityAspNetCoreIdentity",
+        "FoundationIdentityAspNetCoreIdentityEntityFrameworkCore",
+        "IdentityIamEntityFrameworkCore",
+        "JavaScriptJintEngine",
+        "Mediator",
+        "Primitives",
+        "Serialization",
+        "StandaloneTriggersApi",
+        "Tasks",
+        "WorkflowDesignValidations",
+        "WorkflowsDesignApi",
+        "WorkflowsDesignEntityFrameworkCore",
+        "WorkflowsEngine",
+        "WorkflowsPublishing",
+        "WorkflowsPublishingApi",
+        "WorkflowsPublishingEntityFrameworkCore",
+        "WorkflowsRuntimeApi",
+        "WorkflowsRuntimeArtifactsEntityFrameworkCorePersistence",
+        "WorkflowsRuntimeHosting",
+        "WorkflowsRuntimePreparedStandaloneEntityFrameworkCorePersistence",
+        "WorkflowsRuntimePreparedStandaloneSourcePump",
+        "WorkflowsRuntimePublicationEntityFrameworkCorePersistence",
+        "WorkflowsRuntimeTestScopeEntityFrameworkCorePersistence"
+      ],
+      "rationale": "The resolved Lean Essentials selection runs Native and Flowchart on the workflow engine. Host configuration supplies a dedicated Actor database, the workflow control stores and identity settings.",
+      "title": "Workflow engine",
+      "description": "Start with the Lean Essentials selection for Native and Flowchart. Configure the Actor and workflow control stores separately before starting the host.",
+      "dependencyExplanations": [
+        {
+          "featureId": "WorkflowsRuntimeApi",
+          "dependencyId": "WorkflowsEngine",
+          "mode": "required",
+          "reason": "The retained workflow Runtime API reads runs and executables from the Actor engine."
+        },
+        {
+          "featureId": "WorkflowsRuntimePreparedStandaloneSourcePump",
+          "dependencyId": "WorkflowsRuntimePreparedStandaloneEntityFrameworkCorePersistence",
+          "mode": "required",
+          "reason": "The prepared standalone source pump reads durable registrations from the workflow control store."
+        }
+      ],
+      "digest": "b9d245cd2fcab8a9d523cf39df777f1338a1e8c0bf7fe27655351787a1c1075f"
+    }
+  ],
+  "groups": [
+    {
+      "kind": "group",
+      "id": "diagnostics-ef",
+      "version": "1",
+      "digest": "590ba206146ec4c3c7684b49de100953d066e7d0dfa4940feb9e584a67d3b47d",
+      "members": [
+        "ApiCapabilities",
+        "DiagnosticsOpenTelemetry",
+        "DiagnosticsOpenTelemetryEntityFrameworkCore",
+        "DiagnosticsStructuredLogs",
+        "DiagnosticsStructuredLogsEntityFrameworkCore"
+      ],
+      "rationale": "Select API capability aggregation, the two server diagnostics features and their EF persistence consumers together. The two consumers still need independently reviewed resource bindings, migration policy, and host prerequisites; this group does not configure or validate a database or enable in-process engine tracing.",
+      "title": "Diagnostics with EF persistence",
+      "description": "Add Structured Logs and OpenTelemetry diagnostic stores to a server composition. Configure each EF consumer and its database resource separately.",
+      "dependencyExplanations": [
+        {
+          "featureId": "DiagnosticsOpenTelemetry",
+          "dependencyId": "ApiCapabilities",
+          "mode": "required",
+          "reason": "The diagnostics feature contributes its management contract through API capability aggregation."
+        },
+        {
+          "featureId": "DiagnosticsOpenTelemetryEntityFrameworkCore",
+          "dependencyId": "DiagnosticsOpenTelemetry",
+          "mode": "required",
+          "reason": "The OpenTelemetry EF persistence consumer depends on the OpenTelemetry diagnostics feature."
+        },
+        {
+          "featureId": "DiagnosticsStructuredLogs",
+          "dependencyId": "ApiCapabilities",
+          "mode": "required",
+          "reason": "The diagnostics feature contributes its management contract through API capability aggregation."
+        },
+        {
+          "featureId": "DiagnosticsStructuredLogsEntityFrameworkCore",
+          "dependencyId": "DiagnosticsStructuredLogs",
+          "mode": "required",
+          "reason": "The Structured Logs EF persistence consumer depends on the Structured Logs diagnostics feature."
+        }
+      ]
+    }
+  ],
+  "digest": "eddbf95c287536f0b479a8b0466604f477a551c3c96de629e1f60bbd2668e4b3"
+}

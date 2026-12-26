@@ -1,9 +1,9 @@
 import React, { useMemo, useState } from "react";
 import { createRoot } from "react-dom/client";
 import type { StudioEndpointContext } from "@elsa-workflows/studio-sdk";
-import { ConnectionsPage } from "../../../extensions/Connections/studio/Elsa.Studio.Connections/Client/src/ConnectionsPage";
+import { ConnectionsPage } from "../../../modules/Connections/studio/Elsa.Studio.Connections/Client/src/ConnectionsPage";
 import "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/styles.css";
-import "../../../extensions/Connections/studio/Elsa.Studio.Connections/Client/src/styles.css";
+import "../../../modules/Connections/studio/Elsa.Studio.Connections/Client/src/styles.css";
 import { setAppearanceMode } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/appearance";
 
 const fixtureQuery = new URLSearchParams(window.location.search);

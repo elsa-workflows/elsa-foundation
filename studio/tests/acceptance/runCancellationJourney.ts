@@ -1,7 +1,7 @@
 import { expect, type Locator, type Page, type TestInfo } from "@playwright/test";
 import { writeFileSync } from "node:fs";
 import { executeWorkflow } from "./executeWorkflow.mjs";
-import type { WorkflowInstanceDetails } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/workflow-model/workflowTypes";
+import type { WorkflowInstanceDetails } from "../../../modules/Workflows/studio/Elsa.Studio.Workflows/Client/src/workflow-model/workflowTypes";
 import { runRow } from "./runRow";
 
 type Capture = (page: Page, info: TestInfo, name: string) => Promise<void>;
@@ -24,7 +24,7 @@ export async function runCancellationJourney(page: Page, info: TestInfo, capture
   const catalog = await api<{ items: { definition: { activityTypeKey: string; headVersionId: string } }[] }>(
     `/design/activities/definitions?search=${encodeURIComponent(type)}`);
   const delay = catalog.items.find(item => item.definition.activityTypeKey === type)?.definition.headVersionId;
-  expect(delay, "The stock Workbench registers the kernel Delay activity").toBeTruthy();
+  expect(delay, "The stock Workbench registers the engine Delay activity").toBeTruthy();
   const submitted = await api<{ definition: { id: string }; version: { id: string } }>("/design/workflows/definitions/submit", "POST", {
     name: `Cancel runs ${info.project.name} ${crypto.randomUUID().slice(0, 8)}`,
     state: { variables: [], inputs: [], outputs: [], strategyOptions: { persistenceMode: "Durable" },

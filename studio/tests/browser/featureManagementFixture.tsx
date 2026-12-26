@@ -1,7 +1,7 @@
 import React from "react";
 import { createRoot } from "react-dom/client";
 import { AnonymousAuthProvider } from "@elsa-workflows/studio-sdk";
-import { FeatureManagementPage, register } from "../../../extensions/FeatureManagement/studio/Elsa.Studio.FeatureManagement/Client/src/module";
+import { FeatureManagementPage, register } from "../../../modules/FeatureManagement/studio/Elsa.Studio.FeatureManagement/Client/src/module";
 import "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/styles.css";
 import { startAppearance } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/appearance";
 

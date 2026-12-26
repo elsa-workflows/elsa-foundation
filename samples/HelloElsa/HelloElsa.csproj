@@ -7,9 +7,9 @@
     <PackageReference Include="Microsoft.Extensions.Hosting" />
   </ItemGroup>
   <ItemGroup>
-    <ProjectReference Include="../../extensions/Hosting/src/Elsa.Hosting/Elsa.Hosting.csproj" />
+    <ProjectReference Include="../../hosts/src/Hosting/Elsa.Hosting/Elsa.Hosting.csproj" />
     <!-- Generates a method per activity, such as Sequence.WriteLine(...). The Elsa.Hosting package brings it along. -->
-    <ProjectReference Include="../../essentials/src/Workflows/Design/CodeGeneration/Elsa.Workflows.Design.CodeGeneration.csproj"
+    <ProjectReference Include="../../modules/Workflows/src/Design/CodeGeneration/Elsa.Workflows.Design.CodeGeneration.csproj"
                       OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
   </ItemGroup>
 </Project>

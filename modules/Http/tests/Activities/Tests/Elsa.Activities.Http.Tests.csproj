@@ -1,0 +1,31 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <IsTestProject>true</IsTestProject>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection" />
+    <PackageReference Include="Microsoft.Extensions.Logging" />
+    <PackageReference Include="Microsoft.Extensions.Http" />
+    <PackageReference Include="Microsoft.AspNetCore.Http" />
+    <PackageReference Include="Microsoft.AspNetCore.Authorization" />
+    <PackageReference Include="xunit" />
+    <PackageReference Include="xunit.runner.visualstudio" />
+    <PackageReference Include="coverlet.collector" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\src\Elsa.Activities.Http\Elsa.Activities.Http.csproj" />
+    <!-- The real HttpRequestBodyParser (spec 089 C, T005) is exercised by the middleware ParsedContent tests. -->
+    <ProjectReference Include="..\..\..\src\Elsa.Http\Elsa.Http.csproj" />
+    <ProjectReference Include="..\..\..\src\Elsa.Workflows.Runtime.Http\Elsa.Workflows.Runtime.Http.csproj" />
+    <ProjectReference Include="..\..\..\..\Activities\src\Testing\Elsa.Activities.Testing.csproj" />
+    <ProjectReference Include="..\..\..\..\Activities\src\Primitives\Elsa.Activities.Primitives.csproj" />
+    <ProjectReference Include="..\..\..\..\..\foundation\Serialization\src\SystemText\Elsa.Serialization.SystemText.csproj" />
+    <ProjectReference Include="..\..\..\..\..\foundation\Primitives\src\Primitives\Elsa.Primitives.csproj" />
+    <ProjectReference Include="..\..\..\..\..\foundation\Serialization\tests\Testing\Elsa.Serialization.Testing.csproj" />
+  </ItemGroup>
+
+</Project>

@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <Description>The tables of the Elsa workflow engine: the EF Core model and its migrations.</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Elsa.Workflows.Engine.Persistence.Schema.Tests" />
+    <InternalsVisibleTo Include="Elsa.Workflows.Engine.Persistence.EntityFrameworkCore" />
+    <InternalsVisibleTo Include="Elsa.Workflows.Engine.Model.Checks" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Elsa.Specifications.PackageManifest.Generator" PrivateAssets="all" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Relational" />
+    <ProjectReference Include="../../../../../foundation/Persistence/src/EntityFramework/Elsa.Persistence.EntityFramework.csproj" />
+    <None Update="nuplane.json" Pack="true" PackagePath="/" />
+  </ItemGroup>
+</Project>

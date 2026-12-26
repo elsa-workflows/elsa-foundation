@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <InvariantGlobalization>true</InvariantGlobalization>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../TestActivities/Elsa.Workflows.Engine.Model.TestActivities.csproj" />
+    <ProjectReference Include="../../../Persistence/InMemory/Elsa.Workflows.Engine.Persistence.InMemory.csproj" />
+    <ProjectReference Include="../../../Simulation/Elsa.Workflows.Engine.Simulation.csproj" />
+    <ProjectReference Include="../../../TestSupport/Elsa.Workflows.Engine.TestSupport.csproj" />
+    <ProjectReference Include="../../../../src/Model/Elsa.Workflows.Engine.Model.csproj" />
+    <Using Include="Elsa.Workflows.Engine.TestSupport" />
+    <Using Include="Elsa.Workflows.Engine.Durable" />
+    <Using Include="Elsa.Workflows.Engine.Partitions" />
+  </ItemGroup>
+</Project>

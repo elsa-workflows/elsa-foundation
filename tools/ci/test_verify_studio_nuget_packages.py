@@ -18,7 +18,7 @@ class StudioPackageTests(unittest.TestCase):
         inventory = json.loads(nuget.IDENTITY_FILE.read_text())
         projects = {item["project"] for item in inventory["non_packable_projects"] + inventory["packable_projects"]}
         paths = projects | {"studio/Directory.Build.props", f'studio/{inventory["package_icon"]}'}
-        paths |= {str(Path(*Path(path).parts[:3], "Directory.Build.props")) for path in projects if path.startswith("extensions/")}
+        paths |= {str(Path(*Path(path).parts[:3], "Directory.Build.props")) for path in projects if path.startswith("modules/")}
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             for path in paths:

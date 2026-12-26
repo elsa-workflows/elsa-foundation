@@ -7,7 +7,7 @@ import { reviewPublication, runLiveVersion } from "../workflowEditor";
 type LogEntry = { level: string; category: string; message: string; scopes: unknown[] };
 
 /**
- * An author adds a Log step in Studio, publishes and runs it on the kernel host, and finds the entry in the host's
+ * An author adds a Log step in Studio, publishes and runs it on the engine host, and finds the entry in the host's
  * logging (#6759). Everything is authored through Studio; the entry is read back from the host's structured logs.
  */
 export async function logStepJourney(page: Page, info: TestInfo, capture: Capture, registerCleanup: (cleanup: () => Promise<void>) => void) {

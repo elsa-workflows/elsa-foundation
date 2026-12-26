@@ -2,7 +2,7 @@ packages:
   - "ui"
   - "src/essentials/Elsa.Studio.Hosting/Client"
   - "src/essentials/Elsa.Studio.Hosting/StudioSdk"
-  - "../extensions/*/studio/*/Client"
+  - "../modules/*/studio/*/Client"
   - "src/essentials/Elsa.Studio.CodeEditor/Client"
   - "src/essentials/Elsa.Studio.Backends/Client"
   - "examples/react-host"

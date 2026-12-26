@@ -1,21 +1,21 @@
 import React, { useCallback, useMemo, useRef, useState } from "react";
-import { ActivityPropertiesPanel } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/activity-properties/ActivityPropertiesPanel";
+import { ActivityPropertiesPanel } from "../../../modules/Workflows/studio/Elsa.Studio.Workflows/Client/src/activity-properties/ActivityPropertiesPanel";
 import { builtInPropertyEditors } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/propertyEditors";
-import { createObjectExpressionEditorContribution } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/expressions/objectExpressionEditor";
+import { createObjectExpressionEditorContribution } from "../../../modules/Workflows/studio/Elsa.Studio.Workflows/Client/src/expressions/objectExpressionEditor";
 import type { StudioActivityDescriptor, StudioActivityPropertyEditorContribution, StudioExpressionEditorContribution } from "@elsa-workflows/studio-sdk";
-import { collectEvaluateDecisionValidation } from "../../../extensions/Decisions/studio/Elsa.Studio.Decisions/Client/src/decisionDraftValidation";
-import { createDecisionInputsEditorContribution } from "../../../extensions/Decisions/studio/Elsa.Studio.Decisions/Client/src/DecisionInputsEditor";
-import { DecisionVersionEditor } from "../../../extensions/Decisions/studio/Elsa.Studio.Decisions/Client/src/DecisionVersionEditor";
-import { decisionsCapability } from "../../../extensions/Decisions/studio/Elsa.Studio.Decisions/Client/src/decisionsApi";
+import { collectEvaluateDecisionValidation } from "../../../modules/Decisions/studio/Elsa.Studio.Decisions/Client/src/decisionDraftValidation";
+import { createDecisionInputsEditorContribution } from "../../../modules/Decisions/studio/Elsa.Studio.Decisions/Client/src/DecisionInputsEditor";
+import { DecisionVersionEditor } from "../../../modules/Decisions/studio/Elsa.Studio.Decisions/Client/src/DecisionVersionEditor";
+import { decisionsCapability } from "../../../modules/Decisions/studio/Elsa.Studio.Decisions/Client/src/decisionsApi";
 import type { ElsaStudioModuleApi } from "@elsa-workflows/studio-sdk";
-import type { ActivityCatalogItem, ActivityNode } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/workflow-model/workflowTypes";
-import { collectContributionDraftValidation, contributionDraftValidationCollectors } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/validation/contributionDraftValidation";
-import { useContributionDraftValidation } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/validation/useContributionDraftValidation";
-import { withLocalValidationErrors } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/publishing/publicationReview";
-import { toEditorIssues } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/validation/validationIssues";
-import { createValidationActivityLabels } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/validation/validationActivityLabels";
+import type { ActivityCatalogItem, ActivityNode } from "../../../modules/Workflows/studio/Elsa.Studio.Workflows/Client/src/workflow-model/workflowTypes";
+import { collectContributionDraftValidation, contributionDraftValidationCollectors } from "../../../modules/Workflows/studio/Elsa.Studio.Workflows/Client/src/validation/contributionDraftValidation";
+import { useContributionDraftValidation } from "../../../modules/Workflows/studio/Elsa.Studio.Workflows/Client/src/validation/useContributionDraftValidation";
+import { withLocalValidationErrors } from "../../../modules/Workflows/studio/Elsa.Studio.Workflows/Client/src/publishing/publicationReview";
+import { toEditorIssues } from "../../../modules/Workflows/studio/Elsa.Studio.Workflows/Client/src/validation/validationIssues";
+import { createValidationActivityLabels } from "../../../modules/Workflows/studio/Elsa.Studio.Workflows/Client/src/validation/validationActivityLabels";
 import { StudioEditorPage } from "@elsa-workflows/studio-ui";
-import "../../../extensions/Decisions/studio/Elsa.Studio.Decisions/Client/src/styles.css";
+import "../../../modules/Decisions/studio/Elsa.Studio.Decisions/Client/src/styles.css";
 
 const approvalXml = `<?xml version="1.0" encoding="utf-8"?><definitions xmlns="https://www.omg.org/spec/DMN/20191111/MODEL/" id="approval_definitions" name="Approval" namespace="urn:elsa:decisions"><decision id="approval" name="Approval"><decisionTable id="approval_table" hitPolicy="UNIQUE"><input id="approval_amount"><inputExpression id="approval_amount_expression" typeRef="number"><text>amount</text></inputExpression></input><input id="approval_category"><inputExpression id="approval_category_expression" typeRef="string"><text>customerCategory</text></inputExpression></input><output id="approval_result" label="result" typeRef="string"/><rule id="approval_rule"><inputEntry id="approval_c1"><text>&lt;= 1000</text></inputEntry><inputEntry id="approval_c2"><text>"Standard"</text></inputEntry><outputEntry id="approval_o1"><text>"Automatic"</text></outputEntry></rule></decisionTable></decision></definitions>`;
 

@@ -40,7 +40,7 @@ export async function chooseDataJourney(page: Page, info: TestInfo, capture: Cap
   ]);
   const timer = (nodeId: string): Node => ({ nodeId, activityVersionId: timerVersion, outputs: [],
     inputs: [{ referenceKey: "Interval", value: { expressionType: "Literal", value: "00:00:01" } }] });
-  // The kernel host keeps no activity input values (#5647), so the run shows what the consumer received through a workflow
+  // The engine host keeps no activity input values (#5647), so the run shows what the consumer received through a workflow
   // output: Observe Text returns its Text input, and a Set Output hands that to Observed.
   const observer: Node = { nodeId: "consumer", activityVersionId: observeVersion, inputs: [], outputs: [] };
   const observed: Node = { nodeId: "observed", activityVersionId: "elsa.intrinsic.set-output@1", outputs: [],

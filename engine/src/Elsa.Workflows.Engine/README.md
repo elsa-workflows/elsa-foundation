@@ -1,0 +1,12 @@
+# Elsa.Workflows.Engine
+
+The workflow engine without a database.
+
+- `Durable`: the inbox, the commits that only the owner of a run can make, timers, jobs and the journal.
+- `Actors`: the storage contract, and `IEngineStoreProvider`, with which a host selects its store. Nothing in this project
+  uses ADO.NET, EF Core or a database driver
+  ([ADR 0102](https://github.com/elsa-workflows/elsa-foundation/blob/main/docs/adr/0102-the-engine-uses-standard-ef-persistence-behind-one-storage-contract.md)).
+- `Partitions`: which node owns which runs, how a run is loaded, and the hints that wake a node.
+- `Nodes`: the schedule and lifetime of a node.
+
+[What the engine's packages do](https://github.com/elsa-workflows/elsa-foundation/blob/main/engine/README.md)

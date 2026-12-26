@@ -12,12 +12,12 @@ $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot/_SourceEditTrxVerdict.ps1"
 
 $repoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
-$testRelative = 'essentials/tests/Workflows/Runtime/KernelHost/Tests/WriteLineBoundInputExecutionTests.cs'
-$sourceRelative = 'essentials/src/Activities/Primitives/Activities/WriteLine.cs'
+$testRelative = 'engine/tests/Hosting/Tests/WriteLineBoundInputExecutionTests.cs'
+$sourceRelative = 'modules/Activities/src/Primitives/Activities/WriteLine.cs'
 $testPath = Join-Path $repoRoot ($testRelative -replace '/', [IO.Path]::DirectorySeparatorChar)
 $sourcePath = Join-Path $repoRoot ($sourceRelative -replace '/', [IO.Path]::DirectorySeparatorChar)
-$testProject = 'essentials/tests/Workflows/Runtime/KernelHost/Tests/Elsa.Workflows.Runtime.KernelHost.Tests.csproj'
-$workbenchProject = 'server/apps/Elsa.Workbench.Host/Elsa.Workbench.Host.csproj'
+$testProject = 'engine/tests/Hosting/Tests/Elsa.Workflows.Engine.Hosting.Tests.csproj'
+$workbenchProject = 'hosts/src/Elsa.Workbench.Host/Elsa.Workbench.Host.csproj'
 $testFilter = 'FullyQualifiedName~WriteLine_writes_its_text'
 $diagnosticsParent = if (-not [string]::IsNullOrWhiteSpace($env:RUNNER_TEMP)) { $env:RUNNER_TEMP } else { [IO.Path]::GetTempPath() }
 $runId = if ($env:GITHUB_RUN_ID) { $env:GITHUB_RUN_ID } else { 'local' }

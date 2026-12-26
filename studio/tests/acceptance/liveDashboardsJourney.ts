@@ -1,7 +1,7 @@
 import * as keyboardUi from "./dashboardKeyboard";
 import { readFileSync, writeFileSync } from "node:fs";
 import { chromium, expect, request as playwrightRequest, type Browser, type BrowserContext, type Locator, type Page, type Request, type TestInfo } from "@playwright/test";
-import type { QuestionDefinition, QueryResult } from "../../../extensions/Dashboard/studio/Elsa.Studio.Dashboard/Client/src/native/types";
+import type { QuestionDefinition, QueryResult } from "../../../modules/Dashboard/studio/Elsa.Studio.Dashboard/Client/src/native/types";
 import { attachDashboardJson, canonicalDashboardDefinition, dashboardBackend, signInDashboardReader, tag, type Backend, type Capture, type Resource } from "./dashboardJourneySupport";
 
 import { executeTrendRun, seedWorkflowTrend, workflowTrendOracle, type TrendSeed } from "./liveWorkflowTrendSupport";
@@ -43,7 +43,7 @@ function instrumentation(page: Page, backend: Backend) {
   };
 }
 
-/** Capture real values inside studio/Weaver's scrolling panes, not only the page header. */
+/** Capture real values inside studio/Assistant's scrolling panes, not only the page header. */
 export async function captureResultViews(page: Page, info: TestInfo, capture: Capture, name: string, result: Locator) {
   const target = async (suffix: string, element: Locator) => {
     await element.evaluate(value => value.scrollIntoView({ block: "end", inline: "nearest", behavior: "instant" }));
@@ -65,11 +65,11 @@ export async function captureResultViews(page: Page, info: TestInfo, capture: Ca
 }
 
 async function idle(page: Page) {
-  const assistant = page.getByRole("region", { name: "Weaver assistant", exact: true });
+  const assistant = page.getByRole("region", { name: "Assistant", exact: true });
   await expect(assistant).toBeVisible({ timeout: 180_000 });
   await expect(assistant).toHaveAttribute("aria-busy", "false", { timeout: 180_000 });
-  await expect(assistant.locator('.weaver-message[data-role="assistant"][data-status="completed"]').last()).toBeVisible({ timeout: 180_000 });
-  await expect(assistant.locator('.weaver-message[data-status="failed"]')).toHaveCount(0);
+  await expect(assistant.locator('.assistant-message[data-role="assistant"][data-status="completed"]').last()).toBeVisible({ timeout: 180_000 });
+  await expect(assistant.locator('.assistant-message[data-status="failed"]')).toHaveCount(0);
 }
 
 async function createEditor(page: Page, name: string, dataset: string) {
@@ -90,11 +90,11 @@ async function createEditor(page: Page, name: string, dataset: string) {
 /** Require an actual module-owned clarification card; a plain-text question or guessed choice cannot pass. */
 async function askAndClarify(page: Page, info: TestInfo, capture: Capture, backend: Backend, prompt: string, supported: RegExp) {
   const before = await counters(backend);
-  const ask = page.getByRole("region", { name: "Ask Weaver", exact: true });
+  const ask = page.getByRole("region", { name: "Ask the assistant", exact: true });
   await keyboardUi.fill(ask.getByLabel("Your question", { exact: true }), prompt);
-  await expect(ask.getByRole("button", { name: "Ask Weaver", exact: true })).toBeEnabled({ timeout: 60_000 });
-  const admission = page.waitForResponse(response => response.request().method() === "POST" && /\/_elsa\/weaver\/sessions\/[^/]+\/messages$/.test(new URL(response.url()).pathname));
-  await keyboardUi.press(ask.getByRole("button", { name: "Ask Weaver", exact: true }), "Enter");
+  await expect(ask.getByRole("button", { name: "Ask the assistant", exact: true })).toBeEnabled({ timeout: 60_000 });
+  const admission = page.waitForResponse(response => response.request().method() === "POST" && /\/_elsa\/assistant\/sessions\/[^/]+\/messages$/.test(new URL(response.url()).pathname));
+  await keyboardUi.press(ask.getByRole("button", { name: "Ask the assistant", exact: true }), "Enter");
   const admitted = await admission;
   expect(admitted.ok(), `Dashboard admission: HTTP ${admitted.status()}; ${JSON.stringify(await counters(backend))}`).toBe(true);
   const clarification = page.getByRole("region", { name: "Clarify dashboard question", exact: true }).last();
@@ -387,7 +387,7 @@ export async function restartWorkflowDashboardJourney(page: Page, info: TestInfo
   const backend = await dashboardBackend(ownerClient); const before = await counters(backend);
   expect(sends(before)).toBe(0);
   try {
-    const bootstrap = await backend.api<{ data: { enabled: boolean; provider: { isAvailable: boolean } } }>("/_elsa/weaver/bootstrap");
+    const bootstrap = await backend.api<{ data: { enabled: boolean; provider: { isAvailable: boolean } } }>("/_elsa/assistant/bootstrap");
     expect(bootstrap.data.enabled && bootstrap.data.provider.isAvailable).toBe(false);
     const question = await backend.api<Resource>(`/_elsa/studio/questions/${manifest.question.id}`);
     const dashboard = await backend.api<Resource>(`/_elsa/studio/dashboards/${manifest.dashboard.id}`);
@@ -560,16 +560,16 @@ export async function liveUnsupportedDashboardJourney(page: Page, info: TestInfo
     const beforeResources = await backend.api<{ items: Resource[] }>("/_elsa/studio/questions");
     await createEditor(page, `Unsupported financial meaning ${Date.now()}`, "acme.processing.records");
     const prompt = "For Acme processing records, calculate net profit per customer category using revenue minus cost. If revenue, cost or profit are not exposed by the declared dataset, explain that limitation and preserve this request. Do not replace financial profit with processing time or record counts. Do not invent numbers.";
-    const before = await counters(backend); const ask = page.getByRole("region", { name: "Ask Weaver", exact: true });
+    const before = await counters(backend); const ask = page.getByRole("region", { name: "Ask the assistant", exact: true });
     await keyboardUi.fill(ask.getByLabel("Your question", { exact: true }), prompt);
     await ask.scrollIntoViewIfNeeded(); await capture(page, info, "live-unsupported-request");
-    await expect(ask.getByRole("button", { name: "Ask Weaver", exact: true })).toBeEnabled({ timeout: 60_000 });
-    const admission = page.waitForResponse(response => response.request().method() === "POST" && /\/_elsa\/weaver\/sessions\/[^/]+\/messages$/.test(new URL(response.url()).pathname));
-    await keyboardUi.press(ask.getByRole("button", { name: "Ask Weaver", exact: true }), "Enter");
+    await expect(ask.getByRole("button", { name: "Ask the assistant", exact: true })).toBeEnabled({ timeout: 60_000 });
+    const admission = page.waitForResponse(response => response.request().method() === "POST" && /\/_elsa\/assistant\/sessions\/[^/]+\/messages$/.test(new URL(response.url()).pathname));
+    await keyboardUi.press(ask.getByRole("button", { name: "Ask the assistant", exact: true }), "Enter");
     expect((await admission).ok()).toBe(true); await idle(page);
-    const assistant = page.getByRole("region", { name: "Weaver assistant", exact: true });
-    await expect(assistant.locator('.weaver-message[data-role="user"]').filter({ hasText: prompt })).toBeVisible();
-    const explanation = assistant.locator('.weaver-message[data-role="assistant"][data-status="completed"]').last();
+    const assistant = page.getByRole("region", { name: "Assistant", exact: true });
+    await expect(assistant.locator('.assistant-message[data-role="user"]').filter({ hasText: prompt })).toBeVisible();
+    const explanation = assistant.locator('.assistant-message[data-role="assistant"][data-status="completed"]').last();
     await expect(explanation).toContainText(/profit|revenue|cost/i);
     await expect(explanation).toContainText(/not (?:exposed|available|provided|include)|does(?:n't| not)|cannot|can(?:not|'t|’t)|unavailable|unsupported|missing/i);
     await expect(page.getByRole("region", { name: "Proposed dashboard question", exact: true })).toHaveCount(0);
@@ -578,7 +578,7 @@ export async function liveUnsupportedDashboardJourney(page: Page, info: TestInfo
     await expect(page.locator(".named-result")).toHaveCount(0);
     await explanation.scrollIntoViewIfNeeded(); await expect(explanation).toBeInViewport();
     await capture(page, info, "live-unsupported-explanation");
-    const userMessage = assistant.locator('.weaver-message[data-role="user"]').filter({ hasText: prompt });
+    const userMessage = assistant.locator('.assistant-message[data-role="user"]').filter({ hasText: prompt });
     await userMessage.scrollIntoViewIfNeeded(); await capture(page, info, "live-unsupported-preserved-question");
     const after = await counters(backend);
     expect(sends(after)).toBeGreaterThan(sends(before));

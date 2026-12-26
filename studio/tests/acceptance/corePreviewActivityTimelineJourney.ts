@@ -1,7 +1,7 @@
 import { expect, request as browserRequest, type Page, type Response, type TestInfo } from "@playwright/test";
 import { verifyLiveHistoryRevocation } from "./corePreviewHistoryAuthority";
 import type { Capture, CorePreviewStack, Receipt } from "./corePreviewSmokeJourney";
-import type { RuntimeHistoryPage } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/runs/history/runtimeHistoryTypes";
+import type { RuntimeHistoryPage } from "../../../modules/Workflows/studio/Elsa.Studio.Workflows/Client/src/runs/history/runtimeHistoryTypes";
 
 export async function corePreviewActivityTimelineJourney(page: Page, info: TestInfo, stack: CorePreviewStack,
   capture: Capture, receipt: Receipt) {
@@ -90,7 +90,7 @@ export async function corePreviewActivityTimelineJourney(page: Page, info: TestI
   const history = page.getByRole("region", { name: "Run timeline", exact: true });
   await history.getByRole("button", { name: "All", exact: true }).click();
   const first = await (await initialHistory).json() as RuntimeHistoryPage;
-  expect(first.coverage.policyId).toBe("kernel-activity-journal-v1");
+  expect(first.coverage.policyId).toBe("engine-activity-journal-v1");
   const waitingEvent = first.items.find(item => item.executableNodeId === "wait" && item.name === "ActivityStarted");
   expect(waitingEvent).toMatchObject({ workflowExecutionId: runId });
   expect(waitingEvent?.activityExecutionId).toBeTruthy();

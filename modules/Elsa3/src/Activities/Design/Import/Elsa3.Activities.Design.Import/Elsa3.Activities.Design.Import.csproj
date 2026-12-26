@@ -1,0 +1,34 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="CShells.Abstractions" />
+    <PackageReference Include="CShells.AspNetCore.Abstractions" />
+    <PackageReference Include="Elsa.Specifications.PackageManifest.Generator" PrivateAssets="all" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\..\..\..\Activities\src\Design\Persistence\Core\Elsa.Activities.Design.Persistence.Core.csproj" />
+    <ProjectReference Include="..\..\..\..\..\..\..\foundation\Api\src\AspNetCore\Elsa.Api.AspNetCore.csproj" />
+    <ProjectReference Include="..\..\..\..\..\..\..\foundation\Api\src\Capabilities\Elsa.Api.Capabilities\Elsa.Api.Capabilities.csproj" />
+    <ProjectReference Include="..\..\..\..\..\..\..\foundation\Identity\src\Core\Elsa.Foundation.Identity.Core.csproj" />
+    <ProjectReference Include="..\..\..\..\..\..\..\foundation\Identity\src\Elsa.Foundation.Identity\Elsa.Foundation.Identity.csproj" />
+    <ProjectReference Include="..\..\..\..\..\..\Activities\src\Design\Core\Elsa.Activities.Design.Core.csproj" />
+    <ProjectReference Include="..\..\..\..\..\..\..\foundation\Events\src\Core\Elsa.Events.Core.csproj" />
+    <ProjectReference Include="..\..\..\..\Models\Elsa3.Models.csproj" />
+    <ProjectReference Include="..\..\..\..\..\..\..\foundation\Serialization\src\Core\Elsa.Serialization.Core.csproj" />
+    <!-- The recurring sweep that deletes expired collection uploads, visiting every persistence scope. -->
+    <ProjectReference Include="..\..\..\..\..\..\..\foundation\Tasks\src\Schedules\Elsa.Tasks.Schedules.csproj" />
+    <ProjectReference Include="..\..\..\..\..\..\..\engine\src\Runtime\Core\Elsa.Workflows.Runtime.Core.csproj" />
+    <ProjectReference Include="..\..\..\..\..\..\Workflows\src\Design\Persistence\Core\Elsa.Workflows.Design.Persistence.Core.csproj" />
+    <ProjectReference Include="..\..\..\..\..\..\Workflows\src\Design\Validations\Core\Elsa.Workflows.Design.Validations.Core.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="ValenceWorks.MinimalEndpoints" />
+  </ItemGroup>
+
+</Project>

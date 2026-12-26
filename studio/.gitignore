@@ -7,7 +7,7 @@ test-results/
 dist/
 build/
 coverage/
-# Generated Vite output, one level per tier (src/essentials|apps|extensions/<Module>/wwwroot).
+# Generated Vite output, one level per tier (src/essentials|apps|modules/<Module>/wwwroot).
 # A module whose wwwroot stops being ignored starts committing its build output, silently,
 # so scripts/check-module-layout.mjs asserts this holds for every module on disk.
 src/*/*/wwwroot/

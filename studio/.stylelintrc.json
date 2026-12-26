@@ -9,17 +9,17 @@
   "overrides": [
     {
       "files": [
-        "../extensions/Connections/studio/**/*.css",
-        "../extensions/Dashboard/studio/**/*.css",
-        "../extensions/Decisions/studio/**/*.css",
-        "../extensions/Elsa3/studio/**/*.css",
-        "../extensions/ExpressionEditors.JavaScript/studio/**/*.css",
-        "../extensions/ExpressionEditors.Liquid/studio/**/*.css",
-        "../extensions/ExtensionBuilder/studio/**/*.css",
-        "../extensions/FeatureManagement/studio/**/*.css",
-        "../extensions/UserTasks/studio/**/*.css",
-        "../extensions/Workflows/studio/**/*.css",
-        "../extensions/Workflows.Dashboard/studio/**/*.css",
+        "../modules/Connections/studio/**/*.css",
+        "../modules/Dashboard/studio/**/*.css",
+        "../modules/Decisions/studio/**/*.css",
+        "../modules/Elsa3/studio/**/*.css",
+        "../modules/ExpressionEditors.JavaScript/studio/**/*.css",
+        "../modules/ExpressionEditors.Liquid/studio/**/*.css",
+        "../modules/ExtensionBuilder/studio/**/*.css",
+        "../modules/FeatureManagement/studio/**/*.css",
+        "../modules/UserTasks/studio/**/*.css",
+        "../modules/Workflows/studio/**/*.css",
+        "../modules/Workflows.Dashboard/studio/**/*.css",
         "src/essentials/{Elsa.Studio.Backends,Elsa.Studio.CodeEditor}/**/*.css"
       ],
       "rules": {
