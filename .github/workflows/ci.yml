@@ -3,7 +3,8 @@ name: CI
 # The required gate and the test tiers. The heavy suites are in nightly.yml and the kernel's checks in kernel.yml.
 #
 #   pull request, merge queue   `Build & test`, the one required check: the PR-tier test shards, Architecture guards,
-#                               Generated maps and, when Studio changed, the Studio frontend checks.
+#                               Generated maps, the Studio frontend checks when Studio changed and, on a pull request
+#                               that changes the engine, the engine gate.
 #   push to main                The same gate, but only for a commit the merge queue did not test. Publishes the maps.
 #   nightly                     Both test tiers and Core-only. `alert` files an issue per failing one.
 #   manual run                  One test tier, or both. See the input below.
@@ -74,6 +75,7 @@ jobs:
     outputs:
       docs_only: ${{ steps.scope.outputs.docs_only }}
       studio: ${{ steps.paths.outputs.studio }}
+      engine: ${{ steps.paths.outputs.engine }}
       package-evidence: ${{ steps.paths.outputs.package-evidence }}
       pr_matrix: ${{ steps.select.outputs.pr_matrix }}
       pr_count: ${{ steps.select.outputs.pr_count }}
@@ -338,13 +340,25 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
+  # The merge queue doesn't repeat it: the pull request's run tested the change on that day's main, and the nightly run
+  # covers what two pull requests break together.
+  engine-gate:
+    name: Engine gate
+    needs: plan
+    if: ${{ github.event_name == 'pull_request' && needs.plan.outputs.docs_only != 'true' && needs.plan.outputs.engine == 'true' }}
+    # GitHub refuses the call without the rights kernel.yml's nightly `alert` job names. That job doesn't run here.
+    permissions:
+      contents: read
+      issues: write
+    uses: ./.github/workflows/kernel.yml
+
   # The required context, and the one gate. It reports one result for the plan, every PR-tier shard, the architecture
-  # guards, the generated maps (on a pull request) and the Studio frontend checks when Studio changed.
+  # guards, the generated maps (on a pull request), and the Studio frontend checks and engine gate when selected.
   # The heavy suites run nightly, not here. !cancelled() rather than always(): a superseded run must not turn into a red
   # aggregate.
   build-and-test:
     name: "${{ inputs.tier == 'full' && 'Build & test (not requested)' || 'Build & test' }}"
-    needs: [plan, pr-shard, architecture-guards, generated-maps, studio-lint-and-test]
+    needs: [plan, pr-shard, architecture-guards, generated-maps, studio-lint-and-test, engine-gate]
     # A manual tier=full run leaves the PR tier out, so it must not report the required check.
     if: ${{ !cancelled() && inputs.tier != 'full' }}
     runs-on: ubuntu-latest
@@ -382,6 +396,8 @@ jobs:
           SHARDS: ${{ needs.pr-shard.result }}
           PR_COUNT: ${{ needs.plan.outputs.pr_count }}
           ARCHITECTURE: ${{ needs.architecture-guards.result }}
+          ENGINE_SELECTED: ${{ github.event_name == 'pull_request' && needs.plan.outputs.engine == 'true' }}
+          ENGINE: ${{ needs.engine-gate.result }}
         run: |
           if [[ "$DOCS_ONLY" == true ]]; then
             echo "Documentation-only change (spec 257), or a commit the merge queue already tested: the .NET build and tests were skipped."; exit 0
@@ -391,8 +407,9 @@ jobs:
           if [[ "$PR_COUNT" == 0 && "$SHARDS" == skipped ]]; then
             echo "No PR-tier shard is affected by this change (see Plan's summary)."; SHARDS=success
           fi
+          if [[ "$ENGINE_SELECTED" == false && "$ENGINE" == skipped ]]; then ENGINE=success; fi
           failed=0
-          for pair in "PR shards:$SHARDS" "Architecture guards:$ARCHITECTURE"; do
+          for pair in "PR shards:$SHARDS" "Architecture guards:$ARCHITECTURE" "Engine gate:$ENGINE"; do
             if [[ "${pair##*:}" != success ]]; then
               echo "::error::${pair%%:*} did not succeed (${pair##*:})."; failed=1
             fi

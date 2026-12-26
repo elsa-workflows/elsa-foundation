@@ -24,6 +24,12 @@ class WorkflowScopeTests(unittest.TestCase):
                 with self.subTest(path=path, event=event):
                     self.assertTrue(self.selected(event, [path])['studio'])
 
+    def test_engine_inputs_select_the_engine_gate(self):
+        for path in ['essentials/src/ActorFoundation/BuiltIn/Durable/Worker.cs', 'tools/ci/engine_checks.py']:
+            with self.subTest(path=path):
+                self.assertTrue(self.selected(paths=[path])['engine'])
+        self.assertFalse(self.selected(paths=['studio/src/Feature.ts'])['engine'])
+
     def test_package_evidence_sees_the_whole_change(self):
         changed = ['tools/versioning/package-evidence/generate.mjs', 'docs/README.md']
         self.assertTrue(self.selected('merge_group', changed)['package-evidence'])

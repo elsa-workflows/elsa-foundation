@@ -50,7 +50,7 @@ Expect two passing tests. With `Start = 5`, `End = 0` and `Step = -1`, the last 
 ### Workflow engine
 
 - **Inner loop:** run the engine check that covers the change; see the [engine checks](../../essentials/tests/ActorFoundation/README.md).
-- **Evidence:** the `Kernel` workflow (not a required check) runs its gate on a PR that changes the engine, and the larger sizes nightly. Run either on a branch with `gh workflow run kernel.yml --ref <branch> -f suite=gate` (or `suite=nightly`).
+- **Evidence:** `Build & test` includes the gate of the `Kernel` workflow on a PR that changes the engine, and the larger sizes run nightly. Run either on a branch with `gh workflow run kernel.yml --ref <branch> -f suite=gate` (or `suite=nightly`).
 
 ### Cross-repository change
 
