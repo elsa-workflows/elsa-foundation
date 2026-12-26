@@ -178,9 +178,11 @@ to another part, such as a folder or view, starts with an empty list. The page i
 
 | Prop | Use it for |
 |---|---|
-| `kind: "status"` on a column | The state of the item. It stays beside the name on a phone. |
+| `kind: "status"` on a column | The state of the item. It stands below the name on a phone. |
 | `kind: "number"` on a column | Amounts, aligned right. |
 | `priority: "low"` on a column | Details that may disappear when the list is narrow. Show them after opening the item. |
+| `detail` on the first column | A quieter second line under the name, such as a description. |
+| `optional` on a column | A column that only some users need. The page lists it in a Columns menu beside the filters; keep the choice yourself, for example in the address. |
 | `filters` | Exact choices such as a type or status, as `options`. Use `input` for a value the user types, such as an ID or a date, and `control` for a picker of your own. Mark filters that few users need `advanced` to put them under More filters. Let the server apply them, so that they cover every item and not only the loaded ones. |
 | `views` | Two to five named parts of the list, such as "Mine" and "All". Start with the first one, and keep the search and filters when the view changes. Give a view an `empty` text when having no items means something, such as "No runs need your attention right now." |
 | `aside` | A part of the list chosen from a tree or a longer list, such as a folder. `content` gets a function that closes the panel on a small screen: call it when the user has chosen. Use `filters` for a few exact choices. |

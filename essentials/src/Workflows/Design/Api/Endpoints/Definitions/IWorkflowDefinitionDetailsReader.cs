@@ -2,6 +2,7 @@ using Elsa.Workflows.Design.Api.Models;
 using Elsa.Workflows.Design.Api.Projections;
 using Elsa.Workflows.Design.Core.Models;
 using Elsa.Workflows.Design.Persistence.Core.Contracts;
+using Elsa.Workflows.Design.Persistence.Core.Models;
 using Elsa.Workflows.Design.Persistence.Core.Stores;
 using Elsa.Workflows.Design.Api.Services;
 using Elsa.Workflows.Design.Api.Authorization;
@@ -68,7 +69,9 @@ public sealed class WorkflowDefinitionDetailsReader(
             .OrderByDescending(version => version.SemVerSortKey, StringComparer.Ordinal)
             .ThenByDescending(version => version.Id, StringComparer.Ordinal)
             .FirstOrDefault();
-        var versionsById = versions.ToDictionary(version => version.Id, version => version.Version, StringComparer.Ordinal);
+        var versionsById = versions.ToDictionary(version => version.Id,
+            version => new WorkflowDefinitionVersionProjection(version.Id, version.Version,
+                draft is not null && StringComparer.Ordinal.Equals(version.StateSource, draft.StateSource)), StringComparer.Ordinal);
         var publicationSummaries = publicationStateLookup is null
             ? null
             : await publicationStateLookup.ListByDefinitionIdsAsync([definitionId], cancellationToken);
@@ -77,7 +80,7 @@ public sealed class WorkflowDefinitionDetailsReader(
             DraftId = draft?.Id,
             DraftSourceVersionId = draft?.SourceVersionId,
             DraftSourceVersion = draft?.SourceVersionId is { } sourceVersionId && versionsById.TryGetValue(sourceVersionId, out var sourceVersion)
-                ? sourceVersion
+                ? sourceVersion.Version
                 : null,
             LatestVersionId = latestVersion?.Id,
             LatestVersion = latestVersion?.Version,

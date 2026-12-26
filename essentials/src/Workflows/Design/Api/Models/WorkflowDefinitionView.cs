@@ -24,6 +24,9 @@ public sealed record WorkflowDefinitionView(
     string? PublishedVersionId = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     string? PublishedVersion = null,
+    // The draft holds another workflow than the published version. Unset without a draft or a published version.
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    bool? HasUnpublishedChanges = null,
     string? FolderId = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     IReadOnlyList<WorkflowFolder>? FolderBreadcrumb = null,

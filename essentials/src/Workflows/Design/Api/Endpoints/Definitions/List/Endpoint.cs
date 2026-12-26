@@ -68,8 +68,7 @@ public sealed class Endpoint(
             : await publicationStateLookup.ListByDefinitionIdsAsync(definitionIds, cancellationToken);
         var versionsByDefinitionId = projections.ToDictionary(
             projection => projection.WorkflowDefinitionId,
-            projection => projection.Versions?.ToDictionary(version => version.Id, version => version.Version, StringComparer.Ordinal)
-                ?? new Dictionary<string, string>(StringComparer.Ordinal),
+            projection => projection.Versions?.ToDictionary(version => version.Id, StringComparer.Ordinal),
             StringComparer.Ordinal);
 
         var items = definitions.Select(definition =>
