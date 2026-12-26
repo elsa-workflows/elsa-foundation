@@ -6,27 +6,11 @@ and explicitly bound immutable parameters.
 
 ## 1. Canonical expression model
 
-```csharp
-public sealed record ExpressionDefinition(
-    string Language,
-    string Source,
-    TypeReference ResultType,
-    IReadOnlyDictionary<string, ExpressionParameterBinding> Parameters,
-    JsonElement Options,
-    string CapabilityProfile,
-    VariableReadFallback? VariableReadFallback = null);   // spec 1222
-
-public sealed record ExpressionEvaluationRequest(
-    ExpressionDefinition Definition,
-    IReadOnlyDictionary<string, object?> ParameterValues,
-    IExpressionVariableReader? VariableReader,             // spec 1222: computed and opaque reads
-    CancellationToken CancellationToken);
-
-public interface IExpressionEvaluator
-{
-    ValueTask<object?> EvaluateAsync(ExpressionEvaluationRequest request);
-}
-```
+`ExpressionDefinition` holds the language, source, result type, named parameter bindings, evaluator options (a JSON
+object), capability profile, optional metadata and an optional `VariableReadFallback` (spec 1222). The evaluator is
+`IPortableExpressionEvaluator`: it takes an `ExpressionEvaluationRequest` (the definition, the parameter values as JSON,
+an optional `IExpressionVariableReader` for computed and opaque reads, the undefined-as-null policy and a cancellation
+token) and returns a `JsonElement`.
 
 Evaluator infrastructure is supplied through evaluator/handler constructor injection. The request
 contains no service provider, workflow/activity context, variable frame, output register, memory
@@ -297,9 +281,8 @@ Examples:
 | `{{ Variables.customer.name }}` | `{{ variables.customer.name }}` | `variables.customer -> Variable(scope,key,variables)` |
 
 Variable reads keep a `variables` root (spec 1222 FR-026); publish pins them again to the nearest declaring scope.
-A computed variable read is converted faithfully and served by the run-time fallback (FR-027). Until the
-`RunJavaScript` body has its own `variables` root (spec 1222 T047), a converted body keeps lowering variable reads
-to `args` and still refuses computed ones (FR-026a). A script whose own `args` or `variables` would capture a
+A computed variable read is converted faithfully and served by the run-time fallback (FR-027). A converted
+`RunJavaScript` body reads variables through its own `variables` root too (FR-026a). A script whose own `args` or `variables` would capture a
 converted read is refused (#3296, FR-028); so is a literal read that Elsa 4's nearest-scope resolution would point at
 another declaration than the converter's (`VF-IMP-010`, FR-031).
 

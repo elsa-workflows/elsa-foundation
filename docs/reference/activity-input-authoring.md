@@ -8,15 +8,15 @@ Examples:
 
 ```csharp
 [ActivityInput(UIHint = ActivityInputUIHints.CheckList, Options = ["GET", "POST"])]
-public InputArgument<ICollection<string>>? Methods { get; set; }
+public ICollection<string>? Methods { get; set; }
 
 [ActivityInput(UIHint = ActivityInputUIHints.Dropdown)]
 [ActivityInputOption("Low", 1)]
 [ActivityInputOption("High", 10)]
-public InputArgument<int>? Priority { get; set; }
+public int? Priority { get; set; }
 
 [ActivityInput(OptionsProvider = "catalog.fields", OptionsProviderDependencies = [nameof(Entity)])]
-public InputArgument<string>? Field { get; set; }
+public string? Field { get; set; }
 ```
 
 ## Canonical hints

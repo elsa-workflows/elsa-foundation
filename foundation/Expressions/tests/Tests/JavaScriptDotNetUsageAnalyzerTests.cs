@@ -7,7 +7,7 @@ using Xunit;
 namespace Elsa.Expressions.Tests;
 
 /// <summary>
-/// Spec 1223 FR-016 to FR-019 (contracts/conversion-and-diagnostics.md D3): the default strategy's .NET-usage analysis,
+/// Spec 1223 FR-016 to FR-019: the default strategy's .NET-usage analysis,
 /// used by publish (no context) and by the Elsa 3 converter (with the values it knows were .NET objects).
 /// </summary>
 public sealed class JavaScriptDotNetUsageAnalyzerTests
