@@ -11,7 +11,7 @@ namespace Elsa.Workflows.Design.Persistence.Core.Contracts;
 /// <para>
 /// <b>Atomicity.</b> The Draft + its layout sibling are removed in a single transaction via the
 /// EF cascade rules configured on the relationship. No
-/// <c>WorkflowDefinitionVersion</c> is touched — versions are never deleted by domain contract.
+/// <c>WorkflowDefinitionVersion</c> is touched.
 /// </para>
 /// <para>
 /// <b>Lock contract.</b> Acquires the per-Draft distributed lock

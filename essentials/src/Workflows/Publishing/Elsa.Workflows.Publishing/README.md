@@ -55,7 +55,7 @@ with zero transport.
 
 ## Cross-domain contributions
 
-This feature satisfies one Design-owned contribution contract (#1283):
+This feature satisfies two Design-owned contracts:
 
 - `PublishedWorkflowDeletionGuard : IWorkflowDefinitionPublicationDeletionGuard` (and the base
   `IWorkflowDefinitionPermanentDeletionGuard`) — the publication check that vetoes permanently deleting a
@@ -65,6 +65,9 @@ This feature satisfies one Design-owned contribution contract (#1283):
   check is composed, so composing this feature is what makes permanent deletion available at all.
   Contract semantics are on
   [the interface](../../Design/Persistence/Core/Contracts/IWorkflowDefinitionPublicationDeletionGuard.cs).
+- `WorkflowVersionDeletionGuard : IWorkflowVersionDeletionGuard` — refuses to delete a version that a publication, an
+  unfinished run or another workflow still uses. It needs the runtime's `IUnfinishedWorkflowRunReader`; without it,
+  deleting a version answers 501.
 
 The engine registers one independent event subscriber for a Design-side event (spec 147, #1157):
 

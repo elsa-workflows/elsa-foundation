@@ -25,6 +25,7 @@ The per-domain catalog (framework §2.22.1) of everything you can implement or o
 | Command interfaces (`IUpdateDraftCommand` + 5 lifecycle) | Core — `Elsa.Workflows.Design.Persistence.Core` | EF Core command implementations (`.Persistence.EntityFrameworkCore`) | You want different mutation/lifecycle behaviour while keeping the built-in `IWorkflowDefinitionLookup`. |
 | `IDraftStateDiffEngine` | Contract — `Elsa.Workflows.Design.Persistence.Core` | `DraftStateDiffEngine` (`.Persistence.Core`) | You want to change which mutation events are emitted or the match-key semantics. |
 | `IWorkflowDefinitionPublicationStateLookup` | Contract — `Elsa.Workflows.Design.Persistence.Core` | `NullWorkflowDefinitionPublicationStateLookup` (`Elsa.Workflows.Design.Api.Services`); Publishing replaces with `WorkflowDefinitionPublicationStateLookup` | Publishing is composed and definition list/detail views should distinguish Retracted and Retired from Published. Design-only hosts keep the null-object and leave `publicationState` unset. |
+| `IWorkflowVersionDeletionGuard` | Contract — `Elsa.Workflows.Design.Persistence.Core` | None here; Publishing adds `WorkflowVersionDeletionGuard` | Something else can use a workflow version. Call the built-in check too, because only one guard is asked. Without a guard, deleting a version answers 501. |
 | `IWorkflowLibraryStore` | Contract — `Elsa.Workflows.Design.Persistence.Core` | `EfWorkflowLibraryStore` (`Elsa.Workflows.Design.Persistence.EntityFrameworkCore`) | A host replaces the durable, tenant-scoped organization and bounded workflow-library read/write backend. |
 | `IWorkflowLibraryCommands` | Contract — `Elsa.Workflows.Design.Core` | `WorkflowLibraryCommands` (internal, this package); duplicates fail configuration and shell startup | A host replaces the library organization commands other domains (such as Weaver) call through Workflows Design Core. A replacement decides Weaver's library writes; the HTTP endpoints keep the built-in decisions. |
 | `IWorkflowVersionReader` | Contract — `Elsa.Workflows.Design.Core` | `WorkflowVersionReader` (internal, this package); duplicates fail configuration and shell startup | A host replaces the exact version reads other domains (such as Weaver) make through Workflows Design Core. |
@@ -59,8 +60,7 @@ policy used before counts and paging.
 unavailable: HTTP 503 in the design error body with `errorCode`
 `workflow.authorization.unavailable` (`WorkflowDefinitionAuthorizationException.UnavailableCode`)
 and the exception's fixed message in `errors.generalErrors`. The inner cause is logged, never
-written. A `false` decision stays the existing 403, whose body, like every other design body, has
-no `errorCode` property. The Design owner's keyed `IEndpointFaultRenderer` writes this ahead of
+written. A `false` decision stays the existing 403, whose body has no `errorCode` property. The Design owner's keyed `IEndpointFaultRenderer` writes this ahead of
 the codeless `WorkflowDesignExceptionTranslator`. Weaver's workflow tools and context report the
 same code, distinct from denied.
 

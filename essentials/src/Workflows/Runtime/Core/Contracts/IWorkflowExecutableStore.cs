@@ -114,6 +114,9 @@ public interface IWorkflowExecutableStore
     /// <summary>Finds an artifact by id, or null.</summary>
     ValueTask<WorkflowExecutable?> FindAsync(string artifactId, CancellationToken cancellationToken = default);
 
+    /// <summary>The ids of the stored artifacts that name this one in their <see cref="WorkflowExecutable.Dependencies"/>.</summary>
+    ValueTask<IReadOnlyList<string>> ListCallersAsync(string artifactId, CancellationToken cancellationToken = default);
+
     /// <summary>Reads one finite, forward-only page of stored artifacts.</summary>
     ValueTask<RuntimeStorePage<WorkflowExecutable>> ListPageAsync(
         RuntimeStorePageRequest request,

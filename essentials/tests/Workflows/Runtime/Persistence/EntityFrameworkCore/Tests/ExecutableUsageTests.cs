@@ -39,8 +39,10 @@ public sealed class ExecutableUsageTests : IAsyncLifetime
         await store.SaveAsync(Executable("other-parent", first));
 
         Assert.Equal([("other-parent", "first"), ("parent", "first"), ("parent", "second")], await DependenciesAsync(context));
+        Assert.Equal(["other-parent", "parent"], (await store.ListCallersAsync("first")).Order());
         Assert.True(await store.DeleteAsync("parent"));
         Assert.Equal([("other-parent", "first")], await DependenciesAsync(context));
+        Assert.Equal(["other-parent"], await store.ListCallersAsync("first"));
     }
 
     [Theory]

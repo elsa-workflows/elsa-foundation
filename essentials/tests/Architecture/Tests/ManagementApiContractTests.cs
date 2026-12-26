@@ -27,6 +27,7 @@ public class ManagementApiContractTests
         "/design/workflows/drafts/{draftId}/promotion-preflight",
         "/design/workflows/scoped-variables/analyze",
         "/design/workflows/versions/{versionId}",
+        "/design/workflows/versions/{versionId}/restore",
         "/expressions/descriptors",
         "/expressions/variable-types",
         "/publishing/activities",

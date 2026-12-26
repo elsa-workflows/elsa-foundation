@@ -149,7 +149,7 @@ internal sealed class ImportedWorkflowPublisher(
             var published = await requestSender.Send(
                 new PublishWorkflow(version.WorkflowVersionId, ExpectedPublicationId: slot?.ActiveActivationId, TenantId: tenantId),
                 cancellationToken);
-            // When the slot already serves this artifact (another node got there first), PublishWorkflow answers with the
+            // When the slot already serves this version (another node got there first), PublishWorkflow answers with the
             // existing publication instead of refusing.
             return new(published.WasCreated ? WorkflowPublicationStatus.Published : WorkflowPublicationStatus.AlreadyPublished);
         }
