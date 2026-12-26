@@ -1,7 +1,9 @@
 using System.Data.Common;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
+using EngineDbContext = Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.EngineDbContext;
 using StoredMessage = Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.Entities.MessageEntity;
+using StoredPartition = Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.Entities.PartitionEntity;
 
 namespace Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 
@@ -108,20 +110,20 @@ public sealed partial class EfStore
                 rows.Add(RowGroups.Kind.InstanceDelete, turn.Instance, turn.Expected!.Value);
             if (turn.Row is { } row)
             {
-                object?[] values = [row.Id, home, row.Model, row.Definition, row.Status, StoredState.Encode(row), row.Jobs, row.CustomHandles, row.Revision,
-                    row.Parent, row.Fault, row.History, row.Suspended, row.Children, row.StateVersion, turn.Expected is null ? false : row.Retired, row.NextJobGeneration];
-                if (turn.Expected is not { } expected) rows.Add(RowGroups.Kind.InstanceInsert, values);
-                else rows.Add(RowGroups.Kind.InstanceUpdate, [.. values, expected]);
+                var actor = new InstanceEntity
+                {
+                    Id = row.Id, Partition = home, Model = row.Model, Definition = row.Definition, Status = row.Status, State = StoredState.Encode(row),
+                    Jobs = row.Jobs, CustomHandles = row.CustomHandles, Revision = row.Revision, Parent = row.Parent, Fault = row.Fault, History = row.History,
+                    Suspended = row.Suspended, Children = row.Children, StateVersion = row.StateVersion, NextJobGeneration = row.NextJobGeneration,
+                    Retired = turn.Expected is not null && row.Retired
+                };
+                if (turn.Expected is { } expected) rows.Update(actor, expected); else rows.Insert(actor);
             }
             foreach (var key in turn.Consumed) Keyed(RowGroups.Kind.MessageConsume, key);
             foreach (var key in turn.Done) Keyed(RowGroups.Kind.MessageDone, key);
             foreach (var key in turn.Held ?? []) Keyed(RowGroups.Kind.MessageHeld, key, inSet: false);      // its turn ran: no longer on trial
             foreach (var message in turn.Sent)
-            {
-                var m = ToEntity(message, batch.HandsOver(message) && epochs.TryGetValue(message.Target.Partition, out var mine) ? mine : 0);
-                rows.Add(RowGroups.Kind.MessageInsert, [m.InboxScope, m.Id, m.Partition, m.Target, m.Kind, m.Payload, m.Sender, m.Start, m.Due, m.Seen, 0, 0L,
-                    m.KeepUntil, false, m.ReplyTo, m.JobGeneration, m.EventMatch]);
-            }
+                rows.Insert(ToEntity(message, batch.HandsOver(message) && epochs.TryGetValue(message.Target.Partition, out var mine) ? mine : 0));
             if (turn.Journal is not null)
             {
                 var position = ++next[home];
@@ -202,14 +204,12 @@ public sealed partial class EfStore
     /// <summary>After a refused owned batch: whether one of its bound keys names a message row outside the fenced partitions (rows never change partition).</summary>
     private async Task<bool> OutsideAsync(EngineDb db, CommitBatch batch, IEnumerable<int> fenced, CancellationToken cancellationToken)
     {
-        var keys = batch.Seen.Concat(batch.Trial).Concat(batch.Turns.SelectMany(t => t.Consumed.Concat(t.Done))).ToList();
-        foreach (var chunk in keys.Chunk(300))
-        {
-            var match = string.Join(" OR ", chunk.Select((_, at) => $$"""("Id" = {{{2 * at}}} AND "InboxScope" = {{{2 * at + 1}}})"""));
-            var outside = Database.Sql($"""SELECT "Partition" AS "Value" FROM "elsa_engine_message" WHERE "Partition" NOT IN ({string.Join(", ", fenced)}) AND ({match})""");
-            if ((await db.Database.SqlQueryRaw<int>(outside, [.. chunk.SelectMany(key => new object[] { key.Id, key.Scope })]).ToListAsync(cancellationToken)).Count > 0) return true;
-        }
-        return false;
+        var keys = batch.Seen.Concat(batch.Trial).Concat(batch.Turns.SelectMany(t => t.Consumed.Concat(t.Done))).Select(key => (key.Id, key.Scope)).ToHashSet();
+        var ids = keys.Select(key => key.Id).Distinct().ToArray();
+        await using var engine = Database.Open(db);
+        var outside = await engine.Set<StoredMessage>().Where(message => ids.Contains(message.Id) && !fenced.Contains(message.Partition))
+            .Select(message => new { message.Id, message.InboxScope }).ToListAsync(cancellationToken);
+        return outside.Any(message => keys.Contains((message.Id, message.InboxScope)));
     }
 
     /// <summary>What one command said: landed, or not; and whether the fence had held when it did not (a later count failed).</summary>
@@ -250,78 +250,76 @@ public sealed partial class EfStore
         return new(landed, held, now, seqs);
     }
 
-    // ---- the set operations over an owned set of virtual partitions, each one statement --------------
-
     public bool OwnedSetsAvailable => true;
 
-    private static string List(IEnumerable<int> ids) => string.Join(", ", ids);
-
-    /// <summary>A take of a set: one statement, each row decided as the one-partition take decides it; the death count as that take's.</summary>
+    /// <summary>Takes the partitions that are free, that this node had already, or whose owner's lease has expired.</summary>
     public async ValueTask<OwnedLease> TakeAsync(IReadOnlyCollection<int> partitions, string node, TimeSpan lease, CancellationToken cancellationToken = default)
     {
         if (partitions.Count == 0) return new([], 0);
-        var taken = await TakeInTransactionAsync(lease, cancellationToken, async (db, abort, token) =>
+        return await TakeInTransactionAsync(lease, cancellationToken, async (db, abort, token) =>
         {
-            var ids = List(partitions.Distinct().Order());
-            // The node lease: the owners' node records read first, then this node's own written, then the rows below.
-            var expired = await ReadAndRenewAsync(db, ids, node, lease, abort, token);
-            var free = expired.Count == 0 ? "1 = 0" : $"\"Owner\" IN ({string.Join(", ", expired.Select((_, i) => $"{{{i + 1}}}"))})";
-            // MySQL assigns from left to right, so the old owner is read before it is replaced.
-            var rows = await TakePartitionsAsync(db, ids, $$""" "Died" = {{Database.HadOtherOwner}}, "Owner" = {0}, "Epoch" = "Epoch" + 1""",
-                $$"""("Owner" IS NULL OR "Owner" = {0} OR {{free}})""", [node, .. expired], token);
-            // Taken from another owner, so its lease had expired.
-            await CountDeathsAsync(db, rows.Where(row => row.Died), token);
-            return rows;
+            var (now, takeable, expired) = await ReadAndRenewAsync(db, partitions, node, lease, abort, token);
+            await using var engine = Database.Open(db);
+            var taken = (await HoldPartitionsAsync(engine, takeable, token))
+                .Where(row => row.Owner is null || row.Owner == node || expired.Contains(row.Owner)).ToList();
+            if (taken.Count == 0) return new([], 0);
+            foreach (var row in taken) (row.Died, row.Owner, row.Epoch) = (row.Owner is not null && row.Owner != node, node, row.Epoch + 1);
+            await engine.SaveChangesAsync(token);
+            await CountDeathsAsync(engine, [.. taken.Where(row => row.Died).Select(row => row.Id)], token);
+            return new([.. taken.Select(row => new PartitionFence(row.Id, row.Epoch, row.Position))], now);
         });
-        return new([.. taken.OrderBy(row => row.Id).Select(row => new PartitionFence(row.Id, row.Epoch, row.Position))], taken.Count > 0 ? taken.Min(row => row.Now) : 0);
     }
 
-    /// <summary>
-    /// A take after a reset, only if this node still holds the row at <paramref name="epoch"/>: one conditional UPDATE on
-    /// owner and epoch that bumps the epoch, renews the lease and keeps the position. No death: no attempt is counted.
-    /// </summary>
+    /// <summary>A take after a reset, only if this node still has the partition at <paramref name="epoch"/>. No death: no attempt is counted.</summary>
     public ValueTask<Lease?> RetakeAsync(int partition, string node, long epoch, TimeSpan lease, CancellationToken cancellationToken = default) =>
         RetakeAsync(partition, node, epoch, lease, countDeaths: false, cancellationToken);
 
     /// <summary>
-    /// The retake in one transaction: under the node lease the taker's record is written first, also when the retake is
-    /// refused; with <paramref name="countDeaths"/> (#4837, a pending partition) a successful retake adds one attempt to
-    /// every unfinished message on trial at the previous epoch, as a take from an expired owner does.
+    /// The same. With <paramref name="countDeaths"/> (#4837, a pending partition) it counts an attempt as a take from an expired owner does.
+    /// The taker's node record is written also when the retake is refused.
     /// </summary>
     public async ValueTask<Lease?> RetakeAsync(int partition, string node, long epoch, TimeSpan lease, bool countDeaths, CancellationToken cancellationToken = default)
     {
         var taken = await TakeInTransactionAsync(lease, cancellationToken, async (db, abort, token) =>
         {
-            await ReadAndRenewAsync(db, null, node, lease, abort, token);
-            var rows = await TakePartitionsAsync(db, List([partition]), """ "Epoch" = "Epoch" + 1""", """ "Owner" = {0} AND "Epoch" = {1}""", [node, epoch], token);
-            if (countDeaths) await CountDeathsAsync(db, rows, token);
-            return rows;
+            var (now, _, _) = await ReadAndRenewAsync(db, [], node, lease, abort, token);
+            await using var engine = Database.Open(db);
+            if (await HoldPartitionsAsync(engine, [partition], token) is not [var held] || held.Owner != node || held.Epoch != epoch) return new([], now);
+            held.Epoch++;
+            await engine.SaveChangesAsync(token);
+            if (countDeaths) await CountDeathsAsync(engine, [partition], token);
+            return new([new(partition, held.Epoch, held.Position)], now);
         });
-        return taken is [var row] ? new Lease(row.Epoch, row.Position, row.Now) : null;
+        return taken.Taken is [var one] ? new Lease(one.Epoch, one.Position, taken.Now) : null;
     }
 
-    private Task<List<EngineDialect.TakenPartition>> TakePartitionsAsync(EngineDb db, string ids, string set, string where, object[] values, CancellationToken token) =>
-        db.Database.SqlQueryRaw<EngineDialect.TakenPartition>(Database.Sql(Database.TakePartitions(ids, set, where)), values).ToListAsync(token);
-
-    /// <summary>One more attempt for every unfinished message that the last owner of <paramref name="taken"/> had on trial.</summary>
-    private async Task CountDeathsAsync(EngineDb db, IEnumerable<EngineDialect.TakenPartition> taken, CancellationToken token)
-    {
-        var trials = taken.Select(row => (row.Id, row.Epoch - 1)).ToArray();
-        if (trials.Length == 0) return;
-        await db.Database.ExecuteSqlRawAsync(Database.Sql($"""
-            UPDATE "elsa_engine_message" SET "Attempts" = "Attempts" + 1
-            WHERE "Done" = {Database.Commit.False} AND ({Database.IsOneOf("\"Partition\"", "\"Trial\"", trials)})
-            """), token);
-    }
-
-    /// <summary>A release of a set: one statement frees each row still at its epoch; the kept rows are not written.</summary>
+    /// <summary>Gives back the partitions that still have the epoch of <paramref name="owned"/>.</summary>
     public async ValueTask ReleaseAsync(IReadOnlyCollection<PartitionFence> owned, CancellationToken cancellationToken = default)
     {
         if (owned.Count == 0) return;
         await using var db = create();
         await using var transaction = await Database.BeginHoldingFormatAsync(db, readOnly: false, cancellationToken);
-        await db.Database.ExecuteSqlRawAsync(Database.Sql(Database.UpdatePartitions(List(owned.Select(fence => fence.Partition).Distinct().Order()),
-            """ "Owner" = NULL""", Database.IsOneOf("\"elsa_engine_partition\".\"Id\"", "\"Epoch\"", owned.Select(fence => (fence.Partition, fence.Epoch))))), cancellationToken);
+        await using var engine = Database.Open(db);
+        var epochs = owned.ToDictionary(fence => fence.Partition, fence => fence.Epoch);
+        foreach (var row in await HoldPartitionsAsync(engine, epochs.Keys, cancellationToken))
+            if (row.Epoch == epochs[row.Id]) row.Owner = null;
+        await engine.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
+    }
+
+    // Every transaction locks partitions in the order of their ids, so that no two of them wait for each other. They are then saved one by one:
+    // for one UPDATE of all of them, SQL Server can read the whole table and wait for the partitions of others.
+    private async Task<List<StoredPartition>> HoldPartitionsAsync(EngineDbContext engine, IReadOnlyCollection<int> ids, CancellationToken token) =>
+        ids.Count == 0 ? [] : await Database.Hold<StoredPartition>(engine, $"""
+            "Id" IN ({string.Join(", ", ids)}) ORDER BY "Id"
+            """).ToListAsync(token);
+
+    /// <summary>One more attempt for every unfinished message that the last owner of <paramref name="partitions"/>, which have a new epoch, had on trial.</summary>
+    private static async Task CountDeathsAsync(EngineDbContext engine, int[] partitions, CancellationToken token)
+    {
+        if (partitions.Length == 0) return;
+        await engine.Set<StoredMessage>().Where(message => !message.Done && partitions.Contains(message.Partition) &&
+                engine.Set<StoredPartition>().Any(partition => partition.Id == message.Partition && partition.Epoch - 1 == message.Trial))
+            .ExecuteUpdateAsync(set => set.SetProperty(message => message.Attempts, message => message.Attempts + 1), token);
     }
 }

@@ -37,7 +37,7 @@ internal sealed class SqliteCommitDialect() : ReturningDialect(SqliteCommitDiale
         return $"""DELETE FROM "{table}" WHERE {row} IN (SELECT t.{row} FROM {source} JOIN "{table}" AS t ON {on})""";
     }
 
-    public override string DeleteExpired(string table, string until, int count, string and = "") => $"""
-        DELETE FROM "{table}" WHERE rowid IN (SELECT rowid FROM "{table}" {Expired(until, and)} ORDER BY "{until}" LIMIT {count})
+    protected override string DeletePage(string table, string until, int count, string where) => $"""
+        DELETE FROM "{table}" WHERE rowid IN (SELECT rowid FROM "{table}" {where} ORDER BY "{until}" LIMIT {count})
         """;
 }

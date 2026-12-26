@@ -8,6 +8,7 @@ date: 2026-12-23
 Status: accepted (23 December 2026). The direction is the owner's decision of 23 December 2026
 ([Decided by the owner](#decided-by-the-owner)). The owner approved the design below the same day.
 Amended 24 December 2026: startup also checks the [worker indexes](#worker-indexes).
+Amended 26 December 2026: the [list of raw SQL](#4-plain-ef-by-default-one-generic-batch-writer) is complete, and plain EF is no longer kept as a second way to commit.
 
 ## In short
 
@@ -134,7 +135,7 @@ workflow. Without the others, workers scan the table each time they look for wor
 - The check runs before the first write to a new store, and again before a node takes ownership. It does not depend on whether the
   host runs workers, because every store has the table. An index that is dropped later is not guaranteed to be noticed until the next start.
 - Indexes that an operator adds are ignored, so the fault in [#6906](https://github.com/elsa-workflows/elsa-foundation/issues/6906) does not return.
-- SQLite compares the index's SQL text. It also refuses an equivalent index that was written by hand with other formatting.
+- Every database compares the indexes with the EF model: the columns with their order, the condition, and whether the index is unique.
 
 ### 3. No triggers
 
@@ -183,15 +184,27 @@ The EF provider uses tracked saves, `ExecuteUpdate`, `ExecuteDelete` and LINQ. T
 
 **A batch writer for the engine's save.** It takes the same entities as `SaveChanges` and reads table names, columns, keys and concurrency checks from
 the EF model. It sends one statement per table and kind of change, in one round trip. Adding a table or column needs no SQL. Each database supplies only how to pass a set
-of rows. Plain EF stays available behind the same interface as the reference, and the contract tests run against both.
+of rows. [Why the commit is not EF](../architecture/ownership-and-fencing.md#why-the-commit-is-not-ef) has the measurement.
 
 **A short list of raw SQL**, for things EF cannot express:
 
 | Operation | Reason |
 |---|---|
-| Taking due work and partitions | Row locks that skip or order rows |
+| Locking rows, and taking free rows | EF has no row locks, and no way to skip rows that others have locked |
+| Reading a job and its workflow, both locked | One statement has to hold both rows |
+| Deleting expired rows | A host skips the rows that another host deletes, and stops after a number of rows |
+| Heartbeat of a node | One statement inserts or updates the row with the database's clock |
 | Database time for leases | Clocks differ between servers |
-| Insert unless it exists | Stops duplicate starts without an exception for each duplicate |
+| Insert unless it exists: waits and event numbers | Stops duplicates without an exception for each of them |
+| Holding a name that is not a row, such as an event's key | Advisory locks, or their equivalent |
+| Beginning a transaction that holds the store's version | On PostgreSQL it is one round trip with the begin, which the budget of a start needs |
+| Snapshot reads, and limits on waiting, statements and idle sessions | Settings of the session that each database names in its own way |
+| Checking the worker indexes | It reads the catalog of the database |
+| `LISTEN` and `NOTIFY` on PostgreSQL, `KILL QUERY` on MySQL | No EF equivalent |
+| `FORCE INDEX` for the inbox on MySQL | After a quiet time MySQL trusts old statistics, and reads every waiting message |
+
+The SQL that differs per database is in one class per database, `EngineDialect` and its commit part `CommitDialect`. `PostgresWakeSignal` and
+`PostgresReplyRelay` have `LISTEN` and `NOTIFY`.
 
 Adding to this list needs a measurement or a missing EF feature, named in the pull request.
 

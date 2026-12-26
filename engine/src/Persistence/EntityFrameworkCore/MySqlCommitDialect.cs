@@ -39,12 +39,6 @@ internal sealed class MySqlCommitDialect : CommitDialect
             ? $", JSON_UNQUOTE(JSON_QUOTE(v.\"v{column.Name}\")) AS \"v{column.Name}\"" : $", v.\"v{column.Name}\""))
         + $" FROM (VALUES {string.Join(", ", rows.Select(row => "ROW(" + row + ")"))}) AS v(\"ord\"{string.Concat(columns.Select(column => $", \"v{column.Name}\""))}) WHERE v.\"ord\" IS NOT NULL";
 
-    // Not INSERT IGNORE: IGNORE also turns a value too long into a warning and cuts it.
-    public override string SubscribeRows(string rows) =>
-        $"""INSERT INTO "elsa_engine_subscription" ("Key", "Actor", "Wait", "Partition") VALUES {rows} ON DUPLICATE KEY UPDATE "Key" = "elsa_engine_subscription"."Key" """;
-
-    public override string TupleList(IEnumerable<string> tuples) => "(" + string.Join(", ", tuples) + ")";
-
     public override void Fence(OwnedCommand c, IReadOnlyList<FenceRow> rows, bool unfenced, bool ignoreCount = false)
     {
         if (rows.Count == 1)
@@ -70,8 +64,19 @@ internal sealed class MySqlCommitDialect : CommitDialect
 
     public override string DeleteJoin(string table, string source, string on) => $"""DELETE t FROM {source} STRAIGHT_JOIN "{table}" AS t ON {on}""";
 
-    public override string DeleteExpired(string table, string until, int count, string and = "") =>
-        $"""DELETE FROM "{table}" {Expired(until, and)} ORDER BY "{until}" LIMIT {count}""";
+    protected override string DeletePage(string table, string until, int count, string where) =>
+        $"""DELETE FROM "{table}" {where} ORDER BY "{until}" LIMIT {count}""";
+
+    // Materialize the clock once. An inline SYSDATE scans the tenant's open assignments before the first receipt.
+    // Take the unlocked keys first so the delete only visits the rows this page holds.
+    public override string DeleteWorkerReceipts(int count) => $$"""
+        DELETE job FROM (
+            SELECT "Tenant", "Partition", "Actor", "Creation", "Generation"
+            FROM (SELECT {{Now}} AS cutoff LIMIT 1) AS clock CROSS JOIN "elsa_engine_worker_assignment"
+            WHERE "Tenant" = {0} AND "ReceiptUntil" <= clock.cutoff
+            ORDER BY "ReceiptUntil" LIMIT {{count}} FOR UPDATE SKIP LOCKED) AS due
+        STRAIGHT_JOIN "elsa_engine_worker_assignment" AS job USING ("Tenant", "Partition", "Actor", "Creation", "Generation")
+        """;
 
     /// <summary>
     /// INSERT ... SELECT ... ORDER BY (or a VALUES list) inserts the rows in send order, each taking the next AUTO_INCREMENT value, so seq

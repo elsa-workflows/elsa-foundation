@@ -47,10 +47,6 @@ internal sealed partial class SqliteDialect : EngineDialect
         _ => Failure.Unknown
     };
 
-    // SQLite allows at most 1,000 conditions in a chain of ORs, and a store can have more partitions.
-    internal override string IsOneOf(string first, string second, IEnumerable<(int First, long Second)> pairs) =>
-        $"({first}, {second}) IN (VALUES {string.Join(", ", pairs.Select(pair => FormattableString.Invariant($"({pair.First}, {pair.Second})")))})";
-
     protected override string SelectHeld(string table, string where, RowHold hold) => $"SELECT * FROM {table} WHERE {where}";
 
     protected override string SelectFree(string table, string where, string order, int count) =>
@@ -80,13 +76,6 @@ internal sealed partial class SqliteDialect : EngineDialect
     }
 
     internal override Task LockKeysAsync(EngineDb db, string[] keys, CancellationToken token) => Task.CompletedTask;
-
-    // The expiry index selects the page, and rowid seeks delete its rows.
-    internal override string DeleteJobReceipts => """
-        DELETE FROM "elsa_engine_worker_assignment" NOT INDEXED WHERE "Tenant"={0} AND "ReceiptUntil"<={1}
-        AND rowid IN (SELECT rowid FROM "elsa_engine_worker_assignment"
-        WHERE "Tenant"={0} AND "ReceiptUntil"<={1} ORDER BY "ReceiptUntil" LIMIT {2})
-        """;
 
     internal override string WorkerAssignmentIndexes => """
         SELECT name AS "Name", sql LIKE 'CREATE UNIQUE %' AS "Unique", substr(sql, instr(sql, '" (') + 2) AS "Columns"

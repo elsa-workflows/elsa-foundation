@@ -117,13 +117,8 @@ public sealed partial class EfStore(Func<EngineDb> create) : IWorkerStore, IDueB
         return new ClusterView(nodes, free, now);
     }
 
-    public async ValueTask ReleaseAsync(int partition, long epoch, CancellationToken cancellationToken = default)
-    {
-        await using var db = create();
-        await using var transaction = await Database.BeginHoldingFormatAsync(db, readOnly: false, cancellationToken);
-        await db.Database.ExecuteSqlRawAsync(Database.Sql("""UPDATE "elsa_engine_partition" SET "Owner" = NULL WHERE "Id" = {0} AND "Epoch" = {1}"""), [partition, epoch], cancellationToken);
-        await transaction.CommitAsync(cancellationToken);
-    }
+    public ValueTask ReleaseAsync(int partition, long epoch, CancellationToken cancellationToken = default) =>
+        ReleaseAsync([new PartitionFence(partition, epoch, 0)], cancellationToken);
 
     public ValueTask<Committed> CommitAsync(CommitBatch batch, CancellationToken cancellationToken = default)
     {

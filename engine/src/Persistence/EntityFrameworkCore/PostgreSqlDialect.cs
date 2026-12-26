@@ -62,12 +62,6 @@ internal sealed class PostgreSqlDialect : EngineDialect
     // A limit of 0 would be none.
     private static long Milliseconds(TimeSpan limit) => Math.Max(1, (long)limit.TotalMilliseconds);
 
-    // An UPDATE over a list of ids could lock its rows in the order in which the table has them.
-    internal override string UpdatePartitions(string ids, string set, string where) => $"""
-        WITH held AS (SELECT "Id" FROM "elsa_engine_partition" WHERE "Id" IN ({ids}) ORDER BY "Id" FOR UPDATE)
-        UPDATE "elsa_engine_partition" SET {set} FROM held WHERE "elsa_engine_partition"."Id" = held."Id" AND ({where})
-        """;
-
     protected override string SelectHeld(string table, string where, RowHold hold) =>
         $"SELECT * FROM {table} WHERE {where} {(hold == RowHold.Shared ? "FOR SHARE" : "FOR UPDATE")}";
 
@@ -99,16 +93,6 @@ internal sealed class PostgreSqlDialect : EngineDialect
         places.Sort();
         foreach (var (message, place) in messages.Zip(places)) message.Seq = place;
     }
-
-    internal override string DeleteJobReceipts => """
-        WITH candidates AS MATERIALIZED (SELECT locator AS ctid FROM (SELECT ctid AS locator FROM "elsa_engine_worker_assignment"
-        WHERE "Tenant"={0} AND "ReceiptUntil"<={1}
-        ORDER BY "ReceiptUntil" LIMIT 64) bounded LIMIT {2}),
-        due AS MATERIALIZED (SELECT t.ctid FROM candidates c JOIN "elsa_engine_worker_assignment" t ON t.ctid=c.ctid
-            FOR UPDATE OF t SKIP LOCKED)
-        DELETE FROM "elsa_engine_worker_assignment" a USING due
-        WHERE a.ctid=due.ctid AND a."Tenant"={0} AND a."ReceiptUntil"<={1}
-        """;
 
     // PostgreSQL shows the order, collation and operator class of a column where they differ from the column's defaults. The columns themselves
     // must sort by "C", as the store's queries do. Storage options do not matter here.

@@ -284,7 +284,7 @@ internal sealed class WorkerJobs(IWorkerAssignmentStore store, FoundationSelfIss
         if (limit is < 1 or > 64) throw new ArgumentOutOfRangeException(nameof(limit));
         // An idle host sweeps every second. On SQLite a write transaction would keep every other writer out.
         if (!await store.ReadAsync(async (jobs, ct) => await jobs.HasExpiredReceiptAsync(tenant, await jobs.ReadTimeAsync(ct), ct), token)) return 0;
-        return await store.WriteAsync(async (jobs, ct) => await jobs.DeleteReceiptsAsync(tenant, await jobs.ReadTimeAsync(ct), limit, ct), token);
+        return await store.WriteAsync((jobs, ct) => jobs.DeleteReceiptsAsync(tenant, limit, ct), token);
     }
 
     /// <summary>
