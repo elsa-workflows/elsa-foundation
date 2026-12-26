@@ -1,5 +1,5 @@
 using Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore;
-using Elsa.Weaver.Persistence.EntityFrameworkCore;
+using Elsa.AI.Persistence.EntityFrameworkCore;
 using Elsa.Agent.Persistence.EntityFrameworkCore;
 using System.Reflection;
 using System.Reflection.Emit;
@@ -48,7 +48,7 @@ public sealed class EfModuleDescriptorTests
     // guard catches the exact drift the descriptor exists to prevent.
     private static readonly (string Name, Type Context, string HistoryModule)[] Expected =
     [
-        ("Weaver", typeof(WeaverDbContext), WeaverEfModule.HistoryModuleName),
+        ("AI", typeof(AssistantDbContext), AssistantEfModule.HistoryModuleName),
         ("Agent", typeof(AgentDbContext), AgentEfModule.HistoryModuleName),
         ("Decisions", typeof(DecisionsEfModule).Assembly.GetType("Elsa.Decisions.Persistence.EntityFrameworkCore.DecisionsDbContext", throwOnError: true)!, DecisionsEfModule.HistoryModuleName),
         ("Secrets", typeof(SecretsDbContext), SecretsEfModule.HistoryModuleName),
@@ -171,7 +171,7 @@ public sealed class EfModuleDescriptorTests
     [
         (typeof(ActivitiesDesignDbContext).Assembly, "modules/Activities/src/Design/Persistence/EntityFrameworkCore"),
         (typeof(EngineDbContext).Assembly, "engine/src/Persistence/Schema/EntityFrameworkCore"),
-        (typeof(WeaverDbContext).Assembly, "modules/Weaver/src/Persistence/EntityFrameworkCore"),
+        (typeof(AssistantDbContext).Assembly, "modules/AI/src/Persistence/EntityFrameworkCore"),
         (typeof(ClusterMembershipDbContext).Assembly, "foundation/Cluster/src/EntityFrameworkCore"),
         (typeof(ConnectionsDbContext).Assembly, "modules/Connections/src/Persistence/EntityFrameworkCore"),
         (typeof(DecisionsEfModule).Assembly, "modules/Decisions/src/Persistence/EntityFrameworkCore"),

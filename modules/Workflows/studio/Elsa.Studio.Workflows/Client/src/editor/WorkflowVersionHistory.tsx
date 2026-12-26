@@ -1,26 +1,26 @@
 import { useStudioTimeZone } from "@elsa-workflows/studio-sdk";
 import { useEffect, useRef, useState } from "react";
 import { StatusChip, StudioButton, StudioVersionHistory } from "@elsa-workflows/studio-ui";
-import type { StudioWeaverRegistry, StudioAiPromptActionContribution } from "@elsa-workflows/studio-sdk";
+import type { StudioAssistantRegistry, StudioAiPromptActionContribution } from "@elsa-workflows/studio-sdk";
 import type { WorkflowDefinitionVersionDetails, WorkflowVersionSummary } from "../workflow-model/workflowTypes";
-import type { WorkflowWeaverController } from "../weaver/workflowWeaver";
+import type { WorkflowAssistantController } from "../assistant/workflowAssistant";
 import { formatDate } from "../shared/workflowFormatting";
 import { dispatchAiAction } from "../shared/editorListHelpers";
 import { useWorkflowInspectionContext } from "../runs/useWorkflowInspectionContext";
 
-/** The Workflows module's Weaver state for the version history: where a selected version's context goes, and its prompt. */
-export interface WorkflowVersionHistoryWeaver {
-  ai: StudioWeaverRegistry;
-  controller?: WorkflowWeaverController;
+/** The Workflows module's assistant state for the version history: where a selected version's context goes, and its prompt. */
+export interface WorkflowVersionHistoryAssistant {
+  ai: StudioAssistantRegistry;
+  controller?: WorkflowAssistantController;
   explainAction?: StudioAiPromptActionContribution | null;
 }
 
 /**
- * The workflow's persisted versions (spec 1193 story 8). Selecting one discloses that exact version to Weaver as
+ * The workflow's persisted versions (spec 1193 story 8). Selecting one discloses that exact version to the assistant as
  * `workflows.version` (its identity only; the server reads the content through the owning design service) and offers to
- * explain it. Versions are immutable: nothing here changes one, and Weaver refuses to.
+ * explain it. Versions are immutable: nothing here changes one, and the assistant refuses to.
  */
-export function WorkflowVersionHistory({ definitionId, versions, latestVersionId, publishedVersionId, workingDraft = false, workingDraftSourceVersion, loadVersion, weaver }: {
+export function WorkflowVersionHistory({ definitionId, versions, latestVersionId, publishedVersionId, workingDraft = false, workingDraftSourceVersion, loadVersion, assistant }: {
   definitionId: string;
   versions: WorkflowVersionSummary[];
   latestVersionId?: string | null;
@@ -28,7 +28,7 @@ export function WorkflowVersionHistory({ definitionId, versions, latestVersionId
   workingDraft?: boolean;
   workingDraftSourceVersion?: string | null;
   loadVersion(versionId: string): Promise<WorkflowDefinitionVersionDetails>;
-  weaver?: WorkflowVersionHistoryWeaver;
+  assistant?: WorkflowVersionHistoryAssistant;
 }) {
   useStudioTimeZone();
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -39,14 +39,14 @@ export function WorkflowVersionHistory({ definitionId, versions, latestVersionId
   const selected = versions.find(version => version.id === selectedId) ?? null;
   useEffect(() => () => { requestGeneration.current++; }, []);
   useWorkflowInspectionContext({
-    controller: weaver?.controller, clientId: weaver?.ai.clientId ?? "", kind: "version",
+    controller: assistant?.controller, clientId: assistant?.ai.clientId ?? "", kind: "version",
     identity: selected ? { definitionId, versionId: selected.id, version: selected.version } : null
   });
   const explain = () => {
-    if (!selected || !weaver?.explainAction) return;
+    if (!selected || !assistant?.explainAction) return;
     // The version history contributes the selected version itself (workflows.version-history), so the prompt attaches none.
-    dispatchAiAction(weaver.ai, weaver.explainAction, {
-      definitionId, versionId: selected.id, version: selected.version, attached: Boolean(weaver.controller?.inspection)
+    dispatchAiAction(assistant.ai, assistant.explainAction, {
+      definitionId, versionId: selected.id, version: selected.version, attached: Boolean(assistant.controller?.inspection)
     });
   };
   const selectVersion = (id: string) => {
@@ -108,7 +108,7 @@ export function WorkflowVersionHistory({ definitionId, versions, latestVersionId
         detail={detail}
         listFooter={workingDraftNote}
       />
-      {selected && weaver?.explainAction ? (
+      {selected && assistant?.explainAction ? (
         <StudioButton type="button" className="wf-properties-version-explain" onClick={explain}>Explain version v{selected.version}</StudioButton>
       ) : null}
     </>

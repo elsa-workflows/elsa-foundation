@@ -81,9 +81,9 @@
     "expected": "4AD5669C9E2C2D62B13796DBC77609FBE0CBF90D7350123AD5D6409B94E1B91F"
   },
   {
-    "name": "weaver-typed/base",
-    "assembly": "Elsa.Weaver",
-    "type": "Elsa.Weaver.Tools.WeaverInvocationIntegrity",
+    "name": "assistant-typed/base",
+    "assembly": "Elsa.AI",
+    "type": "Elsa.AI.Tools.AssistantInvocationIntegrity",
     "method": "Digest",
     "arguments": [
       {
@@ -92,8 +92,8 @@
     ],
     "canonical": "{\"data\":{\"OwnerKey\":\"Ren\\u00E9\",\"n\":9007199254740993e0,\"rows\":[1e0,null]},\"schemaVersion\":\"1\",\"typeId\":\"form-\\u00E9\"}",
     "expected": "832e17d82096eabdad9c484a0e7b2188b6e9dabeb4a08a88cf21fa1f90ccfbc6",
-    "genericType": "Elsa.Weaver.Core.WeaverPayload",
-    "genericAssembly": "Elsa.Weaver.Core"
+    "genericType": "Elsa.AI.Core.AssistantPayload",
+    "genericAssembly": "Elsa.AI.Core"
   },
   {
     "name": "layout/base",
@@ -191,9 +191,9 @@
     "expected": "4AD5669C9E2C2D62B13796DBC77609FBE0CBF90D7350123AD5D6409B94E1B91F"
   },
   {
-    "name": "weaver-typed/spelling",
-    "assembly": "Elsa.Weaver",
-    "type": "Elsa.Weaver.Tools.WeaverInvocationIntegrity",
+    "name": "assistant-typed/spelling",
+    "assembly": "Elsa.AI",
+    "type": "Elsa.AI.Tools.AssistantInvocationIntegrity",
     "method": "Digest",
     "arguments": [
       {
@@ -202,8 +202,8 @@
     ],
     "canonical": "{\"data\":{\"OwnerKey\":\"Ren\\u00E9\",\"n\":9007199254740993e0,\"rows\":[1e0,null]},\"schemaVersion\":\"1\",\"typeId\":\"form-\\u00E9\"}",
     "expected": "832e17d82096eabdad9c484a0e7b2188b6e9dabeb4a08a88cf21fa1f90ccfbc6",
-    "genericType": "Elsa.Weaver.Core.WeaverPayload",
-    "genericAssembly": "Elsa.Weaver.Core"
+    "genericType": "Elsa.AI.Core.AssistantPayload",
+    "genericAssembly": "Elsa.AI.Core"
   },
   {
     "name": "layout/spelling",
@@ -301,9 +301,9 @@
     "expected": "AAA637899BE4A75616DF0A78EB3C8C9798349E57095043D932E117EE654E8C4C"
   },
   {
-    "name": "weaver-typed/missing",
-    "assembly": "Elsa.Weaver",
-    "type": "Elsa.Weaver.Tools.WeaverInvocationIntegrity",
+    "name": "assistant-typed/missing",
+    "assembly": "Elsa.AI",
+    "type": "Elsa.AI.Tools.AssistantInvocationIntegrity",
     "method": "Digest",
     "arguments": [
       {
@@ -312,8 +312,8 @@
     ],
     "canonical": "{\"data\":{\"OwnerKey\":\"Ren\\u00E9\",\"n\":9007199254740993e0},\"schemaVersion\":\"1\",\"typeId\":\"form-\\u00E9\"}",
     "expected": "d30f5433942cc7efea6d7af49b5c44298f55b198d2303d5de7392ce71bfc09ec",
-    "genericType": "Elsa.Weaver.Core.WeaverPayload",
-    "genericAssembly": "Elsa.Weaver.Core"
+    "genericType": "Elsa.AI.Core.AssistantPayload",
+    "genericAssembly": "Elsa.AI.Core"
   },
   {
     "name": "layout/missing",
@@ -411,9 +411,9 @@
     "expected": "D27F0AE7FBCEBDF5018AC5F421BCF1A7D9F1B006A4FD41DF36D51E818FB828CC"
   },
   {
-    "name": "weaver-typed/null",
-    "assembly": "Elsa.Weaver",
-    "type": "Elsa.Weaver.Tools.WeaverInvocationIntegrity",
+    "name": "assistant-typed/null",
+    "assembly": "Elsa.AI",
+    "type": "Elsa.AI.Tools.AssistantInvocationIntegrity",
     "method": "Digest",
     "arguments": [
       {
@@ -422,8 +422,8 @@
     ],
     "canonical": "{\"data\":{\"OwnerKey\":\"Ren\\u00E9\",\"n\":9007199254740993e0,\"rows\":null},\"schemaVersion\":\"1\",\"typeId\":\"form-\\u00E9\"}",
     "expected": "56857d5b8a6945cd2f774f2dc6a4ead18868b618ce83880f3073ff95d862e913",
-    "genericType": "Elsa.Weaver.Core.WeaverPayload",
-    "genericAssembly": "Elsa.Weaver.Core"
+    "genericType": "Elsa.AI.Core.AssistantPayload",
+    "genericAssembly": "Elsa.AI.Core"
   },
   {
     "name": "layout/null",
@@ -521,9 +521,9 @@
     "expected": "7C885ECAB394C5329FE59EC3D1F437035C7AB30DCB26ED2CB9A69FD1D4149AC7"
   },
   {
-    "name": "weaver-typed/order",
-    "assembly": "Elsa.Weaver",
-    "type": "Elsa.Weaver.Tools.WeaverInvocationIntegrity",
+    "name": "assistant-typed/order",
+    "assembly": "Elsa.AI",
+    "type": "Elsa.AI.Tools.AssistantInvocationIntegrity",
     "method": "Digest",
     "arguments": [
       {
@@ -532,8 +532,8 @@
     ],
     "canonical": "{\"data\":{\"OwnerKey\":\"Ren\\u00E9\",\"n\":9007199254740993e0,\"rows\":[null,1e0]},\"schemaVersion\":\"1\",\"typeId\":\"form-\\u00E9\"}",
     "expected": "8ceef8c08d50de159f1ed8d108628db4b97c5cd9c794f658a0b207b724ac72c8",
-    "genericType": "Elsa.Weaver.Core.WeaverPayload",
-    "genericAssembly": "Elsa.Weaver.Core"
+    "genericType": "Elsa.AI.Core.AssistantPayload",
+    "genericAssembly": "Elsa.AI.Core"
   },
   {
     "name": "layout/order",
@@ -631,9 +631,9 @@
     "expected": "999DA9C38E8633D9BDC022381ED82FF9640E0B8D71DE94C3F859EC6FB0B7FB9D"
   },
   {
-    "name": "weaver-typed/number",
-    "assembly": "Elsa.Weaver",
-    "type": "Elsa.Weaver.Tools.WeaverInvocationIntegrity",
+    "name": "assistant-typed/number",
+    "assembly": "Elsa.AI",
+    "type": "Elsa.AI.Tools.AssistantInvocationIntegrity",
     "method": "Digest",
     "arguments": [
       {
@@ -642,8 +642,8 @@
     ],
     "canonical": "{\"data\":{\"OwnerKey\":\"Ren\\u00E9\",\"n\":9007199254740992e0,\"rows\":[1e0,null]},\"schemaVersion\":\"1\",\"typeId\":\"form-\\u00E9\"}",
     "expected": "1b1bd92d18034794ab102379ebc6ca85cc514816b8832c9c904145bd5057ac8b",
-    "genericType": "Elsa.Weaver.Core.WeaverPayload",
-    "genericAssembly": "Elsa.Weaver.Core"
+    "genericType": "Elsa.AI.Core.AssistantPayload",
+    "genericAssembly": "Elsa.AI.Core"
   },
   {
     "name": "layout/number",

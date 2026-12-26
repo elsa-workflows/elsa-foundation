@@ -1,0 +1,12 @@
+using CShells.Features;
+using Elsa.Studio.Core.Attributes;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace Assistant.Journey.Studio;
+
+[ShellFeature("AssistantJourneyStudio", DisplayName = "Assistant journey note")]
+[StudioModule("assistant-journey", "Assistant journey note", "navigation", "routes", HasStyles = false)]
+public class AssistantJourneyStudioFeature : IShellFeature
+{
+    public virtual void ConfigureServices(IServiceCollection services) { }
+}

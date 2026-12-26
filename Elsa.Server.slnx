@@ -773,35 +773,35 @@
   <Folder Name="/modules/UserTasks/src/">
     <Project Path="modules/UserTasks/src/Elsa.UserTasks/Elsa.UserTasks.csproj" />
   </Folder>
-  <Folder Name="/modules/Weaver/" />
-  <Folder Name="/modules/Weaver/src/">
-    <Project Path="modules/Weaver/src/Anthropic/Elsa.Weaver.Anthropic.csproj" />
-    <Project Path="modules/Weaver/src/Api/Elsa.Weaver.Api.csproj" />
-    <Project Path="modules/Weaver/src/Core/Elsa.Weaver.Core.csproj" />
-    <Project Path="modules/Weaver/src/Dashboard/Elsa.Weaver.Dashboard.csproj" />
-    <Project Path="modules/Weaver/src/Elsa.Weaver/Elsa.Weaver.csproj" />
-    <Project Path="modules/Weaver/src/GitHubCopilot/Elsa.Weaver.GitHubCopilot.csproj" />
+  <Folder Name="/modules/AI/" />
+  <Folder Name="/modules/AI/src/">
+    <Project Path="modules/AI/src/Anthropic/Elsa.AI.Anthropic.csproj" />
+    <Project Path="modules/AI/src/Api/Elsa.AI.Api.csproj" />
+    <Project Path="modules/AI/src/Core/Elsa.AI.Core.csproj" />
+    <Project Path="modules/AI/src/Dashboard/Elsa.AI.Dashboard.csproj" />
+    <Project Path="modules/AI/src/Elsa.AI/Elsa.AI.csproj" />
+    <Project Path="modules/AI/src/GitHubCopilot/Elsa.AI.GitHubCopilot.csproj" />
   </Folder>
-  <Folder Name="/modules/Weaver/src/Persistence/">
-    <Project Path="modules/Weaver/src/Persistence/EntityFrameworkCore/Elsa.Weaver.Persistence.EntityFrameworkCore.csproj" />
+  <Folder Name="/modules/AI/src/Persistence/">
+    <Project Path="modules/AI/src/Persistence/EntityFrameworkCore/Elsa.AI.Persistence.EntityFrameworkCore.csproj" />
   </Folder>
-  <Folder Name="/modules/Weaver/src/Workflows/">
-    <Project Path="modules/Weaver/src/Workflows/Elsa.Weaver.Workflows/Elsa.Weaver.Workflows.csproj" />
-    <Project Path="modules/Weaver/src/Workflows/Runtime/Elsa.Weaver.Workflows.Runtime.csproj" />
+  <Folder Name="/modules/AI/src/Workflows/">
+    <Project Path="modules/AI/src/Workflows/Elsa.AI.Workflows/Elsa.AI.Workflows.csproj" />
+    <Project Path="modules/AI/src/Workflows/Runtime/Elsa.AI.Workflows.Runtime.csproj" />
   </Folder>
-  <Folder Name="/modules/Weaver/tests/">
-    <Project Path="modules/Weaver/tests/Tests/Elsa.Weaver.Tests.csproj" />
+  <Folder Name="/modules/AI/tests/">
+    <Project Path="modules/AI/tests/Tests/Elsa.AI.Tests.csproj" />
   </Folder>
-  <Folder Name="/modules/Weaver/tests/Dashboard/">
-    <Project Path="modules/Weaver/tests/Dashboard/Tests/Elsa.Weaver.Dashboard.Tests.csproj" />
+  <Folder Name="/modules/AI/tests/Dashboard/">
+    <Project Path="modules/AI/tests/Dashboard/Tests/Elsa.AI.Dashboard.Tests.csproj" />
   </Folder>
-  <Folder Name="/modules/Weaver/tests/Persistence/">
-    <Project Path="modules/Weaver/tests/Persistence/ProviderTests/Elsa.Weaver.Persistence.ProviderTests.csproj" />
-    <Project Path="modules/Weaver/tests/Persistence/Tests/Elsa.Weaver.Persistence.Tests.csproj" />
+  <Folder Name="/modules/AI/tests/Persistence/">
+    <Project Path="modules/AI/tests/Persistence/ProviderTests/Elsa.AI.Persistence.ProviderTests.csproj" />
+    <Project Path="modules/AI/tests/Persistence/Tests/Elsa.AI.Persistence.Tests.csproj" />
   </Folder>
-  <Folder Name="/modules/Weaver/tests/Workflows/" />
-  <Folder Name="/modules/Weaver/tests/Workflows/Runtime/">
-    <Project Path="modules/Weaver/tests/Workflows/Runtime/Tests/Elsa.Weaver.Workflows.Runtime.Tests.csproj" />
+  <Folder Name="/modules/AI/tests/Workflows/" />
+  <Folder Name="/modules/AI/tests/Workflows/Runtime/">
+    <Project Path="modules/AI/tests/Workflows/Runtime/Tests/Elsa.AI.Workflows.Runtime.Tests.csproj" />
   </Folder>
   <Folder Name="/modules/Workflows.Dashboard/" />
   <Folder Name="/modules/Workflows.Dashboard/src/">

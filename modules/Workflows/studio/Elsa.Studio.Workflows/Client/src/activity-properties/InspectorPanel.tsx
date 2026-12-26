@@ -34,7 +34,7 @@ import { ActivityPresentationFields } from "./ActivityPresentationFields";
 import { StudioLink } from "../shared/StudioLink";
 
 // The open change-activity picker. Holds only the slot ID (not the ChildSlot descriptor): the menu can
-// stay open across draft edits (autosave merge, Weaver batch), so the pick handler re-resolves the slot
+// stay open across draft edits (autosave merge, assistant batch), so the pick handler re-resolves the slot
 // from the live selectedSlots and discards the pick if it no longer exists — a snapshot descriptor could
 // silently write to a stale collection index or a removed owner.
 interface SlotPickerState {

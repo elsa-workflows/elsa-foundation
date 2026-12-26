@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { Play } from "lucide-react";
-import { useStudioListError, qualifyStudioBackendPath, type StudioEndpointContext, type StudioWeaverRegistry, type StudioWorkflowRunInputEditorContribution } from "@elsa-workflows/studio-sdk";
+import { useStudioListError, qualifyStudioBackendPath, type StudioEndpointContext, type StudioAssistantRegistry, type StudioWorkflowRunInputEditorContribution } from "@elsa-workflows/studio-sdk";
 import { StatusChip, StudioAlert, StudioCollectionPage, StudioTimestamp, type OverflowMenuItem } from "@elsa-workflows/studio-ui";
 import { updateWorkflowDefinitionIdInUrl } from "../definitions/workflowDefinitionUrl";
 import { formatExecutableRoot, getExecutableReferenceStatus } from "../editor/editorHelpers";
@@ -31,7 +31,7 @@ const noNames: ReadonlyMap<string, string> = new Map();
 
 export function WorkflowExecutables({ context, ai, runInputEditors, browse, onBrowseChange, canBrowseDefinitions = true, canManagePublications = false }: {
   context: StudioEndpointContext;
-  ai: StudioWeaverRegistry;
+  ai: StudioAssistantRegistry;
   runInputEditors: StudioWorkflowRunInputEditorContribution[];
   browse: ExecutableBrowseLocation;
   onBrowseChange(browse: ExecutableBrowseLocation): void;
@@ -85,10 +85,10 @@ export function WorkflowExecutables({ context, ai, runInputEditors, browse, onBr
     onExported: (fileName, _executable, canNotify) => { if (canNotify()) getNotifications().notify({ level: "success", title: `Exported ${fileName}` }); },
     onFailed: setError
   });
-  const explainAction = findAiAction(ai, "weaver.workflows.explain-executable");
+  const explainAction = findAiAction(ai, "assistant.workflows.explain-executable");
   const explain = (executable: WorkflowExecutableSummary) => {
     clearFeedback();
-    if (explainAction && dispatchAiAction(ai, explainAction, executable)) getNotifications().notify({ level: "success", title: `Sent ${nameExecutable(executable)} to Weaver` });
+    if (explainAction && dispatchAiAction(ai, explainAction, executable)) getNotifications().notify({ level: "success", title: `Sent ${nameExecutable(executable)} to the assistant` });
   };
   const getActions = (executable: WorkflowExecutableSummary): OverflowMenuItem[] => {
     const target = createExecutableWorkflowRunTarget(executable);

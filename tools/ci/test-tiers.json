@@ -622,13 +622,13 @@
       "medianMinutes": 0.25
     },
     {
-      "project": "modules/Weaver/tests/Persistence/ProviderTests/Elsa.Weaver.Persistence.ProviderTests.csproj",
+      "project": "modules/AI/tests/Persistence/ProviderTests/Elsa.AI.Persistence.ProviderTests.csproj",
       "tier": "integration",
       "trait": "testcontainers",
       "medianMinutes": null
     },
     {
-      "project": "modules/Weaver/tests/Persistence/Tests/Elsa.Weaver.Persistence.Tests.csproj",
+      "project": "modules/AI/tests/Persistence/Tests/Elsa.AI.Persistence.Tests.csproj",
       "tier": "pr",
       "medianMinutes": 0.05
     },
@@ -638,12 +638,12 @@
       "medianMinutes": 0.02
     },
     {
-      "project": "modules/Weaver/tests/Tests/Elsa.Weaver.Tests.csproj",
+      "project": "modules/AI/tests/Tests/Elsa.AI.Tests.csproj",
       "tier": "pr",
       "medianMinutes": 0.02
     },
     {
-      "project": "modules/Weaver/tests/Workflows/Runtime/Tests/Elsa.Weaver.Workflows.Runtime.Tests.csproj",
+      "project": "modules/AI/tests/Workflows/Runtime/Tests/Elsa.AI.Workflows.Runtime.Tests.csproj",
       "tier": "pr",
       "medianMinutes": 0.02
     },
@@ -715,7 +715,7 @@
       "medianMinutes": null
     },
     {
-      "project": "modules/Weaver/tests/Dashboard/Tests/Elsa.Weaver.Dashboard.Tests.csproj",
+      "project": "modules/AI/tests/Dashboard/Tests/Elsa.AI.Dashboard.Tests.csproj",
       "tier": "pr",
       "medianMinutes": 0.03
     },
@@ -809,8 +809,8 @@
           "modules/Activities/tests/Graph/Tests/Elsa.Activities.Graph.Tests.csproj",
           "modules/Elsa3/tests/Mapping/Tests/Elsa3.Mapping.Tests.csproj",
           "modules/Elsa3/tests/Migration/Tests/Elsa3.Migration.Tests.csproj",
-          "modules/Weaver/tests/Tests/Elsa.Weaver.Tests.csproj",
-          "modules/Weaver/tests/Workflows/Runtime/Tests/Elsa.Weaver.Workflows.Runtime.Tests.csproj",
+          "modules/AI/tests/Tests/Elsa.AI.Tests.csproj",
+          "modules/AI/tests/Workflows/Runtime/Tests/Elsa.AI.Workflows.Runtime.Tests.csproj",
           "modules/Agent/tests/Tests/Elsa.Agent.Tests.csproj",
           "modules/Integrations/tests/Connectors/Microsoft365/Tests/Elsa.Integrations.Connectors.Microsoft365.Tests.csproj",
           "modules/Integrations/tests/Connectors/OAuth2/Tests/Elsa.Integrations.Connectors.OAuth2.Tests.csproj",
@@ -828,7 +828,7 @@
       },
       {
         "name": "pr-3",
-        "qualifiedBuildRootsSha256": "bb4761a9aaf4ce0d0e12e55d1d8478fd62380eb2df2741bf17e77546beb979ea",
+        "qualifiedBuildRootsSha256": "c136101f497aaab0aa8e29a249eba75406debe81278fe9e0ae7edc49efb622db",
         "units": [
           "modules/Secrets/tests/Workflows/Tests/Elsa.Secrets.Workflows.Tests.csproj",
           "foundation/Persistence/tests/EntityFrameworkCore/Migrations/Tests/Elsa.Persistence.EntityFrameworkCore.Migrations.Tests.csproj",
@@ -848,7 +848,7 @@
           "foundation/Hosting/tests/Tests/Elsa.Foundation.Hosting.Tests.csproj",
           "modules/Dashboard/tests/QueryTests/Elsa.Studio.Dashboard.QueryTests.csproj",
           "modules/Dashboard/tests/Workflows/QueryTests/Elsa.Workflows.Dashboard.QueryTests.csproj",
-          "modules/Weaver/tests/Dashboard/Tests/Elsa.Weaver.Dashboard.Tests.csproj",
+          "modules/AI/tests/Dashboard/Tests/Elsa.AI.Dashboard.Tests.csproj",
           "modules/Examples/tests/Acme.Processing.Tests/Acme.Processing.Tests.csproj",
           "modules/Dashboard/tests/ResourceTests/Elsa.Studio.Dashboard.ResourceTests.csproj",
           "foundation/Preferences/tests/Tests/Elsa.Studio.Preferences.Tests.csproj",
@@ -863,7 +863,7 @@
           "modules/Workflows.Dashboard/tests/Tests/Elsa.Workflows.Dashboard.Tests.csproj",
           "modules/Http/tests/Tests/Elsa.Http.Tests.csproj",
           "modules/Attention/tests/Api/Tests/Elsa.Attention.Api.Tests.csproj",
-          "modules/Weaver/tests/Persistence/Tests/Elsa.Weaver.Persistence.Tests.csproj",
+          "modules/AI/tests/Persistence/Tests/Elsa.AI.Persistence.Tests.csproj",
           "modules/Decisions/tests/Design/Tests/Elsa.Decisions.Design.Tests.csproj"
         ]
       }
@@ -908,7 +908,7 @@
         "name": "ef-2",
         "suites": [
           "activities-design",
-          "weaver-records",
+          "assistant-records",
           "identity",
           "secrets-ef-composition",
           "secrets-mysql",
@@ -1057,8 +1057,8 @@
       "require": "ELSA_CONNECTIONS_EF_REQUIRE_NATIVE_PROVIDERS"
     },
     {
-      "suite": "weaver-records",
-      "project": "modules/Weaver/tests/Persistence/ProviderTests/Elsa.Weaver.Persistence.ProviderTests.csproj",
+      "suite": "assistant-records",
+      "project": "modules/AI/tests/Persistence/ProviderTests/Elsa.AI.Persistence.ProviderTests.csproj",
       "require": "ELSA_REQUIRE_NATIVE_PROVIDER_MATRIX"
     }
   ],

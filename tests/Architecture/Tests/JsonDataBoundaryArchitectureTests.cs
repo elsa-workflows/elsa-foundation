@@ -52,8 +52,8 @@ public sealed class JsonDataBoundaryArchitectureTests
         Assert.Empty(snapshot.Errors);
         Assert.Equal(new[]
         {
-            "Elsa.Weaver.Api.WeaverSseJsonContext|Elsa.Weaver.Core.Tools.WeaverToolCallOutcome.result",
-            "Elsa.Weaver.Api.WeaverSseJsonContext|Elsa.Weaver.Core.Turns.WeaverStreamEvent.payload",
+            "Elsa.AI.Api.AssistantSseJsonContext|Elsa.AI.Core.Tools.AssistantToolCallOutcome.result",
+            "Elsa.AI.Api.AssistantSseJsonContext|Elsa.AI.Core.Turns.AssistantStreamEvent.payload",
             "Elsa.Workflows.Publishing.Api.WorkflowsPublishingJsonContext|Elsa.Workflows.Publishing.Api.Models.RuntimePreflightProblemDetails.diagnostics"
         }, snapshot.LooseMembers);
         Assert.Equal(new[]
@@ -76,7 +76,7 @@ public sealed class JsonDataBoundaryArchitectureTests
     [InlineData("Elsa.Workflows.Runtime.Api.Models.WorkflowOutputView", "Value")]
     [InlineData("Elsa.Workflows.Runtime.Api.StandaloneTriggers.TriggerSubscriptionView", "TriggerSummary")]
     [InlineData("Elsa.Workflows.Runtime.Api.StandaloneTriggers.TriggerChangeResult", "Effects")]
-    [InlineData("Elsa.Weaver.Core.Context.WeaverContextAttachment", "Content")]
+    [InlineData("Elsa.AI.Core.Context.AssistantContextAttachment", "Content")]
     public void Reviewed_data_members_remain_JSON_values(string owner, string member)
     {
         var type = Assert.Single(RuntimeLibraries.Assemblies.Select(assembly => assembly.GetType(owner)).OfType<Type>());
@@ -88,7 +88,7 @@ public sealed class JsonDataBoundaryArchitectureTests
     [Fact]
     public void Proposal_operations_remain_a_sequence_of_JSON_values()
     {
-        var property = typeof(Elsa.Weaver.Core.Proposals.WeaverActionProposal).GetProperty("Operations")!;
+        var property = typeof(Elsa.AI.Core.Proposals.AssistantActionProposal).GetProperty("Operations")!;
         Assert.Equal(typeof(IReadOnlyCollection<JsonElement>), property.PropertyType);
     }
 

@@ -35,5 +35,5 @@ export const activityGraphInspectorWidthStorageKey = "elsa-studio-activity-graph
 export const activityGraphPaletteCollapsedStorageKey = "elsa-studio-activity-graph-palette-collapsed";
 export const activityGraphInspectorCollapsedStorageKey = "elsa-studio-activity-graph-inspector-collapsed";
 export const activityGraphSidePanelMaximizedStorageKey = "elsa-studio-activity-graph-side-panel-maximized";
-// Shown on AI-only toolbar actions (Risks/Propose) when the Weaver provider is not configured/reachable.
-export const weaverUnavailableTitle = "Risk analysis requires the Weaver assistant, which is not configured.";
+// Shown on AI-only toolbar actions (Risks/Propose) when the assistant provider is not configured/reachable.
+export const assistantUnavailableTitle = "Risk analysis requires the assistant, which is not configured.";

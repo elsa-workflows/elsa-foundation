@@ -2120,7 +2120,7 @@ Elsa.Workflows.Runtime.Core.Models.WorkflowRunInspectionInstance.NeedsAttention.
 Elsa.Workflows.Runtime.Core.Models.WorkflowRunInspectionInstance.NeedsAttention.init -> void
 Elsa.Workflows.Runtime.Core.Models.WorkflowRunInspectionInstance.WorkflowRunInspectionInstance(string! WorkflowExecutionId, string! ArtifactId, string! ArtifactHash, string! DefinitionId, string! DefinitionVersionId, string! ArtifactVersion, string! Status, string? SubStatus, string! RunKind, bool IsTerminal, System.DateTimeOffset CreatedAt, System.DateTimeOffset? StartedAt, System.DateTimeOffset? UpdatedAt, System.DateTimeOffset? CompletedAt, string? ParentWorkflowExecutionId, long? ActivityCount, int? IncidentCount, bool NeedsAttention, string? SourceReferenceId, string? PublicationId) -> void
 Elsa.Workflows.Runtime.Core.Models.WorkflowRunKind
-Elsa.Workflows.Runtime.Core.Models.WorkflowRunKind.BackgroundWeaverRun = 3 -> Elsa.Workflows.Runtime.Core.Models.WorkflowRunKind
+Elsa.Workflows.Runtime.Core.Models.WorkflowRunKind.BackgroundAssistantRun = 3 -> Elsa.Workflows.Runtime.Core.Models.WorkflowRunKind
 Elsa.Workflows.Runtime.Core.Models.WorkflowRunKind.PublishedRun = 2 -> Elsa.Workflows.Runtime.Core.Models.WorkflowRunKind
 Elsa.Workflows.Runtime.Core.Models.WorkflowRunKind.TestRun = 1 -> Elsa.Workflows.Runtime.Core.Models.WorkflowRunKind
 Elsa.Workflows.Runtime.Core.Models.WorkflowRunKind.Unknown = 0 -> Elsa.Workflows.Runtime.Core.Models.WorkflowRunKind

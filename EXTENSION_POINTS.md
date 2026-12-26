@@ -89,8 +89,8 @@ not automatic constitution violations.
 
 | Domain | Catalog |
 |---|---|
-| Weaver foundation (sessions, policy, context, proposals, provider facade, audit, session record store and durable recovery) | [`modules/Weaver/src/Elsa.Weaver/EXTENSION_POINTS.md`](modules/Weaver/src/Elsa.Weaver/EXTENSION_POINTS.md) |
-| Weaver EF session record store and durable audit (opt-in Weaver recovery) | [`modules/Weaver/src/Persistence/EntityFrameworkCore/EXTENSION_POINTS.md`](modules/Weaver/src/Persistence/EntityFrameworkCore/EXTENSION_POINTS.md) |
+| Elsa AI (sessions, policy, context, proposals, provider facade, audit, session record store and durable recovery) | [`modules/AI/src/Elsa.AI/EXTENSION_POINTS.md`](modules/AI/src/Elsa.AI/EXTENSION_POINTS.md) |
+| Assistant EF session record store and durable audit (opt-in assistant recovery) | [`modules/AI/src/Persistence/EntityFrameworkCore/EXTENSION_POINTS.md`](modules/AI/src/Persistence/EntityFrameworkCore/EXTENSION_POINTS.md) |
 | Agent model providers | [`modules/Agent/src/Core/EXTENSION_POINTS.md`](modules/Agent/src/Core/EXTENSION_POINTS.md) |
 | Connection-backed agent model contributors | [`modules/Agent/src/Connections/EXTENSION_POINTS.md`](modules/Agent/src/Connections/EXTENSION_POINTS.md) |
 | Agent EF sources | [`modules/Agent/src/Persistence/EntityFrameworkCore/EXTENSION_POINTS.md`](modules/Agent/src/Persistence/EntityFrameworkCore/EXTENSION_POINTS.md) |
@@ -104,8 +104,8 @@ not automatic constitution violations.
 | Foundation Identity ASP.NET Core Identity EF adapter (opt-in framework stores, authentication, session invalidation, and seeding over the shared EF authority) | [`modules/Identity/src/AspNetCoreIdentity/EntityFrameworkCore/EXTENSION_POINTS.md`](modules/Identity/src/AspNetCoreIdentity/EntityFrameworkCore/EXTENSION_POINTS.md) |
 | Foundation Identity EF persistence (opt-in complete IAM authority and provider-configuration backend; OpenIddict boundary) | [`modules/Identity/src/Persistence/EntityFrameworkCore/README.md`](modules/Identity/src/Persistence/EntityFrameworkCore/README.md) |
 | Foundation Data Protection (the host's key ring: fixed application name, opt-in EF key store, certificate at rest, startup warnings) | [`foundation/DataProtection/src/EntityFrameworkCore/EXTENSION_POINTS.md`](foundation/DataProtection/src/EntityFrameworkCore/EXTENSION_POINTS.md) |
-| Weaver workflow module (bounded graph explanation and reviewed designer position changes; broader authoring/troubleshooting tracked in #3442) | [`modules/Weaver/src/Workflows/Elsa.Weaver.Workflows/EXTENSION_POINTS.md`](modules/Weaver/src/Workflows/Elsa.Weaver.Workflows/EXTENSION_POINTS.md) |
-| Weaver workflow runtime module (read-only Executable and Run context and tools, Runtime-side; spec 1193 slices F and G) | [`modules/Weaver/src/Workflows/Runtime/EXTENSION_POINTS.md`](modules/Weaver/src/Workflows/Runtime/EXTENSION_POINTS.md) |
+| Assistant workflow module (bounded graph explanation and reviewed designer position changes; broader authoring/troubleshooting tracked in #3442) | [`modules/AI/src/Workflows/Elsa.AI.Workflows/EXTENSION_POINTS.md`](modules/AI/src/Workflows/Elsa.AI.Workflows/EXTENSION_POINTS.md) |
+| Assistant workflow runtime module (read-only Executable and Run context and tools, Runtime-side; spec 1193 slices F and G) | [`modules/AI/src/Workflows/Runtime/EXTENSION_POINTS.md`](modules/AI/src/Workflows/Runtime/EXTENSION_POINTS.md) |
 
 ### Integrations
 
@@ -246,10 +246,10 @@ not automatic constitution violations.
 
 - [Workflow Dashboard source](modules/Dashboard/src/Workflows/Queries/EXTENSION_POINTS.md)
 
-- [Studio Dashboard routes and Weaver contributions](modules/Dashboard/studio/Elsa.Studio.Dashboard/EXTENSION_POINTS.md)
+- [Studio Dashboard routes and assistant contributions](modules/Dashboard/studio/Elsa.Studio.Dashboard/EXTENSION_POINTS.md)
 
-- [Weaver Dashboard authoring](modules/Weaver/src/Dashboard/EXTENSION_POINTS.md)
+- [Assistant Dashboard authoring](modules/AI/src/Dashboard/EXTENSION_POINTS.md)
 
-- [Copilot SDK adapter boundary](modules/Weaver/src/GitHubCopilot/EXTENSION_POINTS.md)
+- [Copilot SDK adapter boundary](modules/AI/src/GitHubCopilot/EXTENSION_POINTS.md)
 
 - [Independent Acme Processing dataset module](modules/Examples/src/Acme.Processing/Module/EXTENSION_POINTS.md)

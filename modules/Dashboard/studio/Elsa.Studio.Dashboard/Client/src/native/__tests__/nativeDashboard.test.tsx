@@ -168,7 +168,7 @@ describe("native dashboard authorization and persistence boundary", () => {
     await client.tile({ ...question(), kind: "dashboard", id: "d1", revision: "dashboard-3" }, "tile/2", "question-8");
     expect(post.mock.calls[0]).toEqual(["https://backend.example/_elsa/studio/questions/q%2F1/execute", {}, { headers: { "If-Match": '"revision-7"' }, signal: undefined }]);
     expect(post.mock.calls[1]).toEqual(["https://backend.example/_elsa/studio/dashboards/d1/tiles/tile%2F2/execute", { questionRevision: "question-8" }, { headers: { "If-Match": '"dashboard-3"' }, signal: undefined }]);
-    expect(post.mock.calls.every(args => !String(args[0]).includes("preview") && !String(args[0]).includes("weaver"))).toBe(true);
+    expect(post.mock.calls.every(args => !String(args[0]).includes("preview") && !String(args[0]).includes("assistant"))).toBe(true);
   });
 
   it("preserves unavailable references by tile identity and revision without sending protected IDs or overrides", async () => {

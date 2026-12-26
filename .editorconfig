@@ -234,9 +234,9 @@ elsa_naming.retired_terms = Pump|Pumps=Worker
 [modules/Agent/src/**.cs]
 elsa_naming.retired_terms = Specialist|Specialists=Agent
 
-# Weaver: its own types and namespaces no longer say Agent, so Agent in code always means a user-defined agent (#4027).
-[modules/Weaver/src/**.cs]
-elsa_naming.retired_terms = Agent|Agents=Weaver
+# Assistant: its own types and namespaces no longer say Agent, so Agent in code always means a user-defined agent (#4027).
+[modules/AI/src/**.cs]
+elsa_naming.retired_terms = Agent|Agents=Assistant
 
 #### Generated code ####
 

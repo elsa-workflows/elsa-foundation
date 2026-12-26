@@ -101,7 +101,7 @@ it("two queued acknowledgements of one snapshot do not create another edit", asy
   flushSync(() => history.redo()); expect(firstStep()).toBe("block");
 });
 
-it("an ordinary reviewed edit remains atomic when an immediate inspector edit follows, without a Weaver save hold", () => {
+it("an ordinary reviewed edit remains atomic when an immediate inspector edit follows, without an assistant save hold", () => {
   const before = doc.state.draft!;
   const next = { ...structuredClone(before), activityPresentation: [{ nodeId: "child", displayName: "Named step" }] };
   flushSync(() => { history.recordEdit(next); doc.editDraft(() => next); });

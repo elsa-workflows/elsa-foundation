@@ -63,7 +63,7 @@ it("save acknowledgement does not duplicate the insertion and later typing keeps
   flushSync(() => history.undo()); expect(value()).toEqual(inserted);
   flushSync(() => history.undo()); expect(value()).toEqual(empty);
 });
-it("ordinary insertion inherits Weaver lineage, clears batch origin and adds no new hold", () => {
+it("ordinary insertion inherits assistant lineage, clears batch origin and adds no new hold", () => {
   const applied = { ...baseline(), state: { ...baseline().state, rootActivity: { ...baseline().state.rootActivity!, text: { ...empty, source: "batch" } } } };
   flushSync(() => { history.batchHistory.flushFromLatest(); doc.editDraft(() => applied); history.batchHistory.recordBatch("reviewed", applied); });
   expect(history.batchHistory.undoState("reviewed").status).toBe("available");

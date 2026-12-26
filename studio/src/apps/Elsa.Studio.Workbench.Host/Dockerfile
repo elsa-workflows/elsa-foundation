@@ -59,7 +59,7 @@ COPY modules/FeatureManagement/studio/ ./modules/FeatureManagement/studio/
 COPY modules/Identity/studio/ ./modules/Identity/studio/
 COPY modules/Secrets/studio/ ./modules/Secrets/studio/
 COPY modules/UserTasks/studio/ ./modules/UserTasks/studio/
-COPY modules/Weaver/studio/ ./modules/Weaver/studio/
+COPY modules/AI/studio/ ./modules/AI/studio/
 COPY modules/Workflows/studio/ ./modules/Workflows/studio/
 COPY modules/Workflows.Dashboard/studio/ ./modules/Workflows.Dashboard/studio/
 

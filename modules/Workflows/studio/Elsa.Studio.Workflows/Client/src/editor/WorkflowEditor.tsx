@@ -22,7 +22,7 @@ import type { WorkflowEditorDocumentAdapter } from "./WorkflowEditorDocumentAdap
 import { activityPaletteNotice, getActivityPaletteContext, isActivityOfferedInContext } from "../canvas/activityPaletteContext";
 import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { Boxes, Download, PackageOpen, Plus, Sparkles, Upload } from "lucide-react";
-import { authSessionEndedEvent, authSessionStartedEvent, expressionEditorSessionEndedEvent, useStudioWorkspaceTitle, type StudioActivityPropertyEditorContribution, type StudioWeaverRegistry, type StudioEndpointContext, type StudioExpressionEditorContribution, type StudioExpressionToolingClient, type StudioWorkflowDesignerPanelContribution, type StudioWorkflowRunInputEditorContribution, type StudioTestStimulusEditorContribution } from "@elsa-workflows/studio-sdk";
+import { authSessionEndedEvent, authSessionStartedEvent, expressionEditorSessionEndedEvent, useStudioWorkspaceTitle, type StudioActivityPropertyEditorContribution, type StudioAssistantRegistry, type StudioEndpointContext, type StudioExpressionEditorContribution, type StudioExpressionToolingClient, type StudioWorkflowDesignerPanelContribution, type StudioWorkflowRunInputEditorContribution, type StudioTestStimulusEditorContribution } from "@elsa-workflows/studio-sdk";
 import type { ActivityCatalogItem, ActivityNode, ValidationError, WorkflowDraft, WorkflowInput } from "../workflow-model/workflowTypes";
 import {
   collectActivityNodeIds,
@@ -57,7 +57,7 @@ import { withWorkflowStartEnabled } from "../workflow-model/workflowStartEditing
 import { getWorkflowStartEnabled } from "../workflow-model/workflowStart";
 import { useDescriptorOptions, WorkflowDataView, WorkflowPropertiesView } from "./WorkflowPropertiesView";
 import { loadActivityIconRegistry } from "../activities/activityIconView";
-import { weaverUnavailableTitle } from "./constants";
+import { assistantUnavailableTitle } from "./constants";
 
 const AttachedRunActivityInspector = React.lazy(async () => ({ default: (await import("../test-runs/AttachedRunActivityInspector")).AttachedRunActivityInspector }));
 const WorkflowOrganizationButton = React.lazy(async () => ({ default: (await import("../definitions/WorkflowOrganizationButton")).WorkflowOrganizationButton }));
@@ -118,7 +118,7 @@ import { LazyWorkflowTestDrivePanel } from "../test-runs/lazyTestDriveUi";
 import { useDraftHistory } from "./useDraftHistory";
 import { editorCommandHistory, forgetRemovedNodes, useWorkflowDocument, type WorkflowDraftRecipe } from "./workflowDocument";
 import { useWorkflowCanvas } from "./useWorkflowCanvas";
-import { useWorkflowGraphOperationBatch } from "../weaver/useWorkflowGraphOperationBatch";
+import { useWorkflowGraphOperationBatch } from "../assistant/useWorkflowGraphOperationBatch";
 import { useWorkflowPersistence } from "./useWorkflowPersistence";
 import { useWorkflowActivityDataSelection } from "../expressions/useWorkflowActivityDataSelection";
 import { resolveWorkflowActivityCanvasTarget } from "./workflowActivityCanvasTarget";
@@ -127,7 +127,7 @@ import { useDefinitionMetadata } from "./useDefinitionMetadata";
 import { useWorkflowOperations } from "./useWorkflowOperations";
 import { useDraftEquivalence } from "./useDraftEquivalence";
 import { useWorkflowScope } from "./useWorkflowScope";
-import { useWorkflowContextBridge } from "../weaver/useWorkflowContextBridge";
+import { useWorkflowContextBridge } from "../assistant/useWorkflowContextBridge";
 import { ActivityPalettePanel } from "../canvas/ActivityPalettePanel";
 import { SequenceDesigner } from "../canvas/SequenceDesigner";
 import { addCollectionItem, getCollectionSlots, type CollectionSlot } from "../workflow-model/collectionSlots";
@@ -158,7 +158,7 @@ import { notifySuccess, useNotificationGuard } from "../shared/notifications";
 import { exportBpmnDocument, withDiagramFromLayout } from "../bpmn/bpmnInterchangeApi";
 import { SlotEmptyState } from "../canvas/SlotEmptyState";
 import { PublicationReviewDialog } from "../publishing/PublicationReviewDialog";
-import { useAiProviderAvailability } from "../weaver/useAiProviderAvailability";
+import { useAiProviderAvailability } from "../assistant/useAiProviderAvailability";
 import { useActivityAuthoringCapabilities, useFullActivityDefinitionVersion } from "../activity-definitions/activityDesignApi";
 import { isHttpEndpointType } from "../test-runs/http/httpTestRequest";
 import { useWorkflowEditorSaveCommands } from "./useWorkflowEditorSaveCommands";
@@ -175,7 +175,7 @@ const HttpTestRequestDialog = React.lazy(() =>
 
 export { PublicationReviewDialog } from "../publishing/PublicationReviewDialog";
 
-import type { WorkflowWeaverController } from "../weaver/workflowWeaver";
+import type { WorkflowAssistantController } from "../assistant/workflowAssistant";
 
 export function WorkflowEditor({
   context,
@@ -183,7 +183,7 @@ export function WorkflowEditor({
   requestedPanel,
   documentAdapter,
   ai,
-  weaver,
+  assistant,
   propertyEditors,
   expressionEditors,
   expressionTooling,
@@ -201,8 +201,8 @@ export function WorkflowEditor({
   definitionId: string;
   requestedPanel?: "artifacts" | null;
   documentAdapter?: WorkflowEditorDocumentAdapter;
-  ai: StudioWeaverRegistry;
-  weaver?: WorkflowWeaverController;
+  ai: StudioAssistantRegistry;
+  assistant?: WorkflowAssistantController;
   propertyEditors: StudioActivityPropertyEditorContribution[];
   expressionEditors: StudioExpressionEditorContribution[];
   expressionTooling?: StudioExpressionToolingClient;
@@ -512,10 +512,10 @@ export function WorkflowEditor({
       catalogByVersion
     );
   }, [catalogByVersion, expressionEditors, propertyEditors]);
-  const findRisksAction = findAiAction(ai, "weaver.workflows.find-draft-risks");
-  const proposeUpdateAction = findAiAction(ai, "weaver.workflows.propose-update");
-  const explainVersionAction = findAiAction(ai, "weaver.workflows.explain-version");
-  const versionWeaver = useMemo(() => ({ ai, controller: weaver, explainAction: explainVersionAction }), [ai, explainVersionAction, weaver]);
+  const findRisksAction = findAiAction(ai, "assistant.workflows.find-draft-risks");
+  const proposeUpdateAction = findAiAction(ai, "assistant.workflows.propose-update");
+  const explainVersionAction = findAiAction(ai, "assistant.workflows.explain-version");
+  const versionAssistant = useMemo(() => ({ ai, controller: assistant, explainAction: explainVersionAction }), [ai, explainVersionAction, assistant]);
   const aiProviderAvailable = useAiProviderAvailability(ai);
 
   // The React Flow canvas mirror and every graph interaction (add/drag/connect/splice/delete/auto-layout)
@@ -732,8 +732,8 @@ export function WorkflowEditor({
   }, [addActivity, catalogByVersion, frames, navigateToScope, scope, scopeOwner]);
 
   // Module-owned reviewed edits use the native document comparison/transaction seam.
-  useWorkflowGraphOperationBatch({ draft: editableDraft, details, catalog, document: editorDoc, controller: weaver, holdForReview, reviewHeld, canEdit: editorDoc.canEdit, setStatus, setError, history: batchHistory,
-    resourceType: documentAdapter?.weaverResource?.resourceType });
+  useWorkflowGraphOperationBatch({ draft: editableDraft, details, catalog, document: editorDoc, controller: assistant, holdForReview, reviewHeld, canEdit: editorDoc.canEdit, setStatus, setError, history: batchHistory,
+    resourceType: documentAdapter?.assistantResource?.resourceType });
 
   useEffect(() => {
     if (!draft?.state.rootActivity || catalog.length === 0) return;
@@ -758,9 +758,9 @@ export function WorkflowEditor({
     });
   }, [catalog.length, catalogByVersion, draft?.state.rootActivity, editDraft]);
 
-  // Mirror the live design onto window for Weaver's out-of-band tooling.
-  useWorkflowContextBridge({ controller: weaver, clientId: ai.clientId, details, draft, selectedNode, selectedNodeId, selectedDescriptor, inspectedNode, inspectedDescriptor, inspectedIsScopeOwner, catalogByVersion, historical: editorDoc.pinned, validationErrors: combinedValidationErrors,
-    weaverResource: documentAdapter?.weaverResource });
+  // Mirror the live design onto window for the assistant's out-of-band tooling.
+  useWorkflowContextBridge({ controller: assistant, clientId: ai.clientId, details, draft, selectedNode, selectedNodeId, selectedDescriptor, inspectedNode, inspectedDescriptor, inspectedIsScopeOwner, catalogByVersion, historical: editorDoc.pinned, validationErrors: combinedValidationErrors,
+    assistantResource: documentAdapter?.assistantResource });
 
   // Memoized so contributed panels get a stable context identity and can bail out of re-renders
   // (React.memo / effect deps) while the editor re-renders for unrelated reasons.
@@ -1581,14 +1581,14 @@ export function WorkflowEditor({
     ...(draftValidations.available === false || draftValidations.status === "error"
       ? [{ id: "unavailable", tone: "warning" as const, message: "The server can't check this workflow now. Some problems may only show when you publish." }] : [])
   ];
-  const weaverActionTitle = aiProviderAvailable ? undefined : weaverUnavailableTitle;
+  const assistantActionTitle = aiProviderAvailable ? undefined : assistantUnavailableTitle;
   const menu: OverflowMenuItem[] = [
     { id: "autosave", label: "Autosave", selection: { type: "checkbox", checked: autosaveEnabled }, onSelect: () => setAutosaveEnabled(!autosaveEnabled) },
     ...(documentAdapter ? [{ id: "copy", label: "Save a copy…", icon: <Boxes size={15} />, onSelect: () => setSaveTemplateOpen(true) }]
       : templatesAvailable ? [{ id: "template", label: "Save as template…", icon: <Boxes size={15} />, disabled: busy, onSelect: () => setSaveTemplateOpen(true) }] : []),
-    ...(!documentAdapter && findRisksAction ? [{ id: "risks", group: "Weaver", label: "Review risks", icon: <Sparkles size={15} />, disabled: busy || !aiProviderAvailable, title: weaverActionTitle,
+    ...(!documentAdapter && findRisksAction ? [{ id: "risks", group: "Assistant", label: "Review risks", icon: <Sparkles size={15} />, disabled: busy || !aiProviderAvailable, title: assistantActionTitle,
       onSelect: () => dispatchAiAction(ai, findRisksAction, { definition: details.definition, draft }) }] : []),
-    ...(!documentAdapter && proposeUpdateAction ? [{ id: "propose", group: "Weaver", label: "Propose an update", icon: <Sparkles size={15} />, disabled: busy || !aiProviderAvailable, title: weaverActionTitle,
+    ...(!documentAdapter && proposeUpdateAction ? [{ id: "propose", group: "Assistant", label: "Propose an update", icon: <Sparkles size={15} />, disabled: busy || !aiProviderAvailable, title: assistantActionTitle,
       onSelect: () => dispatchAiAction(ai, proposeUpdateAction, { definition: details.definition, draft }) }] : []),
     { id: "export", group: "Import and export", label: "Export JSON", icon: <Download size={15} />, onSelect: exportJson },
     ...(!documentAdapter && executableArtifactExport.supported ? [{ id: "artifact", group: "Import and export", label: "Export artifact", icon: <PackageOpen size={15} />, disabled: busy || !publishedExecutable,
@@ -1618,7 +1618,7 @@ export function WorkflowEditor({
               document: { rootActivity: draft.state.rootActivity, layout: draft.layout, activityPresentation: draft.activityPresentation ?? [], workflowVariables: draft.state.variables ?? [] },
               catalog, scope: frames, canEdit: editorDoc.canEdit() && canAddActivitiesToCanvas && !isUnsupportedDesigner && !editorDoc.pinned,
               referenceContext: [Object.fromEntries(Object.entries(draft.state).filter(([key]) => key !== "rootActivity"))],
-              sourceKey: JSON.stringify([draft, persistedDraft, selectedCanvasNodeIds, documentAdapter?.weaverResource?.revision(), descriptorStatus]),
+              sourceKey: JSON.stringify([draft, persistedDraft, selectedCanvasNodeIds, documentAdapter?.assistantResource?.revision(), descriptorStatus]),
               expressionScopePreservation: composeExpressionScopePreservation(expressionEditors)
             }}
             selectedNodeIds={selectedCanvasNodeIds}
@@ -1872,7 +1872,7 @@ export function WorkflowEditor({
                   workingDraft={Boolean(details.draft) && !editorDoc.pinned}
                   workingDraftSourceVersion={details.definition.draftSourceVersion}
                   loadVersion={versionId => getWorkflowDefinitionVersion(context, versionId)}
-                  weaver={documentAdapter ? undefined : versionWeaver}
+                  assistant={documentAdapter ? undefined : versionAssistant}
                 />
               </section>
             </div>

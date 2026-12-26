@@ -176,14 +176,14 @@
       "modules/Secrets/src/Workflows/Elsa.Secrets.Workflows.csproj",
       "foundation/Tasks/src/Elsa.Tasks/Elsa.Tasks.csproj",
       "modules/UserTasks/src/Elsa.UserTasks/Elsa.UserTasks.csproj",
-      "modules/Weaver/src/Api/Elsa.Weaver.Api.csproj",
-      "modules/Weaver/src/Core/Elsa.Weaver.Core.csproj",
-      "modules/Weaver/src/Dashboard/Elsa.Weaver.Dashboard.csproj",
-      "modules/Weaver/src/Elsa.Weaver/Elsa.Weaver.csproj",
-      "modules/Weaver/src/GitHubCopilot/Elsa.Weaver.GitHubCopilot.csproj",
-      "modules/Weaver/src/Persistence/EntityFrameworkCore/Elsa.Weaver.Persistence.EntityFrameworkCore.csproj",
-      "modules/Weaver/src/Workflows/Elsa.Weaver.Workflows/Elsa.Weaver.Workflows.csproj",
-      "modules/Weaver/src/Workflows/Runtime/Elsa.Weaver.Workflows.Runtime.csproj",
+      "modules/AI/src/Api/Elsa.AI.Api.csproj",
+      "modules/AI/src/Core/Elsa.AI.Core.csproj",
+      "modules/AI/src/Dashboard/Elsa.AI.Dashboard.csproj",
+      "modules/AI/src/Elsa.AI/Elsa.AI.csproj",
+      "modules/AI/src/GitHubCopilot/Elsa.AI.GitHubCopilot.csproj",
+      "modules/AI/src/Persistence/EntityFrameworkCore/Elsa.AI.Persistence.EntityFrameworkCore.csproj",
+      "modules/AI/src/Workflows/Elsa.AI.Workflows/Elsa.AI.Workflows.csproj",
+      "modules/AI/src/Workflows/Runtime/Elsa.AI.Workflows.Runtime.csproj",
       "hosts/src/Elsa.Workbench.Host/Elsa.Workbench.Host.csproj"
     ]
   }

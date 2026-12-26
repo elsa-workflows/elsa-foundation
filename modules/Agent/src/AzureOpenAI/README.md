@@ -3,7 +3,7 @@
 Enable `AzureOpenAIAgents` to add the `azure-openai` agent model owner and the
 `agent-azure-openai` connection type. See the [shared connection guide](../Connections/README.md)
 for explicit endpoint/deployment declarations, supported settings/schema, API-key ownership and request controls.
-This package uses the official Azure OpenAI SDK independently of Weaver's selected assistant harness.
+This package uses the official Azure OpenAI SDK independently of the assistant's selected harness.
 
 ## Cross-domain contributions
 

@@ -3,7 +3,7 @@ using Elsa.Workflows.Design.Core.Models;
 namespace Elsa.Workflows.Design.Core.Contracts;
 
 /// <summary>
-/// Reads exact persisted workflow definition versions, for consumers outside the Workflows Design API (such as Weaver) that
+/// Reads exact persisted workflow definition versions, for consumers outside the Workflows Design API (such as the assistant) that
 /// may couple only to <c>.Core</c> contracts. A version is immutable: this contract offers reads only.
 /// </summary>
 /// <remarks>

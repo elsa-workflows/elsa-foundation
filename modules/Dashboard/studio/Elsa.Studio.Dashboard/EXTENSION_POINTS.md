@@ -10,9 +10,9 @@
 
 `api.navigation.add` registers `dashboards` and `questions`. `api.routes.add` registers the list/create/detail `saved-dashboard:*` and `saved-question:*` routes, gated by `elsa.api.studio-dashboard/1`. Detail routes supply the resource workspace key. Native API transport, validation, results and resource writes remain current-viewer operations; no model is required.
 
-## Cross-domain Weaver contributions
+## Cross-domain assistant contributions
 
-`native/weaverAuthoring.tsx` consumes the public Hosting SDK's `api.weaver` contributor slots. All contributions belong to `Elsa.Studio.Dashboard`, require `elsa.api.studio-dashboard-authoring/1` and use `/questions` or `/dashboards` surfaces as declared in source.
+`native/assistantAuthoring.tsx` consumes the public Hosting SDK's `api.assistant` contributor slots. All contributions belong to `Elsa.Studio.Dashboard`, require `elsa.api.studio-dashboard-authoring/1` and use `/questions` or `/dashboards` surfaces as declared in source.
 
 | SDK slot | Stable contribution IDs | Role |
 | --- | --- | --- |
@@ -23,4 +23,4 @@
 
 `createDashboardAuthoringController` has one module-registration lifetime. Editors publish immutable snapshots and remove them on unmount/change; a stale target cannot receive a proposal. Backend session disposal or capability/provider withdrawal refuses further dispatch/application. Pending dispatch keeps its exact target through collection rather than retargeting on navigation. Correlated prompt results retire the pending request. Module-owned controller/registry references are retired with the host's backend module registration. React subscriptions remove their provider/draft/window listeners on unmount. No persisted authoring controller or cross-actor result cache is introduced.
 
-Weaver retains conversation, provider, context admission, policy, tool invocation and cancellation ownership; the module contributes through those slots only. Its [backend authoring contract](../../../../specs/1217-ai-dashboards/contracts/weaver.md) defines independent disclosure checks. No new events are defined here; backend capability refresh uses the existing SDK event with the current session key.
+The assistant retains conversation, provider, context admission, policy, tool invocation and cancellation ownership; the module contributes through those slots only. Its [backend authoring contract](../../../../specs/1217-ai-dashboards/contracts/weaver.md) defines independent disclosure checks. No new events are defined here; backend capability refresh uses the existing SDK event with the current session key.

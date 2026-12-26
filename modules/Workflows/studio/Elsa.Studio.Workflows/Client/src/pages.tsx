@@ -1,7 +1,7 @@
 import { lazy, useCallback, useEffect, useRef, useState } from "react";
 import { useStudioRouteLocation, useStudioWorkspaceTab, useStudioWorkspaceTitle } from "@elsa-workflows/studio-sdk";
-import type { StudioContributionAvailability, StudioActivityPropertyEditorContribution, StudioWeaverRegistry, StudioEndpointContext, StudioExpressionEditorContribution, StudioExpressionToolingClient, StudioWorkflowDesignerPanelContribution, StudioWorkflowRunInputEditorContribution, StudioTestStimulusEditorContribution, StudioIncidentRootCauseProviderContribution } from "@elsa-workflows/studio-sdk";
-import type { WorkflowWeaverController } from "./weaver/workflowWeaver";
+import type { StudioContributionAvailability, StudioActivityPropertyEditorContribution, StudioAssistantRegistry, StudioEndpointContext, StudioExpressionEditorContribution, StudioExpressionToolingClient, StudioWorkflowDesignerPanelContribution, StudioWorkflowRunInputEditorContribution, StudioTestStimulusEditorContribution, StudioIncidentRootCauseProviderContribution } from "@elsa-workflows/studio-sdk";
+import type { WorkflowAssistantController } from "./assistant/workflowAssistant";
 import { WorkflowLazyBoundary } from "./shared/WorkflowLazyBoundary";
 import { updateWorkflowDefinitionIdInUrl } from "./definitions/workflowDefinitionUrl";
 import type { ExpressionToolingCacheIdentity } from "./expressions/expressionToolingClient";
@@ -19,7 +19,7 @@ const WorkflowInstanceDetailsWorkbench = lazy(() => import("./runs/WorkflowInsta
 export function WorkflowManagementPage({
   context,
   ai,
-  weaver,
+  assistant,
   propertyEditors,
   expressionEditors,
   expressionTooling,
@@ -31,8 +31,8 @@ export function WorkflowManagementPage({
   operations
 }: {
   context: StudioEndpointContext;
-  ai: StudioWeaverRegistry;
-  weaver?: WorkflowWeaverController;
+  ai: StudioAssistantRegistry;
+  assistant?: WorkflowAssistantController;
   propertyEditors: StudioActivityPropertyEditorContribution[];
   expressionEditors: StudioExpressionEditorContribution[];
   expressionTooling?: StudioExpressionToolingClient;
@@ -79,17 +79,17 @@ export function WorkflowManagementPage({
   return definitionId
     ? (
       <WorkflowLazyBoundary key="designer" label="workflow designer" backdropOptOut>
-        <WorkflowEditor operations={operations} key={definitionId} context={context} definitionId={definitionId} requestedPanel={requestedPanel} ai={ai} weaver={weaver} propertyEditors={propertyEditors} expressionEditors={expressionEditors} expressionTooling={expressionTooling} expressionToolingIdentity={expressionToolingIdentity} runInputEditors={runInputEditors} testStimulusEditors={testStimulusEditors ?? []} workflowDesignerPanels={workflowDesignerPanels} autosaveEnabledByDefault={autosaveEnabledByDefault} backTo={backTo} onBack={() => backTo ? defaultStudioPathNavigation(backTo.href) : openDefinition(null)} />
+        <WorkflowEditor operations={operations} key={definitionId} context={context} definitionId={definitionId} requestedPanel={requestedPanel} ai={ai} assistant={assistant} propertyEditors={propertyEditors} expressionEditors={expressionEditors} expressionTooling={expressionTooling} expressionToolingIdentity={expressionToolingIdentity} runInputEditors={runInputEditors} testStimulusEditors={testStimulusEditors ?? []} workflowDesignerPanels={workflowDesignerPanels} autosaveEnabledByDefault={autosaveEnabledByDefault} backTo={backTo} onBack={() => backTo ? defaultStudioPathNavigation(backTo.href) : openDefinition(null)} />
       </WorkflowLazyBoundary>
     )
     : (
       <WorkflowLazyBoundary key="definitions" label="workflow definitions">
-        <WorkflowDefinitions key={context.baseUrl} context={context} ai={ai} weaver={weaver} onOpen={openDefinition} createRequested={createRequested} onCreateRequestHandled={acknowledgeCreateRequest} runInputEditors={runInputEditors} />
+        <WorkflowDefinitions key={context.baseUrl} context={context} ai={ai} assistant={assistant} onOpen={openDefinition} createRequested={createRequested} onCreateRequestHandled={acknowledgeCreateRequest} runInputEditors={runInputEditors} />
       </WorkflowLazyBoundary>
     );
 }
 
-export function WorkflowExecutablesPage({ context, ai, runInputEditors, canBrowseDefinitions, canManagePublications }: { context: StudioEndpointContext; ai: StudioWeaverRegistry; runInputEditors: StudioWorkflowRunInputEditorContribution[]; canBrowseDefinitions?: boolean; canManagePublications?: boolean }) {
+export function WorkflowExecutablesPage({ context, ai, runInputEditors, canBrowseDefinitions, canManagePublications }: { context: StudioEndpointContext; ai: StudioAssistantRegistry; runInputEditors: StudioWorkflowRunInputEditorContribution[]; canBrowseDefinitions?: boolean; canManagePublications?: boolean }) {
   const [browse, setBrowse] = useState(readExecutableBrowseLocation);
 
   useEffect(() => {
@@ -123,11 +123,11 @@ export function WorkflowInstancesPage({ context, navigate }: { context: StudioEn
   );
 }
 
-export function WorkflowInstanceDetailsPage({ context, ai, weaver, expressionEditors = [], incidentRootCauseProviders = [], navigate }: {
+export function WorkflowInstanceDetailsPage({ context, ai, assistant, expressionEditors = [], incidentRootCauseProviders = [], navigate }: {
   context: StudioEndpointContext;
-  ai: StudioWeaverRegistry;
-  /** The Workflows module's Weaver state: the run page contributes the exact Run and selected activity execution (spec 1193 FR-029). */
-  weaver?: WorkflowWeaverController;
+  ai: StudioAssistantRegistry;
+  /** The Workflows module's assistant state: the run page contributes the exact Run and selected activity execution (spec 1193 FR-029). */
+  assistant?: WorkflowAssistantController;
   expressionEditors?: StudioExpressionEditorContribution[];
   incidentRootCauseProviders?: StudioIncidentRootCauseProviderContribution[];
   navigate(path: string): void;
@@ -200,7 +200,7 @@ export function WorkflowInstanceDetailsPage({ context, ai, weaver, expressionEdi
   return (
     <section className="studio-page wf-page wf-page--run-workbench" data-studio-workspace-backdrop="none">
       <WorkflowLazyBoundary label="workflow run">
-        <WorkflowInstanceDetailsWorkbench context={context} ai={ai} weaver={weaver} expressionEditors={expressionEditors} incidentRootCauseProviders={incidentRootCauseProviders} workflowExecutionId={workflowExecutionId} initialActivityExecutionId={initialActivityExecutionId} initialInspectorTab={initialInspectorTab} initialReturnTo={initialReturnTo} initialHistorySearch={initialSelection.current.historySearch} initialHistoryNavigation={historyNavigation} navigate={navigate} onRunTitleChange={setRunTitle} />
+        <WorkflowInstanceDetailsWorkbench context={context} ai={ai} assistant={assistant} expressionEditors={expressionEditors} incidentRootCauseProviders={incidentRootCauseProviders} workflowExecutionId={workflowExecutionId} initialActivityExecutionId={initialActivityExecutionId} initialInspectorTab={initialInspectorTab} initialReturnTo={initialReturnTo} initialHistorySearch={initialSelection.current.historySearch} initialHistoryNavigation={historyNavigation} navigate={navigate} onRunTitleChange={setRunTitle} />
       </WorkflowLazyBoundary>
     </section>
   );

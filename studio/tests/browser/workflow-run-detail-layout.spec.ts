@@ -170,7 +170,7 @@ test("Executable Inspector confirms Explain with a toast without moving the canv
   await page.getByRole("button", { name: "Explain", exact: true }).click();
 
   const toast = page.getByRole("region", { name: "Notifications" }).locator(".studio-toast");
-  await expect(toast).toContainText("Sent editor-artifact to Weaver");
+  await expect(toast).toContainText("Sent editor-artifact to the assistant");
   await expect(toast).toHaveAttribute("data-level", "success");
   await expect(page.locator(".wf-status-line")).toHaveCount(0);
   expect((await canvas.boundingBox())!.y).toBe(canvasTop);

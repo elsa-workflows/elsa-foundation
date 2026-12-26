@@ -27,15 +27,15 @@ The per-domain catalog (framework §2.22.1) of everything you can implement or o
 | `IWorkflowDefinitionPublicationStateLookup` | Contract — `Elsa.Workflows.Design.Persistence.Core` | `NullWorkflowDefinitionPublicationStateLookup` (`Elsa.Workflows.Design.Api.Services`); Publishing replaces with `WorkflowDefinitionPublicationStateLookup` | Publishing is composed and definition list/detail views should distinguish Retracted and Retired from Published. Design-only hosts keep the null-object and leave `publicationState` unset. |
 | `IWorkflowVersionDeletionGuard` | Contract — `Elsa.Workflows.Design.Persistence.Core` | None here; Publishing adds `WorkflowVersionDeletionGuard` | Something else can use a workflow version. Call the built-in check too, because only one guard is asked. Without a guard, deleting a version answers 501. |
 | `IWorkflowLibraryStore` | Contract — `Elsa.Workflows.Design.Persistence.Core` | `EfWorkflowLibraryStore` (`Elsa.Workflows.Design.Persistence.EntityFrameworkCore`) | A host replaces the durable, tenant-scoped organization and bounded workflow-library read/write backend. |
-| `IWorkflowLibraryCommands` | Contract — `Elsa.Workflows.Design.Core` | `WorkflowLibraryCommands` (internal, this package); duplicates fail configuration and shell startup | A host replaces the library organization commands other domains (such as Weaver) call through Workflows Design Core. A replacement decides Weaver's library writes; the HTTP endpoints keep the built-in decisions. |
-| `IWorkflowVersionReader` | Contract — `Elsa.Workflows.Design.Core` | `WorkflowVersionReader` (internal, this package); duplicates fail configuration and shell startup | A host replaces the exact version reads other domains (such as Weaver) make through Workflows Design Core. |
+| `IWorkflowLibraryCommands` | Contract — `Elsa.Workflows.Design.Core` | `WorkflowLibraryCommands` (internal, this package); duplicates fail configuration and shell startup | A host replaces the library organization commands other domains (such as the assistant) call through Workflows Design Core. A replacement decides the assistant's library writes; the HTTP endpoints keep the built-in decisions. |
+| `IWorkflowVersionReader` | Contract — `Elsa.Workflows.Design.Core` | `WorkflowVersionReader` (internal, this package); duplicates fail configuration and shell startup | A host replaces the exact version reads other domains (such as the assistant) make through Workflows Design Core. |
 | `IWorkflowLibraryVisibilityPolicy` | Contract — `Elsa.Workflows.Design.Persistence.Core` | Host-supplied optional replacement; at most one implementation, duplicates fail shell startup | A host registers any permission resource handlers and must provide their complete workflow query visibility before counts and paging. |
 
 ### `IWorkflowDefinitionAuthorizer` *(Contract — `Elsa.Workflows.Design.Core`)*
 
 `CanReadAsync(definitionId, cancellationToken)` and `CanManageAsync(definitionId, cancellationToken)`
 return current owner decisions without accepting a principal, permission string, client revision or
-Weaver model. The default uses the normalized HTTP principal, typed `WorkflowLibraryResource`
+assistant model. The default uses the normalized HTTP principal, typed `WorkflowLibraryResource`
 permission checks, tenant-scoped `IWorkflowDefinitionStore.FindByIdAsync` existence and the existing
 `IWorkflowDefinitionDetailsReader.AuthorizeReadAsync` preflight for definition/folder/ancestor visibility.
 Management includes read visibility plus the typed management permission. Infrastructure failures
@@ -61,7 +61,7 @@ unavailable: HTTP 503 in the design error body with `errorCode`
 `workflow.authorization.unavailable` (`WorkflowDefinitionAuthorizationException.UnavailableCode`)
 and the exception's fixed message in `errors.generalErrors`. The inner cause is logged, never
 written. A `false` decision stays the existing 403, whose body has no `errorCode` property. The Design owner's keyed `IEndpointFaultRenderer` writes this ahead of
-the codeless `WorkflowDesignExceptionTranslator`. Weaver's workflow tools and context report the
+the codeless `WorkflowDesignExceptionTranslator`. The assistant's workflow tools and context report the
 same code, distinct from denied.
 
 **Read evidence (built-in only).** At the end of a successful `ReadAsync`, the built-in
@@ -91,7 +91,7 @@ which the store applies atomically, reports the same outcome for every target. D
 
 The default, `WorkflowLibraryCommands`, is the library endpoints' own logic, extracted: the endpoints run its request-bound
 methods over their injected store, exactly as before the extraction, and the Core contract runs the same methods. A
-replacement `IWorkflowLibraryCommands` decides Weaver's library writes; the HTTP endpoints keep the built-in decisions.
+replacement `IWorkflowLibraryCommands` decides the assistant's library writes; the HTTP endpoints keep the built-in decisions.
 For an explicit actor the default serves only the
 current request's own authenticated subject and tenant (any other is `denied`), applies the permission the matching
 endpoint's route gate applies (`ManageTags` for tag creation, `AssignTags` for tag edits, `Manage` for folder moves,
@@ -100,7 +100,7 @@ reason before any actor or permission decision. Infrastructure failures and canc
 shapes carry everything the library's own create accepts (a tag's and its values' deprecation and identities, which the
 store validates as on its own create). A view's schema version is output only: the store creates version 1 and
 `WorkflowLibraryViewSnapshot.SchemaVersion` reports the stored version; a view save never supplies it. A create's operation key is optional (none is the
-library's ordinary non-idempotent create; Weaver always passes one); a blank key, or a key on a view update, is `invalid`.
+library's ordinary non-idempotent create; the assistant always passes one); a blank key, or a key on a view update, is `invalid`.
 One registration per shell: a second one fails configuration and shell startup (`WorkflowLibraryCommandsStartupTask`).
 
 ### `IWorkflowVersionReader` *(Contract — `Elsa.Workflows.Design.Core`, spec 1193 D4)*
@@ -114,7 +114,7 @@ belongs to (through the version store, without reading the version), so a consum
 `IWorkflowVersionDetailsReader` composition as `GET versions/{versionId}` (without the layout and presentation records) and
 the same store list as `GET definitions/{definitionId}/versions`. It decides no authority: a consumer requires the host's
 `workflows/design:read` and the owning `IWorkflowDefinitionAuthorizer.CanReadAsync` decision for the version's definition
-before it discloses anything it read (Weaver's version context and `workflow_read_version` do both, owner first, so an
+before it discloses anything it read (the assistant's version context and `workflow_read_version` do both, owner first, so an
 unknown version, another definition's version and a withheld definition are the same unavailable outcome). Infrastructure
 failures and cancellation propagate. One registration per shell: a second one fails configuration and shell startup
 (`WorkflowVersionReaderStartupTask`).

@@ -2,7 +2,7 @@ import { chromium, expect, type Locator, type Page, type Request, type TestInfo 
 import { closeOtherTabs, expectTabCount, openPage, readActiveTab, switchToTab } from "../areaNavigation";
 import { expectedStudioDate, selectStudioTimeZone } from "./studioDateAssertions";
 import type { QueryResult } from "../../../modules/Dashboard/studio/Elsa.Studio.Dashboard/Client/src/native/types";
-import { attachDashboardJson, dashboardBackend, registerDashboardCleanup, observeNativeWeaverBoundary, openQuerySection, previewQuestion, questionAction, questionBuild, questionProperties, questionTab, seedDashboardRuns, signInDashboardReader, tag, type Capture, type Resource, type Result } from "./dashboardJourneySupport";
+import { attachDashboardJson, dashboardBackend, registerDashboardCleanup, observeNativeAssistantBoundary, openQuerySection, previewQuestion, questionAction, questionBuild, questionProperties, questionTab, seedDashboardRuns, signInDashboardReader, tag, type Capture, type Resource, type Result } from "./dashboardJourneySupport";
 import { runStatus } from "./runStatus";
 import { executeWorkflow } from "./executeWorkflow.mjs";
 
@@ -25,9 +25,9 @@ export async function nativeDashboardsJourney(page: Page, info: TestInfo, captur
     // Set up the independent reader before creating records; setup failure leaves the store clean.
     const seeded = await seedDashboardRuns(backend, suffix);
     const resources: { kind: string; id: string }[] = [];
-    const boundary = observeNativeWeaverBoundary(page);
+    const boundary = observeNativeAssistantBoundary(page);
     const readerErrors: string[] = []; reader.on("pageerror", error => readerErrors.push(error.message));
-    const readerBoundary = observeNativeWeaverBoundary(reader);
+    const readerBoundary = observeNativeAssistantBoundary(reader);
     let questionId = ""; let dashboardId = "";
     async function profile(name: "dashboard-native-reader" | "dashboard-native-no-source") {
       const authority = await backend.api<{ revision: string }>("/__qualification/principals/0/authority");
@@ -122,15 +122,15 @@ export async function nativeDashboardsJourney(page: Page, info: TestInfo, captur
       await page.getByRole("combobox", { name: "Horizontal axis", exact: true }).selectOption("status");
       await page.getByRole("listbox", { name: "Value columns", exact: true }).selectOption(["started", "failed", "rate"]);
       await questionBuild(page);
-      const weaverDisclosure = page.locator("details.named-weaver-disclosure");
-      if (!await weaverDisclosure.evaluate(element => (element as HTMLDetailsElement).open)) await weaverDisclosure.locator("summary").click();
-      // With Weaver's provider disabled, Ask Weaver explains that ordinary editing remains and offers no question to send.
-      const askWeaver = page.getByRole("region", { name: "Ask Weaver", exact: true });
-      await expect(askWeaver.getByRole("status")).toHaveText("Weaver's provider is unavailable. Ordinary editing, saving and refresh remain available.");
-      await expect(askWeaver.getByLabel("Your question", { exact: true })).toHaveCount(0);
-      await expect(page.getByRole("button", { name: "Ask Weaver", exact: true })).toHaveCount(0);
-      await askWeaver.scrollIntoViewIfNeeded();
-      await expect(askWeaver).toBeInViewport();
+      const assistantDisclosure = page.locator("details.named-assistant-disclosure");
+      if (!await assistantDisclosure.evaluate(element => (element as HTMLDetailsElement).open)) await assistantDisclosure.locator("summary").click();
+      // With the assistant's provider disabled, Ask the assistant explains that ordinary editing remains and offers no question to send.
+      const askAssistant = page.getByRole("region", { name: "Ask the assistant", exact: true });
+      await expect(askAssistant.getByRole("status")).toHaveText("The assistant's provider is unavailable. Ordinary editing, saving and refresh remain available.");
+      await expect(askAssistant.getByLabel("Your question", { exact: true })).toHaveCount(0);
+      await expect(page.getByRole("button", { name: "Ask the assistant", exact: true })).toHaveCount(0);
+      await askAssistant.scrollIntoViewIfNeeded();
+      await expect(askAssistant).toBeInViewport();
       await capture(page, info, "question-optional-provider-unavailable");
       // Ordinary editing remains: the presentation controls in Properties stay usable.
       const editablePresentation = (await questionProperties(page)).getByRole("combobox", { name: "Visualization", exact: true });

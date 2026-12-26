@@ -4,7 +4,7 @@ namespace Elsa.Workflows.Runtime.Core.Contracts;
 
 /// <summary>
 /// Reads one exact Run (its Workflow Instance) and, where one is selected, one exact activity execution of it, for
-/// consumers outside the Workflows Runtime API (such as Weaver) that may couple only to <c>.Core</c> contracts. It reads
+/// consumers outside the Workflows Runtime API (such as the assistant) that may couple only to <c>.Core</c> contracts. It reads
 /// what the run endpoints read: the instance, its incidents, a bounded page of its activity executions and the selected
 /// activity execution's value evidence. A Run is never changed: this contract offers reads only, and no retry, cancel,
 /// delete or dispatch.

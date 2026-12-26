@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { AlertCircle, RotateCcw, ScanSearch, Sparkles } from "lucide-react";
-import { qualifyStudioBackendPath, useStudioTimeZone, type StudioEndpointContext, type StudioWeaverRegistry, type StudioWorkflowRunInputEditorContribution } from "@elsa-workflows/studio-sdk";
+import { qualifyStudioBackendPath, useStudioTimeZone, type StudioEndpointContext, type StudioAssistantRegistry, type StudioWorkflowRunInputEditorContribution } from "@elsa-workflows/studio-sdk";
 import { StudioButton } from "@elsa-workflows/studio-ui";
 import { compareExecutablesByPublishedDate, formatExecutableRoot, formatExecutableSourceKind } from "../editor/editorHelpers";
 import type { ExecutableRunState } from "../editor/editorTypes";
@@ -20,7 +20,7 @@ import { useExecutableArtifactDownload } from "./useExecutableArtifactExport";
 
 export function WorkflowArtifactsPanel({ context, ai, runInputEditors, definitionId, definitionName, publishedArtifactId, onPublicationChanged }: {
   context: StudioEndpointContext;
-  ai: StudioWeaverRegistry;
+  ai: StudioAssistantRegistry;
   runInputEditors: StudioWorkflowRunInputEditorContribution[];
   definitionId: string;
   definitionName: string;
@@ -36,7 +36,7 @@ export function WorkflowArtifactsPanel({ context, ai, runInputEditors, definitio
   const [slots, setSlots] = useState<PublicationSlot[]>([]);
   const [slotsUnavailableReason, setSlotsUnavailableReason] = useState<string | null>(null);
   const [lifecycleSupport, setLifecycleSupport] = useState({ unpublish: false, restore: false });
-  const explainExecutableAction = findAiAction(ai, "weaver.workflows.explain-executable");
+  const explainExecutableAction = findAiAction(ai, "assistant.workflows.explain-executable");
   const executableRun = useExecutableWorkflowRun({
     context,
     ...createExecutableWorkflowRunFeedback({ setStatus, setLastRun, setError, nameOf: () => definitionName })
@@ -82,7 +82,7 @@ export function WorkflowArtifactsPanel({ context, ai, runInputEditors, definitio
     if (dispatchAiAction(ai, explainExecutableAction, artifact)) {
       setError("");
       setLastRun(null);
-      setStatus(""); getNotifications().notify({ level: "success", title: `Sent ${artifact.artifactId} to Weaver` });
+      setStatus(""); getNotifications().notify({ level: "success", title: `Sent ${artifact.artifactId} to the assistant` });
     }
   };
 

@@ -1,13 +1,13 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { useStudioWorkspaceWhenActive, type StudioEndpointContext, type StudioWeaverRegistry } from "@elsa-workflows/studio-sdk";
+import { useStudioWorkspaceWhenActive, type StudioEndpointContext, type StudioAssistantRegistry } from "@elsa-workflows/studio-sdk";
 import { SkeletonRows } from "@elsa-workflows/studio-ui";
 import type { CreateWorkflowDraft } from "../../editor/editorTypes";
 import { findAiAction } from "../../shared/editorListHelpers";
 import type { WorkflowTemplate } from "../../templates/workflowTemplates";
-import { useWorkflowPageWeaver } from "../../weaver/useWorkflowLibraryWeaver";
-import { applyCreateDialogPrefill, createDialogAttachment, createDialogKind } from "../../weaver/workflowLibraryWeaver";
-import type { WorkflowWeaverController } from "../../weaver/workflowWeaver";
+import { useWorkflowPageAssistant } from "../../assistant/useWorkflowLibraryAssistant";
+import { applyCreateDialogPrefill, createDialogAttachment, createDialogKind } from "../../assistant/workflowLibraryAssistant";
+import type { WorkflowAssistantController } from "../../assistant/workflowAssistant";
 import { createDefinition } from "../../workflow-model/workflowDesignApi";
 import type { ActivityCatalogItem } from "../../workflow-model/workflowTypes";
 
@@ -15,10 +15,10 @@ const CreateWorkflowDialog = lazy(() => import("./CreateWorkflowDialog").then(mo
 const noActivities: ActivityCatalogItem[] = [];
 
 /** The New workflow dialog. A workflow is created in the given folder and then opened. */
-export function useCreateWorkflow({ context, ai, weaver, folderId, onOpen }: {
+export function useCreateWorkflow({ context, ai, assistant, folderId, onOpen }: {
   context: StudioEndpointContext;
-  ai: StudioWeaverRegistry;
-  weaver?: WorkflowWeaverController;
+  ai: StudioAssistantRegistry;
+  assistant?: WorkflowAssistantController;
   folderId: string | null;
   onOpen(definitionId: string): void;
 }): { open(): void; dialog: ReactNode } {
@@ -60,9 +60,9 @@ export function useCreateWorkflow({ context, ai, weaver, folderId, onOpen }: {
   };
 
   const offered = useMemo(() => (templates ?? []).map(({ id, name, description, revision, content }) => ({ id, name, description, revision, content })), [templates]);
-  // Weaver can fill in the open dialog. Create stays the user's action.
-  useWorkflowPageWeaver<CreateWorkflowDraft | null>({
-    controller: weaver, clientId: ai.clientId, kind: createDialogKind, toolId: "workflow_create_dialog_prefill", resultType: "workflows.create-dialog-prefill",
+  // The assistant can fill in the open dialog. Create stays the user's action.
+  useWorkflowPageAssistant<CreateWorkflowDraft | null>({
+    controller: assistant, clientId: ai.clientId, kind: createDialogKind, toolId: "workflow_create_dialog_prefill", resultType: "workflows.create-dialog-prefill",
     describe: "Filled in the open New workflow dialog; create the workflow with its Create action.",
     build: (value, client) => value && templates !== null ? createDialogAttachment(value, offered, client) : null,
     apply: change => draft ? applyCreateDialogPrefill(draft, change, offered) : null,
@@ -75,7 +75,7 @@ export function useCreateWorkflow({ context, ai, weaver, folderId, onOpen }: {
     dialog: draft ? <Suspense fallback={<SkeletonRows rows={3} label="Loading create dialog" />}>
       <CreateWorkflowDialog context={context} draft={draft} catalog={activities}
         catalogState={catalog.data ? "ready" : catalog.isFetching ? "loading" : "failed"} catalogError={catalog.error?.message}
-        creating={creating} submitError={error} ai={ai} suggestMetadataAction={findAiAction(ai, "weaver.workflows.suggest-create-metadata")}
+        creating={creating} submitError={error} ai={ai} suggestMetadataAction={findAiAction(ai, "assistant.workflows.suggest-create-metadata")}
         onChange={setDraft} onClose={() => setDraft(null)} onTemplates={setTemplates} onRetryCatalog={() => void catalog.refetch()} onSubmit={() => void submit()} />
     </Suspense> : null
   };

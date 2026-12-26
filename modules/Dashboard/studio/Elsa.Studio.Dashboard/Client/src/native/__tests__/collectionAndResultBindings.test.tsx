@@ -143,7 +143,7 @@ describe("questions and dashboards collection guidance", () => {
 
     await waitUntil(() => view.textContent?.includes("No questions yet") === true);
     expect(view.textContent).toContain("Save reusable queries and visualizations over your data. Run them standalone or place them on dashboards.");
-    expect(view.textContent).toContain("Build a query and visualization using controls or Weaver. Run it directly, share it, or reuse it across dashboards.");
+    expect(view.textContent).toContain("Build a query and visualization using controls or the assistant. Run it directly, share it, or reuse it across dashboards.");
 
     click(view, "Shared with me");
     await waitUntil(() => view.textContent?.includes("Nothing has been shared with you") === true);

@@ -31,7 +31,7 @@ import { KeepFocusWhenRemoved } from "../shared/KeepFocusWhenRemoved";
 import { lazy, Suspense, useCallback, useEffect, useId, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
 import { ReactFlow, Background, type Edge, type Node, type ReactFlowInstance } from "@xyflow/react";
 import { AlertCircle, AlertTriangle, ChevronLeft, ChevronRight, Info, ListTree, Loader2, Maximize2, Minimize2, PanelLeftClose, Play, Sparkles, Workflow as WorkflowIcon } from "lucide-react";
-import type { StudioActivityInputDescriptor, StudioWeaverRegistry, StudioEndpointContext, StudioExpressionEditorContribution, StudioIncidentRootCauseProviderContribution } from "@elsa-workflows/studio-sdk";
+import type { StudioActivityInputDescriptor, StudioAssistantRegistry, StudioEndpointContext, StudioExpressionEditorContribution, StudioIncidentRootCauseProviderContribution } from "@elsa-workflows/studio-sdk";
 import { listActivities } from "../activity-definitions/activityDesignApi";
 import { ApiCapabilityUnavailableError, ApiCapabilityVersionMismatchError } from "../shared/capabilities";
 import { isCancellableWorkflowStatus } from "./operations/runCancellationApi";
@@ -84,7 +84,7 @@ import {
   peekAcceptedPublishedRun
 } from "../run-workflow/acceptedPublishedRun";
 import { isTerminalExecution, readObservedExecution, useExecutionObservation, type ExecutionObservationStatus } from "./useExecutionObservation";
-import type { WorkflowWeaverController } from "../weaver/workflowWeaver";
+import type { WorkflowAssistantController } from "../assistant/workflowAssistant";
 import { useWorkflowInspectionContext } from "./useWorkflowInspectionContext";
 import type { InstanceInspectorTab, WorkflowInstanceInspectionData } from "../editor/editorTypes";
 import {
@@ -148,11 +148,11 @@ interface WorkflowInstanceWorkbenchData extends WorkflowInstanceInspectionData {
 const maxIncidentActivityLookups = 50;
 const incidentActivityLookupBatchSize = 8;
 
-export function WorkflowInstanceDetailsWorkbench({ context, ai, weaver, expressionEditors = [], incidentRootCauseProviders = [], workflowExecutionId, initialActivityExecutionId = null, initialInspectorTab = "timeline", initialReturnTo = null, initialHistoryLocation, initialHistorySearch, initialHistoryNavigation = 0, navigate, onRunTitleChange }: {
+export function WorkflowInstanceDetailsWorkbench({ context, ai, assistant, expressionEditors = [], incidentRootCauseProviders = [], workflowExecutionId, initialActivityExecutionId = null, initialInspectorTab = "timeline", initialReturnTo = null, initialHistoryLocation, initialHistorySearch, initialHistoryNavigation = 0, navigate, onRunTitleChange }: {
   context: StudioEndpointContext;
-  ai: StudioWeaverRegistry;
-  /** The Workflows module's Weaver state: the run page contributes the exact Run it shows and the selected activity execution (spec 1193 FR-029). */
-  weaver?: WorkflowWeaverController;
+  ai: StudioAssistantRegistry;
+  /** The Workflows module's assistant state: the run page contributes the exact Run it shows and the selected activity execution (spec 1193 FR-029). */
+  assistant?: WorkflowAssistantController;
   expressionEditors?: StudioExpressionEditorContribution[];
   incidentRootCauseProviders?: StudioIncidentRootCauseProviderContribution[];
   workflowExecutionId: string;
@@ -341,14 +341,14 @@ export function WorkflowInstanceDetailsWorkbench({ context, ai, weaver, expressi
     // Activity-only links open through the resolved selection instead of an unverified ID.
     if (parsedInitialHistory.selection || requestedInitialTab === "issues" || requestedInitialTab === "variables") openInspector();
   }, [browserContext, initialInspectorTab, initialHistoryNavigation, parsedInitialHistory.selection, openInspector]);
-  const instanceAction = findAiAction(ai, "weaver.workflows.explain-instance");
-  // The exact Run Weaver may read while it is shown: its Workflow Instance identity and the activity execution selected on
+  const instanceAction = findAiAction(ai, "assistant.workflows.explain-instance");
+  // The exact Run the assistant may read while it is shown: its Workflow Instance identity and the activity execution selected on
   // it, published only once the run has loaded and withdrawn while loading, after a failed load and on unmount. The server
   // reads the Run itself, never "the latest run", and applies the run endpoints' own access and redaction.
   const inspectedRun = currentData
     ? { workflowExecutionId: currentData.details.instance.workflowExecutionId, activityExecutionId: selectedActivity?.activityExecutionId ?? null }
     : null;
-  useWorkflowInspectionContext({ controller: weaver, clientId: ai.clientId, kind: "run", identity: inspectedRun });
+  useWorkflowInspectionContext({ controller: assistant, clientId: ai.clientId, kind: "run", identity: inspectedRun });
 
   // Re-reads the run's details and incidents while a recovery is applied, without resetting the view.
   const refreshRun = useCallback(async () => {
@@ -1494,7 +1494,7 @@ export function WorkflowInstanceDetailsWorkbench({ context, ai, weaver, expressi
                 workflowExecutionId: currentData.details.instance.workflowExecutionId,
                 activityExecutionId: selectedActivity?.activityExecutionId ?? null,
                 status: currentData.details.instance.status,
-                attached: Boolean(weaver?.inspection?.runs)
+                attached: Boolean(assistant?.inspection?.runs)
               })
             }] : []),
             ...(cancellableRun ? [{

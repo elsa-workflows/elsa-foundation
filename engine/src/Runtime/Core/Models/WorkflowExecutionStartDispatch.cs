@@ -115,8 +115,8 @@ public sealed class WorkflowExecutionStartDispatchRequest
     public IReadOnlyDictionary<string, string> TriggerMetadata { get; }
 
     /// <summary>
-    /// The explicit durable classification to pin to this execution. Background Weaver callers use
-    /// <see cref="WorkflowRunKind.BackgroundWeaverRun"/> through this typed start-dispatch API.
+    /// The explicit durable classification to pin to this execution. Background assistant callers use
+    /// <see cref="WorkflowRunKind.BackgroundAssistantRun"/> through this typed start-dispatch API.
     /// </summary>
     public WorkflowRunKind RunKind { get; }
 

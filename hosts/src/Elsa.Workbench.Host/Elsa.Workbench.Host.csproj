@@ -14,7 +14,7 @@
     </PropertyGroup>
     <ItemGroup Condition="'$(ElsaDashboardQualification)' == 'true'">
         <Compile Include="../../../tools/ux-acceptance/DashboardQualificationBootstrap.cs" Link="Qualification/DashboardQualificationBootstrap.cs" />
-        <Compile Include="../../../tools/studio/Weaver.Conformance.Probe/fixtures/BackendConsumer/QualificationPrincipals.cs" Link="Qualification/QualificationPrincipals.cs" />
+        <Compile Include="../../../tools/studio/Assistant.Conformance.Probe/fixtures/BackendConsumer/QualificationPrincipals.cs" Link="Qualification/QualificationPrincipals.cs" />
     </ItemGroup>
 
   <!-- Native state acceptance activities exist only in explicitly built local QA hosts. -->
@@ -81,14 +81,14 @@
 		<!-- Data Protection and its opt-in EF key store, composed from host configuration on the host container (#2191). -->
 		<ProjectReference Include="../../../foundation/DataProtection/src/EntityFrameworkCore/Elsa.Foundation.DataProtection.EntityFrameworkCore.csproj" />
 		<ProjectReference Include="../../../foundation/Hosting/src/Elsa.Foundation.Hosting/Elsa.Foundation.Hosting.csproj" />
-		<ProjectReference Include="../../../modules/Weaver/src/Elsa.Weaver/Elsa.Weaver.csproj" />
-		<ProjectReference Include="../../../modules/Weaver/src/Core/Elsa.Weaver.Core.csproj" />
-		<ProjectReference Include="../../../modules/Weaver/src/Api/Elsa.Weaver.Api.csproj" />
-		<ProjectReference Include="../../../modules/Weaver/src/GitHubCopilot/Elsa.Weaver.GitHubCopilot.csproj" />
-		<ProjectReference Include="../../../modules/Weaver/src/Workflows/Elsa.Weaver.Workflows/Elsa.Weaver.Workflows.csproj" />
-		<ProjectReference Include="../../../modules/Weaver/src/Workflows/Runtime/Elsa.Weaver.Workflows.Runtime.csproj" />
-		<!-- Opt-in durable Weaver sessions (#3441): the reference alone adds nothing; a shell enables WeaverEntityFrameworkCore with its provider. -->
-		<ProjectReference Include="../../../modules/Weaver/src/Persistence/EntityFrameworkCore/Elsa.Weaver.Persistence.EntityFrameworkCore.csproj" />
+		<ProjectReference Include="../../../modules/AI/src/Elsa.AI/Elsa.AI.csproj" />
+		<ProjectReference Include="../../../modules/AI/src/Core/Elsa.AI.Core.csproj" />
+		<ProjectReference Include="../../../modules/AI/src/Api/Elsa.AI.Api.csproj" />
+		<ProjectReference Include="../../../modules/AI/src/GitHubCopilot/Elsa.AI.GitHubCopilot.csproj" />
+		<ProjectReference Include="../../../modules/AI/src/Workflows/Elsa.AI.Workflows/Elsa.AI.Workflows.csproj" />
+		<ProjectReference Include="../../../modules/AI/src/Workflows/Runtime/Elsa.AI.Workflows.Runtime.csproj" />
+		<!-- Opt-in durable assistant sessions (#3441): the reference alone adds nothing; a shell enables AssistantEntityFrameworkCore with its provider. -->
+		<ProjectReference Include="../../../modules/AI/src/Persistence/EntityFrameworkCore/Elsa.AI.Persistence.EntityFrameworkCore.csproj" />
 		<!-- Optional (#2294): the reference alone adds nothing; Program.cs composes it behind Elsa:ExtensionBuilder:Enabled. -->
 		<ProjectReference Include="../../../modules/ExtensionBuilder/src/Api/Elsa.ExtensionBuilder.Api.csproj" />
 		<ProjectReference Include="../../../modules/Attention/src/Core/Elsa.Attention.Core.csproj" />
@@ -224,7 +224,7 @@
         <ProjectReference Include="../../../modules/Dashboard/src/Api/Elsa.Studio.Dashboard.Api.csproj" />
         <ProjectReference Include="../../../modules/Dashboard/src/Persistence/EntityFrameworkCore/Elsa.Studio.Dashboard.Persistence.EntityFrameworkCore.csproj" />
         <ProjectReference Include="../../../modules/Dashboard/src/Workflows/Queries/Elsa.Workflows.Dashboard.Queries.csproj" />
-        <ProjectReference Include="../../../modules/Weaver/src/Dashboard/Elsa.Weaver.Dashboard.csproj" />
+        <ProjectReference Include="../../../modules/AI/src/Dashboard/Elsa.AI.Dashboard.csproj" />
     </ItemGroup>
 
 	<ItemGroup>

@@ -45,14 +45,14 @@ Do not weaken a test to make an item pass, and do not widen an item beyond its l
 
 These gaps describe the original 21 November audit. The follow-up reviews below record the additional source reads, inspected screens and resulting fixes.
 
-- **Not captured in the running app:** top-bar menus (theme switcher, notifications, Weaver, user
+- **Not captured in the running app:** top-bar menus (theme switcher, notifications, the assistant, user
   menu), the bottom dock, the activity draft editor, the activity publication dialog, run-detail tabs,
   the Decisions Tests and Settings tabs, dark-mode dialogs, narrow viewports.
 - **Captured but not reviewed:** dark-mode page screenshots.
 - **Modules absent from the audited host:** ETL, Extension Builder, External sign-in, User access,
   Weather sample. These were looked at in source only.
 - **No completed source audit:** ETL, Extension Builder, Feature management, Identity (external
-  authentication), Console stream, OpenTelemetry, Structured logs, Weather sample, Weaver workflows and
+  authentication), Console stream, OpenTelemetry, Structured logs, Weather sample, assistant workflows and
   the JavaScript and Liquid expression editors. The reader assigned to this group never returned a
   report. Items for these modules come from a handful of targeted greps and are far from complete.
 - **Partially read:** `WorkflowInstances.tsx`, `WorkflowExecutableInspector.tsx`,
@@ -72,7 +72,7 @@ The table records the source paths inspected for A1. PR #5326 carries the screen
 | Feature management | Inspected host selection, capability gates, the feature list and relationship inspector, cascading draft changes, settings fields, secret handling, save and restart notices. Related migrations and the file-structure issue remain tracked under Feature management. |
 | Console stream, Structured logs and OpenTelemetry | Reviewed the full pages and dock contributions, including buffering, connection status, filter and pause behavior, trace detail and compact layouts. The resulting changes and composed captures are in PRs #5280, #5292, #5294 and #5298. |
 | Weather sample | Inspected route registration, host-backed refresh, retry, loading, tabular results and the result count. The sample requires a host assembly reference and module catalog registration as well as enabling its shell feature. |
-| Weaver workflows | Inspected the metadata, workflow-definition and executable prompt registrations and contextual attachments. Confirmed provider-off and menu states separately in PR #5310. |
+| Assistant workflows | Inspected the metadata, workflow-definition and executable prompt registrations and contextual attachments. Confirmed provider-off and menu states separately in PR #5310. |
 | JavaScript and Liquid expression editors | Inspected both inline and expanded registrations, source renderers, read-only state, source insertion and shared code editor bindings. JavaScript also supplies result checks, variable-addition preservation and language tooling. |
 
 ### Host audit follow-up
@@ -93,7 +93,7 @@ In `AgentEditor.tsx` the review covered capability loading, changes to providers
 
 ### Workflow inspector source audit
 
-The A6 review covered all of `WF/workflow-editor/WorkflowExecutableInspector.tsx` and `WF/workflow-editor/ReusableBoundaryInspector.tsx`. The executable review traced route and source identity, Run and Weaver actions, catalog fallback, graph modes, drift, input bindings and output captures. The boundary review traced pinned definitions, nested navigation, historical layout, cursor restart, virtualized keyboard selection, scoped value resolution and incident evidence. W18–W20 and X10.11 record the findings verified in source.
+The A6 review covered all of `WF/workflow-editor/WorkflowExecutableInspector.tsx` and `WF/workflow-editor/ReusableBoundaryInspector.tsx`. The executable review traced route and source identity, Run and assistant actions, catalog fallback, graph modes, drift, input bindings and output captures. The boundary review traced pinned definitions, nested navigation, historical layout, cursor restart, virtualized keyboard selection, scoped value resolution and incident evidence. W18–W20 and X10.11 record the findings verified in source.
 
 ### Form and decision authoring audit
 
@@ -111,7 +111,7 @@ The audit reviewed the following composed Studio states at 360–390px widths. T
 
 | Area | Reviewed evidence |
 |---|---|
-| Theme, notifications, Weaver and user menus | [Host overlays](https://github.com/elsa-workflows/elsa-foundation/pull/5339#issuecomment-7072890665), [Weaver](https://github.com/elsa-workflows/elsa-foundation/pull/5310#issuecomment-7072317218) |
+| Theme, notifications, the assistant and user menus | [Host overlays](https://github.com/elsa-workflows/elsa-foundation/pull/5339#issuecomment-7072890665), [the assistant](https://github.com/elsa-workflows/elsa-foundation/pull/5310#issuecomment-7072317218) |
 | Bottom dock | [Dock and dock actions](https://github.com/elsa-workflows/elsa-foundation/pull/5292#issuecomment-7071892351) |
 | Activity draft and publication | [Activity authoring dialogs](https://github.com/elsa-workflows/elsa-foundation/pull/5306#issuecomment-7072249665), [publication disclosures](https://github.com/elsa-workflows/elsa-foundation/pull/5316#issuecomment-7072420893) |
 | Run detail and Executable Inspector | [Run data and detail](https://github.com/elsa-workflows/elsa-foundation/pull/5300#issuecomment-7072119611), [activity and executable views](https://github.com/elsa-workflows/elsa-foundation/pull/5334#issuecomment-7072894933), [maximized inspector retest](https://github.com/elsa-workflows/elsa-foundation/issues/5264#issuecomment-7072194268) |
@@ -134,7 +134,7 @@ The narrow viewport table above also records the A2 menu, dock, activity authori
 | `EXT/<Name>` | `modules/<Name>/studio/Elsa.Studio.<Name>/Client/src` |
 
 Exceptions to the `EXT` pattern: Identity is `modules/Identity/studio/Elsa.Studio.Identity.ExternalAuthentication/Client/src`,
-Weaver is `modules/Weaver/studio/Elsa.Studio.Weaver.Workflows/Client/src`, and Extension Builder
+The assistant is `modules/AI/studio/Elsa.Studio.AI.Workflows/Client/src`, and Extension Builder
 keeps its components under `EXT/ExtensionBuilder/extension-builder/`.
 
 ## Owner decisions
@@ -155,7 +155,7 @@ The owner recorded D1–D14 on 21 November and [resolved the remaining product c
   rendering their own breadcrumb. This needs host work first (K15).
 - [x] **D6. Create flow.** Open a name-and-description dialog, then the editor. This applies to dashboards and questions too.
 - [x] **D7. Verbs.** "Delete" destroys a record; "Remove" detaches an item from a list or parent.
-  "Retry" everywhere, not "Try again". The Weaver "Withdraw" / "Deny" pair was dropped from this
+  "Retry" everywhere, not "Try again". The assistant "Withdraw" / "Deny" pair was dropped from this
   decision because they are different actions (see X5.9).
 - [x] **D8. Screen names.** "Import from Elsa 3"; "Activity definition upgrades"; "Task forms";
   "Runtime diagnostics". "Console" / "Server console" was not decided: "Server console" could not be
@@ -439,12 +439,12 @@ Decided (D6): a name-and-description dialog, then the editor opens.
   443, 489`, Backends `BACK/BackendsPage.tsx:121`, `WF/ActivityGraphImplementationEditor.tsx:270, 1363`.
   `needs: D7` (PR #5305)
 - [x] **X5.8** (#5091) [verified] Apply D7 to Retry: "Try again" at `H/auth/studioAuth.tsx:114`; [source]
-  `H/weaver/WeaverSurface.tsx:186`, "Retry mode change" `:117`, and the Definitions list variants
+  `H/assistant/AssistantSurface.tsx:186`, "Retry mode change" `:117`, and the Definitions list variants
   "Retry current search", "Restart from first page", "Reload workflow support"
   (`WF/workflow-editor/WorkflowDefinitions.tsx:833–834`). `needs: D7` (PR #5305)
 - [x] **X5.9** Withdrawn on 2026-11-21: not a defect. "Withdraw"
-  (`H/weaver/WeaverMessageList.tsx:132`) withdraws the user's own unstarted message; "Deny"
-  (`H/weaver/WeaverProposalReview.tsx:107`) rejects a proposal. They are different actions.
+  (`H/assistant/AssistantMessageList.tsx:132`) withdraws the user's own unstarted message; "Deny"
+  (`H/assistant/AssistantProposalReview.tsx:107`) rejects a proposal. They are different actions.
 - [x] **X5.10** (#5092) [seen] Make route label, nav label and page title one string: "Import from Elsa 3",
   "Activity definition upgrades", "Task forms", "Runtime diagnostics" (D8). **[check]** "Console" /
   "Server console": find where "Server console" is shown before changing anything; it was not found
@@ -611,8 +611,8 @@ the designer header is a documented exception.
   `WorkflowLibraryControls.tsx` (7), `InspectorPanel.tsx` (6).
 - [x] **X11.14** (#5163) [source] `WF/graph-authoring/SequenceDesigner.tsx` (9), (PR #5337)
   `BpmnInterchangeCommands.tsx` (6).
-- [x] **X11.15** (#5164) [source] Weaver: `H/weaver/WeaverSurface.tsx`, `WeaverMessageList.tsx`,
-  `WeaverProposalReview.tsx`, `WeaverComposer.tsx`, `WeaverPromptStarters.tsx`, `WeaverLauncher.tsx`. (PR #5310)
+- [x] **X11.15** (#5164) [source] the assistant: `H/assistant/AssistantSurface.tsx`, `AssistantMessageList.tsx`,
+  `AssistantProposalReview.tsx`, `AssistantComposer.tsx`, `AssistantPromptStarters.tsx`, `AssistantLauncher.tsx`. (PR #5310)
 - [x] **X11.16** (#5165) [source] Host: `H/App.tsx:844, 1206, 1215`; `H/modules/ModuleManagementPage.tsx:298,
   311, 328, 408, 440`; `H/modules/PackageFeedsPage.tsx:170–177, 183, 221, 253, 290`;
   `H/modules/PackageMaintenance.tsx:97, 116`; `H/settings/AppearancePage.tsx:244`. (PR #5304)
@@ -646,7 +646,7 @@ the designer header is a documented exception.
 - [x] **X12.11** (#5181) [source] `WF/ActivityAvailabilityPage.tsx:425` ("Raw metadata"), (PR #5316)
   `WF/Elsa3ReusableImportPage.tsx:716–743`, `WF/ActivityDefinitionPublicationReview.tsx:337–467`.
 - [x] **X12.12** (#5182) [source] `DASH/native/QueryControls.tsx:121–131`, `DASH/native/ResultView.tsx:84`,
-  `DASH/native/ResourceDialogs.tsx:124`, `H/weaver/WeaverMessageList.tsx:24`. (PR #5321)
+  `DASH/native/ResourceDialogs.tsx:124`, `H/assistant/AssistantMessageList.tsx:24`. (PR #5321)
 
 - [x] **X12.13** (#5266, #5353) [verified] `EXT/UserTasks/FormDesigner.tsx` renders a native `user-task-designer__advanced` disclosure for a contributed field’s optional settings. Use the shared advanced section and preserve access to those controls.
 
@@ -665,7 +665,7 @@ Uppercase labels (`needs: D3`):
   `:275`; `WF/activityContractEditor.css:280–281`; `WF/activityDefinitionDependencyExplorer.css:29`;
   `WF/activityUpgradeWorkbench.css:578–580`.
 - [x] **X13.3** (#5186) [verified] `H/styles.css:708, 1856, 2402, 2750`. (PR #5304)
-- [x] **X13.4** (#5187) [verified] `H/weaver/weaver.css:37`; [source] `H/weaver/weaverControls.css:191, 251`. (PR #5310)
+- [x] **X13.4** (#5187) [verified] `H/assistant/assistant.css:37`; [source] `H/assistant/assistantControls.css:191, 251`. (PR #5310)
 - [x] **X13.5** (#5188) [verified] `BACK/backends.css:39`. (PR #5310)
 - [x] **X13.6** (#5189) [source] `H/navigation/navigation.css:21`, `H/components/UserMenu.css:86`,
   `H/components/ThemeSwitcher.css:167`, `H/themes/layouts.css:76`, `H/themes/signal.css:26`,
@@ -687,7 +687,7 @@ Raw font sizes, weights, radii and colours:
 | `EXT/FeatureManagement/styles.css` | 36 | 4 | 26 | 12 | [verified] |
 | `WF/activityAvailability.css` | 25 | 0 | 4 | 1 | [verified] font-size, [source] rest |
 | `EXT/Decisions/styles.css` | 21 | 0 | 1 | 0 | [verified] font-size, [source] rest |
-| `H/weaver/weaver.css` | 26 | 1 | 3 | 2 | [source] |
+| `H/assistant/assistant.css` | 26 | 1 | 3 | 2 | [source] |
 | `EXT/Diagnostics.OpenTelemetry/styles.css` | 16 | 2 | 11 | 0 | [verified] |
 | `EXT/Diagnostics.StructuredLogs/styles.css` | 16 | 5 | 2 | 15 | [verified] |
 | `EXT/ExtensionBuilder/styles.css` | 14 | 12 | 1 | 1 | [verified] |
@@ -857,7 +857,7 @@ X14.6 needs G2. For any other domain term, check `CONTEXT.md` first and ask.
   **[check]** how it behaves at narrow widths. (PR #5304)
 - [x] **H6** (#5257) [source] Hand-rolled menus and popovers: `H/components/UserMenu.tsx:40`,
   `H/components/ThemeSwitcher.tsx:57, 105`, `H/workspace/WorkspaceTabStrip.tsx:295–317`,
-  `H/weaver/WeaverSurface.tsx:305–323`, the Backends switcher popover → `OverflowMenu` /
+  `H/assistant/AssistantSurface.tsx:305–323`, the Backends switcher popover → `OverflowMenu` /
   `AnchoredPopover`. None of these was captured in the running app. (PR #5310)
 - [x] **H7** (#5258) [source] Redundant `label={<><span>…</span></>}` wrappers and duplicate `aria-label` on
   `StudioField`: `H/modules/PackageFeedsPage.tsx:351–354`, `H/modules/ThemeBuilderPage.tsx:403–431`. (PR #5304)
@@ -880,7 +880,7 @@ G1 and G2 change domain language; follow `docs/agents/domain.md`.
 ## Follow-up audits
 
 - [x] **A1** (#5261) Source audit of the extensions with no completed report: ETL, Extension Builder, Feature
-  management, Identity, Console stream, OpenTelemetry, Structured logs, Weather sample, Weaver
+  management, Identity, Console stream, OpenTelemetry, Structured logs, Weather sample, assistant
   workflows, JavaScript and Liquid expression editors. (PR #5326)
 - [x] **A2** (#5262) Capture and review the surfaces listed as not captured under (PR #5347)
   [Coverage gaps](#coverage-gaps).

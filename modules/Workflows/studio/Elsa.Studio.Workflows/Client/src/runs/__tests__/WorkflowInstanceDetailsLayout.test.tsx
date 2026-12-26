@@ -2,7 +2,7 @@ import React, { useEffect } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { flushSync } from "react-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { StudioWorkspaceTabProvider, type StudioWeaverRegistry, type StudioEndpointContext, type StudioWorkspaceTabHandle } from "@elsa-workflows/studio-sdk";
+import { StudioWorkspaceTabProvider, type StudioAssistantRegistry, type StudioEndpointContext, type StudioWorkspaceTabHandle } from "@elsa-workflows/studio-sdk";
 import { WorkflowInstanceDetailsPage } from "../../pages";
 import {
   clampRunDetailInspectorWidth,
@@ -180,7 +180,7 @@ describe("Run detail page layout", () => {
     flushSync(() => root.render(
       <WorkflowInstanceDetailsPage
         context={{} as StudioEndpointContext}
-        ai={{} as StudioWeaverRegistry}
+        ai={{} as StudioAssistantRegistry}
         navigate={() => {}}
       />
     ));
@@ -204,7 +204,7 @@ describe("Run detail page layout", () => {
     flushSync(() => root.render(
       <WorkflowInstanceDetailsPage
         context={{} as StudioEndpointContext}
-        ai={{} as StudioWeaverRegistry}
+        ai={{} as StudioAssistantRegistry}
         navigate={() => {}}
       />
     ));
@@ -215,7 +215,7 @@ describe("Run detail page layout", () => {
     flushSync(() => root.render(
       <WorkflowInstanceDetailsPage
         context={{} as StudioEndpointContext}
-        ai={{} as StudioWeaverRegistry}
+        ai={{} as StudioAssistantRegistry}
         navigate={() => {}}
       />
     ));
@@ -227,7 +227,7 @@ describe("Run detail page layout", () => {
     flushSync(() => root.render(
       <WorkflowInstanceDetailsPage
         context={{} as StudioEndpointContext}
-        ai={{} as StudioWeaverRegistry}
+        ai={{} as StudioAssistantRegistry}
         navigate={() => {}}
       />
     ));
@@ -242,7 +242,7 @@ describe("Run detail page layout", () => {
     flushSync(() => root.render(
       <WorkflowInstanceDetailsPage
         context={{} as StudioEndpointContext}
-        ai={{} as StudioWeaverRegistry}
+        ai={{} as StudioAssistantRegistry}
         navigate={() => {}}
       />
     ));
@@ -257,7 +257,7 @@ describe("Run detail page layout", () => {
     const tab: StudioWorkspaceTabHandle = { id: "retained-run", active: true, get location() { return tabLocation; },
       isActive: () => true, setTitle: vi.fn(), holdWork: vi.fn(() => () => {}) };
     const renderPage = () => flushSync(() => root.render(<StudioWorkspaceTabProvider value={tab}>
-      <WorkflowInstanceDetailsPage context={{} as StudioEndpointContext} ai={{} as StudioWeaverRegistry} navigate={() => {}} />
+      <WorkflowInstanceDetailsPage context={{} as StudioEndpointContext} ai={{} as StudioAssistantRegistry} navigate={() => {}} />
     </StudioWorkspaceTabProvider>));
     window.history.replaceState({}, "", tabLocation); renderPage();
     const initialSearch = () => container.querySelector("[data-initial-history-search]")?.getAttribute("data-initial-history-search");
@@ -281,7 +281,7 @@ describe("Run detail page layout", () => {
       flushSync(() => root.render(
         <WorkflowInstanceDetailsPage
           context={{} as StudioEndpointContext}
-          ai={{} as StudioWeaverRegistry}
+          ai={{} as StudioAssistantRegistry}
           navigate={() => {}}
         />
       ));

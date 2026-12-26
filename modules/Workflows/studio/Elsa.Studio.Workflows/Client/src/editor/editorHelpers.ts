@@ -105,7 +105,7 @@ export function normalizeWorkflowError(value: WorkflowErrorInput): WorkflowEdito
   return value.message.trim() ? value : null;
 }
 
-// Weaver is asked to return a fenced ```json {"name","description"} block; parse defensively and fall
+// The assistant is asked to return a fenced ```json {"name","description"} block; parse defensively and fall
 // back to a bare object or "Name:"/"Description:" lines so a slightly off-format reply still applies.
 export function parseWorkflowMetadataSuggestion(text: string): WorkflowMetadataSuggestion | null {
   if (!text) return null;
@@ -423,8 +423,8 @@ export function formatRunKind(runKind?: string | null) {
       return "Test Run";
     case "publishedrun":
       return "Published Run";
-    case "backgroundweaverrun":
-      return "Background Weaver Run";
+    case "backgroundassistantrun":
+      return "Background Assistant Run";
     default:
       return "Unknown / legacy";
   }
@@ -504,7 +504,7 @@ const contentRevisions = new Map<string, string>();
 
 /**
  * The collision-resistant content revision of a working state (spec 1193 FR-008): SHA-256 over the same canonical
- * signature the change detection uses. Weaver context, batch binding, compare-and-replace and receipts use this, so two
+ * signature the change detection uses. Assistant context, batch binding, compare-and-replace and receipts use this, so two
  * different working states can never pass a comparison by sharing a 32-bit hash.
  */
 export function getDraftContentRevision(draft: WorkflowDraft) {
@@ -572,7 +572,7 @@ export function collectWorkflowContextActivities(
   return result;
 }
 
-/** One activity's place in the tree as Weaver context discloses it (spec 1193 FR-014): its exact version, parent, slot and slots. */
+/** One activity's place in the tree as assistant context discloses it (spec 1193 FR-014): its exact version, parent, slot and slots. */
 export interface WorkflowContextStructure {
   activityVersionId: string;
   parentId: string | null;
@@ -610,7 +610,7 @@ export function collectWorkflowContextConnections(
   if (!activity) return result;
 
   // flowchartEdges decodes the flowchart structure payload into source/target edges; reuse it so the
-  // Weaver sees the same wiring the designer renders.
+  // the assistant sees the same wiring the designer renders.
   for (const edge of flowchartEdges(activity)) {
     result.push({ source: edge.source, target: edge.target, sourcePort: edge.sourceHandle ?? undefined, targetPort: edge.targetHandle ?? undefined });
   }

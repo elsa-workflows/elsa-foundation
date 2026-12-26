@@ -120,6 +120,6 @@ another feature that requires it, or what the host runs on. Use it as the starti
 The GA composition (a thin base, essentials profiles, images) is
 [#5800](https://github.com/elsa-workflows/elsa-foundation/issues/5800).
 
-Not composed: BPMN, Weaver, agents, decisions, connections, dashboards, Secrets, Studio preferences, standalone trigger
+Not composed: BPMN, the assistant, agents, decisions, connections, dashboards, Secrets, Studio preferences, standalone trigger
 authoring, OpenTelemetry and structured logs, compensation, attention, module management and Liquid. Add one as above
 when your workflows need it.

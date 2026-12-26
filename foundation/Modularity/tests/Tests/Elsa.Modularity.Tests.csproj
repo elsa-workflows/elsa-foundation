@@ -28,7 +28,7 @@
     <ProjectReference Include="..\..\src\Core\Elsa.Modularity.Core.csproj" />
     <ProjectReference Include="..\..\src\Nuplane\Elsa.Modularity.Nuplane.csproj" />
     <!-- Not composed by the Workbench; referenced so SecretFeatureSettingTests can pin their secret settings. -->
-    <ProjectReference Include="..\..\..\..\modules\Weaver\src\Anthropic\Elsa.Weaver.Anthropic.csproj" />
+    <ProjectReference Include="..\..\..\..\modules\AI\src\Anthropic\Elsa.AI.Anthropic.csproj" />
     <!-- The optional Extension Builder (#2294): its host-control routes and permission contribution join the Workbench's retained-route and permission-catalog guards. -->
     <ProjectReference Include="..\..\..\..\modules\ExtensionBuilder\src\Api\Elsa.ExtensionBuilder.Api.csproj" />
     <ProjectReference Include="..\..\..\..\modules\Git\src\Elsa.Workflows.Design.Reconciliation.Git\Elsa.Workflows.Design.Reconciliation.Git.csproj" />
@@ -50,7 +50,7 @@
     <Compile Include="../../../../e2e-tests/activity-data-selection/fixtures/CustomerFixture.cs" Link="NightlyWorkbench/CustomerFixture.cs" />
     <Compile Include="../../../../tools/ux-acceptance/StepStateAcceptanceActivities.cs" Link="NightlyWorkbench/StepStateAcceptanceActivities.cs" />
     <Compile Include="../../../../tools/ux-acceptance/DashboardQualificationBootstrap.cs" Link="NightlyWorkbench/DashboardQualificationBootstrap.cs" />
-    <Compile Include="../../../../tools/studio/Weaver.Conformance.Probe/fixtures/BackendConsumer/QualificationPrincipals.cs" Link="NightlyWorkbench/QualificationPrincipals.cs" />
+    <Compile Include="../../../../tools/studio/Assistant.Conformance.Probe/fixtures/BackendConsumer/QualificationPrincipals.cs" Link="NightlyWorkbench/QualificationPrincipals.cs" />
     <!-- The Workbench is a web project, so these are implicit there. -->
     <Using Include="Microsoft.AspNetCore.Builder" />
     <Using Include="Microsoft.AspNetCore.Http" />

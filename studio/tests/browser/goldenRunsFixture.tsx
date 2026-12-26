@@ -39,7 +39,7 @@ function createRuns(): WorkflowInstanceSummary[] {
       definitionId,
       definitionVersionId: longIdentity ? "billing-definition-very-long-version-2026-10-20-regional-partner-settlement-v14" : `${definitionId}-v${index % 3 + 1}`,
       status: index <= 11 ? "Running" : index === 14 ? "Faulted" : "Completed",
-      runKind: index < 13 ? "PublishedRun" : "BackgroundWeaverRun",
+      runKind: index < 13 ? "PublishedRun" : "BackgroundAssistantRun",
       correlationId: `corr-${String(index).padStart(2, "0")}`,
       subStatus: index === 14 ? "billing.payment-declined" : null,
       createdAt,

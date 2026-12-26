@@ -203,7 +203,7 @@ public sealed partial class WorkflowLibraryApiContractTests
         Assert.Equal(WorkflowLibraryCommandStatus.Invalid, (await commands.CreateTagAsync(actor, new("Critical"), " ")).Status);
         Assert.Equal(WorkflowLibraryCommandStatus.Invalid, (await commands.SaveViewAsync(actor, "view-1", new("Mine", new(), Revision: "v1"), "key")).Status);
         Assert.Equal(WorkflowLibraryCommandStatus.Invalid, (await commands.MoveDefinitionsAsync(actor, ["orders"], null, "")).Status);
-        // No key: the library's ordinary create, as its HTTP routes offer it (Weaver always passes one).
+        // No key: the library's ordinary create, as its HTTP routes offer it (the assistant always passes one).
         Assert.Equal(WorkflowLibraryCommandStatus.Applied, (await commands.CreateTagAsync(actor, new("Critical"), null)).Status);
         Assert.Equal(WorkflowLibraryCommandStatus.Applied, (await commands.SaveViewAsync(actor, null, new("Mine", new()), null)).Status);
         Assert.Equal(WorkflowLibraryCommandStatus.Applied, (await commands.MoveDefinitionsAsync(actor, ["orders"], null, null)).Status);
@@ -230,7 +230,7 @@ public sealed partial class WorkflowLibraryApiContractTests
     }
 
     [Fact]
-    public async Task A_replaced_command_service_decides_weavers_writes_while_the_http_routes_keep_the_built_in_decisions()
+    public async Task A_replaced_command_service_decides_assistants_writes_while_the_http_routes_keep_the_built_in_decisions()
     {
         var probe = new EchoLibraryProbe();
         var replacement = new DuplicateCommands();

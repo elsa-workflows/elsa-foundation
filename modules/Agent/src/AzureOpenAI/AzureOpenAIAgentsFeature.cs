@@ -15,7 +15,7 @@ using System.ClientModel.Primitives;
 
 namespace Elsa.Agent.AzureOpenAI;
 
-/// <summary>Explicit Azure OpenAI agent deployments, independent of Weaver provider selection.</summary>
+/// <summary>Explicit Azure OpenAI agent deployments, independent of assistant provider selection.</summary>
 [ManifestRuntimeKind(ElsaRuntimeKinds.Server)]
 [ManifestFeatureCategory("Agent")]
 [ShellFeature(name: "AzureOpenAIAgents", DisplayName = "Agents: Azure OpenAI", Description = "Explicit scoped Azure OpenAI deployments for agents, with SDK retries disabled.", DependsOn = new object[] { "Connections" })]

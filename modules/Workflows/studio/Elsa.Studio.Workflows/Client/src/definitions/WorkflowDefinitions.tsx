@@ -1,16 +1,16 @@
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Star, Workflow } from "lucide-react";
-import { qualifyStudioBackendPath, useStudioPagedCollection, useStudioRouteLocation, useStudioTimeZone, useStudioWorkspaceWhenActive, type StudioEndpointContext, type StudioWeaverRegistry, type StudioWorkflowRunInputEditorContribution } from "@elsa-workflows/studio-sdk";
+import { qualifyStudioBackendPath, useStudioPagedCollection, useStudioRouteLocation, useStudioTimeZone, useStudioWorkspaceWhenActive, type StudioEndpointContext, type StudioAssistantRegistry, type StudioWorkflowRunInputEditorContribution } from "@elsa-workflows/studio-sdk";
 import { CopyableIdentifier, StatusChip, StudioButton, StudioCollectionPage, StudioField, StudioTimestamp, type OverflowMenuItem, type StudioCollectionPageColumn, type StudioCollectionPageFilter } from "@elsa-workflows/studio-ui";
 import { capabilityIds, hasCapabilityLink } from "../shared/capabilities";
 import { dispatchAiAction, findAiAction } from "../shared/editorListHelpers";
 import { getNotifications, notifySuccess } from "../shared/notifications";
 import { StudioLink } from "../shared/StudioLink";
 import { WorkflowTagFilters } from "../tags/WorkflowTagFilters";
-import { useWorkflowPageWeaver } from "../weaver/useWorkflowLibraryWeaver";
-import { applyListStateChange, libraryAttachment, libraryKind } from "../weaver/workflowLibraryWeaver";
-import type { WorkflowWeaverController } from "../weaver/workflowWeaver";
+import { useWorkflowPageAssistant } from "../assistant/useWorkflowLibraryAssistant";
+import { applyListStateChange, libraryAttachment, libraryKind } from "../assistant/workflowLibraryAssistant";
+import type { WorkflowAssistantController } from "../assistant/workflowAssistant";
 import { getWorkflowFolder, listDefinitions } from "../workflow-model/workflowDesignApi";
 import type { WorkflowDefinitionSummary } from "../workflow-model/workflowTypes";
 import { useCreateWorkflow } from "./create/useCreateWorkflow";
@@ -37,10 +37,10 @@ const views = [{ id: "all", label: "All" }, { id: "favorites", label: "Favorites
 
 type Dialog = { kind: "move" | "tags"; definitions: WorkflowDefinitionSummary[] };
 
-export function WorkflowDefinitions({ context, ai, weaver, onOpen, createRequested = false, onCreateRequestHandled, runInputEditors = [] }: {
+export function WorkflowDefinitions({ context, ai, assistant, onOpen, createRequested = false, onCreateRequestHandled, runInputEditors = [] }: {
   context: StudioEndpointContext;
-  ai: StudioWeaverRegistry;
-  weaver?: WorkflowWeaverController;
+  ai: StudioAssistantRegistry;
+  assistant?: WorkflowAssistantController;
   onOpen(id: string): void;
   /** The user asked for a new workflow on another page, such as Home. */
   createRequested?: boolean;
@@ -109,7 +109,7 @@ export function WorkflowDefinitions({ context, ai, weaver, onOpen, createRequest
     onRemoved: ids => { lists.remove(ids); void lists.refresh(); },
     onChanged: () => void lists.refresh()
   });
-  const create = useCreateWorkflow({ context, ai, weaver, folderId, onOpen });
+  const create = useCreateWorkflow({ context, ai, assistant, folderId, onOpen });
   const { open: openCreate } = create;
   useEffect(() => {
     if (!createRequested) return;
@@ -117,11 +117,11 @@ export function WorkflowDefinitions({ context, ai, weaver, onOpen, createRequest
     openCreate();
   }, [createRequested, onCreateRequestHandled, openCreate]);
 
-  // Weaver sees the list only once everything it is told about it is known, so that a change it proposes doesn't go stale by itself.
+  // The assistant sees the list only once everything it is told about it is known, so that a change it proposes doesn't go stale by itself.
   const settled = !list.loading && !list.error && !tagCatalog.isLoading && !savedViews.isLoading;
   const appliedView = savedViews.data?.items.find(view => view.id === location.viewId);
-  useWorkflowPageWeaver<WorkflowDefinitionBrowseLocation>({
-    controller: weaver, clientId: ai.clientId, kind: libraryKind, toolId: "workflow_library_set_list_state", resultType: "workflows.list-state",
+  useWorkflowPageAssistant<WorkflowDefinitionBrowseLocation>({
+    controller: assistant, clientId: ai.clientId, kind: libraryKind, toolId: "workflow_library_set_list_state", resultType: "workflows.list-state",
     describe: "Changed the visible workflow list on this page; nothing was saved.",
     build: (value, client) => settled ? libraryAttachment({
       location: value, view: appliedView && value.viewId === appliedView.id ? { ...appliedView, canEdit: appliedView.canEdit === true } : null,
@@ -134,7 +134,7 @@ export function WorkflowDefinitions({ context, ai, weaver, onOpen, createRequest
 
   const canMove = organized && permissions.canManageFolders === true;
   const canTag = organized && permissions.canAssignTags === true;
-  const explain = findAiAction(ai, "weaver.workflows.explain-definition");
+  const explain = findAiAction(ai, "assistant.workflows.explain-definition");
   const menu = (definition: WorkflowDefinitionSummary): OverflowMenuItem[] => definition.deletedAt ? [
     { id: "restore", label: "Restore", onSelect: () => void actions.restore(definition) },
     { id: "delete-permanently", label: "Delete permanently", destructive: true, onSelect: () => void actions.removePermanently(definition) }

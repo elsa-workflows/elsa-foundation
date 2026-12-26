@@ -8,7 +8,7 @@
 // only one with the editor open. A discarded original cannot answer; when it loads again the duplicate answers it, and
 // the two swap roles.
 //
-// Nothing starts when this code is merely evaluated. Another Studio module can bundle its own copy of it (Weaver Workflows
+// Nothing starts when this code is merely evaluated. Another Studio module can bundle its own copy of it (Assistant Workflows
 // imports from the Workflows module's source), and two started copies in one page answer each other's claim, so the page
 // would take a new ID on every load.
 

@@ -11,7 +11,7 @@ metadata; [`IAgentModelClientFactory`](IAgentModelClientFactory.cs) owns runtime
 client creation. Register scoped implementations through DI, keyed by their exact `ProviderKey`. Each
 operation requires exactly one matching owner of its own port; duplicates and missing owners are refusals.
 A provider can implement both ports, while authoring-only and runtime-only hosts register only what they consume.
-This registry is independent of Weaver's selected assistant provider.
+This registry is independent of the assistant's selected assistant provider.
 Known intra-domain contributions are `AnthropicAgentModelProvider`, `OpenAIAgentModelProvider` and
 `AzureOpenAIAgentModelProvider`, registered scoped by their respective optional agent features.
 

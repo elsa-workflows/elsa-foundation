@@ -52,7 +52,7 @@ public sealed class StudioEssentialsDriftGuardTests
         new Dictionary<string, (Func<string, bool>, string)>(StringComparer.Ordinal)
         {
             ["Elsa.Studio.Dashboard"] = (id => id == "elsa.api.studio-dashboard-authoring",
-                "Dashboard question authoring in the Weaver dock (native/weaverAuthoring.tsx); Weaver's server add-on declares it."),
+                "Dashboard question authoring in the assistant dock (native/assistantAuthoring.tsx); the assistant's server add-on declares it."),
         };
 
     /// <summary>Modules that name no backend capability and ship in the Studio Essentials profile.</summary>
@@ -73,7 +73,7 @@ public sealed class StudioEssentialsDriftGuardTests
     internal static readonly IReadOnlyDictionary<string, (string? ServerRoot, string Reason)> FeedOnlyWithoutBackend =
         new Dictionary<string, (string?, string)>(StringComparer.Ordinal)
         {
-            ["Elsa.Studio.Weaver.Workflows"] = ("modules/Weaver/src", "Weaver's workflow tools; the Weaver server side is a feed add-on on the Essentials server."),
+            ["Elsa.Studio.AI.Workflows"] = ("modules/AI/src", "The assistant's workflow tools; the assistant server side is a feed add-on on the Essentials server."),
             ["Elsa.Studio.ExtensionBuilder"] = ("modules/ExtensionBuilder/src", "A development tool; extensions and diagnostics stay feed add-ons (#5717)."),
             ["Elsa.Studio.ConsoleStream"] = (null, "A development tool that streams the Studio host's own console, with no server side; it stays a feed add-on (#5717)."),
             ["Elsa.Studio.Samples.WeatherForecast"] = (null, "The sample feature, with no server side; it stays a feed add-on (#5717)."),

@@ -7,7 +7,7 @@ import type { ScopeFrame } from "../../workflow-model/workflowAdapter";
 import { useWorkflowDocument, type WorkflowDocumentApi } from "../workflowDocument";
 import { usePinnedEditorDocument } from "../usePinnedEditorDocument";
 import { getDraftSignature } from "../editorHelpers";
-import { useWorkflowGraphOperationBatch } from "../../weaver/useWorkflowGraphOperationBatch";
+import { useWorkflowGraphOperationBatch } from "../../assistant/useWorkflowGraphOperationBatch";
 import { writeLine } from "../../__tests__/fixtures";
 
 const snapshot: WorkflowDraft = { id: "draft", definitionId: "definition", state: { rootActivity: { nodeId: "write", activityVersionId: writeLine.activityVersionId, inputs: [], outputs: [] } }, layout: [], validationErrors: [] };

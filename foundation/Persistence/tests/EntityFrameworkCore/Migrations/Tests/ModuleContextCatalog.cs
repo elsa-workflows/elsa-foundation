@@ -1,4 +1,4 @@
-using Elsa.Weaver.Persistence.EntityFrameworkCore;
+using Elsa.AI.Persistence.EntityFrameworkCore;
 using Elsa.Agent.Persistence.EntityFrameworkCore;
 using System.Reflection;
 using Elsa.Activities.Design.Persistence.EntityFrameworkCore;
@@ -32,7 +32,7 @@ internal static class ModuleContextCatalog
     [
         typeof(ActivitiesDesignDbContext).Assembly,
         typeof(EngineDbContext).Assembly,
-        typeof(WeaverDbContext).Assembly,
+        typeof(AssistantDbContext).Assembly,
         typeof(ClusterMembershipDbContext).Assembly,
         typeof(ConnectionsDbContext).Assembly,
         typeof(DecisionsEfModule).Assembly,
@@ -83,7 +83,7 @@ internal static class ModuleContextCatalog
     public static readonly string[] OrdinalModules =
     [
         "ExternalAuthentication", "ActivitiesDesign", "Engine", "ClusterMembership", "Connections", "Decisions", "Elsa3Import", "IdentityIam", "IdentityProviderConfiguration",
-        "PublishingSnapshotReview", "Secrets", "Agent", "Weaver", "WorkflowsDesign"
+        "PublishingSnapshotReview", "Secrets", "Agent", "Assistant", "WorkflowsDesign"
     ];
 
     public static bool DeclaresOrdinal(Type context) =>

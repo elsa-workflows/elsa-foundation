@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  createWeaverRegistry,
+  createAssistantRegistry,
   createContributionRegistry,
   createDashboardWidgetRegistry,
   createDialogController,
@@ -55,7 +55,7 @@ describe("secrets module", () => {
 
 function stubApi(): ElsaStudioModuleApi {
   const dashboardWidgets = createDashboardWidgetRegistry();
-  const weaver = createWeaverRegistry();
+  const assistant = createAssistantRegistry();
   return {
     host: {
       ...createEndpointContext("https://studio.example/"),
@@ -79,13 +79,13 @@ function stubApi(): ElsaStudioModuleApi {
     workflowRunInputEditors: createContributionRegistry({ slot: studioSlots.workflowRunInputEditors }),
     workflowTestStimulusEditors: createContributionRegistry({ slot: studioSlots.workflowTestStimulusEditors }),
     settingEditors: createContributionRegistry({ slot: studioSlots.settingEditors }),
-    weaver,
+    assistant,
     workflowDesigner: {
       nodeRenderers: createContributionRegistry({ slot: studioSlots.workflowDesignerNodeRenderers }),
       toolboxItems: createContributionRegistry({ slot: studioSlots.workflowDesignerToolboxItems }),
       panels: createContributionRegistry({ slot: studioSlots.workflowDesignerPanels })
     },
-    ai: weaver,
+    ai: assistant,
     dialogs: createDialogController().api,
     diagnostics: createContributionRegistry({ slot: studioSlots.diagnostics })
   };

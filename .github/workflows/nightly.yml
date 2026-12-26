@@ -10,8 +10,8 @@ on:
       suite:
         description: Suite to run
         type: choice
-        # studio includes studio-ux. weaver runs only by hand.
-        options: [studio, studio-ux, backend-source, essentials-image, published-images, studio-order, weaver]
+        # studio includes studio-ux. assistant runs only by hand.
+        options: [studio, studio-ux, backend-source, essentials-image, published-images, studio-order, assistant]
         required: true
   schedule:
     # 02:41 UTC daily. Odd minute to avoid the top-of-hour scheduler surge.
@@ -590,14 +590,14 @@ jobs:
           retention-days: 7
 
   package-witness:
-    if: inputs.suite == 'weaver'
-    name: Replay the classic Weaver package witness
+    if: inputs.suite == 'assistant'
+    name: Replay the classic assistant package witness
     runs-on: ubuntu-latest
     timeout-minutes: 45
     env:
-      WEAVER_VERSION: 4.0.0-weaver-ci.${{ github.run_id }}.${{ github.run_attempt }}
+      ASSISTANT_VERSION: 4.0.0-assistant-ci.${{ github.run_id }}.${{ github.run_attempt }}
     steps:
-      - name: Checkout the classic Weaver witness and its engine
+      - name: Checkout the classic assistant witness and its engine
         uses: actions/checkout@v4
         with:
           ref: 18a16dee878106ac525aa9a861d851a200e43c55
@@ -627,33 +627,33 @@ jobs:
       - name: Qualify real distributions and all native journeys
         run: >-
           python3 tools/studio/Weaver.Conformance.Probe/qualify.py
-          --output "$RUNNER_TEMP/weaver-conformance"
-          --version "$WEAVER_VERSION"
+          --output "$RUNNER_TEMP/assistant-conformance"
+          --version "$ASSISTANT_VERSION"
 
       - name: Select safe primary failure diagnostics independently of full evidence
         if: failure()
         run: |
-          if test -f "$RUNNER_TEMP/weaver-conformance/report.json"; then
+          if test -f "$RUNNER_TEMP/assistant-conformance/report.json"; then
             python3 tools/studio/Weaver.Conformance.Probe/export_failure_diagnostic.py \
-              --source "$RUNNER_TEMP/weaver-conformance" \
-              --destination "$RUNNER_TEMP/weaver-failure-diagnostic"
+              --source "$RUNNER_TEMP/assistant-conformance" \
+              --destination "$RUNNER_TEMP/assistant-failure-diagnostic"
           fi
 
       - name: Select evidence without private authentication or runtime state
         if: always()
         run: |
-          if test -f "$RUNNER_TEMP/weaver-conformance/report.json"; then
+          if test -f "$RUNNER_TEMP/assistant-conformance/report.json"; then
             python3 tools/studio/Weaver.Conformance.Probe/export_evidence.py \
-              --source "$RUNNER_TEMP/weaver-conformance" \
-              --destination "$RUNNER_TEMP/weaver-evidence"
+              --source "$RUNNER_TEMP/assistant-conformance" \
+              --destination "$RUNNER_TEMP/assistant-evidence"
           fi
 
       - name: Retain qualification evidence
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: weaver-package-evidence-${{ github.run_id }}-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/weaver-evidence/
+          name: assistant-package-evidence-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/assistant-evidence/
           # The exporter already selects safe references, including hidden package metadata.
           include-hidden-files: true
           if-no-files-found: warn
@@ -663,8 +663,8 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: weaver-failure-diagnostic-${{ github.run_id }}-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/weaver-failure-diagnostic/
+          name: assistant-failure-diagnostic-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/assistant-failure-diagnostic/
           if-no-files-found: warn
           retention-days: 14
 

@@ -16,7 +16,7 @@ public sealed class DerivedDatasetTests : IDisposable
 {
     private const string Primitives = "essentials/src/Primitives/Elsa.Primitives.csproj";
     private const string Tasks = "essentials/src/Tasks/Elsa.Tasks.csproj";
-    private const string Agent = "Extensions/Weaver/src/Core/Elsa.Weaver.Core.csproj";
+    private const string Agent = "Extensions/Assistant/src/Core/Elsa.AI.Core.csproj";
 
     private readonly SyntheticRepository repo = new() { WriteLockFiles = true };
 
@@ -30,7 +30,7 @@ public sealed class DerivedDatasetTests : IDisposable
         repo.AddProject("essentials/tests/Tasks/Elsa.Tasks.Tests.csproj", packable: false, references: [Tasks]);
         repo.Write("essentials/src/Tasks/Scheduler.cs", "public sealed class Scheduler;");
         repo.Write("essentials/src/Primitives/Primitive.cs", "public sealed class Primitive;");
-        repo.Write("Extensions/Weaver/src/Core/Agent.cs", "public sealed class Agent;");
+        repo.Write("Extensions/Assistant/src/Core/Agent.cs", "public sealed class Agent;");
     }
 
     [Fact]
@@ -38,17 +38,17 @@ public sealed class DerivedDatasetTests : IDisposable
     {
         using var current = new SyntheticRepository { WriteLockFiles = true };
         const string library = "foundation/Tasks/src/Elsa.Tasks/Elsa.Tasks.csproj";
-        const string module = "modules/Weaver/src/Core/Elsa.Weaver.Core.csproj";
+        const string module = "modules/AI/src/Core/Elsa.AI.Core.csproj";
         const string host = "hosts/src/Elsa.Workbench.Host/Elsa.Workbench.Host.csproj";
-        const string test = "modules/Weaver/tests/Tests/Elsa.Weaver.Tests.csproj";
+        const string test = "modules/AI/tests/Tests/Elsa.AI.Tests.csproj";
         const string repositoryTest = "tests/Architecture/Tests/Elsa.Architecture.Tests.csproj";
         current.AddProject(library);
         current.AddProject(module, references: [library]);
         current.AddProject(host, packable: false, references: [module]);
         current.AddProject(test, packable: false, references: [library]);
         current.AddProject(repositoryTest, packable: false, references: [module]);
-        current.Write("modules/Weaver/studio/src/Studio.csproj", "<Project />");
-        current.Write("modules/Weaver/templates/src/Template.csproj", "<Project />");
+        current.Write("modules/AI/studio/src/Studio.csproj", "<Project />");
+        current.Write("modules/AI/templates/src/Template.csproj", "<Project />");
         var commit = current.Commit();
         using var objects = new ObjectCache(current.Calculator);
 
@@ -147,17 +147,17 @@ public sealed class DerivedDatasetTests : IDisposable
         [
             new PublishedPackage("Elsa.Primitives", PackageVersionNumber.Parse("4.0.3-preview", "test"), baseline),
             new PublishedPackage("Elsa.Tasks", PackageVersionNumber.Parse("4.0.7-preview", "test"), baseline),
-            new PublishedPackage("Elsa.Weaver.Core", PackageVersionNumber.Parse("4.0.2-preview", "test"), baseline)
+            new PublishedPackage("Elsa.AI.Core", PackageVersionNumber.Parse("4.0.2-preview", "test"), baseline)
         ]);
-        repo.Write("Extensions/Weaver/src/Core/Agent.cs", "public sealed class Agent { }");
+        repo.Write("Extensions/Assistant/src/Core/Agent.cs", "public sealed class Agent { }");
         var commit = CommitWithoutMap();
 
         var computation = VersionCalculator.Compute(repo.Calculator, commit, record);
 
-        Assert.Equal(["Elsa.Weaver.Core"], computation.Affected);
+        Assert.Equal(["Elsa.AI.Core"], computation.Affected);
         Assert.Equal("4.0.7", computation["Elsa.Tasks"].Version.Numeric);
         Assert.Equal("4.0.3", computation["Elsa.Primitives"].Version.Numeric);
-        Assert.Equal("4.0.3", computation["Elsa.Weaver.Core"].Version.Numeric);
+        Assert.Equal("4.0.3", computation["Elsa.AI.Core"].Version.Numeric);
     }
 
     [Fact]

@@ -42,7 +42,7 @@ export interface DashboardAuthoringController {
   publish(snapshot: DashboardAuthoringSnapshot, apply: (proposal: DashboardAuthoringProposal) => Promise<DashboardAuthoringApplyResult>): () => void;
   useProposal(generationId: string, proposal: DashboardAuthoringProposal): Promise<DashboardAuthoringApplyResult>;
   /** Optional module-owned integration; native authoring and saving remain usable without it. */
-  weaver?: {
+  assistant?: {
     status(): { available: boolean; reason?: string };
     subscribe(listener: () => void): () => void;
     request(generationId: string, message: string): { accepted: boolean; reason?: string };

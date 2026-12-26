@@ -2,7 +2,7 @@
 
 Enable `OpenAIAgents` to add the `openai` agent model owner and
 `agent-openai` connection type. This uses a direct OpenAI project API key, independently of
-Azure OpenAI and Weaver. See the [shared connection guide](../Connections/README.md) for
+Azure OpenAI and the assistant. See the [shared connection guide](../Connections/README.md) for
 secret ownership, capability declarations, model settings, schema limits and request controls.
 
 For a GPT-4.1 mini example, use endpoint `https://api.openai.com`, allowed host `api.openai.com`,

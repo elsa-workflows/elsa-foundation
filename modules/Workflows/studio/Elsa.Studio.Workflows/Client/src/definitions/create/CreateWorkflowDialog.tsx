@@ -4,7 +4,7 @@ import { StudioAlert, StudioButton, StudioDialog, StudioDialogFooter, StudioFiel
 import type { WorkflowTemplate } from "../../templates/workflowTemplates";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Sparkles } from "lucide-react";
-import type { StudioWeaverRegistry, StudioAiPromptActionContribution } from "@elsa-workflows/studio-sdk";
+import type { StudioAssistantRegistry, StudioAiPromptActionContribution } from "@elsa-workflows/studio-sdk";
 import type { ActivityCatalogItem } from "../../workflow-model/workflowTypes";
 import { type CreateWorkflowDraft, type WorkflowMetadataSuggestion } from "../../editor/editorTypes";
 import { getCreateRootActivity, parseWorkflowMetadataSuggestion } from "../../editor/editorHelpers";
@@ -21,14 +21,14 @@ export function CreateWorkflowDialog({ context, title = "New workflow", draft, c
   catalogError?: string;
   creating: boolean;
   submitError?: string;
-  ai: StudioWeaverRegistry;
+  ai: StudioAssistantRegistry;
   suggestMetadataAction?: StudioAiPromptActionContribution | null;
   onChange(draft: CreateWorkflowDraft): void;
   onClose(): void;
   onRetryCatalog?(): void;
   onSubmit(): void;
   /**
-   * The saved templates this dialog offers (those it can use now), so the page can disclose them to Weaver; null until the
+   * The saved templates this dialog offers (those it can use now), so the page can disclose them to the assistant; null until the
    * dialog has read them for its settled activity catalog, so a disclosed list is never one about to change.
    */
   onTemplates?(templates: WorkflowTemplate[] | null): void;
@@ -124,13 +124,13 @@ export function CreateWorkflowDialog({ context, title = "New workflow", draft, c
       setSuggesting(false);
       if (result.status !== "completed") {
         setSuggestError(result.status === "cancelled"
-          ? "Weaver needs more detail — continue in the assistant panel."
-          : "Weaver couldn't generate a suggestion. Try again or fill the fields manually.");
+          ? "The assistant needs more detail — continue in the assistant panel."
+          : "The assistant couldn't generate a suggestion. Try again or fill the fields manually.");
         return;
       }
       const parsed = parseWorkflowMetadataSuggestion(result.text);
       if (!parsed) {
-        setSuggestError("Couldn't read a suggestion from Weaver's reply. See the assistant panel.");
+        setSuggestError("Couldn't read a suggestion from the assistant's reply. See the assistant panel.");
         return;
       }
       // Autopilot fills the fields automatically; otherwise the user applies it explicitly.

@@ -1,5 +1,5 @@
 import { expect, type Page, type TestInfo } from "@playwright/test";
-import { attachDashboardJson, dashboardBackend, observeNativeWeaverBoundary, type Capture } from "./dashboardJourneySupport";
+import { attachDashboardJson, dashboardBackend, observeNativeAssistantBoundary, type Capture } from "./dashboardJourneySupport";
 import { captureDashboardAppearances } from "./nativeDashboardsJourney";
 
 type Layout = { source: string; revision?: string; schemaVersion: number; value: { widgets: { id: string; size: string; visible: boolean; options?: unknown }[] } };
@@ -16,7 +16,7 @@ export async function dashboardHomeJourney(page: Page, info: TestInfo, capture: 
   const viewport = info.project.use.viewport;
   if (viewport && viewport.width < 700) await page.setViewportSize({ width: 320, height: viewport.height });
   const backend = await dashboardBackend(page.request);
-  const boundary = observeNativeWeaverBoundary(page);
+  const boundary = observeNativeAssistantBoundary(page);
   const initialRead = page.waitForResponse(response => response.request().method() === "GET" && /\/_elsa\/studio\/home-layout$/.test(response.url()));
   await page.goto("/dashboard");
   const initialResponse = await initialRead; expect(initialResponse.ok()).toBe(true);

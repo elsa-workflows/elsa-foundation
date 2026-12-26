@@ -15,7 +15,7 @@ public sealed class CompositionTests
     // The feature families FR-002 keeps out of the host, matched as parts of a CShells feature name.
     private static readonly string[] ExcludedFamilies =
     [
-        "Bpmn", "Weaver", "Copilot", "Agent", "Decisions", "Connections", "Dashboard", "ExtensionBuilder", "Secrets",
+        "Bpmn", "Assistant", "Copilot", "Agent", "Decisions", "Connections", "Dashboard", "ExtensionBuilder", "Secrets",
         "StudioPreferences", "Standalone", "Diagnostics", "Compensation", "Attention", "Modularity", "Liquid"
     ];
 

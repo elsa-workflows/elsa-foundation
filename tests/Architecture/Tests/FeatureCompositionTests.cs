@@ -58,7 +58,7 @@ public sealed class FeatureCompositionTests
     /// <summary>Features that own the same contract and refuse to share a shell.</summary>
     private static readonly Alternative[] Alternatives =
     [
-        new("A shell runs exactly one Weaver harness.", ["WeaverAnthropic"], ["WeaverGitHubCopilot"]),
+        new("A shell runs exactly one assistant harness.", ["AssistantAnthropic"], ["AssistantGitHubCopilot"]),
     ];
 
     /// <summary>

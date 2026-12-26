@@ -42,6 +42,7 @@ public sealed class UsesEfModuleGuardTests
     [
         ("ActivitiesDesignEntityFrameworkCore", ["Activities.Design"], true),
         ("AgentSourcesEntityFrameworkCore", ["Agent"], true),
+        ("AssistantEntityFrameworkCore", ["AI"], true),
         ("ConnectionsEntityFrameworkCore", ["Connections"], true),
         ("DecisionsEntityFrameworkCore", ["Decisions"], true),
         ("DiagnosticsOpenTelemetryEntityFrameworkCore", ["Diagnostics.OpenTelemetry"], true),
@@ -53,7 +54,6 @@ public sealed class UsesEfModuleGuardTests
         ("IdentityProviderConfigurationEntityFrameworkCore", ["Identity.ProviderConfiguration"], true),
         ("SecretsEntityFrameworkCore", ["Secrets"], true),
         ("StudioPreferencesEntityFrameworkCore", ["Studio.Preferences"], true),
-        ("WeaverEntityFrameworkCore", ["Weaver"], true),
         ("WorkflowsDashboardPortfolioEntityFrameworkCore", ["Workflows.Design", "Workflows.Runtime"], false),
         ("WorkflowsDesignEntityFrameworkCore", ["Workflows.Design"], true),
         ("WorkflowsPublishingEntityFrameworkCore", ["Workflows.Publishing"], true),

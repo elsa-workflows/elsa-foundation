@@ -4,7 +4,7 @@ namespace Elsa.Workflows.Design.Core.Contracts;
 
 /// <summary>
 /// The workflow library's organization commands and the reads they bind to, for consumers outside the Workflows Design
-/// API (such as Weaver) that may couple only to <c>.Core</c> contracts: tag assignment with explicit tag creation,
+/// API (such as the assistant) that may couple only to <c>.Core</c> contracts: tag assignment with explicit tag creation,
 /// favorites, folder moves, and saving or sharing a workflow library view.
 /// </summary>
 /// <remarks>
@@ -16,7 +16,7 @@ namespace Elsa.Workflows.Design.Core.Contracts;
 /// <see cref="WorkflowLibraryCommandStatus"/>: with workflow organization disabled each is
 /// <see cref="WorkflowLibraryCommandStatus.Unavailable"/> with the backend's reason. Messages are cause-free. Delete and
 /// permanent delete are not offered. An infrastructure failure propagates: for a create, its outcome is then decided by
-/// rereading the resource by its operation key. A replacement decides Weaver's library writes; the library's HTTP
+/// rereading the resource by its operation key. A replacement decides the assistant's library writes; the library's HTTP
 /// endpoints keep the built-in decisions.
 /// </remarks>
 public interface IWorkflowLibraryCommands
@@ -36,7 +36,7 @@ public interface IWorkflowLibraryCommands
     /// <summary>
     /// Creates a tag under tag-management authority. With a client operation key a repeat with the same key and input
     /// returns that tag (a store without key support answers <see cref="WorkflowLibraryCommandStatus.Unsupported"/>); without
-    /// one it is the library's ordinary, non-idempotent create, as its HTTP route offers it. Weaver always passes a key.
+    /// one it is the library's ordinary, non-idempotent create, as its HTTP route offers it. The assistant always passes a key.
     /// </summary>
     ValueTask<WorkflowLibraryCommandResult<WorkflowLibraryTagSnapshot>> CreateTagAsync(WorkflowLibraryActor actor, WorkflowLibraryTagCreate input,
         string? operationKey, CancellationToken cancellationToken = default);
@@ -63,7 +63,7 @@ public interface IWorkflowLibraryCommands
         CancellationToken cancellationToken = default);
 
     /// <summary>
-    /// Saves a view: a new one (<paramref name="viewId"/> null), under a client operation key when one is given (as Weaver always
+    /// Saves a view: a new one (<paramref name="viewId"/> null), under a client operation key when one is given (as the assistant always
     /// does) or as the library's ordinary non-idempotent create otherwise; or an existing one bound by its revision, which
     /// takes no key (<see cref="WorkflowLibraryCommandStatus.Invalid"/> with one). Sharing requires view-sharing authority.
     /// </summary>

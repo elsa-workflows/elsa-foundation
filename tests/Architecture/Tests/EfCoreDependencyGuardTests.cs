@@ -189,8 +189,8 @@ public sealed class EfCoreDependencyGuardTests
         AssertReviewedModuleClosure(Spec1179AgentEf.ExpectedEfPackagesByProject, "agent durable journal (#3523)");
 
     [Fact]
-    public void Every_admitted_Weaver_project_resolves_only_its_reviewed_EF_closure() =>
-        AssertReviewedModuleClosure(Spec1189WeaverEf.ExpectedEfPackagesByProject, "Weaver session record store (#3441)");
+    public void Every_admitted_Assistant_project_resolves_only_its_reviewed_EF_closure() =>
+        AssertReviewedModuleClosure(Spec1189AssistantEf.ExpectedEfPackagesByProject, "Assistant session record store (#3441)");
 
     [Fact]
     public void Every_admitted_Connections_project_resolves_only_its_reviewed_EF_closure() =>
@@ -790,7 +790,7 @@ public sealed class EfCoreDependencyGuardTests
                     Spec1217DashboardEf.IsProjectPath(relativePath) ||
                     OpenIddictTokenStoreEf.IsProjectPath(relativePath) ||
                     Spec1179AgentEf.IsProjectPath(relativePath) ||
-                    Spec1189WeaverEf.IsProjectPath(relativePath) ||
+                    Spec1189AssistantEf.IsProjectPath(relativePath) ||
                     Adr0073StructuredLogsEf.IsProjectPath(relativePath) ||
                     Adr0073OpenTelemetryEf.IsProjectPath(relativePath) ||
                     Adr0073IdentityEf.IsProjectPath(relativePath) ||
@@ -1057,16 +1057,16 @@ public sealed class EfCoreDependencyGuardTests
         public static bool IsProjectPath(string relativePath) => ExpectedEfPackagesByProject.ContainsKey(relativePath);
     }
 
-    /// <summary>Spec 1189 T026-T028: the opt-in durable Weaver session record store and audit under #3441.</summary>
-    internal static class Spec1189WeaverEf
+    /// <summary>Spec 1189 T026-T028: the opt-in durable assistant session record store and audit under #3441.</summary>
+    internal static class Spec1189AssistantEf
     {
         public static readonly IReadOnlyDictionary<string, string[]> ExpectedEfPackagesByProject =
             new Dictionary<string, string[]>(StringComparer.Ordinal)
             {
-                ["modules/Weaver/src/Persistence/EntityFrameworkCore/Elsa.Weaver.Persistence.EntityFrameworkCore.csproj"] = CorePackages(),
-                ["modules/Weaver/tests/Persistence/Tests/Elsa.Weaver.Persistence.Tests.csproj"] =
+                ["modules/AI/src/Persistence/EntityFrameworkCore/Elsa.AI.Persistence.EntityFrameworkCore.csproj"] = CorePackages(),
+                ["modules/AI/tests/Persistence/Tests/Elsa.AI.Persistence.Tests.csproj"] =
                     [.. CorePackages(), "Microsoft.EntityFrameworkCore.Sqlite", "Microsoft.EntityFrameworkCore.Sqlite.Core"],
-                ["modules/Weaver/tests/Persistence/ProviderTests/Elsa.Weaver.Persistence.ProviderTests.csproj"] =
+                ["modules/AI/tests/Persistence/ProviderTests/Elsa.AI.Persistence.ProviderTests.csproj"] =
                     [.. CorePackages(), "Microsoft.EntityFrameworkCore.SqlServer", "MySql.EntityFrameworkCore", "Npgsql.EntityFrameworkCore.PostgreSQL"]
             };
         public static bool IsProjectPath(string relativePath) => ExpectedEfPackagesByProject.ContainsKey(relativePath);
@@ -1546,7 +1546,7 @@ public sealed class EfCoreDependencyGuardTests
             new Dictionary<string, string[]>(StringComparer.Ordinal)
             {
                 ["modules/Dashboard/src/Persistence/EntityFrameworkCore/Elsa.Studio.Dashboard.Persistence.EntityFrameworkCore.csproj"] = CorePackages,
-                ["modules/Weaver/tests/Dashboard/Tests/Elsa.Weaver.Dashboard.Tests.csproj"] =
+                ["modules/AI/tests/Dashboard/Tests/Elsa.AI.Dashboard.Tests.csproj"] =
                     [.. CorePackages, "Microsoft.EntityFrameworkCore.Sqlite", "Microsoft.EntityFrameworkCore.Sqlite.Core"],
                 ["modules/Dashboard/tests/ResourceTests/Elsa.Studio.Dashboard.ResourceTests.csproj"] =
                     [.. CorePackages, "Microsoft.EntityFrameworkCore.Sqlite", "Microsoft.EntityFrameworkCore.Sqlite.Core",

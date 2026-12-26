@@ -35,8 +35,8 @@
           "Events": {},
           "Expressions": {},
           "FileSystemDistributedLocking": {},
-          "Weaver": {},
-          "WeaverApi": {},
+          "Assistant": {},
+          "AssistantApi": {},
           "FoundationIdentityAbstractions": {},
           "FoundationIdentityApi": {},
           "FoundationIdentityAspNetCoreIdentity": {
@@ -48,9 +48,9 @@
           "FoundationIdentityOidc": {
             "IsDefault": false
           },
-          "WeaverWorkflows": {},
-          "WeaverWorkflowsRuntime": {},
-          "WeaverGitHubCopilot": {
+          "AssistantWorkflows": {},
+          "AssistantWorkflowsRuntime": {},
+          "AssistantGitHubCopilot": {
             "Enabled": true,
             "GitHubTokenEnvironmentVariable": "COPILOT_GITHUB_TOKEN",
             "Model": "auto",

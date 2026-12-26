@@ -1,6 +1,6 @@
 import React from "react";
 import type { StudioEndpointContext } from "@elsa-workflows/studio-sdk";
-import { applyCreateDialogPrefill } from "../../../weaver/workflowLibraryWeaver";
+import { applyCreateDialogPrefill } from "../../../assistant/workflowLibraryAssistant";
 import type { CreateWorkflowDraft } from "../../../editor/editorTypes";
 import * as templateApi from "../../../templates/workflowTemplates";
 import type { WorkflowTemplate } from "../../../templates/workflowTemplates";
@@ -36,7 +36,7 @@ function renderDialog(creating = false) {
     draft={{ name: "QA workflow", description: "", rootActivityVersionId: null }}
     catalog={[flowchartActivity()]}
     creating={creating}
-    ai={testApi().weaver}
+    ai={testApi().assistant}
     onChange={vi.fn()}
     onClose={onClose}
     onSubmit={vi.fn()}
@@ -101,7 +101,7 @@ const templates: WorkflowTemplate[] = [
 
 async function editableDialog(initial: CreateWorkflowDraft = { name: "", description: "", rootActivityVersionId: null }) {
   vi.spyOn(templateApi, "listWorkflowTemplates").mockResolvedValue(templates);
-  const ai = testApi().weaver;
+  const ai = testApi().assistant;
   const onSubmit = vi.fn();
   let current = initial;
   let replace = (_draft: CreateWorkflowDraft) => {};
@@ -189,7 +189,7 @@ describe("template metadata defaults", () => {
     expect(dialog.current()).toMatchObject({ name: templates[1].name, description: templates[1].description });
   });
 
-  it("preserves an explicit empty Weaver prefill and restores inherited ownership when that prefill is undone", async () => {
+  it("preserves an explicit empty assistant prefill and restores inherited ownership when that prefill is undone", async () => {
     const dialog = await editableDialog();
     const original = dialog.current();
     const prefilled = applyCreateDialogPrefill(original, { name: "Custom workflow", description: "", templateId: "one" }, templates)!;

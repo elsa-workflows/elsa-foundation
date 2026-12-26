@@ -82,8 +82,8 @@ describe("Executable Inspector toolbar", () => {
     }));
 
     const { container, unmount } = await renderRegisteredRoute("/workflows/executables/artifact-1", api => {
-      api.weaver.promptActions.add({
-        id: "weaver.workflows.explain-executable",
+      api.assistant.promptActions.add({
+        id: "assistant.workflows.explain-executable",
         label: "Explain executable",
         placement: "selection",
         contextKind: "workflow-executable",

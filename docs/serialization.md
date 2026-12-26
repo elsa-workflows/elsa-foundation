@@ -83,9 +83,9 @@ The guard also pins these semantic roles separately:
 | `WorkflowInstanceSummaryView.InstanceName` | Owned instance identity scalar, disclosed under the same sensitive-value permission as correlation identity. |
 | `WorkflowInstanceDetailsView.Outputs`, `WorkflowOutputView.Value` | A named map of owned output records; the member converter preserves authored output names and each record's data remains JSON. `WorkflowOutputView` is also an explicit owner-context root. |
 | `WorkflowInstanceDetailsView.Variables` / `.Inputs`, `WorkflowValueView.Value` | Lists of owned value records (spec 1266), ordered by name: the current workflow variables and the inputs the run was started with. Each record's value is carried JSON, as an output's is, and is omitted when redacted or when it is `null` or absent. |
-| `WeaverContextAttachment.Content`, `WeaverActionProposal.Operations[*]` | Detached JSON data. Proposal operation roots are objects. |
-| `WeaverStreamEvent.Payload` | Owned event protocol alternatives described by `WeaverSseJsonContext`; their nested carried data remains JSON. It is not an arbitrary workflow-data slot. |
-| `WeaverToolCallOutcome.Result` | The owned `WeaverToolResult` protocol projection; its payload data remains JSON. |
+| `AssistantContextAttachment.Content`, `AssistantActionProposal.Operations[*]` | Detached JSON data. Proposal operation roots are objects. |
+| `AssistantStreamEvent.Payload` | Owned event protocol alternatives described by `AssistantSseJsonContext`; their nested carried data remains JSON. It is not an arbitrary workflow-data slot. |
+| `AssistantToolCallOutcome.Result` | The owned `AssistantToolResult` protocol projection; its payload data remains JSON. |
 | `RuntimePreflightProblemDetails.Diagnostics` | An owned diagnostic projection; its three current producers supply empty lists. No arbitrary data producer is admitted by this role. |
 | `ActivityLayoutRecordsPayload`, `ActivityNodePresentationPayload` | Owner converters for layout/presentation request alternatives, including named node metadata. |
 

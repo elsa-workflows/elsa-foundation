@@ -2490,13 +2490,13 @@ describe("workflows module", () => {
     await unmount();
   });
 
-  it("dispatches executable Explain actions to Weaver", async () => {
+  it("dispatches executable Explain actions to the assistant", async () => {
     const fetchMock = vi.fn(async () => response([executable()]));
     const dispatchPrompt = vi.fn();
     vi.stubGlobal("fetch", fetchMock);
     const { container, unmount } = await renderRegisteredRoute("/workflows/executables", api => {
-      api.weaver.promptActions.add({
-        id: "weaver.workflows.explain-executable",
+      api.assistant.promptActions.add({
+        id: "assistant.workflows.explain-executable",
         label: "Explain executable",
         placement: "selection",
         contextKind: "workflow-executable",
@@ -2506,7 +2506,7 @@ describe("workflows module", () => {
           attachments: [{ id: "executable-context", source: "workflow", label: "Executable", contentType: "workflow.executable", sensitivity: "internal", scope: "selection", sourceId: (context as { artifactId: string }).artifactId }]
         })
       });
-      api.weaver.dispatchPrompt = dispatchPrompt;
+      api.assistant.dispatchPrompt = dispatchPrompt;
     });
 
     await waitForExecutableRow(container);
@@ -2516,8 +2516,8 @@ describe("workflows module", () => {
       message: "Explain this workflow executable.",
       attachments: [expect.objectContaining({ contentType: "workflow.executable", sourceId: "artifact-1" })]
     }));
-    expect(getNotifications().notify).toHaveBeenCalledWith({ level: "success", title: "Sent definition-1 to Weaver" });
-    expect(container.textContent).not.toContain("Sent definition-1 to Weaver");
+    expect(getNotifications().notify).toHaveBeenCalledWith({ level: "success", title: "Sent definition-1 to the assistant" });
+    expect(container.textContent).not.toContain("Sent definition-1 to the assistant");
 
     await unmount();
   });
@@ -2852,7 +2852,7 @@ describe("workflows module", () => {
     await unmount();
   });
 
-  it("discloses the exact Run it shows to Weaver and explains it with the context left to the page (spec 1193 FR-029)", async () => {
+  it("discloses the exact Run it shows to the assistant and explains it with the context left to the page (spec 1193 FR-029)", async () => {
     vi.stubGlobal("ResizeObserver", class {
       observe() {}
       unobserve() {}
@@ -2869,19 +2869,19 @@ describe("workflows module", () => {
     }));
     const dispatchPrompt = vi.fn();
     const { api, container, unmount } = await renderRegisteredRoute("/workflows/instances/wfexec-1", configured => {
-      configured.weaver.promptActions.add({ id: "weaver.workflows.explain-instance", label: "Explain run", placement: "selection", contextKind: "workflow-instance",
+      configured.assistant.promptActions.add({ id: "assistant.workflows.explain-instance", label: "Explain run", placement: "selection", contextKind: "workflow-instance",
         createPrompt: context => ({ message: "Explain", mode: "enqueue", attachments: [], context } as never) });
-      configured.weaver.dispatchPrompt = dispatchPrompt;
+      configured.assistant.dispatchPrompt = dispatchPrompt;
     });
     const runContext = async () => {
-      const provider = api.weaver.contextProviders.list().find(item => item.id === "workflows.run-inspector")!;
+      const provider = api.assistant.contextProviders.list().find(item => item.id === "workflows.run-inspector")!;
       const result = await provider.collect({ surface: { route: "/workflows" }, mode: "explain" } as never);
       return Array.isArray(result) ? result : result.attachments;
     };
     await vi.waitFor(async () => expect(await runContext()).toHaveLength(1));
     const [attachment] = await runContext();
     // One exact Workflow Instance, never "the latest run"; with nothing selected its revision is the instance identity.
-    expect(attachment).toMatchObject({ id: "workflows.run:wfexec-1", contentType: "workflows.run", client: { clientId: api.weaver.clientId },
+    expect(attachment).toMatchObject({ id: "workflows.run:wfexec-1", contentType: "workflows.run", client: { clientId: api.assistant.clientId },
       target: { moduleId: "Elsa.Studio.Workflows", resourceType: "workflow-run", resourceId: "wfexec-1", revision: "wfexec-1" },
       content: { workflowExecutionId: "wfexec-1", activityExecutionId: null } });
     await click(container.querySelector('button[aria-label="More run actions"]'));
@@ -3750,22 +3750,22 @@ describe("workflows module", () => {
 });
 
 // Renders the definitions list with a stub suggest-metadata action, opens the Create dialog, and reveals
-// the intent box — the shared arrange for the metadata-suggestion tests. publishSuggestion() feeds a
-// Weaver reply back through the real onPromptResult bus using the requestId the dialog dispatched.
+// the intent box — the shared arrange for the metadata-suggestion tests. publishSuggestion() feeds an
+// assistant reply back through the real onPromptResult bus using the requestId the dialog dispatched.
 async function openCreateDialogWithSuggest() {
   vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) =>
     String(input).includes("/activities") ? response({ activities: [] }) : response({ items: [definition()] })));
 
   const captured: { requestId?: string } = {};
   const rendered = await renderRegisteredRoute("/workflows/definitions", api => {
-    api.weaver.promptActions.add({
-      id: "weaver.workflows.suggest-create-metadata",
+    api.assistant.promptActions.add({
+      id: "assistant.workflows.suggest-create-metadata",
       label: "Suggest name and description",
       placement: "field-adornment",
       contextKind: "workflow-create-draft",
       createPrompt: () => ({ message: "suggest", mode: "enqueue", attachments: [] })
     });
-    api.weaver.dispatchPrompt = request => { captured.requestId = request.requestId; };
+    api.assistant.dispatchPrompt = request => { captured.requestId = request.requestId; };
   });
 
   await waitForText(rendered.container, "Hello World");
@@ -3776,7 +3776,7 @@ async function openCreateDialogWithSuggest() {
 
   const publishSuggestion = async (result: { text: string; status?: "completed" | "cancelled" | "failed"; autoApply?: boolean }) => {
     expect(captured.requestId).toBeTruthy();
-    flushSync(() => rendered.api.weaver.publishPromptResult({ requestId: captured.requestId!, status: "completed", ...result }));
+    flushSync(() => rendered.api.assistant.publishPromptResult({ requestId: captured.requestId!, status: "completed", ...result }));
     await flushPromises();
   };
 

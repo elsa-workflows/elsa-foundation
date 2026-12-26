@@ -278,11 +278,11 @@ export function ActivityDuplicateEditorFixture() {
     promptActions: { list: () => {
       const params = new URLSearchParams(window.location.search);
       if (params.get("host") === "executable" && params.has("toolbar-explain")) return [{
-        id: "weaver.workflows.explain-executable",
+        id: "assistant.workflows.explain-executable",
         label: "Explain executable",
         createPrompt: context => ({ message: "Explain this executable", mode: "enqueue", attachments: [], context })
       }];
-      return params.has("toolbar-explain") ? [{ id: "weaver.workflows.explain-instance", label: "Explain run", createPrompt: () => ({ message: "Explain this run", mode: "enqueue", attachments: [] }) }] : [];
+      return params.has("toolbar-explain") ? [{ id: "assistant.workflows.explain-instance", label: "Explain run", createPrompt: () => ({ message: "Explain this run", mode: "enqueue", attachments: [] }) }] : [];
     } },
     providerAvailability: { get: () => false, subscribe: () => () => undefined },
     dispatchPrompt: () => undefined

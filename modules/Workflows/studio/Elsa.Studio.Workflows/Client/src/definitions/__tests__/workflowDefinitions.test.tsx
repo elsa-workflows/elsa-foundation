@@ -2,12 +2,12 @@ import React from "react";
 import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { createWeaverRegistry, StudioHttpError, StudioWorkspaceTabProvider, type StudioEndpointContext, type StudioNotificationApi, type StudioWeaverPreparedInvocation } from "@elsa-workflows/studio-sdk";
+import { createAssistantRegistry, StudioHttpError, StudioWorkspaceTabProvider, type StudioEndpointContext, type StudioNotificationApi, type StudioAssistantPreparedInvocation } from "@elsa-workflows/studio-sdk";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { clearApiCapabilityCache } from "../../shared/capabilities";
 import { getDialogs, setDialogs } from "../../shared/dialogs";
 import { setNotifications } from "../../shared/notifications";
-import { registerWorkflowWeaver } from "../../weaver/workflowWeaver";
+import { registerWorkflowAssistant } from "../../assistant/workflowAssistant";
 import type { WorkflowDefinitionSummary } from "../../workflow-model/workflowTypes";
 import { WorkflowDefinitions } from "../WorkflowDefinitions";
 
@@ -388,49 +388,49 @@ it("marks a favorite", async () => {
   await vi.waitFor(() => expect(row("Order intake")!.querySelector('[aria-label="Favorite"]')).not.toBeNull());
 });
 
-it("tells Weaver about the list only once its permissions are read, so that reading them doesn't make a proposed change stale", async () => {
+it("tells the assistant about the list only once its permissions are read, so that reading them doesn't make a proposed change stale", async () => {
   let release!: () => void;
   const read = new Promise<void>(resolve => { release = resolve; });
   answers["/tags"] = async () => { await read; return { items: [], permissions }; };
-  const { disclosed } = await openWithWeaver();
+  const { disclosed } = await openWithAssistant();
   await vi.waitFor(() => expect(requested.some(url => url.pathname === "/tags")).toBe(true));
   expect(disclosed()).toBeUndefined();
   release();
   await vi.waitFor(() => expect(disclosed()).toMatchObject({ content: { permissions } }));
 });
 
-it("tells Weaver about the list without permissions or a view when they can't be read", async () => {
+it("tells the assistant about the list without permissions or a view when they can't be read", async () => {
   answers["/tags"] = answers["/views"] = async () => { throw new Error("Unavailable"); };
-  const { disclosed } = await openWithWeaver("?view=mine");
+  const { disclosed } = await openWithAssistant("?view=mine");
   await vi.waitFor(() => expect(disclosed()).toMatchObject({
     content: { view: null, permissions: { canAssignTags: false, canManageFolders: false, canManageTags: false, canShareViews: false } }
   }));
 });
 
-it("shows the list that Weaver proposes, and reverts it", async () => {
-  const { registry, weaver, disclosed } = await openWithWeaver();
+it("shows the list that the assistant proposes, and reverts it", async () => {
+  const { registry, assistant, disclosed } = await openWithAssistant();
   const { client, target } = await vi.waitFor(() => { const snapshot = disclosed(); expect(snapshot).toBeDefined(); return snapshot!; });
   const tool = registry.toolContracts.list().find(contract => contract.id === "workflow_library_set_list_state")!;
   const result = await tool.executeClient!({
     invocationId: "i-1", client, target, expiresAt: new Date(Date.now() + 60_000).toISOString(), arguments: { baseRevision: target!.revision, change: { search: "order" } }
-  } as unknown as StudioWeaverPreparedInvocation);
+  } as unknown as StudioAssistantPreparedInvocation);
   expect(result.outcome).toBe("applied");
   await vi.waitFor(() => expect(lastList().searchParams.get("searchTerm")).toBe("order"));
-  flushSync(() => { weaver.library!.revert!((result.result!.data as { undoToken: string }).undoToken); });
+  flushSync(() => { assistant.library!.revert!((result.result!.data as { undoToken: string }).undoToken); });
   expect(window.location.search).toBe("");
 });
 
-async function open(search = "", expected = "Order intake", weaver?: ReturnType<typeof registerWorkflowWeaver>, ai = createWeaverRegistry()) {
+async function open(search = "", expected = "Order intake", assistant?: ReturnType<typeof registerWorkflowAssistant>, ai = createAssistantRegistry()) {
   window.history.replaceState({}, "", `/workflows/definitions${search}`);
   flushSync(() => root.render(<QueryClientProvider client={new QueryClient()}>
-    <WorkflowDefinitions context={context} ai={ai} weaver={weaver} onOpen={onOpen} />
+    <WorkflowDefinitions context={context} ai={ai} assistant={assistant} onOpen={onOpen} />
   </QueryClientProvider>));
   await vi.waitFor(() => expect(row(expected)).toBeDefined());
 }
 
 /** The page in a workspace tab, which the shell keeps while another tab is in front. */
 function workspaceTab(search: string) {
-  const client = new QueryClient(), ai = createWeaverRegistry(), location = `/workflows/definitions${search}`;
+  const client = new QueryClient(), ai = createAssistantRegistry(), location = `/workflows/definitions${search}`;
   let active = true;
   window.history.replaceState({}, "", location);
   return { show: (visible: boolean) => {
@@ -442,11 +442,11 @@ function workspaceTab(search: string) {
   } };
 }
 
-async function openWithWeaver(search = "") {
-  const registry = createWeaverRegistry();
-  const weaver = registerWorkflowWeaver(registry);
-  await open(search, "Order intake", weaver, registry);
-  return { registry, weaver, disclosed: () => [...weaver.library!.snapshots].find(([key]) => key.startsWith("workflows.library:"))?.[1] };
+async function openWithAssistant(search = "") {
+  const registry = createAssistantRegistry();
+  const assistant = registerWorkflowAssistant(registry);
+  await open(search, "Order intake", assistant, registry);
+  return { registry, assistant, disclosed: () => [...assistant.library!.snapshots].find(([key]) => key.startsWith("workflows.library:"))?.[1] };
 }
 
 const lastList = () => requested.filter(url => url.pathname === "/definitions/page").at(-1)!;

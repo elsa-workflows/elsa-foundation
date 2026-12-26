@@ -34,7 +34,7 @@ and CI regenerates it after every merge (see the [maps index](../maps/README.md)
 | `Elsa.Serialization` | Serialises payloads and workflow models. |
 | `Elsa.Studio` | Persists Studio client state, currently per-user preferences. |
 | `Elsa.Tasks` | Schedules background work inside the host. |
-| `Elsa.Weaver` | Hosts the Studio assistant: Weaver sessions, proposals, audit and capabilities behind provider modules. |
+| `Elsa.AI` | Hosts the Studio assistant: assistant sessions, proposals, audit and capabilities behind provider modules. |
 | `Elsa.Workflows.Dashboard` | Serves workflow run-health and portfolio queries from Runtime and Design projections. |
 | `Elsa.Workflows.Design` | Designs workflow definitions: contracts, models, validations, reconciliation, and design-time persistence. |
 | `Elsa.Workflows.Publishing` | Publishes executable workflow artifacts from designed definitions. |

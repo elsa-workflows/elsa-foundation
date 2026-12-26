@@ -14,9 +14,9 @@ Each of these contracts selects exactly one implementation per runtime context. 
 | `IDashboardResourceStore` | Persist definitions and revisions through separate read/write operations |
 | `IDashboardDefinitionValidator` | Validate supported definitions and decide current disclosure authority |
 | `IDashboardAudienceDirectory` | Resolve permitted same-tenant audience candidates |
-| `IDashboardAuthoringService` | Prepare authoring context and delegate conversation to the configured Weaver runtime |
+| `IDashboardAuthoringService` | Prepare authoring context and delegate conversation to the configured assistant runtime |
 
-Actor/scope values are server-owned inputs. The native boundary resolves one canonical Dashboard actor from the current normalized identity. Query scope uses that actor's tenant and canonical UserId as SubjectId; AuthenticationSubjectId remains the owning authentication/Weaver identity and is never compared as though it were the canonical user ID. Hosts must derive both from the same current request and must not pair records from different callers. Constructing a record does not establish authority. Implementations recheck current resource and source access; sharing a definition grants no access to source rows or privileged cached results. Authoring proposals carry target, client generation and working revision and are never save receipts.
+Actor/scope values are server-owned inputs. The native boundary resolves one canonical Dashboard actor from the current normalized identity. Query scope uses that actor's tenant and canonical UserId as SubjectId; AuthenticationSubjectId remains the owning authentication/Assistant identity and is never compared as though it were the canonical user ID. Hosts must derive both from the same current request and must not pair records from different callers. Constructing a record does not establish authority. Implementations recheck current resource and source access; sharing a definition grants no access to source rows or privileged cached results. Authoring proposals carry target, client generation and working revision and are never save receipts.
 
 ## Named contribution events
 
@@ -31,4 +31,4 @@ The management feature publishes through Elsa Events using Sequential dispatch a
 
 See the [query contract](../../../../specs/1217-ai-dashboards/contracts/query.md), [resource contract](../../../../specs/1217-ai-dashboards/contracts/resources.md) and [authoring contract](../../../../specs/1217-ai-dashboards/contracts/weaver.md) for admission and failure semantics.
 
-`IDashboardAuthoringService` now has its model-agnostic default in `Elsa.Weaver.Dashboard`: see the [owning authoring catalog](../../../Weaver/src/Dashboard/EXTENSION_POINTS.md). Provider adapters remain outside these contracts.
+`IDashboardAuthoringService` now has its model-agnostic default in `Elsa.AI.Dashboard`: see the [owning authoring catalog](../../../AI/src/Dashboard/EXTENSION_POINTS.md). Provider adapters remain outside these contracts.

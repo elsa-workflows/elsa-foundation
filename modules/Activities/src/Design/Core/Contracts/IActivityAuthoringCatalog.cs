@@ -4,7 +4,7 @@ namespace Elsa.Activities.Design.Core.Contracts;
 
 /// <summary>
 /// The activity authoring catalog as the designer offers it to the current actor in the current tenant, for consumers
-/// outside the Activities Design API (such as Weaver) that may couple only to <c>.Core</c> contracts.
+/// outside the Activities Design API (such as the assistant) that may couple only to <c>.Core</c> contracts.
 /// </summary>
 /// <remarks>
 /// This is a single-implementation replacement contract in the current application context: exactly one

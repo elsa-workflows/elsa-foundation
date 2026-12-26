@@ -651,7 +651,7 @@ importers:
         specifier: ^2.1.8
         version: 2.1.9(jsdom@25.0.1)
 
-  ../modules/Weaver/studio/Elsa.Studio.Weaver.Workflows/Client:
+  ../modules/AI/studio/Elsa.Studio.AI.Workflows/Client:
     dependencies:
       '@elsa-workflows/studio-sdk':
         specifier: workspace:*

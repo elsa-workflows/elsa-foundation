@@ -319,7 +319,7 @@ describe("actual resource-local clipboard and history", () => {
     const shared = originModule.currentActivityClipboardTabId();
     const probe = tabChannelProbe();
     try {
-      // Weaver Workflows bundles its own copy of the Workflows module's code, so a page evaluates the tab module twice.
+      // Assistant Workflows bundles its own copy of the Workflows module's code, so a page evaluates the tab module twice.
       // Nothing starts the second copy; started, it would claim this tab's ID and this page would answer it.
       vi.resetModules();
       await import("../activityClipboardTab");

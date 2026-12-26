@@ -2,7 +2,7 @@ import { Activity } from "react";
 import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { StudioWeaverRegistry } from "@elsa-workflows/studio-sdk";
+import type { StudioAssistantRegistry } from "@elsa-workflows/studio-sdk";
 import {
   describeWorkflowError,
   normalizeWorkflowError
@@ -18,7 +18,7 @@ import { WorkflowRuntimePanel } from "../editorPanels";
 import { createValidationActivityLabels } from "../../validation/validationActivityLabels";
 import type { ActivityCatalogItem, ActivityNode } from "../../workflow-model/workflowTypes";
 import { flowchartStructureKind } from "../../workflow-model/flowchartStartNode";
-import { useAiProviderAvailability } from "../../weaver/useAiProviderAvailability";
+import { useAiProviderAvailability } from "../../assistant/useAiProviderAvailability";
 import { formatActivityVersion } from "../../shared/workflowFormatting";
 import type { WorkflowTestRunView } from "../../workflow-model/workflowTypes";
 
@@ -523,14 +523,14 @@ describe("useAiProviderAvailability", () => {
     };
   }
 
-  function Probe({ ai }: { ai: StudioWeaverRegistry }) {
+  function Probe({ ai }: { ai: StudioAssistantRegistry }) {
     const available = useAiProviderAvailability(ai);
     return <span data-testid="value">{available ? "available" : "unavailable"}</span>;
   }
 
   it("reflects the current value and reacts to provider availability changes", () => {
     const providerAvailability = createAvailabilityStub(false);
-    const ai = { providerAvailability } as unknown as StudioWeaverRegistry;
+    const ai = { providerAvailability } as unknown as StudioAssistantRegistry;
 
     flushSync(() => root.render(<Probe ai={ai} />));
     expect(container.querySelector("[data-testid='value']")?.textContent).toBe("unavailable");

@@ -16,7 +16,7 @@ using Elsa.Studio.FeatureManagement;
 using Elsa.Studio.Attention;
 using Elsa.Studio.Dashboard;
 using Elsa.Studio.Samples.WeatherForecast;
-using Elsa.Studio.Weaver.Workflows;
+using Elsa.Studio.AI.Workflows;
 using Elsa.Studio.Workflows;
 using Elsa.Studio.Workflows.Dashboard;
 using Microsoft.AspNetCore.Hosting;
@@ -42,7 +42,7 @@ public sealed class StudioModuleManifestProviderTests
         "Elsa.Studio.Attention",
         "Elsa.Studio.Workflows.Dashboard",
         "Elsa.Studio.Samples.WeatherForecast",
-        "Elsa.Studio.Weaver.Workflows"
+        "Elsa.Studio.AI.Workflows"
     ];
 
     [Fact]
@@ -82,10 +82,10 @@ public sealed class StudioModuleManifestProviderTests
         new("Elsa.Studio.Diagnostics.OpenTelemetry", "OpenTelemetry",
             AssetPath: "/_content/Elsa.Studio.Diagnostics.OpenTelemetry/studio/modules/open-telemetry/",
             Capabilities: ["navigation", "routes", "http", "diagnostics", "otel", "traces", "metrics", "logs"]),
-        // Weaver is a backend-only AI module: it carries capabilities but ships no frontend bundle, so AssetPath stays null.
-        new("Elsa.Studio.Weaver.Workflows", "Weaver workflows",
-            ShellFeatureName: "WeaverWorkflowsStudio",
-            Capabilities: ["weaver-workflows", "ai-prompt-actions", "ai-proposal-renderers"])
+        // The assistant is a backend-only AI module: it carries capabilities but ships no frontend bundle, so AssetPath stays null.
+        new("Elsa.Studio.AI.Workflows", "Assistant workflows",
+            ShellFeatureName: "AssistantWorkflowsStudio",
+            Capabilities: ["assistant-workflows", "ai-prompt-actions", "ai-proposal-renderers"])
     };
 
     [Theory]
@@ -249,11 +249,11 @@ public sealed class StudioModuleManifestProviderTests
         Assert.Contains(featureManagement.Contributions, x => x.Type == "setting-editors");
         Assert.Contains(featureManagement.Diagnostics, x => x.Status == StudioModuleDiagnosticStatuses.Available);
 
-        var weaver = Assert.Single(response.Modules, x => x.Id == "Elsa.Studio.Weaver.Workflows");
-        Assert.Contains(weaver.Contributions, x => x.Type == "ai-prompt-actions" && x.Label == "AI prompt actions");
-        Assert.Contains(weaver.Contributions, x => x.Type == "ai-proposal-renderers" && x.Label == "AI proposal renderers");
+        var assistant = Assert.Single(response.Modules, x => x.Id == "Elsa.Studio.AI.Workflows");
+        Assert.Contains(assistant.Contributions, x => x.Type == "ai-prompt-actions" && x.Label == "AI prompt actions");
+        Assert.Contains(assistant.Contributions, x => x.Type == "ai-proposal-renderers" && x.Label == "AI proposal renderers");
         // Its context provider and tool contracts are the Workflows module's own (spec 1193 FR-030), so it declares neither.
-        Assert.DoesNotContain(weaver.Contributions, x => x.Type is "ai-context-providers" or "ai-tools");
+        Assert.DoesNotContain(assistant.Contributions, x => x.Type is "ai-context-providers" or "ai-tools");
     }
 
     [Fact]
@@ -354,7 +354,7 @@ public sealed class StudioModuleManifestProviderTests
             typeof(LiquidExpressionEditorStudioFeature),
             typeof(ExtensionBuilderStudioFeature),
             typeof(FeatureManagementStudioFeature),
-            typeof(WeaverWorkflowsStudioFeature),
+            typeof(AssistantWorkflowsStudioFeature),
             typeof(WorkflowsStudioFeature),
             typeof(DashboardStudioFeature),
             typeof(AttentionStudioFeature),

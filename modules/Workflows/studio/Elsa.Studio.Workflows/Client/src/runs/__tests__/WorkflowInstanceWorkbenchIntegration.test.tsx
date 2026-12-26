@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
 import type { ReactFlowInstance } from "@xyflow/react";
-import type { StudioWeaverRegistry, StudioEndpointContext } from "@elsa-workflows/studio-sdk";
+import type { StudioAssistantRegistry, StudioEndpointContext } from "@elsa-workflows/studio-sdk";
 import { rememberAcceptedPublishedRun, resetAcceptedPublishedRuns } from "../../run-workflow/acceptedPublishedRun";
 import { getIncidentRootCause, WorkflowInstanceDetailsWorkbench } from "../WorkflowInstances";
 import type { ActivityExecutionBrowsePage } from "../runtimeApi";
@@ -1571,7 +1571,7 @@ function renderWorkbench(
 ) {
   flushSync(() => root.render(<WorkflowInstanceDetailsWorkbench
     context={options?.context ?? ({} as StudioEndpointContext)}
-    ai={{ promptActions: { list: () => [] } } as unknown as StudioWeaverRegistry}
+    ai={{ promptActions: { list: () => [] } } as unknown as StudioAssistantRegistry}
     workflowExecutionId={options?.workflowExecutionId ?? "run-1"}
     initialActivityExecutionId={initialActivityExecutionId}
     initialHistoryLocation={{ ...readRunHistoryLocation(initialHistorySearch), view: initialView }}

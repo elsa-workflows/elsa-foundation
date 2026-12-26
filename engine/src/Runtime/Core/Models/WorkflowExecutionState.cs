@@ -71,7 +71,7 @@ public enum WorkflowRunKind
     Unknown = 0,
     TestRun = 1,
     PublishedRun = 2,
-    BackgroundWeaverRun = 3
+    BackgroundAssistantRun = 3
 }
 
 public enum WorkflowExecutionStatus

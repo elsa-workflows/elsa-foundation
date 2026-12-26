@@ -25,7 +25,7 @@ public sealed class OrdinalCollationMigrationTests
     [
         "ExternalAuthentication",
         "ActivitiesDesign", "Engine", "ClusterMembership", "Connections", "Decisions", "Elsa3Import", "IdentityIam", "IdentityProviderConfiguration",
-        "PublishingSnapshotReview", "Secrets", "Agent", "Weaver", "WorkflowsDesign"
+        "PublishingSnapshotReview", "Secrets", "Agent", "Assistant", "WorkflowsDesign"
     ];
 
     /// <summary>
@@ -61,15 +61,15 @@ public sealed class OrdinalCollationMigrationTests
         ("ActivitiesDesign", "elsa_activity_definition_versions_v2", "SemVerSortKey"),
         // The owner list filters on actor and tenant, then orders by update time and session id for its cursor;
         // the record store compares owner token and fence, and keys and digests are matched exactly.
-        ("Weaver", "elsa_weaver_sessions", "SessionId"),
-        ("Weaver", "elsa_weaver_sessions", "TenantId"),
-        ("Weaver", "elsa_weaver_sessions", "ActorId"),
-        ("Weaver", "elsa_weaver_sessions", "Workspace"),
-        ("Weaver", "elsa_weaver_sessions", "OwnerToken"),
-        ("Weaver", "elsa_weaver_proposals", "ProposalId"),
-        ("Weaver", "elsa_weaver_call_keys", "KeyHash"),
-        ("Weaver", "elsa_weaver_disclosure_snapshots", "Digest"),
-        ("Weaver", "elsa_weaver_audit_owners", "TenantId"),
+        ("Assistant", "elsa_ai_sessions", "SessionId"),
+        ("Assistant", "elsa_ai_sessions", "TenantId"),
+        ("Assistant", "elsa_ai_sessions", "ActorId"),
+        ("Assistant", "elsa_ai_sessions", "Workspace"),
+        ("Assistant", "elsa_ai_sessions", "OwnerToken"),
+        ("Assistant", "elsa_ai_proposals", "ProposalId"),
+        ("Assistant", "elsa_ai_call_keys", "KeyHash"),
+        ("Assistant", "elsa_ai_disclosure_snapshots", "Digest"),
+        ("Assistant", "elsa_ai_audit_owners", "TenantId"),
         // Host ids compare ordinally; a linguistic default would let two differing only in case
         // share one current incarnation.
         ("ClusterMembership", "elsa_cluster_members", "HostId"),
@@ -110,10 +110,10 @@ public sealed class OrdinalCollationMigrationTests
         ("ActivitiesDesign", "elsa_activity_management_definitions", "SearchText"),
         ("ActivitiesDesign", "elsa_activity_definitions", "Description"),
         ("ActivitiesDesign", "elsa_activity_definitions", "DisplayName"),
-        ("Weaver", "elsa_weaver_sessions", "Payload"),
-        ("Weaver", "elsa_weaver_sessions", "Title"),
-        ("Weaver", "elsa_weaver_disclosure_snapshots", "Canonical"),
-        ("Weaver", "elsa_weaver_call_keys", "Key"),
+        ("Assistant", "elsa_ai_sessions", "Payload"),
+        ("Assistant", "elsa_ai_sessions", "Title"),
+        ("Assistant", "elsa_ai_disclosure_snapshots", "Canonical"),
+        ("Assistant", "elsa_ai_call_keys", "Key"),
         ("ClusterMembership", "elsa_cluster_members", "ReportJson"),
         ("Elsa3Import", "elsa3_reusable_import_collections", "ContentJson"),
         ("IdentityIam", "identity_users", "PasswordHash"),

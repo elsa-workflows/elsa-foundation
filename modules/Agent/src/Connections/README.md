@@ -6,7 +6,7 @@ Design or Publishing dependency. Anthropic, OpenAI and Azure OpenAI remain separ
 
 Enable `Connections` with the host's chosen metadata and Secrets backends, then enable
 `AnthropicAgents`, `OpenAIAgents` and/or `AzureOpenAIAgents`. Authoring-only hosts consume capabilities;
-runtime-only hosts consume client factories. These features do not activate Weaver or select its harness.
+runtime-only hosts consume client factories. These features do not activate the assistant or select its harness.
 The enclosing operation must already have an explicit ordinary persistence partition. Runtime native
 provenance must agree with that partition and any non-null tenant; a null tenant never grants global access.
 

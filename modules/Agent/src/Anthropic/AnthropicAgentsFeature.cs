@@ -13,7 +13,7 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace Elsa.Agent.Anthropic;
 
-/// <summary>Explicit Anthropic agent model connections, independent of Weaver provider selection.</summary>
+/// <summary>Explicit Anthropic agent model connections, independent of assistant provider selection.</summary>
 [ManifestRuntimeKind(ElsaRuntimeKinds.Server)]
 [ManifestFeatureCategory("Agent")]
 [ShellFeature(name: "AnthropicAgents", DisplayName = "Agents: Anthropic", Description = "Explicit scoped Anthropic model connections for agents, with SDK retries disabled.", DependsOn = new object[] { "Connections" })]

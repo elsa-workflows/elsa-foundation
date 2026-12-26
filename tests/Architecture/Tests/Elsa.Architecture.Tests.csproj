@@ -63,20 +63,20 @@
     <ProjectReference Include="../../../modules/Decisions/src/Persistence/EntityFrameworkCore/Elsa.Decisions.Persistence.EntityFrameworkCore.csproj" />
     <ProjectReference Include="../../../modules/Decisions/src/Tooling/Elsa.Decisions.Tooling.csproj" ReferenceOutputAssembly="false" />
     <ProjectReference Include="..\..\..\modules\Activities\src\Design\Api\Elsa.Activities.Design.Api.csproj" />
-    <ProjectReference Include="..\..\..\modules\Weaver\src\Api\Elsa.Weaver.Api.csproj" />
-    <ProjectReference Include="..\..\..\modules\Weaver\src\Elsa.Weaver\Elsa.Weaver.csproj" />
-    <ProjectReference Include="..\..\..\modules\Weaver\src\Core\Elsa.Weaver.Core.csproj" />
+    <ProjectReference Include="..\..\..\modules\AI\src\Api\Elsa.AI.Api.csproj" />
+    <ProjectReference Include="..\..\..\modules\AI\src\Elsa.AI\Elsa.AI.csproj" />
+    <ProjectReference Include="..\..\..\modules\AI\src\Core\Elsa.AI.Core.csproj" />
     <ProjectReference Include="..\..\..\modules\Agent\src\Core\Elsa.Agent.Core.csproj" />
     <ProjectReference Include="../../../modules/Agent/src/Connections/Elsa.Agent.Connections.csproj" />
-    <ProjectReference Include="../../../modules/Weaver/src/Persistence/EntityFrameworkCore/Elsa.Weaver.Persistence.EntityFrameworkCore.csproj" />
+    <ProjectReference Include="../../../modules/AI/src/Persistence/EntityFrameworkCore/Elsa.AI.Persistence.EntityFrameworkCore.csproj" />
     <ProjectReference Include="../../../modules/Agent/src/Persistence/EntityFrameworkCore/Elsa.Agent.Persistence.EntityFrameworkCore.csproj" />
     <ProjectReference Include="../../../modules/Agent/src/Anthropic/Elsa.Agent.Anthropic.csproj" />
     <ProjectReference Include="../../../modules/Agent/src/AzureOpenAI/Elsa.Agent.AzureOpenAI.csproj" />
     <ProjectReference Include="..\..\..\modules\Agent\src\Design\Elsa.Agent.Design.csproj" />
     <ProjectReference Include="..\..\..\modules\Agent\src\JsonSchema\Elsa.Agent.JsonSchema.csproj" />
     <ProjectReference Include="../../../modules/Agent/src/Api/Elsa.Agent.Api.csproj" />
-    <ProjectReference Include="..\..\..\modules\Weaver\src\Workflows\Elsa.Weaver.Workflows\Elsa.Weaver.Workflows.csproj" />
-    <ProjectReference Include="..\..\..\modules\Weaver\src\Workflows\Runtime\Elsa.Weaver.Workflows.Runtime.csproj" />
+    <ProjectReference Include="..\..\..\modules\AI\src\Workflows\Elsa.AI.Workflows\Elsa.AI.Workflows.csproj" />
+    <ProjectReference Include="..\..\..\modules\AI\src\Workflows\Runtime\Elsa.AI.Workflows.Runtime.csproj" />
     <ProjectReference Include="../../../modules/Bpmn/src/Composite/Elsa.Activities.Bpmn.Composite.csproj" />
     <ProjectReference Include="..\..\..\modules\Bpmn\src\Interchange\Elsa.Activities.Bpmn.Interchange.csproj" />
     <ProjectReference Include="..\..\..\modules\Bpmn\src\Core\Elsa.Activities.Bpmn.Core.csproj" />
@@ -174,8 +174,8 @@
     <ProjectReference Include="..\..\..\modules\Activities\src\Scheduling\Elsa.Activities.Scheduling.csproj" />
     <ProjectReference Include="..\..\..\modules\Activities\src\Scripting\Elsa.Activities.Scripting.csproj" />
     <ProjectReference Include="..\..\..\modules\Activities\src\Sequence\Elsa.Activities.Sequence.csproj" />
-    <ProjectReference Include="..\..\..\modules\Weaver\src\Anthropic\Elsa.Weaver.Anthropic.csproj" />
-    <ProjectReference Include="..\..\..\modules\Weaver\src\GitHubCopilot\Elsa.Weaver.GitHubCopilot.csproj" />
+    <ProjectReference Include="..\..\..\modules\AI\src\Anthropic\Elsa.AI.Anthropic.csproj" />
+    <ProjectReference Include="..\..\..\modules\AI\src\GitHubCopilot\Elsa.AI.GitHubCopilot.csproj" />
     <ProjectReference Include="..\..\..\foundation\Cluster\src\EntityFrameworkCore\Elsa.Cluster.EntityFrameworkCore.csproj" />
     <ProjectReference Include="..\..\..\modules\ConsoleStream\src\Elsa.Diagnostics.ConsoleLogStreaming\Elsa.Diagnostics.ConsoleLogStreaming.csproj" />
     <ProjectReference Include="..\..\..\modules\Diagnostics.OpenTelemetry\src\Persistence\EntityFrameworkCore\Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.csproj" />
@@ -231,7 +231,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="../../../modules/Weaver/src/Dashboard/Elsa.Weaver.Dashboard.csproj" />
+    <ProjectReference Include="../../../modules/AI/src/Dashboard/Elsa.AI.Dashboard.csproj" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../../../modules/Examples/src/Acme.Processing/Module/Acme.Processing.csproj" />

@@ -3,7 +3,7 @@ import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { StudioWeaverRegistry, StudioEndpointContext } from "@elsa-workflows/studio-sdk";
+import type { StudioAssistantRegistry, StudioEndpointContext } from "@elsa-workflows/studio-sdk";
 import { formatStudioDate, setStudioTimeZonePreference } from "@elsa-workflows/studio-sdk";
 import { StudioHttpError } from "@elsa-workflows/studio-sdk";
 import { listExecutables } from "../../runs/runtimeApi";
@@ -407,7 +407,7 @@ function emptyAi() {
   return {
     promptActions: { list: () => [] },
     dispatchPrompt: () => {}
-  } as unknown as StudioWeaverRegistry;
+  } as unknown as StudioAssistantRegistry;
 }
 
 async function openExecutableRowActions(executable: WorkflowExecutableSummary, names: Record<string, string> = {}, canManagePublications = true) {

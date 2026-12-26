@@ -37,7 +37,7 @@ EXPECTED_ASSETS = (
     "modules/FeatureManagement/studio/Elsa.Studio.FeatureManagement/wwwroot/studio/modules/features/module.js",
     "modules/Samples.WeatherForecast/studio/Elsa.Studio.Samples.WeatherForecast/wwwroot/studio/modules/weather/module.js",
     "modules/Secrets/studio/Elsa.Studio.Secrets/wwwroot/studio/modules/secrets/module.js",
-    "modules/Weaver/studio/Elsa.Studio.Weaver.Workflows/wwwroot/studio/modules/weaver-workflows/module.js",
+    "modules/AI/studio/Elsa.Studio.AI.Workflows/wwwroot/studio/modules/assistant-workflows/module.js",
     "modules/Workflows.Dashboard/studio/Elsa.Studio.Workflows.Dashboard/wwwroot/studio/modules/workflows-dashboard/module.js",
 )
 

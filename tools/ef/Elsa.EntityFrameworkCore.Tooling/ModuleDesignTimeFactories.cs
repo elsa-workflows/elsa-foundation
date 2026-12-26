@@ -2,10 +2,10 @@ namespace Elsa.EntityFrameworkCore.Tooling;
 
 // One design-time factory per provider-derived module context. Add a line when a module gains a context.
 
-public sealed class WeaverMySqlDbContextFactory() : ModuleDesignTimeFactory<Elsa.Weaver.Persistence.EntityFrameworkCore.WeaverMySqlDbContext>(Elsa.Weaver.Persistence.EntityFrameworkCore.WeaverEfModule.HistoryTableName);
-public sealed class WeaverPostgreSqlDbContextFactory() : ModuleDesignTimeFactory<Elsa.Weaver.Persistence.EntityFrameworkCore.WeaverPostgreSqlDbContext>(Elsa.Weaver.Persistence.EntityFrameworkCore.WeaverEfModule.HistoryTableName);
-public sealed class WeaverSqlServerDbContextFactory() : ModuleDesignTimeFactory<Elsa.Weaver.Persistence.EntityFrameworkCore.WeaverSqlServerDbContext>(Elsa.Weaver.Persistence.EntityFrameworkCore.WeaverEfModule.HistoryTableName);
-public sealed class WeaverSqliteDbContextFactory() : ModuleDesignTimeFactory<Elsa.Weaver.Persistence.EntityFrameworkCore.WeaverSqliteDbContext>(Elsa.Weaver.Persistence.EntityFrameworkCore.WeaverEfModule.HistoryTableName);
+public sealed class AssistantMySqlDbContextFactory() : ModuleDesignTimeFactory<Elsa.AI.Persistence.EntityFrameworkCore.AssistantMySqlDbContext>(Elsa.AI.Persistence.EntityFrameworkCore.AssistantEfModule.HistoryTableName);
+public sealed class AssistantPostgreSqlDbContextFactory() : ModuleDesignTimeFactory<Elsa.AI.Persistence.EntityFrameworkCore.AssistantPostgreSqlDbContext>(Elsa.AI.Persistence.EntityFrameworkCore.AssistantEfModule.HistoryTableName);
+public sealed class AssistantSqlServerDbContextFactory() : ModuleDesignTimeFactory<Elsa.AI.Persistence.EntityFrameworkCore.AssistantSqlServerDbContext>(Elsa.AI.Persistence.EntityFrameworkCore.AssistantEfModule.HistoryTableName);
+public sealed class AssistantSqliteDbContextFactory() : ModuleDesignTimeFactory<Elsa.AI.Persistence.EntityFrameworkCore.AssistantSqliteDbContext>(Elsa.AI.Persistence.EntityFrameworkCore.AssistantEfModule.HistoryTableName);
 
 public sealed class AgentMySqlDbContextFactory() : ModuleDesignTimeFactory<Elsa.Agent.Persistence.EntityFrameworkCore.AgentMySqlDbContext>(Elsa.Agent.Persistence.EntityFrameworkCore.AgentEfModule.HistoryTableName);
 public sealed class AgentPostgreSqlDbContextFactory() : ModuleDesignTimeFactory<Elsa.Agent.Persistence.EntityFrameworkCore.AgentPostgreSqlDbContext>(Elsa.Agent.Persistence.EntityFrameworkCore.AgentEfModule.HistoryTableName);

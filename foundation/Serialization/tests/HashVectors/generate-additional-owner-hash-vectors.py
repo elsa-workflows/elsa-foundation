@@ -56,9 +56,9 @@ def generate():
             [{"text": "json-editor"}, {"rawJson": raw}], dict(hint="json-editor", specifications=data), "sha256-")
         add("atomic-command/" + name, ef, "Elsa.Activities.Design.Persistence.EntityFrameworkCore.EfDesignAtomicCommand", "Fingerprint",
             [{"text": raw}], data, uppercase=True)
-        add("weaver-typed/" + name, "Elsa.Weaver", "Elsa.Weaver.Tools.WeaverInvocationIntegrity", "Digest",
+        add("assistant-typed/" + name, "Elsa.AI", "Elsa.AI.Tools.AssistantInvocationIntegrity", "Digest",
             [{"typedJson": '{"typeId":"form-é","schemaVersion":"1","data":' + raw + '}'}],
-            dict(typeId="form-é", schemaVersion="1", data=data), genericType="Elsa.Weaver.Core.WeaverPayload", genericAssembly="Elsa.Weaver.Core")
+            dict(typeId="form-é", schemaVersion="1", data=data), genericType="Elsa.AI.Core.AssistantPayload", genericAssembly="Elsa.AI.Core")
         inputs = '[{"nodeId":"node-B","data":' + raw + '},{"nodeId":"node-A","data":null}]'
         frame = b""
         for node, value in [("node-A", None), ("node-B", data)]:

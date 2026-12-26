@@ -2,11 +2,11 @@ import React from "react";
 import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { createWeaverRegistry, StudioWorkspaceTabProvider, type StudioEndpointContext, type StudioWeaverClientExecutionResult, type StudioWeaverPreparedInvocation, type StudioWeaverRegistry, type StudioWorkspaceTabHandle } from "@elsa-workflows/studio-sdk";
+import { createAssistantRegistry, StudioWorkspaceTabProvider, type StudioEndpointContext, type StudioAssistantClientExecutionResult, type StudioAssistantPreparedInvocation, type StudioAssistantRegistry, type StudioWorkspaceTabHandle } from "@elsa-workflows/studio-sdk";
 import { afterEach, expect, it, vi } from "vitest";
 import { flowchartActivity } from "../../../__tests__/fixtures/workflowCatalog";
 import { clearApiCapabilityCache } from "../../../shared/capabilities";
-import { registerWorkflowWeaver, type WorkflowWeaverController } from "../../../weaver/workflowWeaver";
+import { registerWorkflowAssistant, type WorkflowAssistantController } from "../../../assistant/workflowAssistant";
 import { useCreateWorkflow } from "../useCreateWorkflow";
 
 let mounted: { root: Root; container: HTMLDivElement } | null = null;
@@ -21,19 +21,19 @@ afterEach(() => {
   }
 });
 
-it("discloses the saved templates its create dialog offers, so a Weaver prefill can choose one (spec 1193 FR-023)", async () => {
+it("discloses the saved templates its create dialog offers, so an assistant prefill can choose one (spec 1193 FR-023)", async () => {
   const template = { id: "template-1", name: "Approval", description: "Two steps", revision: "t-r3", createdAt: "2026-01-01T00:00:00Z", lastModifiedAt: "2026-01-01T00:00:00Z",
     content: { state: { variables: [], inputs: [], outputs: [], rootActivity: { nodeId: "root", activityVersionId: flowchartActivity().activityVersionId, inputs: [], outputs: [] } },
       layout: [], activityPresentation: [] } };
   const getJson = vi.fn(async (url: string) => url === "/capabilities"
     ? { capabilities: [{ ...definitionCapabilities.capabilities[0], links: [...definitionCapabilities.capabilities[0].links, { rel: "workflow-templates", href: "design/workflows/templates" }] }, activityCapability] }
     : url.endsWith("design/workflows/templates") ? [template] : routeJson(url));
-  const weaverRegistry = createWeaverRegistry();
-  const weaver = registerWorkflowWeaver(weaverRegistry);
-  const container = render(context(getJson), vi.fn(), weaver);
+  const assistantRegistry = createAssistantRegistry();
+  const assistant = registerWorkflowAssistant(assistantRegistry);
+  const container = render(context(getJson), vi.fn(), assistant);
   click(container.querySelector<HTMLButtonElement>("button[aria-label='New workflow']")!);
   await vi.waitFor(() => {
-    const dialog = [...weaver.library!.snapshots].find(([key]) => key.startsWith("workflows.create-dialog:"))?.[1];
+    const dialog = [...assistant.library!.snapshots].find(([key]) => key.startsWith("workflows.create-dialog:"))?.[1];
     expect((dialog?.content as { templates?: Array<{ id: string; revision: string }> } | undefined)?.templates).toEqual([
       { id: "template-1", name: "Approval", description: "Two steps", revision: "t-r3" }]);
   }, { timeout: 5_000, interval: 20 });
@@ -50,10 +50,10 @@ it("discloses the open create dialog only once it has read the templates it offe
     if (url.endsWith("design/workflows/templates")) { await templatesRead; return [template]; }
     return routeJson(url);
   });
-  const weaverRegistry = createWeaverRegistry();
-  const weaver = registerWorkflowWeaver(weaverRegistry);
-  const container = render(context(getJson), vi.fn(), weaver);
-  const dialog = () => [...weaver.library!.snapshots].find(([key]) => key.startsWith("workflows.create-dialog:"))?.[1];
+  const assistantRegistry = createAssistantRegistry();
+  const assistant = registerWorkflowAssistant(assistantRegistry);
+  const container = render(context(getJson), vi.fn(), assistant);
+  const dialog = () => [...assistant.library!.snapshots].find(([key]) => key.startsWith("workflows.create-dialog:"))?.[1];
   click(container.querySelector<HTMLButtonElement>("button[aria-label='New workflow']")!);
   await vi.waitFor(() => expect(getJson.mock.calls.some(([url]) => String(url).endsWith("design/workflows/templates"))).toBe(true), { timeout: 5_000, interval: 20 });
   await settle();
@@ -80,10 +80,10 @@ it("never settles the create dialog on a template read that failed for a catalog
     if (url.endsWith("design/activities/catalog")) { await catalogRead; return routeJson(url); }
     return routeJson(url);
   });
-  const weaverRegistry = createWeaverRegistry();
-  const weaver = registerWorkflowWeaver(weaverRegistry);
-  const disclosed = recordDialogDisclosures(weaver);
-  const container = render(context(getJson), vi.fn(), weaver);
+  const assistantRegistry = createAssistantRegistry();
+  const assistant = registerWorkflowAssistant(assistantRegistry);
+  const disclosed = recordDialogDisclosures(assistant);
+  const container = render(context(getJson), vi.fn(), assistant);
   click(container.querySelector<HTMLButtonElement>("button[aria-label='New workflow']")!);
   await vi.waitFor(() => expect(templateReads).toBe(1), { timeout: 5_000, interval: 20 });
   await settle();
@@ -94,22 +94,22 @@ it("never settles the create dialog on a template read that failed for a catalog
   expect(createDialog()!.textContent).not.toContain("Saved templates could not be loaded");
 });
 
-it("reopens a closed dialog through a Weaver revert with its own fresh catalog and templates, even after an authority reset (spec 1193 FR-023)", async () => {
+it("reopens a closed dialog through an assistant revert with its own fresh catalog and templates, even after an authority reset (spec 1193 FR-023)", async () => {
   let revision = "t-r3";
   const getJson = vi.fn(async (url: string) => url === "/capabilities" ? templateCapabilities() : url.endsWith("design/workflows/templates") ? [savedTemplate(revision)] : routeJson(url));
-  const weaverRegistry = createWeaverRegistry();
-  const weaver = registerWorkflowWeaver(weaverRegistry);
-  const disclosed = recordDialogDisclosures(weaver, true);
+  const assistantRegistry = createAssistantRegistry();
+  const assistant = registerWorkflowAssistant(assistantRegistry);
+  const disclosed = recordDialogDisclosures(assistant, true);
   const first = context(getJson);
-  const { container, rerender } = renderWithContext(first, weaver);
+  const { container, rerender } = renderWithContext(first, assistant);
   click(container.querySelector<HTMLButtonElement>("button[aria-label='New workflow']")!);
-  const dialog = () => [...weaver.library!.snapshots].find(([key]) => key.startsWith("workflows.create-dialog:"))?.[1];
+  const dialog = () => [...assistant.library!.snapshots].find(([key]) => key.startsWith("workflows.create-dialog:"))?.[1];
   await vi.waitFor(() => expect(dialog()).toBeDefined(), { timeout: 5_000, interval: 20 });
   const snapshot = dialog()!;
-  const contract = weaverRegistry.toolContracts.list().find(item => item.id === "workflow_create_dialog_prefill")!;
+  const contract = assistantRegistry.toolContracts.list().find(item => item.id === "workflow_create_dialog_prefill")!;
   const invocation = { invocationId: "i-1", client: snapshot.client, target: snapshot.target, expiresAt: new Date(Date.now() + 60_000).toISOString(),
-    arguments: { baseRevision: snapshot.target!.revision, change: { name: "Prefilled" } } } as unknown as StudioWeaverPreparedInvocation;
-  let result: StudioWeaverClientExecutionResult | undefined;
+    arguments: { baseRevision: snapshot.target!.revision, change: { name: "Prefilled" } } } as unknown as StudioAssistantPreparedInvocation;
+  let result: StudioAssistantClientExecutionResult | undefined;
   await new Promise<void>(resolve => flushSync(() => { void contract.executeClient!(invocation).then(value => { result = value; resolve(); }); }));
   expect(result!.outcome).toBe("applied");
   // The revert restores the draft before the prefill; with the dialog closed and the authority reset, it reopens it.
@@ -121,7 +121,7 @@ it("reopens a closed dialog through a Weaver revert with its own fresh catalog a
   await settle();
   disclosed.length = 0;
   const token = (result!.result!.data as { undoToken: string }).undoToken;
-  flushSync(() => { expect(weaver.library!.revert!(token)).toBe("Reverted the change on this page."); });
+  flushSync(() => { expect(assistant.library!.revert!(token)).toBe("Reverted the change on this page."); });
   await vi.waitFor(() => expect(createDialog()?.querySelector('select[aria-label="Starting point"]')?.getAttribute("aria-busy")).toBe("false"), { timeout: 5_000, interval: 20 });
   await vi.waitFor(() => expect(disclosed.at(-1)).toEqual(["template-1@t-r4"]), { timeout: 5_000, interval: 20 });
   // The reopened dialog never published the earlier session's templates.
@@ -173,10 +173,10 @@ it("holds opening a definition created while its workspace tab is in the backgro
   expect(onOpen).toHaveBeenCalledWith("created-definition");
 });
 
-const ai = { promptActions: { list: () => [] }, dispatchPrompt: vi.fn(), onPromptResult: () => () => {} } as unknown as StudioWeaverRegistry;
+const ai = { promptActions: { list: () => [] }, dispatchPrompt: vi.fn(), onPromptResult: () => () => {} } as unknown as StudioAssistantRegistry;
 
-function Page({ context, onOpen = vi.fn(), weaver }: { context: StudioEndpointContext; onOpen?: (id: string) => void; weaver?: WorkflowWeaverController }) {
-  const create = useCreateWorkflow({ context, ai, weaver, folderId: null, onOpen });
+function Page({ context, onOpen = vi.fn(), assistant }: { context: StudioEndpointContext; onOpen?: (id: string) => void; assistant?: WorkflowAssistantController }) {
+  const create = useCreateWorkflow({ context, ai, assistant, folderId: null, onOpen });
   return <><button aria-label="New workflow" onClick={create.open} />{create.dialog}</>;
 }
 
@@ -188,15 +188,15 @@ function mount() {
   return { container, show: (page: React.ReactNode) => flushSync(() => root.render(<QueryClientProvider client={client}>{page}</QueryClientProvider>)) };
 }
 
-function render(context: StudioEndpointContext, onOpen: (id: string) => void, weaver?: WorkflowWeaverController) {
+function render(context: StudioEndpointContext, onOpen: (id: string) => void, assistant?: WorkflowAssistantController) {
   const { container, show } = mount();
-  show(<Page context={context} onOpen={onOpen} weaver={weaver} />);
+  show(<Page context={context} onOpen={onOpen} assistant={assistant} />);
   return container;
 }
 
-function renderWithContext(initial: StudioEndpointContext, weaver: WorkflowWeaverController) {
+function renderWithContext(initial: StudioEndpointContext, assistant: WorkflowAssistantController) {
   const { container, show } = mount();
-  const rerender = (context: StudioEndpointContext) => show(<Page context={context} weaver={weaver} />);
+  const rerender = (context: StudioEndpointContext) => show(<Page context={context} assistant={assistant} />);
   rerender(initial);
   return { container, rerender };
 }
@@ -264,9 +264,9 @@ function savedTemplate(revision: string) {
 }
 
 /** Every create-dialog context the page publishes, as its offered template ids (with revisions when asked). */
-function recordDialogDisclosures(weaver: WorkflowWeaverController, withRevision = false) {
+function recordDialogDisclosures(assistant: WorkflowAssistantController, withRevision = false) {
   const disclosed: string[][] = [];
-  const snapshots = weaver.library!.snapshots;
+  const snapshots = assistant.library!.snapshots;
   const set = snapshots.set.bind(snapshots);
   snapshots.set = (key, value) => {
     if (key.startsWith("workflows.create-dialog:"))

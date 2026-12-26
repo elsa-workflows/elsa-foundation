@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { createDraftSnapshotId, getDraftContentRevision, getDraftRevision } from "../../editor/editorHelpers";
-import { pageRevision } from "../../weaver/workflowLibraryWeaver";
+import { pageRevision } from "../../assistant/workflowLibraryAssistant";
 import type { WorkflowDraft } from "../../workflow-model/workflowTypes";
 
 describe("content revisions", () => {

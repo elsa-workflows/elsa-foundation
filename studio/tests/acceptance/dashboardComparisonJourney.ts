@@ -2,14 +2,14 @@ import { expect, type Locator, type Page, type TestInfo } from "@playwright/test
 import { expectedStudioDate, selectStudioTimeZone } from "./studioDateAssertions";
 import { runStatus } from "./runStatus";
 import type { QuestionDefinition, QueryResult } from "../../../modules/Dashboard/studio/Elsa.Studio.Dashboard/Client/src/native/types";
-import { attachDashboardJson, canonicalDashboardDefinition, dashboardBackend, observeNativeWeaverBoundary, registerDashboardCleanup, openQuerySection, previewQuestion, questionBuild, seedDashboardRuns, tag, type Capture, type Resource } from "./dashboardJourneySupport";
+import { attachDashboardJson, canonicalDashboardDefinition, dashboardBackend, observeNativeAssistantBoundary, registerDashboardCleanup, openQuerySection, previewQuestion, questionBuild, seedDashboardRuns, tag, type Capture, type Resource } from "./dashboardJourneySupport";
 import { executeWorkflow } from "./executeWorkflow.mjs";
 
 /** Derive period membership from the independent runtime inspection API, never Dashboard results. */
 export async function dashboardComparisonJourney(page: Page, info: TestInfo, capture: Capture) {
   const backend = await dashboardBackend(page.request);
   await selectStudioTimeZone(page, "Europe/Amsterdam");
-  const boundary = observeNativeWeaverBoundary(page);
+  const boundary = observeNativeAssistantBoundary(page);
   const seeded = await seedDashboardRuns(backend, `comparison-${Date.now()}`);
   let saved: Resource | undefined;
   registerDashboardCleanup(page, async () => {

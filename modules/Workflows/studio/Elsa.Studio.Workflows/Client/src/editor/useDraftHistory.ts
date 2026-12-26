@@ -18,7 +18,7 @@ interface DraftHistoryParams {
 }
 
 /**
- * One designer-history position. `lineage` is the set of Weaver batch ids applied in this entry's line: an entry
+ * One designer-history position. `lineage` is the set of assistant batch ids applied in this entry's line: an entry
  * inherits its predecessor's set, and the entry a batch produces adds that batch's id. `origin` is the batch that
  * produced exactly this entry, if any. Keying the autosave hold to the line, not to an index, keeps it correct when
  * the 50-entry cap drops the oldest entries.
@@ -67,7 +67,7 @@ export interface WorkflowLineageHold {
 
 // User-facing undo/redo. Snapshots are whole drafts; nodes/edges rebuild from them. Signature-driven
 // capture records every committed mutation (palette add, drag, property edit, auto-layout, code apply)
-// without touching each handler. A Weaver batch is recorded explicitly as its own entry.
+// without touching each handler. An assistant batch is recorded explicitly as its own entry.
 export function useDraftHistory({ draft, restoreDraft, captureView, transitions, onTransitionsCaptured }: DraftHistoryParams) {
   const nextEditViewRef = useRef<GraphAuthoringView | undefined>(undefined);
   const captureViewRef = useRef(captureView);
@@ -195,7 +195,7 @@ export function useDraftHistory({ draft, restoreDraft, captureView, transitions,
     capture(latest);
   }, [capture]);
 
-  /** Reserve the ordinary edit's base view before dispatch; no Weaver lineage or save hold. */
+  /** Reserve the ordinary edit's base view before dispatch; no assistant lineage or save hold. */
   const prepareEdit = useCallback(() => {
     flushPendingHistory();
     nextEditViewRef.current = captureViewRef.current?.();

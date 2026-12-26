@@ -3,7 +3,7 @@ import { qualifyStudioBackendPath } from "@elsa-workflows/studio-sdk";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ReactFlow, Background, type Edge, type Node } from "@xyflow/react";
 import { AlertCircle, Fingerprint, ListTree, Sparkles, Workflow as WorkflowIcon } from "lucide-react";
-import type { StudioWeaverRegistry, StudioEndpointContext, StudioWorkflowRunInputEditorContribution } from "@elsa-workflows/studio-sdk";
+import type { StudioAssistantRegistry, StudioEndpointContext, StudioWorkflowRunInputEditorContribution } from "@elsa-workflows/studio-sdk";
 import { StudioResultState, CopyableIdentifier, StudioShellBreadcrumbs, StudioButton, StudioRefreshControl, StudioTimestamp, TechnicalDetails } from "@elsa-workflows/studio-ui";
 import { getDefinition } from "../workflow-model/workflowDesignApi";
 import { listActivities } from "../activity-definitions/activityDesignApi";
@@ -70,7 +70,7 @@ import { GraphAuthoringWorkbench } from "../canvas/GraphAuthoringWorkbench";
 import { StudioLink } from "../shared/StudioLink";
 import { WorkflowEditorToolbarFrame } from "../editor/WorkflowEditorToolbar";
 import "./executableInspector.css";
-import type { WorkflowWeaverController } from "../weaver/workflowWeaver";
+import type { WorkflowAssistantController } from "../assistant/workflowAssistant";
 import { useWorkflowInspectionContext } from "../runs/useWorkflowInspectionContext";
 import {
   describeExecutableReferenceSelection,
@@ -97,11 +97,11 @@ type SourceDefinitionState =
   | { status: "absent"; definitionId: string | null }
   | { status: "failed"; definitionId: string; error: string };
 
-export function WorkflowExecutableInspectorWorkbench({ context, ai, weaver, runInputEditors, artifactId, sourceReferenceId, onSelectReference }: {
+export function WorkflowExecutableInspectorWorkbench({ context, ai, assistant, runInputEditors, artifactId, sourceReferenceId, onSelectReference }: {
   context: StudioEndpointContext;
-  ai: StudioWeaverRegistry;
-  /** The Workflows module's Weaver state: the inspector contributes the exact Executable it shows (spec 1193 FR-028). */
-  weaver?: WorkflowWeaverController;
+  ai: StudioAssistantRegistry;
+  /** The Workflows module's assistant state: the inspector contributes the exact Executable it shows (spec 1193 FR-028). */
+  assistant?: WorkflowAssistantController;
   runInputEditors: StudioWorkflowRunInputEditorContribution[];
   artifactId: string;
   sourceReferenceId: string | null;
@@ -119,7 +119,7 @@ export function WorkflowExecutableInspectorWorkbench({ context, ai, weaver, runI
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
   const [activeInspectorTab, setActiveInspectorTab] = useState<"activity" | "identity" | "references">("identity");
   const sidePanelLayout = useSidePanelLayout(undefined, { palettePresent: false });
-  const explainAction = findAiAction(ai, "weaver.workflows.explain-executable");
+  const explainAction = findAiAction(ai, "assistant.workflows.explain-executable");
 
   const loadId = useRef(0);
   const load = useCallback(async () => {
@@ -183,7 +183,7 @@ export function WorkflowExecutableInspectorWorkbench({ context, ai, weaver, runI
     artifactId,
     chosenReference?.artifactVersion
   );
-  // The exact Executable Weaver may read while it is shown: identity bound to its Artifact Hash, withdrawn while loading,
+  // The exact Executable the assistant may read while it is shown: identity bound to its Artifact Hash, withdrawn while loading,
   // after a failed load and on unmount. The server reads the content itself and refuses a hash that no longer matches.
   const inspected = currentData
     ? {
@@ -192,7 +192,7 @@ export function WorkflowExecutableInspectorWorkbench({ context, ai, weaver, runI
         sourceReferenceId: currentData.detail.chosenReference?.sourceReferenceId ?? chosenReference?.sourceReferenceId ?? null
       }
     : null;
-  useWorkflowInspectionContext({ controller: weaver, clientId: ai.clientId, kind: "executable", identity: inspected });
+  useWorkflowInspectionContext({ controller: assistant, clientId: ai.clientId, kind: "executable", identity: inspected });
   const publishedRunReference = findPublishedRunReference(data?.detail.references);
   const publishedRunTarget = data && publishedRunReference
     ? {
@@ -251,14 +251,14 @@ export function WorkflowExecutableInspectorWorkbench({ context, ai, weaver, runI
   const explain = () => {
     if (!data || !explainAction) return;
     // The inspector contributes the exact Executable itself (workflows.executable-inspector), so the prompt attaches none;
-    // without the Workflows Weaver state the prompt attaches the same identity.
+    // without the Workflows assistant state the prompt attaches the same identity.
     if (dispatchAiAction(ai, explainAction, {
       artifactId: data.detail.artifactId,
       artifactHash: data.detail.artifactHash,
       sourceReferenceId: data.detail.chosenReference?.sourceReferenceId ?? null,
-      attached: Boolean(weaver?.inspection)
+      attached: Boolean(assistant?.inspection)
     })) {
-      notifySuccess(`Sent ${data.detail.artifactId} to Weaver`);
+      notifySuccess(`Sent ${data.detail.artifactId} to the assistant`);
     }
   };
 

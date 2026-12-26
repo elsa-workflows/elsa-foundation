@@ -32,7 +32,7 @@ internal sealed class WorkflowDashboardQuerySource(
     private static readonly JsonSerializerOptions Json = new(Elsa.Serialization.Core.JsonBaseline.Options);
     private static readonly string[] Equality = ["eq", "ne", "in", "notIn", "contains", "startsWith"];
     private static readonly string[] Ordered = ["eq", "ne", "gt", "gte", "lt", "lte", "in", "notIn", "isNull", "isNotNull"];
-    private static readonly string[] RunKinds = ["publishedRun", "testRun", "backgroundWeaverRun", "unknown"];
+    private static readonly string[] RunKinds = ["publishedRun", "testRun", "backgroundAssistantRun", "unknown"];
     private static readonly string[] Statuses = Enum.GetNames<WorkflowExecutionStatus>().Select(value => value.ToLowerInvariant()).ToArray();
 
     public IReadOnlyCollection<DashboardDatasetOwner> Ownership => [new(DatasetId, OwnerId)];
@@ -226,7 +226,7 @@ internal sealed class WorkflowDashboardQuerySource(
             ["executionId"] = WorkflowQueryValues.String(state.WorkflowExecutionId),
             ["definitionId"] = WorkflowQueryValues.String(definitionId),
             ["status"] = WorkflowQueryValues.String(state.Status.ToString().ToLowerInvariant()),
-            ["runKind"] = WorkflowQueryValues.String(state.RunKind switch { WorkflowRunKind.TestRun => "testRun", WorkflowRunKind.PublishedRun => "publishedRun", WorkflowRunKind.BackgroundWeaverRun => "backgroundWeaverRun", _ => "unknown" }),
+            ["runKind"] = WorkflowQueryValues.String(state.RunKind switch { WorkflowRunKind.TestRun => "testRun", WorkflowRunKind.PublishedRun => "publishedRun", WorkflowRunKind.BackgroundAssistantRun => "backgroundAssistantRun", _ => "unknown" }),
             ["startedAt"] = WorkflowQueryValues.Instant(state.StartedAt),
             ["completedAt"] = WorkflowQueryValues.Instant(state.CompletedAt),
             ["durationMs"] = WorkflowQueryValues.Decimal(duration),

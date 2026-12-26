@@ -81,7 +81,7 @@ export type WorkflowDraftRecipe = (state: WorkflowDocumentState) => WorkflowDraf
 
 export type WorkflowDocumentAction =
   | { type: "draftComparedAndEdited"; transactionId: string; definitionId: string; expectedRevision: string; expectedSelection: string | null; draft: WorkflowDraft; selectedNodeId: string | null; expectedFrames: ScopeFrame[]; frames: ScopeFrame[]; isCurrent(): boolean }
-  // A reviewed Weaver change (spec 1193 FR-008): applied only when the definition, the SHA-256 content revision, the
+  // A reviewed assistant change (spec 1193 FR-008): applied only when the definition, the SHA-256 content revision, the
   // selection and the scope frame are still exactly what the change was bound to; otherwise refused with zero change.
   // The frames the caller computed keep the user's scope when it survives and fall back to its nearest ancestor.
   | { type: "draftComparedAndReplacedByBatch"; transactionId: string; definitionId: string; expectedRevision: string; expectedSelection: string | null; draft: WorkflowDraft; selectedNodeId: string | null; expectedFrames: ScopeFrame[]; frames: ScopeFrame[] }
@@ -89,7 +89,7 @@ export type WorkflowDocumentAction =
   // Wholesale draft load: initial load, post-promote reload and JSON apply. Resets
   // scope + selection but leaves testRun/publishedArtifact (they self-invalidate against the new draft).
   | { type: "draftLoaded"; draft: WorkflowDraft | null }
-  // Weaver batch apply/undo replaces the whole design, so scope, selection, the pending test run and the
+  // Assistant batch apply/undo replaces the whole design, so scope, selection, the pending test run and the
   // last published artifact are all invalidated together.
   | { type: "draftReplacedByBatch"; draft: WorkflowDraft; selectedNodeId: string | null }
   // In-place edit that keeps the current scope + selection (property edits, canvas commit, activity update,
@@ -202,7 +202,7 @@ export function useWorkflowDocument() {
     loadDraft(draft: WorkflowDraft | null) {
       dispatch({ type: "draftLoaded", draft });
     },
-    // Replace the draft from a Weaver batch apply/undo, invalidating scope, selection, run and artifact.
+    // Replace the draft from an assistant batch apply/undo, invalidating scope, selection, run and artifact.
     replaceDraftByBatch(draft: WorkflowDraft, selectedNodeId: string | null) {
       dispatch({ type: "draftReplacedByBatch", draft, selectedNodeId });
     },

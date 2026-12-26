@@ -10,7 +10,7 @@ Enable Dashboard persistence as well. The API diagnoses missing or duplicate act
 
 ## Identity and access
 
-Requests require one trusted normalized identity with an unambiguous canonical Elsa user ID and tenant. External authentication subjects and display names are never IAM user IDs. Weaver correlation uses the separately retained authentication subject; resource ownership uses the canonical user.
+Requests require one trusted normalized identity with an unambiguous canonical Elsa user ID and tenant. External authentication subjects and display names are never IAM user IDs. Assistant correlation uses the separately retained authentication subject; resource ownership uses the canonical user.
 
 Permissions are `studio/questions:{read,create,edit,share,delete}` and `studio/dashboards:{read,create,edit,share,delete}`. Each verb is a separate catalog key. The permission and current resource grant both apply. Wildcard permission alone does not make a user another resource's owner.
 

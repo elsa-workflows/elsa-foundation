@@ -3,7 +3,7 @@ using Elsa.Workflows.Runtime.Core.Models;
 namespace Elsa.Workflows.Runtime.Core.Contracts;
 
 /// <summary>
-/// Reads one exact Workflow Executable by its artifact id, for consumers outside the Workflows Runtime API (such as Weaver)
+/// Reads one exact Workflow Executable by its artifact id, for consumers outside the Workflows Runtime API (such as the assistant)
 /// that may couple only to <c>.Core</c> contracts: its identity, Artifact Hash, compiled graph and Source References. An
 /// Executable is immutable: this contract offers reads only.
 /// </summary>

@@ -464,7 +464,7 @@ class VerdictTests(unittest.TestCase):
 
     def test_native_qualification_has_exact_private_grants_and_no_inference(self):
         settings = {}
-        shells = {'CShells': {'Shells': {'default': {'Features': {'WeaverGitHubCopilot': {'Enabled': True}}}}}}
+        shells = {'CShells': {'Shells': {'default': {'Features': {'AssistantGitHubCopilot': {'Enabled': True}}}}}}
         acceptance.configure_dashboard_qualification(settings, shells)
         self.assertFalse(settings['Elsa']['Readiness']['WarmDefaultShell'])
         qualification = settings['Qualification']
@@ -476,7 +476,7 @@ class VerdictTests(unittest.TestCase):
                          set(profiles['dashboard-native-reader']) - set(profiles['dashboard-native-no-source']))
         self.assertFalse(any('*' in grant or 'agent' in grant or grant.endswith(':manage') or grant.endswith(':share')
                              for grant in qualification['Principals'][0]['exactDirectPermissions']))
-        self.assertFalse(shells['CShells']['Shells']['default']['Features']['WeaverGitHubCopilot']['Enabled'])
+        self.assertFalse(shells['CShells']['Shells']['default']['Features']['AssistantGitHubCopilot']['Enabled'])
 
     def test_exited_leader_does_not_hide_a_term_resistant_descendant(self):
         with patch.object(acceptance.os, 'killpg') as kill:

@@ -23,10 +23,10 @@ using Elsa.Activities.Sequence;
 using Elsa.Connections;
 using Elsa.Connections.Design;
 using Elsa.Connections.Workflows;
-using Elsa.Weaver;
-using Elsa.Weaver.Api;
-using Elsa.Weaver.GitHubCopilot;
-using Elsa.Weaver.Workflows;
+using Elsa.AI;
+using Elsa.AI.Api;
+using Elsa.AI.GitHubCopilot;
+using Elsa.AI.Workflows;
 using Elsa.Api.AspNetCore;
 using Elsa.Api.Capabilities;
 using Elsa.Attention.Api;
@@ -330,14 +330,14 @@ builder.AddFoundationShellHosting(shells =>
             typeof(Elsa.Activities.Bpmn.Design.ActivitiesBpmnDesignFeature).Assembly,
 
             // Agent surface: provider-neutral endpoints, workflow context/proposals, and provider facade.
-            typeof(WeaverFeature).Assembly,
-            typeof(WeaverApiFeature).Assembly,
-            typeof(WeaverWorkflowsFeature).Assembly,
-            // Runtime-side Weaver workflow contributions (spec 1193 slice F): Executable context and the read-only Executable tool.
-            typeof(Elsa.Weaver.Workflows.Runtime.WeaverWorkflowsRuntimeFeature).Assembly,
-            typeof(WeaverGitHubCopilotFeature).Assembly,
-            // Opt-in durable Weaver sessions (#3441); enabled only by a shell that lists WeaverEntityFrameworkCore.
-            typeof(Elsa.Weaver.Persistence.EntityFrameworkCore.WeaverEntityFrameworkCoreFeature).Assembly,
+            typeof(AssistantFeature).Assembly,
+            typeof(AssistantApiFeature).Assembly,
+            typeof(AssistantWorkflowsFeature).Assembly,
+            // Runtime-side assistant workflow contributions (spec 1193 slice F): Executable context and the read-only Executable tool.
+            typeof(Elsa.AI.Workflows.Runtime.AssistantWorkflowsRuntimeFeature).Assembly,
+            typeof(AssistantGitHubCopilotFeature).Assembly,
+            // Opt-in durable assistant sessions (#3441); enabled only by a shell that lists AssistantEntityFrameworkCore.
+            typeof(Elsa.AI.Persistence.EntityFrameworkCore.AssistantEntityFrameworkCoreFeature).Assembly,
 
             // Identity surface. The authentication stack secures the API: FoundationIdentityAbstractions
             // (provider-agnostic auth/IAM contracts) plus the OIDC authentication provider module, which
@@ -369,7 +369,7 @@ builder.AddFoundationShellHosting(shells =>
             typeof(Elsa.Studio.Dashboard.Management.DashboardManagementFeature).Assembly,
             typeof(Elsa.Studio.Dashboard.Persistence.EntityFrameworkCore.DashboardResourcesEntityFrameworkCoreFeature).Assembly,
             typeof(Elsa.Workflows.Dashboard.Queries.WorkflowDashboardQueriesFeature).Assembly,
-            typeof(Elsa.Weaver.Dashboard.DashboardWeaverFeature).Assembly,
+            typeof(Elsa.AI.Dashboard.DashboardAssistantFeature).Assembly,
             typeof(StudioPreferencesFeature).Assembly,
             typeof(StudioPreferencesApiFeature).Assembly,
             typeof(WorkflowsDashboardRetainedFeature).Assembly,

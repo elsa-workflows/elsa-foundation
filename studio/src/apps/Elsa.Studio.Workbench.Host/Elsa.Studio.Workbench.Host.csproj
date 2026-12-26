@@ -61,7 +61,7 @@
     <ProjectReference Include="..\..\..\..\modules\Secrets\studio\Elsa.Studio.Secrets\Elsa.Studio.Secrets.csproj"/>
     <ProjectReference Include="..\..\..\..\modules\Agent\studio\Elsa.Studio.Agent\Elsa.Studio.Agent.csproj"/>
     <ProjectReference Include="..\..\..\..\modules\Connections\studio\Elsa.Studio.Connections\Elsa.Studio.Connections.csproj"/>
-    <ProjectReference Include="..\..\..\..\modules\Weaver\studio\Elsa.Studio.Weaver.Workflows\Elsa.Studio.Weaver.Workflows.csproj"/>
+    <ProjectReference Include="..\..\..\..\modules\AI\studio\Elsa.Studio.AI.Workflows\Elsa.Studio.AI.Workflows.csproj"/>
     <ProjectReference Include="..\..\..\..\modules\Dashboard\studio\Elsa.Studio.Dashboard\Elsa.Studio.Dashboard.csproj" />
     <ProjectReference Include="..\..\..\..\modules\Workflows\studio\Elsa.Studio.Workflows\Elsa.Studio.Workflows.csproj" />
     <ProjectReference Include="..\..\..\..\modules\Workflows.Dashboard\studio\Elsa.Studio.Workflows.Dashboard\Elsa.Studio.Workflows.Dashboard.csproj"/>

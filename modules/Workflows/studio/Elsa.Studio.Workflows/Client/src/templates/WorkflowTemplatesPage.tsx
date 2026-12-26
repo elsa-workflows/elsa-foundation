@@ -12,15 +12,15 @@ import { getCreateInitialState } from "../definitions/create/createWorkflowIniti
 import type { CreateWorkflowDraft } from "../editor/editorTypes";
 import { createTemplateDocumentAdapter } from "./templateDocumentAdapter";
 import { getDialogs } from "../shared/dialogs";
-import { applyCreateDialogPrefill, createDialogAttachment, createDialogKind, templateListAttachment, templateListKind } from "../weaver/workflowLibraryWeaver";
-import { useWorkflowPageWeaver } from "../weaver/useWorkflowLibraryWeaver";
+import { applyCreateDialogPrefill, createDialogAttachment, createDialogKind, templateListAttachment, templateListKind } from "../assistant/workflowLibraryAssistant";
+import { useWorkflowPageAssistant } from "../assistant/useWorkflowLibraryAssistant";
 import { StudioLink } from "../shared/StudioLink";
 import { WorkflowLazyBoundary } from "../shared/WorkflowLazyBoundary";
 
 const WorkflowEditor = lazy(() => import("../editor/WorkflowEditor").then(module => ({ default: module.WorkflowEditor })));
 const CreateWorkflowDialog = lazy(() => import("../definitions/create/CreateWorkflowDialog").then(module => ({ default: module.CreateWorkflowDialog })));
 type EditorProps = ComponentProps<typeof import("../editor/WorkflowEditor")["WorkflowEditor"]>;
-type Props = Pick<EditorProps, "context" | "ai" | "weaver" | "propertyEditors" | "expressionEditors" | "runInputEditors" | "testStimulusEditors" | "workflowDesignerPanels" | "storageScope"> & { navigate(path: string): void };
+type Props = Pick<EditorProps, "context" | "ai" | "assistant" | "propertyEditors" | "expressionEditors" | "runInputEditors" | "testStimulusEditors" | "workflowDesignerPanels" | "storageScope"> & { navigate(path: string): void };
 
 function TemplateDesigner({ id, onBack, ...props }: Props & { id: string; onBack(): void }) {
   const adapter = useMemo(createTemplateDocumentAdapter, []);
@@ -51,21 +51,21 @@ export function WorkflowTemplatesPage(props: Props) {
   const { templates, catalog } = loaded ?? nothingLoaded;
   const query = search.trim().toLowerCase();
   const filteredTemplates = useMemo(() => templates.filter(item => `${item.name} ${item.description ?? ""}`.toLowerCase().includes(query)), [query, templates]);
-  // Spec 1193 FR-024: the visible template list as Weaver context, by template identity and persisted revision only.
+  // Spec 1193 FR-024: the visible template list as assistant context, by template identity and persisted revision only.
   const listed = useMemo(() => filteredTemplates.map(item => ({ id: item.id, name: item.name, description: item.description, revision: item.revision })), [filteredTemplates]);
   const listGeneration = useRef(globalThis.crypto?.randomUUID?.() ?? `generation-${Date.now()}`);
   useEffect(() => {
-    const snapshots = props.weaver?.library?.snapshots;
+    const snapshots = props.assistant?.library?.snapshots;
     if (!snapshots || templateId || !loaded) return;
     const attachment = templateListAttachment(query, null, listed, { clientId: ai.clientId, generationId: listGeneration.current });
     const key = `${templateListKind}:${listGeneration.current}`;
     snapshots.set(key, attachment);
     return () => { if (snapshots.get(key) === attachment) snapshots.delete(key); };
-  }, [ai.clientId, loaded, listed, props.weaver, query, templateId]);
+  }, [ai.clientId, loaded, listed, props.assistant, query, templateId]);
   // Spec 1193 FR-023: the open "Use template" dialog's values; a prefill may choose a listed template, and Create stays the user's.
   const dialogTemplates = useMemo(() => templates.map(item => ({ id: item.id, name: item.name, description: item.description, revision: item.revision, content: item.content })), [templates]);
-  useWorkflowPageWeaver<CreateWorkflowDraft | null>({
-    controller: props.weaver, clientId: ai.clientId, kind: createDialogKind, toolId: "workflow_create_dialog_prefill", resultType: "workflows.create-dialog-prefill",
+  useWorkflowPageAssistant<CreateWorkflowDraft | null>({
+    controller: props.assistant, clientId: ai.clientId, kind: createDialogKind, toolId: "workflow_create_dialog_prefill", resultType: "workflows.create-dialog-prefill",
     describe: "Filled in the open New workflow dialog; create the workflow with its Create action.",
     build: (draft, client) => draft && dialog?.kind === "workflow" ? createDialogAttachment(draft, dialogTemplates, client) : null,
     apply: change => dialog?.kind === "workflow" ? applyCreateDialogPrefill(dialog.draft, change, dialogTemplates) : null,
@@ -147,8 +147,8 @@ export function WorkflowTemplatesPage(props: Props) {
   </>;
 }
 
-export function WorkflowTemplatesRoute({ api, navigate, weaver, storageScope }: { api: ElsaStudioModuleApi; navigate(path: string): void; weaver?: Props["weaver"]; storageScope?: Props["storageScope"] }) {
-  return <WorkflowTemplatesPage key={`${api.backend.baseUrl}:${api.runtime.identity?.tenantId}:${api.runtime.identity?.subject}`} context={api.backend} ai={api.weaver} weaver={weaver} propertyEditors={api.propertyEditors.list()} expressionEditors={api.expressionEditors.list()}
+export function WorkflowTemplatesRoute({ api, navigate, assistant, storageScope }: { api: ElsaStudioModuleApi; navigate(path: string): void; assistant?: Props["assistant"]; storageScope?: Props["storageScope"] }) {
+  return <WorkflowTemplatesPage key={`${api.backend.baseUrl}:${api.runtime.identity?.tenantId}:${api.runtime.identity?.subject}`} context={api.backend} ai={api.assistant} assistant={assistant} propertyEditors={api.propertyEditors.list()} expressionEditors={api.expressionEditors.list()}
     runInputEditors={api.workflowRunInputEditors?.list() ?? []} testStimulusEditors={api.workflowTestStimulusEditors?.list() ?? []}
     workflowDesignerPanels={api.workflowDesigner.panels.list()} navigate={navigate} storageScope={storageScope} />;
 }

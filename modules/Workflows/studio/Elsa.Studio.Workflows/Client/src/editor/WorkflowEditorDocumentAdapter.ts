@@ -9,8 +9,8 @@ export interface WorkflowEditorDocumentAdapter {
   validateCandidate?(context: StudioEndpointContext, draft: WorkflowDraft): Promise<NativeBlockValidation>;
   metadata(context: StudioEndpointContext, id: string, patch: { name: string; description?: string | null }): Promise<WorkflowDefinitionDetails>;
   /**
-   * The Weaver resource this document is (spec 1193 FR-024): a Reusable Workflow Template is its own resource, disclosed as
+   * The assistant resource this document is (spec 1193 FR-024): a Reusable Workflow Template is its own resource, disclosed as
    * `workflows.template-editor` with its persisted revision, never as a workflow definition. Absent for a definition.
    */
-  weaverResource?: { resourceType: "workflow-template"; contentType: "workflows.template-editor"; revision(): string | null };
+  assistantResource?: { resourceType: "workflow-template"; contentType: "workflows.template-editor"; revision(): string | null };
 }

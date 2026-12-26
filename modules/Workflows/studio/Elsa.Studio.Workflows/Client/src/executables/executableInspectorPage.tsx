@@ -1,11 +1,11 @@
 import React, { lazy, useCallback, useEffect, useState } from "react";
-import type { StudioWeaverRegistry, StudioEndpointContext, StudioWorkflowRunInputEditorContribution } from "@elsa-workflows/studio-sdk";
-import type { WorkflowWeaverController } from "../weaver/workflowWeaver";
+import type { StudioAssistantRegistry, StudioEndpointContext, StudioWorkflowRunInputEditorContribution } from "@elsa-workflows/studio-sdk";
+import type { WorkflowAssistantController } from "../assistant/workflowAssistant";
 import { WorkflowLazyBoundary } from "../shared/WorkflowLazyBoundary";
 
 const WorkflowExecutableInspectorWorkbench = lazy(() => import("./WorkflowExecutableInspector").then(module => ({ default: module.WorkflowExecutableInspectorWorkbench })));
 
-export function WorkflowExecutableInspectorPage({ context, ai, weaver, runInputEditors }: { context: StudioEndpointContext; ai: StudioWeaverRegistry; weaver?: WorkflowWeaverController; runInputEditors: StudioWorkflowRunInputEditorContribution[] }) {
+export function WorkflowExecutableInspectorPage({ context, ai, assistant, runInputEditors }: { context: StudioEndpointContext; ai: StudioAssistantRegistry; assistant?: WorkflowAssistantController; runInputEditors: StudioWorkflowRunInputEditorContribution[] }) {
   const [location, setLocation] = useState(readExecutableInspectorLocation);
 
   useEffect(() => {
@@ -37,7 +37,7 @@ export function WorkflowExecutableInspectorPage({ context, ai, weaver, runInputE
         <WorkflowExecutableInspectorWorkbench
           context={context}
           ai={ai}
-          weaver={weaver}
+          assistant={assistant}
           runInputEditors={runInputEditors}
           artifactId={location.artifactId}
           sourceReferenceId={location.sourceReferenceId}

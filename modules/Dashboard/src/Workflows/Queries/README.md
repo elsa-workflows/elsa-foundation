@@ -16,7 +16,7 @@ Failure rate is currently faulted runs divided by eligible started runs, includi
 
 Elapsed duration uses valid start/completion pairs of terminal runs. Missing or inverted pairs are excluded; zero elapsed time is valid. Exposed duration fields support count, sum, average, minimum and maximum. Count counts eligible values; other duration aggregates are null when no values are eligible. The separately selectable eligible-duration count helps interpret an average.
 
-Excluding `testRun` leaves legacy `unknown` and `backgroundWeaverRun` unless explicitly filtered. It does not mean published production only. Current folder path/identity reflects current authorized Design organization. An unfiled definition is distinct from unreadable organization; the latter cannot contribute to a folder question. There is no historical folder snapshot.
+Excluding `testRun` leaves legacy `unknown` and `backgroundAssistantRun` unless explicitly filtered. It does not mean published production only. Current folder path/identity reflects current authorized Design organization. An unfiled definition is distinct from unreadable organization; the latter cannot contribute to a folder question. There is no historical folder snapshot.
 
 Collection/retention coverage remains unknown: deleted, uncaptured or previously unavailable runs are not reconstructed. A successful result describes its authorized retained cohort, not a claim that all historical work was observed. Time-bucket comparisons are currently refused; single-period hour/day grouping and comparisons by supported non-time dimensions remain available.
 
@@ -28,6 +28,6 @@ Drill integrity proofs use a private process-local signing key. A process restar
 
 ## Cross-domain contributions
 
-The module supplies `IDashboardDatasetExtension`, `IDashboardQueryValidationExtension`, `IDashboardQueryExecutionExtension` and `IDashboardQueryDrillExtension`. Dashboard dispatches these through its named Sequential events and one aggregator per operation. Dataset computation and authorization stay here; the generic query service and Weaver require no workflow-specific branch.
+The module supplies `IDashboardDatasetExtension`, `IDashboardQueryValidationExtension`, `IDashboardQueryExecutionExtension` and `IDashboardQueryDrillExtension`. Dashboard dispatches these through its named Sequential events and one aggregator per operation. Dataset computation and authorization stay here; the generic query service and the assistant require no workflow-specific branch.
 
 `WorkflowDashboardQueryPermissionExtension` contributes `workflows/dashboard-queries:read` through Foundation Identity's `IPermissionContributor`; see the [owning permission catalog](../../../../../foundation/Identity/src/Core/EXTENSION_POINTS.md#ipermissioncontributor).

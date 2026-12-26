@@ -17,7 +17,7 @@ namespace Elsa.Workflows.Design.Api.Services;
 /// order of checks and their exceptions; <see cref="IWorkflowLibraryCommands"/> runs the same methods for an explicit actor
 /// and tenant, first applying the permission each endpoint's own route gate applies, and reports outcomes instead of
 /// throwing. Only the current request's own actor and tenant are served. A replacement <see cref="IWorkflowLibraryCommands"/>
-/// decides Weaver's library writes; the HTTP endpoints always keep these built-in decisions (<see cref="Http"/>).
+/// decides the assistant's library writes; the HTTP endpoints always keep these built-in decisions (<see cref="Http"/>).
 /// </summary>
 internal sealed class WorkflowLibraryCommands(IHttpContextAccessor? accessor, IWorkflowLibraryStore? store = null) : IWorkflowLibraryCommands
 {

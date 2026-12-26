@@ -2,7 +2,7 @@ import React from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { flushSync } from "react-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { StudioWeaverRegistry, StudioEndpointContext } from "@elsa-workflows/studio-sdk";
+import type { StudioAssistantRegistry, StudioEndpointContext } from "@elsa-workflows/studio-sdk";
 import { WorkflowManagementPage } from "../../pages";
 import { WorkflowExecutableInspectorPage } from "../executableInspectorPage";
 
@@ -44,7 +44,7 @@ describe("Executable Inspector page layout", () => {
     flushSync(() => root.render(
       <ColdInspectorPage
         context={{} as StudioEndpointContext}
-        ai={{} as StudioWeaverRegistry}
+        ai={{} as StudioAssistantRegistry}
         runInputEditors={[]}
       />
     ));
@@ -67,7 +67,7 @@ describe("Executable Inspector page layout", () => {
     flushSync(() => root.render(
       <WorkflowExecutableInspectorPage
         context={{} as StudioEndpointContext}
-        ai={{} as StudioWeaverRegistry}
+        ai={{} as StudioAssistantRegistry}
         runInputEditors={[]}
       />
     ));
@@ -92,7 +92,7 @@ describe("Executable Inspector page layout", () => {
     flushSync(() => root.render(
       <WorkflowExecutableInspectorPage
         context={{} as StudioEndpointContext}
-        ai={{} as StudioWeaverRegistry}
+        ai={{} as StudioAssistantRegistry}
         runInputEditors={[]}
       />
     ));
@@ -108,7 +108,7 @@ describe("Executable Inspector page layout", () => {
     flushSync(() => root.render(
       <WorkflowManagementPage
         context={{ baseUrl: "workflow-editor-test" } as StudioEndpointContext}
-        ai={{} as StudioWeaverRegistry}
+        ai={{} as StudioAssistantRegistry}
         propertyEditors={[]}
         expressionEditors={[]}
         runInputEditors={[]}

@@ -2,7 +2,7 @@ using Elsa.Studio.Dashboard.Core.Query;
 
 namespace Elsa.Studio.Dashboard.Core.Authoring;
 
-/// <summary>Single scoped authoring implementation. Conversation and inference remain with the configured Weaver runtime.</summary>
+/// <summary>Single scoped authoring implementation. Conversation and inference remain with the configured assistant runtime.</summary>
 /// <remarks>Implementations resolve the current actor themselves; inputs never grant tenant, resource or data authority.</remarks>
 public interface IDashboardAuthoringService
 {

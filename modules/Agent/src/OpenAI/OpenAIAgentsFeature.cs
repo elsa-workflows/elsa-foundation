@@ -15,7 +15,7 @@ using System.ClientModel.Primitives;
 
 namespace Elsa.Agent.OpenAI;
 
-/// <summary>Explicit OpenAI agent models, independent of Weaver provider selection.</summary>
+/// <summary>Explicit OpenAI agent models, independent of assistant provider selection.</summary>
 [ManifestRuntimeKind(ElsaRuntimeKinds.Server)]
 [ManifestFeatureCategory("Agent")]
 [ShellFeature(name: "OpenAIAgents", DisplayName = "Agents: OpenAI", Description = "Explicit scoped OpenAI models for agents, with SDK retries disabled.", DependsOn = new object[] { "Connections" })]

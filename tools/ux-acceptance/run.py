@@ -197,9 +197,9 @@ ADDITIONAL_ARTIFACTS = {
     **{journey: {'activity-data-proof.json', 'expression-data-proof.json'} for journey in EXPRESSION_JOURNEYS},
     'preserve expression data without optional modules': {'activity-data-proof.json', 'expression-preservation-proof.json'},
     'choose nested activity data': {'activity-data-proof.json', 'customer-catalog.json'},
-    'saved dashboard period comparison and membership': {'native-weaver-boundary.json', 'dashboard-comparison-oracle.json'},
-    'native dashboard questions and sharing': {'native-weaver-boundary.json', 'reader-weaver-boundary.json', 'dashboard-native-oracle.json', 'dashboard-native-presentations.json'},
-    'existing home widgets and layout defaults': {'native-weaver-boundary.json', 'home-default-baseline.json', 'home-module-widgets.json', 'home-preferences-restored.json'},
+    'saved dashboard period comparison and membership': {'native-assistant-boundary.json', 'dashboard-comparison-oracle.json'},
+    'native dashboard questions and sharing': {'native-assistant-boundary.json', 'reader-assistant-boundary.json', 'dashboard-native-oracle.json', 'dashboard-native-presentations.json'},
+    'existing home widgets and layout defaults': {'native-assistant-boundary.json', 'home-default-baseline.json', 'home-module-widgets.json', 'home-preferences-restored.json'},
 }
 
 # Structured receipts each supplementary journey must retain beside its screenshots, accessibility snapshots and trace.
@@ -260,7 +260,7 @@ def configure_dashboard_qualification(settings, shells):
     }
     # Keep the selected adapter composed, with inference explicitly unavailable in this native-only run.
     features = shells['CShells']['Shells']['default']['Features']
-    features['WeaverGitHubCopilot']['Enabled'] = False
+    features['AssistantGitHubCopilot']['Enabled'] = False
 
 
 def signal_owned_group(process, signal_number):
@@ -1129,7 +1129,7 @@ def run(output, journey=None, studio_root=None, composition='normal', *, shard=N
             combined = hosts[0]
             report.update(stage='host-start', studioUrl=combined['studioUrl'], backendUrl=combined['backendUrl'],
                           hostProfile='ElsaDashboardQualification=true; private native principals; Copilot disabled',
-                          modelEvidence='Native browser Weaver message submissions only; physical SDK calls not measured',
+                          modelEvidence='Native browser assistant message submissions only; physical SDK calls not measured',
                           compositions={item['name']: {key: item[key] for key in ('backendUrl', 'studioUrl', 'removedFeatures')} for item in hosts})
             browser_env = dict(os.environ, UX_ACCEPTANCE_OWNED='1', ELSA_STUDIO_URL=combined['studioUrl'],
                                ELSA_WORKBENCH_URL=combined['backendUrl'], UX_BACKEND_URL=combined['backendUrl'],

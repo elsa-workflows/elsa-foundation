@@ -37,7 +37,7 @@
     <Project Path="../modules/Secrets/studio/Elsa.Studio.Secrets/Elsa.Studio.Secrets.csproj" />
     <Project Path="../modules/Agent/studio/Elsa.Studio.Agent/Elsa.Studio.Agent.csproj" />
     <Project Path="../modules/UserTasks/studio/Elsa.Studio.UserTasks/Elsa.Studio.UserTasks.csproj" />
-    <Project Path="../modules/Weaver/studio/Elsa.Studio.Weaver.Workflows/Elsa.Studio.Weaver.Workflows.csproj" />
+    <Project Path="../modules/AI/studio/Elsa.Studio.AI.Workflows/Elsa.Studio.AI.Workflows.csproj" />
     <Project Path="../modules/Workflows/studio/Elsa.Studio.Workflows/Elsa.Studio.Workflows.csproj" />
     <Project Path="../modules/Workflows.Dashboard/studio/Elsa.Studio.Workflows.Dashboard/Elsa.Studio.Workflows.Dashboard.csproj" />
   </Folder>
