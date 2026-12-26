@@ -13,14 +13,17 @@ namespace Elsa.Architecture.Tests;
 /// </summary>
 public sealed class CrossPartitionWorkGuardTests
 {
-    private const string Lock = "LockKeysAsync", Mark = "CrossesPartitions", List = "CrossPartitionWork";
+    private const string LockName = "LockKeysAsync";
+    private const string AttributeName = "CrossesPartitions";
+    private const string EnumName = "CrossPartitionWork";
 
     [Fact]
     public void Every_key_lock_of_the_engine_names_its_cross_partition_work()
     {
         var roots = Directory.EnumerateFiles(Path.Join(RepoPaths.RepoRoot, "engine", "src"), "*.cs", SearchOption.AllDirectories)
-            .Where(file => !Path.GetRelativePath(RepoPaths.RepoRoot, file).Split(Path.DirectorySeparatorChar).Any(part => part is "obj" or "bin"))
-            .Select(file => CSharpSyntaxTree.ParseText(File.ReadAllText(file), path: Path.GetRelativePath(RepoPaths.RepoRoot, file)).GetRoot())
+            .Select(file => Path.GetRelativePath(RepoPaths.RepoRoot, file).Replace('\\', '/'))
+            .Where(path => !path.Split('/').Any(part => part is "obj" or "bin"))
+            .Select(path => CSharpSyntaxTree.ParseText(File.ReadAllText(Path.Join(RepoPaths.RepoRoot, path)), path: path).GetRoot())
             .ToArray();
 
         var findings = roots.SelectMany(Scan).ToArray();
@@ -29,7 +32,7 @@ public sealed class CrossPartitionWorkGuardTests
             "method, and add a member to CrossPartitionWork only with a design decision:\n" + string.Join('\n', findings));
 
         var listed = roots.SelectMany(root => root.DescendantNodes().OfType<EnumDeclarationSyntax>())
-            .Single(declaration => declaration.Identifier.Text == List).Members.Select(member => member.Identifier.Text);
+            .Single(declaration => declaration.Identifier.Text == EnumName).Members.Select(member => member.Identifier.Text);
         Assert.Equal(listed.Order(StringComparer.Ordinal), roots.SelectMany(Named).Distinct().Order(StringComparer.Ordinal));
     }
 
@@ -39,15 +42,18 @@ public sealed class CrossPartitionWorkGuardTests
     [InlineData("[CrossesPartitions(CrossPartitionWork.ExclusiveStart)] Task M() => dialect.LockKeysAsync(db, keys, token);", 0)]
     [InlineData("[CrossesPartitions(CrossPartitionWork.ExclusiveStart)] Task M() => Run(async ct => { await store.Dialect.LockKeysAsync(db, keys, ct); });", 0)]
     [InlineData("[CrossesPartitions(CrossPartitionWork.ExclusiveStart)] Task M() => Task.CompletedTask;", 1)]
+    [InlineData("Task M() => dialect?.LockKeysAsync(db, keys, token);", 1)]
+    [InlineData("Task M() => Run(LockKeysAsync);", 1)]
+    [InlineData("Func<Task> F = () => dialect.LockKeysAsync(db, keys, token);", 1)]
     [InlineData("internal abstract Task LockKeysAsync(EngineDb db, string[] keys, CancellationToken token);", 0)]
     public void The_rule_finds_unnamed_key_locks_and_names_without_a_key_lock(string member, int expected) =>
         Assert.Equal(expected, Scan(CSharpSyntaxTree.ParseText($"class C {{ {member} }}").GetRoot()).Count());
 
     private static IEnumerable<string> Scan(SyntaxNode root)
     {
-        var locking = root.DescendantNodes().OfType<InvocationExpressionSyntax>()
-            .Where(call => call.Expression is MemberAccessExpressionSyntax { Name.Identifier.Text: Lock })
-            .Select(call => (Call: call, Method: call.FirstAncestorOrSelf<MethodDeclarationSyntax>())).ToArray();
+        // Any use of the name counts, so a call through "?.", a call without a receiver and a method group are found too.
+        var locking = root.DescendantNodes().OfType<IdentifierNameSyntax>().Where(name => name.Identifier.Text == LockName)
+            .Select(name => (Call: (SyntaxNode)name, Method: name.FirstAncestorOrSelf<MethodDeclarationSyntax>())).ToArray();
         foreach (var (call, method) in locking)
             if (method is null || !Marks(method).Any())
                 yield return $"{Where(call)}: a key lock without a name";
@@ -62,11 +68,11 @@ public sealed class CrossPartitionWorkGuardTests
             .OfType<MemberAccessExpressionSyntax>().Select(work => work.Name.Identifier.Text);
 
     private static IEnumerable<AttributeSyntax> Marks(MethodDeclarationSyntax method) =>
-        method.AttributeLists.SelectMany(list => list.Attributes).Where(attribute => attribute.Name.ToString() == Mark);
+        method.AttributeLists.SelectMany(list => list.Attributes).Where(attribute => attribute.Name.ToString() == AttributeName);
 
     private static string Where(SyntaxNode node)
     {
         var position = node.GetLocation().GetLineSpan();
-        return $"{position.Path.Replace('\\', '/')}:{position.StartLinePosition.Line + 1}";
+        return $"{position.Path}:{position.StartLinePosition.Line + 1}";
     }
 }
