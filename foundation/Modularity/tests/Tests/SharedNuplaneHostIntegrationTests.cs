@@ -8,12 +8,10 @@ namespace Elsa.Modularity.Tests;
 
 public sealed class SharedNuplaneHostColdActivationTests
 {
-    [Theory(DisplayName = "The registered participant consumes cold catalog freshness before snapshot selection")]
-    [InlineData(true)]
-    [InlineData(false)]
-    public async Task ColdParticipantBegin_RefreshesPendingCatalogBeforeSnapshotSelection(bool foundation)
+    [Fact(DisplayName = "The registered participant consumes cold catalog freshness before snapshot selection")]
+    public async Task ColdParticipantBegin_RefreshesPendingCatalogBeforeSnapshotSelection()
     {
-        using var host = NuplaneHostTestComposition.CreateAdapter(foundation);
+        using var host = NuplaneHostTestComposition.CreateAdapter();
 
         await host.DispatchAsync(new PackageChangeSet([], [new ResolvedPackage("Elsa.Samples.Nuplane.Notes", "1.1.0", "local-packages", "/packages/notes", DateTimeOffset.UnixEpoch, "feed")], [], "cold-build", DateTimeOffset.UnixEpoch));
 

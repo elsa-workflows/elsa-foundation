@@ -206,11 +206,9 @@ var extensionBuilderEnabled = ExtensionBuilderServiceCollectionExtensions.IsEnab
 if (extensionBuilderEnabled)
     builder.Services.AddElsaExtensionBuilder(configuration);
 
-// Nuplane's feeds and assembly loading come from Elsa.Foundation.Hosting. The reload profile stays this host's own: a
-// reconcile refreshes the feature catalog, and shells switch at the next explicit reload unless
-// Elsa:Shells:ReloadOnPackageChange is on.
-builder.AddNuplaneHostIntegration(configuration);
-builder.Services.ConfigureOptions<NuplaneIntegrationOptionsSetup>();
+// This host's appsettings.json turns Elsa:Shells:ReloadOnPackageChange off: a reconcile refreshes the feature catalog, and
+// shells switch at the next explicit reload.
+builder.AddFoundationNuplane(configuration);
 // Nuplane registers its reconcile coordinator and admin operations by type or by factory, so every shell container CShells
 // builds from copies of these registrations would hold second instances of them (#2159). Shells resolve the host's own
 // instead. AddFoundationShellHosting below shares the trigger ingress with CShells' ShareSingletonWithShells for the same reason.
