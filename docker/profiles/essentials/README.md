@@ -27,8 +27,8 @@ docker pull "$image"
 
 | Preset | What to provide |
 | --- | --- |
-| [SQLite](presets/sqlite.env) | The default provider. Mount a writable volume at `/app/data` for the module, OpenIddict and Actor Foundation database files. Run one process per SQLite file. |
-| [PostgreSQL](presets/postgresql.env) | Two databases on an operator-supplied PostgreSQL service. The module database holds workflow definitions, publication, identity (including OpenIddict), and module tables. The separate Actor Foundation database holds workflow execution state. |
+| [SQLite](presets/sqlite.env) | The default provider. Mount a writable volume at `/app/data` for the module, OpenIddict and workflow engine database files. Run one process per SQLite file. |
+| [PostgreSQL](presets/postgresql.env) | Two databases on an operator-supplied PostgreSQL service. The module database holds workflow definitions, publication, identity (including OpenIddict), and module tables. The separate workflow engine database holds workflow execution state. |
 
 In the Docker deployment command, pass `--env-file ./presets/sqlite.env` or
 `--env-file ./presets/postgresql.env` before `--env-file ./elsa.env`. Use the baked shell for the
@@ -38,7 +38,7 @@ For the PostgreSQL preset, add both connection strings below. The Actor connecti
 | Environment variable | Database |
 | --- | --- |
 | `ConnectionStrings__Elsa` | PostgreSQL module database |
-| `CShells__Shells__default__Features__WorkflowsRuntimeKernelHosting__PostgresConnectionString` | Dedicated PostgreSQL Actor Foundation database |
+| `CShells__Shells__default__Features__WorkflowsRuntimeHosting__PostgresConnectionString` | Dedicated PostgreSQL workflow engine database |
 
 The preset names the provider once, as `Elsa__Persistence__EntityFramework__Provider`. A module you add uses that provider and
 `ConnectionStrings__Elsa` too, unless its feature has a `Provider` or a connection of its own. A feature that connects to another
@@ -64,30 +64,30 @@ docker run --rm -v "$PWD/elsa-cli:/cli" mcr.microsoft.com/dotnet/sdk:10.0 \
   dotnet tool install dotnet-elsa --tool-path /cli --version <package version> \
   --add-source https://f.feedz.io/elsa-workflows/elsa-4/nuget/index.json
 
-export ELSA_EF_CONNECTION="<module database>" ELSA_ENGINE_CONNECTION="<Actor Foundation database>"
+export ELSA_EF_CONNECTION="<module database>" ELSA_ENGINE_CONNECTION="<workflow engine database>"
 docker run --rm -v "$PWD/elsa-cli:/cli:ro" -e ELSA_EF_CONNECTION -e ELSA_ENGINE_CONNECTION \
   --entrypoint sh "elsaworkflows/elsa-essentials-host:$ELSA_VERSION" -ec '
     apply="/cli/dotnet-elsa persistence apply --host /app --provider PostgreSql --environment PostgreSql"
     $apply --restore --all
-    $apply --modules ActorFoundation --connection-env ELSA_ENGINE_CONNECTION'
+    $apply --modules Engine --connection-env ELSA_ENGINE_CONNECTION'
 ```
 
 - `--restore` unpacks the image's own packages. Without it the tool does not find the modules.
 - `--environment PostgreSql` reads [`shells.PostgreSql.json`](shells.PostgreSql.json) from the image. The tool does not
   see the provider settings in the environment preset.
 - For SQLite, use `--provider Sqlite` without `--environment`, mount the data volume at `/app/data`, and point the
-  connections at `/app/data/elsa-essentials.db` and `/app/data/elsa-kernel.db`.
+  connections at `/app/data/elsa-essentials.db` and `/app/data/elsa-engine.db`.
 
 ## Workflow execution
 
-The default shell selects `Foundation: BuiltIn` for Native and Flowchart workflows. `Provider` selects the
+The default shell runs Native and Flowchart workflows. `Provider` selects the
 database used by that foundation. Its dedicated
-SQLite file is `/app/data/elsa-kernel.db`. Mount a writable volume at `/app/data` to keep workflow
+SQLite file is `/app/data/elsa-engine.db`. Mount a writable volume at `/app/data` to keep workflow
 execution state across container replacement. Run one process per SQLite file. The module
 connections hold workflow definitions, published executables, identity, and other module data.
 
 To use a dedicated PostgreSQL database for workflow execution, set these feature values under the
-`CShells__Shells__default__Features__WorkflowsRuntimeKernelHosting__` environment variable prefix.
+`CShells__Shells__default__Features__WorkflowsRuntimeHosting__` environment variable prefix.
 
 | Setting | Value |
 | --- | --- |
@@ -96,10 +96,10 @@ To use a dedicated PostgreSQL database for workflow execution, set these feature
 | `PostgresConnectionString` | Connection string supplied through your deployment configuration |
 
 The default shell delivers standalone Event, HTTP, Timer and Cron through the prepared Runtime store and
-the same Actor Foundation execution host. Its installed publisher authority pins the configured tenant and
+the same workflow engine execution host. Its installed publisher authority pins the configured tenant and
 handoff mode.
 
-An Actor Foundation database created by an earlier preview cannot be upgraded, and the host refuses it at startup.
+A workflow engine database created by an earlier preview cannot be upgraded, and the host refuses it at startup.
 Start with an empty one. See the
 [release notes](../../../docs/release-notes/4.0-preview.md#the-workflow-engine-uses-ef-migrations-7095).
 

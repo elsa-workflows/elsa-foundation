@@ -156,7 +156,7 @@ library commands through normal Foundation scheduling, cancellation, notificatio
 authority; the codec and ledger retain supported stored state and exact invocation identities.
 The library owns semantic evaluation and pruning. Foundation's duplicate engine, behavior registry,
 semantic state DTOs and pruning policy are deleted, with collision and retired-surface guards.
-The registered [interchange binder](../../extensions/Bpmn/src/Interchange/README.md)
+The registered [interchange binder](../../modules/Bpmn/src/Interchange/README.md)
 provides supported Delay, Event, PublishEvent, waited DispatchWorkflow and embedded-process bindings.
 
 The frozen `BpmnProcess`/`BpmnDecision` authoring fingerprint remains

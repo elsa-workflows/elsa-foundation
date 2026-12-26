@@ -125,7 +125,7 @@ public sealed class FoundationStudioAddOnTests : IAsyncLifetime
     /// </summary>
     internal static string Pack(string scratchDirectory)
     {
-        var project = Path.Join(StudioAppProcess.StudioRoot, "..", "extensions", "Decisions", "studio", ModuleId, ModuleId + ".csproj");
+        var project = Path.Join(StudioAppProcess.StudioRoot, "..", "modules", "Decisions", "studio", ModuleId, ModuleId + ".csproj");
         var output = Path.Join(scratchDirectory, "feed");
         var nuspec = Path.Join(scratchDirectory, "nuspec");
         var startInfo = new ProcessStartInfo(Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") ?? "dotnet",

@@ -1,0 +1,4 @@
+#nullable enable
+Elsa.AI.Dashboard.DashboardAssistantFeature
+Elsa.AI.Dashboard.DashboardAssistantFeature.DashboardAssistantFeature() -> void
+override Elsa.AI.Dashboard.DashboardAssistantFeature.ConfigureServices(Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> void

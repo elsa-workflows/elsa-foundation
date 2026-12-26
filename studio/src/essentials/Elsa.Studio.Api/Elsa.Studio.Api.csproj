@@ -24,7 +24,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="../../../../essentials/src/Events/Elsa.Events/Elsa.Events.csproj" />
-    <ProjectReference Include="../../../../essentials/src/Foundation/Identity/Core/Elsa.Foundation.Identity.Core.csproj" />
+    <ProjectReference Include="../../../../foundation/Events/src/Elsa.Events/Elsa.Events.csproj" />
+    <ProjectReference Include="../../../../foundation/Identity/src/Core/Elsa.Foundation.Identity.Core.csproj" />
   </ItemGroup>
 </Project>

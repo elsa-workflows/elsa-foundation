@@ -25,7 +25,7 @@ ESSENTIALS = "essentials"
 ESSENTIALS_PRESETS = Path(__file__).resolve().parents[2] / "docker/profiles/essentials/presets"
 POSTGRES_IMAGE = "postgres:17-alpine"
 SHELL_FEATURES = "CShells__Shells__default__Features__"
-POSTGRES_KERNEL_CONNECTION = f"{SHELL_FEATURES}WorkflowsRuntimeKernelHosting__PostgresConnectionString"
+POSTGRES_ENGINE_CONNECTION = f"{SHELL_FEATURES}WorkflowsRuntimeHosting__PostgresConnectionString"
 SMOKE_TLS_DIRECTORY = "/run/elsa-smoke-tls"
 CORE = "core"
 ACTOR_PROFILES = {ESSENTIALS, "elsa3-import", CORE}
@@ -298,7 +298,7 @@ def run_workflow(container, args):
 
 
 def incident_count(instance):
-    """Return a run's counted incidents. A host that counts none, such as the kernel host, reports null (#6211)."""
+    """Return a run's counted incidents. A host that counts none, such as the engine host, reports null (#6211)."""
     count = instance.get("incidentCount")
     return 0 if count is None else count
 
@@ -523,7 +523,7 @@ def verify_run_after_restart(container, args, results, preset):
         raise RuntimeError(f"The {preset} preset lost the committed Actor history event after restart")
     if preset == "sqlite":
         docker("exec", container, "sh", "-ec",
-               "test -s /app/data/elsa-essentials.db && test -s /app/data/elsa-kernel.db && test -s /app/data/elsa-identity.db")
+               "test -s /app/data/elsa-essentials.db && test -s /app/data/elsa-engine.db && test -s /app/data/elsa-identity.db")
     else:
         database_files = docker("exec", container, "find", "/app", "-maxdepth", "2", "-name", "*.db", "-print")
         if database_files:
@@ -631,7 +631,7 @@ def verify_postgres_preset(args, directory):
         postgres.env_file = directory / "postgresql.env"
         postgres.env_file.write_text(args.env_file.read_text() + (
             f"ConnectionStrings__Elsa={connection(module_database)}\n"
-            f"{POSTGRES_KERNEL_CONNECTION}={connection(actor_database)}\n"
+            f"{POSTGRES_ENGINE_CONNECTION}={connection(actor_database)}\n"
         ))
         if args.migration_tool:
             migrate_postgres(args, network, connection(module_database), connection(actor_database))
@@ -666,7 +666,7 @@ def migrate_postgres(args, network, module_connection, actor_connection):
            "--entrypoint", "sh", args.image_id, "-ec", '''
 apply="/cli/dotnet-elsa persistence apply --host /app --provider PostgreSql --environment PostgreSql"
 $apply --restore --all
-$apply --modules ActorFoundation --connection-env ELSA_ENGINE_CONNECTION''')
+$apply --modules Engine --connection-env ELSA_ENGINE_CONNECTION''')
 
 
 def read_image_file(image_id, path):

@@ -160,7 +160,7 @@ exits as it starts with `EfPendingMigrationsException: EF module 'DataProtection
 that command (see [`docs/docker.md`](../../docs/docker.md#data-protection-keys)).
 
 The workflow engine keeps its tables in its own database, `/app/data/elsa-workbench-actors.db` here, and needs a run of its own:
-`dotnet elsa persistence apply --host "<host directory>" --modules ActorFoundation --provider Sqlite --connection-env ELSA_ENGINE_CONNECTION`,
+`dotnet elsa persistence apply --host "<host directory>" --modules Engine --provider Sqlite --connection-env ELSA_ENGINE_CONNECTION`,
 where `ELSA_ENGINE_CONNECTION` reaches that file.
 `--all` and `--from-host` leave the engine out and say so. Without this step the host refuses to start.
 
@@ -215,7 +215,7 @@ docker compose up --build
 ```
 
 This builds the `elsa-workbench:local` image from the repo root. Compose waits for PostgreSQL,
-creates the dedicated `elsa_actors` database through `actor-database`, and then starts `elsa-workbench`.
+creates the dedicated `elsa_engine` database through `actor-database`, and then starts `elsa-workbench`.
 
 The stock local and Compose shells enable Actor HTTP Connections. Published workflow jobs can
 use a tenant-owned HTTP connection with Basic, Bearer, or API key authentication, as can a direct Test
@@ -312,13 +312,13 @@ For the rest of the identity settings, see
 ## 5. Verify Postgres persistence
 
 The source stack stores design, publishing, identity, and retained Runtime metadata in the `elsa`
-database. The `actor-database` init service creates `elsa_actors` on the same PostgreSQL server
-before Workbench starts. Actor Foundation owns that database and installs its tables on shell
+database. The `actor-database` init service creates `elsa_engine` on the same PostgreSQL server
+before Workbench starts. The workflow engine owns that database and installs its tables on shell
 activation. The image-only stack stores its Actor database under the Workbench data volume.
 
 ```bash
 docker compose exec postgres psql -U elsa -d elsa -c '\dt'
-docker compose exec postgres psql -U elsa -d elsa_actors -c '\dt'
+docker compose exec postgres psql -U elsa -d elsa_engine -c '\dt'
 ```
 
 The metadata database contains each installed module's tables and its

@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>Elsa.Workflows.Engine.Persistence.Conformance</RootNamespace>
+    <AssemblyName>Elsa.Workflows.Engine.Persistence.Conformance</AssemblyName>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../TestSupport/Elsa.Workflows.Engine.TestSupport.csproj" />
+    <Using Include="Elsa.Workflows.Engine.TestSupport" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- The toy execution models of the simulation drive the stress test and the cost runs. -->
+    <Compile Include="../../Simulation/Models.cs" Link="Models.cs" />
+    <ProjectReference Include="../../SampleActors/Elsa.Workflows.Engine.SampleActors.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <Using Include="Elsa.Workflows.Engine.Partitions" />
+    <Using Include="Elsa.Workflows.Engine.Durable" />
+    <Using Include="Elsa.Workflows.Engine.SampleActors" />
+  </ItemGroup>
+</Project>

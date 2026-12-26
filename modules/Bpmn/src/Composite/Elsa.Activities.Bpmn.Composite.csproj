@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <PackageReference Include="CShells.Abstractions" />
+    <PackageReference Include="Elsa.Specifications.PackageManifest.Generator" PrivateAssets="all" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Core/Elsa.Activities.Bpmn.Core.csproj" />
+    <ProjectReference Include="../../../../engine/src/Activities/Contracts/Elsa.Activities.Contracts.csproj" PrivateAssets="compile" />
+    <ProjectReference Include="../../../../engine/src/Runtime/Core/Elsa.Workflows.Runtime.Core.csproj" />
+  </ItemGroup>
+</Project>

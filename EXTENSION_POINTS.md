@@ -52,168 +52,168 @@ not automatic constitution violations.
 
 | Domain | Catalog |
 |---|---|
-| Events (substrate — `IEvent`, `IEventHandler<T>`, strategies) | [`essentials/src/Events/Elsa.Events/EXTENSION_POINTS.md`](essentials/src/Events/Elsa.Events/EXTENSION_POINTS.md) |
-| Mediator (command / request pipelines) | [`essentials/src/Mediator/Elsa.Mediator/EXTENSION_POINTS.md`](essentials/src/Mediator/Elsa.Mediator/EXTENSION_POINTS.md) |
-| Pipelines (middleware — Core-only, no feature project) | [`essentials/src/Pipelines/Core/EXTENSION_POINTS.md`](essentials/src/Pipelines/Core/EXTENSION_POINTS.md) |
-| Tasks (startup / recurring / background tasks) | [`extensions/Tasks/src/Elsa.Tasks/EXTENSION_POINTS.md`](extensions/Tasks/src/Elsa.Tasks/EXTENSION_POINTS.md) |
-| Serialization (JSON converter sources) | [`essentials/src/Serialization/SystemText/EXTENSION_POINTS.md`](essentials/src/Serialization/SystemText/EXTENSION_POINTS.md) |
-| Locking (distributed lock provider) | [`essentials/src/Locking/FileSystem/EXTENSION_POINTS.md`](essentials/src/Locking/FileSystem/EXTENSION_POINTS.md) |
-| Cluster (membership provider, member report sources and the shared schema dormancy check) | [`essentials/src/Cluster/Core/EXTENSION_POINTS.md`](essentials/src/Cluster/Core/EXTENSION_POINTS.md) |
-| Modularity API (shell feature-management surface; feature-catalog contributors and activation guards) | [`essentials/src/Modularity/Api/EXTENSION_POINTS.md`](essentials/src/Modularity/Api/EXTENSION_POINTS.md) |
-| Attention (contributors and aggregation) | [`extensions/Attention/src/Api/EXTENSION_POINTS.md`](extensions/Attention/src/Api/EXTENSION_POINTS.md) |
+| Events (substrate — `IEvent`, `IEventHandler<T>`, strategies) | [`foundation/Events/src/Elsa.Events/EXTENSION_POINTS.md`](foundation/Events/src/Elsa.Events/EXTENSION_POINTS.md) |
+| Mediator (command / request pipelines) | [`foundation/Mediator/src/Elsa.Mediator/EXTENSION_POINTS.md`](foundation/Mediator/src/Elsa.Mediator/EXTENSION_POINTS.md) |
+| Pipelines (middleware — Core-only, no feature project) | [`foundation/Pipelines/src/Core/EXTENSION_POINTS.md`](foundation/Pipelines/src/Core/EXTENSION_POINTS.md) |
+| Tasks (startup / recurring / background tasks) | [`foundation/Tasks/src/Elsa.Tasks/EXTENSION_POINTS.md`](foundation/Tasks/src/Elsa.Tasks/EXTENSION_POINTS.md) |
+| Serialization (JSON converter sources) | [`foundation/Serialization/src/SystemText/EXTENSION_POINTS.md`](foundation/Serialization/src/SystemText/EXTENSION_POINTS.md) |
+| Locking (distributed lock provider) | [`foundation/Locking/src/FileSystem/EXTENSION_POINTS.md`](foundation/Locking/src/FileSystem/EXTENSION_POINTS.md) |
+| Cluster (membership provider, member report sources and the shared schema dormancy check) | [`foundation/Cluster/src/Core/EXTENSION_POINTS.md`](foundation/Cluster/src/Core/EXTENSION_POINTS.md) |
+| Modularity API (shell feature-management surface; feature-catalog contributors and activation guards) | [`foundation/Modularity/src/Api/EXTENSION_POINTS.md`](foundation/Modularity/src/Api/EXTENSION_POINTS.md) |
+| Attention (contributors and aggregation) | [`modules/Attention/src/Api/EXTENSION_POINTS.md`](modules/Attention/src/Api/EXTENSION_POINTS.md) |
 
 ### Expressions
 
 | Domain | Catalog |
 |---|---|
-| Expressions (evaluator + descriptor providers) | [`essentials/src/Expressions/Elsa.Expressions/EXTENSION_POINTS.md`](essentials/src/Expressions/Elsa.Expressions/EXTENSION_POINTS.md) |
-| Expressions API (descriptor projections and capability declaration) | [`essentials/src/Expressions/Api/EXTENSION_POINTS.md`](essentials/src/Expressions/Api/EXTENSION_POINTS.md) |
-| JavaScript expressions (host functions, .NET-usage analysis, script analyzers) | [`essentials/src/Expressions/JavaScript/Elsa.Expressions.JavaScript/EXTENSION_POINTS.md`](essentials/src/Expressions/JavaScript/Elsa.Expressions.JavaScript/EXTENSION_POINTS.md) |
-| JavaScript rendering (declaration contributors) | [`essentials/src/Expressions/JavaScript/Rendering/Elsa.Expressions.JavaScript.Rendering/EXTENSION_POINTS.md`](essentials/src/Expressions/JavaScript/Rendering/Elsa.Expressions.JavaScript.Rendering/EXTENSION_POINTS.md) |
-| Liquid expressions (rendering lifecycle) | [`essentials/src/Expressions/Liquid/EXTENSION_POINTS.md`](essentials/src/Expressions/Liquid/EXTENSION_POINTS.md) |
+| Expressions (evaluator + descriptor providers) | [`foundation/Expressions/src/Elsa.Expressions/EXTENSION_POINTS.md`](foundation/Expressions/src/Elsa.Expressions/EXTENSION_POINTS.md) |
+| Expressions API (descriptor projections and capability declaration) | [`foundation/Expressions/src/Api/EXTENSION_POINTS.md`](foundation/Expressions/src/Api/EXTENSION_POINTS.md) |
+| JavaScript expressions (host functions, .NET-usage analysis, script analyzers) | [`foundation/Expressions/src/JavaScript/Elsa.Expressions.JavaScript/EXTENSION_POINTS.md`](foundation/Expressions/src/JavaScript/Elsa.Expressions.JavaScript/EXTENSION_POINTS.md) |
+| JavaScript rendering (declaration contributors) | [`foundation/Expressions/src/JavaScript/Rendering/Elsa.Expressions.JavaScript.Rendering/EXTENSION_POINTS.md`](foundation/Expressions/src/JavaScript/Rendering/Elsa.Expressions.JavaScript.Rendering/EXTENSION_POINTS.md) |
+| Liquid expressions (rendering lifecycle) | [`foundation/Expressions/src/Liquid/EXTENSION_POINTS.md`](foundation/Expressions/src/Liquid/EXTENSION_POINTS.md) |
 
 ### HTTP
 
 | Domain | Catalog |
 |---|---|
-| HTTP (route table, body parsing, response content) | [`extensions/Http/src/Elsa.Http/EXTENSION_POINTS.md`](extensions/Http/src/Elsa.Http/EXTENSION_POINTS.md) |
+| HTTP (route table, body parsing, response content) | [`modules/Http/src/Elsa.Http/EXTENSION_POINTS.md`](modules/Http/src/Elsa.Http/EXTENSION_POINTS.md) |
 
 ### API
 
 | Domain | Catalog |
 |---|---|
-| API Capabilities (typed operational Sources and deterministic catalog replacement) | [`essentials/src/Api/Capabilities/Elsa.Api.Capabilities/EXTENSION_POINTS.md`](essentials/src/Api/Capabilities/Elsa.Api.Capabilities/EXTENSION_POINTS.md) |
-| API endpoint layer (failure pipeline, endpoint composition contracts, unload-safety enforcement) | [`essentials/src/Api/EXTENSION_POINTS.md`](essentials/src/Api/EXTENSION_POINTS.md) |
+| API Capabilities (typed operational Sources and deterministic catalog replacement) | [`foundation/Api/src/Capabilities/Elsa.Api.Capabilities/EXTENSION_POINTS.md`](foundation/Api/src/Capabilities/Elsa.Api.Capabilities/EXTENSION_POINTS.md) |
+| API endpoint layer (failure pipeline, endpoint composition contracts, unload-safety enforcement) | [`foundation/Api/src/EXTENSION_POINTS.md`](foundation/Api/src/EXTENSION_POINTS.md) |
 
 ### Agent and Identity
 
 | Domain | Catalog |
 |---|---|
-| Weaver foundation (sessions, policy, context, proposals, provider facade, audit, session record store and durable recovery) | [`extensions/Weaver/src/Elsa.Weaver/EXTENSION_POINTS.md`](extensions/Weaver/src/Elsa.Weaver/EXTENSION_POINTS.md) |
-| Weaver EF session record store and durable audit (opt-in Weaver recovery) | [`extensions/Weaver/src/Persistence/EntityFrameworkCore/EXTENSION_POINTS.md`](extensions/Weaver/src/Persistence/EntityFrameworkCore/EXTENSION_POINTS.md) |
-| Agent model providers | [`extensions/Agent/src/Core/EXTENSION_POINTS.md`](extensions/Agent/src/Core/EXTENSION_POINTS.md) |
-| Connection-backed agent model contributors | [`extensions/Agent/src/Connections/EXTENSION_POINTS.md`](extensions/Agent/src/Connections/EXTENSION_POINTS.md) |
-| Agent EF sources | [`extensions/Agent/src/Persistence/EntityFrameworkCore/EXTENSION_POINTS.md`](extensions/Agent/src/Persistence/EntityFrameworkCore/EXTENSION_POINTS.md) |
-| Anthropic agent connections | [`extensions/Agent/src/Anthropic/EXTENSION_POINTS.md`](extensions/Agent/src/Anthropic/EXTENSION_POINTS.md) |
-| Azure OpenAI agent connections | [`extensions/Agent/src/AzureOpenAI/EXTENSION_POINTS.md`](extensions/Agent/src/AzureOpenAI/EXTENSION_POINTS.md) |
-| OpenAI agent connections | [`extensions/Agent/src/OpenAI/EXTENSION_POINTS.md`](extensions/Agent/src/OpenAI/EXTENSION_POINTS.md) |
-| Agent authoring and immutable compilation | [`extensions/Agent/src/Design/EXTENSION_POINTS.md`](extensions/Agent/src/Design/EXTENSION_POINTS.md) |
-| Agent authoring API | [`extensions/Agent/src/Api/EXTENSION_POINTS.md`](extensions/Agent/src/Api/EXTENSION_POINTS.md) |
-| Foundation Identity external authentication | [`extensions/Identity/src/Core/EXTENSION_POINTS.md`](extensions/Identity/src/Core/EXTENSION_POINTS.md) |
-| Foundation Identity (authentication providers, IAM contracts, permissions, ownership capabilities) | [`essentials/src/Foundation/Identity/Core/EXTENSION_POINTS.md`](essentials/src/Foundation/Identity/Core/EXTENSION_POINTS.md) |
-| Foundation Identity ASP.NET Core Identity EF adapter (opt-in framework stores, authentication, session invalidation, and seeding over the shared EF authority) | [`essentials/src/Foundation/Identity/AspNetCoreIdentity/EntityFrameworkCore/EXTENSION_POINTS.md`](essentials/src/Foundation/Identity/AspNetCoreIdentity/EntityFrameworkCore/EXTENSION_POINTS.md) |
-| Foundation Identity EF persistence (opt-in complete IAM authority and provider-configuration backend; OpenIddict boundary) | [`essentials/src/Foundation/Identity/Persistence/EntityFrameworkCore/README.md`](essentials/src/Foundation/Identity/Persistence/EntityFrameworkCore/README.md) |
-| Foundation Data Protection (the host's key ring: fixed application name, opt-in EF key store, certificate at rest, startup warnings) | [`essentials/src/Foundation/DataProtection/EntityFrameworkCore/EXTENSION_POINTS.md`](essentials/src/Foundation/DataProtection/EntityFrameworkCore/EXTENSION_POINTS.md) |
-| Weaver workflow module (bounded graph explanation and reviewed designer position changes; broader authoring/troubleshooting tracked in #3442) | [`extensions/Weaver/src/Workflows/Elsa.Weaver.Workflows/EXTENSION_POINTS.md`](extensions/Weaver/src/Workflows/Elsa.Weaver.Workflows/EXTENSION_POINTS.md) |
-| Weaver workflow runtime module (read-only Executable and Run context and tools, Runtime-side; spec 1193 slices F and G) | [`extensions/Weaver/src/Workflows/Runtime/EXTENSION_POINTS.md`](extensions/Weaver/src/Workflows/Runtime/EXTENSION_POINTS.md) |
+| Elsa AI (sessions, policy, context, proposals, provider facade, audit, session record store and durable recovery) | [`modules/AI/src/Elsa.AI/EXTENSION_POINTS.md`](modules/AI/src/Elsa.AI/EXTENSION_POINTS.md) |
+| Assistant EF session record store and durable audit (opt-in assistant recovery) | [`modules/AI/src/Persistence/EntityFrameworkCore/EXTENSION_POINTS.md`](modules/AI/src/Persistence/EntityFrameworkCore/EXTENSION_POINTS.md) |
+| Agent model providers | [`modules/Agent/src/Core/EXTENSION_POINTS.md`](modules/Agent/src/Core/EXTENSION_POINTS.md) |
+| Connection-backed agent model contributors | [`modules/Agent/src/Connections/EXTENSION_POINTS.md`](modules/Agent/src/Connections/EXTENSION_POINTS.md) |
+| Agent EF sources | [`modules/Agent/src/Persistence/EntityFrameworkCore/EXTENSION_POINTS.md`](modules/Agent/src/Persistence/EntityFrameworkCore/EXTENSION_POINTS.md) |
+| Anthropic agent connections | [`modules/Agent/src/Anthropic/EXTENSION_POINTS.md`](modules/Agent/src/Anthropic/EXTENSION_POINTS.md) |
+| Azure OpenAI agent connections | [`modules/Agent/src/AzureOpenAI/EXTENSION_POINTS.md`](modules/Agent/src/AzureOpenAI/EXTENSION_POINTS.md) |
+| OpenAI agent connections | [`modules/Agent/src/OpenAI/EXTENSION_POINTS.md`](modules/Agent/src/OpenAI/EXTENSION_POINTS.md) |
+| Agent authoring and immutable compilation | [`modules/Agent/src/Design/EXTENSION_POINTS.md`](modules/Agent/src/Design/EXTENSION_POINTS.md) |
+| Agent authoring API | [`modules/Agent/src/Api/EXTENSION_POINTS.md`](modules/Agent/src/Api/EXTENSION_POINTS.md) |
+| Foundation Identity external authentication | [`modules/Identity/src/ExternalAuthentication/Core/EXTENSION_POINTS.md`](modules/Identity/src/ExternalAuthentication/Core/EXTENSION_POINTS.md) |
+| Foundation Identity (authentication providers, IAM contracts, permissions, ownership capabilities) | [`foundation/Identity/src/Core/EXTENSION_POINTS.md`](foundation/Identity/src/Core/EXTENSION_POINTS.md) |
+| Foundation Identity ASP.NET Core Identity EF adapter (opt-in framework stores, authentication, session invalidation, and seeding over the shared EF authority) | [`modules/Identity/src/AspNetCoreIdentity/EntityFrameworkCore/EXTENSION_POINTS.md`](modules/Identity/src/AspNetCoreIdentity/EntityFrameworkCore/EXTENSION_POINTS.md) |
+| Foundation Identity EF persistence (opt-in complete IAM authority and provider-configuration backend; OpenIddict boundary) | [`modules/Identity/src/Persistence/EntityFrameworkCore/README.md`](modules/Identity/src/Persistence/EntityFrameworkCore/README.md) |
+| Foundation Data Protection (the host's key ring: fixed application name, opt-in EF key store, certificate at rest, startup warnings) | [`foundation/DataProtection/src/EntityFrameworkCore/EXTENSION_POINTS.md`](foundation/DataProtection/src/EntityFrameworkCore/EXTENSION_POINTS.md) |
+| Assistant workflow module (bounded graph explanation and reviewed designer position changes; broader authoring/troubleshooting tracked in #3442) | [`modules/AI/src/Workflows/Elsa.AI.Workflows/EXTENSION_POINTS.md`](modules/AI/src/Workflows/Elsa.AI.Workflows/EXTENSION_POINTS.md) |
+| Assistant workflow runtime module (read-only Executable and Run context and tools, Runtime-side; spec 1193 slices F and G) | [`modules/AI/src/Workflows/Runtime/EXTENSION_POINTS.md`](modules/AI/src/Workflows/Runtime/EXTENSION_POINTS.md) |
 
 ### Integrations
 
 | Domain | Catalog |
 |---|---|
-| Integrations SDK (connector activities, named HTTP client auth scope) | [`extensions/Integrations/src/Sdk/Elsa.Integrations.Sdk/EXTENSION_POINTS.md`](extensions/Integrations/src/Sdk/Elsa.Integrations.Sdk/EXTENSION_POINTS.md) |
+| Integrations SDK (connector activities, named HTTP client auth scope) | [`modules/Integrations/src/Sdk/Elsa.Integrations.Sdk/EXTENSION_POINTS.md`](modules/Integrations/src/Sdk/Elsa.Integrations.Sdk/EXTENSION_POINTS.md) |
 
 ### Secrets
 
 | Domain | Catalog |
 |---|---|
-| Secrets core (contracts — manager, resolver, repository, store, type and scope providers, audit sink) | [`extensions/Secrets/src/Core/EXTENSION_POINTS.md`](extensions/Secrets/src/Core/EXTENSION_POINTS.md) |
-| Secrets (default services + shell feature registration) | [`extensions/Secrets/src/Elsa.Secrets/EXTENSION_POINTS.md`](extensions/Secrets/src/Elsa.Secrets/EXTENSION_POINTS.md) |
-| Secrets Entity Framework Core persistence (the Secrets persistence family under ADR 0073) | [`extensions/Secrets/src/Persistence/EntityFrameworkCore/EXTENSION_POINTS.md`](extensions/Secrets/src/Persistence/EntityFrameworkCore/EXTENSION_POINTS.md) |
+| Secrets core (contracts — manager, resolver, repository, store, type and scope providers, audit sink) | [`modules/Secrets/src/Core/EXTENSION_POINTS.md`](modules/Secrets/src/Core/EXTENSION_POINTS.md) |
+| Secrets (default services + shell feature registration) | [`modules/Secrets/src/Elsa.Secrets/EXTENSION_POINTS.md`](modules/Secrets/src/Elsa.Secrets/EXTENSION_POINTS.md) |
+| Secrets Entity Framework Core persistence (the Secrets persistence family under ADR 0073) | [`modules/Secrets/src/Persistence/EntityFrameworkCore/EXTENSION_POINTS.md`](modules/Secrets/src/Persistence/EntityFrameworkCore/EXTENSION_POINTS.md) |
 
 ### Connections
 
 | Domain | Catalog |
 |---|---|
-| Connections core (provider-neutral contracts — repository, manager, resolver, credential sources, auth schemes, `SensitiveValue`) | [`extensions/Connections/src/Core/EXTENSION_POINTS.md`](extensions/Connections/src/Core/EXTENSION_POINTS.md) |
-| Connections (default services, http type, built-in schemes, named credentials, REST API and OAuth callback) | [`extensions/Connections/src/Elsa.Connections/EXTENSION_POINTS.md`](extensions/Connections/src/Elsa.Connections/EXTENSION_POINTS.md) |
-| Connections EF persistence (scoped metadata, version checks, secret references and consumer-owned contexts) | [`extensions/Connections/src/Persistence/EntityFrameworkCore/EXTENSION_POINTS.md`](extensions/Connections/src/Persistence/EntityFrameworkCore/EXTENSION_POINTS.md) |
-| Connections Design (publish gate) | [`extensions/Connections/src/Design/EXTENSION_POINTS.md`](extensions/Connections/src/Design/EXTENSION_POINTS.md) |
-| Connections Workflows (http applicator + secret mask) | [`extensions/Connections/src/Workflows/EXTENSION_POINTS.md`](extensions/Connections/src/Workflows/EXTENSION_POINTS.md) |
+| Connections core (provider-neutral contracts — repository, manager, resolver, credential sources, auth schemes, `SensitiveValue`) | [`modules/Connections/src/Core/EXTENSION_POINTS.md`](modules/Connections/src/Core/EXTENSION_POINTS.md) |
+| Connections (default services, http type, built-in schemes, named credentials, REST API and OAuth callback) | [`modules/Connections/src/Elsa.Connections/EXTENSION_POINTS.md`](modules/Connections/src/Elsa.Connections/EXTENSION_POINTS.md) |
+| Connections EF persistence (scoped metadata, version checks, secret references and consumer-owned contexts) | [`modules/Connections/src/Persistence/EntityFrameworkCore/EXTENSION_POINTS.md`](modules/Connections/src/Persistence/EntityFrameworkCore/EXTENSION_POINTS.md) |
+| Connections Design (publish gate) | [`modules/Connections/src/Design/EXTENSION_POINTS.md`](modules/Connections/src/Design/EXTENSION_POINTS.md) |
+| Connections Workflows (http applicator + secret mask) | [`modules/Connections/src/Workflows/EXTENSION_POINTS.md`](modules/Connections/src/Workflows/EXTENSION_POINTS.md) |
 
 ### Persistence
 
 | Domain | Catalog |
 |---|---|
-| Provider-neutral persistence scope | [`IPersistenceAccessContextAccessor`](essentials/src/Persistence/Core/Contracts/IPersistenceAccessContextAccessor.cs) |
-| Entity Framework persistence policy (history table, provider guard, migrate vs validate; shared policy under ADR 0073) | [`essentials/src/Persistence/EntityFramework/EXTENSION_POINTS.md`](essentials/src/Persistence/EntityFramework/EXTENSION_POINTS.md) |
+| Provider-neutral persistence scope | [`IPersistenceAccessContextAccessor`](foundation/Persistence/src/Core/Contracts/IPersistenceAccessContextAccessor.cs) |
+| Entity Framework persistence policy (history table, provider guard, migrate vs validate; shared policy under ADR 0073) | [`foundation/Persistence/src/EntityFramework/EXTENSION_POINTS.md`](foundation/Persistence/src/EntityFramework/EXTENSION_POINTS.md) |
 
 ### Activities
 
 | Domain | Catalog |
 |---|---|
-| Activities flowchart (scoped execution seam + runtime composite activity contracts + gateway policy contract) | [`essentials/src/Activities/Flowchart/EXTENSION_POINTS.md`](essentials/src/Activities/Flowchart/EXTENSION_POINTS.md) |
-| Activities runtime hosting (CLR type registration and secret contracts) | [`ActivitiesRuntimeHostingFeature`](essentials/src/Activities/Runtime/Hosting/ActivitiesRuntimeHostingFeature.cs) |
-| DispatchWorkflow authoring and classic compatibility | [`essentials/src/Activities/DispatchWorkflow/Runtime/EXTENSION_POINTS.md`](essentials/src/Activities/DispatchWorkflow/Runtime/EXTENSION_POINTS.md) |
-| DispatchWorkflow design (options and executable-pin contribution) | [`essentials/src/Activities/DispatchWorkflow/Design/EXTENSION_POINTS.md`](essentials/src/Activities/DispatchWorkflow/Design/EXTENSION_POINTS.md) |
-| Activities HTTP (synchronous-response sink seam; HttpEndpoint/WriteHttpResponse + inbound middleware) | [`extensions/Http/src/Activities/EXTENSION_POINTS.md`](extensions/Http/src/Activities/EXTENSION_POINTS.md) |
-| Activities sequence (runtime composite activity contracts) | [`essentials/src/Activities/Sequence/EXTENSION_POINTS.md`](essentials/src/Activities/Sequence/EXTENSION_POINTS.md) |
-| Activities compensation — CompensationScope (step and compensation slots, `Done`/`Compensated` outcomes, scheduling metadata; structure handler and Draft validator contributions) | [`essentials/src/Activities/Compensation/EXTENSION_POINTS.md`](essentials/src/Activities/Compensation/EXTENSION_POINTS.md) |
-| Activities control-flow — If branch (Then/Else slots, True/False outcomes; `IActivityStructureHandler` contribution) | [`essentials/src/Activities/ControlFlow/If/EXTENSION_POINTS.md`](essentials/src/Activities/ControlFlow/If/EXTENSION_POINTS.md) |
-| Activities control-flow — Switch branches (per-case + default slots; `IActivityStructureHandler` contribution) | [`essentials/src/Activities/ControlFlow/Switch/EXTENSION_POINTS.md`](essentials/src/Activities/ControlFlow/Switch/EXTENSION_POINTS.md) |
-| Activities control-flow — While loop (body slot, `Done` outcome, per-iteration `IterationId`; structure handler contribution) | [`essentials/src/Activities/ControlFlow/While/EXTENSION_POINTS.md`](essentials/src/Activities/ControlFlow/While/EXTENSION_POINTS.md) |
-| Activities control-flow — Do loop (body slot, `Break`/`Done` outcomes, per-iteration `IterationId`; structure handler contribution) | [`essentials/src/Activities/ControlFlow/Do/EXTENSION_POINTS.md`](essentials/src/Activities/ControlFlow/Do/EXTENSION_POINTS.md) |
-| Activities control-flow — For loop (counted iteration; structure handler + consumed runtime extensions) | [`essentials/src/Activities/ControlFlow/For/EXTENSION_POINTS.md`](essentials/src/Activities/ControlFlow/For/EXTENSION_POINTS.md) |
-| Activities control-flow — ForEach loop (collection iteration; structure handler + runtime seam dependencies) | [`essentials/src/Activities/ControlFlow/ForEach/EXTENSION_POINTS.md`](essentials/src/Activities/ControlFlow/ForEach/EXTENSION_POINTS.md) |
-| Activities control-flow — ParallelForEach loop (collection items side by side; structure handler contribution) | [`essentials/src/Activities/ControlFlow/ParallelForEach/EXTENSION_POINTS.md`](essentials/src/Activities/ControlFlow/ParallelForEach/EXTENSION_POINTS.md) |
-| Activities control-flow — Parallel branches (fan-out/join; consumed runtime extension points + structure handler) | [`essentials/src/Activities/ControlFlow/Parallel/EXTENSION_POINTS.md`](essentials/src/Activities/ControlFlow/Parallel/EXTENSION_POINTS.md) |
-| Activities design — reconciliation sources | [`essentials/src/Activities/Design/Reconciliation/Elsa.Activities.Design.Reconciliation/EXTENSION_POINTS.md`](essentials/src/Activities/Design/Reconciliation/Elsa.Activities.Design.Reconciliation/EXTENSION_POINTS.md) |
-| Activities design — CLR reconciliation source contribution | [`essentials/src/Activities/Design/Reconciliation/Clr/EXTENSION_POINTS.md`](essentials/src/Activities/Design/Reconciliation/Clr/EXTENSION_POINTS.md) |
-| Activities design — JSON reconciliation source contribution | [`essentials/src/Activities/Design/Reconciliation/Json/EXTENSION_POINTS.md`](essentials/src/Activities/Design/Reconciliation/Json/EXTENSION_POINTS.md) |
-| Activities design — persistence replacement (Entity Framework Core) | [`essentials/src/Activities/Design/Persistence/EntityFrameworkCore/EXTENSION_POINTS.md`](essentials/src/Activities/Design/Persistence/EntityFrameworkCore/EXTENSION_POINTS.md) |
-| Activities design API — catalog, availability and static public provider diagnostics | [`essentials/src/Activities/Design/Api/EXTENSION_POINTS.md`](essentials/src/Activities/Design/Api/EXTENSION_POINTS.md) |
-| Activities graph design — authoring provider, compiler, dependency discovery, and reference rewriting | [`essentials/src/Activities/Graph/Design/EXTENSION_POINTS.md`](essentials/src/Activities/Graph/Design/EXTENSION_POINTS.md) |
-| Activities graph runtime — compiled graph activity consumer and transient activation | [`essentials/src/Activities/Graph/Runtime/EXTENSION_POINTS.md`](essentials/src/Activities/Graph/Runtime/EXTENSION_POINTS.md) |
-| Activities BPMN Core (authored-document refusal) | [`extensions/Bpmn/src/Core/EXTENSION_POINTS.md`](extensions/Bpmn/src/Core/EXTENSION_POINTS.md) |
-| Activities BPMN design (authored structures and draft validation) | [`extensions/Bpmn/src/Design/EXTENSION_POINTS.md`](extensions/Bpmn/src/Design/EXTENSION_POINTS.md) |
-| Activities BPMN interchange (document importer and exporter replacement) | [`extensions/Bpmn/src/Interchange/EXTENSION_POINTS.md`](extensions/Bpmn/src/Interchange/EXTENSION_POINTS.md) |
+| Activities flowchart (scoped execution seam + runtime composite activity contracts + gateway policy contract) | [`modules/Activities/src/Flowchart/EXTENSION_POINTS.md`](modules/Activities/src/Flowchart/EXTENSION_POINTS.md) |
+| Activities runtime hosting (CLR type registration and secret contracts) | [`ActivitiesRuntimeHostingFeature`](modules/Activities/src/Runtime/Hosting/ActivitiesRuntimeHostingFeature.cs) |
+| DispatchWorkflow authoring and classic compatibility | [`modules/Activities/src/DispatchWorkflow/Runtime/EXTENSION_POINTS.md`](modules/Activities/src/DispatchWorkflow/Runtime/EXTENSION_POINTS.md) |
+| DispatchWorkflow design (options and executable-pin contribution) | [`modules/Activities/src/DispatchWorkflow/Design/EXTENSION_POINTS.md`](modules/Activities/src/DispatchWorkflow/Design/EXTENSION_POINTS.md) |
+| Activities HTTP (synchronous-response sink seam; HttpEndpoint/WriteHttpResponse + inbound middleware) | [`modules/Http/src/Elsa.Activities.Http/EXTENSION_POINTS.md`](modules/Http/src/Elsa.Activities.Http/EXTENSION_POINTS.md) |
+| Activities sequence (runtime composite activity contracts) | [`modules/Activities/src/Sequence/EXTENSION_POINTS.md`](modules/Activities/src/Sequence/EXTENSION_POINTS.md) |
+| Activities compensation — CompensationScope (step and compensation slots, `Done`/`Compensated` outcomes, scheduling metadata; structure handler and Draft validator contributions) | [`modules/Activities/src/Compensation/EXTENSION_POINTS.md`](modules/Activities/src/Compensation/EXTENSION_POINTS.md) |
+| Activities control-flow — If branch (Then/Else slots, True/False outcomes; `IActivityStructureHandler` contribution) | [`modules/Activities/src/ControlFlow/If/EXTENSION_POINTS.md`](modules/Activities/src/ControlFlow/If/EXTENSION_POINTS.md) |
+| Activities control-flow — Switch branches (per-case + default slots; `IActivityStructureHandler` contribution) | [`modules/Activities/src/ControlFlow/Switch/EXTENSION_POINTS.md`](modules/Activities/src/ControlFlow/Switch/EXTENSION_POINTS.md) |
+| Activities control-flow — While loop (body slot, `Done` outcome, per-iteration `IterationId`; structure handler contribution) | [`modules/Activities/src/ControlFlow/While/EXTENSION_POINTS.md`](modules/Activities/src/ControlFlow/While/EXTENSION_POINTS.md) |
+| Activities control-flow — Do loop (body slot, `Break`/`Done` outcomes, per-iteration `IterationId`; structure handler contribution) | [`modules/Activities/src/ControlFlow/Do/EXTENSION_POINTS.md`](modules/Activities/src/ControlFlow/Do/EXTENSION_POINTS.md) |
+| Activities control-flow — For loop (counted iteration; structure handler + consumed runtime extensions) | [`modules/Activities/src/ControlFlow/For/EXTENSION_POINTS.md`](modules/Activities/src/ControlFlow/For/EXTENSION_POINTS.md) |
+| Activities control-flow — ForEach loop (collection iteration; structure handler + runtime seam dependencies) | [`modules/Activities/src/ControlFlow/ForEach/EXTENSION_POINTS.md`](modules/Activities/src/ControlFlow/ForEach/EXTENSION_POINTS.md) |
+| Activities control-flow — ParallelForEach loop (collection items side by side; structure handler contribution) | [`modules/Activities/src/ControlFlow/ParallelForEach/EXTENSION_POINTS.md`](modules/Activities/src/ControlFlow/ParallelForEach/EXTENSION_POINTS.md) |
+| Activities control-flow — Parallel branches (fan-out/join; consumed runtime extension points + structure handler) | [`modules/Activities/src/ControlFlow/Parallel/EXTENSION_POINTS.md`](modules/Activities/src/ControlFlow/Parallel/EXTENSION_POINTS.md) |
+| Activities design — reconciliation sources | [`modules/Activities/src/Design/Reconciliation/Elsa.Activities.Design.Reconciliation/EXTENSION_POINTS.md`](modules/Activities/src/Design/Reconciliation/Elsa.Activities.Design.Reconciliation/EXTENSION_POINTS.md) |
+| Activities design — CLR reconciliation source contribution | [`modules/Activities/src/Design/Reconciliation/Clr/EXTENSION_POINTS.md`](modules/Activities/src/Design/Reconciliation/Clr/EXTENSION_POINTS.md) |
+| Activities design — JSON reconciliation source contribution | [`modules/Activities/src/Design/Reconciliation/Json/EXTENSION_POINTS.md`](modules/Activities/src/Design/Reconciliation/Json/EXTENSION_POINTS.md) |
+| Activities design — persistence replacement (Entity Framework Core) | [`modules/Activities/src/Design/Persistence/EntityFrameworkCore/EXTENSION_POINTS.md`](modules/Activities/src/Design/Persistence/EntityFrameworkCore/EXTENSION_POINTS.md) |
+| Activities design API — catalog, availability and static public provider diagnostics | [`modules/Activities/src/Design/Api/EXTENSION_POINTS.md`](modules/Activities/src/Design/Api/EXTENSION_POINTS.md) |
+| Activities graph design — authoring provider, compiler, dependency discovery, and reference rewriting | [`modules/Activities/src/Graph/Design/EXTENSION_POINTS.md`](modules/Activities/src/Graph/Design/EXTENSION_POINTS.md) |
+| Activities graph runtime — compiled graph activity consumer and transient activation | [`modules/Activities/src/Graph/Runtime/EXTENSION_POINTS.md`](modules/Activities/src/Graph/Runtime/EXTENSION_POINTS.md) |
+| Activities BPMN Core (authored-document refusal) | [`modules/Bpmn/src/Core/EXTENSION_POINTS.md`](modules/Bpmn/src/Core/EXTENSION_POINTS.md) |
+| Activities BPMN design (authored structures and draft validation) | [`modules/Bpmn/src/Design/EXTENSION_POINTS.md`](modules/Bpmn/src/Design/EXTENSION_POINTS.md) |
+| Activities BPMN interchange (document importer and exporter replacement) | [`modules/Bpmn/src/Interchange/EXTENSION_POINTS.md`](modules/Bpmn/src/Interchange/EXTENSION_POINTS.md) |
 
 ### Workflows
 
 | Domain | Catalog |
 |---|---|
-| Workflows design — model, activity-input option providers, mutation events, commands, diff engine, safe folder deletion | [`essentials/src/Workflows/Design/Api/EXTENSION_POINTS.md`](essentials/src/Workflows/Design/Api/EXTENSION_POINTS.md) |
-| Workflows design — draft validators | [`essentials/src/Workflows/Design/Validations/Elsa.Workflows.Design.Validations/EXTENSION_POINTS.md`](essentials/src/Workflows/Design/Validations/Elsa.Workflows.Design.Validations/EXTENSION_POINTS.md) |
-| Workflows design — reconciliation sources | [`essentials/src/Workflows/Design/Reconciliation/Elsa.Workflows.Design.Reconciliation/EXTENSION_POINTS.md`](essentials/src/Workflows/Design/Reconciliation/Elsa.Workflows.Design.Reconciliation/EXTENSION_POINTS.md) |
-| Workflows design — JSON reconciliation source contribution and catalog reader/writer | [`essentials/src/Workflows/Design/Reconciliation/Json/EXTENSION_POINTS.md`](essentials/src/Workflows/Design/Reconciliation/Json/EXTENSION_POINTS.md) |
-| Workflows design — persistence commands and stores (opt-in EF Core) | [`essentials/src/Workflows/Design/Persistence/EntityFrameworkCore/EXTENSION_POINTS.md`](essentials/src/Workflows/Design/Persistence/EntityFrameworkCore/EXTENSION_POINTS.md) |
-| Workflows publishing engine — compiler, slot authority/policy/preflight, publication activation, compilation fan-in, and activity-template registries | [`essentials/src/Workflows/Publishing/Elsa.Workflows.Publishing/EXTENSION_POINTS.md`](essentials/src/Workflows/Publishing/Elsa.Workflows.Publishing/EXTENSION_POINTS.md) |
-| Workflows publishing API — HTTP endpoints, transport authorization, and activity-draft publish/test-run | [`essentials/src/Workflows/Publishing/Api/EXTENSION_POINTS.md`](essentials/src/Workflows/Publishing/Api/EXTENSION_POINTS.md) |
-| Workflows publishing core — authority and projection contracts | [`essentials/src/Workflows/Publishing/Core/EXTENSION_POINTS.md`](essentials/src/Workflows/Publishing/Core/EXTENSION_POINTS.md) |
+| Workflows design — model, activity-input option providers, mutation events, commands, diff engine, safe folder deletion | [`modules/Workflows/src/Design/Api/EXTENSION_POINTS.md`](modules/Workflows/src/Design/Api/EXTENSION_POINTS.md) |
+| Workflows design — draft validators | [`modules/Workflows/src/Design/Validations/Elsa.Workflows.Design.Validations/EXTENSION_POINTS.md`](modules/Workflows/src/Design/Validations/Elsa.Workflows.Design.Validations/EXTENSION_POINTS.md) |
+| Workflows design — reconciliation sources | [`modules/Workflows/src/Design/Reconciliation/Elsa.Workflows.Design.Reconciliation/EXTENSION_POINTS.md`](modules/Workflows/src/Design/Reconciliation/Elsa.Workflows.Design.Reconciliation/EXTENSION_POINTS.md) |
+| Workflows design — JSON reconciliation source contribution and catalog reader/writer | [`modules/Workflows/src/Design/Reconciliation/Json/EXTENSION_POINTS.md`](modules/Workflows/src/Design/Reconciliation/Json/EXTENSION_POINTS.md) |
+| Workflows design — persistence commands and stores (opt-in EF Core) | [`modules/Workflows/src/Design/Persistence/EntityFrameworkCore/EXTENSION_POINTS.md`](modules/Workflows/src/Design/Persistence/EntityFrameworkCore/EXTENSION_POINTS.md) |
+| Workflows publishing engine — compiler, slot authority/policy/preflight, publication activation, compilation fan-in, and activity-template registries | [`modules/Workflows/src/Publishing/Elsa.Workflows.Publishing/EXTENSION_POINTS.md`](modules/Workflows/src/Publishing/Elsa.Workflows.Publishing/EXTENSION_POINTS.md) |
+| Workflows publishing API — HTTP endpoints, transport authorization, and activity-draft publish/test-run | [`modules/Workflows/src/Publishing/Api/EXTENSION_POINTS.md`](modules/Workflows/src/Publishing/Api/EXTENSION_POINTS.md) |
+| Workflows publishing core — authority and projection contracts | [`modules/Workflows/src/Publishing/Core/EXTENSION_POINTS.md`](modules/Workflows/src/Publishing/Core/EXTENSION_POINTS.md) |
 | User Tasks (forms, work ownership, history and recovery) | [User Tasks](docs/user-tasks.md) |
-| Workflows runtime contracts (publication, execution, and storage boundaries) | [Runtime Core contracts](essentials/src/Workflows/Runtime/Core/Contracts/) |
-| Runtime History (Actor-backed reads and retained run activity evidence) | [Runtime API catalog](essentials/src/Workflows/Runtime/KernelApi/EXTENSION_POINTS.md) |
-| Workflows runtime — HTTP endpoint behaviour | [`extensions/Http/src/Workflows/Runtime/EXTENSION_POINTS.md`](extensions/Http/src/Workflows/Runtime/EXTENSION_POINTS.md) |
-| Workflows runtime — kernel host (publications on the clean-slate kernel: coordinator, trigger extractor, schedule actors, shell feature; in-process hosting's secret mask and connection admission) | [`essentials/src/Workflows/Runtime/KernelHost/EXTENSION_POINTS.md`](essentials/src/Workflows/Runtime/KernelHost/EXTENSION_POINTS.md) |
-| Workflows runtime — kernel API (execution, test runs, executable inspection and retained run details) | [`essentials/src/Workflows/Runtime/KernelApi/EXTENSION_POINTS.md`](essentials/src/Workflows/Runtime/KernelApi/EXTENSION_POINTS.md) |
+| Workflows runtime contracts (publication, execution, and storage boundaries) | [Runtime Core contracts](engine/src/Runtime/Core/Contracts/) |
+| Runtime History (Actor-backed reads and retained run activity evidence) | [Runtime API catalog](modules/Workflows/src/Runtime/Api/Elsa.Workflows.Runtime.Api/Runs/EXTENSION_POINTS.md) |
+| Workflows runtime — HTTP endpoint behaviour | [`modules/Http/src/Elsa.Workflows.Runtime.Http/EXTENSION_POINTS.md`](modules/Http/src/Elsa.Workflows.Runtime.Http/EXTENSION_POINTS.md) |
+| Workflows runtime — engine host (publications on the engine: coordinator, trigger extractor, schedule actors, shell feature; in-process hosting's secret mask and connection admission) | [`engine/src/Serving/EXTENSION_POINTS.md`](engine/src/Serving/EXTENSION_POINTS.md) |
+| Workflows runtime — engine API (execution, test runs, executable inspection and retained run details) | [`modules/Workflows/src/Runtime/Api/Elsa.Workflows.Runtime.Api/Runs/EXTENSION_POINTS.md`](modules/Workflows/src/Runtime/Api/Elsa.Workflows.Runtime.Api/Runs/EXTENSION_POINTS.md) |
 | Workflows runtime — actor wait and recovery lifecycle | [Durable resumption](docs/runtime-durable-resumption.md) |
 
 ### Decisions
 
 | Domain | Catalog |
 |---|---|
-| Decision compilation and evaluation | [Decisions evaluator](extensions/Decisions/src/Elsa.Decisions/EXTENSION_POINTS.md) |
-| Decision persistence ports | [Decisions persistence](extensions/Decisions/src/Persistence/Core/EXTENSION_POINTS.md) |
-| Decision authoring and completed tests | [Decisions design](extensions/Decisions/src/Design/EXTENSION_POINTS.md) |
-| Decision API and permission contributions | [Decisions API](extensions/Decisions/src/Api/EXTENSION_POINTS.md) |
-| Studio authoring and version selection | [Decisions Studio](extensions/Decisions/studio/Elsa.Studio.Decisions/EXTENSION_POINTS.md) |
+| Decision compilation and evaluation | [Decisions evaluator](modules/Decisions/src/Elsa.Decisions/EXTENSION_POINTS.md) |
+| Decision persistence ports | [Decisions persistence](modules/Decisions/src/Persistence/Core/EXTENSION_POINTS.md) |
+| Decision authoring and completed tests | [Decisions design](modules/Decisions/src/Design/EXTENSION_POINTS.md) |
+| Decision API and permission contributions | [Decisions API](modules/Decisions/src/Api/EXTENSION_POINTS.md) |
+| Studio authoring and version selection | [Decisions Studio](modules/Decisions/studio/Elsa.Studio.Decisions/EXTENSION_POINTS.md) |
 
 ### Legacy
 
 | Domain | Catalog |
 |---|---|
-| Elsa3 activities import (JSON source for legacy activity definitions) | [`extensions/Elsa3/src/Activities/Design/Import/Elsa3.Activities.Design.Import/EXTENSION_POINTS.md`](extensions/Elsa3/src/Activities/Design/Import/Elsa3.Activities.Design.Import/EXTENSION_POINTS.md) |
-| Elsa3 activities import publishing (adapter to the activity publisher) | [`extensions/Elsa3/src/Activities/Design/Import/Publishing/EXTENSION_POINTS.md`](extensions/Elsa3/src/Activities/Design/Import/Publishing/EXTENSION_POINTS.md) |
-| Elsa3 JSON reconciliation (folder import at engine start) | [`extensions/Elsa3/src/Activities/Design/Import/Reconciliation/EXTENSION_POINTS.md`](extensions/Elsa3/src/Activities/Design/Import/Reconciliation/EXTENSION_POINTS.md) |
-| Elsa3 mapping (workflow definition import boundary) | [`extensions/Elsa3/src/Mapping/EXTENSION_POINTS.md`](extensions/Elsa3/src/Mapping/EXTENSION_POINTS.md) |
+| Elsa3 activities import (JSON source for legacy activity definitions) | [`modules/Elsa3/src/Activities/Design/Import/Elsa3.Activities.Design.Import/EXTENSION_POINTS.md`](modules/Elsa3/src/Activities/Design/Import/Elsa3.Activities.Design.Import/EXTENSION_POINTS.md) |
+| Elsa3 activities import publishing (adapter to the activity publisher) | [`modules/Elsa3/src/Activities/Design/Import/Publishing/EXTENSION_POINTS.md`](modules/Elsa3/src/Activities/Design/Import/Publishing/EXTENSION_POINTS.md) |
+| Elsa3 JSON reconciliation (folder import at engine start) | [`modules/Elsa3/src/Activities/Design/Import/Reconciliation/EXTENSION_POINTS.md`](modules/Elsa3/src/Activities/Design/Import/Reconciliation/EXTENSION_POINTS.md) |
+| Elsa3 mapping (workflow definition import boundary) | [`modules/Elsa3/src/Mapping/EXTENSION_POINTS.md`](modules/Elsa3/src/Mapping/EXTENSION_POINTS.md) |
 
 ### Diagnostics
 
 | Domain | Catalog |
 |---|---|
-| Diagnostics persistence lifecycle (bounded drain, durable acknowledgement, readiness, observability) | [`extensions/Diagnostics/src/Persistence/EXTENSION_POINTS.md`](extensions/Diagnostics/src/Persistence/EXTENSION_POINTS.md) |
-| Structured logs (log store, live feed, sink, source provider) | [`extensions/Diagnostics.StructuredLogs/src/Elsa.Diagnostics.StructuredLogs/EXTENSION_POINTS.md`](extensions/Diagnostics.StructuredLogs/src/Elsa.Diagnostics.StructuredLogs/EXTENSION_POINTS.md) |
-| OpenTelemetry (telemetry store, live feed, ingestor, redactor, trusted OTLP authentication/context, source registry, provider, collector config) | [`extensions/Diagnostics.OpenTelemetry/src/Elsa.Diagnostics.OpenTelemetry/EXTENSION_POINTS.md`](extensions/Diagnostics.OpenTelemetry/src/Elsa.Diagnostics.OpenTelemetry/EXTENSION_POINTS.md) |
+| Diagnostics persistence lifecycle (bounded drain, durable acknowledgement, readiness, observability) | [`modules/Diagnostics/src/Persistence/EXTENSION_POINTS.md`](modules/Diagnostics/src/Persistence/EXTENSION_POINTS.md) |
+| Structured logs (log store, live feed, sink, source provider) | [`modules/Diagnostics.StructuredLogs/src/Elsa.Diagnostics.StructuredLogs/EXTENSION_POINTS.md`](modules/Diagnostics.StructuredLogs/src/Elsa.Diagnostics.StructuredLogs/EXTENSION_POINTS.md) |
+| OpenTelemetry (telemetry store, live feed, ingestor, redactor, trusted OTLP authentication/context, source registry, provider, collector config) | [`modules/Diagnostics.OpenTelemetry/src/Elsa.Diagnostics.OpenTelemetry/EXTENSION_POINTS.md`](modules/Diagnostics.OpenTelemetry/src/Elsa.Diagnostics.OpenTelemetry/EXTENSION_POINTS.md) |
 
 ---
 
@@ -227,29 +227,29 @@ not automatic constitution violations.
 
 ## Studio
 
-- [Dashboard native API](extensions/Dashboard/src/Api/EXTENSION_POINTS.md)
+- [Dashboard native API](modules/Dashboard/src/Api/EXTENSION_POINTS.md)
 
-- [Dashboard definition persistence](extensions/Dashboard/src/Persistence/EntityFrameworkCore/EXTENSION_POINTS.md)
+- [Dashboard definition persistence](modules/Dashboard/src/Persistence/EntityFrameworkCore/EXTENSION_POINTS.md)
 
-- [Dashboard native management](extensions/Dashboard/src/Management/EXTENSION_POINTS.md)
+- [Dashboard native management](modules/Dashboard/src/Management/EXTENSION_POINTS.md)
 
-- [Dashboard query, resource and authoring contracts](extensions/Dashboard/src/Core/EXTENSION_POINTS.md)
+- [Dashboard query, resource and authoring contracts](modules/Dashboard/src/Core/EXTENSION_POINTS.md)
 
-- [External sign-in Studio module and standalone management client](extensions/Identity/studio/Elsa.Studio.Identity.ExternalAuthentication/README.md)
+- [External sign-in Studio module and standalone management client](modules/Identity/studio/Elsa.Studio.Identity.ExternalAuthentication/README.md)
 
 - [Studio server contracts and frontend lifecycle catalog](studio/src/essentials/Elsa.Studio.Api/EXTENSION_POINTS.md)
-- [Activity Definitions collection Tools Slot](extensions/Workflows/studio/Elsa.Studio.Workflows/EXTENSION_POINTS.md#activity-definitions-collection-actions)
+- [Activity Definitions collection Tools Slot](modules/Workflows/studio/Elsa.Studio.Workflows/EXTENSION_POINTS.md#activity-definitions-collection-actions)
 - [Language-owned expression scope preservation](studio/src/essentials/Elsa.Studio.Api/EXTENSION_POINTS.md#expression-scope-preservation-sdk--elsastudiohosting)
-- [API capability contributor catalog](essentials/src/Api/Capabilities/Elsa.Api.Capabilities/EXTENSION_POINTS.md)
+- [API capability contributor catalog](foundation/Api/src/Capabilities/Elsa.Api.Capabilities/EXTENSION_POINTS.md)
 
-- [Workflow inspection authorization](essentials/src/Workflows/Runtime/Inspection/Core/EXTENSION_POINTS.md)
+- [Workflow inspection authorization](engine/src/Runtime/Inspection/Core/EXTENSION_POINTS.md)
 
-- [Workflow Dashboard source](extensions/Dashboard/src/Workflows/Queries/EXTENSION_POINTS.md)
+- [Workflow Dashboard source](modules/Dashboard/src/Workflows/Queries/EXTENSION_POINTS.md)
 
-- [Studio Dashboard routes and Weaver contributions](extensions/Dashboard/studio/Elsa.Studio.Dashboard/EXTENSION_POINTS.md)
+- [Studio Dashboard routes and assistant contributions](modules/Dashboard/studio/Elsa.Studio.Dashboard/EXTENSION_POINTS.md)
 
-- [Weaver Dashboard authoring](extensions/Weaver/src/Dashboard/EXTENSION_POINTS.md)
+- [Assistant Dashboard authoring](modules/AI/src/Dashboard/EXTENSION_POINTS.md)
 
-- [Copilot SDK adapter boundary](extensions/Weaver/src/GitHubCopilot/EXTENSION_POINTS.md)
+- [Copilot SDK adapter boundary](modules/AI/src/GitHubCopilot/EXTENSION_POINTS.md)
 
-- [Independent Acme Processing dataset module](extensions/Examples/src/Acme.Processing/Module/EXTENSION_POINTS.md)
+- [Independent Acme Processing dataset module](modules/Examples/src/Acme.Processing/Module/EXTENSION_POINTS.md)

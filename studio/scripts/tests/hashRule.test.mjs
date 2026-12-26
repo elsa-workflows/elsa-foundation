@@ -7,7 +7,7 @@ const repoRoot = resolve(import.meta.dirname, "../../..");
 const eslint = new ESLint({ cwd: repoRoot, overrideConfigFile: join(repoRoot, "studio/eslint.config.js") });
 const sdk = "studio/src/essentials/Elsa.Studio.Hosting/Client/src/sdk/";
 
-async function refusals(code, path = "extensions/Sample/studio/Elsa.Studio.Sample/Client/src/sample.ts") {
+async function refusals(code, path = "modules/Sample/studio/Elsa.Studio.Sample/Client/src/sample.ts") {
   const [result] = await eslint.lintText(code, { filePath: join(repoRoot, path) });
   assert.ok(!result.messages.some(message => message.fatal), JSON.stringify(result.messages));
   return result.messages.filter(message => message.ruleId === "no-restricted-syntax").length;

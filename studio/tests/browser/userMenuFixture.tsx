@@ -4,18 +4,18 @@ import { DialogHost } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/
 import { ShellFrame } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/shell/ShellFrame";
 import { getStudioNavigation } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/navigation/studioNavigation";
 import { StudioAuthBoundary, createStudioAuthManager } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/auth/studioAuth";
-import { WeaverLauncher } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/weaver/WeaverLauncher";
-import type { WeaverSessionIndicatorSession } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/weaver/WeaverSessionIndicator";
+import { AssistantLauncher } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/assistant/AssistantLauncher";
+import type { AssistantSessionIndicatorSession } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/assistant/AssistantSessionIndicator";
 import type { StudioNavigationContribution } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/sdk";
 import "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/styles.css";
 import { setAppearanceMode } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/appearance";
 
 const fixtureQuery = new URLSearchParams(window.location.search);
 const dark = fixtureQuery.get("theme") === "dark";
-const weaverVariant = fixtureQuery.get("weaver") ?? "0";
-const showWeaver = weaverVariant !== "0";
+const assistantVariant = fixtureQuery.get("assistant") ?? "0";
+const showAssistant = assistantVariant !== "0";
 const showAccount = fixtureQuery.get("account") !== "off";
-const weaverSessions: WeaverSessionIndicatorSession[] = weaverVariant === "dense"
+const assistantSessions: AssistantSessionIndicatorSession[] = assistantVariant === "dense"
   ? [
       {
         id: "active",
@@ -30,7 +30,7 @@ const weaverSessions: WeaverSessionIndicatorSession[] = weaverVariant === "dense
       { id: "blocked", title: "Blocked run", status: "blocked" },
       { id: "failed", title: "Failed run", status: "failed" }
     ]
-  : showWeaver
+  : showAssistant
     ? [
         { id: "active", title: "Workflow review", status: "active", pendingProposals: 2 },
         { id: "waiting", title: "Waiting for input", status: "waiting" }
@@ -46,13 +46,13 @@ const moduleNavigation: StudioNavigationContribution[] = [
 const authManager = createStudioAuthManager({ auth: { enabled: fixtureQuery.get("auth") !== "off" } }, window.location.origin);
 
 export function UserMenuFixture() {
-  const [weaverOpen, setWeaverOpen] = React.useState(false);
+  const [assistantOpen, setAssistantOpen] = React.useState(false);
   setAppearanceMode(dark ? "dark" : "light");
 
   return (
     <StudioAuthBoundary manager={authManager}>
       <ShellFrame
-        assistantAction={showWeaver ? <WeaverLauncher open={weaverOpen} sessions={weaverSessions} onClick={() => setWeaverOpen(open => !open)} /> : undefined}
+        assistantAction={showAssistant ? <AssistantLauncher open={assistantOpen} sessions={assistantSessions} onClick={() => setAssistantOpen(open => !open)} /> : undefined}
         accountAction={showAccount ? <UserMenu /> : undefined}
         navigation={getStudioNavigation(moduleNavigation)}
         panels={[]}

@@ -46,7 +46,7 @@ type UserMenuOptions = {
   theme?: "light" | "dark";
   displayName?: string;
   signedIn?: boolean;
-  weaver?: boolean | "dense";
+  assistant?: boolean | "dense";
   account?: boolean;
   authEnabled?: boolean;
   branding?: StudioBrandingConfig;
@@ -61,7 +61,7 @@ async function openShell(page: Page, options: UserMenuOptions = {}) {
   const query = new URLSearchParams({
     mode: "user-menu",
     theme,
-    weaver: options.weaver === "dense" ? "dense" : options.weaver ? "1" : "0",
+    assistant: options.assistant === "dense" ? "dense" : options.assistant ? "1" : "0",
     auth: options.authEnabled === false ? "off" : "on",
     account: options.account === false ? "off" : "on"
   });
@@ -112,7 +112,7 @@ async function readShellGeometry(page: Page) {
       actions: dimensions(actions),
       content: dimensions(content),
       controls: {
-        weaver: describe(".topbar-actions .weaver-launcher"),
+        assistant: describe(".topbar-actions .assistant-launcher"),
         github: describe('.topbar-actions a[aria-label="GitHub"]'),
         documentation: describe('.topbar-actions a[aria-label="Documentation"]'),
         account: describe(".topbar-actions .user-menu-button")
@@ -201,23 +201,23 @@ test.describe("shell user menu", () => {
       await page.setViewportSize({ width, height: 900 });
       await page.emulateMedia({ reducedMotion: "reduce" });
       const displayName = "Administrator";
-      await openShell(page, { displayName, weaver: true });
+      await openShell(page, { displayName, assistant: true });
 
       const before = await readShellGeometry(page);
       const beforeScreenshot = await page.screenshot();
       const accountBounds = await account(page, displayName).boundingBox();
-      const launcherBounds = await page.locator(".weaver-launcher").boundingBox();
+      const launcherBounds = await page.locator(".assistant-launcher").boundingBox();
       expect(accountBounds).not.toBeNull();
       expect(launcherBounds).not.toBeNull();
-      const launcher = page.locator(".weaver-launcher");
+      const launcher = page.locator(".assistant-launcher");
       await expect(launcher).toBeVisible();
-      await expect(page.locator(".weaver-session-indicator")).toContainText("1 waiting");
+      await expect(page.locator(".assistant-session-indicator")).toContainText("1 waiting");
       await page.mouse.click(launcherBounds!.x + launcherBounds!.width / 2, launcherBounds!.y + launcherBounds!.height / 2);
       await expect(launcher).toHaveAttribute("aria-expanded", "true");
       await page.mouse.click(launcherBounds!.x + launcherBounds!.width / 2, launcherBounds!.y + launcherBounds!.height / 2);
       await expect(launcher).toHaveAttribute("aria-expanded", "false");
-      const afterWeaver = await readShellGeometry(page);
-      const afterWeaverScreenshot = await page.screenshot();
+      const afterAssistant = await readShellGeometry(page);
+      const afterAssistantScreenshot = await page.screenshot();
 
       // Use a physical pointer at the button center; locator.click() can itself scroll an offscreen target.
       await page.mouse.click(Math.min(accountBounds!.x + accountBounds!.width / 2, width - 2), accountBounds!.y + accountBounds!.height / 2);
@@ -229,7 +229,7 @@ test.describe("shell user menu", () => {
       const afterClose = await readShellGeometry(page);
 
       await attachShellGeometry(`account-scroll-${width}-before`, before, beforeScreenshot);
-      await attachShellGeometry(`account-scroll-${width}-after-weaver`, afterWeaver, afterWeaverScreenshot);
+      await attachShellGeometry(`account-scroll-${width}-after-assistant`, afterAssistant, afterAssistantScreenshot);
       await attachShellGeometry(`account-scroll-${width}-after-close`, afterClose, await page.screenshot());
 
       const controls = Object.values(before.controls).filter((control): control is NonNullable<typeof control> => control !== null);
@@ -238,11 +238,11 @@ test.describe("shell user menu", () => {
         actionsHaveNoHorizontalOverflow: before.actions.scrollWidth === before.actions.clientWidth,
         frameHasNoHorizontalOverflow: before.frame.scrollWidth === before.frame.clientWidth,
         documentHasNoHorizontalOverflow: before.document.scrollWidth === before.document.clientWidth,
-        documentScrollAfterWeaver: afterWeaver.document.scrollX,
+        documentScrollAfterAssistant: afterAssistant.document.scrollX,
         documentScrollAfterOpen: afterOpen.document.scrollX,
         documentScrollAfterEscape: afterClose.document.scrollX,
-        frameScrollAfterWeaver: afterWeaver.frame.scrollLeft,
-        contentLeftAfterWeaver: afterWeaver.content.left,
+        frameScrollAfterAssistant: afterAssistant.frame.scrollLeft,
+        contentLeftAfterAssistant: afterAssistant.content.left,
         frameScrollAfterOpen: afterOpen.frame.scrollLeft,
         frameScrollAfterEscape: afterClose.frame.scrollLeft,
         contentLeftAfterEscape: afterClose.content.left
@@ -252,11 +252,11 @@ test.describe("shell user menu", () => {
         actionsHaveNoHorizontalOverflow: true,
         frameHasNoHorizontalOverflow: true,
         documentHasNoHorizontalOverflow: true,
-        documentScrollAfterWeaver: before.document.scrollX,
+        documentScrollAfterAssistant: before.document.scrollX,
         documentScrollAfterOpen: before.document.scrollX,
         documentScrollAfterEscape: before.document.scrollX,
-        frameScrollAfterWeaver: before.frame.scrollLeft,
-        contentLeftAfterWeaver: before.content.left,
+        frameScrollAfterAssistant: before.frame.scrollLeft,
+        contentLeftAfterAssistant: before.content.left,
         frameScrollAfterOpen: before.frame.scrollLeft,
         frameScrollAfterEscape: before.frame.scrollLeft,
         contentLeftAfterEscape: before.content.left
@@ -270,7 +270,7 @@ test.describe("shell user menu", () => {
   for (const width of [640, 641, 1024, 1025]) {
     test(`changes narrow header density at ${width}px`, async ({ page }) => {
       await page.setViewportSize({ width, height: 900 });
-      await openShell(page, { displayName: "Administrator", weaver: true });
+      await openShell(page, { displayName: "Administrator", assistant: true });
       const geometry = await readShellGeometry(page);
       expectHeaderToFit(geometry, width);
       // The account is at the foot of the area rail, or in the top bar when a phone has the areas at the bottom.
@@ -305,19 +305,19 @@ test.describe("shell user menu", () => {
     await expect(signOut).toBeInViewport({ ratio: 1 });
   });
 
-  test("fits a dense Weaver status summary into a 320px top bar as an icon", async ({ page }) => {
+  test("fits a dense assistant status summary into a 320px top bar as an icon", async ({ page }) => {
     await page.setViewportSize({ width: 320, height: 900 });
-    await openShell(page, { displayName: "Administrator", weaver: "dense" });
+    await openShell(page, { displayName: "Administrator", assistant: "dense" });
     const geometry = await readShellGeometry(page);
-    await attachShellGeometry("dense-weaver-320", geometry, await page.screenshot());
-    const indicator = page.locator(".weaver-session-indicator");
-    await expect(indicator).toHaveAttribute("aria-label", "1 active or background Weaver sessions, 2 waiting, 1 blocked, 1 failed, 3 pending proposals, 2 pending artifacts, 1 pending prompts, 1 child sessions");
-    expect(geometry.controls.weaver).not.toBeNull();
+    await attachShellGeometry("dense-assistant-320", geometry, await page.screenshot());
+    const indicator = page.locator(".assistant-session-indicator");
+    await expect(indicator).toHaveAttribute("aria-label", "1 active or background assistant sessions, 2 waiting, 1 blocked, 1 failed, 3 pending proposals, 2 pending artifacts, 1 pending prompts, 1 child sessions");
+    expect(geometry.controls.assistant).not.toBeNull();
     expectHeaderToFit(geometry, 320);
   });
 
   test("keeps the product links when the shell omits the account action", async ({ page }) => {
-    await openShell(page, { account: false, weaver: true });
+    await openShell(page, { account: false, assistant: true });
     await expect(page.locator(".user-menu-button")).toHaveCount(0);
     await expect(page.getByRole("link", { name: "GitHub" })).toHaveAttribute("href", "https://github.com/elsa-workflows/elsa-foundation");
     await expect(page.getByRole("link", { name: "Documentation" })).toHaveAttribute("href", "https://docs.elsaworkflows.io");
@@ -326,7 +326,7 @@ test.describe("shell user menu", () => {
 
   test("switches the appearance at 320px when sign-in is off", async ({ page }) => {
     await page.setViewportSize({ width: 320, height: 900 });
-    await openShell(page, { authEnabled: false, weaver: true });
+    await openShell(page, { authEnabled: false, assistant: true });
     expectHeaderToFit(await readShellGeometry(page), 320);
     await page.getByRole("button", { name: "Appearance", exact: true }).click();
     await expect(page.getByRole("menuitem")).toHaveCount(0);

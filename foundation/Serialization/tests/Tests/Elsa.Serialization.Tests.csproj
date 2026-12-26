@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <IsTestProject>true</IsTestProject>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection" />
+    <PackageReference Include="xunit" />
+    <PackageReference Include="Xunit.SkippableFact" />
+    <PackageReference Include="xunit.runner.visualstudio" />
+    <PackageReference Include="coverlet.collector" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="../HashVectors/json-hash-vectors.json" LogicalName="JsonHashInput.Vectors.json" />
+    <ProjectReference Include="..\..\src\SystemText\Elsa.Serialization.SystemText.csproj" />
+    <ProjectReference Include="..\..\src\Core\Elsa.Serialization.Core.csproj" />
+    <ProjectReference Include="..\..\..\Primitives\src\Primitives\Elsa.Primitives.csproj" />
+    <ProjectReference Include="..\..\..\Events\src\Elsa.Events\Elsa.Events.csproj" />
+    <ProjectReference Include="..\Testing\Elsa.Serialization.Testing.csproj" />
+  </ItemGroup>
+
+</Project>

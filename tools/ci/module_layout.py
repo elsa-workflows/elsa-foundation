@@ -16,13 +16,10 @@ import sys
 from new_mess import COMMENT_OR_LITERAL, blank, blobs, is_production, moves, read_blobs
 
 TYPE_FOLDERS = {"Models", "Services", "Contracts", "Helpers", "Extensions", "Requests", "Endpoints"}
-# Puts the modules together into one package for apps, so it may reference them. It moves next to hosts/ in the freeze.
-COMPOSITION = "extensions/Hosting/"
-MODULE = re.compile(r"^(?!server/|studio/)(?:[^/]+/src|[^/]+)/[^/]+/")
+MODULE = re.compile(r"^(?!hosts/|studio/)(?:[^/]+/src|[^/]+)/[^/]+/")
 NAMESPACE = re.compile(r"^namespace\s+([\w.]+)", re.MULTILINE)
 USING = re.compile(r"^using\s+(?:static\s+)?([\w.]+);", re.MULTILINE)
 ROOT_NAMESPACE = re.compile(r"<RootNamespace>\s*([\w.]+)\s*</RootNamespace>")
-REFERENCE = re.compile(r"<ProjectReference\s[^>]*Include=\"([^\"]+)\"")
 INTERFACE = re.compile(r"^[ \t]*(?:public|internal)\s+(?:partial\s+)?interface\s+(I[A-Z]\w*)", re.MULTILINE)
 TYPE = re.compile(r"\b(?P<abstract>abstract\s+(?:partial\s+)?)?(?P<kind>interface|class|record(?:\s+(?:class|struct))?|struct)\s+"
                   r"(?P<name>\w+)(?P<rest>[^;{]*)")
@@ -60,16 +57,6 @@ class Layout:
             return None
         root = ROOT_NAMESPACE.search(self.projects[str(project)])
         return ".".join([root[1] if root else project.stem, *folder.relative_to(project.parent).parts])
-
-    def references(self, path: str) -> set[str]:
-        """The projects a project references, as repository paths."""
-        found = set()
-        for include in REFERENCE.findall(self.projects[path]):
-            parts = list(PurePosixPath(path).parent.parts)
-            for part in include.replace("\\", "/").split("/"):
-                parts = parts[:-1] if part == ".." else [*parts, part]
-            found.add("/".join(parts))
-        return found
 
     def interfaces(self) -> dict[str, str]:
         return {name: path for path, source in self.sources.items() for name in INTERFACE.findall(source)}
@@ -128,9 +115,6 @@ def find_problems(base: Layout, head: Layout, moved: dict[str, str]) -> list[tup
             problems.append((path, f"{folder}/ is named after a kind of type. Name the folder after what the code does."))
             continue
         check_source(base, head, moved.get(path, path), path, problems)
-    for path in sorted(head.projects):
-        if is_production(path + ".cs"):
-            check_references(base, head, moved.get(path, path), path, problems)
     known = base.interfaces()
     for name, path in sorted(head.interfaces().items()):
         if name not in known and not head.earns_its_place(name, path):
@@ -154,18 +138,6 @@ def check_source(base: Layout, head: Layout, before: str, path: str, problems: l
     for used in USING.findall(head.sources[path]):
         if used in siblings and used not in known:
             problems.append((path, f"This slice uses the slice {siblings[used]}. Move what both need to {folder.parent}."))
-
-
-def check_references(base: Layout, head: Layout, before: str, path: str, problems: list[tuple[str, str]]) -> None:
-    known = {PurePosixPath(reference).stem for reference in base.references(before)} if before in base.projects else set()
-    for reference in sorted(head.references(path)):
-        name = PurePosixPath(reference).stem
-        if name in known or not reference.startswith("extensions/") or module_of(reference) == module_of(path):
-            continue
-        if path.startswith("essentials/"):
-            problems.append((path, f"The foundation and the engine cannot reference a module, and {name} is in one."))
-        elif path.startswith("extensions/") and not path.startswith(COMPOSITION) and not name.endswith(".Core"):
-            problems.append((path, f"A module uses another module through its .Core project, and {name} is not one."))
 
 
 def compare(base_commit: str, head_commit: str) -> list[tuple[str, str]]:

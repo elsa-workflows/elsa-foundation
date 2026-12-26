@@ -44,10 +44,7 @@ elif [[ "$filter" == --* || $# -gt 1 ]]; then
 fi
 tooling="tools/ef/Elsa.EntityFrameworkCore.Tooling/Elsa.EntityFrameworkCore.Tooling.csproj"
 configuration="${ELSA_EF_CONFIGURATION:-Release}"
-module_roots=(essentials/src)
-for capability in extensions/*/src; do
-  [[ -d "$capability" ]] && module_roots+=("$capability")
-done
+module_roots=(engine/src foundation/*/src modules/*/src)
 
 # A schema belongs to a deployment, not to a migration: scaffolding with one bakes it into the model
 # snapshot and no host could choose another. Applying and scripting still honour ELSA_EF_SCHEMA.

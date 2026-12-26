@@ -1,0 +1,12 @@
+<Project>
+  <Target Name="CheckEngineContractReferences" BeforeTargets="ResolveReferences" Condition="'$(EngineContractOnly)' == 'true'">
+    <ItemGroup>
+      <!-- The repository analyzer has no reference assembly. A model only compiles against contracts and its model libraries. -->
+      <_UnexpectedEngineProject Include="@(ProjectReference)" Condition="
+        ('%(ProjectReference.Filename)' != 'Elsa.Architecture.Analyzers' Or '%(ProjectReference.ReferenceOutputAssembly)' != 'false' Or '%(ProjectReference.OutputItemType)' != 'Analyzer') And
+        '%(ProjectReference.Filename)' != 'Elsa.Workflows.Engine.Contracts' And
+        ('$(AssemblyName)' != 'Elsa.Workflows.Engine.Model' Or ('%(ProjectReference.Filename)' != 'Elsa.Workflows.Runtime.Graph' And '%(ProjectReference.Filename)' != 'Elsa.Workflows.Engine.Model'))" />
+    </ItemGroup>
+    <Error Condition="'@(_UnexpectedEngineProject)' != ''" Text="Layer 3 may reference only the engine contract projects. Unexpected project: @(_UnexpectedEngineProject)" />
+  </Target>
+</Project>

@@ -20,13 +20,13 @@ flowchart LR
     end
     D -->|publish| X[Published executable]
     X --> E[Elsa workflow actor]
-    E -->|turn contract| A[Built-in Actor Foundation]
+    E -->|turn contract| A[workflow engine]
 ```
 
-- [Workflows.Design](../essentials/src/Workflows/Design/) owns authoring and saved workflow definitions.
-- [Workflows.Publishing](../essentials/src/Workflows/Publishing/) compiles an authored version into an
+- [Workflows.Design](../modules/Workflows/src/Design/) owns authoring and saved workflow definitions.
+- [Workflows.Publishing](../modules/Workflows/src/Publishing/) compiles an authored version into an
   immutable executable and records which publication serves it.
-- [Workflows.Runtime](../essentials/src/Workflows/Runtime/) starts a run against an exact published
+- [The engine](../engine/src/) starts a run against an exact published
   executable. The executable is the boundary between authoring and execution.
 
 ### The three execution layers
@@ -37,16 +37,16 @@ flowchart LR
 | 2. Durable actors | Stores the inbox and commits each turn's state, recorded effects and journal under the ownership fence. |
 | 3. Elsa workflow actor and execution model | Interprets a published Native or Flowchart workflow, evaluates activities and waits, and produces workflow outcomes and History events. |
 
-Layers 1 and 2 form the [built-in Actor Foundation](../essentials/src/ActorFoundation/README.md).
-Layer 3 uses the [foundation contracts](../essentials/src/ActorFoundation/Contracts/README.md)
-through the [workflow actor](../essentials/src/Workflows/Runtime/WorkflowActor/README.md).
+Layers 1 and 2 are in the project `Elsa.Workflows.Engine`; the [engine overview](../engine/README.md) lists the others.
+Layer 3 uses the [engine contracts](../engine/src/Contracts/README.md)
+through the [workflow actor](../engine/src/Model/README.md).
 SQLite hosts use one process per file. PostgreSQL supplies database-backed ownership. The Actor
 store and the module stores for definitions, publications and identity have separate connections
 or paths. See the [Essentials deployment settings](../docker/profiles/essentials/README.md#workflow-execution).
 
 A **shell** is a service container composed from selected features and their declared dependencies.
-The Workbench reads its selections from [`shells.json`](../server/apps/Elsa.Workbench.Host/shells.json).
-`WorkflowsRuntimeKernelHosting` runs the Actor Foundation and supplies workflow execution to the
+The Workbench reads its selections from [`shells.json`](../hosts/src/Elsa.Workbench.Host/shells.json).
+`WorkflowsRuntimeHosting` runs the workflow engine and supplies workflow execution to the
 retained Runtime API. [Follow a workflow request](how-a-workflow-executes.md) or read the
 [execution architecture index](architecture/README.md).
 
@@ -73,10 +73,11 @@ Every domain documents what you can replace, what you can contribute, and which 
 
 | Folder | What is in it |
 |---|---|
-| `server/apps/` | Runnable hosts, including the `Elsa.Workbench` reference server and `Elsa.Foundation.Host`. |
-| `essentials/src/` | The core libraries and default implementations. |
-| `essentials/tests/` | Focused tests for that behaviour. |
-| `extensions/` | Optional modules, including `Elsa.Integrations.Sdk`. |
+| `foundation/` | What every module builds on, one folder each: persistence, identity, expressions, tenancy and so on. |
+| `engine/` | The workflow engine. |
+| `modules/` | One folder per capability, with its backend in `src/`, its Studio screens in `studio/` and its tests in `tests/`. |
+| `hosts/` | Runnable hosts, including the `Elsa.Workbench` reference server and `Elsa.Foundation.Host`. |
+| `tests/` | Tests of the whole repository, such as the architecture tests. |
 | `studio/` | The Studio front end. |
 | `docs/` | Lookup knowledge: glossary, skills, maps, reports, reference docs and programme goals. |
 | `docs/program-goals/` | The shared backlog, the registry of mid-term goal buckets, and roadmap notes. |

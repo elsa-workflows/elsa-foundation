@@ -8,7 +8,7 @@ const reason = "This host cannot run the approval wait. Use a user task instead.
 type CatalogEntry = { activityTypeKey: string; displayName: string; available: boolean; availabilityReason: string | null };
 
 /**
- * An installed .NET activity the kernel host does not run yet (the fixture's Wait For Approval, which waits) is left out
+ * An installed .NET activity the engine host does not run yet (the fixture's Wait For Approval, which waits) is left out
  * of the toolbox, and the catalog and the availability page say why. An installed activity it runs stays in the toolbox.
  */
 export async function hiddenInstalledActivityJourney(page: Page, info: TestInfo, capture: Capture, registerCleanup: (cleanup: () => Promise<void>) => void) {
