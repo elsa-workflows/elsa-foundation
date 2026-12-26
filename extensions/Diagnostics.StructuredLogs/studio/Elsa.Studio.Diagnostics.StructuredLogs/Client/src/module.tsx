@@ -418,71 +418,44 @@ function useStructuredLogs({ includeInspector }: { includeInspector: boolean }) 
 type StructuredLogsState = ReturnType<typeof useStructuredLogs>;
 
 function StructuredLogsHeader({ state, compactControls = false }: { state: StructuredLogsState; compactControls?: boolean }) {
-
   const statusLabel = getConnectionStatusLabel(state.status);
   const selectedRows = state.selectedEntryId ? state.rows.filter(row => row.id === state.selectedEntryId) : [];
-  const levelSelect = (
-    <StudioField label="Minimum log level"><select ref={state.levelSelectRef} aria-label="Minimum log level" value={state.filters.minLevel} onChange={event => state.setFilters({ ...state.filters, minLevel: event.target.value as StructuredLogFilters["minLevel"] })}>
-      <option value="">All levels</option>
-      {levelOrder.map(level => <option value={level} key={level}>{level}</option>)}
-    </select></StudioField>
-  );
-
   return (
-    <StudioPageHeader className={compactControls ? "studio-page-header--compact" : undefined} headingLevel={2} title={<>Structured logs</>} description={<>{state.queuedCount > 0 ? `${state.queuedCount} buffered while paused` : state.detail}</>} actions={<><div className="structured-logs-tools">
-        {!compactControls ? (
-          <>
-            {levelSelect}
-            <StudioField label="Structured log source"><select aria-label="Structured log source" value={state.filters.sourceId} onChange={event => state.setFilters({ ...state.filters, sourceId: event.target.value })}>
-              <option value="">All sources</option>
-              {state.sources.map(source => <option value={source.id} key={source.id}>{formatStructuredLogSourceLabel(source)}</option>)}
-            </select></StudioField>
-            <input
-              ref={state.categoryInputRef}
-              aria-label="Filter by category"
-              placeholder="Category"
-              value={state.filters.category}
-              onChange={event => state.setFilters({ ...state.filters, category: event.target.value })}
-            />
-          </>
-        ) : (
-          <>
-            {levelSelect}
-            <StudioField label="Structured log source"><select aria-label="Structured log source" value={state.filters.sourceId} onChange={event => state.setFilters({ ...state.filters, sourceId: event.target.value })}>
-              <option value="">All sources</option>
-              {state.sources.map(source => <option value={source.id} key={source.id}>{formatStructuredLogSourceLabel(source)}</option>)}
-            </select></StudioField>
-          </>
-        )}
+    <StudioPageHeader compact={compactControls} headingLevel={2} title="Structured logs" description={state.queuedCount > 0 ? `${state.queuedCount} buffered while paused` : state.detail} actions={<>
+      <span className="structured-logs-connection">
         <span className={`structured-logs-status ${state.status}`} aria-hidden="true" />
-        <span>{statusLabel}</span>
-        {state.upstreamDroppedCount > 0 ? <span>{state.upstreamDroppedCount} dropped upstream</span> : null}
-        {state.localDiscardedCount > 0 ? <span>{state.localDiscardedCount} discarded locally</span> : null}
-        <StudioToggleButton pressed={state.paused} onClick={state.togglePaused}>
-          Pause
-        </StudioToggleButton>
-        <StudioToggleButton pressed={state.autoScroll} onClick={() => state.setAutoScroll(current => !current)}>
-          Autoscroll
-        </StudioToggleButton>
-        {!compactControls ? (
-          <>
-            <StudioToggleButton pressed={state.wrapMessages} onClick={() => state.setWrapMessages(current => !current)}>
-              Wrap
-            </StudioToggleButton>
-            <StudioToggleButton pressed={state.compact} onClick={() => state.setCompact(current => !current)}>
-              Compact
-            </StudioToggleButton>
-          </>
-        ) : null}
-        <OverflowMenu ariaLabel="More structured log actions" items={[
-          ...(compactControls ? [] : [
-            { id: "copy-selected", label: "Copy selected", onSelect: () => void state.copyRows(selectedRows), disabled: selectedRows.length === 0 },
-            { id: "copy-visible", label: "Copy visible", onSelect: () => void state.copyRows(state.rows) }
-          ]),
-          { id: "download", label: compactControls ? "Download" : "Download visible", onSelect: () => state.downloadRows(state.rows), disabled: state.rows.length === 0 },
-          { id: "clear", label: "Clear", onSelect: state.clear }
-        ]} />
-      </div></>} />
+        {statusLabel}
+        {state.upstreamDroppedCount > 0 ? ` · ${state.upstreamDroppedCount} dropped upstream` : null}
+        {state.localDiscardedCount > 0 ? ` · ${state.localDiscardedCount} discarded locally` : null}
+      </span>
+      <StudioField label="Minimum log level"><select ref={state.levelSelectRef} value={state.filters.minLevel} onChange={event => state.setFilters({ ...state.filters, minLevel: event.target.value as StructuredLogFilters["minLevel"] })}>
+        <option value="">All levels</option>
+        {levelOrder.map(level => <option value={level} key={level}>{level}</option>)}
+      </select></StudioField>
+      <StudioField label="Structured log source"><select value={state.filters.sourceId} onChange={event => state.setFilters({ ...state.filters, sourceId: event.target.value })}>
+        <option value="">All sources</option>
+        {state.sources.map(source => <option value={source.id} key={source.id}>{formatStructuredLogSourceLabel(source)}</option>)}
+      </select></StudioField>
+      {!compactControls ? (
+        <StudioField label="Filter by category"><input ref={state.categoryInputRef} value={state.filters.category} onChange={event => state.setFilters({ ...state.filters, category: event.target.value })} /></StudioField>
+      ) : null}
+      <StudioToggleButton pressed={state.paused} onClick={state.togglePaused}>Pause</StudioToggleButton>
+      <StudioToggleButton pressed={state.autoScroll} onClick={() => state.setAutoScroll(current => !current)}>Autoscroll</StudioToggleButton>
+      {!compactControls ? (
+        <>
+          <StudioToggleButton pressed={state.wrapMessages} onClick={() => state.setWrapMessages(current => !current)}>Wrap</StudioToggleButton>
+          <StudioToggleButton pressed={state.compact} onClick={() => state.setCompact(current => !current)}>Compact</StudioToggleButton>
+        </>
+      ) : null}
+      <OverflowMenu ariaLabel="More structured log actions" items={[
+        ...(compactControls ? [] : [
+          { id: "copy-selected", label: "Copy selected", onSelect: () => void state.copyRows(selectedRows), disabled: selectedRows.length === 0 },
+          { id: "copy-visible", label: "Copy visible", onSelect: () => void state.copyRows(state.rows) }
+        ]),
+        { id: "download", label: compactControls ? "Download" : "Download visible", onSelect: () => state.downloadRows(state.rows), disabled: state.rows.length === 0 },
+        { id: "clear", label: "Clear", onSelect: state.clear }
+      ]} />
+    </>} />
   );
 }
 

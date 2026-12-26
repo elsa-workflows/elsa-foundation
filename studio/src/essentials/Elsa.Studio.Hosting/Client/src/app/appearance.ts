@@ -8,6 +8,13 @@ import { getStudioRuntimeConfig, safeBrandColor } from "./runtime";
 export const appearanceModes = ["system", "light", "dark", "high-contrast"] as const;
 export type AppearanceMode = typeof appearanceModes[number];
 
+export const appearanceModeLabels: Record<AppearanceMode, string> = {
+  system: "System",
+  light: "Light",
+  dark: "Dark",
+  "high-contrast": "High contrast"
+};
+
 export const appearanceModeStorageKey = "elsa-studio-theme-mode";
 
 const listeners = new Set<() => void>();

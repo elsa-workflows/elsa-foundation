@@ -2446,6 +2446,7 @@
 
 .wf-properties-table td > .studio-field.studio-form-field > .studio-form-control [data-studio-field-control],
 .wf-properties-table .wf-input-default-editor > .studio-field.studio-form-field > .studio-form-control [data-studio-field-control] {
+  min-block-size: calc(var(--studio-control-height) - 2px);
   padding-block: 5px;
 }
 
@@ -3965,8 +3966,9 @@ button.wf-reference-select {
 
 .wf-expression-field--outlined .studio-form-adornment .wf-syntax-picker-trigger.inline {
   height: auto;
-  min-height: var(--studio-control-height);
+  min-height: 0;
   flex: 1;
+  padding-block: 0 4px;
   border: 0;
   border-inline-start: 1px solid var(--wf-border);
   border-radius: 0;
@@ -3976,6 +3978,7 @@ button.wf-reference-select {
 /* A group, such as chosen activity data, can be several lines tall. The picker stays on the first, where a single value has it. */
 .wf-expression-field--outlined .studio-field-group .studio-form-adornment > .wf-syntax-picker.inline {
   align-self: flex-start;
+  min-height: var(--studio-control-height);
 }
 
 .wf-expression-field--outlined .studio-form-adornment > .wf-expression-expand-button {
@@ -3983,7 +3986,8 @@ button.wf-reference-select {
   inset: auto;
   align-self: stretch;
   height: auto;
-  min-height: var(--studio-control-height);
+  min-height: 0;
+  padding-block: 0 4px;
 }
 
 .wf-expression-field:not(.wf-expression-field--control) .wf-expression-editor > input[type="text"] {
@@ -4140,7 +4144,6 @@ button.wf-reference-select {
 }
 
 .wf-syntax-picker-menu {
-  overflow-y: auto;
   border: 1px solid color-mix(in srgb, var(--studio-accent) 35%, var(--studio-border));
   border-radius: var(--studio-radius);
   background: var(--studio-surface-raised);
@@ -6013,7 +6016,6 @@ fieldset.wf-container-variables {
 }
 
 .wf-canvas-focus-popover {
-  overflow: auto;
   max-width: min(296px, calc(100vw - 16px));
   border: 1px solid var(--studio-border);
   border-radius: var(--studio-radius-md);

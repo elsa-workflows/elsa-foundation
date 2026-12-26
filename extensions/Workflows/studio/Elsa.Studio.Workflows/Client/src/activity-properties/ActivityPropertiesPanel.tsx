@@ -2280,7 +2280,6 @@ export function SyntaxPicker({
         open={open}
         className="wf-syntax-picker-menu"
         minWidth={iconOnly ? 176 : 0}
-        maxHeight={210}
         onDismiss={reason => closePicker(reason !== "anchor-hidden")}
       >
         <div id={listboxId} role="listbox" aria-label={label} onKeyDown={handleListboxKeyDown}>

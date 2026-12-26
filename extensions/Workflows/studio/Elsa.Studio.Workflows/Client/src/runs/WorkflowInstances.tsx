@@ -1611,7 +1611,6 @@ export function WorkflowInstanceDetailsWorkbench({ context, ai, weaver, expressi
                 aria-label="Run overview"
                 className="wf-history-popover"
                 minWidth={300}
-                maxHeight={420}
                 onDismiss={() => setOverviewOpen(false)}
                 onKeyDown={event => {
                   if (event.key === "Escape") {

@@ -20,7 +20,7 @@ export function BackendSwitcher({connections,onNavigate}:{connections:BackendCon
     <StudioButton ref={button} type="button" variant="ghost" className="backend-switcher-trigger" title={active ? new URL(active.profile.baseUrl).host : undefined} aria-label={`Select backend. Current: ${active?.profile.name ?? "No connection"}`} aria-expanded={open} onClick={() => setOpen(value => !value)}>
       <Server size={17} aria-hidden="true" /><span>{active?.profile.name ?? "Choose backend"}{active?.profile.environment === "Production" ? " · Production" : ""}</span><ChevronDown size={14} aria-hidden="true" />
     </StudioButton>
-    <AnchoredPopover open={open} anchorRef={button} className="backend-switcher-popover" minWidth={260} maxHeight={420} onDismiss={() => setOpen(false)}>
+    <AnchoredPopover open={open} anchorRef={button} className="backend-switcher-popover" minWidth={260} onDismiss={() => setOpen(false)}>
       <div aria-label="Backend connections" className="backend-switcher-popover-content">
         <div className="backend-switcher-popover-header">Connect to backend</div>
         <div className="backend-switcher-popover-profiles">

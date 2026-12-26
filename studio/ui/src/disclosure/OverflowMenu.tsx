@@ -17,7 +17,6 @@ export interface OverflowMenuProps extends DisclosureControlProps {
   triggerTitle?: string;
   popoverClassName?: string;
   minWidth?: number;
-  maxHeight?: number;
 }
 
 interface SplitAction {
@@ -78,7 +77,6 @@ function ActionMenu({
   triggerTitle = ariaLabel,
   popoverClassName,
   minWidth = 176,
-  maxHeight,
   defaultOpen = false,
   primaryAction,
   disabled = false
@@ -253,7 +251,7 @@ function ActionMenu({
       </StudioButton>
       <AnchoredPopover anchorRef={triggerRef} open={open && !disabled}
         className={["studio-overflow-menu-popover", popoverClassName].filter(Boolean).join(" ")}
-        minWidth={minWidth} maxHeight={maxHeight ?? 240} onDismiss={() => close(false)}
+        minWidth={minWidth} onDismiss={() => close(false)}
         onPositioned={() => focusIndexedItem(menuId, activeIndex)}>
         <div id={menuId} className="studio-overflow-menu-list" role="menu" aria-label={menuLabel}
           onBlur={event => {

@@ -152,15 +152,15 @@ describe("structured logs module", () => {
 
     const { container, unmount } = await renderPanel(StructuredLogsPage);
     const scenarios = [
-      { selector: "[aria-label='Minimum log level']", value: "Warning", query: "minLevel=Warning" },
-      { selector: "[aria-label='Structured log source']", value: "server-1", query: "minLevel=Warning&source=server-1" },
-      { selector: "[aria-label='Filter by category']", value: "Elsa.Workflows", query: "minLevel=Warning&category=Elsa.Workflows&source=server-1" }
+      { label: "Minimum log level", value: "Warning", query: "minLevel=Warning" },
+      { label: "Structured log source", value: "server-1", query: "minLevel=Warning&source=server-1" },
+      { label: "Filter by category", value: "Elsa.Workflows", query: "minLevel=Warning&category=Elsa.Workflows&source=server-1" }
     ];
     let expectedStreamCount = 1;
 
     for (const scenario of scenarios) {
       const previous = StubEventSource.instances.at(-1);
-      await changeControlValue(container, scenario.selector, scenario.value);
+      await changeControlValue(container, scenario.label, scenario.value);
 
       const current = StubEventSource.instances.at(-1);
       expectedStreamCount++;
@@ -228,7 +228,7 @@ describe("structured logs module", () => {
 
     const { container, unmount } = await renderPanel();
 
-    expect(container.querySelector("[aria-label='Minimum log level']")).toBeTruthy();
+    expect(findField(container, "Minimum log level")).toBeTruthy();
 
     await unmount();
   });
@@ -436,7 +436,7 @@ describe("structured logs module", () => {
     clickButton(container, "Pause");
     expect(container.querySelector(".structured-logs-empty")?.textContent).toBe(permissionMessage);
 
-    await changeControlValue(container, "[aria-label='Minimum log level']", "Warning");
+    await changeControlValue(container, "Minimum log level", "Warning");
     await flushPromises();
 
     expect(recentUrls).toHaveLength(2);
@@ -518,14 +518,19 @@ async function renderPanel(component: React.ComponentType = StructuredLogsPanel)
   };
 }
 
-async function changeControlValue(container: HTMLElement, selector: string, value: string) {
-  const control = container.querySelector<HTMLInputElement | HTMLSelectElement>(selector);
+function findField(container: HTMLElement, label: string) {
+  const text = [...container.querySelectorAll("label")].find(candidate => candidate.textContent === label);
+  return text?.control as HTMLInputElement | HTMLSelectElement | null | undefined;
+}
+
+async function changeControlValue(container: HTMLElement, label: string, value: string) {
+  const control = findField(container, label);
   if (!control)
-    throw new Error(`Expected to find filter control ${selector}.`);
+    throw new Error(`Expected to find the ${label} filter.`);
 
   const setter = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(control), "value")?.set;
   if (!setter)
-    throw new Error(`Expected ${selector} to expose a value setter.`);
+    throw new Error(`Expected ${label} to expose a value setter.`);
 
   flushSync(() => {
     setter.call(control, value);
