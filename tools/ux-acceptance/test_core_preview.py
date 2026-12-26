@@ -66,18 +66,18 @@ class CorePreviewCompositionTests(unittest.TestCase):
     def test_postgresql_actor_store_uses_the_stock_host_and_a_separate_platform_store(self):
         connection = "Host=127.0.0.1;Port=1;Database=x"
         runtime = Path("owned") / "runtime.sqlite"
-        env = acceptance.kernel_environment(runtime, connection)
-        feature = acceptance.KERNEL_HOSTING_FEATURE
+        env = acceptance.engine_environment(runtime, connection)
+        feature = acceptance.ENGINE_HOSTING_FEATURE
         self.assertEqual({f"{feature}__Provider": "PostgreSQL", f"{feature}__Tenant": acceptance.TENANT,
                           f"{feature}__PostgresConnectionString": connection, f"{feature}__SqlitePath": "",
                           "ConnectionStrings__Elsa": f"Data Source={runtime}"}, env)
 
     def test_sqlite_uses_only_its_owned_database(self):
         with tempfile.TemporaryDirectory() as directory:
-            path = Path(directory) / "kernel.sqlite"
+            path = Path(directory) / "engine.sqlite"
             runtime = Path(directory) / "runtime.sqlite"
-            env = acceptance.kernel_environment(runtime, sqlite_path=path)
-            feature = acceptance.KERNEL_HOSTING_FEATURE
+            env = acceptance.engine_environment(runtime, sqlite_path=path)
+            feature = acceptance.ENGINE_HOSTING_FEATURE
             self.assertEqual({f"{feature}__Provider": "SQLite", f"{feature}__Tenant": acceptance.TENANT,
                               f"{feature}__SqlitePath": str(path), f"{feature}__PostgresConnectionString": "",
                               "ConnectionStrings__Elsa": f"Data Source={runtime}"}, env)
@@ -108,7 +108,7 @@ class CorePreviewCompositionTests(unittest.TestCase):
 
     def test_a_different_sqlite_profile_is_refused(self):
         with tempfile.TemporaryDirectory() as directory:
-            path = Path(directory) / "kernel.sqlite"
+            path = Path(directory) / "engine.sqlite"
             expected = acceptance.shipped_markers()
             with closing(sqlite3.connect(path)) as store:
                 store.execute('PRAGMA journal_mode = WAL')

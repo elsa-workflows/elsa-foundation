@@ -1,6 +1,6 @@
 # HTTP workflow authoring
 
-Use this guide for published Native and Flowchart endpoints served by Actor Foundation.
+Use this guide for published Native and Flowchart endpoints served by the workflow engine.
 
 In Studio, create a workflow and choose **HTTP request and response** as its starting point. It contains a `POST /hello` endpoint connected to a JSON response. Change the route or response body in the inspector if needed, then publish. **Test HTTP request** calls the published endpoint and shows its actual status, content type and body. It executes a real workflow, so use appropriate test data.
 
@@ -39,7 +39,7 @@ returns `413` or `415` with a JSON `message`. Each of these settings is a litera
 
 ## Synchronous request deadline
 
-`KernelActivitiesHttp` exposes the shell-wide **Synchronous request timeout**
+`ActivitiesHttp` exposes the shell-wide **Synchronous request timeout**
 (`HttpEndpointOptions.SyncRequestTimeout`), which defaults to 30 seconds. After matching the route, the
 Actor edge applies this deadline to reading the body, waiting for the Actor reply, and writing the response.
 The timeout handler returns `408 Request Timeout` by default when the request deadline expires before

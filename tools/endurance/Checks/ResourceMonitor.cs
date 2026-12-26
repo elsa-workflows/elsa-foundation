@@ -9,7 +9,7 @@ namespace Elsa.Endurance.Checks;
 internal sealed class ResourceMonitor(ElsaCluster cluster, PostgresServer postgres, OrderBook orders, EnduranceSettings settings, Findings findings) : IDisposable
 {
     // Elsa keeps a small row of every deleted run in these tables for a week, so in a shorter run they only grow.
-    private static readonly string[] KeepRowsForAWeek = ["elsa_engine_actor", "elsa_runtime_kernel_schedule_occurrence"];
+    private static readonly string[] KeepRowsForAWeek = ["elsa_engine_actor", "elsa_runtime_schedule_occurrence"];
 
     private readonly StreamWriter _file = Create(Path.Combine(settings.Output, "resources.csv"));
 

@@ -73,7 +73,7 @@
     <PackageVersion Include="Microsoft.CodeAnalysis.PublicApiAnalyzers" Version="5.6.0" />
     <PackageVersion Include="Microsoft.Data.SqlClient" Version="7.0.2" />
     <PackageVersion Include="Microsoft.Data.Sqlite" Version="10.0.10" />
-    <PackageVersion Include="Microsoft.Data.Sqlite.Core" Version="10.0.13" Condition="'$(MSBuildProjectName)' == 'Elsa.ActorFoundation.BuiltIn.Store.EntityFrameworkCore' Or '$(MSBuildProjectName)' == 'Elsa.Foundation.Identity.OpenIddict.EntityFrameworkCore'" />
+    <PackageVersion Include="Microsoft.Data.Sqlite.Core" Version="10.0.13" Condition="'$(MSBuildProjectName)' == 'Elsa.Workflows.Engine.Persistence.EntityFrameworkCore' Or '$(MSBuildProjectName)' == 'Elsa.Foundation.Identity.OpenIddict.EntityFrameworkCore'" />
     <PackageVersion Include="Microsoft.EntityFrameworkCore" Version="10.0.10" />
     <PackageVersion Include="Microsoft.EntityFrameworkCore.Design" Version="10.0.10" />
     <PackageVersion Include="Microsoft.EntityFrameworkCore.InMemory" Version="10.0.10" />
@@ -123,7 +123,7 @@
     <PackageVersion Include="MySql.Data" Version="26.7.0" />
     <PackageVersion Include="MySql.EntityFrameworkCore" Version="10.0.9" />
     <!--
-      The endpoint-class framework this repository used to carry in essentials/src/Api/Endpoints. The
+      The endpoint-class framework this repository used to carry itself. The
       three ids version together: Elsa.Api.AspNetCore consumes the core, and the OpenApi and
       Testing companions are only meaningful against the same build of it.
     -->
@@ -146,7 +146,7 @@
       The native SQLite bundle that Microsoft.Data.Sqlite pulls in. Pinned here so the native provider version
       is deliberate rather than whatever the graph resolves. Without it the graph resolves 2.1.11,
       whose SQLitePCLRaw.lib.e_sqlite3 carries a high-severity advisory (GHSA-2m69-gcr7-jv3q).
-      The kernel EF provider also references the bundle directly, so projects that use its package inherit the floor.
+      The engine EF provider also references the bundle directly, so projects that use its package inherit the floor.
     -->
     <PackageVersion Include="SQLitePCLRaw.bundle_e_sqlite3" Version="3.0.3" />
     <PackageVersion Include="System.CommandLine" Version="2.0.8" />
@@ -155,7 +155,7 @@
     <!--
       Microsoft.Data.SqlClient pulls in 9.0.13, which carries CVE-2026-84008 (GHSA-846f-f764-76mx,
       a .NET denial of service). 9.0.21 is the first patched 9.0.x build (#3707). Deleting this pin lets the
-      graph resolve the vulnerable build again. The kernel EF provider also declares this dependency
+      graph resolve the vulnerable build again. The engine EF provider also declares this dependency
       so projects that use its package inherit the floor.
     -->
     <PackageVersion Include="System.Security.Cryptography.Pkcs" Version="9.0.21" />

@@ -1,14 +1,14 @@
 import { useState } from "react";
 import { createRoot } from "react-dom/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { AuthProvider, type AuthCapabilities, type AuthProviderManager, type AuthSession, type ElsaStudioModuleApi, type StudioWeaverRegistry, type StudioEndpointContext } from "@elsa-workflows/studio-sdk";
-import { WorkflowRuns } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/runs/WorkflowRuns";
-import { WorkflowExecutables, type ExecutableBrowseLocation } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/executables/WorkflowExecutables";
-import { AgentsPage } from "../../../extensions/Agent/studio/Elsa.Studio.Agent/Client/src/AgentsPage";
-import { NamedDashboardsRoute } from "../../../extensions/Dashboard/studio/Elsa.Studio.Dashboard/Client/src/native/NamedDashboards";
+import { AuthProvider, type AuthCapabilities, type AuthProviderManager, type AuthSession, type ElsaStudioModuleApi, type StudioAssistantRegistry, type StudioEndpointContext } from "@elsa-workflows/studio-sdk";
+import { WorkflowRuns } from "../../../modules/Workflows/studio/Elsa.Studio.Workflows/Client/src/runs/WorkflowRuns";
+import { WorkflowExecutables, type ExecutableBrowseLocation } from "../../../modules/Workflows/studio/Elsa.Studio.Workflows/Client/src/executables/WorkflowExecutables";
+import { AgentsPage } from "../../../modules/Agent/studio/Elsa.Studio.Agent/Client/src/AgentsPage";
+import { NamedDashboardsRoute } from "../../../modules/Dashboard/studio/Elsa.Studio.Dashboard/Client/src/native/NamedDashboards";
 import "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/styles.css";
-import "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/styles.css";
-import "../../../extensions/Agent/studio/Elsa.Studio.Agent/Client/src/styles.css";
+import "../../../modules/Workflows/studio/Elsa.Studio.Workflows/Client/src/styles.css";
+import "../../../modules/Agent/studio/Elsa.Studio.Agent/Client/src/styles.css";
 import { setAppearanceMode } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/appearance";
 
 const params = new URLSearchParams(location.search);
@@ -41,7 +41,7 @@ const context = {
     postJson: async () => ({ definition: { definitionId: "agent-new" }, draft: { draftId: "draft-new" } })
   }
 } as unknown as StudioEndpointContext;
-const ai = { promptActions: { list: () => [] }, dispatchPrompt() {} } as unknown as StudioWeaverRegistry;
+const ai = { promptActions: { list: () => [] }, dispatchPrompt() {} } as unknown as StudioAssistantRegistry;
 const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
 const dashboardSession: AuthSession = {
   status: "authenticated", subject: "collection-ux", displayName: "Collection UX", tenantId: "fixture", roles: [],

@@ -1,0 +1,33 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <Description>The HTTP API of workflow runs: start, list, inspect, cancel and user tasks.</Description>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+  </PropertyGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Elsa.Workflows.Engine.Hosting.Tests" />
+    <InternalsVisibleTo Include="Elsa.Workflows.Runtime.Api.Tests" />
+    <InternalsVisibleTo Include="Elsa.Workflows.Runtime.Hosting" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="CShells.Abstractions" />
+    <PackageReference Include="CShells.AspNetCore.Abstractions" />
+    <PackageReference Include="Elsa.Specifications.PackageManifest.Generator" PrivateAssets="all" />
+    <PackageReference Include="ValenceWorks.MinimalEndpoints" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../../../../../foundation/Api/src/AspNetCore/Elsa.Api.AspNetCore.csproj" />
+    <ProjectReference Include="../../../../../../foundation/Api/src/Capabilities/Elsa.Api.Capabilities/Elsa.Api.Capabilities.csproj" />
+    <ProjectReference Include="../../../../../../foundation/Identity/src/Elsa.Foundation.Identity/Elsa.Foundation.Identity.csproj" />
+    <ProjectReference Include="../../../../../../foundation/Identity/src/Core/Elsa.Foundation.Identity.Core.csproj" />
+    <ProjectReference Include="../../../../../../foundation/Mediator/src/Core/Elsa.Mediator.Core.csproj" />
+    <ProjectReference Include="../../../../../../foundation/Tasks/src/Core/Elsa.Tasks.Core.csproj" />
+    <ProjectReference Include="../../../../../../engine/src/Runtime/Core/Elsa.Workflows.Runtime.Core.csproj" />
+    <ProjectReference Include="../../../../../../engine/src/Runtime/Inspection/Core/Elsa.Workflows.Runtime.Inspection.Core.csproj" />
+    <ProjectReference Include="../../../../../../engine/src/Serving/Elsa.Workflows.Engine.Serving.csproj" />
+    <ProjectReference Include="../../../../../../engine/src/Runtime/Persistence/Elsa.Workflows.Runtime.Persistence/Elsa.Workflows.Runtime.Persistence.csproj" />
+    <ProjectReference Include="../../../../../../engine/src/Runtime/Publications/Elsa.Workflows.Runtime.Publications.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="Runs/README.md" Pack="true" PackagePath="/" />
+  </ItemGroup>
+</Project>

@@ -1,6 +1,6 @@
 import { writeFileSync } from "node:fs";
 import { expect, type Locator, type Page, type Request, type TestInfo } from "@playwright/test";
-import type { ExpressionDescriptorsResponse } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/workflow-model/workflowTypes";
+import type { ExpressionDescriptorsResponse } from "../../../modules/Workflows/studio/Elsa.Studio.Workflows/Client/src/workflow-model/workflowTypes";
 import { createActivityDataResponseCollector } from "./activityDataResponseCollector.mjs";
 import { studioBackendLink } from "./studioBackendLink";
 import { runStatus } from "./runStatus";
@@ -127,7 +127,7 @@ export async function activityDataSupport(page: Page, info: TestInfo, registerCl
     version("Elsa.WriteLine")
   ]);
   const line = (): Node => ({ nodeId: "consumer", activityVersionId: lineVersion, inputs: [], outputs: [] });
-  // The kernel host keeps no activity input values, so a run is read back through a workflow output: the fixture's
+  // The engine host keeps no activity input values, so a run is read back through a workflow output: the fixture's
   // Observe Text consumer returns its Text input, and a Set Output after it hands that result to the output Observed.
   const observedDefinitions = new Set<string>();
   async function observer(): Promise<Node> {

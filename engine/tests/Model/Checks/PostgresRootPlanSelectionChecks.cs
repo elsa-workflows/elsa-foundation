@@ -1,0 +1,168 @@
+using System.Text.Json.Nodes;
+using Elsa.Workflows.Engine.TestSupport;
+using Elsa.Workflows.Engine.Model.Migration.SelectionFixture;
+using Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
+using Elsa.Workflows.Engine.Model.WorkflowActors;
+using Microsoft.EntityFrameworkCore;
+using Npgsql;
+using Contract = Elsa.Workflows.Engine.Contracts;
+using PublicModel = Elsa.Workflows.Engine.Contracts;
+using PublicActor = Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor;
+using static Elsa.Workflows.Engine.TestSupport.NativeTerminalFixture;
+
+namespace Elsa.Workflows.Engine.Model.Checks;
+
+internal static class PostgresRootPlanSelectionChecks
+{
+    private const string Source = "selection-source";
+    private const string Target = "selection-target";
+
+    internal static async Task<int> RunAsync(bool inBatch)
+    {
+        var connection = Environment.GetEnvironmentVariable("ENGINE_PREVIEW_POSTGRES")
+            ?? throw new InvalidOperationException("Use an empty dedicated PostgreSQL database.");
+        var options = new DbContextOptionsBuilder<EngineDb>().UseNpgsql(connection).Options;
+        EngineDb Open() => ProductStore.OpenPostgres(options);
+        EfStore Store() => new(Open, postgres: true, fenceInBatch: inBatch) { CommitSql = CommitSql.Owned };
+        using var deadline = new CancellationTokenSource(TimeSpan.FromMinutes(1));
+        var stop = deadline.Token;
+        await using (var db = Open())
+            Check(await PostgresFixtureDatabase.IsEmptyAsync(db, stop), "the plan selection fixture uses an empty store");
+
+        var store = Store();
+        await ProductStore.PrepareAsync(Open, stop);
+        var admission = new RootAdmission(Open, TimeSpan.FromHours(1));
+        var blue = ContractScopes.Bind("plan-blue");
+        var red = ContractScopes.Bind("plan-red");
+        var ingress = new PostgresRootIngress(admission, PublicActor.ActorType);
+        var reads = await ProductStore.OpenReadsAsync(store, Open, stop, pageSize: 16);
+        var runtime = new WorkflowRuntime(ingress, reads);
+        var fixture = new MigrationSelectionFixture(Source, Target, NativeExecutionModel.ModelKey, OtherModel.ModelKey);
+        var registry = new WorkflowRegistry()
+            .Add(Wf.Workflow(Source, TestWf.If("finish-or-wait", Binding.Expr("input.complete"),
+                TestWf.Sequence("finished"), TestWf.Node<Gate>("wait"))))
+            .Add(Wf.Workflow(Target, TestWf.Node<Gate>("wait")));
+        var actorType = new PublicActor([new NativeExecutionModel(registry, new NativeOptions()), new OtherModel(), fixture.PlanModel]);
+
+        var eligible = await Start(blue, "eligible", NativeSource(complete: false));
+        var colliding = await Start(blue, "other-model", new(OtherModel.ModelKey, Source));
+        var ended = await Start(blue, "ended", NativeSource(complete: true));
+        var differentDefinition = await Start(blue, "different-definition", NativeExecutionModel.Start(Target));
+        var foreign = await Start(red, "foreign-eligible", NativeSource(complete: false));
+
+        var ownerStore = Store();
+        var host = new DurableHost([new Worker("plan-selection-owner", 0, ownerStore,
+            await ProductStore.BindOwnerAsync(ownerStore, actorType, stop), new WorkerOptions { Partitions = 1 })]);
+        await host.HeartbeatAsync(Defaults.Lease, stop);
+        await using var owner = await host.ActivateAsync(0, stop)
+            ?? throw new InvalidOperationException("The fixture owner could not take its partition.");
+        foreach (var actor in new[] { eligible, colliding, differentDefinition })
+            await Drive(blue, actor, Contract.ActorStatus.Running);
+        await Drive(red, foreign, Contract.ActorStatus.Running);
+        await Drive(blue, ended, Contract.ActorStatus.Finished);
+
+        var ephemeralRefused = false;
+        try { await runtime.StartAsync(blue, "ephemeral", NativeExecutionModel.Start(Source, Modes.Ephemeral), cancellationToken: stop); }
+        catch (NotSupportedException) { ephemeralRefused = true; }
+        Check(ephemeralRefused, "the PostgreSQL timer profile refuses an ephemeral workflow start");
+        var clock = (await reads.GetAsync(blue, eligible, stop))!.AsOf;
+        var future = await ingress.SendAsync(blue, new Contract.Target.Start(PublicActor.Start(NativeSource(complete: false))),
+            "unborn-source", Contract.Kinds.Start, options: new(clock + 120_000), cancellationToken: stop);
+        Check(future is { Outcome: Contract.AdmissionOutcome.Accepted, Actor: { } futureRef } &&
+            await reads.GetAsync(blue, futureRef, stop) is null, "an admitted source without a committed model version is absent from the projection");
+        Check((await store.ReadFirstRootAsync(blue.Tenant, eligible.Id, stop))?.State is not null,
+            "the candidate has an authoritative body before the read-path isolation");
+
+        await fixture.RunAsync(ingress, async (pageSize, token) => await ProductStore.OpenReadsAsync(Store(), Open, token, pageSize),
+            blue, red, eligible, colliding, Next, WithoutOwnerBody, stop);
+        return 0;
+
+        static PublicModel.WorkflowStart NativeSource(bool complete) =>
+            NativeExecutionModel.Start(Source, input: new JsonObject { ["complete"] = complete });
+
+        async Task<Contract.ActorRef> Start(Contract.BoundScope scope, string id, PublicModel.WorkflowStart start) =>
+            (await runtime.StartAsync(scope, id, start, cancellationToken: stop)).Actor
+            ?? throw new InvalidOperationException("The fixture actor was not admitted.");
+
+        async Task Drive(Contract.BoundScope scope, Contract.ActorRef actor, Contract.ActorStatus status)
+        {
+            for (var pass = 0; pass < 24; pass++)
+            {
+                if ((await reads.GetAsync(scope, actor, stop))?.Header.Status == status) return;
+                await Next(stop);
+            }
+            throw new InvalidOperationException($"The fixture actor did not reach {status}.");
+        }
+
+        async Task Next(CancellationToken token)
+        {
+            await owner.WokenAsync(null, token);
+            await owner.RunAsync(token);
+        }
+
+        async Task WithoutOwnerBody(Func<Task> select)
+        {
+            try
+            {
+                await SetOwnerBodyHidden(true, stop);
+                var ownerReadFailed = false;
+                try { await store.ReadFirstRootAsync(blue.Tenant, eligible.Id, stop); }
+                catch (PostgresException error) when (error.SqlState == PostgresErrorCodes.UndefinedColumn) { ownerReadFailed = true; }
+                Check(ownerReadFailed, "the real owner cannot hydrate the candidate while the selector runs");
+                await select();
+            }
+            finally
+            {
+                using var restoration = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+                await SetOwnerBodyHidden(false, restoration.Token);
+            }
+        }
+
+        async Task SetOwnerBodyHidden(bool hide, CancellationToken token)
+        {
+            // Keep the relation, identity and journal available. The scheduler is idle in this window.
+            await using var db = Open();
+            await using var change = await db.Database.BeginTransactionAsync(token);
+            var visible = await CountOwnerColumns();
+            if (visible != (hide ? 0 : 2))
+            {
+                await db.Database.ExecuteSqlRawAsync(hide ? """
+                    ALTER TABLE "elsa_engine_actor" RENAME COLUMN "State" TO "FixtureSelectionState";
+                    ALTER TABLE "elsa_engine_actor" RENAME COLUMN "StateVersion" TO "FixtureSelectionVersion";
+                    """ : """
+                    ALTER TABLE "elsa_engine_actor" RENAME COLUMN "FixtureSelectionState" TO "State";
+                    ALTER TABLE "elsa_engine_actor" RENAME COLUMN "FixtureSelectionVersion" TO "StateVersion";
+                    """, token);
+                visible = await CountOwnerColumns();
+            }
+            if (visible != (hide ? 0 : 2)) throw new InvalidOperationException("The owner body schema did not reach the requested state.");
+            await change.CommitAsync(token);
+
+            Task<int> CountOwnerColumns() => db.Database.SqlQueryRaw<int>("""
+                SELECT count(*)::int AS "Value" FROM pg_catalog.pg_attribute
+                WHERE attrelid = to_regclass('"elsa_engine_actor"') AND NOT attisdropped
+                  AND attname IN ('State', 'StateVersion')
+                """).SingleAsync(token);
+        }
+    }
+
+    private static void Check(bool pass, string description)
+    {
+        if (!pass) throw new InvalidOperationException(description);
+        Console.WriteLine($"ok {description}");
+    }
+
+    private sealed class OtherModel : PublicModel.IExecutionModel
+    {
+        internal const string ModelKey = "other-selection-model";
+        public string Key => ModelKey;
+        public Type StateType => typeof(string);
+        public int StateVersion => 1;
+        public object CreateState(PublicModel.WorkflowStart start) => "other state";
+        public ValueTask TurnAsync(PublicModel.ITurn turn, CancellationToken cancellationToken) => ValueTask.CompletedTask;
+        public Contract.RestorePlan RestoreWaits(PublicModel.InstanceInfo instance, object state) => new([], [], []);
+        public long TerminalGrowth(PublicModel.InstanceInfo instance, object state) => 0;
+        public object UpgradeState(string state, int fromVersion) => throw new NotSupportedException();
+        public ValueTask<object?> ExecuteJobAsync(Contract.IJob job, CancellationToken cancellationToken) => throw new NotSupportedException();
+    }
+}

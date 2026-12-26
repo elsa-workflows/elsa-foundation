@@ -106,20 +106,16 @@ internal sealed class CommitSnapshot
 
     /// <summary>The backend projects in this commit: the projects the dependency map must describe.</summary>
     /// <remarks>
-    /// Published history before the product split used repository-level <c>src/</c> and <c>tests/</c> roots. Newer
-    /// commits use consolidated roots such as <c>essentials/</c> and <c>extensions/&lt;capability&gt;/{src,tests}</c>. Choosing
-    /// by the commit's own tree lets a record compare across the cutover without reinterpreting historical paths.
-    /// A mixed tree fails closed: leaving a project at an old root after the cutover would otherwise escape the new
-    /// map's inventory and silently contribute no package inputs.
+    /// Published history before the product split has its projects in <c>src/</c> and <c>tests/</c>. A project left in
+    /// <c>src/</c> beside today's folders is an error: it would be missing from the map and change no package.
     /// </remarks>
     public IEnumerable<string> ProjectFiles()
     {
-        var consolidatedLayout = tree.Keys.Any(RepoLayout.IsProjectPath);
-        if (consolidatedLayout && tree.Keys.Any(IsLegacyProjectPath))
-            throw new InvalidOperationException(
-                $"Commit {Commit} has projects under legacy src/ or tests/ roots beside consolidated backend roots. Every backend project must use the consolidated layout.");
-
-        return tree.Keys.Where(consolidatedLayout ? RepoLayout.IsProjectPath : IsLegacyProjectPath);
+        if (!tree.Keys.Any(path => IsLegacyProjectPath(path) && path.StartsWith("src/", StringComparison.Ordinal)))
+            return tree.Keys.Where(RepoLayout.IsProjectPath);
+        if (tree.Keys.Any(RepoLayout.IsProjectPath) && !tree.Keys.Where(RepoLayout.IsProjectPath).All(IsLegacyProjectPath))
+            throw new InvalidOperationException($"Commit {Commit} has projects in src/ beside the folders of today's layout. Move them.");
+        return tree.Keys.Where(IsLegacyProjectPath);
     }
 
     private static bool IsLegacyProjectPath(string path) =>

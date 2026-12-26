@@ -14,8 +14,8 @@ internal static partial class ReleasePackages
 {
     public const string AdditionsPath = "tools/versioning/release-packages.txt";
     public const string ProfilesDirectory = "docker/profiles/";
-    public const string HostProjectPath = "server/apps/Elsa.Foundation.Host/Elsa.Foundation.Host.csproj";
-    public const string HostSettingsPath = "server/apps/Elsa.Foundation.Host/appsettings.json";
+    public const string HostProjectPath = "hosts/src/Elsa.Foundation.Host/Elsa.Foundation.Host.csproj";
+    public const string HostSettingsPath = "hosts/src/Elsa.Foundation.Host/appsettings.json";
 
     private static readonly JsonDocumentOptions SettingsJson = new() { CommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true };
 

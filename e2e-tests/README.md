@@ -8,7 +8,7 @@ the result. They cover the path through HTTP, SQLite and the background workers 
 Build the Workbench, then run everything. This needs PowerShell 7, Python 3 and no running server:
 
 ```powershell
-dotnet build server/apps/Elsa.Workbench.Host/Elsa.Workbench.Host.csproj
+dotnet build hosts/src/Elsa.Workbench.Host/Elsa.Workbench.Host.csproj
 pwsh ./e2e-tests/Invoke-All.ps1
 pwsh ./e2e-tests/Invoke-All.ps1 -Filter 'variables/*'
 ```
@@ -19,7 +19,7 @@ result and stops its server. The nightly build runs it on Linux.
 To run one script against your own server, start it and pass its address (default `http://localhost:5095`):
 
 ```powershell
-dotnet run --project server/apps/Elsa.Workbench.Host/Elsa.Workbench.Host.csproj --launch-profile http
+dotnet run --project hosts/src/Elsa.Workbench.Host/Elsa.Workbench.Host.csproj --launch-profile http
 pwsh ./e2e-tests/Test-WorkflowFlow.ps1 -BaseUrl http://localhost:5095
 ```
 

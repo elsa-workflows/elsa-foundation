@@ -11,11 +11,11 @@ const readStudio = path => readFileSync(join(studioRoot, path), "utf8");
 const rel = path => relative(repoRoot, path).split("\\").join("/");
 
 const SKIP_DIRS = new Set(["node_modules", "dist", "build", "coverage", "bin", "obj", "wwwroot"]);
-const extensionStudioRoots = readdirSync(join(repoRoot, "extensions"), { withFileTypes: true })
+const moduleStudioRoots = readdirSync(join(repoRoot, "modules"), { withFileTypes: true })
   .filter(entry => entry.isDirectory())
-  .map(entry => join(repoRoot, "extensions", entry.name, "studio"))
+  .map(entry => join(repoRoot, "modules", entry.name, "studio"))
   .filter(existsSync);
-const moduleSourceRoots = [join(studioRoot, "src"), ...extensionStudioRoots];
+const moduleSourceRoots = [join(studioRoot, "src"), ...moduleStudioRoots];
 
 /** Every file matching `predicate` beneath `roots`, skipping generated and vendored trees. */
 function* walk(roots, predicate) {
@@ -50,7 +50,7 @@ const packageManifests = new Map(packages.map(path => [
 // A module's root is the directory containing its project, or — for a Client-only module —
 // the parent of the package directory. Generated Vite output lives here.
 const moduleRoots = [...new Set([
-  ...projects.filter(path => path.startsWith("studio/src/") || path.startsWith("extensions/"))
+  ...projects.filter(path => path.startsWith("studio/src/") || path.startsWith("modules/"))
     .map(path => join(repoRoot, dirname(path))),
   ...packages.filter(path => path.includes("/Client/package.json"))
     .map(path => join(repoRoot, dirname(dirname(path))))
@@ -154,16 +154,16 @@ const fail = (assertion, detail) => failures.push({ assertion, detail });
     if (!/^studio\/src\/(essentials|apps)\//.test(project))
       fail("layout", `${project} is not under studio/src/essentials or studio/src/apps`);
   }
-  for (const project of projects.filter(path => path.startsWith("extensions/"))) {
-    if (!/^extensions\/[^/]+\/studio\/[^/]+\//.test(project))
-      fail("layout", `${project} is not under extensions/<capability>/studio/<module>`);
+  for (const project of projects.filter(path => path.startsWith("modules/"))) {
+    if (!/^modules\/[^/]+\/studio\/[^/]+\//.test(project))
+      fail("layout", `${project} is not under modules/<capability>/studio/<module>`);
   }
   for (const project of projects.filter(path => path.startsWith("studio/src/essentials/"))) {
     const includes = [...readFileSync(join(repoRoot, project), "utf8").matchAll(/<ProjectReference\s+Include="([^"]+)"/g)];
     for (const [, include] of includes) {
       if (include.includes("$")) continue;
       const target = rel(resolve(join(repoRoot, dirname(project)), include.split("\\").join("/")));
-      if (target.startsWith("extensions/"))
+      if (target.startsWith("modules/"))
         fail("boundary", `${project} is a Studio essential but references optional module ${target}`);
     }
   }
@@ -173,7 +173,7 @@ const fail = (assertion, detail) => failures.push({ assertion, detail });
     for (const group of ["dependencies", "devDependencies", "peerDependencies"]) {
       for (const [name, range] of Object.entries(manifest[group] ?? {})) {
         const dependencyPath = packageManifests.get(name);
-        if (typeof range === "string" && range.startsWith("workspace:") && dependencyPath?.startsWith("extensions/"))
+        if (typeof range === "string" && range.startsWith("workspace:") && dependencyPath?.startsWith("modules/"))
           fail("boundary", `${manifestPath} is an essential but depends on extension package ${name}`);
       }
     }

@@ -38,7 +38,7 @@ target "_release" {
 target "elsa-foundation-host" {
   inherits   = ["_release"]
   context    = "."
-  dockerfile = "server/apps/Elsa.Foundation.Host/Dockerfile"
+  dockerfile = "hosts/src/Elsa.Foundation.Host/Dockerfile"
   contexts   = DOTNET
   args       = { ELSA_PACKAGE_VERSIONS = PACKAGE_VERSIONS }
   output     = ["type=oci,dest=${OUTPUT}/elsa-foundation-host.oci.tar"]

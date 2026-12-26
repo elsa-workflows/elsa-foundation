@@ -1,0 +1,88 @@
+{
+  "CShells": {
+    "Shells": {
+      "default": {
+        "Name": "default",
+        "Features": {
+          "Primitives": {},
+          "FileSystemDistributedLocking": {},
+          "Serialization": {},
+          "Tasks": {},
+          "Mediator": {},
+          "AttentionApi": {},
+          "ModularityApi": {},
+          "Events": {},
+          "Expressions": {},
+          "ExpressionsApi": {},
+          "ApiCapabilities": {},
+          "Secrets": {
+            "EncryptionKey": "development-demo-only-secrets-encryption-key"
+          },
+          "SecretsApi": {},
+          "ActorSecretsWorkflows": {},
+          "Connections": {},
+          "ActorHttpConnections": {},
+          "ConnectionsApi": {},
+          "ConnectionsDesign": {},
+          "WorkflowsDesignApi": {},
+          "WorkflowDesignValidations": {},
+          "ActivitiesDesignApi": {},
+          "ActivitiesGraphDesign": {},
+          "ActivitiesGraphRuntimeHosting": {},
+          "ActivitiesRuntimeHosting": {},
+          "ActivitiesBpmn": {},
+          "ActivitiesBpmnDesign": {},
+          "ActivitiesBpmnInterchange": {},
+          "ActivitiesCompensation": {},
+          "ActivitiesControlFlow": {},
+          "ActivitiesFlowchart": {},
+          "ActivitiesPrimitives": {},
+          "ActivitiesSequence": {},
+          "ActivitiesDesignReconciliation": {},
+          "ClrActivityReconciliation": {},
+          "WorkflowsPublishing": {},
+          "WorkflowsPublishingApi": {},
+          "WorkflowsPublishingEntityFrameworkCore": {},
+          "ActivitiesDesignEntityFrameworkCore": {},
+          "WorkflowsDesignEntityFrameworkCore": {},
+          "Assistant": {},
+          "AssistantApi": {},
+          "AssistantWorkflows": {},
+          "AssistantWorkflowsRuntime": {},
+          "FoundationIdentityAbstractions": {},
+          "FoundationIdentityOidc": {},
+          "AssistantGitHubCopilot": {
+            "Enabled": true,
+            "GitHubTokenEnvironmentVariable": "COPILOT_GITHUB_TOKEN",
+            "Model": "auto",
+            "BaseDirectory": ".elsa/copilot"
+          },
+          "StudioDashboardApi": {},
+          "StudioDashboardEntityFrameworkCore": {},
+          "StudioDashboardAssistant": {},
+          "WorkflowDashboardQueries": {},
+          "ActivitiesHttp": {},
+          "WorkflowsRuntimeApi": {},
+          "WorkflowsRuntimeHosting": {
+            "Provider": "SQLite"
+          },
+          "WorkflowsRuntimeArtifactsEntityFrameworkCorePersistence": {
+            "CacheWorkflowExecutables": true,
+            "WorkflowExecutableCacheCapacity": 256,
+            "RecoveryContinuationSigningKey": "development-demo-only-recovery-continuation-key"
+          },
+          "WorkflowsRuntimePublicationEntityFrameworkCorePersistence": {},
+          "WorkflowsRuntimeTestScopeEntityFrameworkCorePersistence": {},
+          "ActivitiesScheduling": {},
+          "WorkflowsDashboardRetained": {},
+          "WorkflowsDashboardPortfolioEntityFrameworkCore": {}
+        },
+        "Configuration": {
+          "WebRouting": {
+            "Path": ""
+          }
+        }
+      }
+    }
+  }
+}

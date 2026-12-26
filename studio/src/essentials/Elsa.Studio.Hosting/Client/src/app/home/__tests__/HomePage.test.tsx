@@ -6,7 +6,7 @@ import { AnonymousAuthProvider } from "@elsa-workflows/studio-sdk";
 import { registerBuiltInSettingEditors } from "@elsa-workflows/studio-ui";
 import { HomePage } from "../HomePage";
 import { homeLayoutLocalStoragePrefix } from "../homeLayout";
-import { HomeTaskGroup } from "../../../../../../../../../extensions/Workflows.Dashboard/studio/Elsa.Studio.Workflows.Dashboard/Client/src/home/HomeTaskGroup";
+import { HomeTaskGroup } from "../../../../../../../../../modules/Workflows.Dashboard/studio/Elsa.Studio.Workflows.Dashboard/Client/src/home/HomeTaskGroup";
 import { flush, seedHomeLayout, stubApi, waitUntil, widget } from "./testSupport";
 
 describe("HomePage", () => {

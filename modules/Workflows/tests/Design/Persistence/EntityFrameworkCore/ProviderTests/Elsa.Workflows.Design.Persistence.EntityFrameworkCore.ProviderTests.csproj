@@ -1,0 +1,37 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <IsTestProject>true</IsTestProject>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../../../../../../foundation/Serialization/tests/Testing/Elsa.Serialization.Testing.csproj" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.SqlServer" />
+    <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" />
+    <PackageReference Include="MySql.EntityFrameworkCore" />
+    <PackageReference Include="Testcontainers.MsSql" />
+    <PackageReference Include="Testcontainers.PostgreSql" />
+    <PackageReference Include="Testcontainers.MySql" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="Xunit.SkippableFact" />
+    <PackageReference Include="xunit" />
+    <PackageReference Include="xunit.runner.visualstudio" PrivateAssets="all" />
+    <PackageReference Include="coverlet.collector" PrivateAssets="all" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\..\..\src\Design\Api\Elsa.Workflows.Design.Api.csproj" />
+    <ProjectReference Include="..\..\..\..\..\src\Design\Persistence\EntityFrameworkCore\Elsa.Workflows.Design.Persistence.EntityFrameworkCore.csproj" />
+    <ProjectReference Include="..\..\..\..\..\..\..\tests\Testing\Elsa.Testing.csproj" />
+    <ProjectReference Include="..\..\..\..\..\src\Design\Reconciliation\Elsa.Workflows.Design.Reconciliation\Elsa.Workflows.Design.Reconciliation.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../../../../../Agent/src/Persistence/EntityFrameworkCore/Elsa.Agent.Persistence.EntityFrameworkCore.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- Pauses a reconciliation pass between its read and its write, shared with the SQLite convergence tests. -->
+    <Compile Include="..\..\..\Tests\Infrastructure\ReconciliationRaceSupport.cs" Link="ReconciliationRaceSupport.cs" />
+    <!-- Updates and deletes rows whose LastModifiedAt is the concurrency token, shared with the SQLite tests. -->
+    <Compile Include="..\..\..\Tests\Infrastructure\ConcurrencyTokenScenarios.cs" Link="ConcurrencyTokenScenarios.cs" />
+    <Compile Include="..\..\..\Tests\Infrastructure\VersionManagementScenarios.cs" Link="VersionManagementScenarios.cs" />
+    <Compile Include="..\..\..\Tests\Infrastructure\InMemoryDistributedLockProvider.cs" Link="InMemoryDistributedLockProvider.cs" />
+  </ItemGroup>
+</Project>

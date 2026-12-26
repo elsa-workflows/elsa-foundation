@@ -1,14 +1,14 @@
 import React, { useCallback, useMemo, useState } from "react";
 import { createHttpClient, type StudioEndpointContext } from "@elsa-workflows/studio-sdk";
-import { listPublicationSlots, type Publication } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/publishing/publishingApi";
-import { getWorkflowDefinitionVersion, updateDraft } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/workflow-model/workflowDesignApi";
-import { PublicationReviewDialog } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/publishing/PublicationReviewDialog";
+import { listPublicationSlots, type Publication } from "../../../modules/Workflows/studio/Elsa.Studio.Workflows/Client/src/publishing/publishingApi";
+import { getWorkflowDefinitionVersion, updateDraft } from "../../../modules/Workflows/studio/Elsa.Studio.Workflows/Client/src/workflow-model/workflowDesignApi";
+import { PublicationReviewDialog } from "../../../modules/Workflows/studio/Elsa.Studio.Workflows/Client/src/publishing/PublicationReviewDialog";
 import { StudioButton } from "@elsa-workflows/studio-ui";
-import type { WorkflowEditorOperation, WorkflowErrorInput, WorkflowTestRunState } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/editor/editorTypes";
-import type { WorkflowPublicationStatus } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/editor/useWorkflowEditorData";
-import { livePublicationLine } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/editor/WorkflowDraftStatus";
-import { useWorkflowOperations } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/editor/useWorkflowOperations";
-import type { WorkflowDefinitionDetails, WorkflowDraft } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/workflow-model/workflowTypes";
+import type { WorkflowEditorOperation, WorkflowErrorInput, WorkflowTestRunState } from "../../../modules/Workflows/studio/Elsa.Studio.Workflows/Client/src/editor/editorTypes";
+import type { WorkflowPublicationStatus } from "../../../modules/Workflows/studio/Elsa.Studio.Workflows/Client/src/editor/useWorkflowEditorData";
+import { livePublicationLine } from "../../../modules/Workflows/studio/Elsa.Studio.Workflows/Client/src/editor/WorkflowDraftStatus";
+import { useWorkflowOperations } from "../../../modules/Workflows/studio/Elsa.Studio.Workflows/Client/src/editor/useWorkflowOperations";
+import type { WorkflowDefinitionDetails, WorkflowDraft } from "../../../modules/Workflows/studio/Elsa.Studio.Workflows/Client/src/workflow-model/workflowTypes";
 
 const workflowDraft: WorkflowDraft = {
   id: "draft-browser",

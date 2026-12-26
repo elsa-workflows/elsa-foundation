@@ -51,7 +51,7 @@
     "explicit authored activity names survive publication and execution": {"maxTraceSeconds": 10.547, "observedProjects": ["desktop-dark", "desktop-light", "narrow-390-dark", "narrow-390-light", "narrow-dark", "narrow-light"], "traceSamples": 6},
     "feature filtering and settings dialogs": {"maxTraceSeconds": 7.713, "observedProjects": ["desktop-dark", "desktop-light", "narrow-dark", "narrow-light"], "traceSamples": 11},
     "area navigation and page search": {"maxTraceSeconds": 7.867, "observedProjects": ["desktop-dark", "desktop-light", "narrow-dark", "narrow-light"], "traceSamples": 11},
-    "hide installed activities the kernel host cannot run": {"maxTraceSeconds": 2.871, "observedProjects": ["desktop-dark", "desktop-light", "narrow-light"], "traceSamples": 9},
+    "hide installed activities the engine host cannot run": {"maxTraceSeconds": 2.871, "observedProjects": ["desktop-dark", "desktop-light", "narrow-light"], "traceSamples": 9},
     "insert JavaScript activity data": {"maxTraceSeconds": 3.105, "observedProjects": ["desktop-dark", "desktop-light", "narrow-light"], "traceSamples": 9},
     "insert Liquid activity data": {"maxTraceSeconds": 49.705, "observedProjects": ["desktop-dark", "desktop-light", "narrow-light"], "traceSamples": 9},
     "installed activity runs on its own from Studio": {"maxTraceSeconds": 13.7, "observedProjects": ["desktop-dark", "desktop-light", "narrow-390-dark", "narrow-390-light", "narrow-dark", "narrow-light"], "traceSamples": 6},

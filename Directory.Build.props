@@ -11,14 +11,11 @@
     package version comes from PackageVersioning.props, which enforces that itself.
     Two projects deliberately keep their own copies rather than inheriting:
 
-      - essentials/src/Workflows/Design/CodeGeneration targets netstandard2.0 as a
+      - modules/Workflows/src/Design/CodeGeneration targets netstandard2.0 as a
         Roslyn source generator and pins its own TargetFramework/ImplicitUsings.
 
-      - essentials/build/Analyzers targets netstandard2.0 as the Roslyn naming
+      - tools/Analyzers targets netstandard2.0 as the Roslyn naming
         analyzer and pins its own TargetFramework/ImplicitUsings.
-
-      - The former essentials/src/Foundation/Identity/AspNetCoreIdentity/EntityFrameworkCore
-        tree was retired with issue #1482 together with its frozen oracle and ratchet.
   -->
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
@@ -46,7 +43,7 @@
   </PropertyGroup>
 
   <!--
-    ADR 0067 build-time check. VersionLineOwnershipGuardTests (essentials/tests/Architecture/Tests) is a static
+    ADR 0067 build-time check. VersionLineOwnershipGuardTests (tests/Architecture/Tests) is a static
     scan proving no file under src/ or tests/ sets ElsaVersionLine or ElsaVersionLineAMembers, and
     NoLiteralProjectVersionGuardTests proves no project under src/ sets ElsaVersion or ElsaContractsVersion,
     but a static scan has two blind spots: a global property passed on the command line
@@ -71,7 +68,7 @@
     defined in a .props file - keeping the check beside the computation it verifies is the point - and
     because a Directory.Build.targets would be skipped by any nested Directory.Build.targets that forgets to
     import it, whereas every project already imports this file.
-    essentials/tests/Architecture/Tests/VersionLineBuildCheckTests.cs proves it, including the /p: cases the
+    tests/Architecture/Tests/VersionLineBuildCheckTests.cs proves it, including the /p: cases the
     static scans cannot see.
   -->
   <Target Name="ElsaVerifyVersionLine" BeforeTargets="BeforeBuild;GenerateNuspec;_GetProjectVersion">
@@ -156,12 +153,11 @@
   </PropertyGroup>
 
   <!--
-    Naming analyzer. Every production project (essentials/src, apps and extensions/<name>/src)
-    compiles with essentials/build/Analyzers, which refuses retired terms in type and namespace names. Which
+    Naming analyzer. Every production project (every one in a src/ folder of engine/, hosts/, foundation/<name>/ or modules/<name>/)
+    compiles with tools/Analyzers, which refuses retired terms in type and namespace names. Which
     terms apply is configured per domain in the root .editorconfig (key elsa_naming.retired_terms); a file no
-    section configures is held to nothing. The analyzer lives outside the module roots on purpose: it is build
-    tooling, not a domain or a production project, and every Docker build context that copies essentials/
-    reaches it.
+    section configures is held to nothing. The analyzer is build tooling, not a production
+    project, so it lives in tools/; every Docker build context has to include it.
 
     OutputItemType="Analyzer" with ReferenceOutputAssembly="false" hands the analyzer to the compiler
     without referencing its assembly, and PrivateAssets="all" keeps it out of every packed nuspec. A build
@@ -173,13 +169,13 @@
     holds the location test to the one the architecture guards use.
   -->
   <PropertyGroup>
-    <_ElsaNamingAnalyzerProject>$(MSBuildThisFileDirectory)essentials/build/Analyzers/Elsa.Architecture.Analyzers.csproj</_ElsaNamingAnalyzerProject>
+    <_ElsaNamingAnalyzerProject>$(MSBuildThisFileDirectory)tools/Analyzers/Elsa.Architecture.Analyzers.csproj</_ElsaNamingAnalyzerProject>
     <_ElsaProjectDirectoryFromRoot>$([MSBuild]::MakeRelative('$(MSBuildThisFileDirectory)', '$(MSBuildProjectDirectory)/'))</_ElsaProjectDirectoryFromRoot>
     <_ElsaProjectDirectoryFromRoot>$(_ElsaProjectDirectoryFromRoot.Replace('\', '/'))</_ElsaProjectDirectoryFromRoot>
     <!-- Nothing in a tests/ folder is published. IsTestProject has no default: test support libraries are there too. -->
     <IsPackable Condition="$([System.Text.RegularExpressions.Regex]::IsMatch('$(_ElsaProjectDirectoryFromRoot)', '(^|/)tests/'))">false</IsPackable>
     <ElsaIsProductionProject>false</ElsaIsProductionProject>
-    <ElsaIsProductionProject Condition="$([System.Text.RegularExpressions.Regex]::IsMatch('$(_ElsaProjectDirectoryFromRoot)', '^(essentials/src|server/apps|extensions/[^/]+/src)/'))">true</ElsaIsProductionProject>
+    <ElsaIsProductionProject Condition="$([System.Text.RegularExpressions.Regex]::IsMatch('$(_ElsaProjectDirectoryFromRoot)', '^(engine|hosts|(foundation|modules)/[^/]+)/src/'))">true</ElsaIsProductionProject>
   </PropertyGroup>
 
   <!--
@@ -196,13 +192,13 @@
   </PropertyGroup>
 
   <!--
-    Experimental API. ELSAEXP001 marks the engine's storage contract (IKernelStore, IEngineStore,
+    Experimental API. ELSAEXP001 marks the engine's storage contract (IWorkerStore, IEngineStore,
     ITransactionSharingEngineStore): public, but free to change in a minor release. The compiler refuses code that
     names these types unless the project accepts the diagnostic. The engine's own projects accept it here. Any other
     project that implements or hosts a store says so in its project file, so nothing starts to depend on the contract
     unnoticed.
   -->
-  <PropertyGroup Condition="$([System.Text.RegularExpressions.Regex]::IsMatch('$(_ElsaProjectDirectoryFromRoot)', '^essentials/(src|tests)/ActorFoundation/'))">
+  <PropertyGroup Condition="$([System.Text.RegularExpressions.Regex]::IsMatch('$(_ElsaProjectDirectoryFromRoot)', '^engine/(src|tests)/(?!Activities/|Runtime/)'))">
     <NoWarn>$(NoWarn);ELSAEXP001</NoWarn>
   </PropertyGroup>
 
@@ -216,7 +212,7 @@
   <Target Name="ElsaRequireNamingAnalyzer" BeforeTargets="BeforeBuild"
           Condition="'$(ElsaIsProductionProject)' == 'true' and !Exists('$(_ElsaNamingAnalyzerProject)')">
     <Error Code="ELSABUILD001"
-           Text="$(MSBuildProjectName) is a production project, so it compiles with the naming analyzer, but $(_ElsaNamingAnalyzerProject) is not here. A Docker build context or partial checkout that leaves out essentials/build/Analyzers would otherwise build without the analyzer, with only an MSB9008 warning." />
+           Text="$(MSBuildProjectName) is a production project, so it compiles with the naming analyzer, but $(_ElsaNamingAnalyzerProject) is not here. A Docker build context or partial checkout that leaves out tools/Analyzers would otherwise build without the analyzer, with only an MSB9008 warning." />
   </Target>
 
   <!--

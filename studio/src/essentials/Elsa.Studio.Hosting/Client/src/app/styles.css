@@ -763,7 +763,7 @@ select option:disabled {
 
 @media (prefers-reduced-motion: reduce) {
   /* Freeze the streaming caret solid rather than blinking. */
-  .weaver-caret {
+  .assistant-caret {
     animation: none;
     visibility: visible;
   }

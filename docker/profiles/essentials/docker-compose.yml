@@ -33,7 +33,7 @@ services:
     environment:
       ASPNETCORE_ENVIRONMENT: Production
       ConnectionStrings__Elsa: Host=postgres;Database=elsa;Username=elsa;Password=${POSTGRES_PASSWORD}
-      CShells__Shells__default__Features__WorkflowsRuntimeKernelHosting__PostgresConnectionString: Host=postgres;Database=elsa_engine;Username=elsa;Password=${POSTGRES_PASSWORD}
+      CShells__Shells__default__Features__WorkflowsRuntimeHosting__PostgresConnectionString: Host=postgres;Database=elsa_engine;Username=elsa;Password=${POSTGRES_PASSWORD}
       Elsa__Persistence__EntityFramework__Migrate__Policy: AutoMigrate
       # Keeps the keys of the sign-in cookie in the database, so replacing the container signs nobody out.
       Elsa__DataProtection__EntityFrameworkCore__Enabled: "true"

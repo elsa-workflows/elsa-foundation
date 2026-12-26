@@ -9,7 +9,7 @@ from uuid import uuid4
 
 
 REPOSITORY = Path(__file__).resolve().parents[2]
-IMPORT_FIXTURES = REPOSITORY / "extensions/Elsa3/tests/Activities/Design/Import/Integration/Tests/Fixtures"
+IMPORT_FIXTURES = REPOSITORY / "modules/Elsa3/tests/Activities/Design/Import/Integration/Tests/Fixtures"
 
 
 class ProfileRequestError(RuntimeError):
@@ -32,7 +32,7 @@ def actor_activity_completions(request_json, instance, execution_id, artifact_id
     cursors = set()
     while True:
         history = request_json(f"{path}?{urlencode(query)}")
-        if history["coverage"]["policyId"] != "kernel-activity-journal-v1":
+        if history["coverage"]["policyId"] != "engine-activity-journal-v1":
             raise RuntimeError(f"Expected canonical Actor History: {history}")
         completions.extend(item for item in history["items"]
                            if item["workflowExecutionId"] == execution_id and item["name"] == "ActivityCompleted"

@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\..\..\Activities\src\Design\Core\Elsa.Activities.Design.Core.csproj" />
+    <ProjectReference Include="..\..\..\..\..\..\foundation\Events\src\Core\Elsa.Events.Core.csproj" />
+    <ProjectReference Include="..\..\..\..\..\..\foundation\Expressions\src\Core\Elsa.Expressions.Core.csproj" />
+    <ProjectReference Include="..\..\..\..\..\..\foundation\Primitives\src\Primitives\Elsa.Primitives.csproj" />
+    <ProjectReference Include="..\..\Core\Elsa.Workflows.Design.Core.csproj" />
+  </ItemGroup>
+
+</Project>

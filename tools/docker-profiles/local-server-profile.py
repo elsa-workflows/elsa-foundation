@@ -18,7 +18,7 @@ import xml.etree.ElementTree as ET
 from server_recipe import LOCKS, SERVER as PROFILE_ROOT, load_assembler, use_package_feed
 
 
-FOUNDATION = Path("server/apps/Elsa.Foundation.Host")
+FOUNDATION = Path("hosts/src/Elsa.Foundation.Host")
 
 
 def run(*command, cwd=None, echo=True, env=None):

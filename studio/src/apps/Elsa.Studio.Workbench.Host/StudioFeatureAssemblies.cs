@@ -17,7 +17,7 @@ using Elsa.Studio.Identity.ExternalAuthentication;
 using Elsa.Studio.Elsa3Import;
 using Elsa.Studio.Secrets;
 using Elsa.Studio.Agent;
-using Elsa.Studio.Weaver.Workflows;
+using Elsa.Studio.AI.Workflows;
 using Elsa.Studio.Workflows;
 using Elsa.Studio.Workflows.Dashboard;
 
@@ -41,7 +41,7 @@ internal static class StudioFeatureAssemblies
         typeof(AttentionStudioFeature).Assembly,
         typeof(UserTasksStudioFeature).Assembly,
         typeof(WorkflowsDashboardStudioFeature).Assembly,
-        typeof(WeaverWorkflowsStudioFeature).Assembly,
+        typeof(AssistantWorkflowsStudioFeature).Assembly,
         typeof(WorkflowsStudioFeature).Assembly,
         typeof(SecretsStudioFeature).Assembly,
         typeof(AgentStudioFeature).Assembly,

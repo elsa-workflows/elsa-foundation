@@ -1,0 +1,33 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <ElsaTrackPublicApi>true</ElsaTrackPublicApi>
+  </PropertyGroup>
+
+  <!--
+    Spec 090 adds source/binary-compatible default interface members to this public Core package.
+    This is a MINOR-compatible API expansion. Package versions are computed per package by
+    tools/versioning (spec 150); do not add a project-local Version here.
+  -->
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\Activities\Contracts\Elsa.Activities.Contracts.csproj" />
+    <ProjectReference Include="..\..\..\..\foundation\Expressions\src\Core\Elsa.Expressions.Core.csproj" />
+    <ProjectReference Include="..\..\..\..\foundation\Persistence\src\Core\Elsa.Persistence.Core.csproj" />
+    <ProjectReference Include="..\..\..\..\foundation\Primitives\src\Primitives\Elsa.Primitives.csproj" />
+    <ProjectReference Include="..\..\..\..\foundation\Serialization\src\Core\Elsa.Serialization.Core.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection.Abstractions" />
+    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" />
+    <InternalsVisibleTo Include="Elsa.Workflows.Runtime.Api" />
+    <InternalsVisibleTo Include="Elsa.Workflows.Engine.Serving" />
+    <InternalsVisibleTo Include="Elsa.Workflows.Engine.Hosting" />
+    <InternalsVisibleTo Include="Elsa.Workflows.Runtime.Persistence" />
+    <InternalsVisibleTo Include="Elsa.Workflows.Runtime.Persistence.Standalone.EntityFrameworkCore" />
+    <InternalsVisibleTo Include="Elsa.Workflows.Runtime.Persistence.Artifacts.EntityFrameworkCore" />
+    <InternalsVisibleTo Include="Elsa.Workflows.Runtime.Publications" />
+  </ItemGroup>
+
+</Project>

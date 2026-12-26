@@ -1,13 +1,13 @@
 import { writeFileSync } from "node:fs";
 import { expect, test, type Page, type TestInfo } from "@playwright/test";
-import { kernelHttpJourney } from "./kernelHttpJourney";
+import { engineHttpJourney } from "./engineHttpJourney";
 import { corePreviewSmokeJourney, type CorePreviewStack } from "./corePreviewSmokeJourney";
 import { corePreviewActivityTimelineJourney } from "./corePreviewActivityTimelineJourney";
 import { corePreviewParkRecoveryJourney } from "./corePreviewParkRecoveryJourney";
 import { corePreviewTestRunInspectorJourney } from "./corePreviewTestRunInspectorJourney";
 
 // The Core Preview journeys (tools/ux-acceptance/core_preview.py): a Workbench whose default shell serves its
-// publications on the kernel, on an owned provider store, with Studio and a local HTTP stub.
+// publications on the engine, on an owned provider store, with Studio and a local HTTP stub.
 const backend = process.env.UX_BACKEND_URL;
 const stub = process.env.UX_HTTP_STUB_URL;
 if (process.env.UX_ACCEPTANCE_SUITE !== "core-preview" || !backend || !stub) {
@@ -48,8 +48,8 @@ test.afterEach(async ({ page }) => {
 });
 
 test("core preview stack is ready", async ({ page, request }, info) => corePreviewSmokeJourney(page, request, info, stack, capture, receipt));
-test("Studio opens the committed kernel activity timeline", async ({ page }, info) => corePreviewActivityTimelineJourney(page, info, stack, capture, receipt));
-test("kernel HTTP response opens the committed run", async ({ page, request }, info) => kernelHttpJourney(page, request, info, stack, capture, receipt));
+test("Studio opens the committed engine activity timeline", async ({ page }, info) => corePreviewActivityTimelineJourney(page, info, stack, capture, receipt));
+test("engine HTTP response opens the committed run", async ({ page, request }, info) => engineHttpJourney(page, request, info, stack, capture, receipt));
 if (process.env.UX_CORE_PREVIEW_PARK_RECOVERY === "1") {
   test("Studio recovers the selected parked workflow", async ({ page }, info) => corePreviewParkRecoveryJourney(page, info, stack, capture, receipt));
 }

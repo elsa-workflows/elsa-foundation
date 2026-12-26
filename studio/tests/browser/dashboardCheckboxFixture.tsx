@@ -1,14 +1,14 @@
 import React, { useState } from "react";
 import { createRoot } from "react-dom/client";
 import { StudioButton, StudioPage, StudioPageHeader } from "@elsa-workflows/studio-ui";
-import { QueryControls } from "../../../extensions/Dashboard/studio/Elsa.Studio.Dashboard/Client/src/native/QueryControls";
-import { QuestionWorkspace } from "../../../extensions/Dashboard/studio/Elsa.Studio.Dashboard/Client/src/native/QuestionWorkspace";
-import { NativeDialog, QuestionPickerDialog, ShareDialog, TileOptionsDialog } from "../../../extensions/Dashboard/studio/Elsa.Studio.Dashboard/Client/src/native/ResourceDialogs";
-import { ResultView } from "../../../extensions/Dashboard/studio/Elsa.Studio.Dashboard/Client/src/native/ResultView";
-import type { DashboardApi } from "../../../extensions/Dashboard/studio/Elsa.Studio.Dashboard/Client/src/native/api";
-import { initialDefinition, type DashboardResource, type DashboardTile, type DatasetDeclaration, type QueryResult } from "../../../extensions/Dashboard/studio/Elsa.Studio.Dashboard/Client/src/native/types";
+import { QueryControls } from "../../../modules/Dashboard/studio/Elsa.Studio.Dashboard/Client/src/native/QueryControls";
+import { QuestionWorkspace } from "../../../modules/Dashboard/studio/Elsa.Studio.Dashboard/Client/src/native/QuestionWorkspace";
+import { NativeDialog, QuestionPickerDialog, ShareDialog, TileOptionsDialog } from "../../../modules/Dashboard/studio/Elsa.Studio.Dashboard/Client/src/native/ResourceDialogs";
+import { ResultView } from "../../../modules/Dashboard/studio/Elsa.Studio.Dashboard/Client/src/native/ResultView";
+import type { DashboardApi } from "../../../modules/Dashboard/studio/Elsa.Studio.Dashboard/Client/src/native/api";
+import { initialDefinition, type DashboardResource, type DashboardTile, type DatasetDeclaration, type QueryResult } from "../../../modules/Dashboard/studio/Elsa.Studio.Dashboard/Client/src/native/types";
 import "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/styles.css";
-import "../../../extensions/Dashboard/studio/Elsa.Studio.Dashboard/Client/src/native/native.css";
+import "../../../modules/Dashboard/studio/Elsa.Studio.Dashboard/Client/src/native/native.css";
 import { startAppearance } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/appearance";
 
 startAppearance();

@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Compiled executables, the shipped activity modules and the shipped HTTP endpoint, for checks that run without a shell. -->
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <ProjectReference Include="../../../../modules/Activities/src/DispatchWorkflow/Design/Elsa.Activities.DispatchWorkflow.Design.csproj" />
+    <ProjectReference Include="../../../../modules/Activities/src/Flowchart/Elsa.Activities.Flowchart.csproj" />
+    <ProjectReference Include="../../../../modules/Activities/src/ControlFlow/Elsa.Activities.ControlFlow.csproj" />
+    <ProjectReference Include="../../../../modules/Activities/src/Graph/Runtime/Elsa.Activities.Graph.Runtime.csproj" />
+    <ProjectReference Include="../../../../modules/Activities/src/Sequence/Elsa.Activities.Sequence.csproj" />
+    <ProjectReference Include="../../../../modules/Activities/src/Scheduling/Elsa.Activities.Scheduling.csproj" />
+    <ProjectReference Include="../../../../modules/Activities/src/Scripting/Elsa.Activities.Scripting.csproj" />
+    <ProjectReference Include="../../../../modules/Activities/src/Primitives/Elsa.Activities.Primitives.csproj" />
+    <ProjectReference Include="../../../src/Serving/Elsa.Workflows.Engine.Serving.csproj" />
+    <ProjectReference Include="../../../src/Hosting/Elsa.Workflows.Engine.Hosting.csproj" />
+    <ProjectReference Include="../../../src/Runtime/PreparedSchedules/Elsa.Workflows.Runtime.PreparedSchedules.csproj" />
+    <ProjectReference Include="../../../../modules/Http/src/Elsa.Activities.Http/Elsa.Activities.Http.csproj" />
+    <ProjectReference Include="../../../../modules/Http/src/Elsa.Workflows.Runtime.Http/Elsa.Workflows.Runtime.Http.csproj" />
+  </ItemGroup>
+</Project>

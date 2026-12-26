@@ -1,0 +1,38 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <IsTestProject>true</IsTestProject>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection" />
+    <PackageReference Include="xunit" />
+    <PackageReference Include="xunit.runner.visualstudio" />
+    <PackageReference Include="coverlet.collector" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- The activity contract inventory scans the authored activity assemblies. -->
+    <ProjectReference Include="../../../../Bpmn/src/Composite/Elsa.Activities.Bpmn.Composite.csproj" />
+    <ProjectReference Include="..\..\..\src\Compensation\Elsa.Activities.Compensation.csproj" />
+    <ProjectReference Include="..\..\..\src\ControlFlow\Elsa.Activities.ControlFlow.csproj" />
+    <ProjectReference Include="..\..\..\src\DispatchWorkflow\Runtime\Elsa.Activities.DispatchWorkflow.Runtime.csproj" />
+    <ProjectReference Include="..\..\..\src\Flowchart\Elsa.Activities.Flowchart.csproj" />
+    <ProjectReference Include="..\..\..\src\Graph\Runtime\Elsa.Activities.Graph.Runtime.csproj" />
+    <ProjectReference Include="..\..\..\..\Http\src\Elsa.Activities.Http\Elsa.Activities.Http.csproj" />
+    <ProjectReference Include="..\..\..\src\Primitives\Elsa.Activities.Primitives.csproj" />
+    <ProjectReference Include="..\..\..\src\Scheduling\Elsa.Activities.Scheduling.csproj" />
+    <ProjectReference Include="..\..\..\src\Scripting\Elsa.Activities.Scripting.csproj" />
+    <ProjectReference Include="..\..\..\src\Sequence\Elsa.Activities.Sequence.csproj" />
+
+    <ProjectReference Include="..\..\..\..\..\foundation\Events\src\Elsa.Events\Elsa.Events.csproj" />
+    <ProjectReference Include="..\..\..\..\..\foundation\Expressions\src\JavaScript\Elsa.Expressions.JavaScript\Elsa.Expressions.JavaScript.csproj" />
+    <ProjectReference Include="..\..\..\..\..\engine\src\Runtime\Core\Elsa.Workflows.Runtime.Core.csproj" />
+    <ProjectReference Include="..\..\..\..\..\engine\src\Runtime\Persistence\Elsa.Workflows.Runtime.Persistence\Elsa.Workflows.Runtime.Persistence.csproj" />
+    <ProjectReference Include="..\..\..\..\Workflows\src\Publishing\Elsa.Workflows.Publishing\Elsa.Workflows.Publishing.csproj" />
+
+    <ProjectReference Include="..\..\..\..\..\foundation\Serialization\tests\Testing\Elsa.Serialization.Testing.csproj" />
+  </ItemGroup>
+
+</Project>

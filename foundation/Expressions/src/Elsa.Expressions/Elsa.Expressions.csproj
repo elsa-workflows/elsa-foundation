@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <ElsaTrackPublicApi>true</ElsaTrackPublicApi>
+  </PropertyGroup>
+
+	<ItemGroup>
+		<PackageReference Include="CShells.Abstractions" />
+		<PackageReference Include="Microsoft.Extensions.Logging.Abstractions" />
+    <PackageReference Include="Elsa.Specifications.PackageManifest.Generator" PrivateAssets="all" />
+	</ItemGroup>
+
+	<ItemGroup>
+	  <ProjectReference Include="..\Core\Elsa.Expressions.Core.csproj" />
+	  <ProjectReference Include="..\..\..\Events\src\Core\Elsa.Events.Core.csproj" />
+	  <ProjectReference Include="..\..\..\Serialization\src\Core\Elsa.Serialization.Core.csproj" />
+	</ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Elsa.Expressions.Tests" />
+  </ItemGroup>
+
+</Project>

@@ -89,7 +89,7 @@ export async function activityDataCopyJourney(page: Page, info: TestInfo, captur
     await s.select(consumerId);
     expect((await s.saved(created)).state).toEqual(before);
   }
-  // The kernel host keeps no activity input values (#5647). Before publishing, follow each consumer with a Set Output that
+  // The engine host keeps no activity input values (#5647). Before publishing, follow each consumer with a Set Output that
   // hands its result to a workflow output, as an author would, and reopen the editor on that document.
   async function observe(created: Created, consumers: Record<string, string>) {
     await s.settleContext();
@@ -336,7 +336,7 @@ export async function activityDataCopyJourney(page: Page, info: TestInfo, captur
 
   if (mode === "scopes") {
     // Payload is a workflow variable. Copying the Sequence keeps references to it pointing at the workflow, not at the copy. Its
-    // member names hold no dot and none is empty: the kernel's Native paths split on '.' and refuse such a member. Owner
+    // member names hold no dot and none is empty: the engine's Native paths split on '.' and refuse such a member. Owner
     // decision: https://github.com/elsa-workflows/elsa-foundation/issues/6692#issuecomment-7528305004
     const variable = { referenceKey: "payload", name: "Payload", type: { alias: "Object", collectionKind: "Single" }, storageDriverType: "elsa.json",
       default: { expressionType: "Object", value: JSON.stringify({ customer: { id: "scope-copy-id" }, enabled: true }) } };

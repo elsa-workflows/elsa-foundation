@@ -1,5 +1,5 @@
 import { expect, type Page } from "@playwright/test";
-import type { RuntimeHistoryPage } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/runs/history/runtimeHistoryTypes";
+import type { RuntimeHistoryPage } from "../../../modules/Workflows/studio/Elsa.Studio.Workflows/Client/src/runs/history/runtimeHistoryTypes";
 
 type Frame = { page: RuntimeHistoryPage | null; status: number | null };
 type Grants = { revision: string; directPermissions: string[] };

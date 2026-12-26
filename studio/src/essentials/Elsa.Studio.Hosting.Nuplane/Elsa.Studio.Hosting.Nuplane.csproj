@@ -17,10 +17,10 @@
     <AdditionalFiles Include="PublicAPI.Shipped.txt" />
     <AdditionalFiles Include="PublicAPI.Unshipped.txt" />
     <ProjectReference Include="../Elsa.Studio.Hosting/Elsa.Studio.Hosting.csproj" />
-    <ProjectReference Include="../../../../essentials/src/Modularity/Core/Elsa.Modularity.Core.csproj" />
-    <ProjectReference Include="../../../../essentials/src/Modularity/Nuplane/Elsa.Modularity.Nuplane.csproj" />
+    <ProjectReference Include="../../../../foundation/Modularity/src/Core/Elsa.Modularity.Core.csproj" />
+    <ProjectReference Include="../../../../foundation/Modularity/src/Nuplane/Elsa.Modularity.Nuplane.csproj" />
   </ItemGroup>
   <ItemGroup>
-    <ProjectReference Include="../../../../essentials/src/Serialization/Core/Elsa.Serialization.Core.csproj" />
+    <ProjectReference Include="../../../../foundation/Serialization/src/Core/Elsa.Serialization.Core.csproj" />
   </ItemGroup>
 </Project>

@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.Checks</RootNamespace>
+    <AssemblyName>Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.Checks</AssemblyName>
+    <NoWarn>$(NoWarn);EF1002</NoWarn>
+    <!-- Microsoft.Data.SqlClient refuses to open a connection in invariant-globalization mode. -->
+    <InvariantGlobalization>false</InvariantGlobalization>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../../Simulation/Models.cs" Link="Models.cs" />
+    <Compile Include="../../../Simulation/Correlation.cs" Link="Correlation.cs" />
+    <ProjectReference Include="../../../TestSupport/Elsa.Workflows.Engine.TestSupport.csproj" />
+    <ProjectReference Include="../../../../src/Persistence/EntityFrameworkCore/Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.csproj" />
+    <ProjectReference Include="../../../SampleActors/Elsa.Workflows.Engine.SampleActors.csproj" />
+    <ProjectReference Include="../../../../src/Elsa.Workflows.Engine/Elsa.Workflows.Engine.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <Using Include="Elsa.Workflows.Engine.TestSupport" />
+    <Using Include="Elsa.Workflows.Engine.Partitions" />
+    <Using Include="Elsa.Workflows.Engine.Durable" />
+    <Using Include="Elsa.Workflows.Engine.SampleActors" />
+  </ItemGroup>
+</Project>

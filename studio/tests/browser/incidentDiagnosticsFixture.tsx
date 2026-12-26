@@ -1,6 +1,6 @@
 import React from "react";
-import { WorkflowIncidentList } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/runs/WorkflowInstances";
-import type { IncidentStateSummary, WorkflowInstanceSummary } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/workflow-model/workflowTypes";
+import { WorkflowIncidentList } from "../../../modules/Workflows/studio/Elsa.Studio.Workflows/Client/src/runs/WorkflowInstances";
+import type { IncidentStateSummary, WorkflowInstanceSummary } from "../../../modules/Workflows/studio/Elsa.Studio.Workflows/Client/src/workflow-model/workflowTypes";
 
 const incident: IncidentStateSummary = {
   incidentId: `incident-${"0123456789abcdef".repeat(12)}`,

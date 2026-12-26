@@ -5,8 +5,8 @@ A profile runs `Elsa.Foundation.Host.dll`. `packages.txt` selects the NuGet pack
 | Profile | Intended use |
 | --- | --- |
 | [Essentials](essentials/README.md) | The published server Essentials composition, including the shared token store, package registry, standard Production overlays, and a writable add-on feed. It can [run converted Elsa 3 workflows](essentials/converted-workflows.md). |
-| [Core](core/shells.json) | Design, publish and start a workflow explicitly with local identity, SQLite and JavaScript expressions on Actor Foundation. Core installs no HTTP or scheduling triggers, User Tasks or Forms. It is not published: build it from your checkout. |
-| [Elsa 3 import](elsa3-import/shells.json) | Analyze and import Elsa 3 reusable activity definitions through the migration API. Includes mapping, publishing, persistence and expressions used by the import path. It is not published: build it from your checkout. Native and Flowchart consumers execute on the built-in Actor Foundation. |
+| [Core](core/shells.json) | Design, publish and start a workflow explicitly with local identity, SQLite and JavaScript expressions on the workflow engine. Core installs no HTTP or scheduling triggers, User Tasks or Forms. It is not published: build it from your checkout. |
+| [Elsa 3 import](elsa3-import/shells.json) | Analyze and import Elsa 3 reusable activity definitions through the migration API. Includes mapping, publishing, persistence and expressions used by the import path. It is not published: build it from your checkout. Native and Flowchart consumers execute on the workflow engine. |
 | [Archived Full](full-compatibility.md) | The published classic server composition for deployments that still need the previous runner. Use its exact image and matching deployment data. |
 
 ## Build Essentials from your checkout
@@ -52,7 +52,7 @@ docker build -t "$image" .
 
 Edit the recipe in your checkout and [build it](#build-essentials-from-your-checkout) with the helper. It resolves the packages again, writes both locks to the `locks` folder of the scratch directory, and builds the image from them.
 
-- Edit `packages.txt` to select what the image carries. Lines such as `@actor-engine` and `@sqlite` select the groups of package roots in [`packs`](packs). List an Elsa package by its ID. Give an external package an exact pin using `Package.Id [1.2.3]`, from a feed that the repository's `NuGet.config` names. List your CLR activity package explicitly so the builder includes its assembly in the activity reconciliation folder. The builder restores the dependencies of the listed packages.
+- Edit `packages.txt` to select what the image carries. Lines such as `@workflow-engine` and `@sqlite` select the groups of package roots in [`packs`](packs). List an Elsa package by its ID. Give an external package an exact pin using `Package.Id [1.2.3]`, from a feed that the repository's `NuGet.config` names. List your CLR activity package explicitly so the builder includes its assembly in the activity reconciliation folder. The builder restores the dependencies of the listed packages.
 - Edit `shells.json` to select active features and their settings. A package can remain available while its features are disabled. Keep the features and package dependencies the shell needs to activate. Do not include deployment credentials in the recipe.
 
 `packages.lock.json` holds the resolved NuGet versions, and `nuplane.lock.json` the exact archives and SHA-512 hashes in the image. The runtime stage checks that the Foundation files match those used to resolve the profile.
@@ -93,7 +93,7 @@ CShells__Shells__default__Features__FoundationIdentityAspNetCoreIdentity__Allowe
 
 The CORS setting allows API calls from Studio's browser origin. The identity setting allows sign-in to return the browser to Studio. Use the exact scheme, hostname and port shown in the browser, with no path or trailing slash.
 
-Core persists Actor runs in `/app/data/elsa-kernel.db`, alongside the separate control-plane database.
+Core persists Actor runs in `/app/data/elsa-engine.db`, alongside the separate control-plane database.
 
 Core installs no HTTP or scheduling trigger packages. It serves no authored HTTP endpoint, Cron or Timer and no
 standalone trigger catalog. Essentials serves all of them.
@@ -103,7 +103,7 @@ database is bound to its schedule owner mode. Keep the previous scheduling setti
 database. To change the owner mode, settle pending work and start with a fresh Actor database. Keep the
 previous database for run history and rollback.
 
-The Elsa 3 import image keeps `elsa.db` and `elsa-kernel.db` separately under `/app/data`.
+The Elsa 3 import image keeps `elsa.db` and `elsa-engine.db` separately under `/app/data`.
 Persist the directory so publication material, executable pins, and Actor state survive together.
 When mounting a complete shell, carry over the Actor and retained Runtime feature selections from
 the import profile.
