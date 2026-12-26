@@ -501,7 +501,7 @@ describe("WorkflowActivityExecutionDetails", () => {
     await new Promise(resolve => setTimeout(resolve, 0));
 
     expect(container.textContent).not.toContain("STALE_OLD_ACTIVITY_VALUE");
-    expect(container.textContent).toContain("No declared inputs, pinned bindings, or recorded inputs are available for this execution.");
+    expect(container.textContent).toContain("No inputs.");
   });
 
   it("drops a resolved value after the same evidence is redacted by a refreshed host context", async () => {
@@ -1057,7 +1057,7 @@ describe("WorkflowActivityExecutionDetails", () => {
 
     const container = render(<WorkflowActivityExecutionDetails context={context} activity={activity} activityCatalog={catalog} />);
 
-    await waitFor(() => expect(container.textContent).toContain("No declared inputs, pinned bindings, or recorded inputs are available for this execution."));
+    await waitFor(() => expect(container.textContent).toContain("No inputs."));
     expect(container.textContent).toContain("No outputs recorded.");
   });
 
@@ -1174,6 +1174,20 @@ it.each(["occurrence", "workflow", "endpoint"])("cancels a queued inspection whe
   await new Promise(resolve => setTimeout(resolve, 0));
   expect(container.textContent).not.toContain("Obsolete context outcome");
   expect(getActivityExecutionInspection).toHaveBeenCalledTimes(2);
+});
+
+it("shows inputs and outputs below each other beside a canvas, and reads the events when they are opened", async () => {
+  vi.mocked(getActivityExecutionInspection).mockResolvedValue(inspection([], ["Approved"]));
+  const container = render(<WorkflowActivityExecutionDetails context={context} activity={activity} activityCatalog={catalog} compact />);
+  await waitFor(() => expect(container.textContent).toContain("No outputs recorded."));
+  expect([...container.querySelectorAll("h4")].map(heading => heading.firstChild?.textContent)).toEqual(["Inputs", "Outputs"]);
+  expect(container.querySelector("[role='tablist']")).toBeNull();
+  expect(container.querySelector(".wf-activity-execution-details")?.textContent).toContain("Approved");
+
+  const events = [...container.querySelectorAll("details")].find(item => item.querySelector("summary")?.textContent === "Events")!;
+  expect(events.children).toHaveLength(1);
+  flushSync(() => { events.open = true; events.dispatchEvent(new Event("toggle")); });
+  expect(events.children).toHaveLength(2);
 });
 
 it.each([false, true])("keeps other evidence available when a partial response omits incidents (compact: %s)", async compact => {

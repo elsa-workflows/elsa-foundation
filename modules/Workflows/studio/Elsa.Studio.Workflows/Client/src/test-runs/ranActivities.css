@@ -39,9 +39,10 @@
 .wf-ran-activity-region:focus { outline: none; }
 .wf-ran-activity-region > header { display: grid; justify-items: start; gap: var(--studio-space-1); }
 .wf-ran-activity-region > header h5 { margin: 0; overflow-wrap: anywhere; }
-/* The list is narrow, and the tab names its panel already. */
-.wf-ran-activity-values .wf-activity-inspection-tabs { padding-inline: 0; }
-.wf-ran-activity-values .wf-activity-inspection-tabs > button { padding-inline: var(--studio-space-2); }
-.wf-ran-activity-values .wf-activity-inspection-tab-panel { padding: 0; }
-.wf-ran-activity-values .wf-activity-inspection-tab-panel .wf-runtime-evidence-heading { display: none; }
+/* The list is narrow, and the values belong to the activity above them: no frames, no second caption. */
+.wf-activity-inspection-sections { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--studio-space-3); container: workflow-activity-inspection / inline-size; }
+.wf-activity-inspection-sections .wf-input-inspection-caption { display: none; }
+.wf-activity-inspection-sections > .wf-activity-inspection-disclosure { border: 0; }
+.wf-activity-inspection-sections > .wf-activity-inspection-disclosure > summary { min-height: 34px; border: 0; padding: 0; }
+.wf-activity-inspection-sections > .wf-instance-section,
 .wf-ran-activity-region > .wf-instance-section { margin: 0; border: 0; padding: 0; }

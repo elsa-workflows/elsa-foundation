@@ -65,7 +65,6 @@ for (const theme of ["light", "dark"]) {
     await node.click();
     await openActivityValues(page);
     const inspector = page.getByRole("complementary", { name: "Inspector", exact: true });
-    await inspector.getByRole("tablist", { name: "Activity execution details" }).getByRole("tab", { name: "Inputs", exact: true }).click();
     await expect(inspector.getByText("Current: 1", { exact: true })).toBeVisible();
   });
 
@@ -227,7 +226,7 @@ for (const theme of ["light", "dark"]) {
     const rounds = page.getByRole("region", { name: "What ran", exact: true }).getByRole("button", { name: /^Ran Write Line .* of 10$/ });
     // The author picks the round. Until then all of them stand out and none is open.
     await expect(rounds.and(page.locator("[aria-current]"))).toHaveCount(10);
-    const details = inspector.getByRole("tablist", { name: "Activity execution details" });
+    const details = inspector.locator(".wf-activity-inspection-sections");
     await expect(details).toHaveCount(0);
     await rounds.filter({ hasText: "4 of 10" }).click();
     await expect(inspector.getByText("Current: 4", { exact: true })).toBeVisible();
@@ -333,7 +332,7 @@ test("keeps the place in what ran while its activities are opened", async ({ pag
     const element = await activity.elementHandle();
     await activity.click();
     await expect(activity).toHaveAttribute("aria-current", "true");
-    await expect(page.getByRole("tablist", { name: "Activity execution details" })).toBeVisible();
+    await expect(page.locator(".wf-activity-inspection-sections")).toBeVisible();
     await expect(activity).toBeFocused();
     expect(await element!.evaluate(item => item.isConnected)).toBe(true);
   }
@@ -344,7 +343,7 @@ test("shows the values of the workflow itself when no activity is selected", asy
   await page.getByRole("button", { name: "Test run", exact: true }).click();
   await page.getByRole("button", { name: "Start Test Run", exact: true }).click();
   await page.getByRole("button", { name: "Values of Flowchart", exact: true }).click();
-  await expect(page.getByRole("tablist", { name: "Activity execution details" })).toBeVisible();
+  await expect(page.locator(".wf-activity-inspection-sections")).toBeVisible();
 });
 
 test("keeps the focus in the panel between the setup and the result, and prepares a run of the latest draft", async ({ page }) => {

@@ -790,9 +790,8 @@ test("workflow toolbar retains publication and draft status", async ({ page }, i
   }]);
 
   const header = page.locator(".studio-editor-header");
-  const draft = header.getByText("Draft", { exact: true });
   const live = header.locator(".studio-editor-state");
-  await expect(draft).toBeVisible({ timeout: 30_000 });
+  await expect(header.getByText("Draft", { exact: true })).toBeVisible({ timeout: 30_000 });
   await expect(live).toContainText("Not published");
   await reviewPublication(page);
   const review = page.getByRole("dialog", { name: "Publish workflow", exact: true });
@@ -808,16 +807,16 @@ test("workflow toolbar retains publication and draft status", async ({ page }, i
   await confirmation.getByRole("button", { name: "Close", exact: true }).click();
   await expect(confirmation).toBeHidden();
 
-  async function checkHeader() {
-    await expect(draft).toBeInViewport({ ratio: 1 });
+  async function checkHeader(status: "Published" | "Draft") {
+    await expect(header.getByText(status, { exact: true })).toBeInViewport({ ratio: 1 });
     await expect(live).toContainText(`${version} is live`);
     await expect.poll(() => live.evaluate(element => element.scrollWidth <= element.clientWidth && element.scrollHeight <= element.clientHeight)).toBe(true);
   }
 
-  await checkHeader();
+  await checkHeader("Published");
   await capture(page, info, "after-close");
   await page.reload();
-  await checkHeader();
+  await checkHeader("Published");
   await capture(page, info, "reopened");
 
   await setAutosave(page, false);
@@ -829,10 +828,10 @@ test("workflow toolbar retains publication and draft status", async ({ page }, i
   await views.getByRole("tab", { name: "Designer", exact: true }).click();
   await expect(saveStatus(page)).toHaveText("Unsaved changes");
   await expect(saveStatus(page)).toBeInViewport({ ratio: 1 });
-  await checkHeader();
+  await checkHeader("Draft");
   await capture(page, info, "unsaved-draft");
   await saveWorkflow(page);
-  await checkHeader();
+  await checkHeader("Draft");
 });
 
 test("workflow template metadata defaults", async ({ page }, info) => {

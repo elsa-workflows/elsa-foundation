@@ -70,7 +70,6 @@ for (const theme of ["light", "dark"]) test(`retains expanded evidence through p
   await page.getByRole("region", { name: "What ran", exact: true }).getByRole("button", { name: /Notify buyer 4 of 10$/ }).click();
   await openExecutionInputs(page);
   await expect(page.getByText("Current: 4", { exact: true })).toBeVisible();
-  await page.getByRole("tablist", { name: "Activity execution details", exact: true }).getByRole("tab", { name: "Overview", exact: true }).click();
   const details = page.locator(".wf-activity-execution-details");
   await details.locator("summary").click();
   const original = await details.elementHandle();

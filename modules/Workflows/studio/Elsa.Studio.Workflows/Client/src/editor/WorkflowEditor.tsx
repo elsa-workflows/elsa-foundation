@@ -435,6 +435,9 @@ export function WorkflowEditor({
   const draftValidations = useDraftValidations({ context, draft, persistedDraft, enabled: !documentAdapter });
   const [publicationPlacement, setPublicationPlacement] = useState<{ draftId: string; signature: string; errors: ValidationError[] } | null>(null);
   const authoredSignature = draft ? getDraftSignature(draft) : null;
+  // The server compared the draft it sent with the live version. Every edit after that makes a difference, until it is undone.
+  const signatureOfLiveDraft = useMemo(() => details?.definition.hasUnpublishedChanges === false && details.draft ? getDraftSignature(details.draft) : null, [details]);
+  const draftIsLive = publicationStatus.status === "active" && signatureOfLiveDraft !== null && signatureOfLiveDraft === authoredSignature;
   const publicationPlacementErrors = publicationPlacement && publicationPlacement.draftId === draft?.id && publicationPlacement.signature === authoredSignature
     ? publicationPlacement.errors : null;
   useEffect(() => {
@@ -1858,7 +1861,7 @@ export function WorkflowEditor({
         title={details.definition.name}
         subject={subject}
         breadcrumbs={breadcrumbs}
-        status={<WorkflowDraftStatus template={!!documentAdapter} />}
+        status={<WorkflowDraftStatus template={!!documentAdapter} draftIsLive={draftIsLive} />}
         live={documentAdapter ? undefined : livePublicationLine(publicationStatus)}
         save={pageSaveState}
         history={{ canUndo: canUndoNow && !editorDoc.pinned, canRedo: canRedoNow && !editorDoc.pinned, onUndo: undo, onRedo: redo }}
