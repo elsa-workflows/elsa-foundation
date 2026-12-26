@@ -13,7 +13,7 @@ namespace Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Tests;
 /// JSON baseline before the first stable release. Fixed rows show both directions keep the same meaning, a carried
 /// data value keeps its text, and an offset-less <see cref="DateTime"/> kept in stored state (here a durable value) is
 /// refused when read into a typed value.
-/// If these fail, regenerate the goldens and migrations in place: no upcaster, family-version bump or run-time check.
+/// If these fail, regenerate the goldens in place: no upcaster, family-version bump or run-time check.
 /// </summary>
 public sealed class RuntimeArtifactJsonGoldenTests
 {

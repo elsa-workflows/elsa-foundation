@@ -103,5 +103,5 @@ including the assistant restart, deduplication, execution and ownership scenario
 2022 and MySQL 8.4 through Testcontainers and exercises round-trips, fencing and competing writers. It
 skips without Docker unless `ELSA_REQUIRE_NATIVE_PROVIDER_MATRIX=1`.
 
-See [extension points](EXTENSION_POINTS.md). Regenerate the `Initial` migrations with
-`bash tools/ef/generate-module-migrations.sh 'Assistant.*DbContext'`.
+See [extension points](EXTENSION_POINTS.md). The tables are
+[frozen for 4.0](../../../../../tools/ef/README.md#the-schema-is-frozen-for-40).

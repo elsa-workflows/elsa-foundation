@@ -48,6 +48,17 @@ public sealed class OpenIddictStoreEnginesTests
         Assert.Contains(connectionString.Contains("tokens.db", StringComparison.Ordinal) ? "tokens.db" : "elsa_tokens", store.Database.GetConnectionString(), StringComparison.Ordinal);
     }
 
+    /// <summary>The OpenIddict packages own most of the model, so an update of them can change it.</summary>
+    [Theory]
+    [MemberData(nameof(EngineNames))]
+    public void The_engines_migrations_describe_its_model(string provider)
+    {
+        using var services = CreateProvider(provider, Engines.Single(engine => engine.Provider == provider).ConnectionString);
+        using var scope = services.CreateScope();
+
+        Assert.False(scope.ServiceProvider.GetRequiredService<OpenIddictIdentityDbContext>().Database.HasPendingModelChanges());
+    }
+
     /// <summary>The platform's own connection is the default for another engine, as it is for every Elsa EF module.</summary>
     [Fact]
     public void Another_engine_without_a_connection_string_of_its_own_uses_the_shared_elsa_connection()

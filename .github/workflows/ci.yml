@@ -97,9 +97,11 @@ jobs:
         run: |
           python3 -m unittest discover -s tools/ci -p 'test_new_mess.py'
           python3 -m unittest discover -s tools/ci -p 'test_module_layout.py'
+          python3 -m unittest discover -s tools/ci -p 'test_schema_freeze.py'
           if [[ -n "$BASE_SHA" ]]; then
             python3 tools/ci/new_mess.py --base "$BASE_SHA" --head "$GITHUB_SHA"
             python3 tools/ci/module_layout.py --base "$BASE_SHA" --head "$GITHUB_SHA"
+            python3 tools/ci/schema_freeze.py --base "$BASE_SHA" --head "$GITHUB_SHA"
           fi
 
       - name: Check that CI runs every engine check

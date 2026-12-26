@@ -25,14 +25,14 @@ public sealed class ModuleMigrationTests : IDisposable
     public static TheoryData<string> Providers() => [.. ModuleContextCatalog.Providers];
 
     /// <summary>
-    /// Until 4.0 ships as a stable release every context has one migration, <c>Initial</c>, which a model change
-    /// regenerates (tools/ef/README.md). From then on a change adds a migration, and this test looks at the last one.
+    /// 4.0 ships with one migration per context, <c>Initial</c>, and the schema is frozen (tools/ef/README.md). Once it has
+    /// shipped a model change adds a migration, and this test has to look at the last one.
     /// </summary>
     [Theory]
     [MemberData(nameof(Providers))]
     public void Every_module_context_has_one_migration_that_describes_its_model(string provider)
     {
-        const string regenerate = "Regenerate it: bash tools/ef/generate-module-migrations.sh";
+        const string frozen = "The schema is frozen for 4.0: tools/ef/README.md";
         var contexts = ModuleContextCatalog.Contexts(provider);
         Assert.NotEmpty(contexts);
         foreach (var type in contexts)
@@ -41,8 +41,8 @@ public sealed class ModuleMigrationTests : IDisposable
             using var context = ModuleContextCatalog.Create(type, ModuleContextCatalog.PlaceholderConnection(provider));
             var migrations = context.GetService<IMigrationsAssembly>();
             Assert.True(migrations.Migrations.Count == 1 && migrations.Migrations.Keys.Single().EndsWith("_Initial", StringComparison.Ordinal),
-                $"{type.Name} must have the one migration Initial, not [{string.Join(", ", migrations.Migrations.Keys)}]. {regenerate} {type.Name}");
-            Assert.False(context.Database.HasPendingModelChanges(), $"{type.Name} has model changes without a migration. {regenerate} {type.Name}");
+                $"{type.Name} must have the one migration Initial, not [{string.Join(", ", migrations.Migrations.Keys)}]. {frozen}");
+            Assert.False(context.Database.HasPendingModelChanges(), $"{type.Name} has model changes without a migration. {frozen}");
 
             // The snapshot, the migration and the model beside it can be merged separately, so each must describe the model.
             var migration = migrations.CreateMigration(migrations.Migrations.Values.Single(), context.Database.ProviderName!);
@@ -50,10 +50,10 @@ public sealed class ModuleMigrationTests : IDisposable
             var model = context.GetService<IDesignTimeModel>().Model;
             var differ = context.GetService<IMigrationsModelDiffer>();
             Assert.False(differ.HasDifferences(described.GetRelationalModel(), model.GetRelationalModel()),
-                $"{type.Name}: the model beside its migration differs from its own. {regenerate} {type.Name}");
+                $"{type.Name}: the model beside its migration differs from its own. {frozen}");
             var expected = differ.GetDifferences(null, model.GetRelationalModel());
             Assert.True(Sql(context, expected, model) == Sql(context, migration.UpOperations, described),
-                $"{type.Name}: its migration does not create what its model describes. {regenerate} {type.Name}");
+                $"{type.Name}: its migration does not create what its model describes. {frozen}");
         }
 
         // MySQL's provider repeats an AUTO_INCREMENT that the column's type already names; tools/ef/strip-provider-calls.sh
