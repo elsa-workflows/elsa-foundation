@@ -109,8 +109,8 @@ internal sealed partial class EfRuntimeScheduleOccurrenceStore
 
     private static RetiredOccurrence ReadRetired(RuntimeScheduleOccurrenceEntity row, string scope)
     {
-        if (row.Revision != 3 || row.RetiredAtUtcTicks <= 0 || !IsReference(row.ActorReference) || row.ArtifactId != string.Empty ||
-            EfSchemaVersion.NotReadable(RuntimeScheduleOccurrenceEfModule.Chain, row.SchemaVersion))
+        if (EfSchemaVersion.NotReadable(RuntimeScheduleOccurrenceEfModule.Chain, row.SchemaVersion) || row.Revision != 3 ||
+            row.RetiredAtUtcTicks <= 0 || !IsReference(row.ActorReference) || row.ArtifactId != string.Empty)
             throw new InvalidDataException("The schedule retirement receipt has an invalid physical state.");
         var retired = RuntimeArtifactJson.Deserialize<RetiredOccurrence>(row.ContentJson);
         var tenantKey = Decode(row.TenantKey);

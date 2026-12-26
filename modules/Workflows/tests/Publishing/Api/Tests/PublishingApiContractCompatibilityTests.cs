@@ -70,6 +70,7 @@ public sealed class PublishingApiContractCompatibilityTests
         // on the legacy surface; the version start and idempotency-lookup requests join the complete surface only.
         // #6002 adds ReservedVersion to activity preflight. It is omitted for ordinary activity drafts.
         // #6507 adds the optional result status, declared outputs and outcome for published graph Test Runs.
+        // The constructed activity view lost DescriptorType, which no writer ever filled.
         var legacyTypes = ContractTypes.Where(type => type != typeof(ActivityPublishingDiagnosticView) &&
                                                        type != typeof(ActivityPublishingProblemDetails) &&
                                                        type != typeof(ExpressionPublicationValidationDiagnosticView) &&
@@ -81,10 +82,10 @@ public sealed class PublishingApiContractCompatibilityTests
         var legacyHash = PublicShapeHash(legacyTypes);
         var actualHash = PublicShapeHash(ContractTypes);
         Assert.True(
-            legacyHash == "6e99efb48561b8c1305190f4fd0da702588cfc4ba017d9b5dfb3aaa3cac0761e",
+            legacyHash == "011d62028940c13fbd1ca32d6e44e0f55abc348f4c2335402e42665f370ccb01",
             $"The Publishing API legacy public-shape hash changed to {legacyHash}; complete surface {actualHash}.");
         Assert.True(
-            actualHash == "96a0c06c4c899c0b538bae6f9f240fd07784bff4ee4cb6e5e8e75c5bbe6d519b",
+            actualHash == "c70e022d2820fcb5fc3d1fd8e22be00e841864cce3a2497d40bbd9b086c9f155",
             $"The Publishing API public-shape hash changed to {actualHash}.");
     }
 

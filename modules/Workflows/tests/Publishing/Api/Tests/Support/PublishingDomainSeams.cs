@@ -245,7 +245,6 @@ public sealed class CaptureActivityDefinitionVersionStore : IActivityDefinitionV
         return new ActivityDefinitionVersion("1.0.0", "capture")
         {
             Id = "capture",
-            DescriptorType = "capture",
             DescriptorPayload = document.RootElement.Clone()
         };
     }

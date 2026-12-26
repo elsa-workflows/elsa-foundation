@@ -1,5 +1,4 @@
 using Elsa.Workflows.Runtime.Core.Models;
-using System.Text.Json.Serialization;
 
 namespace Elsa.Workflows.Publishing.Core.Models;
 
@@ -17,12 +16,7 @@ public sealed record PublicationRecord(
     DateTimeOffset? ActivatedAt,
     DateTimeOffset? RetiredAt,
     PublicationFailure? Failure,
-    string SlotName = "default")
-{
-    /// <summary>The identity of the request that produced this publication; null when none was recorded, as for a rollback.</summary>
-    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    public string? RequestFingerprint { get; init; }
-}
+    string SlotName = "default");
 
 /// <summary>One publishing request for the shared activation lifecycle.</summary>
 /// <remarks>

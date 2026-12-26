@@ -8,7 +8,6 @@ using Elsa.Secrets.Persistence.EntityFrameworkCore;
 using Elsa.Secrets.Persistence.EntityFrameworkCore.Stores;
 using Elsa.Secrets.Persistence.EntityFrameworkCore.Tests.Support;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Migrations;
 using Npgsql;
@@ -165,16 +164,7 @@ public sealed class PostgreSqlEfSecretRepositoryTests(PostgresContainerFixture f
         await SecretNameReuseScenario.RunAsync(context, bypass);
     }
 
-    private static SecretsPostgreSqlDbContext CreateContext(
-        string connectionString,
-        params IInterceptor[] interceptors)
-    {
-        var builder = Options(connectionString);
-        if (interceptors.Length > 0)
-            builder.AddInterceptors(interceptors);
-
-        return new SecretsPostgreSqlDbContext(builder.Options);
-    }
+    private static SecretsPostgreSqlDbContext CreateContext(string connectionString) => new(Options(connectionString).Options);
 
     private static DbContextOptionsBuilder<SecretsPostgreSqlDbContext> Options(string connectionString) =>
         new DbContextOptionsBuilder<SecretsPostgreSqlDbContext>()

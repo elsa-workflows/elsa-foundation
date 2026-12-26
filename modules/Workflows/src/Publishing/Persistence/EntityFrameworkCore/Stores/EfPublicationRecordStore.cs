@@ -222,7 +222,7 @@ public sealed class EfPublicationRecordStore(
         return row;
     }
 
-    private PublicationRecordEntity ToEntity(PublicationRecord publication, string? tenantId)
+    private static PublicationRecordEntity ToEntity(PublicationRecord publication, string? tenantId)
     {
         var created = EfPublishingStoreSupport.DateTimeOffsetParts(publication.CreatedAt);
         var row = new PublicationRecordEntity
@@ -237,7 +237,6 @@ public sealed class EfPublicationRecordStore(
             WorkflowDefinitionVersionId = EfPublishingStoreSupport.Encode(publication.WorkflowDefinitionVersionId),
             ArtifactId = EfPublishingStoreSupport.Encode(publication.ArtifactId),
             ExpectedSlotRevision = publication.ExpectedSlotRevision,
-            RequestFingerprint = EfPublishingStoreSupport.EncodeNullable(publication.RequestFingerprint),
             CreatedAtUtcTicks = created.UtcTicks,
             CreatedAtOffsetMinutes = created.OffsetMinutes,
             TenantId = EfPublishingStoreSupport.EncodeNullable(tenantId),
@@ -249,7 +248,7 @@ public sealed class EfPublicationRecordStore(
     }
 
     /// <summary>Copies the lifecycle members a transition may change, stamps the schema version, and advances the row revision.</summary>
-    private void CopyMutable(PublicationRecordEntity row, PublicationRecord publication)
+    private static void CopyMutable(PublicationRecordEntity row, PublicationRecord publication)
     {
         row.SchemaVersion = PublishingLedgerEfModule.ContentSchemaVersion;
         row.SourceReferenceId = EfPublishingStoreSupport.EncodeNullable(publication.SourceReferenceId);
@@ -294,10 +293,7 @@ public sealed class EfPublicationRecordStore(
             NullableDateTimeOffset(row.ActivatedAtUtcTicks, row.ActivatedAtOffsetMinutes, "activation"),
             NullableDateTimeOffset(row.RetiredAtUtcTicks, row.RetiredAtOffsetMinutes, "retirement"),
             row.FailureCode is null ? null : new PublicationFailure(DecodeText(row.FailureCode, "failure code"), DecodeText(row.FailureMessage!, "failure message")),
-            EfPublishingStoreSupport.DecodeIdentity(row.SlotName, nameof(row.SlotName)))
-        {
-            RequestFingerprint = EfPublishingStoreSupport.DecodeNullableIdentity(row.RequestFingerprint, nameof(row.RequestFingerprint))
-        };
+            EfPublishingStoreSupport.DecodeIdentity(row.SlotName, nameof(row.SlotName)));
     }
 
     private static (long? UtcTicks, int? OffsetMinutes) NullableParts(DateTimeOffset? value)
@@ -331,7 +327,7 @@ public sealed class EfPublicationRecordStore(
     {
         if (current.PublicationId != next.PublicationId || current.SlotId != next.SlotId || current.SlotName != next.SlotName ||
             current.WorkflowDefinitionId != next.WorkflowDefinitionId || current.WorkflowDefinitionVersionId != next.WorkflowDefinitionVersionId ||
-            current.ArtifactId != next.ArtifactId || current.RequestFingerprint != next.RequestFingerprint || current.ExpectedSlotRevision != next.ExpectedSlotRevision || current.CreatedAt != next.CreatedAt)
+            current.ArtifactId != next.ArtifactId || current.ExpectedSlotRevision != next.ExpectedSlotRevision || current.CreatedAt != next.CreatedAt)
             throw new InvalidOperationException("A publication lifecycle transition cannot change immutable publication identity.");
     }
 
@@ -345,8 +341,6 @@ public sealed class EfPublicationRecordStore(
         EfPublishingStoreSupport.EnsureIdentity(publication.ArtifactId, nameof(publication.ArtifactId));
         if (publication.SourceReferenceId is not null)
             EfPublishingStoreSupport.EnsureIdentity(publication.SourceReferenceId, nameof(publication.SourceReferenceId));
-        if (publication.RequestFingerprint is not null)
-            EfPublishingStoreSupport.EnsureIdentity(publication.RequestFingerprint, nameof(publication.RequestFingerprint));
         ArgumentOutOfRangeException.ThrowIfNegative(publication.ExpectedSlotRevision);
         if (!Enum.IsDefined(publication.Status))
             throw new ArgumentException("The publication status is invalid.", nameof(publication));

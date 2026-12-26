@@ -7,7 +7,7 @@ namespace Elsa.Secrets.Persistence.EntityFrameworkCore.Stores;
 
 /// <summary>
 /// Maps a secret to its row and back. The payload holds the whole secret; the other columns are derived from it for the
-/// key, the list filters and the search, and are never read back.
+/// key, the list filters and the search.
 /// </summary>
 public static class SecretRecordMapper
 {

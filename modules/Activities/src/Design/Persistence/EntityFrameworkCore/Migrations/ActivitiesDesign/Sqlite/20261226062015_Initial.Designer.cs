@@ -11,7 +11,7 @@ using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 namespace Elsa.Activities.Design.Persistence.EntityFrameworkCore.Migrations.ActivitiesDesign.Sqlite
 {
     [DbContext(typeof(ActivitiesDesignSqliteDbContext))]
-    [Migration("20261226041202_Initial")]
+    [Migration("20261226062015_Initial")]
     partial class Initial
     {
         /// <inheritdoc />
@@ -655,10 +655,6 @@ namespace Elsa.Activities.Design.Persistence.EntityFrameworkCore.Migrations.Acti
                         .HasColumnType("TEXT");
 
                     b.Property<string>("DescriptorPayloadSource")
-                        .HasColumnType("TEXT");
-
-                    b.Property<string>("DescriptorType")
-                        .IsRequired()
                         .HasColumnType("TEXT");
 
                     b.Property<string>("DesignFacetsSource")

@@ -185,7 +185,7 @@ public sealed class EfSecretRepository(SecretsDbContext context) : ISecretReposi
     /// The row a write adds for <paramref name="secret"/>. A row that holds a name is added only when the row its delete
     /// will write under the secret's id fits the key as well, so a secret this store accepts can always be deleted.
     /// </summary>
-    private SecretRecord NewRecord(Secret secret)
+    private static SecretRecord NewRecord(Secret secret)
     {
         var record = SecretRecordMapper.ToRecord(secret);
         if (record.Tombstone.Length == 0)
@@ -276,8 +276,10 @@ public sealed class EfSecretRepository(SecretsDbContext context) : ISecretReposi
         EfSchemaVersion.EnsureReadable(SecretsEfModule.Chain, record.SchemaVersion);
         var secret = SecretRecordMapper.Parse(SecretsEfModule.Chain.Upcast<SecretRecord>(record.SchemaVersion, (nameof(record.Payload), record.Payload))[nameof(record.Payload)]!);
         if (!string.Equals(secret.TenantId, tenantId, StringComparison.Ordinal) ||
-            !string.Equals(record.TenantId, tenantId, StringComparison.Ordinal))
-            throw new InvalidOperationException("Secret document tenant does not match its storage identity.");
+            !string.Equals(record.TenantId, tenantId, StringComparison.Ordinal) ||
+            !string.Equals(record.NormalizedName, SecretRecordMapper.NormalizedName(secret), StringComparison.Ordinal) ||
+            !string.Equals(record.Tombstone, SecretRecordMapper.Tombstone(secret), StringComparison.Ordinal))
+            throw new InvalidOperationException("The stored secret does not match the key of its row.");
         return secret;
     }
 

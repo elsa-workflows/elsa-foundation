@@ -155,7 +155,6 @@ namespace Elsa.Activities.Design.Persistence.EntityFrameworkCore.Migrations.Acti
                     ProviderSchemaVersion = table.Column<string>(type: "TEXT", nullable: false),
                     ConsumerKey = table.Column<string>(type: "TEXT", nullable: false),
                     ConsumerSchemaVersion = table.Column<string>(type: "TEXT", nullable: false),
-                    DescriptorType = table.Column<string>(type: "TEXT", nullable: false),
                     DescriptorPayloadSource = table.Column<string>(type: "TEXT", nullable: true),
                     InputsSource = table.Column<string>(type: "TEXT", nullable: true),
                     OutputsSource = table.Column<string>(type: "TEXT", nullable: true),

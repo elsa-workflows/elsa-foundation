@@ -389,7 +389,7 @@ internal sealed partial class EfRuntimeScheduleOccurrenceStore(
             { Revision: 2, RetiredAtUtcTicks: null } => IsReference(row.ActorReference),
             _ => false
         };
-        if (!validState || row.AcceptedAtUtcTicks <= 0 || EfSchemaVersion.NotReadable(RuntimeScheduleOccurrenceEfModule.Chain, row.SchemaVersion))
+        if (EfSchemaVersion.NotReadable(RuntimeScheduleOccurrenceEfModule.Chain, row.SchemaVersion) || !validState || row.AcceptedAtUtcTicks <= 0)
             throw new InvalidDataException("The accepted schedule occurrence has an invalid revision or schema.");
         using var document = JsonDocument.Parse(row.ContentJson);
         var renewed = document.RootElement.TryGetProperty("occurrence", out _)

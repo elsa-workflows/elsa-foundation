@@ -12,7 +12,7 @@ using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 namespace Elsa.Activities.Design.Persistence.EntityFrameworkCore.Migrations.ActivitiesDesign.SqlServer
 {
     [DbContext(typeof(ActivitiesDesignSqlServerDbContext))]
-    [Migration("20261226041159_Initial")]
+    [Migration("20261226062012_Initial")]
     partial class Initial
     {
         /// <inheritdoc />
@@ -726,10 +726,6 @@ namespace Elsa.Activities.Design.Persistence.EntityFrameworkCore.Migrations.Acti
                         .UseCollation("Latin1_General_100_BIN2");
 
                     b.Property<string>("DescriptorPayloadSource")
-                        .HasColumnType("nvarchar(max)");
-
-                    b.Property<string>("DescriptorType")
-                        .IsRequired()
                         .HasColumnType("nvarchar(max)");
 
                     b.Property<string>("DesignFacetsSource")

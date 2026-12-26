@@ -141,7 +141,6 @@ public sealed class InMemoryReusableActivityStoresTests
                 new ActivityDefinitionVersion("1.0.0", "definition-1")
                 {
                     Id = "version-1",
-                    DescriptorType = "Acme.SampleDescriptor",
                     DescriptorPayload = Json("{}"),
                     SourceKind = "Designer",
                     SourceId = "draft-1",

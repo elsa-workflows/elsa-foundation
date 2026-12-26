@@ -32,8 +32,8 @@ namespace Elsa.Persistence.EntityFramework.SchemaFinalization;
 /// A context outside that, such as a test's own, a tool's, or one standing for another build's writer, is not.
 /// </para>
 /// <para>
-/// A write that bypasses <c>SaveChanges</c>, such as <c>ExecuteUpdate</c>, does not pass through here. No first-party
-/// store writes a stamp that way.
+/// A write that bypasses <c>SaveChanges</c>, such as <c>ExecuteUpdate</c>, does not pass through here. A
+/// store that writes a stamp that way asks its family's gate for the version itself.
 /// </para>
 /// </remarks>
 public sealed class EfSchemaWriteGateInterceptor : SaveChangesInterceptor

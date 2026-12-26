@@ -155,7 +155,6 @@ namespace Elsa.Activities.Design.Persistence.EntityFrameworkCore.Migrations.Acti
                     ProviderSchemaVersion = table.Column<string>(type: "nvarchar(max)", nullable: false),
                     ConsumerKey = table.Column<string>(type: "nvarchar(max)", nullable: false),
                     ConsumerSchemaVersion = table.Column<string>(type: "nvarchar(max)", nullable: false),
-                    DescriptorType = table.Column<string>(type: "nvarchar(max)", nullable: false),
                     DescriptorPayloadSource = table.Column<string>(type: "nvarchar(max)", nullable: true),
                     InputsSource = table.Column<string>(type: "nvarchar(max)", nullable: true),
                     OutputsSource = table.Column<string>(type: "nvarchar(max)", nullable: true),

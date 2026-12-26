@@ -176,13 +176,12 @@ Applying, validating and repairing any module — Secrets included — goes thro
 bash tools/ef/module-migrate.sh pending 'Secrets.*'
 bash tools/ef/module-migrate.sh apply PostgreSql --connection-env ELSA_EF_CONNECTION Secrets
 bash tools/ef/module-migrate.sh validate PostgreSql --connection-env ELSA_EF_CONNECTION Secrets
-dotnet elsa persistence post-migrate --host <host> --provider PostgreSql --modules Secrets \
-  --connection-env ELSA_EF_CONNECTION
 ```
 
 The connection is never an argument: `--connection-env NAME` reads it from the environment and
-`--connection-stdin` reads it from stdin. `post-migrate` has no shim command of its own; run the CLI
-against the host directly, which is what an operator with a packaged host does for all of these.
+`--connection-stdin` reads it from stdin. A module that declares a
+post-migration action is repaired with `dotnet elsa persistence post-migrate --host <host>`, which has no shim command.
+An operator with a packaged host runs the CLI against the host for all of these.
 
 ## What the checks mean
 

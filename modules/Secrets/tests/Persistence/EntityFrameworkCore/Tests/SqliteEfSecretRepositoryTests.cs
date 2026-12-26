@@ -356,6 +356,28 @@ public sealed class SqliteEfSecretRepositoryTests
         Assert.Empty(fixture.Context.ChangeTracker.Entries());
     }
 
+    /// <summary>A row whose key says something else than its secret is damaged: another secret's payload, a live secret under a tombstone or a deleted one still holding its name.</summary>
+    [Theory]
+    [InlineData("other.name", SecretStatus.Active, "")]
+    [InlineData("payments.api", SecretStatus.Active, "secret-id")]
+    [InlineData("payments.api", SecretStatus.Deleted, "")]
+    public async Task A_secret_that_does_not_match_the_key_of_its_row_is_refused_on_every_read(string name, SecretStatus status, string tombstone)
+    {
+        await using var fixture = await SqliteFixture.CreateAsync();
+        var secret = Secret("tenant-a", name, "alpha");
+        secret.Status = status;
+        var record = SecretRecordMapper.ToRecord(secret);
+        record.NormalizedName = "payments.api";
+        record.Tombstone = tombstone;
+        fixture.Context.Secrets.Add(record);
+        await fixture.Context.SaveChangesAsync();
+        fixture.Context.ChangeTracker.Clear();
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => fixture.Repository.FindAsync("tenant-a", "payments.api").AsTask());
+        await Assert.ThrowsAsync<InvalidOperationException>(() => fixture.Repository.FindWithRevisionAsync("tenant-a", "payments.api").AsTask());
+        await Assert.ThrowsAsync<InvalidOperationException>(() => fixture.Repository.ListPageAsync("tenant-a", new SecretRepositoryListRequest()).AsTask());
+    }
+
     [Fact]
     public async Task A_row_with_a_newer_incompatible_schema_reports_skew_on_every_read_and_before_a_write_replaces_it()
     {

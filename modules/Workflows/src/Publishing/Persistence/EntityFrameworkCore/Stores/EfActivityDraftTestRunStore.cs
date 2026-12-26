@@ -177,7 +177,7 @@ public sealed class EfActivityDraftTestRunStore(
         return receipt;
     }
 
-    private ActivityDraftTestRunEntity ToEntity(ActivityDraftTestRunReceipt receipt, string? scope)
+    private static ActivityDraftTestRunEntity ToEntity(ActivityDraftTestRunReceipt receipt, string? scope)
     {
         var row = new ActivityDraftTestRunEntity
         {
@@ -194,7 +194,7 @@ public sealed class EfActivityDraftTestRunStore(
         return row;
     }
 
-    private void CopyMutable(ActivityDraftTestRunEntity row, ActivityDraftTestRunReceipt receipt)
+    private static void CopyMutable(ActivityDraftTestRunEntity row, ActivityDraftTestRunReceipt receipt)
     {
         var expiry = EfPublishingStoreSupport.DateTimeOffsetParts(receipt.ReceiptExpiresAt);
         row.ReceiptExpiresAtUtcTicks = expiry.UtcTicks;
