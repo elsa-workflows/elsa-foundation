@@ -2,8 +2,6 @@ using CShells.DependencyInjection;
 using CShells.Features;
 using CShells.Lifecycle;
 using CShells.Nuplane;
-using FoundationHost = Elsa.Foundation.Hosting;
-using WorkbenchHost = Elsa.Workbench;
 using Elsa.Testing;
 using Elsa.Foundation.Hosting;
 using Microsoft.Extensions.Configuration;
@@ -28,7 +26,7 @@ internal static class NuplaneHostTestComposition
         })
         .Build();
 
-    public static ServiceProvider BuildProfile(IConfigurationRoot configuration, bool foundation, ILoggerProvider? logger = null)
+    public static ServiceProvider BuildProfile(IConfigurationRoot configuration, ILoggerProvider? logger = null)
     {
         var builder = CreateBuilder(configuration);
         builder.Services.AddLogging(logging =>
@@ -36,11 +34,11 @@ internal static class NuplaneHostTestComposition
             if (logger is not null)
                 logging.AddProvider(logger);
         });
-        AddProfile(builder, configuration, foundation);
+        builder.AddFoundationNuplane(configuration);
         return builder.Services.BuildServiceProvider();
     }
 
-    public static NuplaneHostTestFixture CreateAdapter(bool foundation, params string[] activeShells) => new(foundation, activeShells);
+    public static NuplaneHostTestFixture CreateAdapter(params string[] activeShells) => new(activeShells);
 
     private static HostApplicationBuilder CreateBuilder(IConfigurationRoot configuration)
     {
@@ -50,23 +48,12 @@ internal static class NuplaneHostTestComposition
         return builder;
     }
 
-    private static void AddProfile(HostApplicationBuilder builder, IConfiguration configuration, bool foundation)
-    {
-        if (foundation)
-            builder.AddFoundationNuplane(configuration);
-        else
-        {
-            builder.AddNuplaneHostIntegration(configuration);
-            builder.Services.ConfigureOptions<WorkbenchHost.NuplaneIntegrationOptionsSetup>();
-        }
-    }
-
     internal sealed class NuplaneHostTestFixture : IDisposable
     {
         private static readonly ResolvedPackage Notes = new("Elsa.Samples.Nuplane.Notes", "1.1.0", "local-packages", "/packages/notes", DateTimeOffset.UnixEpoch, "feed");
         private readonly ServiceProvider _services;
 
-        public NuplaneHostTestFixture(bool foundation, IEnumerable<string> activeShells)
+        public NuplaneHostTestFixture(IEnumerable<string> activeShells)
         {
             Configuration = (ConfigurationRoot)new ConfigurationBuilder()
                 .AddInMemoryCollection(new Dictionary<string, string?>
@@ -84,7 +71,7 @@ internal static class NuplaneHostTestComposition
             builder.Services.AddLogging(logging => logging.AddProvider(Logger));
             builder.Services.AddSingleton<IRuntimeFeatureCatalog>(Catalog);
             builder.Services.AddSingleton<IShellRegistry>(Registry);
-            AddProfile(builder, Configuration, foundation);
+            builder.AddFoundationNuplane(Configuration);
             builder.Services.AddCShells().WithNuplaneFeatureDiscovery();
             builder.Services.AddSingleton(Following);
             builder.Services.AddSingleton<INuplaneObserver>(provider => provider.GetRequiredService<FollowingObserver>());
@@ -109,9 +96,9 @@ internal static class NuplaneHostTestComposition
         public Task DispatchAsync(PackageChangeSet changes, IReadOnlyList<ResolvedPackage>? appliedPackages = null) =>
             Dispatcher.PublishReconciledAsync(changes, appliedPackages ?? [Notes], CancellationToken.None);
 
-        public void SetReloadOnPackageChange(bool? value)
+        public void SetReloadOnPackageChange(string? value)
         {
-            Configuration[ReloadOnPackageChangeKey] = value?.ToString();
+            Configuration[ReloadOnPackageChangeKey] = value;
             Configuration.Reload();
         }
 

@@ -390,20 +390,17 @@ public sealed class HostOwnedServicesAreSharedWithShellsTests
         Assert.Empty(shell.ServiceProvider.GetServices<NuplanePackageGenerationBuildParticipant>());
         var monitor = root.GetRequiredService<IOptionsMonitor<NuplaneIntegrationOptions>>();
         var configuration = (IConfigurationRoot)root.GetRequiredService<IConfiguration>();
-        var foundationNuplane = host == "Elsa.Foundation.Host";
-        var initialReload = foundationNuplane;
+        var initialReload = host == "Elsa.Foundation.Host";
 
         Assert.Equal(initialReload, monitor.CurrentValue.AutoReload);
         Assert.True(monitor.CurrentValue.Enabled);
-        Assert.Equal(
-            foundationNuplane ? NuplaneRefreshTrigger.EveryEligibleCompletion : NuplaneRefreshTrigger.ChangedOrPending,
-            monitor.CurrentValue.RefreshTrigger);
+        Assert.Equal(NuplaneRefreshTrigger.ChangedOrPending, monitor.CurrentValue.RefreshTrigger);
 
         content.SetReloadOnPackageChange(!initialReload);
         configuration.Reload();
 
-        Assert.Equal(foundationNuplane ? true : !initialReload, monitor.CurrentValue.AutoReload);
-        Assert.Equal(foundationNuplane ? !initialReload : true, monitor.CurrentValue.Enabled);
+        Assert.Equal(!initialReload, monitor.CurrentValue.AutoReload);
+        Assert.True(monitor.CurrentValue.Enabled);
     }
 
     /// <summary>

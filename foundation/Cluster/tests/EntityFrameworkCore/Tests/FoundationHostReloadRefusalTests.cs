@@ -65,13 +65,6 @@ public sealed class FoundationHostReloadRefusalTests(FoundationHostFeed feed, Mi
         File.Copy(Snapshot, _file, overwrite: true);
         Assert.DoesNotContain(MigratingModule.AddedColumn, await ColumnsAsync(), StringComparer.Ordinal);
 
-        // A change to the feed makes the host reconcile and reload its shell on its own, which the pending migration refuses, and
-        // the host says so on its log, for whoever reads that instead of a response. The older package is one the host does not
-        // switch to, so the reload is all that reaches the shell.
-        File.Copy(migrating.Package(1), Path.Join(_host.PackagesDirectory, Path.GetFileName(migrating.Package(1))));
-        await HostLogsAsync($"Reloading shell '{ShellName}' after a Nuplane reconcile was refused");
-        Assert.Contains(MigratingModule.AddColor, _host.Output, StringComparison.Ordinal);
-
         await AssertRefusedThenAppliedThenReloadedAsync(runningVersion: "2.0.0 generation 1");
     }
 
@@ -91,7 +84,9 @@ public sealed class FoundationHostReloadRefusalTests(FoundationHostFeed feed, Mi
         Assert.Equal((HttpStatusCode.OK, "1.0.0 generation 1"), await Version());
 
         File.Copy(migrating.Package(2), Path.Join(_host.PackagesDirectory, Path.GetFileName(migrating.Package(2))));
+        // The host's own reload has no response to answer: its log says what was refused.
         await HostLogsAsync($"Reloading shell '{ShellName}' after a Nuplane reconcile was refused");
+        Assert.Contains(MigratingModule.AddColor, _host.Output, StringComparison.Ordinal);
 
         await AssertRefusedThenAppliedThenReloadedAsync(runningVersion: "1.0.0 generation 1");
     }

@@ -19,13 +19,13 @@ using Xunit;
 namespace Elsa.Modularity.Tests;
 
 /// <summary>
-/// The Workbench's CShells.Nuplane profile: after a reconcile that
-/// added, updated or removed a package it refreshes the runtime feature catalog, so the next shell reload composes the new
-/// assemblies, and it reloads the active shells itself only when <c>Elsa:Shells:ReloadOnPackageChange</c> is true. That it runs
-/// after Nuplane's auto-loader, which loads those assemblies, is pinned against the Workbench's real composition in
+/// What a host does after a reconcile that added, updated or removed a package: it refreshes the runtime feature catalog, so
+/// the next shell reload composes the new assemblies, and it reloads the active shells itself unless
+/// <c>Elsa:Shells:ReloadOnPackageChange</c> is false. That it runs after Nuplane's auto-loader, which loads those assemblies,
+/// is pinned against the hosts' real compositions in
 /// <see cref="HostOwnedServicesAreSharedWithShellsTests"/>.
 /// </summary>
-public sealed class WorkbenchShellCatalogRefreshTests : IDisposable
+public sealed class PackageChangeShellReloadTests : IDisposable
 {
     private static readonly ResolvedPackage Notes = new("Elsa.Samples.Nuplane.Notes", "1.1.0", "local-packages", "/packages/notes", DateTimeOffset.UnixEpoch, "feed");
     private static readonly PackageChangeSet Unchanged = ChangeSet();
@@ -39,7 +39,7 @@ public sealed class WorkbenchShellCatalogRefreshTests : IDisposable
     private IObserverEventDispatcher _dispatcher => _fixture.Dispatcher;
     private NuplaneHostTestComposition.FollowingObserver _following => _fixture.Following;
 
-    public WorkbenchShellCatalogRefreshTests() => _fixture = NuplaneHostTestComposition.CreateAdapter(false, "default");
+    public PackageChangeShellReloadTests() => _fixture = NuplaneHostTestComposition.CreateAdapter("default");
 
     public void Dispose() => _fixture.Dispose();
 
@@ -78,16 +78,16 @@ public sealed class WorkbenchShellCatalogRefreshTests : IDisposable
         await ReconcileAsync(Unchanged);
         await ReconcileAsync(Unchanged);
 
-        Assert.Equal(1, _catalog.Refreshes);
+        Assert.Equal((1, 1), (_catalog.Refreshes, _registry.Reloads));
     }
 
     [Theory]
-    [InlineData(null, 0)]
-    [InlineData("false", 0)]
-    [InlineData("yes", 0)]
+    [InlineData(null, 1)]
+    [InlineData("yes", 1)]
     [InlineData("true", 1)]
-    [InlineData("True", 1)]
-    public async Task Reloads_the_active_shells_only_when_ReloadOnPackageChange_is_true(string? setting, int reloads)
+    [InlineData("false", 0)]
+    [InlineData("False", 0)]
+    public async Task Reloads_the_active_shells_unless_ReloadOnPackageChange_is_false(string? setting, int reloads)
     {
         ReloadOnPackageChange(setting);
 
@@ -99,6 +99,7 @@ public sealed class WorkbenchShellCatalogRefreshTests : IDisposable
     [Fact(DisplayName = "Changing the reload setting alone schedules no catalog or shell work")]
     public void ConfigurationChange_WithoutAnEligibleCompletion_DoesNotRefreshOrReload()
     {
+        ReloadOnPackageChange("false");
         ReloadOnPackageChange("true");
 
         Assert.Equal((0, 0), (_catalog.Refreshes, _registry.Reloads));
@@ -210,7 +211,7 @@ public sealed class WorkbenchShellCatalogRefreshTests : IDisposable
     private Task ReconcileAsync(PackageChangeSet changeSet) => _dispatcher.PublishReconciledAsync(changeSet, [Notes], CancellationToken.None);
 
     private void ReloadOnPackageChange(string? value) =>
-        _fixture.SetReloadOnPackageChange(bool.TryParse(value, out var enabled) ? enabled : null);
+        _fixture.SetReloadOnPackageChange(value);
 
     private void AssertFailureDispatchOrder(Exception expectedException)
     {

@@ -217,7 +217,7 @@ once a second, and publishes again once a refresh has lifted the pin. Until then
 refresh the feature catalog after a reconcile then: with `Elsa:Boot:EagerShellActivation:Enabled` set to `false` and no
 request yet, the catalog is not initialized, and the previous release counts until the first request initializes it
 from the upgrade; after an eager activation that failed once it had initialized the catalog, the first request builds
-the previous release, which then counts until a reload - the next reconcile, or `/_module-management/reload` -
+the previous release, which then counts until a reload - after the next package change, or `/_module-management/reload` -
 refreshes the catalog and drains that shell. `FoundationHostBootTests` upgrades the fixture in place on a running host
 both with eager activation and without it.
 
