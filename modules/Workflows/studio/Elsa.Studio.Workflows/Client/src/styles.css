@@ -4473,7 +4473,6 @@ button.wf-reference-select {
 }
 
 @media (max-width: 900px) {
-
   .wf-editor-body {
     grid-template-columns:
       var(--wf-palette-width, 180px)

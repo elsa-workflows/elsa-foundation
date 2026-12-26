@@ -146,11 +146,11 @@ export function ActivityDataMemberBrowser({ host, target, result, current, docke
     return () => cancelAnimationFrame(frame);
   }, [docked, packet, pending, selection]);
 
-  // The row that opened this source is gone. Until its members are here, the focus waits on Back.
+  // The row that opened this source, or the Retry button, is gone. Until the members are here, the focus waits on Back.
   useLayoutEffect(() => {
     const panel = rootRef.current;
     if (selection && !packet && panel?.ownerDocument.activeElement === panel?.ownerDocument.body) panel?.querySelector("button")?.focus();
-  }, [packet, selection]);
+  }, [error, packet, selection]);
 
   const open = (source: ActivityDataBinding | undefined, sourceId: string | undefined, label: string, path: string[], choose = false,
     parameterSource?: ActivityDataParameterSource) => {
@@ -258,7 +258,7 @@ export function ActivityDataMemberBrowser({ host, target, result, current, docke
       {families.length === 0 ? <p className="wf-data-chooser-note">{wanted ? "No data has this name." : "No earlier data is available for this input."}</p> : null}
       {result.hasMoreSources ? <p className="wf-data-chooser-note">More sources exist than this browser can show.</p> : null}
     </>}
-    {(docked ? pending && host.saving && (choosing || !packet) : pending || refreshing) ? <p className="wf-data-chooser-note" role="status">Updating for your latest changes…</p> : null}
+    {(docked ? pending && host.saving && packet?.selection !== selection : pending || refreshing) ? <p className="wf-data-chooser-note" role="status">Updating for your latest changes…</p> : null}
   </div>;
 }
 
