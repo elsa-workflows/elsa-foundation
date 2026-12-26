@@ -10,6 +10,72 @@ public sealed class InputOrderTests
     private const string Workflow = "orders/1";
 
     [Fact]
+    public void Of_the_commands_that_are_due_the_one_that_became_due_first_cuts_the_inbox()
+    {
+        var later = Row(Kinds.Terminate, seq: 1, seenAt: 1, seenOrder: 1, due: 9);
+        var earlier = Row(Kinds.Suspend, seq: 2, seenAt: 1, seenOrder: 2, due: 5);
+
+        Assert.Same(earlier, InputOrder.EarliestCommand([later, earlier]));
+        Assert.Same(earlier, InputOrder.EarliestCommand([earlier, later]));
+    }
+
+    [Fact]
+    public void A_command_without_a_due_time_became_due_when_the_worker_first_saw_it()
+    {
+        var seenLater = Row(Kinds.Terminate, seq: 1, seenAt: 7, seenOrder: 2);
+        var dueEarlier = Row(Kinds.Suspend, seq: 2, seenAt: 1, seenOrder: 1, due: 5);
+
+        Assert.Same(dueEarlier, InputOrder.EarliestCommand([seenLater, dueEarlier]));
+    }
+
+    [Fact]
+    public void A_command_row_that_was_due_before_the_worker_saw_it_cuts_before_a_command_the_worker_saw_earlier()
+    {
+        var inMemory = InMemory(Kinds.Suspend, seenAt: 9, seenOrder: 1);
+        var polledLate = Row(Kinds.Terminate, seq: 1, seenAt: 12, seenOrder: 2, due: 5);
+
+        Assert.Same(polledLate, InputOrder.EarliestCommand([inMemory, polledLate]));
+        Assert.Same(polledLate, InputOrder.EarliestCommand([polledLate, inMemory]));
+    }
+
+    [Fact]
+    public void Of_two_command_rows_due_at_the_same_moment_the_one_written_first_cuts_the_inbox()
+    {
+        var writtenSecond = Row(Kinds.Terminate, seq: 2, seenAt: 5, seenOrder: 1);
+        var writtenFirst = Row(Kinds.Suspend, seq: 1, seenAt: 5, seenOrder: 2);
+
+        Assert.Same(writtenFirst, InputOrder.EarliestCommand([writtenSecond, writtenFirst]));
+        Assert.Same(writtenFirst, InputOrder.EarliestCommand([writtenFirst, writtenSecond]));
+    }
+
+    [Fact]
+    public void Of_two_commands_in_memory_due_at_the_same_moment_the_one_the_worker_saw_first_cuts_the_inbox()
+    {
+        var seenSecond = InMemory(Kinds.Terminate, seenAt: 5, seenOrder: 2);
+        var seenFirst = InMemory(Kinds.Suspend, seenAt: 5, seenOrder: 1);
+
+        Assert.Same(seenFirst, InputOrder.EarliestCommand([seenSecond, seenFirst]));
+        Assert.Same(seenFirst, InputOrder.EarliestCommand([seenFirst, seenSecond]));
+    }
+
+    [Fact]
+    public void A_command_row_and_a_command_in_memory_due_at_the_same_moment_go_by_which_the_worker_saw_first()
+    {
+        var row = Row(Kinds.Terminate, seq: 1, seenAt: 5, seenOrder: 2);
+        var seenBeforeTheRow = InMemory(Kinds.Suspend, seenAt: 5, seenOrder: 1);
+        var seenAfterTheRow = InMemory(Kinds.Suspend, seenAt: 5, seenOrder: 3);
+
+        Assert.Same(seenBeforeTheRow, InputOrder.EarliestCommand([row, seenBeforeTheRow]));
+        Assert.Same(row, InputOrder.EarliestCommand([row, seenAfterTheRow]));
+    }
+
+    [Fact]
+    public void Without_a_command_that_is_due_nothing_cuts_the_inbox()
+    {
+        Assert.Null(InputOrder.EarliestCommand([]));
+    }
+
+    [Fact]
     public void Of_two_rows_seen_at_the_same_moment_the_one_written_first_is_first()
     {
         var command = Row(Kinds.Suspend, seq: 2, seenAt: 10);

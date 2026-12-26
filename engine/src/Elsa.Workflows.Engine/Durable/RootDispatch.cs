@@ -532,7 +532,7 @@ internal sealed partial class ActorAdapter
             (input.Kind == Elsa.Workflows.Engine.Durable.Kinds.Terminate && IsRootControl(input) ||
                 roots?.SupportsChildren == true && input.FoundationRootChildInput);
         // A store that settles timed jobs commits a model's Faulted end, as the
-        // in-memory reference does: its held callers are answered with that end (Worker.Release).
+        // in-memory reference does: its held callers are answered with that end (ReplySender.Release).
         var faulted = rootTimedJobSettlement && !outcome.OpensPark && outcome.Row is { Status: Elsa.Workflows.Engine.Durable.InstanceStatus.Faulted };
         // A store whose roots end Cancelled commits the model's own Cancelled end, a step's Cancel (#6739), as it commits a Terminate.
         // Its cascade must name the committed child registry without the children whose final notice this turn consumes
@@ -559,7 +559,7 @@ internal sealed partial class ActorAdapter
             roots is null && (outcome.Subscribed.Count != 0 || outcome.Unsubscribed.Count != 0) ||
             outcome.Replied.Count != 0 && !SupportsExplicitRootReply(outcome) ||
             // Emitted output is live: the owner releases it to the callers it holds for the root, whichever turn consumed
-            // their delivery, and drops it when it holds none (Worker.Release), as the in-memory reference does.
+            // their delivery, and drops it when it holds none (ReplySender.Release), as the in-memory reference does.
             outcome.FoundationCascade is not null && !settlesJobs && !childCascade || outcome.InMemory && !inline)
             throw new NotSupportedException("This provider supports checkpoint, journal and terminal cleanup for ordinary roots.");
         if (outcome.CancelledRows.Any()) outcome.FoundationSelfRecalls = outcome.CancelledRows.ToHashSet();

@@ -204,9 +204,8 @@ public sealed partial class Worker : IScopeActivation, ITurnServices
     private volatile bool _woken;
     private readonly object _turnSync = new(); // serialize asynchronous turn completion with stand-down fencing
     private string _refusal = "";
-    // The turns a store refused as a shape it cannot persist (#6923): an actor, its creation and the revision its turn writes.
-    // It outlives Reset, so the same turn refused again after a reread is told apart from a refusal of memory behind the store.
-    private readonly HashSet<(string Instance, long Creation, long Revision)> _shapeRefused = [];
+    // Outlives Reset: it tells a row that is refused again after a reread from a refusal of memory behind the store.
+    private readonly FailedCommits _failedCommits = new();
     private IReadOnlyList<Delivery> TrialItems => _gate.Selected(this);
     private bool _jobsWaitingForTrial;
     private bool _jobsWaitingForTerminate;
@@ -293,12 +292,14 @@ public sealed partial class Worker : IScopeActivation, ITurnServices
             _backlog = new(depths, backlog);
         }
         _turnCommits = new(type, _options.Flaws);
+        _replies = new(_options, () => Now);
         _flushLimit = _options.MaxBatch;
         _gate = Has(Flaw.TrialPerPartition) ? new TrialGate() : _options.Gate ?? new TrialGate();
     }
 
     private readonly TrialGate _gate;
     private readonly TurnCommitBuilder _turnCommits;
+    private readonly ReplySender _replies;
 
     // How many turns, and how many marks, the next flush commits at most. A lost lease does not reset it, because the retry must be smaller.
     private int _flushLimit;
@@ -1510,7 +1511,7 @@ public sealed partial class Worker : IScopeActivation, ITurnServices
                  _slots.TryGetValue(Canonical(item.Message.Target.Id), out var slot) && slot.CurrentRow is not null))
             .Select(item => item.ReplyRoute).OfType<LiveReplyRoute>();
         foreach (var route in slots.SelectMany(slot => slot.Replies).Concat(pending).Distinct().ToList())
-            Send(route, "lost", null, null, error: "lost");
+            _replies.End(route, "lost", "lost");
     }
 
     /// <summary>Recovery after any doubt is the same path as start-up: drop everything; the host takes the partition again.</summary>
@@ -1734,7 +1735,7 @@ public sealed partial class Worker : IScopeActivation, ITurnServices
 
     private void LoseInlineStart(Message creator)
     {
-        if (creator.ReplyTo is { } route) Send(new(route, creator.Start?.FoundationInlineTenant), "lost", null, null, error: "lost");
+        if (creator.ReplyTo is { } route) _replies.End(new(route, creator.Start?.FoundationInlineTenant), "lost", "lost");
     }
 
     private void CompleteInlineRoot(string actor, InlineRootResult result, TaskCompletionSource<InlineRootResult>? exactReceipt = null,
@@ -2028,35 +2029,29 @@ public sealed partial class Worker : IScopeActivation, ITurnServices
     /// </summary>
     private bool Awaits(Delivery item) => item.Durable && !item.Marked && (item.Suspect || !Has(Flaw.RunBeforeMark));
 
-    // During recovery, each mature command keeps its boundary until it leaves the inbox. A late wake can
-    // discover several at once. Pick the earliest maturity, with same-source order for equal maturities.
-    // Compare the two source heads by first observation: volatile posts have no database sequence.
+    /// <summary>
+    /// The command that cuts a workflow's inbox now, if the order of its inbox cannot be trusted (see
+    /// <see cref="InputOrder"/>). During recovery, each mature command keeps its place until it leaves the inbox, and a
+    /// late wake can discover several at once: every one of them is marked here, and the earliest is the cut.
+    /// </summary>
     private Delivery? RecoveryBoundary(Slot slot, long now, bool recovering, Delivery? skip = null)
     {
-        Delivery? durable = null, local = null;
-        var earliest = long.MaxValue;
         if (!recovering && !slot.Inbox.Exists(i => i.RecoveryOrdering || i.Suspect)) return null;
+        List<Delivery>? mature = null;
         foreach (var item in slot.Inbox)
         {
-            if (item == skip || item.Taken || !item.Message.IsControl || item.Message.Kind == Kinds.Suspend && Has(Flaw.SuspendDuringTrial)) continue;
-            if (slot.CurrentRow?.ParkRecovery is not null && item.Held && HeldCommandStimulus(slot, item, now) == 0) continue;
-            var at = item.Message.Due ?? item.ObservedAt;
-            if (at > now) continue;
+            if (!MatureCommand(item, slot, now, skip)) continue;
             item.RecoveryOrdering = true;
-            if (at > earliest) continue;
-            if (at < earliest)
-            {
-                earliest = at;
-                durable = local = null;
-            }
-            if (item.Durable)
-            {
-                if (durable is null || item.Seq < durable.Seq) durable = item;
-            }
-            else if (local is null || item.ObservedOrder < local.ObservedOrder) local = item;
+            (mature ??= []).Add(item);
         }
-        if (durable is null) return local;
-        return local is not null && local.ObservedOrder < durable.ObservedOrder ? local : durable;
+        return mature is null ? null : InputOrder.EarliestCommand(mature);
+    }
+
+    private bool MatureCommand(Delivery item, Slot slot, long now, Delivery? skip)
+    {
+        if (item == skip || item.Taken || !item.Message.IsControl || item.Message.Kind == Kinds.Suspend && Has(Flaw.SuspendDuringTrial)) return false;
+        if (slot.CurrentRow?.ParkRecovery is not null && item.Held && HeldCommandStimulus(slot, item, now) == 0) return false;
+        return (item.Message.Due ?? item.ObservedAt) <= now;
     }
 
     private bool ObsoleteJobAt(Delivery item, InstanceRow? row) =>
@@ -3199,9 +3194,9 @@ public sealed partial class Worker : IScopeActivation, ITurnServices
             // Capture the actual birth profile or earlier in-memory turn before Apply clears the slot.
             release = unit.Spec?.Ephemeral == true || unit.Slot is { Unwritten: true }
                 ? ReplyRelease.EphemeralWriteFree : ReplyRelease.WriteFree;
-        if (Has(Flaw.EmitBeforeCommit)) Release(unit, release);
-        else Release(unit, release, early: true);    // callers whose route opted out of waiting
-        ReleaseExplicit(unit, early: true);
+        if (Has(Flaw.EmitBeforeCommit)) _replies.Release(unit, release);
+        else _replies.Release(unit, release, early: true);    // callers whose route opted out of waiting
+        _replies.ReleaseExplicit(unit, early: true);
         if (writeFree) Apply(unit, null, true, cancellationToken, release);
         else
         {
@@ -3475,46 +3470,25 @@ public sealed partial class Worker : IScopeActivation, ITurnServices
                 }
                 else result = await _store.CommitAsync(batch, cancellationToken);
             }
-            catch (StoreException e) when (e.Failure != Failure.Unknown)
+            catch (Exception e)
             {
-                if (generation != _generation) return Outcome.Lost;
-                if (e.Failure == Failure.WindowExpired)
+                // The store's answer about memory that was reset meanwhile is nobody's. FailAsync checks the same for an unknown outcome.
+                if (FailedCommits.Answered(e) && generation != _generation) return Outcome.Lost;
+                switch (_failedCommits.Judge(e, units))
                 {
-                    // Reread durable deliveries under a fresh take.
-                    // The entire batch was rolled back; no stale in-memory decision is applied or parked.
-                    Reset();
-                    return Outcome.Lost;
+                    case CommitFailure.Expired:
+                        Reset();
+                        return Outcome.Lost;
+                    case CommitFailure.Retry:
+                        AnswerUnsavedFaults(units);
+                        continue;
+                    case CommitFailure.Refused:
+                        _refusal = e.Message;
+                        return Outcome.Refused;
+                    default:    // CommitFailure.Unknown
+                        await FailAsync(units, generation, cancellationToken);
+                        return Outcome.Lost;
                 }
-                if (e.Failure == Failure.Transient && !units.Exists(unit => unit.FoundationCatchUpStep is not null))
-                {
-                    AnswerUnsavedFaults(units);
-                    continue;
-                }
-                _refusal = e.Message;
-                return Outcome.Refused;
-            }
-            catch (StoreShapeRefusal e)
-            {
-                if (generation != _generation) return Outcome.Lost;
-                // A first refusal can be of memory behind the store: reset and reread, as for an unknown outcome. A turn
-                // refused again after that reread is refused for what it is, and would be offered without end (#6923): it is
-                // definite, so a flush commits the batch's actors one by one and parks the refused one.
-                var refused = units.Where(unit => unit.Row is not null)
-                    .Select(unit => (unit.Instance, unit.Row!.Creation, unit.Row.Revision)).ToList();
-                if (refused.Exists(_shapeRefused.Contains))
-                {
-                    _refusal = e.Message;
-                    return Outcome.Refused;
-                }
-                if (_shapeRefused.Count > 4096) _shapeRefused.Clear();
-                _shapeRefused.UnionWith(refused);
-                await FailAsync(units, generation, cancellationToken);
-                return Outcome.Lost;
-            }
-            catch (Exception)
-            {
-                await FailAsync(units, generation, cancellationToken);     // unknown outcome
-                return Outcome.Lost;
             }
             if (generation != _generation) return Outcome.Lost; // reset while the commit was in flight: its result is nobody's
             if (!result.Landed)
@@ -3577,7 +3551,7 @@ public sealed partial class Worker : IScopeActivation, ITurnServices
                 if (!LeaseUsable()) return Outcome.Lost;
             }
             foreach (var retired in result.RetiredReplies)
-                Send(retired.Route, retired.Occurrence + "#retired", null, null, error: "missing");
+                _replies.End(retired.Route, retired.Occurrence + "#retired", "missing");
             if (result.ParkExpiries.Count > 0)
             {
                 lock (_turnSync)
@@ -4027,22 +4001,12 @@ public sealed partial class Worker : IScopeActivation, ITurnServices
             };
             CompleteInlineRoot(unit.Instance, new(disposition, unit.Status), inlineReceipt, slot);
         }
-        if (!Has(Flaw.EmitBeforeCommit)) Release(unit, release);
-        ReleaseExplicit(unit, early: false);
+        if (!Has(Flaw.EmitBeforeCommit)) _replies.Release(unit, release);
+        _replies.ReleaseExplicit(unit, early: false);
         // A load, poll or gate release can encounter any of this actor's jobs while its checkpoint is busy.
         foreach (var ticket in slot.Inbox.Where(i => i.Key is not null).ToArray()) StartJob(ticket, cancellationToken);
         if (slot.Row is null && slot.Inbox.Count == 0) RemoveSlot(unit.Instance);
         Evict();
-    }
-
-    private void ReleaseExplicit(TurnOutcome unit, bool early)
-    {
-        for (var i = 0; i < unit.Replied.Count; i++)
-        {
-            var reply = unit.Replied[i];
-            if ((reply.FromFoundation && ReplyTo.Parse(reply.To).BeforeCommit) != early) continue;
-            Send(reply.Route, $"{Origin(unit)}#{unit.Revision}.reply:{i}", reply.Channel, reply.Item, refusedInput: reply.RefusedInput);
-        }
     }
 
     /// <summary>
@@ -4058,20 +4022,9 @@ public sealed partial class Worker : IScopeActivation, ITurnServices
     /// </summary>
     private static bool Ended(Slot slot) => slot.Row is { } row && (row.Retired || row.Status != InstanceStatus.Running);
 
-    /// <summary>
-    /// Decision 6: a caller's reply address expires at its deadline (the route's timeout). The owner then forgets it, so
-    /// it no longer keeps the instance in memory, and sends it nothing more; the caller has had its timeout.
-    /// </summary>
-    private bool Expired(string to) => !Has(Flaw.KeepExpiredCallers) && ReplyTo.Parse(to).Deadline <= Now;
-
-    private void Unpin()
-    {
-        foreach (var slot in _slots.Values) slot.Replies.RemoveWhere(route => Expired(route.Address));
-    }
-
     private void Evict()
     {
-        Unpin();
+        _replies.Unpin(_slots.Values);
         var idle = _slots.Where(s => Evictable(s.Value)).ToList();
         var ended = idle.Where(s => Ended(s.Value)).ToList();
         if (ended.Count > _options.MaxEndedInstances)
@@ -4088,61 +4041,6 @@ public sealed partial class Worker : IScopeActivation, ITurnServices
             RemoveSlot(id);
             Evicted++;
         }
-    }
-
-    /// <summary>
-    /// Live output, released only now: the turn's commit has landed, or it had nothing to write. A message that carried a
-    /// reply address joins the instance's callers; they get what the turn emitted, and the end when the instance ends.
-    /// </summary>
-    private void Release(TurnOutcome unit, ReplyRelease release, bool early = false)
-    {
-        if (unit.Slot is not { } slot) return;
-        // An explicit winner also supersedes a route attached by an earlier turn of this actor.
-        foreach (var reply in unit.Replied)
-            if (reply.FromFoundation) slot.Replies.Remove(reply.Route);
-        foreach (var item in unit.Consumed)
-        {
-            // Opening a generated root's Park returns its held control to the durable inbox. Its
-            // caller belongs to the later command settlement, while a kept fault input answers here.
-            if (unit.OpensPark && unit.Row?.FoundationDispatchHeader is not null &&
-                item.Message is { InboxScope: InboxKey.FoundationOccurrenceScope, Operator.RootHeldReply: true }) continue;
-            if (item.ReplyRoute is not { } route || Expired(route.Address) || unit.Replied.Any(r => r.Message == item.Message.InboxKey))
-                continue;
-            // An opted-out bound caller already reached its first authored output on the early pass.
-            if (!early && !Has(Flaw.EmitBeforeCommit) && route.Tenant is not null && unit.Emitted.Count != 0 &&
-                ReplyTo.Parse(route.Address).BeforeCommit)
-                continue;
-            slot.Replies.Add(route);
-        }
-        var callers = slot.Replies.Where(route => Has(Flaw.EmitBeforeCommit) || ReplyTo.Parse(route.Address).BeforeCommit == early).ToList();
-        for (var i = 0; i < unit.Emitted.Count; i++)
-            foreach (var to in callers)
-            {
-                // A bound request takes any authored output. Its end is an answer only if no output was released.
-                if (to.Tenant is not null)
-                {
-                    if (i != 0) continue;
-                    slot.Replies.Remove(to);
-                }
-                Send(to, $"{Origin(unit)}#{unit.Revision}.{i}", unit.Emitted[i].Channel, unit.Emitted[i].Item, revision: unit.Revision, release: release);
-            }
-        if (early || unit.Status == InstanceStatus.Running) return;
-        foreach (var to in slot.Replies) Send(to, Origin(unit) + "#end", null, null, unit.Status, unit.Status is null ? "missing" : null);
-        slot.Replies.Clear();
-    }
-
-    private static string Origin(TurnOutcome unit) => CreationProtocol.Origin(unit.Instance, (unit.Row ?? unit.Slot?.Row)?.Creation ?? 0);
-
-    private void Send(LiveReplyRoute route, string key, string? channel, object? item, InstanceStatus? status = null, string? error = null, long revision = 0, ReplyRelease? release = null, Message? refusedInput = null)
-    {
-        if (Expired(route.Address)) return;        // decision 6: past its deadline the reply is dropped
-        var (node, request, _, _) = ReplyTo.Parse(route.Address);
-        if (_options.Transport is not { } transport) return;
-        var reply = new Reply(request, key, channel, item, status, error) { Tenant = route.Tenant };
-        try { transport.Send(node, reply); }
-        catch (Exception) { return; } // Losing live output cannot abandon a prepared or landed commit.
-        if (release is { } phase) _options.OnEmittedReply?.Invoke(node, reply, revision, phase);
-        if (refusedInput is not null) _options.OnCreationRefused?.Invoke(node, reply, refusedInput);
     }
 
     /// <summary>For a recipient in the same partition the owner hands the message over in memory; its row says seen already.</summary>
