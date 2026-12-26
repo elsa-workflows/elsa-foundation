@@ -3630,7 +3630,7 @@ public sealed partial class Worker : IScopeActivation, ITurnServices
                 .ToDictionary(item => item.Message.InboxKey, item => item.Original ?? item.Message);
     }
 
-    private bool InMemoryOnly(InboxKey id) => _items.TryGetValue(id, out var held) && !held.Durable;
+    private bool InMemoryOnly(InboxKey id) => TurnCommitBuilder.InMemoryOnly(id, _items);
 
     // A never-written parked instance has no durable jobs to resume. Retire its volatile tickets atomically with
     // the faulted row so a new owner does not launch fresh work for a run that was already parked.

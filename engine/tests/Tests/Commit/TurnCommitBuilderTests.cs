@@ -79,13 +79,19 @@ public sealed class TurnCommitBuilderTests
         var parked = Stored(creation: 3);
         var input = Row("paid", message => message with { TargetCreation = 3 });
         var forAnEarlierRun = Row("late", message => message with { TargetCreation = 2 });
-        var turn = new TurnOutcome(Workflow) { Row = parked, Consumed = [input, forAnEarlierRun], FoundationKeep = ParkKeepReason.Consumed };
+        var forAnotherWorkflow = Row("stray", message => message with { Target = new InstanceRef("orders/2"), TargetCreation = 3 });
+        var ticketNobodyIssued = Row("forged", message => message with { Kind = Kinds.Job, TargetCreation = 3 });
+        var turn = new TurnOutcome(Workflow)
+        {
+            Row = parked, Consumed = [input, forAnEarlierRun, forAnotherWorkflow, ticketNobodyIssued], FoundationKeep = ParkKeepReason.Consumed
+        };
 
         var commit = Build(turn);
 
         Assert.Equal([input.Message.InboxKey], commit.Done);
-        Assert.Equal([forAnEarlierRun.Message.InboxKey], commit.Consumed);
+        Assert.Equal([forAnEarlierRun.Message.InboxKey, forAnotherWorkflow.Message.InboxKey, ticketNobodyIssued.Message.InboxKey], commit.Consumed);
         Assert.Equal(ParkKeepReason.Consumed, Assert.Single(commit.FoundationKept!).Value);
+        Assert.Null(commit.FoundationRootParkInputs);
     }
 
     [Fact]
@@ -93,27 +99,31 @@ public sealed class TurnCommitBuilderTests
     {
         var slot = new Slot();
         var before = Held(slot, "question-1", seq: 1);
-        var stimulus = Row("answer", seq: 2);
-        Held(slot, "question-2", seq: 3);
+        Held(slot, "in-a-turn", seq: 2).Taken = true;
+        Held(slot, "in-memory", seq: 3).Durable = false;
+        var stimulus = Row("answer", seq: 4);
+        Held(slot, "question-2", seq: 5);
         var turn = new TurnOutcome(Workflow) { Row = Stored(), Slot = slot, Consumed = [stimulus] };
 
-        var commit = Build(turn, new RevisitingType());
-
-        Assert.Equal([before.Message.InboxKey], commit.FoundationReleasedHolds);
+        Assert.Equal([before.Message.InboxKey], Build(turn, new RevisitingType()).FoundationReleasedHolds);
+        Assert.Null(Build(turn).FoundationReleasedHolds);
     }
 
     [Fact]
-    public void A_held_row_that_another_turn_of_the_batch_deletes_is_not_released_as_well()
+    public void A_held_row_that_the_batch_deletes_is_not_released_as_well()
     {
         var slot = new Slot();
-        var removedElsewhere = Held(slot, "question-1", seq: 1);
+        var cancelled = Held(slot, "question-1", seq: 1);
         var released = Held(slot, "question-2", seq: 2);
-        var revisiting = new TurnOutcome(Workflow) { Row = Stored(), Slot = slot, Consumed = [Row("answer", seq: 3)] };
-        var deleting = new TurnOutcome("orders/2") { Consumed = [removedElsewhere] };
+        var turn = new TurnOutcome(Workflow)
+        {
+            Row = Stored(), Slot = slot, Consumed = [Row("answer", seq: 3)], Cancelled = [cancelled.Message.InboxKey]
+        };
 
-        var commits = new TurnCommitBuilder(new RevisitingType(), Flaw.None).Build([revisiting, deleting], _ => null, _held);
+        var commit = Build(turn, new RevisitingType());
 
-        Assert.Equal([released.Message.InboxKey], commits[0].FoundationReleasedHolds);
+        Assert.Contains(cancelled.Message.InboxKey, commit.Consumed);
+        Assert.Equal([released.Message.InboxKey], commit.FoundationReleasedHolds);
     }
 
     [Fact]
@@ -129,30 +139,164 @@ public sealed class TurnCommitBuilderTests
     public void A_start_handed_over_in_memory_whose_first_turn_parks_writes_its_start_message_as_a_failed_input()
     {
         var start = Send("start");
-        var witness = new InlineRootCreatorWitness(new object(), start, () => TimeSpan.FromSeconds(5));
-        var creator = new Delivery(start, 1);
-        var turn = new TurnOutcome(Workflow) { Slot = new Slot(), Consumed = [creator], OpensPark = true };
+        var witness = Witness(start);
+        var turn = new TurnOutcome(Workflow) { Row = Born(start), Slot = new Slot(), Consumed = [new Delivery(start, 1)], OpensPark = true };
 
-        var commit = Assert.Single(new TurnCommitBuilder(new PlainType(), Flaw.None).Build([turn], _ => witness, _held));
+        var commit = Build(turn, promotion: witness);
 
         Assert.Same(witness, commit.RootCreator);
         Assert.Null(commit.FoundationInlinePark!.Checkpoint);
         Assert.Equal([new InlineParkInput(start, Failed: true)], commit.FoundationInlinePark.Inputs);
     }
 
-    private TurnCommit Build(TurnOutcome turn, IActorType? type = null) =>
-        Assert.Single(new TurnCommitBuilder(type ?? new PlainType(), Flaw.None).Build([turn], _ => null, _held));
+    [Fact]
+    public void A_workflow_kept_in_memory_that_parks_writes_its_checkpoint_and_its_messages_in_inbox_order_instead_of_sending()
+    {
+        var start = Send("start");
+        var checkpoint = Born(start);
+        var waiting = InMemory("timer", seq: 1);
+        var failed = InMemory("reply", seq: 2);
+        var turn = new TurnOutcome(Workflow)
+        {
+            Row = checkpoint, Slot = new Slot { Row = checkpoint, Unwritten = true }, Consumed = [failed], Sent = [waiting.Message], OpensPark = true
+        };
+
+        var commit = Build(turn, promotion: Witness(start));
+
+        Assert.Same(checkpoint, commit.FoundationInlinePark!.Checkpoint);
+        Assert.Equal([new InlineParkInput(waiting.Message, Failed: false), new InlineParkInput(failed.Message, Failed: true)], commit.FoundationInlinePark.Inputs);
+        Assert.Empty(commit.Sent);
+    }
+
+    [Fact]
+    public void A_park_is_written_the_ordinary_way_when_anything_it_touches_is_already_a_row_or_is_new()
+    {
+        var start = Send("start");
+        var checkpoint = Born(start);
+        var sent = Send("invoice");
+        var withRow = new TurnOutcome(Workflow)
+        {
+            Row = checkpoint, Slot = new Slot { Row = checkpoint, Unwritten = true }, Consumed = [Row("paid")], OpensPark = true
+        };
+        var withNewSend = new TurnOutcome(Workflow)
+        {
+            Row = checkpoint, Slot = new Slot { Row = checkpoint, Unwritten = true }, Consumed = [InMemory("reply")], Sent = [sent], OpensPark = true
+        };
+
+        var alreadyWritten = new TurnOutcome(Workflow)
+        {
+            Row = checkpoint, Slot = new Slot { Row = checkpoint }, Consumed = [InMemory("reply")], OpensPark = true
+        };
+
+        var replaced = InMemory("timer");
+        var withReplacedSend = new TurnOutcome(Workflow)
+        {
+            Row = checkpoint, Slot = new Slot { Row = checkpoint, Unwritten = true }, Consumed = [InMemory("reply")],
+            Sent = [replaced.Message with { Due = 5 }], OpensPark = true
+        };
+
+        Assert.Null(Build(withRow, promotion: Witness(start)).FoundationInlinePark);
+        Assert.Null(Build(alreadyWritten, promotion: Witness(start)).FoundationInlinePark);
+        Assert.Null(Build(withReplacedSend, promotion: Witness(start)).FoundationInlinePark);
+        var commit = Build(withNewSend, promotion: Witness(start));
+        Assert.Null(commit.FoundationInlinePark);
+        Assert.Equal([sent], commit.Sent);
+    }
+
+    [Fact]
+    public void A_start_read_from_the_inbox_carries_its_witness_only_when_it_creates_the_workflow()
+    {
+        var start = Send("start");
+        var witness = Witness(start);
+        var polled = new Delivery(start, 1) { Durable = true, RootCreator = witness };
+
+        Assert.Same(witness, Build(new TurnOutcome(Workflow) { Row = Stored(), Consumed = [polled] }).RootCreator);
+        Assert.Null(Build(new TurnOutcome(Workflow) { Row = Stored(), Expected = 1, Consumed = [polled] }).RootCreator);
+    }
+
+    [Fact]
+    public void A_job_result_the_turn_handed_back_replaces_its_ticket_row_with_a_result_row()
+    {
+        var ticket = Row("job-1");
+        var result = Send("job-1/result");
+        var turn = new TurnOutcome(Workflow) { Held = [ticket], HeldJobResults = new() { [ticket] = result } };
+
+        var commit = Build(turn);
+
+        Assert.Equal([ticket.Message.InboxKey], commit.Consumed);
+        Assert.Empty(commit.Held!);
+        Assert.Equal([result.InboxKey], commit.FoundationHeldPromotions);
+    }
+
+    [Fact]
+    public void A_message_the_turn_recalled_from_itself_is_not_deleted_as_a_cancelled_row()
+    {
+        var recalled = new InboxKey("timer-1");
+        var turn = new TurnOutcome(Workflow) { Cancelled = [recalled], FoundationSelfRecalls = new HashSet<InboxKey> { recalled } };
+
+        Assert.Empty(Build(turn).Consumed);
+    }
+
+    [Fact]
+    public void An_event_whose_delivery_failed_for_the_last_time_is_kept_and_marked_done()
+    {
+        var input = Row("event");
+        TurnOutcome Turn(int attempts) => new(Workflow)
+        {
+            Consumed = [input], FoundationPublicationSequence = 7, FoundationCatchUpFailed = new(input.Message.InboxKey, attempts, Limit: 3)
+        };
+
+        Assert.Equal([input.Message.InboxKey], Build(Turn(attempts: 3)).Done);
+        Assert.Equal([input.Message.InboxKey], Build(Turn(attempts: 2)).Consumed);
+    }
+
+    [Fact]
+    public void Messages_that_a_workflow_started_in_memory_handed_back_become_rows_with_its_first_write()
+    {
+        var start = Send("start");
+        var handedBack = InMemory("reminder");
+        var alreadyARow = Row("approval");
+
+        Assert.Equal([handedBack.Message.InboxKey],
+            Build(new TurnOutcome(Workflow) { Row = Born(start), Held = [handedBack, alreadyARow] }).FoundationHeldPromotions);
+        Assert.Null(Build(new TurnOutcome(Workflow) { Row = Stored(), Held = [handedBack] }).FoundationHeldPromotions);
+    }
+
+    [Fact]
+    public void A_run_that_carries_a_dispatch_header_also_passes_on_the_messages_it_keeps_and_the_job_it_completed()
+    {
+        var run = Stored(creation: 3) with { FoundationDispatchHeader = new("tenant", "run-1", new("{}", new Dictionary<string, string>())) };
+        var input = Row("paid", message => message with { TargetCreation = 3 });
+        var parks = new TurnOutcome(Workflow) { Row = run, Consumed = [input], FoundationKeep = ParkKeepReason.Consumed };
+        var ticket = new Message("job-1", new InstanceRef(Workflow), Kinds.Job);
+        var completion = Row("job-1", message => message with { Kind = Kinds.JobFinished });
+        (completion.CompletedJob, completion.Original) = (true, ticket);
+        var completes = new TurnOutcome(Workflow) { Row = run, Consumed = [completion] };
+
+        Assert.Equal([input.Message], Build(parks).FoundationRootParkInputs);
+        var passedOn = Build(completes).FoundationRootJobCompletion!;
+        Assert.Equal((ticket.Id, Kinds.Job, Kinds.JobFinished), (passedOn.Original.Id, passedOn.Original.Kind, passedOn.Result.Kind));
+        Assert.Null(Build(new TurnOutcome(Workflow) { Row = Stored(), Consumed = [completion] }).FoundationRootJobCompletion);
+    }
+
+    private TurnCommit Build(TurnOutcome turn, IActorType? type = null, RootCreatorWitness? promotion = null) =>
+        Assert.Single(new TurnCommitBuilder(type ?? new PlainType(), Flaw.None).Build([turn], _ => promotion, _held));
 
     private static Message Send(string id) => new(id, new InstanceRef(Workflow), "note");
 
     private static InstanceRow Stored(long creation = 0) =>
         new(Workflow, "order", "order-v1", InstanceStatus.Running, "{}", Revision: 1, Parent: null, Creation: creation);
 
+    /// <summary>The row of a workflow whose start was handed to the worker in memory and that has not been written yet.</summary>
+    private static InstanceRow Born(Message start) => Stored() with { FoundationInlineBirth = ("tenant", start.InboxKey) };
+
+    private static InlineRootCreatorWitness Witness(Message start) => new(new object(), start, () => TimeSpan.FromSeconds(5));
+
     /// <summary>A message that is a row in the inbox table and that the worker holds.</summary>
     private Delivery Row(string id, Func<Message, Message>? change = null, long seq = 1) => Hold(id, durable: true, change, seq);
 
     /// <summary>A message that the worker holds in memory and has not written.</summary>
-    private Delivery InMemory(string id) => Hold(id, durable: false, null, 1);
+    private Delivery InMemory(string id, long seq = 1) => Hold(id, durable: false, null, seq);
 
     /// <summary>A row that an earlier turn handed back and that waits in the workflow's inbox.</summary>
     private Delivery Held(Slot slot, string id, long seq)

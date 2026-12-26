@@ -778,6 +778,7 @@
           "modules/Secrets/tests/Tests/Elsa.Secrets.Tests.csproj",
           "foundation/Preferences/tests/Persistence/EntityFrameworkCore/Tests/Elsa.Studio.Preferences.Persistence.EntityFrameworkCore.Tests.csproj",
           "engine/tests/Runtime/Scheduling/Tests/Elsa.Workflows.Runtime.Scheduling.Tests.csproj",
+          "engine/tests/Tests/Elsa.Workflows.Engine.Tests.csproj",
           "foundation/Persistence/tests/EntityFramework/BindingDriftTests/Elsa.Persistence.EntityFramework.BindingDriftTests.csproj",
           "modules/Diagnostics.OpenTelemetry/tests/Tests/Elsa.Diagnostics.OpenTelemetry.Tests.csproj",
           "tests/Architecture/Boundaries/Tests/Elsa.Architecture.Boundaries.Tests.csproj",
@@ -833,7 +834,7 @@
       },
       {
         "name": "pr-3",
-        "qualifiedBuildRootsSha256": "13bb5fe6c8b29a28e606edb00e7ffa532b1d206f43ce644be8097e050a4530dc",
+        "qualifiedBuildRootsSha256": "c136101f497aaab0aa8e29a249eba75406debe81278fe9e0ae7edc49efb622db",
         "units": [
           "modules/Secrets/tests/Workflows/Tests/Elsa.Secrets.Workflows.Tests.csproj",
           "foundation/Persistence/tests/EntityFrameworkCore/Migrations/Tests/Elsa.Persistence.EntityFrameworkCore.Migrations.Tests.csproj",
@@ -844,7 +845,6 @@
           "modules/Workflows/tests/Design/Persistence/EntityFrameworkCore/Tests/Elsa.Workflows.Design.Persistence.EntityFrameworkCore.Tests.csproj",
           "engine/tests/Runtime/Graph/Tests/Elsa.Workflows.Runtime.Graph.Tests.csproj",
           "engine/tests/Hosting/Tests/Elsa.Workflows.Engine.Hosting.Tests.csproj",
-          "engine/tests/Tests/Elsa.Workflows.Engine.Tests.csproj",
           "engine/tests/Runtime/Tests/Elsa.Workflows.Runtime.Tests.csproj",
           "tests/Versioning/Calculator/Tests/Elsa.Versioning.Calculator.Tests.csproj",
           "modules/Workflows/tests/Design/Api/Tests/Elsa.Workflows.Design.Api.Tests.csproj",

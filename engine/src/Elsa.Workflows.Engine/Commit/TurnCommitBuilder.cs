@@ -6,8 +6,8 @@ namespace Elsa.Workflows.Engine.Commit;
 /// <summary>
 /// Turns what finished turns did (<see cref="TurnOutcome"/>) into what the store writes for them (<see cref="TurnCommit"/>).
 /// It decides, per turn, which input rows are deleted, which are kept and marked done, which held messages become
-/// rows, and what is left out because it lives in memory only. It reads what it is given and changes nothing, so it
-/// needs no lock and holds no state of its own: the Worker's pass thread calls it once per commit attempt.
+/// rows, and what is left out because it lives in memory only. It holds no state and changes nothing it is given.
+/// It reads the Worker's live messages, so only the Worker's pass thread may call it, as it does once per commit.
 /// </summary>
 internal sealed class TurnCommitBuilder(IActorType type, Flaw flaws)
 {
@@ -137,6 +137,7 @@ internal sealed class TurnCommitBuilder(IActorType type, Flaw flaws)
 
     private bool Has(Flaw flaw) => (flaws & flaw) != 0;
 
-    private static bool InMemoryOnly(InboxKey id, IReadOnlyDictionary<InboxKey, Delivery> held) =>
+    /// <summary>A message held in memory and never written: one that needs no delete when it is cancelled.</summary>
+    public static bool InMemoryOnly(InboxKey id, IReadOnlyDictionary<InboxKey, Delivery> held) =>
         held.TryGetValue(id, out var item) && !item.Durable;
 }
