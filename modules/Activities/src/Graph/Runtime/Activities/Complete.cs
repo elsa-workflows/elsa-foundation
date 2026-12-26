@@ -16,7 +16,7 @@ namespace Elsa.Activities.Graph.Runtime.Activities;
 /// nothing connected after this node ever runs. It is unrelated to <c>Break</c>.
 /// </para>
 /// <para>
-/// See <c>specs/237-graph-boundary-completion/contracts/complete-activity.md</c> for the emitter contract.
+/// See <c>docs/reference/complete-activity.md</c> for the emitter contract.
 /// </para>
 /// </remarks>
 [ActivityPalette(ResourceKinds = ["activity-definition-graph"], Description = PlacementDescription)]

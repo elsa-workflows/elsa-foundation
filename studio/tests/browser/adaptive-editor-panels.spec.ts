@@ -79,18 +79,19 @@ for (const theme of ["light", "dark"] as const) {
       // otherwise renders the real authoring surface at full viewport width without a shell.
       await page.addStyleTag({ content: shellNavigationSpace });
       const inspector = page.locator(".wf-inspector");
+      const caption = inspector.locator(".wf-property-row-caption").getByText(longLabel, { exact: true });
       const palette = page.locator(".wf-palette");
       const firstStep = page.locator('.wf-sequence-step[data-id="write-one"]');
       await expect(firstStep).toBeVisible();
       await firstStep.press("Enter");
-      await expect(inspector.getByText(longLabel, { exact: true })).toBeVisible();
+      await expect(caption).toBeVisible();
 
       for (const viewport of [{ width: 1440, height: 900 }, { width: 1280, height: 800 }, { width: 1440, height: 900 }]) {
         await page.setViewportSize(viewport);
         await expectInsideViewport(inspector, page);
         await expectInsideViewport(palette, page);
         await expectInsideViewport(inspector.getByRole("button", { name: "Maximize inspector panel" }), page);
-        await expectInsideViewport(inspector.getByText(longLabel, { exact: true }), page);
+        await expectInsideViewport(caption, page);
         await expect.poll(async () => (await page.locator(".wf-canvas-shell").boundingBox())!.width).toBeGreaterThanOrEqual(360);
         const editor = inspector.locator("[data-studio-code-editor]");
         await expectInsideViewport(editor, page);
@@ -112,7 +113,7 @@ for (const theme of ["light", "dark"] as const) {
       await page.setViewportSize({ width: 1280, height: 800 });
       await page.getByRole("button", { name: "Open Body, 1 activity", exact: true }).press("Enter");
       await page.locator('.wf-sequence-step[data-id="nested"]').press("Enter");
-      await expect(inspector.getByText(longLabel, { exact: true })).toBeVisible();
+      await expect(caption).toBeVisible();
       await expectInsideViewport(inspector, page);
       const screenshot = testInfo.outputPath("nested-inspector-1280.png");
       await page.screenshot({ path: screenshot });

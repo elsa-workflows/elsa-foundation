@@ -71,7 +71,7 @@ after backend/full and Studio qualification passed at post-report descendant `e8
 [receipt](https://github.com/elsa-workflows/elsa-foundation/pull/3893#issuecomment-6670164301) preserves
 failed/not-run product criteria and the newer-main qualification limit; cancelled runs are not passes.
 
-[Spec 1215](../../specs/1215-activity-data-selection/spec.md), its plan/contracts and 51 tasks completed
+[Spec 1215](https://github.com/elsa-workflows/elsa-foundation/blob/2e994579112fb01293ac4055591416990131a8bb/specs/1215-activity-data-selection/spec.md), its plan/contracts and 51 tasks completed
 sequential independent review. [PR #3897](https://github.com/elsa-workflows/elsa-foundation/pull/3897) received
 formal approval, passed its required exact-head checks and merged as `f50b72075`. M2
 [closed after resulting-source qualification](https://github.com/elsa-workflows/elsa-foundation/issues/3885#issuecomment-6676152380)

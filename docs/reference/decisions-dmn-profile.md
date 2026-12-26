@@ -1,6 +1,6 @@
 # DMN profile: `elsa-dmn-table-v1`
 
-Proposed subset for [#3602](https://github.com/elsa-workflows/elsa-foundation/issues/3602). Normative basis: [OMG DMN 1.3](https://www.omg.org/spec/DMN/1.3/PDF), especially §10.3.2.10 and FEEL values/unary tests. This is not full-DMN or a conformance-level claim. Later DMN versions are not automatically admitted.
+The supported DMN subset for [#3602](https://github.com/elsa-workflows/elsa-foundation/issues/3602). Normative basis: [OMG DMN 1.3](https://www.omg.org/spec/DMN/1.3/PDF), especially §10.3.2.10 and FEEL values/unary tests. This is not full-DMN or a conformance-level claim. Later DMN versions are not automatically admitted.
 
 ## Document and types
 

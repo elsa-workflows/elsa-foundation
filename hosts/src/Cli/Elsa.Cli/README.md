@@ -1,7 +1,7 @@
 # dotnet-elsa
 
 The `dotnet elsa` command-line tool: `list`, `plan`, `script`, `script-check`, `apply`, `validate` and `post-migrate`,
-and the schema finalization gate's `hold`, `release` and `status` ([spec 181](../../../../specs/181-schema-finalization-gate/spec.md)).
+and the schema finalization gate's `hold`, `release` and `status` ([spec 181](https://github.com/elsa-workflows/elsa-foundation/blob/2e994579112fb01293ac4055591416990131a8bb/specs/181-schema-finalization-gate/spec.md)).
 The `composition` commands init, plan, import, accept, generate, and inspect an authored runtime selection.
 
 Designed by [spec 171](https://github.com/elsa-workflows/elsa-foundation/blob/0ca147264ba72bca1bfa7b8a6e8aae30e52f418d/specs/171-persistence-script-cli/spec.md) and
@@ -78,7 +78,7 @@ There is no `--connection` flag (D7): giving one is a usage error, not a silentl
 
 ## Resource-aware runs
 
-The [tooling contract](../../../../specs/173-shared-persistence/contracts/tooling.md) defines the full
+The [tooling contract](https://github.com/elsa-workflows/elsa-foundation/blob/2e994579112fb01293ac4055591416990131a8bb/specs/173-shared-persistence/contracts/tooling.md) defines the full
 selection, compatibility, and evidence rules. The supported explicit sources are `workbench-json-v1`
 (the selected Workbench JSON files) and `workbench-json-environment-v1` (those files plus the
 operator-supplied environment inherited by this process). Both require one `--shell`. The second source

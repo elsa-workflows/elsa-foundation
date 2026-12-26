@@ -2,7 +2,7 @@
 
 Computes every package's version, the affected set and each package's input fingerprint for one commit, against
 one revision of the last-published record
-([spec 150](../../specs/150-package-version-computation/spec.md),
+([spec 150](https://github.com/elsa-workflows/elsa-foundation/blob/2e994579112fb01293ac4055591416990131a8bb/specs/150-package-version-computation/spec.md),
 [ADR 0067](../../docs/adr/0067-package-versioning-uses-two-lines-with-computed-patch.md)). Packing (#2080) and
 publishing (#2082) read its output; it packs, pushes and records nothing itself. The publisher beside it does the
 pushing and the recording, and the Packages workflow runs it ([Publishing](#publishing)).
@@ -109,7 +109,7 @@ directly, and each the dependency map records as a pinned-transitive edge, a pac
 dependencies whose pin `CentralPackageTransitivePinningEnabled` writes into its nuspec. So a pin bump advances exactly
 the packages whose nuspec lists that package, and a package whose set of pinned-transitive edges changes advances
 although no pin moved; a reason such as `Directory.Packages.props: Microsoft.OpenApi, pinned transitively (changed)`
-names the edge. Spec 150's [Decisions](../../specs/150-package-version-computation/spec.md#decisions) record exactly
+names the edge. Spec 150's [Decisions](https://github.com/elsa-workflows/elsa-foundation/blob/2e994579112fb01293ac4055591416990131a8bb/specs/150-package-version-computation/spec.md#decisions) record exactly
 which files those are, and the rules on top: Line A moving as one, tool packages, and a major change reaching the
 packages that reference it.
 

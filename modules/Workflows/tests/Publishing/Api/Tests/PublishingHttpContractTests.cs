@@ -200,24 +200,28 @@ public sealed class PublishingHttpContractTests
         Assert.Equal("z.warning", diagnostics[1].GetProperty("code").GetString());
     }
 
-    [Fact]
-    public async Task Test_run_not_found_is_404_and_unexpected_failures_are_safe_generic_500s()
+    [Theory]
+    [InlineData("activity.draft.not-found")]
+    [InlineData("activity.version.not-found")]
+    [InlineData("activity.test-run.not-found")]
+    public async Task What_a_test_run_request_names_and_the_server_lacks_is_404(string errorCode)
     {
-        await using var notFoundHost = await PublishingMinimalApiHost.StartAsync();
-        notFoundHost.App.Services.GetRequiredService<CaptureActivityTestRunService>().Failure =
-            new ActivityPublicationRejectedException(
-                "activity.draft.not-found",
-                "The requested activity draft was not found.",
-                []);
+        await using var host = await PublishingMinimalApiHost.StartAsync();
+        host.App.Services.GetRequiredService<CaptureActivityTestRunService>().Failure =
+            new ActivityPublicationRejectedException(errorCode, "The requested item was not found.", []);
         using var notFound = await SendAsync(
-            notFoundHost,
+            host,
             HttpMethod.Post,
             "/publishing/activity-drafts/missing/test-runs",
             "{\"expectedRevision\":1,\"idempotencyKey\":\"run-1\"}");
 
         Assert.Equal(HttpStatusCode.NotFound, notFound.StatusCode);
-        Assert.Contains("\"errorCode\":\"activity.draft.not-found\"", await notFound.Content.ReadAsStringAsync(), StringComparison.Ordinal);
+        Assert.Contains($"\"errorCode\":\"{errorCode}\"", await notFound.Content.ReadAsStringAsync(), StringComparison.Ordinal);
+    }
 
+    [Fact]
+    public async Task Unexpected_test_run_failures_are_safe_generic_500s()
+    {
         await using var unexpectedHost = await PublishingMinimalApiHost.StartAsync();
         unexpectedHost.App.Services.GetRequiredService<CaptureActivityTestRunService>().Failure =
             new InvalidOperationException("secret provider payload");

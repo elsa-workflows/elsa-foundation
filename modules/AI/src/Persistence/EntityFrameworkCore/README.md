@@ -2,7 +2,7 @@
 
 `Elsa.AI.Persistence.EntityFrameworkCore` is the opt-in durable backing for assistant sessions
 ([#3441](https://github.com/elsa-workflows/elsa-foundation/issues/3441),
-[spec 1189](../../../../../specs/1189-weaver-recovery/spec.md)). It implements the Preview
+[spec 1189](https://github.com/elsa-workflows/elsa-foundation/blob/2e994579112fb01293ac4055591416990131a8bb/specs/1189-weaver-recovery/spec.md)). It implements the Preview
 `IAssistantSessionRecordStore` and replaces the audit sink, reader and ownership together. The default
 session owner is not replaced: it writes through this store and hydrates from it, so session policy,
 autonomy and durable recovery stay supported. Replacing a lifecycle service (session, streaming, invoker or

@@ -56,7 +56,7 @@ provenance and served-module byte verification. Isolated components do not estab
 The Probe project and linked fixture/project paths use solver-generated dependency locks. The runner sources
 below produce current-source compiled/runtime/package/visual evidence. Independent review,
 protected merge and resulting-main qualification remain required by
-[spec1212](../../../specs/1212-external-authentication/spec.md). Historical results on
+[spec1212](https://github.com/elsa-workflows/elsa-foundation/blob/2e994579112fb01293ac4055591416990131a8bb/specs/1212-external-authentication/spec.md). Historical results on
 [closed PR3806](https://github.com/elsa-workflows/elsa-foundation/pull/3806) remain bound to their recorded source.
 
 ## Prepared qualification runners

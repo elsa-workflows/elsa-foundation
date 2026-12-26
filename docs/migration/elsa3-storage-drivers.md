@@ -63,7 +63,7 @@ an activity that receives it as an input may store that input. A secret referenc
 - Store the secret with the Secrets module and bind the activity input that needs it to a `Secret` reference. The
   `SecretsWorkflows` feature resolves the reference each time the activity is activated. The instance keeps only a
   withheld marker, never the value. See [Elsa.Secrets.Workflows](../../modules/Secrets/src/Workflows/README.md) and
-  [spec 188](../../specs/188-workflow-secret-safety/).
+  [spec 188](https://github.com/elsa-workflows/elsa-foundation/tree/2e994579112fb01293ac4055591416990131a8bb/specs/188-workflow-secret-safety).
 - Only an input that accepts a secret reference can take one. Publication refuses a secret on an input that could
   echo, copy or compute with it (VF-ACT-012), such as a script, a log line or Set Variable, and a credential input
   cannot be bound to an expression. A script therefore cannot read the secret or combine it, as in `"Bearer " + token`.
