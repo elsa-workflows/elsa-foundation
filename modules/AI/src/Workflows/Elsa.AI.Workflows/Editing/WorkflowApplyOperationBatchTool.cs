@@ -124,7 +124,7 @@ internal sealed class WorkflowApplyOperationBatchTool(IAssistantToolAuthorizer a
             historyEntry = true, risk = WorkflowAssistantSnapshot.Text(preview, "risk"),
             highComplexity = preview.TryGetProperty("highComplexity", out var complexity) && complexity.ValueKind == JsonValueKind.True,
             operations = preview.TryGetProperty("operations", out var labels) ? labels : default(JsonElement?),
-            clears = new[] { "testRunResult", "publishedArtifactAssociation" }
+            clears = new[] { "testRunResult" }
         }, JsonOptions));
         var observedTarget = new AssistantResourceTarget(before.ModuleId, before.ResourceType, before.ResourceId, after.Revision);
         return Task.FromResult(AssistantResult<AssistantToolResult>.Success(new(invocation.ToolCallId, Descriptor.Name, true,

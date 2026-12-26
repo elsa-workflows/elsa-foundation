@@ -30,7 +30,10 @@ export async function activityExpressionInsertionJourney(page: Page, info: TestI
     [declared], [variable], [s.observedOutput]);
   expect(await s.stored(created), "The expression starts as an unfinished draft").toEqual({ expressionType: syntax, value: "" });
   const button = () => page.getByRole("button", { name: "Insert data", exact: true });
-  const chooser = () => page.getByRole("dialog", { name: "Choose data for Text", exact: true });
+  // The large editor keeps the data beside the code; the compact one opens it from a button.
+  const expanded = page.getByRole("dialog", { name: "Text", exact: true });
+  let large = false;
+  const chooser = () => large ? expanded.getByRole("region", { name: "Data", exact: true }) : page.getByRole("dialog", { name: "Choose data for Text", exact: true });
   const content = () => page.locator(".cm-content");
   // Where the end of an editor's last line sits in its scroller: whether the line overflows it, and whether the end shows.
   const lineEnd = (editor: Locator) => editor.evaluate(element => {
@@ -57,7 +60,7 @@ export async function activityExpressionInsertionJourney(page: Page, info: TestI
   async function openChooser() {
     await button().press("Enter");
     await expect(chooser().getByRole("option").first()).toBeFocused();
-    if (await button().evaluate(element => !!element.closest(".studio-code-editor-compact"))) await chooserClearOfSourceLine();
+    await chooserClearOfSourceLine();
   }
   async function noMemberNavigation() {
     await expect(chooser().getByRole("option").first()).toBeVisible();
@@ -70,8 +73,10 @@ export async function activityExpressionInsertionJourney(page: Page, info: TestI
     const before = await s.stored(created);
     await settleContext();
     const start = contexts.length;
-    await openChooser(); await action();
-    await expect(chooser()).toHaveCount(0); await expect(content()).toBeFocused(); await settled(expectedSource); await settleContext();
+    if (!large) await openChooser();
+    await action();
+    if (!large) await expect(chooser()).toHaveCount(0);
+    await expect(content()).toBeFocused(); await settled(expectedSource); await settleContext();
     const after = await s.stored(created), definition = after!.value as Definition, bound = definition.parameters[alias];
     const admission = contexts.slice(start).find(item => item.request.definitionId === created.definition.id && item.request.nodeId === "consumer" && item.request.inputKey === "text" &&
       item.request.query?.expressionType === syntax && wireIdentity(item.request.query.memberPath ?? []) === wireIdentity(path) &&
@@ -107,14 +112,13 @@ export async function activityExpressionInsertionJourney(page: Page, info: TestI
   await s.history(created, before, selected); await capture(page, info, "expression-history");
   // Expanding really unmounts the compact editor. Its parked session owns the cursor/history continuity.
   await page.getByRole("button", { name: "Open expanded Text editor", exact: true }).click();
-  const expanded = page.getByRole("dialog", { name: "Text", exact: true });
+  large = true;
   await expect(expanded.locator(".cm-content")).toBeFocused();
-  // The pickers open above the editor dialog, and Escape closes them before the dialog.
+  // The syntax picker opens above the editor dialog, and Escape closes it before the dialog.
   const syntaxPicker = expanded.getByRole("button", { name: "Text expression syntax", exact: true }), otherSyntax = page.getByRole("option", { name: "Literal", exact: true });
   await syntaxPicker.click(); await otherSyntax.click({ trial: true }); await capture(page, info, "expression-expanded-syntax");
   await page.keyboard.press("Escape"); await expect(otherSyntax).toHaveCount(0); await expect(syntaxPicker).toBeFocused();
-  await openChooser(); await chooser().getByRole("option").first().click({ trial: true }); await capture(page, info, "expression-expanded-sources");
-  await page.keyboard.press("Escape"); await expect(chooser()).toHaveCount(0); await expect(button()).toBeFocused();
+  await expect(button()).toHaveCount(0); await chooser().getByRole("option").first().click({ trial: true }); await capture(page, info, "expression-expanded-sources");
   // The caret is still where the insertion left it: in Liquid that is before the closing " }}", where a filter goes.
   await expect(expanded).toBeVisible(); await content().focus();
   if (syntax === "JavaScript") {
@@ -127,10 +131,8 @@ export async function activityExpressionInsertionJourney(page: Page, info: TestI
   text += syntax === "JavaScript" ? "args.data2" : "{{ data2 }}";
   await insert("data2", [], async () => {
     if (wholeOnly) await noMemberNavigation();
+    // Text has no parts, so one choice inserts it.
     await chooser().getByRole("group", { name: "Workflow inputs", exact: true }).getByRole("option", { name: /Suffix/ }).press("Enter");
-    if (wholeOnly) return;
-    const whole = chooser().getByRole("button", { name: "Use whole value", exact: true });
-    await expect(whole).toBeEnabled(); await whole.press("Enter");
   }, text);
   expect((await value()).parameters.data2).toEqual({ kind: "WorkflowRequest", memberKey: "suffix", path: null });
   const suffixAfter = await s.stored(created);
@@ -147,6 +149,7 @@ export async function activityExpressionInsertionJourney(page: Page, info: TestI
     .toMatchObject(page.viewportSize()!.width < 768 ? { overflows: true, endVisible: true } : { endVisible: true });
   await capture(page, info, "expression-expanded");
   await expanded.getByRole("button", { name: "Close Text editor", exact: true }).click();
+  large = false;
   await expect(expanded).toHaveCount(0); await expect(page.getByRole("button", { name: "Open expanded Text editor", exact: true })).toBeFocused();
   const preview = page.locator(".studio-code-editor-preview"); if (await preview.isVisible()) await preview.click();
   await expect(content()).toBeFocused(); await content().press("ControlOrMeta+End");

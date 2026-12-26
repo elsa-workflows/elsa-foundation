@@ -8,7 +8,7 @@ import { activationSlotReadsUnavailableReason, type Publication, type Publicatio
 import type { WorkflowActivationSlot } from "../../runs/runtimeApi";
 import type { PromotionPreflightAssessment } from "../../workflow-model/workflowDesignApi";
 import type { ActivityCatalogItem, ValidationError, WorkflowDefinitionDetails, WorkflowDraft } from "../../workflow-model/workflowTypes";
-import { publicationBaselineFor, publicationChangesFor, publicationIntentForChannel } from "../publicationReview";
+import { publicationBaselineFor, publicationChangesFor, publicationIntentForChannel, type PublicationVersionSelection } from "../publicationReview";
 import * as notifications from "../../shared/notifications";
 import { useWorkflowOperations } from "../../editor/useWorkflowOperations";
 import { collectContributionDraftValidation, contributionDraftValidationCollectors } from "../../validation/contributionDraftValidation";
@@ -46,7 +46,7 @@ describe("workflow publication operations", () => {
     await flushUpdates();
     expect(fixture.onPublicationPlacementRefused).toHaveBeenCalledWith(fixture.currentDraft(), [expect.objectContaining({ path: "timer", severity: "Error", message: "Move the trigger to the beginning of the sequence." })]);
     expect(fixture.setError).toHaveBeenLastCalledWith("Review the trigger placement in the list of issues. No version was promoted or published.");
-    expect(fixture.showPanel).not.toHaveBeenCalled();
+    expect(fixture.showTestRun).not.toHaveBeenCalled();
     expect(fixture.saveDraft).not.toHaveBeenCalled();
     expect(fixture.mutationOrder).toEqual([]);
   });
@@ -65,7 +65,7 @@ describe("workflow publication operations", () => {
     await preparation;
     await flushUpdates();
     expect(fixture.onPublicationPlacementRefused).not.toHaveBeenCalled();
-    expect(fixture.showPanel).not.toHaveBeenCalled();
+    expect(fixture.showTestRun).not.toHaveBeenCalled();
     expect(fixture.setError.mock.calls.some(([value]) => typeof value === "string" && value.includes("refused"))).toBe(false);
     expect(fixture.setAutosavePaused).toHaveBeenLastCalledWith(false);
   });
@@ -118,22 +118,24 @@ describe("workflow publication operations", () => {
     const fixture = renderOperations();
     await prepare(fixture);
     await publish(fixture);
-    expect(fixture.setStatus).toHaveBeenLastCalledWith("Published to default");
+    expect(fixture.setStatus).toHaveBeenLastCalledWith("Workflow published");
 
     flushSync(() => fixture.current().openPublishedExecutable());
 
+    expect(fixture.showVersions).toHaveBeenCalledOnce();
     expect(fixture.current().publicationReview).toBeNull();
     expect(fixture.setStatus).toHaveBeenLastCalledWith(expect.any(Function));
     const clearFeedback = fixture.setStatus.mock.lastCall![0] as (status: string) => string;
-    expect(clearFeedback("Published to default")).toBe("");
+    expect(clearFeedback("Workflow published")).toBe("");
     expect(clearFeedback("Autosaving...")).toBe("Autosaving...");
   });
 
-  it("opens Artifacts from a recovery action without reporting a cancelled review", () => {
+  it("opens Versions from a recovery action without reporting a cancelled review", () => {
     const fixture = renderOperations();
 
     flushSync(() => fixture.current().openPublishedExecutable());
 
+    expect(fixture.showVersions).toHaveBeenCalledOnce();
     expect(fixture.setStatus).not.toHaveBeenCalled();
   });
 
@@ -277,6 +279,66 @@ describe("workflow publication operations", () => {
     expect(fixture.saveDraft).toHaveBeenLastCalledWith(expect.objectContaining({ id: "draft-1" }), { lineage: ["captured-at-click"] });
   });
 
+  it.each(["direct", "reviewed"])("publishes the version that the draft equals, without saving or promoting the draft (%s)", async mode => {
+    const fixture = renderOperations({
+      exactVersionSupport: true,
+      versionPreflightOverrides: { resolvedVersion: "2.0.0", latestVersion: "2.0.0", existingVersionId: "version-2" }
+    });
+
+    if (mode === "direct") {
+      await fixture.current().preparePublication("publish");
+      await flushUpdates();
+    } else {
+      await prepare(fixture);
+      await publish(fixture);
+      expect(fixture.current().publicationReview).toMatchObject({ phase: "success", proposedVersion: "2.0.0" });
+    }
+
+    expect(fixture.setError).toHaveBeenLastCalledWith("");
+    expect(fixture.saveDraft).not.toHaveBeenCalled();
+    expect(fixture.postJson.mock.calls.map(([url]) => url)).toEqual([
+      "/design/workflows/drafts/draft-1/promotion-preflight",
+      "/publishing/workflows/version-2/preflight",
+      "/publishing/workflows/version-2/publish"
+    ]);
+    expect(fixture.postJson).toHaveBeenLastCalledWith(expect.anything(), expect.objectContaining({ preflightToken: "version-preflight-token" }));
+  });
+
+  it("publishes the draft in the editor when only the stored draft equals a version", async () => {
+    const fixture = renderOperations({
+      versionPreflightOverrides: { resolvedVersion: "1.0.0", latestVersion: "1.0.0", existingVersionId: "version-1" },
+      exactVersionSupport: true,
+      storedDraft: { ...draft(), state: { ...draft().state, rootActivity: null } }
+    });
+
+    await fixture.current().preparePublication("publish");
+    await flushUpdates();
+
+    expect(fixture.mutationOrder.filter(step => step !== "version-preflight")).toEqual(["snapshot-preflight", "save", "promote", "publish"]);
+    expect(fixture.saveDraft).toHaveBeenCalledWith(expect.objectContaining({ state: draft().state }), expect.anything());
+  });
+
+  it("promotes the version the author asks for after publishing an existing version failed", async () => {
+    const fixture = renderOperations({
+      exactVersionSupport: true,
+      stalePublishAttempts: 1,
+      versionPreflightOverrides: { existingVersionId: "version-2" }
+    });
+    const intent: PublicationIntent = { action: "replace", slotName: "default", expectedPublicationId: "publication-1" };
+    const exact: PublicationVersionSelection = { mode: "exact", requestedVersion: "9.0.0" };
+    await prepare(fixture);
+    await publish(fixture);
+    expect(fixture.current().publicationReview).toMatchObject({ phase: "partialFailure", promotedVersionId: undefined });
+
+    await fixture.current().confirmPublication(intent, exact);
+    await flushUpdates();
+    await fixture.current().confirmPublication(intent, exact);
+    await flushUpdates();
+
+    expect(fixture.postJson).toHaveBeenCalledWith("/design/workflows/drafts/draft-1/promote", { requestedVersion: "9.0.0" });
+    expect(fixture.current().publicationReview).toMatchObject({ phase: "success", proposedVersion: "9.0.0" });
+  });
+
   it("publishes the immutable authoritative review through save, promote, and token-bound publish", async () => {
     const source = draft();
     const fixture = renderOperations({ draft: source });
@@ -327,6 +389,7 @@ describe("workflow publication operations", () => {
     expect(fixture.current().publicationReview).toBeNull();
     expect(fixture.reviewStates.every(review => review === null)).toBe(true);
     expect(fixture.reload).toHaveBeenCalledTimes(1);
+    expect(fixture.onPublished).toHaveBeenCalledOnce();
   });
 
   // Spec 261 FR-515: the server's validation warnings are listed in the review, and never block publication.
@@ -385,7 +448,7 @@ describe("workflow publication operations", () => {
     expect(fixture.postJson.mock.calls.filter(([url]) => url.endsWith("/promote"))).toHaveLength(1);
     expect(fixture.postJson.mock.calls.filter(([url]) => url.endsWith("/publish"))).toHaveLength(1);
     expect(fixture.current().publicationReview).toBeNull();
-    expect(notifySuccess.mock.calls).toEqual([["Published to default"]]);
+    expect(notifySuccess.mock.calls).toEqual([["Workflow published"]]);
     expect(fixture.setStatus).toHaveBeenLastCalledWith("");
   });
 
@@ -521,7 +584,7 @@ describe("workflow publication operations", () => {
       phase: "partialFailure",
       promotedVersionId: "version-2"
     });
-    expect(fixture.current().publicationReview?.failureMessage).toContain("The promoted version was retained");
+    expect(fixture.current().publicationReview?.failureMessage).toContain("The version was retained");
 
     const intent = fixture.current().publicationReview!.intent;
     await fixture.current().confirmPublication(intent);
@@ -763,7 +826,7 @@ describe("workflow publication operations", () => {
       phase: "partialFailure",
       promotedVersionId: "version-2"
     });
-    expect(fixture.current().publicationReview?.failureMessage).toContain("The promoted version was retained");
+    expect(fixture.current().publicationReview?.failureMessage).toContain("The version was retained");
     expect(fixture.current().publicationReview?.failureMessage).toContain("retry Publish");
   });
 
@@ -861,11 +924,10 @@ describe("workflow publication operations", () => {
     await publish(fixture);
 
     expect(fixture.saveDraft).toHaveBeenCalledTimes(1);
-    expect(fixture.postJson.mock.calls.filter(([url]) => url === "/publishing/workflows/preflight")).toHaveLength(2);
     expect(fixture.postJson.mock.calls.filter(([url]) => url.endsWith("/publish"))).toHaveLength(1);
     expect(fixture.current().publicationReview).toMatchObject({
       phase: "review",
-      preflight: { preflightToken: "preflight-token-2" }
+      preflight: { preflightToken: "version-preflight-token", versionId: "version-2" }
     });
 
     await publish(fixture);
@@ -1221,6 +1283,8 @@ function renderOperations(options: {
   failPromoteAttempts?: number;
   failSnapshotPreflight?: boolean;
   stalePublishAttempts?: number;
+  /** The draft on the server, when something else than this editor changed it. */
+  storedDraft?: WorkflowDraft;
   publishFailure?: Error;
   publishValidationDiagnostics?: unknown[];
   savedValidationErrors?: string[];
@@ -1268,6 +1332,7 @@ function renderOperations(options: {
       if (!record) throw Object.assign(new Error(`Publication '${publicationId}' was not found.`), { status: 404 });
       return record;
     }
+    if (url === "/design/workflows/drafts/draft-1") return options.storedDraft ?? sourceDraft;
     if (url === "/design/workflows/versions/version-1") return { id: "version-1", version: "1.0.0", definition: details().definition, state: sourceDraft.state, layout: [] };
     throw new Error(`Unexpected GET ${url}`);
   });
@@ -1289,7 +1354,8 @@ function renderOperations(options: {
         resolvedVersion: requestedVersion ?? "2.0.0",
         latestVersion: "1.0.0",
         issues: [],
-        ...options.versionPreflightOverrides
+        ...options.versionPreflightOverrides,
+        ...(requestedVersion ? { existingVersionId: null } : {})
       };
     }
     if (url === "/publishing/workflows/preflight") {
@@ -1318,16 +1384,7 @@ function renderOperations(options: {
     }
     if (url === "/publishing/workflows/version-2/preflight") {
       mutationOrder.push("preflight");
-      return {
-        definitionId: "definition-1",
-        versionId: "version-2",
-        slotName: "default",
-        resolvedAction: "replace",
-        policySource: "request",
-        canActivate: true,
-        triggers: [],
-        conflicts: []
-      };
+      return publicationPreflight({ preflightToken: "version-preflight-token", versionId: "version-2" });
     }
     if (url === "/publishing/workflows/version-2/publish") {
       mutationOrder.push("publish");
@@ -1370,11 +1427,12 @@ function renderOperations(options: {
     }),
     startTestRun: vi.fn(),
     clearTestRun: vi.fn(),
-    setPublishedArtifact: vi.fn(),
+    onPublished: vi.fn(),
     setOperation: vi.fn(),
     setStatus: vi.fn(),
     setError: vi.fn(),
-    showPanel: vi.fn(),
+    showTestRun: vi.fn(),
+    showVersions: vi.fn(),
     setAutosavePaused: vi.fn(),
     onPublicationPlacementRefused: vi.fn()
   };
@@ -1438,6 +1496,7 @@ function draft(): WorkflowDraft {
     sourceVersionId: "version-1",
     state: { rootActivity: { nodeId: "root", activityVersionId: "root-v1", inputs: [], outputs: [] } },
     layout: [],
+    activityPresentation: [],
     validationErrors: []
   };
 }

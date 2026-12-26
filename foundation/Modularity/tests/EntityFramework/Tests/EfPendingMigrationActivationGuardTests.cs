@@ -12,6 +12,8 @@ using static Elsa.Modularity.EntityFramework.Tests.ActivationGuardHarness;
 
 [assembly: EfModule("Tests.SelfConnecting", typeof(Elsa.Modularity.EntityFramework.Tests.SelfConnectingDbContext), HistoryModule = "ElsaSelfConnectingTests",
     Sqlite = typeof(Elsa.Modularity.EntityFramework.Tests.SelfConnectingDbContext), ConnectsItself = true)]
+[assembly: EfModule("Tests.Repaired", typeof(Elsa.Modularity.EntityFramework.Tests.RepairedDbContext), HistoryModule = "ElsaRepairedTests",
+    Sqlite = typeof(Elsa.Modularity.EntityFramework.Tests.RepairedDbContext), PostMigration = [typeof(Elsa.Modularity.EntityFramework.Tests.NeverRunAction)])]
 
 namespace Elsa.Modularity.EntityFramework.Tests;
 
@@ -50,10 +52,21 @@ public sealed class EfPendingMigrationActivationGuardTests : IDisposable
             $"Nothing was saved. Apply them out of process, then enable the feature again:{Environment.NewLine}" +
             // SQLite cannot be scripted idempotently, so `apply` is what the operator is told
             // to run there; a `script` command would name one that refuses.
-            $"  dotnet elsa persistence apply --host \"<host directory>\" --modules Secrets --provider Sqlite --connection-env ELSA_EF_CONNECTION{Environment.NewLine}" +
-            // Secrets declares a post-migration action, so the whole path is named, not only its first step.
-            "  dotnet elsa persistence post-migrate --modules Secrets --provider Sqlite",
+            $"  dotnet elsa persistence apply --host \"<host directory>\" --modules Secrets --provider Sqlite --connection-env ELSA_EF_CONNECTION",
             refusal.Reason);
+    }
+
+    /// <summary>A module that declares a post-migration action is not current until that has run, so the refusal names both steps in order.</summary>
+    [Fact]
+    public async Task Names_the_post_migration_step_after_the_migrations_for_a_module_that_declares_one()
+    {
+        var decision = await _harness.Guard(EfMigratePolicy.Validate, null, typeof(RepairedProbeFeature).Assembly)
+            .EvaluateAsync(Request(Enabled("RepairedProbe", connection: ConnectionTo(_harness.Database("repaired")))));
+
+        Assert.EndsWith(
+            $"  dotnet elsa persistence apply --host \"<host directory>\" --modules Tests.Repaired --provider Sqlite --connection-env ELSA_EF_CONNECTION{Environment.NewLine}" +
+            "  dotnet elsa persistence post-migrate --modules Tests.Repaired --provider Sqlite",
+            Assert.Single(decision.Refusals).Reason, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -125,7 +138,7 @@ public sealed class EfPendingMigrationActivationGuardTests : IDisposable
         // sentinel check below cannot fail here however the message were built. The test after this one
         // drives a failure that does quote the connection back.
         Assert.Contains($"({nameof(SqliteException)})", refusal.Reason, StringComparison.Ordinal);
-        Assert.EndsWith("dotnet elsa persistence post-migrate --modules Secrets --provider Sqlite", refusal.Reason, StringComparison.Ordinal);
+        Assert.EndsWith("--modules Secrets --provider Sqlite --connection-env ELSA_EF_CONNECTION", refusal.Reason, StringComparison.Ordinal);
         AssertNothingLeaked(connection, decision);
     }
 
@@ -419,4 +432,36 @@ public sealed class SelfConnectingInitial : Migration
     protected override void Up(MigrationBuilder migrationBuilder)
     {
     }
+}
+
+/// <summary>A feature whose module declares a post-migration action.</summary>
+[UsesEfModule("Tests.Repaired")]
+public sealed class RepairedProbeFeature
+{
+    public string Provider { get; set; } = "Sqlite";
+    public string? ConnectionString { get; set; }
+}
+
+public sealed class RepairedDbContext(DbContextOptions<RepairedDbContext> options) : DbContext(options);
+
+[DbContext(typeof(RepairedDbContext))]
+[Migration("20260101000000_Initial")]
+public sealed class RepairedInitial : Migration
+{
+    protected override void Up(MigrationBuilder migrationBuilder)
+    {
+    }
+}
+
+/// <summary>The guard only names the step, so neither member is reached.</summary>
+public sealed class NeverRunAction : IEfPostMigrationAction
+{
+    public string Id => "repair";
+    public string Kind => "test";
+    public string RequiredWhen => "never-reached";
+    public string Audit => "test";
+
+    public Task<bool> AuditAsync(DbContext context, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+
+    public Task RunAsync(DbContext context, CancellationToken cancellationToken = default) => throw new NotSupportedException();
 }

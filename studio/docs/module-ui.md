@@ -199,7 +199,10 @@ to another part, such as a folder or view, starts with an empty list. The page i
 
 Without the hook, keep the last good items while a refresh fails: the page then reports the error above them.
 Clear the items when the user lost access to them: `useStudioListError` tells for a React Query result, and forgets what was loaded before.
-Apply a successful action to the local items before refreshing, so that a failed refresh can't show the old state. Omit `create` when the user may not create.
+Apply a successful action to the local items before refreshing, so that a failed refresh can't show the old state. Offer only what the user may do. `useMay` from the SDK tells it with the permission that the server asks for, wildcards included:
+`const may = useMay();` and `create={may("services:manage") ? { onCreate } : undefined}`. Leave out row actions and `selection`
+in the same way: a row without actions has no menu. Let the empty text say which access is missing. When the server decides per item, follow its answer instead.
+The server still checks every request.
 The [Weather sample](../../modules/Samples.WeatherForecast/studio/Elsa.Studio.Samples.WeatherForecast/Client/src/module.tsx)
 is the smallest complete module, and Connections adds search, creation and details.
 
@@ -304,7 +307,9 @@ closes the sheet and restores a maximized panel. For news that the user did not 
 `openInspector()`: it opens the right panel and leaves the focus where it is.
 
 The right panel can have `tabs`, `activeTab` and `onSelectTab` instead of `content`. Their content is mounted when the user first
-opens the tab and then kept, also when the user selects something else: give it the ID of the selection as its `key`. Leave the
+opens the tab and then kept, also when the user selects something else: give it the ID of the selection as its `key`. A
+tab's `count` shows how many items it has, also when there are none. `subject` puts the name of the selection at the top of the panel,
+`menu` holds the less used actions on it, and `notice` shows what matters on every tab. Leave the
 `palette` out when the item can't be changed. The
 [task form editor](../../modules/UserTasks/studio/Elsa.Studio.UserTasks/Client/src/FormDesigner.tsx) shows the parts together.
 
@@ -530,7 +535,7 @@ The JavaScript module currently admits the same finite direct `args.<declared pa
 
 ## Standalone trigger configuration editors
 
-The Workflows module provides the [standalone trigger collection and association surfaces](../../specs/1217-standalone-triggers/ux-acceptance.md).
+The Workflows module provides the [standalone trigger collection and association surfaces](https://github.com/elsa-workflows/elsa-foundation/blob/0ca147264ba72bca1bfa7b8a6e8aae30e52f418d/specs/1217-standalone-triggers/ux-acceptance.md).
 They discover routes and supported types through the selected backend's `elsa.api.standalone-triggers` capability.
 The backend continues to own permissions, protected configuration, revisions, invocation grants and delivery authority.
 

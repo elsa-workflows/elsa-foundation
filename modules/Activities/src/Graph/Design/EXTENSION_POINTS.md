@@ -1,6 +1,6 @@
 # Extension points — activity graph Design provider
 
-This project owns the Design-time provider for reusable activity graphs. The canonical behavior and boundary are specified by [spec 221](../../../../../specs/221-reusable-activity-definitions/spec.md) and its [provider/runtime contract](../../../../../specs/221-reusable-activity-definitions/contracts/provider-runtime-seams.md).
+This project owns the Design-time provider for reusable activity graphs. The design record is [spec 221](https://github.com/elsa-workflows/elsa-foundation/blob/0ca147264ba72bca1bfa7b8a6e8aae30e52f418d/specs/221-reusable-activity-definitions/spec.md) and its [provider/runtime contract](https://github.com/elsa-workflows/elsa-foundation/blob/0ca147264ba72bca1bfa7b8a6e8aae30e52f418d/specs/221-reusable-activity-definitions/contracts/provider-runtime-seams.md).
 
 ## Registration inventory
 

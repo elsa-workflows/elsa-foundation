@@ -7,9 +7,8 @@ or enable `FoundationIdentityExternalAuthenticationEntityFrameworkCore` in the c
 package or solution entry does not enable the feature.
 
 The module is `Identity.ExternalAuthentication`; its frozen history module is `ElsaIdentityExternalAuthentication`.
-The schema version is **1.2.0**. The content-preserving V1/V2 upcasters
-leave earlier protected payloads unchanged and never synthesize a missing link revision. Session rows bind
-protected provenance to their tenant, owner, identifier and timestamps; indexed identifiers are opaque hashes.
+Session rows bind protected provenance to their tenant, owner, identifier and timestamps; indexed identifiers
+are opaque hashes.
 
 ## Authority and acknowledgement
 

@@ -1,7 +1,7 @@
 import type { StudioEndpointContext } from "@elsa-workflows/studio-sdk";
 import { browseActivityExecutions, getActivityExecutionInspection, type ActivityExecutionBrowsePage } from "../runs/runtimeApi";
 import { getActivityExecutionValuePayload } from "../runs/activities/activityExecutionValuePayloadApi";
-import { findExecutableNodeFacts, type ExecutableActivityGraph } from "../executables/executableGraph";
+import { findExecutableGraphNodeId, findExecutableNodeFacts, type ExecutableActivityGraph } from "../executables/executableGraph";
 import { buildInputInspectionRows, inputRuntimeSnapshot, readDeclaredActivityInputs } from "../runs/activities/inputInspectionRows";
 import type { ActivityCatalogItem, ActivityExecutionInspection, ActivityExecutionStateSummary } from "../workflow-model/workflowTypes";
 import type { loadExecutionScope } from "../runs/activities/executionScope";
@@ -32,9 +32,9 @@ export async function prepareAttachedExecution(context: StudioEndpointContext, w
   selected: ActivityExecutionStateSummary, scope: Awaited<ReturnType<typeof loadExecutionScope>>, graph: ExecutableActivityGraph,
   nodeId: string | null, signal: AbortSignal, canvasOwnerId?: string, visibleNodeIds?: readonly string[], catalog: readonly ActivityCatalogItem[] = [], prepareValues = true): Promise<PreparedAttachedExecution> {
   const facts = nodeId ? graph.factsByNodeId.get(nodeId) : undefined;
-  const owner = [...scope.scopes].reverse().find(item => item.execution.authoredActivityId === canvasOwnerId)?.execution;
+  const owner = [...scope.scopes].reverse().find(item => findExecutableGraphNodeId(graph, item.execution) === canvasOwnerId)?.execution;
   const ancestorId = owner?.activityExecutionId;
-  let execution: ActivityExecutionStateSummary | null = selected.authoredActivityId === nodeId ? selected : null;
+  let execution: ActivityExecutionStateSummary | null = findExecutableGraphNodeId(graph, selected) === nodeId ? selected : null;
   let page: ActivityExecutionBrowsePage | undefined;
   if (!execution && facts) {
     page = await browseActivityExecutions(context, workflowExecutionId, { executableNodeId: facts.executableNodeId,

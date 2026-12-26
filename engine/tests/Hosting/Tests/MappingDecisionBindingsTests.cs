@@ -2,7 +2,7 @@ using Elsa.Workflows.Engine.Serving;
 using System.Text.Json;
 using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Decisions.Core;
-using Elsa.Decisions.Workflows.Actor;
+using Elsa.Decisions.Workflows;
 using Elsa.Persistence.Core.Extensions;
 using Elsa.Primitives.Models;
 using Elsa.Workflows.Engine.Model;
@@ -191,7 +191,7 @@ public sealed class MappingDecisionBindingsTests
         bool background = false)
     {
         var services = new ServiceCollection();
-        new ActorDecisionsWorkflowsFeature().ConfigureServices(services);
+        new DecisionsWorkflowsFeature().ConfigureServices(services);
         using var provider = services.BuildServiceProvider();
         using var scope = provider.CreateScope();
         var installed = Assert.Single(scope.ServiceProvider.GetRequiredService<Activities.IActivityRegistry>().All);

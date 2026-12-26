@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import axe from "axe-core";
+import { inspectorTab } from "../workflowEditor";
 
 const modes = ["light", "dark", "high-contrast"] as const;
 
@@ -88,7 +89,7 @@ test("an OS mode change keeps the selected activity and its unsaved property", a
   await page.setViewportSize({ width: 1440, height: 960 });
   await page.goto("/studio-shell.html?composition=sequence");
   await page.getByRole("button", { name: "1. Notify buyer", exact: true }).click();
-  await page.getByRole("tab", { name: "Details", exact: true }).click();
+  await inspectorTab(page, "Settings").click();
   const name = page.getByRole("textbox", { name: /^Display name/ });
   await name.fill("Unsaved customer message");
   await page.emulateMedia({ colorScheme: "dark" });

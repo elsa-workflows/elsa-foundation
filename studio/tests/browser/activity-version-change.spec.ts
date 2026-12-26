@@ -4,7 +4,7 @@ test("reviews and applies one exact version while preserving stable and unresolv
   const state = await mockVersionChange(page);
   await page.goto("/?mode=version-change");
 
-  await page.getByRole("button", { name: "Change exact version" }).click();
+  await page.getByRole("button", { name: "Change version…" }).click();
   const dialog = page.getByRole("dialog", { name: "Review exact Activity Definition Version change" });
   await expect(dialog).toContainText("Current version v1.0.0");
   const targetVersion = dialog.getByLabel("Target active version");
@@ -40,7 +40,7 @@ test("explicitly applies to every matching occurrence in only the current draft"
   const state = await mockVersionChange(page);
   await page.goto("/?mode=version-change");
 
-  await page.getByRole("button", { name: "Change exact version" }).click();
+  await page.getByRole("button", { name: "Change version…" }).click();
   const dialog = page.getByRole("dialog", { name: "Review exact Activity Definition Version change" });
   await dialog.getByRole("radio", { name: "All matching occurrences in this workflow draft" }).check();
   await dialog.getByRole("button", { name: "Apply to 2 occurrences" }).click();
@@ -55,7 +55,7 @@ test("allows deliberate rollback to an older active version", async ({ page }) =
   await mockVersionChange(page);
   await page.goto("/?mode=version-change");
 
-  await page.getByRole("button", { name: "Change exact version" }).click();
+  await page.getByRole("button", { name: "Change version…" }).click();
   const dialog = page.getByRole("dialog", { name: "Review exact Activity Definition Version change" });
   await dialog.getByLabel("Target active version").selectOption("version-0");
   await expect(dialog).toContainText("Target version v0.9.0");
@@ -68,7 +68,7 @@ test("stale review preserves local work and performs no authoritative write", as
   const state = await mockVersionChange(page);
   await page.goto("/?mode=version-change&stale=true");
 
-  await page.getByRole("button", { name: "Change exact version" }).click();
+  await page.getByRole("button", { name: "Change version…" }).click();
   const dialog = page.getByRole("dialog", { name: "Review exact Activity Definition Version change" });
   await dialog.getByRole("button", { name: "Apply to this occurrence" }).click();
 
@@ -82,7 +82,7 @@ test("keeps review actions available on a narrow viewport when technical evidenc
   await page.setViewportSize({ width: 390, height: 600 });
   await page.goto("/?mode=version-change");
 
-  await page.getByRole("button", { name: "Change exact version" }).click();
+  await page.getByRole("button", { name: "Change version…" }).click();
   const dialog = page.getByRole("dialog", { name: "Review exact Activity Definition Version change" });
   await dialog.getByText("Detailed technical evidence", { exact: true }).click();
 
@@ -101,7 +101,7 @@ test("keeps focused controls clear of the pinned review actions on a small phone
   await page.setViewportSize({ width: 320, height: 480 });
   await page.goto("/?mode=version-change");
 
-  await page.getByRole("button", { name: "Change exact version" }).click();
+  await page.getByRole("button", { name: "Change version…" }).click();
   const dialog = page.getByRole("dialog", { name: "Review exact Activity Definition Version change" });
   const evidence = dialog.locator("summary", { hasText: "Detailed technical evidence" });
   await expect(evidence).toBeVisible();
@@ -121,7 +121,7 @@ test("allows choosing an exact version from a later page", async ({ page }) => {
   const state = await mockVersionChange(page, { paginated: true });
   await page.goto("/?mode=version-change");
 
-  await page.getByRole("button", { name: "Change exact version" }).click();
+  await page.getByRole("button", { name: "Change version…" }).click();
   const dialog = page.getByRole("dialog", { name: "Review exact Activity Definition Version change" });
   const targetVersion = dialog.getByLabel("Target active version");
   await dialog.getByRole("button", { name: "More versions" }).click();
@@ -145,7 +145,7 @@ test("keeps apply disabled when active versions cannot be loaded", async ({ page
   await mockVersionChange(page, { versionRequestFails: true });
   await page.goto("/?mode=version-change");
 
-  await page.getByRole("button", { name: "Change exact version" }).click();
+  await page.getByRole("button", { name: "Change version…" }).click();
   const dialog = page.getByRole("dialog", { name: "Review exact Activity Definition Version change" });
   await expect(dialog.getByRole("alert")).toContainText("Authorized exact-version evidence could not be loaded");
   await expect(dialog.getByLabel("Target active version")).toBeDisabled();

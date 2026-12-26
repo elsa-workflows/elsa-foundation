@@ -17,9 +17,9 @@ describe("Assistant governance UI", () => {
     }, "https://foundation.example/");
     const { container, unmount } = render(<AssistantSurface api={api} surface={{ route: "/" }} variant="dock" client={disabledClient()} onClose={() => {}} />);
 
-    await waitForText(container, "The assistant is unavailable.");
+    await waitForText(container, "The assistant is unavailable");
 
-    expect(container.textContent).toContain("Studio remains fully usable.");
+    expect(container.textContent).toContain("Studio works fully without it.");
     const composer = container.querySelector<HTMLTextAreaElement>("textarea");
     expect(composer?.disabled).toBe(true);
 

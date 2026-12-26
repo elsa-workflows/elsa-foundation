@@ -63,7 +63,7 @@ export function useTestRunObservation({ context, testRun, enabled = true, onRunV
             details = await readObservedExecution(context, refreshed.workflowExecutionId, refreshed.artifactId, scope.signal);
             if (scope.isCurrent()) executionRead.confirmed = true;
           } catch (error) {
-            // The scoped receipt can confirm admission before the first Actor commit is visible to Runtime reads.
+            // The scoped receipt can confirm admission before the first engine commit is visible to Runtime reads.
             const notFound = typeof error === "object" && error !== null && "status" in error && error.status === 404;
             if (!notFound || executionRead.confirmed || Date.now() >= executionRead.deadline ||
                 (refreshed.status !== "DispatchAccepted" && refreshed.status !== "DispatchDuplicate"))

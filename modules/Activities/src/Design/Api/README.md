@@ -44,7 +44,7 @@ without this optional operation return `unavailable`.
 | Forks | Candidate apply and idempotency status under `/design/activities/fork-candidates` and `/design/activities/forks` |
 | Upgrade plans | Create/get/apply/receipt/refresh under `/design/activities/upgrade-plans` |
 
-The original management operations retain the executable [38-route manifest](../../../../../specs/166-activities-design-api-migration/contracts/activities-design-route-manifest.md); additive activity-data context, definition archive, and definition restore operations are listed above and covered by their owning endpoint/security contracts.
+The original management operations retain the executable [38-route manifest](https://github.com/elsa-workflows/elsa-foundation/blob/2e994579112fb01293ac4055591416990131a8bb/specs/166-activities-design-api-migration/contracts/activities-design-route-manifest.md); additive activity-data context, definition archive, and definition restore operations are listed above and covered by their owning endpoint/security contracts.
 
 `DELETE /design/activities/definitions/{definitionId}` requires `activities/design:manage` and archives only Design-owned definitions. Archiving is idempotent, hides the definition from the normal management collection and recommended picker (including collection pages opened from an earlier snapshot), and blocks further authoring and publication. It preserves drafts, immutable versions, exact-version reads, and existing workflow references; it does not hard-delete records.
 

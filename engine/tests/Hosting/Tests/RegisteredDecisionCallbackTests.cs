@@ -3,8 +3,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using Elsa.Activities.Testing;
 using Elsa.Decisions.Core;
-using Elsa.Decisions.Workflows.Actor;
-using Elsa.Decisions.Workflows.Runtime.Activities;
+using Elsa.Decisions.Workflows;
 using Elsa.Foundation.Identity.Core.Authorization;
 using Elsa.Persistence.Core.Extensions;
 using Elsa.Persistence.Core.Models;
@@ -42,7 +41,7 @@ public sealed class RegisteredDecisionCallbackTests
             .AddSingleton<IDecisionEvaluator>(decision)
             .AddSingleton<ICurrentSubjectPermissionAuthorizer>(permission)
             .AddSingleton<Activities.IActivityInvocationIdentity>(new UnusableIdentity());
-        new ActorDecisionsWorkflowsFeature().ConfigureServices(services);
+        new DecisionsWorkflowsFeature().ConfigureServices(services);
         await using var provider = services.BuildServiceProvider();
         using var registry = provider.CreateScope();
         var registration = Assert.Single(registry.ServiceProvider.GetRequiredService<Activities.IActivityRegistry>().All);
@@ -93,7 +92,7 @@ public sealed class RegisteredDecisionCallbackTests
             .AddSingleton<IDecisionEvaluator>(evaluator)
             .AddSingleton<ICurrentSubjectPermissionAuthorizer>(permission)
             .AddSingleton<Activities.IActivityInvocationIdentity>(new MissingIdentity());
-        new ActorDecisionsWorkflowsFeature().ConfigureServices(services);
+        new DecisionsWorkflowsFeature().ConfigureServices(services);
         await using var provider = services.BuildServiceProvider();
         await using var scope = provider.CreateAsyncScope();
         var registration = Assert.Single(scope.ServiceProvider.GetRequiredService<Activities.IActivityRegistry>().All);

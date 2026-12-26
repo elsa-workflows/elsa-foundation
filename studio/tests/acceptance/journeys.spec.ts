@@ -820,9 +820,8 @@ test("workflow toolbar retains publication and draft status", async ({ page }, i
   }]);
 
   const header = page.locator(".studio-editor-header");
-  const draft = header.getByText("Draft", { exact: true });
   const live = header.locator(".studio-editor-state");
-  await expect(draft).toBeVisible({ timeout: 30_000 });
+  await expect(header.getByText("Draft", { exact: true })).toBeVisible({ timeout: 30_000 });
   await expect(live).toContainText("Not published");
   await reviewPublication(page);
   const review = page.getByRole("dialog", { name: "Publish workflow", exact: true });
@@ -838,17 +837,26 @@ test("workflow toolbar retains publication and draft status", async ({ page }, i
   await confirmation.getByRole("button", { name: "Close", exact: true }).click();
   await expect(confirmation).toBeHidden();
 
-  async function checkHeader() {
-    await expect(draft).toBeInViewport({ ratio: 1 });
+  async function checkHeader(status: "Published" | "Draft") {
+    await expect(header.getByText(status, { exact: true })).toBeInViewport({ ratio: 1 });
     await expect(live).toContainText(`${version} is live`);
     await expect.poll(() => live.evaluate(element => element.scrollWidth <= element.clientWidth && element.scrollHeight <= element.clientHeight)).toBe(true);
   }
 
-  await checkHeader();
+  await checkHeader("Published");
   await capture(page, info, "after-close");
   await page.reload();
-  await checkHeader();
+  await checkHeader("Published");
   await capture(page, info, "reopened");
+
+  // Nothing changed since, so publishing again makes no new version.
+  await reviewPublication(page);
+  await expect(review).toContainText(`Version ${version} already matches your draft, so no new version is made.`, { timeout: 60_000 });
+  await capture(page, info, "publish-unchanged");
+  await publish.click();
+  await expect(versionHeading).toHaveText(`Version ${version} is active in default.`, { timeout: 30_000 });
+  await confirmation.getByRole("button", { name: "Close", exact: true }).click();
+  await checkHeader("Published");
 
   await setAutosave(page, false);
   const views = editorViews(page);
@@ -859,10 +867,10 @@ test("workflow toolbar retains publication and draft status", async ({ page }, i
   await views.getByRole("tab", { name: "Designer", exact: true }).click();
   await expect(saveStatus(page)).toHaveText("Unsaved changes");
   await expect(saveStatus(page)).toBeInViewport({ ratio: 1 });
-  await checkHeader();
+  await checkHeader("Draft");
   await capture(page, info, "unsaved-draft");
   await saveWorkflow(page);
-  await checkHeader();
+  await checkHeader("Draft");
 });
 
 test("workflow template metadata defaults", async ({ page }, info) => {

@@ -21,8 +21,6 @@ import { WorkflowLazyBoundary } from "../../../modules/Workflows/studio/Elsa.Stu
 import { WorkflowCanvasToolsHostContext, WorkflowEditorToolbarFrame } from "../../../modules/Workflows/studio/Elsa.Studio.Workflows/Client/src/editor/WorkflowEditorToolbar";
 import { StudioBreadcrumbs } from "@elsa-workflows/studio-ui";
 import { builtInPropertyEditors } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/propertyEditors";
-import { ListTree, Package, Play } from "lucide-react";
-import { PanelTabList } from "../../../modules/Workflows/studio/Elsa.Studio.Workflows/Client/src/shared/PanelTabList";
 import { setDialogs } from "../../../modules/Workflows/studio/Elsa.Studio.Workflows/Client/src/shared/dialogs";
 import { setNotifications } from "../../../modules/Workflows/studio/Elsa.Studio.Workflows/Client/src/shared/notifications";
 import { dialogs } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/dialogs";
@@ -48,7 +46,7 @@ import { runExecutable } from "../../../modules/Workflows/studio/Elsa.Studio.Wor
 import { flowchartStructureKind } from "../../../modules/Workflows/studio/Elsa.Studio.Workflows/Client/src/workflow-model/flowchartStartNode";
 import { canonicalizeStateForWire, expandStateFromWire } from "../../../modules/Workflows/studio/Elsa.Studio.Workflows/Client/src/workflow-model/activityInputWire";
 import { getDraft, updateDraft } from "../../../modules/Workflows/studio/Elsa.Studio.Workflows/Client/src/workflow-model/workflowDesignApi";
-import { createActivityNode, getActivityDisplay, sequenceStructureKind, type ChildSlot } from "../../../modules/Workflows/studio/Elsa.Studio.Workflows/Client/src/workflow-model/workflowAdapter";
+import { createActivityNode, getActivityDisplay, sequenceStructureKind } from "../../../modules/Workflows/studio/Elsa.Studio.Workflows/Client/src/workflow-model/workflowAdapter";
 import { decorateReusableCatalog, projectRecommendedPalette } from "../../../modules/Workflows/studio/Elsa.Studio.Workflows/Client/src/editor/useWorkflowEditorData";
 import { ActivityPalettePanel } from "../../../modules/Workflows/studio/Elsa.Studio.Workflows/Client/src/canvas/ActivityPalettePanel";
 import { InspectorPanel } from "../../../modules/Workflows/studio/Elsa.Studio.Workflows/Client/src/activity-properties/InspectorPanel";
@@ -97,7 +95,6 @@ const activityDefinitionsFixture = searchParams.get("mode") === "activity-defini
   (window.location.pathname.startsWith("/workflows/activity-definitions") && !elsa3ReusableImportFixture && !activityUpgradeFixture);
 const reusableActivityFixture = searchParams.get("mode") === "reusable-activity";
 const versionChangeFixture = searchParams.get("mode") === "version-change";
-const activityInspectorTabsFixture = searchParams.get("mode") === "activity-inspector-tabs";
 const validationLabelsFixture = searchParams.get("mode") === "validation-labels";
 const publicationReviewFixture = searchParams.get("mode") === "publication-review";
 const workflowPublishChoiceFixture = searchParams.get("mode") === "workflow-publish-choice";
@@ -845,130 +842,6 @@ function ExpressionCodeIntelligenceFixture() {
   );
 }
 
-const activityInspectorTabDescriptor: StudioActivityDescriptor = {
-  typeName: "Contoso.Browser.LongRunningActivity",
-  displayName: "Long running browser activity",
-  inputs: Array.from({ length: 18 }, (_, index) => ({
-    name: `Input${index + 1}`,
-    displayName: `Long input ${index + 1}`,
-    typeName: "System.String",
-    description: "A representative configurable input that makes the Inputs panel independently scrollable.",
-    order: index,
-    category: "Inputs",
-    isBrowsable: true,
-    isWrapped: true,
-    defaultSyntax: "Literal"
-  })),
-  outputs: [
-    { name: "Status", displayName: "Status", typeName: "System.Int32", isBrowsable: true },
-    { name: "Response", displayName: "Response", typeName: "System.String", isBrowsable: true }
-  ],
-  ports: []
-};
-
-const activityInspectorTabNode: ActivityNode = {
-  nodeId: "browser-long-running-activity",
-  activityVersionId: "browser-long-running-v1",
-  inputs: activityInspectorTabDescriptor.inputs.map(input => ({
-    referenceKey: input.name,
-    value: { value: `Browser value for ${input.displayName}`, expressionType: "Literal" }
-  })),
-  outputs: [],
-  structure: {
-    kind: "elsa.sequence.structure",
-    schemaVersion: "1.0.0",
-    payload: {
-      variables: [{
-        referenceKey: "browserVariable",
-        name: "Browser variable",
-        type: { typeName: "System.String", isCollection: false }
-      }]
-    }
-  }
-};
-
-const activityInspectorTabSlots: ChildSlot[] = [{
-  id: "browser-long-running.structure:body",
-  label: "Body",
-  property: "body",
-  cardinality: "single",
-  mode: "sequence",
-  activities: []
-}];
-
-function ActivityInspectorTabsFixture() {
-  const [activeOuterPanel, setActiveOuterPanel] = useState<"inspector" | "runtime" | "artifacts">("inspector");
-  const [activeTabId, setActiveTabId] = useState<React.ComponentProps<typeof InspectorPanel>["activeTabId"]>("inputs");
-  const [activity, setActivity] = useState(activityInspectorTabNode);
-  const [presentation, setPresentation] = useState({
-    nodeId: activityInspectorTabNode.nodeId,
-    displayName: "",
-    description: ""
-  });
-
-  return (
-    <main className="wf-editor browser-fixture">
-      <h1>Activity inspector tabs</h1>
-      <aside
-        className="wf-inspector browser-inspector"
-        aria-label="Activity inspector"
-        style={{ width: "264px", height: "510px", padding: 0 }}
-      >
-        <div className="wf-panel-title">
-          <PanelTabList
-            label="Inspector panel tabs"
-            tabs={[
-              { id: "inspector", title: "Inspector", order: 0, icon: <ListTree size={15} />, render: () => null },
-              { id: "runtime", title: "Runtime", order: 5, icon: <Play size={15} />, render: () => null },
-              { id: "artifacts", title: "Artifacts", order: 10, icon: <Package size={15} />, render: () => null }
-            ]}
-            activeTabId={activeOuterPanel}
-            onSelect={tabId => setActiveOuterPanel(tabId as "inspector" | "runtime" | "artifacts")}
-          />
-        </div>
-        {activeOuterPanel === "inspector" ? (
-          <InspectorPanel
-            context={endpointContext}
-            selectedNode={activity}
-            selectedNodeLabel="Long running browser activity"
-            selectedActivityType={activityInspectorTabDescriptor.typeName}
-            selectedPresentation={presentation}
-            selectedDescriptor={activityInspectorTabDescriptor}
-            selectedNodeAvailability={{
-              state: "RemovedFromCatalog",
-              layer: "Catalog",
-              referenceKind: "ActivityType",
-              reason: "This fixture activity is intentionally unavailable."
-            }}
-            selectedReusableDefinitionId="browser-definition"
-            selectedSlots={activityInspectorTabSlots}
-            inspectingScopeOwner
-            catalog={[]}
-            selectedSupportsScopedVariables
-            propertyEditors={[]}
-            expressionEditors={[]}
-            expressionDescriptors={expressionDescriptors}
-            expressionDescriptorStatus="ready"
-            descriptorStatus="ready"
-            onRetryExpressionDescriptors={() => undefined}
-            scopedVariableAnalysis={{ visibleVariables: [], shadowingWarnings: [], status: "ready" }}
-            activeTabId={activeTabId}
-            onActiveTabChange={setActiveTabId}
-            onSelectedActivityChange={setActivity}
-            onSelectedPresentationChange={value => setPresentation(current => ({ ...current, ...value }))}
-            onEnterSlot={() => undefined}
-            onReplaceSlotActivity={() => undefined}
-          />
-        ) : (
-          <section aria-label={`${activeOuterPanel} panel`} style={{ padding: "12px" }}>
-            {activeOuterPanel === "runtime" ? "Runtime inspector panel" : "Artifacts inspector panel"}
-          </section>
-        )}
-      </aside>
-    </main>
-  );
-}
-
 function LazyBoundaryFixture() {
   return (
     <main className="browser-fixture">
@@ -1251,7 +1124,7 @@ function VersionChangeFixture() {
           descriptorStatus="ready"
           onRetryExpressionDescriptors={() => undefined}
           scopedVariableAnalysis={{ visibleVariables: [], shadowingWarnings: [], status: "unavailable" }}
-          activeTabId="version"
+          activeTabId="settings"
           onActiveTabChange={() => undefined}
           onSelectedActivityChange={() => undefined}
           onChangeReusableVersion={() => {
@@ -1340,7 +1213,7 @@ function PublicationReviewFixture() {
         versionSelection,
         proposedVersion: versionSelection.mode === "exact" ? versionSelection.requestedVersion : "2.0.0",
         promotedVersionId: "version-2",
-        failureMessage: "The activation request timed out. The promoted version was retained and can be retried without another promotion."
+        failureMessage: "The activation request timed out. The version was retained and can be retried without another promotion."
       }));
       return;
     }
@@ -1728,10 +1601,8 @@ async function renderRequestedFixture() {
     ? <ActivityDefinitionRoutesFixture />
     : reusableActivityFixture
       ? <QueryClientProvider client={queryClient}><ReusableActivityFixture /></QueryClientProvider>
-      : activityInspectorTabsFixture
-        ? <ActivityInspectorTabsFixture />
-        : expressionCodeIntelligenceFixture
-          ? <ExpressionCodeIntelligenceFixture />
+      : expressionCodeIntelligenceFixture
+        ? <ExpressionCodeIntelligenceFixture />
           : runDetailFixture
         ? <RunDetailFixture />
         : lazyBoundaryFixture

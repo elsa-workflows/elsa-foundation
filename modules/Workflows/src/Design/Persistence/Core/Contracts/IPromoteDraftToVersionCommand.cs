@@ -4,7 +4,7 @@ using Elsa.Workflows.Design.Persistence.Core.Models;
 namespace Elsa.Workflows.Design.Persistence.Core.Contracts;
 
 /// <summary>
-/// Promotes a <c>WorkflowDefinitionDraft</c> to a new <c>WorkflowDefinitionVersion</c>. The EF Core
+/// Saves a <c>WorkflowDefinitionDraft</c> as a <c>WorkflowDefinitionVersion</c>. The EF Core
 /// persistence module registers the default implementation.
 /// </summary>
 /// <remarks>
@@ -35,9 +35,10 @@ namespace Elsa.Workflows.Design.Persistence.Core.Contracts;
 public interface IPromoteDraftToVersionCommand
 {
     /// <summary>
-    /// Promotes the supplied Draft to a new Version and returns the new Version's id. An omitted
-    /// <paramref name="requestedVersion"/> retains the automatic next-major policy; a supplied request is checked for
-    /// semantic validity, forward precedence, and identity availability inside the promotion lock. Throws
+    /// Promotes the supplied Draft and returns the id of the Version that holds its content. With an omitted
+    /// <paramref name="requestedVersion"/> that is the latest Version when the Draft equals it, and nothing is written;
+    /// otherwise it is a new Version with the next major number. A supplied request always makes a new Version and is
+    /// checked for semantic validity, forward precedence, and identity availability inside the promotion lock. Throws
     /// <see cref="ArgumentException"/> for a null or blank <paramref name="expectedStateHash"/> before reading or
     /// writing anything, <see cref="WorkflowDraftChangedException"/> when the draft no longer has that content, and
     /// <see cref="DraftHasValidationErrorsException"/> when the Draft has unresolved validation errors.

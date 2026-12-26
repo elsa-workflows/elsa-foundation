@@ -242,7 +242,7 @@ The OIDC module registers a `JwtBearer` scheme (for API bearer validation agains
 a `ClientId` is present — an interactive `OpenIdConnect` scheme (for the browser redirect flow).
 See §8 for per-IdP recipes.
 
-External claims still need mapping into Elsa permissions. For a fixed-host API bearer layout, opt in through `NormalizeBearerClaims`, independent `Audience`, `ProviderId` and `TenantId`. The host supplies a matching ordinary persistence scope and explicit IAM mapping backend; the adapter validates the token, filters internal claims and loads current rules before normalization. It does not provision a local user. Without opt-in, the legacy external path remains unchanged. Interactive login/provisioning still requires its own bridge. See the [owning OIDC README](../../modules/Identity/src/Oidc/README.md) and [canonical contract](../../specs/190-worker-oidc-normalization/contracts/bearer-normalization.md); implementation proof is tracked separately under #2308.
+External claims still need mapping into Elsa permissions. For a fixed-host API bearer layout, opt in through `NormalizeBearerClaims`, independent `Audience`, `ProviderId` and `TenantId`. The host supplies a matching ordinary persistence scope and explicit IAM mapping backend; the adapter validates the token, filters internal claims and loads current rules before normalization. It does not provision a local user. Without opt-in, the legacy external path remains unchanged. Interactive login/provisioning still requires its own bridge. See the [owning OIDC README](../../modules/Identity/src/Oidc/README.md) and [canonical contract](oidc-bearer-normalization.md); implementation proof is tracked separately under #2308.
 
 ### (c) Custom token issuer
 
@@ -485,5 +485,5 @@ full deployment overrides, callbacks, preview and guarded link/session administr
 admission to the canonical cookie/token pipeline; upstream role names grant no Elsa permissions automatically.
 The [owned qualification sources](../../tools/identity/ExternalAuthentication.Probe/README.md) cover controlled
 providers, Keycloak, composed studio/Workbench and separate-process stores. Their new split remains unrun.
-[Historical evidence](../../specs/1212-external-authentication/evidence.md) is attributed to its original source;
+[Historical evidence](https://github.com/elsa-workflows/elsa-foundation/blob/2e994579112fb01293ac4055591416990131a8bb/specs/1212-external-authentication/evidence.md) is attributed to its original source;
 it does not establish acceptance of these candidates or universal cross-site/deployment compatibility.

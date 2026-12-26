@@ -4,7 +4,7 @@ import { studioBackendLink } from "./studioBackendLink";
 import { runStatus } from "./runStatus";
 import { executeWorkflow } from "./executeWorkflow.mjs";
 import { chooseFieldAction, fieldMenu } from "../fieldMenu";
-import { expectSaved, openInspector, reviewPublication } from "../workflowEditor";
+import { expectSaved, inspectorTitle, openInspector, reviewPublication } from "../workflowEditor";
 
 type Capture = (page: Page, info: TestInfo, name: string) => Promise<void>;
 type Node = { nodeId: string; activityVersionId: string; inputs: unknown[]; outputs: unknown[]; structure?: { kind: string; schemaVersion: string; payload: Record<string, unknown> } };
@@ -96,7 +96,7 @@ export async function chooseDataJourney(page: Page, info: TestInfo, capture: Cap
     // Phone authoring starts with the canvas; explicitly open the selected activity's details.
     await consumer.press("Enter");
     if (page.viewportSize()!.width <= 600) await openInspector(page);
-    await expect(page.locator(".wf-inspector-context h3")).toHaveText("Observe Text");
+    await expect(inspectorTitle(page)).toHaveText("Observe Text");
     // A freshly loaded draft may autosave its normalized form; let that settle so the chooser answers the saved draft.
     await expectSaved(page);
   }

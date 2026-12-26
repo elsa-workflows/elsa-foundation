@@ -66,21 +66,26 @@ public sealed partial class EfRelationalProviderBindingDriftTests
     /// <summary>
     /// #2209: the SQLite binding opens its connections one at a time per connection string, because Microsoft.Data.Sqlite's
     /// pool can lend one connection to two opens that check out at once. The race is that library's, so no other engine's
-    /// opens wait at the gate.
+    /// opens wait at the gate. Only SQL Server keeps the isolation level of a transaction on its pooled connection.
     /// </summary>
     [Theory]
     [MemberData(nameof(Providers))]
-    public void Only_the_SQLite_binding_gates_its_connection_opens(string provider)
+    public void Only_the_binding_of_a_driver_with_a_fault_carries_the_interceptor_for_it(string provider)
     {
         var engine = Engines.Single(candidate => candidate.Provider == provider);
         var builder = new DbContextOptionsBuilder();
 
         EfRelationalProviderBinding.Use(builder, provider, engine.ConnectionString, HistoryTable);
 
-        // The interceptor is internal to the policy package; a rename fails the lookup rather than the count.
-        var gate = typeof(EfRelationalProviderBinding).Assembly.GetType("Elsa.Persistence.EntityFramework.EfSqliteSerialOpenInterceptor", throwOnError: true)!;
-        var gates = builder.Options.FindExtension<CoreOptionsExtension>()?.Interceptors?.Count(interceptor => interceptor.GetType() == gate) ?? 0;
-        Assert.Equal(engine.ProviderName == EfProviderNames.Sqlite ? 1 : 0, gates);
+        Assert.Equal(engine.ProviderName == EfProviderNames.Sqlite ? 1 : 0, Count("EfSqliteSerialOpenInterceptor"));
+        Assert.Equal(engine.ProviderName == EfProviderNames.SqlServer ? 1 : 0, Count("EfSqlServerIsolationInterceptor"));
+
+        // The interceptors are internal to the policy package; a rename fails the lookup rather than the count.
+        int Count(string name)
+        {
+            var type = typeof(EfRelationalProviderBinding).Assembly.GetType($"Elsa.Persistence.EntityFramework.{name}", throwOnError: true)!;
+            return builder.Options.FindExtension<CoreOptionsExtension>()?.Interceptors?.Count(interceptor => interceptor.GetType() == type) ?? 0;
+        }
     }
 
     [Theory]

@@ -207,10 +207,6 @@ export function executableBelongsToDefinition(executable: WorkflowExecutableSumm
   return executable.definitionId === definitionId || executable.sourceId === definitionId;
 }
 
-export function compareExecutablesByPublishedDate(left: WorkflowExecutableSummary, right: WorkflowExecutableSummary) {
-  return getExecutablePublishedTime(right) - getExecutablePublishedTime(left);
-}
-
 // ADR 0040's equivalence signal: artifacts are content-addressed over behavior only, so a draft test run
 // resolving to the same artifact id as a published executable of this definition proves the draft is
 // behaviorally identical to that published version — no diffing needed. Requiring `publishedAt` keeps the
@@ -226,12 +222,6 @@ export function findPublishedEquivalent(
     && executableBelongsToDefinition(executable, definitionId)
     && !!executable.publishedAt
   ) ?? null;
-}
-
-function getExecutablePublishedTime(executable: WorkflowExecutableSummary) {
-  const value = executable.publishedAt ?? executable.createdAt;
-  const time = value ? new Date(value).getTime() : 0;
-  return Number.isNaN(time) ? 0 : time;
 }
 
 export function formatExecutableSourceKind(sourceKind?: string | null) {

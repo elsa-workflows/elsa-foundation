@@ -10,8 +10,6 @@ using Elsa.Secrets.Core.Stores;
 using Elsa.Secrets.Core.Types;
 using Elsa.Secrets.Management.Update;
 using Elsa.Secrets.Persistence.EntityFrameworkCore.Stores;
-using Elsa.Persistence.EntityFramework.SchemaFinalization;
-using Elsa.Persistence.Schema.SchemaFinalization;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
@@ -75,11 +73,6 @@ public sealed class SecretsPersistenceHostJourneyTests
             await using (var scope = shell.ServiceProvider.CreateAsyncScope())
             {
                 AssertSelectedBackend(scope.ServiceProvider, expectedRepository, expectedBackend);
-
-                // This bounded host has no fleet; finalize explicitly after its sole reader is active.
-                var context = scope.ServiceProvider.GetRequiredService<SecretsSqliteDbContext>();
-                var gate = scope.ServiceProvider.GetRequiredService<EfSchemaFinalizationGates>().FindModuleGate(context.GetType())!;
-                await SecretsNameSchemaTests.FinalizeAsync(context, gate);
 
                 var manager = scope.ServiceProvider.GetRequiredService<ISecretManager>();
                 var created = await manager.CreateAsync(

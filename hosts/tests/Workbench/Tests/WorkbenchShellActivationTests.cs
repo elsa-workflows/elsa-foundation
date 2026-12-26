@@ -24,10 +24,10 @@ public sealed class WorkbenchShellActivationTests
         "ActivitiesGraphDesign",
         "ActivitiesGraphRuntimeHosting",
         "ActivitiesRuntimeHosting",
-        "ActorSecretsWorkflows",
+        "SecretsWorkflows",
         // Publishing and serving HTTP-triggered workflows.
         "ActivitiesHttp",
-        "ActorHttpConnections",
+        "HttpConnections",
         "WorkflowsPublishingApi",
         "WorkflowsPublishing",
         "WorkflowDesignValidations",
@@ -119,34 +119,32 @@ public sealed class WorkbenchShellActivationTests
         Assert.DoesNotContain("ActivitiesRuntime", catalog.Keys);
         Assert.DoesNotContain("WorkflowsRuntimeHttp", catalog.Keys);
         Assert.False(Runs("ActivitiesGraphRuntime"));
-        Assert.False(Runs("SecretsWorkflows"));
         Assert.DoesNotContain("WorkflowsRuntimeCheckpointPersistence", catalog.Keys);
         Assert.DoesNotContain("WorkflowsRuntimeResumption", catalog.Keys);
         Assert.False(Runs("WorkflowsRuntimeDistributed"));
         AssertSetting(catalog, "WorkflowsRuntimeArtifactsEntityFrameworkCorePersistence", "CacheWorkflowExecutables", "true");
         AssertSetting(catalog, "WorkflowsRuntimeArtifactsEntityFrameworkCorePersistence", "WorkflowExecutableCacheCapacity", "256");
-        Assert.True(File.Exists(Path.Combine(workbench.ContentRoot, "elsa-workbench-actors.db")));
+        Assert.True(File.Exists(Path.Combine(workbench.ContentRoot, "elsa-workbench-engine.db")));
         using var retiredRoute = await workbench.Client.GetAsync("/runtime/core-preview/workflows/instances");
         Assert.Equal(HttpStatusCode.NotFound, retiredRoute.StatusCode);
 
         if (shell == WorkbenchShell.Development)
         {
             var active = await ReadEffectiveFeatureClosureAsync(workbench);
-            Assert.Contains("ActorHttpConnections", active);
+            Assert.Contains("HttpConnections", active);
             Assert.Contains("WorkflowsRuntimeStandaloneHttp", active);
             Assert.Contains("ActivitiesRuntimeHosting", active);
             Assert.Contains("ActivitiesScripting", active);
             Assert.Contains("ActivitiesGraphRuntimeHosting", active);
-            Assert.Contains("ActorSecretsWorkflows", active);
+            Assert.Contains("SecretsWorkflows", active);
             Assert.Contains("DecisionsDesign", active);
             Assert.Contains("DecisionsApi", active);
             Assert.Contains("DecisionsEntityFrameworkCore", active);
-            Assert.Contains("ActorDecisionsWorkflows", active);
+            Assert.Contains("DecisionsWorkflows", active);
             Assert.DoesNotContain("DecisionsWorkflowsDesign", active);
             Assert.DoesNotContain("ConnectionsWorkflows", active);
             Assert.DoesNotContain("ActivitiesRuntime", active);
             Assert.DoesNotContain("ActivitiesGraphRuntime", active);
-            Assert.DoesNotContain("SecretsWorkflows", active);
             Assert.DoesNotContain("WorkflowsRuntimeDistributed", active);
             Assert.DoesNotContain("WorkflowsRuntimeCheckpointPersistence", active);
             Assert.DoesNotContain("WorkflowsRuntimeResumption", active);
@@ -177,17 +175,17 @@ public sealed class WorkbenchShellActivationTests
     }
 
     [Fact]
-    public async Task Production_actor_default_clears_its_demo_key_when_readiness_names_another_shell()
+    public async Task Production_engine_default_clears_its_demo_key_when_readiness_names_another_shell()
     {
-        const string actorRecoveryKey = "WorkflowsRuntimeArtifactsEntityFrameworkCorePersistence:RecoveryContinuationSigningKey";
-        var withoutKey = WorkbenchShell.Production.Without(actorRecoveryKey);
+        const string recoveryKey = "WorkflowsRuntimeArtifactsEntityFrameworkCorePersistence:RecoveryContinuationSigningKey";
+        var withoutKey = WorkbenchShell.Production.Without(recoveryKey);
         var shell = withoutKey with
         {
             Settings = new Dictionary<string, string>(withoutKey.Settings)
             {
                 ["Elsa:Readiness:DefaultShellName"] = "health-probe",
                 ["Elsa:Readiness:WarmDefaultShell"] = "false",
-                ["CShells:Shells:default:Features:WorkflowsRuntimeHosting:SqlitePath"] = "elsa-workbench-actors.db"
+                ["CShells:Shells:default:Features:WorkflowsRuntimeHosting:SqlitePath"] = "elsa-workbench-engine.db"
             }
         };
         await using var workbench = await WorkbenchProcess.StartAsync(shell, waitForReady: false);

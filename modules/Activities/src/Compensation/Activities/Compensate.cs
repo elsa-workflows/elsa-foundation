@@ -12,7 +12,7 @@ namespace Elsa.Activities.Compensation.Activities;
 /// </para>
 /// <para>
 /// A Compensate during recovery, or inside a handler, changes nothing: there is no recovery of recovery. Publishing
-/// refuses one inside a handler or one that cannot reach its target. See <c>specs/258-compensation-nesting</c>.
+/// refuses one inside a handler or one that cannot reach its target.
 /// </para>
 /// </remarks>
 [ActivityPalette(AncestorActivityTypes = [CompensationScope.ActivityTypeKey], Description = "Compensate requires an enclosing Compensation Scope.")]

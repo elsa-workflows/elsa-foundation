@@ -27,7 +27,6 @@ public sealed class Endpoint(IActivityDefinitionVersionStore versions) : ApiEndp
         var version = await versions.GetWithDefinitionAsync(request.ActivityId, cancellationToken);
         return new ConstructedActivityView(
             version.Id,
-            version.DescriptorType,
             version.DescriptorPayload,
             version.Inputs.Select(input => new ArgumentView(input.ReferenceKey, input.Name, input.Type.Alias)).ToArray(),
             version.Outputs.Select(output => new ArgumentView(output.ReferenceKey, output.Name, output.Type.Alias)).ToArray());

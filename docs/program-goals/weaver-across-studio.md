@@ -76,25 +76,25 @@ Studio and separate-package witnesses are recorded on the owning issue; existing
 quarantined failures retain their original status. [Real effects #3440](https://github.com/elsa-workflows/elsa-foundation/issues/3440)
 is verified Done through [PR #3612](https://github.com/elsa-workflows/elsa-foundation/pull/3612),
 merged by the review App at its exact reviewed head as `95e4e9610`, under
-[spec1186](../../specs/1186-weaver-effects/spec.md), whose session-policy contract is frozen as
+[spec1186](https://github.com/elsa-workflows/elsa-foundation/blob/2e994579112fb01293ac4055591416990131a8bb/specs/1186-weaver-effects/spec.md), whose session-policy contract is frozen as
 preview API. Resulting main was requalified on `fbcb4a7f2`: quickstart suites, a fresh complete
 independent package witness (the original 38 cases, the 4 current-authority cases and all 13
 lifecycle cases on each actual adapter) and the normal composed Studio suite. The full tier then
 passed on main `bd0749d86`. This is deterministic provider-protocol evidence, not live-provider
 evidence; [the closeout](https://github.com/elsa-workflows/elsa-foundation/issues/3440#issuecomment-6570028483)
 records every run. [Supported recovery #3441](https://github.com/elsa-workflows/elsa-foundation/issues/3441)
-is verified Done under [spec1189](../../specs/1189-weaver-recovery/spec.md). It merged as `364e636c9`
+is verified Done under [spec1189](https://github.com/elsa-workflows/elsa-foundation/blob/2e994579112fb01293ac4055591416990131a8bb/specs/1189-weaver-recovery/spec.md). It merged as `364e636c9`
 (PR #3640) on Sipke's instruction, while Code Review was unavailable, after a self-review that converged
 in four rounds. Main's own CI requalified it, including a fresh complete package witness with 20 restart
 cases on both actual adapters against the packaged EF store. M2 #3431 is verified complete.
 [Workflow journeys #3442](https://github.com/elsa-workflows/elsa-foundation/issues/3442) is complete under
-[spec1193](../../specs/1193-weaver-workflow-journeys/spec.md), which is now Implemented, and
+[spec1193](https://github.com/elsa-workflows/elsa-foundation/blob/0ca147264ba72bca1bfa7b8a6e8aae30e52f418d/specs/1193-weaver-workflow-journeys/spec.md), which is now Implemented, and
 [M3 #3432 is verified complete](https://github.com/elsa-workflows/elsa-foundation/issues/3432#issuecomment-6616867867);
 the closeout links its slices and its resulting-main evidence. The slices merged after converged self-review
 loops under the owner's [standing delivery and merge authorization of 3 November](https://github.com/elsa-workflows/elsa-foundation/issues/3428#issuecomment-6615643669),
 whose words are "enter the self review loop with as many iterations as reasonably necessary and then merge".
 [Module support #3443](https://github.com/elsa-workflows/elsa-foundation/issues/3443) is the current
-implementation feature, under [spec1203](../../specs/1203-weaver-module-support/spec.md), delivered as leaves
+implementation feature, under [spec1203](https://github.com/elsa-workflows/elsa-foundation/blob/2e994579112fb01293ac4055591416990131a8bb/specs/1203-weaver-module-support/spec.md), delivered as leaves
 that are native sub-issues of #3443.
 Review, required checks and resulting-main evidence remain delivery gates for each subsequent leaf.
 The current inventory also includes workflow library folders, tags and saved views added on main
@@ -147,7 +147,7 @@ quoted verbatim:
 - The default of the host option gating Admin-risk effects: "Off; Workbench always on".
 - The Workbench's base configuration for the irrecoverable and activation classes as well: "Enable all three".
 
-[Spec1203](../../specs/1203-weaver-module-support/spec.md) applies these answers as host-configured privilege
+[Spec1203](https://github.com/elsa-workflows/elsa-foundation/blob/2e994579112fb01293ac4055591416990131a8bb/specs/1203-weaver-module-support/spec.md) applies these answers as host-configured privilege
 classes; that design and its other defaults are the delivery lane's application, open to owner review.
 Package promotion and package activation remain outside scope under #3443's boundaries.
 

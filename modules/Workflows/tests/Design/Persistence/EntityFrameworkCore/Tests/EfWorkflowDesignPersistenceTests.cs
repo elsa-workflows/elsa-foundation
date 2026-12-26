@@ -1583,7 +1583,7 @@ public sealed partial class EfWorkflowDesignPersistenceTests
         var draft = new WorkflowDefinitionDraft { Id = "draft", TenantId = "tenant-a", WorkflowDefinitionId = definition.Id, State = State() };
         await new EfAddWorkflowDefinitionCommand(db, accessor, writer, serializer, identities).Execute(new DesignOperationKey("add"), definition, draft, [new DesignMetadataRecord("root", 3, 4)], [new ActivityPresentationRecord("root", "Root", "Description")]);
         var versionStore = new EfWorkflowDefinitionVersionStore(db, serializer, new EfWorkflowDefinitionStore(db, accessor), accessor);
-        var versionId = await new EfPromoteDraftToVersionCommand(db, accessor, writer, serializer, identities, versionStore, new TestLockProvider())
+        var versionId = await new EfPromoteDraftToVersionCommand(db, accessor, writer, serializer, identities, versionStore, new EfWorkflowDefinitionVersionLayoutStore(db, accessor), new TestLockProvider())
             .Execute(new DesignOperationKey("promote"), draft.Id, "1.0.0", await StoredDraftHashAsync(db, draft.Id));
         var layout = await new EfWorkflowDefinitionVersionLayoutStore(db, accessor).FindByVersionIdAsync(versionId);
         Assert.NotNull(layout); Assert.Single(layout!.Records);
@@ -1646,7 +1646,7 @@ public sealed partial class EfWorkflowDesignPersistenceTests
         await db.SaveChangesAsync();
         var locks = new RecordingLockProvider();
         var versionStore = new EfWorkflowDefinitionVersionStore(db, serializer, new EfWorkflowDefinitionStore(db, accessor), accessor);
-        var command = new EfPromoteDraftToVersionCommand(db, accessor, writer, serializer, identities, versionStore, locks);
+        var command = new EfPromoteDraftToVersionCommand(db, accessor, writer, serializer, identities, versionStore, new EfWorkflowDefinitionVersionLayoutStore(db, accessor), locks);
 
         var stateHash = await StoredDraftHashAsync(db, draft.Id);
 
@@ -1670,7 +1670,7 @@ public sealed partial class EfWorkflowDesignPersistenceTests
         var draft = new WorkflowDefinitionDraft { Id = "draft", TenantId = "tenant-a", WorkflowDefinitionId = definition.Id, State = State() };
         await new EfAddWorkflowDefinitionCommand(db, accessor, writer, serializer, identities).Execute(new DesignOperationKey("add"), definition, draft);
         var versionStore = new EfWorkflowDefinitionVersionStore(db, serializer, new EfWorkflowDefinitionStore(db, accessor), accessor);
-        var command = new EfPromoteDraftToVersionCommand(db, accessor, writer, serializer, identities, versionStore, new TestLockProvider());
+        var command = new EfPromoteDraftToVersionCommand(db, accessor, writer, serializer, identities, versionStore, new EfWorkflowDefinitionVersionLayoutStore(db, accessor), new TestLockProvider());
         var stateHash = await StoredDraftHashAsync(db, draft.Id);
         await command.Execute(new DesignOperationKey("promote"), draft.Id, "1.0.0", stateHash);
 
@@ -1800,7 +1800,7 @@ public sealed partial class EfWorkflowDesignPersistenceTests
             Db = db;
             _writer = new EfDesignAtomicWriter(db, _accessor);
             var versionStore = new EfWorkflowDefinitionVersionStore(db, _serializer, new EfWorkflowDefinitionStore(db, _accessor), _accessor);
-            _command = new EfPromoteDraftToVersionCommand(db, _accessor, _writer, _serializer, new TestIdentity(), versionStore, Locks);
+            _command = new EfPromoteDraftToVersionCommand(db, _accessor, _writer, _serializer, new TestIdentity(), versionStore, new EfWorkflowDefinitionVersionLayoutStore(db, _accessor), Locks);
         }
 
         public WorkflowsDesignSqliteDbContext Db { get; }
@@ -2177,7 +2177,7 @@ public sealed partial class EfWorkflowDesignPersistenceTests
         Assert.Equal(PortableFingerprint("workflow.definition.create.v1", expectedCreateJson), createMarker.RequestFingerprint);
 
         var versionStore = new EfWorkflowDefinitionVersionStore(db, serializer, new EfWorkflowDefinitionStore(db, accessor), accessor);
-        await new EfPromoteDraftToVersionCommand(db, accessor, writer, serializer, identities, versionStore, new TestLockProvider())
+        await new EfPromoteDraftToVersionCommand(db, accessor, writer, serializer, identities, versionStore, new EfWorkflowDefinitionVersionLayoutStore(db, accessor), new TestLockProvider())
             .Execute(new DesignOperationKey("parity-promote"), draft.Id, "1.0.0", await StoredDraftHashAsync(db, draft.Id));
         var expectedPromotionJson = JsonSerializer.Serialize(new
         {
@@ -2567,7 +2567,7 @@ public sealed partial class EfWorkflowDesignPersistenceTests
             null,
             unique.InnerException!));
         var command = new EfPromoteDraftToVersionCommand(
-            null!, access, writer, new TestSerializer(), new TestIdentity(), null!, new TestLockProvider());
+            null!, access, writer, new TestSerializer(), new TestIdentity(), null!, null!, new TestLockProvider());
 
         var exception = await Assert.ThrowsAsync<WorkflowDefinitionVersionConflictException>(() => command.Execute(
             new DesignOperationKey("promotion-unique-race"), "draft-1", "1.0.0", UnreadStateHash));
@@ -2586,7 +2586,7 @@ public sealed partial class EfWorkflowDesignPersistenceTests
             new SqliteException("UNIQUE constraint failed: elsa_workflow_definition_versions.TenantId, elsa_workflow_definition_versions.IdLookupHash", 19, 1555));
         var access = new TestAccessor(PersistenceAccessContext.Scoped(new PersistenceScope("tenant-a")));
         var command = new EfPromoteDraftToVersionCommand(
-            null!, access, new ThrowingAtomicWriter(providerFailure), new TestSerializer(), new TestIdentity(), null!, new TestLockProvider());
+            null!, access, new ThrowingAtomicWriter(providerFailure), new TestSerializer(), new TestIdentity(), null!, null!, new TestLockProvider());
 
         var exception = await Assert.ThrowsAsync<DesignPersistenceException>(() => command.Execute(
             new DesignOperationKey("promotion-generated-id-race"), "draft-1", "1.0.0", UnreadStateHash));
@@ -2624,7 +2624,7 @@ public sealed partial class EfWorkflowDesignPersistenceTests
             new InvalidOperationException("provider unavailable"));
         var access = new TestAccessor(PersistenceAccessContext.Scoped(new PersistenceScope("tenant-a")));
         var command = new EfPromoteDraftToVersionCommand(
-            null!, access, new ThrowingAtomicWriter(providerFailure), new TestSerializer(), new TestIdentity(), null!, new TestLockProvider());
+            null!, access, new ThrowingAtomicWriter(providerFailure), new TestSerializer(), new TestIdentity(), null!, null!, new TestLockProvider());
 
         var exception = await Assert.ThrowsAsync<DesignPersistenceException>(() => command.Execute(
             new DesignOperationKey("promotion-provider-failure"), "draft-1", "1.0.0", UnreadStateHash));

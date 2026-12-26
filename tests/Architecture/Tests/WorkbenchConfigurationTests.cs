@@ -205,7 +205,7 @@ public sealed class WorkbenchConfigurationTests
             .SetBasePath(Path.Join(RepoRoot, "hosts/src", "Elsa.Workbench.Host"))
             .AddJsonFile("shells.json");
         if (production)
-            builder.AddJsonFile("shells.Production.json").AddJsonFile("shells.Actor.Production.json");
+            builder.AddJsonFile("shells.Production.json").AddJsonFile("shells.Engine.Production.json");
         return builder.AddInMemoryCollection(environment ?? []).Build();
     }
 
@@ -222,7 +222,7 @@ public sealed class WorkbenchConfigurationTests
         var features = new ConfigurationBuilder()
             .AddJsonFile(Path.Join(RepoRoot, shellsJson))
             .AddJsonFile(Path.Join(RepoRoot, "hosts/src", "Elsa.Workbench.Host", "shells.Production.json"))
-            .AddJsonFile(Path.Join(RepoRoot, "hosts/src", "Elsa.Workbench.Host", "shells.Actor.Production.json"))
+            .AddJsonFile(Path.Join(RepoRoot, "hosts/src", "Elsa.Workbench.Host", "shells.Engine.Production.json"))
             .AddInMemoryCollection(environment.Select(x => KeyValuePair.Create(x.Key.Replace("__", ":"), (string?)x.Value)))
             .Build()
             .GetSection("CShells:Shells:default:Features");

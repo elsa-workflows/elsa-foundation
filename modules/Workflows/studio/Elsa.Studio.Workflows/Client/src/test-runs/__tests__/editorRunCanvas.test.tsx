@@ -103,7 +103,6 @@ describe("execution attached to the editor canvas", () => {
     expect(latest.nodes[0].position).toEqual({ x: 240, y: 160 });
     expect(nodes[0].data.runtime).toBeUndefined();
     expect(api.browse).toHaveBeenCalledWith(context, "run-1", { executableNodeId: "exec-write", limit: 1 }, expect.any(AbortSignal));
-    expect(container.textContent).toContain("Activity state is recorded at commit boundaries.");
   });
 
   it("clears overlays in the first render after a draft change, before any async effect", async () => {
@@ -119,8 +118,7 @@ describe("execution attached to the editor canvas", () => {
     expect(latest.nodes[0].data.runtime).toBeDefined();
     render({ draftSignature: "a later design" });
     expect(latest.nodes).toBe(nodes);
-    expect(container.textContent).toContain("The design changed. Run overlays are hidden.");
-    expect(container.textContent).not.toContain("Execution on this canvas");
+    expect(container.textContent).toContain("Show the tested version");
     expect(props.testRun!.snapshot).toBe(snapshot);
   });
 
@@ -134,10 +132,9 @@ describe("execution attached to the editor canvas", () => {
 
   it("returns to authoring and can reattach without dispatching or changing the canvas", async () => {
     render(); await settle();
-    click("Return to editing");
+    click("Hide results on the canvas");
     expect(latest.nodes).toBe(nodes);
-    expect(container.textContent).toContain("Editing the current draft");
-    click("Show execution"); await settle();
+    click("Show results on the canvas"); await settle();
     expect(latest.nodes[0].data.runtime?.status).toBe("Completed");
     expect(props.testRun!.view.workflowExecutionId).toBe("run-1");
   });
@@ -153,7 +150,6 @@ describe("execution attached to the editor canvas", () => {
     api.browse.mockResolvedValue({ totalCount: 10, items: [{ execution: activity }] });
     render(); await settle();
     expect(latest.nodes[0].data.runtime).toBeUndefined();
-    expect(container.textContent).toContain("Choose an occurrence in Run data.");
   });
 
   it("uses the exact selected ancestor instead of painting another parallel branch", async () => {
@@ -315,8 +311,8 @@ describe("execution attached to the editor canvas", () => {
     api.start.mockImplementation(() => new Promise(resolve => { complete = resolve; }));
     function OperationsProbe() {
       operations = useWorkflowOperations({ context, draft, details: null, catalog, busy: false, saveDraft,
-        flushPendingSave: vi.fn(), reload: vi.fn(), startTestRun, setPublishedArtifact: vi.fn(), setOperation: vi.fn(),
-        setStatus: vi.fn(), setError: vi.fn(), showPanel: vi.fn(), setAutosavePaused: vi.fn() });
+        flushPendingSave: vi.fn(), reload: vi.fn(), startTestRun, onPublished: vi.fn(), setOperation: vi.fn(),
+        setStatus: vi.fn(), setError: vi.fn(), showTestRun: vi.fn(), showVersions: vi.fn(), setAutosavePaused: vi.fn() });
       return null;
     }
     flushSync(() => root.render(<OperationsProbe />));

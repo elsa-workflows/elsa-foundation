@@ -18,7 +18,7 @@ interface WorkflowActivityDataSelectionParams {
   draft: WorkflowDraft | null;
   /** The draft as the server last acknowledged it (useWorkflowPersistence). Its authoring revision is the request base. */
   persistedDraft: WorkflowDraft | null;
-  /** True while the save queue is writing; a stale answer is then waited out instead of reported. */
+  /** True while the save queue is writing. Nothing is asked then: the acknowledged revision is about to change. */
   saving: boolean;
   catalogByVersion: Map<string, ActivityCatalogItem>;
   /** The editor's merged validation results; only those of the saved document are shown on a reference. */
@@ -28,8 +28,8 @@ interface WorkflowActivityDataSelectionParams {
 
 /**
  * Choose data for a workflow draft. Each request analyzes the author's current document as a snapshot against the
- * acknowledged saved revision, so browsing never waits for, triggers or bypasses a save, and held or manual edits are
- * analyzed as they are. The answer belongs to the document's SHA-256 content revision it was asked for. Nothing here
+ * acknowledged saved revision, so browsing never triggers or bypasses a save, and held or manual edits are analyzed as
+ * they are. The answer belongs to the document's SHA-256 content revision it was asked for. Nothing here
  * serializes the draft while the feature is unavailable.
  */
 export function useWorkflowActivityDataSelection({

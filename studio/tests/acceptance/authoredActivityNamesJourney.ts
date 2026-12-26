@@ -2,7 +2,7 @@ import { expect, type Page, type TestInfo } from "@playwright/test";
 import { studioBackendLink } from "./studioBackendLink";
 import { runStatus } from "./runStatus";
 import { executeWorkflow } from "./executeWorkflow.mjs";
-import { closeSidePanels, openInspector } from "../workflowEditor";
+import { closeSidePanels, inspectorTab, openInspector } from "../workflowEditor";
 
 type Capture = (page: Page, info: TestInfo, name: string) => Promise<void>;
 
@@ -37,7 +37,7 @@ export async function authoredActivityNamesJourney(page: Page, info: TestInfo, c
     const card = page.locator('.wf-sequence-step[data-id="named-0"]');
     await card.press("Enter");
     await openInspector(page);
-    await page.getByRole("tab", { name: "Details", exact: true }).click();
+    await inspectorTab(page, "Settings").click();
     const input = page.getByRole("textbox", { name: "Display name", exact: true });
     await input.fill(names[0]); await input.press("Tab");
     await expect.poll(async () => (await api<{ activityPresentation: { nodeId: string; displayName: string }[] }>(`/design/workflows/drafts/${created.draft.id}`)).activityPresentation.find(item => item.nodeId === "named-0")?.displayName).toBe(names[0]);

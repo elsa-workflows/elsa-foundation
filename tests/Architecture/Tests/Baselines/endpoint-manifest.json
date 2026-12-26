@@ -2901,7 +2901,7 @@
       "ownerKind": "Module",
       "responses": [
         {
-          "bodyType": "Elsa.Workflows.Publishing.Api.Models.PublicationSnapshotPreflightView",
+          "bodyType": "Elsa.Workflows.Publishing.Api.Models.PublicationPreflightView",
           "contentTypes": [
             "application/json"
           ],

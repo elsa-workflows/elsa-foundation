@@ -12,7 +12,7 @@ var result = engine.Evaluate(compilation.Artifact!, new Dictionary<string, Decis
 });
 ```
 
-Only the [named profile](../../../../specs/1195-business-decisions/contracts/dmn-profile.md) is supported. Compilation checks all cells, secure XML structure and unknown semantics before returning an executable. Outputs are scalar literals. No functions, CLR member access, scripts, clock or external actions run. XML/grammar work and runtime operations are bounded; cancellation/budget failure never returns partial successful output.
+Only the [named profile](../../../../docs/reference/decisions-dmn-profile.md) is supported. Compilation checks all cells, secure XML structure and unknown semantics before returning an executable. Outputs are scalar literals. No functions, CLR member access, scripts, clock or external actions run. XML/grammar work and runtime operations are bounded; cancellation/budget failure never returns partial successful output.
 
 Original UTF-8 source and canonical executable have distinct lowercase SHA-256 identities. Canonical bytes contain only supported executable semantics with stable decision/rule/clause IDs. Formatting, descriptions and inert diagrams stay in the original document and do not change the executable digest. Mutable design storage must retain that original XML separately. Default System.Text.Json can serialize the immutable Core artifact/results; evaluating a loaded artifact revalidates its bytes/digest/canonical form and rejects unknown semantics.
 

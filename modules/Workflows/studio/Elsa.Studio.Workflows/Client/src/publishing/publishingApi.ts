@@ -580,24 +580,14 @@ async function joinPublicationRecord(context: StudioEndpointContext, slot: Workf
 
 /** Which slot lifecycle commands the host advertises; Studio offers only those, never a guessed route. */
 export async function getPublicationSlotLifecycleSupport(context: StudioEndpointContext) {
-  const [unpublish, unpublishReviewed, restore] = await Promise.all([
-    hasCapabilityLink(context, capabilityIds.publishing, "publication-slot-unpublish"),
+  const [unpublishReviewed, restore] = await Promise.all([
     hasCapabilityLink(context, capabilityIds.publishing, "publication-slot-unpublish-reviewed"),
     hasCapabilityLink(context, capabilityIds.publishing, "publication-slot-restore")
   ]);
-  return { unpublish, unpublishReviewed, restore };
+  return { unpublishReviewed, restore };
 }
 
 // The lifecycle responses carry Publishing's own slot shape; Studio reloads the joined slot view instead.
-export async function unpublishSlot(context: StudioEndpointContext, definitionId: string, slotName: string) {
-  const path = await resolveCapabilityLink(
-    context,
-    capabilityIds.publishing,
-    "publication-slot-unpublish",
-    { definitionId, slotName });
-  return context.http.deleteJson<unknown>(path);
-}
-
 export async function unpublishReviewedSlot(context: StudioEndpointContext, definitionId: string, slotName: string, expectedRevision: number) {
   const path = await resolveCapabilityLink(
     context,

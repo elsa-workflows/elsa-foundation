@@ -654,10 +654,6 @@ namespace Elsa.Activities.Design.Persistence.EntityFrameworkCore.Migrations.Acti
                     b.Property<string>("DescriptorPayloadSource")
                         .HasColumnType("TEXT");
 
-                    b.Property<string>("DescriptorType")
-                        .IsRequired()
-                        .HasColumnType("TEXT");
-
                     b.Property<string>("DesignFacetsSource")
                         .HasColumnType("TEXT");
 

@@ -18,14 +18,19 @@ export function ActivityPresentationFields({ presentation, label, onChange }: {
         onChange={event => {
           setDisplayName(event.target.value);
           onChange?.({ displayName: event.target.value, description });
-        }} /><small>{displayName.length}/{activityDisplayNameMaxLength}</small></StudioField>
-    <StudioField label={<><span>Description</span></>}><textarea rows={5} maxLength={activityDescriptionMaxLength} value={description}
+        }} /><LengthNote length={displayName.length} max={activityDisplayNameMaxLength} /></StudioField>
+    <StudioField label={<><span>Description</span></>}><textarea rows={3} maxLength={activityDescriptionMaxLength} value={description}
         placeholder="Explain what this activity does in this workflow." disabled={!onChange}
         onChange={event => {
           setDescription(event.target.value);
           onChange?.({ displayName, description: event.target.value });
-        }} /><small>{description.length}/{activityDescriptionMaxLength}</small></StudioField>
+        }} /><LengthNote length={description.length} max={activityDescriptionMaxLength} /></StudioField>
   </div>;
+}
+
+/** The limit matters only to who comes near it. */
+function LengthNote({ length, max }: { length: number; max: number }) {
+  return length > max * 0.8 ? <small>{length}/{max}</small> : null;
 }
 
 function useEditingValue(value: string | null | undefined) {

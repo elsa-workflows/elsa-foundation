@@ -145,7 +145,7 @@ it("copies a real editor error trace through shared notifications and keeps fail
   try {
     const node = await vi.waitFor(() => { const value = view.container.querySelector<HTMLElement>('.react-flow__node[data-id="keep"]'); expect(value).not.toBeNull(); return value!; });
     flushSync(() => node.dispatchEvent(new MouseEvent("click", { bubbles: true })));
-    const name = await vi.waitFor(() => { const value = view.container.querySelector<HTMLInputElement>('.wf-inspector-content [aria-label="Name"]'); expect(value).not.toBeNull(); return value!; });
+    const name = await vi.waitFor(() => { const value = view.container.querySelector<HTMLInputElement>('[data-studio-side-panel="inspector"] [aria-label="Name"]'); expect(value).not.toBeNull(); return value!; });
     await fill(name, "Renamed task");
     flushSync(() => editorButton(view.container, "Save").click());
     const copy = await vi.waitFor(() => { const value = view.container.querySelector<HTMLButtonElement>('[aria-label="Copy trace id"]'); expect(value).not.toBeNull(); return value!; });

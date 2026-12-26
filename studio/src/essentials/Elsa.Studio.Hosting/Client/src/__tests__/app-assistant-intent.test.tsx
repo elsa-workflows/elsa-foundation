@@ -100,7 +100,10 @@ describe("shell-owned assistant intent", () => {
       if (transition === "close/reopen") {
         flushSync(() => container.querySelector<HTMLButtonElement>('button[aria-label="Close assistant"]')!.click());
         expect(container.querySelector('[aria-label="Assistant"]')).toBeNull();
-        flushSync(() => container.querySelector<HTMLButtonElement>(".assistant-launcher")!.click());
+        const launcher = container.querySelector<HTMLButtonElement>(".assistant-launcher")!;
+        expect(document.activeElement).toBe(launcher);
+        flushSync(() => launcher.click());
+        await vi.waitFor(() => expect(document.activeElement).toBe(container.querySelector('[aria-label="Assistant"]')));
       } else if (transition.includes("registry reconciliation")) {
         const oldDock=container.querySelector('[aria-label="Assistant"]')!;
         flushSync(() => window.dispatchEvent(new CustomEvent("elsa:backend-capabilities-changed",{detail:{key:registries[0].backendSession!.key,refreshed:true}})));

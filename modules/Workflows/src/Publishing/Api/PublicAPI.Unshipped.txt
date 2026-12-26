@@ -133,7 +133,7 @@ Elsa.Workflows.Publishing.Api.Endpoints.TestRuns.Waits.Endpoint.Endpoint(Elsa.Wo
 Elsa.Workflows.Publishing.Api.Endpoints.ValueConversionProfiles.List.Endpoint
 Elsa.Workflows.Publishing.Api.Endpoints.ValueConversionProfiles.List.Endpoint.Endpoint(Elsa.Workflows.Publishing.Services.IValueConversionProfileRegistry! registry) -> void
 Elsa.Workflows.Publishing.Api.Endpoints.Workflows.Preflight.Endpoint
-Elsa.Workflows.Publishing.Api.Endpoints.Workflows.Preflight.Endpoint.Endpoint(System.TimeProvider! timeProvider, Elsa.Workflows.Publishing.Core.Contracts.IWorkflowExecutableCompiler! compiler, Elsa.Workflows.Publishing.Services.WorkflowPublicationPreflightReader! preflightReader, Elsa.Foundation.Identity.Authorization.NormalizedPrincipalValidator! principalValidator) -> void
+Elsa.Workflows.Publishing.Api.Endpoints.Workflows.Preflight.Endpoint.Endpoint(Elsa.Workflows.Publishing.Services.PublicationSnapshotReviewService! reviews, Elsa.Workflows.Design.Persistence.Core.Stores.IWorkflowDefinitionVersionStore! versionStore, Elsa.Workflows.Design.Persistence.Core.Stores.IWorkflowDefinitionVersionLayoutStore! layoutStore, System.TimeProvider! timeProvider, Elsa.Workflows.Publishing.Core.Contracts.IWorkflowExecutableCompiler! compiler, Elsa.Workflows.Publishing.Services.WorkflowPublicationPreflightReader! preflightReader, Elsa.Foundation.Identity.Authorization.NormalizedPrincipalValidator! principalValidator) -> void
 Elsa.Workflows.Publishing.Api.Endpoints.Workflows.Publish.Endpoint
 Elsa.Workflows.Publishing.Api.Endpoints.Workflows.Publish.Endpoint.Endpoint(Elsa.Mediator.Core.Contracts.IRequestSender! sender, Elsa.Foundation.Identity.Authorization.NormalizedPrincipalValidator! principalValidator) -> void
 Elsa.Workflows.Publishing.Api.Endpoints.Workflows.SnapshotPreflight.Endpoint
@@ -430,12 +430,10 @@ Elsa.Workflows.Publishing.Api.Models.ConstructedActivityView
 Elsa.Workflows.Publishing.Api.Models.ConstructedActivityView.<Clone>$() -> Elsa.Workflows.Publishing.Api.Models.ConstructedActivityView!
 Elsa.Workflows.Publishing.Api.Models.ConstructedActivityView.ActivityVersionId.get -> string!
 Elsa.Workflows.Publishing.Api.Models.ConstructedActivityView.ActivityVersionId.init -> void
-Elsa.Workflows.Publishing.Api.Models.ConstructedActivityView.ConstructedActivityView(string! ActivityVersionId, string! DescriptorType, System.Text.Json.JsonElement DescriptorPayload, System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Publishing.Api.Models.ArgumentView!>! Inputs, System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Publishing.Api.Models.ArgumentView!>! Outputs) -> void
-Elsa.Workflows.Publishing.Api.Models.ConstructedActivityView.Deconstruct(out string! ActivityVersionId, out string! DescriptorType, out System.Text.Json.JsonElement DescriptorPayload, out System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Publishing.Api.Models.ArgumentView!>! Inputs, out System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Publishing.Api.Models.ArgumentView!>! Outputs) -> void
+Elsa.Workflows.Publishing.Api.Models.ConstructedActivityView.ConstructedActivityView(string! ActivityVersionId, System.Text.Json.JsonElement DescriptorPayload, System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Publishing.Api.Models.ArgumentView!>! Inputs, System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Publishing.Api.Models.ArgumentView!>! Outputs) -> void
+Elsa.Workflows.Publishing.Api.Models.ConstructedActivityView.Deconstruct(out string! ActivityVersionId, out System.Text.Json.JsonElement DescriptorPayload, out System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Publishing.Api.Models.ArgumentView!>! Inputs, out System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Publishing.Api.Models.ArgumentView!>! Outputs) -> void
 Elsa.Workflows.Publishing.Api.Models.ConstructedActivityView.DescriptorPayload.get -> System.Text.Json.JsonElement
 Elsa.Workflows.Publishing.Api.Models.ConstructedActivityView.DescriptorPayload.init -> void
-Elsa.Workflows.Publishing.Api.Models.ConstructedActivityView.DescriptorType.get -> string!
-Elsa.Workflows.Publishing.Api.Models.ConstructedActivityView.DescriptorType.init -> void
 Elsa.Workflows.Publishing.Api.Models.ConstructedActivityView.Equals(Elsa.Workflows.Publishing.Api.Models.ConstructedActivityView? other) -> bool
 Elsa.Workflows.Publishing.Api.Models.ConstructedActivityView.Inputs.get -> System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Publishing.Api.Models.ArgumentView!>!
 Elsa.Workflows.Publishing.Api.Models.ConstructedActivityView.Inputs.init -> void
@@ -575,9 +573,13 @@ Elsa.Workflows.Publishing.Api.Models.PublicationPreflightView
 Elsa.Workflows.Publishing.Api.Models.PublicationPreflightView.<Clone>$() -> Elsa.Workflows.Publishing.Api.Models.PublicationPreflightView!
 Elsa.Workflows.Publishing.Api.Models.PublicationPreflightView.CanActivate.get -> bool
 Elsa.Workflows.Publishing.Api.Models.PublicationPreflightView.CanActivate.init -> void
+Elsa.Workflows.Publishing.Api.Models.PublicationPreflightView.CandidateHash.get -> string!
+Elsa.Workflows.Publishing.Api.Models.PublicationPreflightView.CandidateHash.init -> void
+Elsa.Workflows.Publishing.Api.Models.PublicationPreflightView.Claims.get -> System.Collections.Generic.IReadOnlyCollection<Elsa.Workflows.Publishing.Api.Models.PublicationTriggerClaimView!>!
+Elsa.Workflows.Publishing.Api.Models.PublicationPreflightView.Claims.init -> void
 Elsa.Workflows.Publishing.Api.Models.PublicationPreflightView.Conflicts.get -> System.Collections.Generic.IReadOnlyCollection<Elsa.Workflows.Publishing.Api.Models.PublicationTriggerConflictView!>!
 Elsa.Workflows.Publishing.Api.Models.PublicationPreflightView.Conflicts.init -> void
-Elsa.Workflows.Publishing.Api.Models.PublicationPreflightView.Deconstruct(out string! DefinitionId, out string! VersionId, out string! SlotName, out Elsa.Workflows.Publishing.Api.Models.PublicationActionView ResolvedAction, out Elsa.Workflows.Publishing.Api.Models.PublicationPolicySourceView PolicySource, out long? PolicyRevision, out bool CanActivate, out System.Collections.Generic.IReadOnlyCollection<Elsa.Workflows.Publishing.Api.Models.PublicationTriggerChangeView!>! Triggers, out System.Collections.Generic.IReadOnlyCollection<Elsa.Workflows.Publishing.Api.Models.PublicationTriggerConflictView!>! Conflicts, out Elsa.Workflows.Publishing.Api.Models.PublicationSlotOwnerView? TargetSlotOwner) -> void
+Elsa.Workflows.Publishing.Api.Models.PublicationPreflightView.Deconstruct(out string! PreflightToken, out string! CandidateHash, out string! DefinitionId, out string? VersionId, out string! SlotName, out Elsa.Workflows.Publishing.Api.Models.PublicationActionView ResolvedAction, out Elsa.Workflows.Publishing.Api.Models.PublicationPolicySourceView PolicySource, out long? PolicyRevision, out bool CanActivate, out System.Collections.Generic.IReadOnlyCollection<Elsa.Workflows.Publishing.Api.Models.PublicationTriggerClaimView!>! Claims, out System.Collections.Generic.IReadOnlyCollection<Elsa.Workflows.Publishing.Api.Models.PublicationTriggerChangeView!>! Triggers, out System.Collections.Generic.IReadOnlyCollection<Elsa.Workflows.Publishing.Api.Models.PublicationTriggerConflictView!>! Conflicts, out Elsa.Workflows.Publishing.Api.Models.PublicationSlotOwnerView? TargetSlotOwner) -> void
 Elsa.Workflows.Publishing.Api.Models.PublicationPreflightView.DefinitionId.get -> string!
 Elsa.Workflows.Publishing.Api.Models.PublicationPreflightView.DefinitionId.init -> void
 Elsa.Workflows.Publishing.Api.Models.PublicationPreflightView.Equals(Elsa.Workflows.Publishing.Api.Models.PublicationPreflightView? other) -> bool
@@ -585,7 +587,9 @@ Elsa.Workflows.Publishing.Api.Models.PublicationPreflightView.PolicyRevision.get
 Elsa.Workflows.Publishing.Api.Models.PublicationPreflightView.PolicyRevision.init -> void
 Elsa.Workflows.Publishing.Api.Models.PublicationPreflightView.PolicySource.get -> Elsa.Workflows.Publishing.Api.Models.PublicationPolicySourceView
 Elsa.Workflows.Publishing.Api.Models.PublicationPreflightView.PolicySource.init -> void
-Elsa.Workflows.Publishing.Api.Models.PublicationPreflightView.PublicationPreflightView(string! DefinitionId, string! VersionId, string! SlotName, Elsa.Workflows.Publishing.Api.Models.PublicationActionView ResolvedAction, Elsa.Workflows.Publishing.Api.Models.PublicationPolicySourceView PolicySource, long? PolicyRevision, bool CanActivate, System.Collections.Generic.IReadOnlyCollection<Elsa.Workflows.Publishing.Api.Models.PublicationTriggerChangeView!>! Triggers, System.Collections.Generic.IReadOnlyCollection<Elsa.Workflows.Publishing.Api.Models.PublicationTriggerConflictView!>! Conflicts, Elsa.Workflows.Publishing.Api.Models.PublicationSlotOwnerView? TargetSlotOwner) -> void
+Elsa.Workflows.Publishing.Api.Models.PublicationPreflightView.PreflightToken.get -> string!
+Elsa.Workflows.Publishing.Api.Models.PublicationPreflightView.PreflightToken.init -> void
+Elsa.Workflows.Publishing.Api.Models.PublicationPreflightView.PublicationPreflightView(string! PreflightToken, string! CandidateHash, string! DefinitionId, string? VersionId, string! SlotName, Elsa.Workflows.Publishing.Api.Models.PublicationActionView ResolvedAction, Elsa.Workflows.Publishing.Api.Models.PublicationPolicySourceView PolicySource, long? PolicyRevision, bool CanActivate, System.Collections.Generic.IReadOnlyCollection<Elsa.Workflows.Publishing.Api.Models.PublicationTriggerClaimView!>! Claims, System.Collections.Generic.IReadOnlyCollection<Elsa.Workflows.Publishing.Api.Models.PublicationTriggerChangeView!>! Triggers, System.Collections.Generic.IReadOnlyCollection<Elsa.Workflows.Publishing.Api.Models.PublicationTriggerConflictView!>! Conflicts, Elsa.Workflows.Publishing.Api.Models.PublicationSlotOwnerView? TargetSlotOwner) -> void
 Elsa.Workflows.Publishing.Api.Models.PublicationPreflightView.ResolvedAction.get -> Elsa.Workflows.Publishing.Api.Models.PublicationActionView
 Elsa.Workflows.Publishing.Api.Models.PublicationPreflightView.ResolvedAction.init -> void
 Elsa.Workflows.Publishing.Api.Models.PublicationPreflightView.SlotName.get -> string!
@@ -594,7 +598,7 @@ Elsa.Workflows.Publishing.Api.Models.PublicationPreflightView.TargetSlotOwner.ge
 Elsa.Workflows.Publishing.Api.Models.PublicationPreflightView.TargetSlotOwner.init -> void
 Elsa.Workflows.Publishing.Api.Models.PublicationPreflightView.Triggers.get -> System.Collections.Generic.IReadOnlyCollection<Elsa.Workflows.Publishing.Api.Models.PublicationTriggerChangeView!>!
 Elsa.Workflows.Publishing.Api.Models.PublicationPreflightView.Triggers.init -> void
-Elsa.Workflows.Publishing.Api.Models.PublicationPreflightView.VersionId.get -> string!
+Elsa.Workflows.Publishing.Api.Models.PublicationPreflightView.VersionId.get -> string?
 Elsa.Workflows.Publishing.Api.Models.PublicationPreflightView.VersionId.init -> void
 Elsa.Workflows.Publishing.Api.Models.PublicationSlotOwnerView
 Elsa.Workflows.Publishing.Api.Models.PublicationSlotOwnerView.<Clone>$() -> Elsa.Workflows.Publishing.Api.Models.PublicationSlotOwnerView!
@@ -626,37 +630,6 @@ Elsa.Workflows.Publishing.Api.Models.PublicationSlotView.Status.get -> Elsa.Work
 Elsa.Workflows.Publishing.Api.Models.PublicationSlotView.Status.init -> void
 Elsa.Workflows.Publishing.Api.Models.PublicationSlotView.UpdatedAt.get -> System.DateTimeOffset
 Elsa.Workflows.Publishing.Api.Models.PublicationSlotView.UpdatedAt.init -> void
-Elsa.Workflows.Publishing.Api.Models.PublicationSnapshotPreflightView
-Elsa.Workflows.Publishing.Api.Models.PublicationSnapshotPreflightView.<Clone>$() -> Elsa.Workflows.Publishing.Api.Models.PublicationSnapshotPreflightView!
-Elsa.Workflows.Publishing.Api.Models.PublicationSnapshotPreflightView.CanActivate.get -> bool
-Elsa.Workflows.Publishing.Api.Models.PublicationSnapshotPreflightView.CanActivate.init -> void
-Elsa.Workflows.Publishing.Api.Models.PublicationSnapshotPreflightView.CandidateHash.get -> string!
-Elsa.Workflows.Publishing.Api.Models.PublicationSnapshotPreflightView.CandidateHash.init -> void
-Elsa.Workflows.Publishing.Api.Models.PublicationSnapshotPreflightView.Claims.get -> System.Collections.Generic.IReadOnlyCollection<Elsa.Workflows.Publishing.Api.Models.PublicationTriggerClaimView!>!
-Elsa.Workflows.Publishing.Api.Models.PublicationSnapshotPreflightView.Claims.init -> void
-Elsa.Workflows.Publishing.Api.Models.PublicationSnapshotPreflightView.Conflicts.get -> System.Collections.Generic.IReadOnlyCollection<Elsa.Workflows.Publishing.Api.Models.PublicationTriggerConflictView!>!
-Elsa.Workflows.Publishing.Api.Models.PublicationSnapshotPreflightView.Conflicts.init -> void
-Elsa.Workflows.Publishing.Api.Models.PublicationSnapshotPreflightView.Deconstruct(out string! PreflightToken, out string! CandidateHash, out string! DefinitionId, out string? VersionId, out string! SlotName, out Elsa.Workflows.Publishing.Api.Models.PublicationActionView ResolvedAction, out Elsa.Workflows.Publishing.Api.Models.PublicationPolicySourceView PolicySource, out long? PolicyRevision, out bool CanActivate, out System.Collections.Generic.IReadOnlyCollection<Elsa.Workflows.Publishing.Api.Models.PublicationTriggerClaimView!>! Claims, out System.Collections.Generic.IReadOnlyCollection<Elsa.Workflows.Publishing.Api.Models.PublicationTriggerChangeView!>! Triggers, out System.Collections.Generic.IReadOnlyCollection<Elsa.Workflows.Publishing.Api.Models.PublicationTriggerConflictView!>! Conflicts, out Elsa.Workflows.Publishing.Api.Models.PublicationSlotOwnerView? TargetSlotOwner) -> void
-Elsa.Workflows.Publishing.Api.Models.PublicationSnapshotPreflightView.DefinitionId.get -> string!
-Elsa.Workflows.Publishing.Api.Models.PublicationSnapshotPreflightView.DefinitionId.init -> void
-Elsa.Workflows.Publishing.Api.Models.PublicationSnapshotPreflightView.Equals(Elsa.Workflows.Publishing.Api.Models.PublicationSnapshotPreflightView? other) -> bool
-Elsa.Workflows.Publishing.Api.Models.PublicationSnapshotPreflightView.PolicyRevision.get -> long?
-Elsa.Workflows.Publishing.Api.Models.PublicationSnapshotPreflightView.PolicyRevision.init -> void
-Elsa.Workflows.Publishing.Api.Models.PublicationSnapshotPreflightView.PolicySource.get -> Elsa.Workflows.Publishing.Api.Models.PublicationPolicySourceView
-Elsa.Workflows.Publishing.Api.Models.PublicationSnapshotPreflightView.PolicySource.init -> void
-Elsa.Workflows.Publishing.Api.Models.PublicationSnapshotPreflightView.PreflightToken.get -> string!
-Elsa.Workflows.Publishing.Api.Models.PublicationSnapshotPreflightView.PreflightToken.init -> void
-Elsa.Workflows.Publishing.Api.Models.PublicationSnapshotPreflightView.PublicationSnapshotPreflightView(string! PreflightToken, string! CandidateHash, string! DefinitionId, string? VersionId, string! SlotName, Elsa.Workflows.Publishing.Api.Models.PublicationActionView ResolvedAction, Elsa.Workflows.Publishing.Api.Models.PublicationPolicySourceView PolicySource, long? PolicyRevision, bool CanActivate, System.Collections.Generic.IReadOnlyCollection<Elsa.Workflows.Publishing.Api.Models.PublicationTriggerClaimView!>! Claims, System.Collections.Generic.IReadOnlyCollection<Elsa.Workflows.Publishing.Api.Models.PublicationTriggerChangeView!>! Triggers, System.Collections.Generic.IReadOnlyCollection<Elsa.Workflows.Publishing.Api.Models.PublicationTriggerConflictView!>! Conflicts, Elsa.Workflows.Publishing.Api.Models.PublicationSlotOwnerView? TargetSlotOwner) -> void
-Elsa.Workflows.Publishing.Api.Models.PublicationSnapshotPreflightView.ResolvedAction.get -> Elsa.Workflows.Publishing.Api.Models.PublicationActionView
-Elsa.Workflows.Publishing.Api.Models.PublicationSnapshotPreflightView.ResolvedAction.init -> void
-Elsa.Workflows.Publishing.Api.Models.PublicationSnapshotPreflightView.SlotName.get -> string!
-Elsa.Workflows.Publishing.Api.Models.PublicationSnapshotPreflightView.SlotName.init -> void
-Elsa.Workflows.Publishing.Api.Models.PublicationSnapshotPreflightView.TargetSlotOwner.get -> Elsa.Workflows.Publishing.Api.Models.PublicationSlotOwnerView?
-Elsa.Workflows.Publishing.Api.Models.PublicationSnapshotPreflightView.TargetSlotOwner.init -> void
-Elsa.Workflows.Publishing.Api.Models.PublicationSnapshotPreflightView.Triggers.get -> System.Collections.Generic.IReadOnlyCollection<Elsa.Workflows.Publishing.Api.Models.PublicationTriggerChangeView!>!
-Elsa.Workflows.Publishing.Api.Models.PublicationSnapshotPreflightView.Triggers.init -> void
-Elsa.Workflows.Publishing.Api.Models.PublicationSnapshotPreflightView.VersionId.get -> string?
-Elsa.Workflows.Publishing.Api.Models.PublicationSnapshotPreflightView.VersionId.init -> void
 Elsa.Workflows.Publishing.Api.Models.PublicationTriggerCardinalityView
 Elsa.Workflows.Publishing.Api.Models.PublicationTriggerCardinalityView.Exclusive = 0 -> Elsa.Workflows.Publishing.Api.Models.PublicationTriggerCardinalityView
 Elsa.Workflows.Publishing.Api.Models.PublicationTriggerCardinalityView.FanOut = 1 -> Elsa.Workflows.Publishing.Api.Models.PublicationTriggerCardinalityView
@@ -1460,7 +1433,7 @@ override Elsa.Workflows.Publishing.Api.Endpoints.Workflows.Preflight.Endpoint.Ha
 override Elsa.Workflows.Publishing.Api.Endpoints.Workflows.Publish.Endpoint.Configure(MinimalEndpoints.ApiEndpointOptions! options) -> void
 override Elsa.Workflows.Publishing.Api.Endpoints.Workflows.Publish.Endpoint.HandleAsync(Elsa.Workflows.Publishing.Api.Requests.PublishWorkflowRequest! request, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<MinimalEndpoints.EndpointResult<Elsa.Workflows.Publishing.Core.Models.PublishedWorkflowView!>>!
 override Elsa.Workflows.Publishing.Api.Endpoints.Workflows.SnapshotPreflight.Endpoint.Configure(MinimalEndpoints.ApiEndpointOptions! options) -> void
-override Elsa.Workflows.Publishing.Api.Endpoints.Workflows.SnapshotPreflight.Endpoint.HandleAsync(Elsa.Workflows.Publishing.Api.Requests.PreflightWorkflowPublicationSnapshot! request, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<Elsa.Workflows.Publishing.Api.Models.PublicationSnapshotPreflightView!>!
+override Elsa.Workflows.Publishing.Api.Endpoints.Workflows.SnapshotPreflight.Endpoint.HandleAsync(Elsa.Workflows.Publishing.Api.Requests.PreflightWorkflowPublicationSnapshot! request, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<Elsa.Workflows.Publishing.Api.Models.PublicationPreflightView!>!
 override Elsa.Workflows.Publishing.Api.Models.ActivityDraftTestRunCancellationView.Equals(object? obj) -> bool
 override Elsa.Workflows.Publishing.Api.Models.ActivityDraftTestRunCancellationView.GetHashCode() -> int
 override Elsa.Workflows.Publishing.Api.Models.ActivityDraftTestRunCancellationView.ToString() -> string!
@@ -1542,9 +1515,6 @@ override Elsa.Workflows.Publishing.Api.Models.PublicationSlotOwnerView.ToString(
 override Elsa.Workflows.Publishing.Api.Models.PublicationSlotView.Equals(object? obj) -> bool
 override Elsa.Workflows.Publishing.Api.Models.PublicationSlotView.GetHashCode() -> int
 override Elsa.Workflows.Publishing.Api.Models.PublicationSlotView.ToString() -> string!
-override Elsa.Workflows.Publishing.Api.Models.PublicationSnapshotPreflightView.Equals(object? obj) -> bool
-override Elsa.Workflows.Publishing.Api.Models.PublicationSnapshotPreflightView.GetHashCode() -> int
-override Elsa.Workflows.Publishing.Api.Models.PublicationSnapshotPreflightView.ToString() -> string!
 override Elsa.Workflows.Publishing.Api.Models.PublicationTriggerChangeView.Equals(object? obj) -> bool
 override Elsa.Workflows.Publishing.Api.Models.PublicationTriggerChangeView.GetHashCode() -> int
 override Elsa.Workflows.Publishing.Api.Models.PublicationTriggerChangeView.ToString() -> string!
@@ -1771,8 +1741,6 @@ static Elsa.Workflows.Publishing.Api.Models.PublicationSlotOwnerView.operator ==
 static Elsa.Workflows.Publishing.Api.Models.PublicationSlotView.From(Elsa.Workflows.Runtime.Core.Models.WorkflowActivationSlot! slot, Elsa.Workflows.Publishing.Core.Models.PublicationRecord? publication) -> Elsa.Workflows.Publishing.Api.Models.PublicationSlotView!
 static Elsa.Workflows.Publishing.Api.Models.PublicationSlotView.operator !=(Elsa.Workflows.Publishing.Api.Models.PublicationSlotView? left, Elsa.Workflows.Publishing.Api.Models.PublicationSlotView? right) -> bool
 static Elsa.Workflows.Publishing.Api.Models.PublicationSlotView.operator ==(Elsa.Workflows.Publishing.Api.Models.PublicationSlotView? left, Elsa.Workflows.Publishing.Api.Models.PublicationSlotView? right) -> bool
-static Elsa.Workflows.Publishing.Api.Models.PublicationSnapshotPreflightView.operator !=(Elsa.Workflows.Publishing.Api.Models.PublicationSnapshotPreflightView? left, Elsa.Workflows.Publishing.Api.Models.PublicationSnapshotPreflightView? right) -> bool
-static Elsa.Workflows.Publishing.Api.Models.PublicationSnapshotPreflightView.operator ==(Elsa.Workflows.Publishing.Api.Models.PublicationSnapshotPreflightView? left, Elsa.Workflows.Publishing.Api.Models.PublicationSnapshotPreflightView? right) -> bool
 static Elsa.Workflows.Publishing.Api.Models.PublicationTriggerChangeView.From(Elsa.Workflows.Publishing.Core.Models.PublicationTriggerChange! change) -> Elsa.Workflows.Publishing.Api.Models.PublicationTriggerChangeView!
 static Elsa.Workflows.Publishing.Api.Models.PublicationTriggerChangeView.operator !=(Elsa.Workflows.Publishing.Api.Models.PublicationTriggerChangeView? left, Elsa.Workflows.Publishing.Api.Models.PublicationTriggerChangeView? right) -> bool
 static Elsa.Workflows.Publishing.Api.Models.PublicationTriggerChangeView.operator ==(Elsa.Workflows.Publishing.Api.Models.PublicationTriggerChangeView? left, Elsa.Workflows.Publishing.Api.Models.PublicationTriggerChangeView? right) -> bool

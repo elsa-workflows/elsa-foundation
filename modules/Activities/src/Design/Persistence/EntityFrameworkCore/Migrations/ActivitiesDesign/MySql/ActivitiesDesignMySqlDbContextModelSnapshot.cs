@@ -788,10 +788,6 @@ namespace Elsa.Activities.Design.Persistence.EntityFrameworkCore.Migrations.Acti
                     b.Property<string>("DescriptorPayloadSource")
                         .HasColumnType("longtext");
 
-                    b.Property<string>("DescriptorType")
-                        .IsRequired()
-                        .HasColumnType("longtext");
-
                     b.Property<string>("DesignFacetsSource")
                         .HasColumnType("longtext");
 

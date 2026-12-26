@@ -1,11 +1,12 @@
 import { useCallback, useRef, useState, type SetStateAction } from "react";
-import { getNotifications, notifySuccess, useNotificationGuard } from "../shared/notifications";
+import { notifySuccess, useNotificationGuard } from "../shared/notifications";
 import type { StudioEndpointContext } from "@elsa-workflows/studio-sdk";
 import type { ActivityCatalogItem, ValidationError, WorkflowDefinitionDetails, WorkflowDraft, WorkflowExecutionInputs, WorkflowTestRunStart, WorkflowTestRunView } from "../workflow-model/workflowTypes";
 import { isCurrentPublicationSnapshot, readTriggerPlacementErrors } from "../validation/triggerPlacementValidation";
 import {
   getWorkflowDefinitionVersion,
   getWorkflowPromotionVersionCapabilities,
+  getDraft,
   preflightDraftPromotion,
   promoteDraft
 } from "../workflow-model/workflowDesignApi";
@@ -13,6 +14,7 @@ import {
   getPublicationPolicy,
   isPublishingActivation,
   listPublicationSlots,
+  preflightPublication,
   preflightPublicationSnapshot,
   publishVersion,
   startWorkflowDraftTestRun,
@@ -70,12 +72,13 @@ interface WorkflowOperationsParams {
   reload(options?: { shouldLoadDraft(): boolean }): Promise<void>;
   startTestRun(testRun: WorkflowTestRunState): void;
   updateTestRunResult?(testRun: WorkflowTestRunState): void;
-  setPublishedArtifact(id: string | null): void;
+  onPublished(): void;
   setOperation(operation: SetStateAction<WorkflowEditorOperation>): void;
   setStatus(value: SetStateAction<string>): void;
   setError(value: WorkflowErrorInput): void;
-  /** Opens the panel beside the canvas on one of its tabs. */
-  showPanel(id: string): void;
+  /** Opens the test run beside the canvas, to prepare a run or to follow the one that started. */
+  showTestRun(view: "setup" | "result"): void;
+  showVersions(): void;
   setAutosavePaused(paused: boolean): void;
   onPublicationPlacementRefused?(snapshot: WorkflowDraft, errors: ValidationError[]): void;
   collectLocalValidation?(draft: WorkflowDraft): Promise<ValidationError[]>;
@@ -97,11 +100,12 @@ export function useWorkflowOperations({
   reload,
   startTestRun,
   updateTestRunResult,
-  setPublishedArtifact,
+  onPublished,
   setOperation,
   setStatus,
   setError,
-  showPanel,
+  showTestRun,
+  showVersions,
   setAutosavePaused,
   onPublicationPlacementRefused,
   collectLocalValidation
@@ -212,12 +216,7 @@ export function useWorkflowOperations({
       const requestedVersion = versionSelection.mode === "exact"
         ? versionSelection.requestedVersion.trim()
         : undefined;
-      const [preflight, versionPreflight] = await Promise.all([
-        preflightSnapshot(context, review, intent),
-        review.versionPreflightSupported
-          ? preflightDraftPromotion(context, review.draftSnapshot.id, requestedVersion)
-          : Promise.resolve(undefined)
-      ]);
+      const { preflight, versionPreflight } = await preflightReview(context, review, intent, requestedVersion);
       if (request !== publicationReviewRequest.current) return;
       setPublicationReview(current => current ? {
         ...current,
@@ -301,10 +300,13 @@ export function useWorkflowOperations({
     const canNotify = captureOperationFeedback();
     setOperation("publishing");
     setError("");
+    // A draft that equals a version is not saved again: Studio writes content of another author in its own way, so the
+    // saved draft would differ from the version.
     let promotedVersionId = publicationReview.promotedVersionId;
+    let versionId = promotedVersionId ?? publicationReview.versionPreflight?.existingVersionId;
     let savedDraft = publicationReview.savedDraft;
     try {
-      if (!promotedVersionId) {
+      if (!versionId) {
         if (!savedDraft) {
           setPublicationReview(current => current ? { ...current, phase: "publishing", progressStep: "saving", intent } : current);
           const justSaved = await saveDraft(publicationReview.draftSnapshot, { lineage: publicationReview.draftLineage });
@@ -337,18 +339,18 @@ export function useWorkflowOperations({
           context,
           persistedDraft.id,
           versionSelection.mode === "exact" ? versionSelection.requestedVersion.trim() : undefined);
-        promotedVersionId = promoted.id;
+        versionId = promotedVersionId = promoted.id;
         setPublicationReview(current => current ? { ...current, promotedVersionId, proposedVersion: promoted.version } : current);
       }
 
       setPublicationReview(current => current ? { ...current, progressStep: "publishing", preflight: reviewedPreflight, intent } : current);
-      const published = await publishVersion(context, promotedVersionId, {
+      const published = await publishVersion(context, versionId, {
         ...intent,
         action: reviewedPreflight.resolvedAction,
         slotName: reviewedPreflight.slotName,
         preflightToken: reviewedPreflight.preflightToken
       });
-      setPublishedArtifact(published.artifactId);
+      onPublished();
       setPublicationReview(current => direct ? null : current ? {
         ...current,
         phase: "success",
@@ -360,9 +362,9 @@ export function useWorkflowOperations({
       } : current);
       if (direct) {
         setStatus("");
-        if (canNotify()) notifySuccess(`Published to ${published.slotName}`);
+        if (canNotify()) notifySuccess(publishedMessage(published.slotName));
       } else {
-        setStatus(`Published to ${published.slotName}`);
+        setStatus(publishedMessage(published.slotName));
       }
       try {
         // Direct publication leaves the editor usable. Refresh only if the author has not made
@@ -398,7 +400,7 @@ export function useWorkflowOperations({
       const failureMessage = decorateConversionDiagnostic(failure.detail || failure.message);
       const publicationValidationErrors = extractExpressionValidationDiagnosticMessages(e);
       const publicationUnsupported = failure.code === "definition_unsupported";
-      if (promotedVersionId && isStalePreflightError(e)) {
+      if (versionId && isStalePreflightError(e)) {
         setPublicationReview(current => current ? {
           ...current,
           phase: "partialFailure",
@@ -406,9 +408,9 @@ export function useWorkflowOperations({
           promotedVersionId,
           preflight: undefined,
           intent,
-          failureMessage: "The reviewed publication target became stale before activation. The promoted version was retained; review the target again before publishing."
+          failureMessage: "The reviewed publication target became stale before activation. The version was retained; review the target again before publishing."
         } : current);
-      } else if (promotedVersionId) {
+      } else if (versionId) {
         setPublicationReview(current => current ? {
           ...current,
           phase: "partialFailure",
@@ -422,8 +424,8 @@ export function useWorkflowOperations({
           failureMessage: publicationUnsupported
             ? `${failureMessage} Close this review to edit the workflow.`
             : publicationValidationErrors.length
-              ? `Publication was blocked by ${publicationValidationErrors.length} expression validation error${publicationValidationErrors.length === 1 ? "" : "s"} (listed above). The promoted version was retained; correct the expressions, then review and publish again.`
-              : `Publication failed after promotion: ${failureMessage}. The promoted version was retained; retry Publish or close this review and publish it later.`
+              ? `Publication was blocked by ${publicationValidationErrors.length} expression validation error${publicationValidationErrors.length === 1 ? "" : "s"} (listed above). The version was retained; correct the expressions, then review and publish again.`
+              : `Publication failed: ${failureMessage}. The version was retained; retry Publish or close this review and publish it later.`
         } : current);
       } else if (savedDraft) {
         const failedSavedDraft = savedDraft;
@@ -452,7 +454,7 @@ export function useWorkflowOperations({
       publicationMutationInFlight.current = false;
       setOperation("idle");
     }
-  }, [captureOperationFeedback, context, reload, reportPlacementRefusal, reviewPublication, saveDraft, setAutosavePaused, setError, setOperation, setPublishedArtifact, setStatus]);
+  }, [captureOperationFeedback, context, reload, reportPlacementRefusal, reviewPublication, saveDraft, setAutosavePaused, setError, setOperation, onPublished, setStatus]);
 
   const confirmPublication = useCallback(async (
     intent: PublicationIntent,
@@ -514,12 +516,7 @@ export function useWorkflowOperations({
       if (collectLocalValidation) review = withLocalValidationErrors(review, await collectLocalValidation(draftSnapshot));
       if (!review.validationErrors.length && !(review.intent.action === "sideBySide" && !review.intent.slotName)) {
         const intent = publicationIntentFor(review, review.intent.action ?? "replace", review.intent.slotName ?? review.policy.defaultSlotName);
-        const [preflight, versionPreflight] = await Promise.all([
-          preflightSnapshot(context, review, intent),
-          review.versionPreflightSupported
-            ? preflightDraftPromotion(context, review.draftSnapshot.id)
-            : Promise.resolve(undefined)
-        ]);
+        const { preflight, versionPreflight } = await preflightReview(context, review, intent);
         review = {
           ...review,
           intent,
@@ -566,8 +563,9 @@ export function useWorkflowOperations({
     publicationReviewRequest.current += 1;
     setPublicationReview(null);
     setAutosavePaused(false);
-    if (publicationReview?.phase === "success") {
-      setStatus(current => current === `Published to ${publicationReview.published?.slotName}` ? "" : current);
+    if (publicationReview?.phase === "success" && publicationReview.published) {
+      const message = publishedMessage(publicationReview.published.slotName);
+      setStatus(current => current === message ? "" : current);
     }
   }, [publicationReview, setAutosavePaused, setStatus]);
 
@@ -583,8 +581,8 @@ export function useWorkflowOperations({
 
   const openPublishedExecutable = useCallback(() => {
     dismissPublicationReview();
-    showPanel("artifacts");
-  }, [dismissPublicationReview, showPanel]);
+    showVersions();
+  }, [dismissPublicationReview, showVersions]);
 
   const dispatchTestRun = useCallback(async (
     draftSnapshot: WorkflowDraft,
@@ -595,7 +593,6 @@ export function useWorkflowOperations({
     onStarted?: (view: WorkflowTestRunView) => Promise<void>,
     acknowledgeUnavailableExpressionValidation = false
   ): Promise<WorkflowTestRunView | null> => {
-    const canNotify = captureOperationFeedback();
     draftSnapshot = structuredClone(draftSnapshot);
     const draftSignature = getDraftSignature(draftSnapshot);
     setStatus("");
@@ -620,18 +617,7 @@ export function useWorkflowOperations({
         return null;
       }
       startTestRun({ draftSignature, startedHere: true, snapshot: draftSnapshot, endpointContext: context, view: nextTestRun, startLabel, workflowInputNames });
-      showPanel("runtime");
-      const rejected = isRejectedTestRun(nextTestRun);
-      const runtimeIssue = nextTestRun.commandDispatchStatus === "AcceptedButFaulted" || (nextTestRun.incidentCount ?? 0) > 0;
-      const prepared = nextTestRun.status === "Prepared" && !nextTestRun.workflowExecutionId;
-      const deferred = nextTestRun.status === "DispatchDeferred";
-      const duplicate = nextTestRun.status === "DispatchDuplicate";
-      // Runtime and the attached-run status retain progress and problems after this confirmation fades.
-      if (canNotify() && !rejected && !runtimeIssue) getNotifications().notify({
-        level: deferred || duplicate ? "info" : "success",
-        title: prepared ? "Test trigger prepared" : deferred ? "Test run dispatch deferred" : duplicate ? "Test run already dispatched" : "Test run started",
-        message: prepared ? "Waiting for a test event." : undefined
-      });
+      showTestRun("result");
       if (onStarted && !isRejectedTestRun(nextTestRun)) await onStarted(nextTestRun);
       return nextTestRun;
     } catch (e) {
@@ -641,12 +627,12 @@ export function useWorkflowOperations({
     } finally {
       setOperation("idle");
     }
-  }, [captureOperationFeedback, context, startTestRun, showPanel, setOperation, setStatus, setError]);
+  }, [context, startTestRun, showTestRun, setOperation, setStatus, setError]);
 
   const run = useCallback(() => {
     if (!draft?.state.rootActivity || busy) return;
-    showPanel("test-drive");
-  }, [draft?.state.rootActivity, busy, showPanel]);
+    showTestRun("setup");
+  }, [draft?.state.rootActivity, busy, showTestRun]);
 
   const runTestDrive = useCallback(async (
     draftSnapshot: WorkflowDraft,
@@ -699,22 +685,50 @@ export function useWorkflowOperations({
   };
 }
 
+// The server's own slot needs no name: most workflows are published only there.
+function publishedMessage(slotName: string) {
+  return slotName === "default" ? "Workflow published" : `Published to ${slotName}`;
+}
+
 function isExpressionValidationUnavailable(testRun: { status: string; reason?: string | null }) {
   return testRun.status.toLowerCase() === "rejected" &&
     /expression validation is unavailable/i.test(testRun.reason ?? "");
 }
 
-async function preflightSnapshot(
+/**
+ * The server compares its stored draft with the latest version. When something else changed that draft, for example a
+ * second tab, the answer is not about what the author sees, and Publish saves and promotes the author's draft.
+ */
+async function preflightPromotion(context: StudioEndpointContext, draftSnapshot: WorkflowDraft, requestedVersion?: string) {
+  const assessment = await preflightDraftPromotion(context, draftSnapshot.id, requestedVersion);
+  if (!assessment.existingVersionId) return assessment;
+  const storedDraft = await getDraft(context, draftSnapshot.id);
+  return getDraftSignature(storedDraft) === getDraftSignature(draftSnapshot)
+    ? assessment
+    : { ...assessment, existingVersionId: null, resolvedVersion: null };
+}
+
+/** Reviews what Publish will activate: the version when there is one already, otherwise the draft. */
+async function preflightReview(
   context: StudioEndpointContext,
   review: PublicationReviewState,
-  intent: PublicationIntent
+  intent: PublicationIntent,
+  requestedVersion?: string
 ) {
-  return preflightPublicationSnapshot(context, {
-    definitionId: review.draftSnapshot.definitionId,
-    state: review.draftSnapshot.state,
-    layout: review.draftSnapshot.layout,
-    ...intent
-  });
+  const { draftSnapshot } = review;
+  const versionPreflight = review.versionPreflightSupported
+    ? await preflightPromotion(context, draftSnapshot, requestedVersion)
+    : undefined;
+  const versionId = review.promotedVersionId ?? versionPreflight?.existingVersionId;
+  const preflight = versionId
+    ? await preflightPublication(context, versionId, intent)
+    : await preflightPublicationSnapshot(context, {
+      definitionId: draftSnapshot.definitionId,
+      state: draftSnapshot.state,
+      layout: draftSnapshot.layout,
+      ...intent
+    });
+  return { preflight, versionPreflight };
 }
 
 function isStalePreflightError(error: unknown) {

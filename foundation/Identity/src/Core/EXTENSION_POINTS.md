@@ -57,7 +57,7 @@ The Foundation Identity Abstractions feature owns the provider-agnostic authenti
 - **Kind:** Contributor (resource-specific authorization decision hook).
 - **Register:** `services.AddScoped<IPermissionResourceHandler, MyResourceHandler>()`.
 - **Consumed by:** the shared single/any/all permission handler before falling back to `IPermissionEvaluator`. For one member, every resource source runs in registration order: any denial vetoes grants; otherwise any grant succeeds; the evaluator runs only after unanimous abstention. Exceptions, timeouts, and request cancellation propagate and stop later sources. The protected resource is preserved, while the active HTTP request's `RequestAborted` token is supplied through both evaluator APIs.
-- **Known implementations:** `DecisionWorkflowResourceHandler` (`Elsa.Decisions.Workflows.Api`) contributes deny-only checks for the exact retained decision dependencies in workflow values/evidence and executable exports *(cross-domain)*. It never grants the underlying workflow permission.
+- **Known implementations:** `DecisionWorkflowResourceHandler` (`Elsa.Decisions.Workflows`) contributes deny-only checks for the exact retained decision dependencies in workflow values/evidence and executable exports *(cross-domain)*. It never grants the underlying workflow permission.
 
 ## Endpoint permission metadata and trusted principals
 
@@ -135,7 +135,7 @@ D4); the async contexts are the only request authorization contexts.
 
 ## Opt-in external bearer normalization
 
-`Elsa.Foundation.Identity.Oidc` consumes `IClaimMappingStore` and `IClaimsNormalizer` for its default-false fixed-host bearer bridge. The store is explicitly supplied through the existing replacement-contract registration; opt-in activation requires exactly one normalizer descriptor. It filters internal input claims before matching and validates the single output identity, without changing shared normalizer semantics. It does not invoke `IPrincipalFactory` or mutate user/link stores. See the [owning OIDC README](../../../../modules/Identity/src/Oidc/README.md) and [canonical bearer contract](../../../../specs/190-worker-oidc-normalization/contracts/bearer-normalization.md) for supported callbacks, ordinary persistence-scope agreement and trust enrollment.
+`Elsa.Foundation.Identity.Oidc` consumes `IClaimMappingStore` and `IClaimsNormalizer` for its default-false fixed-host bearer bridge. The store is explicitly supplied through the existing replacement-contract registration; opt-in activation requires exactly one normalizer descriptor. It filters internal input claims before matching and validates the single output identity, without changing shared normalizer semantics. It does not invoke `IPrincipalFactory` or mutate user/link stores. See the [owning OIDC README](../../../../modules/Identity/src/Oidc/README.md) and [canonical bearer contract](../../../../docs/reference/oidc-bearer-normalization.md) for supported callbacks, ordinary persistence-scope agreement and trust enrollment.
 
 ## ASP.NET Core Identity login presentation
 

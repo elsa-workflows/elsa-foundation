@@ -27,8 +27,6 @@ internal sealed class EngineEventPublicationRelay(IServiceScopeFactory scopes, T
     private readonly Scan _apply = new();
     private readonly Scan _drain = new();
     private readonly Scan _targets = new();
-    private readonly LegacyScan _legacyApply = new();
-    private readonly LegacyScan _legacyDrain = new();
     private string? _targetAfter;
 
     private sealed class Scan
@@ -37,11 +35,6 @@ internal sealed class EngineEventPublicationRelay(IServiceScopeFactory scopes, T
         internal long After { get; set; }
 
         internal void Reset() => (Through, After) = (null, 0);
-    }
-
-    private sealed class LegacyScan
-    {
-        internal (string Slot, long Revision)? After { get; set; }
     }
 
     public bool SupportsDurableMode => retainsReceipts;
@@ -127,16 +120,6 @@ internal sealed class EngineEventPublicationRelay(IServiceScopeFactory scopes, T
 
     internal async Task RestoreAsync(CancellationToken token)
     {
-        (string Slot, long Revision)? legacyAfter = null;
-        while (true)
-        {
-            IReadOnlyList<RuntimeEventPublication> legacy;
-            using (var read = Limit(token)) legacy = await ReadLegacyPageAsync(scopes, false, legacyAfter, read.Token);
-            if (legacy.Count == 0) break;
-            foreach (var publication in legacy) await ApplyAsync(scopes, publication, restore: true, token);
-            legacyAfter = (legacy[^1].SlotId, legacy[^1].Revision);
-        }
-
         long through;
         using (var read = Limit(token)) through = await ReadRuntimeTailAsync(scopes, read.Token);
         long after = 0;
@@ -158,14 +141,10 @@ internal sealed class EngineEventPublicationRelay(IServiceScopeFactory scopes, T
             using var timer = new PeriodicTimer(Cadence, clock);
             do
             {
-                await VisitLegacyPageAsync(runtimeScopes, _legacyApply, false,
-                    (item, ct) => ApplyAsync(runtimeScopes, item, restore: false, ct).AsTask(), token);
                 await VisitOrderedPageAsync(_apply, ct => ReadRuntimeTailAsync(runtimeScopes, ct),
                     (after, through, ct) => ReadRuntimePageAsync(runtimeScopes, false, after, through, ct),
                     item => item.Ordinal, (item, ct) => ApplyAsync(runtimeScopes, item.Publication, restore: false, ct).AsTask(), token);
                 await RelayPageAsync(token);
-                await VisitLegacyPageAsync(runtimeScopes, _legacyDrain, true,
-                    (publication, ct) => ReleaseDrainedAsync(runtimeScopes, publication, ct), token);
                 await VisitOrderedPageAsync(_drain, ct => ReadRuntimeTailAsync(runtimeScopes, ct),
                     (after, through, ct) => ReadRuntimePageAsync(runtimeScopes, true, after, through, ct),
                     item => item.Ordinal, (item, ct) => ReleaseDrainedAsync(runtimeScopes, item.Publication, ct), token);
@@ -216,14 +195,6 @@ internal sealed class EngineEventPublicationRelay(IServiceScopeFactory scopes, T
             .ListScanAsync(scope, obsolete, after, through, RuntimePageSize, token);
     }
 
-    private async Task<IReadOnlyList<RuntimeEventPublication>> ReadLegacyPageAsync(IServiceScopeFactory runtimeScopes, bool obsolete,
-        (string Slot, long Revision)? after, CancellationToken token)
-    {
-        await using var runtime = await runtimeScopes.CreateAsyncScopeAsync(scope.Persistence);
-        return await runtime.ServiceProvider.GetRequiredService<IRuntimeEventPublicationStore>()
-            .ListLegacyScanAsync(scope, obsolete, after?.Slot, after?.Revision ?? 0, RuntimePageSize, token);
-    }
-
     private async Task ReleaseDrainedAsync(IServiceScopeFactory runtimeScopes, RuntimeEventPublication publication, CancellationToken token)
     {
         if (!await bind().ConfirmDrainedAsync(publication.SlotId, publication.Revision, token)) return;
@@ -251,16 +222,6 @@ internal sealed class EngineEventPublicationRelay(IServiceScopeFactory scopes, T
         }, token);
 
         if (page.Count == 0 || scan.After == scan.Through) scan.Reset();
-    }
-
-    private async Task VisitLegacyPageAsync(IServiceScopeFactory runtimeScopes, LegacyScan scan, bool obsolete,
-        Func<RuntimeEventPublication, CancellationToken, Task> visit, CancellationToken token)
-    {
-        IReadOnlyList<RuntimeEventPublication>? page = null;
-        await MaintainAsync(async ct => page = await ReadLegacyPageAsync(runtimeScopes, obsolete, scan.After, ct), token);
-        if (page is null) return;
-        if (page.Count == 0) scan.After = null;
-        await VisitPageAsync(page, visit, item => scan.After = (item.SlotId, item.Revision), token);
     }
 
     private async Task VisitPageAsync<T>(IReadOnlyList<T> page, Func<T, CancellationToken, Task> visit,

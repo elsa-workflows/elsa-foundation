@@ -4,7 +4,7 @@ The test host uses SQLite for the importer, Design, publication, and runtime
 artifact stores. It starts the workflow engine against a separate SQLite file.
 The tests exercise the normal migration and publishing endpoints through an
 authenticated default shell. HTTP workflow cases use loopback Kestrel to
-exercise the raw request target. Run and activity assertions use retained Actor
+exercise the raw request target. Run and activity assertions use retained engine
 reads.
 
 The classic test host also exercised the old stimulus endpoint, checkpoint

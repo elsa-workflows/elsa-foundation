@@ -1,7 +1,7 @@
 import { expect, type Page, type TestInfo } from "@playwright/test";
 import { executeWorkflow } from "./executeWorkflow.mjs";
 import { runStatus } from "./runStatus";
-import { closeSidePanels, openInspector, reviewPublication, saveWorkflow } from "../workflowEditor";
+import { closeSidePanels, inspectorTab, openInspector, reviewPublication, saveWorkflow } from "../workflowEditor";
 
 type Capture = (page: Page, info: TestInfo, name: string) => Promise<void>;
 type Node = { nodeId: string; structure?: { payload: { mode?: string; cases: { match: string; caseId: string; activity?: Node; condition: unknown }[]; default?: Node } } };
@@ -48,13 +48,8 @@ export async function switchMatchAnyJourney(page: Page, info: TestInfo, capture:
   async function selectOwner() {
     await canvas();
     await page.locator('.wf-sequence-step[data-id="switch"]').press("Enter");
-    const inspector = page.getByRole("complementary", { name: "Inspector", exact: true });
     await openInspector(page);
-    await inspector.getByRole("tab", { name: "Activity", exact: true }).press("Enter");
-    // A captured Test Run opens Run data; configuration is the read-only authoring surface.
-    const configuration = inspector.getByRole("tab", { name: "Configuration", exact: true });
-    if (await configuration.count()) await configuration.press("Enter");
-    await page.getByRole("tab", { name: "Slots", exact: true }).click();
+    await inspectorTab(page, "Slots").click();
     await expect(cases().getByRole("combobox", { name: "Match mode", exact: true })).toBeVisible();
   }
   async function returnToOwner() {
@@ -205,13 +200,13 @@ export async function switchMatchAnyJourney(page: Page, info: TestInfo, capture:
   await page.getByRole("button", { name: "Test run", exact: true }).click();
   await page.getByRole("button", { name: "Start Test Run", exact: true }).click();
   const inspector = page.getByRole("complementary", { name: "Inspector", exact: true });
-  await inspector.getByRole("tab", { name: "Runtime", exact: true }).click();
-  await page.getByRole("group", { name: "Execution controls", exact: true }).getByRole("button", { name: "Return to editing", exact: true }).click();
+  await inspector.getByRole("tab", { name: "Test run", exact: true }).click();
+  await page.getByRole("group", { name: "Execution controls", exact: true }).getByRole("button", { name: "Hide results on the canvas", exact: true }).click();
   await selectOwner();
   await cases().getByRole("combobox", { name: "Match mode", exact: true }).selectOption("MatchFirst");
   await save();
-  await inspector.getByRole("tab", { name: "Runtime", exact: true }).click();
-  await page.getByRole("group", { name: "Execution controls", exact: true }).getByRole("button", { name: "Inspect captured snapshot", exact: true }).click();
+  await inspector.getByRole("tab", { name: "Test run", exact: true }).click();
+  await page.getByRole("group", { name: "Execution controls", exact: true }).getByRole("button", { name: "Show the tested version", exact: true }).click();
   // On narrow layouts the execution panel owns focus until the canvas is restored.
   await returnToOwner();
   await expect(cases().getByRole("combobox", { name: "Match mode", exact: true })).toBeDisabled();

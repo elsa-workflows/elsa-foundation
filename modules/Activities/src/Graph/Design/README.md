@@ -2,8 +2,8 @@
 
 `GraphActivitiesDesignFeature` owns `elsa.activity-graph` provider schemas 1 and 2. Its existing
 authoring, compilation and reference-rewriting contracts are listed in
-[EXTENSION_POINTS.md](EXTENSION_POINTS.md); the canonical provider/runtime boundary is specified by
-[spec 221](../../../../../specs/221-reusable-activity-definitions/contracts/provider-runtime-seams.md).
+[EXTENSION_POINTS.md](EXTENSION_POINTS.md); the provider/runtime boundary's design record is
+[spec 221](https://github.com/elsa-workflows/elsa-foundation/blob/0ca147264ba72bca1bfa7b8a6e8aae30e52f418d/specs/221-reusable-activity-definitions/contracts/provider-runtime-seams.md).
 
 The same singleton `GraphActivityProvider` also projects an owned manifest and public contract through
 `IActivityDataSelectionDocumentProjector`. This is metadata projection only: it captures no scoped

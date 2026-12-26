@@ -46,10 +46,6 @@ export async function numericBindingJourney(page: Page, info: TestInfo, capture:
   await s.open(caller);
   await s.openChooser();
   await s.chooser().getByRole("option").filter({ has: page.locator(".wf-data-chooser-option-label", { hasText: /(?:^| › )Sum$/ }) }).press("Enter");
-  // The composed host enables member reads, and a published activity's result has no described shape: the chooser opens
-  // its detail view with member-name entry, and the whole value is chosen there.
-  await expect(s.memberName()).toBeVisible();
-  await s.chooser().getByRole("button", { name: "Use whole value", exact: true }).press("Enter");
   await expect(s.chooser()).toHaveCount(0);
   await expect.poll(() => s.stored(caller)).toEqual(binding);
   const reference = page.locator(".wf-data-reference");

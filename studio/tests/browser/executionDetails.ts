@@ -1,34 +1,37 @@
 import { expect, type Locator, type Page } from "@playwright/test";
 
-/** Wait for the actual inspector surface before deciding which nested data tab to open. */
-async function openExecutionData(scope: Page | Locator) {
-  const runData = scope.getByRole("tab", { name: "Run data", exact: true });
+/** The workflow editor opens the values of an activity that ran under its name in the list of what ran. */
+function activityValues(scope: Page | Locator) {
+  return scope.locator(".wf-ran-activities button[aria-current]").or(scope.getByRole("button", { name: /^Values of / })).first();
+}
+
+/** Run details show what an activity recorded in tabs. The workflow editor shows its inputs and outputs below each other. */
+async function openExecutionValues(scope: Page | Locator, tab: "Inputs" | "Outputs") {
+  const values = activityValues(scope);
   const historyViews = scope.getByRole("tablist", { name: "Activity execution views", exact: true });
   const details = scope.getByRole("tablist", { name: "Activity execution details", exact: true });
-  await expect(runData.or(historyViews).or(details).first()).toBeVisible();
-  if (await runData.isVisible() && await runData.getAttribute("aria-selected") !== "true") await runData.click();
-  await expect(historyViews.or(details).first()).toBeVisible();
+  await expect(values.or(historyViews).or(details).first()).toBeVisible();
+  if (await values.isVisible()) {
+    if (await values.getAttribute("aria-expanded") !== "true") await values.click();
+    await expect(scope.locator(".wf-activity-inspection-sections").getByRole("heading", { name: tab }).first()).toBeVisible();
+    return;
+  }
   if (await historyViews.isVisible()) await historyViews.getByRole("tab", { name: "Data", exact: true }).click();
-  await expect(details).toBeVisible();
-  return details;
+  await details.getByRole("tab", { name: tab, exact: true }).click();
 }
 
-/** Activity input data lives in the Inputs tab of the activity execution details (#4903). */
 export async function openExecutionInputs(scope: Page | Locator) {
-  await (await openExecutionData(scope)).getByRole("tab", { name: "Inputs", exact: true }).click();
+  await openExecutionValues(scope, "Inputs");
 }
 
-/** The editor inspector keeps run data on its Run data tab (#4903). */
-export async function openRunData(page: Page) {
-  const activity = page.getByRole("tab", { name: "Activity", exact: true });
-  if (await activity.count() && await activity.getAttribute("aria-selected") !== "true") await activity.click();
-  const runData = page.getByRole("tab", { name: "Run data", exact: true });
-  if (await runData.count() && await runData.getAttribute("aria-selected") !== "true") await runData.click();
-}
-
-/** Activity output evidence lives in the Outputs tab of the activity execution details (#4903). */
 export async function openExecutionOutputs(scope: Page | Locator) {
-  await (await openExecutionData(scope)).getByRole("tab", { name: "Outputs", exact: true }).click();
+  await openExecutionValues(scope, "Outputs");
+}
+
+/** Opens what the test run recorded for the activity that is selected in the workflow editor. */
+export async function openActivityValues(page: Page) {
+  const values = activityValues(page);
+  if (await values.getAttribute("aria-expanded") !== "true") await values.click();
 }
 
 /** Instances show the active Diagram tab on phones and keep the live canvas beside the timeline on desktop. */

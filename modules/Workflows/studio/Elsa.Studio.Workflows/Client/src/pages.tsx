@@ -59,7 +59,7 @@ export function WorkflowManagementPage({
         window.history.replaceState(window.history.state, "", `${url.pathname}${url.search}${url.hash}`);
       }
       setDefinitionId(selectedDefinitionId);
-      setRequestedPanel(selectedDefinitionId && url.searchParams.get("panel") === "artifacts" ? "artifacts" : null);
+      setRequestedPanel(selectedDefinitionId && url.searchParams.get("panel") === "versions" ? "versions" : null);
       setCreateRequested(shouldCreate && !selectedDefinitionId);
     };
     syncFromLocation();
@@ -89,7 +89,7 @@ export function WorkflowManagementPage({
     );
 }
 
-export function WorkflowExecutablesPage({ context, ai, runInputEditors, canBrowseDefinitions, canManagePublications }: { context: StudioEndpointContext; ai: StudioAssistantRegistry; runInputEditors: StudioWorkflowRunInputEditorContribution[]; canBrowseDefinitions?: boolean; canManagePublications?: boolean }) {
+export function WorkflowExecutablesPage({ context, ai, runInputEditors, canBrowseDefinitions, publishingAvailable }: { context: StudioEndpointContext; ai: StudioAssistantRegistry; runInputEditors: StudioWorkflowRunInputEditorContribution[]; canBrowseDefinitions?: boolean; publishingAvailable?: boolean }) {
   const [browse, setBrowse] = useState(readExecutableBrowseLocation);
 
   useEffect(() => {
@@ -110,7 +110,7 @@ export function WorkflowExecutablesPage({ context, ai, runInputEditors, canBrows
 
   return (
     <WorkflowLazyBoundary label="workflow executables">
-      <WorkflowExecutables context={context} ai={ai} runInputEditors={runInputEditors} canBrowseDefinitions={canBrowseDefinitions} canManagePublications={canManagePublications} browse={browse} onBrowseChange={updateBrowse} />
+      <WorkflowExecutables context={context} ai={ai} runInputEditors={runInputEditors} canBrowseDefinitions={canBrowseDefinitions} publishingAvailable={publishingAvailable} browse={browse} onBrowseChange={updateBrowse} />
     </WorkflowLazyBoundary>
   );
 }
@@ -210,9 +210,9 @@ function readDefinitionIdFromUrl() {
   return new URLSearchParams(window.location.search).get("definition");
 }
 
-function readWorkflowEditorPanelFromUrl(): "artifacts" | null {
+function readWorkflowEditorPanelFromUrl(): "versions" | null {
   const params = new URLSearchParams(window.location.search);
-  return params.get("definition") && params.get("panel") === "artifacts" ? "artifacts" : null;
+  return params.get("definition") && params.get("panel") === "versions" ? "versions" : null;
 }
 
 function readExecutableBrowseLocation(): ExecutableBrowseLocation {

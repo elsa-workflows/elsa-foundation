@@ -9,7 +9,7 @@
   inset: 0;
   z-index: 1200;
   isolation: isolate;
-  background: color-mix(in srgb, var(--studio-text) 14%, transparent);
+  background: var(--studio-scrim);
   backdrop-filter: blur(2px);
 }
 

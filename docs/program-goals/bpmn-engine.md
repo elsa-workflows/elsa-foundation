@@ -58,7 +58,7 @@ and deletion guards. Broader BPMN import/production objectives below remain open
 The general user-task/forms dependency is implemented by
 [Program #3688](https://github.com/elsa-workflows/elsa-foundation/issues/3688) /
 [PR #3691](https://github.com/elsa-workflows/elsa-foundation/pull/3691).
-[Resulting-main qualification](../../specs/1196-user-tasks/resulting-main-qualification.md)
+[Resulting-main qualification](https://github.com/elsa-workflows/elsa-foundation/blob/0ca147264ba72bca1bfa7b8a6e8aae30e52f418d/specs/1196-user-tasks/resulting-main-qualification.md)
 includes a published native User Task worker surviving a host restart and returning its selected
 action/data once through the existing BPMN child-result contract. This adds no BPMN token semantics
 and does not close the remaining import or production objectives.
@@ -69,7 +69,7 @@ and does not close the remaining import or production objectives.
   with seamless editing of the same process in both full-toolbox canvases and the shared Elsa inspector.
   The representative prototype is qualified only on its recorded schema1 source. Production remains
   unmerged and unqualified. After the owner closed aggregate PR #3950, the
-  [spec1224 delivery sequence](../../specs/1224-optional-bpmn-js-editor/delivery-slices.md) resubmits
+  [spec1224 delivery sequence](https://github.com/elsa-workflows/elsa-foundation/blob/2e994579112fb01293ac4055591416990131a8bb/specs/1224-optional-bpmn-js-editor/delivery-slices.md) resubmits
   coherent reviewable slices while preserving complete native configuration, identities, history and DI.
   Current execution admission remains separate from full-spec execution-model delivery; this feature
   does not resume any other owner's paused stream or introduce a replacement engine.

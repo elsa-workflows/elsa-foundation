@@ -82,30 +82,6 @@ public sealed class SqlServerEfSecretRepositoryTests(SqlServerContainerFixture f
     }
 
     [SkippableFact]
-    public async Task Projection_reindex_uses_translatable_keyset_pages_on_sql_server()
-    {
-        Skip.IfNot(fixture.IsAvailable, fixture.SkipReason ?? "Docker unavailable.");
-        var connectionString = await fixture.CreateIsolatedDatabaseAsync();
-        await using var context = CreateContext(connectionString);
-        await EfDatabaseMigrator.ApplyAsync(context, SecretsSqlServerDbContext.ExpectedProviderName);
-
-        const string legacyRuntimeKey = "\u019B";
-        for (var index = 0; index < 101; index++)
-        {
-            var current = SecretDocument.FromSecret(Secret("tenant-a", $"keyset.{index:D3}", "value"));
-            context.Secrets.Add((current with { TypeNameLookupKey = legacyRuntimeKey }).ToRecord());
-        }
-
-        await context.SaveChangesAsync();
-        context.ChangeTracker.Clear();
-
-        Assert.Equal(101, await SecretsProjectionContract.ReindexAsync(context));
-        await SecretsProjectionContract.EnsureCurrentAsync(context);
-        var expectedTypeKey = SecretsSearchKeys.LookupKey(SecretTypeNames.Text);
-        Assert.Equal(101, await context.Secrets.CountAsync(record => record.TypeNameLookupKey == expectedTypeKey));
-    }
-
-    [SkippableFact]
     public async Task A_deleted_name_is_free_while_the_key_admits_one_row_holding_the_name_on_sql_server()
     {
         Skip.IfNot(fixture.IsAvailable, fixture.SkipReason ?? "Docker unavailable.");
@@ -143,42 +119,9 @@ public sealed class SqlServerEfSecretRepositoryTests(SqlServerContainerFixture f
         var pastLimit = Secret(tenantId, atLimit.Name + "a", "value");
         pastLimit.Status = SecretStatus.Deleted;
         await using var bypass = CreateContext(connectionString);
-        bypass.Secrets.Add(SecretDocument.FromSecret(pastLimit).ToRecord());
+        bypass.Secrets.Add(SecretRecordMapper.ToRecord(pastLimit));
         var refused = await Assert.ThrowsAsync<DbUpdateException>(() => bypass.SaveChangesAsync());
         Assert.Contains("maximum length of 900 bytes", refused.InnerException!.Message, StringComparison.Ordinal);
-    }
-
-    /// <summary>
-    /// A secret created before <see cref="SecretNameConstraints.MaximumKeyLength"/> could have a tenant id and name of up
-    /// to 450 characters. Once a host from before <c>FreeNameOnDelete</c> deletes such a secret in place, SQL Server
-    /// refuses the row the reindex would move it to, so the reindex names the row for the operator to shorten or remove,
-    /// and leaves it where it was.
-    /// </summary>
-    [SkippableFact]
-    public async Task The_reindex_names_a_deleted_in_place_row_sql_server_cannot_move_under_its_id()
-    {
-        Skip.IfNot(fixture.IsAvailable, fixture.SkipReason ?? "Docker unavailable.");
-        var connectionString = await fixture.CreateIsolatedDatabaseAsync();
-        await using var context = CreateContext(connectionString);
-        await EfDatabaseMigrator.ApplyAsync(context, SecretsSqlServerDbContext.ExpectedProviderName);
-        var tenantId = SecretKeyLimit.TenantId;
-        var preBound = Secret(tenantId, new string('a', SecretKeyLimit.NameLength + 6), "value");
-        preBound.Status = SecretStatus.Deleted;
-        await using (var olderHost = CreateContext(connectionString))
-        {
-            var deletedInPlace = SecretDocument.FromSecret(preBound).ToRecord();
-            deletedInPlace.Tombstone = "";
-            olderHost.Secrets.Add(deletedInPlace);
-            await olderHost.SaveChangesAsync();
-        }
-
-        var refused = await Assert.ThrowsAsync<SecretsProjectionException>(() => SecretsProjectionContract.ReindexAsync(context));
-
-        Assert.Equal((tenantId, preBound.Name), (refused.TenantId, refused.NormalizedName));
-        Assert.Contains("Shorten this row's tenant id or name, or remove the row, by hand", refused.Message, StringComparison.Ordinal);
-        Assert.Contains("maximum length of 900 bytes", refused.InnerException!.InnerException!.Message, StringComparison.Ordinal);
-        var row = await context.Secrets.AsNoTracking().SingleAsync();
-        Assert.Equal(("", "deleted"), (row.Tombstone, row.Status));
     }
 
     private static SecretsSqlServerDbContext CreateContext(string connectionString) => new(Options(connectionString).Options);

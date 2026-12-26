@@ -17,7 +17,7 @@ whose EF target may come from a named resource. Place it on the owning feature c
 existing `ShellFeature` and `UsesEfModule` metadata. The EF participant catalog combines those
 declarations with `EfModule` context ownership; it does not infer enrollment from setting names or
 construct feature instances. The first-slice enrolled identities and exclusions are listed in the
-[shared-persistence contract](../../../../specs/173-shared-persistence/contracts/persistence-configuration.md#enrollment-and-existing-metadata).
+[shared-persistence contract](https://github.com/elsa-workflows/elsa-foundation/blob/2e994579112fb01293ac4055591416990131a8bb/specs/173-shared-persistence/contracts/persistence-configuration.md#enrollment-and-existing-metadata).
 
 A host that enables resource preparation supplies one assembly-level
 `EfToolingShellDefaultsAttribute` naming a type that implements `IEfToolingShellDefaults`. Its
@@ -49,7 +49,7 @@ A host must supply the complete matching capability; the worker refuses old or p
 using the live configuration reader. The CLI remains EF-free and invokes the capability inside the
 installed host closure. The Elsa-owned inspection path does not activate a shell or execute migration
 actions; the declared composer remains arbitrary trusted code, without a sandbox. The private protocol, bounds and evidence limits are defined in
-[the candidate contract](../../../../specs/187-effective-persistence-preview/contracts/candidate-inspection-v1.md);
+[the candidate contract](https://github.com/elsa-workflows/elsa-foundation/blob/0ca147264ba72bca1bfa7b8a6e8aae30e52f418d/specs/187-effective-persistence-preview/contracts/candidate-inspection-v1.md);
 operators use [`composition inspect`](../../../../hosts/src/Cli/Elsa.Cli/README.md#inspecting-an-accepted-runtime-candidate).
 
 ### Explicit environment inspection capability
@@ -78,8 +78,8 @@ migration readiness and activation remain unverified or unobserved.
 The original private file remains operator-owned. Captured bytes travel over bounded private streams;
 the path, values and input-derived fingerprints are not public evidence. Selected composer code remains
 trusted code, without a sandbox or physical-memory-erasure claim. See the
-[explicit-input contracts](../../../../specs/189-explicit-environment-inputs/contracts/environment-input-v1.md)
-and [acceptance proof matrix](../../../../specs/189-explicit-environment-inputs/contracts/acceptance-proof-matrix.md)
+[explicit-input contracts](https://github.com/elsa-workflows/elsa-foundation/blob/0ca147264ba72bca1bfa7b8a6e8aae30e52f418d/specs/189-explicit-environment-inputs/contracts/environment-input-v1.md)
+and [acceptance proof matrix](https://github.com/elsa-workflows/elsa-foundation/blob/0ca147264ba72bca1bfa7b8a6e8aae30e52f418d/specs/189-explicit-environment-inputs/contracts/acceptance-proof-matrix.md)
 for bounds, compatibility and required delivery evidence.
 
 ## Module descriptor
@@ -104,7 +104,7 @@ A provider context may implement `IEfMigrationPrecondition` to refuse databases 
 ## Schema family declaration
 
 An assembly-level `[EfSchemaFamily(name, module, currentVersion, Upcasters = ...)]` (`AllowMultiple`) is a schema
-family's one declaration ([spec 180](../../../../specs/180-schema-upcaster-chain/spec.md), FR-001): the family its
+family's one declaration ([spec 180](https://github.com/elsa-workflows/elsa-foundation/blob/2e994579112fb01293ac4055591416990131a8bb/specs/180-schema-upcaster-chain/spec.md), FR-001): the family its
 checks name, the `[EfModule]` of the same assembly that owns it, the version this build stamps, and its upcaster chain,
 oldest first. A module that stamps rows declares one per family, passing the family's `SchemaFamily` and version
 constants, and its module class holds the family's one chain handle,
@@ -113,7 +113,7 @@ store and every reader outside the module checks and upcasts through (FR-002, FR
 `EfSchemaFamilyCatalog.Discover(assemblies)` is the one place that reads it, as metadata matched by type name, so a
 package loaded with its own copy of this assembly is still read. The family's readable set is its current version and
 every predecessor the chain reaches without a gap (FR-004), computed by one function for both the host's readability
-report ([spec 183](../../../../specs/183-cluster-membership/spec.md), FR-020) and every read, so a host never reports a
+report ([spec 183](https://github.com/elsa-workflows/elsa-foundation/blob/2e994579112fb01293ac4055591416990131a8bb/specs/183-cluster-membership/spec.md), FR-020) and every read, so a host never reports a
 version its reads refuse. Every family the stores check is declared, every check names its family through its chain
 handle, every chain is sound, every write stamps the declared current version, and every write that rewrites content
 restamps the row and assigns every declared content column of its row from upcast values (#2144). These rules hold by
@@ -260,7 +260,7 @@ that command, and `apply`/`validate` do the same — no command ever runs an act
 ## Fleet source for `persistence status`
 
 `IEfToolingFleetSource` (`Elsa.Persistence.EntityFramework.Tooling`) is how `dotnet elsa persistence status` reads the
-cluster's members without this package knowing what membership is ([spec 181](../../../../specs/181-schema-finalization-gate/spec.md),
+cluster's members without this package knowing what membership is ([spec 181](https://github.com/elsa-workflows/elsa-foundation/blob/2e994579112fb01293ac4055591416990131a8bb/specs/181-schema-finalization-gate/spec.md),
 FR-022). A provider that keeps its members in an EF module declares one public class with a parameterless constructor in the
 assembly that declares that module, naming the module (`ModuleName`); the tool finds it beside the module, hands it a
 context of the module on the command's connection once the module has no pending migration, with the skew allowance to judge
@@ -278,7 +278,7 @@ blocks a version.
 Not an extension point: every first-party EF module maps the finalization tables with
 `modelBuilder.MapSchemaFinalization(<its history module name>)` after its own tables and before its provider
 configuration, so its own baseline migration creates them beside its history table
-([spec 181](../../../../specs/181-schema-finalization-gate/spec.md), FR-002), and a third-party module does the
+([spec 181](https://github.com/elsa-workflows/elsa-foundation/blob/2e994579112fb01293ac4055591416990131a8bb/specs/181-schema-finalization-gate/spec.md), FR-002), and a third-party module does the
 same. The tables belong to their own schema family, `SchemaFinalization`, whatever module maps them;
 `EfSchemaVersionMaterializationInterceptor` leaves them to `EfSchemaFinalizationStore`, which checks their stamp
 before it reads anything else. The store works on any context that maps them and holds no unsaved changes of its own.
@@ -288,7 +288,7 @@ before it reads anything else. The store works on any context that maps them and
 The gate itself is not an extension point: `EfModuleMigrator<TContext>` admits every module through an
 `EfSchemaModuleGate` once its migrations are current and its post-migration actions audited, under both migrate
 policies, and `EfModuleBinding.Apply` adds `EfSchemaWriteGateInterceptor.Instance` to every module context, so no
-module opts in and none can opt out ([spec 181](../../../../specs/181-schema-finalization-gate/spec.md)). What a
+module opts in and none can opt out ([spec 181](https://github.com/elsa-workflows/elsa-foundation/blob/2e994579112fb01293ac4055591416990131a8bb/specs/181-schema-finalization-gate/spec.md)). What a
 module and a host decide:
 
 - **A module that owns several families** names, in each `[EfSchemaFamily]`, the entity types whose rows stamp it
@@ -326,7 +326,7 @@ The backfill itself is not an extension point: beside each module's gate, `EfMod
 has adopted as finalized, waits until every counted member reports observing it and the settle margin has passed,
 proves in a verification pass that no row below it remains, and records the family complete in its finish record; while
 a completion stands it audits the family on its interval, and withdraws the completion, before rewriting it, when a row
-below it turns up ([spec 186](../../../../specs/186-post-finalization-backfill/spec.md)). It is not an
+below it turns up ([spec 186](https://github.com/elsa-workflows/elsa-foundation/blob/0ca147264ba72bca1bfa7b8a6e8aae30e52f418d/specs/186-post-finalization-backfill/spec.md)). It is not an
 `IEfPostMigrationAction`, whose audit at Prepare would refuse the module finalization needs active. The gate's status
 carries the backfill's through an internal seam; neither exposes the other.
 
@@ -442,6 +442,13 @@ connections to `elsa.db` together fails with "unable to delete/modify user-funct
 checkout waits, not the connection's use, and the other providers do not carry the interceptor.
 The gate is removed once the fixed version is pinned (#2220); a test fails as soon as it is.
 
+## SQL Server isolation levels
+
+Not an extension point. SQL Server keeps the isolation level of the last transaction on a pooled connection (dotnet/SqlClient#96), so after a
+serializable transaction the next store would run its plain reads under SERIALIZABLE, and deadlock with writers. `EfRelationalProviderBinding`
+gives every SQL Server context an `EfSqlServerIsolationInterceptor`, which sets READ COMMITTED again before the connection returns to the pool.
+It sees only transactions that EF starts, on connections that EF closes: one begun on the `DbConnection` itself, or a `TransactionScope`, keeps its level.
+
 ## Shared transactions
 
 `EfSharedTransaction` is the owner a cross-module write uses when several module contexts must commit
@@ -455,7 +462,7 @@ or connection strings. Module atomic writers join it through their transaction-f
 Not an extension point in the usual sense: `ExpandOnlyMigrationGuard.Classify`/`Evaluate` read a
 migration's `Up` operations against a closed allowed list, and `ExpandOnlyMigrationOptOutAttribute` is
 the reviewed, per-migration permission for exactly the destructive operations it lists
-([spec 185](../../../../specs/185-expand-only-migration-guard/spec.md), #2104). Both types are public
+([spec 185](https://github.com/elsa-workflows/elsa-foundation/blob/2e994579112fb01293ac4055591416990131a8bb/specs/185-expand-only-migration-guard/spec.md), #2104). Both types are public
 so a third-party module can run the same check from its own tests; the guard's own enforcement runs
 only over first-party modules. See the package README's table for both types. A contracting opt-out
 also names its schema family and version (FR-023, #2136); a third-party caller passes
@@ -500,6 +507,6 @@ Pins and collection serialize on the source fence and relational foreign keys. A
 be released only after the future shared publication coordinator proves safe terminal cancellation
 or transfers retention to a confirmed release. No timeout or absent receipt authorizes release.
 This source capability does not compile, reserve a release, publish or make a snapshot executable.
-See [spec 1179's boundary](../../../../specs/1179-agents/plan.md#3790-source-slice-placement-and-transition).
+See [spec 1179's boundary](https://github.com/elsa-workflows/elsa-foundation/blob/2e994579112fb01293ac4055591416990131a8bb/specs/1179-agents/plan.md#3790-source-slice-placement-and-transition).
 
 The initial collection policy retains snapshots for the lifetime of an active copy, even after individual pins are released. Collection requires a discarded copy and no pins. The retained discarded copy cannot capture again, so collected snapshot/operation IDs cannot be rebound to new content. More aggressive active-copy collection would require durable operation tombstones; it is not silently approximated here.

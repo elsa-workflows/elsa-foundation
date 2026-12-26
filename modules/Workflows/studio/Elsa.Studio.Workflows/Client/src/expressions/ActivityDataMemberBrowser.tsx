@@ -1,6 +1,6 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { ChevronRight } from "lucide-react";
-import { SkeletonRows, StudioButton, StudioField } from "@elsa-workflows/studio-ui";
+import { SkeletonRows, StudioButton, StudioField, StudioSearchInput } from "@elsa-workflows/studio-ui";
 import { matchesMemberOffer, matchesParameterOffer, type ActivityDataParameterSource, type ActivityDataBinding, type ActivityDataContextResult, type ActivityDataSourceFacts, type ActivityDataTarget } from "./activityDataSelectionApi";
 import type { ActivityDataSelectionHost } from "./activityDataSelection";
 import { activityDataBreadcrumbs, activityDataMemberBrowser, activityDataTypeLabel, appendActivityDataMember,
@@ -9,16 +9,19 @@ import { activityDataBreadcrumbs, activityDataMemberBrowser, activityDataTypeLab
 interface Selection {
   source?: ActivityDataBinding;
   parameterSource?: ActivityDataParameterSource;
-  snapshotHash?: string;
   sourceId?: string;
   label: string;
   path: string[];
+  /** Set for a value the author chose to use: the view they chose it from, null for the list of sources. */
+  chosenFrom?: Selection | null;
 }
 type Packet = { selection: Selection; result: ActivityDataContextResult; source: ActivityDataSourceFacts };
 
-/** The member-enabled branch of the existing popover. Navigation is transient; only a fresh server offer commits. */
-export function ActivityDataMemberBrowser({ host, target, result, current, refreshing, onSelect, onRefusal, onRefresh, expression }: {
+/** The member-enabled branch of the source browser. Navigation is transient; only a fresh server offer commits. */
+export function ActivityDataMemberBrowser({ host, target, result, current, docked, refreshing, onSelect, onRefusal, onRefresh, expression }: {
   host: ActivityDataSelectionHost; target: ActivityDataTarget; result: ActivityDataContextResult; current: boolean;
+  /** Beside an editor: the focus stays there until the user goes to the data, and the data stays after an insertion. */
+  docked: boolean;
   refreshing: boolean; onSelect(binding: ActivityDataBinding): void;
   onRefusal(result: ActivityDataContextResult): void; onRefresh(): void;
   expression?: { type: string; onSelect(result: ActivityDataContextResult, source: ActivityDataSourceFacts): void };
@@ -28,14 +31,14 @@ export function ActivityDataMemberBrowser({ host, target, result, current, refre
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [literal, setLiteral] = useState("");
-  // The selection the author asked to store, until an answer settles it. A save that lands in between asks again for the
-  // same selection, so the choice is stored from the newer answer, as the whole-output list does.
+  const [search, setSearch] = useState("");
+  // The selection the author asked to store, until an answer settles it.
   const pendingChoice = useRef<Selection | null>(null);
   const rootRef = useRef<HTMLDivElement>(null);
   const literalGuidanceId = useId();
   const literalGuidanceRef = useRef<HTMLParagraphElement>(null);
-  const latest = useRef({ host, target, current, onSelect, onRefusal, onRefresh });
-  latest.current = { host, target, current, onSelect, onRefusal, onRefresh };
+  const latest = useRef({ host, target, onSelect, onRefusal, onRefresh });
+  latest.current = { host, target, onSelect, onRefusal, onRefresh };
   const expressionRef = useRef(expression); expressionRef.current = expression;
   const expressionType = expression?.type;
   // Owner decision (17 Nov): like the native chooser, expression insertion browses members only where the server
@@ -45,7 +48,10 @@ export function ActivityDataMemberBrowser({ host, target, result, current, refre
   // member in the expression, which is the host's own guidance, so it keeps every literal name.
   const plainMemberNames = host.plainMemberNames === true && !expression?.type;
   const labels = { expressionType, plainMemberNames, describeActivity: host.describeActivity, describeScope: (scope: string) => host.describeActivity(scope)?.label ?? null };
-  const families = groupActivityDataSources(result, labels);
+  const allFamilies = groupActivityDataSources(result, labels);
+  const wanted = search.trim().toLowerCase();
+  const families = wanted ? allFamilies.map(family => ({ ...family, options: family.options.filter(option => option.label.toLowerCase().includes(wanted)) }))
+    .filter(family => family.options.length > 0) : allFamilies;
 
   const { documentRevision, baseRevision, requestSources, ownerContext } = host;
   const { nodeId, inputKey } = target;
@@ -56,8 +62,11 @@ export function ActivityDataMemberBrowser({ host, target, result, current, refre
     const base = baseRevision;
     setPending(true);
     setError(null);
+    // The server refuses a question about an older listing. The refreshed listing asks for this selection, so a choice made
+    // while a save lands is stored from the newer answer, as the whole-output list does.
+    if (!current) return;
     requestSources({ nodeId, inputKey }, controller.signal, 0, {
-      ...(expressionType ? { expressionType, parameterSource: selection.parameterSource, expectedSnapshotHash: selection.snapshotHash } : { source: selection.source }),
+      ...(expressionType ? { expressionType, parameterSource: selection.parameterSource, expectedSnapshotHash: result.snapshotHash ?? undefined } : { source: selection.source }),
       memberPath: selection.path, ...(listedMemberReads ? { includeMemberShapes: true } : {})
     }).then(answer => {
       if (controller.signal.aborted) return;
@@ -91,20 +100,28 @@ export function ActivityDataMemberBrowser({ host, target, result, current, refre
           : offered.binding && (!selection.source || !(selection.path.length ? matchesMemberOffer(selection.source, selection.path, offered.binding) : sameWholeSource(selection.source, offered.binding))))) {
         setPacket(null); setError("The source changed while loading. Go back and choose it again."); return;
       }
-      const next = { selection, result: answer, source: offered };
-      setPacket(next);
       const model = activityDataMemberBrowser(answer, offered.id, selection.path, { expressionType, describeActivity: now.host.describeActivity });
-      // The listing is still being refreshed: its answer asks for this selection again.
-      if (chosen && !now.current) { pendingChoice.current = selection; return; }
       if (chosen && !model.reason) {
         if (expressionType && offered.parameterSource) expressionRef.current?.onSelect(answer, offered);
         else if (offered.binding) now.onSelect(offered.binding);
+        if (docked) { setSelection(selection.chosenFrom ?? null); return; }
       }
+      setPacket({ selection, result: answer, source: offered });
     }, () => {
       if (!controller.signal.aborted) { pendingChoice.current = null; setPending(false); setPacket(null); setError("Studio couldn't load the members. Try again."); }
     });
     return () => controller.abort();
-  }, [selection, documentRevision, baseRevision, requestSources, nodeId, inputKey, result, expressionType, ownerContext, listedMemberReads]);
+  }, [selection, documentRevision, baseRevision, requestSources, nodeId, inputKey, result, current, expressionType, ownerContext, listedMemberReads, docked]);
+
+  // Beside an editor the author can go on typing. A choice that still waits would then land where they are typing by now.
+  const chosenRevision = useRef(documentRevision);
+  useLayoutEffect(() => {
+    if (chosenRevision.current === documentRevision) return;
+    chosenRevision.current = documentRevision;
+    if (!docked || !pendingChoice.current) return;
+    setSelection(pendingChoice.current.chosenFrom ?? null);
+    pendingChoice.current = null;
+  }, [docked, documentRevision]);
 
   const focusedPath = useRef("");
   useLayoutEffect(() => {
@@ -118,6 +135,7 @@ export function ActivityDataMemberBrowser({ host, target, result, current, refre
       // Source rows and detail-view controls can receive explicit focus before this deferred frame runs.
       // Keep that choice so Enter cannot be redirected to another control while the view settles.
       const active = panel.ownerDocument.activeElement;
+      if (docked && active !== panel.ownerDocument.body && !panel.contains(active)) return;
       if (panel.contains(active) && (pathKey === "sources" || focusedPath.current === pathKey || active !== committedFocus)) {
         focusedPath.current = pathKey;
         return;
@@ -126,50 +144,61 @@ export function ActivityDataMemberBrowser({ host, target, result, current, refre
       (panel.querySelector<HTMLElement>("[role='option']:not([aria-disabled='true'])") ?? panel.querySelector<HTMLElement>("input:not(:disabled)") ?? panel.querySelector<HTMLElement>("button:not(:disabled)"))?.focus();
     });
     return () => cancelAnimationFrame(frame);
-  }, [packet, pending, selection]);
+  }, [docked, packet, pending, selection]);
 
   const open = (source: ActivityDataBinding | undefined, sourceId: string | undefined, label: string, path: string[], choose = false,
-    parameterSource?: ActivityDataParameterSource, snapshotHash?: string) => {
+    parameterSource?: ActivityDataParameterSource) => {
     setLiteral("");
-    const next = { source, sourceId, label, path, parameterSource, snapshotHash };
+    const next: Selection = { source, sourceId, label, path, parameterSource };
+    // Another choice before the first one is answered replaces it.
+    if (choose) next.chosenFrom = pendingChoice.current ? pendingChoice.current.chosenFrom : selection;
     pendingChoice.current = choose ? next : null;
     setSelection(next);
   };
-  const ready = packet && !pending && current && !refreshing && packet.result.documentRevision === host.documentRevision;
-  const shown = packet?.selection ?? selection;
+  // Beside an editor the view stays while a choice is on its way into the code.
+  const choosing = docked && pending && selection?.chosenFrom !== undefined;
+  const shown = packet?.selection ?? (choosing ? selection.chosenFrom : selection);
   // Members are browsable only while both the listing and the focused answer enable member reads.
   const memberNavigation = listedMemberReads && (!expressionType || !packet || packet.result.memberReadsEnabled === true);
   const model = packet ? activityDataMemberBrowser(memberNavigation ? packet.result : { ...packet.result, memberReadsEnabled: false },
     packet.source.id, packet.selection.path, labels) : null;
   // A host that splits member paths on '.' cannot name a dotted member; an empty name just leaves the button off (#6692).
   const literalRefused = plainMemberNames && literal.includes(".");
-  const literalPath = shown && (!plainMemberNames || isPlainMemberName(literal)) ? appendActivityDataMember(shown.path, literal) : null;
+  // Opening a member empties the field while the old view is still shown, so a second Enter would open the empty name there.
+  const literalPath = packet && packet.selection === selection && (!plainMemberNames || isPlainMemberName(literal))
+    ? appendActivityDataMember(packet.selection.path, literal) : null;
   // The chooser scrolls inside its popover; keep the reason in view next to the input it explains.
   useEffect(() => { if (literalRefused) literalGuidanceRef.current?.scrollIntoView?.({ block: "nearest" }); }, [literalRefused]);
   const canonicalRoot = packet?.selection.path.length === 0 && packet.source.binding ? packet.source.binding : selection?.source;
   const canonicalParameter = packet?.source.parameterSource ?? selection?.parameterSource;
   const selectedId = packet?.source.id ?? selection?.sourceId;
   const changePath = (path: string[], choose = false) => {
-    // Moving away cancels a choice even while a newer draft revision keeps this view from moving yet.
-    if (!choose) pendingChoice.current = null;
     if (path.length > 0 && !memberNavigation) return;
-    if ((canonicalRoot || expressionType && canonicalParameter) && shown && current)
-      open(canonicalRoot, selectedId, shown.label, path, choose, canonicalParameter ?? undefined, packet?.result.snapshotHash ?? selection?.snapshotHash);
+    if ((canonicalRoot || expressionType && canonicalParameter) && shown)
+      open(canonicalRoot, selectedId, shown.label, path, choose, canonicalParameter ?? undefined);
+  };
+
+  const goBack = () => {
+    // Beside an editor a waiting choice is a step ahead of the view that is shown.
+    const path = (docked && pendingChoice.current ? shown : selection ?? shown)?.path ?? [];
+    if (memberNavigation && path.length) { changePath(path.slice(0, -1)); return; }
+    pendingChoice.current = null;
+    setSelection(null);
   };
 
   return <div ref={rootRef} className="wf-data-members" aria-busy={pending || refreshing || undefined}>
-    {result.target?.type ? <p className="wf-data-chooser-note">Input type: {activityDataTypeLabel(result.target.type)}</p> : null}
+    {result.target?.type && !docked ? <p className="wf-data-chooser-note">Input type: {activityDataTypeLabel(result.target.type)}</p> : null}
     {shown ? <>
       <div className="wf-data-member-heading">
-        <StudioButton type="button" size="sm" onClick={() => memberNavigation && (selection?.path ?? shown.path).length ? changePath((selection?.path ?? shown.path).slice(0, -1)) : setSelection(null)}>Back</StudioButton>
+        <StudioButton type="button" size="sm" onClick={goBack}>Back</StudioButton>
         <strong>{shown.label}</strong>
       </div>
-      {memberNavigation ? <nav aria-label="Member path" className="wf-data-member-path">
+      {memberNavigation && shown.path.length ? <nav aria-label="Member path" className="wf-data-member-path">
         {activityDataBreadcrumbs(shown.path).map(crumb => <StudioButton key={crumb.key} type="button"
           aria-current={crumb.memberPath.length === shown.path.length ? "location" : undefined}
-          disabled={!current || pending} onClick={() => changePath(crumb.memberPath)}>{crumb.label}</StudioButton>)}
+          onClick={() => changePath(crumb.memberPath)}>{crumb.label}</StudioButton>)}
       </nav> : null}
-      <StudioButton type="button" className="wf-data-member-use" disabled={!ready || !!model?.reason || !(expressionType ? packet?.source.parameterSource : packet?.source.binding)}
+      <StudioButton type="button" className="wf-data-member-use" disabled={!!model?.reason || !(expressionType ? packet?.source.parameterSource : packet?.source.binding)}
         onClick={() => changePath(shown.path, true)}>{shown.path.length ? "Use this value" : "Use whole value"}</StudioButton>
       {model?.typeLabel ? <p className="wf-data-chooser-note">{model.typeLabel}{model.typeKnowledge === "deferred" ? " · Checked when the workflow runs" : ""}</p> : null}
       {error ? <div className="wf-data-chooser-notice" role="alert"><span>{error}</span>
@@ -177,51 +206,53 @@ export function ActivityDataMemberBrowser({ host, target, result, current, refre
       {!packet && pending ? <SkeletonRows rows={3} label="Loading members" /> : null}
       {model ? <>
         {model.information ? <p className="wf-data-chooser-note" role={model.reason ? "status" : undefined}>{model.information}</p> : null}
+        {model.members.length ? <p className="wf-data-chooser-group-label">Or choose a part of it</p> : null}
         {model.members.length ? <div className="wf-data-chooser-list" role="listbox" aria-label="Members">
-          {model.members.map(member => <StudioButton key={member.key} type="button" role="option" aria-selected={false} tabIndex={-1}
-            aria-disabled={!ready || !!member.unavailableReason || undefined} className="wf-data-chooser-option" onKeyDown={activateOption} onClick={() => {
-              if (ready && !member.unavailableReason) changePath(member.memberPath, member.shape.kind === "scalar" || member.shape.kind === "collection");
+          {model.members.map((member, index) => <StudioButton key={member.key} type="button" role="option" aria-selected={false} tabIndex={docked && index === 0 ? 0 : -1}
+            aria-disabled={!!member.unavailableReason || undefined} className="wf-data-chooser-option" onKeyDown={activateOption} onClick={() => {
+              if (!member.unavailableReason) changePath(member.memberPath, !member.hasParts);
             }}>
             <span className="wf-data-chooser-option-label">{member.serializedName === "" ? '"" (empty name)' : member.serializedName}</span>
             <span className="wf-data-chooser-option-type" title={activityDataTypeLabel(member.shape.type) ?? undefined}>{activityDataTypeLabel(member.shape.type)}</span>
             {member.unavailableReason ? <small>{member.unavailableReason}</small>
-              : member.shape.kind === "scalar" || member.shape.kind === "collection" ? null : <ChevronRight size={12} aria-hidden="true" />}
+              : member.hasParts ? <ChevronRight size={12} aria-hidden="true" /> : null}
           </StudioButton>)}
         </div> : null}
         {model.allowLiteral ? <div className="wf-data-member-literal">
-          <StudioField label="Member name"><input aria-label="Member name" value={literal} disabled={!ready}
+          <StudioField label="Member name"><input aria-label="Member name" value={literal}
             aria-invalid={literalRefused || undefined} aria-describedby={literalRefused ? literalGuidanceId : undefined}
             onChange={event => setLiteral(event.target.value)} onKeyDown={event => {
-              if (event.key === "Enter") { event.preventDefault(); if (ready && literalPath) changePath(literalPath); }
+              if (event.key === "Enter") { event.preventDefault(); if (literalPath) changePath(literalPath); }
             }} /></StudioField>
           {literalRefused ? <p ref={literalGuidanceRef} id={literalGuidanceId} className="wf-data-chooser-note" role="status">{plainMemberNameGuidance}</p> : null}
-          <StudioButton type="button" disabled={!ready || !literalPath}
+          <StudioButton type="button" disabled={!literalPath}
             onClick={() => { if (literalPath) changePath(literalPath); }}>
             {literal === "" && !plainMemberNames ? "Open empty member" : "Open member"}
           </StudioButton>
         </div> : null}
       </> : null}
     </> : <>
+      {docked && allFamilies.length ? <StudioSearchInput aria-label="Search data" placeholder="Search data" value={search} onChange={event => setSearch(event.target.value)} /> : null}
       {families.map(family => <div key={family.family} className="wf-data-chooser-group" role="group" aria-label={family.label}>
         <div className="wf-data-chooser-group-label">{family.label}</div>
         <div role="listbox" aria-label={family.label}>
-          {family.options.map(option => <StudioButton key={option.source.id} type="button" role="option" aria-selected={false} tabIndex={-1}
-            className="wf-data-chooser-option" aria-disabled={!!option.unavailableReason || !current || undefined} onKeyDown={activateOption}
+          {family.options.map((option, index) => <StudioButton key={option.source.id} type="button" role="option" aria-selected={false} tabIndex={docked && index === 0 ? 0 : -1}
+            className="wf-data-chooser-option" aria-disabled={!!option.unavailableReason || undefined} onKeyDown={activateOption}
             onClick={() => {
-              if (!current || option.unavailableReason || !(expressionType ? option.source.parameterSource : option.source.binding)) return;
+              if (option.unavailableReason || !(expressionType ? option.source.parameterSource : option.source.binding)) return;
               open(option.source.binding ?? undefined, option.source.id, option.label, [],
-                !memberNavigation || option.source.shape?.kind === "scalar" || option.source.shape?.kind === "collection", option.source.parameterSource ?? undefined, result.snapshotHash ?? undefined);
+                !memberNavigation || !option.hasParts, option.source.parameterSource ?? undefined);
             }}>
             <span className="wf-data-chooser-option-label">{option.label}{option.disambiguation ? ` · ${option.disambiguation}` : ""}{option.shadowed ? " (outer scope)" : ""}</span>
             <span className="wf-data-chooser-option-type" title={option.typeLabel ?? undefined}>{option.typeLabel}</span>
-            {option.unavailableReason ? <small>{option.unavailableReason}</small> : memberNavigation ? <ChevronRight size={12} aria-hidden="true" /> : null}
+            {option.unavailableReason ? <small>{option.unavailableReason}</small> : memberNavigation && option.hasParts ? <ChevronRight size={12} aria-hidden="true" /> : null}
           </StudioButton>)}
         </div>
       </div>)}
-      {families.length === 0 ? <p className="wf-data-chooser-note">No earlier data is available for this input.</p> : null}
+      {families.length === 0 ? <p className="wf-data-chooser-note">{wanted ? "No data has this name." : "No earlier data is available for this input."}</p> : null}
       {result.hasMoreSources ? <p className="wf-data-chooser-note">More sources exist than this browser can show.</p> : null}
     </>}
-    {pending || refreshing ? <p className="wf-data-chooser-note" role="status">Updating for your latest changes…</p> : null}
+    {(docked ? choosing && host.saving : pending || refreshing) ? <p className="wf-data-chooser-note" role="status">Updating for your latest changes…</p> : null}
   </div>;
 }
 

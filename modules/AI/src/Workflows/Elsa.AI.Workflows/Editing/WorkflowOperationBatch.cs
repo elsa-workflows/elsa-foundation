@@ -5,6 +5,7 @@ using System.Text.RegularExpressions;
 using Elsa.Activities.Design.Core.Models;
 using Elsa.AI.Core;
 using Elsa.AI.Workflows.Drafts;
+using Elsa.AI.Workflows.Versions;
 
 namespace Elsa.AI.Workflows.Editing;
 
@@ -346,7 +347,7 @@ internal static partial class WorkflowOperationBatch
         // Ids the document still holds in its side tables (layout, presentation) are never reused for a new node either.
         foreach (var id in snapshot.ReservedIds) existingIds.Add(id);
         var connections = snapshot.Graph.Connections
-            .Select(edge => new Connection(edge.Source, edge.Target, Port(edge.SourcePort), string.IsNullOrEmpty(edge.TargetPort) ? null : edge.TargetPort)).ToList();
+            .Select(edge => new Connection(edge.Source, edge.Target, WorkflowVersionStructure.NormalizePort(edge.SourcePort), string.IsNullOrEmpty(edge.TargetPort) ? null : edge.TargetPort)).ToList();
         var frozen = new List<FrozenOperation>();
 
         foreach (var operation in operations)
@@ -394,9 +395,9 @@ internal static partial class WorkflowOperationBatch
                 ["index"] = item.Index, ["kind"] = item.Kind, ["nodeId"] = item.NodeId, ["risk"] = RiskName(item.Risk),
                 ["reasons"] = new JsonArray(item.Reasons.Select(reason => (JsonNode)JsonValue.Create(reason)!).ToArray()), ["summary"] = item.Summary
             }).ToArray()),
-            ["clears"] = new JsonArray("testRunResult", "publishedArtifactAssociation"),
+            ["clears"] = new JsonArray("testRunResult"),
             ["summary"] = (highComplexity ? $"A high-complexity batch of {frozen.Count} operations (above the declared limit of {ComplexityLimit}); it is applied whole or not at all. " : "")
-                + "Applies these operations together to the unsaved working draft as one designer-history step. The last test-run result and published-artifact association are cleared and Undo does not restore them. Saving and publishing remain explicit."
+                + "Applies these operations together to the unsaved working draft as one designer-history step. The last test-run result is cleared and Undo does not restore it. Saving and publishing remain explicit."
         }) preview[name] = value?.DeepClone();
         return (new(JsonSerializer.SerializeToElement(arguments, JsonOptions), JsonSerializer.SerializeToElement(preview, JsonOptions), risk, frozen), null);
 
@@ -600,7 +601,7 @@ internal static partial class WorkflowOperationBatch
                 return (null, Reference(connect.Index, "connect", $"'{owner.Id}' is added by this batch, so whether it is a flowchart cannot be confirmed yet; connect its activities in a following batch."));
             if (owner.Slots!.FirstOrDefault(slot => slot.Id == source.Slot)?.Mode != "flowchart")
                 return (null, Reference(connect.Index, "connect", $"the slot '{source.Slot}' of {Label(owner)} is not a flowchart, so it has no connections."));
-            var port = Port(connect.SourcePort);
+            var port = WorkflowVersionStructure.NormalizePort(connect.SourcePort);
             if (connections.Any(edge => edge.Source == source.Id && edge.Target == target.Id && edge.SourcePort == port))
                 return (null, Reference(connect.Index, "connect", $"{Label(source)} is already connected to {Label(target)} from '{port}'."));
             connections.Add(new(source.Id, target.Id, port, connect.TargetPort));
@@ -621,7 +622,7 @@ internal static partial class WorkflowOperationBatch
             var (target, targetProblem) = Resolve(disconnect.Index, "disconnect", disconnect.Target);
             if (targetProblem is not null) return (null, targetProblem);
             var matches = connections.Where(edge => edge.Source == source!.Id && edge.Target == target!.Id
-                && (disconnect.SourcePort is null || edge.SourcePort == Port(disconnect.SourcePort))).ToArray();
+                && (disconnect.SourcePort is null || edge.SourcePort == WorkflowVersionStructure.NormalizePort(disconnect.SourcePort))).ToArray();
             if (matches.Length == 0)
                 return (null, Reference(disconnect.Index, "disconnect", $"{Label(source!)} is not connected to {Label(target!)}" + (disconnect.SourcePort is null ? "." : $" from '{disconnect.SourcePort}'.")));
             if (matches.Length > 1)
@@ -725,7 +726,6 @@ internal static partial class WorkflowOperationBatch
         _ => "admin"
     };
 
-    private static string Port(string? port) => string.IsNullOrEmpty(port) ? "Done" : port;
     private static string Label(Node node) => $"'{Clip(node.DisplayName, 80)}' [{node.Id}]";
     private static string SlotList(Node node) => node.Slots is { Count: > 0 } slots ? string.Join(", ", slots.Select(slot => $"'{slot.Id}' ({slot.Mode}, {slot.Cardinality})")) : "none";
     private static string InputList(ActivityAuthoringCatalogEntry entry)

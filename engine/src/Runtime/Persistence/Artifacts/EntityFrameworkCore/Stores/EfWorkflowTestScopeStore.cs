@@ -231,7 +231,8 @@ public sealed class EfWorkflowTestScopeStore(
 
             var revision = checked(row.Revision + 1);
             var content = RuntimeArtifactJson.Serialize(record with { InlineStart = outcome, HeldInlineAttempt = outcome is null ? null : heldAttempt });
-            var schema = RuntimeWorkflowTestScopeEfModule.SchemaVersion;
+            var schema = RuntimeSchemaWriteVersion.For(_context, RuntimeWorkflowTestScopeEfModule.SchemaFamily,
+                RuntimeWorkflowTestScopeEfModule.SchemaVersion, row.SchemaVersion);
             await using var transaction = await _context.Database.BeginTransactionAsync(cancellationToken);
             if (await exact.Where(x => x.Revision == row.Revision).ExecuteUpdateAsync(update => update
                     .SetProperty(x => x.Revision, revision).SetProperty(x => x.ContentJson, content)

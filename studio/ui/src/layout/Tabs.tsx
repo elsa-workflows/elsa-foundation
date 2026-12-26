@@ -5,7 +5,8 @@ export interface StudioTabItem {
   label: string;
   disabled?: boolean;
   icon?: React.ReactNode;
-  trailing?: React.ReactNode;
+  /** The number of items on the tab, also when it is 0. */
+  count?: number;
   /** Link to a tabpanel index, or use `null` when the view has no tabpanel. */
   panelIndex?: number | null;
 }
@@ -147,13 +148,14 @@ export function StudioTabs({
             // Roving tabindex: only the active tab is in the sequential tab order; arrows reach the rest.
             tabIndex={isActive ? 0 : -1}
             className={isActive ? "active" : ""}
+            aria-description={tab.count === undefined ? undefined : `${tab.count} ${tab.count === 1 ? "item" : "items"}`}
             title={tab.label}
             disabled={tab.disabled}
             onClick={() => onSelect(tab.id)}
           >
             {tab.icon ? <span className="studio-tab-icon" aria-hidden="true">{tab.icon}</span> : null}
             <span>{tab.label}</span>
-            {tab.trailing}
+            {tab.count === undefined ? null : <span className="studio-tab-count" aria-hidden="true">{tab.count}</span>}
           </button>
         );
       })}

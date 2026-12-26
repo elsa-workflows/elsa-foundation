@@ -1524,7 +1524,7 @@
           "Microsoft.EntityFrameworkCore.Relational": "[10.0.10, )"
         }
       },
-      "elsa.decisions.workflows.actor": {
+      "elsa.decisions.workflows": {
         "type": "Project",
         "dependencies": {
           "CShells.Abstractions": "[0.0.36, )",

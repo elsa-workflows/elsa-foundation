@@ -1416,9 +1416,6 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
     internal INativeHostedComposites? HostedComposites => options.HostedComposites;
     internal bool DefaultOnNull => _wf.DefaultOnNull;
 
-    internal IReadOnlyList<string> Running(string frame) =>
-        [.. _s.Frames.Values.Where(f => f.Parent == frame && f.Incident is null).Select(f => f.Id), .. _s.Agenda.Where(w => !w.Resume && !w.Gone && w.Parent == frame).Select(w => w.Frame)];
-
     internal void Cancel(string frame)
     {
         if (_s.Frames.Remove(frame, out var f))
@@ -1632,7 +1629,6 @@ public sealed partial class CompositeContext
     public Node Node { get; }
     public string FrameId => _frame.Id;
     public IReadOnlyList<Node> Children => Node.Children;
-    public IReadOnlyList<string> Running => _burst.Running(_frame.Id);
     /// <summary>The private state, or null before the first <see cref="SetState{T}"/>.</summary>
     public T? ReadState<T>() where T : class => Values.To<T>(_frame.State);
     /// <summary>The node whose start trigger (an HTTP request, an event) is still to be delivered, if any.</summary>
@@ -1678,10 +1674,7 @@ public sealed partial class CompositeContext
     /// <summary>Whether this composite still runs: it has not completed, faulted or been cancelled.</summary>
     internal bool Live => _burst.Live(_frame);
 
-    public string Schedule(Node child, string? tag = null, IReadOnlyDictionary<string, JsonNode?>? scope = null) =>
-        ScheduleChild(child, tag, scope, retryable: false);
-
-    internal string ScheduleChild(Node child, string? tag, IReadOnlyDictionary<string, JsonNode?>? scope, bool retryable)
+    internal string Schedule(Node child, string? tag, IReadOnlyDictionary<string, JsonNode?>? scope, bool retryable)
     {
         var owned = Node.CompositeVariables is { Count: > 0 } ? OwnedLexicalScopes().Single() : null;
         return _burst.Schedule(_frame, child, tag, scope, owned, retryable);

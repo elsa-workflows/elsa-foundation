@@ -2,7 +2,7 @@
 
 Computes every package's version, the affected set and each package's input fingerprint for one commit, against
 one revision of the last-published record
-([spec 150](../../specs/150-package-version-computation/spec.md),
+([spec 150](https://github.com/elsa-workflows/elsa-foundation/blob/2e994579112fb01293ac4055591416990131a8bb/specs/150-package-version-computation/spec.md),
 [ADR 0067](../../docs/adr/0067-package-versioning-uses-two-lines-with-computed-patch.md)). Packing (#2080) and
 publishing (#2082) read its output; it packs, pushes and records nothing itself. The publisher beside it does the
 pushing and the recording, and the Packages workflow runs it ([Publishing](#publishing)).
@@ -36,7 +36,7 @@ default, `auto`, is what publishing uses.
 Only git objects: the commit being built, the commit each record entry names, and the
 [dependency map](../../docs/maps/README.md#dependency-map-dataset) for each of them, which is its sole source of
 package ids, version lines, project paths, ownership and the packages each nuspec lists. A commit from before
-[spec 259](../../specs/259-derived-dependency-map/spec.md) carries the map committed at `docs/maps/dependency-map.json`,
+[spec 259](https://github.com/elsa-workflows/elsa-foundation/blob/0ca147264ba72bca1bfa7b8a6e8aae30e52f418d/specs/259-derived-dependency-map/spec.md) carries the map committed at `docs/maps/dependency-map.json`,
 and the calculator reads that copy as it is, so the inputs recorded for those publishes never move. Any other commit
 has the map derived from its own tree by the scan the maps generator runs (`tools/maps/Elsa.Maps.Projects`): its project
 files, `Directory.Build.props` files, `VersionLines.props`, `Directory.Packages.props` and lock files. A tree the scan
@@ -109,7 +109,7 @@ directly, and each the dependency map records as a pinned-transitive edge, a pac
 dependencies whose pin `CentralPackageTransitivePinningEnabled` writes into its nuspec. So a pin bump advances exactly
 the packages whose nuspec lists that package, and a package whose set of pinned-transitive edges changes advances
 although no pin moved; a reason such as `Directory.Packages.props: Microsoft.OpenApi, pinned transitively (changed)`
-names the edge. Spec 150's [Decisions](../../specs/150-package-version-computation/spec.md#decisions) record exactly
+names the edge. Spec 150's [Decisions](https://github.com/elsa-workflows/elsa-foundation/blob/2e994579112fb01293ac4055591416990131a8bb/specs/150-package-version-computation/spec.md#decisions) record exactly
 which files those are, and the rules on top: Line A moving as one, tool packages, and a major change reaching the
 packages that reference it.
 

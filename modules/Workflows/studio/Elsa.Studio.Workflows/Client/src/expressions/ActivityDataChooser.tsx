@@ -5,6 +5,7 @@ import {
   useEffect,
   useId,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
   type KeyboardEvent as ReactKeyboardEvent,
@@ -86,13 +87,13 @@ export function useActivityDataSelectionAvailable() {
 type SourcesView =
   | { status: "loading" }
   | { status: "failed" }
-  | { status: "answered"; result: ActivityDataContextResult; requestedBase: string; ownerContext?: object; refreshing?: boolean };
+  | { status: "answered"; result: ActivityDataContextResult; ownerContext?: object; refreshing?: boolean };
 
 /**
  * Loads the sources for one input while the browser is open, page by page. A request answers one document revision
  * and target: an edit, a target switch or closing aborts it, and a late answer is dropped. While a newer revision is
- * asked about, the previous list stays in place, marked as updating. A stale answer while the editor's own save is in
- * flight, or caused by a save it has since acknowledged, is waited out and asked again; nothing here saves.
+ * asked about, the previous list stays in place, marked as updating. While the editor's own save is in flight nothing is
+ * asked: the server can already have the save, and refuses a question about the revision before it. Nothing here saves.
  */
 export function useActivityDataSources(host: ActivityDataSelectionHost | null, target: ActivityDataTarget, open: boolean, expressionType?: string) {
   const [view, setView] = useState<SourcesView>({ status: "loading" });
@@ -102,39 +103,33 @@ export function useActivityDataSources(host: ActivityDataSelectionHost | null, t
   hostRef.current = host;
   const documentRevision = host?.documentRevision;
   const requestSources = host?.requestSources;
-  const baseRevision = host?.baseRevision ?? "";
+  const baseRevision = host?.baseRevision;
   const ownerContext = host?.ownerContext;
   const saving = host?.saving === true;
 
   useEffect(() => {
     if (!open || !requestSources) return;
-    const controller = new AbortController();
-    activeRequest.current = controller;
-    const requestedBase = hostRef.current?.baseRevision ?? "";
-    const request = { nodeId: target.nodeId, inputKey: target.inputKey };
     setView(previous => previous.status === "answered" && listsSources(previous.result)
       ? { ...previous, refreshing: true }
       : { status: "loading" });
+    if (saving) return;
+    const controller = new AbortController();
+    activeRequest.current = controller;
+    const request = { nodeId: target.nodeId, inputKey: target.inputKey };
     collectSourcePages(skip => requestSources(request, controller.signal, skip, expressionType ? { expressionType, includeMemberShapes: true } : undefined), controller.signal).then(
-      result => { if (!controller.signal.aborted && hostRef.current?.ownerContext === ownerContext) setView({ status: "answered", result, requestedBase, ownerContext }); },
+      result => { if (!controller.signal.aborted && hostRef.current?.ownerContext === ownerContext) setView({ status: "answered", result, ownerContext }); },
       () => { if (!controller.signal.aborted) setView({ status: "failed" }); }
     );
     return () => controller.abort();
-  }, [attempt, documentRevision, open, requestSources, target.inputKey, target.nodeId, expressionType, ownerContext]);
+  }, [attempt, documentRevision, baseRevision, saving, open, requestSources, target.inputKey, target.nodeId, expressionType, ownerContext]);
 
   const retry = useCallback(() => setAttempt(current => current + 1), []);
-  const stale = view.status === "answered" && view.result.state === "stale";
-  const olderBase = view.status === "answered" && view.requestedBase !== baseRevision;
-  const staleForOlderBase = stale && olderBase;
-  useEffect(() => {
-    if (open && olderBase && !saving) retry();
-  }, [open, retry, saving, olderBase]);
 
   const refuse = useCallback((result: ActivityDataContextResult) => {
     activeRequest.current?.abort();
-    setView({ status: "answered", result: { ...result, sources: [], target: null, memberReadsEnabled: false, expressionParametersEnabled: false }, requestedBase: hostRef.current?.baseRevision ?? "", ownerContext: hostRef.current?.ownerContext });
+    setView({ status: "answered", result: { ...result, sources: [], target: null, memberReadsEnabled: false, expressionParametersEnabled: false }, ownerContext: hostRef.current?.ownerContext });
   }, []);
-  return { view: view.status === "answered" && view.ownerContext !== ownerContext ? { status: "loading" as const } : view, retry, refuse, awaitingSave: stale && (saving || staleForOlderBase) };
+  return { view: view.status === "answered" && view.ownerContext !== ownerContext ? { status: "loading" as const } : view, retry, refuse };
 }
 
 interface ActivityDataBrowserProps {
@@ -142,7 +137,8 @@ interface ActivityDataBrowserProps {
   host: ActivityDataSelectionHost;
   target: ActivityDataTarget;
   inputLabel: string;
-  anchorRef: RefObject<HTMLElement | null>;
+  /** The control that opened the browser as a popover. Without it, the browser is a part of the page that stays open. */
+  anchorRef?: RefObject<HTMLElement | null>;
   open: boolean;
   current: ActivityResultReference | null;
   onSelect(binding: ActivityDataBinding): void;
@@ -151,11 +147,13 @@ interface ActivityDataBrowserProps {
 }
 
 /**
- * The shared source browser: a non-modal popover anchored to the control that opened it. Callers key it by target, so
- * a pending choice can never land in another activity's input.
+ * The shared source browser: a non-modal popover anchored to the control that opened it, or a panel beside a large editor.
+ * Callers key it by target, so a pending choice can never land in another activity's input.
  */
-export function ActivityDataBrowser({ host, target, inputLabel, anchorRef, open, current, onSelect, onClose, expression }: ActivityDataBrowserProps) {
-  const { view, retry, refuse, awaitingSave } = useActivityDataSources(host, target, open, expression?.type);
+export function ActivityDataBrowser({ host: latestHost, target, inputLabel, anchorRef, open, current, onSelect, onClose, expression }: ActivityDataBrowserProps) {
+  const docked = !anchorRef;
+  const { host, sendNow } = useRequestsAfterTyping(latestHost, docked);
+  const { view, retry, refuse } = useActivityDataSources(host, target, open, expression?.type);
   const memberEnabled = view.status === "answered" && listsSources(view.result) && (expression
     ? view.result.expressionParametersEnabled === true && view.result.expressionType === expression.type : view.result.memberReadsEnabled === true);
   const panelRef = useRef<HTMLDivElement>(null);
@@ -196,8 +194,7 @@ export function ActivityDataBrowser({ host, target, inputLabel, anchorRef, open,
       }
       return;
     }
-    // A refresh that ends without a listing (failed, refused, or waiting out a save) drops the pending choice
-    // silently: there is no newer list to say anything about.
+    // A refresh that fails or is refused drops the pending choice silently: there is no newer list to say anything about.
     if (waitingFor && (view.status === "failed" || view.status === "answered" && !listsSources(view.result))) setWaitingFor(null);
   }, [commit, currentListing, view, waitingFor]);
 
@@ -211,14 +208,14 @@ export function ActivityDataBrowser({ host, target, inputLabel, anchorRef, open,
 
   // Move focus into the browser once it is placed, and again when its content settles, unless the author already
   // moved focus to another of its controls.
-  const contentKey = view.status === "answered" ? `${view.result.state}:${groups.length}:${awaitingSave}` : view.status;
+  const contentKey = view.status === "answered" ? `${view.result.state}:${groups.length}` : view.status;
   const focusFrame = useRef<number | null>(null);
   const cancelPendingFocus = useCallback(() => {
     if (focusFrame.current !== null) cancelAnimationFrame(focusFrame.current);
     focusFrame.current = null;
   }, []);
   useLayoutEffect(() => {
-    if (!open) return;
+    if (!open || docked) return;
     focusFrame.current = requestAnimationFrame(() => {
       focusFrame.current = null;
       const panel = panelRef.current;
@@ -234,9 +231,10 @@ export function ActivityDataBrowser({ host, target, inputLabel, anchorRef, open,
       preferred.focus();
     });
     return cancelPendingFocus;
-  }, [cancelPendingFocus, contentKey, open]);
+  }, [cancelPendingFocus, contentKey, docked, open]);
 
   const handleKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
+    if (docked && (event.key === "Escape" || event.key === "Tab")) return;
     if (event.key === "Escape") {
       event.preventDefault();
       event.stopPropagation();
@@ -260,7 +258,7 @@ export function ActivityDataBrowser({ host, target, inputLabel, anchorRef, open,
       onClose(event.shiftKey ? "previous" : "next");
       return;
     }
-    if (memberEnabled && event.target instanceof HTMLInputElement) return;
+    if (memberEnabled && event.target instanceof HTMLInputElement && !(docked && event.key === "ArrowDown")) return;
     const options = [...(panelRef.current?.querySelectorAll<HTMLElement>("[role='option']") ?? [])];
     if (options.length === 0) return;
     const index = options.findIndex(option => option === event.target);
@@ -274,58 +272,91 @@ export function ActivityDataBrowser({ host, target, inputLabel, anchorRef, open,
     else if (event.key === "End") move(options.length - 1);
   };
 
-  return (
-    <AnchoredPopover
-      anchorRef={anchorRef}
-      open={open}
-      className="wf-data-chooser"
-      minWidth={288}
-      maxHeight={360}
-      keepAnchorVisible
-      onDismiss={reason => onClose(reason === "anchor-hidden" ? "none" : "opener")}
+  const panel = (
+    <div
+      ref={panelRef}
+      className="wf-data-chooser-panel"
+      role={docked ? "region" : "dialog"}
+      aria-labelledby={headingId}
+      tabIndex={-1}
+      onKeyDown={handleKeyDown}
+      // Someone who goes to the data after typing finds it up to date.
+      onPointerEnter={sendNow}
+      onFocus={sendNow}
+      onClick={sendNow}
     >
-      <div
-        ref={panelRef}
-        className="wf-data-chooser-panel"
-        role="dialog"
-        aria-labelledby={headingId}
-        tabIndex={-1}
-        onKeyDown={handleKeyDown}
-      >
-        <div className="wf-data-chooser-heading">
-          <span id={headingId}>Choose data for {inputLabel}</span>
-          <small>{memberEnabled ? "Earlier outputs, workflow inputs and variables." : <>Outputs of activities that run before {consumerLabel}.</>}</small>
-        </div>
-        {memberEnabled && view.status === "answered" ? <ActivityDataMemberBrowser
-          host={host} target={target} result={view.result} current={!!currentListing && view.result.baseRevision === host.baseRevision}
-          refreshing={view.refreshing === true} onSelect={commit} onRefusal={refuse} onRefresh={retry}
-          expression={expression ? { type: expression.type, onSelect: (result, source) => {
-            // Insertion focuses the editor before React removes the chooser.
-            cancelPendingFocus();
-            expression.onSelect(result, source);
-            onClose("none");
-          } } : undefined} />
-          : expression && view.status === "answered" && (listsSources(view.result) || view.result.state === "incompatible" && view.result.code === "activity-data.parameter-response-unreadable") ? <p className="wf-data-chooser-note" role="status">This server does not support compatible expression data insertion. Your expression is preserved.</p>
-          : <ActivityDataBrowserContent
-          view={view}
-          awaitingSave={awaitingSave}
-          groups={groups}
-          current={current}
-          inputLabel={inputLabel}
-          consumerLabel={consumerLabel}
-          waitingFor={waitingFor?.id ?? null}
-          onRetry={retry}
-          onChoose={choose}
-        />}
-        {lostChoice ? <p className="wf-data-chooser-note wf-data-chooser-lost" role="status">{lostChoice}</p> : null}
+      <div className="wf-data-chooser-heading">
+        <span id={headingId}>{docked ? "Data" : `Choose data for ${inputLabel}`}</span>
+        <small>{memberEnabled ? "Earlier outputs, workflow inputs and variables." : <>Outputs of activities that run before {consumerLabel}.</>}</small>
       </div>
-    </AnchoredPopover>
+      {memberEnabled && view.status === "answered" ? <ActivityDataMemberBrowser
+        host={host} target={target} result={view.result} current={!!currentListing && view.result.baseRevision === host.baseRevision}
+        docked={docked} refreshing={view.refreshing === true} onSelect={commit} onRefusal={refuse} onRefresh={retry}
+        expression={expression ? { type: expression.type, onSelect: (result, source) => {
+          // Insertion focuses the editor before React removes the chooser.
+          cancelPendingFocus();
+          expression.onSelect(result, source);
+          onClose("none");
+        } } : undefined} />
+        : expression && view.status === "answered" && (listsSources(view.result) || view.result.state === "incompatible" && view.result.code === "activity-data.parameter-response-unreadable") ? <p className="wf-data-chooser-note" role="status">This server does not support compatible expression data insertion. Your expression is preserved.</p>
+        : <ActivityDataBrowserContent
+        view={view}
+        groups={groups}
+        current={current}
+        inputLabel={inputLabel}
+        consumerLabel={consumerLabel}
+        waitingFor={waitingFor?.id ?? null}
+        onRetry={retry}
+        onChoose={choose}
+      />}
+      {lostChoice ? <p className="wf-data-chooser-note wf-data-chooser-lost" role="status">{lostChoice}</p> : null}
+    </div>
   );
+  return anchorRef ? <AnchoredPopover
+    anchorRef={anchorRef}
+    open={open}
+    className="wf-data-chooser"
+    minWidth={288}
+    maxHeight={360}
+    keepAnchorVisible
+    onDismiss={reason => onClose(reason === "anchor-hidden" ? "none" : "opener")}
+  >{panel}</AnchoredPopover> : panel;
 }
 
-function ActivityDataBrowserContent({ view, awaitingSave, groups, current, inputLabel, consumerLabel, waitingFor, onRetry, onChoose }: {
+const typingPause = 400;
+
+/**
+ * Beside an editor the document changes with every key. The view follows each change at once, but its request waits until
+ * the typing pauses. `sendNow` skips that wait, for an author who goes to the data.
+ */
+function useRequestsAfterTyping(host: ActivityDataSelectionHost, enabled: boolean) {
+  const sendAt = useRef(0);
+  const waiting = useRef(new Set<() => void>());
+  const { documentRevision, requestSources: request } = host;
+  const seenRevision = useRef(documentRevision);
+  // A layout effect, so the wait is set before the effects that ask for the new revision run.
+  useLayoutEffect(() => {
+    if (seenRevision.current === documentRevision) return;
+    seenRevision.current = documentRevision;
+    sendAt.current = Date.now() + typingPause;
+  }, [documentRevision]);
+  const requestSources = useCallback<ActivityDataSelectionHost["requestSources"]>(async (target, signal, ...page) => {
+    const delay = sendAt.current - Date.now();
+    if (delay > 0) await new Promise<void>(resolve => {
+      const send = () => { window.clearTimeout(timeout); waiting.current.delete(send); signal.removeEventListener("abort", send); resolve(); };
+      const timeout = window.setTimeout(send, delay);
+      waiting.current.add(send);
+      signal.addEventListener("abort", send);
+    });
+    signal.throwIfAborted();
+    return request(target, signal, ...page);
+  }, [request]);
+  const sendNow = useCallback(() => { sendAt.current = 0; waiting.current.forEach(send => send()); }, []);
+  return { host: useMemo(() => enabled ? { ...host, requestSources } : host, [enabled, host, requestSources]), sendNow };
+}
+
+function ActivityDataBrowserContent({ view, groups, current, inputLabel, consumerLabel, waitingFor, onRetry, onChoose }: {
   view: SourcesView;
-  awaitingSave: boolean;
   groups: ActivityDataProducerGroup[];
   current: ActivityResultReference | null;
   inputLabel: string;
@@ -338,7 +369,6 @@ function ActivityDataBrowserContent({ view, awaitingSave, groups, current, input
   if (view.status === "failed") {
     return <ChooserNotice tone="danger" message="Studio couldn't load the outputs. Try again." action={{ label: "Retry", run: onRetry }} />;
   }
-  if (awaitingSave) return <ChooserNotice tone="info" message="Updating for your latest changes…" />;
   const { result } = view;
   if (!listsSources(result)) {
     const refusal = describeRefusal(result);

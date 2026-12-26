@@ -204,8 +204,7 @@ internal sealed partial class EfRuntimeScheduleControlStore(RuntimeDbContext con
         row.OwnerSlotHash = control.Owner is { } owner ? Hash(owner.SlotId) : null;
         row.Revision = control.Revision;
         row.SchemaVersion = RuntimeSchemaWriteVersion.For(context, RuntimeScheduleControlEfModule.SchemaFamily,
-            control.Owner?.Continuity is null ? RuntimeScheduleControlEfModule.InitialSchemaVersion
-                : RuntimeScheduleControlEfModule.SchemaVersion, row.SchemaVersion);
+            RuntimeScheduleControlEfModule.SchemaVersion, row.SchemaVersion);
     }
 
     private static RuntimeScheduleControl ReadScoped(RuntimeScheduleControlEntity row, TriggerScope scope)
@@ -216,7 +215,7 @@ internal sealed partial class EfRuntimeScheduleControlStore(RuntimeDbContext con
 
     private static RuntimeScheduleControl Read(RuntimeScheduleControlEntity row, PersistenceScope physicalScope)
     {
-        if (row.Revision <= 0 || EfSchemaVersion.NotReadable(RuntimeScheduleControlEfModule.Chain, row.SchemaVersion))
+        if (EfSchemaVersion.NotReadable(RuntimeScheduleControlEfModule.Chain, row.SchemaVersion) || row.Revision <= 0)
             throw InvalidControl();
         var control = RuntimeArtifactJson.Deserialize<RuntimeScheduleControl>(row.ContentJson);
         if (control.Scope is null || control.Scope.Persistence != physicalScope || control.Revision != row.Revision ||
@@ -225,8 +224,7 @@ internal sealed partial class EfRuntimeScheduleControlStore(RuntimeDbContext con
             row.ScopeKeyHash != Hash(physicalScope.Value) || row.TenantKeyHash != TenantHash(control.Scope) ||
             (control.Owner is { } owner ? !MatchesOwner(row, control.DefinitionId, owner) : row.OwnerSlotHash is not null) ||
             control.Owner?.Continuity is { } continuity &&
-            (row.SchemaVersion == RuntimeScheduleControlEfModule.InitialSchemaVersion || !IsDigest(continuity.Stamp) ||
-             !IsDigest(continuity.Stimulus) || continuity.FoundationActivatedAt <= DateTimeOffset.UnixEpoch))
+            (!IsDigest(continuity.Stamp) || !IsDigest(continuity.Stimulus) || continuity.FoundationActivatedAt <= DateTimeOffset.UnixEpoch))
             throw InvalidControl();
         return control;
     }

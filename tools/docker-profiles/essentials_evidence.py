@@ -19,7 +19,7 @@ from urllib.parse import quote, urlencode
 from urllib.request import ProxyHandler, build_opener
 from uuid import uuid4
 
-from profile_acceptance import actor_activity_completions, publish_and_execute
+from profile_acceptance import activity_completions, publish_and_execute
 from server_recipe import ROOT, SERVER
 from smoke import (
     LOGIN_PATH, COOKIE_DIRECTORY, SHELL_FEATURES, WRITE_LINE, WRITE_LINE_NODE,
@@ -134,7 +134,7 @@ def wait_for_delivery(container, trigger_id, definition_id, version, publication
                 continue
             source = instance.get("sourceReferenceId")
             require(source in (None, publication["sourceReferenceId"]), "Run used a different publication reference")
-            history = actor_activity_completions(lambda path: read_json(container, path), instance,
+            history = activity_completions(lambda path: read_json(container, path), instance,
                                                  execution_id, publication["artifactId"], source, version)
             event, = [item for item in history if item["executableNodeId"] == WRITE_LINE_NODE]
             return {"deliveryId": delivery["id"], "occurrenceId": delivery["sourceOccurrenceId"],

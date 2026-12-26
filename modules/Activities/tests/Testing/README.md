@@ -86,7 +86,7 @@ git -c core.fsmonitor=false worktree add --detach "$archive/source" e1d66e87c230
 Current Behavioral tests keep activity contract and capability composition checks.
 They also exercise the real compiler's member selection and refusals and the
 validated supplied and default workflow inputs. The Native and Engine Host
-suites exercise Actor execution, including Graph boundary outcomes and scope,
+suites exercise engine execution, including Graph boundary outcomes and scope,
 Flowchart trigger entry selection, authored HTTP entries and exact schedule identity.
 
 ## Classic Graph runtime execution and recovery
@@ -101,4 +101,4 @@ dotnet test modules/Activities/tests/Graph/Tests/Elsa.Activities.Graph.Tests.csp
 
 Current Graph tests retain provider discovery, authored projection and validation,
 descriptor compatibility, boundary scope lookup and activation through the current
-registration. The Native and Engine Host suites exercise the Actor Graph workflow path.
+registration. The Native and Engine Host suites exercise the engine Graph workflow path.

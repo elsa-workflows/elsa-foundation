@@ -43,7 +43,7 @@ internal sealed class HttpPreparedRequestTransport(HttpWorkflowTriggerIndex rout
 
     public string WaitDeliveryOperationDomain => "elsa.runtime.foundation-http-wait-source.v1";
 
-    public string WaitAuthorityConflictCode => "actor-http-wait-authority-conflict";
+    public string WaitAuthorityConflictCode => "http-wait-authority-conflict";
 
     private static bool TryObject(JsonElement parent, string name, out JsonElement child)
     {

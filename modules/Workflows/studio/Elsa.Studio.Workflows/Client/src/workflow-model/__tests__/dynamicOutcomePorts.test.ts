@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { canonicalizeStateForWire, expandStateFromWire } from "../activityInputWire";
 import type { WorkflowDefinitionState } from "../workflowTypes";
-import { buildCanvas, getActivitySourcePorts } from "../workflowAdapter";
+import { buildCanvas, flowchartEdges, getActivitySourcePorts } from "../workflowAdapter";
 import { flowchartStructureKind } from "../flowchartStartNode";
-import { writeLine } from "../../__tests__/fixtures";
+import { flowchartNode, leafNode, writeLine } from "../../__tests__/fixtures";
 import type { ActivityNode } from "../workflowTypes";
 const catalog = { ...writeLine, inputs: [{ referenceKey: "Actions", name: "Actions" }], designFacets: [{ kind: "elsa.outcomes", schemaVersion: "1", payload: { ports: [], dynamicOutcomes: { kind: "valuePerItem", source: "Actions", unmatched: "Unmatched" } } }] };
 const node = (value: unknown): ActivityNode => ({ nodeId: "task", activityVersionId: "task-v1", inputs: [], outputs: [], Actions: { expression: { type: "Literal", value } } });
@@ -64,6 +64,14 @@ describe("outcome sets resolved at design time (spec 1208)", () => {
     const legacy = { ...sendHttpRequest, designFacets: [{ kind: "elsa.outcomes", schemaVersion: "1", payload: {
       ports: [outcomePort("Done"), outcomePort("Failed")], dynamicOutcomes: { kind: "valuePerItem", source: "ExpectedStatusCodes" } } }] };
     expect(getActivitySourcePorts(literal("http", "http-v1", "ExpectedStatusCodes", [200]), legacy).map(x => x.name)).toEqual(["Done", "Failed", "200", "Unmatched"]);
+  });
+  it("matches a wire and an outcome that both carry surrounding spaces", () => {
+    const js = literal("js", "js-v1", "PossibleOutcomes", [" Approved ", "Approved"]);
+    const root = flowchartNode("root", [js, leafNode("next")]);
+    root.structure!.payload.connections = [{ id: "wire", source: { nodeId: "js", port: " Approved " }, target: { nodeId: "next", port: " " } }];
+    const [edge] = flowchartEdges(root);
+    expect([edge.sourceHandle, edge.targetHandle]).toEqual(["Approved", undefined]);
+    expect(getActivitySourcePorts(js, runJavaScript).map(x => x.name)).toEqual(["Done", "Approved"]);
   });
   it("keeps a connection on a vanished port visible and flags it (US6 scenario 3)", () => {
     const js = literal("js", "js-v1", "PossibleOutcomes", ["Approved"]);

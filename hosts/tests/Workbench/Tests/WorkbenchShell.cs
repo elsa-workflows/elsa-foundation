@@ -24,8 +24,8 @@ public sealed record WorkbenchShell(
         Settings = new Dictionary<string, string>
         {
             ["DOTNET_USE_POLLING_FILE_WATCHER"] = "true",
-            [$"{FeaturesPath}:ActorDecisionsWorkflows"] = "false",
-            [$"{FeaturesPath}:ActorHttpConnections"] = "false",
+            [$"{FeaturesPath}:DecisionsWorkflows"] = "false",
+            [$"{FeaturesPath}:HttpConnections"] = "false",
             [$"{FeaturesPath}:ActivitiesHttp"] = "false",
             [$"{FeaturesPath}:WorkflowDashboardQueries"] = "false",
             [$"{FeaturesPath}:UserTasksRuntime"] = "false",

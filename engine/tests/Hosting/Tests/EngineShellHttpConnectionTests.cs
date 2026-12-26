@@ -105,7 +105,7 @@ public sealed class EngineShellHttpConnectionTests
             services.AddLogging();
             services.AddSecrets(config);
             services.AddConnections(config);
-            new ActorHttpConnectionsFeature().ConfigureServices(services);
+            new HttpConnectionsFeature().ConfigureServices(services);
             ShellHttp.Add(services, TimeSpan.FromSeconds(10));
             var runtime = new SqliteConnectionStringBuilder
             {

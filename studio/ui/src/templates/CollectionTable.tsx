@@ -18,6 +18,9 @@ export function CollectionTable<T>({ title, items, getKey, columns, onOpen, rowA
   Pick<StudioCollectionPageProps<T>, "title" | "items" | "getKey" | "columns" | "onOpen" | "rowActions" | "selection"> & { loadingLabel?: string }) {
   const cells = (render: (column: StudioCollectionPageColumn<T>, index: number) => React.ReactNode) => columns.map((column, index) =>
     <td key={column.id} role="cell" data-kind={column.kind} data-priority={column.priority}>{render(column, index)}</td>);
+  const actions = items.map(item => rowActions?.getItems(item) ?? []);
+  // Until the items are known, the column stands for the actions they can have.
+  const hasActions = rowActions && (items.length === 0 || actions.some(({ length }) => length > 0));
   const selectable = selection ? items.filter(item => canSelect(selection, item)).map(getKey) : [];
   const selectedCount = selectable.filter(key => selection?.selected.has(key)).length;
   const select = (keys: readonly string[], selected: boolean) => {
@@ -36,16 +39,16 @@ export function CollectionTable<T>({ title, items, getKey, columns, onOpen, rowA
             ref={input => { if (input) input.indeterminate = selectedCount > 0 && selectedCount < selectable.length; }}
             checked={selectedCount === selectable.length} onChange={event => select(selectable, event.currentTarget.checked)} /> : null}
           {column.header}</th>)}
-        {rowActions ? <th role="columnheader" scope="col" data-kind="actions">Actions</th> : null}</tr></thead>
+        {hasActions ? <th role="columnheader" scope="col" data-kind="actions">Actions</th> : null}</tr></thead>
       <tbody role="rowgroup">
         {items.length === 0
           ? Array.from({ length: placeholderRows }, (_, index) => <tr key={index} aria-hidden="true">{cells(() => <span className="studio-skeleton" />)}</tr>)
-          : items.map(item => <tr key={getKey(item)} role="row" aria-selected={selection?.selected.has(getKey(item))} {...studioRowInteraction<HTMLTableRowElement>(onOpen && (() => onOpen(item)))}>
+          : items.map((item, index) => <tr key={getKey(item)} role="row" aria-selected={selection?.selected.has(getKey(item))} {...studioRowInteraction<HTMLTableRowElement>(onOpen && (() => onOpen(item)))}>
               {cells((column, index) => index > 0 ? column.render(item) : selection && selectable.includes(getKey(item))
                 ? <div className="studio-collection-selectable"><input type="checkbox" className="studio-collection-select" aria-label={`Select ${selection.getLabel(item)}`}
                     checked={selection.selected.has(getKey(item))} onChange={event => select([getKey(item)], event.currentTarget.checked)} /><div><ItemName column={column} item={item} /></div></div>
                 : <ItemName column={column} item={item} />)}
-              {rowActions ? <td role="cell" data-kind="actions"><OverflowMenu ariaLabel={`Actions for ${rowActions.getLabel(item)}`} items={rowActions.getItems(item)} /></td> : null}
+              {hasActions ? <td role="cell" data-kind="actions">{actions[index].length > 0 ? <OverflowMenu ariaLabel={`Actions for ${rowActions.getLabel(item)}`} items={actions[index]} /> : null}</td> : null}
             </tr>)}
       </tbody>
     </table>

@@ -75,6 +75,22 @@ public sealed class EfSharedTransaction : IAsyncDisposable
     public static Task<EfSharedTransaction> BeginSerializableAsync(IReadOnlyList<DbContext> configuredContexts,
         CancellationToken cancellationToken = default) => BeginCoreAsync(configuredContexts, IsolationLevel.Serializable, cancellationToken);
 
+    /// <summary>
+    /// Whether <paramref name="context"/> reaches its database through its own options, so that a serializable transaction can open its
+    /// own connection to it: not through a connection that the caller supplied, or a connection string that was set later.
+    /// </summary>
+    public static bool OwnsTarget(DbContext context)
+    {
+        if (!context.Database.IsRelational())
+            return false;
+        var relational = context.GetService<IDbContextOptions>().Extensions.OfType<RelationalOptionsExtension>().Single();
+        if (relational.Connection is not null || string.IsNullOrEmpty(relational.ConnectionString))
+            return false;
+        // EF adds an application name to the connection string of a SQL Server context, so only another context tells what the options lead to.
+        using var fresh = CreateFresh(context);
+        return Target(fresh) == Target(context);
+    }
+
     private static async Task<EfSharedTransaction> BeginCoreAsync(IReadOnlyList<DbContext> configuredContexts,
         IsolationLevel isolation, CancellationToken cancellationToken)
     {
@@ -87,13 +103,8 @@ public sealed class EfSharedTransaction : IAsyncDisposable
             throw new ArgumentException("A shared transaction enlists each context type once.", nameof(configuredContexts));
 
         var providerName = EnsureSingleTarget(configuredContexts);
-        if (isolation == IsolationLevel.Serializable)
-            foreach (var configured in configuredContexts)
-            {
-                var relational = configured.GetService<IDbContextOptions>().Extensions.OfType<RelationalOptionsExtension>().Single();
-                if (relational.Connection is not null || !StringComparer.Ordinal.Equals(relational.ConnectionString, configured.Database.GetConnectionString()))
-                    throw new EfSharedTransactionTargetMismatchException("A serializable owner requires configured connection strings; supplied connections and runtime retargeting cannot be borrowed.");
-            }
+        if (isolation == IsolationLevel.Serializable && !configuredContexts.All(OwnsTarget))
+            throw new EfSharedTransactionTargetMismatchException("A serializable owner requires configured connection strings; supplied connections and runtime retargeting cannot be borrowed.");
         cancellationToken.ThrowIfCancellationRequested();
 
         var created = new List<DbContext>(configuredContexts.Count);
@@ -102,8 +113,6 @@ public sealed class EfSharedTransaction : IAsyncDisposable
         {
             foreach (var configured in configuredContexts)
                 created.Add(CreateFresh(configured));
-            if (isolation == IsolationLevel.Serializable && created.Any(fresh => Target(fresh) != Target(configuredContexts[0])))
-                throw new EfSharedTransactionTargetMismatchException("Fresh serializable contexts must preserve the configured database target.");
 
             var anchor = created[0];
             transaction = isolation == IsolationLevel.Unspecified

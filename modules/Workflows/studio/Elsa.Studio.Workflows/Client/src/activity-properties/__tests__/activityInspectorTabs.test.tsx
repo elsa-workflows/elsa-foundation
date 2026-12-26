@@ -3,11 +3,8 @@ import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { StudioActivityDescriptor, StudioEndpointContext } from "@elsa-workflows/studio-sdk";
-import {
-  InspectorPanel,
-  resolveActivityInspectorTabId,
-  type ActivityInspectorTabId
-} from "../InspectorPanel";
+import { InspectorPanel } from "../InspectorPanel";
+import type { ActivityInspectorTabId } from "../activityInspectorTabs";
 import { createActivityNode, type ChildSlot } from "../../workflow-model/workflowAdapter";
 import type { ActivityCatalogItem, ActivityNode } from "../../workflow-model/workflowTypes";
 import { collectionActivity, setVariableActivity } from "../../__tests__/fixtures";
@@ -140,18 +137,21 @@ function tabs(container: HTMLElement) {
   return [...container.querySelectorAll<HTMLButtonElement>("[role='tab']")];
 }
 
+function tab(container: HTMLElement, name: string) {
+  return tabs(container).find(candidate => candidate.title === name)!;
+}
+
 describe("activity Inspector tabs", () => {
   it("starts on Inputs and orders the complete conditional tab set", () => {
     const container = render(<Harness supportsVariables slots={[bodySlot]} />);
     const allTabs = tabs(container);
 
     expect(allTabs.map(tab => tab.textContent)).toEqual([
-      "Inputs",
-      "Outputs",
+      "Inputs0",
+      "Outputs0",
       "Variables",
       "Slots",
-      "Details",
-      "Version"
+      "Settings"
     ]);
     expect(allTabs[0].getAttribute("aria-selected")).toBe("true");
     expect(allTabs.every(tab => tab.querySelector("svg") === null)).toBe(true);
@@ -160,26 +160,17 @@ describe("activity Inspector tabs", () => {
     const inputsPanel = container.querySelector<HTMLElement>(`#${inputsPanelId}`);
     expect(inputsPanel?.getAttribute("aria-labelledby")).toBe(allTabs[0].id);
     expect(inputsPanel?.hidden).toBe(false);
-    expect(container.querySelectorAll("[role='tabpanel']").length).toBe(6);
+    expect(container.querySelectorAll("[role='tabpanel']").length).toBe(5);
   });
 
-  it("keeps activity context fixed while Details and Version own their metadata", () => {
+  it("keeps the IDs in Settings, closed until the author asks for them", () => {
     const container = render(<Harness />);
 
-    expect(container.querySelector(".wf-inspector-context")?.textContent).toContain("Send HTTP Request");
-    expect(container.querySelector(".wf-inspector-context")?.textContent).toContain("Node ID");
-    expect(container.querySelector(".wf-inspector-context")?.textContent).toContain("send-http-1");
-    expect(container.textContent).toContain("This activity has no configurable inputs.");
-
-    click(tabs(container).find(tab => tab.textContent === "Details")!);
-    const details = container.querySelector<HTMLElement>("[role='tabpanel']:not([hidden])")!;
-    expect(details.textContent).not.toContain("Node ID");
-    expect(details.textContent).toContain(descriptor.typeName);
-
-    click(tabs(container).find(tab => tab.textContent === "Version")!);
-    const version = container.querySelector<HTMLElement>("[role='tabpanel']:not([hidden])")!;
-    expect(version.textContent).toContain("Activity version");
-    expect(version.textContent).toContain("send-http-v1");
+    expect(container.querySelector(".wf-inspector-context")?.textContent).toBe("Send HTTP Request");
+    click(tab(container, "Settings"));
+    const ids = container.querySelector<HTMLElement>("[role='tabpanel']:not([hidden]) .studio-disclosure-fold-body")!;
+    expect(ids.hidden).toBe(true);
+    for (const id of [node.nodeId, descriptor.typeName, node.activityVersionId]) expect(ids.textContent).toContain(id);
   });
 
   it("supports arrow, Home, and End navigation with focus following selection", () => {
@@ -202,9 +193,9 @@ describe("activity Inspector tabs", () => {
 
   it("shows explicit empty states in the always-present Inputs and Outputs tabs", () => {
     const container = render(<Harness />);
-    expect(container.textContent).toContain("This activity has no configurable inputs.");
+    expect(container.textContent).toContain("This activity has no inputs.");
 
-    click(tabs(container).find(tab => tab.textContent === "Outputs")!);
+    click(tab(container, "Outputs"));
     expect(container.querySelector("[role='tabpanel']:not([hidden])")?.textContent)
       .toContain("This activity has no outputs.");
   });
@@ -222,68 +213,50 @@ describe("activity Inspector tabs", () => {
     const inputsPanel = container.querySelector<HTMLElement>("[role='tabpanel']:not([hidden])")!;
     expect(inputsPanel.querySelector(".wf-intrinsic-variable")?.textContent).toContain("Variable");
 
-    click(tabs(container).find(tab => tab.textContent === "Variables")!);
+    click(tab(container, "Variables"));
     const variablesPanel = container.querySelector<HTMLElement>("[role='tabpanel']:not([hidden])")!;
-    expect(variablesPanel.textContent).toContain("Container variables");
+    expect(variablesPanel.textContent).toContain("Add variable");
     expect(variablesPanel.querySelector(".wf-intrinsic-variable")).toBeNull();
   });
 
-  it("keeps the runtime's lost-update settings out of the designer: Details offers no lost-update mode or refresh switch", () => {
+  it("shows the version of a reusable activity and the way to it in Settings", () => {
     const container = render(<Harness reusableDefinitionId="send-http-definition" />);
 
-    click(tabs(container).find(tab => tab.textContent === "Details")!);
-    const details = container.querySelector<HTMLElement>("[role='tabpanel']:not([hidden])")!;
-    expect(details.textContent).not.toMatch(/lost-update|Variable writes|inputs read at start/i);
-    expect(details.querySelector("select")).toBeNull();
+    click(tab(container, "Settings"));
+    const settings = container.querySelector<HTMLElement>("[role='tabpanel']:not([hidden])")!;
+    expect(settings.textContent).toContain("Version 1.0.0");
+    expect(settings.querySelector("a")?.getAttribute("href")).toContain("definition=send-http-definition&section=versions&version=send-http-v1");
   });
 
-  it("keeps reusable identity and source actions in Version", () => {
-    const container = render(<Harness reusableDefinitionId="send-http-definition" />);
-
-    click(tabs(container).find(tab => tab.textContent === "Version")!);
-    const versionPanel = container.querySelector<HTMLElement>("[role='tabpanel']:not([hidden])")!;
-    expect(versionPanel.textContent).toContain("Reusable boundary");
-    expect(versionPanel.textContent).toContain("send-http-definition");
-    expect(versionPanel.querySelector("a")?.textContent).toContain("Open exact source definition");
-  });
-
-  it("falls back to Inputs only when a conditional active tab disappears", () => {
-    expect(resolveActivityInspectorTabId("variables", true, false)).toBe("variables");
-    expect(resolveActivityInspectorTabId("variables", false, false)).toBe("inputs");
-    expect(resolveActivityInspectorTabId("slots", false, true)).toBe("slots");
-    expect(resolveActivityInspectorTabId("slots", false, false)).toBe("inputs");
-    expect(resolveActivityInspectorTabId("version", false, false)).toBe("version");
-  });
-
-  it("preserves a valid tab through outer-panel and activity changes, but keeps Inputs after fallback", () => {
+  it("keeps the chosen tab through outer-panel and activity changes, and shows Inputs for an activity without it", () => {
     const container = render(<LifecycleHarness />);
 
-    click(tabs(container).find(tab => tab.textContent === "Details")!);
+    click(tab(container, "Settings"));
     click(container.querySelector("[data-action='runtime']")!);
     expect(tabs(container)).toHaveLength(0);
     click(container.querySelector("[data-action='inspector']")!);
-    expect(tabs(container).find(tab => tab.textContent === "Details")?.getAttribute("aria-selected")).toBe("true");
+    expect(tab(container, "Settings").getAttribute("aria-selected")).toBe("true");
 
-    click(tabs(container).find(tab => tab.textContent === "Variables")!);
+    click(tab(container, "Variables"));
     click(container.querySelector("[data-action='ordinary']")!);
-    expect(tabs(container).find(tab => tab.textContent === "Inputs")?.getAttribute("aria-selected")).toBe("true");
+    expect(tab(container, "Inputs").getAttribute("aria-selected")).toBe("true");
 
     click(container.querySelector("[data-action='variable-owner']")!);
-    expect(tabs(container).find(tab => tab.textContent === "Inputs")?.getAttribute("aria-selected")).toBe("true");
+    expect(tab(container, "Variables").getAttribute("aria-selected")).toBe("true");
   });
 
   it("retains each mounted panel's scroll position and resets it with per-activity state", () => {
     const container = render(<LifecycleHarness />);
-    const inputsTab = tabs(container).find(tab => tab.textContent === "Inputs")!;
+    const inputsTab = tab(container, "Inputs");
     const inputsPanel = container.querySelector<HTMLElement>(`#${inputsTab.getAttribute("aria-controls")}`)!;
     inputsPanel.scrollTop = 137;
 
-    click(tabs(container).find(tab => tab.textContent === "Outputs")!);
-    click(tabs(container).find(tab => tab.textContent === "Inputs")!);
+    click(tab(container, "Outputs"));
+    click(tab(container, "Inputs"));
     expect(container.querySelector<HTMLElement>(`#${inputsTab.getAttribute("aria-controls")}`)?.scrollTop).toBe(137);
 
     click(container.querySelector("[data-action='second-variable-owner']")!);
-    const nextInputsTab = tabs(container).find(tab => tab.textContent === "Inputs")!;
+    const nextInputsTab = tab(container, "Inputs");
     expect(container.querySelector<HTMLElement>(`#${nextInputsTab.getAttribute("aria-controls")}`)?.scrollTop).toBe(0);
   });
 

@@ -17,7 +17,7 @@ public sealed class ReadabilityMembershipTests : IAsyncDisposable
     private const string Family = RuntimeArtifactEfModule.SchemaFamily;
     private const string CurrentVersion = RuntimeArtifactEfModule.SchemaVersion;
     private const string NewerVersion = "2.0.0";
-    private static readonly string[] ReadableVersions = [CurrentVersion, RuntimeArtifactEfModule.ScopedPublicationSchemaVersion];
+    private static readonly string[] ReadableVersions = [CurrentVersion];
 
     private readonly ServiceProvider _host;
     private readonly IClusterMembership _membership;

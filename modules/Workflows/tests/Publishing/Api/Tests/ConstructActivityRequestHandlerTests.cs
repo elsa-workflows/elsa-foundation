@@ -19,7 +19,6 @@ public sealed class ConstructActivityRequestHandlerTests
         var version = new ActivityDefinitionVersion("2.0.0", "def1")
         {
             Id = "v1",
-            DescriptorType = "Elsa.Activities.ActivityDescriptor",
             DescriptorPayload = payload,
             Inputs = [new InputDefinition("text", "Text", new TypeReference("String"), null, "Text", null, false)],
             Outputs = [new OutputDefinition("result", "Result", new TypeReference("Object"), null, "Result", null, false)]
@@ -29,7 +28,6 @@ public sealed class ConstructActivityRequestHandlerTests
         var view = await handler.HandleAsync(new ConstructActivity("v1"), CancellationToken.None);
 
         Assert.Equal("v1", view.ActivityVersionId);
-        Assert.Equal(version.DescriptorType, view.DescriptorType);
         Assert.Equal("WriteLine", view.DescriptorPayload.GetProperty("type").GetString());
         Assert.Equal("text", Assert.Single(view.Inputs).ReferenceKey);
         Assert.Equal("String", Assert.Single(view.Inputs).TypeName);

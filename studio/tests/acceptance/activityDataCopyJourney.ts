@@ -5,7 +5,7 @@ import { expect, type Page, type TestInfo } from "@playwright/test";
 import { activityDataSupport, attachActivityDataJson, wireIdentity, type Binding, type Capture, type Created, type Node, type State, resolvedFeatureClosure, optionalBackendFeatures, type FeatureFact } from "./activityDataJourneySupport";
 import { studioBackendLink } from "./studioBackendLink";
 import { executeWorkflow } from "./executeWorkflow.mjs";
-import { actionMessage, closeSidePanels, expectSaved, issueList, reviewPublication } from "../workflowEditor";
+import { actionMessage, chooseActivityCommand, closeSidePanels, expectSaved, inspectorTab, issueList, issuesToggle, reviewPublication } from "../workflowEditor";
 
 type Execution = { authoredActivityId: string; activityExecutionId: string; status: string };
 type CopyReceipt = { definitionId: string; operation: string; before: unknown; after: unknown; producerId?: string; consumerId: string };
@@ -191,7 +191,6 @@ export async function activityDataCopyJourney(page: Page, info: TestInfo, captur
     const selected = page.locator('.wf-sequence-step[aria-pressed="true"]');
     await expect(selected).toHaveCount(1);
     await expect(selected).toHaveAttribute("data-id", producerId);
-    await expect(page.locator(".wf-inspector-context")).toContainText(producerId);
     navigations.push({ definitionId: created.definition.id, role, stage, consumerId, producerId, selectedNodeId: await selected.getAttribute("data-id") });
   }
 
@@ -290,7 +289,7 @@ export async function activityDataCopyJourney(page: Page, info: TestInfo, captur
         continue;
       }
       await page.locator(".wf-data-reference").getByRole("button", role === "whole" ? { name: /^Go to / } : { name: "Go to", exact: true }).click();
-      await expect(page.locator(".wf-inspector-context")).toContainText(pastedProducer.nodeId);
+      await expect(page.locator(".react-flow__node.selected")).toHaveAttribute("data-id", pastedProducer.nodeId);
       // Keep the original and duplicate pairs structurally reachable inside an untaken branch.
       // Only control-flow containment/connections change; the six saved leaf objects stay identical.
       const ifVersion = await s.version("Elsa.If");
@@ -320,7 +319,7 @@ export async function activityDataCopyJourney(page: Page, info: TestInfo, captur
       await expect.poll(async () => leafDigest((await s.saved(created)).state)).toBe(beforeRouting);
       await expect.poll(async () => (await s.saved(created)).state.rootActivity.structure!.payload.startNodeId).toBe(guard.nodeId);
       await s.select(pastedProducer.nodeId);
-      await page.getByRole("button", { name: "Set as start node", exact: true }).click();
+      await chooseActivityCommand(page, "Set as start");
       await expect.poll(async () => (await s.saved(created)).state.rootActivity.structure!.payload.startNodeId).toBe(pastedProducer.nodeId);
       await capture(page, info, `${role}-copied-start`);
       await codeReopen(created, pastedConsumer.nodeId, pastedProducer.nodeId); await captureReference(role, `${role}-reopened`);
@@ -393,18 +392,17 @@ export async function activityDataCopyJourney(page: Page, info: TestInfo, captur
     await s.select(copiedConsumer.nodeId); await expect(s.reference()).toContainText("Payload (Workflow) › customer › id");
     await capture(page, info, "scope-copied-reference");
     // The case condition lives in the Slots tab; the Inputs tab only points there.
-    const sections = page.getByLabel("Activity inspector sections", { exact: true });
-    await s.select(copiedSwitch.nodeId); await sections.getByRole("tab", { name: "Slots", exact: true }).click();
+    await s.select(copiedSwitch.nodeId); await inspectorTab(page, "Slots").click();
     const condition = page.locator(".wf-slot-list .wf-data-reference-source");
     await expect(condition).toContainText("Payload"); await expect(condition).toContainText("enabled");
     // The copied condition still reads the workflow's Payload, named with its scope.
     await expect(condition).toContainText("Payload (Workflow)");
     await condition.scrollIntoViewIfNeeded(); await capture(page, info, "switch-copied-condition");
-    await sections.getByRole("tab", { name: "Inputs", exact: true }).click();
+    await inspectorTab(page, "Inputs").click();
     // The preserved body reads args.customer. Beside a canvas, widen the inspector until it fits and keep its remapped
     // producer, the copied Get Customer, in view; narrow layouts show the inspector over the full width.
     await s.select(copiedPortable.nodeId);
-    const source = page.locator(".wf-inspector-content .studio-code-editor-preview code");
+    const source = page.getByRole("complementary", { name: "Inspector" }).locator(".studio-code-editor-preview code");
     await expect(source).toHaveText("args.customer.customerId");
     const narrow = page.viewportSize()!.width <= 600;
     if (!narrow) {
@@ -585,8 +583,9 @@ export async function activityDataCopyJourney(page: Page, info: TestInfo, captur
       const snapshot = () => JSON.parse(execFileSync("python3", [resolve("../e2e-tests/activity-data-selection/publication_snapshot.py"),
         mainHostData(), created.definition.id, root.nodeId], { encoding: "utf8" }));
       const before = snapshot();
+      // Until the check of the saved draft is in, the editor would open a review; after it, it leads to the issue.
+      await expect(issuesToggle(page)).toHaveText(/^\d+ issue/);
       await reviewPublication(page);
-      // The saved draft already carries the refusal, so the editor leads to the issue instead of asking for a review.
       await expect(issueList(page).getByRole("button", { name: /missing-producer/ }).first()).toBeFocused();
       await expect(page.getByRole("dialog", { name: "Publish workflow", exact: true })).toHaveCount(0);
       const current = await s.saved(created);

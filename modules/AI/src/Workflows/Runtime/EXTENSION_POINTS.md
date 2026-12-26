@@ -108,7 +108,7 @@ registers no mutating run tool.
 
 [`IWorkflowExecutableInspection`](../../../../../engine/src/Runtime/Core/Contracts/IWorkflowExecutableInspection.cs) and [`IWorkflowRunInspection`](../../../../../engine/src/Runtime/Core/Contracts/IWorkflowRunInspection.cs)
 are the only Runtime reads. The [retained Runtime API registration](../../../../Workflows/src/Runtime/Api/Elsa.Workflows.Runtime.Api/Runs/WorkflowsRuntimeApiFeature.cs)
-uses the same executable inspector as `GET runtime/workflows/executables/{artifactId}` and uses the Actor-backed run and
+uses the same executable inspector as `GET runtime/workflows/executables/{artifactId}` and uses the engine-backed run and
 activity readers for Run inspection.
 
 ## Deployment shapes (SC-009)
@@ -120,7 +120,7 @@ activity readers for Run inspection.
 - **Design-only:** without this package an Executable or Run reference is `assistant.context.kind_unsupported` and
   neither `workflow_read_executable` nor `workflow_read_run` is offered (`Elsa.AI.Tests`, `WorkflowDeploymentShapeTests`).
 - **Combined:** both packages compose side by side (`Elsa.Workbench` and the Docker compose shells select both features). A host that composes the Workflows Runtime API with the assistant must select `AssistantWorkflowsRuntime`: Studio's Executable Inspector and run page always send their context, and without this package every turn on those pages is refused as `assistant.context.kind_unsupported` (see the README's upgrade requirement).
-- **Started hosts:** `WorkflowRuntimeOnlyHostTests` activates a real shell and calls the retained API's registration hooks with the Actor read port available. It reads a seeded Executable through `WorkflowExecutableInspection` and probes the Run reader's authorization. `WorkflowDesignOnlyHostTests` activates a Design-only shell.
+- **Started hosts:** `WorkflowRuntimeOnlyHostTests` activates a real shell and calls the retained API's registration hooks with the engine read port available. It reads a seeded Executable through `WorkflowExecutableInspection` and probes the Run reader's authorization. `WorkflowDesignOnlyHostTests` activates a Design-only shell.
 
 ## SemVer
 

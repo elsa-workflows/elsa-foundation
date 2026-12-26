@@ -10,13 +10,14 @@ from pathlib import Path
 import re
 import secrets
 import subprocess
+import sys
 import tempfile
 import time
 from urllib.parse import urlencode
 from uuid import uuid4
 
 from profile_acceptance import (
-    ProfileRequestError, actor_activity_completions,
+    ProfileRequestError, activity_completions,
     verify_converted_workflows, verify_secret_store, verify_variant,
 )
 
@@ -28,7 +29,7 @@ SHELL_FEATURES = "CShells__Shells__default__Features__"
 POSTGRES_ENGINE_CONNECTION = f"{SHELL_FEATURES}WorkflowsRuntimeHosting__PostgresConnectionString"
 SMOKE_TLS_DIRECTORY = "/run/elsa-smoke-tls"
 CORE = "core"
-ACTOR_PROFILES = {ESSENTIALS, "elsa3-import", CORE}
+ENGINE_PROFILES = {ESSENTIALS, "elsa3-import", CORE}
 WRITE_LINE = "Elsa.WriteLine"
 WRITE_LINE_NODE = "write-line"
 LOGIN_PATH = "/_elsa/identity/login"
@@ -199,16 +200,16 @@ def verify_curated_profile(container, args):
             "secrets": verify_secret_store(lambda path, data=None: read_json(container, path, data))}
 
 
-def verify_actor_workflow_history(container, instance, execution, version, publication, *, scheduled=False):
+def verify_workflow_history(container, instance, execution, version, publication, *, scheduled=False):
     def request_json(path):
         return read_json(container, path)
 
     source_reference_id = None if scheduled else publication["sourceReferenceId"]
-    completed = actor_activity_completions(
+    completed = activity_completions(
         request_json, instance, execution, publication["artifactId"], source_reference_id, version)
     write_line = [item for item in completed if item["executableNodeId"] == WRITE_LINE_NODE]
     if len(write_line) != 1:
-        raise RuntimeError(f"The Actor History did not contain the committed WriteLine activity: {completed}")
+        raise RuntimeError(f"The engine History did not contain the committed WriteLine activity: {completed}")
     return write_line[0]["historyEventId"]
 
 
@@ -276,8 +277,8 @@ def run_workflow(container, args):
                 if incident_count(instance) != 0:
                     raise RuntimeError(f"Unexpected workflow incidents: {instance}")
                 history_event = None
-                if args.variant in ACTOR_PROFILES:
-                    history_event = verify_actor_workflow_history(container, instance, execution, version, publication)
+                if args.variant in ENGINE_PROFILES:
+                    history_event = verify_workflow_history(container, instance, execution, version, publication)
                 elif instance["activityCount"] < 1:
                     raise RuntimeError(f"Unexpected workflow activity count: {instance}")
                 if output not in docker("logs", container).splitlines():
@@ -505,6 +506,8 @@ def smoke(args, migrated_directory=None, *, preset=None, network="none", verify_
                     subprocess.run(["docker", "cp", f"{container}:/app/.nuplane/store-state.json",
                                     str(args.log.with_suffix(".nuplane-state.json"))],
                                    capture_output=True, text=True, check=False)
+            elif not completed:
+                print(logs.stdout + logs.stderr, file=sys.stderr)
         finally:
             docker("rm", "-f", container)
 
@@ -517,10 +520,10 @@ def verify_run_after_restart(container, args, results, preset):
     instance = read_json(container, f"/runtime/workflows/instances/{results['executionId']}")["instance"]
     if instance["status"] != results["workflowStatus"] or incident_count(instance) != 0:
         raise RuntimeError(f"The {preset} preset lost the completed workflow after restart: {instance}")
-    event = verify_actor_workflow_history(
+    event = verify_workflow_history(
         container, instance, results["executionId"], instance["definitionVersionId"], instance)
     if event != results["activityHistoryEventId"]:
-        raise RuntimeError(f"The {preset} preset lost the committed Actor history event after restart")
+        raise RuntimeError(f"The {preset} preset lost the committed engine history event after restart")
     if preset == "sqlite":
         docker("exec", container, "sh", "-ec",
                "test -s /app/data/elsa-essentials.db && test -s /app/data/elsa-engine.db && test -s /app/data/elsa-identity.db")
@@ -577,7 +580,7 @@ def verify_delayed_run_after_restart(container, args):
         if instance["status"] == "Completed" and incident_count(instance) == 0:
             if marker not in docker("logs", container).splitlines():
                 raise RuntimeError("WriteLine output after the delay was absent from container logs")
-            return verify_actor_workflow_history(container, instance, execution, version, publication)
+            return verify_workflow_history(container, instance, execution, version, publication)
         if instance["status"] in ("Faulted", "Cancelled") or incident_count(instance) != 0:
             raise RuntimeError(f"The delayed workflow failed after restart: {instance}")
         time.sleep(0.25)
@@ -624,24 +627,24 @@ def verify_postgres_preset(args, directory):
         def connection(database_name):
             return f"Host=postgres;Database={database_name};Username=postgres;Password={password}"
 
-        module_database, actor_database = "elsa_modules", "elsa_actor"
-        for name in (module_database, actor_database):
+        module_database, engine_database = "elsa_modules", "elsa_engine"
+        for name in (module_database, engine_database):
             docker("exec", database, "createdb", "-U", "postgres", name)
         postgres = copy.copy(args)
         postgres.env_file = directory / "postgresql.env"
         postgres.env_file.write_text(args.env_file.read_text() + (
             f"ConnectionStrings__Elsa={connection(module_database)}\n"
-            f"{POSTGRES_ENGINE_CONNECTION}={connection(actor_database)}\n"
+            f"{POSTGRES_ENGINE_CONNECTION}={connection(engine_database)}\n"
         ))
         if args.migration_tool:
-            migrate_postgres(args, network, connection(module_database), connection(actor_database))
+            migrate_postgres(args, network, connection(module_database), connection(engine_database))
         if args.log:
             postgres.log = args.log.with_suffix(".postgresql.log")
         smoke(postgres, preset="postgresql", network=network, verify_resume=True)
         if args.log:
             postgres.log = args.log.with_suffix(".converted-workflows.log")
         smoke(postgres, args.converted.resolve(), preset="postgresql", network=network)
-        for name in (module_database, actor_database):
+        for name in (module_database, engine_database):
             count = docker("exec", database, "psql", "-U", "postgres", "-d", name,
                            "-Atc", "SELECT count(*) FROM pg_tables WHERE schemaname NOT IN ('pg_catalog', 'information_schema')")
             if int(count) == 0:
@@ -658,11 +661,11 @@ def verify_postgres_preset(args, directory):
             docker("network", "rm", network)
 
 
-def migrate_postgres(args, network, module_connection, actor_connection):
+def migrate_postgres(args, network, module_connection, engine_connection):
     """Apply the migrations as docker/profiles/essentials/README.md tells a Production deployment to."""
     docker("run", "--rm", "--pull", "never", "--network", network,
            "--mount", f"type=bind,source={args.migration_tool.resolve()},target=/cli,readonly",
-           "-e", f"ELSA_EF_CONNECTION={module_connection}", "-e", f"ELSA_ENGINE_CONNECTION={actor_connection}",
+           "-e", f"ELSA_EF_CONNECTION={module_connection}", "-e", f"ELSA_ENGINE_CONNECTION={engine_connection}",
            "--entrypoint", "sh", args.image_id, "-ec", '''
 apply="/cli/dotnet-elsa persistence apply --host /app --provider PostgreSql --environment PostgreSql"
 $apply --restore --all

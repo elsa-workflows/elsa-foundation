@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
-import { inspectorOpener } from "../workflowEditor";
-import { openExecutionInputs, openExecutionOutputs, openRunData } from "./executionDetails";
+import { inspectorOpener, inspectorTab } from "../workflowEditor";
+import { openExecutionInputs, openExecutionOutputs } from "./executionDetails";
 import axe from "axe-core";
 
 for (const host of ["editor", "instance"]) for (const theme of ["light", "dark"]) for (const width of [320, 390, 1440]) {
@@ -36,7 +36,7 @@ for (const host of ["editor", "instance"]) for (const theme of ["light", "dark"]
     if (host === "instance") await expect(actions.getByRole("button", { name: "Open definition", exact: true })).toBeVisible();
     else {
       await expect(page.getByRole("region", { name: "Test run summary", exact: true }).getByRole("button", { name: "Open run", exact: true })).toBeVisible();
-      await expect(actions.getByRole("button", { name: "Return to editing", exact: true })).toBeVisible();
+      await expect(actions.getByRole("button", { name: "Hide results on the canvas", exact: true })).toBeVisible();
     }
     const bounds = await actions.boundingBox();
     expect(bounds!.x).toBeGreaterThanOrEqual(0);
@@ -62,22 +62,17 @@ test("opens secondary run actions with the keyboard and restores focus on Escape
   await expect(page.getByRole("menu", { name: "More run actions", exact: true })).toBeHidden();
 });
 
-for (const theme of ["light", "dark"]) test(`retains expanded evidence through Runtime pause, refresh and completion (${theme})`, async ({ page }) => {
+for (const theme of ["light", "dark"]) test(`retains expanded evidence through pause, refresh and completion (${theme})`, async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 1000 });
   await page.goto(`/?mode=activity-duplicate-editor&run-canvas=repeated&execution-motion=causal&theme=${theme}`);
   await page.getByRole("button", { name: "Test run", exact: true }).click();
   await page.getByRole("button", { name: "Start Test Run", exact: true }).click();
-  await openRunData(page);
-  await page.getByLabel("Workflow canvas", { exact: true }).getByRole("button", { name: /^Notify buyer\. Node ID:/ }).click();
-  await page.locator(".wf-execution-choice").click();
-  await page.getByRole("list", { name: "Recorded activity executions", exact: true }).getByRole("button", { name: /^Execution 4 (Running|Completed)/ }).click();
+  await page.getByRole("region", { name: "What ran", exact: true }).getByRole("button", { name: /Notify buyer 4 of 10$/ }).click();
   await openExecutionInputs(page);
   await expect(page.getByText("Current: 4", { exact: true })).toBeVisible();
-  await page.getByRole("tablist", { name: "Activity execution details", exact: true }).getByRole("tab", { name: "Overview", exact: true }).click();
   const details = page.locator(".wf-activity-execution-details");
   await details.locator("summary").click();
   const original = await details.elementHandle();
-  await page.getByRole("tab", { name: "Runtime", exact: true }).click();
   expect(await original!.evaluate(element => element.isConnected)).toBe(true);
   await page.getByRole("button", { name: "Pause live updates", exact: true }).click();
   await page.getByRole("button", { name: "Complete fixture execution", exact: true }).click();
@@ -86,7 +81,8 @@ for (const theme of ["light", "dark"]) test(`retains expanded evidence through R
   await expect(runtime.locator(".studio-status-chip")).toHaveText("Completed");
   await expect(runtime.getByText(/^Live updates paused/)).not.toContainText("The workflow keeps running");
   await expect(runtime.getByRole("button", { name: "Resume live updates", exact: true })).toBeEnabled();
-  await page.getByRole("tab", { name: "Activity", exact: true }).click();
+  await inspectorTab(page, "Inputs").click();
+  await page.getByRole("tab", { name: "Test run", exact: true }).click();
   expect(await original!.evaluate(element => element.isConnected)).toBe(true);
   await expect(details).toHaveAttribute("open", "");
   await openExecutionInputs(page);
@@ -106,10 +102,10 @@ test.describe("touch targets", () => {
     await expect.poll(() => page.evaluate(() => Object.keys(sessionStorage).some(key => key.startsWith("elsa.editor.test-run:")))).toBe(true);
     await page.reload();
     await inspectorOpener(page).click();
-    await page.getByRole("tab", { name: "Runtime", exact: true }).click();
+    await page.getByRole("tab", { name: "Test run", exact: true }).click();
     const previous = page.getByRole("group", { name: "Previous Test Run", exact: true });
     await expect(previous).toBeVisible();
-    const labels = ["Restore Test Run", "Open run", "Dismiss"];
+    const labels = ["Show it", "Open run", "Dismiss"];
     const boxes = await Promise.all(labels.map(async name => {
       const button = previous.getByRole("button", { name, exact: true });
       await expect(button).toBeEnabled();
@@ -125,7 +121,7 @@ test.describe("touch targets", () => {
       expect(box.x + box.width).toBeLessThanOrEqual(321);
     }
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(321);
-    const restore = previous.getByRole("button", { name: "Restore Test Run", exact: true });
+    const restore = previous.getByRole("button", { name: "Show it", exact: true });
     await restore.focus();
     await page.keyboard.press("Tab");
     await expect(previous.getByRole("button", { name: "Open run", exact: true })).toBeFocused();
@@ -155,8 +151,7 @@ test("keeps configuration input focus when editing makes the attached run stale"
   await page.getByRole("button", { name: "Test run", exact: true }).click();
   await page.getByRole("button", { name: "Start Test Run", exact: true }).click();
   await page.getByLabel("Workflow canvas", { exact: true }).getByRole("button", { name: /^Notify buyer\. Node ID:/ }).click();
-  await page.getByRole("tab", { name: "Configuration", exact: true }).click();
-  await page.getByRole("tab", { name: "Details", exact: true }).click();
+  await inspectorTab(page, "Settings").click();
   const field = page.getByRole("textbox", { name: "Display name", exact: true });
   const original = await field.elementHandle();
   await field.fill("Edited activity");

@@ -38,14 +38,6 @@ public sealed class ActivityDefinitionVersion(string version, string definitionI
     public string ConsumerSchemaVersion { get; set; } = null!;
 
     /// <summary>
-    /// Compile-only compatibility property for the retired EF schema. It is deliberately absent from
-    /// every domain/read contract and is never populated by current reconciliation or publishing.
-    /// The durable catalog is the supported persistence path for stable provider/consumer identities.
-    /// </summary>
-    [Obsolete("Legacy EF column only. Do not use for Runtime dispatch.")]
-    public string DescriptorType { get; set; } = string.Empty;
-
-    /// <summary>
     /// Serialized JSON form of <see cref="DescriptorPayload"/>. A real string property on the entity
     /// (NOT an EF Core shadow property); post-insert immutability enforced via
     /// <c>PropertySaveBehavior.Throw</c>. The interface boundary does not expose it directly — it is a

@@ -107,11 +107,10 @@ export async function namedBlocksJourney(page: Page, info: TestInfo, capture: Ca
   }
   async function showInspector() {
     await openInspector(page);
-    const tab = page.getByRole("tab", { name: "Activity", exact: true });
-    if (await tab.isVisible()) await tab.click();
-    const configuration = page.getByRole("tab", { name: "Configuration", exact: true });
-    if (await configuration.isVisible()) await configuration.click();
-    await page.getByRole("tab", { name: "Details", exact: true }).click();
+    // The settings of a selected activity have a tab; those of the block around the canvas are shown at once.
+    const settings = page.getByRole("tab", { name: "Settings", exact: true });
+    await expect(settings.or(page.getByRole("textbox", { name: "Display name", exact: true })).first()).toBeVisible();
+    if (await settings.isVisible()) await settings.click();
   }
   async function terminalAffordance() {
     const terminal = row("terminal-inspection");
@@ -403,21 +402,21 @@ export async function namedBlocksJourney(page: Page, info: TestInfo, capture: Ca
         if (await update.isVisible()) await update.click();
         await page.getByRole("button", { name: "Start Test Run", exact: true }).click();
         const runtime = page.getByRole("region", { name: "Test run summary", exact: true });
-        // The runtime card leads with the run's status and its outcome sentence.
+        // The panel leads with the run's status and its outcome sentence.
         await expect(runtime.getByText("Workflow execution completed.", { exact: true })).toBeVisible({ timeout: 25_000 });
-        await runtime.getByRole("button", { name: "Technical details", exact: true }).click();
-        const snapshotRunId = await runtime.locator('[aria-label^="Run ID: "]').getAttribute("title");
+        await page.getByRole("button", { name: "Technical details", exact: true }).click();
+        const snapshotRunId = await page.locator('[aria-label^="Run ID: "]').getAttribute("title");
         // A Test Run is isolated from production runs: it lives in its TestRun scope until the scope's ExpiresAt
         // (WorkflowTestStart), and the instances API does not delete it.
         expect(snapshotRunId).toBeTruthy(); testRunIds.push(snapshotRunId!);
-        await page.getByRole("group", { name: "Execution controls", exact: true }).getByRole("button", { name: "Return to editing", exact: true }).click();
+        await page.getByRole("group", { name: "Execution controls", exact: true }).getByRole("button", { name: "Hide results on the canvas", exact: true }).click();
         await collapseInspector(); await row(blockId).click(); await showInspector();
         currentDraftName = `Current draft ${name}`;
         const input = page.getByRole("textbox", { name: "Display name", exact: true });
         await input.fill(currentDraftName); await input.press("Tab");
         await expect.poll(async () => (await saved()).activityPresentation.find(value => value.nodeId === blockId)?.displayName).toBe(currentDraftName);
-        await page.getByRole("tab", { name: "Runtime", exact: true }).click();
-        await page.getByRole("button", { name: "Inspect captured snapshot", exact: true }).click();
+        await page.getByRole("tab", { name: "Test run", exact: true }).click();
+        await page.getByRole("button", { name: "Show the tested version", exact: true }).click();
         await expect(page.getByRole("status").filter({ hasText: "This is the workflow as it was tested." })).toBeVisible();
       } else await page.goto(studioBackendLink(page, `/workflows/activity-definitions?definition=${definitionId}&section=editor&draft=${draftId}`));
       await canvas(); await expect(row(blockId)).toBeVisible();

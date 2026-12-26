@@ -66,9 +66,10 @@ export async function homeRunHealthJourney(page: Page, info: TestInfo, capture: 
   await picker.getByRole("button", { name: "Workflow run health", exact: true }).click();
   expect((await added).ok()).toBe(true);
   await page.getByRole("button", { name: "Done", exact: true }).click();
-  const read = page.waitForResponse(response => new URL(response.url()).pathname.endsWith("/_elsa/workflows/dashboard/runs"));
-  await page.reload();
-  const health = await (await read).json() as Health;
+  // Wait from the new page on: the old one reads the counts too, and its answer is gone after the reload.
+  await page.reload({ waitUntil: "commit" });
+  const read = await page.waitForResponse(response => new URL(response.url()).pathname.endsWith("/_elsa/workflows/dashboard/runs"));
+  const health = await read.json() as Health;
   await attachDashboardJson(info, "home-run-health.json", { source: process.env.UX_SOURCE_SHA ?? "unknown", definitionId: submitted.definition.id, before, after, health });
   expect(health).toMatchObject({ status: "ready" });
   // The widget's window ends now and is longer than the hour read above.

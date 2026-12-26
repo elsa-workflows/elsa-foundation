@@ -2,7 +2,7 @@
 
 `StandaloneHttpTriggerAuthoringFeature` installs metadata and configuration validation independently of runtime listeners. `ActivitiesHttpFeature` installs the producer-bound source context and HTTP middleware before embedded endpoint routing. The source uses the ordinary Runtime ingress port; it owns no delivery queue or recovery pump.
 
-The [transport contract](../../../../../specs/1217-standalone-triggers/contracts/transports.md) records response policies, source identity, lifecycle and recovery requirements. This source integration is an implementation candidate; management API/operator examples, composed-host, provider and Studio qualification remain open.
+The [transport contract](../../../../../docs/reference/standalone-trigger-transports.md) records response policies, source identity, lifecycle and recovery requirements. This source integration is an implementation candidate; management API/operator examples, composed-host, provider and Studio qualification remain open.
 
 ## Composition and configuration
 
@@ -22,7 +22,7 @@ Set `ActivitiesHttp.PublicBaseUrl` (or override `HttpEndpointOptions.PublicBaseU
 - `HttpTriggerReservationPlanner` prepares `ITriggerReservationPlanner` claims. The Runtime provider protects the reservation/resource transition and exclusive publication conflicts.
 - `HttpTriggerSourceContext` supplies `IStandaloneTriggerSourceContext<StandaloneHttpTriggerSource>` from the actual persisted reservation and normalized request identity. The detached signal cannot assert tenant, grants or target pins.
 
-HTTP transport observations and committed response instructions remain separate from source acceptance and execution outcome. The detailed contract and qualification matrix are in [spec 1217](../../../../../specs/1217-standalone-triggers/contracts/transports.md); these instructions do not claim composed-host acceptance.
+HTTP transport observations and committed response instructions remain separate from source acceptance and execution outcome. The detailed contract and qualification matrix are in [spec 1217](../../../../../docs/reference/standalone-trigger-transports.md); these instructions do not claim composed-host acceptance.
 
 `WorkflowResponse` requires exactly one enabled root and a target that advertises response support. The middleware observes a committed `HttpResponseInstruction` through fresh ordinary operation scopes, including when another worker executes the root. No committed response before terminal execution returns `502`; observation timeout returns `504`. Accepted work continues after timeout/disconnect. Async returns `202` only after a nonempty accepted cohort, and never waits for workflow completion. `HttpEndpointOptions` supplies the 1 MiB body limit and 30-second response-observation default.
 

@@ -49,7 +49,7 @@ internal sealed partial class EfRuntimeScheduleOccurrenceStore
         var current = await RequireMaterializedAsync();
         if (current.RetiredAtUtcTicks is not null) return true;
         var schemaVersion = RuntimeSchemaWriteVersion.For(context, RuntimeScheduleOccurrenceEfModule.SchemaFamily,
-            RuntimeScheduleOccurrenceEfModule.RetirementSchemaVersion, current.SchemaVersion);
+            RuntimeScheduleOccurrenceEfModule.SchemaVersion, current.SchemaVersion);
         if (!await confirmRetired(occurrence, actorReference, cancellationToken)) return false;
 
         _ = Read(current, scope, out var acceptedDeadline);
@@ -109,8 +109,8 @@ internal sealed partial class EfRuntimeScheduleOccurrenceStore
 
     private static RetiredOccurrence ReadRetired(RuntimeScheduleOccurrenceEntity row, string scope)
     {
-        if (row.Revision != 3 || row.RetiredAtUtcTicks <= 0 || !IsReference(row.ActorReference) || row.ArtifactId != string.Empty ||
-            row.SchemaVersion != RuntimeScheduleOccurrenceEfModule.RetirementSchemaVersion && !SupportsRenewal(row.SchemaVersion))
+        if (EfSchemaVersion.NotReadable(RuntimeScheduleOccurrenceEfModule.Chain, row.SchemaVersion) || row.Revision != 3 ||
+            row.RetiredAtUtcTicks <= 0 || !IsReference(row.ActorReference) || row.ArtifactId != string.Empty)
             throw new InvalidDataException("The schedule retirement receipt has an invalid physical state.");
         var retired = RuntimeArtifactJson.Deserialize<RetiredOccurrence>(row.ContentJson);
         var tenantKey = Decode(row.TenantKey);
@@ -118,9 +118,7 @@ internal sealed partial class EfRuntimeScheduleOccurrenceStore
         var tenantScope = new TriggerScope(new(scope), tenant);
         if (retired.ActorReference != row.ActorReference || !IsReference(retired.IntentFingerprint) ||
             retired.OccurrenceId is not { Length: 64 } identity || identity.AsSpan().IndexOfAnyExcept("0123456789abcdef") >= 0 ||
-            retired.AttemptDeadlineUtcTicks is not null && !SupportsRenewal(row.SchemaVersion) ||
-            retired.Origin is { } origin && (row.SchemaVersion != RuntimeScheduleOccurrenceEfModule.SchemaVersion ||
-                !IsReference(origin.Fingerprint) ||
+            retired.Origin is { } origin && (!IsReference(origin.Fingerprint) ||
                 RuntimeScheduleControl.CanonicalScope(tenantScope) !=
                 RuntimeScheduleControl.CanonicalScope(tenantScope with { TenantId = origin.TenantId })) ||
             row.Id != CompositeId(scope, retired.OccurrenceId) || row.ScopeKey != Encode(scope) || row.ScopeKeyHash != Hash(scope) ||

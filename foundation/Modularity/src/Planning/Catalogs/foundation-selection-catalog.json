@@ -49,15 +49,15 @@
         "WorkflowsRuntimePublicationEntityFrameworkCorePersistence",
         "WorkflowsRuntimeTestScopeEntityFrameworkCorePersistence"
       ],
-      "rationale": "The resolved Lean Essentials selection runs Native and Flowchart on the workflow engine. Host configuration supplies a dedicated Actor database, the workflow control stores and identity settings.",
+      "rationale": "The resolved Lean Essentials selection runs Native and Flowchart on the workflow engine. Host configuration supplies a dedicated engine database, the workflow control stores and identity settings.",
       "title": "Workflow engine",
-      "description": "Start with the Lean Essentials selection for Native and Flowchart. Configure the Actor and workflow control stores separately before starting the host.",
+      "description": "Start with the Lean Essentials selection for Native and Flowchart. Configure the engine and workflow control stores separately before starting the host.",
       "dependencyExplanations": [
         {
           "featureId": "WorkflowsRuntimeApi",
           "dependencyId": "WorkflowsEngine",
           "mode": "required",
-          "reason": "The retained workflow Runtime API reads runs and executables from the Actor engine."
+          "reason": "The retained workflow Runtime API reads runs and executables from the workflow engine."
         },
         {
           "featureId": "WorkflowsRuntimePreparedStandaloneSourcePump",
@@ -66,7 +66,7 @@
           "reason": "The prepared standalone source pump reads durable registrations from the workflow control store."
         }
       ],
-      "digest": "b9d245cd2fcab8a9d523cf39df777f1338a1e8c0bf7fe27655351787a1c1075f"
+      "digest": "d5bb7e1cecc6cc02dd510276bb2eca5864758deb0bb473febfb4ca72455f8ce0"
     }
   ],
   "groups": [
@@ -113,5 +113,5 @@
       ]
     }
   ],
-  "digest": "eddbf95c287536f0b479a8b0466604f477a551c3c96de629e1f60bbd2668e4b3"
+  "digest": "7dc82aa288861df109f9b4f8ebc419226f56c1d84c5555a158b1ebb3aea85df6"
 }

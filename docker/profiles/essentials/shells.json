@@ -123,7 +123,7 @@
             "EncryptionKey": "development-demo-only-secrets-encryption-key"
           },
           "SecretsApi": {},
-          "ActorSecretsWorkflows": {},
+          "SecretsWorkflows": {},
           "SecretsEntityFrameworkCore": {},
           "FoundationIdentityAbstractions": {},
           "FoundationIdentityApi": {},
