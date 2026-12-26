@@ -157,7 +157,7 @@ internal static partial class SqliteHostLifetimeChecks
         public override async ValueTask<DbDataReader> ReaderExecutedAsync(DbCommand command, CommandExecutedEventData eventData,
             DbDataReader result, CancellationToken cancellationToken = default)
         {
-            if (command.CommandText.Contains("main.sqlite_schema", StringComparison.Ordinal) && ClockSampled.TrySetResult())
+            if (command.CommandText.Contains(StoreVersionEntity.Table, StringComparison.Ordinal) && ClockSampled.TrySetResult())
                 await Resume.Task.WaitAsync(cancellationToken);
             return result;
         }
