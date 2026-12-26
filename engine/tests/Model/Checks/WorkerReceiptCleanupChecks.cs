@@ -81,6 +81,30 @@ internal static class WorkerReceiptCleanupChecks
                     await CountReceiptsAsync(db, boundary, Due + 1, token) == 1,
                     "cleanup removes a receipt at its exact cutoff and keeps the next millisecond");
                 probe.ClockToPin = null;
+
+                if (server && ServerDatabase.IsMySql)
+                {
+                    // Hold the oldest receipt on a different connection. The next one must still be swept.
+                    await SeedReceiptsAsync(db, boundary, "next", Due + 2, 1, token);
+                    await using var held = await db.Database.BeginTransactionAsync(token);
+                    var locked = await db.Database.SqlQuery<long>($"""
+                        SELECT "ReceiptUntil" AS "Value" FROM "elsa_engine_worker_assignment"
+                        WHERE "Tenant"={boundary} AND "Partition"=0 AND "Actor"='after1' AND "Creation"=1 AND "Generation"=0
+                        FOR UPDATE
+                        """).ToArrayAsync(token);
+                    Check(locked is [Due + 1], "the other transaction holds the oldest receipt");
+                    var sweep = jobs.SweepWorkerReceiptsAsync(boundary, 1, token);
+                    int deleted;
+                    try { deleted = await sweep.WaitAsync(TimeSpan.FromSeconds(4), token); }
+                    finally
+                    {
+                        await held.RollbackAsync(token);
+                        await sweep;
+                    }
+                    Check(deleted == 1 && await CountReceiptsAsync(db, boundary, Due + 1, token) == 1 &&
+                        await CountReceiptsAsync(db, boundary, Due + 2, token) == 0,
+                        "MySQL skips the held receipt and deletes the next one without waiting");
+                }
             }
 
             await store.PrepareOwnerAsync(token);

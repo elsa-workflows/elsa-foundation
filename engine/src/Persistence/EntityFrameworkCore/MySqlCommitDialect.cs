@@ -67,6 +67,17 @@ internal sealed class MySqlCommitDialect : CommitDialect
     protected override string DeletePage(string table, string until, int count, string where) =>
         $"""DELETE FROM "{table}" {where} ORDER BY "{until}" LIMIT {count}""";
 
+    // Materialize the clock once. An inline SYSDATE scans the tenant's open assignments before the first receipt.
+    // Take the unlocked keys first so the delete only visits the rows this page holds.
+    public override string DeleteWorkerReceipts(int count) => $$"""
+        DELETE job FROM (
+            SELECT "Tenant", "Partition", "Actor", "Creation", "Generation"
+            FROM (SELECT {{Now}} AS cutoff LIMIT 1) AS clock CROSS JOIN "elsa_engine_worker_assignment"
+            WHERE "Tenant" = {0} AND "ReceiptUntil" <= clock.cutoff
+            ORDER BY "ReceiptUntil" LIMIT {{count}} FOR UPDATE SKIP LOCKED) AS due
+        STRAIGHT_JOIN "elsa_engine_worker_assignment" AS job USING ("Tenant", "Partition", "Actor", "Creation", "Generation")
+        """;
+
     /// <summary>
     /// INSERT ... SELECT ... ORDER BY (or a VALUES list) inserts the rows in send order, each taking the next AUTO_INCREMENT value, so seq
     /// order is send order (with innodb_autoinc_lock_mode 2 the values of one statement need not be consecutive, so

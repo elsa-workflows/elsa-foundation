@@ -248,12 +248,14 @@ internal abstract class CommitDialect
     /// A DELETE of up to <paramref name="count"/> rows of <paramref name="table"/> whose <paramref name="until"/> has passed,
     /// oldest first. Several nodes may run it at once.
     /// </summary>
-    public string DeleteExpired(string table, string until, int count, string and = "", bool inclusive = false)
-    {
+    public string DeleteExpired(string table, string until, int count, string and = "") =>
         // Read the clock once in a subquery so PostgreSQL can seek by a value fixed for the statement.
-        var comparison = inclusive ? "<=" : "<";
-        return DeletePage(table, until, count, $"""WHERE "{until}" {comparison} (SELECT {Now}){and}""");
-    }
+        DeletePage(table, until, count, $"""WHERE "{until}" < (SELECT {Now}){and}""");
+
+    // A worker accepts a replay only while now < ReceiptUntil. The preflight also counts equality as expired.
+    public virtual string DeleteWorkerReceipts(int count) =>
+        DeletePage("elsa_engine_worker_assignment", "ReceiptUntil", count,
+            $$"""WHERE "ReceiptUntil" <= (SELECT {{Now}}) AND "Tenant" = {0}""");
 
     protected abstract string DeletePage(string table, string until, int count, string where);
 

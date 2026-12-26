@@ -158,9 +158,7 @@ internal sealed class EfWorkerAssignmentTransaction(EngineDb db, EngineDbContext
 
     public async Task<int> DeleteReceiptsAsync(string tenant, int limit, CancellationToken token)
     {
-        // A worker accepts a replay only while now < ReceiptUntil, matching the preflight above.
-        var expired = _dialect.Commit.DeleteExpired("elsa_engine_worker_assignment", "ReceiptUntil", limit,
-            """ AND "Tenant" = {0}""", inclusive: true);
+        var expired = _dialect.Commit.DeleteWorkerReceipts(limit);
         var deleted = await engine.Database.ExecuteSqlRawAsync(_dialect.Sql(expired), [tenant], token);
         HasWritten |= deleted > 0;
         return deleted;
