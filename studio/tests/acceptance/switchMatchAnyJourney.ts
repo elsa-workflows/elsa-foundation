@@ -119,9 +119,8 @@ export async function switchMatchAnyJourney(page: Page, info: TestInfo, capture:
       await page.goto(`/workflows/instances/${run.workflowExecutionId}?selected=${encodeURIComponent(owner.activityExecutionId)}`);
       const details = page.getByRole("complementary", { name: "Run details panel", exact: true });
       await details.getByRole("tab", { name: "Activity", exact: true }).click();
-      const outcomes = details.locator(".wf-activity-outcomes");
-      await expect(outcomes).toHaveAttribute("data-state", "recorded", { timeout: 30_000 });
-      await expect(outcomes.getByRole("listitem")).toHaveText(selected);
+      const outcomes = details.getByText(selected.join(", "), { exact: true });
+      await expect(outcomes).toBeVisible({ timeout: 30_000 });
       await outcomes.scrollIntoViewIfNeeded();
       await capture(page, info, outcomesCapture);
     }

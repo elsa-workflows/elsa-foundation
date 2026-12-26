@@ -89,7 +89,7 @@ export async function stepWorkflowStateJourney(page: Page, info: TestInfo, captu
     await page.goto(`/workflows/instances/${result.workflowExecutionId}?selected=${step.activityExecutionId}`);
     await inspector().getByRole("tab", { name: "Activity", exact: true }).click();
     await expect(inspector()).toContainText(expected);
-    await expect(inspector().locator(".wf-activity-outcomes")).toHaveAttribute("data-state", /^(recorded|empty)$/);
+    await expect(inspector().locator("dl[aria-busy]")).toHaveAttribute("aria-busy", "false");
     return { path, step, details: await api<{ instance: { correlationId: string | null; instanceName: string | null }; outputs: Record<string, unknown> }>(path) };
   }
   const nativeDefinition = await seed("Native state", native, [literal("Mode", "complete")]);

@@ -187,8 +187,8 @@ export async function variableLifecycleJourney(page: Page, info: TestInfo, captu
   // The other branch wrote on a current read, so its step has no warning.
   await openActivity(warning.runId, warning.otherStep);
   await expect(inspector().locator(".wf-activity-overview")).toContainText("Set", { timeout: 30_000 });
-  // The outcomes leave their loading state together with the warnings.
-  await expect(inspector().locator(".wf-activity-outcomes")).toHaveAttribute("data-state", /^(recorded|empty)$/, { timeout: 30_000 });
+  // The recorded facts leave their loading state together with the warnings.
+  await expect(inspector().locator("dl[aria-busy]")).toHaveAttribute("aria-busy", "false", { timeout: 30_000 });
   await expect(inspector().getByTestId("execution-warnings")).toHaveCount(0);
 
   // A Fault refusal says what was refused and why, and the other branch's value stays.

@@ -87,6 +87,7 @@ internal sealed class EnginePlaybackPageReader(EngineRunReader runs, EngineRuns 
         EnginePlaybackCursor.Window? window, ActorPlaybackPage snapshot)
     {
         var readAt = DateTimeOffset.FromUnixTimeMilliseconds(snapshot.AsOf);
+        (string coverage, string? gap) = snapshot.RetainedAfterSequence > 0 ? ("partial", "retained-prefix-purged") : ("complete", null);
         if (snapshot.LatestSequence < 0 || snapshot.UpperSequence < 0 || snapshot.RetainedAfterSequence < 0 ||
             snapshot.RetainedAfterSequence > snapshot.LatestSequence ||
             (window?.Upper ?? snapshot.LatestSequence) != snapshot.UpperSequence)
@@ -108,12 +109,12 @@ internal sealed class EnginePlaybackPageReader(EngineRunReader runs, EngineRuns 
             return Unavailable("history-invalid");
         var items = snapshot.Items.Select(row => Occurrence(query.WorkflowExecutionId, row)).ToArray();
         EnsureWindow(query, snapshot, count, selected, items);
-        return Page("partial", snapshot.RetainedAfterSequence > 0 ? "retained-prefix-purged" : "capture-not-from-start", count, selected, items,
+        return Page(coverage, gap, count, selected, items,
             query.SequenceToken ?? cursor.Seal(new(binding, snapshot.UpperSequence, snapshot.RetainedAfterSequence, count)));
 
-        RuntimeHistoryOccurrencePageView Page(string state, string reason, long? total, long? position,
+        RuntimeHistoryOccurrencePageView Page(string state, string? reason, long? total, long? position,
             IReadOnlyList<RuntimeHistoryOccurrenceView> occurrences, string? token) => new(state, reason,
-            new("partial", "Playback covers indexed structural observations.", Decimal(snapshot.LatestSequence), Decimal(snapshot.RetainedAfterSequence)),
+            new(coverage, Decimal(snapshot.LatestSequence), Decimal(snapshot.RetainedAfterSequence)),
             Decimal(snapshot.UpperSequence), Decimal(snapshot.RetainedAfterSequence), Decimal(total), Decimal(position), occurrences, token,
             snapshot.LatestSequence > snapshot.UpperSequence, readAt);
     }
@@ -152,7 +153,7 @@ internal sealed class EnginePlaybackPageReader(EngineRunReader runs, EngineRuns 
     }
 
     private RuntimeHistoryOccurrencePageView Unavailable(string reason) => new("unavailable", reason,
-        new("unsupported", null, "0", "0"), "0", "0", null, null, [], null, false, time.GetUtcNow());
+        new("unsupported", "0", "0"), "0", "0", null, null, [], null, false, time.GetUtcNow());
 
     private static string Decimal(long value) => value.ToString(CultureInfo.InvariantCulture);
     private static string? Decimal(long? value) => value?.ToString(CultureInfo.InvariantCulture);

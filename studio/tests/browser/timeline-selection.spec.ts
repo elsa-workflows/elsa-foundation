@@ -26,7 +26,7 @@ for (const theme of ["light", "dark"]) for (const width of [390, 1440]) {
     await panel.getByRole("tab", { name: "Overview", exact: true }).click();
     const technical = panel.locator(".wf-activity-execution-details");
     await technical.locator("summary").click();
-    await expect(technical).toContainText("activity-exec-write-one-4");
+    await expect(technical.getByLabel("Activity Execution ID: activity-exec-write-one-4", { exact: true })).toBeVisible();
     await expect(selectedEntry).toHaveAttribute("aria-pressed", "false");
     // Each layout has one way back, and each must restore the selection without the other.
     const wayBack = width === 390

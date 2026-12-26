@@ -25,11 +25,12 @@ window.__activityPlaybackFixture = controls;
 function pageAt(position: number): PlaybackPage {
   const start = Math.floor(position / 50) * 50;
   const unavailable = scenario === "unavailable" || scenario === "unknown-reason";
-  return { state: unavailable ? "unavailable" : "partial", reason: scenario === "partial" ? "retained-prefix-purged" : scenario === "unknown-reason" ? "__proto__" : unavailable ? "occurrence-recording-unavailable" : "capture-not-from-start",
+  const recorded = scenario === "partial" ? "partial" : "complete";
+  return { state: unavailable ? "unavailable" : recorded, reason: scenario === "partial" ? "retained-prefix-purged" : scenario === "unknown-reason" ? "__proto__" : unavailable ? "occurrence-recording-unavailable" : null,
     sequenceToken: unavailable ? null : "fixture-frozen-window", upperSequence: "210", retainedAfterSequence: scenario === "partial" ? "5" : "0",
     totalCount: unavailable || scenario === "unknown" ? null : String(count), selectedPosition: unavailable || !count ? null : String(position),
     readAt: "2026-11-14T06:00:00Z", hasNewerHistory: false,
-    coverage: { state: "partial", lastSequence: "210", purgedThroughSequence: scenario === "partial" ? "5" : "0" },
+    coverage: { state: unavailable ? "unsupported" : recorded, lastSequence: "210", purgedThroughSequence: scenario === "partial" ? "5" : "0" },
     items: unavailable ? [] : Array.from({ length: Math.max(0, Math.min(50, count - start)) }, (_, offset) => {
       const ordinal = start + offset;
       return { workflowExecutionId: "fixture-run", activityExecutionId: `fixture-execution-${ordinal}`, executableNodeId: `repeated-${ordinal % 3}`,
@@ -65,7 +66,7 @@ function Fixture() {
       limitation: scenario === "missing-pin" ? "Pinned diagram unavailable; recorded occurrence remains inspectable." : "" }) });
   return <main style={{ minWidth: 0, padding: scenario === "pointer" || scenario === "pointer-ended" ? 0 : 12 }}><h1 style={{ fontSize: 18 }}>Isolated playback fixture</h1>
     <p>These responses test presentation behavior; they are not real runtime evidence.</p>
-    <ActivityPlaybackControls playback={playback} scopeLabel="Entire fixture run" labelFor={entry => `Repeated activity ${Number(entry.position) % 3}`} />
+    <ActivityPlaybackControls playback={playback} labelFor={entry => `Repeated activity ${Number(entry.position) % 3}`} />
     <output aria-label="Confirmed fixture occurrence">{selected || "None"}</output>
     {scenario === "pointer" || scenario === "pointer-ended" ? <div onPointerDownCapture={() => { if (scenario === "pointer-ended") { controls.hold = false; controls.release("1"); } else playback.pause(); }}>
       <button type="button" onClick={() => setInspected(selected)}>Inspect occurrence below playback</button>

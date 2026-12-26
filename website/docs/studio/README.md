@@ -40,11 +40,11 @@ Open an existing run from **Runs**. When its server provides activity recording,
 
 Use **Previous** and **Next** to move one occurrence at a time, or drag **Activity position** to seek. Focus the position control and use the arrow keys to step with the keyboard. Repeated activities and retries have separate execution identities; the selected occurrence determines the details you inspect.
 
-Choose **Play** to advance automatically and **Pause** to stop. **Presentation pace** offers 0.5×, 1×, 2× and 4×; 1× shows one activity step per second. The original timestamps and recorded waits remain unchanged. Manual navigation, explicit Activity inspection and switching away from the run pause playback. At the end of an available segment, **Replay** starts again only when you choose it.
+Choose **Play** to advance automatically and **Pause** to stop. **Presentation pace** offers 0.5×, 1×, 2× and 4×; 1× shows one activity step per second. The original timestamps and recorded waits remain unchanged. Manual navigation, explicit Activity inspection and switching away from the run pause playback. After the last recorded activity, **Replay** starts again only when you choose it.
 
-Playback keeps its recorded range while a live run continues. Pause and choose **Include new history** to include subsequent observations. **Refresh playback** checks the available range again. Playback does not execute activities or change the running workflow.
+Playback keeps its recorded range while a live run continues. Pause and choose **Load new steps** when the run has recorded more. Playback does not execute activities or change the running workflow.
 
-The controls describe missing, partial or unavailable recording and stop at known gaps. Direct scrubbing needs a known, supported position range. Missing diagram material does not remove readable timeline facts. Recorded order alone does not establish a causal route or reconstruct earlier workflow state; captured values still depend on the recording settings and your current access.
+**Partial recording** appears when the first part of a run was removed, so playback starts at a later step. The controls also say when recording is missing or unavailable. Direct scrubbing needs a known, supported position range. Missing diagram material does not remove readable timeline facts. Recorded order alone does not establish a causal route or reconstruct earlier workflow state; captured values still depend on the recording settings and your current access.
 
 ## What Studio looks like
 

@@ -155,7 +155,7 @@ for (const theme of ["light", "dark"]) for (const width of [320, 1280]) {
     await expect(playback).toContainText("Step 1 of 200");
     await expect(playback.getByRole("button", { name: "Playback options", exact: true })).toHaveAttribute("aria-expanded", "false");
     await expect(page.getByRole("dialog", { name: "Playback options", exact: true })).toHaveCount(0);
-    await expect(playback.getByRole("status").filter({ hasText: "Partial playback range" })).toBeVisible();
+    await expect(playback.getByText("Partial recording", { exact: true })).toBeVisible();
     await expect(playback.getByRole("button", { name: "Next", exact: true })).toBeEnabled();
   });
 }
@@ -176,7 +176,7 @@ for (const theme of ["light", "dark"]) for (const width of [320, 390]) {
     await page.mouse.down();
     let after;
     try {
-      await expect(playback.locator(".wf-playback-state")).toHaveText("End of available segment");
+      await expect(playback.getByRole("button", { name: "Replay", exact: true })).toBeVisible();
       after = await target.boundingBox(); expect(after).not.toBeNull();
     } finally { await page.mouse.up(); }
     expect(after!.y, "A completed selection cannot move an inspection target between pointerdown and click").toBeCloseTo(before!.y, 1);
