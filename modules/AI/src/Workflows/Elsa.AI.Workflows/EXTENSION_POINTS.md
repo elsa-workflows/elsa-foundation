@@ -368,11 +368,9 @@ production consumer. Their replacements: the catalog and permissions above; the 
 proposals; the assistant's tool-invocation audit for every workflow tool invocation and outcome; and, from slice C, an internal
 classifier that never grants direct apply. `WorkflowAssistantGraph` and its activity and connection summaries stay.
 
-Placeholder absence (SC-003) is asserted in two places: `WorkflowAssistantNativeAuthorityTests` checks the source-composed
-host (no legacy type in this assembly or its registrations, the real `HttpActivityAuthoringCatalog` and
-`HttpWorkflowDefinitionAuthorizer`, and catalog entries equal to the designer's catalog route), and the conformance
-probe's `workflow-truth-seams` case checks the packaged consumer through its generation observation (the loaded package's
-type names and the one composed catalog).
+`WorkflowAssistantNativeAuthorityTests` asserts placeholder absence (SC-003) on the source-composed host: no legacy type
+in this assembly or its registrations, the real `HttpActivityAuthoringCatalog` and `HttpWorkflowDefinitionAuthorizer`, and
+catalog entries equal to the designer's catalog route.
 
 **SemVer: Major**, classed as pre-GA cleanup (constitution §4.2, ADR 0080 D4). `DefaultWorkflowAssistantContextProvider`
 and `WorkflowAssistantCapabilityProvider` are now `internal sealed` (ADR 0080 D3), also Major for any Preview consumer that

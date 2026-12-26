@@ -14,7 +14,7 @@
     </PropertyGroup>
     <ItemGroup Condition="'$(ElsaDashboardQualification)' == 'true'">
         <Compile Include="../../../tools/ux-acceptance/DashboardQualificationBootstrap.cs" Link="Qualification/DashboardQualificationBootstrap.cs" />
-        <Compile Include="../../../tools/studio/Assistant.Conformance.Probe/fixtures/BackendConsumer/QualificationPrincipals.cs" Link="Qualification/QualificationPrincipals.cs" />
+        <Compile Include="../../../tools/ux-acceptance/QualificationPrincipals.cs" Link="Qualification/QualificationPrincipals.cs" />
     </ItemGroup>
 
   <!-- Native state acceptance activities exist only in explicitly built local QA hosts. -->

@@ -50,7 +50,7 @@
     <Compile Include="../../../../e2e-tests/activity-data-selection/fixtures/CustomerFixture.cs" Link="NightlyWorkbench/CustomerFixture.cs" />
     <Compile Include="../../../../tools/ux-acceptance/StepStateAcceptanceActivities.cs" Link="NightlyWorkbench/StepStateAcceptanceActivities.cs" />
     <Compile Include="../../../../tools/ux-acceptance/DashboardQualificationBootstrap.cs" Link="NightlyWorkbench/DashboardQualificationBootstrap.cs" />
-    <Compile Include="../../../../tools/studio/Assistant.Conformance.Probe/fixtures/BackendConsumer/QualificationPrincipals.cs" Link="NightlyWorkbench/QualificationPrincipals.cs" />
+    <Compile Include="../../../../tools/ux-acceptance/QualificationPrincipals.cs" Link="NightlyWorkbench/QualificationPrincipals.cs" />
     <!-- The Workbench is a web project, so these are implicit there. -->
     <Using Include="Microsoft.AspNetCore.Builder" />
     <Using Include="Microsoft.AspNetCore.Http" />
