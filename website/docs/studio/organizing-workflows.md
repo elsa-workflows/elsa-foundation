@@ -18,7 +18,7 @@ If contents change after the preview, reload and confirm again. Older backends s
 
 ## Tags and classifications
 
-Open a workflow's action menu and choose **Edit tags**, or use **Edit tags** in the editor's Properties. Type in the Tags field to find labels and controlled values. Selected tags appear as chips; use a chip's Remove button to remove its assignment. Choose **Save tags** to apply your selection and close the dialog. Organization is saved independently from the authored draft.
+Open a workflow's action menu and choose **Edit tags**, or use **Tags** in the editor's Properties. Type in the Tags field to find labels and controlled values. Selected tags appear as chips; use a chip's Remove button to remove its assignment. Choose **Save tags** to apply your selection and close the dialog. Organization is saved independently from the authored draft.
 
 Simple labels such as **critical** can be selected directly. Controlled classifications such as **Owning team** present an agreed set of values; a single-valued classification accepts one choice.
 
