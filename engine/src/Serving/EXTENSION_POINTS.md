@@ -179,6 +179,19 @@ module's availability reason for the pinned activity version.
 
 ## Recorded values
 
+An actor type that records values implements `IActorContributions` from `Elsa.Workflows.Engine.Contracts`.
+When registering the actor with the host, declare `[typeof(ActorValueRecord)]` in
+`IReadOnlyList<Type> ContributionTypes`. This is the only supported declaration today. `WorkflowActor`
+declares it. An `IActorType` decorator around it must implement the same interface and forward the declaration
+to the wrapped actor. The adapter checks both primary and auxiliary registrations.
+
+For a declaring actor, the current `IActorTurn` also implements `IActorContributionSink`. The built-in
+`ActorAdapter` supplies this object per invocation. A custom host must do the same. `WorkflowActor` requires
+the sink even for commands and forwards `ITurn.RecordValue` to `void Add<T>(T data) where T : notnull`.
+Only the exact declared type is accepted. A retained sink cannot be used after return, cancellation or failure.
+The retained store path stages the values with the checkpoint. The in-memory adapter currently rejects value
+capture. Ordinary actors need neither interface. See the [foundation contract](../../../docs/architecture/foundation-contract.md#optional-turn-contributions).
+
 A store that implements the optional `IActorRecordedValues` contract keeps the inputs, outputs and variable changes that a turn
 records ([ADR 0100](../../../docs/adr/0100-a-run-records-the-values-of-its-steps-when-asked.md)): it lists them for one
 activity execution, reads one payload with an audit record, and erases and expires payloads. The shipped SQLite and

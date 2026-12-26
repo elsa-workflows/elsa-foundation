@@ -51,6 +51,45 @@ public sealed class ActorContributionTests
         }
     }
 
+    [Fact]
+    public async Task Completion_closes_the_sink_even_before_the_adapter_resumes()
+    {
+        var completion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var context = new HeldContinuation();
+        Contract.IActorContributionSink? sink = null;
+        var actor = new Contributor(turn => sink = (Contract.IActorContributionSink)turn, completion.Task);
+        var adapter = new ActorAdapter(new Headers(), actor);
+        var worker = new Worker("owner", 0, new InMemoryStore(1, () => 1), adapter);
+        await using var active = await new DurableHost([worker]).ActivateAsync(0);
+        var previous = SynchronizationContext.Current;
+        ValueTask<TurnOutcome> invocation;
+        try
+        {
+            SynchronizationContext.SetSynchronizationContext(context);
+            invocation = adapter.TurnAsync(Input(worker, actor.Type));
+        }
+        finally
+        {
+            SynchronizationContext.SetSynchronizationContext(previous);
+        }
+        Assert.NotNull(sink);
+        sink.Add(Omission);
+        completion.SetResult();
+        var resume = await context.Next.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        var error = Record.Exception(() => sink.Add(Omission));
+        resume();
+        var outcome = await invocation;
+
+        Assert.IsType<InvalidOperationException>(error);
+        Assert.Single(outcome.FoundationRecordedValues!);
+    }
+
+    private sealed class HeldContinuation : SynchronizationContext
+    {
+        public TaskCompletionSource<Action> Next { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public override void Post(SendOrPostCallback d, object? state) => Next.SetResult(() => d(state));
+    }
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
@@ -87,9 +126,14 @@ public sealed class ActorContributionTests
     {
         var worker = new Worker("owner", 0, new InMemoryStore(1, () => 1), adapter);
         await using var active = await new DurableHost([worker]).ActivateAsync(0);
+        return await adapter.TurnAsync(Input(worker, type));
+    }
+
+    private static TurnInput Input(Worker worker, string type)
+    {
         var spec = new StartSpec(type, "data", Creation: new(1, 0, "birth"));
         var creator = new Message("birth", InstanceRef.In(0, "test"), Kinds.Start, Start: spec, TargetCreation: 1);
-        return await adapter.TurnAsync(new TurnInput(worker, new Slot(), creator.Target.Id, [new Delivery(creator, 1)], 0, spec, 1));
+        return new TurnInput(worker, new Slot(), creator.Target.Id, [new Delivery(creator, 1)], 0, spec, 1);
     }
 
     private sealed class Headers : IRootDispatchHeaders
@@ -98,18 +142,18 @@ public sealed class ActorContributionTests
         public FoundationDispatchHeader Checkpoint(InstanceRow row) => throw new NotSupportedException();
     }
 
-    private sealed class Contributor(Action<Contract.IActorTurn> invoke) : Actor("recording", invoke), Contract.IActorContributions
+    private sealed class Contributor(Action<Contract.IActorTurn> invoke, Task? completion = null) : Actor("recording", invoke, completion), Contract.IActorContributions
     {
         public IReadOnlyList<Type> ContributionTypes { get; init; } = [typeof(Contract.ActorValueRecord)];
     }
 
-    private class Actor(string type, Action<Contract.IActorTurn> invoke) : Contract.IActorType
+    private class Actor(string type, Action<Contract.IActorTurn> invoke, Task? completion = null) : Contract.IActorType
     {
         public string Type => type;
-        public async ValueTask TurnAsync(Contract.IActorTurn turn, CancellationToken cancellationToken)
+        public ValueTask TurnAsync(Contract.IActorTurn turn, CancellationToken cancellationToken)
         {
-            await Task.Yield();
             invoke(turn);
+            return new ValueTask(completion ?? Task.CompletedTask);
         }
 
         public bool Withholds(Contract.ActorHeader header) => false;

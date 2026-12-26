@@ -417,14 +417,20 @@ internal sealed partial class ActorAdapter : Elsa.Workflows.Engine.Durable.IActo
             ? new ContributingTurn(this, input, header, ambient)
             : new ActorTurn(this, input, header, ambient);
         input.Started(input.Taken.Skip(input.From).Select(delivery => delivery.Message).ToArray(), turn.Now);
-        try
+        if (turn is ContributingTurn contributing)
         {
+            try
+            {
+                await contributing.Track(handler.TurnAsync(turn, CancellationToken.None));
+            }
+            finally
+            {
+                contributing.Close();
+            }
+        }
+        else
             await handler.TurnAsync(turn, CancellationToken.None);
-        }
-        finally
-        {
-            if (turn is ContributingTurn contributing) contributing.Close();
-        }
+
         var thenDelete = delivery.Message.Operator?.DeleteTarget is not null;
         if (thenDelete) turn.EnsureTerminated();
         var outcome = turn.Seal();

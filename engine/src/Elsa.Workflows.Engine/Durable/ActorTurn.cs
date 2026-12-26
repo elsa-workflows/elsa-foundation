@@ -13,13 +13,22 @@ internal sealed partial class ActorAdapter
         : ActorTurn(owner, input, header, ambient), Contract.IActorContributionSink
     {
         private readonly Lock _gate = new();
-        private bool _closed;
+        // The handler can finish before the adapter's continuation gets a chance to close the sink.
+        // Null means the synchronous part of TurnAsync is still executing.
+        private Task? _invocation;
+
+        public Task Track(ValueTask invocation)
+        {
+            var task = invocation.AsTask();
+            lock (_gate) _invocation = task;
+            return task;
+        }
 
         public void Add<T>(T data) where T : notnull
         {
             lock (_gate)
             {
-                if (_closed) throw new InvalidOperationException("The actor turn has ended.");
+                if (_invocation is { IsCompleted: true }) throw new InvalidOperationException("The actor turn has ended.");
                 ArgumentNullException.ThrowIfNull(data);
                 if (typeof(T) != typeof(Contract.ActorValueRecord) || data is not Contract.ActorValueRecord value)
                     throw new InvalidOperationException("This actor did not declare that contribution type.");
@@ -29,7 +38,7 @@ internal sealed partial class ActorAdapter
 
         public void Close()
         {
-            lock (_gate) _closed = true;
+            lock (_gate) _invocation = Task.CompletedTask;
         }
     }
 
