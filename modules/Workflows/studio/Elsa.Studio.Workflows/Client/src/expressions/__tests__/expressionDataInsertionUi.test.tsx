@@ -252,6 +252,16 @@ it("keeps the data and a waiting choice through the editor's own save", async ()
   saving = false; baseRevision = "saved"; render();
   await vi.waitFor(() => expect(stored()).toMatchObject({ source: 'args.data["customerId"]' }));
 });
+it("says that the parts of a source wait for the editor's own save, and keeps the focus in the data", async () => {
+  await openLarge();
+  await vi.waitFor(() => expect(dataOption("Get Customer")).toBeTruthy());
+  saving = true; render();
+  dataOption("Get Customer")!.focus(); click(dataOption("Get Customer")!);
+  await vi.waitFor(() => expect(data().textContent).toContain("Updating for your latest changes"));
+  expect(document.activeElement?.textContent).toBe("Back");
+  saving = false; baseRevision = "saved"; render();
+  await vi.waitFor(() => expect(document.activeElement).toBe(dataOption("customerId")));
+});
 it("says that the workflow changed elsewhere when the editor's own save fails", async () => {
   await openLarge();
   await vi.waitFor(() => expect(dataOption("Get Customer")).toBeTruthy());

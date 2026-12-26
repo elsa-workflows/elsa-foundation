@@ -3833,6 +3833,11 @@ button.wf-reference-select {
   background: var(--wf-panel-muted);
 }
 
+/* The loading rows have the colour of this panel. */
+.wf-property-editor-data .studio-skeleton-list {
+  --studio-surface-muted: color-mix(in srgb, var(--studio-text-muted) 18%, var(--studio-surface));
+}
+
 .wf-property-editor-data:empty {
   display: none;
 }
