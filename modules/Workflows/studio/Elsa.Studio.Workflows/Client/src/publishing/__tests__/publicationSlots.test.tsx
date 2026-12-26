@@ -425,7 +425,7 @@ describe("publication channel UX", () => {
       versionPreflight: { isReady: true, assignmentMode: "automatic", resolvedVersion: "2.0.0", latestVersion: "2.0.0", issues: [] }
     }));
 
-    expect(text(container)).toContain("Version 2.0.0 has the content of your draft already, so no new version is made.");
+    expect(text(container)).toContain("Version 2.0.0 already matches your draft, so no new version is made.");
     expect(text(container)).not.toContain("Next version");
   });
 
