@@ -28,6 +28,9 @@ export async function nativeBlockValidationJourney(page: Page, info: TestInfo, c
     } }, layout: [], activityPresentation: []
   });
   const draftPath = `/design/activities/drafts/${created.draft.draftId}`;
+  // The editor checks an opened draft by itself, and the server stores that result with the draft.
+  const contentOf = ({ validation: _validation, updatedAt: _updatedAt, ...draft }: ActivityDefinitionDraftView) => draft;
+  const content = async () => contentOf(await api<ActivityDefinitionDraftView>(draftPath));
   const route = `/workflows/activity-definitions?definition=${created.definition.definitionId}&section=editor&draft=${created.draft.draftId}`;
   await page.goto(route);
   await expect(page.getByRole("region", { name: "Activity designer canvas", exact: true })).toBeVisible();
@@ -42,7 +45,7 @@ export async function nativeBlockValidationJourney(page: Page, info: TestInfo, c
   expect((await invalid.json()).state).toBe("invalid");
   await expect(dialog.getByRole("alert")).toContainText("activity.graph.set-output-invalid");
   await expect(dialog.getByRole("button", { name: "Apply change", exact: true })).toBeDisabled();
-  expect(await api(draftPath)).toEqual(beforeInvalid);
+  expect(await content()).toEqual(contentOf(beforeInvalid));
   await capture(page, info, "block-validation-invalid");
   await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
 
@@ -70,7 +73,7 @@ export async function nativeBlockValidationJourney(page: Page, info: TestInfo, c
   const retry = dialog.getByRole("button", { name: "Retry validation", exact: true });
   await expect(retry).toBeFocused();
   await expect(dialog.getByRole("button", { name: "Apply change", exact: true })).toBeDisabled();
-  expect(await api(draftPath)).toEqual(beforeOutage);
+  expect(await content()).toEqual(contentOf(beforeOutage));
   await capture(page, info, "block-validation-outage-control");
   await retry.press("Enter");
   await expect(dialog.getByRole("heading", { name: "Proposed change", exact: true })).toBeVisible();
