@@ -112,7 +112,7 @@ public sealed class RuntimeNode : IActorRuntime, IAsyncDisposable
 
     /// <param name="beside">A loop of the host's own that runs beside the node's loops, off the node's
     /// scheduler, and ends when a stop has ended or on a kill: layer 2's watchdog (<c>Watchdog.RunAsync</c>), which closes a stuck
-    /// owner-path call's connection at twice the lease and ends the process, by the host's policy, only when it cannot.</param>
+    /// owner-path call's connection at twice the lease and ends the process, by the host's policy, only when the call blocks its caller.</param>
     /// <param name="beforeRelease">Optional graceful drain after the last scheduler pass and before returning
     /// ownership. It may await work entered by a pass that has already returned.</param>
     /// <param name="onFault">Called once for each fault the node records about its stop: the stop's own fault (also one

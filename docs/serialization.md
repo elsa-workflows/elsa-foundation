@@ -119,6 +119,11 @@ without the baseline, `JsonSerializerDefaults`, `JsonSerializerOptions.Web` and 
 serialized JSON. The few files that may do otherwise are listed in the test, each with its reason. They are mostly packages
 that may not reference `Elsa.Serialization.Core`, and readers of another product's format.
 
+`JsonHashInput.Hash<T>` builds the type's serialization metadata for every call, so that it never keeps a type of an
+unloadable assembly alive. Code that hashes one type on a hot path keeps a `JsonHashInput.CreateContract<T>()` in a
+static field instead; the hash is the same. Use a contract only for a type that is serialized by its declared types
+alone, with no `object` or polymorphic member, element or dictionary value at any depth.
+
 `JsonHashOwnerGoldenTests` pins the hashes that are stored or shared between versions. Each example holds a fixed input
 and a value computed by an independent Python recipe. When you add such a hash, add an example for it.
 

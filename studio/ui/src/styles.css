@@ -5,6 +5,8 @@
 @import "./layout/Breadcrumbs.css";
 @import "./layout/Stepper.css";
 @import "./layout/page.css";
+@import "./layout/ResizeHandle.css";
+@import "./data-grid/ResizableColumns.css";
 @import "./disclosure/disclosure.css";
 @import "./templates/CollectionPage.css";
 @import "./templates/DetailPage.css";

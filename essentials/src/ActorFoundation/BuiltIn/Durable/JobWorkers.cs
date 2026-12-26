@@ -520,13 +520,15 @@ internal sealed class JobWorkers(IReadOnlyList<string> tenants, string? schedule
         // The lease ends the attempt unless a renewal moves it. A refused renewal ends the wait for the handler, not the save
         // of its result. Giving the job back only cancels its handler.
         using var lease = CancellationTokenSource.CreateLinkedTokenSource(stop);
-        using var granted = CancellationTokenSource.CreateLinkedTokenSource(lease.Token);
+        using var expiry = new CancellationTokenSource();
+        using var granted = CancellationTokenSource.CreateLinkedTokenSource(stop, expiry.Token);
+        using var expired = expiry.Token.UnsafeRegister(static lease => StoreCallCancellation.Start((CancellationTokenSource)lease!), lease);
         using var work = new HandlerCancellation(granted.Token, abandon);
         try
         {
             var now = await store.ReadWorkerTimeAsync(lease.Token);
             if (grant.LeaseUntil <= now) return;
-            lease.CancelAfter(TimeSpan.FromMilliseconds(grant.LeaseUntil - now));
+            expiry.CancelAfter(TimeSpan.FromMilliseconds(grant.LeaseUntil - now));
 
             // A synchronous handler can run before the entry call returns its task.
             var callback = Task.Run(() => store.TryExecuteQualifiedWorkerJobAsync(
@@ -589,7 +591,7 @@ internal sealed class JobWorkers(IReadOnlyList<string> tenants, string? schedule
                         if (renewed.LeaseUntil <= current.LeaseUntil) continue;
                         current = renewed;
                         var sampled = await store.ReadWorkerTimeAsync(lease.Token);
-                        lease.CancelAfter(TimeSpan.FromMilliseconds(Math.Max(0, current.LeaseUntil - sampled)));
+                        expiry.CancelAfter(TimeSpan.FromMilliseconds(Math.Max(0, current.LeaseUntil - sampled)));
                     }
                     catch (OperationCanceledException) when (lease.IsCancellationRequested) { return; }
                     catch (Exception error) { reportError(error); }

@@ -7,7 +7,7 @@ using StoredActor = Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCor
 namespace Kernel.EntityFramework;
 
 /// <summary>
-/// The store as it is at one moment. Every query on it sees that moment, however long the reader takes. It neither waits for writers nor
+/// The store as it is at one moment. Every query on it sees that moment, however long its queries take. It neither waits for writers nor
 /// makes them wait.
 /// </summary>
 internal sealed class StoreSnapshot : IAsyncDisposable

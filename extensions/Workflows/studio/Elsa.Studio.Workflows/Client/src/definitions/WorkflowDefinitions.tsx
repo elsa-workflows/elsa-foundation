@@ -2,7 +2,7 @@ import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Star, Workflow } from "lucide-react";
 import { qualifyStudioBackendPath, useStudioPagedCollection, useStudioRouteLocation, useStudioTimeZone, useStudioWorkspaceWhenActive, type StudioEndpointContext, type StudioWeaverRegistry, type StudioWorkflowRunInputEditorContribution } from "@elsa-workflows/studio-sdk";
-import { CopyableIdentifier, StatusChip, StudioButton, StudioCheckboxField, StudioCollectionPage, StudioField, StudioTimestamp, type OverflowMenuItem, type StudioCollectionPageColumn, type StudioCollectionPageFilter } from "@elsa-workflows/studio-ui";
+import { CopyableIdentifier, StatusChip, StudioButton, StudioCollectionPage, StudioField, StudioTimestamp, type OverflowMenuItem, type StudioCollectionPageColumn, type StudioCollectionPageFilter } from "@elsa-workflows/studio-ui";
 import { capabilityIds, hasCapabilityLink } from "../shared/capabilities";
 import { dispatchAiAction, findAiAction } from "../shared/editorListHelpers";
 import { getNotifications, notifySuccess } from "../shared/notifications";
@@ -216,33 +216,30 @@ export function WorkflowDefinitions({ context, ai, weaver, onOpen, createRequest
   </>;
 
   function organizationFilters(): StudioCollectionPageFilter[] {
-    const { columns = [], tagFilters = [] } = location;
-    const showColumn = (column: string, shown: boolean) => change({ columns: shown ? [...columns, column] : columns.filter(item => item !== column) });
+    const { tagFilters = [] } = location;
     return [
       { label: "Saved view", value: location.viewId ?? "", onChange: () => change({ viewId: undefined }), control: <SavedViewPicker context={context} location={location}
         views={savedViews.data?.items ?? []} loading={savedViews.isLoading} canShare={savedViews.data?.permissions?.canShareViews === true} onApply={next => change(next, "push")} onSaveFailed={() => void savedViews.refetch()}
         onSaved={async view => { await savedViews.refetch(); change({ viewId: view.id }); }} /> },
-      { label: "Tags", advanced: true, value: tagFilters.length ? "set" : "", onChange: () => change({ tagFilters: [] }), control: <>
-        <WorkflowTagFilters tags={tags} filters={tagFilters} onChange={next => change({ tagFilters: next })} />
+      { label: "Tags", advanced: true, value: tagFilters.length ? "set" : "", onChange: () => change({ tagFilters: [] }), control: <WorkflowTagFilters tags={tags} filters={tagFilters} onChange={next => change({ tagFilters: next })}>
         {permissions.canManageTags ? <StudioLink className="studio-button" data-variant="ghost" href="/workflows/tags">Manage tags</StudioLink> : null}
-      </> },
-      { label: "Columns", advanced: true, value: "", onChange: () => {}, control: <div className="wf-definition-columns" role="group" aria-label="Extra columns">
-        <StudioCheckboxField label="Show tags" checked={columns.includes("tags")} onChange={shown => showColumn("tags", shown)} />
-        <StudioCheckboxField label="Show folder" checked={columns.includes("location")} onChange={shown => showColumn("location", shown)} />
-      </div> }
+      </WorkflowTagFilters> }
     ];
   }
 
   function columns(): StudioCollectionPageColumn<WorkflowDefinitionSummary>[] {
+    const shown = location.columns ?? [];
+    const optional = (column: string) => ({ shown: shown.includes(column), onChange: (show: boolean) => change({ columns: show ? [...shown, column] : shown.filter(item => item !== column) }) });
     return [
       { id: "name", header: "Name", render: definition => <>
         <StudioLink className="studio-row-link" href={definitionPath(definition.id)} navigateToStudioPath={() => onOpen(definition.id)}>{definition.name}</StudioLink>
         {definition.favorite ? <Star className="wf-definition-favorite" size={14} fill="currentColor" role="img" aria-label="Favorite" /> : null}
-        {definition.description ? <small className="wf-definition-description">{definition.description}</small> : null}
-      </> },
+      </>, detail: definition => definition.description ? <span className="wf-definition-description">{definition.description}</span> : null },
       { id: "version", header: "Version", render: versionText },
-      ...(location.columns?.includes("tags") ? [{ id: "tags", header: "Tags", render: (definition: WorkflowDefinitionSummary) => tagNames(definition, tags) || "No tags" }] : []),
-      ...(location.columns?.includes("location") ? [{ id: "location", header: "Folder", render: (definition: WorkflowDefinitionSummary) => definition.folderBreadcrumb?.map(item => item.name).join(" / ") || "Unfiled" }] : []),
+      ...(organized ? [
+        { id: "tags", header: "Tags", optional: optional("tags"), render: (definition: WorkflowDefinitionSummary) => tagNames(definition, tags) || "No tags" },
+        { id: "location", header: "Folder", optional: optional("location"), render: (definition: WorkflowDefinitionSummary) => definition.folderBreadcrumb?.map(item => item.name).join(" / ") || "Unfiled" }
+      ] : []),
       inRecycleBin ? { id: "deleted", header: "Deleted", render: definition => <StudioTimestamp value={definition.deletedAt} format="date-time" /> }
         : { id: "modified", header: "Modified", render: definition => <StudioTimestamp value={definition.lastModifiedAt} format="date-time" /> },
       { id: "id", header: "Definition ID", priority: "low", render: definition => <CopyableIdentifier label="Definition ID" labelPlacement="external" value={definition.id} /> },
@@ -261,14 +258,14 @@ function SortField({ value = "name", onChange }: { value: WorkflowLibraryQuery["
   </StudioField>;
 }
 
-/** What runs decides the status. A draft beside it is work that the published version doesn't have. */
+/** What runs decides the status. A published workflow keeps its draft, which only counts once it differs. */
 function DefinitionStatus({ definition }: { definition: WorkflowDefinitionSummary }) {
   if (definition.deletedAt) return <StatusChip tone="neutral">Deleted</StatusChip>;
   return <span className="wf-definition-status">
     {definition.publicationState === "published" ? <StatusChip tone="success">Published</StatusChip>
       : definition.publicationState === "retracted" ? <StatusChip tone="warning">Retracted</StatusChip>
       : definition.publicationState === "retired" ? <StatusChip tone="neutral">Retired</StatusChip> : null}
-    {definition.draftId ? <StatusChip tone="accent">Draft</StatusChip> : null}
+    {definition.draftId && (definition.publicationState !== "published" || definition.hasUnpublishedChanges) ? <StatusChip tone="accent">Draft</StatusChip> : null}
   </span>;
 }
 

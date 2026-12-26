@@ -1768,7 +1768,7 @@
   "shape|Elsa.Workflows.Design.Api.WorkflowsDesignJsonContext|Elsa.Workflows.Design.Api.Models.WorkflowDefinitionStateView": "c03db77415f84b93ef8fbe284c1159810e28854d8f413f97ffc6f9984f5e8d66",
   "shape|Elsa.Workflows.Design.Api.WorkflowsDesignJsonContext|Elsa.Workflows.Design.Api.Models.WorkflowDefinitionSubmitSchemaView": "ea60b06cede71ab3fd73ccf2f44fa3460b8b9877b31b3d0193d90fc6ea5da1e4",
   "shape|Elsa.Workflows.Design.Api.WorkflowsDesignJsonContext|Elsa.Workflows.Design.Api.Models.WorkflowDefinitionVersionDetailsView": "bec01b92400506daca952aa62196edd3df81f3a4455935aa83e812177653683b",
-  "shape|Elsa.Workflows.Design.Api.WorkflowsDesignJsonContext|Elsa.Workflows.Design.Api.Models.WorkflowDefinitionView": "c05bc5c583d2eb3bbcd6e60034bb36023132bfbc6d53fe692291b8d19edf79a8",
+  "shape|Elsa.Workflows.Design.Api.WorkflowsDesignJsonContext|Elsa.Workflows.Design.Api.Models.WorkflowDefinitionView": "6ec69a0a19965bcc9882c8c956dba7fafdcf2f8c273ab33a51c1ce7eacc85728",
   "shape|Elsa.Workflows.Design.Api.WorkflowsDesignJsonContext|Elsa.Workflows.Design.Api.Models.WorkflowDraftView": "02c4b27474f970d93351307787b9fea84a98cf19d405ffbcdd0d90073de22ed7",
   "shape|Elsa.Workflows.Design.Api.WorkflowsDesignJsonContext|Elsa.Workflows.Design.Api.Models.WorkflowLibraryPageView": "0001db4757230b65ace74d7421d57801aa58fd39e348e22929f49bdc0f6a7a4b",
   "shape|Elsa.Workflows.Design.Api.WorkflowsDesignJsonContext|Elsa.Workflows.Design.Api.Models.WorkflowLibraryPermissions": "f81dc9138434fb0041109d02df45b506013e392ef5584320484236ef0f92c91a",

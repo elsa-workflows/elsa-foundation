@@ -42,7 +42,8 @@ internal static class ShortWaitCommitChecks
             long now = 100; var store = new InMemoryStore(1, () => now); var model = new Probe();
             var worker = new Worker("short-release", 0, store, new WorkflowInstance([model]), new WorkerOptions { Monotonic = () => now, MaxBatch = 1, ShortWait = TimeSpan.FromMilliseconds(100) });
             await new DurableHost([worker]).ActivateAsync(0); await worker.PollAsync();
-            worker.Post(Start("a"), fresh: true); worker.Post(Start("b"), fresh: true); await worker.RunAsync();
+            worker.Post(Start("a"), fresh: true); worker.Post(Start("b"), fresh: true);
+            await worker.RunAsync(); await worker.RunAsync(); // A pass runs no more turns than one batch commits.
             Require(worker.Unwritten.Count() == 2, "two unwritten runs not prepared");
             await worker.DisposeAsync();
             Require(store.Instances.ContainsKey("0/a") && store.Instances.ContainsKey("0/b"), "stand-down lost an unwritten run");

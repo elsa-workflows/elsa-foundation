@@ -145,7 +145,7 @@ public sealed class WorkflowDefinitionProjectionTests
                         2,
                         $"version-{ordinal}-1",
                         "1.0.0",
-                        [new($"version-{ordinal}-1", "1.0.0"), new($"version-{ordinal}-2", "2.0.0")]);
+                        [new($"version-{ordinal}-1", "1.0.0", EqualsDraft: false), new($"version-{ordinal}-2", "2.0.0", EqualsDraft: false)]);
                 })
                 .ToArray();
             return Task.FromResult(projections);

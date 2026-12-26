@@ -140,17 +140,10 @@ public sealed partial class EfStore
         if (actorIds.Count + references.Count == 0) return new([]);
         var ids = actorIds.ToArray();
         var refs = references.ToArray();
-        if (pinnedDb is not null)
-        {
-            await using var engine = EngineDialect.For(pinnedDb).Open(pinnedDb);
-            return await FindWorkerRootsAsync(engine, ids, refs, token);
-        }
-        await using var snapshot = await StoreSnapshot.OpenAsync(create, token);
-        return await FindWorkerRootsAsync(snapshot.Engine, ids, refs, token);
-    }
-
-    private static async Task<WorkerRoots> FindWorkerRootsAsync(ActorFoundationDbContext engine, string[] ids, string[] refs, CancellationToken token)
-    {
+        // A stored birth never changes, so this needs no snapshot. The commit that follows refuses a store of another format.
+        await using var own = pinnedDb is null ? create() : null;
+        var db = pinnedDb ?? own!;
+        await using var engine = EngineDialect.For(db).Open(db);
         var found = await OwnedWorkflows.FindAsync(engine, ids, refs, token);
         foreach (var root in found) RequireHome(root);
         return new(found);

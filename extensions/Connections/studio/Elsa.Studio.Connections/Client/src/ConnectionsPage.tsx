@@ -156,8 +156,8 @@ export function ConnectionsPage({ context, dialogs, notifications }: { context: 
       truncated={visibleItems.length === connectionListLimit}
       notice={selected ? null : notification}
       columns={[
-        { id: "name", header: "Name", render: item => item.displayName && item.displayName !== item.name
-          ? <>{item.displayName} <code className="connections-technical-name">{item.name}</code></> : item.name },
+        { id: "name", header: "Name", render: item => item.displayName || item.name,
+          detail: item => item.displayName && item.displayName !== item.name ? <code>{item.name}</code> : null },
         { id: "status", header: "Status", kind: "status", render: item => <ConnectionStatusBadge status={item.status} /> },
         { id: "service", header: "Service", render: item => connectionTypeLabel(visibleDescriptors, item.typeName) },
         { id: "authentication", header: "Authentication", render: item => connectionSchemeLabel(visibleDescriptors, item.authScheme) },

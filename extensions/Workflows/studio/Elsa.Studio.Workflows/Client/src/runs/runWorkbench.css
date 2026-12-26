@@ -260,7 +260,7 @@
   font-size: var(--studio-label-size);
 }
 
-/* Run actions stay easy to tap; the extra class outranks the shared small button size. */
+/* Run actions stay easy to tap; the extra class outranks the shared control height. */
 @media (pointer: coarse) {
   .wf-detail-header .wf-detail-header__actions button { min-width: 44px; min-height: 44px; }
 }

@@ -8,11 +8,20 @@ using IsolationLevel = System.Data.IsolationLevel;
 namespace Kernel.EntityFramework;
 
 /// <summary>
-/// What PostgreSQL does in the first round trip of a transaction: it holds the store's format, checks it, and answers the first
-/// commands of the transaction.
+/// What PostgreSQL does in the first round trip of a transaction: it holds the store's format, checks it, limits how long the transaction may
+/// idle, and answers the first commands of the transaction.
 /// </summary>
 internal static class PostgresFormatHold
 {
+    /// <summary>How long a transaction of the engine may idle before PostgreSQL ends it.</summary>
+    internal static readonly long LongestIdleMilliseconds = (long)Defaults.Lease.TotalMilliseconds;
+
+    // A host that loses power or its network can't tell PostgreSQL that its transaction is over. Without a limit the transaction keeps its
+    // locks for as long as TCP takes to notice, which is hours, and the host that takes over waits for them. An owner that idles for a lease has
+    // lost its partitions anyway.
+    private static readonly string LimitIdleTime = FormattableString.Invariant(
+        $"pg_catalog.set_config('idle_in_transaction_session_timeout', '{LongestIdleMilliseconds}', true)");
+
     /// <summary>
     /// Keeps the store's format from changing until the transaction ends, and refuses a store of another format.
     /// </summary>
@@ -84,7 +93,8 @@ internal static class PostgresFormatHold
             else
                 batch.BatchCommands.Add(VersionCommand("""SELECT 1 FROM "elsa_engine_store_version" WHERE "Id" = $1 FOR SHARE"""));
             batch.BatchCommands.Add(VersionCommand($"""
-                SELECT version."StoreSchema", version."MessageProtocol", version."JournalCodec", {EfStore.RootClockMilliseconds}, issuer."Key", issuer."PartitionCount"
+                SELECT version."StoreSchema", version."MessageProtocol", version."JournalCodec", {EfStore.RootClockMilliseconds}, issuer."Key", issuer."PartitionCount",
+                    {LimitIdleTime}
                 FROM "elsa_engine_store_version" version LEFT JOIN "elsa_engine_reference_issuer" issuer ON issuer."Singleton"
                 WHERE version."Id" = $1
                 """));

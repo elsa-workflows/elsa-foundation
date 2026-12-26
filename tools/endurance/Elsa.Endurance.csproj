@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Npgsql" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../essentials/src/Workflows/Design/Core/Elsa.Workflows.Design.Core.csproj" />
+    <ProjectReference Include="../../essentials/src/Activities/ControlFlow/Elsa.Activities.ControlFlow.csproj" />
+    <ProjectReference Include="../../essentials/src/Activities/DispatchWorkflow/Runtime/Elsa.Activities.DispatchWorkflow.Runtime.csproj" />
+    <ProjectReference Include="../../essentials/src/Activities/Primitives/Elsa.Activities.Primitives.csproj" />
+    <ProjectReference Include="../../essentials/src/Activities/Scheduling/Elsa.Activities.Scheduling.csproj" />
+    <ProjectReference Include="../../essentials/src/Activities/Sequence/Elsa.Activities.Sequence.csproj" />
+    <ProjectReference Include="../../extensions/Http/src/Activities/Elsa.Activities.Http.csproj" />
+    <!-- Generates a method per activity, such as Sequence.SendHttpRequest(...). -->
+    <ProjectReference Include="../../essentials/src/Workflows/Design/CodeGeneration/Elsa.Workflows.Design.CodeGeneration.csproj"
+                      OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="../../docker/profiles/essentials/shells.json;../../docker/profiles/essentials/presets/postgresql.env" LinkBase="Essentials" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

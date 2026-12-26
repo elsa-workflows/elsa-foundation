@@ -6,6 +6,7 @@
  * dialog and notification controllers live in the host.
  */
 export * from "./data-grid/DataGrid";
+export * from "./data-grid/ResizableColumns";
 export * from "./data-grid/rowInteraction";
 export * from "./data-grid/StudioTimestamp";
 export * from "./feedback/FeedbackStates";
