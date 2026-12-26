@@ -54,7 +54,7 @@ internal static class SqliteShippedInstallChecks
                 ("generic install", store => store.CreateAsync(2)),
                 ("take", store => store.TakeAsync(0, "owner", TimeSpan.FromSeconds(10), token).AsTask()),
                 ("heartbeat", store => store.HeartbeatAsync("owner", TimeSpan.FromSeconds(10), token).AsTask()),
-                ("commit", store => store.CommitAsync(new(0, 0, 0, TimeSpan.FromSeconds(10), false, [], [], []), token).AsTask()),
+                ("commit", RefusedCommitAsync),
                 ("release", store => store.ReleaseAsync([new(0, 0, 0)], token).AsTask()),
                 ("single poll", store => store.PollAsync(0, 1, TimeSpan.Zero, 1, token).AsTask()),
                 ("set poll", store => store.PollAsync([new(0, 1, 0)], TimeSpan.Zero, 1, token).AsTask()),
@@ -113,6 +113,13 @@ internal static class SqliteShippedInstallChecks
                 "the warm SQLite operational check still refuses an attachment");
             await db.Database.ExecuteSqlRawAsync("DETACH DATABASE unexpected", token);
             return 0;
+
+            // A refused commit reads its fence once more, and reports the format that read met as its cause.
+            async Task RefusedCommitAsync(EfStore store)
+            {
+                try { await store.CommitAsync(new(0, 0, 0, TimeSpan.FromSeconds(10), false, [], [], []), token); }
+                catch (StoreException refused) when (refused.InnerException is StoreFormatException format) { throw format; }
+            }
 
             Task<byte[]> IssuerKeyAsync() => db.Database.SqlQueryRaw<byte[]>("""
                 SELECT "Key" AS "Value" FROM "elsa_engine_reference_issuer" WHERE "Singleton" = 1
