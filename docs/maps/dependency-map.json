@@ -9850,6 +9850,11 @@
           "type": "internal",
           "id": "Kernel.Workflows",
           "path": "essentials/tests/ActorFoundation/Legacy/Workflows/Elsa.ActorFoundation.Legacy.Workflows.csproj"
+        },
+        {
+          "type": "internal",
+          "id": "Elsa.ActorFoundation.TestSupport",
+          "path": "essentials/tests/ActorFoundation/TestSupport/Elsa.ActorFoundation.TestSupport.csproj"
         }
       ]
     },
@@ -9997,6 +10002,11 @@
       "package_id": null,
       "line": null,
       "edges": [
+        {
+          "type": "internal",
+          "id": "Elsa.ActorFoundation.BuiltIn.Durable",
+          "path": "essentials/src/ActorFoundation/BuiltIn/Durable/Elsa.ActorFoundation.BuiltIn.Durable.csproj"
+        },
         {
           "type": "internal",
           "id": "Elsa.ActorFoundation.Contracts",
