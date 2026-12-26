@@ -298,7 +298,7 @@ public sealed class ScriptCheckMySqlCliTests(MySqlCommittedArtifact artifact) : 
         var path = committed.File(ScriptFile);
         var sql = File.ReadAllText(path);
         Assert.Contains("CREATE PROCEDURE `elsa_migrate_secrets`()", sql, StringComparison.Ordinal);
-        var edited = sql.Replace("`Status` varchar(32) NOT NULL,", "`Status` varchar(64) NOT NULL,", StringComparison.Ordinal);
+        var edited = sql.Replace("`Status` varchar(32)", "`Status` varchar(64)", StringComparison.Ordinal);
         Assert.NotEqual(sql, edited);
         File.WriteAllText(path, edited);
 

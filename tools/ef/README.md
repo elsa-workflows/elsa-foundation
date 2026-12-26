@@ -43,6 +43,8 @@ bash tools/ef/generate-module-migrations.sh 'Secrets.*DbContext'
   its model.
 - A regenerated `Initial` has a new id, so a database of an earlier build can't be upgraded: create it again. Say so
   to whoever keeps one.
+- The OpenIddict contexts of Identity follow the same rule, but neither the generator nor the test covers them: run
+  `dotnet ef` with their own design-time factories.
 - When two branches change the same model, merge the model and regenerate; don't merge the generated files.
 
 From the stable release on, each `Initial` is frozen (#1976) and a model change adds a migration with `--add`,

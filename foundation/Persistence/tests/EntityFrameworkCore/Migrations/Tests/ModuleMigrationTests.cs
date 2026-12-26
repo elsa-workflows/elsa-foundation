@@ -44,12 +44,14 @@ public sealed class ModuleMigrationTests : IDisposable
                 $"{type.Name} must have the one migration Initial, not [{string.Join(", ", migrations.Migrations.Keys)}]. {regenerate} {type.Name}");
             Assert.False(context.Database.HasPendingModelChanges(), $"{type.Name} has model changes without a migration. {regenerate} {type.Name}");
 
-            // The snapshot, the migration and the model beside it can be merged separately, so the migration itself must
-            // create what the model describes.
+            // The snapshot, the migration and the model beside it can be merged separately, so each must describe the model.
             var migration = migrations.CreateMigration(migrations.Migrations.Values.Single(), context.Database.ProviderName!);
             var described = context.GetService<IModelRuntimeInitializer>().Initialize(migration.TargetModel, designTime: true);
             var model = context.GetService<IDesignTimeModel>().Model;
-            var expected = context.GetService<IMigrationsModelDiffer>().GetDifferences(null, model.GetRelationalModel());
+            var differ = context.GetService<IMigrationsModelDiffer>();
+            Assert.False(differ.HasDifferences(described.GetRelationalModel(), model.GetRelationalModel()),
+                $"{type.Name}: the model beside its migration differs from its own. {regenerate} {type.Name}");
+            var expected = differ.GetDifferences(null, model.GetRelationalModel());
             Assert.True(Sql(context, expected, model) == Sql(context, migration.UpOperations, described),
                 $"{type.Name}: its migration does not create what its model describes. {regenerate} {type.Name}");
         }

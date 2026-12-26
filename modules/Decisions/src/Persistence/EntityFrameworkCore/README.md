@@ -1,6 +1,6 @@
 # Decisions EF Core persistence
 
-`DecisionsEntityFrameworkCoreFeature` selects a provider-specific context and the normal shared EF binding, schema chain and Prepare-phase migration lifecycle. Its migration history is isolated as `ElsaDecisions`. Engine packages are supplied by the host; product dependencies include only EF Core/Relational and the shared persistence policy. Existing databases use additive module migrations; this feature never calls EnsureCreated or resets another module's store.
+`DecisionsEntityFrameworkCoreFeature` selects a provider-specific context and the normal shared EF binding, schema chain and Prepare-phase migration lifecycle. Its migration history is isolated as `ElsaDecisions`. Engine packages are supplied by the host; product dependencies include only EF Core/Relational and the shared persistence policy. This feature never calls EnsureCreated or resets another module's store.
 
 Applications may instead install `AddDecisionsModel` in their own DbContext and register an `IDbContextFactory<TContext>` with `AddDecisionsEntityFrameworkCore<TContext>`. They own their migrations and database lifetime. Model installation applies ordinal comparison only to Decisions records and leaves unrelated entity configuration intact. Every operation obtains a fresh context, so a failed or competing write cannot flush unrelated tracked changes.
 
