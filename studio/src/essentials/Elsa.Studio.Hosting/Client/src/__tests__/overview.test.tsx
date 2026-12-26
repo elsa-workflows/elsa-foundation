@@ -234,14 +234,6 @@ describe("built-in navigation", () => {
     expect(navigation.map(item => item.id)).toContain("weather");
   });
 
-  it("ships no Extension Builder entry among the built-in navigation items", () => {
-    // Extension Builder is an optional module (#535): a default Studio has no nav item for it.
-    const builtIn = getStudioNavigation([]);
-
-    expect(builtIn.map(item => item.id)).not.toContain("extension-builder");
-    expect(builtIn.map(item => item.path)).not.toContain("/extension-builder");
-  });
-
   it("only includes Diagnostics when a widget or an accessible tool is available", () => {
     const tool: StudioNavigationContribution = {
       id: "structured-logs",

@@ -44,7 +44,7 @@ public sealed class WebHostShellFeatureDiscoveryTests : IAsyncLifetime
         Assert.Empty(undiscoverable);
     }
 
-    // Covers opt-in features too (e.g. ExtensionBuilderStudio), which the host ships but leaves out of shells.json.
+    // Covers opt-in features the host ships but leaves out of shells.json.
     [Fact]
     public void EveryFeatureTheWebHostShips_IsDiscoverable()
     {
@@ -57,6 +57,14 @@ public sealed class WebHostShellFeatureDiscoveryTests : IAsyncLifetime
     {
         Assert.Contains("Elsa3ImportStudio", _discovered);
         Assert.Contains("Elsa3ImportStudio", _enabled);
+    }
+
+    [Fact]
+    public void RetiredExtensionBuilderFeature_IsAbsentFromTheWorkbench()
+    {
+        Assert.DoesNotContain("ExtensionBuilderStudio", _enabled);
+        Assert.DoesNotContain("ExtensionBuilderStudio", _shipped);
+        Assert.DoesNotContain("ExtensionBuilderStudio", _discovered);
     }
 
     [Fact]

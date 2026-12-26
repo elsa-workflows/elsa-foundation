@@ -49,9 +49,7 @@
 
 	<ItemGroup>
 		<!--
-			Extension Builder scratch projects. Its storage root is outside the tree by default, but a relative
-			Elsa:ExtensionBuilder:StoragePath lands under this content root, and the sources it generates there must
-			not be compiled into the host.
+			Exclude source files left by older Workbench installs that stored Extension Builder data here.
 		-->
 		<Compile Remove="extension-builder\**\*.cs" />
 	</ItemGroup>
@@ -89,8 +87,6 @@
 		<ProjectReference Include="../../../modules/AI/src/Workflows/Runtime/Elsa.AI.Workflows.Runtime.csproj" />
 		<!-- Opt-in durable assistant sessions (#3441): the reference alone adds nothing; a shell enables AssistantEntityFrameworkCore with its provider. -->
 		<ProjectReference Include="../../../modules/AI/src/Persistence/EntityFrameworkCore/Elsa.AI.Persistence.EntityFrameworkCore.csproj" />
-		<!-- Optional (#2294): the reference alone adds nothing; Program.cs composes it behind Elsa:ExtensionBuilder:Enabled. -->
-		<ProjectReference Include="../../../modules/ExtensionBuilder/src/Api/Elsa.ExtensionBuilder.Api.csproj" />
 		<ProjectReference Include="../../../modules/Attention/src/Core/Elsa.Attention.Core.csproj" />
 		<ProjectReference Include="../../../modules/Attention/src/Api/Elsa.Attention.Api.csproj" />
 		<ProjectReference Include="../../../modules/Activities/src/Design/Api/Elsa.Activities.Design.Api.csproj" />

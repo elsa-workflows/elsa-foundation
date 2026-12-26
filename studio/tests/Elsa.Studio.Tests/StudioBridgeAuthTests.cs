@@ -44,8 +44,7 @@ public sealed class StudioBridgeAuthTests : IAsyncLifetime
     private const string AllReadBearer = "user-all-read";
     private const string OtherResourceBearer = "user-other-resource";
 
-    // A Studio module's own permission family (e.g. the optional Extension Builder module's extension-builder:read
-    // and :manage), declared inline through RequireStudioBridgePermission rather than as a host-named policy.
+    // A Studio module can declare its own permission family through RequireStudioBridgePermission.
     private const string ToolReadPermission = "tool:read";
     private const string ToolManagePermission = "tool:manage";
 
@@ -237,8 +236,8 @@ public sealed class StudioBridgeAuthTests : IAsyncLifetime
 
     // ---- Bearer-introspection cache -----------------------------------------------------------------------------
     // The gate caches completed introspections (default 30s TTL, shorter for negatives, bounded entry count) so a
-    // polling frontend (e.g. the Extension Builder build poll at ~900ms) does not cost a backend round-trip per
-    // request. These tests drive expiry through the fake TimeProvider and count backend hits via the stub.
+    // polling frontend can avoid a backend round-trip per request. These tests drive expiry through the fake
+    // TimeProvider and count backend hits via the stub.
 
     [Fact]
     public async Task RepeatedBearerWithinTtlIntrospectsBackendOnce()

@@ -1,6 +1,6 @@
 # Optional modules
 
-Optional modules add capabilities to an Elsa server, for example the JavaScript and Liquid expression editors, structured logs, OpenTelemetry diagnostics, the dashboard and the Extension Builder. They live in the `modules/` folder of the Foundation repository. The JavaScript engine itself lives in `foundation/Expressions/src`.
+Optional modules add capabilities to an Elsa server, for example the JavaScript and Liquid expression editors, structured logs, OpenTelemetry diagnostics, and the dashboard. They live in the `modules/` folder of the Foundation repository. The JavaScript engine itself lives in `foundation/Expressions/src`.
 
 A host only gets a module when its composition includes it: a module being in the repository does not mean every host enables it.
 

@@ -18,8 +18,7 @@
 *.env
 .env.*
 !.env.example
-# Extension Builder workspaces when Elsa:ExtensionBuilder:StoragePath is relative to a content root in the tree,
-# including the runtime-generated scratch projects (guid-named project/snapshot dirs).
+# Workspace data left by older host installs
 hosts/src/*/extension-builder/
 
 # User-specific files (MonoDevelop/Xamarin Studio)

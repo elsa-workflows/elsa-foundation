@@ -27,7 +27,6 @@ The host is composed from independently enabled Studio capabilities:
 - `Elsa.Studio.Samples.WeatherForecast` contributes a list page, a detail page with a form, and their endpoints. Start a module from it.
 - `Elsa.Studio.Decisions` contributes the Decisions collection, table authoring, cases, explanations and published-version workflow selector. See its [module guide](../modules/Decisions/studio/Elsa.Studio.Decisions/README.md).
 - `Elsa.Studio.ConsoleStream` demonstrates a backend-scoped console stream module.
-- `Elsa.Studio.ExtensionBuilder` is an optional module: the Extension Builder page plus its bridge relay to the backend's `/_elsa/extension-builder` surface. It is not part of the default composition (see below).
 
 The shell UX is adapted from [`elsa-workflows/elsa-foundation-designer`](https://github.com/elsa-workflows/elsa-foundation-designer) main at `2a04fdb`, without importing its Next.js runtime or product feature modules.
 
@@ -73,9 +72,8 @@ Features ship in:
 | `AttentionStudio` | `Elsa.Studio.Attention` | `IShellFeature` |
 | `WorkflowsDashboardStudio` | `Elsa.Studio.Workflows.Dashboard` | `IShellFeature` |
 | `WeatherForecastSample` | `Elsa.Studio.Samples.WeatherForecast` | `IWebShellFeature` |
-| `ExtensionBuilderStudio` | `Elsa.Studio.ExtensionBuilder` | `IWebShellFeature` (opt-in, not in the default `shells.json`) |
 
-The Workbench host discovers in-box features only in the assemblies listed in `StudioFeatureAssemblies` (in `Elsa.Studio.Workbench.Host`), plus installed Nuplane packages. CShells stops scanning host assemblies once that list is registered, so every new in-box feature needs its assembly added there, opt-in features such as `ExtensionBuilderStudio` included. Otherwise CShells skips the feature with a startup warning when `shells.json` enables it, and Feature Management cannot enable it. `WeatherForecastSample` is the exception: the host does not reference it, and it activates once its package (`artifacts/packages/Elsa.Studio.Samples.WeatherForecast.*.nupkg`) is installed into the `packages` feed. Until then, the startup warning for it is expected.
+The Workbench host discovers in-box features only in the assemblies listed in `StudioFeatureAssemblies` (in `Elsa.Studio.Workbench.Host`), plus installed Nuplane packages. CShells stops scanning host assemblies once that list is registered, so every new in-box feature needs its assembly added there, including opt-in features. Otherwise CShells skips the feature with a startup warning when `shells.json` enables it, and Feature Management cannot enable it. `WeatherForecastSample` is the exception: the host does not reference it, and it activates once its package (`artifacts/packages/Elsa.Studio.Samples.WeatherForecast.*.nupkg`) is installed into the `packages` feed. Until then, the startup warning for it is expected.
 
 ### Import from Elsa 3
 
@@ -86,31 +84,6 @@ capability; the Library entry, Activity Definitions → Tools action, and import
 backend advertises both `import-collections` and `apply-drafts`. The existing
 `/workflows/activity-definitions/import-elsa3` bookmark is unchanged. The backend importer is configured separately;
 see the [migration readiness checklist](../docs/reference/elsa3-migration-readiness.md#before-the-first-import-operators).
-
-### Opting into Extension Builder
-
-Extension Builder is not enabled by default: a default Studio has no Extension Builder navigation item, route or
-bridge endpoints. To enable it, add its feature key to the Default shell in `src/apps/Elsa.Studio.Workbench.Host/shells.json`
-(or the mounted copy in a deployment):
-
-```json
-{
-  "CShells": {
-    "Shells": {
-      "Default": {
-        "Features": {
-          "ExtensionBuilderStudio": {}
-        }
-      }
-    }
-  }
-}
-```
-
-The page relays every operation through the Studio management bridge (`/_elsa/studio/backend-management/extension-builder/*`),
-so the host needs `Studio:BackendServerBaseUrl` (or `Studio:BackendBaseUrl`) and `Studio:BackendModuleManagementApiKey`
-configured, and the backend must expose the Extension Builder surface. Against a backend without it, the page shows its
-explicit "backend management unavailable" state.
 
 ## Build
 

@@ -27,8 +27,6 @@ public sealed class FolderBoundaryTests
         ("Elsa.Integrations.Sdk", "Elsa.Activities.Http"),
         // OAuth2 also uses the built-in connection services.
         ("Elsa.Integrations.Connectors.OAuth2", "Elsa.Connections"),
-        // Extension Builder uses the same Git client as the workflows read from Git, which add Git to the general reconciliation.
-        ("Elsa.ExtensionBuilder.Api", "Elsa.Git"),
         ("Elsa.Workflows.Design.Reconciliation.Git", "Elsa.Workflows.Design.Reconciliation"),
         // Both telemetry stores share one retention implementation.
         ("Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore", "Elsa.Diagnostics.Persistence"),

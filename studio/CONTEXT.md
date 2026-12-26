@@ -277,7 +277,7 @@ The Resource Target-specific rules for what Apply does, including whether it upd
 _Avoid_: Save semantics when the mutation is not a save
 
 **Resource Target**:
-The Studio-managed resource an Assistant Tool, Tool Result, or Proposal refers to, such as a workflow draft, workflow definition, agent definition, extension, feature, package feed, diagnostic setting, or module-owned resource.
+The Studio-managed resource an Assistant Tool, Tool Result, or Proposal refers to, such as a workflow draft, workflow definition, agent definition, feature, package feed, diagnostic setting, or module-owned resource.
 _Avoid_: Workflow when the target can be any Studio-managed resource
 
 **Appearance**:
@@ -287,10 +287,6 @@ _Avoid_: Theme
 **Brand Color**:
 The one accent color a host sets for its Studio deployment. A user can't change it.
 _Avoid_: Theme, palette
-
-**Extension Resource**:
-A Resource Target owned by Extension Builder, such as an extension project, build, generated module, manifest, or package.
-_Avoid_: Workflow resource
 
 **Activity Property Value**:
 A Resource Target representing one editable property value on an activity inside a workflow draft.

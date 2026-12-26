@@ -54,7 +54,6 @@ COPY modules/Diagnostics.StructuredLogs/studio/ ./modules/Diagnostics.Structured
 COPY modules/Elsa3/studio/ ./modules/Elsa3/studio/
 COPY modules/ExpressionEditors.JavaScript/studio/ ./modules/ExpressionEditors.JavaScript/studio/
 COPY modules/ExpressionEditors.Liquid/studio/ ./modules/ExpressionEditors.Liquid/studio/
-COPY modules/ExtensionBuilder/studio/ ./modules/ExtensionBuilder/studio/
 COPY modules/FeatureManagement/studio/ ./modules/FeatureManagement/studio/
 COPY modules/Identity/studio/ ./modules/Identity/studio/
 COPY modules/Secrets/studio/ ./modules/Secrets/studio/

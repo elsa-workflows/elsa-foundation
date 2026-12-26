@@ -182,7 +182,6 @@
     <ProjectReference Include="..\..\..\foundation\Expressions\src\JavaScript\Elsa.Expressions.JavaScript\Elsa.Expressions.JavaScript.csproj" />
     <ProjectReference Include="..\..\..\foundation\Expressions\src\JavaScript\Jint\Elsa.Expressions.JavaScript.Jint.csproj" />
     <ProjectReference Include="..\..\..\foundation\Expressions\src\Liquid\Elsa.Expressions.Liquid.csproj" />
-    <ProjectReference Include="..\..\..\modules\ExtensionBuilder\src\Api\Elsa.ExtensionBuilder.Api.csproj" />
     <ProjectReference Include="..\..\..\modules\Integrations\src\Sdk\Elsa.Integrations.Sdk\Elsa.Integrations.Sdk.csproj" />
     <ProjectReference Include="..\..\..\modules\Integrations\src\Sdk\Elsa.Integrations.Sdk.Testing\Elsa.Integrations.Sdk.Testing.csproj" />
     <ProjectReference Include="..\..\..\foundation\DataProtection\src\EntityFrameworkCore\Elsa.Foundation.DataProtection.EntityFrameworkCore.csproj" />

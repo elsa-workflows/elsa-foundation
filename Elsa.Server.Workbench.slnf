@@ -143,8 +143,6 @@
       "modules/Elsa3/src/Activities/Design/Import/Reconciliation/Elsa3.Activities.Design.Import.Reconciliation.csproj",
       "modules/Elsa3/src/Mapping/Elsa3.Mapping.csproj",
       "modules/Elsa3/src/Models/Elsa3.Models.csproj",
-      "modules/ExtensionBuilder/src/Api/Elsa.ExtensionBuilder.Api.csproj",
-      "modules/Git/src/Elsa.Git/Elsa.Git.csproj",
       "modules/Http/src/Core/Elsa.Http.Core.csproj",
       "modules/Http/src/Elsa.Activities.Http/Elsa.Activities.Http.csproj",
       "modules/Http/src/Elsa.Http/Elsa.Http.csproj",
