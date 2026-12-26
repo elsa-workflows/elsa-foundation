@@ -294,7 +294,7 @@
   line-height: 1.4;
 }
 
-.wf-history-coverage[data-state="partial"] {
+.wf-history-coverage:not([data-state="unsupported"]) {
   color: var(--studio-warning-fg);
 }
 

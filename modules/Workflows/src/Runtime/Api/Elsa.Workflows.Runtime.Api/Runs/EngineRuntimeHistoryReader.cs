@@ -164,6 +164,7 @@ internal sealed class EngineRuntimeHistoryReader(EngineRunReader runs, EngineRun
             scopeLimitation is null, scopeLimitation, readAt);
     }
 
+    // A host with sequenced journal reads records activities from a run's first entry on, so only a removed start leaves a gap.
     private static RuntimeHistoryCoverageView Coverage(ActorSequencedJournalPage snapshot)
     {
         var purgedThrough = Math.Max(0, snapshot.RetainedFromSequence - 1);
