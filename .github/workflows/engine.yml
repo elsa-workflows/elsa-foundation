@@ -2,42 +2,15 @@ name: Engine
 
 # The checks of the workflow engine: the simulation and the engine itself.
 #
-#   pull request   Only when it changes one of the paths below. A fast gate: the deterministic simulation at a small size,
-#                  both mutation checks, the in-memory store conformance and the graph engine corpus. Not a required check.
+#   gate           Called by ci.yml for a pull request that changes the engine; `Build & test` waits for it. The
+#                  deterministic simulation at a small size, both mutation checks, the in-memory store conformance, the
+#                  graph engine corpus, the shipped SQLite host and the list in engine-checks.json.
 #   nightly        The larger simulation sizes, the runtime and store conformance and the database engines. `alert` files
 #                  an issue per failing job.
 #   manual run     Either of the two.
 
 on:
-  pull_request:
-    branches:
-      - main
-    paths:
-      - 'engine/src/Contracts/**'
-      - 'engine/src/Elsa.Workflows.Engine/**'
-      - 'engine/src/Hosting/**'
-      - 'engine/src/Model/**'
-      - 'engine/src/Persistence/**'
-      - 'engine/src/Runtime/Graph/**'
-      - 'engine/tests/Runtime/Graph/**'
-      - 'engine/tests/Model/**'
-      - 'engine/tests/Partitions/**'
-      - 'engine/tests/Persistence/**'
-      - 'engine/tests/SampleActors/**'
-      - 'engine/tests/Simulation/**'
-      - 'engine/tests/TestSupport/**'
-      - 'tools/Analyzers/**'
-      - Directory.Build.props
-      - Directory.Build.targets
-      - Directory.Packages.props
-      - PackageVersioning.props
-      - PackageRanges.targets
-      - VersionLines.props
-      - .editorconfig
-      - tools/ci/workflow-engine/check-sqlite-shipped.sh
-      - tools/ci/mutation_gate.py
-      - tools/architecture/check-engine-model-references.targets
-      - .github/workflows/engine.yml
+  workflow_call:
   workflow_dispatch:
     inputs:
       suite:
@@ -52,13 +25,9 @@ on:
 permissions:
   contents: read
 
-concurrency:
-  group: ${{ github.event_name == 'pull_request' && format('engine-pr-{0}', github.event.pull_request.number) || format('engine-run-{0}', github.run_id) }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
-
 jobs:
-  # The gate's three legs run side by side, each in its own 25 minutes: the mutation sweep, the shipped SQLite host, and
-  # the other checks.
+  # The gate's four legs run side by side: these checks, the mutation sweep, the shipped SQLite host, and
+  # `engine-checks`, which the nightly run shares.
   engine-gate-checks:
     name: Engine gate, checks
     if: github.event_name == 'pull_request' || inputs.suite == 'gate'
@@ -608,10 +577,9 @@ jobs:
   # The commands in tools/ci/workflow-engine/engine-checks.json, each on its own database. `Plan` in ci.yml fails when a
   # command is in no list and no workflow.
   engine-checks:
-    name: Engine nightly, engine checks
-    if: github.event_name == 'schedule' || inputs.suite == 'nightly'
+    name: Engine checks
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 45
     env:
       DOTNET_NOLOGO: 'true'
       DOTNET_CLI_TELEMETRY_OPTOUT: 'true'
