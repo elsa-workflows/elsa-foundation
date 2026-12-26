@@ -165,9 +165,7 @@ public sealed class OrdinalCollationMigrationTests
     /// <summary>
     /// The placement half of the decision. A model-level collation is a database-wide one, and modules can
     /// share a database, so one module would be setting its neighbours' comparison semantics — and on two
-    /// providers it silently reached nothing at all. Folded across the chain, because Secrets keeps its
-    /// historical migrations: its MySQL <c>Initial</c> did declare a table collation, and the migration
-    /// added here is what takes it away again.
+    /// providers it silently reached nothing at all.
     /// </summary>
     [Theory]
     [MemberData(nameof(Providers))]
@@ -298,7 +296,7 @@ public sealed class OrdinalCollationMigrationTests
 
     /// <summary>
     /// What the committed migrations actually create, as (table, column) → collation, folded in migration
-    /// order so a later <c>AlterColumn</c> wins — Secrets keeps a chain rather than one Initial.
+    /// order so a later <c>AlterColumn</c> wins.
     /// </summary>
     private static SortedDictionary<(string Table, string Column), string> MigratedCollations(DbContext context, string provider)
     {
