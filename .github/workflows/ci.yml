@@ -1036,6 +1036,14 @@ jobs:
         with:
           dotnet-version: 10.x
 
+      - name: Cache NuGet packages
+        uses: actions/cache@v4
+        with:
+          path: ~/.nuget/packages
+          key: ${{ runner.os }}-studio-nuget-${{ hashFiles('studio/Directory.Packages.props', 'modules/**/studio/**/Directory.Packages.props', '**/*.csproj') }}
+          restore-keys: |
+            ${{ runner.os }}-studio-nuget-
+
       # Elsa.Server.slnx does not hold the Studio packages, so no PR shard compiles them or checks their public API.
       - name: Build the Studio .NET solution
         run: |

@@ -5,7 +5,7 @@
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <WarningsNotAsErrors>$(WarningsNotAsErrors);NU1603</WarningsNotAsErrors>
     <!-- As in the root Directory.Build.props, a PublicAPI mismatch fails CI and only warns in a local build. -->
-    <WarningsNotAsErrors Condition="'$(CI)' != 'true'">$(WarningsNotAsErrors);RS0016;RS0017;RS0025</WarningsNotAsErrors>
+    <WarningsNotAsErrors Condition="'$(CI)' != 'true'">$(WarningsNotAsErrors);RS0016;RS0017;RS0025;RS0036;RS0050</WarningsNotAsErrors>
     <PackageIcon>icon.png</PackageIcon>
     <!-- Shared NuGet package metadata for the publishable Elsa.Studio.* module libraries.
          No Version here — CI injects /p:Version. -->

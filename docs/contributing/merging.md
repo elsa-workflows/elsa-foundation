@@ -45,10 +45,10 @@ CI runs in two tiers (spec 263). [`tools/ci/test-tiers.json`](../../tools/ci/tes
 - **CI starts by itself only for `main`** (spec 1251): pull requests to it, its merge queue and pushes on it. A pull request to an initiative branch (`initiative/*`, see [Initiatives](initiatives.md)) starts no CI. Its test evidence is the summary of [`python tools/ci/local_tests.py`](#local-affected-tests), posted in its evidence comment. The coordinator starts CI on the initiative branch by hand, with `gh workflow run ci.yml --ref initiative/<n>-<slug> -f tier=all`, at each sync and before the branch lands; the landing PR to `main` runs every required check as any PR to `main` does. `test_tiers.py check-workflows` keeps the pull-request target at exactly `main`.
 - **The tier rule.** A test project that reaches Testcontainers, directly or through a referenced test project, is integration tier. So is one that launches a child host (a Workbench host, a child host process, a worker, a probe or the `dotnet-elsa` CLI) and takes 2 minutes or more. Every other project is PR tier. A new test project needs an entry in the manifest; `Generated maps` (and so `Build & test`) fails until it has one. Check locally with `dotnet run --project tools/maps/Elsa.Maps.Generator -- test-tiers-check`.
 
-The heavy source proofs run in the [`Nightly suites`](../../.github/workflows/nightly.yml) workflow: Studio browser/.NET validation and the composed
+The heavy source proofs run in the [`Nightly suites`](../../.github/workflows/nightly.yml) workflow: Studio browser and .NET tests and the composed
 Studio UX suite, the Ubuntu/Windows backend source journeys, the Essentials image with its PostgreSQL migrations, the
-pinned published-image pair and the Workflows unit-order checks. Pull requests and pushes to `main` run the Studio checks when
-Studio changed (`tools/ci/workflow-paths.json` keeps that path scope), not the heavy proofs. Task-specific local UX
+pinned published-image pair and the Workflows unit-order checks. Pull requests and pushes to `main` run the Studio checks
+(.NET build, lint, typecheck and unit tests) when Studio changed (`tools/ci/workflow-paths.json` keeps that path scope), not the heavy proofs. Task-specific local UX
 acceptance remains part of each visible change’s review. Run an individual suite on a branch before merging when a
 change needs its proof, without starting the backend tiers:
 
@@ -78,7 +78,7 @@ a separate issue-write token; ordinary PR jobs still have read-only tokens.
 **Why review the draft.** Code Review is the independent final check of a PR its author is already confident in, not its first reviewer, and a draft push is the cheap place to find and fix problems:
 
 - **Every push**, draft or ready, runs the PR tier, about 13 minutes and about 45 job-minutes when every shard is affected. Only a PR whose whole diff is documentation takes the fast path.
-- **The heavy suites** (the full tier, the Studio Chromium shards, Studio .NET and composed UX) do not run on a PR. Dispatch the ones a change needs on its branch (see above). Accepted gap: a regression they would catch shows up in the next nightly run, up to a day after merge, and files its own issue.
+- **The heavy suites** (the full tier, the Studio Chromium shards, Studio .NET tests and composed UX) do not run on a PR. Dispatch the ones a change needs on its branch (see above). Accepted gap: a regression they would catch shows up in the next nightly run, up to a day after merge, and files its own issue.
 
 So fix rounds belong on the draft. A finding from Code Review is still fixed on the ready PR, but the local rounds should leave few.
 
