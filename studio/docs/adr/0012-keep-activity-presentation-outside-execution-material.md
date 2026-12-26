@@ -31,4 +31,4 @@ used for layout while avoiding the live-catalog-only naming limitation described
   migration values.
 - Studio owns one fallback chain: authored/frozen Display Name, catalog display name, technical
   activity type.
-- Foundation's companion ADR is `docs/adr/0050-activity-presentation-is-source-owned-metadata.md`.
+- Foundation's companion ADR is `docs/adr/0082-activity-presentation-is-source-owned-metadata.md`.

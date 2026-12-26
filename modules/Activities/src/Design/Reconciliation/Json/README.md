@@ -24,9 +24,7 @@ Configure **exactly one** of:
 - `Files` — an ordered set, each tagged with an `Order`. The source reads them in ascending `Order` and
   concatenates the results, so an author can stage dependencies first: e.g. put the plain activities
   authors depend on in `Order: 1` and entries that reference those versions in `Order: 2`, and the earlier
-  file is reconciled into the catalog before the later one. Provider-compiled content that depends on other
-  activity versions (such as an `elsa.activity-graph` composite) cannot yet be published from a source; see
-  below.
+  file is reconciled into the catalog before the later one.
 
 The feature validates this at registration: it throws if **both** are set, if **neither** is set, or if
 `SourceId` is empty. `SourceId` is required (a multi-file source has no single natural path to derive

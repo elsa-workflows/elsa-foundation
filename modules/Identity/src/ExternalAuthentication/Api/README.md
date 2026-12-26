@@ -124,13 +124,11 @@ The optional [Studio module](../../../studio/Elsa.Studio.Identity.ExternalAuthen
 consumes this contract for Security → External sign-in and User access. Its contribution availability follows
 selected backend, module, ownership and current permission state. The API package itself does not install it.
 
-## Source-preparation boundary
+## Boundary
 
-This prefix contains protocol/chooser/preview, canonical session integration, connection management and
+This package contains protocol/chooser/preview, canonical session integration, connection management and
 link/selected-session administration. It does
-not enable Workbench or provide a Studio administration module.
+not enable Workbench; the Studio administration module is separate.
 
-Controlled-provider HTTP regression source covers the composed contracts, including prior protected sessions
-with missing/stale link revisions. No build, test, provider, browser or database execution has qualified this
-prepared prefix. Current-source real-provider/deployment, package, composed Studio and independent visual
-acceptance remain required by [spec1212](https://github.com/elsa-workflows/elsa-foundation/blob/2e994579112fb01293ac4055591416990131a8bb/specs/1212-external-authentication/spec.md).
+Controlled-provider HTTP tests cover the composed contracts, including prior protected sessions with missing or stale
+link revisions, and the nightly workflow runs the managed sign-in UX acceptance.

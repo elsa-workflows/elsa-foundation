@@ -1,6 +1,6 @@
 # Elsa.Activities.Bpmn.Interchange
 
-The registered BPMN interchange module converts XML/BPMNDI through released `Bpmn.Interchange` **0.5.0**, then binds representable work to Foundation's existing `elsa.bpmn.structure` **1.0.0** authored envelope. Foundation retains `childNodeId`, `listenerNodeId`, exact catalog references, variables, default-flow markers and designer data. The [Composite package](../Composite/README.md) supplies the host adapter. XML fidelity and host execution readiness are distinct results.
+The registered BPMN interchange module converts XML/BPMNDI through released `Bpmn.Interchange` **0.5.0**, then binds representable work to Foundation's existing `elsa.bpmn.structure` **1.0.0** authored envelope. Foundation retains `childNodeId`, `listenerNodeId`, exact catalog references, variables, default-flow markers and designer data. Elsa 4.0 does not run BPMN: the [Composite package](../Composite/README.md) only registers the activity types, and publication refuses BPMN.
 
 `IBpmnDocumentImporter` analyzes/imports and `IBpmnDocumentExporter` exports. `ActivitiesBpmnInterchangeFeature` registers both interfaces and `IBpmnHostWorkBinder`. It specializes the [Design feature](../Design/README.md), so standalone interchange also installs authored structure/lowering and model pin contributions without a concrete runtime dependency. The normal Workbench enables this module. APIs and Studio use the registered services; direct port-only conversions do not establish published or browser compatibility.
 
@@ -10,8 +10,8 @@ The registered BPMN interchange module converts XML/BPMNDI through released `Bpm
 |---|---|
 | Supported duration wait | Delay with an invariant TimeSpan literal; the original ISO duration descriptor remains available for export. |
 | Named message/signal wait | Event with `CanStartWorkflow=false`; normal runtime correlation/local/test-scope policy still applies. |
-| Named publication | PublishEvent, using the durable first-delivery recipient snapshot when broadcast is requested. |
-| Call Activity | Waited DispatchWorkflow with original definition/source binding; newly compiled capable parents opt into ordered child control. |
+| Named publication | PublishEvent. |
+| Call Activity | Waited DispatchWorkflow with original definition/source binding. |
 | Embedded subprocess/event-subprocess body | Nested BpmnProcess with external starts disabled and exact declared body/listener references. |
 
 Catalog-backed imports resolve actual visible active recommended profile-1.0.0 activity publications, including build metadata. Missing or ambiguous inventory is an explicit readiness failure. Ordinary publication validation remains authoritative. An importer retains representable library descriptors/data even when the current host cannot execute their bindings. Date/cycle waits are reported Unsupported; Unknown never qualifies readiness. Retained condition expressions are not silently evaluated by a host that does not support them.

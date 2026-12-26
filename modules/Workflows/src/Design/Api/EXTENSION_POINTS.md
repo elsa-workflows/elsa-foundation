@@ -363,103 +363,103 @@ Heading convention: `### <EventClassName>`. Every published `IEvent` type of the
 ### ActivityAddedToDraft
 
 **Payload.** `DraftId : string`, `Activity : ActivityNode` (with derived `NodeId`, `ActivityVersionId` projections).
-**Publication site.** `IUpdateDraftCommand` — emitted when a desired activity `NodeId` is absent from stored state.
+**Intended publication site (not published).** `IUpdateDraftCommand` — emitted when a desired activity `NodeId` is absent from stored state.
 
 ### ActivityRemovedFromDraft
 
 **Payload.** `DraftId : string`, `NodeId : string`.
-**Publication site.** `IUpdateDraftCommand` — emitted when a stored activity `NodeId` is absent from desired state.
+**Intended publication site (not published).** `IUpdateDraftCommand` — emitted when a stored activity `NodeId` is absent from desired state.
 
 ### ActivityMovedInDraft
 
 **Semantic.** Layout-position / size change for a placed activity.
 **Payload.** `DraftId : string`, `NodeId : string`, `NewX : double`, `NewY : double`, `NewWidth : double?`, `NewHeight : double?`.
-**Publication site.** `IUpdateDraftCommand` — emitted when desired layout differs from stored.
+**Intended publication site (not published).** `IUpdateDraftCommand` — emitted when desired layout differs from stored.
 
 **Per-activity inputs — full CRUD.**
 
 ### ActivityInputAddedToDraft
 
 **Payload.** `DraftId : string`, `NodeId : string`, `Input : ArgumentState`.
-**Publication site.** `IUpdateDraftCommand` — desired (`NodeId`,`ReferenceKey`) input absent from stored.
+**Intended publication site (not published).** `IUpdateDraftCommand` — desired (`NodeId`,`ReferenceKey`) input absent from stored.
 
 ### ActivityInputUpdatedInDraft
 
 **Payload.** `DraftId : string`, `NodeId : string`, `InputReferenceKey : string`, `OldValue : ArgumentState`, `NewValue : ArgumentState`.
-**Publication site.** `IUpdateDraftCommand` — matched input payload changed.
+**Intended publication site (not published).** `IUpdateDraftCommand` — matched input payload changed.
 
 ### ActivityInputRemovedFromDraft
 
 **Payload.** `DraftId : string`, `NodeId : string`, `InputReferenceKey : string`.
-**Publication site.** `IUpdateDraftCommand` — stored (`NodeId`,`ReferenceKey`) input absent from desired.
+**Intended publication site (not published).** `IUpdateDraftCommand` — stored (`NodeId`,`ReferenceKey`) input absent from desired.
 
 **Per-activity outputs — full CRUD.**
 
 ### ActivityOutputAddedToDraft
 
 **Payload.** `DraftId : string`, `NodeId : string`, `Output : ArgumentState`.
-**Publication site.** `IUpdateDraftCommand` — desired (`NodeId`,`ReferenceKey`) output absent from stored.
+**Intended publication site (not published).** `IUpdateDraftCommand` — desired (`NodeId`,`ReferenceKey`) output absent from stored.
 
 ### ActivityOutputUpdatedInDraft
 
 **Payload.** `DraftId : string`, `NodeId : string`, `OutputReferenceKey : string`, `OldValue : ArgumentState`, `NewValue : ArgumentState`.
-**Publication site.** `IUpdateDraftCommand` — matched output payload changed.
+**Intended publication site (not published).** `IUpdateDraftCommand` — matched output payload changed.
 
 ### ActivityOutputRemovedFromDraft
 
 **Payload.** `DraftId : string`, `NodeId : string`, `OutputReferenceKey : string`.
-**Publication site.** `IUpdateDraftCommand` — stored (`NodeId`,`ReferenceKey`) output absent from desired.
+**Intended publication site (not published).** `IUpdateDraftCommand` — stored (`NodeId`,`ReferenceKey`) output absent from desired.
 
 **Variables — full CRUD.**
 
 ### VariableDeclaredInDraft
 
 **Payload.** `DraftId : string`, `Variable : VariableDefinition`.
-**Publication site.** `IUpdateDraftCommand` — desired variable `ReferenceKey` absent from stored.
+**Intended publication site (not published).** `IUpdateDraftCommand` — desired variable `ReferenceKey` absent from stored.
 
 ### VariableUpdatedInDraft
 
 **Payload.** `DraftId : string`, `VariableReferenceKey : string`, `OldValue : VariableDefinition`, `NewValue : VariableDefinition`.
-**Publication site.** `IUpdateDraftCommand` — matched variable payload changed.
+**Intended publication site (not published).** `IUpdateDraftCommand` — matched variable payload changed.
 
 ### VariableRemovedFromDraft
 
 **Payload.** `DraftId : string`, `VariableReferenceKey : string`.
-**Publication site.** `IUpdateDraftCommand` — stored variable `ReferenceKey` absent from desired.
+**Intended publication site (not published).** `IUpdateDraftCommand` — stored variable `ReferenceKey` absent from desired.
 
 **Workflow inputs — full CRUD.**
 
 ### WorkflowInputAddedToDraft
 
 **Payload.** `DraftId : string`, `Input : InputDefinition`.
-**Publication site.** `IUpdateDraftCommand` — desired workflow-input `ReferenceKey` absent from stored.
+**Intended publication site (not published).** `IUpdateDraftCommand` — desired workflow-input `ReferenceKey` absent from stored.
 
 ### WorkflowInputUpdatedInDraft
 
 **Payload.** `DraftId : string`, `InputReferenceKey : string`, `OldValue : InputDefinition`, `NewValue : InputDefinition`.
-**Publication site.** `IUpdateDraftCommand` — matched workflow-input payload changed.
+**Intended publication site (not published).** `IUpdateDraftCommand` — matched workflow-input payload changed.
 
 ### WorkflowInputRemovedFromDraft
 
 **Payload.** `DraftId : string`, `InputReferenceKey : string`.
-**Publication site.** `IUpdateDraftCommand` — stored workflow-input `ReferenceKey` absent from desired.
+**Intended publication site (not published).** `IUpdateDraftCommand` — stored workflow-input `ReferenceKey` absent from desired.
 
 **Workflow outputs — full CRUD.**
 
 ### WorkflowOutputAddedToDraft
 
 **Payload.** `DraftId : string`, `Output : OutputDefinition`.
-**Publication site.** `IUpdateDraftCommand` — desired workflow-output `ReferenceKey` absent from stored.
+**Intended publication site (not published).** `IUpdateDraftCommand` — desired workflow-output `ReferenceKey` absent from stored.
 
 ### WorkflowOutputUpdatedInDraft
 
 **Payload.** `DraftId : string`, `OutputReferenceKey : string`, `OldValue : OutputDefinition`, `NewValue : OutputDefinition`.
-**Publication site.** `IUpdateDraftCommand` — matched workflow-output payload changed.
+**Intended publication site (not published).** `IUpdateDraftCommand` — matched workflow-output payload changed.
 
 ### WorkflowOutputRemovedFromDraft
 
 **Payload.** `DraftId : string`, `OutputReferenceKey : string`.
-**Publication site.** `IUpdateDraftCommand` — stored workflow-output `ReferenceKey` absent from desired.
+**Intended publication site (not published).** `IUpdateDraftCommand` — stored workflow-output `ReferenceKey` absent from desired.
 
 ---
 

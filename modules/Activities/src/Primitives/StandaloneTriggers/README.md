@@ -10,8 +10,6 @@ Select `StandaloneEventTriggerAuthoring` for type `event`, schema `1`, with conf
 
 For workflow-origin broadcast, the publisher checkpoint records an owed send. The later physical source/cohort commit selects matching enabled resources and freezes recipients, mappings, serving versions and grants before recipient effects. The producer checkpoint is not itself subscriber acceptance. Eligible recipients proceed independently; refused subscriptions are separate from accepted responsibility.
 
-The direct BPMN target reads tenant authority from either the standalone source arm or the saved ordinary workflow cohort, and still requires the actual committed seal and ordinary model actor/queue. The complete real PublishEvent-to-BPMN host journey remains pending qualification; target metadata or a pure preparation test alone does not qualify dispatch from this path.
-
 ## Application-owned Event producer
 
 An external module uses the public Core port through `AddStandaloneEventIngress<TSource>`. It submits to one explicit resource ID; this port does not discover all resources matching an `eventName`. The module provides a scoped `IStandaloneTriggerSourceContext<TSource>` from its actual authenticated/background boundary. Its `GetAsync` supplies current trusted persistence/tenant scope, partition and actor. It must explicitly report `SupportsResourceAuthorization = true` and implement `AuthorizeAsync(trigger,signal,ct)` using the application's normal resource/source policy. The default policy refuses. This policy runs against the actual scoped resource before returning a replay or preparing captures, including after pause or deletion. Never copy context authority from the submitted signal or treat metadata as invocation authority.

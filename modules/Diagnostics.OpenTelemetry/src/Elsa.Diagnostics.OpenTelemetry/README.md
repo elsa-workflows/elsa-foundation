@@ -3,9 +3,7 @@
 Collects OpenTelemetry signals — traces, metrics, and logs — pushed by the host's OTLP exporter over **OTLP/HTTP protobuf**, normalizes them into a queryable diagnostics store, and exposes them to Elsa Studio over HTTP query endpoints and a Server-Sent Events (SSE) live stream. It is a **server** shell feature. Storage, ingestion, redaction, and the live feed are each isolated behind separate `.Core` contracts so a durable backend or external transport can replace one role without touching the rest.
 
 Feature name (manifest / appsettings key): **`DiagnosticsOpenTelemetry`**.
-The first-party durable composition feature is **`DiagnosticsStructuredLogsEntityFrameworkCore` and `DiagnosticsOpenTelemetryEntityFrameworkCore`**. It is a clean-break
-EF Core consumer: the host must register one v2 `IStorageProviderConnection`, and the feature admits its
-own units. It does not read, export, import, or dual-write the previous diagnostic-record/document layout.
+The first-party durable composition feature is **`DiagnosticsStructuredLogsEntityFrameworkCore` and `DiagnosticsOpenTelemetryEntityFrameworkCore`**. It does not read, export, import, or dual-write the previous diagnostic-record/document layout.
 
 ## What this feature provides
 

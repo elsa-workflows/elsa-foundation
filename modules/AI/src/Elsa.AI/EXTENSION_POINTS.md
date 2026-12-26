@@ -178,8 +178,7 @@ never returns a record without an ownership association. A custom session servic
 
 ## Durable recovery (#3441, preview)
 
-The [recovery contract](https://github.com/elsa-workflows/elsa-foundation/blob/2e994579112fb01293ac4055591416990131a8bb/specs/1189-weaver-recovery/contracts/recovery.md) (a candidate until its
-qualification) records the wire shape, refusal codes and SemVer classification; this section keeps the
+The [recovery contract](https://github.com/elsa-workflows/elsa-foundation/blob/2e994579112fb01293ac4055591416990131a8bb/specs/1189-weaver-recovery/contracts/recovery.md) records the wire shape, refusal codes and SemVer classification; this section keeps the
 extension rules. Workflow-runtime agent continuation and its recovery stay with Program #2892 (leaf #2912) and
 Program #3519; this store owns only the durability of assistant foreground sessions, reviews and receipts, and adds no
 detached turn owner.
@@ -233,7 +232,7 @@ provider runtime objects and SDK sessions (the Copilot adapter may start a new c
 open stream connections, cancellation sources and in-memory gates, hidden reasoning, credentials, and
 unsaved browser working state. With the in-memory default nothing survives a process restart.
 
-## Context and result disclosure (#3439, under qualification)
+## Context and result disclosure (#3439)
 
 The existing `AssistantContextCollecting` fan-in also admits retained evidence through
 `AssistantContextRequest.Disclosure`. The same installed `IAssistantContextProvider` implements
@@ -305,7 +304,7 @@ attempt. State removal, source status and lease release are each attempted even 
 cleanup operation fails. Cleanup failures cross the same Core boundary with the original primary
 and cleanup causes retained in the inner exception chain. A store that commits and then reports failure has an uncertain write outcome; retaining
 its evidence conservatively does not authorize provider use. Cooperative cancellation is supported;
-durable recovery and uncooperative-store timeout policy remain outside this process-local contract.
+uncooperative-store timeout policy remains outside this contract.
 
 Unexpected disclosure infrastructure failures cross `IAssistantStreamingService` as the existing Core
 `AssistantContributionException`, retaining the original `InnerException` and localizing session and
@@ -327,7 +326,7 @@ The generic engine bounds retained disclosure history to 64 distinct complete sn
 of serialized evidence. It deep-copies snapshots and deduplicates by their complete canonical value,
 never by attachment ID. A bound refuses another disclosure before handoff; it never evicts a prior
 dependency to continue. These constants bound repeated SDK callbacks as well as host-driven turns;
-they do not introduce durable retention or recovery guarantees.
+durable recovery (above) persists the snapshots and a reached limit.
 
 `AssistantContextOptions.SourceTimeout` defaults to10seconds and requires a positive finite supported
 timer interval. Backend descriptors default `Required=true`. Optional collection faults/deadlines

@@ -1,8 +1,8 @@
 # Agent authoring contributions
 
 `Elsa.Agent.Design` owns `AgentDesign`; its provider implementation is internal.
-Public authoring remains the ordinary Activity Design and Publishing APIs. There is no separate
-agent definition/version/draft catalog or CRUD store.
+Publishing uses the ordinary Activity Design and Publishing APIs. Agent sources have their own CRUD, draft and history API
+(`modules/Agent/src/Api`) and EF store (`modules/Agent/src/Persistence/EntityFrameworkCore`).
 
 ## Cross-domain contributions
 

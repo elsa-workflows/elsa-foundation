@@ -110,15 +110,15 @@ Source: `src/modules/Elsa.Workflows.Api/Permissions/WorkflowPermissions.cs`, plu
 | `workflows/instances:view` | `workflows/runtime:read` | |
 | `workflows/instances:write` | None | Elsa 4 has no instance import endpoint. |
 | `workflows/instances:delete` | None | Elsa 4 has no instance delete endpoint. |
-| `workflows/instances:cancel` | `workflows/runtime:manage` | Elsa 4 cancels through alteration plans. |
+| `workflows/instances:cancel` | `workflows/runtime:manage` | `POST runtime/workflows/instances/{workflowExecutionId}/cancel`. |
 | `workflows/activity-executions:view` | `workflows/runtime:read`, `workflows/activity-executions:inspect` | Captured values also need `workflows/activity-executions:inspect-values`, which this row deliberately does not grant. |
 | `workflows/runtime:view` | `workflows/runtime:read` | |
 | `workflows/runtime:control` | None | Elsa 4 has no runtime pause, resume or drain endpoint. |
-| `workflows/bookmark-queue/dead-letters:view` | `workflows/runtime:read` | Dispatch list and detail. |
-| `workflows/bookmark-queue/dead-letters:replay` | `workflows/runtime:manage` | Dispatch redrive. |
+| `workflows/bookmark-queue/dead-letters:view` | None | Elsa 4 has no dispatch inspection or redrive endpoint. |
+| `workflows/bookmark-queue/dead-letters:replay` | None | Elsa 4 has no dispatch inspection or redrive endpoint. |
 | `workflows/bookmark-queue/dead-letters:delete` | None | |
-| `workflows/events:trigger` | `workflows/runtime:execute` | Stimulus dispatch. |
-| `workflows/tasks:complete` | `workflows/runtime:execute` | Closest: stimulus dispatch. |
+| `workflows/events:trigger` | `workflows/runtime:execute` | Closest: running workflows. |
+| `workflows/tasks:complete` | `workflows/runtime:execute` | Closest: running workflows. |
 | `workflows/tests:execute` | `workflows/publishing:manage` | Test runs. |
 | `workflows/descriptors/activities:view` | `activities/design:read` | The activity catalog. |
 | `workflows/descriptors/expressions:view` | `expressions:read` | |
@@ -202,8 +202,8 @@ Sources: `src/modules/Elsa.UserTasks/Permissions/UserTasksResourcePermissions.cs
 | `diagnostics/structured-logs:view` | `diagnostics/structured-logs:read` | |
 | `diagnostics/opentelemetry:view` | `diagnostics/opentelemetry:read` | |
 | `resilience/retries:view`, `resilience/strategies:view`, `resilience/simulation:execute` | None | |
-| `alterations:view` | `workflows/runtime:read` | Alteration plans and jobs. |
-| `alterations:execute` | `workflows/runtime:manage` | |
+| `alterations:view` | None | Elsa 4 has no alteration plans. |
+| `alterations:execute` | None | |
 | `tenants:view`, `:write`, `:delete`, `:refresh` | None | |
 | `system/shells:reload` | `module-management:manage` | Closest: applying a feature change. |
 | `ai/chat:execute`, `ai/tools:view`, `ai/capabilities:view` | `assistant:use` | The assistant in Studio. |

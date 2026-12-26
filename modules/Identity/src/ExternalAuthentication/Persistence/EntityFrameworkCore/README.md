@@ -30,10 +30,7 @@ The provider's engine remains outside this production package; a host
 selects its existing provider backend. See the [core contracts](../../Core/EXTENSION_POINTS.md) and
 [connection module](../../Elsa.Foundation.Identity.ExternalAuthentication/README.md).
 
-## Staged capability
+## What registering enables
 
-This prefix registers the optional stores without activating a callback/chooser/API route or switching local
-password sign-in, cookie validation or token issuance to the canonical session pipeline. The qualified-link
-content version is recorded here; the optional [protocol API](../../Api/README.md) and selected Identity adapter
-compose flow/session enforcement. Source presence
-alone is no proof of provider sign-in, database/model compatibility, restart or multi-node correctness.
+Registering the stores does not activate a callback, chooser or API route. When a durable session store is installed,
+local password sign-in uses it as the session authority (see the [protocol API](../../Api/README.md)).
