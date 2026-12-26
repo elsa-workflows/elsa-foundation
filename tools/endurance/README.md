@@ -47,6 +47,7 @@ exactly once. Elsa promises this instead:
 | A parent continues once with the result of each child. | The parent sends back the receipts of its children. |
 | A delay is never too short, and survives the host that started it. | The receiver measures the time between the steps. |
 | A timer never starts more runs than it was due, and goes on after every fault. | The runs are counted, and the timer may not be silent for two minutes. |
+| A workflow can be started on every host from the moment that it is published. Publishing or deleting one disturbs no other workflow, and no run that has started. | Workflows are published, started once and deleted during the whole load. A start of any workflow that is refused is a finding. |
 | Only one run of a singleton workflow is active. | The times between the first and the last step of the runs never overlap. |
 | A waiting run can be cancelled, and no later step runs once Elsa has confirmed it. | The cancellation has to be confirmed before a wait of three minutes is over. The order stays open until after the moment at which the next step would have run. |
 | Nothing stays behind. | At the end the tables of the engine hold no run, overdue message, wait or job of an ended run that is still there a minute later. What stays is named. |

@@ -96,8 +96,6 @@ Elsa.Workflows.Engine.Serving.WorkflowsEngineFeature
 Elsa.Workflows.Engine.Serving.WorkflowsEngineFeature.DefaultPersistenceMode.get -> Elsa.Workflows.Runtime.Core.Models.PersistenceMode
 Elsa.Workflows.Engine.Serving.WorkflowsEngineFeature.DefaultPersistenceMode.set -> void
 Elsa.Workflows.Engine.Serving.WorkflowsEngineFeature.WorkflowsEngineFeature() -> void
-const Elsa.Workflows.Engine.Serving.EngineActivationCoordinator.FailedRetireReason = "activation-failed" -> string!
-const Elsa.Workflows.Engine.Serving.EngineActivationCoordinator.ReplacedRetireReason = "activation-replaced" -> string!
 const Elsa.Workflows.Engine.Serving.EngineHostCapabilities.SchedulesUnavailable = "This host does not support managed recurring starts. Remove the recurring trigger or use another workflow start." -> string!
 const Elsa.Workflows.Engine.Serving.EngineServing.DefaultSlotName = "default" -> string!
 const Elsa.Workflows.Engine.Serving.NativeMappingRefusedException.ActivationStrategyUnsupported = "activation-strategy-unsupported" -> string!

@@ -229,7 +229,7 @@ Elsa.Workflows.Publishing.Services.PublicationSnapshotReviewService.ValidateAndC
 Elsa.Workflows.Publishing.Services.PublicationSnapshotReviewService.ValidateRequestedIntent(Elsa.Workflows.Publishing.Core.Models.PublicationSnapshotReview! review, Elsa.Workflows.Publishing.Core.Models.PublicationAction? action, string? slotName, string? expectedPublicationId) -> void
 Elsa.Workflows.Publishing.Services.PublishedWorkflowDeletionGuard
 Elsa.Workflows.Publishing.Services.PublishedWorkflowDeletionGuard.EnsureCanDeleteAsync(string! definitionId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
-Elsa.Workflows.Publishing.Services.PublishedWorkflowDeletionGuard.PublishedWorkflowDeletionGuard(Elsa.Workflows.Runtime.Core.Contracts.IWorkflowActivationAuthority! activationAuthority, Elsa.Workflows.Runtime.Core.Contracts.IWorkflowExecutableSourceReferenceReader! sourceReferenceReader, System.TimeProvider! timeProvider) -> void
+Elsa.Workflows.Publishing.Services.PublishedWorkflowDeletionGuard.PublishedWorkflowDeletionGuard(Elsa.Workflows.Runtime.Core.Contracts.IWorkflowActivationAuthority! activationAuthority) -> void
 Elsa.Workflows.Publishing.Services.RuntimeActivityContractStorageDriverProvider
 Elsa.Workflows.Publishing.Services.RuntimeActivityContractStorageDriverProvider.GetDriverKeys(string! typeAlias) -> System.Collections.Generic.IEnumerable<string!>!
 Elsa.Workflows.Publishing.Services.RuntimeActivityContractStorageDriverProvider.RuntimeActivityContractStorageDriverProvider(Elsa.Workflows.Runtime.Core.Contracts.IRuntimeDurableValueStorageDriverRegistry! storageDrivers) -> void

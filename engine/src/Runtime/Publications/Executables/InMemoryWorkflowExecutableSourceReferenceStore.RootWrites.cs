@@ -46,7 +46,7 @@ public sealed partial class InMemoryWorkflowExecutableSourceReferenceStore
                         throw new ArgumentException("The source publication requires exactly its complete closure grants.", nameof(leases));
                     cancellationToken.ThrowIfCancellationRequested();
                     var now = _clock.GetUtcNow();
-                    if (!reference.IsLive(now)) throw new InvalidOperationException("The proposed source reference is no longer live.");
+                    if (reference.IsExpired(now)) throw new InvalidOperationException("The proposed source reference has expired.");
                     var winner = _references.GetValueOrDefault(reference.SourceReferenceId);
                     if (winner is not null && (!winner.IsLive(now) || !WorkflowExecutableSourceReferenceComparer.SameIdentity(winner,
                             reference with { CreatedAt = winner.CreatedAt, PublishedAt = winner.PublishedAt })))

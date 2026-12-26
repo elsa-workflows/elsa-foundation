@@ -24,9 +24,7 @@ internal sealed partial class EfRuntimeExecutablePinStore(RuntimeDbContext conte
         IAtomicPublishedExecutablePins
 {
     private static readonly UTF8Encoding PinEncoding = new(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true);
-    private static readonly EfWriteRetry Writes = new(EfWriteRetry.DefaultMaxAttempts, error =>
-        EfRelationalExceptionClassifier.IsTransientWriteConflict(error) ||
-        EfRelationalExceptionClassifier.IsSaveConflict(error, EfWriteConflict.Concurrency | EfWriteConflict.UniqueKey));
+    private static readonly EfWriteRetry Writes = EfRuntimeOperationalStoreSupport.SerializableTransactions;
 
     public ValueTask<bool> TryPinAsync(IReadOnlyCollection<RuntimeExecutablePin> pins, CancellationToken cancellationToken = default) =>
         TryPinAsync(pins, null, null, cancellationToken);

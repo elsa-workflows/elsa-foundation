@@ -464,7 +464,7 @@ public sealed class PublicationActivationTests
                 await _references.RetireAsync(
                     record.SourceReferenceId!,
                     _now,
-                    reference == ReferenceState.RetiredByFailedActivation ? WorkflowActivationCoordinator.FailedRetireReason : "activation-replaced");
+                    reference == ReferenceState.RetiredByFailedActivation ? WorkflowActivationSwitchRules.NotServingRetireReason : "activation-replaced");
         }
 
         if (occupiesSlot)

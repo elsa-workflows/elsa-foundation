@@ -34,17 +34,17 @@ internal sealed partial class PublicationActivationSwitch : IDefaultWorkflowActi
     {
         ArgumentNullException.ThrowIfNull(request);
         cancellationToken.ThrowIfCancellationRequested();
-        var reservationSource = await ReadReservationSourceAsync(request.ActivationId, cancellationToken);
+        var source = await _references.FindAsync(WorkflowActivationReferenceIdentity.Create(request.ActivationId), cancellationToken)
+            ?? throw HasNoReference(request.ActivationId);
         var transition = await LockedWithReferenceFirstAsync(
-            WorkflowActivationReferenceIdentity.Create(request.ActivationId),
-            current => ResumeFailed(current, request.ActivationId),
+            request.ActivationId,
             () =>
             {
                 var planned = _authority.PlanActivation(request);
                 if (!planned.Succeeded)
                     return planned;
                 var replaced = ReplacedActivation(planned);
-                var reservations = PrepareReservations(planned.Slot, reservationSource);
+                var reservations = PrepareReservations(planned.Slot, source);
                 foreach (var projection in _projections)
                     projection.CheckSwitch(request.ActivationId, replaced);
                 foreach (var projection in _projections)
@@ -68,8 +68,7 @@ internal sealed partial class PublicationActivationSwitch : IDefaultWorkflowActi
         var replaced = ReplacedActivation(transition);
         var reservationSource = replaced is null ? null : await ReadReservationSourceAsync(replaced, cancellationToken);
         var reverted = await LockedWithReferenceFirstAsync(
-            replaced is null ? null : WorkflowActivationReferenceIdentity.Create(replaced),
-            current => RestoreReplaced(current, replaced!),
+            replaced,
             () =>
             {
                 var planned = replaced is null
@@ -102,11 +101,11 @@ internal sealed partial class PublicationActivationSwitch : IDefaultWorkflowActi
             committed => committed);
 
         if (reverted)
-            await MoveReferenceAsync(revert.Reference.SourceReferenceId, current => RetireFailed(current, revert.Reference, _timeProvider.GetUtcNow()));
+            await MoveReferenceAsync(revert.Reference.SourceReferenceId, current => RetireReverted(current, revert.Reference, _timeProvider.GetUtcNow()));
         return reverted;
     }
 
-    public ValueTask<WorkflowActivationTransition> TryDeactivateAsync(
+    public async ValueTask<WorkflowActivationTransition> TryDeactivateAsync(
         WorkflowDeactivationSlotRequest request,
         IReadOnlyCollection<string> alsoServing,
         CancellationToken cancellationToken = default)
@@ -114,7 +113,7 @@ internal sealed partial class PublicationActivationSwitch : IDefaultWorkflowActi
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(alsoServing);
         cancellationToken.ThrowIfCancellationRequested();
-        return ValueTask.FromResult(Locked(() =>
+        var transition = Locked(() =>
         {
             var planned = _authority.PlanDeactivation(request);
             if (!planned.Succeeded)
@@ -123,24 +122,26 @@ internal sealed partial class PublicationActivationSwitch : IDefaultWorkflowActi
             DeleteProjections([planned.ReplacedActivationId, .. alsoServing]);
             ApplyReservations(planned.Slot, reservations);
             return _authority.Commit(planned);
-        }));
+        });
+        if (transition is { Succeeded: true, ReplacedActivationId: { } unpublished })
+            await MoveReferenceAsync(WorkflowActivationReferenceIdentity.Create(unpublished), current => RetireUnpublished(current, request.UpdatedAt));
+        if (transition.Succeeded)
+            foreach (var other in alsoServing)
+                await MoveReferenceAsync(WorkflowActivationReferenceIdentity.Create(other), current => RetireReplaced(current, request.UpdatedAt));
+        return transition;
     }
 
-    public async ValueTask<bool> TryDiscardAsync(WorkflowExecutableSourceReference reference, CancellationToken cancellationToken = default)
+    public ValueTask<bool> TryDiscardAsync(string activationId, CancellationToken cancellationToken = default)
     {
-        ArgumentNullException.ThrowIfNull(reference);
-        var activationId = reference.ActivationId ?? throw new ArgumentException("Only an activation's source reference can be discarded.", nameof(reference));
-        var discarded = Locked(() =>
+        ArgumentException.ThrowIfNullOrWhiteSpace(activationId);
+        cancellationToken.ThrowIfCancellationRequested();
+        return ValueTask.FromResult(Locked(() =>
         {
-            if (_projections.Any(projection => projection.State(activationId) == WorkflowActivationProjectionState.Active))
+            if (Serves(activationId))
                 return false;
             DeleteProjections([activationId]);
             return true;
-        });
-
-        if (discarded)
-            await MoveReferenceAsync(reference.SourceReferenceId, current => RetireFailed(current, reference, _timeProvider.GetUtcNow()));
-        return discarded;
+        }));
     }
 
     public async ValueTask<bool> TryRepairAsync(
@@ -152,8 +153,7 @@ internal sealed partial class PublicationActivationSwitch : IDefaultWorkflowActi
         cancellationToken.ThrowIfCancellationRequested();
         var reservationSource = await ReadReservationSourceAsync(slot.ActiveActivationId!, cancellationToken);
         var repaired = await LockedWithReferenceFirstAsync(
-            plan.ReferenceId,
-            plan.ResumeOwn,
+            plan.ActivationId,
             () =>
             {
                 if (!plan.AppliesTo(_authority.Current(slot.WorkflowDefinitionId, slot.SlotName), [.. _projections.Select(projection => projection.State(plan.ActivationId))]))
@@ -172,6 +172,10 @@ internal sealed partial class PublicationActivationSwitch : IDefaultWorkflowActi
                 await MoveReferenceAsync(referenceId, retire);
         return repaired;
     }
+
+    /// <summary>Whether any store serves the activation; the caller holds the locks.</summary>
+    private bool Serves(string activationId) =>
+        _projections.Any(projection => projection.State(activationId) == WorkflowActivationProjectionState.Active);
 
     /// <summary>Deletes each named activation's projections from every store; the caller holds the locks.</summary>
     private void DeleteProjections(IEnumerable<string?> activationIds)
@@ -206,18 +210,19 @@ internal sealed partial class PublicationActivationSwitch : IDefaultWorkflowActi
     }
 
     /// <summary>
-    /// Makes the reference <paramref name="sourceReferenceId"/> names live as <paramref name="before"/> says, so it is live
-    /// before the activation it belongs to serves, then runs <paramref name="step"/> under the locks. When the step did not
-    /// commit, the reference is put back exactly as it was, unless another writer has moved it since: a refused or failed
-    /// switch changes nothing.
+    /// Makes the reference of <paramref name="activationId"/> live before the activation serves, then runs
+    /// <paramref name="step"/> under the locks. When the step did not commit, the reference is put back exactly as it was,
+    /// unless another call has switched the activation on or moved the reference since: a refused or failed switch changes
+    /// nothing.
     /// </summary>
     private async ValueTask<T> LockedWithReferenceFirstAsync<T>(
-        string? sourceReferenceId,
-        Func<WorkflowExecutableSourceReference, WorkflowExecutableSourceReference?> before,
+        string? activationId,
         Func<T> step,
         Func<T, bool> committed)
     {
-        var original = sourceReferenceId is null ? null : await MoveReferenceAsync(sourceReferenceId, before);
+        if (activationId is null) return Locked(step);
+        var sourceReferenceId = WorkflowActivationReferenceIdentity.Create(activationId);
+        var original = await MoveReferenceAsync(sourceReferenceId, MakeLive);
         var done = false;
         try
         {
@@ -227,8 +232,8 @@ internal sealed partial class PublicationActivationSwitch : IDefaultWorkflowActi
         }
         finally
         {
-            if (original is not null && !done)
-                await MoveReferenceAsync(sourceReferenceId!, current => current.DeletedAt is null ? original : null);
+            if (original is not null && !done && !Locked(() => Serves(activationId)))
+                await MoveReferenceAsync(sourceReferenceId, current => current.DeletedAt is null ? original : null);
         }
     }
 

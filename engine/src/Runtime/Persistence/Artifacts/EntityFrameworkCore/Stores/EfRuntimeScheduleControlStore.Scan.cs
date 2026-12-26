@@ -6,15 +6,11 @@ using Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities;
 using Microsoft.EntityFrameworkCore;
 using static Elsa.Workflows.Runtime.Core.StandaloneTriggers.RuntimeScheduleControl;
 using static Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Stores.EfRuntimeOperationalStoreSupport;
-using static Elsa.Workflows.Runtime.Services.Executables.WorkflowActivationSwitchRules;
 
 namespace Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Stores;
 
 internal sealed partial class EfRuntimeScheduleControlStore
 {
-    private static readonly EfWriteRetry ScanCommits = new(MaximumAttempts, exception =>
-        EfRelationalExceptionClassifier.IsSaveConflict(exception, EfWriteConflict.Concurrency | EfWriteConflict.UniqueKey | EfWriteConflict.Transient));
-
     // The ordinary and adoption publication paths have both written their slot, source and claims before
     // either can acquire the shared ordinal row. Keep the lock through their common transaction commit.
     internal static Func<CancellationToken, Task>? AssignOrdinalsAfterSave(RuntimeDbContext db, string persistence)
@@ -88,7 +84,7 @@ internal sealed partial class EfRuntimeScheduleControlStore
     private ValueTask<ScanPosition?> OpenScanAsync(string scopeHash, string tenantHash, CancellationToken token)
     {
         const string operation = "Opening the schedule control scan";
-        return ScanCommits.RunUntilSettledAsync<ScanPosition?>(context, async () =>
+        return SerializableTransactions.RunUntilSettledAsync<ScanPosition?>(context, async () =>
         {
             token.ThrowIfCancellationRequested();
             await using var transaction = await context.Database.BeginTransactionAsync(IsolationLevel.Serializable, token);
@@ -107,7 +103,7 @@ internal sealed partial class EfRuntimeScheduleControlStore
             state.Pass = checked(state.Pass + 1);
             state.Through = state.LastOrdinal;
             var position = Position(state);
-            return await context.TryCommitAndClearAsync(transaction, ScanCommits, operation, token) is { } conflict
+            return await context.TryCommitAndClearAsync(transaction, SerializableTransactions, operation, token) is { } conflict
                 ? EfWriteAttempt<ScanPosition?>.Retry(conflict) : position;
         }, conflict => throw CommitFailure(operation, conflict), token);
     }

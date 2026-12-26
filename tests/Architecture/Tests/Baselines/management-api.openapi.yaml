@@ -894,6 +894,8 @@ paths:
           $ref: '#/components/responses/NotFound'
         '409':
           $ref: '#/components/responses/PublicationConflict'
+        '503':
+          $ref: '#/components/responses/PublicationUnavailable'
 
   /publishing/workflows/{definitionId}/slots/{slotName}:
     parameters:
@@ -913,6 +915,8 @@ paths:
           $ref: '#/components/responses/NotFound'
         '409':
           $ref: '#/components/responses/PublicationConflict'
+        '503':
+          $ref: '#/components/responses/PublicationUnavailable'
 
   /publishing/workflows/{definitionId}/slots/{slotName}/restore:
     parameters:
@@ -938,6 +942,8 @@ paths:
           $ref: '#/components/responses/NotFound'
         '409':
           $ref: '#/components/responses/PublicationConflict'
+        '503':
+          $ref: '#/components/responses/PublicationUnavailable'
 
   /publishing/workflows/{definitionId}/policy:
     parameters:
@@ -1382,6 +1388,14 @@ components:
         application/problem+json:
           schema:
             $ref: '#/components/schemas/PublicationProblem'
+    PublicationUnavailable:
+      description: The database was busy or could not be reached. The same request can be sent again after Retry-After.
+      headers:
+        Retry-After: { schema: { type: integer } }
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/PublicationProblem'
     ServiceUnavailable:
       description: Optional operational capability is unavailable
       content:
@@ -1494,6 +1508,7 @@ components:
             - invalid_default_slot
             - unsupported_action
             - named_slot_required
+            - database_unavailable
         traceId: { type: string }
         errors:
           type: array

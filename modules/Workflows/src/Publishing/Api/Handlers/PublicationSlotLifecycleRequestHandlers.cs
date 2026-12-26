@@ -65,6 +65,10 @@ public sealed class UnpublishPublicationSlotRequestHandler(
                     throw new PublicationActivationException(new(PublicationFailureCodes.ProjectionActivationFailed,
                         completion.Diagnostic ?? "The external publication withdrawal has not been confirmed."));
             }
+
+            // An unpublish whose answer was lost after its switch left the journal behind.
+            if (slot.UnpublishedActivationId is { } unpublishedId && await publicationStore.FindAsync(unpublishedId, cancellationToken) is { } unpublished)
+                await PublicationRecordRetirement.RetireUnpublishedAsync(publicationStore, sourceReferenceStore, unpublished, timeProvider.GetUtcNow(), cancellationToken);
             return slot;
         }
 
@@ -111,13 +115,11 @@ public sealed class UnpublishPublicationSlotRequestHandler(
         }
 
         var now = timeProvider.GetUtcNow();
-        if (publication.SourceReferenceId is { } sourceReferenceId)
-            logger?.LogInformation(
-                "Unpublish: retiring source reference {SourceReferenceId} of workflow definition {DefinitionId} because publication {PublicationId} was unpublished from slot {SlotName}",
-                sourceReferenceId,
-                publication.WorkflowDefinitionId,
-                publicationId,
-                slotName);
+        logger?.LogInformation(
+            "Publication {PublicationId} of workflow definition {DefinitionId} was unpublished from slot {SlotName}",
+            publicationId,
+            publication.WorkflowDefinitionId,
+            slotName);
         await PublicationRecordRetirement.RetireUnpublishedAsync(publicationStore, sourceReferenceStore, publication, now, cancellationToken);
 
         if (awaitingAcknowledgment)
