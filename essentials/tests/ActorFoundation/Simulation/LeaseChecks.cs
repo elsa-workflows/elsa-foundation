@@ -39,6 +39,8 @@ public static class LeaseChecks
         await ScopeAgeChecks.Run(Check);
         await BacklogStoreChecks.Run(Check);
         await BacklogWorkerChecks.Run(Check);
+        await InboxRoundChecks.Run(Check);
+        await StartBrakeChecks.Run(Check);
         await ParkHandoffCreditChecks.Run(Check);
         await ParkPageBoundsChecks.Run(Check);
         await ParkCoverageBudgetChecks.Run(Check);

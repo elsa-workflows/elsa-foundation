@@ -39,13 +39,12 @@ internal sealed class InboxPoll(StoreSnapshot snapshot, long until, int limit)
 
     /// <summary>
     /// The same page, without a look at every message that is due: it first finds enough workflows that have one, and then reads the first messages
-    /// of those. It looks at the partitions from an arbitrary one on, because a backlog in one of them can supply all the workflows that it looks for.
+    /// of those. A backlog in one partition can supply all the workflows that it looks for, so a full page says nothing about the other partitions:
+    /// the worker then asks for fewer partitions at a time (<see cref="Kernel.Durable.InboxRound"/>).
     /// </summary>
     private IQueryable<StoredMessage> PageOfTargets(IQueryable<StoredMessage> offered, int[] partitions)
     {
-        var first = partitions[Random.Shared.Next(partitions.Length)];
-        var owned = Partitions.Where(partition => partitions.Contains(partition.Id))
-            .OrderBy(partition => partition.Id < first ? 1 : 0).ThenBy(partition => partition.Id).Take(partitions.Length);
+        var owned = Partitions.Where(partition => partitions.Contains(partition.Id)).OrderBy(partition => partition.Id).Take(partitions.Length);
         // Messages without a delay and those with one each have their own order in the index, and neither waits for the other.
         var sent = owned.SelectMany(partition => offered.Where(row => row.Partition == partition.Id && row.Seen < partition.Epoch && row.Due <= 0)
             .OrderBy(row => row.Due).ThenBy(row => row.Seq).Take(limit), (partition, row) => new { partition.Id, partition.Epoch, row.Target }).Take(limit);

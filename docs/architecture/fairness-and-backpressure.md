@@ -100,6 +100,7 @@ An inline Ephemeral start that writes no row passes the tenant rate check only.
 | Tenant rate: a token bucket per tenant and `AdmissionKind` (rate, burst) | Per host; the owners of a host share it | In memory | Exact per host. The cluster admits this rate once per host, so every host adds capacity |
 | Admissions in flight | Per host; the owners of a host share it | In memory | Exact |
 | Due depth of the target's virtual partition | Per virtual partition | The pressure list, below | Approximate by up to one refresh interval of arrivals (plus one heartbeat interval under the node lease amendment) |
+| Wait of a new start: the stored starts that wait for a host's owners, divided by the starts those owners begin in a second ([below](#a-bound-on-the-wait-of-a-start)) | Per host; other hosts read it from the store | In memory, and in the owner's node row at each node heartbeat | Exact on the host for the starts it accepted itself; what other hosts accepted, and what other hosts see, is up to one heartbeat old |
 
 Background jobs are limited in a different way: a host runs a number of jobs at once, a workflow runs a number of jobs at
 once over all hosts, and a job beyond them waits. While too many jobs wait, workflows wait before they add another one.
@@ -218,6 +219,47 @@ smaller and so make this less likely. A per-tenant share of a virtual partition'
 | A turn (`Send`, `Start`, `Publish`) | Its sends always commit with its state. It is bounded where it starts: the cap on sends per turn, the [parallel ForEach cap](large-fan-out.md), and credits. The kernel checks the cap when it seals the turn's outcome, so a model cannot catch it; a turn above it fails, and the kernel parks the instance as for any turn that throws. The target's lag shows in the depth metric. |
 | A termination cascade | Nothing: its terminates and cancels are owed and land, as every internal send does. A cascade page is a kernel commit, never a turn. A terminate's cascade to the children and jobs of a large registry is paged: each commit carries at most `P_cascade` = 1,000 entries (proposed) and one `kernel.cascade`, under a durable cursor, so every page is bounded, while every turn, model and actor-type alike, keeps the cap as decided ([observability](observability.md#every-park-operation-names-its-park), "A termination cascade is paged and idempotent", fifth review R5-B2). |
 | A timer, job result or child completion | Nothing: it is owed and lands. |
+
+## A bound on the wait of a start
+
+**Built, for PostgreSQL hosts.** The ingress threshold bounds a partition at 10,000 messages, far more than a host begins
+in a minute. A tenant whose rate is above what its host finishes therefore fills the durable inbox, and every start and
+every step of running work waits behind it: 530 expression starts a second against a host that finishes 335 made a quiet
+run's first step wait 11 to 66 seconds (4 cores shared with PostgreSQL, 26 December 2026). The start brake (`StartBrake`)
+bounds that wait.
+
+**The measure.** A host counts the stored starts that wait for its owners: one more for each start it commits into a
+partition that one of its owners holds, fewer for those an owner begins, and the store's own count at each node
+heartbeat, which also knows what other hosts accepted. It measures its pace: the stored starts its owners begin per
+second of their own pass time, counted only while starts wait, because without them the number shows how fast starts
+came. What waits, divided by the pace, is how long a new start would wait. The host is **behind** once that reaches
+5 seconds and has caught up at 2 seconds. Fewer than 64 waiting starts never make it behind. The age of the oldest
+waiting message was tried first and rejected: it shows an overload only after the queue has grown for that long.
+
+**What is refused.** Only a start that a caller outside the engine asks for. It is refused as `NodeBusy` with a
+`Retry-After` of one second: on arrival and without a database call when every partition belongs to a host that is
+behind, otherwise once it has its partition. It is not moved to another partition, because the hosts that keep up would
+then get every start. A caller that repeats a start which was accepted is refused the same way, and gets its first answer
+once there is room. A start that a timer, a schedule or an event is due for, a child workflow and every message for a
+running workflow are taken as before; a triggered start counts as waiting.
+
+**Several hosts.** The owners of one host are judged together: they share its processor, and a caller that one of them
+refuses reaches another. Each owner writes the host's wait into its node row (`LagMs`, 0 while the host keeps up) at its
+heartbeat when the value changed, and reads which partitions belong to owners with a value above 0. A host therefore
+refuses a start for another host that is behind up to one heartbeat late, and takes one again up to one heartbeat after
+that host caught up. A partition whose owner died while its host was behind stays closed until another owner takes it.
+
+**What an operator sees.** A warning when the host falls behind and an information line when it has caught up, the gauge
+`elsa.kernel.starts.wait` (milliseconds) and the counter `elsa.kernel.starts.braked`, whose `at` says where the start
+was refused: `arrival` or `placement`.
+
+**Limits.** A host that has not worked for a second with starts waiting has no pace and is never behind, so the first
+flood after a process starts gets in for about that second. A quiet host keeps the pace it measured last. The two levels
+are fixed. Under lasting overload the queue settles between the levels, so each step of running work also waits 2 to
+5 seconds. SQLite hosts have no brake.
+
+**Measured** with the same flood: the queue stays at 250 to 1,800 messages instead of 25,000, the host finishes 266 runs
+a second while it refuses the rest, and the quiet run's first step waits 3 to 9 seconds.
 
 ## Fair scheduling within a pass
 

@@ -311,7 +311,7 @@ public sealed class InlineRootRequests(Contract.BoundScope scope, string actorTy
         InlineOffer OfferTo(Owner owner)
         {
             using var attempt = owner.Store.AdmissionPressure!.BeginInlineStart(selectedScope.Tenant);
-            try { attempt.RequireInlineTenantRate(); }
+            try { attempt.RequireInlineStart(); }
             catch (RootAdmissionRefused refusal)
             {
                 var admission = refusal.Admission;

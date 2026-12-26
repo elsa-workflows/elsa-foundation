@@ -33,6 +33,9 @@ internal sealed class NodeEntity
     public string ReadableJournalCodec { get; set; } = "";
     public long SeenAt { get; set; }
     public long LeaseUntil { get; set; }
+
+    /// <summary>How long a new start would wait on this node's host before it begins, in milliseconds, while that host is behind. 0 while it keeps up.</summary>
+    public int LagMs { get; set; }
 }
 
 /// <summary>The current state of one actor.</summary>

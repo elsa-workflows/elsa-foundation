@@ -90,7 +90,7 @@ internal sealed class RootSchedules(IRootScheduleStore store, string scheduleAct
     {
         occurrence.Validate();
         FoundationRootCreator.RequireCreator(occurrence.CreatorOperation, workflow);
-        using var attempt = pressure?.Begin(tenant, RootAdmissionKind.Start);
+        using var attempt = pressure?.Begin(tenant, RootAdmissionKind.TriggeredStart);
         // A busy attempt can only find an earlier admission, so it does not wait for the right to write.
         var admission = attempt?.IsBusy == true
             ? await store.ReadAsync(AdmitAsync, cancellationToken)

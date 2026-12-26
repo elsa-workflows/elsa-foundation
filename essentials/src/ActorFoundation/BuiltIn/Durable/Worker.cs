@@ -115,6 +115,8 @@ public sealed record WorkerOptions
     /// <summary>A store error a drain round retried (transient, unknown or an expired commit window), for the host to
     /// report: a drain that keeps failing so and then runs into its deadline shows its cause. It runs inline and must not block.</summary>
     internal Action<StoreException>? OnDrainStoreError { get; init; }
+    /// <summary>Told after each pass how long it took and how many stored starts it began. It runs inline and must not block.</summary>
+    internal Action<TimeSpan, int>? OnWorked { get; init; }
     /// <summary>Called at the start of each drain round, outside its retry; for fault witnesses.</summary>
     internal Action? BeforeDrainRound { get; init; }
     /// <summary>Called where a drain round judges the heartbeat answer, inside its retry; for transient-error witnesses.</summary>
@@ -180,6 +182,10 @@ public sealed partial class Worker : IScopeActivation, ITurnServices
     private readonly Dictionary<string, Slot> _slots = new(StringComparer.Ordinal);
     private readonly PassTurnSchedule _passTurns;
     private readonly BacklogSampling? _backlog;
+    // The stored starts that landed commits began since a pass last told of them. Under _turnSync. It outlives a period of ownership: a start
+    // that began before a stand-down still began, and the next pass tells of it.
+    private int _startsBegun;
+    private readonly InboxRound _inbox = new();     // for one period of ownership: Reset starts it again, and it ignores a partition that is handed over
     private readonly Dictionary<string, string> _aliases = new(StringComparer.Ordinal);
     private readonly Dictionary<InboxKey, Delivery> _items = [];    // every message held, by id
     private readonly HashSet<Delivery> _timedJobs = [];
@@ -579,6 +585,7 @@ public sealed partial class Worker : IScopeActivation, ITurnServices
         if (Volatile.Read(ref _answered) is not null && !cancellationToken.IsCancellationRequested) await AnsweredAsync(cancellationToken);
         if (!LeaseUsable()) return null;
         if (cancellationToken.IsCancellationRequested) return TimeSpan.Zero;
+        var started = _options.Monotonic();
         PolledLookups? lookups = null;
         if (_woken)
         {
@@ -641,6 +648,12 @@ public sealed partial class Worker : IScopeActivation, ITurnServices
             await FlushAsync(cancellationToken);
             if (_backlog is not null && LeaseUsable())
                 await PublishBacklogAsync(cancellationToken);
+        }
+        if (_options.OnWorked is { } worked)
+        {
+            int begun;
+            lock (_turnSync) (begun, _startsBegun) = (_startsBegun, 0);
+            worked(TimeSpan.FromMilliseconds(_options.Monotonic() - started), begun);
         }
         if (!Owns) return null;
         Evict();
@@ -1540,6 +1553,7 @@ public sealed partial class Worker : IScopeActivation, ITurnServices
             _retiredRootsDuringPoll.Clear();
             _behind.Clear();
             _cancelling.Clear();
+            _inbox.Clear();
             _caughtUp = false;
             _jobsWaitingForTrial = false;
             _jobsWaitingForTerminate = false;
@@ -1563,7 +1577,8 @@ public sealed partial class Worker : IScopeActivation, ITurnServices
         _consumed.Clear();
         _retiredRootsDuringPoll.Clear();
         Polled polled;
-        var fences = Fences;
+        var held = Fences;
+        var fences = _inbox.Next(held);
         IReadOnlyList<ActorLookup>? reads = null;
         Dictionary<string, LookupCandidate>? candidates = null;
         try
@@ -1572,7 +1587,7 @@ public sealed partial class Worker : IScopeActivation, ITurnServices
                 _store is IOwnerPollLookups { CanPollLookups: true } reader)
                 (polled, reads) = await reader.PollLookupsAsync(fences, _options.Horizon, _options.PollLimit, page =>
                 {
-                    if (generation != _generation || cancellationToken.IsCancellationRequested || !fences.SequenceEqual(Fences)) return [];
+                    if (generation != _generation || cancellationToken.IsCancellationRequested || !held.SequenceEqual(Fences)) return [];
                     candidates = SelectPollLookups(page);
                     return candidates?.Keys.ToArray() ?? [];
                 }, cancellationToken);
@@ -1625,10 +1640,11 @@ public sealed partial class Worker : IScopeActivation, ITurnServices
         // Finding F1: caught up when a poll comes back short and every row this owner wrote meanwhile has come back with it.
         // A poll proves it only for the set it read: a partition gained while it was in flight has not been read yet.
         if (polled.Messages.Count < _options.PollLimit && _behind.Count == 0 && Fences.Select(f => f.Partition).SequenceEqual(fences.Select(f => f.Partition))) _caughtUp = true;
+        _inbox.Answered(held, fences, polled.Messages.Count, _options.PollLimit);
         // A full poll that read something new is read on at the next pass, without waiting for a hint or the poll
-        // interval. One poll serves the node's whole set, so a backlog in one partition must not slow the others' reads.
-        if (polled.Messages.Count >= _options.PollLimit && read > 0) _woken = true;
-        return candidates is not null && reads is not null ? new(generation, fences, candidates, reads) : null;
+        // interval, and so is a round that has not been through every partition yet.
+        if (polled.Messages.Count >= _options.PollLimit && read > 0 || fences.Count < held.Count) _woken = true;
+        return candidates is not null && reads is not null ? new(generation, held, candidates, reads) : null;
     }
 
     private sealed record PolledLookups(long Generation, IReadOnlyList<PartitionFence> Fences,
@@ -3625,6 +3641,7 @@ public sealed partial class Worker : IScopeActivation, ITurnServices
                     item.Marked = true;
                     item.AwaitingJobMark = false;
                 }
+            _startsBegun += units.Count(unit => unit.Consumed.Exists(item => item.Durable && item.Message.Kind == Kinds.Start));
             var seqs = new Queue<long>(result.Seqs);
             var fenced = batch.Fenced.Select(f => f.Partition).ToHashSet();
             foreach (var unit in units)

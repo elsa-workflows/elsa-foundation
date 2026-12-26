@@ -40,7 +40,7 @@ internal sealed class RootStartAdmission(IRootStartStore store, TimeSpan dedupli
     {
         FoundationRootCreator.RequireCreator(start.Operation, start.Spec);
         var window = RootAdmissionWire.ReceiptWindow(deduplicationWindow, start.KeepFor);
-        using var begun = reserved is null ? pressure?.Begin(start.Tenant, RootAdmissionKind.Start) : null;
+        using var begun = reserved is null ? pressure?.BeginStart(start.Tenant) : null;
         var attempt = reserved ?? begun;
         // A busy attempt can only find an earlier start, so it does not wait for the right to write.
         var admission = await store.RunAsync((transaction, ct) => AdmitAsync(transaction, start, window, attempt, ct),

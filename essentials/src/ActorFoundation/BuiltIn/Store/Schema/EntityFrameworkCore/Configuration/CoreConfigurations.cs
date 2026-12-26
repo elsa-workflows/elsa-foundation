@@ -46,6 +46,7 @@ internal sealed class NodeConfiguration : IEntityTypeConfiguration<NodeEntity>
         b.Property(x => x.ReadableMessageProtocol).HasDefaultValue("").ValueGeneratedNever();
         b.Property(x => x.ReadableJournalCodec).HasDefaultValue("").ValueGeneratedNever();
         b.Property(x => x.LeaseUntil).HasDefaultValue(0L).ValueGeneratedNever();
+        b.Property(x => x.LagMs).HasDefaultValue(0).ValueGeneratedNever();
     }
 }
 

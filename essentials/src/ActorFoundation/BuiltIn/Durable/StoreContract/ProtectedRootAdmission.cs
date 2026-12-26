@@ -39,7 +39,7 @@ internal sealed class ProtectedRootAdmission(IProtectedStartStore store, TimeSpa
         var window = RootAdmissionWire.ReceiptWindow(deduplicationWindow, start.KeepFor);
         var digest = FoundationRootCreator.OperationDigest(start.StoredOperation);
         // The attempt keeps its place in the tenant's rate limit while the host protects the executable.
-        using var attempt = pressure?.Begin(start.Tenant, RootAdmissionKind.Start);
+        using var attempt = start.EventTarget is null ? pressure?.BeginStart(start.Tenant) : pressure?.Begin(start.Tenant, RootAdmissionKind.TriggeredStart);
         try
         {
             // A busy attempt can only find an earlier start, so it does not wait for the right to write.

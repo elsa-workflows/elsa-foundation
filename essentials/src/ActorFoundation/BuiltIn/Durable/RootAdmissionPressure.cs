@@ -3,7 +3,16 @@ using Contract = Kernel.Foundation.Contracts;
 
 namespace Kernel.Durable;
 
-internal enum RootAdmissionKind { Start, Input, ShedLoad }
+/// <summary>What asks to be admitted.</summary>
+internal enum RootAdmissionKind
+{
+    /// <summary>A start that a caller outside the engine asks for.</summary>
+    Start,
+    /// <summary>A start that is due because of a timer, a schedule or an event that the engine accepted earlier. It counts as a start, and is never held back by <see cref="StartBrake"/>.</summary>
+    TriggeredStart,
+    Input,
+    ShedLoad
+}
 
 /// <summary>
 /// What one host admits. The owners of a host share one instance, so a tenant gets the same rate however many owners run,
@@ -41,7 +50,7 @@ internal sealed class RootAdmissionPressure
         ordinaryCapacity: 256, operatorCapacity: 32, ordinaryRate: new(tenantRequestsPerSecond, tenantRequestsPerSecond), operatorRate: new(100, 100));
 
     internal RootAdmissionPressure(BacklogOptions backlog, int ordinaryCapacity, int operatorCapacity,
-        Rate ordinaryRate, Rate operatorRate, TimeProvider? timeProvider = null)
+        Rate ordinaryRate, Rate operatorRate, TimeProvider? timeProvider = null, StartBrakeOptions? brake = null)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(ordinaryCapacity);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(operatorCapacity);
@@ -56,11 +65,14 @@ internal sealed class RootAdmissionPressure
         _ordinary = new(ordinaryCapacity, ordinaryCapacity);
         _operators = new(operatorCapacity, operatorCapacity);
         _time = timeProvider ?? TimeProvider.System;
+        Brake = new(brake ?? StartBrakeOptions.Default);
         _ordinaryRate = ordinaryRate;
         _operatorRate = operatorRate;
     }
 
     internal BacklogOptions Backlog { get; }
+
+    internal StartBrake Brake { get; }
 
     internal void RefreshOnDemand(Func<CancellationToken, Task> read)
     {
@@ -92,6 +104,19 @@ internal sealed class RootAdmissionPressure
         var lane = kind == RootAdmissionKind.ShedLoad ? _operators : _ordinary;
         // A busy attempt can still replay a receipt. The store presents the refusal only after checking the receipt.
         return new(this, tenant, kind, lane.Wait(0) ? lane : null);
+    }
+
+    /// <summary>
+    /// Begins a start that a caller outside the engine asks for. It is refused here, before any work in the database, when its tenant has used
+    /// up its rate or when every owner is behind. That also refuses a caller that repeats a start which was accepted: it gets its first answer
+    /// once there is room again.
+    /// </summary>
+    internal Attempt BeginStart(string tenant)
+    {
+        lock (_sync)
+            if (_buckets.TryGetValue((tenant, RootAdmissionKind.Start), out var bucket)) RequireTenantRate(bucket, _ordinaryRate);
+        if (Brake.IsBehindEverywhere) throw StartBrake.Refuse("arrival");
+        return Begin(tenant, RootAdmissionKind.Start);
     }
 
     internal Attempt BeginInlineStart(string tenant) => new(this, tenant, RootAdmissionKind.Start, reserved: null);
@@ -140,10 +165,19 @@ internal sealed class RootAdmissionPressure
         bucket.At = now;
     }
 
+    private void RequireTenantRate(Bucket bucket, Rate limits)
+    {
+        Refill(bucket, limits, _time.GetTimestamp());
+        var available = bucket.Tokens - bucket.Reserved;
+        if (available < 1)
+            throw new RootAdmissionRefused(Contract.RefusalReason.RateLimited, TimeSpan.FromSeconds((1 - available) / limits.PerSecond));
+    }
+
     internal sealed class Attempt(RootAdmissionPressure owner, string tenant, RootAdmissionKind kind, SemaphoreSlim? reserved) : IDisposable
     {
         private SemaphoreSlim? _slot = reserved;
         private HashSet<int>? _placement;
+        private int? _stored;       // the partition that a start goes to, for the brake
         private Bucket? _reservation;
 
         internal bool IsBusy => _slot is null;
@@ -172,12 +206,17 @@ internal sealed class RootAdmissionPressure
             lock (owner._sync)
             {
                 RequireBacklog(partition, partitions);
+                // A start for a host that is behind is refused, not moved: the hosts that keep up would get all of them.
+                if (kind == RootAdmissionKind.Start && partition is { } placed && owner.Brake.IsBehindAt(placed)) throw StartBrake.Refuse("placement");
                 ReserveTenantRate();
+                if (kind is RootAdmissionKind.Start or RootAdmissionKind.TriggeredStart) _stored = partition;
             }
         }
 
-        internal void RequireInlineTenantRate()
+        /// <summary>Requires that this host, which would run the start in memory, keeps up, and takes the start's place in the tenant's rate.</summary>
+        internal void RequireInlineStart()
         {
+            if (owner.Brake.IsBehind) throw StartBrake.Refuse("arrival");
             lock (owner._sync) ReserveTenantRate();
         }
 
@@ -196,15 +235,12 @@ internal sealed class RootAdmissionPressure
 
         private void ReserveTenantRate()
         {
-            var key = (tenant, kind);
+            // A tenant's starts share one rate, whatever asks for them.
+            var key = (tenant, kind == RootAdmissionKind.TriggeredStart ? RootAdmissionKind.Start : kind);
             var limits = owner.Limits(kind);
-            var now = owner._time.GetTimestamp();
             if (!owner._buckets.TryGetValue(key, out var bucket))
-                owner._buckets.Add(key, bucket = new(limits.Burst, now));
-            owner.Refill(bucket, limits, now);
-            var available = bucket.Tokens - bucket.Reserved;
-            if (available < 1)
-                throw new RootAdmissionRefused(Contract.RefusalReason.RateLimited, TimeSpan.FromSeconds((1 - available) / limits.PerSecond));
+                owner._buckets.Add(key, bucket = new(limits.Burst, owner._time.GetTimestamp()));
+            owner.RequireTenantRate(bucket, limits);
             bucket.Reserved++;
             _reservation = bucket;
         }
@@ -224,6 +260,7 @@ internal sealed class RootAdmissionPressure
                 bucket.Reserved--;
                 bucket.Tokens--;
             }
+            if (_stored is { } partition) owner.Brake.Accepted(partition);
         }
 
         internal void RolledBack()

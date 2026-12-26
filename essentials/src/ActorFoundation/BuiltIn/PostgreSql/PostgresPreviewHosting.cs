@@ -203,6 +203,7 @@ public static partial class PostgresPreviewHosting
             WakeInboxes = partitions => requestEdge?.Wake?.Send(partitions),
             WakePublishedJob = partition => Volatile.Read(ref reporter)?.WakeLocalScope(partition),
             OnDrainStoreError = RecordLoopError,
+            OnWorked = pressure is null ? null : (time, starts) => pressure.Brake.Worked(node, time, starts),
             Transport = replies
         };
         var host = DurableHost.ForNode(node, watched, adapter, partitions, workers);

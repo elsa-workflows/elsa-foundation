@@ -116,6 +116,13 @@ public sealed class PostgresEngineStoreProvider(Func<string, CancellationToken, 
         public IEngineOwner CreateOwner(EngineOwnerSettings settings)
         {
             var logger = settings.Logs.CreateLogger<PostgresPreviewHostedService>();
+            _pressure.Brake.Changed = (behind, wait) =>
+            {
+                if (behind)
+                    logger.LogWarning("A new workflow would wait {Wait} on this host before it begins. Until the host has caught up, new starts for it " +
+                        "are refused as NodeBusy. Timers, schedules, events and running workflows are not held back.", wait);
+                else logger.LogInformation("This host has caught up. It takes new workflow starts again.");
+            };
             var workers = JobWorkers.Create(settings.Jobs, _host.ScheduleActorType, MatchesScheduleAsync);
             // Each further owner is a node of its own: own name, own lease, own partitions, own request edge.
             var owners = new List<IEngineNode> { Create(_host.Node, Requests) };

@@ -18,6 +18,7 @@ internal static class RootAdmissionPressureChecks
     {
         CheckRollbackDuringRefill(TimeSpan.FromSeconds(2), refresh: true);
         CheckRollbackDuringRefill(TimeSpan.FromMilliseconds(500), refresh: false);
+        CheckStartBrake();
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(60));
         var token = timeout.Token;
         var directory = Directory.CreateTempSubdirectory("root-admission-pressure-");
@@ -251,6 +252,74 @@ internal static class RootAdmissionPressureChecks
         Console.WriteLine("ok " + description);
     }
 
+    private static void CheckStartBrake()
+    {
+        const string node = "brake-node";
+        var own = new HashSet<int> { 0, 1 };
+        var clock = new RateClock();
+        RootAdmissionPressure Pressure(int burst)
+        {
+            var pressure = new RootAdmissionPressure(new(2, 1, TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(1)),
+                ordinaryCapacity: 2, operatorCapacity: 1, ordinaryRate: new(1, burst), operatorRate: new(1, 1), clock);
+            // The host has four partitions in its store, holds two of them, and begins 100 starts a second.
+            pressure.Brake.Refresh(new HashSet<int>(), 4);
+            pressure.Brake.Refresh(node, own, 100);
+            pressure.Brake.Worked(node, TimeSpan.FromSeconds(1), 100);
+            return pressure;
+        }
+        static void Admit(RootAdmissionPressure pressure, RootAdmissionKind kind, int partition, string tenant = "tenant")
+        {
+            using var attempt = kind == RootAdmissionKind.Start ? pressure.BeginStart(tenant) : pressure.Begin(tenant, kind);
+            attempt.Require(partition);
+            attempt.Committed();
+        }
+        static Contract.Admission? Refusal(Action admit)
+        {
+            try { admit(); return null; }
+            catch (RootAdmissionRefused refused) { return refused.Admission; }
+        }
+        static bool Braked(Contract.Admission? refusal) =>
+            refusal is { Reason: Contract.RefusalReason.NodeBusy, RetryAfter: var retry } && retry == TimeSpan.FromSeconds(1);
+
+        var pressure = Pressure(1_000);
+        var brake = pressure.Brake;
+        for (var start = 0; start < 499; start++) Admit(pressure, RootAdmissionKind.Start, start % 2);
+        for (var start = 0; start < 100; start++) Admit(pressure, RootAdmissionKind.Start, 2);
+        using (var replayed = pressure.BeginStart("tenant"))
+        {
+            replayed.Require(0);
+            replayed.RolledBack();
+        }
+        Check(!brake.IsBehind, "starts for another host's owner and a start that was not stored do not make this host behind");
+        Admit(pressure, RootAdmissionKind.Start, 0);
+        Check(brake.IsBehind, "the starts that a host stored for its own owners make it behind once the last would wait 5 seconds");
+        Check(Braked(Refusal(() => Admit(pressure, RootAdmissionKind.Start, 1))), "a start for an owner on a host that is behind is refused as NodeBusy");
+        Check(Refusal(() => Admit(pressure, RootAdmissionKind.Start, 2)) is null, "a start for an owner on a host that keeps up is taken");
+        Check(Braked(Refusal(() => { using var inline = pressure.BeginInlineStart("tenant"); inline.RequireInlineStart(); })),
+            "a start that would run in memory on a host that is behind is refused");
+        Check(Refusal(() => Admit(pressure, RootAdmissionKind.TriggeredStart, 0)) is null && brake.ToPublish(node) == 5_010,
+            "a start that a timer, a schedule or an event is due for is taken, and waits with the others");
+        Check(Refusal(() => Admit(pressure, RootAdmissionKind.Input, 0)) is null && brake.ToPublish(node) == 5_010,
+            "a message for a running workflow is taken, and does not wait as a start");
+
+        brake.Refresh(new HashSet<int> { 2, 3 }, 4);
+        Check(Braked(Refusal(() => pressure.BeginStart("tenant").Dispose())), "a start is refused on arrival once every owner is on a host that is behind");
+        Check(Refusal(() => Admit(pressure, RootAdmissionKind.TriggeredStart, 2)) is null, "a triggered start is taken even then");
+        brake.Refresh(node, own, 0);
+        Check(Refusal(() => Admit(pressure, RootAdmissionKind.Start, 0)) is null && Braked(Refusal(() => Admit(pressure, RootAdmissionKind.Start, 2))),
+            "a host that has caught up takes starts again, except those for the host that is still behind");
+
+        var limited = Pressure(2);
+        limited.Brake.Refresh(node, own, 500);
+        var braked = Enumerable.Range(0, 5).Count(_ => Braked(Refusal(() => Admit(limited, RootAdmissionKind.Start, 0))));
+        limited.Brake.Refresh(node, own, 0);
+        Admit(limited, RootAdmissionKind.TriggeredStart, 0);
+        Check(braked == 5 && Refusal(() => Admit(limited, RootAdmissionKind.Start, 0)) is null, "a start that the brake refuses uses none of its tenant's rate");
+        Check(Refusal(() => limited.BeginStart("tenant").Dispose()) is { Reason: Contract.RefusalReason.RateLimited },
+            "a tenant's starts share one rate, whatever asks for them, and a start over it is refused on arrival");
+        Check(Refusal(() => Admit(limited, RootAdmissionKind.Start, 0, "other")) is null, "another tenant's start is taken");
+    }
+
     private static void CheckRollbackDuringRefill(TimeSpan elapsed, bool refresh)
     {
         var clock = new RateClock();
@@ -290,7 +359,7 @@ internal static class RootAdmissionPressureChecks
         internal void Advance(TimeSpan time) => Interlocked.Add(ref ticks, time.Ticks);
     }
 
-    private sealed class PressureActor : Contract.IActorType
+    internal sealed class PressureActor : Contract.IActorType
     {
         public string Type => "admission-pressure-probe";
         public bool Withholds(Contract.ActorHeader header) => header.TypeData == "hold";

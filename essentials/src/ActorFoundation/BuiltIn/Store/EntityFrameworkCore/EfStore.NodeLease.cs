@@ -191,11 +191,15 @@ public sealed partial class EfStore
                 await RequireNodeStoreFormatAsync(db, deadline.Token);
                 deadline.CheckRenewalWindow();
                 now = await RenewAsync(db, node, lease, deadline.Token);
+                var lag = AdmissionPressure?.Brake.ToPublish(node);
+                if (lag is { } changed)
+                    await db.Nodes.Where(row => row.Id == node).ExecuteUpdateAsync(row => row.SetProperty(n => n.LagMs, changed), deadline.Token);
                 deadline.CheckRenewalWindow();
                 owned = await db.Partitions.AsNoTracking().Where(p => p.Owner == node).OrderBy(p => p.Id).Select(p => new OwnedEpoch(p.Id, p.Epoch)).ToListAsync(deadline.Token);
                 if (MembershipInHeartbeat) inside = await MembershipAsync(db, now, window, deadline.Token);     // MUTATION
                 deadline.CheckRenewalWindow();
                 await transaction.CommitAsync(deadline.Token);
+                if (lag is { } published) AdmissionPressure!.Brake.Published(node, published);
                 deadline.CheckRenewalWindow();
             }
             catch (Exception error) when (deadline.CallerCancelled)
@@ -212,7 +216,7 @@ public sealed partial class EfStore
         await using var read = create();
         await using var pinned = await BeginPinnedRootOperationAsync(read, cancellationToken);
         var cluster = await MembershipAsync(read, now, window, cancellationToken);
-        await RefreshAdmissionPressureAsync(read, cancellationToken);
+        await RefreshAdmissionPressureAsync(read, (node, owned, now), cancellationToken);
         return new NodeBeat(owned, now, cluster);
     }
 

@@ -27,6 +27,7 @@ public sealed class NodeEntity
     public string ReadableJournalCodec { get; set; } = "";
     public long SeenAt { get; set; }        // database time of the last heartbeat
     public long LeaseUntil { get; set; }    // The node lease: database time until which no other process may take this one's partitions
+    internal int LagMs { get; set; }        // how long a new start would wait on this node's host, in milliseconds, while that host is behind; 0 while it keeps up
 }
 
 public sealed class InstanceEntity
@@ -207,6 +208,7 @@ public class KernelDb : DbContext
         {
             e.ToTable("elsa_engine_node");
             e.Property(n => n.LeaseUntil).HasDefaultValue(0L); // a membership beat does not acquire a lease
+            if (HoldsRoots) e.Property(n => n.LagMs).HasDefaultValue(0).ValueGeneratedNever();
             // MySQL permits a default on TEXT when the default is an expression.
             e.Property(n => n.ReadableStoreSchema).IsRequired().HasDefaultValueSql("('')");
             e.Property(n => n.ReadableMessageProtocol).IsRequired().HasDefaultValueSql("('')");

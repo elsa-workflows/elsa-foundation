@@ -7,6 +7,7 @@
     "root-job-writer postgres in-batch",
     "kernel-public-event-failed-delivery postgres resume",
     "kernel-public-event-failed-delivery postgres retry",
+    "pg-start-brake",
     "pg-tenant-start-load limited 30000",
     "qualified-inline-root-core",
     "shipped-schedule-owner-mode postgres standalone",
@@ -125,6 +126,7 @@
     "--foundation-migration-dispatch-check",
     "--foundation-tenant-check",
     "--foundation-value-check",
+    "--inbox-round-check",
     "--label-check",
     "--native-detached-handles-check",
     "--native-direct-preview-check",
@@ -157,6 +159,7 @@
     "--sequential-cascade-check",
     "--commit-clock-check",
     "--short-wait-check",
+    "--start-brake-check",
     "--tenant-pass-check"
   ],
   "scripts": [
