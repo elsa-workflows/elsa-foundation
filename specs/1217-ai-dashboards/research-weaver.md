@@ -75,7 +75,7 @@ Do not reuse specialist orchestration as a second dashboard conversation engine.
 
 ## Qualification plan and evidence classes
 
-The [existing conformance probe](../../tools/studio/Weaver.Conformance.Probe/README.md) demonstrates separately packaged resources, context, tools, renderers, native persistence/readback and add/remove transitions through both actual provider adapters. Its [Acme Home backend](../../tools/studio/Weaver.Conformance.Probe/fixtures/Resource.Backend/README.md) and [Studio package](../../tools/studio/Weaver.Conformance.Probe/fixtures/Resource.Studio/README.md) are useful extension patterns. They are qualification fixtures and do not deliver saved queries or prove live model behavior.
+The [existing conformance probe](https://github.com/elsa-workflows/elsa-foundation/blob/5683ef1ccdc81edd7ebde73ae9e2d0a6aec5a76a/tools/studio/Weaver.Conformance.Probe/README.md) demonstrates separately packaged resources, context, tools, renderers, native persistence/readback and add/remove transitions through both actual provider adapters. Its [Acme Home backend](https://github.com/elsa-workflows/elsa-foundation/blob/5683ef1ccdc81edd7ebde73ae9e2d0a6aec5a76a/tools/studio/Weaver.Conformance.Probe/fixtures/Resource.Backend/README.md) and [Studio package](https://github.com/elsa-workflows/elsa-foundation/blob/5683ef1ccdc81edd7ebde73ae9e2d0a6aec5a76a/tools/studio/Weaver.Conformance.Probe/fixtures/Resource.Studio/README.md) are useful extension patterns. They are qualification fixtures and do not deliver saved queries or prove live model behavior.
 
 Keep these evidence classes separate:
 
