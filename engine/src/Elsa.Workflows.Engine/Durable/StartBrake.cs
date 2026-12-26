@@ -20,8 +20,8 @@ namespace Elsa.Workflows.Engine.Durable;
 /// An owner tells of its work when a pass ends, and under a heavy load one pass can take many seconds. So a start has also
 /// waited too long when an owner that starts wait for has not ended a pass for as long as the upper level. That is also all
 /// that makes a host behind before it has a pace: it has none until one of its owners has worked for a second with starts
-/// waiting. A quiet host keeps the pace that it measured last. Few waiting starts never make a host behind: an estimate from
-/// so few says nothing.
+/// waiting. A quiet host keeps the pace that it measured last. Few waiting starts never put the brake on: an estimate from
+/// so few says nothing. Once it is on, only a short wait takes it off.
 /// </para>
 /// <para>
 /// The owners of one host are judged together. They share its processor and its connections, and a caller that is refused

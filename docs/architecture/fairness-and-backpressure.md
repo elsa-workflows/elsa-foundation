@@ -100,7 +100,7 @@ An inline Ephemeral start that writes no row passes the tenant rate check, and t
 | Tenant rate: a token bucket per tenant and `AdmissionKind` (rate, burst) | Per host; the owners of a host share it | In memory | Exact per host. The cluster admits this rate once per host, so every host adds capacity |
 | Admissions in flight | Per host; the owners of a host share it | In memory | Exact |
 | Due depth of the target's virtual partition | Per virtual partition | The pressure list, below | Approximate by up to one refresh interval of arrivals (plus one heartbeat interval under the node lease amendment) |
-| Wait of a new start: the stored starts that wait for a host's owners, divided by the starts those owners begin in a second ([below](#a-bound-on-the-wait-of-a-start)) | Per host; other hosts read it from the store | In memory, and in the owner's node row at each node heartbeat | Exact on the host for the starts it accepted itself; what other hosts accepted, and what other hosts see, is up to one heartbeat old |
+| Wait of a new start: the stored starts that wait for a host's owners, divided by the starts those owners begin in a second ([below](#a-bound-on-the-wait-of-a-start)) | Per host; other hosts read it from the store | In memory, and in the owner's node row at each node heartbeat | An estimate ([below](#a-bound-on-the-wait-of-a-start)); what other hosts accepted is up to one heartbeat old, and what other hosts see up to two |
 
 Background jobs are limited in a different way: a host runs a number of jobs at once, a workflow runs a number of jobs at
 once over all hosts, and a job beyond them waits. While too many jobs wait, workflows wait before they add another one.
@@ -265,7 +265,8 @@ it.
 
 **What an operator sees.** A warning when the host falls behind and an information line when it has caught up, the gauge
 `elsa.engine.starts.wait` (milliseconds) and the counter `elsa.engine.starts.braked`, whose `at` says where the start
-was refused: `arrival` or `placement`.
+was refused: `arrival` or `placement`. The gauge is the estimate, also while few starts wait and the brake is off; the
+log lines and the counter say that the brake is on.
 
 **Limits.** A host has no pace until one of its owners has worked for a second with starts waiting. The first flood
 after a process starts therefore gets in until an owner ends such a pass, or for 5 seconds when the pass takes longer,
@@ -274,7 +275,8 @@ Under lasting overload the queue settles between the levels, so each step of run
 A host judges itself when something happens: a start that it stores, a pass that ends, a heartbeat.
 
 The measure is an estimate. The pace is starts begun per second of a whole pass, so a pass that mostly runs steps of
-other workflows lowers it, and the brake then comes on earlier than the host's real pace for starts would ask. Between
+other workflows lowers it, and the brake then comes on earlier and goes off later than the host's real pace for starts
+would ask. Between
 two heartbeats the host keeps its own tally, which misses what it did not store itself: a child workflow's start and a
 start that another host accepted are subtracted when they begin but only added at the next count. The store's count at
 each heartbeat replaces the tally.
