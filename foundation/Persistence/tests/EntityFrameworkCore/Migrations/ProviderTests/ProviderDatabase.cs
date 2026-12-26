@@ -78,7 +78,7 @@ internal static class ProviderDatabase
             case "SqlServer":
                 var sqlServer = new SqlConnectionStringBuilder(configured) { Pooling = false };
                 return new(name, new SqlConnectionStringBuilder(sqlServer.ConnectionString) { InitialCatalog = name }.ConnectionString,
-                    () => new SqlConnection(sqlServer.ConnectionString), $"CREATE DATABASE {identifier}; {EngineSetting(identifier)}", $"DROP DATABASE {identifier}");
+                    () => new SqlConnection(sqlServer.ConnectionString), $"CREATE DATABASE {identifier}; {EngineSettings(identifier)}", $"DROP DATABASE {identifier}");
             case "MySql":
                 var mySql = new MySqlConnectionStringBuilder(configured) { Pooling = false };
                 return new(name, new MySqlConnectionStringBuilder(mySql.ConnectionString) { Database = name }.ConnectionString,
@@ -88,8 +88,9 @@ internal static class ProviderDatabase
         }
     }
 
-    /// <summary>The engine's migrations refuse a database without this setting.</summary>
-    internal static string EngineSetting(string identifier) => $"ALTER DATABASE {identifier} SET READ_COMMITTED_SNAPSHOT ON";
+    /// <summary>The engine's migrations refuse a database without these settings.</summary>
+    internal static string EngineSettings(string identifier) => $"ALTER DATABASE {identifier} SET READ_COMMITTED_SNAPSHOT ON; " +
+        $"ALTER DATABASE {identifier} SET ALLOW_SNAPSHOT_ISOLATION ON";
 
     internal static string OwnedDatabaseIdentifier(string provider, string name)
     {
@@ -186,7 +187,7 @@ internal static class ProviderDatabase
         await using var admin = new SqlConnection(container.GetConnectionString());
         await admin.OpenAsync();
         await using var command = admin.CreateCommand();
-        command.CommandText = "CREATE DATABASE [elsa_migrations]; " + EngineSetting("[elsa_migrations]");
+        command.CommandText = "CREATE DATABASE [elsa_migrations]; " + EngineSettings("[elsa_migrations]");
         await command.ExecuteNonQueryAsync();
         return (container, database);
     }

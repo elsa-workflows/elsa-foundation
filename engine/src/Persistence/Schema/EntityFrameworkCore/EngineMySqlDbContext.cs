@@ -40,6 +40,13 @@ public sealed class EngineMySqlDbContext(DbContextOptions<EngineMySqlDbContext> 
     protected override void ConfigureProvider(ModelBuilder modelBuilder)
     {
         NumberRows(modelBuilder, "MySQL:ValueGenerationStrategy", "bigint AUTO_INCREMENT");
+        AddNodeSignals(modelBuilder, "bigint AUTO_INCREMENT");
+        modelBuilder.Entity<NameLockEntity>(b =>
+        {
+            b.ToTable("elsa_engine_name_lock");
+            b.HasKey(x => x.Id);
+            b.Property(x => x.Id).ValueGeneratedNever();
+        });
         IndexOperatorCommands(modelBuilder);
         modelBuilder.Entity<MessageEntity>(b =>
         {
