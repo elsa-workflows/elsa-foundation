@@ -15,7 +15,6 @@
 .ad-designed-collection .ad-collection-state { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem; }
 .ad-designed-collection .ad-collection-state small { flex-basis: 100%; color: var(--studio-text-muted); font-family: var(--studio-font-ui); }
 .ad-designed-collection .ad-status-copy { color: var(--studio-text-muted); font-size: var(--studio-label-size); }
-.ad-designed-collection .ad-collection-empty > div { display: flex; flex-wrap: wrap; justify-content: center; gap: .5rem; margin-top: .4rem; }
 
 @media (max-width: 600px) {
   .ad-designed-collection .ad-collection-filters > .studio-search { flex-basis: 100%; }
@@ -23,5 +22,4 @@
   .ad-designed-collection .ad-tools-disclosure[open] .ad-disclosure-panel { position: static; width: 100%; margin-top: .4rem; }
   .ad-designed-collection .ad-advanced-filters[open] > .ad-disclosure-panel { position: static; width: 100%; min-width: 0; margin-top: .4rem; }
   .ad-designed-collection .ad-collection-disclosure > summary { width: 100%; }
-  .ad-designed-collection .ad-collection-empty > div { display: grid; width: 100%; }
 }
