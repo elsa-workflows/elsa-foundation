@@ -13,12 +13,13 @@ You need Linux with Docker, and an image. Name a published one, or
 dotnet run -c Release --project tools/endurance -- --image elsaworkflows/elsa-essentials-host:<version> --duration 00:10:00
 ```
 
-The exit code is 0 when nothing was found, 1 when something was, and 2 when the run could not be judged. Every option is a property of [`EnduranceSettings`](EnduranceSettings.cs), which says what
-it does and what the default is. The ones you need most:
+The exit code is 0 when nothing was found, 1 when something was, and 2 when the run could not be judged. Every option is a property
+of [`EnduranceSettings`](EnduranceSettings.cs), which says what it does and what the default is. The ones you need most:
 
 | Option | Meaning |
 |---|---|
 | `--duration 3.00:00:00` | Three days. The report is replaced every minute, so you can follow a long run. |
+| `--rate 2` | Orders a second. Everything runs on one machine, so four cores carry about two with faults, and five without. A machine that can't keep up reports slow orders, which then say nothing about Elsa. |
 | `--faults none` | Load only. Such a run may not repeat a single effect. |
 | `--faults "postgres hangs"` | One kind of fault, as the event log names it. Use it to find the cause of a finding. |
 | `--seed 42` | The same faults, on the same machines, in the same order. The moment they hit still differs a little. |
@@ -49,8 +50,9 @@ exactly once. Elsa promises this instead:
 | Only one run of a singleton workflow is active. | The times between the first and the last step of the runs never overlap. |
 | A waiting run can be cancelled, and no later step runs once Elsa has confirmed it. | The cancellation has to be confirmed before a wait of three minutes is over. The order stays open until after the moment at which the next step would have run. |
 | Nothing stays behind. | At the end no run, overdue message, wait or job of an ended run is left in the tables of the engine. |
-| A host that was down or cut off takes part again, and no host ends by itself. | A restarted host is ready within five minutes, and at least once in fifteen minutes all hosts own a share of the work at the same time. A host that can't reach PostgreSQL while it starts may end, and is started again. |
-| A host does not leak, and tables do not grow once runs are deleted at the same rate as they are added. | Memory, threads, files and connections of a host that lives through the whole run, and the size of every table, in the last quarter against the second quarter. |
+| A host that was down or cut off takes part again, and no host ends by itself, however long PostgreSQL is silent. | A restarted host is ready within five minutes. Every ten minutes everything is repaired, and within two minutes every host must own a share of the work. A host that can't reach PostgreSQL while it starts may end, and is started again. |
+| A host that disappears does not hold up the others. | The connections of a host without power stay open in PostgreSQL. The orders of the other hosts must still finish in time. |
+| A host does not leak, and tables do not grow once runs are deleted at the same rate as they are added. | Memory, threads, files and connections of a host that lives through the whole run, and the size of every table, in the last quarter against the second quarter. Two tables keep a small row for a week after a run is deleted, so only a run of more than a week could judge them. |
 
 "Accepted" means a 2xx answer. A finding of the kind "test failed" is about the test itself: the run proves nothing, but Elsa may be
 fine. The reasons behind these promises are in
@@ -63,8 +65,8 @@ Each machine has faults of its own, so several things can be broken at the same 
 | Machine | Faults |
 |---|---|
 | Every host | Its connections to PostgreSQL break, or stay open while no byte arrives |
-| Every host but the first | Killed, frozen for up to 40 seconds, or stopped and started like a deployment |
-| PostgreSQL | All sessions ended, restarted, killed, or frozen |
+| Every host but the first | Killed, frozen for up to 40 seconds, stopped and started like a deployment, or without power: gone, and PostgreSQL is never told |
+| PostgreSQL | All sessions ended, restarted, killed, or frozen for up to a minute |
 
 The first host never goes down. That keeps the cluster reachable, and a leak only shows in a process that lives long.
 

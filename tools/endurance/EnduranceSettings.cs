@@ -18,7 +18,7 @@ internal sealed record EnduranceSettings
     public int Hosts { get; init; } = 3;
 
     /// <summary>How many orders are started each second, over all scenarios.</summary>
-    public double Rate { get; init; } = 10;
+    public double Rate { get; init; } = 2;
 
     /// <summary><c>all</c>, <c>none</c>, or the one to repeat as the event log names it, such as <c>postgres hangs</c>.</summary>
     public string Faults { get; init; } = AllFaults;
