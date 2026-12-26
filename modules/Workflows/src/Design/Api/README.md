@@ -59,6 +59,14 @@ in the message, for the latest version and for a version that is published, that
 that has unfinished runs, or that another workflow in one of those states starts. A host without Publishing or without
 workflow runs can't check that and answers 501.
 
+## Expression tooling
+
+The routes under `design/workflows/expression-tooling` authorize (workflow design read) before they read a draft or
+call a provider, and answer `no-store`. A request that cannot be served answers 200 with an outcome state other than
+`success`, carrying no symbols, source or values. Only a test run may pass
+`acknowledgeUnavailableExpressionValidation`, and only when validation is unavailable and no error is known;
+publication has no override.
+
 ## Extension points
 
 ### Optional workflow organization

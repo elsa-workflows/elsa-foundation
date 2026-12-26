@@ -259,9 +259,9 @@ through `HostExpression.Warn`, an installed activity through `NativeHostedCall.W
 code, message, severity and details, never a value; one raised while the step's inputs are evaluated is read with the
 step when it starts. A run read returns them as the activity's `warnings`: source `input` when they name an input,
 `step` otherwise. Recorded so far: `VF-READ-001` (spec 1222 FR-011), `json-unmatched-member` from an installed
-activity's input (spec 1207), `VF-NULL-001` for each DefaultOnNull substitution (spec 1232 FR-013), and
+activity's input (spec 1207), `VF-NULL-001` for each DefaultOnNull substitution, and
 `variable.lost-update` (spec 1221 FR-011). A script step and an input expression also record what their evaluator
-reports, such as `VF-UNDEF-002`, `VF-UNDEF-003` and `VF-NUM-001` (spec 1232), and `VF-LIB-001` with the namespace and
+reports, such as `VF-UNDEF-002`, `VF-UNDEF-003` and `VF-NUM-001` ([definition values](../reference/workflow-definition-values.md)), and `VF-LIB-001` with the namespace and
 hash of a JavaScript library they used (spec 1252 FR-015). An input expression names roots only, such as `args`, never a
 member below one. A step whose inputs are refused faults before it starts, and the run read shows no start for it.
 
@@ -415,7 +415,7 @@ section lists what is applied.
   omitted. An output reads the reusable activity's own inputs and variables when it completes. Admission names the
   member if the shell has no registered handler for its language. Evaluation checks the JSON result against that
   member's declared type.
-- **Undefined results (spec 1232).** The mapped workflow carries the executable's `UndefinedAsNull` policy. The model
+- **Undefined results.** The mapped workflow carries the executable's `UndefinedAsNull` policy. The model
   passes it with each host expression and each RunJavaScript program, and the host sets it on the evaluation request.
   Without the policy an undefined JavaScript binding result fails with `VF-UNDEF-001` and an undefined member of a
   value is dropped. With it both read as null. A migration between two versions whose policies differ is refused
@@ -465,18 +465,16 @@ Current Workbench uses the shell-owned Actor runtime and serving registry. See t
 - Secrets in bindings (refused, as above, except on an installed activity's credential input), and the conversions listed as refused under "Conversions". A connection
   reference binds as a literal (#6396).
 - The null contract of an enum-typed or other registered value-type workflow variable, of a reusable activity's own
-  variables and of a Set Output's value (spec 1232, #6794): the mapper reads no type registry, so these accept `null`.
+  variables and of a Set Output's value (#6794): the mapper reads no type registry, so these accept `null`.
   Activity inputs, Sets and captures into `Boolean`, number, date, time, `TimeSpan` and `Guid` variables apply
-  `VF-ACT-004` and `DefaultOnNull` (see spec 1232, "On an engine host").
-- A `VF-UNDEF-001` fault for a consumed RunJavaScript result that is undefined (spec 1232): the engine's RunJavaScript
+  `VF-ACT-004` and `DefaultOnNull` (see [definition values](../reference/workflow-definition-values.md)).
+- A `VF-UNDEF-001` fault for a consumed RunJavaScript result that is undefined: the engine's RunJavaScript
   returns null for a program whose own value is undefined, under either policy, as the script evaluator it shares with
   the designer's runtime gives it. Publication refuses a bound result whose script has no return statement
   (`VF-UNDEF-001`).
 - The record of a computed variable read (spec 1222 FR-010): the engine keeps no input read set, so a read is not
   recorded with its version. The engine also holds no withheld value, so the protection checks of FR-018 and FR-020
   have nothing to refuse here.
-- The type default of an unset enum-typed variable (spec 1232 FR-001c): it reads null. A `Boolean` or number variable
-  starts at `false` or `0` (#6794).
 - Studio's run views on the projections, which is the rest of K10.
 - Several engine nodes: each rebuilds its registry from the publication journal on start. Telling the other nodes of
   a new activation is a follow-up for the cluster profile.

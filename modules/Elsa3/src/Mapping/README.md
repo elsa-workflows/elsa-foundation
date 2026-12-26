@@ -268,8 +268,8 @@ A catalog target takes its highest valid-SemVer version; the Elsa 3 integer vers
     FlowSendHttpRequest's `[200]` and an empty string for Correlate and SetName, which Elsa 4 reads as clearing them.
   - Elsa 4 cannot reproduce or represent what Elsa 3 did: `ELS3-ACTIVITY-NULL-UNCONVERTIBLE`, naming the member and why
     (For's `step` ran as 0, ForEach's `items` and the header members faulted, a SendHttpRequest with content and a
-    null content type sent no body, a required member rejected the activity, a null SetVariable or SetOutput value
-    cannot be published: #3280).
+    null content type sent no body, a required member rejected the activity). A null SetVariable or SetOutput value
+    converts to a literal holding null.
 
   A null output is captured by nothing, and a null member of an activity resolved by name gets no binding. An input
   holding a literal null follows that table except for the named declared-default corrections below. So does a typed
