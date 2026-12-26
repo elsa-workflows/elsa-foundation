@@ -3,7 +3,7 @@ import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { StudioActivityDescriptor, StudioEndpointContext } from "@elsa-workflows/studio-sdk";
-import { InspectorPanel } from "../InspectorPanel";
+import { InspectorPanel } from "./InspectorPanel";
 import type { ChildSlot } from "../../workflow-model/workflowAdapter";
 import type { ActivityCatalogItem, ActivityNode } from "../../workflow-model/workflowTypes";
 import { writeLine } from "../../__tests__/fixtures";
@@ -120,6 +120,15 @@ function activateTab(container: HTMLElement, label: string) {
 }
 
 describe("InspectorPanel slot actions", () => {
+  it("lets a reader open a slot, but not change it", () => {
+    const onEnterSlot = vi.fn();
+    const container = render(panelElement([bodySlot([])], { onEnterSlot }, { readOnly: true }));
+    activateTab(container, "Slots");
+    click(findButton(container, "Body")!);
+    expect(onEnterSlot).toHaveBeenCalledOnce();
+    expect(container.querySelector("[aria-label='Choose Body activity']")).toBeNull();
+  });
+
   it("says which version of a reusable activity is used, which is recommended, and links to it", () => {
     const node: ActivityNode = {
       ...forEachNode,

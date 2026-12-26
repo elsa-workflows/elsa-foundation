@@ -75,7 +75,7 @@ export function WorkflowTemplatesPage(props: Props) {
     restore: draft => setDialog(current => current && draft ? { ...current, draft } : current)
   });
   useEffect(() => { const sync = () => setTemplateId(new URLSearchParams(window.location.search).get("template")); window.addEventListener("popstate", sync); return () => window.removeEventListener("popstate", sync); }, []);
-  const open = (id: string | null) => { setTemplateId(id); navigate(id ? templatePath(id) : "/workflows/templates"); };
+  const open = (id: string | null) => navigate(id ? templatePath(id) : "/workflows/templates");
   const begin = (kind: "template" | "workflow", template?: WorkflowTemplate) => {
     setError(""); setDialog({ kind, draft: { name: template ? `${template.name}${kind === "template" ? " copy" : ""}` : "", description: template?.description ?? "", rootActivityVersionId: null,
       ...(template ? { templateId: template.id, templateContent: structuredClone(template.content) } : {}) } });

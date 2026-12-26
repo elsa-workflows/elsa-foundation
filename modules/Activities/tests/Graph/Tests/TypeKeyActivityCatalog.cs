@@ -5,16 +5,16 @@ using Elsa.Activities.Design.Core.Models;
 namespace Elsa.Activities.Graph.Tests;
 
 /// <summary>
-/// In-memory <see cref="IActivityDefinitionLookup"/> that maps catalog version ids to activity type keys, which is
+/// In-memory <see cref="IActivityDefinitionLookup"/> that maps catalog version ids to activity type keys and inputs, which is
 /// all the graph provider and the Complete draft validator read from the catalog.
 /// </summary>
 internal sealed class TypeKeyActivityCatalog : IActivityDefinitionLookup
 {
     private readonly Dictionary<string, IActivityDefinitionVersion> _versions = new(StringComparer.Ordinal);
 
-    public TypeKeyActivityCatalog Add(string versionId, string activityTypeKey)
+    public TypeKeyActivityCatalog Add(string versionId, string activityTypeKey, params InputDefinition[] inputs)
     {
-        _versions[versionId] = new CatalogVersion(versionId, new Definition(activityTypeKey));
+        _versions[versionId] = new CatalogVersion(versionId, new Definition(activityTypeKey), inputs);
         return this;
     }
 
@@ -41,7 +41,7 @@ internal sealed class TypeKeyActivityCatalog : IActivityDefinitionLookup
         public string? Description => null;
     }
 
-    private sealed class CatalogVersion(string id, IActivityDefinition definition) : IActivityDefinitionVersion
+    private sealed class CatalogVersion(string id, IActivityDefinition definition, IReadOnlyList<InputDefinition> inputs) : IActivityDefinitionVersion
     {
         public string Id { get; } = id;
         public string Version => "1.0.0";
@@ -54,7 +54,7 @@ internal sealed class TypeKeyActivityCatalog : IActivityDefinitionLookup
         public string SourceKind => "Test";
         public string SourceId => "Test";
         public IActivityDefinition Definition { get; } = definition;
-        public IEnumerable<InputDefinition> Inputs => [];
+        public IEnumerable<InputDefinition> Inputs => inputs;
         public IEnumerable<OutputDefinition> Outputs => [];
         public IEnumerable<ActivityDesignFacet> DesignFacets => [];
         public ActivityExecutionType ExecutionType => default;

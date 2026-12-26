@@ -4,15 +4,14 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type {
   StudioActivityDefinitionImplementationEditorProps,
-  StudioDialogApi,
   StudioExpressionDescriptor,
   StudioExpressionEditorContribution
 } from "@elsa-workflows/studio-sdk";
 import {
-  ActivityGraphImplementationEditor,
   ActivityGraphPublicInterfaceEditor,
   reconcileGraphLayout
 } from "../ActivityGraphImplementationEditor";
+import { GraphEditorWithHistory, inspectorSubject, inspectorAction, inspectorTab, untilNextUndoStep } from "./graphEditorHost";
 import { activityGraphDiagnosticFocusEvent } from "../activityGraphDiagnosticFocus";
 import { inputReferenceContribution } from "../../../expressions/inputReferenceContribution";
 import { variableReferenceContribution } from "../../../variables/variableReferenceContribution";
@@ -20,13 +19,13 @@ import { flowchartStructureKind } from "../../../workflow-model/flowchartStartNo
 import { bpmnStructureKind } from "../../../bpmn/bpmnTypes";
 import { sequenceStructureKind } from "../../../workflow-model/workflowAdapter";
 import { activityDragDataType } from "../../../editor/constants";
-import { setDialogs } from "../../../shared/dialogs";
 import type { ActivityCatalogItem, ActivityNode } from "../../../workflow-model/workflowTypes";
 import { bpmnActivity, flowchartActivity, ifActivity, ifNode, whileActivity, whileNode, sequenceActivity, sequenceNode, setOutputActivity } from "../../../__tests__/fixtures";
 import { chooseFieldAction } from "../../../__tests__/fieldMenu";
 import { fieldMenuTrigger } from "../../../activity-properties/FieldMenu";
 
 vi.mock("../../activityDesignApi", () => ({
+  useActivityDefinition: () => ({ data: { definition: { activityTypeKey: "test.own-activity" } } }),
   useWorkflowActivities: () => ({
     data: { activities: catalogItems },
     isPending: false,
@@ -50,7 +49,6 @@ afterEach(() => {
     flushSync(() => item.root.unmount());
     item.container.remove();
   }
-  setDialogs({ confirm: async () => true, prompt: async () => null, alert: async () => undefined });
   catalogItems = [catalogItem()];
   expressionDescriptors = [];
 });
@@ -60,25 +58,25 @@ describe("ActivityGraphImplementationEditor boundary outcome mappings", () => {
     catalogItems = [sequenceCatalogItem(), leafCatalogItem()];
     const rendered = renderControlledDesigner(sequenceImplementationValue([{ nodeId: "write-line-1", activityVersionId: "write-line-v1", inputs: [], outputs: [], structure: null }]));
     click(rendered.container.querySelector("[data-graph-node-id='write-line-1']")!);
-    click([...rendered.container.querySelectorAll<HTMLButtonElement>("[role='tab']")].find(tab => tab.textContent === "Settings")!);
+    click(inspectorTab(rendered.container, "Settings"));
     const input = [...rendered.container.querySelectorAll<HTMLLabelElement>("label")].find(label => label.textContent?.startsWith("Display name"))!.control as HTMLInputElement;
     setInput(input, "First saved name");
     const saved = rendered.onChange.mock.calls.at(-1)![0];
     rendered.acknowledge({ ...saved, activityPresentation: [{ nodeId: "write-line-1", displayName: "First saved name", description: null }] });
-    const undo = rendered.container.querySelector<HTMLButtonElement>("button[aria-label='Undo Activity Graph edit']")!;
+    const undo = buttonByText(rendered.container, "Undo");
     expect(undo.disabled).toBe(false);
     click(undo);
     expect(rendered.onChange.mock.calls.at(-1)![0].activityPresentation ?? []).toEqual([]);
-    expect(rendered.container.querySelector(".wf-inspector-context h3")?.textContent).toBe("Write line");
-    click(rendered.container.querySelector("button[aria-label='Redo Activity Graph edit']")!);
-    expect(rendered.container.querySelector(".wf-inspector-context h3")?.textContent).toBe("First saved name");
+    expect(inspectorSubject(rendered.container)).toBe("Write line");
+    click(buttonByText(rendered.container, "Redo"));
+    expect(inspectorSubject(rendered.container)).toBe("First saved name");
   });
 
   it("retains an in-progress word separator across a canonical autosave acknowledgement", () => {
     catalogItems = [sequenceCatalogItem(), leafCatalogItem()];
     const rendered = renderControlledDesigner(sequenceImplementationValue([{ nodeId: "write-line-1", activityVersionId: "write-line-v1", inputs: [], outputs: [], structure: null }]));
     click(rendered.container.querySelector("[data-graph-node-id='write-line-1']")!);
-    click([...rendered.container.querySelectorAll<HTMLButtonElement>("[role='tab']")].find(tab => tab.textContent === "Settings")!);
+    click(inspectorTab(rendered.container, "Settings"));
     const input = [...rendered.container.querySelectorAll<HTMLLabelElement>("label")].find(label => label.textContent?.startsWith("Display name"))!.control as HTMLInputElement;
     setInput(input, "Approve ");
     const saved = rendered.onChange.mock.calls.at(-1)![0];
@@ -95,18 +93,18 @@ describe("ActivityGraphImplementationEditor boundary outcome mappings", () => {
       activityPresentation: [{ nodeId: "write-line-1", displayName: "Named step", description: "Original context" }]
     });
     click(rendered.container.querySelector("[data-graph-node-id='write-line-1']")!);
-    click([...rendered.container.querySelectorAll<HTMLButtonElement>("[role='tab']")].find(tab => tab.textContent === "Settings")!);
+    click(inspectorTab(rendered.container, "Settings"));
     const description = rendered.container.querySelector<HTMLTextAreaElement>(".wf-activity-presentation-fields textarea")!;
     setInput(description, "");
     const saved = rendered.onChange.mock.calls.at(-1)![0];
     rendered.acknowledge({ ...saved, activityPresentation: [{ nodeId: "write-line-1", displayName: "Named step", description: null }] });
-    const undo = () => rendered.container.querySelector<HTMLButtonElement>("button[aria-label='Undo Activity Graph edit']")!;
+    const undo = () => buttonByText(rendered.container, "Undo");
     expect(undo().disabled).toBe(false);
     click(undo());
     expect(rendered.onChange.mock.calls.at(-1)![0].activityPresentation?.[0].description).toBe("Original context");
     rendered.acknowledge({ ...saved, activityPresentation: [{ nodeId: "write-line-1", displayName: "External name", description: "External context" }] });
     expect(undo().disabled).toBe(true);
-    expect(rendered.container.querySelector(".wf-inspector-context h3")?.textContent).toBe("External name");
+    expect(inspectorSubject(rendered.container)).toBe("External name");
     expect(rendered.container.querySelector<HTMLTextAreaElement>(".wf-activity-presentation-fields textarea")?.value).toBe("External context");
   });
 
@@ -117,13 +115,13 @@ describe("ActivityGraphImplementationEditor boundary outcome mappings", () => {
       activityPresentation: [{ nodeId: "write-line-1", displayName: "Original name" }]
     });
     click(rendered.container.querySelector("[data-graph-node-id='write-line-1']")!);
-    click([...rendered.container.querySelectorAll<HTMLButtonElement>("[role='tab']")].find(tab => tab.textContent === "Settings")!);
+    click(inspectorTab(rendered.container, "Settings"));
     const input = [...rendered.container.querySelectorAll<HTMLLabelElement>("label")].find(label => label.textContent?.startsWith("Display name"))!.control as HTMLInputElement;
     setInput(input, "Approve ");
     expect(input.value).toBe("Approve ");
     setInput(input, input.value + "order");
     expect(input.value).toBe("Approve order");
-    expect(rendered.container.querySelector(".wf-inspector-context h3")?.textContent).toBe("Approve order");
+    expect(inspectorSubject(rendered.container)).toBe("Approve order");
   });
 
   it("renames a selected activity with one undo/redo and prunes presentation on delete without losing history", async () => {
@@ -134,20 +132,19 @@ describe("ActivityGraphImplementationEditor boundary outcome mappings", () => {
     };
     const rendered = renderControlledDesigner(value);
     click(rendered.container.querySelector("[data-graph-node-id='write-line-1']")!);
-    expect(rendered.container.querySelector(".wf-inspector-context h3")?.textContent).toBe("Review order");
-    click([...rendered.container.querySelectorAll<HTMLButtonElement>("[role='tab']")].find(tab => tab.textContent === "Settings")!);
+    expect(inspectorSubject(rendered.container)).toBe("Review order");
+    click(inspectorTab(rendered.container, "Settings"));
     const displayName = [...rendered.container.querySelectorAll<HTMLLabelElement>("label")].find(label => label.textContent?.startsWith("Display name"))!.control as HTMLInputElement;
     setInput(displayName, "Approve order");
     expect(rendered.onChange.mock.calls.at(-1)![0].activityPresentation).toEqual([{ nodeId: "write-line-1", displayName: "Approve order", description: "Keep this context" }]);
-    click(rendered.container.querySelector("button[aria-label='Undo Activity Graph edit']")!);
+    click(buttonByText(rendered.container, "Undo"));
     expect(rendered.onChange.mock.calls.at(-1)![0].activityPresentation).toEqual(value.activityPresentation);
-    click(rendered.container.querySelector("button[aria-label='Redo Activity Graph edit']")!);
-    expect(rendered.container.querySelector(".wf-inspector-context h3")?.textContent).toBe("Approve order");
-    confirmOnce();
-    click(buttonByText(rendered.container, "Delete"));
+    click(buttonByText(rendered.container, "Redo"));
+    expect(inspectorSubject(rendered.container)).toBe("Approve order");
+    click(inspectorAction(rendered.container, "Delete"));
     await vi.waitFor(() => expect(rendered.onChange.mock.calls.at(-1)![0].activityPresentation).toEqual([]));
     await vi.waitFor(() => expect(rendered.container.querySelector("[data-graph-node-id='write-line-1']")).toBeNull());
-    click(rendered.container.querySelector("button[aria-label='Undo Activity Graph edit']")!);
+    click(buttonByText(rendered.container, "Undo"));
     expect(rendered.onChange.mock.calls.at(-1)![0].activityPresentation).toEqual([{ nodeId: "write-line-1", displayName: "Approve order", description: "Keep this context" }]);
     // The canvas restores the node in a later render than the change it reports.
     await vi.waitFor(() => expect(rendered.container.querySelector("[data-graph-node-id='write-line-1']")).not.toBeNull());
@@ -196,9 +193,9 @@ describe("ActivityGraphImplementationEditor boundary outcome mappings", () => {
     expect(consumer.inputs).toEqual([{ referenceKey: "message", value: expected }]);
     expect(after.payload.outputMappings).toEqual(before.payload.outputMappings);
     expect(value).toEqual(before);
-    click(rendered.container.querySelector("button[aria-label='Undo Activity Graph edit']")!);
+    click(buttonByText(rendered.container, "Undo"));
     expect(rendered.onChange.mock.calls.at(-1)![0]).toEqual(before);
-    click(rendered.container.querySelector("button[aria-label='Redo Activity Graph edit']")!);
+    click(buttonByText(rendered.container, "Redo"));
     expect(rendered.onChange.mock.calls.at(-1)![0]).toEqual(after);
   });
 
@@ -253,7 +250,7 @@ describe("ActivityGraphImplementationEditor boundary outcome mappings", () => {
 });
 
 describe("ActivityGraphImplementationEditor shared designer", () => {
-  it("uses the shared workspace, treats the root as scope owner, and persists undo through onChange", () => {
+  it("treats the root as scope owner, and persists an edit and its undo through onChange", () => {
     catalogItems = [flowchartCatalogItem(), leafCatalogItem()];
     const onChange = vi.fn();
     const rendered = renderDesigner({
@@ -261,22 +258,10 @@ describe("ActivityGraphImplementationEditor shared designer", () => {
       onChange
     });
 
-    expect(rendered.container.querySelector("[data-graph-authoring-resource='activity-definition-graph']")).not.toBeNull();
-    expect(rendered.container.querySelector("[data-graph-root-location]")?.closest(".wf-palette")).toBeNull();
-    expect(rendered.container.querySelector(".ad-graph-scope-label")).toBeNull();
-    expect(rendered.container.querySelector(".ad-graph-canvas .wf-canvas-tools")).not.toBeNull();
-    expect(rendered.container.textContent).not.toContain("Inputs (JSON array)");
     expect(rendered.container.querySelector("[data-graph-node-id='root']")).toBeNull();
-    expect(buttonByText(rendered.container, "Collapse activities panel", "aria-label")).toBeTruthy();
-    expect(buttonByText(rendered.container, "Maximize activities panel", "aria-label")).toBeTruthy();
-    expect(buttonByText(rendered.container, "Collapse inspector panel", "aria-label")).toBeTruthy();
-    expect(buttonByText(rendered.container, "Maximize inspector panel", "aria-label")).toBeTruthy();
-    expect(rendered.container.querySelector("[aria-label='Resize activities panel']")).toBeTruthy();
-    expect(rendered.container.querySelector("[aria-label='Resize inspector panel']")).toBeTruthy();
-    expect(buttonByText(rendered.container, "Auto-layout Activity Graph", "aria-label")).toBeTruthy();
     expect(rendered.container.querySelector(".wf-palette-category-toggle[data-category='Primitives']")?.getAttribute("aria-expanded")).toBe("true");
-    expect(buttonByText(rendered.container, "Write line")).toBeTruthy();
-    expect(rendered.container.querySelector("[aria-label='Activity inspector sections']")?.textContent).toContain("Variables");
+    expect(rendered.container.querySelector(".wf-breadcrumb")).toBeNull();
+    expect(inspectorSubject(rendered.container)).toBe("Activity");
 
     click(buttonByText(rendered.container, "Write line"));
     expect(onChange).toHaveBeenLastCalledWith(expect.objectContaining({
@@ -290,12 +275,18 @@ describe("ActivityGraphImplementationEditor shared designer", () => {
         })
       })
     }));
-    expect(rendered.container.querySelector("[aria-label='Activity inspector sections']")?.textContent).toContain("Inputs");
-    expect(rendered.container.querySelector("[aria-label='Activity inspector sections']")?.textContent).toContain("Outputs");
-    expect(rendered.container.querySelector("[aria-label='Activity inspector sections']")?.textContent).toContain("Settings");
 
-    click(buttonByText(rendered.container, "Undo Activity Graph edit", "aria-label"));
+    click(buttonByText(rendered.container, "Undo"));
     expect(onChange).toHaveBeenLastCalledWith(flowchartImplementationValue());
+  });
+
+  it("doesn't offer the activity as a step of itself", () => {
+    catalogItems = [flowchartCatalogItem(), leafCatalogItem(), { ...leafCatalogItem(), activityVersionId: "own-v1", activityTypeKey: "test.own-activity", displayName: "Own activity" }];
+    const rendered = renderDesigner({ value: flowchartImplementationValue() });
+
+    const palette = rendered.container.querySelector<HTMLElement>('aside[aria-label="Activities"]')!;
+    expect(palette.textContent).toContain("Write line");
+    expect(palette.textContent).not.toContain("Own activity");
   });
 
   it("canonicalizes direct inputs when the first composition is adopted from the palette", () => {
@@ -304,7 +295,7 @@ describe("ActivityGraphImplementationEditor shared designer", () => {
     const onChange = vi.fn();
     const rendered = renderDesigner({ value: emptyActivityGraphImplementationValue(), onChange });
 
-    const palette = rendered.container.querySelector<HTMLElement>(".wf-palette")!;
+    const palette = rendered.container.querySelector<HTMLElement>('aside[aria-label="Activities"]')!;
     click(palette.querySelector(".wf-palette-activity")!);
 
     const payload = onChange.mock.calls.at(-1)![0].payload as Record<string, unknown>;
@@ -323,7 +314,7 @@ describe("ActivityGraphImplementationEditor shared designer", () => {
     const onChange = vi.fn();
     const rendered = renderDesigner({ value: emptyActivityGraphImplementationValue(), onChange });
 
-    const composition = rendered.container.querySelector<HTMLElement>("[aria-label='Graph composition']")!;
+    const composition = rendered.container.querySelector<HTMLElement>("[aria-label='Choose a layout']")!;
     click(composition.querySelector("button")!);
 
     const payload = onChange.mock.calls.at(-1)![0].payload as Record<string, unknown>;
@@ -345,58 +336,14 @@ describe("ActivityGraphImplementationEditor shared designer", () => {
     const rendered = renderControlledDesigner(value);
 
     click(rendered.container.querySelector("[data-graph-node-id='write-line-2']")!);
-    expect(rendered.container.querySelector(".wf-inspector-context h3")?.textContent).toBe("Write line");
-    confirmOnce();
-    click(buttonByText(rendered.container, "Delete"));
+    expect(inspectorSubject(rendered.container)).toBe("Write line");
+    click(inspectorAction(rendered.container, "Delete"));
 
     await vi.waitFor(() => expect(rendered.onChange).toHaveBeenCalledTimes(1));
     expect(rendered.onChange.mock.calls[0][0].payload.rootActivity.structure.payload.activities)
       .toEqual([expect.objectContaining({ nodeId: "write-line-1" })]);
     expect(rendered.container.querySelector("[data-graph-node-id='write-line-2']")).toBeNull();
     expect(() => buttonByText(rendered.container, "Delete")).toThrow();
-  });
-
-  it("asks the Studio dialog before removing a selected activity", async () => {
-    catalogItems = [sequenceCatalogItem(), leafCatalogItem()];
-    const confirm = vi.fn<StudioDialogApi["confirm"]>().mockResolvedValue(false);
-    setDialogs({ confirm, prompt: async () => null, alert: async () => undefined });
-    const rendered = renderControlledDesigner(sequenceImplementationValue([
-      { nodeId: "write-line-1", activityVersionId: "write-line-v1", inputs: [], outputs: [], structure: null }
-    ]));
-
-    click(rendered.container.querySelector("[data-graph-node-id='write-line-1']")!);
-    click(buttonByText(rendered.container, "Delete"));
-
-    await vi.waitFor(() => expect(confirm).toHaveBeenCalledWith({
-      message: "Delete this activity and any nested graph content? This change will autosave.",
-      confirmLabel: "Delete",
-      tone: "danger"
-    }));
-    expect(rendered.onChange).not.toHaveBeenCalled();
-    expect(rendered.container.querySelector("[data-graph-node-id='write-line-1']")).not.toBeNull();
-  });
-
-  it("does not remove an activity after its graph changes while confirmation is open", async () => {
-    catalogItems = [sequenceCatalogItem(), leafCatalogItem()];
-    let resolveConfirm!: (confirmed: boolean) => void;
-    const confirm = vi.fn<StudioDialogApi["confirm"]>(() => new Promise(resolve => { resolveConfirm = resolve; }));
-    setDialogs({ confirm, prompt: async () => null, alert: async () => undefined });
-    const rendered = renderControlledDesigner(sequenceImplementationValue([
-      { nodeId: "write-line-1", activityVersionId: "write-line-v1", inputs: [], outputs: [], structure: null }
-    ]));
-
-    click(rendered.container.querySelector("[data-graph-node-id='write-line-1']")!);
-    click(buttonByText(rendered.container, "Delete"));
-    await vi.waitFor(() => expect(confirm).toHaveBeenCalled());
-
-    rendered.acknowledge(sequenceImplementationValue([
-      { nodeId: "write-line-1", activityVersionId: "write-line-v1", inputs: [], outputs: [], structure: null },
-      { nodeId: "write-line-2", activityVersionId: "write-line-v1", inputs: [], outputs: [], structure: null }
-    ]));
-    resolveConfirm(true);
-
-    await vi.waitFor(() => expect(rendered.container.querySelectorAll("[data-graph-node-id]")).toHaveLength(2));
-    expect(rendered.onChange).not.toHaveBeenCalled();
   });
 
   it("places public contract inputs in the graph node expression scope", async () => {
@@ -597,25 +544,9 @@ describe("ActivityGraphImplementationEditor shared designer", () => {
     catalogItems = [flowchartCatalogItem()];
     const rendered = renderDesigner({ readOnly: true });
 
-    expect(rendered.container.querySelector<HTMLFieldSetElement>("fieldset.wf-inspector-section")?.disabled).toBe(true);
-  });
-
-  // The whole --wf-* token layer is scoped to this class. Without it every shared node/palette/
-  // inspector rule is invalid at computed-value time and the designer renders as unstyled boxes.
-  it("stamps the module token scope on the shared workspace", () => {
-    catalogItems = [flowchartCatalogItem()];
-    const rendered = renderDesigner();
-
-    const workspace = rendered.container.querySelector("[data-graph-authoring-resource='activity-definition-graph']");
-    expect(workspace?.classList.contains("wf-tokens")).toBe(true);
-  });
-
-  it("navigates scopes through the shared breadcrumb rather than a host-local copy", () => {
-    catalogItems = [flowchartCatalogItem(), leafCatalogItem()];
-    const rendered = renderDesigner();
-
-    expect(rendered.container.querySelector(".wf-breadcrumb")).not.toBeNull();
-    expect(rendered.container.querySelector(".ad-graph-breadcrumb")).toBeNull();
+    const controls = [...rendered.container.querySelectorAll<HTMLInputElement>(".wf-inspector-section :is(input, select, textarea)")];
+    expect(controls.length).toBeGreaterThan(0);
+    expect(controls.filter(control => !control.matches(":disabled"))).toEqual([]);
   });
 
   it("focuses root diagnostics on the canvas instead of the palette callout", async () => {
@@ -677,14 +608,13 @@ describe("ActivityGraphImplementationEditor shared designer", () => {
 });
 
 describe("ActivityGraphImplementationEditor single-activity slot navigation", () => {
-  function implementation(nested: boolean, body: ActivityNode | null = null) {
-    const loop = whileNode("while", body);
-    return implementationValue({ rootActivity: nested ? sequenceNode("root", [loop]) : loop });
+  function implementation() {
+    return implementationValue({ rootActivity: sequenceNode("root", [whileNode("while", null)]) });
   }
 
-  function selectSlot(container: HTMLElement, nested: boolean) {
-    if (nested) click(container.querySelector("[data-graph-node-id='while']")!);
-    click([...container.querySelectorAll("[role='tab']")].find(tab => tab.textContent === "Slots")!);
+  function selectSlot(container: HTMLElement) {
+    click(container.querySelector("[data-graph-node-id='while']")!);
+    click(inspectorTab(container, "Slots"));
     click(buttonByText(container, "Choose Body activity", "aria-label"));
   }
 
@@ -693,19 +623,18 @@ describe("ActivityGraphImplementationEditor single-activity slot navigation", ()
       .find(option => option.querySelector("strong")?.textContent === name)!);
   }
 
-  it.each([false, true])("opens an assigned Sequence designer and edits the body (nested=%s)", async nested => {
+  it("opens an assigned Sequence designer and edits the body", async () => {
     catalogItems = [whileActivity, sequenceActivity, leafCatalogItem()];
-    const rendered = renderControlledDesigner(implementation(nested));
-    selectSlot(rendered.container, nested);
+    const rendered = renderControlledDesigner(implementation());
+    selectSlot(rendered.container);
     pick(rendered.container, "Sequence");
 
-    expect(rendered.container.querySelector(".ad-graph-scope-label")?.textContent).toContain("SequenceActivities");
     expect(rendered.container.querySelector(".wf-breadcrumb")?.textContent).toBe("Root›While / Body");
     expect(rendered.container.querySelector(".wf-sequence-designer")).not.toBeNull();
     await vi.waitFor(() => expect(rendered.container.querySelector("[data-graph-node-id]")).toBeNull());
     click(buttonByText(rendered.container, "Write line"));
     const root = rendered.onChange.mock.calls.at(-1)![0].payload.rootActivity;
-    const loop = nested ? root.structure.payload.activities[0] : root;
+    const loop = root.structure.payload.activities[0];
     expect(loop.nodeId).toBe("while");
     expect(loop.structure.payload.body.activityVersionId).toBe(sequenceActivity.activityVersionId);
     expect(loop.structure.payload.body.structure.payload.activities).toEqual([
@@ -713,42 +642,38 @@ describe("ActivityGraphImplementationEditor single-activity slot navigation", ()
     ]);
 
     click(buttonByText(rendered.container, "Root"));
-    if (nested) {
-      await vi.waitFor(() => expect(rendered.container.querySelector("[data-graph-node-id='while']")).not.toBeNull());
-      click(rendered.container.querySelector("[data-graph-node-id='while']")!);
-    }
-    click([...rendered.container.querySelectorAll("[role='tab']")].find(tab => tab.textContent === "Slots")!);
+    await vi.waitFor(() => expect(rendered.container.querySelector("[data-graph-node-id='while']")).not.toBeNull());
+    click(rendered.container.querySelector("[data-graph-node-id='while']")!);
+    click(inspectorTab(rendered.container, "Slots"));
     click(rendered.container.querySelector(".wf-slot-row button")!);
-    expect(rendered.container.querySelector(".ad-graph-scope-label")?.textContent).toContain("SequenceActivities");
     expect(rendered.container.querySelector(".wf-breadcrumb")?.textContent).toBe("Root›While / Body");
     await vi.waitFor(() => expect(rendered.container.querySelectorAll("[data-graph-node-id]")).toHaveLength(1));
   });
 
   it.each([flowchartActivity, bpmnActivity])("opens the assigned $displayName designer", async activity => {
     catalogItems = [whileActivity, activity];
-    const rendered = renderControlledDesigner(implementation(true));
-    selectSlot(rendered.container, true);
+    const rendered = renderControlledDesigner(implementation());
+    selectSlot(rendered.container);
     pick(rendered.container, activity.displayName!);
-    expect(rendered.container.querySelector(".ad-graph-scope-label")?.textContent).toContain("Activities");
     expect(rendered.container.querySelector(".wf-breadcrumb")?.textContent).toBe("Root›While / Body");
     await vi.waitFor(() => expect(rendered.container.querySelectorAll("[data-graph-node-id]")).toHaveLength(0));
   });
 
   it("keeps an assigned leaf selected in its single-activity slot", async () => {
     catalogItems = [whileActivity, sequenceActivity, leafCatalogItem()];
-    const rendered = renderControlledDesigner(implementation(true));
-    selectSlot(rendered.container, true);
+    const rendered = renderControlledDesigner(implementation());
+    selectSlot(rendered.container);
     pick(rendered.container, "Write line");
-    expect(rendered.container.querySelector(".wf-inspector-context h3")?.textContent).toBe("Write line");
+    expect(inspectorSubject(rendered.container)).toBe("Write line");
     expect(rendered.container.querySelector(".wf-breadcrumb")?.textContent).toBe("Root›While / Body");
     expect(rendered.container.querySelectorAll("[data-graph-node-id]")).toHaveLength(1);
   });
 
   it.each(["card", "browse"])("opens the container picked from an empty nested slot via %s", async route => {
     catalogItems = [whileActivity, sequenceActivity, leafCatalogItem()];
-    const rendered = renderControlledDesigner(implementation(true));
+    const rendered = renderControlledDesigner(implementation());
     click(rendered.container.querySelector("[data-graph-node-id='while']")!);
-    click([...rendered.container.querySelectorAll("[role='tab']")].find(tab => tab.textContent === "Slots")!);
+    click(inspectorTab(rendered.container, "Slots"));
     click(rendered.container.querySelector(".wf-slot-row button")!);
     const card = rendered.container.querySelector(".wf-slot-empty")!;
     if (route === "card") {
@@ -757,14 +682,12 @@ describe("ActivityGraphImplementationEditor single-activity slot navigation", ()
       click(buttonByText(card as HTMLElement, "Browse all activities…"));
       pick(rendered.container, "Sequence");
     }
-    expect(rendered.container.querySelector(".ad-graph-scope-label")?.textContent).toContain("SequenceActivities");
     await vi.waitFor(() => expect(rendered.container.querySelectorAll("[data-graph-node-id]")).toHaveLength(0));
   });
 });
 
 describe("ActivityGraphImplementationEditor secondary root slots", () => {
   function openSlot(container: HTMLElement, name: string) {
-    click([...container.querySelectorAll("[role='tab']")].find(tab => tab.textContent === "Slots")!);
     click([...container.querySelectorAll(".wf-slot-row > button")].find(button => button.textContent?.startsWith(name))!);
   }
 
@@ -777,13 +700,14 @@ describe("ActivityGraphImplementationEditor secondary root slots", () => {
     click([...rendered.container.querySelectorAll(".wf-slot-empty button")].find(button => button.textContent?.includes("Sequence"))!);
     expect(rendered.container.querySelector(".wf-sequence-designer")).not.toBeNull();
     expect(rendered.container.querySelector(".wf-breadcrumb")?.textContent).toBe("Root›If / Else");
+    await untilNextUndoStep();
     click(buttonByText(rendered.container, "Write line"));
     const payload = () => rendered.onChange.mock.calls.at(-1)![0].payload.rootActivity.structure.payload;
     expect(payload().then).toEqual(sibling);
     expect(payload().else.structure.payload.activities).toHaveLength(1);
-    click(buttonByText(rendered.container, "Undo Activity Graph edit", "aria-label"));
+    click(buttonByText(rendered.container, "Undo"));
     expect(payload().else.structure.payload.activities).toHaveLength(0);
-    click(buttonByText(rendered.container, "Redo Activity Graph edit", "aria-label"));
+    click(buttonByText(rendered.container, "Redo"));
     expect(payload().else.structure.payload.activities).toHaveLength(1);
     expect(payload().then).toEqual(sibling);
     click(buttonByText(rendered.container, "Root"));
@@ -797,10 +721,10 @@ describe("ActivityGraphImplementationEditor secondary root slots", () => {
     const rendered = renderControlledDesigner(implementationValue({ rootActivity: ifNode("if") }));
     openSlot(rendered.container, "Else");
     click([...rendered.container.querySelectorAll(".wf-slot-empty button")].find(button => button.textContent?.includes("Sequence"))!);
-    click(buttonByText(rendered.container, "Undo Activity Graph edit", "aria-label"));
+    click(buttonByText(rendered.container, "Undo"));
     await vi.waitFor(() => expect(rendered.container.querySelector(".wf-breadcrumb")?.textContent).toContain("Else"));
     expect(rendered.container.querySelector(".wf-slot-empty")?.textContent).toContain("Else");
-    click(buttonByText(rendered.container, "Redo Activity Graph edit", "aria-label"));
+    click(buttonByText(rendered.container, "Redo"));
     await vi.waitFor(() => expect(rendered.container.querySelector(".wf-sequence-designer")).not.toBeNull());
     expect(rendered.container.querySelector(".wf-breadcrumb")?.textContent).toBe("Root›If / Else");
   });
@@ -823,11 +747,10 @@ describe("ActivityGraphImplementationEditor secondary root slots", () => {
   it("assigns a secondary leaf and keeps it selected in the owning slot", () => {
     catalogItems = [ifActivity, leafCatalogItem()];
     const rendered = renderControlledDesigner(implementationValue({ rootActivity: ifNode("if") }));
-    click([...rendered.container.querySelectorAll("[role='tab']")].find(tab => tab.textContent === "Slots")!);
     click(buttonByText(rendered.container, "Choose Else activity", "aria-label"));
     click([...rendered.container.querySelectorAll(".wf-connect-menu [role='option']")].find(option => option.querySelector("strong")?.textContent === "Write line")!);
     expect(rendered.container.querySelector(".wf-breadcrumb")?.textContent).toBe("Root›If / Else");
-    expect(rendered.container.querySelector(".wf-inspector-context h3")?.textContent).toBe("Write line");
+    expect(inspectorSubject(rendered.container)).toBe("Write line");
     const payload = rendered.onChange.mock.calls.at(-1)![0].payload.rootActivity.structure.payload;
     expect(payload.then).toBeNull();
     expect(payload.else.activityVersionId).toBe("write-line-v1");
@@ -855,7 +778,7 @@ describe("ActivityGraphImplementationEditor BPMN slots", () => {
     })));
     await vi.waitFor(() => expect(complete).toHaveBeenCalledWith(expect.objectContaining({ kind: "focused" })));
     expect(document.activeElement?.getAttribute("data-graph-node-id")).toBe("sum-task");
-    expect(rendered.container.querySelector(".wf-inspector-context h3")?.textContent).toBe("Set Output");
+    expect(inspectorSubject(rendered.container)).toBe("Set Output");
   });
 
   it("binds a palette placement to a BPMN element", () => {
@@ -920,8 +843,7 @@ describe("ActivityGraphImplementationEditor BPMN slots", () => {
     });
 
     click(rendered.container.querySelector("[data-graph-node-id='task-1']")!);
-    confirmOnce();
-    click(buttonByText(rendered.container, "Delete"));
+    click(inspectorAction(rendered.container, "Delete"));
     await vi.waitFor(() => expect(onChange).toHaveBeenCalled());
 
     const layout = onChange.mock.calls.at(-1)?.[0].layout as Array<{ nodeId: string }>;
@@ -939,8 +861,9 @@ describe("ActivityGraphImplementationEditor BPMN slots", () => {
 
     click(rendered.container.querySelector("[data-graph-node-id='task-1']")!);
 
-    expect(rendered.container.querySelector("[aria-label='Activity inspector sections']")?.textContent).toContain("Settings");
-    expect(buttonByText(rendered.container, "Move activity left", "aria-label").disabled).toBe(true);
+    expect(inspectorSubject(rendered.container)).toBe("Write line");
+    expect(inspectorTab(rendered.container, "Settings")).toBeTruthy();
+    expect(() => inspectorAction(rendered.container, "Move up")).toThrow();
   });
 
   // Without the shape palette the host can only bind activities to tasks, which ADR-0019 says is not a
@@ -1023,8 +946,8 @@ describe("ActivityGraphImplementationEditor BPMN slots", () => {
     click(rendered.container.querySelector("[data-graph-node-id='gateway-1']")!);
 
     // The activity inspector does not apply: the element binds no activity to inspect.
-    expect(rendered.container.querySelector("[aria-label='Activity inspector sections']")).toBeNull();
-    setInput(rendered.container.querySelector<HTMLInputElement>(".wf-inspector-content input[type='text']")!, "Approved?");
+    expect(() => inspectorTab(rendered.container, "Inputs")).toThrow();
+    setInput(rendered.container.querySelector<HTMLInputElement>("aside[aria-label='Inspector'] input[type='text']")!, "Approved?");
 
     expect(lastPayload(onChange).elements).toEqual([
       expect.objectContaining({ elementId: "gateway-1", name: "Approved?" })
@@ -1085,8 +1008,7 @@ describe("ActivityGraphImplementationEditor BPMN slots", () => {
     });
 
     click(rendered.container.querySelector("[data-graph-node-id='gateway-1']")!);
-    confirmOnce();
-    click(buttonByText(rendered.container, "Delete"));
+    click(inspectorAction(rendered.container, "Delete"));
     await vi.waitFor(() => expect(onChange).toHaveBeenCalled());
 
     const payload = lastPayload(onChange);
@@ -1171,9 +1093,9 @@ describe("ActivityGraphImplementationEditor declared output targets", () => {
     await new Promise(resolve => setTimeout(resolve));
     chooseFieldAction(rendered.container, "Show conversion");
     expect(expectedType()).toContain("Double");
-    flushSync(() => rendered.root.render(<ActivityGraphImplementationEditor {...props} contract={{ contractSchemaVersion: "1", outcomes: [], outputs: [{ ...output, type: { alias: "Boolean", collectionKind: "Single" } }] }} />));
+    flushSync(() => rendered.root.render(<GraphEditorWithHistory {...props} contract={{ contractSchemaVersion: "1", outcomes: [], outputs: [{ ...output, type: { alias: "Boolean", collectionKind: "Single" } }] }} />));
     expect(expectedType()).toContain("Boolean");
-    flushSync(() => rendered.root.render(<ActivityGraphImplementationEditor {...props} contract={{ contractSchemaVersion: "1", outcomes: [], outputs: [] }} />));
+    flushSync(() => rendered.root.render(<GraphEditorWithHistory {...props} contract={{ contractSchemaVersion: "1", outcomes: [], outputs: [] }} />));
     expect(picker().getAttribute("aria-invalid")).toBe("true");
     expect(rendered.container.textContent).toContain("This output is no longer defined.");
   });
@@ -1308,7 +1230,7 @@ function renderDesigner(overrides: Partial<StudioActivityDefinitionImplementatio
   document.body.append(container);
   const root = createRoot(container);
   const props = designerProps(overrides);
-  flushSync(() => root.render(<ActivityGraphImplementationEditor {...props} />));
+  flushSync(() => root.render(<GraphEditorWithHistory {...props} />));
   const rendered = { root, container };
   mounted.push(rendered);
   return rendered;
@@ -1337,7 +1259,6 @@ function designerProps(overrides: Partial<StudioActivityDefinitionImplementation
     propertyEditors: [],
     expressionEditors: [],
     graphAuthoringPanels: [],
-    historyResetKey: "draft-1:active",
     value: flowchartImplementationValue(),
     readOnly: false,
     onChange: () => {},
@@ -1359,7 +1280,7 @@ function renderControlledDesigner(initialValue: StudioActivityDefinitionImplemen
       onChange(next);
       setValue(next);
     }, []);
-    return <ActivityGraphImplementationEditor {...props} value={value} onChange={handleChange} />;
+    return <GraphEditorWithHistory {...props} value={value} onChange={handleChange} />;
   }
   flushSync(() => root.render(<ControlledDesigner />));
   const rendered = { root, container, onChange, acknowledge: (value: typeof initialValue) => acknowledge(value) };
@@ -1546,10 +1467,6 @@ function sequenceImplementationValue(activities: unknown[] = []) {
     },
     layout: []
   };
-}
-
-function confirmOnce() {
-  setDialogs({ confirm: async () => true, prompt: async () => null, alert: async () => undefined });
 }
 
 function bpmnCatalogItem() {

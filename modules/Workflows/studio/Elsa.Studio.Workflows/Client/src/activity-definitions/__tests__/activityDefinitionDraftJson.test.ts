@@ -44,7 +44,7 @@ describe("Activity Definition authoring draft JSON", () => {
 
   it("rejects invalid JSON and provider identity changes without changing the draft", () => {
     expect(applyActivityDefinitionDraftJson(draft(), "{")).toEqual({
-      error: "Activity Definition JSON must be valid JSON."
+      error: "This is not valid JSON."
     });
 
     const projection = JSON.parse(serializeActivityDefinitionDraftJson(draft()));

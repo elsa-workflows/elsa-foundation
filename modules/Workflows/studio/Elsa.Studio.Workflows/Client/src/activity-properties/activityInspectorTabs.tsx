@@ -65,7 +65,6 @@ export interface ActivityInspectorProps {
   bpmnDetailsPanel?: ReactNode;
   catalogByVersion?: Map<string, ActivityCatalogItem>;
   selectedSupportsScopedVariables: boolean;
-  variablesPanel?: ReactNode;
   readOnly?: boolean;
   propertyEditors: StudioActivityPropertyEditorContribution[];
   expressionEditors: StudioExpressionEditorContribution[];
@@ -96,6 +95,8 @@ export function activityInspectorTabs(props: ActivityInspectorProps): ActivityIn
   const predicateOnly = isPredicateOnlySwitch(selectedNode);
   const inputDescriptor = predicateOnly && selectedDescriptor ? { ...selectedDescriptor,
     inputs: selectedDescriptor.inputs.filter(input => (input.referenceKey ?? input.name) !== "Value") } : selectedDescriptor;
+  // These parts have no read-only state of their own. The other ones do, because a reader still opens long values and slots there.
+  const lockable = (content: ReactNode) => <fieldset className="wf-inspector-section" disabled={readOnly} aria-disabled={readOnly || undefined}>{content}</fieldset>;
   const tabs: ActivityInspectorTab[] = [
     {
       id: "inputs",
@@ -106,7 +107,7 @@ export function activityInspectorTabs(props: ActivityInspectorProps): ActivityIn
           rootActivity={props.workflowState?.rootActivity}
           endpointNodeId={selectedNode.nodeId}
           catalog={catalog}
-          onUseSync={() => props.onSelectedActivityChange(withHttpEndpointResponseMode(selectedNode, catalogItem, "Sync"))}
+          onUseSync={readOnly ? undefined : () => props.onSelectedActivityChange(withHttpEndpointResponseMode(selectedNode, catalogItem, "Sync"))}
         /> : null}
         {predicateOnly ? <p className="wf-muted">Set each case condition in the Slots tab.</p> : null}
         <ActivityInputs {...props} inputDescriptor={inputDescriptor} catalogItem={catalogItem} />
@@ -117,7 +118,7 @@ export function activityInspectorTabs(props: ActivityInspectorProps): ActivityIn
       id: "outputs",
       label: "Outputs",
       count: selectedDescriptor?.outputs.filter(output => output.isBrowsable !== false).length,
-      content: <ActivityOutputsPanel
+      content: lockable(<ActivityOutputsPanel
         descriptor={selectedDescriptor}
         activity={selectedNode}
         context={props.context}
@@ -127,25 +128,22 @@ export function activityInspectorTabs(props: ActivityInspectorProps): ActivityIn
         showHeading={false}
         emptyLabel="This activity has no outputs."
         onChange={props.onSelectedActivityChange}
-      />
+      />)
     }
   ];
   if (props.selectedSupportsScopedVariables) tabs.push({
     id: "variables",
     label: "Variables",
-    content: props.variablesPanel ?? <ContainerVariables {...props} />
+    content: lockable(<ContainerVariables {...props} />)
   });
   if (selectedSlots.length || collections.length) tabs.push({
     id: "slots",
     label: "Slots",
     content: <ActivitySlots {...props} collections={collections} />
   });
-  tabs.push({ id: "settings", label: "Settings", content: <ActivitySettings {...props} /> });
+  tabs.push({ id: "settings", label: "Settings", content: <>{lockable(<ActivitySettings {...props} />)}<ActivityIdentifiers {...props} /></> });
   // The key keeps nothing of one activity on screen for the next one.
-  return tabs.map(tab => ({ ...tab, content: <div key={selectedNode.nodeId} className="wf-inspector-section">
-    <fieldset className="wf-inspector-section" disabled={readOnly} aria-disabled={readOnly || undefined}>{tab.content}</fieldset>
-    {tab.id === "settings" ? <ActivityIdentifiers {...props} /> : null}
-  </div> }));
+  return tabs.map(tab => ({ ...tab, content: <div key={selectedNode.nodeId} className="wf-inspector-section">{tab.content}</div> }));
 }
 
 /** All tabs of an activity below each other, without the inputs or outputs it doesn't have. */

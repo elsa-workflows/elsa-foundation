@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { Check, Redo2, Undo2 } from "lucide-react";
+import { StudioButton } from "@elsa-workflows/studio-ui";
 import {
   StudioCodeEditor,
   type StudioCodeDiagnostic,
@@ -24,20 +24,12 @@ export interface ActivityDefinitionDraftCodeBufferState {
 export function ActivityDefinitionDraftCodeView({
   draft,
   readOnly,
-  canUndo,
-  canRedo,
   onApply,
-  onUndo,
-  onRedo,
   onBufferStateChange
 }: {
   draft: ActivityDefinitionDraftView;
   readOnly: boolean;
-  canUndo: boolean;
-  canRedo: boolean;
   onApply(draft: ActivityDefinitionDraftView): void;
-  onUndo(): void;
-  onRedo(): void;
   onBufferStateChange(state: ActivityDefinitionDraftCodeBufferState): void;
 }) {
   const serialized = useMemo(() => serializeActivityDefinitionDraftJson(draft), [draft]);
@@ -71,35 +63,10 @@ export function ActivityDefinitionDraftCodeView({
   return (
     <div className="wf-code-view ad-code-view">
       <div className="wf-code-view-toolbar">
-        <span className="wf-muted">
-          Edit the authoring draft: public contract, provider payload, layout, and presentation label.
-          Server identity, revision, lifecycle, and validation state remain outside this document.
-        </span>
+        <span className="wf-muted">The inputs, outputs, outcomes and design of this activity. Changes take effect when you apply them.</span>
         <span className="wf-code-view-actions">
-          <button
-            type="button"
-            disabled={dirty || !canUndo || readOnly}
-            onClick={onUndo}
-          >
-            <Undo2 size={14} /> Undo Apply
-          </button>
-          <button
-            type="button"
-            disabled={dirty || !canRedo || readOnly}
-            onClick={onRedo}
-          >
-            <Redo2 size={14} /> Redo Apply
-          </button>
-          <button
-            type="button"
-            disabled={!dirty || readOnly}
-            onClick={() => setText(baseline)}
-          >
-            Reset
-          </button>
-          <button type="button" disabled={!dirty || !valid || readOnly} onClick={apply}>
-            <Check size={14} /> Apply
-          </button>
+          <StudioButton size="sm" disabled={!dirty || readOnly} onClick={() => setText(baseline)}>Reset</StudioButton>
+          <StudioButton size="sm" variant="primary" disabled={!dirty || !valid || readOnly} onClick={apply}>Apply</StudioButton>
         </span>
       </div>
       <div className="wf-code-view-editor">
@@ -113,7 +80,7 @@ export function ActivityDefinitionDraftCodeView({
           languageAdapter={jsonLanguageAdapter}
           diagnostics={diagnostics}
           readOnly={readOnly}
-          minHeight="100%"
+          minHeight="0"
           theme="studio"
           onChange={next => setText(next.value)}
         />

@@ -1,5 +1,6 @@
 import { expect, type Page, type TestInfo } from "@playwright/test";
 import { openPage } from "../areaNavigation";
+import { closeSidePanels, editorTitle, inspectorCloser, inspectorOpener, openInspector } from "../workflowEditor";
 
 export async function phoneContentJourney(page: Page, info: TestInfo, capture: (page: Page, info: TestInfo, name: string) => Promise<void>) {
   const original = page.viewportSize()!;
@@ -15,50 +16,34 @@ export async function phoneContentJourney(page: Page, info: TestInfo, capture: (
   }
   await page.locator("label.wf-root-card").filter({ has: page.getByRole("radio", { name: "Sequence", exact: true }) }).click();
   await page.getByRole("button", { name: "Create", exact: true }).click();
-  await expect(page.getByRole("region", { name: "Provider implementation editor", exact: true })).toBeVisible();
-  await expect(page.locator("#activity-draft-title")).toHaveText(activityName);
+  await expect(page.getByRole("region", { name: "Activity designer canvas", exact: true })).toBeVisible();
+  await expect(editorTitle(page)).toHaveText(activityName);
   const editorUrl = page.url();
-  const canvas = page.locator(".ad-graph-canvas");
+  const canvas = page.getByRole("region", { name: "Activity designer canvas", exact: true });
   const expectCanvas = async () => expect.poll(async () => (await canvas.boundingBox())!.width).toBeGreaterThanOrEqual(260);
-  await expect(page.getByRole("button", { name: "Expand inspector panel", exact: true })).toBeVisible();
   await expectCanvas();
   await capture(page, info, "phone-authoring-entry");
   await page.reload(); await expectCanvas();
-  await expect(page.locator("#activity-draft-title")).toHaveText(activityName);
-  await page.getByRole("button", { name: "Expand inspector panel", exact: true }).press("Enter");
+  await expect(editorTitle(page)).toHaveText(activityName);
+  await inspectorOpener(page).press("Enter");
+  await expect(inspectorCloser(page)).toBeVisible();
   await capture(page, info, "phone-inspector");
-  await page.getByRole("button", { name: "Maximize inspector panel", exact: true }).click();
-  await expect(page.getByRole("button", { name: "Restore inspector panel", exact: true })).toBeVisible();
-  await capture(page, info, "phone-inspector-maximized");
-  await page.keyboard.press("Escape");
-  await expect(page.getByRole("button", { name: "Collapse inspector panel", exact: true })).toBeVisible();
-  await page.getByRole("button", { name: "Collapse inspector panel", exact: true }).click();
+  await closeSidePanels(page);
   await expectCanvas();
-  await page.getByRole("button", { name: "Expand activities panel", exact: true }).press("Enter");
-  const search = page.getByRole("searchbox", { name: "Search activity palette", exact: true });
-  await search.fill("Write");
+  await page.getByRole("button", { name: "Activities", exact: true }).press("Enter");
+  await page.getByRole("searchbox", { name: "Search activity palette", exact: true }).fill("Write");
   await capture(page, info, "phone-activities");
-  await page.getByRole("button", { name: "Collapse activities panel", exact: true }).click();
+  await closeSidePanels(page);
   await expectCanvas();
   for (const width of [768, 1280]) {
     await page.setViewportSize({ width, height: 900 });
-    if (width === 768) {
-      await expect(page.getByRole("button", { name: "Expand inspector panel", exact: true })).toBeVisible();
-      await expectCanvas();
-      await page.getByRole("button", { name: "Expand inspector panel", exact: true }).click();
-      await expect(page.getByRole("button", { name: "Back to canvas", exact: true })).toBeVisible();
-      await expect(canvas).toBeHidden();
-      await capture(page, info, `authoring-${width}`);
-      await page.getByRole("button", { name: "Back to canvas", exact: true }).click();
-      await expect(canvas).toBeVisible();
-    } else {
-      await expect(page.getByRole("button", { name: "Collapse inspector panel", exact: true })).toBeVisible();
-      await expectCanvas();
-      await capture(page, info, `authoring-${width}`);
-    }
+    await openInspector(page);
+    await expect(inspectorCloser(page)).toBeVisible();
+    await expectCanvas();
+    await capture(page, info, `authoring-${width}`);
   }
   await page.setViewportSize({ width: 390, height: 844 }); await page.goto(editorUrl); await expectCanvas();
-  await expect(page.locator("#activity-draft-title")).toHaveText(activityName);
+  await expect(editorTitle(page)).toHaveText(activityName);
 
   await page.goto("/settings/appearance");
   await openPage(page, "Settings", "Features");

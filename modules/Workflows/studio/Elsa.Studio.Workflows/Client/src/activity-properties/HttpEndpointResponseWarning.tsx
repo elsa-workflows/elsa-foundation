@@ -12,7 +12,7 @@ export function HttpEndpointResponseWarning({
   rootActivity: ActivityNode | null | undefined;
   endpointNodeId: string;
   catalog: ActivityCatalogItem[];
-  onUseSync(): void;
+  onUseSync?(): void;
 }) {
   const warning = findHttpEndpointResponseWarning(rootActivity, endpointNodeId, catalog);
   if (!warning) return null;
@@ -22,9 +22,9 @@ export function HttpEndpointResponseWarning({
       <AlertTriangle size={15} aria-hidden="true" />
       <div>
         <p>This response will be stored; it won’t be returned to the caller.</p>
-        <button type="button" className="wf-link-button" onClick={onUseSync}>
+        {onUseSync ? <button type="button" className="wf-link-button" onClick={onUseSync}>
           Switch to Wait for workflow response
-        </button>
+        </button> : null}
       </div>
     </aside>
   );

@@ -17,19 +17,30 @@ import {
 } from "@elsa-workflows/studio-sdk";
 import { ActivityDefinitionsPage } from "../ActivityDefinitionsPage";
 import { ActivityDefinitionDraftEditor } from "../ActivityDefinitionDraftEditor";
-import { ActivityDefinitionAuthoringTabsHostContext } from "../activityDefinitionAuthoringTabsHost";
 import { useNativeBlockAuthority } from "../../blocks/nativeBlockAuthority";
+import { getDialogs } from "../../shared/dialogs";
+import { getNotifications } from "../../shared/notifications";
 import { clearApiCapabilityCache } from "../../shared/capabilities";
-import { activityDesignKeys } from "../activityDesignApi";
+import { activityDesignKeys, redactActivityDefinitionManagementCache } from "../activityDesignApi";
 import { clearActivityDefinitionRecoveryForIdentity, createActivityDefinitionRecoveryStore } from "../activityDefinitionRecovery";
 import { activityDefinitionsObservationEvent, type ActivityDefinitionsObservation } from "../activityDefinitionObservability";
 import type { ActivityDefinitionDraftView, ActivityDefinitionManagementView, ActivityDefinitionVersionView } from "../activityDefinitionTypes";
 import { isExactVersionAtLeast, safeChangeValue } from "../ActivityDefinitionPublicationReview";
 
+vi.mock("../../shared/dialogs", () => {
+  const dialogs = { confirm: vi.fn(async () => false) };
+  return { getDialogs: () => dialogs };
+});
+vi.mock("../../shared/notifications", async original => {
+  const notifications = { notify: vi.fn() };
+  return { ...await original<typeof import("../../shared/notifications")>(), getNotifications: () => notifications };
+});
+
 const mountedAuthoringRoots = new Set<() => Promise<void>>();
 
 afterEach(async () => {
   for (const unmount of [...mountedAuthoringRoots]) await unmount();
+  vi.clearAllMocks();
   clearApiCapabilityCache();
   window.history.replaceState({}, "", "/");
   window.localStorage.clear();
@@ -65,11 +76,11 @@ describe("Activity Definition authoring", () => {
     active = true;
     rendered.rerender();
     if (outcome === "failure") {
-      await waitForText(rendered.container, "Your changes are still here");
+      await waitForText(rendered.container, "A draft could not be created.");
       expect(buttonByText(rendered.container, "Edit implementation 1")).toBeTruthy();
-      click(buttonByText(rendered.container, "Retry saving changes"));
+      click(buttonByText(rendered.container, "Try again"));
     }
-    await waitForText(rendered.container, "Saved revision 2");
+    await waitForSaved(rendered.container);
     expect(postJson).toHaveBeenCalledTimes(outcome === "success" ? 1 : 2);
     expect(onDraftStarted).toHaveBeenCalledTimes(1);
     expect(putJson).toHaveBeenCalledWith("/design/activities/drafts/activity-draft-1", expect.objectContaining({ provider: expect.objectContaining({ payload: { edit: 1 } }) }));
@@ -90,12 +101,12 @@ describe("Activity Definition authoring", () => {
     } });
     await waitForText(rendered.container, "Edit implementation 0");
     click(buttonByText(rendered.container, "Edit implementation 0"));
-    await waitForText(rendered.container, "Saved revision 2");
+    await waitForSaved(rendered.container);
     server = { ...clone, revision: 7, provider: { ...clone.provider, payload: { edit: 7 } } };
     rendered.rerender({ draftId: "activity-draft-2" });
-    await waitForText(rendered.container, "Saved revision 4");
+    await waitForSaved(rendered.container);
     rendered.rerender({ draftId: "activity-draft-1" });
-    await waitForText(rendered.container, "Saved revision 7");
+    await waitForSaved(rendered.container);
     expect(buttonByText(rendered.container, "Edit implementation 7")).toBeTruthy();
     expect(postJson).toHaveBeenCalledTimes(1);
   });
@@ -152,60 +163,22 @@ describe("Activity Definition authoring", () => {
     });
     const rendered = renderPage({ editor: { versionId: version.versionId, onManage: vi.fn() }, contributions: [contribution], getJson, postJson, putJson });
     await waitForText(rendered.container, "Edit implementation 0");
-    const toolbar = rendered.container.querySelector<HTMLElement>(".wf-editor-toolbar");
-    expect(toolbar).not.toBeNull();
-    expect(toolbar?.querySelector("nav[aria-label='Breadcrumb']")?.textContent).toContain("Activity Definitions");
-    expect(toolbar?.querySelector(".wf-editor-title")?.textContent).toContain("Published");
-    expect(toolbar?.querySelector(".ad-authoring-toolbar-actions")?.textContent).toContain("Test Run");
-    expect(toolbar?.querySelector(".ad-authoring-history")).not.toBeNull();
-    expect(toolbar?.querySelector(".ad-authoring-advanced")).not.toBeNull();
-    expect(rendered.container.querySelectorAll(".ad-authoring-view-tabs")).toHaveLength(1);
+    expect(statusChip(rendered.container)).toBe("Published");
+    expect(rendered.container.querySelector(".studio-editor-live")?.textContent).toBe("Version 1.0.0");
+    expect(buttonByText(rendered.container, "Test run")).toBeTruthy();
     expect(buttonByText(rendered.container, "Edit implementation 0").disabled).toBe(true);
-    expect(rendered.container.querySelector(".ad-draft-context")?.textContent).toContain("Version 1.0.0");
     flushSync(() => capture.current!({ payload: { edit: 1 }, layout: [] }));
     expect(postJson).not.toHaveBeenCalled();
     rendered.rerender({ allowStartEditing: true });
     expect(buttonByText(rendered.container, "Edit implementation 0").disabled).toBe(false);
     click(rendered.container.querySelector("[data-tab-id=outcomes]")!);
-    expect(rendered.container.querySelector(".ad-public-interface-view")?.textContent).toContain("Done");
+    expect(contractMemberRow(rendered.container, "outcome", "done").querySelector<HTMLInputElement>("[data-contract-field='name']")!.value).toBe("Done");
     click(rendered.container.querySelector("[data-tab-id=designer]")!);
     expect(mounted).toHaveBeenCalledTimes(1);
-    expect(rendered.container.querySelector<HTMLDetailsElement>(".ad-authoring-advanced:not(.ad-authoring-history)")?.open).toBe(false);
-    expect(rendered.container.querySelector(".ad-draft-context")?.textContent).not.toContain("Published draft");
     expect(getJson.mock.calls.some(([url]) => url.includes("/drafts/"))).toBe(false);
     expect(postJson).not.toHaveBeenCalled();
     expect(putJson).not.toHaveBeenCalled();
     expect(window.localStorage.length).toBe(0);
-  });
-
-  it("moves focus to the more actions trigger before Validate disables itself, so the menu stays open", async () => {
-    const initial = fullDraft();
-    const postJson = vi.fn(() => new Promise(() => {}));
-    const rendered = renderPage({
-      editor: { draftId: initial.draftId, onManage: vi.fn() },
-      postJson,
-      getJson: async url => {
-        if (url === "/capabilities") return capabilities();
-        if (url === `/design/activities/drafts/${initial.draftId}`) return initial;
-        if (url === "/design/activities/authoring-capabilities") return authoringCapabilities();
-        throw new Error(`Unexpected GET ${url}`);
-      }
-    });
-    await waitForText(rendered.container, "Validate saved revision");
-    const menu = rendered.container.querySelector<HTMLDetailsElement>(".ad-authoring-more-actions")!;
-    const trigger = menu.querySelector<HTMLElement>(":scope > summary")!;
-    trigger.tabIndex = 0;
-    const validate = buttonByText(rendered.container, "Validate saved revision");
-    menu.open = true;
-    openDetails(rendered.container.querySelector(".ad-authoring-advanced")!);
-    validate.focus();
-    expect(document.activeElement).toBe(validate);
-
-    click(validate);
-    await waitFor(() => expect(postJson).toHaveBeenCalled());
-    expect(validate.disabled).toBe(true);
-    expect(document.activeElement).toBe(trigger);
-    expect(menu.open).toBe(true);
   });
 
   it("clones once on a real edit, retains edits across the route replacement and preserves undisclosed source layout", async () => {
@@ -232,7 +205,7 @@ describe("Activity Definition authoring", () => {
     click(buttonByText(rendered.container, "Edit implementation 1"));
     resolveClone(clone);
     await waitFor(() => expect(putJson).toHaveBeenCalledTimes(1));
-    await waitForText(rendered.container, "Saved revision 2");
+    await waitForSaved(rendered.container);
     expect(postJson).toHaveBeenCalledWith("/design/activities/definitions/activity-def-1/drafts", { sourceVersionId: "activity-version-1", presentationLabel: null });
     expect(putJson).toHaveBeenCalledWith("/design/activities/drafts/activity-draft-1", expect.objectContaining({ expectedRevision: 1, provider: expect.objectContaining({ payload: { edit: 2 } }), layout: clone.layout, activityPresentation: publishedVersion().activityPresentation }));
     expect(buttonByText(rendered.container, "Edit implementation 2")).toBeTruthy();
@@ -248,13 +221,13 @@ describe("Activity Definition authoring", () => {
     const rendered = renderPage({ editor: { versionId: "activity-version-1", allowStartEditing: true }, contributions: [editingContribution()], postJson, putJson, getJson: publishedEditorGet(clone) });
     await waitForText(rendered.container, "Edit implementation 0");
     click(buttonByText(rendered.container, "Edit implementation 0"));
-    await waitForText(rendered.container, "Your changes are still here");
+    await waitForText(rendered.container, "A draft could not be created.");
     expect(buttonByText(rendered.container, "Edit implementation 1")).toBeTruthy();
     expect(requestStudioNavigation(window.location.pathname, "/dashboard")).toBe(false);
     expect(putJson).not.toHaveBeenCalled();
     expect(window.localStorage.length).toBe(0);
-    click(buttonByText(rendered.container, "Retry saving changes"));
-    await waitForText(rendered.container, "Saved revision 2");
+    click(buttonByText(rendered.container, "Try again"));
+    await waitForSaved(rendered.container);
     expect(postJson).toHaveBeenCalledTimes(2);
     expect(putJson).toHaveBeenCalledWith("/design/activities/drafts/activity-draft-1", expect.objectContaining({ provider: expect.objectContaining({ payload: { edit: 1 } }) }));
   });
@@ -266,8 +239,9 @@ describe("Activity Definition authoring", () => {
     const rendered = renderPage({ editor: { draftId: "activity-draft-1", readOnly: true, onManage: vi.fn() }, contributions: [editingContribution(capture)], postJson, putJson, getJson: publishedEditorGet(fullDraft({ payload: { edit: 0 } })) });
     await waitForText(rendered.container, "Edit implementation 0");
     expect(buttonByText(rendered.container, "Edit implementation 0").disabled).toBe(true);
-    expect(buttonByText(rendered.container, "Test Run").disabled).toBe(true);
-    expect(buttonByText(rendered.container, "Migrate provider").disabled).toBe(true);
+    expect(buttonLabels(rendered.container)).not.toContain("Test run");
+    expect(buttonLabels(rendered.container)).not.toContain("Publish");
+    expect(menuLabels(rendered.container)).not.toContain("Change implementation type…");
     flushSync(() => capture.current!({ payload: { edit: 1 }, layout: [] }));
     click(rendered.container.querySelector("[data-tab-id=outcomes]")!);
     expect([...rendered.container.querySelectorAll<HTMLInputElement>(".ad-public-interface-view input")].every(input => input.disabled)).toBe(true);
@@ -285,10 +259,10 @@ describe("Activity Definition authoring", () => {
     await waitForText(rendered.container, "Edit implementation 0");
     const layout = [{ nodeId: "root", data: { x: 300, y: 400 } }];
     flushSync(() => capture.current!({ payload: { edit: 0 }, layout }));
-    await waitForText(rendered.container, "Save failed");
+    await waitForText(rendered.container, "They are still here.");
     expect(requestStudioNavigation(window.location.pathname, "/dashboard")).toBe(false);
-    click(buttonByText(rendered.container, "Save now"));
-    await waitForText(rendered.container, "Saved revision 2");
+    click(buttonByText(rendered.container, "Try again"));
+    await waitForSaved(rendered.container);
     expect(postJson).toHaveBeenCalledTimes(1);
     expect(putJson).toHaveBeenCalledTimes(2);
     expect(putJson).toHaveBeenLastCalledWith("/design/activities/drafts/activity-draft-1", expect.objectContaining({ expectedRevision: 1, layout }));
@@ -306,7 +280,7 @@ describe("Activity Definition authoring", () => {
     await waitFor(() => expect(rendered.container.querySelector(".ad-contract-create-form input")).not.toBeNull());
     change(rendered.container.querySelector<HTMLInputElement>(".ad-contract-create-form input")!, "Customer");
     click(buttonByText(rendered.container.querySelector<HTMLElement>(".ad-contract-create-form")!, "Add input"));
-    await waitForText(rendered.container, "Saved revision 2");
+    await waitForSaved(rendered.container);
     expect(rendered.container.querySelector("[data-tab-id=inputs]")?.getAttribute("aria-selected")).toBe("true");
     expect(putJson).toHaveBeenCalledWith("/design/activities/drafts/activity-draft-1", expect.objectContaining({ contract: expect.objectContaining({ inputs: [expect.objectContaining({ name: "Customer" })] }), layout: clone.layout }));
     expect(postJson).toHaveBeenCalledTimes(1);
@@ -337,7 +311,7 @@ describe("Activity Definition authoring", () => {
     expect(rendered.container.textContent).not.toContain("Private cached name");
     expect(rendered.container.textContent).not.toContain("Graph implementation editor");
     rejectRead(new StudioHttpError(403, "Forbidden"));
-    await waitForText(rendered.container, "Activity version unavailable");
+    await waitForText(rendered.container, "The server did not return this version.");
     expect(rendered.container.textContent).not.toContain("Private cached name");
   });
 
@@ -354,7 +328,7 @@ describe("Activity Definition authoring", () => {
     await waitFor(() => expect(rejectRead).toBeTypeOf("function"));
     expect(rendered.container.textContent).not.toContain("Graph implementation editor");
     rejectRead(new StudioHttpError(403, "Forbidden"));
-    await waitForText(rendered.container, "Activity version unavailable");
+    await waitForText(rendered.container, "The server did not return this version.");
   });
 
   it.each(["ended session", "expired cache"])("keeps unsaved edits when the user returns to the workspace tab after an %s", async cause => {
@@ -385,32 +359,121 @@ describe("Activity Definition authoring", () => {
     expect(buttonByText(rendered.container, "Edit implementation 1")).toBeTruthy();
   });
 
-  it("closes History with Escape or a selection, returns focus and routes management progressively", async () => {
+  it("saves an edit while its workspace tab is in the background", async () => {
+    let active = true;
+    const workspace: StudioWorkspaceTabHandle = { id: "activity-editor", get active() { return active; }, location: "/workflows/activity-definitions", isActive: () => active, holdWork: vi.fn(() => () => {}), setTitle: vi.fn() };
+    const draft = fullDraft({ revision: 3, payload: { edit: 0 } });
+    const putJson = vi.fn(async (_url: string, body: unknown) => ({ ...draft, ...body as object, revision: 4 }));
+    const rendered = renderPage({ workspace, editor: { draftId: "activity-draft-1" }, contributions: [editingContribution()], putJson,
+      getJson: async url => url === "/design/activities/drafts/activity-draft-1" ? draft : publishedEditorGet()(url) });
+    await waitForText(rendered.container, "Edit implementation 0");
+    click(buttonByText(rendered.container, "Edit implementation 0"));
+    active = false;
+    rendered.rerender();
+    await waitFor(() => expect(putJson).toHaveBeenCalledOnce());
+    active = true;
+    rendered.rerender();
+    await waitForSaved(rendered.container);
+  });
+
+  it("opens the published version in place of a draft that was published", async () => {
+    const definition = { ...editableDefinition(), definition: { ...definitionIdentity(), headVersionId: "activity-version-1" } };
+    const rendered = renderPage({
+      path: "/workflows/activity-definitions?definition=activity-def-1&section=editor&draft=activity-draft-1",
+      contributions: [editingContribution()],
+      getJson: async url => {
+        if (url === "/design/activities/drafts/activity-draft-1") return fullDraft({ revision: 3, status: "Published", payload: { edit: 0 } });
+        if (url === "/design/activities/definitions/activity-def-1") return definition;
+        return publishedEditorGet()(url);
+      }
+    });
+    await waitForText(rendered.container, "Edit implementation");
+    const address = new URLSearchParams(window.location.search);
+    expect([address.get("draft"), address.get("version")]).toEqual([null, "activity-version-1"]);
+    expect([...rendered.container.querySelectorAll("button")].find(button => button.textContent?.startsWith("Edit implementation"))!.disabled).toBe(false);
+  });
+
+  it("asks the server for the published version, also when the cached definition is from before the publication", async () => {
+    const onOpenVersion = vi.fn();
+    const published = (headVersionId: string) => ({ ...editableDefinition(), definition: { ...definitionIdentity(), headVersionId } });
+    let answer = (_definition: ReturnType<typeof published>) => {};
+    const rendered = renderPage({
+      editor: { draftId: "activity-draft-1", onOpenVersion },
+      seedDefinition: published("activity-version-0"),
+      getJson: async url => {
+        if (url === "/design/activities/drafts/activity-draft-1") return fullDraft({ revision: 3, status: "Published" });
+        if (url === "/design/activities/definitions/activity-def-1") return new Promise(resolve => { answer = resolve; });
+        return publishedEditorGet()(url);
+      }
+    });
+    await vi.waitFor(() => expect(rendered.queryClient.isFetching()).toBeGreaterThan(0));
+    await new Promise(resolve => window.setTimeout(resolve, 50));
+    expect(onOpenVersion).not.toHaveBeenCalled();
+    answer(published("activity-version-1"));
+    await vi.waitFor(() => expect(onOpenVersion.mock.calls).toEqual([["activity-def-1", "activity-version-1"]]));
+  });
+
+  it("offers a retry when the published version of a draft can't be read", async () => {
+    const onOpenVersion = vi.fn();
+    let down = true;
+    const rendered = renderPage({
+      editor: { draftId: "activity-draft-1", onOpenVersion },
+      getJson: async url => {
+        if (url === "/design/activities/drafts/activity-draft-1") return fullDraft({ revision: 3, status: "Published" });
+        if (url === "/design/activities/definitions/activity-def-1") {
+          if (down) throw new StudioHttpError(500, "Down", null);
+          return { ...editableDefinition(), definition: { ...definitionIdentity(), headVersionId: "activity-version-1" } };
+        }
+        return publishedEditorGet()(url);
+      }
+    });
+    await waitForText(rendered.container, "The server did not return this activity.");
+    down = false;
+    [...rendered.container.querySelectorAll("button")].find(button => button.textContent === "Try again")!.click();
+    await vi.waitFor(() => expect(onOpenVersion).toHaveBeenCalledWith("activity-def-1", "activity-version-1"));
+  });
+
+  it("reads a definition again after the cache was emptied", async () => {
+    const queryClient = new QueryClient();
+    const options = { queryKey: activityDesignKeys.definition("activity-def-1"), staleTime: Infinity };
+    await queryClient.fetchQuery({ ...options, queryFn: async () => "first" });
+    await redactActivityDefinitionManagementCache(queryClient);
+    expect(await queryClient.fetchQuery({ ...options, queryFn: async () => "second" })).toBe("second");
+  });
+
+  it("offers a failed check again and drops the findings of the check before it", async () => {
+    let answer: "problem" | "none" | "failure" = "problem";
+    const draft = fullDraft({ revision: 3, payload: { edit: 0 } });
+    const rendered = renderPage({ editor: { draftId: "activity-draft-1" }, contributions: [editingContribution()],
+      putJson: async (_url, body) => ({ ...draft, ...body as object, revision: 4 }),
+      getJson: async url => url === "/design/activities/drafts/activity-draft-1" ? draft : publishedEditorGet()(url),
+      validate: async (url, body) => {
+        if (answer === "failure") throw new StudioHttpError(503, "Unavailable");
+        return { ...passedValidation(url, body), ...(answer === "problem" ? { isValid: false, diagnostics: [{ code: "x", severity: "Error", message: "Name a type.", subject: { kind: "ActivityDraft", id: "activity-draft-1" }, location: { jsonPointer: "/contract/inputs/0" }, metadata: {} }] } : {}) };
+      }
+    });
+    await issueButton(rendered.container, "Name a type.");
+    answer = "failure";
+    click(buttonByText(rendered.container, "Edit implementation 0"));
+    const checkAgain = await issueButton(rendered.container, "Check again");
+    expect(rendered.container.textContent).not.toContain("Name a type.");
+    answer = "none";
+    click(checkAgain);
+    await waitForText(rendered.container, "No issues");
+  });
+
+  it("opens the management pages of the activity from the menu", async () => {
     const onManage = vi.fn();
     const rendered = renderPage({ editor: { versionId: "activity-version-1", onManage }, getJson: publishedEditorGet() });
     await waitForText(rendered.container, "Graph implementation editor");
-    const moreActions = rendered.container.querySelector<HTMLDetailsElement>(".ad-authoring-more-actions")!;
-    const moreActionsSummary = moreActions.querySelector(":scope > summary")!;
-    openDetails(moreActions);
-    const history = rendered.container.querySelector<HTMLDetailsElement>(".ad-authoring-history")!;
-    const historySummary = history.querySelector(":scope > summary")!;
-    openDetails(history);
-    buttonByText(history, "Drafts").focus();
-    pressKey(buttonByText(history, "Drafts"), "Escape");
-    expect(history.open).toBe(false);
-    expect(document.activeElement).toBe(moreActionsSummary);
     for (const [label, section] of [["Drafts", "drafts"], ["Versions", "versions"], ["Used by", "relationships"], ["Details", "overview"]]) {
-      openDetails(moreActions);
-      openDetails(history);
-      click(buttonByText(history, label));
-      expect(onManage).toHaveBeenLastCalledWith(section);
-      expect(history.open).toBe(false);
-      expect(document.activeElement).toBe(historySummary);
+      chooseFromMenu(rendered.container, label);
+      await waitFor(() => expect(onManage).toHaveBeenLastCalledWith(section));
     }
-    expect(activityDefinitionBackLink(rendered.container).textContent).toBe("Activity Definitions");
+    expect(activityDefinitionBackLink(rendered.container).textContent).toBe("Activity definitions");
   });
 
-  it("marks local invalid JSON diagnostics as needing attention and reveals them from the header", async () => {
+  it("holds back Publish and the other views while the code has unapplied changes", async () => {
     const rendered = renderPage({
       path: "/workflows/activity-definitions?definition=activity-def-1&section=editor&draft=activity-draft-1",
       getJson: async url => {
@@ -421,18 +484,12 @@ describe("Activity Definition authoring", () => {
         throw new Error(`Unexpected GET ${url}`);
       }
     });
-    await waitForText(rendered.container, "Saved revision 3");
-    openDetails(rendered.container.querySelector<HTMLDetailsElement>(".ad-authoring-advanced")!);
-    click(buttonByText(rendered.container, "Edit code"));
+    await waitForSaved(rendered.container);
+    click(rendered.container.querySelector("[data-tab-id='code']")!);
     await waitFor(() => expect(rendered.container.querySelector(".studio-code-editor textarea")).not.toBeNull());
     change(rendered.container.querySelector<HTMLTextAreaElement>(".studio-code-editor textarea")!, "{ invalid");
-    await waitForText(rendered.container, "The JSON buffer is invalid and remains local");
-    expect(rendered.container.querySelector(".ad-draft-diagnostics-link")?.classList.contains("needs-attention")).toBe(true);
-    const panel = rendered.container.querySelector<HTMLElement>(".ad-diagnostics-panel")!;
-    panel.scrollIntoView = vi.fn();
-    click(rendered.container.querySelector(".ad-draft-diagnostics-link")!);
-    expect(document.activeElement).toBe(panel);
-    expect(panel.textContent).toContain("The JSON buffer is invalid and remains local");
+    await waitFor(() => expect(disabledReason(buttonByText(rendered.container, "Publish"))).toBe("Apply or reset your changes in Code first."));
+    expect(requestStudioNavigation(window.location.pathname, "/dashboard")).toBe(false);
     await rendered.unmount();
   });
 
@@ -470,11 +527,10 @@ describe("Activity Definition authoring", () => {
         throw new Error(`Unexpected GET ${url}`);
       }
     });
-    await waitForText(rendered.container, "Saved revision 3");
+    await waitForSaved(rendered.container);
     flushSync(() => capture.current!({ payload: initial.provider.payload, layout: initial.layout, activityPresentation: [{ nodeId: "root", displayName: "Renamed", description: "Context" }] }));
     expect(requestStudioNavigation(window.location.pathname, "/dashboard")).toBe(false);
-    click(buttonByText(rendered.container, "Save now"));
-    await waitForText(rendered.container, "Saved revision 4");
+    await waitForSaved(rendered.container);
     expect(putJson).toHaveBeenCalledWith("/design/activities/drafts/activity-draft-1", expect.objectContaining({
       expectedRevision: 3,
       activityPresentation: [{ nodeId: "root", displayName: "Renamed", description: "Context" }],
@@ -498,16 +554,13 @@ describe("Activity Definition authoring", () => {
         throw new Error(`Unexpected GET ${url}`);
       }
     });
-    await waitForText(rendered.container, "Saved revision 3");
+    await waitForSaved(rendered.container);
     click(buttonByText(rendered.container, "Edit implementation 0"));
-    expect(rendered.container.querySelector(".ad-revision-gate")).toBeNull();
     expect(requestStudioNavigation(window.location.pathname, "/dashboard")).toBe(false);
-    click(buttonByText(rendered.container, "Save now"));
     await waitFor(() => expect(putJson).toHaveBeenCalledTimes(1));
-    expect(rendered.container.querySelector(".ad-revision-gate")).toBeNull();
     expect(requestStudioNavigation(window.location.pathname, "/dashboard")).toBe(false);
     resolveSave(fullDraft({ revision: 4, payload: { edit: 1 } }));
-    await waitForText(rendered.container, "Saved revision 4");
+    await waitForSaved(rendered.container);
     await waitFor(() => expect(requestStudioNavigation(window.location.pathname, "/dashboard")).toBe(true));
     await rendered.unmount();
   });
@@ -577,27 +630,8 @@ describe("Activity Definition authoring", () => {
       expect(route.get("draft")).toBe("activity-draft-1");
       expect(route.get("section")).toBe("editor");
     });
-    await waitForText(rendered.container, "Saved revision 1");
-    expect(rendered.container.querySelector(".ad-draft-editor")?.classList.contains("is-graph-designer")).toBe(true);
-    const advanced = rendered.container.querySelector<HTMLDetailsElement>(".ad-authoring-advanced")!;
-    expect(advanced.open).toBe(false);
-    expect(rendered.container.querySelector(".studio-split-button-primary")).not.toBeNull();
-    expect(rendered.container.querySelector(".ad-designer-view")?.textContent).toContain("Graph implementation editor");
-    expect(rendered.container.querySelectorAll(".ad-authoring-view-tabs")).toHaveLength(1);
-    expect(rendered.container.querySelector(".ad-graph-canvas .ad-authoring-view-tabs")).not.toBeNull();
-    const inputsTab = rendered.container.querySelector<HTMLButtonElement>("[data-tab-id=inputs]")!;
-    inputsTab.focus();
-    click(inputsTab);
-    expect(rendered.container.querySelector(".ad-graph-canvas .ad-authoring-view-tabs")).not.toBeNull();
-    expect(document.activeElement?.getAttribute("data-tab-id")).toBe("inputs");
-    expect(rendered.container.querySelector<HTMLElement>(".ad-public-interface-view")?.hidden).toBe(false);
-    expect(rendered.container.querySelector(".ad-draft-editor")?.classList.contains("is-graph-designer")).toBe(true);
-    expect(advanced.open).toBe(false);
-    const designerTab = rendered.container.querySelector<HTMLButtonElement>("[data-tab-id=designer]")!;
-    designerTab.focus();
-    click(designerTab);
-    expect(rendered.container.querySelector(".ad-graph-canvas .ad-authoring-view-tabs")).not.toBeNull();
-    expect(document.activeElement?.getAttribute("data-tab-id")).toBe("designer");
+    await waitForSaved(rendered.container);
+    expect(rendered.container.textContent).toContain("Graph implementation editor");
     await rendered.unmount();
   }, 10_000);
 
@@ -803,9 +837,9 @@ describe("Activity Definition authoring", () => {
       }
     });
 
-    await waitForText(rendered.container, "Implementation editor unavailable");
+    await waitForText(rendered.container, "This activity can't be edited here");
     expect(rendered.container.textContent).toContain("elsa.activity-graph");
-    expect(rendered.container.textContent).toContain("schema 1");
+    expect(rendered.container.textContent).toContain("version 1");
     expect(rendered.container.textContent).not.toContain("JSON editor");
     await rendered.unmount();
   });
@@ -825,42 +859,17 @@ describe("Activity Definition authoring", () => {
       }
     });
 
-    await waitForText(rendered.container, "Implementation editor unavailable");
-    expect(rendered.container.textContent).toContain("Saved revision 3");
+    await waitForText(rendered.container, "Unable to load the designer");
+    expect(saveState(rendered.container)).toBe("saved");
     expect(rendered.container.textContent).not.toContain("provider render detail");
-    expect(buttonByText(rendered.container, "Validate saved revision")).toBeTruthy();
-    expect(rendered.container.querySelector(".ad-designer-view [role='alert'] button")).toBeNull();
+    expect(buttonByText(rendered.container, "Publish")).toBeTruthy();
     expect(observations).toContainEqual(expect.objectContaining({ event: "provider-editor", outcome: "unavailable", providerKey: "elsa.activity-graph", providerSchemaVersion: "1" }));
     await rendered.unmount();
     window.removeEventListener(activityDefinitionsObservationEvent, observe);
     consoleError.mockRestore();
   });
 
-  it("shows the authoring tabs only once the graph editor hosts them, and focuses a view asked for before that (#7320)", async () => {
-    const loaded = graphContribution().component;
-    let finishLoading!: () => void;
-    const LazyEditor = React.lazy(() => new Promise<{ default: typeof loaded }>(resolve => { finishLoading = () => resolve({ default: loaded }); }));
-    const rendered = renderPage({
-      path: "/workflows/activity-definitions?definition=activity-def-1&section=editor&draft=activity-draft-1",
-      contributions: [{ ...graphContribution(), component: LazyEditor }],
-      getJson: async (url: string) => {
-        if (url === "/capabilities") return capabilities();
-        if (url === "/design/activities/drafts/activity-draft-1") return fullDraft({ revision: 3 });
-        throw new Error(`Unexpected GET ${url}`);
-      }
-    });
-
-    await waitForText(rendered.container, "Loading the exact provider editor…");
-    expect(rendered.container.querySelector(".ad-authoring-view-tabs")).toBeNull();
-    click(buttonByText(rendered.container, "Edit code"));
-    finishLoading();
-    await waitFor(() => expect(rendered.container.querySelector(".ad-authoring-canvas-tabs .ad-authoring-view-tabs")).not.toBeNull());
-    await waitFor(() => expect((document.activeElement as HTMLElement).dataset.tabId).toBe("code"));
-
-    await rendered.unmount();
-  });
-
-  it("offers a draft reload for provider asset failures without trapping other authoring views", async () => {
+  it("offers a reload when the designer cannot load, without trapping other authoring views", async () => {
     const consoleError = vi.spyOn(console, "error").mockImplementation(() => undefined);
     const rendered = renderPage({
       path: "/workflows/activity-definitions?definition=activity-def-1&section=editor&draft=activity-draft-1",
@@ -872,14 +881,13 @@ describe("Activity Definition authoring", () => {
       }
     });
 
-    await waitForText(rendered.container, "Implementation editor unavailable");
-    const alert = rendered.container.querySelector(".ad-designer-view [role='alert']");
-    expect(alert?.textContent).toContain("Studio assets");
-    expect(buttonByText(alert as HTMLElement, "Reload draft")).toBeTruthy();
-    click(rendered.container.querySelector(".ad-authoring-view-tabs [data-tab-id='inputs']")!);
+    await waitForText(rendered.container, "Unable to load the designer");
+    const alert = rendered.container.querySelector(".ad-implementation-shell [role='alert']");
+    expect(buttonByText(alert as HTMLElement, "Reload page")).toBeTruthy();
+    click(rendered.container.querySelector("[data-tab-id='inputs']")!);
     expect(rendered.container.querySelector("[data-tab-id='inputs']")?.getAttribute("aria-selected")).toBe("true");
-    expect(rendered.container.querySelector(".ad-designer-view [role='alert']")).toBeTruthy();
-    expect(rendered.container.textContent).toContain("Saved revision 3");
+    expect(rendered.container.querySelector(".ad-implementation-shell [role='alert']")).toBeTruthy();
+    expect(saveState(rendered.container)).toBe("saved");
 
     await rendered.unmount();
     consoleError.mockRestore();
@@ -904,7 +912,7 @@ describe("Activity Definition authoring", () => {
       }
     });
 
-    await waitForText(rendered.container, "Saved revision 3");
+    await waitForSaved(rendered.container);
     click(buttonByText(rendered.container, "Edit implementation"));
     await waitFor(() => expect(putJson).toHaveBeenCalledTimes(1));
     click(buttonByText(rendered.container, "Edit implementation"));
@@ -913,7 +921,7 @@ describe("Activity Definition authoring", () => {
     await waitFor(() => expect(putJson).toHaveBeenCalledTimes(2));
     expect(putJson.mock.calls[0]).toEqual(["/design/activities/drafts/activity-draft-1", expect.objectContaining({ expectedRevision: 3, provider: expect.objectContaining({ payload: { edit: 1 } }) })]);
     expect(putJson.mock.calls[1]).toEqual(["/design/activities/drafts/activity-draft-1", expect.objectContaining({ expectedRevision: 4, provider: expect.objectContaining({ payload: { edit: 2 } }) })]);
-    await waitForText(rendered.container, "Saved revision 5");
+    await waitForSaved(rendered.container);
     await rendered.unmount();
   }, 10_000);
 
@@ -934,18 +942,16 @@ describe("Activity Definition authoring", () => {
         throw new Error(`Unexpected GET ${url}`);
       }
     });
-    await waitForText(rendered.container, "Note");
+    await waitForSaved(rendered.container);
     showContractView(rendered.container);
     selectContractMember(rendered.container, "input", "note");
-    const action = buttonByText(rendered.container, "Make optional");
-    action.focus();
-    expect(document.activeElement).toBe(action);
-    click(action);
+    const required = () => contractMemberRow(rendered.container, "input", "note").querySelector<HTMLInputElement>("[data-contract-field='isRequired']")!;
+    click(required());
     await waitFor(() => expect(putJson).toHaveBeenCalled());
     const saved = (putJson.mock.calls.at(-1)![1] as { contract: typeof initial.contract }).contract.inputs[0];
     expect(saved.isRequired).toBe(false);
     expect(saved.default).toEqual({ syntax: "Literal", value });
-    expect(contractMemberPane(rendered.container, "input", "note").querySelector<HTMLInputElement>("[data-contract-field='isRequired']")!.disabled).toBe(true);
+    expect(required().disabled).toBe(true);
     await rendered.unmount();
   });
 
@@ -998,65 +1004,56 @@ describe("Activity Definition authoring", () => {
       }
     });
 
-    await waitForText(rendered.container, "Customer note");
+    await waitForSaved(rendered.container);
     showContractView(rendered.container);
-    const doneOutcome = selectContractMember(rendered.container, "outcome", "done");
-    const doneEmitted = contractMemberRow(rendered.container, "outcome", "done").querySelector<HTMLElement>("[data-contract-field='isEmitted']");
-    expect(doneEmitted?.matches("input") ? (doneEmitted as HTMLInputElement).checked : doneEmitted?.querySelector<HTMLInputElement>("input")?.checked).toBe(true);
-    expect(doneOutcome.querySelector('input[data-contract-field="name"]')).toBeNull();
-    expect(contractMemberRow(rendered.container, "outcome", "done").querySelector(".wf-properties-remove")).toBeNull();
-    expect(doneOutcome.querySelector('[data-contract-field="isEmitted"]')).toBeNull();
+    selectContractMember(rendered.container, "outcome", "done");
+    const done = contractMemberRow(rendered.container, "outcome", "done");
+    expect(done.querySelector<HTMLInputElement>("[data-contract-field='isEmitted']")).toMatchObject({ checked: true, disabled: true });
+    expect(done.querySelector<HTMLInputElement>("[data-contract-field='name']")!.disabled).toBe(true);
+    expect(done.querySelector(".wf-properties-remove")).toBeNull();
     const customerNote = selectContractMember(rendered.container, "input", "customer-note");
-    expect(controlByAriaLabel<HTMLSelectElement>(rendered.container, "Storage provider").value).toBe("elsa.json");
-    const required = customerNote.querySelector<HTMLInputElement>("[data-contract-field='isRequired']")!;
+    expect(controlByLabel<HTMLSelectElement>(rendered.container, "Storage").value).toBe("elsa.json");
+    const required = contractMemberRow(rendered.container, "input", "customer-note").querySelector<HTMLInputElement>("[data-contract-field='isRequired']")!;
     expect(required.checked).toBe(false);
     expect(required.disabled).toBe(true);
     expect(rendered.container.textContent).not.toContain("Allow null");
-    expect(rendered.container.textContent).toContain("A member with a default is optional");
+    expect(required.title).toBe("An input with a default is optional.");
 
-    change(controlByLabel<HTMLInputElement>(customerNote, "Value"), "present");
-    click(buttonByText(customerNote, "Apply default"));
+    change(controlByLabel<HTMLInputElement>(customerNote, "Default value"), "present");
     await waitFor(() => expect(putJson.mock.calls.some(([, body]) =>
       JSON.stringify((body as { contract: { inputs: Array<{ default: unknown }> } }).contract.inputs[0]?.default) === JSON.stringify({ syntax: "Literal", value: "present", futureDefaultField: "retained" })
     )).toBe(true));
 
     change(controlByLabel<HTMLSelectElement>(customerNote, "Default"), "null");
-    click(buttonByText(customerNote, "Apply default"));
     await waitFor(() => expect(putJson.mock.calls.some(([, body]) =>
       JSON.stringify((body as { contract: { inputs: Array<{ default: unknown }> } }).contract.inputs[0]?.default) === JSON.stringify({ syntax: "Literal", value: null, futureDefaultField: "retained" })
     )).toBe(true));
     change(controlByLabel<HTMLSelectElement>(customerNote, "Default"), "literal");
-    change(controlByLabel<HTMLInputElement>(customerNote, "Value"), "present again");
-    click(buttonByText(customerNote, "Apply default"));
+    change(controlByLabel<HTMLInputElement>(customerNote, "Default value"), "present again");
     await waitFor(() => expect(putJson.mock.calls.some(([, body]) =>
       JSON.stringify((body as { contract: { inputs: Array<{ default: unknown }> } }).contract.inputs[0]?.default) === JSON.stringify({ syntax: "Literal", value: "present again", futureDefaultField: "retained" })
     )).toBe(true));
 
     change(controlByLabel<HTMLSelectElement>(customerNote, "Default"), "none");
-    click(buttonByText(customerNote, "Apply default"));
     await waitFor(() => expect(putJson.mock.calls.some(([, body]) =>
       (body as { contract: { inputs: Array<{ default: unknown }> } }).contract.inputs[0]?.default === null
     )).toBe(true));
 
     change(controlByLabel<HTMLSelectElement>(customerNote, "Default"), "null");
-    click(buttonByText(customerNote, "Apply default"));
     await waitFor(() => expect(putJson.mock.calls.some(([, body]) =>
       JSON.stringify((body as { contract: { inputs: Array<{ default: unknown }> } }).contract.inputs[0]?.default) === JSON.stringify({ syntax: "Literal", value: null })
     )).toBe(true));
     expect(required.disabled).toBe(true);
     expect(rendered.container.textContent).not.toContain("Allow null");
-    expect(rendered.container.textContent).toContain("A member with a default is optional");
+    expect(required.title).toBe("An input with a default is optional.");
 
     const defaultMode = controlByLabel<HTMLSelectElement>(customerNote, "Default");
     change(defaultMode, "expression");
     expect(defaultMode.value).toBe("expression");
-    const expressionSource = controlByLabel<HTMLTextAreaElement>(customerNote, "Expression source");
+    const expressionSource = controlByLabel<HTMLTextAreaElement>(customerNote, "Default expression");
     expect(expressionSource.value).toBe("");
     change(expressionSource, "customer.note");
     expect(expressionSource.value).toBe("customer.note");
-    const applyExpression = buttonByText(customerNote, "Apply default") as HTMLButtonElement;
-    expect(applyExpression.disabled).toBe(false);
-    click(applyExpression);
     await waitFor(() => expect(putJson.mock.calls.some(([, body]) => {
       const candidate = (body as { contract: { inputs: Array<{ default: unknown }> } }).contract.inputs[0]?.default;
       return JSON.stringify(candidate) === JSON.stringify({ syntax: "Python", value: "customer.note" });
@@ -1128,11 +1125,11 @@ describe("Activity Definition authoring", () => {
       }
     });
 
-    await waitForText(rendered.container, "Saved revision 3");
+    await waitForSaved(rendered.container);
     showContractView(rendered.container);
     const list = rendered.container.querySelector<HTMLElement>(".ad-contract-editor .wf-properties-section")!;
-    expect([...list.querySelectorAll(".wf-properties-section-head h2")].map(item => item.textContent)).toEqual(["Inputs"]);
-    expect([...rendered.container.querySelectorAll(".ad-authoring-view-tabs button")].map(item => item.textContent)).toEqual(["Designer", "Inputs (2)", "Outputs (0)", "Outcomes (1)", "Variables"]);
+    expect([...list.querySelectorAll(".wf-properties-section-head h3")].map(item => item.textContent)).toEqual(["Inputs"]);
+    expect([...rendered.container.querySelector("[data-tab-id='designer']")!.parentElement!.querySelectorAll("[data-tab-id]")].map(item => item.textContent)).toEqual(["Designer", "Inputs2", "Outputs0", "Outcomes1", "Variables0", "Code"]);
     const inputAdd = categoryAddButton(rendered.container, "input");
     inputAdd.focus();
     click(inputAdd);
@@ -1144,14 +1141,11 @@ describe("Activity Definition authoring", () => {
     await waitFor(() => expect(document.activeElement).toBe(inputAdd));
 
     const customer = contractListButton(rendered.container, "input", "customer-id");
-    expect(contractMemberRow(rendered.container, "input", "customer-id").textContent).toContain("Customer id");
+    expect(contractMemberRow(rendered.container, "input", "customer-id").querySelector<HTMLInputElement>("[data-contract-field='name']")!.value).toBe("Customer id");
     const customerPane = selectContractMember(rendered.container, "input", "customer-id");
     expect(customerPane.dataset.contractSelected).toBe("true");
     const quantityPane = contractMemberPane(rendered.container, "input", "quantity");
-    const donePane = contractMemberPane(rendered.container, "outcome", "done");
     expect(quantityPane.closest<HTMLElement>(".ad-contract-detail-row")?.hidden).toBe(true);
-    expect(donePane.hidden).toBe(true);
-    expect(rendered.container.querySelectorAll(".ad-contract-detail-row [data-contract-kind]")).toHaveLength(3);
 
     selectContractMember(rendered.container, "input", "quantity");
     expect(customerPane.hidden).toBe(true);
@@ -1163,7 +1157,7 @@ describe("Activity Definition authoring", () => {
     await waitFor(() => expect(contractListButton(rendered.container, "input", "approver").getAttribute("aria-expanded")).toBe("true"));
     const approverPane = contractMemberPane(rendered.container, "input", "approver");
     expect(approverPane.dataset.contractSelected).toBe("true");
-    await waitFor(() => expect(document.activeElement).toBe(approverPane.querySelector("input[data-contract-field='name']")));
+    await waitFor(() => expect(document.activeElement).toBe(contractMemberRow(rendered.container, "input", "approver").querySelector("input[data-contract-field='name']")));
 
     const outputAdd = categoryAddButton(rendered.container, "output");
     outputAdd.focus();
@@ -1179,8 +1173,7 @@ describe("Activity Definition authoring", () => {
     await waitFor(() => expect(contractListButton(rendered.container, "output", "result").getAttribute("aria-expanded")).toBe("true"));
     const resultPane = contractMemberPane(rendered.container, "output", "result");
     expect(resultPane.dataset.contractSelected).toBe("true");
-    expect(resultPane.querySelector(".ad-member-tabs")).toBeNull();
-    expect([...resultPane.querySelectorAll("button[aria-expanded]")].map(summary => summary.textContent)).toEqual(["Presentation", "Advanced"]);
+    expect([...resultPane.querySelectorAll("button[aria-expanded]")].map(summary => summary.textContent)).toEqual(["Advanced"]);
     expect([...resultPane.querySelectorAll<HTMLElement>(".studio-disclosure-fold")].every(details => details.dataset.open === "false")).toBe(true);
     await waitFor(() => expect(document.activeElement).toBe(contractMemberRow(rendered.container, "output", "result").querySelector("input[data-contract-field='name']")));
 
@@ -1209,9 +1202,9 @@ describe("Activity Definition authoring", () => {
       }
     });
 
-    await waitForText(rendered.container, "Contract options unavailable");
+    await waitForSaved(rendered.container);
     showContractView(rendered.container);
-    expect(rendered.container.textContent).toContain("Existing members remain visible");
+    await waitForText(rendered.container, "The available types can't be loaded");
     expect(rendered.container.textContent).toContain("Graph implementation editor");
     expect(categoryAddButton(rendered.container, "input").disabled).toBe(true);
     expect([...rendered.container.querySelectorAll("option")].some(option => option.textContent?.includes("System.String"))).toBe(false);
@@ -1311,123 +1304,41 @@ describe("Activity Definition authoring", () => {
       }
     });
 
-    await waitForText(rendered.container, "Saved revision 3");
+    await waitForSaved(rendered.container);
     showContractView(rendered.container);
     const quantityPane = selectContractMember(rendered.container, "input", "quantity");
     change(controlByLabel<HTMLSelectElement>(quantityPane, "Default"), "literal");
-    change(controlByLabel<HTMLInputElement>(quantityPane, "Value"), "-");
-    await waitForText(rendered.container, "Enter one finite number. This text is not saved.");
-    await waitForText(rendered.container, "Apply or correct the highlighted input fields before leaving this editor, testing, or publishing.");
-    click(contractListButton(rendered.container, "input", "message"));
-    const messagePane = contractMemberPane(rendered.container, "input", "message");
-    expect(quantityPane.dataset.contractSelected).toBe("true");
-    expect(quantityPane.hidden).toBe(false);
-    expect(messagePane.hidden).toBe(true);
-    expect(contractListButton(rendered.container, "input", "quantity").getAttribute("aria-expanded")).toBe("true");
-    expect(contractListButton(rendered.container, "input", "message").getAttribute("aria-expanded")).toBe("false");
-    await waitForText(rendered.container, "Correct the invalid literal text in this member");
+    change(controlByLabel<HTMLInputElement>(quantityPane, "Default value"), "-");
+    await waitForText(rendered.container, "Enter one number.");
+    selectContractMember(rendered.container, "input", "message");
+    expect(quantityPane.hidden).toBe(true);
     expect(quantityPane.querySelector<HTMLInputElement>("[data-contract-field='default.value']")?.value).toBe("-");
     expect(quantityPane.querySelector("[data-contract-field='default.value']")?.getAttribute("aria-invalid")).toBe("true");
-    expect(contractMemberRow(rendered.container, "input", "quantity").querySelector(".ad-contract-default-status")?.textContent).toBe("Correction needed");
-    expect(rendered.container.querySelector(".ad-save-state")?.textContent).toContain("Apply or correct the highlighted input fields before leaving this editor, testing, or publishing.");
-    expect((buttonByText(rendered.container, "Validate saved revision") as HTMLButtonElement).disabled).toBe(true);
-    expect((buttonByText(rendered.container, "Save now") as HTMLButtonElement).disabled).toBe(true);
-    expect((buttonByText(rendered.container, "Designer") as HTMLButtonElement).disabled).toBe(true);
+    expect(contractMemberRow(rendered.container, "input", "quantity").querySelector(".ad-contract-default-status")?.textContent).toBe("Needs a correction");
+    expect(disabledReason(buttonByText(rendered.container, "Publish"))).toBe("Finish the field with the error in Inputs first.");
     expect(requestStudioNavigation(window.location.pathname, "/dashboard")).toBe(false);
     expect(window.location.pathname).toBe("/workflows/activity-definitions");
-    expect(putJson).not.toHaveBeenCalled();
     // Empty collection tabs must not unmount the invalid input buffer or release save guards.
-    const outputsTab = rendered.container.querySelector<HTMLButtonElement>(".ad-authoring-view-tabs [data-tab-id='outputs']")!;
+    const outputsTab = rendered.container.querySelector<HTMLButtonElement>("[data-tab-id='outputs']")!;
     click(outputsTab);
     expect(outputsTab.getAttribute("aria-selected")).toBe("true");
-    expect(quantityPane.closest<HTMLElement>(".ad-contract-editor")?.dataset.activeContractKind).toBe("output");
     expect(quantityPane.isConnected).toBe(true);
-    expect(quantityPane.closest<HTMLElement>(".ad-contract-detail-row")?.hidden).toBe(true);
-    expect(rendered.container.querySelector(".wf-properties-empty-row .wf-muted")?.textContent).toContain("No outputs defined");
-    expect((buttonByText(rendered.container, "Save now") as HTMLButtonElement).disabled).toBe(true);
-    showContractView(rendered.container);
+    expect(quantityPane.closest<HTMLElement>("[role='tabpanel']")?.hidden).toBe(true);
+    expect(rendered.container.textContent).toContain("No outputs defined");
+    expect(disabledReason(buttonByText(rendered.container, "Publish"))).toBe("Finish the field with the error in Inputs first.");
+    selectContractMember(rendered.container, "input", "quantity");
     expect(quantityPane.hidden).toBe(false);
-    expect(controlByLabel<HTMLInputElement>(quantityPane, "Value").value).toBe("-");
+    expect(controlByLabel<HTMLInputElement>(quantityPane, "Default value").value).toBe("-");
 
-    change(controlByLabel<HTMLInputElement>(quantityPane, "Value"), "12");
-    await waitFor(() => expect(contractMemberRow(rendered.container, "input", "quantity").querySelector(".ad-contract-default-status")?.textContent).toBe("Apply default"));
-    expect(requestStudioNavigation(window.location.pathname, "/dashboard")).toBe(false);
-    click(buttonByText(quantityPane, "Apply default"));
-    await waitForText(rendered.container, "Saved revision 4");
-    expect(putJson).toHaveBeenCalledTimes(1);
+    change(controlByLabel<HTMLInputElement>(quantityPane, "Default value"), "12");
+    await waitFor(() => expect(contractMemberRow(rendered.container, "input", "quantity").querySelector(".ad-contract-default-status")).toBeNull());
+    await waitForSaved(rendered.container);
     await waitFor(() => expect(requestStudioNavigation(window.location.pathname, "/dashboard")).toBe(true));
     selectContractMember(rendered.container, "input", "message");
     await rendered.unmount();
   });
 
-  it("lets normal selection return from a diagnostic reveal to the member with a pending default", async () => {
-    const initial = fullDraft({ revision: 3 });
-    initial.contract.inputs = ["message", "quantity", "summary"].map((referenceKey, index) => ({
-      referenceKey,
-      name: referenceKey,
-      displayName: null,
-      type: { alias: "String", collectionKind: "Single" },
-      isRequired: false,
-      isNullable: true,
-      default: { syntax: "Literal", value: `saved-${index}` },
-      storageDriverKey: "elsa.json",
-      durability: "Required"
-    }));
-    const postJson = vi.fn(async () => ({
-      draftId: "activity-draft-1",
-      revision: 3,
-      isValid: false,
-      validatedAt: "2026-07-17T10:01:00Z",
-      diagnostics: [{
-        code: "activity.contract.input-invalid",
-        severity: "Error",
-        message: "Review this input.",
-        subject: { kind: "ActivityDraft", id: "activity-draft-1", revision: 3 },
-        location: { jsonPointer: "/contract/inputs", referenceKey: "message" },
-        remediation: null,
-        metadata: {}
-      }]
-    }));
-    const putJson = vi.fn();
-    const rendered = renderPage({
-      path: "/workflows/activity-definitions?definition=activity-def-1&section=editor&draft=activity-draft-1",
-      postJson,
-      putJson,
-      getJson: async (url: string) => {
-        if (url === "/capabilities") return capabilities();
-        if (url === "/design/activities/drafts/activity-draft-1") return initial;
-        if (url === "/design/activities/authoring-capabilities") return authoringCapabilities();
-        throw new Error(`Unexpected GET ${url}`);
-      }
-    });
-
-    await waitForText(rendered.container, "Saved revision 3");
-    click(buttonByText(rendered.container, "Validate saved revision"));
-    await waitForText(rendered.container, "Draft diagnostics");
-    const diagnostic = rendered.container.querySelector<HTMLButtonElement>("[aria-label='Focus activity.contract.input-invalid']")!;
-    click(diagnostic);
-    await waitForText(rendered.container, "Focused the exact provider-neutral contract location");
-    expect(contractMemberPane(rendered.container, "input", "message").dataset.contractSelected).toBe("true");
-
-    const quantityPane = selectContractMember(rendered.container, "input", "quantity");
-    const defaultValue = controlByLabel<HTMLInputElement>(quantityPane, "Value");
-    change(defaultValue, "pending candidate");
-    await waitFor(() => expect(contractMemberRow(rendered.container, "input", "quantity").querySelector(".ad-contract-default-status")?.textContent).toBe("Apply default"));
-    await waitFor(() => expect(requestStudioNavigation(window.location.pathname, "/dashboard")).toBe(false));
-
-    click(diagnostic);
-    await waitFor(() => expect(contractMemberPane(rendered.container, "input", "message").dataset.contractSelected).toBe("true"));
-    expect(controlByLabel<HTMLInputElement>(quantityPane, "Value").value).toBe("pending candidate");
-    selectContractMember(rendered.container, "input", "quantity");
-    click(contractListButton(rendered.container, "input", "summary"));
-    await waitForText(rendered.container, "Apply or correct this default before selecting another member");
-    expect(quantityPane.dataset.contractSelected).toBe("true");
-    expect(requestStudioNavigation(window.location.pathname, "/dashboard")).toBe(false);
-    expect(putJson).not.toHaveBeenCalled();
-    await rendered.unmount();
-  }, 10_000);
-
-  it("reviews destructive published-baseline edits before changing only the exact draft", async () => {
+  it("asks before it removes a published input", async () => {
     const initial = fullDraft({ revision: 3 });
     initial.sourceVersionId = "activity-version-1";
     initial.contract.inputs = [{
@@ -1454,15 +1365,13 @@ describe("Activity Definition authoring", () => {
       }
     });
 
-    await waitForText(rendered.container, "Published baseline");
+    await waitForSaved(rendered.container);
     showContractView(rendered.container);
     click(contractMemberRow(rendered.container, "input", "message").querySelector<HTMLButtonElement>(".wf-properties-remove")!);
-    await waitForText(rendered.container, "Remove published-baseline input");
-    expect(putJson).not.toHaveBeenCalled();
-    expect(rendered.container.textContent).toContain("Activity Definitions");
-    expect(rendered.container.textContent).toContain("None rewritten");
-    expect(rendered.container.textContent).toContain("Workflows and occurrences");
-    click(buttonByText(rendered.container, "Confirm input removal"));
+    await waitFor(() => expect(getDialogs().confirm).toHaveBeenCalledWith(expect.objectContaining({ confirmLabel: "Remove input" })));
+    expect(contractMemberRow(rendered.container, "input", "message")).toBeTruthy();
+    vi.mocked(getDialogs().confirm).mockResolvedValueOnce(true);
+    click(contractMemberRow(rendered.container, "input", "message").querySelector<HTMLButtonElement>(".wf-properties-remove")!);
     await waitFor(() => expect(putJson).toHaveBeenCalledWith("/design/activities/drafts/activity-draft-1", expect.objectContaining({
       expectedRevision: 3,
       contract: expect.objectContaining({ inputs: [] })
@@ -1497,15 +1406,16 @@ describe("Activity Definition authoring", () => {
       }
     });
 
-    await waitForText(rendered.container, "Could not load the published version.");
+    await waitForSaved(rendered.container);
     showContractView(rendered.container);
+    await waitForText(rendered.container, "The published version can't be loaded");
     click(contractMemberRow(rendered.container, "input", "message").querySelector<HTMLButtonElement>(".wf-properties-remove")!);
-    await waitForText(rendered.container, "Remove published-baseline input");
+    await waitFor(() => expect(getDialogs().confirm).toHaveBeenCalledWith(expect.objectContaining({ confirmLabel: "Remove input" })));
     expect(putJson).not.toHaveBeenCalled();
     await rendered.unmount();
   });
 
-  it("autosaves presentation-only copy without impact review but stages a breaking technical name change", async () => {
+  it("asks once before it changes a published input, and not for its description", async () => {
     let serverDraft = fullDraft({ revision: 3 });
     serverDraft.sourceVersionId = "activity-version-1";
     serverDraft.contract.inputs = [{
@@ -1537,32 +1447,35 @@ describe("Activity Definition authoring", () => {
       }
     });
 
-    await waitForText(rendered.container, "Published baseline");
+    await waitForSaved(rendered.container);
     showContractView(rendered.container);
     const messagePane = selectContractMember(rendered.container, "input", "message");
-    click(buttonByText(messagePane, "Presentation"));
     change(controlByLabel<HTMLInputElement>(messagePane, "Display name"), "Friendly message");
     await waitFor(() => expect(putJson).toHaveBeenCalledTimes(1));
-    expect(rendered.container.textContent).not.toContain("Review breaking input change");
-    await waitForText(rendered.container, "Saved revision 4");
+    expect(getDialogs().confirm).not.toHaveBeenCalled();
+    await waitForSaved(rendered.container);
 
-    click(buttonByText(messagePane, "General"));
-    const technicalName = messagePane.querySelector<HTMLInputElement>("input[data-contract-field='name']")!;
+    const technicalName = contractMemberRow(rendered.container, "input", "message").querySelector<HTMLInputElement>("input[data-contract-field='name']")!;
     change(technicalName, "Renamed message");
     pressKey(technicalName, "Enter");
-    await waitForText(rendered.container, "Review breaking input change");
+    await waitFor(() => expect(technicalName.value).toBe("Message"));
     expect(putJson).toHaveBeenCalledTimes(1);
-    expect(rendered.container.textContent).toContain("Display name for presentation-only copy");
-    click(buttonByText(rendered.container, "Apply input change"));
+    vi.mocked(getDialogs().confirm).mockResolvedValueOnce(true);
+    change(technicalName, "Renamed message");
+    pressKey(technicalName, "Enter");
     await waitFor(() => expect(putJson).toHaveBeenCalledTimes(2));
     expect(putJson.mock.calls[1]?.[1]).toEqual(expect.objectContaining({
       expectedRevision: 4,
       contract: expect.objectContaining({ inputs: [expect.objectContaining({ name: "Renamed message", displayName: "Friendly message" })] })
     }));
+    await waitForSaved(rendered.container);
+    click(contractMemberRow(rendered.container, "input", "message").querySelector<HTMLInputElement>("[data-contract-field='isRequired']")!);
+    await waitFor(() => expect(putJson).toHaveBeenCalledTimes(3));
+    expect(getDialogs().confirm).toHaveBeenCalledTimes(2);
     await rendered.unmount();
   }, 12_000);
 
-  it("confirms a published reference-key change and preserves the mounted editor state", async () => {
+  it("keeps the open row when its reference key changes", async () => {
     let serverDraft = fullDraft({ revision: 3 });
     serverDraft.sourceVersionId = "activity-version-1";
     serverDraft.contract.inputs = [{
@@ -1594,70 +1507,53 @@ describe("Activity Definition authoring", () => {
       }
     });
 
-    await waitForText(rendered.container, "Published baseline");
+    await waitForSaved(rendered.container);
     showContractView(rendered.container);
     const pane = selectContractMember(rendered.container, "input", "message");
-    change(controlByLabel<HTMLInputElement>(pane, "Value"), "candidate");
     click(buttonByText(pane, "Advanced"));
-    const key = controlByLabel<HTMLInputElement>(pane, "Stable reference key");
-    expect(key.closest<HTMLElement>("[role='tabpanel']")?.hidden).toBe(false);
+    const key = controlByLabel<HTMLInputElement>(pane, "Reference key");
+    vi.mocked(getDialogs().confirm).mockResolvedValueOnce(true);
     change(key, "message-v2");
-    click(buttonByText(pane, "Apply key"));
-    await waitForText(rendered.container, "Change a published reference key");
-    expect(putJson).not.toHaveBeenCalled();
-    click(buttonByText(rendered.container, "Change reference key"));
+    pressKey(key, "Enter");
     await waitFor(() => expect(putJson).toHaveBeenCalledTimes(1));
     expect(putJson.mock.calls[0]?.[1]).toEqual(expect.objectContaining({
-      expectedRevision: 3,
-      contract: expect.objectContaining({
-        inputs: [expect.objectContaining({
-          referenceKey: "message-v2",
-          name: "Message",
-          default: { syntax: "Literal", value: "server" }
-        })]
-      })
+      contract: expect.objectContaining({ inputs: [expect.objectContaining({ referenceKey: "message-v2", name: "Message" })] })
     }));
-    await waitFor(() => expect(contractListButton(rendered.container, "input", "message-v2").getAttribute("aria-expanded")).toBe("true"));
-    const renamedPane = contractMemberPane(rendered.container, "input", "message-v2");
-    expect(renamedPane.dataset.contractSelected).toBe("true");
-    expect(controlByLabel<HTMLInputElement>(renamedPane, "Value").value).toBe("candidate");
-    expect((buttonByText(renamedPane, "Apply default") as HTMLButtonElement).disabled).toBe(false);
+    expect(contractMemberPane(rendered.container, "input", "message-v2")).toBe(pane);
+    expect(pane.hidden).toBe(false);
 
-    click(buttonByText(renamedPane, "Apply default"));
-    await waitFor(() => expect(putJson).toHaveBeenCalledTimes(2));
-    await waitForText(rendered.container, "Saved revision 5");
     addContractMember(rendered.container, "input", "Message");
     await waitFor(() => expect(contractListButton(rendered.container, "input", "message").getAttribute("aria-expanded")).toBe("true"));
-
-    const newPane = contractMemberPane(rendered.container, "input", "message");
-    expect(newPane).not.toBe(renamedPane);
-    expect(newPane.hidden).toBe(false);
-    expect(renamedPane.hidden).toBe(true);
-    expect(newPane.querySelector("[data-contract-field='default.value']")).toBeNull();
-    expect(controlByLabel<HTMLSelectElement>(newPane, "Default").value).toBe("none");
-    expect(controlByLabel<HTMLInputElement>(renamedPane, "Value").value).toBe("candidate");
-
-    change(controlByLabel<HTMLSelectElement>(newPane, "Default"), "literal");
-    change(controlByLabel<HTMLInputElement>(newPane, "Value"), "new candidate");
-    click(buttonByText(newPane, "Apply default"));
-    await waitFor(() => expect(putJson.mock.calls.some(([, body]) => {
-      const inputs = (body as { contract: { inputs: Array<{ referenceKey: string; default: unknown }> } }).contract.inputs;
-      return JSON.stringify(inputs.find(input => input.referenceKey === "message-v2")?.default) === JSON.stringify({ syntax: "Literal", value: "candidate" }) &&
-        JSON.stringify(inputs.find(input => input.referenceKey === "message")?.default) === JSON.stringify({ syntax: "Literal", value: "new candidate" });
-    })).toBe(true));
-
-    selectContractMember(rendered.container, "input", "message-v2");
-    expect(renamedPane.hidden).toBe(false);
-    expect(newPane.hidden).toBe(true);
-    expect(controlByLabel<HTMLInputElement>(renamedPane, "Value").value).toBe("candidate");
-    expect(controlByLabel<HTMLInputElement>(newPane, "Value").value).toBe("new candidate");
-    selectContractMember(rendered.container, "input", "message");
-    expect(newPane.hidden).toBe(false);
-    expect(renamedPane.hidden).toBe(true);
-    expect(controlByLabel<HTMLInputElement>(newPane, "Value").value).toBe("new candidate");
-    expect(controlByLabel<HTMLInputElement>(renamedPane, "Value").value).toBe("candidate");
+    expect(contractMemberPane(rendered.container, "input", "message")).not.toBe(pane);
+    expect(pane.hidden).toBe(true);
     await rendered.unmount();
   }, 12_000);
+
+  it("keeps the edits in a new draft of the latest version when someone else published this one", async () => {
+    let status = "Active";
+    const postJson = vi.fn(async () => fullDraft({ draftId: "activity-draft-2", revision: 1, payload: { edit: 0 } }));
+    const putJson = vi.fn(async (url: string, body: unknown) => {
+      if (url !== "/design/activities/drafts/activity-draft-2") throw new StudioHttpError(409, "stale", null, { errorCode: "activity.draft.stale-revision", recovery: { currentRevision: 3 } });
+      return fullDraft({ draftId: "activity-draft-2", revision: 2, payload: (body as { provider: { payload: unknown } }).provider.payload });
+    });
+    const onOpenDraft = vi.fn();
+    const rendered = renderPage({ editor: { draftId: "activity-draft-1", onOpenDraft }, contributions: [editingContribution()], postJson, putJson,
+      getJson: async url => {
+        if (url === "/design/activities/drafts/activity-draft-1") return fullDraft({ revision: 3, status, payload: { edit: 0 } });
+        if (url === "/design/activities/definitions/activity-def-1") return { ...editableDefinition(), definition: { ...definitionIdentity(), headVersionId: "activity-version-1" } };
+        return publishedEditorGet()(url);
+      }
+    });
+    await waitForSaved(rendered.container);
+    status = "Published";
+    click(buttonByText(rendered.container, "Edit implementation"));
+    await waitForText(rendered.container, "Someone else changed this draft");
+    click(buttonByText(rendered.container, "Keep my changes in a new draft"));
+
+    await waitFor(() => expect(onOpenDraft).toHaveBeenCalledWith("activity-def-1", "activity-draft-2"));
+    expect(postJson.mock.calls).toEqual([["/design/activities/definitions/activity-def-1/drafts", { sourceVersionId: "activity-version-1" }]]);
+    expect(putJson).toHaveBeenLastCalledWith("/design/activities/drafts/activity-draft-2", expect.objectContaining({ expectedRevision: 1, provider: expect.objectContaining({ payload: { edit: 1 } }) }));
+  });
 
   it("preserves stale local work and creates an explicit parallel recovery draft", async () => {
     const putJson = vi.fn(async () => {
@@ -1680,12 +1576,11 @@ describe("Activity Definition authoring", () => {
       }
     });
 
-    await waitForText(rendered.container, "Saved revision 3");
+    await waitForSaved(rendered.container);
     click(buttonByText(rendered.container, "Edit implementation"));
-    await waitForText(rendered.container, "Local work preserved");
-    expect(rendered.container.textContent).toContain("revision 9");
+    await waitForText(rendered.container, "Someone else changed this draft");
     expect(rendered.container.textContent).not.toContain("Force overwrite");
-    click(buttonByText(rendered.container, "Create parallel recovery draft"));
+    click(buttonByText(rendered.container, "Keep my changes in a new draft"));
 
     await waitFor(() => expect(postJson).toHaveBeenCalledWith("/design/activities/drafts/activity-draft-1/conflict-copies", expect.objectContaining({
       expectedSourceRevision: 9,
@@ -1695,7 +1590,7 @@ describe("Activity Definition authoring", () => {
     await rendered.unmount();
   }, 10_000);
 
-  it("previews scoped local recovery before applying it and clears it after save", async () => {
+  it("offers the changes that were not saved, restores them on request and clears them after the save", async () => {
     const runtime: StudioRuntimeSettings = {
       identity: { tenantId: "tenant-1", subject: "author-1" },
       activityDefinitions: { localRecovery: { enabled: true, ttlMinutes: 30 } }
@@ -1711,9 +1606,9 @@ describe("Activity Definition authoring", () => {
         throw new Error(`Unexpected GET ${url}`);
       }
     });
-    await waitForText(offline.container, "Saved revision 3");
+    await waitForSaved(offline.container);
     click(buttonByText(offline.container, "Edit implementation 0"));
-    await waitForText(offline.container, "Offline");
+    await waitForText(offline.container, "Studio can't reach the server");
     expect(window.localStorage.length).toBe(1);
     await offline.unmount();
 
@@ -1730,19 +1625,12 @@ describe("Activity Definition authoring", () => {
       }
     });
 
-    await waitForText(recovered.container, "Unsaved local recovery available");
-    expect(recovered.container.textContent).toContain("revision 3");
-    expect(recovered.container.querySelector(".ad-authoring-identity")?.textContent).toContain("elsa.activity-graph");
-    expect(recovered.container.textContent).toContain("never restores it silently");
-    expect(recovered.container.textContent).toContain("Review recovered content");
-    expect((buttonByText(recovered.container, "Review content before recovery") as HTMLButtonElement).disabled).toBe(true);
+    await waitForText(recovered.container, "Studio kept changes from");
     expect(buttonByText(recovered.container, "Edit implementation 0")).toBeTruthy();
-    openDetails(recovered.container.querySelector(".ad-recovery-card details")!);
-    expect(recovered.container.textContent).toContain('"edit": 1');
-    click(buttonByText(recovered.container, "Apply local recovery"));
+    click(buttonByText(recovered.container, "Restore"));
     await waitForText(recovered.container, "Edit implementation 1");
     await waitFor(() => expect(putJson).toHaveBeenCalledWith("/design/activities/drafts/activity-draft-1", expect.objectContaining({ expectedRevision: 3, provider: expect.objectContaining({ payload: { edit: 1 } }) })));
-    await waitForText(recovered.container, "Saved revision 4");
+    await waitForSaved(recovered.container);
     expect(window.localStorage.length).toBe(0);
     await recovered.unmount();
   }, 12_000);
@@ -1771,24 +1659,14 @@ describe("Activity Definition authoring", () => {
       }
     });
 
-    await waitFor(() => expect(rendered.container.querySelector(".wf-editor-title .wf-chip")?.textContent).toBe("Published"));
+    await waitFor(() => expect(statusChip(rendered.container)).toBe("Published"));
     await waitFor(() => expect(window.localStorage.length).toBe(0));
-    expect(rendered.container.textContent).not.toContain("Published revision 3 is read-only.");
-    expect(rendered.container.textContent).not.toContain("Unsaved local recovery available");
-    expect(activityDefinitionBackLink(rendered.container).getAttribute("aria-disabled")).toBeNull();
-    expect(rendered.container.querySelector(".ad-publication-toolbar")).toBeNull();
+    expect(rendered.container.textContent).not.toContain("Studio kept changes from");
     expect((buttonByText(rendered.container, "Edit implementation 0") as HTMLButtonElement).disabled).toBe(true);
-    expect((buttonByText(rendered.container, "Migrate provider") as HTMLButtonElement).disabled).toBe(true);
-    expect((buttonByText(rendered.container, "Test Run") as HTMLButtonElement).disabled).toBe(true);
-    expect((buttonByText(rendered.container, "Validate saved revision") as HTMLButtonElement).disabled).toBe(true);
-    expect((buttonByText(rendered.container, "Save now") as HTMLButtonElement).disabled).toBe(true);
-    expect(rendered.container.querySelector(".wf-publish-actions")).toBeNull();
-    expect(rendered.container.querySelector<HTMLInputElement>(".ad-draft-label input")?.disabled).toBe(true);
-
-    const advanced = rendered.container.querySelector<HTMLDetailsElement>(".ad-authoring-advanced")!;
-    expect(advanced.open).toBe(false);
-    openDetails(advanced);
-    click(buttonByText(advanced, "Edit code"));
+    expect(disabledReason(buttonByText(rendered.container, "Test run"))).toBe("There is no version to test.");
+    expect(buttonLabels(rendered.container)).not.toContain("Publish");
+    expect(menuLabels(rendered.container)).not.toContain("Change implementation type…");
+    click(rendered.container.querySelector("[data-tab-id='code']")!);
     await waitFor(() => expect(rendered.container.querySelector("[data-tab-id='code']")).not.toBeNull());
     expect(rendered.container.querySelector<HTMLElement>(".studio-code-editor")?.dataset.readonly).toBe("true");
     expect(putJson).not.toHaveBeenCalled();
@@ -1819,9 +1697,8 @@ describe("Activity Definition authoring", () => {
       }
     });
 
-    await waitForText(rendered.container, "server is now at revision 4");
-    openDetails(rendered.container.querySelector(".ad-recovery-card details")!);
-    click(buttonByText(rendered.container, "Create recovery draft"));
+    await waitForText(rendered.container, "so they go into a new draft");
+    click(buttonByText(rendered.container, "Restore"));
     await waitFor(() => expect(postJson).toHaveBeenCalledWith("/design/activities/drafts/activity-draft-1/conflict-copies", expect.objectContaining({
       expectedSourceRevision: 4,
       provider: expect.objectContaining({ payload: { edit: 7 } })
@@ -1852,17 +1729,16 @@ describe("Activity Definition authoring", () => {
       }
     });
 
-    await waitForText(rendered.container, "Implementation editor unavailable");
-    expect(rendered.container.textContent).toContain("will not apply this opaque state");
-    expect(rendered.container.textContent).toContain("Review recovered content");
-    expect([...rendered.container.querySelectorAll("button")].some(button => button.textContent?.includes("Apply local recovery") || button.textContent?.includes("Create recovery draft"))).toBe(false);
-    expect(buttonByText(rendered.container, "Discard recovery")).toBeTruthy();
+    await waitForText(rendered.container, "This activity can't be edited here");
+    expect(rendered.container.textContent).toContain("They can't be restored here.");
+    expect(buttonLabels(rendered.container)).not.toContain("Restore");
+    expect(buttonByText(rendered.container, "Discard")).toBeTruthy();
     expect(putJson).not.toHaveBeenCalled();
     expect(postJson).not.toHaveBeenCalled();
     await rendered.unmount();
   });
 
-  it("reports a failed save and keeps revision-sensitive actions paused", async () => {
+  it("reports a failed save and offers another attempt", async () => {
     const rendered = renderPage({
       path: "/workflows/activity-definitions?definition=activity-def-1&section=editor&draft=activity-draft-1",
       contributions: [editingContribution()],
@@ -1873,16 +1749,15 @@ describe("Activity Definition authoring", () => {
         throw new Error(`Unexpected GET ${url}`);
       }
     });
-    await waitForText(rendered.container, "Saved revision 3");
+    await waitForSaved(rendered.container);
     click(buttonByText(rendered.container, "Edit implementation 0"));
-    await waitForText(rendered.container, "Save failed");
-    expect(rendered.container.textContent).toContain("Revision-sensitive lifecycle actions and navigation are paused");
-    expect((buttonByText(rendered.container, "Validate saved revision") as HTMLButtonElement).disabled).toBe(false);
+    await waitForText(rendered.container, "They are still here.");
+    expect(buttonByText(rendered.container, "Try again")).toBeTruthy();
     expect(rendered.container.textContent).not.toContain("safe test failure");
     await rendered.unmount();
   });
 
-  it("makes Save now await the exact current draft revision before reporting completion", async () => {
+  it("reports the draft as saved only after the server has answered", async () => {
     let resolveSave!: (value: ActivityDefinitionDraftView) => void;
     const pendingSave = new Promise<ActivityDefinitionDraftView>(resolve => { resolveSave = resolve; });
     const putJson = vi.fn(() => pendingSave);
@@ -1897,29 +1772,27 @@ describe("Activity Definition authoring", () => {
       }
     });
 
-    await waitForText(rendered.container, "Saved revision 3");
+    await waitForSaved(rendered.container);
     click(buttonByText(rendered.container, "Edit implementation 0"));
-    click(buttonByText(rendered.container, "Save now"));
     await waitFor(() => expect(putJson).toHaveBeenCalledTimes(1));
     expect(putJson).toHaveBeenCalledWith("/design/activities/drafts/activity-draft-1", expect.objectContaining({
       expectedRevision: 3,
       provider: expect.objectContaining({ payload: { edit: 1 } })
     }));
-    expect(rendered.container.querySelector<HTMLElement>(".ad-save-state[role='status']")?.textContent).toContain("Saving");
-    expect(rendered.container.textContent).not.toContain("Saved revision 4");
+    expect(saveState(rendered.container)).toBe("saving");
 
     resolveSave(fullDraft({ revision: 4, payload: { edit: 1 } }));
-    await waitForText(rendered.container, "Saved revision 4");
+    await waitForSaved(rendered.container);
     await rendered.unmount();
   });
 
-  it("flushes pending autosave and validates only the exact returned saved revision", async () => {
-    const postJson = vi.fn(async (_url: string, body: unknown) => ({ draftId: "activity-draft-1", revision: (body as { expectedRevision: number }).expectedRevision, isValid: true, validatedAt: "2026-07-17T10:01:00Z", diagnostics: [] }));
+  it("checks the revision that the save returned", async () => {
+    const validate = vi.fn(async (_url: string, body: unknown) => ({ draftId: "activity-draft-1", revision: (body as { expectedRevision: number }).expectedRevision, isValid: true, validatedAt: "2026-07-17T10:01:00Z", diagnostics: [] }));
     const putJson = vi.fn(async (_url: string, body: unknown) => fullDraft({ revision: 4, payload: (body as { provider: { payload: unknown } }).provider.payload }));
     const rendered = renderPage({
       path: "/workflows/activity-definitions?definition=activity-def-1&section=editor&draft=activity-draft-1",
       contributions: [editingContribution()],
-      postJson,
+      validate,
       putJson,
       getJson: async (url: string) => {
         if (url === "/capabilities") return capabilities();
@@ -1928,12 +1801,11 @@ describe("Activity Definition authoring", () => {
       }
     });
 
-    await waitForText(rendered.container, "Saved revision 3");
+    await waitForSaved(rendered.container);
     click(buttonByText(rendered.container, "Edit implementation 0"));
-    click(buttonByText(rendered.container, "Validate saved revision"));
     await waitFor(() => expect(putJson).toHaveBeenCalledWith("/design/activities/drafts/activity-draft-1", expect.objectContaining({ expectedRevision: 3 })));
-    await waitFor(() => expect(postJson).toHaveBeenCalledWith("/design/activities/drafts/activity-draft-1/validate", { expectedRevision: 4 }));
-    await waitForText(rendered.container, "Revision 4 passed validation");
+    await waitFor(() => expect(validate).toHaveBeenCalledWith("/design/activities/drafts/activity-draft-1/validate", { expectedRevision: 4 }));
+    await waitForText(rendered.container, "No issues");
     await rendered.unmount();
   });
 
@@ -1995,7 +1867,7 @@ describe("Activity Definition authoring", () => {
       }
     });
 
-    await waitFor(() => expect(rendered.container.querySelector(".ad-authoring-view-tabs [data-tab-id='inputs']")).not.toBeNull());
+    await waitFor(() => expect(rendered.container.querySelector("[data-tab-id='inputs']")).not.toBeNull());
     showContractView(rendered.container);
     openDetails(rendered.container.querySelector<HTMLDetailsElement>(".ad-interface-suggestions")!);
     await waitForText(rendered.container, "Add input Currency");
@@ -2014,14 +1886,14 @@ describe("Activity Definition authoring", () => {
         selectedChangeIds: ["input:add:currency"]
       }
     ));
-    await waitForText(rendered.container, "Saved revision 4");
+    await waitForSaved(rendered.container);
     expect(rendered.container.querySelector("[data-contract-kind='input'][data-contract-reference-key='currency']")).not.toBeNull();
     expect(putJson).not.toHaveBeenCalled();
     await rendered.unmount();
   }, 15_000);
 
-  it("renders ordered structured diagnostics with safe severity counts and typed unknown-location handling", async () => {
-    const postJson = vi.fn(async () => ({
+  it("lists the errors and warnings of the check and says when it can't open the place of one", async () => {
+    const validate = vi.fn(async () => ({
       draftId: "activity-draft-1",
       revision: 3,
       isValid: false,
@@ -2075,7 +1947,7 @@ describe("Activity Definition authoring", () => {
     }];
     const rendered = renderPage({
       path: "/workflows/activity-definitions?definition=activity-def-1&section=editor&draft=activity-draft-1",
-      postJson,
+      validate,
       getJson: async (url: string) => {
         if (url === "/capabilities") return capabilities();
         if (url === "/design/activities/drafts/activity-draft-1") return draft;
@@ -2085,40 +1957,16 @@ describe("Activity Definition authoring", () => {
       }
     });
 
-    await waitForText(rendered.container, "Saved revision 3");
-    click(buttonByText(rendered.container, "Validate saved revision"));
-    await waitForText(rendered.container, "Draft diagnostics");
-    expect(rendered.container.textContent).toContain("1 error");
-    expect(rendered.container.textContent).toContain("1 warning");
-    expect(rendered.container.textContent).toContain("1 info");
-    expect(rendered.container.textContent).toContain("Provide a stable reference key.");
-    const diagnosticsPanel = rendered.container.querySelector<HTMLElement>(".ad-diagnostics-panel")!;
-    const diagnosticsDetails = diagnosticsPanel.querySelector("details")!;
-    diagnosticsDetails.open = false;
-    const scrollToDiagnostics = vi.fn();
-    const firstDiagnostic = diagnosticsPanel.querySelector<HTMLElement>(".ad-diagnostic-item[tabindex]")!;
-    firstDiagnostic.scrollIntoView = scrollToDiagnostics;
-    expect(rendered.container.querySelectorAll(".ad-draft-diagnostics-link")).toHaveLength(1);
-    click(rendered.container.querySelector(".ad-draft-diagnostics-link")!);
-    expect(diagnosticsDetails.open).toBe(true);
-    expect(document.activeElement).toBe(firstDiagnostic);
-    expect(scrollToDiagnostics).toHaveBeenCalledWith({ block: "center" });
-    const codes = [...rendered.container.querySelectorAll(".ad-diagnostic-code")].map(item => item.textContent);
-    expect(codes).toEqual([
-      "activity.contract.input-invalid",
-      "activity.future-location",
-      "activity.validation.issue"
-    ]);
-    const contractDiagnostic = rendered.container.querySelector<HTMLButtonElement>("[aria-label='Focus activity.contract.input-invalid']")!;
+    await waitForSaved(rendered.container);
+    await waitForText(rendered.container, "1 issue, 1 warning");
+    const contractDiagnostic = await issueButton(rendered.container, "Every input requires a reference key.");
     click(contractDiagnostic);
-    await waitForText(rendered.container, "Focused the exact provider-neutral contract location");
-    expect((document.activeElement as HTMLElement)?.hasAttribute("data-contract-reference-key-control")).toBe(true);
-    expect(document.activeElement?.closest<HTMLElement>("[role='tabpanel']")?.hidden).toBe(false);
-    expect(rendered.container.querySelector(".ad-member-tabs [aria-selected='true']")?.textContent).toBe("Advanced");
-    click(buttonByText(rendered.container, "Return to diagnostic"));
-    expect(document.activeElement).toBe(contractDiagnostic);
-    click(rendered.container.querySelector<HTMLButtonElement>("[aria-label='Focus activity.future-location']")!);
-    await waitForText(rendered.container, "The exact diagnostic location is unavailable");
+    expect(contractDiagnostic.textContent).toContain("Provide a stable reference key.");
+    expect(rendered.container.textContent).not.toContain("Validation completed with additional context.");
+    await waitFor(() => expect((document.activeElement as HTMLElement)?.matches("[data-contract-field='referenceKey']")).toBe(true));
+    expect(document.activeElement?.closest<HTMLElement>(".studio-disclosure-fold")?.dataset.open).toBe("true");
+    click(await issueButton(rendered.container, "A future provider location needs attention."));
+    await waitFor(() => expect(getNotifications().notify).toHaveBeenCalledWith(expect.objectContaining({ level: "warning" })));
     expect(rendered.container.textContent).not.toContain("hidden-draft-id");
     expect(rendered.container.textContent).not.toContain("future.provider");
     await rendered.unmount();
@@ -2147,7 +1995,7 @@ describe("Activity Definition authoring", () => {
     }];
     const rendered = renderPage({
       path: "/workflows/activity-definitions?definition=activity-def-1&section=editor&draft=activity-draft-1",
-      postJson: vi.fn(async () => ({
+      validate: vi.fn(async () => ({
         draftId: "activity-draft-1",
         revision: 3,
         isValid: false,
@@ -2170,21 +2018,15 @@ describe("Activity Definition authoring", () => {
       }
     });
 
-    await waitForText(rendered.container, "Saved revision 3");
-    click(buttonByText(rendered.container, "Validate saved revision"));
-    await waitForText(rendered.container, "Draft diagnostics");
-    click(rendered.container.querySelector<HTMLButtonElement>("[aria-label='Focus activity.contract.output-invalid']")!);
-    const inputPane = contractMemberPane(rendered.container, "input", "shared");
-    const outputPane = contractMemberPane(rendered.container, "output", "shared");
-    await waitFor(() => expect(outputPane.dataset.contractSelected).toBe("true"));
-    expect(outputPane.hidden).toBe(false);
-    expect(inputPane.hidden).toBe(true);
+    await waitForSaved(rendered.container);
+    click(await issueButton(rendered.container, "Review this output."));
+    await waitFor(() => expect(contractMemberPane(rendered.container, "output", "shared").dataset.contractSelected).toBe("true"));
     await waitFor(() => expect((document.activeElement as HTMLElement).dataset.contractField).toBe("name"));
     expect(contractMemberRow(rendered.container, "output", "shared").contains(document.activeElement)).toBe(true);
     await rendered.unmount();
   });
 
-  it.each([false, true])("reveals the mapped output before focusing its source when a frame precedes React's deferred render (delayed host: %s)", async delayedHost => {
+  it("reveals the mapped output before focusing its source when a frame precedes React's deferred render", async () => {
     const draft = fullDraft({ revision: 3 });
     draft.contract.outputs = ["First", "Second"].map(name => ({
       referenceKey: name.toLowerCase(), name,
@@ -2192,24 +2034,16 @@ describe("Activity Definition authoring", () => {
       isRequired: false, isNullable: true, storageDriverKey: "elsa.json", durability: "Required"
     }));
     draft.provider.payload = { outputMappings: [{ outputReferenceKey: "second", source: null }] };
-    let revealHost: (() => void) | undefined;
-    const contribution = graphContribution();
-    if (delayedHost) contribution.component = function DelayedGraphHost() {
-      const host = React.useContext(ActivityDefinitionAuthoringTabsHostContext);
-      const [ready, setReady] = React.useState(false);
-      React.useEffect(() => { revealHost = () => setReady(true); }, []);
-      return <><div ref={host?.setTablistHost} /><div ref={host?.setCenterViewHost} className="ad-graph-authoring-view-host" hidden={host?.activeView === "designer" || !ready} /></>;
-    };
     const rendered = renderPage({
       path: "/workflows/activity-definitions?definition=activity-def-1&section=editor&draft=activity-draft-1",
-      contributions: [contribution],
+      contributions: [graphContribution()],
       getJson: async url => {
         if (url === "/capabilities") return capabilities();
         if (url === "/design/activities/drafts/activity-draft-1") return draft;
         if (url === "/design/activities/authoring-capabilities") return authoringCapabilities();
         throw new Error(`Unexpected GET ${url}`);
       },
-      postJson: async () => ({
+      validate: async () => ({
         draftId: draft.draftId, revision: draft.revision, isValid: false,
         validatedAt: "2026-07-17T10:01:00Z",
         diagnostics: [{ code: "activity.graph.output-source", severity: "Error", message: "Choose the output source.",
@@ -2217,40 +2051,30 @@ describe("Activity Definition authoring", () => {
           location: { providerKey: draft.provider.providerKey, jsonPointer: "/outputMappings/0/source" }, metadata: {} }]
       })
     });
-    await waitForText(rendered.container, "Saved revision 3");
-    click(buttonByText(rendered.container, "Validate saved revision"));
-    await waitForText(rendered.container, "activity.graph.output-source");
-    await waitFor(() => expect(rendered.container.querySelector('.ad-output-value-source[data-output-reference-key="second"]')).not.toBeNull());
-    const source = rendered.container.querySelector<HTMLElement>('.ad-output-value-source[data-output-reference-key="second"]')!;
-    expect(source.closest("[hidden]")).not.toBeNull();
+    await waitForSaved(rendered.container);
     let hiddenAtFocus: boolean | undefined;
     const originalFocus = HTMLElement.prototype.focus;
     const focus = vi.spyOn(HTMLElement.prototype, "focus").mockImplementation(function (this: HTMLElement, options) {
-      if (this === source) hiddenAtFocus = Boolean(this.closest("[hidden]"));
+      if (this.dataset.outputReferenceKey === "second") hiddenAtFocus = Boolean(this.closest("[hidden]"));
       // JSDOM permits focus inside hidden elements; real browsers refuse it.
       if (this.closest("[hidden]")) return;
       originalFocus.call(this, options);
     });
     // A frame is allowed to arrive before React commits an async continuation's state update.
-    let hostRevealTimer: number | undefined;
     const frame = vi.spyOn(window, "requestAnimationFrame").mockImplementation(callback => {
       queueMicrotask(() => callback(performance.now()));
-      if (delayedHost && hostRevealTimer === undefined) hostRevealTimer = window.setTimeout(() => flushSync(() => revealHost?.()), 50);
       return 1;
     });
     try {
-      const diagnostic = rendered.container.querySelector<HTMLButtonElement>("[aria-label='Focus activity.graph.output-source']")!;
+      const diagnostic = await issueButton(rendered.container, "Choose the output source.");
       diagnostic.focus();
       click(diagnostic);
       await waitFor(() => expect(hiddenAtFocus).not.toBeUndefined());
       expect(hiddenAtFocus).toBe(false);
       expect(contractMemberPane(rendered.container, "output", "first").hidden).toBe(true);
       expect(contractMemberPane(rendered.container, "output", "second").hidden).toBe(false);
-      expect(document.activeElement).toBe(source);
-      click(buttonByText(rendered.container, "Return to diagnostic"));
-      expect(document.activeElement).toBe(diagnostic);
+      expect((document.activeElement as HTMLElement).dataset.outputReferenceKey).toBe("second");
     } finally {
-      window.clearTimeout(hostRevealTimer);
       frame.mockRestore();
       focus.mockRestore();
       await rendered.unmount();
@@ -2277,7 +2101,7 @@ describe("Activity Definition authoring", () => {
         if (url === "/design/activities/drafts/activity-draft-1") return draft;
         throw new Error(`Unexpected GET ${url}`);
       },
-      postJson: async () => ({
+      validate: async () => ({
         draftId: draft.draftId, revision: draft.revision, isValid: false,
         validatedAt: "2026-07-17T10:01:00Z",
         diagnostics: [{ code: "activity.graph.mapping", severity: "Error", message: "Remove the old mapping.",
@@ -2285,64 +2109,19 @@ describe("Activity Definition authoring", () => {
           location: { providerKey: draft.provider.providerKey, jsonPointer: "/outcomeMappings/0" }, metadata: {} }]
       })
     });
-    await waitForText(rendered.container, "Saved revision 3");
-    expect(Boolean(rendered.container.querySelector("[aria-label='Provider boundary mappings']"))).toBe(existingMappings);
-    click(buttonByText(rendered.container, "Validate saved revision"));
-    await waitForText(rendered.container, "activity.graph.mapping");
-    click(rendered.container.querySelector<HTMLButtonElement>("[aria-label='Focus activity.graph.mapping']")!);
+    await waitForSaved(rendered.container);
+    click(rendered.container.querySelector("[data-tab-id='outcomes']")!);
+    expect(Boolean(rendered.container.querySelector("[aria-label='Designer connections']"))).toBe(existingMappings);
+    click(await issueButton(rendered.container, "Remove the old mapping."));
     if (lazyMappings) {
-      await waitFor(() => expect(document.activeElement?.getAttribute("aria-label")).toBe("Provider boundary mappings"));
-      await waitForText(rendered.container, "while its controls load");
+      await waitForText(rendered.container, "Loading the designer connections…");
       resolveMapping({ default: MappingEditor });
-      await waitForText(rendered.container, "Outcome mappings");
-      click(rendered.container.querySelector<HTMLButtonElement>("[aria-label='Focus activity.graph.mapping']")!);
     }
     await waitFor(() => expect(document.activeElement?.classList.contains("ad-graph-outcome-mappings")).toBe(true));
-    expect(rendered.container.querySelector<HTMLElement>("[aria-label='Outcomes']")?.hidden).toBe(false);
     await rendered.unmount();
   });
 
-  it("focuses a collapsed output's value source once its lazily loaded editor arrives", async () => {
-    const draft = fullDraft({ revision: 3 });
-    const output = (key: string): (typeof draft.contract.outputs)[number] => ({
-      referenceKey: key.toLowerCase(),
-      name: key,
-      type: { alias: "String", collectionKind: "Single" },
-      isRequired: false,
-      isNullable: true,
-      storageDriverKey: "elsa.json",
-      durability: "Required",
-      description: null
-    });
-    draft.contract.outputs = [output("First"), output("Second")];
-    draft.provider.payload = { ...(draft.provider.payload as object), outputMappings: [{ outputReferenceKey: "second", source: null }] };
-    const rendered = renderPage({
-      path: "/workflows/activity-definitions?definition=activity-def-1&section=editor&draft=activity-draft-1",
-      contributions: [graphContribution()],
-      getJson: async (url: string) => {
-        if (url === "/capabilities") return capabilities();
-        if (url === "/design/activities/authoring-capabilities") return authoringCapabilities();
-        if (url === "/design/activities/drafts/activity-draft-1") return draft;
-        throw new Error(`Unexpected GET ${url}`);
-      },
-      postJson: async () => ({
-        draftId: draft.draftId, revision: draft.revision, isValid: false,
-        validatedAt: "2026-07-17T10:01:00Z",
-        diagnostics: [{ code: "activity.graph.output-source", severity: "Error", message: "The output value source is missing or is not a valid expression.",
-          subject: { kind: "ActivityDraft", id: draft.draftId, revision: draft.revision },
-          location: { providerKey: draft.provider.providerKey, jsonPointer: "/outputMappings/0/source" }, metadata: {} }]
-      })
-    });
-    await waitForText(rendered.container, "Saved revision 3");
-    click(buttonByText(rendered.container, "Validate saved revision"));
-    await waitForText(rendered.container, "activity.graph.output-source");
-    click(rendered.container.querySelector<HTMLButtonElement>("[aria-label='Focus activity.graph.output-source']")!);
-    await waitFor(() => expect((document.activeElement as HTMLElement | null)?.dataset.outputReferenceKey).toBe("second"));
-    expect(document.activeElement?.classList.contains("ad-output-value-source")).toBe(true);
-    await rendered.unmount();
-  });
-
-  it("delegates provider locations through focusDiagnosticLocation and restores keyboard context", async () => {
+  it("delegates provider locations through focusDiagnosticLocation", async () => {
     const focusDiagnosticLocation = vi.fn(({ editorElement }: { editorElement: HTMLElement }) => {
       editorElement.querySelector<HTMLButtonElement>("[data-provider-focus]")?.focus();
       return { kind: "focused" as const, announcement: "Focused the exact provider control." };
@@ -2355,7 +2134,7 @@ describe("Activity Definition authoring", () => {
     const rendered = renderPage({
       path: "/workflows/activity-definitions?definition=activity-def-1&section=editor&draft=activity-draft-1",
       contributions: [contribution],
-      postJson: vi.fn(async () => ({
+      validate: vi.fn(async () => ({
         draftId: "activity-draft-1",
         revision: 3,
         isValid: false,
@@ -2377,28 +2156,21 @@ describe("Activity Definition authoring", () => {
       }
     });
 
-    await waitForText(rendered.container, "Saved revision 3");
-    click(buttonByText(rendered.container, "Validate saved revision"));
-    await waitForText(rendered.container, "activity.graph.node-invalid");
-    const diagnostic = rendered.container.querySelector<HTMLButtonElement>("[aria-label='Focus activity.graph.node-invalid']")!;
-    click(diagnostic);
+    await waitForSaved(rendered.container);
+    click(await issueButton(rendered.container, "The graph node is invalid."));
     await waitFor(() => expect((document.activeElement as HTMLElement)?.hasAttribute("data-provider-focus")).toBe(true));
     expect(focusDiagnosticLocation).toHaveBeenCalledWith(expect.objectContaining({
       location: expect.objectContaining({ jsonPointer: "/rootActivity/activityVersionId", referenceKey: "done" }),
       subject: expect.objectContaining({ kind: "ActivityDraft" })
     }));
-    await waitForText(rendered.container, "Return to diagnostic");
-    click(buttonByText(rendered.container, "Return to diagnostic"));
-    expect(document.activeElement).toBe(diagnostic);
     focusDiagnosticLocation.mockRejectedValueOnce(new Error("hidden provider focus failure"));
-    click(diagnostic);
-    await waitForText(rendered.container, "exact diagnostic location is unavailable");
+    click(await issueButton(rendered.container, "The graph node is invalid."));
+    await waitFor(() => expect(getNotifications().notify).toHaveBeenCalledWith(expect.objectContaining({ level: "warning" })));
     expect(rendered.container.textContent).not.toContain("hidden provider focus failure");
-    expect(rendered.container.textContent).toContain("activity.graph.node-invalid");
     await rendered.unmount();
   });
 
-  it("keeps the latest diagnostic focus context when an older provider request completes late", async () => {
+  it("keeps the latest diagnostic when an older provider request completes late", async () => {
     let resolveFirst!: (result: StudioActivityDiagnosticFocusResult) => void;
     let resolveSecond!: (result: StudioActivityDiagnosticFocusResult) => void;
     const focusDiagnosticLocation = vi.fn()
@@ -2412,7 +2184,7 @@ describe("Activity Definition authoring", () => {
     const rendered = renderPage({
       path: "/workflows/activity-definitions?definition=activity-def-1&section=editor&draft=activity-draft-1",
       contributions: [contribution],
-      postJson: vi.fn(async () => ({
+      validate: vi.fn(async () => ({
         draftId: "activity-draft-1",
         revision: 3,
         isValid: false,
@@ -2434,26 +2206,18 @@ describe("Activity Definition authoring", () => {
       }
     });
 
-    await waitForText(rendered.container, "Saved revision 3");
-    click(buttonByText(rendered.container, "Validate saved revision"));
-    await waitForText(rendered.container, "activity.graph.second");
-    const first = rendered.container.querySelector<HTMLButtonElement>("[aria-label='Focus activity.graph.first']")!;
-    const second = rendered.container.querySelector<HTMLButtonElement>("[aria-label='Focus activity.graph.second']")!;
-    click(first);
+    await waitForSaved(rendered.container);
+    click(await issueButton(rendered.container, "Correct the first graph location."));
     await waitFor(() => expect(focusDiagnosticLocation).toHaveBeenCalledTimes(1));
-    click(second);
+    click(await issueButton(rendered.container, "Correct the second graph location."));
     await waitFor(() => expect(focusDiagnosticLocation).toHaveBeenCalledTimes(2));
 
     rendered.container.querySelector<HTMLButtonElement>("[data-provider-focus]")?.focus();
     resolveSecond({ kind: "focused", announcement: "Focused the second provider location." });
-    await waitForText(rendered.container, "Focused the second provider location.");
     resolveFirst({ kind: "unsupported", announcement: "Stale first request must be ignored." });
     await new Promise(resolve => window.setTimeout(resolve, 0));
 
-    expect(rendered.container.textContent).toContain("Focused the second provider location.");
-    expect(rendered.container.textContent).not.toContain("Stale first request must be ignored.");
-    click(buttonByText(rendered.container, "Return to diagnostic"));
-    expect(document.activeElement).toBe(second);
+    expect(getNotifications().notify).not.toHaveBeenCalled();
     await rendered.unmount();
   });
 
@@ -2483,7 +2247,7 @@ describe("Activity Definition authoring", () => {
     ] as const;
     const rendered = renderPage({
       path: "/workflows/activity-definitions?definition=activity-def-1&section=editor&draft=activity-draft-1",
-      postJson: vi.fn(async () => ({
+      validate: vi.fn(async () => ({
         draftId: "activity-draft-1",
         revision: 3,
         isValid: false,
@@ -2492,7 +2256,7 @@ describe("Activity Definition authoring", () => {
           ...pointers.map(([code, jsonPointer]) => ({
             code,
             severity: "Error" as const,
-            message: "Correct this exact contract field.",
+            message: `Correct ${code}.`,
             subject: { kind: "ActivityDraft", id: "activity-draft-1", revision: 3 },
             location: { jsonPointer, referenceKey: "customer-note" },
             remediation: "Use the focused control.",
@@ -2518,36 +2282,25 @@ describe("Activity Definition authoring", () => {
       }
     });
 
-    await waitForText(rendered.container, "Saved revision 3");
-    click(buttonByText(rendered.container, "Validate saved revision"));
-    await waitForText(rendered.container, "activity.contract.reference");
+    await waitForSaved(rendered.container);
     for (const [code, , expectedField] of pointers) {
-      click(rendered.container.querySelector<HTMLButtonElement>(`[aria-label='Focus ${code}']`)!);
-      await waitFor(() => {
-        expect((document.activeElement as HTMLElement)?.dataset.contractField).toBe(expectedField);
-        expect(buttonByText(rendered.container, "Return to diagnostic")).toBeTruthy();
-      });
-      click(buttonByText(rendered.container, "Return to diagnostic"));
+      click(await issueButton(rendered.container, `Correct ${code}.`));
+      await waitFor(() => expect((document.activeElement as HTMLElement)?.dataset.contractField).toBe(expectedField));
     }
-    click(rendered.container.querySelector<HTMLButtonElement>("[aria-label='Focus activity.contract.emitted']")!);
-    await waitFor(() => {
-      const focused = document.activeElement as HTMLElement;
-      expect(focused.dataset.contractField).toBe("isEmitted");
-      expect(focused.getAttribute("aria-label")).toBe("Done emitted");
-      expect((focused as HTMLLabelElement).querySelector<HTMLInputElement>("input")?.checked).toBe(true);
-    });
-    await waitForText(rendered.container, "exact provider-neutral contract location");
+    click(await issueButton(rendered.container, "The required outcome must remain emitted."));
+    // The outcome belongs to the implementation, so its checkbox is disabled and the row takes the focus.
+    await waitFor(() => expect((document.activeElement as HTMLElement).dataset.contractReferenceKey).toBe("done"));
     await rendered.unmount();
   });
 
   it.each([
-    [403, "Draft validation is not authorized"],
-    [404, "exact authorized draft could not be confirmed"],
-    [503, "Draft validation is unavailable"]
-  ])("keeps a %s validation failure privacy-safe", async (status, expected) => {
+    ["refuses", new StudioHttpError(403, "hidden detail", null)],
+    ["fails", new StudioHttpError(503, "hidden detail", null)],
+    ["can't be reached", new TypeError("hidden detail")]
+  ])("says that problems can be missing when the check %s", async (_case, error) => {
     const rendered = renderPage({
       path: "/workflows/activity-definitions?definition=activity-def-1&section=editor&draft=activity-draft-1",
-      postJson: vi.fn(async () => { throw new StudioHttpError(status, "hidden provider/resource identity", null); }),
+      validate: vi.fn(async () => { throw error; }),
       getJson: async (url: string) => {
         if (url === "/capabilities") return capabilities();
         if (url === "/design/activities/drafts/activity-draft-1") return fullDraft({ revision: 3 });
@@ -2555,51 +2308,16 @@ describe("Activity Definition authoring", () => {
       }
     });
 
-    await waitForText(rendered.container, "Saved revision 3");
-    click(buttonByText(rendered.container, "Validate saved revision"));
-    await waitForText(rendered.container, expected);
-    expect(rendered.container.textContent).not.toContain("hidden provider/resource identity");
+    await waitForSaved(rendered.container);
+    await waitForText(rendered.container, "1 warning");
+    expect(rendered.container.textContent).not.toContain("hidden detail");
     await rendered.unmount();
   });
 
-  it("distinguishes a missing validation capability from a transport failure", async () => {
-    const unavailableCapabilities = capabilities();
-    unavailableCapabilities.capabilities[0]!.links = unavailableCapabilities.capabilities[0]!.links
-      .filter(link => link.rel !== "activity-draft-validation");
-    const unavailable = renderPage({
-      path: "/workflows/activity-definitions?definition=activity-def-1&section=editor&draft=activity-draft-1",
-      getJson: async (url: string) => {
-        if (url === "/capabilities") return unavailableCapabilities;
-        if (url === "/design/activities/drafts/activity-draft-1") return fullDraft({ revision: 3 });
-        throw new Error(`Unexpected GET ${url}`);
-      }
-    });
-    await waitForText(unavailable.container, "Saved revision 3");
-    click(buttonByText(unavailable.container, "Validate saved revision"));
-    await waitForText(unavailable.container, "advertised capability could not be confirmed");
-    await unavailable.unmount();
-
-    const transport = renderPage({
-      path: "/workflows/activity-definitions?definition=activity-def-1&section=editor&draft=activity-draft-1",
-      postJson: vi.fn(async () => { throw new TypeError("hidden network detail"); }),
-      getJson: async (url: string) => {
-        if (url === "/capabilities") return capabilities();
-        if (url === "/design/activities/drafts/activity-draft-1") return fullDraft({ revision: 3 });
-        throw new Error(`Unexpected GET ${url}`);
-      }
-    });
-    await waitForText(transport.container, "Saved revision 3");
-    click(buttonByText(transport.container, "Validate saved revision"));
-    await waitForText(transport.container, "could not reach the server");
-    expect(transport.container.textContent).toContain("was not classified as invalid");
-    expect(transport.container.textContent).not.toContain("hidden network detail");
-    await transport.unmount();
-  });
-
-  it("distinguishes exact-revision validation rejection from transport and Runtime rejection", async () => {
+  it("reports a change by someone else that the check finds", async () => {
     const rendered = renderPage({
       path: "/workflows/activity-definitions?definition=activity-def-1&section=editor&draft=activity-draft-1",
-      postJson: vi.fn(async () => {
+      validate: vi.fn(async () => {
         throw new StudioHttpError(409, "stale", null, {
           errorCode: "activity.draft.stale-revision",
           recovery: { currentRevision: 4 }
@@ -2612,23 +2330,18 @@ describe("Activity Definition authoring", () => {
       }
     });
 
-    await waitForText(rendered.container, "Saved revision 3");
-    click(buttonByText(rendered.container, "Validate saved revision"));
-    await waitForText(rendered.container, "backend rejected validation");
-    expect(rendered.container.textContent).toContain("server draft advanced to revision 4");
-    expect(rendered.container.textContent).toContain("Runtime rejection is reported by the Test Run experience");
-    expect(rendered.container.textContent).not.toContain("could not reach the server");
+    await waitForText(rendered.container, "Someone else changed this draft");
     await rendered.unmount();
   });
 
   it("ignores a late validation response after the author advances the draft", async () => {
     let rejectValidation!: (reason: unknown) => void;
     const validation = new Promise((_resolve, reject) => { rejectValidation = reject; });
-    const postJson = vi.fn(async () => validation);
+    const validate = vi.fn(async () => validation);
     const rendered = renderPage({
       path: "/workflows/activity-definitions?definition=activity-def-1&section=editor&draft=activity-draft-1",
       contributions: [editingContribution()],
-      postJson,
+      validate,
       putJson: vi.fn(async (_url: string, body: unknown) => fullDraft({ revision: 4, payload: (body as { provider: { payload: unknown } }).provider.payload })),
       getJson: async (url: string) => {
         if (url === "/capabilities") return capabilities();
@@ -2637,14 +2350,13 @@ describe("Activity Definition authoring", () => {
       }
     });
 
-    await waitForText(rendered.container, "Saved revision 3");
-    click(buttonByText(rendered.container, "Validate saved revision"));
-    await waitFor(() => expect(postJson).toHaveBeenCalledTimes(1));
+    await waitForSaved(rendered.container);
+    await waitFor(() => expect(validate).toHaveBeenCalledTimes(1));
     click(buttonByText(rendered.container, "Edit implementation 0"));
-    await waitForText(rendered.container, "Saved revision 4");
+    await waitForSaved(rendered.container);
     rejectValidation(new StudioHttpError(409, "stale", null, { errorCode: "activity.draft.stale-revision", recovery: { currentRevision: 4 } }));
-    await waitFor(() => expect(rendered.container.textContent).not.toContain("Local work preserved"));
-    expect(rendered.container.textContent).toContain("Saved revision 4");
+    await waitFor(() => expect(rendered.container.textContent).not.toContain("Someone else changed this draft"));
+    expect(saveState(rendered.container)).toBe("saved");
     await rendered.unmount();
   });
 
@@ -2656,85 +2368,28 @@ describe("Activity Definition authoring", () => {
       getJson: async (url: string) => {
         if (url === "/capabilities") return capabilities();
         if (url === "/design/activities/drafts/activity-draft-1") return fullDraft({ revision: 3, payload: { edit: 0 } });
-        throw new Error(`Unexpected GET ${url}`);
-      }
-    });
-
-    await waitForText(rendered.container, "Saved revision 3");
-    click(buttonByText(rendered.container, "Edit implementation 0"));
-    await waitForText(rendered.container, "Save failed");
-    expect(activityDefinitionBackLink(rendered.container).getAttribute("aria-disabled")).toBe("true");
-    window.history.pushState({}, "", "/workflows/activity-definitions");
-    window.dispatchEvent(new PopStateEvent("popstate"));
-    expect(new URLSearchParams(window.location.search).get("section")).toBe("editor");
-    expect(requestStudioNavigation(window.location.pathname, "/dashboard")).toBe(false);
-    expect(buttonByText(rendered.container, "Discard local changes and return")).toBeTruthy();
-    await rendered.unmount();
-  });
-
-  it("restores the displayed origin after a dirty editor vetoes Back to another collection entry", async () => {
-    const baseUrl = "test://activity-definition-history-veto";
-    const displayedCollection = {
-      entryId: "history-veto-displayed-origin",
-      runtimeScopeId: "test-runtime",
-      baseUrl,
-      authorityRevision: Number(window.sessionStorage.getItem("elsaActivityDefinitions.authorityRevision") ?? 0),
-      searchInput: "invoice",
-      search: "invoice",
-      providerInput: "",
-      providerKey: "",
-      authority: "Design" as const,
-      pageSize: 25 as const,
-      cursorStack: [null],
-      cursorIndex: 0
-    };
-    const destinationCollection = { ...displayedCollection, entryId: "history-veto-destination", searchInput: "different origin", search: "different origin" };
-    const stateAtOrigin = { elsaActivityDefinitions: { collection: destinationCollection } };
-    const stateAtWorkbench = { elsaActivityDefinitions: { collection: displayedCollection } };
-    const stateInEditor = { elsaActivityDefinitions: { collection: displayedCollection } };
-    const rendered = renderPage({
-      baseUrl,
-      historyEntries: [
-        { url: "/workflows/activity-definitions", state: stateAtOrigin },
-        { url: "/workflows/activity-definitions?definition=activity-def-1", state: stateAtWorkbench },
-        { url: "/workflows/activity-definitions?definition=activity-def-1&section=editor&draft=activity-draft-1", state: stateInEditor }
-      ],
-      contributions: [editingContribution()],
-      putJson: vi.fn(async () => { throw new Error("failed"); }),
-      getJson: async (url: string) => {
-        if (url === "/capabilities") return capabilities();
-        if (url === "/design/activities/drafts/activity-draft-1") return fullDraft({ revision: 3, payload: { edit: 0 } });
-        if (url === "/design/activities/definitions/activity-def-1") return managementDefinition();
         if (url.startsWith("/design/activities/definitions?")) return page([managementDefinition()]);
         throw new Error(`Unexpected GET ${url}`);
       }
     });
 
-    await waitForText(rendered.container, "Saved revision 3");
+    await waitForSaved(rendered.container);
     click(buttonByText(rendered.container, "Edit implementation 0"));
-    await waitForText(rendered.container, "Save failed");
-    const pushState = vi.spyOn(window.history, "pushState");
-    window.history.replaceState(stateAtWorkbench, "", "/workflows/activity-definitions?definition=activity-def-1");
-    window.dispatchEvent(new PopStateEvent("popstate"));
-    await waitFor(() => expect(pushState).toHaveBeenCalled());
-    expect(window.history.state.elsaActivityDefinitions.collection).toEqual(displayedCollection);
-    pushState.mockRestore();
-
-    const historyGo = vi.spyOn(window.history, "go");
-    click(buttonByText(rendered.container, "Discard local changes and return"));
+    await waitForText(rendered.container, "They are still here.");
+    expect(requestStudioNavigation(window.location.pathname, "/dashboard")).toBe(false);
+    vi.mocked(getDialogs().confirm).mockResolvedValueOnce(false);
+    click(activityDefinitionBackLink(rendered.container));
+    await waitFor(() => expect(getDialogs().confirm).toHaveBeenCalledWith(expect.objectContaining({ title: "Discard unsaved changes?" })));
+    expect(new URLSearchParams(window.location.search).get("section")).toBe("editor");
+    // The host asks before it changes the address, so this page follows it at once.
+    for (const path of ["/settings/connections", "/workflows/activity-definitions"]) {
+      window.history.pushState({}, "", path);
+      window.dispatchEvent(new PopStateEvent("popstate"));
+      expect(window.location.pathname + window.location.search).toBe(path);
+    }
     await waitFor(() => expect(rendered.container.querySelector(".ad-collection")).not.toBeNull());
-    expect(new URLSearchParams(window.location.search).get("section")).toBeNull();
-    expect(historyGo).not.toHaveBeenCalled();
-    expect(window.location.pathname).toBe("/workflows/activity-definitions");
-    expect(window.history.state.elsaActivityDefinitions.collection).toMatchObject({
-      entryId: displayedCollection.entryId,
-      searchInput: displayedCollection.searchInput,
-      search: displayedCollection.search
-    });
-    expect(rendered.container.querySelector<HTMLInputElement>("input[placeholder='Name, type key, or category']")?.value).toBe("invoice");
-    historyGo.mockRestore();
     await rendered.unmount();
-  }, 15000);
+  });
 
   it("waits for an authoritative refetch instead of opening a cached draft revision", async () => {
     let resolveDraft!: (value: unknown) => void;
@@ -2749,10 +2404,10 @@ describe("Activity Definition authoring", () => {
       }
     });
 
-    await waitForText(rendered.container, "Loading the exact Activity Definition draft");
-    expect(rendered.container.textContent).not.toContain("Saved revision 3");
+    await waitFor(() => expect(rendered.container.querySelector("[aria-label='Loading activity']")).not.toBeNull());
+    expect(rendered.container.textContent).not.toContain("Graph implementation editor");
     resolveDraft(fullDraft({ revision: 4, payload: { edit: 1 } }));
-    await waitForText(rendered.container, "Saved revision 4");
+    await waitForSaved(rendered.container);
     await rendered.unmount();
   });
 
@@ -2772,16 +2427,16 @@ describe("Activity Definition authoring", () => {
       }
     });
 
-    await waitForText(rendered.container, "Saved revision 3");
+    await waitForSaved(rendered.container);
     click(buttonByText(rendered.container, "Edit implementation 0"));
-    await waitForText(rendered.container, "Offline");
+    await waitForText(rendered.container, "Studio can't reach the server");
     window.dispatchEvent(new Event("focus"));
     window.dispatchEvent(new Event("online"));
     await new Promise(resolve => window.setTimeout(resolve, 25));
 
     expect(draftReads).toBe(1);
     expect(rendered.container.textContent).toContain("Edit implementation 1");
-    expect(rendered.container.textContent).toContain("Offline");
+    expect(rendered.container.textContent).toContain("Studio can't reach the server");
     await rendered.unmount();
   });
 });
@@ -2832,9 +2487,9 @@ describe("Activity Definition publication", () => {
       }
     });
 
-    await waitForText(rendered.container, "Saved revision 3");
+    await waitForSaved(rendered.container);
     click(buttonByText(rendered.container, "Edit implementation 0"));
-    click(buttonByText(rendered.container, "Review & publish"));
+    openPublicationReview(rendered.container);
     await waitFor(() => expect(postJson).toHaveBeenCalledWith(
       "/design/activities/drafts/activity-draft-1/publication-preflight",
       { expectedDraftRevision: 4, expectedDefinitionHeadVersionId: "version-head" }
@@ -2844,11 +2499,7 @@ describe("Activity Definition publication", () => {
     change(controlByLabel<HTMLInputElement>(rendered.container, "Publication version"), "3.2.1");
     click(buttonByText(rendered.container, "Publish 3.2.1"));
     await waitForText(rendered.container, "Version 3.2.1");
-    expect(rendered.container.querySelector(".ad-publication-toolbar")).toBeNull();
-    expect(rendered.container.querySelector(".ad-save-state.is-published")).toBeNull();
-    expect(rendered.container.querySelector(".wf-editor-title .wf-chip")?.textContent).toBe("Published");
-    expect(rendered.container.querySelector(".ad-authoring-more-actions > summary")).toBe(document.activeElement);
-    expect(rendered.container.textContent).not.toContain("View publication");
+    expect(statusChip(rendered.container)).toBe("Published");
     expect(postJson.mock.calls.filter(([url]) => String(url).endsWith("/publish"))).toHaveLength(1);
     expect(postJson).toHaveBeenCalledWith("/design/activities/drafts/activity-draft-1/publish", expect.objectContaining({
       expectedDraftRevision: 4,
@@ -2856,13 +2507,8 @@ describe("Activity Definition publication", () => {
       version: "3.2.1",
       reviewToken: "sha256:review"
     }));
-    expect(activityDefinitionBackLink(rendered.container).getAttribute("aria-disabled")).toBeNull();
     expect((buttonByText(rendered.container, "Edit implementation 1") as HTMLButtonElement).disabled).toBe(true);
-    expect((buttonByText(rendered.container, "Test Run") as HTMLButtonElement).disabled).toBe(false);
-    expect((buttonByText(rendered.container, "Test Run") as HTMLButtonElement).title).toBe("Test published version 3.2.1");
-    expect((buttonByText(rendered.container, "Validate saved revision") as HTMLButtonElement).disabled).toBe(true);
-    expect((buttonByText(rendered.container, "Save now") as HTMLButtonElement).disabled).toBe(true);
-    expect([...rendered.container.querySelectorAll("button")].some(button => button.textContent?.includes("Continue editing"))).toBe(false);
+    expect(disabledReason(buttonByText(rendered.container, "Test run"))).toBeNull();
     await rendered.unmount();
   });
 
@@ -2925,19 +2571,18 @@ describe("Activity Definition publication", () => {
       }
     });
 
-    await waitForText(rendered.container, "Saved revision 3");
+    await waitForSaved(rendered.container);
     click(buttonByText(rendered.container, "Edit implementation 0"));
-    click(buttonByText(rendered.container, "Review & publish"));
+    openPublicationReview(rendered.container);
     await waitForText(rendered.container, "Compared with latest published version");
     click(buttonByText(rendered.container, "Publish 2.0.0"));
     await waitForText(rendered.container, "Version 2.0.0");
-    expect(rendered.container.querySelector(".wf-editor-title .wf-chip")?.textContent).toBe("Published");
-    expect([...rendered.container.querySelectorAll("button")].some(button => button.textContent?.includes("Continue editing"))).toBe(false);
+    expect(statusChip(rendered.container)).toBe("Published");
     expect((buttonByText(rendered.container, "Edit implementation 1") as HTMLButtonElement).disabled).toBe(false);
     expect(mounted).toHaveBeenCalledTimes(1);
 
     click(buttonByText(rendered.container, "Edit implementation 1"));
-    await waitForText(rendered.container, "Saved revision 2");
+    await waitForSaved(rendered.container);
     expect(postJson).toHaveBeenCalledWith("/design/activities/definitions/activity-def-1/drafts", {
       sourceVersionId: publishedVersionId,
       presentationLabel: null
@@ -2946,13 +2591,13 @@ describe("Activity Definition publication", () => {
       expectedRevision: 1,
       provider: expect.objectContaining({ payload: { edit: 2 } })
     }));
-    expect(rendered.container.querySelector(".wf-editor-title .wf-chip")?.textContent).toBe("Draft");
+    expect(statusChip(rendered.container)).toBe("Draft");
     expect(new URLSearchParams(window.location.search).get("draft")).toBe("activity-draft-2");
     expect(mounted).toHaveBeenCalledTimes(1);
     await rendered.unmount();
   });
 
-  it("refreshes the published head and retains only persistent version feedback after publication", async () => {
+  it("refreshes the published head after publication", async () => {
     let definitionReads = 0;
     const postJson = vi.fn(async (url: string, body: unknown) => {
       if (url.endsWith("/publication-preflight")) return publicationPreflight();
@@ -2982,18 +2627,14 @@ describe("Activity Definition publication", () => {
       }
     });
 
-    await waitForText(rendered.container, "Saved revision 3");
-    click(buttonByText(rendered.container, "Review & publish"));
+    await waitForSaved(rendered.container);
+    openPublicationReview(rendered.container);
     await waitForText(rendered.container, "No latest published version");
     click(buttonByText(rendered.container, "Publish 1.0.0"));
 
     await waitForText(rendered.container, "Version 1.0.0");
     await waitFor(() => expect(definitionReads).toBeGreaterThan(1));
-    expect(rendered.container.querySelector(".ad-publication-toolbar")).toBeNull();
-    expect(rendered.container.querySelector(".ad-publication-summary")).toBeNull();
-    expect(rendered.container.querySelector(".ad-save-state.is-published")).toBeNull();
-    expect(rendered.container.textContent).not.toContain("View publication");
-    expect(rendered.container.querySelector(".wf-editor-title .wf-chip")?.textContent).toBe("Published");
+    expect(statusChip(rendered.container)).toBe("Published");
     // The definition management view is re-fetched so downstream panels reflect the new version.
     await waitFor(() => expect(postJson.mock.calls.filter(([url]) => String(url).endsWith("/publish"))).toHaveLength(1));
     await rendered.unmount();
@@ -3041,9 +2682,9 @@ describe("Activity Definition publication", () => {
       }
     });
 
-    await waitForText(rendered.container, "Saved revision 3");
+    await waitForSaved(rendered.container);
     click(buttonByText(rendered.container, "Edit implementation 0"));
-    click(buttonByText(rendered.container, "Review & publish"));
+    openPublicationReview(rendered.container);
     await waitFor(() => expect(postJson).toHaveBeenCalledWith(
       "/design/activities/drafts/activity-draft-1/publication-preflight",
       { expectedDraftRevision: 4, expectedDefinitionHeadVersionId: null }
@@ -3056,10 +2697,6 @@ describe("Activity Definition publication", () => {
     const publishBody = putJson.mock.calls[0][1] as { provider: { payload: { edit: number } } };
     expect(publishBody.provider.payload.edit).toBe(1);
     expect((buttonByText(rendered.container, "Edit implementation 1") as HTMLButtonElement).disabled).toBe(true);
-    expect((buttonByText(rendered.container, "Migrate provider") as HTMLButtonElement).disabled).toBe(true);
-    expect((buttonByText(rendered.container, "Test Run") as HTMLButtonElement).disabled).toBe(true);
-    expect((buttonByText(rendered.container, "Validate saved revision") as HTMLButtonElement).disabled).toBe(true);
-    expect((buttonByText(rendered.container, "Save now") as HTMLButtonElement).disabled).toBe(true);
 
     flushSync(() => updateCapture.current?.({ payload: { edit: 2 }, layout: [] }));
     expect(buttonByText(rendered.container, "Edit implementation 1")).toBeTruthy();
@@ -3075,17 +2712,13 @@ describe("Activity Definition publication", () => {
     }));
     await waitForText(rendered.container, "not yet authoritative");
     expect((buttonByText(rendered.container, "Edit implementation 1") as HTMLButtonElement).disabled).toBe(true);
-    expect((buttonByText(rendered.container, "Test Run") as HTMLButtonElement).disabled).toBe(true);
     expect(controlByLabel<HTMLInputElement>(rendered.container, "Publication version").disabled).toBe(true);
     click(buttonByText(rendered.container, "Reconcile authoritative status"));
     await waitForText(rendered.container, "Version 1.0.0");
     expect(receiptCalls).toBe(1);
     expect(putJson).toHaveBeenCalledTimes(1);
-    expect(rendered.container.querySelector(".ad-publication-toolbar")).toBeNull();
-    expect(rendered.container.textContent).not.toContain("View publication");
     expect(buttonByText(rendered.container, "Edit implementation 1")).toBeTruthy();
     expect((buttonByText(rendered.container, "Edit implementation 1") as HTMLButtonElement).disabled).toBe(true);
-    expect(rendered.container.querySelector(".ad-save-state.is-published")).toBeNull();
     await rendered.unmount();
   });
 
@@ -3100,8 +2733,8 @@ describe("Activity Definition publication", () => {
       }
     });
 
-    await waitForText(rendered.container, "Saved revision 3");
-    await waitFor(() => expect(rendered.container.querySelector("#activity-draft-title")?.textContent).toBe("Invoice evaluator"));
+    await waitForSaved(rendered.container);
+    await waitFor(() => expect(rendered.container.querySelector(".studio-editor-header h2")?.textContent).toBe("Invoice evaluator"));
     await rendered.unmount();
   });
 
@@ -3136,8 +2769,8 @@ describe("Activity Definition publication", () => {
       }
     });
 
-    await waitForText(rendered.container, "Saved revision 3");
-    click(buttonByText(rendered.container, "Review & publish"));
+    await waitForSaved(rendered.container);
+    openPublicationReview(rendered.container);
     await waitForText(rendered.container, "No published baseline exists");
     expect(rendered.container.textContent).toContain("Protected value redacted");
     expect(rendered.container.textContent).not.toContain("raw-secret");
@@ -3168,8 +2801,8 @@ describe("Activity Definition publication", () => {
       }
     });
 
-    await waitForText(rendered.container, "Saved revision 3");
-    click(buttonByText(rendered.container, "Review & publish"));
+    await waitForSaved(rendered.container);
+    openPublicationReview(rendered.container);
     await waitForText(rendered.container, "Minimum valid version: 1.0.0");
     click(buttonByText(rendered.container, "Publish 1.0.0"));
     await waitForText(rendered.container, "reopened preflight without publishing");
@@ -3212,8 +2845,8 @@ describe("Activity Definition publication", () => {
       }
     });
 
-    await waitForText(rendered.container, "Saved revision 3");
-    click(buttonByText(rendered.container, "Review & publish"));
+    await waitForSaved(rendered.container);
+    openPublicationReview(rendered.container);
     await waitForText(rendered.container, "Minimum valid version: 1.0.0");
     click(buttonByText(rendered.container, "Publish 1.0.0"));
     await waitForText(rendered.container, "Version 1.0.0");
@@ -3272,8 +2905,8 @@ describe("Activity Definition publication", () => {
       }
     });
 
-    await waitForText(rendered.container, "Saved revision 3");
-    click(buttonByText(rendered.container, "Review & publish"));
+    await waitForSaved(rendered.container);
+    openPublicationReview(rendered.container);
     await waitForText(rendered.container, "Minimum valid version: 1.0.0");
     click(buttonByText(rendered.container, "Publish 1.0.0"));
     await waitForText(rendered.container, expectedMessage);
@@ -3342,23 +2975,20 @@ function renderPage(options: {
   getJson(url: string): Promise<unknown>;
   postJson?(url: string, body: unknown): Promise<unknown>;
   putJson?(url: string, body: unknown): Promise<unknown>;
+  /** Answers the check that runs by itself after each save. By default there are no problems. */
+  validate?(url: string, body: unknown): Promise<unknown>;
   contributions?: StudioActivityDefinitionImplementationEditorContribution[];
   runtime?: StudioRuntimeSettings;
   seedDraft?: ReturnType<typeof fullDraft>;
   baseUrl?: string;
-  historyEntries?: { url: string; state: unknown }[];
   editor?: Partial<React.ComponentProps<typeof ActivityDefinitionDraftEditor>>;
   seedVersion?: ActivityDefinitionVersionView;
+  /** A definition that was read before this page, still fresh as in the real Studio. */
+  seedDefinition?: unknown;
   workspace?: StudioWorkspaceTabHandle;
 }) {
   const baseUrl = options.baseUrl ?? `test://activity-definition-authoring-${Math.random()}`;
-  if (options.historyEntries?.length) {
-    const [first, ...rest] = options.historyEntries;
-    window.history.replaceState(first.state, "", first.url);
-    for (const entry of rest) window.history.pushState(entry.state, "", entry.url);
-  } else {
-    window.history.replaceState({}, "", options.path ?? "/workflows/activity-definitions");
-  }
+  window.history.replaceState({}, "", options.path ?? "/workflows/activity-definitions");
   const container = document.createElement("div");
   document.body.appendChild(container);
   const root = createRoot(container);
@@ -3366,11 +2996,14 @@ function renderPage(options: {
     baseUrl,
     http: {
       getJson: (url: string) => url === "/design/activities/catalog" ? Promise.resolve(activityCatalog()) : options.getJson(url),
-      postJson: options.postJson ?? vi.fn(),
+      postJson: (url: string, body: unknown) => url.endsWith("/validate") && url.startsWith("/design/activities/drafts/")
+        ? options.validate?.(url, body) ?? Promise.resolve(passedValidation(url, body))
+        : options.postJson?.(url, body),
       putJson: options.putJson ?? vi.fn()
     }
   } as unknown as StudioEndpointContext;
-  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: options.seedDefinition ? 30_000 : 0 } } });
+  if (options.seedDefinition) queryClient.setQueryData(activityDesignKeys.definition("activity-def-1"), options.seedDefinition);
   if (options.seedDraft) queryClient.setQueryData(activityDesignKeys.fullDefinitionDraft(options.seedDraft.draftId), options.seedDraft);
   if (options.seedVersion) {
     queryClient.setQueryData(activityDesignKeys.fullDefinitionVersion(options.seedVersion.versionId), options.seedVersion);
@@ -3421,14 +3054,7 @@ function graphContribution(providerSchemaVersion = "1"): StudioActivityDefinitio
 }
 
 function GraphEditorFixture({ children }: { children: React.ReactNode }) {
-  const authoringTabsHostRef = React.useContext(ActivityDefinitionAuthoringTabsHostContext);
-  return <main className="wf-canvas-shell ad-graph-canvas">
-    <div ref={authoringTabsHostRef?.setTablistHost} className="wf-canvas-tabs ad-authoring-canvas-tabs" />
-    <div className="ad-graph-center-content">
-      <section id={authoringTabsHostRef?.designerPanelId} className="ad-graph-designer-panel" role="tabpanel" aria-label="Designer" aria-labelledby={authoringTabsHostRef?.designerTabId} hidden={authoringTabsHostRef?.activeView !== "designer"}>{children}</section>
-      <div ref={authoringTabsHostRef?.setCenterViewHost} className="ad-graph-authoring-view-host" hidden={authoringTabsHostRef?.activeView === "designer"} />
-    </div>
-  </main>;
+  return <div className="wf-canvas-shell ad-graph-canvas">{children}</div>;
 }
 
 function editingContribution(onChangeCapture?: { current: StudioActivityDefinitionImplementationEditorProps["onChange"] | null }): StudioActivityDefinitionImplementationEditorContribution {
@@ -3702,16 +3328,67 @@ function managementDefinition() {
   };
 }
 
+function passedValidation(url: string, body: unknown) {
+  return { draftId: url.split("/")[4], revision: (body as { expectedRevision: number }).expectedRevision, isValid: true, validatedAt: "2026-07-17T10:00:00Z", diagnostics: [] };
+}
+
+function openPublicationReview(container: HTMLElement) {
+  click(buttonByText(container, "Publish options"));
+  click([...document.querySelectorAll('[role="menuitem"]')].find(item => item.textContent === "Review & publish")!);
+}
+
+function statusChip(container: HTMLElement) {
+  return container.querySelector(".studio-editor-state")?.firstElementChild?.textContent;
+}
+
+function disabledReason(button: HTMLElement) {
+  return button.getAttribute("aria-disabled") === "true" ? button.getAttribute("aria-description") : null;
+}
+
+function buttonLabels(container: HTMLElement) {
+  return [...container.querySelectorAll("button")].map(button => button.textContent);
+}
+
+function openMenu(container: HTMLElement) {
+  if (!document.querySelector('[role="menu"]')) click(buttonByText(container, "More activity actions"));
+  return [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')];
+}
+
+function menuLabels(container: HTMLElement) {
+  return openMenu(container).map(item => item.textContent);
+}
+
+function chooseFromMenu(container: HTMLElement, label: string) {
+  click(openMenu(container).find(item => item.textContent === label)!);
+}
+
+function saveState(container: HTMLElement) {
+  return container.querySelector<HTMLElement>(".studio-editor-state [data-state]")?.dataset.state;
+}
+
+async function waitForSaved(container: HTMLElement) {
+  await waitFor(() => expect(saveState(container)).toBe("saved"));
+}
+
+/** The entry of the issue list that shows the message. The list is opened first when it is closed. */
+async function issueButton(container: HTMLElement, message: string) {
+  const find = () => [...container.querySelectorAll<HTMLButtonElement>('[aria-label="Issues"] button')].find(item => item.textContent?.includes(message));
+  await waitFor(() => {
+    if (!container.querySelector('[aria-label="Issues"]')) flushSync(() => container.querySelector<HTMLButtonElement>(".studio-editor-status-bar > button")?.click());
+    expect(find()).toBeDefined();
+  });
+  return find()!;
+}
+
 function buttonByText(container: HTMLElement, text: string) {
-  const button = [...container.querySelectorAll("button")].find(candidate => (candidate.textContent?.includes(text) || candidate.getAttribute("aria-label") === text))
-    ?? (text === "Save now" ? container.querySelector<HTMLButtonElement>("button.wf-save-button[aria-label='Save']") : null);
+  const button = [...container.querySelectorAll("button")].find(candidate => (candidate.textContent?.includes(text) || candidate.getAttribute("aria-label") === text));
   if (!button) throw new Error(`Button '${text}' not found. Available buttons: ${[...container.querySelectorAll("button")].map(candidate => `${candidate.textContent?.trim() || candidate.getAttribute("aria-label") || candidate.title}`).filter(Boolean).join(" | ")}`);
   return button;
 }
 
 function activityDefinitionBackLink(container: HTMLElement) {
   const link = [...container.querySelectorAll<HTMLAnchorElement>("nav[aria-label='Breadcrumb'] a")]
-    .find(candidate => candidate.textContent?.trim().startsWith("Activity Definition"));
+    .find(candidate => candidate.textContent?.trim() === "Activity definitions");
   if (!link) throw new Error("Activity Definition breadcrumb link not found.");
   return link;
 }
@@ -3750,9 +3427,8 @@ function pressKey(element: HTMLElement, key: string) {
 }
 
 function controlByLabel<T extends HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>(container: HTMLElement, text: string) {
-  const label = [...container.querySelectorAll("label")].find(candidate =>
-    [...candidate.querySelectorAll(":scope > span")].some(span => span.textContent?.trim() === text)
-  );
+  const label = [...container.querySelectorAll("label")].find(candidate => candidate.textContent?.trim() === text
+    || [...candidate.querySelectorAll(":scope > span")].some(span => span.textContent?.trim() === text));
   const control = label?.control;
   if (!control) throw new Error(`Control labelled '${text}' not found.`);
   return control as T;
@@ -3765,14 +3441,14 @@ function controlByAriaLabel<T extends HTMLInputElement | HTMLSelectElement | HTM
 }
 
 function categoryAddButton(container: HTMLElement, kind: "input" | "output" | "outcome") {
-  click(container.querySelector<HTMLButtonElement>(`.ad-authoring-view-tabs [data-tab-id="${kind}s"]`)!);
-  const button = container.querySelector<HTMLButtonElement>(`.ad-contract-editor .wf-properties-add`);
+  click(container.querySelector<HTMLButtonElement>(`[data-tab-id="${kind}s"]`)!);
+  const button = activeContractEditor(container).querySelector<HTMLButtonElement>(".wf-properties-add");
   if (!button) throw new Error(`Add ${kind} button not found.`);
   return button;
 }
 
 function showContractView(container: HTMLElement) {
-  const tab = container.querySelector<HTMLButtonElement>(".ad-authoring-view-tabs [data-tab-id='inputs']");
+  const tab = container.querySelector<HTMLButtonElement>("[data-tab-id='inputs']");
   if (!tab) throw new Error("Inputs tab not found.");
   click(tab);
 }
@@ -3785,7 +3461,7 @@ function contractListButton(container: HTMLElement, kind: "input" | "output" | "
 }
 
 function contractMemberPane(container: HTMLElement, kind: "input" | "output" | "outcome", referenceKey: string) {
-  const pane = container.querySelector<HTMLElement>(`.ad-contract-editor section.ad-contract-workbench-member[data-contract-kind="${kind}"][data-contract-reference-key="${referenceKey}"]`);
+  const pane = container.querySelector<HTMLElement>(`.ad-contract-editor section.ad-contract-member-details[data-contract-kind="${kind}"][data-contract-reference-key="${referenceKey}"]`);
   if (!pane) throw new Error(`Contract editor pane '${kind}:${referenceKey}' not found.`);
   return pane;
 }
@@ -3821,6 +3497,13 @@ function openDetails(element: Element) {
     (element as HTMLDetailsElement).open = true;
     element.dispatchEvent(new Event("toggle", { bubbles: true }));
   });
+}
+
+/** Every contract view stays mounted once visited, so take the editor of the visible one. */
+function activeContractEditor(container: HTMLElement) {
+  const editor = container.querySelector<HTMLElement>("[role='tabpanel']:not([hidden]) .ad-contract-editor");
+  if (!editor) throw new Error("No contract view is open.");
+  return editor;
 }
 
 async function waitForText(container: HTMLElement, text: string) {

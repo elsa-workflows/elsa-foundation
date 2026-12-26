@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { StudioActivityDefinitionImplementationEditorContribution } from "@elsa-workflows/studio-sdk";
 import type { ActivityAuthoringCapabilities } from "../activityDefinitionTypes";
-import { hasMigrationProviderChoice, migrationProviderChoices } from "../activityDefinitionDraftManagementShared";
+import { draftMigrationChoices, hasMigrationProviderChoice, migrationProviderChoices } from "../activityDefinitionDraftManagementShared";
 
 const editor = (providerKey: string, schemaVersion: string) => ({
   providerKey,
@@ -51,5 +51,14 @@ describe("activity definition migration targets", () => {
     expect(hasMigrationProviderChoice(current, [editor("graph", "1")], "clr-sequence", "1")).toBe(true);
     expect(hasMigrationProviderChoice(current, [], "clr-sequence", "1")).toBe(false);
     expect(migrationProviderChoices(current, [editor("graph", "1")], undefined, "1")).toEqual([]);
+  });
+
+  it("offers a draft only another implementation that Studio can edit", () => {
+    const current = capabilities([provider("graph", ["1"], [{ providerKey: "clr-sequence", schemaVersion: "1" }])]);
+    const graphEditor = [editor("graph", "1")];
+
+    expect(draftMigrationChoices(current, graphEditor, { providerKey: "graph", schemaVersion: "1" })).toEqual([]);
+    expect(draftMigrationChoices(current, graphEditor, { providerKey: "clr-sequence", schemaVersion: "1" })).toHaveLength(1);
+    expect(draftMigrationChoices(current, [], { providerKey: "clr-sequence", schemaVersion: "1" })).toEqual([]);
   });
 });

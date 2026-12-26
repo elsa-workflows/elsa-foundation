@@ -21,6 +21,7 @@ import {
   type ActivityDefinitionManagementView
 } from "./activityDefinitionTypes";
 import { newUpgradePath, upgradePlanPath, upgradesPath } from "../activity-upgrades/upgradePaths";
+import { defaultStudioPathNavigation } from "../shared/StudioLink";
 import { isActivityDefinitionTimestamp, formatActivityVersion, resolveActivityDefinitionTitle } from "../shared/workflowFormatting";
 import { activityDesignKeys, archiveActivityDefinition, classifyActivityDefinitionReadFailure, isInvalidActivityDefinitionCursor, redactActivityDefinitionManagementCache, restoreActivityDefinition, useActivityAuthoringCapabilities, useActivityDefinitions } from "./activityDesignApi";
 import { activityDefinitionDurationBucket, activityDefinitionResultBand, observeActivityDefinitions } from "./activityDefinitionObservability";
@@ -108,7 +109,6 @@ export function ActivityDefinitionsPage({
   // navigation then waits for the tab to return instead of taking over the active tab's address.
   const whenActive = useStudioWorkspaceWhenActive();
   const navigateToStudioPath = (path: string) => whenActive(() => navigateToStudioPathNow(path));
-  const routeRef = useRef(route);
   const navigationBlockedRef = useRef(false);
   const routeCollectionContextRef = useRef(readActivityHistoryMetadata()?.collection ?? null);
   const queryClient = useQueryClient();
@@ -168,15 +168,9 @@ export function ActivityDefinitionsPage({
   }, [context.baseUrl, initialScopeChanged, invalidateAuthorizationScope, restoredHistoryContext?.baseUrl]);
 
   useEffect(() => {
-    routeRef.current = route;
-  }, [route]);
-
-  useEffect(() => {
     const sync = () => {
-      if (navigationBlockedRef.current) {
-        writeRouteState(routeRef.current, "push", routeCollectionContextRef.current);
-        return;
-      }
+      // Leaving for another page also arrives here, before this page is gone.
+      if (window.location.pathname !== pagePath()) return;
       const nextHistoryRevision = ++historyRevisionRef.current;
       routeCollectionContextRef.current = readActivityHistoryMetadata()?.collection ?? null;
       setRoute(readRouteState());
@@ -209,7 +203,7 @@ export function ActivityDefinitionsPage({
         }
         void queryClient.invalidateQueries({ queryKey: activityDesignKeys.definitionCollections });
         navigate({ definitionId: null, section: null, draftId: null, versionId: null }, force);
-      }} onManage={section => navigate({ definitionId: route.definitionId, section, draftId: null, versionId: null, originDraftId: route.draftId, originVersionId: route.versionId, returnPlanId: route.returnPlanId })} onOpenDraft={(definitionId, draftId) => navigate({ definitionId, section: "editor", draftId, versionId: null, returnPlanId: route.returnPlanId }, true)} onOpenVersion={(definitionId, versionId) => navigate({ definitionId, section: "versions", draftId: null, versionId, originDraftId: route.draftId, originVersionId: route.versionId, returnPlanId: route.returnPlanId }, true)} onOpenStudioPath={navigateToStudioPath} /></WorkflowLazyBoundary>;
+      }} onManage={section => navigate({ definitionId: route.definitionId, section, draftId: null, versionId: null, originDraftId: route.draftId, originVersionId: route.versionId, returnPlanId: route.returnPlanId })} onOpenDraft={(definitionId, draftId) => navigate({ definitionId, section: "editor", draftId, versionId: null, returnPlanId: route.returnPlanId }, true)} onOpenVersion={(definitionId, versionId) => navigate({ definitionId, section: "editor", draftId: null, versionId, returnPlanId: route.returnPlanId }, true, true)} onOpenStudioPath={navigateToStudioPath} /></WorkflowLazyBoundary>;
     }
     return (
       <WorkflowLazyBoundary label="activity definition workbench">
@@ -233,9 +227,9 @@ export function ActivityDefinitionsPage({
   return <ActivityDefinitionCollection key={historyRevision} context={context} baseUrl={context.baseUrl} authorityRevision={authorizationRevision} authorizationInvalidating={authorizationInvalidating} activityEditors={activityEditors()} onHistoryContextChange={updateRouteCollectionContext} tools={collectionTools} onNavigateToTool={navigateToStudioPath} onOpen={(definitionId, section, publicationReview) => navigate({ definitionId, section: section ?? null, draftId: null, versionId: null, publicationReview })} onCreated={(definitionId, draftId) => navigate({ definitionId, section: "editor", draftId, versionId: null })} />;
 }
 
-function defaultStudioPathNavigation(path: string) {
-  window.history.pushState({}, "", path);
-  window.dispatchEvent(new PopStateEvent("popstate"));
+/** The address of this page, which the Agents area shows too. */
+function pagePath() {
+  return window.location.pathname === "/agents/definitions" ? "/agents/definitions" : "/workflows/activity-definitions";
 }
 
 function writeRouteState(route: RouteState, mode: "push" | "replace", collection?: ActivityCollectionHistoryContext | null) {
@@ -254,7 +248,7 @@ function writeRouteState(route: RouteState, mode: "push" | "replace", collection
   const metadata = readActivityHistoryMetadata(state) ?? {};
   if (collection === null) delete metadata.collection;
   else if (collection) metadata.collection = collection;
-  window.history[mode === "push" ? "pushState" : "replaceState"]({ ...state, [activityHistoryStateKey]: metadata }, "", qualifyStudioBackendPath(`${window.location.pathname === "/agents/definitions" ? "/agents/definitions" : "/workflows/activity-definitions"}${query ? `?${query}` : ""}`));
+  window.history[mode === "push" ? "pushState" : "replaceState"]({ ...state, [activityHistoryStateKey]: metadata }, "", qualifyStudioBackendPath(`${pagePath()}${query ? `?${query}` : ""}`));
 }
 
 function ActivityDefinitionCollection({ context, baseUrl, authorityRevision, authorizationInvalidating, activityEditors, onHistoryContextChange, tools, onNavigateToTool, onOpen, onCreated }: { context: StudioEndpointContext; baseUrl: string; authorityRevision: number; authorizationInvalidating: boolean; activityEditors: StudioActivityDefinitionImplementationEditorContribution[]; onHistoryContextChange(context: ActivityCollectionHistoryContext): void; tools: readonly CollectionTool[]; onNavigateToTool(path: string): void; onOpen(definitionId: string, section?: string | null, publicationReview?: boolean): void; onCreated(definitionId: string, draftId: string): void }) {

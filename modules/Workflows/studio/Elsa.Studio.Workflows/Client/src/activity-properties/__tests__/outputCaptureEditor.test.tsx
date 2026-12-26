@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { StudioActivityDescriptor, StudioEndpointContext } from "@elsa-workflows/studio-sdk";
 import { ActivityOutputsPanel } from "../ActivityOutputsPanel";
 import { canonicalizeStateForWire } from "../../workflow-model/activityInputWire";
-import { InspectorPanel } from "../InspectorPanel";
+import { InspectorPanel } from "./InspectorPanel";
 import type { ActivityNode, VisibleVariableView } from "../../workflow-model/workflowTypes";
 import { chooseFieldAction } from "../../__tests__/fieldMenu";
 import { fieldMenuTrigger } from "../FieldMenu";

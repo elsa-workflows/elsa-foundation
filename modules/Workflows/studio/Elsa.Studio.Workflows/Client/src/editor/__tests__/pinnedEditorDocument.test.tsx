@@ -20,7 +20,7 @@ let root: Root;
 let container: HTMLDivElement;
 function Probe() {
   editable = useWorkflowDocument();
-  workspace = usePinnedEditorDocument({ document: editable, context: currentContext, definitionId: "definition", catalog: [writeLine] });
+  workspace = usePinnedEditorDocument({ mayEdit: true, document: editable, context: currentContext, definitionId: "definition", catalog: [writeLine] });
   const bridge = { draft: editable.state.draft, details: { definition: { id: "definition" } } as WorkflowDefinitionDetails,
     catalog: [writeLine], document: workspace, holdForReview: () => false, reviewHeld: false, canEdit: workspace.canEdit, setStatus: () => {}, setError: () => {} };
   useWorkflowGraphOperationBatch(bridge);

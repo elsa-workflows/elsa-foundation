@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { untilNextUndoStep } from "../workflowEditor";
 
 test.setTimeout(60_000);
 const node = (page: Page, id = "collection-owner") => page.locator(`.react-flow__node[data-id="${id}"]`);
@@ -32,17 +33,18 @@ for (const host of ["workflow", "activity"]) test(`${host}: case wires follow re
 
   await selectCases(page);
   const first = cases(page).getByRole("textbox", { name: "Case 1 label", exact: true });
+  await untilNextUndoStep(page);
   await first.fill("Accepted"); await first.press("Enter");
   await expect(port(page, "Accepted")).toBeVisible();
   await expect(port(page, "Approved")).toHaveCount(0);
   await save(page, host);
   await expect.poll(() => saved(page)).toEqual([{ ...original, source: { ...original.source, port: "Accepted" } }]);
 
-  await page.getByRole("button", { name: /^Undo(?: Activity Graph edit)?$/ }).click();
+  await page.getByRole("button", { name: "Undo", exact: true }).click();
   await expect(port(page, "Approved")).toBeVisible();
   await save(page, host);
   await expect.poll(() => saved(page)).toEqual([original]);
-  await page.getByRole("button", { name: /^Redo(?: Activity Graph edit)?$/ }).click();
+  await page.getByRole("button", { name: "Redo", exact: true }).click();
   await expect(port(page, "Accepted")).toBeVisible();
   await selectCases(page);
   await cases(page).getByRole("button", { name: "Move case 1 down", exact: true }).click();
@@ -67,7 +69,7 @@ for (const host of ["workflow", "activity"]) test(`${host}: case wires follow re
   await expect(page.locator(".react-flow__edge")).toHaveCount(0);
   await save(page, host);
   await expect.poll(() => saved(page)).toEqual([]);
-  await page.getByRole("button", { name: /^Undo(?: Activity Graph edit)?$/ }).click();
+  await page.getByRole("button", { name: "Undo", exact: true }).click();
   await expect(port(page, "Accepted")).toBeVisible();
   await expect(page.locator(".react-flow__edge")).toHaveCount(1);
   await save(page, host);

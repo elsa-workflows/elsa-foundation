@@ -220,17 +220,15 @@ public sealed class RuntimeInputBindingCompiler(
             throw SecretBindingDiagnostics.VariableDefaultRefused(nodeId, variable.ReferenceKey);
         if (variable.Default is not null)
         {
-            initialBinding = WithValuePolicies(WorkflowValuePolicies.Off).Compile(
-                nodeId,
-                new InputDefinition(
-                    variable.ReferenceKey,
-                    variable.Name,
-                    variable.Type,
-                    null,
-                    variable.Name,
-                    Category: null,
-                    IsNullable: true),
-                ReadVariableDefault(variable.Type, variable.Default));
+            var input = new InputDefinition(
+                variable.ReferenceKey,
+                variable.Name,
+                variable.Type,
+                null,
+                variable.Name,
+                Category: null,
+                IsNullable: true);
+            initialBinding = WithValuePolicies(WorkflowValuePolicies.Off).Compile(nodeId, input, ReadVariableDefault(input, variable.Default));
             if (initialBinding.Source != RuntimeInputBindingSource.Literal)
                 throw new ArgumentException($"Variable '{variable.ReferenceKey}' on activity node '{nodeId}' requires a persistable literal initial binding.");
         }
@@ -242,26 +240,36 @@ public sealed class RuntimeInputBindingCompiler(
     internal string? ResolveStorageDriver(string? driverKey, TypeReference type, string member) =>
         StorageDriverChoice.Resolve(storageDrivers, driverKey, type.Alias, member);
 
-    private static ArgumentValue ReadVariableDefault(TypeReference type, ArgumentValue authored)
+    // Studio keeps the source text of a default so that editing cannot round its numeric tokens. Text that doesn't hold
+    // the JSON the type needs goes on unchanged, and the literal conversion refuses it with VF-COER-001.
+    private ArgumentValue ReadVariableDefault(InputDefinition variable, ArgumentValue authored)
     {
-        if (type.CollectionKind is not (CollectionKind.Array or CollectionKind.List or CollectionKind.HashSet) ||
-            !string.Equals(authored.ExpressionType, LiteralExpressionType, StringComparison.OrdinalIgnoreCase) ||
+        if (!string.Equals(authored.ExpressionType, LiteralExpressionType, StringComparison.OrdinalIgnoreCase) ||
             authored.Value is not { ValueKind: JsonValueKind.String } text)
             return authored;
 
-        // Studio keeps the array's source text so editing cannot round its numeric tokens.
-        // Leave malformed and non-array text to the normal VF-COER-001 conversion path.
+        var isCollection = variable.Type.CollectionKind is CollectionKind.Array or CollectionKind.List or CollectionKind.HashSet;
+        if (!isCollection && !IsNumberOrBoolean(ResolveInputType(variable)))
+            return authored;
+
         try
         {
             using var document = JsonDocument.Parse(text.GetString()!);
-            return document.RootElement.ValueKind == JsonValueKind.Array
-                ? authored with { Value = document.RootElement }
-                : authored;
+            var matches = isCollection
+                ? document.RootElement.ValueKind == JsonValueKind.Array
+                : document.RootElement.ValueKind is JsonValueKind.Number or JsonValueKind.True or JsonValueKind.False;
+            return matches ? authored with { Value = document.RootElement } : authored;
         }
         catch (JsonException)
         {
             return authored;
         }
+    }
+
+    private static bool IsNumberOrBoolean(Type type)
+    {
+        var value = Nullable.GetUnderlyingType(type) ?? type;
+        return value == typeof(decimal) || value.IsPrimitive && value != typeof(char);
     }
 
     RuntimeInputBinding IActivityTemplateInputBindingCompiler.PinAssignmentSourceConversion(

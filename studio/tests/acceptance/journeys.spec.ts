@@ -60,7 +60,7 @@ import { stepWorkflowStateJourney } from "./stepWorkflowStateJourney";
 import { logStepJourney } from "./logStepJourney";
 import { runErrorStepNamesJourney } from "./runErrorStepNamesJourney";
 import { switchMatchAnyJourney } from "./switchMatchAnyJourney";
-import { editorViews, reviewPublication, saveStatus, saveWorkflow, setAutosave } from "../workflowEditor";
+import { activityEditorViews, editorViews, expectSaved, issueList, issuesToggle, openContractMember, openIssues, reviewPublication, saveStatus, saveWorkflow, setAutosave } from "../workflowEditor";
 
 async function capture(page: Page, info: TestInfo, name: string) {
   await assertToastPlacementHolds(page);
@@ -509,7 +509,7 @@ test("agent authoring and navigation", async ({ page }, info) => {
   await expect(instructions).toBeVisible();
   await instructions.fill("Proofread the supplied text and return concise suggestions.");
   await instructions.press("Tab");
-  await expect(page.locator(".wf-editor-save-status")).toHaveText("Saved", { timeout: 30_000 });
+  await expectSaved(page);
   await page.reload();
   await expect(instructions).toHaveValue("Proofread the supplied text and return concise suggestions.");
   // Advanced settings is the shared collapsed disclosure (AdvancedSection), closed until asked for.
@@ -525,77 +525,61 @@ test("agent authoring and navigation", async ({ page }, info) => {
   await capture(page, info, "advanced-settings");
   await advanced.press("Enter");
   await expect(advanced).toHaveAttribute("aria-expanded", "false");
-  const tabs = page.getByRole("tablist", { name: "Activity Definition authoring views" });
-  await expect(tabs.getByRole("tab")).toHaveText(["Designer", "Inputs (0)", "Outputs (0)", "Outcomes (1)"]);
+  const tabs = activityEditorViews(page);
+  await expect(tabs.getByRole("tab")).toHaveText([/^Designer/, /^Inputs\s*0/, /^Outputs\s*0/, /^Outcomes\s*1/, /^Code/]);
   for (const kind of ["input", "output"] as const) {
-    await tabs.getByRole("tab", { name: kind === "input" ? "Inputs (0)" : "Outputs (0)", exact: true }).click();
+    await tabs.getByRole("tab", { name: kind === "input" ? /^Inputs/ : /^Outputs/ }).click();
     await expect(page.getByText(`No ${kind}s defined.`, { exact: true })).toBeVisible();
     await capture(page, info, `${kind}s`);
-    const view = page.locator(".ad-public-interface-view");
+    const view = page.getByRole("tabpanel", { name: kind === "input" ? /^Inputs/ : /^Outputs/ });
     await view.getByRole("button", { name: `Add ${kind}`, exact: true }).click();
     await expect(view.getByRole("textbox", { name: `${kind === "input" ? "Input" : "Output"} name`, exact: true })).toBeFocused();
     await view.getByRole("button", { name: "Cancel", exact: true }).click();
     await view.getByRole("button", { name: `Add ${kind}`, exact: true }).click();
     await view.getByRole("textbox", { name: `${kind === "input" ? "Input" : "Output"} name`, exact: true }).fill(kind === "input" ? "Topic" : "Result");
     await view.getByRole("button", { name: `Add ${kind}`, exact: true }).last().click();
-    const member = view.locator(`[data-contract-kind="${kind}"][data-contract-selected="true"]`);
-    const settings = member.getByRole("tablist", { name: "Member settings", exact: true });
-    const nameControl = kind === "input" ? member.getByRole("textbox", { name: "Name", exact: true }) : view.locator("tr[data-contract-row-kind='output']").getByRole("textbox", { name: "Name", exact: true });
-    await expect(nameControl).toBeFocused();
-    await expect(page.locator(".wf-editor-save-status")).toHaveText("Saved", { timeout: 30_000 });
-    const key = member.getByRole("textbox", { name: "Stable reference key", exact: true });
+    const name = kind === "input" ? "Topic" : "Result";
+    const { row, details } = await openContractMember(page, kind, name);
+    await expect(row.getByRole("textbox", { name: "Name", exact: true })).toBeFocused();
+    await expectSaved(page);
+    const defaultValue = details.getByRole("textbox", { name: "Default value", exact: true });
     if (kind === "input") {
-      await member.getByRole("combobox", { name: "Default", exact: true }).selectOption("literal");
-      await member.getByRole("textbox", { name: "Value", exact: true }).fill("A retained topic");
+      await details.getByRole("combobox", { name: "Default", exact: true }).selectOption("literal");
+      await defaultValue.fill("A retained topic");
     }
-    await capture(page, info, `${kind}-general`);
-    if (kind === "input") {
-      await settings.getByRole("tab", { name: "General", exact: true }).focus();
-      await page.keyboard.press("ArrowRight");
-      await expect(settings.getByRole("tab", { name: "Presentation", exact: true })).toBeFocused();
-    } else {
-      await member.getByRole("button", { name: "Presentation", exact: true }).click();
-    }
-    await member.getByRole("textbox", { name: /^Display name/ }).fill(kind === "input" ? "Writing topic" : "Written result");
-    await member.getByRole("combobox", { name: /^Category/ }).fill("Writing");
-    await member.getByRole("spinbutton", { name: "Order", exact: true }).fill("2");
-    await capture(page, info, `${kind}-presentation`);
-    if (kind === "input") await settings.getByRole("tab", { name: "Advanced", exact: true }).click();
-    else await member.getByRole("button", { name: "Advanced", exact: true }).click();
-    if (kind === "input") await expect(member.getByRole("combobox", { name: "Storage provider", exact: true })).toBeVisible();
-    await expect(member.getByText("Type alias", { exact: true })).toHaveCount(0);
+    const category = details.getByRole("combobox", { name: "Category", exact: true });
+    await details.getByRole("textbox", { name: "Display name", exact: true }).fill(kind === "input" ? "Writing topic" : "Written result");
+    await category.fill("Writing");
+    await capture(page, info, `${kind}-details`);
+    const advanced = details.getByRole("button", { name: "Advanced", exact: true });
+    await advanced.press("Enter");
+    const order = details.getByRole("spinbutton", { name: "Order", exact: true });
+    await order.fill("2");
+    await expect(details.getByRole("combobox", { name: "Storage", exact: true })).toBeVisible();
     await capture(page, info, `${kind}-advanced`);
-    if (kind === "input") await expect(key).toHaveValue("topic");
+    const key = details.getByRole("textbox", { name: "Reference key", exact: true });
+    await expect(key).toHaveValue(name.toLowerCase());
     await key.fill(`${kind}-writing`);
-    await member.getByRole("button", { name: "Apply key", exact: true }).click();
-    await expect(member.getByRole("button", { name: "Apply key", exact: true })).toBeDisabled();
-    if (kind === "input") {
-      await settings.getByRole("tab", { name: "General", exact: true }).click();
-      await expect(member.getByRole("textbox", { name: "Value", exact: true })).toHaveValue("A retained topic");
-      await member.getByRole("button", { name: "Apply default", exact: true }).click();
-    }
-    await expect(page.locator(".wf-editor-save-status")).toHaveText("Saved", { timeout: 30_000 });
+    await key.press("Enter");
+    if (kind === "input") await expect(defaultValue).toHaveValue("A retained topic");
+    await expectSaved(page);
     await page.reload();
-    await page.getByRole("tablist", { name: "Activity Definition authoring views" }).getByRole("tab", { name: kind === "input" ? "Inputs (1)" : "Outputs (1)", exact: true }).click();
-    await view.locator(`button[data-member-kind="${kind}"][data-member-reference-key="${kind}-writing"]`).click();
-    const saved = page.locator(`[data-contract-kind="${kind}"][data-contract-selected="true"]`);
-    if (kind === "input") await expect(saved.getByRole("textbox", { name: "Value", exact: true })).toHaveValue("A retained topic");
-    if (kind === "input") await saved.getByRole("tab", { name: "Presentation", exact: true }).click();
-    else await saved.getByRole("button", { name: "Presentation", exact: true }).click();
-    await expect(saved.getByRole("combobox", { name: /^Category/ })).toHaveValue("Writing");
-    await expect(saved.getByRole("spinbutton", { name: "Order", exact: true })).toHaveValue("2");
-    if (kind === "input") await saved.getByRole("tab", { name: "Advanced", exact: true }).click();
-    else await saved.getByRole("button", { name: "Advanced", exact: true }).click();
-    await expect(saved.getByRole("textbox", { name: "Stable reference key", exact: true })).toHaveValue(`${kind}-writing`);
+    await activityEditorViews(page).getByRole("tab", { name: kind === "input" ? /^Inputs/ : /^Outputs/ }).click();
+    await openContractMember(page, kind, name);
+    if (kind === "input") await expect(defaultValue).toHaveValue("A retained topic");
+    await expect(category).toHaveValue("Writing");
+    await advanced.press("Enter");
+    await expect(order).toHaveValue("2");
+    await expect(key).toHaveValue(`${kind}-writing`);
   }
-  await tabs.getByRole("tab", { name: "Outcomes (1)", exact: true }).click();
-  // An agent always emits its one Done outcome: the contract table shows it emitted and locked, with no name field.
+  await tabs.getByRole("tab", { name: /^Outcomes/ }).click();
+  // An agent always emits its one Done outcome: the contract table shows it emitted and locked.
   const outcome = page.getByRole("region", { name: "Outcomes editor", exact: true }).getByRole("row")
     .filter({ has: page.getByRole("checkbox", { name: "Done emitted", exact: true }) });
   const emitted = outcome.getByRole("checkbox", { name: "Done emitted", exact: true });
   await expect(emitted).toBeChecked();
   await expect(emitted).toBeDisabled();
-  await expect(outcome.getByRole("textbox", { name: "Name", exact: true })).toHaveCount(0);
+  await expect(outcome.getByRole("textbox", { name: "Name", exact: true })).toBeDisabled();
   if ((info.project.use.viewport?.width ?? 0) >= 1440) {
     const build = await showAreaPages(page, "Build");
     await expect(build.getByRole("link", { name: "Agents", exact: true }).locator("svg.lucide-bot")).toBeVisible();
@@ -754,42 +738,28 @@ test("publication blockers explain how to correct agent settings", async ({ page
   const instructions = editor.getByRole("textbox", { name: /^Instructions/ });
   await instructions.fill("");
   await instructions.press("Tab");
-  await expect(page.locator(".wf-editor-save-status")).toHaveText("Saved", { timeout: 30_000 });
-  const publish = page.locator(".studio-split-button-primary");
-  await publish.click();
-  const dialog = page.getByRole("dialog", { name: "Review & publish", exact: true });
-  const blockers = dialog.locator(".ad-publication-blockers");
-  await expect(blockers.getByRole("heading", { name: "Resolve these issues before publishing", exact: true })).toBeVisible();
-  await expect(blockers.getByText("Agent instructions are required.", { exact: true })).toBeVisible();
-  await expect(blockers.getByText("A complete model connection has not been selected.", { exact: true })).toBeVisible();
-  await expect(blockers.getByRole("button", { name: "Edit instructions", exact: true })).toHaveCount(1);
-  await expect(blockers.getByRole("button", { name: "Choose model connection", exact: true })).toHaveCount(1);
-  await expect(dialog.getByRole("button", { name: "Publish 1.0.0", exact: true })).toBeDisabled();
-  await expect(dialog.getByText("Review the provider documentation for this diagnostic code.", { exact: true })).toHaveCount(0);
+  await expectSaved(page);
+  const instructionsIssue = issueList(page).getByRole("button", { name: /Agent instructions are required\./ });
+  const modelIssue = issueList(page).getByRole("button", { name: /A complete model connection has not been selected\./ });
+  await expect(issuesToggle(page)).toHaveText("2 issues");
+  await page.getByRole("button", { name: "Publish", exact: true }).click();
+  await expect(instructionsIssue).toBeVisible();
+  await expect(modelIssue).toBeVisible();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
   await capture(page, info, "blocked");
-  await blockers.getByRole("button", { name: "Edit instructions", exact: true }).press("Enter");
-  await expect(dialog).toBeHidden();
+  await instructionsIssue.press("Enter");
   await expect(instructions).toBeFocused();
   await capture(page, info, "instructions-focused");
   await instructions.fill("Proofread the supplied text and return concise suggestions.");
   await instructions.press("Tab");
-  await expect(page.locator(".wf-editor-save-status")).toHaveText("Saved", { timeout: 30_000 });
-  await publish.click();
-  await dialog.getByRole("button", { name: /Prepare publication|Check again/, exact: true }).click();
-  await expect(blockers.getByText("A complete model connection has not been selected.", { exact: true })).toBeVisible();
-  await expect(blockers.getByRole("button", { name: "Edit instructions", exact: true })).toHaveCount(0);
+  await expectSaved(page);
+  await expect(issuesToggle(page)).toHaveText("1 issue");
+  await expect(instructionsIssue).toHaveCount(0);
   await capture(page, info, "model-blocked");
-  await blockers.getByRole("button", { name: "Choose model connection", exact: true }).press("Enter");
-  await expect(dialog).toBeHidden();
+  await openIssues(page); // a phone closes the list when it shows the place of an issue
+  await modelIssue.press("Enter");
   await expect(editor.getByRole("combobox", { name: /^Model connection/ })).toBeFocused();
   await expect(editor.getByText(/There are no model connections you can use yet/)).toBeVisible();
-  await capture(page, info, "model-focused");
-  await publish.click();
-  await blockers.getByRole("button", { name: "Check again", exact: true }).click();
-  await expect(blockers.getByRole("button", { name: "Choose model connection", exact: true })).toBeVisible();
-  await blockers.getByRole("button", { name: "Return to editor", exact: true }).click();
-  await expect(dialog).toBeHidden();
-  await expect(publish).toBeFocused();
   await capture(page, info, "completed");
 });
 

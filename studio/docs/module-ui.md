@@ -296,7 +296,7 @@ export function ChecklistEditor({ name, savedSteps, onPublish }: { name: string;
 | `secondaryAction` | Trying the item out, such as a test run. It has the same fields as the primary action, but errors don't stop it. |
 | `history` | Undo and Redo. |
 | `issues`, `checking` | Everything that is wrong now. `onSelect` brings the user to the problem, also when it is in another view; leave it out when there is no such place. `detail` adds a line on where it is and what to try, and `fix` a button that corrects it at once. After the server refused something, open the list with `showIssues()` on the `ref` of the page. Pass an empty list when all is well: without it there is no status bar. An issue with `tone: "warning"` doesn't stop the primary action. Set `checking` while the server still looks, or to a text that says what the check waits for, such as "Save to check for issues"; the primary action stays available, so the server has to check again. |
-| `views` | The tabs. A view is mounted when it is first opened and keeps its state while another one is shown. |
+| `views` | The tabs. `count` shows how many items a view holds, also when there are none. A view is mounted when it is first opened and keeps its state while another one is shown. |
 | `menu` | The less used actions on the whole item. |
 | `loading`, `error`, `onRetry` | Loading the item. Leave the other props out until it is there. |
 | `notice` | Feedback on an action that isn't a save, such as a failed publish. |

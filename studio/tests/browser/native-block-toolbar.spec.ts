@@ -2,26 +2,10 @@ import { expect, test } from "@playwright/test";
 
 for (const width of [360, 390]) for (const mode of ["light", "dark"]) {
   test(`block commands stay inside the phone canvas at ${width} ${mode}`, async ({ page }, info) => {
-    await page.setViewportSize({ width: 1440, height: 1000 });
+    await page.setViewportSize({ width, height: 900 });
     await page.goto(`/?mode=activity-duplicate-editor&host=activity&composition=sequence&appearance=${mode}`);
     await page.locator('.wf-sequence-step[data-id="write-one"]').press("Enter");
-    await expect(page.getByRole("button", { name: "Collapse inspector panel", exact: true })).toBeVisible();
-    await page.setViewportSize({ width, height: 900 });
-    const expandInspector = page.getByRole("button", { name: "Expand inspector panel", exact: true });
-    await expect(expandInspector).toBeVisible();
-    await expandInspector.click();
-    await expect(page.getByRole("button", { name: "Collapse inspector panel", exact: true })).toBeVisible();
-    const canvas = page.locator(".wf-canvas-shell");
     const commands = page.getByRole("group", { name: "Named block commands", exact: true });
-    // A phone-width inspector is a sheet (#4695): the canvas waits behind it rather than being
-    // squeezed beside it. Named block commands may live on the editor toolbar (outside the canvas).
-    await expect(canvas).toBeHidden();
-    await expect(page.getByRole("button", { name: "Back to canvas", exact: true })).toBeVisible();
-    await page.screenshot({ path: info.outputPath("inspector-sheet.png"), fullPage: true });
-
-    await page.getByRole("button", { name: "Collapse inspector panel", exact: true }).click();
-    const palette = page.getByRole("button", { name: "Collapse activities panel", exact: true });
-    if (await palette.isVisible()) await palette.click();
     const trigger = commands.getByRole("button", { name: "Blocks", exact: true });
     await trigger.click();
     const create = page.getByRole("menuitem", { name: "Create Sequence block", exact: true });

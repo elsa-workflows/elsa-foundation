@@ -167,12 +167,8 @@ test("keeps a renamed template open when leaving would lose a failed metadata sa
   await page.getByRole("textbox", { name: "Workflow name", exact: true }).fill("Keep my renamed template");
   await page.getByRole("tab", { name: "Designer", exact: true }).click();
   await page.getByRole("link", { name: "Templates", exact: true }).click();
-  const editor = page.locator("[data-studio-workflow-editor]");
-  await expect(editor).toHaveAttribute("inert", "");
-  await expect(editor).toHaveAttribute("aria-busy", "true");
-  await page.evaluate(() => window.dispatchEvent(new KeyboardEvent("keydown", { key: "z", ctrlKey: true, bubbles: true, cancelable: true })));
+  await page.getByRole("dialog", { name: "Discard unsaved changes?", exact: true }).getByRole("button", { name: "Keep editing", exact: true }).click();
   await expect(page.getByRole("alert").filter({ hasText: "The server did not accept the name and description." })).toBeVisible();
-  await expect(editor).not.toHaveAttribute("inert", "");
   await views.getByRole("tab", { name: "Variables", exact: true }).click();
   await expect(page.getByRole("textbox", { name: "Variable name", exact: true })).toHaveCount(1);
   await views.getByRole("tab", { name: "Properties", exact: true }).click();

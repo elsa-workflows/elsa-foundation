@@ -7,8 +7,8 @@ import { ActivityDefinitionManagementDialogActions, ActivityDefinitionManagement
 import {
   choiceValue,
   contractSummary,
-  draftMutationError,
-  migrationProviderChoices
+  draftMigrationChoices,
+  draftMutationError
 } from "./activityDefinitionDraftManagementShared";
 
 export function ActivityDefinitionProviderMigrationDialog({
@@ -26,9 +26,8 @@ export function ActivityDefinitionProviderMigrationDialog({
 }) {
   const capabilitiesQuery = useActivityAuthoringCapabilities(context);
   const choices = useMemo(
-    () => migrationProviderChoices(capabilitiesQuery.data, activityEditors, draft.provider.providerKey, draft.provider.schemaVersion)
-      .filter(item => item.providerKey !== draft.provider.providerKey || item.schemaVersion !== draft.provider.schemaVersion),
-    [activityEditors, capabilitiesQuery.data, draft.provider.providerKey, draft.provider.schemaVersion]
+    () => draftMigrationChoices(capabilitiesQuery.data, activityEditors, draft.provider),
+    [activityEditors, capabilitiesQuery.data, draft.provider]
   );
   const [target, setTarget] = useState("");
   const [submitting, setSubmitting] = useState(false);
@@ -39,9 +38,9 @@ export function ActivityDefinitionProviderMigrationDialog({
   }, [choices, target]);
 
   const choice = choices.find(item => choiceValue(item) === target);
-  const canSubmit = Boolean(!submitting && choice?.contribution);
+  const canSubmit = !submitting && Boolean(choice);
   const submit = async () => {
-    if (!canSubmit || !choice) return;
+    if (submitting || !choice) return;
     setSubmitting(true);
     setError(null);
     try {

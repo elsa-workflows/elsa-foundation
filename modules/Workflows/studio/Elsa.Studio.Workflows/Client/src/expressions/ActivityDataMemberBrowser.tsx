@@ -135,7 +135,7 @@ export function ActivityDataMemberBrowser({ host, target, result, current, docke
       // Source rows and detail-view controls can receive explicit focus before this deferred frame runs.
       // Keep that choice so Enter cannot be redirected to another control while the view settles.
       const active = panel.ownerDocument.activeElement;
-      if (docked && active !== panel.ownerDocument.body && !panel.contains(active)) return;
+      if (docked && active !== panel.ownerDocument.body && active !== panel.closest(".wf-data-chooser-panel") && !panel.contains(active)) return;
       if (panel.contains(active) && (pathKey === "sources" || focusedPath.current === pathKey || active !== committedFocus)) {
         focusedPath.current = pathKey;
         return;
@@ -145,6 +145,12 @@ export function ActivityDataMemberBrowser({ host, target, result, current, docke
     });
     return () => cancelAnimationFrame(frame);
   }, [docked, packet, pending, selection]);
+
+  // The row that opened this source, or the Retry button, is gone. Until the members are here, the focus waits on Back.
+  useLayoutEffect(() => {
+    const panel = rootRef.current;
+    if (selection && !packet && panel?.ownerDocument.activeElement === panel?.ownerDocument.body) panel?.querySelector("button")?.focus();
+  }, [error, packet, selection]);
 
   const open = (source: ActivityDataBinding | undefined, sourceId: string | undefined, label: string, path: string[], choose = false,
     parameterSource?: ActivityDataParameterSource) => {
@@ -252,7 +258,7 @@ export function ActivityDataMemberBrowser({ host, target, result, current, docke
       {families.length === 0 ? <p className="wf-data-chooser-note">{wanted ? "No data has this name." : "No earlier data is available for this input."}</p> : null}
       {result.hasMoreSources ? <p className="wf-data-chooser-note">More sources exist than this browser can show.</p> : null}
     </>}
-    {(docked ? choosing && host.saving : pending || refreshing) ? <p className="wf-data-chooser-note" role="status">Updating for your latest changes…</p> : null}
+    {(docked ? pending && host.saving && packet?.selection !== selection : pending || refreshing) ? <p className="wf-data-chooser-note" role="status">Updating for your latest changes…</p> : null}
   </div>;
 }
 

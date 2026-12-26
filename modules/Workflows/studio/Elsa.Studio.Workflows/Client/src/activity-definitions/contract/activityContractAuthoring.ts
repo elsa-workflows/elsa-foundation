@@ -8,7 +8,6 @@ import type {
   ActivityOutputContract
 } from "../activityDefinitionTypes";
 
-export type ActivityContractMemberKind = "input" | "output" | "outcome";
 export type ActivityDefaultMode = "none" | "literal" | "expression";
 
 export function authorableContractTypes(capabilities: ActivityAuthoringCapabilities | undefined) {
@@ -122,6 +121,11 @@ export function createOutputContract(
   };
 }
 
+/** A display name that only repeats the name follows it. */
+export function renameMember<T extends ActivityInputContract | ActivityOutputContract | ActivityOutcomeContract>(member: T, name: string): T {
+  return { ...member, name, ...("displayName" in member && member.displayName === member.name ? { displayName: name } : {}) };
+}
+
 export function createOutcomeContract(name: string, contract: ActivityContract): ActivityOutcomeContract {
   return {
     referenceKey: generateReferenceKey(name, contract.outcomes.map(member => member.referenceKey)),
@@ -156,14 +160,21 @@ export function serializeDefaultValue(value: unknown) {
   return JSON.stringify(value, null, 2);
 }
 
-export function parseLiteralDefault(source: string): { ok: true; value: unknown } | { ok: false; error?: string } {
+type ParsedDefault = { ok: true; value: unknown } | { ok: false; error: string };
+
+export function parseLiteralDefault(source: string): ParsedDefault {
   try {
     const value = JSON.parse(source) as unknown;
     if (hasLossyJsonNumbers(source)) return { ok: false, error: "This JSON number cannot be saved without losing precision. Use a JSON variable or binding." };
     return { ok: true, value };
   } catch {
-    return { ok: false };
+    return { ok: false, error: "Enter one valid JSON value." };
   }
+}
+
+export function parseNumberDefault(source: string): ParsedDefault {
+  const isNumber = /^-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?$/.test(source) && Number.isFinite(Number(source));
+  return isNumber ? { ok: true, value: Number(source) } : { ok: false, error: "Enter one number." };
 }
 
 export function selectTypeForMember<T extends ActivityInputContract | ActivityOutputContract>(

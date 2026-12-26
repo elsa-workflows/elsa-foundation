@@ -6,6 +6,7 @@ type WorkflowLazyBoundaryProps = {
   children: React.ReactNode;
   recoveryAction?: { label: string; onClick: () => void };
   backdropOptOut?: boolean;
+  onFailure?(): void;
 };
 
 type WorkflowLazyBoundaryState = {
@@ -25,6 +26,7 @@ export class WorkflowLazyBoundary extends Component<WorkflowLazyBoundaryProps, W
 
   componentDidCatch(error: Error, info: React.ErrorInfo) {
     console.error(`[workflow.lazy-boundary] ${this.props.label} failed.`, error, info);
+    this.props.onFailure?.();
   }
 
   render() {
@@ -35,7 +37,7 @@ export class WorkflowLazyBoundary extends Component<WorkflowLazyBoundaryProps, W
           <strong>Unable to load {this.props.label}</strong>
           <span>{chunkFailure
             ? "The Studio module may have been updated while this page was open."
-            : "This workflow surface encountered an unexpected error."}</span>
+            : "Something went wrong here. Reload the page to try again."}</span>
           <StudioButton type="button" className="wf-lazy-reload" onClick={() => window.location.reload()}>
             Reload page
           </StudioButton>
@@ -73,7 +75,7 @@ export class WorkflowLazyBoundary extends Component<WorkflowLazyBoundaryProps, W
   }
 }
 
-export function isWorkflowChunkLoadFailure(error: unknown) {
+function isWorkflowChunkLoadFailure(error: unknown) {
   const failure = error instanceof Error ? error : new Error(String(error));
   return failure.name === "ChunkLoadError" || /dynamically imported module|loading chunk|importing a module script|failed to load module script|unable to preload css|does not provide an export named/i.test(failure.message);
 }
