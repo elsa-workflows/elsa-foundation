@@ -735,6 +735,36 @@ public sealed class EngineActivationCoordinator(
         return result == PeerRefreshResult.Applied;
     }
 
+    /// <summary>
+    /// Serves the publication <paramref name="source"/> names if another host made it since this one last looked. One that
+    /// this host can't serve stays unserved, and changes nothing for the others.
+    /// </summary>
+    internal async ValueTask ServePeerPublicationAsync(WorkflowExecutableSourceReference source, CancellationToken cancellationToken) =>
+        await serving.RunAsync(async () =>
+        {
+            var slot = (await authority.ListByDefinitionAsync(source.DefinitionId, cancellationToken))
+                .FirstOrDefault(slot => slot.SlotId == source.SlotId && slot.ActiveActivationId == source.ActivationId);
+            if (slot is not { ActiveActivationId: { } activation } || serving.Find(slot.SlotId)?.IsNamedBy(slot) == true)
+                return false;
+
+            var material = new EnginePeerRouteGuard(sourceReferenceStore, executableStore, serving, ActivityRegistry);
+            var stamp = new WorkflowActivationStamp(slot.SlotId, slot.WorkflowDefinitionId, slot.SlotName, activation, slot.Revision);
+            if (await ReadPeerPublicationAsync(stamp, material, cancellationToken) is not { } publication)
+                return false;
+
+            try { serving.Apply(serving.Plan(slot.SlotId, publication)); }
+            catch (ServedTriggerConflictException conflict)
+            {
+                // Its route can belong to a publication that is gone. The next refresh sees both.
+                logger?.LogWarning(conflict, "Activation {ActivationId} can't be served on this peer yet", activation);
+                return false;
+            }
+
+            // It is served now, so no refresh would apply its triggers later.
+            await ApplyTriggerIndexesAsync(CancellationToken.None);
+            return true;
+        }, cancellationToken);
+
     private enum PeerRefreshResult { Unchanged, Applied, Moved }
 
     private async ValueTask<(WorkflowActivationSlot? Slot, bool Stable)> ReadServingSlotAsync(
