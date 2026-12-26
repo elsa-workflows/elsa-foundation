@@ -61,6 +61,7 @@ import { capabilityIds, hasCapabilityLink } from "../shared/capabilities";
 import { getDialogs } from "../shared/dialogs";
 import { getNotifications, useNotificationGuard } from "../shared/notifications";
 import { useUndoShortcuts } from "../editor/useUndoShortcuts";
+import { useMayEditActivities } from "../shared/useMayManageActivities";
 import { WorkflowLazyBoundary } from "../shared/WorkflowLazyBoundary";
 import { workflowPermissions } from "../shared/workflowPermissions";
 import { StudioLink, type StudioLinkTarget } from "../shared/StudioLink";
@@ -80,7 +81,7 @@ type ManagementSection = "drafts" | "versions" | "overview" | "relationships";
 const contractViewNames: Record<ContractView, string> = { inputs: "Inputs", outputs: "Outputs", outcomes: "Outcomes" };
 type DraftSourceVersion = { definitionId: string; versionId: string; providerKey: string; schemaVersion: string };
 
-export function ActivityDefinitionDraftEditor({ agentWorkspace = false, context, definitionId, draftId, versionId, allowStartEditing = false, readOnly = false, openPublicationReviewOnMount = false, onManage, onDraftStarted, activityEditors, propertyEditors = [], expressionEditors = [], graphAuthoringPanels = [], inputEditors = [], recoverySettings, identity, workspaceContribution, onNavigationGuardChange, backTo, onBack, onOpenDraft, onOpenVersion, onOpenStudioPath }: {
+export function ActivityDefinitionDraftEditor({ agentWorkspace = false, context, definitionId, draftId, versionId, allowStartEditing = false, readOnly: openedReadOnly = false, openPublicationReviewOnMount = false, onManage, onDraftStarted, activityEditors, propertyEditors = [], expressionEditors = [], graphAuthoringPanels = [], inputEditors = [], recoverySettings, identity, workspaceContribution, onNavigationGuardChange, backTo, onBack, onOpenDraft, onOpenVersion, onOpenStudioPath }: {
   agentWorkspace?: boolean;
   context: StudioEndpointContext;
   definitionId: string;
@@ -107,6 +108,8 @@ export function ActivityDefinitionDraftEditor({ agentWorkspace = false, context,
   onOpenVersion(definitionId: string, versionId: string): void;
   onOpenStudioPath(path: string): void;
 }) {
+  const mayEdit = useMayEditActivities();
+  const readOnly = openedReadOnly || !mayEdit;
   const queryClient = useQueryClient();
   const [authorityRevision, setAuthorityRevision] = useState(0);
   useEffect(() => {

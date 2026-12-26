@@ -13,7 +13,7 @@ import type {
   StudioWorkflowDesignerPanelContribution,
   StudioWorkflowRunInputEditorContribution
 } from "@elsa-workflows/studio-sdk";
-import { authSessionEndedEvent, authSessionStartedEvent, useStudioWorkspaceWhenActive } from "@elsa-workflows/studio-sdk";
+import { authSessionEndedEvent, authSessionStartedEvent, useMay, useStudioWorkspaceWhenActive } from "@elsa-workflows/studio-sdk";
 import { StatusChip, StudioDataGrid, StudioDataGridRow, StudioCollectionFooter, CopyableIdentifier, OverflowMenu, StudioButton, StudioCollectionEmptyState, StudioPageHeader, StudioSearchInput, StudioResultState, SkeletonRows, StudioField, StudioTimestamp, useReturnToRow, type OverflowMenuItem } from "@elsa-workflows/studio-ui";
 import {
   isActivityDefinitionEnumValue,
@@ -26,8 +26,9 @@ import { isActivityDefinitionTimestamp, formatActivityVersion, resolveActivityDe
 import { activityDesignKeys, archiveActivityDefinition, classifyActivityDefinitionReadFailure, isInvalidActivityDefinitionCursor, redactActivityDefinitionManagementCache, restoreActivityDefinition, useActivityAuthoringCapabilities, useActivityDefinitions } from "./activityDesignApi";
 import { activityDefinitionDurationBucket, activityDefinitionResultBand, observeActivityDefinitions } from "./activityDefinitionObservability";
 import { WorkflowLazyBoundary } from "../shared/WorkflowLazyBoundary";
-import { useMayEditActivities, useMayManageActivities } from "../shared/useMayManageActivities";
+import { useMayManageActivities } from "../shared/useMayManageActivities";
 import { WorkflowListIdentifiers } from "../shared/WorkflowListIdentifiers";
+import { workflowPermissions } from "../shared/workflowPermissions";
 import { getDialogs } from "../shared/dialogs";
 import { getNotifications } from "../shared/notifications";
 import "./activityDefinitions.css";
@@ -103,7 +104,7 @@ export function ActivityDefinitionsPage({
   runtime?: StudioRuntimeSettings;
   navigateToStudioPath?(path: string): void;
 }) {
-  const mayEdit = useMayEditActivities();
+  const mayPublish = useMay()(workflowPermissions.publish);
   const [route, setRoute] = useState(readRouteState);
   // A create or upgrade can complete while this screen's workspace tab is in the background; its
   // navigation then waits for the tab to return instead of taking over the active tab's address.
@@ -195,7 +196,7 @@ export function ActivityDefinitionsPage({
   if (route.definitionId) {
     if (route.section === "editor" && (route.draftId || route.versionId)) {
       const extensions = graphExtensions();
-      return <WorkflowLazyBoundary label="activity definition draft editor"><ActivityDefinitionDraftEditor agentWorkspace={agentWorkspace} context={context} definitionId={route.definitionId} draftId={route.draftId ?? undefined} versionId={route.versionId ?? undefined} allowStartEditing={!route.draftId && Boolean(route.versionId)} readOnly={!mayEdit} openPublicationReviewOnMount={route.publicationReview} activityEditors={activityEditors()} propertyEditors={extensions.properties} expressionEditors={extensions.expressions} graphAuthoringPanels={extensions.panels} inputEditors={inputEditors()} recoverySettings={runtime.activityDefinitions?.localRecovery} identity={runtime.identity} onNavigationGuardChange={blocked => { navigationBlockedRef.current = blocked; }} backTo={route.returnPlanId ? { href: upgradePlanPath(route.returnPlanId), label: "Upgrade plan" } : undefined} onBack={force => {
+      return <WorkflowLazyBoundary label="activity definition draft editor"><ActivityDefinitionDraftEditor agentWorkspace={agentWorkspace} context={context} definitionId={route.definitionId} draftId={route.draftId ?? undefined} versionId={route.versionId ?? undefined} allowStartEditing={!route.draftId && Boolean(route.versionId)} openPublicationReviewOnMount={route.publicationReview} activityEditors={activityEditors()} propertyEditors={extensions.properties} expressionEditors={extensions.expressions} graphAuthoringPanels={extensions.panels} inputEditors={inputEditors()} recoverySettings={runtime.activityDefinitions?.localRecovery} identity={runtime.identity} onNavigationGuardChange={blocked => { navigationBlockedRef.current = blocked; }} backTo={route.returnPlanId ? { href: upgradePlanPath(route.returnPlanId), label: "Upgrade plan" } : undefined} onBack={force => {
         if (route.returnPlanId) {
           navigationBlockedRef.current = false;
           navigateToStudioPath(upgradePlanPath(route.returnPlanId));
@@ -207,7 +208,7 @@ export function ActivityDefinitionsPage({
     }
     return (
       <WorkflowLazyBoundary label="activity definition workbench">
-        <ActivityDefinitionWorkbench agentWorkspace={agentWorkspace} context={context} definitionId={route.definitionId} section={route.section} selectedDraftId={route.draftId} selectedVersionId={route.versionId} originDraftId={route.originDraftId} originVersionId={route.originVersionId} returnPlanId={route.returnPlanId} requestedDraftActionVersionId={route.draftActionVersionId} requestedPublicationReview={route.publicationReview} activityEditors={activityEditors()} onNavigate={(next, replace) => {
+        <ActivityDefinitionWorkbench agentWorkspace={agentWorkspace} context={context} definitionId={route.definitionId} section={route.section} selectedDraftId={route.draftId} selectedVersionId={route.versionId} originDraftId={route.originDraftId} originVersionId={route.originVersionId} returnPlanId={route.returnPlanId} requestedDraftActionVersionId={route.draftActionVersionId} requestedPublicationReview={route.publicationReview && mayPublish} activityEditors={activityEditors()} onNavigate={(next, replace) => {
           const sameDefinition = next.definitionId !== null && next.definitionId === route.definitionId;
           const destination = sameDefinition ? {
             ...next,
@@ -255,6 +256,7 @@ function ActivityDefinitionCollection({ context, baseUrl, authorityRevision, aut
   useStudioTimeZone();
   const queryClient = useQueryClient();
   const mayManage = useMayManageActivities();
+  const mayPublish = useMay()(workflowPermissions.publish);
   const capabilitiesQuery = useActivityAuthoringCapabilities(context);
   const providers = capabilitiesQuery.data?.providers ?? [];
   const [restoredContext] = useState(() => readActivityHistoryMetadata()?.collection ?? null);
@@ -557,7 +559,7 @@ function ActivityDefinitionCollection({ context, baseUrl, authorityRevision, aut
                   : [])
                 : designOwned && mayManage ? [
                   { id: "edit", label: "Edit", onSelect: () => openDefinition(definition) },
-                  ...(definition.lifecycle.draftCount > 0 ? [{ id: "publish", label: "Publish", onSelect: () => openDefinition(definition, "drafts", true) }] : []),
+                  ...(mayPublish && definition.lifecycle.draftCount > 0 ? [{ id: "publish", label: "Publish", onSelect: () => openDefinition(definition, "drafts", true) }] : []),
                   ...(definition.actions.some(action => action.action === "archive-definition" && action.allowed)
                     ? [{ id: "archive", label: "Archive", onSelect: () => void archiveDefinition(definition) }]
                     : [])

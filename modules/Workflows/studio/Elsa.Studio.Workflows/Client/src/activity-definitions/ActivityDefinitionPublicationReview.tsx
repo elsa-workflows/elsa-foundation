@@ -31,7 +31,7 @@ interface ExactDraftBinding {
 }
 
 /** What publishing another version does to workflows: nothing until the author asks for it. */
-export const laterVersionEffect = "Existing workflows keep their version until you move them in Activity upgrades. New steps get this version once you open it and choose Make recommended.";
+export const laterVersionEffect = "Existing workflows keep their version. Change it on a step in the workflow editor, or in Activity upgrades for several workflows. New workflow steps get this version once you open it and choose Make recommended.";
 
 export function ActivityDefinitionPublicationReview({
   context,

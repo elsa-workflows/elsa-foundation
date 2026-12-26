@@ -100,6 +100,19 @@ describe("Activity Definitions experience", () => {
     await rendered.unmount();
   });
 
+  it("offers Publish only to someone who may publish", async () => {
+    auth.permissions = ["activities/design:manage"];
+    const drafted = definition();
+    drafted.lifecycle.draftCount = 1;
+    const rendered = renderPage(async url => url === "/capabilities" ? capabilities() : page([drafted]));
+    await waitForText(rendered.container, "Invoice evaluator");
+    click(rendered.container.querySelector<HTMLButtonElement>('button[aria-label="Actions for Invoice evaluator"]')!);
+    const labels = () => [...document.querySelectorAll("[role='menuitem']")].map(item => item.textContent);
+    await waitFor(() => expect(labels()).toContain("Edit"));
+    expect(labels()).not.toContain("Publish");
+    await rendered.unmount();
+  });
+
   it("offers a reader neither a new definition nor changes to one", async () => {
     auth.permissions = ["*:read"];
     let items: ActivityDefinitionManagementView[] = [];
