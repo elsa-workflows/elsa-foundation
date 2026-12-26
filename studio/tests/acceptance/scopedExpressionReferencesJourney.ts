@@ -166,6 +166,7 @@ export async function scopedExpressionReferencesJourney(page: Page, info: TestIn
   });
   await expect(boundOutput).toBeVisible();
   await capture(page, info, "write-line-picker");
+  await expect(boundOutput).toBeEnabled();
   await boundOutput.press("Enter");
   const useWhole = data.getByRole("button", { name: "Use whole value", exact: true });
   // Scalar sources can commit immediately. Other shapes ask the author to use the whole value.
