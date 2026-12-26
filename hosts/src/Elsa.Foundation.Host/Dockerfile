@@ -111,6 +111,7 @@ COPY foundation/Pipelines/src/Core/ foundation/Pipelines/src/Core/
 COPY foundation/Primitives/src/Primitives/ foundation/Primitives/src/Primitives/
 COPY foundation/Serialization/src/Core/ foundation/Serialization/src/Core/
 COPY foundation/Tasks/src/Core/ foundation/Tasks/src/Core/
+COPY eng/public-api/ ./eng/public-api/
 COPY tools/Analyzers/ tools/Analyzers/
 
 # Package versions (ADR 0067, spec 150, #2084, #2126). Release images passes

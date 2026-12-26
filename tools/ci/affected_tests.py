@@ -272,6 +272,8 @@ def build_graph(tree: Tree) -> Graph:
         if ".md" in text:
             markdown_projects.add(project)
         base = posixpath.dirname(project)
+        # Both build props files select the analyzer inputs by MSBuildProjectName.
+        claim(project, "eng/public-api/" + posixpath.basename(project).removesuffix(".csproj"))
         for token in MSBUILD_PATH.findall(text) + MSBUILD_IMPORT.findall(text):
             resolved = _resolve(base, token)
             if resolved:
@@ -502,6 +504,8 @@ def self_test() -> int:
 
     d = run("src/Leaf/Leaf.cs")
     check("leaf: only its dependents", not d.everything and d.affected == {"src/Leaf/Leaf.csproj", "tests/Leaf/Leaf.Tests.csproj"})
+    check("a central API change selects the same dependents as its library",
+          run("eng/public-api/Leaf/PublicAPI.Unshipped.txt").affected == d.affected)
     d = run("src/Core/Thing.cs")
     check("core: every dependent, backslash references included",
           not d.everything and {"tests/Core/Core.Tests.csproj", "tests/Leaf/Leaf.Tests.csproj", "tests/Mid/Mid.Tests.csproj",
