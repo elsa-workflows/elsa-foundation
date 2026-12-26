@@ -100,6 +100,19 @@ describe("Activity Definitions experience", () => {
     await rendered.unmount();
   });
 
+  it("offers Publish only to someone who may publish", async () => {
+    auth.permissions = ["activities/design:manage"];
+    const drafted = definition();
+    drafted.lifecycle.draftCount = 1;
+    const rendered = renderPage(async url => url === "/capabilities" ? capabilities() : page([drafted]));
+    await waitForText(rendered.container, "Invoice evaluator");
+    click(rendered.container.querySelector<HTMLButtonElement>('button[aria-label="Actions for Invoice evaluator"]')!);
+    const labels = () => [...document.querySelectorAll("[role='menuitem']")].map(item => item.textContent);
+    await waitFor(() => expect(labels()).toContain("Edit"));
+    expect(labels()).not.toContain("Publish");
+    await rendered.unmount();
+  });
+
   it("offers a reader neither a new definition nor changes to one", async () => {
     auth.permissions = ["*:read"];
     let items: ActivityDefinitionManagementView[] = [];
@@ -1087,7 +1100,6 @@ describe("Activity Definitions experience", () => {
   it.each([
     { label: "parallel active drafts", drafts: page([draft(), draft({ draftId: "draft-2" })]) },
     { label: "an incomplete draft page", drafts: page([{ ...draft(), actions: [{ action: "edit-draft", allowed: true }] }], { hasMore: true, continuation: "next" }) },
-    { label: "a draft without edit permission", drafts: page([draft()]) },
     { label: "an unreadable current head", drafts: page([]), versions: page([]), actions: [{ action: "create-draft", allowed: true }] },
     {
       label: "an omitted current head",
@@ -1109,6 +1121,15 @@ describe("Activity Definitions experience", () => {
     expect(new URLSearchParams(window.location.search).has("draft")).toBe(false);
     expect(rendered.container.querySelector("[role='dialog']")).toBeNull();
     expect(postJson).not.toHaveBeenCalled();
+    await rendered.unmount();
+  });
+
+  it("opens the only draft for someone who may not edit it", async () => {
+    const rendered = renderOverview({ drafts: page([draft()]) });
+    await waitFor(() => buttonByText(rendered.container, "Open draft"));
+    click(buttonByText(rendered.container, "Open draft"));
+    expect(new URLSearchParams(window.location.search).get("section")).toBe("editor");
+    expect(new URLSearchParams(window.location.search).get("draft")).toBe("draft-1");
     await rendered.unmount();
   });
 
@@ -1235,6 +1256,22 @@ describe("Activity Definitions experience", () => {
       layout: []
     });
     await waitFor(() => expect(new URLSearchParams(window.location.search).get("draft")).toBe("draft-blank"));
+    await rendered.unmount();
+  });
+
+  it("opens a published version for someone who may not edit it", async () => {
+    auth.permissions = ["activities/design:read"];
+    const rendered = renderPage(async (url: string) => {
+      if (url === "/capabilities") return capabilities();
+      if (url === "/design/activities/definitions/definition-1") return definition();
+      if (url.startsWith("/design/activities/definitions/definition-1/versions?")) return page([version()]);
+      if (url === "/design/activities/versions/version-1") return versionDetail();
+      throw new Error(`Unexpected GET ${url}`);
+    }, undefined, "/workflows/activity-definitions?definition=definition-1&section=versions&version=version-1");
+    await waitFor(() => buttonByText(rendered.container, "Open this version"));
+    click(buttonByText(rendered.container, "Open this version"));
+    expect(new URLSearchParams(window.location.search).get("section")).toBe("editor");
+    expect(new URLSearchParams(window.location.search).get("version")).toBe("version-1");
     await rendered.unmount();
   });
 

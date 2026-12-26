@@ -14,6 +14,8 @@ export interface WorkspaceTab {
   location: string;
   pinned: boolean;
   title?: WorkspaceTabTitle;
+  /** The page the tab showed before `location`, when it came from there by moving forward. Never persisted. */
+  previousLocation?: string;
   /** Scroll offset of the shared content area when the tab was last left. */
   scrollTop?: number;
   /** Set when a probe found unsaved or pending work as the tab went to the background. */

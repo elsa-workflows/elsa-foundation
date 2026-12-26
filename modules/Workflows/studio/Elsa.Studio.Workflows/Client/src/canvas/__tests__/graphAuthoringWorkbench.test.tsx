@@ -97,6 +97,22 @@ describe("graph authoring workbench", () => {
     expect(document.activeElement).toBe(container.querySelector("[aria-label='Collapse inspector panel']"));
   });
 
+  it("keeps the focus on a step chosen right after going back to the canvas", async () => {
+    flushSync(() => root.render(
+      <GraphAuthoringWorkbench
+        resourceKind="workflow-definition"
+        layout={sidePanelLayout({ phoneWidth: true, inspectorSheet: true, showCanvas: vi.fn() })}
+        canvas={<section className="wf-canvas-shell"><button type="button" className="wf-sequence-step">Write Line</button></section>}
+        inspector={{ ariaLabel: "Inspector panel", tabLabel: "Inspector tabs", tabs: [{ id: "inspector", title: "Inspector", order: 0, icon: null, render: () => null }], activeTabId: "inspector", onSelect: () => {} }}
+      />
+    ));
+    container.querySelector<HTMLButtonElement>("[aria-label='Back to canvas']")!.click();
+    const step = container.querySelector<HTMLButtonElement>(".wf-sequence-step")!;
+    step.focus();
+    await new Promise(resolve => requestAnimationFrame(resolve));
+    expect(document.activeElement).toBe(step);
+  });
+
   it("leaves a phone inspector sheet with Escape unless a control inside it used the key", async () => {
     const showCanvas = vi.fn();
     const render = (phoneWidth: boolean, maximized = false) => flushSync(() => root.render(

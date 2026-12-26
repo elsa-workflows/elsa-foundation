@@ -96,6 +96,7 @@ import { WorkflowReferenceAuthoringProvider } from "../../expressions/workflowRe
 import { ActivityImplementationHostContext } from "../activityImplementationHost";
 import { getDialogs } from "../../shared/dialogs";
 import { getNotifications } from "../../shared/notifications";
+import { useMayEditActivities } from "../../shared/useMayManageActivities";
 import { ActivityInspectorNotice, ActivityInspectorSections, activityInspectorTabs, type ActivityInspectorTabId } from "../../activity-properties/activityInspectorTabs";
 import { supportsScopedVariables, WORKFLOW_SCOPE_ID } from "../../variables/scopedVariables";
 import { getActivityGraphOutcomeMappingOptions, type ActivityGraphOutcomeChoice } from "./activityGraphOutcomeMappingOptions";
@@ -290,6 +291,7 @@ export function ActivityGraphImplementationEditor({
   readOnly,
   onChange
 }: StudioActivityDefinitionImplementationEditorProps) {
+  const mayEdit = useMayEditActivities();
   const blockAuthority = useNativeBlockAuthority();
   const promotionCapabilities = useActivityAuthoringCapabilities(context);
   const promotionExpressionSupport = useMemo(() => composePromotionExpressionSupport(expressionEditors), [expressionEditors]);
@@ -964,7 +966,7 @@ export function ActivityGraphImplementationEditor({
   });
   const inSequence = slot?.mode === "sequence";
   const inspectorMenu: OverflowMenuItem[] = [
-    ...(selected && inSequence ? [
+    ...(mayEdit && selected && inSequence ? [
       { id: "up", label: "Move up", icon: <ArrowUp size={15} />, disabled: readOnly || selectedIndex <= 0, onSelect: () => moveSelected(-1) },
       { id: "down", label: "Move down", icon: <ArrowDown size={15} />, disabled: readOnly || selectedIndex === activities.length - 1, onSelect: () => moveSelected(1) }
     ] : []),
@@ -973,7 +975,7 @@ export function ActivityGraphImplementationEditor({
         () => getNotifications().notify({ level: "success", title: "ID copied." }),
         () => getNotifications().notify({ level: "error", title: "The ID could not be copied." }));
     } },
-    { id: "delete", label: "Delete", icon: <Trash2 size={15} />, destructive: true, disabled: readOnly, onSelect: deleteSelected }
+    ...(mayEdit ? [{ id: "delete", label: "Delete", icon: <Trash2 size={15} />, destructive: true, disabled: readOnly, onSelect: deleteSelected }] : [])
   ];
   const inspector: StudioEditorTabbedPanel = selected || bpmnElement ? {
     title: "Inspector",
@@ -1023,7 +1025,7 @@ export function ActivityGraphImplementationEditor({
 
   return <WorkflowReferenceAuthoringProvider inputBindingTarget="referenceKey" workflowState={workflowState} workflowInputs={publicInputs} visibleVariables={visibleVariables} status="ready">
   <div ref={editorRef} className="ad-graph-editor" data-provider-diagnostic-focus-root>
-    <StudioEditorWorkspace ref={workspaceRef} storageId="activity-graph" canvasLabel="Activity designer canvas" palette={palette} inspector={inspector}>
+    <StudioEditorWorkspace ref={workspaceRef} storageId="activity-graph" canvasLabel="Activity designer canvas" palette={mayEdit ? palette : undefined} inspector={inspector}>
       <div className="wf-canvas-shell ad-graph-canvas" tabIndex={-1} data-graph-root-location="">
         {scopeFrames.length ? <ScopeBreadcrumb
           frames={presentationScopeFrames(root, scopeFrames, catalogByVersion, value.activityPresentation)}
@@ -1033,7 +1035,7 @@ export function ActivityGraphImplementationEditor({
           }}
         /> : null}
         {isBpmnSlot ? <BpmnNotRunnableNotice resource="activity" /> : null}
-        <NativeBlockCommands
+        {mayEdit ? <NativeBlockCommands
           endpoint={context}
           promotion={blockPromotion}
           context={{
@@ -1057,7 +1059,7 @@ export function ActivityGraphImplementationEditor({
             const child = node && getChildSlots(node, catalogByVersion).find(item => item.property === "activities");
             if (node && child) enterChildSlot(nodeId, child, slotCrumbLabel(resolveActivityLabel(indexActivityPresentation(value.activityPresentation).get(nodeId), catalogByVersion.get(node.activityVersionId), nodeId), child));
           }}
-        />
+        /> : null}
         {isSequenceSlot ? <SequenceDesigner
           nodes={nodes.filter(node => node.type !== "bpmnElement")}
           selectedNodeId={selectedNodeId}
@@ -1119,7 +1121,7 @@ export function ActivityGraphImplementationEditor({
           }}
           onAutoLayout={interactions.canAutoLayout && !readOnly ? interactions.autoLayout : undefined}
           overlays={<>
-            {nodes.length === 0 && scopePath.length > 0 ? (
+            {readOnly ? null : nodes.length === 0 && scopePath.length > 0 ? (
               <SlotEmptyState
                 slotLabel={slot.label}
                 catalog={availableActivities}
@@ -1127,7 +1129,7 @@ export function ActivityGraphImplementationEditor({
                 onBrowseAll={interactions.openEmptyConnectMenu}
               />
             ) : nodes.length === 0 ? (
-              <button type="button" className="wf-empty-canvas-add" onClick={() => interactions.openEmptyConnectMenu()} disabled={readOnly}>
+              <button type="button" className="wf-empty-canvas-add" onClick={() => interactions.openEmptyConnectMenu()}>
                 <Plus size={15} /> Add activity
               </button>
             ) : null}

@@ -205,10 +205,13 @@ function isSheetEscape(event: React.KeyboardEvent<HTMLElement>) {
 /**
  * Returns keyboard focus to the canvas after a phone-width inspector sheet closes: the selected
  * activity when there is one, otherwise the control that reopens the inspector. The sheet's own
- * button is gone by then, and focus must not fall back to the page.
+ * button is gone by then, and focus must not fall back to the page. Focus that already moved on,
+ * such as to a step chosen in the meantime, stays there.
  */
 function focusCanvasSelection(workbench: HTMLElement | null) {
   if (!workbench) return;
+  const active = document.activeElement;
+  if (active && active !== document.body && !active.closest(".wf-inspector")) return;
   const selected = workbench.querySelector<HTMLElement>(
     ".wf-canvas-shell :is(.react-flow__node.selected, .wf-sequence-step[aria-pressed='true'], .wf-compensation-activity[aria-pressed='true'])"
   );

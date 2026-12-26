@@ -30,6 +30,9 @@ interface ExactDraftBinding {
   signature: string;
 }
 
+/** What publishing another version does to workflows: nothing until the author asks for it. */
+export const laterVersionEffect = "Existing workflows keep their version. Change it on a step in the workflow editor, or in Activity upgrades for several workflows. New workflow steps get this version once you open it and choose Make recommended.";
+
 export function ActivityDefinitionPublicationReview({
   context,
   definitionId,
@@ -341,7 +344,7 @@ export function ActivityDefinitionPublicationReview({
       <PublicationSummary preflight={preflight} blocked={publicationBlocked} publishedOutcome={phase === "success" ? receipt?.outcome ?? null : null} version={selectedVersion} compact={mode === "dialog"} />
       {mode === "dialog" ? <>
         {!preflight.hasBaseline ? <>
-          <p>{phase === "success" ? "First version published. Existing workflows are unaffected." : "Publish the first version for use in workflows."}</p>
+          <p>Publish the first version for use in workflows.</p>
           <AdvancedSection label="Review initial activity contents">
             <ImpactReview changes={preflight.impactFirstChanges} compact />
           </AdvancedSection>
@@ -390,9 +393,9 @@ export function ActivityDefinitionPublicationReview({
     {failure && (phase === "stale" || phase === "failed" || phase === "unknown") ? <div className="ad-publication-status is-warning" role="alert"><AlertTriangle size={18} aria-hidden /><span>{failure}</span>{phase === "unknown" ? <StudioButton onClick={() => void reconcile()}><RefreshCw size={15} aria-hidden /> Reconcile authoritative status</StudioButton> : null}</div> : null}
     {phase === "success" && receipt?.outcome ? <div className="ad-publication-success" role="status">
       <CheckCircle2 size={20} aria-hidden />
-      <div><strong>Published immutable version {receipt.outcome.version}</strong><span>{recommendationMessage(recommendationEvidence, mode === "dialog")}</span></div>
+      <div><strong>Published immutable version {receipt.outcome.version}</strong><span>{recommendationMessage(recommendationEvidence)}</span></div>
     </div> : null}
-    {phase === "success" && mode === "dialog" ? <TechnicalDetails label="Publication review details">{reviewDetails}</TechnicalDetails> : reviewDetails}
+    {reviewDetails}
   </section>;
 
   if (mode === "full") return reviewPanel;
@@ -411,7 +414,7 @@ export function ActivityDefinitionPublicationReview({
         confirmLabel={preflight ? phase === "publishing" ? "Publishing atomically…" : `Publish ${selectedVersion || "exact version"}` : undefined}
         confirmDisabled={disabled || phase !== "review" || !preflight?.isPublishable || Boolean(versionError)}
         confirmProps={{ "aria-describedby": publicationBlocked ? blockedReasonId : undefined }} onConfirm={() => void publish()} />}
-    >{reviewPanel}{preflight ? <p>Existing workflows keep the activity version they already use.</p> : null}</StudioDialog> : null;
+    >{reviewPanel}{preflight?.hasBaseline ? <p>{laterVersionEffect}</p> : null}</StudioDialog> : null;
 }
 
 function PublicationSummary({ preflight, publishedOutcome, version, compact = false, blocked = false }: { preflight: ActivityPublicationPreflight; blocked?: boolean; publishedOutcome: ActivityPublicationReceipt["outcome"]; version: string; compact?: boolean }) {
@@ -559,13 +562,7 @@ export function isExactVersionAtLeast(value: string, minimum: string) {
   return compareSemVer(candidate, floor) >= 0;
 }
 
-function recommendationMessage(evidence: "first" | "unchanged" | "unconfirmed" | null, plain = false) {
-  if (plain) {
-    if (evidence === "first") return "The server now recommends this first published version.";
-    if (evidence === "unchanged") return "The recommendation stayed unchanged. Publishing did not move it.";
-    if (evidence === "unconfirmed") return "The version was published, but Studio could not confirm the current recommendation.";
-    return "Checking which version is recommended…";
-  }
+function recommendationMessage(evidence: "first" | "unchanged" | "unconfirmed" | null) {
   if (evidence === "first") return "The first published version became recommended automatically.";
   if (evidence === "unchanged") return "The existing recommended version was not moved.";
   if (evidence === "unconfirmed") return "The immutable version was published, but recommendation state could not be confirmed.";
