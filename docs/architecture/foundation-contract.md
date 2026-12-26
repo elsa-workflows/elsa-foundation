@@ -82,7 +82,7 @@ Qualifying the provider's clock skew bound remains open at K4.
 |---|---|
 | `Type` | The actor type's key, stored as `ActorHeader.Type` and named by `StartSpec.Type`; used to route a message to the type |
 | `Withholds(ActorHeader)` | True when the actor may not be given ordinary messages now: suspended, or its `TypeData` says a newer version wrote it than this node has (F14). Commands still pass |
-| `TurnAsync(IActorTurn)` | One turn. The actor type reads the inbox and state in memory and produces everything through the turn; nothing leaves before the commit. Its commands arrive here as messages. A throw parks the actor (FC-10) |
+| `TurnAsync(IActorTurn, CancellationToken)` | One turn. The actor type reads the inbox and state in memory and produces everything through the turn; nothing leaves before the commit. Its commands arrive here as messages. A throw parks the actor (FC-10) |
 | `ExecuteJobAsync(IJob, token)` | A background job's code, outside the actor's turns; at least once |
 | `RestoreWaits(ActorHeader, state)` | The plan of waits the committed state holds, for a recover |
 | `TerminalGrowth(ActorHeader, state)` | An upper bound on what the type's end and terminate paths add to the state, in bytes of the opaque state string as handed over; the foundation scales it for its own encoding (seventh review R7-B1; FC-17) |
@@ -114,6 +114,20 @@ across its own versions; it never names a tenant; and its waits come back exactl
 | `Record(entry)` | A journal entry of this commit, at the actor's history level (FC-11). `Record(ActorLifecycle.Migrated)` records a successful migration when its command is consumed in that commit, at every history level. |
 | `End(status, output)` | The actor's status becomes final with this commit: the parent is notified, waits are removed, the foundation writes `EndedAt` and the end mark. Later turns still run for commands and for the type's own messages to an ended actor (a metadata query), and none of them changes the status (FC-15). The foundation sends the terminate cascade to the registered children and the idempotent job cancel when the actor's turn consumes a `Terminate`, whatever that turn does, and on `End(Cancelled)`; never on `End(Finished)` or `End(Faulted)` (FC-8) |
 | `SetHeader(typeData, labels)` | Replaces the actor type's bounded `TypeData` and `Labels` with this commit (a rebind, a suspend flag, a new state version). Exceeding either limit fails the turn |
+
+### Optional turn contributions
+
+[ADR 0105](../adr/0105-actor-foundation-is-independent-of-the-workflow-engine.md) supplements the original contract.
+A counter implements `IActorType` against `Elsa.Actors.Core` alone. It uses `IActorTurn` for state, messages,
+timers and opaque completion. No workflow package, workflow tables or contribution capability are required.
+
+An actor that declares additional data requires a separate `IActorContributionSink` on its current invocation.
+`void Add<T>(T data) where T : notnull` buffers declared data in call order. Registration must resolve exactly one
+mapper for each actor, data type and provider. An undeclared contribution or a call after the invocation ends fails.
+The foundation supplies tenant, exact reference, revision, time and ordering. Each type declares
+[when it needs a write](../adr/0105-actor-foundation-is-independent-of-the-workflow-engine.md#what-causes-a-write).
+Recorded values force a checkpoint. Named output projections alone preserve write-free completion. The provider
+commits applicable contributions with the turn on both worker and inline paths. The actor receives no storage handle.
 
 ### Ingress: `IIngress`
 
@@ -173,8 +187,11 @@ and `End`, plus `Instance` (`Ref`, `Tenant`, `Model`, `Definition`, `Parent`), `
 `ExecuteJobAsync`, `RestoreWaits` and `TerminalGrowth`; `IModelMetadata` keeps `HandlesMetadata`, `MetadataAsync`,
 `TerminateMetadata` and `ProtectsDeletion`. Ended metadata and deletion protection use the same persisted `EndedAt`. `EffectKey.For(origin, node, iterationPath, attempt)` and `RootPath` live
 here: `{instance origin}/{node}/{iteration path}/{attempt}` (owner, 16 November), with `Instance.Ref.Id` as the origin.
-Everything here is layer 3's own, ships as the model contract package (owner decision 4; the name is provisional) and
-reaches the foundation only through `IActorTurn`.
+The model contract belongs to layer 3 (owner decision 4). Execution models call `ITurn.RecordValue` and
+`ITurn.RecordOutput`. The workflow adapter uses the invocation's separate sink for capture and named output policy.
+It leaves the actor's opaque result and child notice intact. The workflow engine also owns synchronous playback
+from sequenced journal entries, including gaps. See the [deployment rules](../adr/0105-actor-foundation-is-independent-of-the-workflow-engine.md#two-fixed-deployments)
+for the composed engine store and the independent actor store.
 
 ## The vocabulary
 
@@ -254,7 +271,7 @@ runs are the reference (owner decisions 5 of 19 November and K2 qualification of
 | Case | Guarantee |
 |---|---|
 | FC-1 | Single writer: each owner serializes turns for a given actor. During takeover an already-running turn on the former owner can overlap a turn on its successor. The successor's first turn sees every committed outcome. A stale owner cannot commit any state, history or staged effects (owner, 21 November) |
-| FC-2 | Atomic outcome: state, header, journal entries, sends, timers, job starts, subscriptions, publishes and child starts of one turn land together or not at all; nothing is delivered, and nothing is released except to a request that opted out with `ReleaseBeforeCommit` (FC-14), before they land. An Ephemeral actor that ends in its first turn without sending writes nothing; one that waits only on its own timers and jobs may stay in memory up to the configured short wait and a request's deadline, and is written as it is afterwards (ADR 0099 section 6) |
+| FC-2 | Atomic outcome: state, header, journal entries, sends, timers, job starts, subscriptions, publishes and child starts of one turn land together or not at all; nothing is delivered, and nothing is released except to a request that opted out with `ReleaseBeforeCommit` (FC-14), before they land. Unless a declared contribution requires a checkpoint, an Ephemeral actor that ends in its first turn without sending writes nothing and one that waits only on its own timers and jobs may stay in memory up to the configured short wait and a request's deadline, and is written as it is afterwards (ADR 0099 section 6) |
 | FC-3 | Inbox: a message is delivered at least once and consumed only by a committed turn; two messages from one sender to one target with one id are one message; an id the foundation issued (`Send`, `Publish`, timers, job starts, notices) never equals an outside id; direct messages from one sender to one target arrive in the order sent (owner, 22 November); every message the foundation produces carries the W3C trace context of the turn or ingress call that produced it, and the foundation starts the turn, commit and job spans ([observability](observability.md#trace-context-on-every-message)) |
 | FC-4 | Timers: a send with `dueAt` is delivered no earlier than `dueAt` on the delivering node's reading of the foundation clock, which lies within the stated skew of every other node's reading (FC-C1), with no upper bound on when it is delivered; it survives owner loss and process death, and `Recall` prevents delivery of a message not yet given |
 | FC-5 | Jobs: a committed `StartJob` runs at least once after any owner change; its result changes state once; after `CancelJob` no result applies; an earlier run's result never applies after a restart; past the poison threshold the actor parks with the job's error |
