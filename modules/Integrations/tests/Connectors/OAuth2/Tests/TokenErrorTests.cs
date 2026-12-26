@@ -10,6 +10,21 @@ public sealed class TokenErrorTests
     private const string LeakedRefresh = "canary-refresh-token-2727-leaked";
 
     [Fact]
+    public async Task Protocol_error_with_an_access_token_must_not_authorize_the_connection()
+    {
+        var preview = new MockOAuthServer();
+        await using var harness = await OAuth2TestSupport.StartAsync(
+            OAuth2TestSupport.ClientCredentialsScheme(preview),
+            configureServer: mock => mock.TokenErrorBody = new { error = "invalid_client", access_token = LeakedAccess });
+
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(
+            () => OAuth2TestSupport.SendAsync(harness, harness.Server.ResourceEndpoint));
+
+        Assert.Contains("invalid_client", error.Message, StringComparison.Ordinal);
+        AssertLeakedValuesAbsent(error.Message);
+    }
+
+    [Fact]
     public async Task Missing_access_token_surfaces_error_fields_and_not_secrets()
     {
         var preview = new MockOAuthServer();

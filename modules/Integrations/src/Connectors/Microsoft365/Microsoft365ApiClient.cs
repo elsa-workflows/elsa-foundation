@@ -3,10 +3,15 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
-using System.Text.Json.Nodes;
 using Elsa.Activities;
 using Elsa.Activities.Http.Connections;
 using Elsa.Connections.Core;
+using Microsoft.Graph;
+using Microsoft.Graph.Drives.Item.Items.Item.Content;
+using Microsoft.Graph.Drives.Item.Items.Item.CreateUploadSession;
+using Microsoft.Graph.Models;
+using Microsoft.Kiota.Abstractions.Authentication;
+using Microsoft.Kiota.Serialization.Json;
 
 namespace Elsa.Integrations.Connectors.Microsoft365;
 
@@ -32,109 +37,65 @@ internal sealed class Microsoft365ApiClient(
     private readonly Microsoft365UploadOptions _upload = upload ?? Microsoft365UploadOptions.Default;
     private readonly Uri _graphBaseUri = NormalizeBase(graphBaseUri);
 
-    public async Task<JsonElement> GetJsonAsync(
-        string relativePath,
+    // Supplying our own transport avoids the SDK's default retry and redirect middleware.
+    // Only Elsa's connection applicator can attach credentials.
+    public async Task<T> ExecuteGraphAsync<T>(
         ConnectionReference? connection,
+        string scope,
         CancellationToken cancellationToken,
-        string requiredScope,
+        Func<GraphServiceClient, Task<T>> operation,
         bool allowNotFound = false)
     {
-        return await SendAsync(
-            () => new HttpRequestMessage(HttpMethod.Get, GraphUri(relativePath)),
-            applyConnection: true,
-            connection,
-            cancellationToken,
-            requiredScope,
-            allowNotFound);
+        using var transport = new HttpClient(new GraphHandler(this, connection, scope, allowNotFound))
+        {
+            Timeout = Timeout.InfiniteTimeSpan
+        };
+        using var graph = new GraphServiceClient(transport, new AnonymousAuthenticationProvider(),
+            $"{_graphBaseUri.AbsoluteUri.TrimEnd('/')}/{Microsoft365Api.VersionSegment}");
+        try
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            return await operation(graph);
+        }
+        catch (Exception exception) when (exception is JsonException or FormatException)
+        {
+            throw new Microsoft365ApiException(Microsoft365ErrorCodes.InvalidResponse, "Microsoft Graph returned an invalid response.");
+        }
     }
 
-    public async Task<JsonElement> GetJsonAbsoluteAsync(
-        Uri uri,
-        ConnectionReference? connection,
-        CancellationToken cancellationToken,
-        string requiredScope)
+    private sealed class GraphHandler(
+        Microsoft365ApiClient owner, ConnectionReference? connection, string scope, bool allowNotFound) : HttpMessageHandler
     {
-        ArgumentNullException.ThrowIfNull(uri);
-        return await SendAsync(
-            () => new HttpRequestMessage(HttpMethod.Get, uri),
-            applyConnection: true,
-            connection,
-            cancellationToken,
-            requiredScope,
-            allowNotFound: false);
-    }
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            if (request.RequestUri is null || !owner.IsAllowedGraphUri(request.RequestUri))
+                throw new Microsoft365ApiException(Microsoft365ErrorCodes.InvalidInput, "Unexpected Microsoft Graph host.");
 
-    public async Task<JsonElement> PostJsonAsync(
-        string relativePath,
-        JsonNode? body,
-        ConnectionReference? connection,
-        CancellationToken cancellationToken,
-        string requiredScope)
-    {
-        return await SendAsync(
-            () =>
+            var body = request.Content is null ? null : await request.Content.ReadAsByteArrayAsync(cancellationToken);
+            HttpRequestMessage CreateRequest()
             {
-                var request = new HttpRequestMessage(HttpMethod.Post, GraphUri(relativePath));
+                var copy = new HttpRequestMessage(request.Method, request.RequestUri);
+                foreach (var header in request.Headers)
+                    copy.Headers.TryAddWithoutValidation(header.Key, header.Value);
                 if (body is not null)
-                    request.Content = JsonContent(body);
-                return request;
-            },
-            applyConnection: true,
-            connection,
-            cancellationToken,
-            requiredScope,
-            allowNotFound: false);
-    }
-
-    public async Task PostNoContentAsync(
-        string relativePath,
-        JsonNode? body,
-        ConnectionReference? connection,
-        CancellationToken cancellationToken,
-        string requiredScope)
-    {
-        await SendAsync(
-            () =>
-            {
-                var request = new HttpRequestMessage(HttpMethod.Post, GraphUri(relativePath));
-                if (body is not null)
-                    request.Content = JsonContent(body);
-                return request;
-            },
-            applyConnection: true,
-            connection,
-            cancellationToken,
-            requiredScope,
-            allowNotFound: false);
-    }
-
-    public async Task<JsonElement> PutBytesAsync(
-        string relativePath,
-        byte[] content,
-        string contentType,
-        ConnectionReference? connection,
-        CancellationToken cancellationToken,
-        string requiredScope,
-        string? query = null)
-    {
-        ArgumentNullException.ThrowIfNull(content);
-        return await SendAsync(
-            () =>
-            {
-                var request = new HttpRequestMessage(HttpMethod.Put, GraphUri(relativePath, query))
                 {
-                    Content = new ByteArrayContent(content)
-                    {
-                        Headers = { ContentType = new MediaTypeHeaderValue(contentType) }
-                    }
-                };
-                return request;
-            },
-            applyConnection: true,
-            connection,
-            cancellationToken,
-            requiredScope,
-            allowNotFound: false);
+                    copy.Content = new ByteArrayContent(body);
+                    foreach (var header in request.Content!.Headers)
+                        copy.Content.Headers.TryAddWithoutValidation(header.Key, header.Value);
+                }
+                return copy;
+            }
+
+            var (status, bytes, _, _) = await owner.SendCoreAsync(
+                CreateRequest, connection, cancellationToken, scope, allowNotFound);
+            if (allowNotFound && status == HttpStatusCode.NotFound)
+                return new HttpResponseMessage(HttpStatusCode.NoContent);
+
+            return new HttpResponseMessage(status)
+            {
+                Content = new ByteArrayContent(bytes) { Headers = { ContentType = new MediaTypeHeaderValue("application/json") } }
+            };
+        }
     }
 
     public async Task<(byte[] Content, string? ContentType, string? FileName)> GetContentAsync(
@@ -145,7 +106,6 @@ internal sealed class Microsoft365ApiClient(
     {
         var (_, content, contentType, fileName) = await SendCoreAsync(
                 () => new HttpRequestMessage(HttpMethod.Get, GraphUri(relativePath)),
-                applyConnection: true,
                 connection,
                 cancellationToken,
                 requiredScope,
@@ -154,63 +114,27 @@ internal sealed class Microsoft365ApiClient(
         return (content, contentType, fileName);
     }
 
-    public async Task<IReadOnlyList<JsonElement>> CollectPagesAsync(
-        string relativePath,
-        int maxItems,
-        ConnectionReference? connection,
-        CancellationToken cancellationToken,
-        string requiredScope)
+    public async Task<IReadOnlyList<TResult>> CollectPagesAsync<TPage, TItem, TResult>(
+        TPage? page, int maxItems, Func<TPage, List<TItem>?> values,
+        Func<TItem, TResult> project, Func<string, Task<TPage?>> next)
+        where TPage : BaseCollectionPaginationCountResponse
     {
-        if (maxItems < 1)
-            maxItems = 1;
-
-        var items = new List<JsonElement>();
-        string? nextLink = null;
-        var first = true;
-
-        while (items.Count < maxItems)
+        var items = new List<TResult>();
+        while (page is not null)
         {
-            JsonElement root;
-            if (first)
-            {
-                root = await GetJsonAsync(relativePath, connection, cancellationToken, requiredScope)
-                    .ConfigureAwait(false);
-                first = false;
-            }
-            else
-            {
-                if (string.IsNullOrWhiteSpace(nextLink)
-                    || !Uri.TryCreate(nextLink, UriKind.Absolute, out var nextUri)
-                    || !IsAllowedGraphUri(nextUri))
-                {
-                    break;
-                }
+            if (values(page) is { } entries)
+                items.AddRange(entries.Take(maxItems - items.Count).Select(project));
 
-                root = await GetJsonAbsoluteAsync(nextUri, connection, cancellationToken, requiredScope)
-                    .ConfigureAwait(false);
-            }
-
-            if (root.TryGetProperty("value", out var array) && array.ValueKind == JsonValueKind.Array)
-            {
-                foreach (var element in array.EnumerateArray())
-                {
-                    items.Add(element.Clone());
-                    if (items.Count >= maxItems)
-                        break;
-                }
-            }
-
-            nextLink = root.TryGetProperty("@odata.nextLink", out var link) && link.ValueKind == JsonValueKind.String
-                ? link.GetString()
-                : null;
-            if (string.IsNullOrWhiteSpace(nextLink) || items.Count >= maxItems)
+            if (items.Count >= maxItems || !Uri.TryCreate(page.OdataNextLink, UriKind.Absolute, out var uri)
+                || !IsAllowedGraphUri(uri))
                 break;
-        }
 
+            page = await next(uri.AbsoluteUri);
+        }
         return items;
     }
 
-    public async Task<JsonElement> UploadItemAsync(
+    public async Task<DriveItem?> UploadItemAsync(
         string itemPath,
         byte[] content,
         string? conflictBehavior,
@@ -227,33 +151,26 @@ internal sealed class Microsoft365ApiClient(
         {
             var query =
                 $"{Uri.EscapeDataString("@microsoft.graph.conflictBehavior")}={Uri.EscapeDataString(behavior)}";
-            return await PutBytesAsync(
-                    $"{itemPath}/content",
-                    content,
-                    "application/octet-stream",
-                    connection,
-                    cancellationToken,
-                    requiredScope,
-                    query)
-                .ConfigureAwait(false);
+            var url = GraphUri($"{itemPath}/content", query);
+            using var stream = new MemoryStream(content, writable: false);
+            return await ExecuteGraphAsync(connection, requiredScope, cancellationToken,
+                graph => new ContentRequestBuilder(url.AbsoluteUri, graph.RequestAdapter)
+                    .PutAsync(stream, cancellationToken: cancellationToken));
         }
 
-        var sessionBody = new JsonObject
-        {
-            ["item"] = new JsonObject
-            {
-                ["@microsoft.graph.conflictBehavior"] = behavior
-            }
-        };
-        var session = await PostJsonAsync(
-                $"{itemPath}/createUploadSession",
-                sessionBody,
-                connection,
-                cancellationToken,
-                requiredScope)
-            .ConfigureAwait(false);
+        var sessionUrl = GraphUri($"{itemPath}/createUploadSession");
+        var session = await ExecuteGraphAsync(connection, requiredScope, cancellationToken,
+            graph => new CreateUploadSessionRequestBuilder(sessionUrl.AbsoluteUri, graph.RequestAdapter)
+                .PostAsync(new CreateUploadSessionPostRequestBody
+                {
+                    Item = new DriveItemUploadableProperties
+                    {
+                        AdditionalData = new Dictionary<string, object> { ["@microsoft.graph.conflictBehavior"] = behavior }
+                    }
+                }, cancellationToken: cancellationToken));
 
-        var uploadUrl = session.TryGetProperty("uploadUrl", out var urlElement) ? urlElement.GetString() : null;
+        // Session URLs carry their own authorization. Never send them through GraphHandler.
+        var uploadUrl = session?.UploadUrl;
         if (string.IsNullOrWhiteSpace(uploadUrl)
             || !Uri.TryCreate(uploadUrl, UriKind.Absolute, out var uploadUri)
             || !IsAllowedUploadUri(uploadUri))
@@ -263,7 +180,7 @@ internal sealed class Microsoft365ApiClient(
                 "Microsoft Graph did not return a Microsoft upload URL.");
         }
 
-        JsonElement last = default;
+        string? last = null;
         var chunkSize = Math.Max(1, _upload.ChunkSizeBytes);
         for (var offset = 0; offset < content.Length; offset += chunkSize)
         {
@@ -284,10 +201,20 @@ internal sealed class Microsoft365ApiClient(
                     $"Microsoft Graph upload host returned HTTP {(int)status}.");
             }
 
-            last = TryParseJson(payload);
+            last = payload;
         }
 
-        return last.ValueKind == JsonValueKind.Undefined ? default : last;
+        if (string.IsNullOrWhiteSpace(last))
+            return null;
+        try
+        {
+            using var document = JsonDocument.Parse(last);
+            return new JsonParseNode(document.RootElement).GetObjectValue(DriveItem.CreateFromDiscriminatorValue);
+        }
+        catch (JsonException)
+        {
+            throw new Microsoft365ApiException(Microsoft365ErrorCodes.InvalidResponse, "Invalid upload response.");
+        }
     }
 
     internal bool IsAllowedGraphUri(Uri uri)
@@ -316,45 +243,8 @@ internal sealed class Microsoft365ApiClient(
         return false;
     }
 
-    private async Task<JsonElement> SendAsync(
-        Func<HttpRequestMessage> createRequest,
-        bool applyConnection,
-        ConnectionReference? connection,
-        CancellationToken cancellationToken,
-        string requiredScope,
-        bool allowNotFound)
-    {
-        var (status, content, _, _) = await SendCoreAsync(
-                createRequest,
-                applyConnection,
-                connection,
-                cancellationToken,
-                requiredScope,
-                allowNotFound)
-            .ConfigureAwait(false);
-
-        if (allowNotFound && status == HttpStatusCode.NotFound)
-            return default;
-
-        if (content.Length == 0)
-            return default;
-
-        try
-        {
-            using var document = JsonDocument.Parse(content);
-            return document.RootElement.Clone();
-        }
-        catch (JsonException)
-        {
-            throw new Microsoft365ApiException(
-                Microsoft365ErrorCodes.InvalidResponse,
-                "Microsoft Graph returned a non-JSON body.");
-        }
-    }
-
     private async Task<(HttpStatusCode Status, byte[] Content, string? ContentType, string? FileName)> SendCoreAsync(
         Func<HttpRequestMessage> createRequest,
-        bool applyConnection,
         ConnectionReference? connection,
         CancellationToken cancellationToken,
         string requiredScope,
@@ -368,7 +258,6 @@ internal sealed class Microsoft365ApiClient(
             cancellationToken.ThrowIfCancellationRequested();
             var dispatched = await SendOnceWithAuthRefreshAsync(
                     createRequest,
-                    applyConnection,
                     connection,
                     cancellationToken)
                 .ConfigureAwait(false);
@@ -419,23 +308,21 @@ internal sealed class Microsoft365ApiClient(
 
     private async Task<DispatchedResponse> SendOnceWithAuthRefreshAsync(
         Func<HttpRequestMessage> createRequest,
-        bool applyConnection,
         ConnectionReference? connection,
         CancellationToken cancellationToken)
     {
-        var first = await DispatchAsync(createRequest, applyConnection, refresh: false, connection, cancellationToken)
+        var first = await DispatchAsync(createRequest, refresh: false, connection, cancellationToken)
             .ConfigureAwait(false);
 
         if ((int)first.Status != 401 || !first.CanRefresh)
             return first;
 
-        return await DispatchAsync(createRequest, applyConnection, refresh: true, connection, cancellationToken)
+        return await DispatchAsync(createRequest, refresh: true, connection, cancellationToken)
             .ConfigureAwait(false);
     }
 
     private async Task<DispatchedResponse> DispatchAsync(
         Func<HttpRequestMessage> createRequest,
-        bool applyConnection,
         bool refresh,
         ConnectionReference? connection,
         CancellationToken cancellationToken)
@@ -443,8 +330,7 @@ internal sealed class Microsoft365ApiClient(
         using var request = createRequest();
         if (refresh)
             request.Options.Set(HttpConnectionApplyOptions.RefreshCredentials, true);
-        if (applyConnection)
-            await applyBoundConnection(request, connection, cancellationToken).ConfigureAwait(false);
+        await applyBoundConnection(request, connection, cancellationToken).ConfigureAwait(false);
 
         var canRefresh = request.Options.TryGetValue(HttpConnectionApplyOptions.HasRefreshableState, out var refreshable)
             && refreshable;
@@ -623,24 +509,6 @@ internal sealed class Microsoft365ApiClient(
         }
 
         return graphBaseUri;
-    }
-
-    private static StringContent JsonContent(JsonNode body) =>
-        new(body.ToJsonString(), Encoding.UTF8, "application/json");
-
-    private static JsonElement TryParseJson(string payload)
-    {
-        if (string.IsNullOrWhiteSpace(payload))
-            return default;
-        try
-        {
-            using var document = JsonDocument.Parse(payload);
-            return document.RootElement.Clone();
-        }
-        catch (JsonException)
-        {
-            return default;
-        }
     }
 
     private static string? ReadFileName(HttpResponseMessage response)

@@ -1,6 +1,6 @@
-using System.Text.Json.Nodes;
 using Elsa.Activities;
 using Elsa.Activities.Http.Connections;
+using Microsoft.Graph.Models;
 
 namespace Elsa.Integrations.Connectors.Microsoft365.Activities;
 
@@ -47,38 +47,27 @@ public sealed class SendMail(
                 return Fault(Microsoft365ErrorCodes.InvalidInput, "Send Mail requires at least one To recipient.");
             }
 
-            var message = new JsonObject
-            {
-                ["subject"] = Subject,
-                ["body"] = new JsonObject
-                {
-                    ["contentType"] = GraphPayloads.MailBodyType(BodyType),
-                    ["content"] = Body ?? ""
-                },
-                ["toRecipients"] = to
-            };
             var cc = GraphPayloads.Recipients(Cc, "Cc");
-            if (cc.Count > 0)
-                message["ccRecipients"] = cc;
             var bcc = GraphPayloads.Recipients(Bcc, "Bcc");
-            if (bcc.Count > 0)
-                message["bccRecipients"] = bcc;
-
-            var body = new JsonObject
+            var message = new Message
             {
-                ["message"] = message,
-                ["saveToSentItems"] = SaveToSentItems
+                Subject = Subject,
+                Body = new ItemBody { ContentType = GraphPayloads.ParseBodyType(BodyType), Content = Body ?? "" },
+                ToRecipients = to,
+                CcRecipients = cc.Count > 0 ? cc : null,
+                BccRecipients = bcc.Count > 0 ? bcc : null
             };
 
-            await CreateClient()
-                .PostNoContentAsync(
-                    $"{Microsoft365Paths.UserRoot(UserId)}/sendMail",
-                    body,
-                    Connection,
-                    context.CancellationToken,
-                    Microsoft365Scopes.MailSend)
-                .ConfigureAwait(false);
-            return Complete(ActivityUnit.Value);
+            var token = context.CancellationToken;
+            var result = await CreateClient().ExecuteGraphAsync(Connection, Microsoft365Scopes.MailSend, token, async graph =>
+            {
+                if (string.IsNullOrWhiteSpace(UserId))
+                    await graph.Me.SendMail.PostAsync(new() { Message = message, SaveToSentItems = SaveToSentItems }, cancellationToken: token);
+                else
+                    await graph.Users[UserId.Trim()].SendMail.PostAsync(new() { Message = message, SaveToSentItems = SaveToSentItems }, cancellationToken: token);
+                return ActivityUnit.Value;
+            });
+            return Complete(result);
         }
         catch (Microsoft365ApiException exception)
         {

@@ -14,6 +14,12 @@
           "Microsoft.Extensions.Options": "10.0.0"
         }
       },
+      "Duende.IdentityModel": {
+        "type": "Direct",
+        "requested": "[8.1.0, )",
+        "resolved": "8.1.0",
+        "contentHash": "ncmC2ISg0efTqY74xI6gaLKlv4mErT5ruYK262dkSnAv07g9qYC2++q7AWWs1FyP2c0YZ6LvUtcoJmxZqYyVrA=="
+      },
       "Elsa.Specifications.PackageManifest.Generator": {
         "type": "Direct",
         "requested": "[0.0.2, )",
