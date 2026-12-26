@@ -29,11 +29,12 @@ namespace Elsa.Studio.Tests;
 public sealed class StudioPackageLifecycleTests
 {
     [Fact]
-    public async Task DistributionLeavesRetiredExtensionBuilderArchiveInTheFeedAndLoadsOtherAddOns()
+    public async Task DistributionLeavesRetiredExtensionBuilderInstalledWithoutExposingItsFeaturesOrAssets()
     {
         const string retired = "Elsa.Studio.ExtensionBuilder";
         const string supported = "Acme.StudioLifecycle";
         const string version = "1.0.0";
+        const string asset = "studio/modules/extension-builder/module.js";
         var root = Directory.CreateTempSubdirectory("studio-retired-package-");
         try
         {
@@ -41,6 +42,10 @@ public sealed class StudioPackageLifecycleTests
             File.Copy(Path.Combine(AppContext.BaseDirectory, "WebHost", "nuplane-management.json"), Path.Combine(root.FullName, "nuplane-management.json"));
             Pack(feed.FullName, retired, version, "First");
             Pack(feed.FullName, supported, version, "Second");
+            var retiredArchive = Path.Combine(feed.FullName, $"{retired}.{version}.nupkg");
+            using (var archive = ZipFile.Open(retiredArchive, ZipArchiveMode.Update))
+            using (var writer = new StreamWriter(archive.CreateEntry($"staticwebassets/{asset}").Open()))
+                writer.Write("export const retired = true;");
 
             var builder = WebApplication.CreateSlimBuilder(new WebApplicationOptions { ContentRootPath = root.FullName });
             builder.WebHost.UseTestServer();
@@ -59,18 +64,20 @@ public sealed class StudioPackageLifecycleTests
             var admin = host.Services.GetRequiredService<INuplaneAdminOperations>();
             var outcome = await admin.TriggerReconcileAsync(CancellationToken.None);
             Assert.True(outcome.RunResult is { IsDegraded: false });
-            Assert.DoesNotContain((await admin.GetPackagesAsync(CancellationToken.None)).Packages, package => package.PackageId == retired);
+            Assert.Contains((await admin.GetPackagesAsync(CancellationToken.None)).Packages, package => package.PackageId == retired);
 
             var packages = host.Services.GetRequiredService<IPackageAssemblyCatalog>();
             Assert.Null(await packages.GetPackagedAssembliesAsync(retired, CancellationToken.None));
             Assert.NotNull(await packages.GetPackagedAssembliesAsync(supported, CancellationToken.None));
-            Assert.True(File.Exists(Path.Combine(feed.FullName, $"{retired}.{version}.nupkg")));
+            Assert.True(File.Exists(retiredArchive));
 
             using var client = host.GetTestClient();
             using var manifest = await client.GetAsync("/_elsa/studio/modules");
             Assert.Equal(HttpStatusCode.OK, manifest.StatusCode);
             using var bridge = await client.GetAsync("/_elsa/studio/backend-management/extension-builder/capabilities");
             Assert.Equal(HttpStatusCode.NotFound, bridge.StatusCode);
+            using var retiredAsset = await client.GetAsync($"/_content/{retired}/{asset}");
+            Assert.Equal(HttpStatusCode.NotFound, retiredAsset.StatusCode);
             await host.StopAsync();
         }
         finally

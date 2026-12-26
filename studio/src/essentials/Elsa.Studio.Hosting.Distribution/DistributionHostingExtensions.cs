@@ -3,9 +3,6 @@ using CShells.DependencyInjection;
 using Elsa.Studio.Backends;
 using Elsa.Studio.Hosting.Nuplane;
 using Microsoft.AspNetCore.Builder;
-using Microsoft.Extensions.DependencyInjection;
-using Nuplane.Abstractions;
-using Nuplane.Loading;
 
 namespace Elsa.Studio.Hosting.Distribution;
 
@@ -34,18 +31,7 @@ public static class DistributionHostingExtensions
 
         var studio = builder.AddElsaStudio(configure);
         builder.Services.AddStudioBackendsHostConfiguration(builder.Configuration);
-        builder.Services.AddSingleton<IPackageActivationGate, RetiredStudioPackageGate>();
-        var existingSources = builder.Services.Where(service => service.ServiceType == typeof(IDesiredPackageSource)).ToHashSet();
         studio.AddElsaStudioNuplane(options => options.DirectoryFeedName ??= DirectoryFeedName);
-        var studioSources = builder.Services
-            .Where(service => service.ServiceType == typeof(IDesiredPackageSource) && !existingSources.Contains(service))
-            .ToArray();
-        foreach (var source in studioSources)
-        {
-            var factory = source.ImplementationFactory!;
-            builder.Services[builder.Services.IndexOf(source)] = ServiceDescriptor.Singleton<IDesiredPackageSource>(provider =>
-                new StudioDesiredPackageSource((IDesiredPackageSource)factory(provider)));
-        }
         studio.ConfigureShells(shells => shells.WithStudioStartupAssemblies(assemblies));
         return studio;
     }
