@@ -16,17 +16,17 @@ internal static class MigratedWorkerPairChecks
     private const string Request = "migrated-worker-pair";
     private const string Tenant = "default";
 
-    internal static async Task<int> RunAsync(string provider, string fence)
+    internal static async Task<int> RunAsync(string provider)
     {
         using var budget = new CancellationTokenSource(TimeSpan.FromSeconds(60));
         var folder = Directory.CreateTempSubdirectory(Kind);
         try
         {
             var path = Path.Combine(folder.FullName, "pair.db");
-            var (reference, receipts) = await RunOwnerAsync(provider, fence, path, replay: null, budget.Token);
+            var (reference, receipts) = await RunOwnerAsync(provider, path, replay: null, budget.Token);
             var start = new ProcessStartInfo("dotnet") { UseShellExecute = false };
             foreach (var argument in new[] { typeof(MigratedWorkerPairChecks).Assembly.Location,
-                         "migrated-worker-pair-replay", provider, fence, path, reference.Id })
+                         "migrated-worker-pair-replay", provider, path, reference.Id })
                 start.ArgumentList.Add(argument);
             using var child = Process.Start(start) ?? throw new InvalidOperationException("Could not start the cold pair owner.");
             try
@@ -48,10 +48,10 @@ internal static class MigratedWorkerPairChecks
         finally { folder.Delete(recursive: true); }
     }
 
-    internal static async Task<int> ReplayAsync(string provider, string fence, string path, string reference)
+    internal static async Task<int> ReplayAsync(string provider, string path, string reference)
     {
         using var budget = new CancellationTokenSource(TimeSpan.FromSeconds(45));
-        await RunOwnerAsync(provider, fence, path, new Contract.ActorRef(reference), budget.Token);
+        await RunOwnerAsync(provider, path, new Contract.ActorRef(reference), budget.Token);
         return 0;
     }
 
@@ -68,7 +68,7 @@ internal static class MigratedWorkerPairChecks
     }
 
     private static async Task<(Contract.ActorRef Reference, AssignmentRow[] Receipts)> RunOwnerAsync(
-        string provider, string fence, string path, Contract.ActorRef? replay, CancellationToken token)
+        string provider, string path, Contract.ActorRef? replay, CancellationToken token)
     {
         var open = OpenStore(provider, path);
         await using var db = open();
@@ -83,7 +83,6 @@ internal static class MigratedWorkerPairChecks
             else await ProductStore.InstallSqliteAsync(path, Kind, token);
         }
 
-        var inBatch = fence == "in-batch";
         var scope = Elsa.Workflows.Engine.TestSupport.ContractScopes.Bind(Tenant);
         var node = replay is null ? "pair-first" : "pair-cold";
         var actor = new PairActor(replay is not null);
@@ -96,9 +95,8 @@ internal static class MigratedWorkerPairChecks
         var starts = server ? remote!.BindProtectedRootStarts(scope) : local!.BindProtectedRootStarts(scope);
 
         await using var owner = server
-            ? await ServerHosting.StartAsync(open, node, actor, Fail, null, token, errors.Enqueue, remote!,
-                fenceInBatch: inBatch, jobWorkers: pickup)
-            : await SqliteEmbeddedHosting.StartFoundationAsync(path, node, actor, Fail, fenceInBatch: inBatch,
+            ? await ServerHosting.StartAsync(open, node, actor, Fail, null, token, errors.Enqueue, remote!, jobWorkers: pickup)
+            : await SqliteEmbeddedHosting.StartFoundationAsync(path, node, actor, Fail,
                 cancellationToken: token, onFault: errors.Enqueue, requests: local!, jobWorkers: pickup);
         try
         {

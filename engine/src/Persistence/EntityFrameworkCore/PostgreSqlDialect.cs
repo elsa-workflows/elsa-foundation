@@ -76,6 +76,10 @@ internal sealed class PostgreSqlDialect : EngineDialect
 
     internal override Task<StoreHead> HoldFormatAsync(EngineDb db, CancellationToken token) => PostgresFormatHold.HoldAsync(db, token);
 
+    // Marks are written all the time, so this read shares the round trip that holds the format.
+    internal override Task<IReadOnlyList<EfStore.WorkerRoot>> HoldFormatAndFindAsync(EngineDb db, string[] actors, string[] references,
+        CancellationToken token) => PostgresFormatHold.HoldAndFindAsync(db, actors, references, token);
+
     // Every transaction takes its locks in the order of their numbers, also when two names share one.
     internal override Task LockKeysAsync(EngineDb db, string[] keys, CancellationToken token) =>
         db.Database.ExecuteSqlInterpolatedAsync($"""
@@ -104,6 +108,16 @@ internal sealed class PostgreSqlDialect : EngineDialect
             FOR UPDATE OF t SKIP LOCKED)
         DELETE FROM "elsa_engine_worker_assignment" a USING due
         WHERE a.ctid=due.ctid AND a."Tenant"={0} AND a."ReceiptUntil"<={1}
+        """;
+
+    // PostgreSQL shows the order, collation and operator class of a column where they differ from the column's defaults. The columns themselves
+    // must sort by "C", as the store's queries do. Storage options do not matter here.
+    internal override string WorkerAssignmentIndexes => """
+        SELECT c.relname::text AS "Name", i.indisunique AS "Unique",
+            regexp_replace(pg_catalog.pg_get_indexdef(i.indexrelid, 0, true), '^.* USING "?btree"? | WITH \([^)]*\)', '', 'g') AS "Columns"
+        FROM pg_catalog.pg_index i JOIN pg_catalog.pg_class c ON c.oid = i.indexrelid
+        WHERE i.indrelid = '"elsa_engine_worker_assignment"'::regclass AND i.indisvalid AND i.indisready AND i.indislive
+            AND NOT EXISTS (SELECT 1 FROM unnest(i.indcollation) key(id) WHERE key.id NOT IN (0, 'pg_catalog."C"'::regcollation))
         """;
 
     protected override EngineDbContext Create(DbContextOptions<EngineDb> host) => new EnginePostgreSqlDbContext(_options.For(host));

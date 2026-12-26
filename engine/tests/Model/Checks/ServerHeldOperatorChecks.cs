@@ -14,12 +14,12 @@ namespace Elsa.Workflows.Engine.Model.Checks;
 
 internal static class ServerHeldOperatorChecks
 {
-    internal static async Task<int> RunAsync(bool inBatch)
+    internal static async Task<int> RunAsync()
     {
         var connection = ServerDatabase.Connection;
         var options = new DbContextOptionsBuilder<EngineDb>().UseServer(connection).Options;
         EngineDb Open() => ProductStore.OpenServer(options);
-        EfStore Store(Func<EngineDb>? open = null) => new(open ?? Open, fenceInBatch: inBatch);
+        EfStore Store(Func<EngineDb>? open = null) => new(open ?? Open);
         using var deadline = new CancellationTokenSource(TimeSpan.FromMinutes(1));
         var stop = deadline.Token;
         await using (var db = Open())

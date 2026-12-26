@@ -39,7 +39,7 @@ internal static class ShippedDelayRecoveryChecks
     private const int RaceLose = 2_500;
     private const int AfterEndDelay = 1_000;
 
-    internal static async Task<int> RunAsync(bool server, bool inBatch, bool sequencedJournal = false)
+    internal static async Task<int> RunAsync(bool server, bool sequencedJournal = false)
     {
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(60));
         var token = timeout.Token;
@@ -257,8 +257,8 @@ internal static class ShippedDelayRecoveryChecks
                 void Faulted(Exception error) => failures.Enqueue(error.Message);
                 return server
                     ? await ServerHosting.StartAsync(open, node, actor, failures.Enqueue, with, token, Faulted,
-                        (IReplyTransport)ServerHosting.CreateRequests(open, node, PublicActor.ActorType), fenceInBatch: inBatch)
-                    : await SqliteEmbeddedHosting.StartFoundationAsync(path, node, actor, failures.Enqueue, with, inBatch,
+                        (IReplyTransport)ServerHosting.CreateRequests(open, node, PublicActor.ActorType))
+                    : await SqliteEmbeddedHosting.StartFoundationAsync(path, node, actor, failures.Enqueue, with,
                         token, Faulted, SqliteEmbeddedHosting.CreateRequests(path, node, PublicActor.ActorType));
             }
 
@@ -452,7 +452,7 @@ internal static class ShippedDelayRecoveryChecks
                     is { Outcome: Contract.AdmissionOutcome.Accepted },
                     "the provider queues the selected Terminate before an immediate self-send");
 
-                var keeper = new EfStore(Open, fenceInBatch: inBatch);
+                var keeper = new EfStore(Open);
                 await keeper.PrepareOwnerAsync(token);
                 var issuer = keeper.RootSelfIssuer!;
                 // Place a legitimately issued immediate send behind the command while no owner is polling.

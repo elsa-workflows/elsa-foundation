@@ -23,7 +23,7 @@ internal static partial class SqliteHostLifetimeChecks
     private const string WaitingState = "\"waiting\"";
     private const string AdvancedState = "\"advanced\"";
 
-    internal static async Task<int> RunAsync(bool fenceInBatch)
+    internal static async Task<int> RunAsync()
     {
         using var budget = new CancellationTokenSource(TimeSpan.FromSeconds(150));
         var token = budget.Token;
@@ -36,12 +36,12 @@ internal static partial class SqliteHostLifetimeChecks
                 "host startup refuses an empty configured actor type before opening the file");
             await InstallAsync(path, LifetimeKind, token);
             var scope = EmbeddedTenant.Bind(LifetimeKind);
-            await CheckWideFenceAsync(Path.Combine(directory.FullName, "wide.db"), scope, fenceInBatch, token);
-            await CheckFailedCommitRollsBackAsync(Path.Combine(directory.FullName, "rollback.db"), scope, fenceInBatch, token);
+            await CheckWideFenceAsync(Path.Combine(directory.FullName, "wide.db"), scope, token);
+            await CheckFailedCommitRollsBackAsync(Path.Combine(directory.FullName, "rollback.db"), scope, token);
             var ingress = await SqliteEmbeddedHosting.OpenFoundationAsync(path, LifetimeKind, cancellationToken: token);
             var slow = await AdmitStartAsync(ingress, scope, "slow", token);
             var sibling = await AdmitStartAsync(ingress, scope, "sibling", token);
-            var store = new EfStore(() => OpenDb(path), fenceInBatch);
+            var store = new EfStore(() => OpenDb(path));
             await store.PrepareOwnerAsync(token);
             store.BindWorkerNode();
             var fence = (await store.TakeAsync([0], "reader", Defaults.Lease, token)).Taken.Single();
@@ -56,8 +56,8 @@ internal static partial class SqliteHostLifetimeChecks
             await store.ReleaseAsync(fence.Partition, fence.Epoch, token);
             var actor = new LifetimeActor();
             var next = new LifetimeActor(acceptStart: false);
-            await using var first = Service(path, "first", actor, fenceInBatch, reason => throw new InvalidOperationException(reason));
-            await using var replacement = Service(path, "replacement", next, fenceInBatch, reason => throw new InvalidOperationException(reason));
+            await using var first = Service(path, "first", actor, reason => throw new InvalidOperationException(reason));
+            await using var replacement = Service(path, "replacement", next, reason => throw new InvalidOperationException(reason));
             await using (var db = OpenDb(path))
                 await db.Database.ExecuteSqlRawAsync("""
                     CREATE TRIGGER fixture_release_after_checkpoint BEFORE UPDATE OF "Owner" ON "elsa_engine_partition"
@@ -66,12 +66,12 @@ internal static partial class SqliteHostLifetimeChecks
                     """, token);
             await first.StartAsync(token);
             await RequireRefusedAsync(replacement, token);
-            await RunPeerAsync("refused", path, fenceInBatch, token);
+            await RunPeerAsync("refused", path, token);
             if (!OperatingSystem.IsWindows())
             {
                 var alias = Path.Combine(directory.FullName, "alias.db");
                 File.CreateSymbolicLink(alias, path);
-                await RunPeerAsync("refused", alias, fenceInBatch, token);
+                await RunPeerAsync("refused", alias, token);
             }
             Task? stopping = null;
             try
@@ -148,14 +148,14 @@ internal static partial class SqliteHostLifetimeChecks
                 if (stopping is not null) await stopping.WaitAsync(token);
             }
 
-            await CheckRetiredReplyLeaseAsync(Path.Combine(directory.FullName, "reply-drain.db"), fenceInBatch, token);
-            await RunPeerAsync("start", path, fenceInBatch, token);
+            await CheckRetiredReplyLeaseAsync(Path.Combine(directory.FullName, "reply-drain.db"), token);
+            await RunPeerAsync("start", path, token);
             foreach (var mode in new[] { "kill", "dispose", "fault", "stuck" })
             {
                 var deadlinePath = Path.Combine(directory.FullName, mode + ".db");
                 await InstallAsync(deadlinePath, LifetimeKind, token);
-                await RunPeerAsync(mode, deadlinePath, fenceInBatch, token);
-                await RunPeerAsync("recover", deadlinePath, fenceInBatch, token);
+                await RunPeerAsync(mode, deadlinePath, token);
+                await RunPeerAsync("recover", deadlinePath, token);
             }
             return 0;
 
@@ -166,7 +166,7 @@ internal static partial class SqliteHostLifetimeChecks
         finally { directory.Delete(recursive: true); }
     }
 
-    private static async Task CheckRetiredReplyLeaseAsync(string path, bool fenceInBatch, CancellationToken token)
+    private static async Task CheckRetiredReplyLeaseAsync(string path, CancellationToken token)
     {
         await ProductStore.InstallSqliteAsync(path, LifetimeKind, token);
         var oldRequests = SqliteEmbeddedHosting.CreateRequests(path, "reply-owner", LifetimeKind);
@@ -175,7 +175,7 @@ internal static partial class SqliteHostLifetimeChecks
             "installation refuses an unrelated reply edge");
 
         await using (var owner = await SqliteEmbeddedHosting.StartFoundationAsync(path, "reply-owner", new LifetimeActor(),
-            reason => throw new InvalidOperationException(reason), Loops, fenceInBatch, token, requests: oldRequests))
+            reason => throw new InvalidOperationException(reason), Loops, token, requests: oldRequests))
         {
             await ExpectFailureAsync<SqliteHostLockException>(() => ProductStore.InstallSqliteAsync(path, LifetimeKind, token),
                 "installation still refuses an active Embedded owner");
@@ -196,7 +196,7 @@ internal static partial class SqliteHostLifetimeChecks
         var nextRequests = SqliteEmbeddedHosting.CreateRequests(path, "reply-successor", LifetimeKind);
         using var cancelOwner = new CancellationTokenSource();
         var deferredOwner = SqliteEmbeddedHosting.StartFoundationAsync(path, "reply-successor", new LifetimeActor(),
-            reason => throw new InvalidOperationException(reason), Loops, fenceInBatch, cancelOwner.Token, requests: nextRequests);
+            reason => throw new InvalidOperationException(reason), Loops, cancelOwner.Token, requests: nextRequests);
         Require(!install.IsCompleted && !deferredOwner.IsCompleted,
             "installation and a successor wait for the retired reply edge to drain");
         cancelOwner.Cancel();
@@ -205,11 +205,11 @@ internal static partial class SqliteHostLifetimeChecks
         lease.Dispose();
         await install.WaitAsync(token);
         await using var replacement = await SqliteEmbeddedHosting.StartFoundationAsync(path, "reply-successor", new LifetimeActor(),
-            reason => throw new InvalidOperationException(reason), Loops, fenceInBatch, token, requests: nextRequests);
+            reason => throw new InvalidOperationException(reason), Loops, token, requests: nextRequests);
         Require(replacement.LastError is null, "the successor starts after the retired reply lease is released");
     }
 
-    private static async Task CheckWideFenceAsync(string path, Contract.BoundScope scope, bool fenceInBatch, CancellationToken token)
+    private static async Task CheckWideFenceAsync(string path, Contract.BoundScope scope, CancellationToken token)
     {
         const int partitions = 1024;
         await InstallAsync(path, LifetimeKind, token, partitions);
@@ -221,7 +221,7 @@ internal static partial class SqliteHostLifetimeChecks
             await AdmitStartAsync(ingress, scope, $"wide-{++rootCount}", token);
         } while (await db.Messages.Select(message => message.Partition).Distinct().CountAsync(token) < 2);
 
-        var store = new EfStore(() => OpenDb(path), fenceInBatch);
+        var store = new EfStore(() => OpenDb(path));
         await store.PrepareOwnerAsync(token);
         store.BindWorkerNode();
         var take = await store.TakeAsync(Enumerable.Range(0, partitions).ToArray(), "wide-worker", Defaults.Lease, token);
@@ -257,12 +257,12 @@ internal static partial class SqliteHostLifetimeChecks
         await store.ReleaseAsync(takeover.Taken, token);
     }
 
-    private static async Task CheckFailedCommitRollsBackAsync(string path, Contract.BoundScope scope, bool fenceInBatch, CancellationToken token)
+    private static async Task CheckFailedCommitRollsBackAsync(string path, Contract.BoundScope scope, CancellationToken token)
     {
         await InstallAsync(path, LifetimeKind, token);
         var ingress = await SqliteEmbeddedHosting.OpenFoundationAsync(path, LifetimeKind, cancellationToken: token);
         var root = await AdmitStartAsync(ingress, scope, "rollback", token);
-        var store = new EfStore(() => OpenDb(path), fenceInBatch);
+        var store = new EfStore(() => OpenDb(path));
         await store.PrepareOwnerAsync(token);
         store.BindWorkerNode();
         var lease = (await store.TakeAsync(0, "rollback", Defaults.Lease, token))!;
@@ -305,7 +305,7 @@ internal static partial class SqliteHostLifetimeChecks
     }
 
     /// <summary>A host in a process of its own, which another check starts to see how it ends.</summary>
-    internal static async Task<int> RunPeerAsync(string mode, string path, bool fenceInBatch)
+    internal static async Task<int> RunPeerAsync(string mode, string path)
     {
         using var budget = new CancellationTokenSource(TimeSpan.FromSeconds(45));
         var token = budget.Token;
@@ -314,7 +314,7 @@ internal static partial class SqliteHostLifetimeChecks
         var actor = new LifetimeActor(blocks: mode == "stuck");
         var policy = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
         var log = new LifetimeLog();
-        await using var service = Service(path, owner, actor, fenceInBatch, reason => policy.TrySetResult(reason), log,
+        await using var service = Service(path, owner, actor, reason => policy.TrySetResult(reason), log,
             mode == "dispose" ? TimeSpan.FromMilliseconds(400) : null);
         if (mode == "refused")
         {
@@ -339,7 +339,7 @@ internal static partial class SqliteHostLifetimeChecks
             "the deadline fixture resolves the admitted Foundation creator");
         var root = admission.Actor!.Value;
         var before = await FenceAsync(path, token);
-        var store = new EfStore(() => OpenDb(path), fenceInBatch);
+        var store = new EfStore(() => OpenDb(path));
         Require(await store.ReadFirstRootAsync(scope.Tenant, root.Id, token) is null,
             "the creator is still pending before the deadline or takeover attempt");
         await service.StartAsync(token);
@@ -395,7 +395,7 @@ internal static partial class SqliteHostLifetimeChecks
 
             actor.ReleaseSlow.TrySetResult();
             await actor.SlowReturned.Task.WaitAsync(token);
-            await RunPeerAsync("refused", path, fenceInBatch, token);
+            await RunPeerAsync("refused", path, token);
             Require(await store.ReadFirstRootAsync(scope.Tenant, root.Id, token) is null,
                 "returning from an abandoned turn leaves its checkpoint unwritten");
         }
@@ -403,14 +403,13 @@ internal static partial class SqliteHostLifetimeChecks
         return 0;
     }
 
-    private static async Task RunPeerAsync(string mode, string path, bool fenceInBatch, CancellationToken token)
+    private static async Task RunPeerAsync(string mode, string path, CancellationToken token)
     {
         var start = new ProcessStartInfo("dotnet") { UseShellExecute = false };
         start.ArgumentList.Add(typeof(SqliteHostLifetimeChecks).Assembly.Location);
         start.ArgumentList.Add("sqlite-host-lifetime-peer");
         start.ArgumentList.Add(mode);
         start.ArgumentList.Add(path);
-        start.ArgumentList.Add(fenceInBatch ? "in-batch" : "checked");
         if (mode == "refused" && !OperatingSystem.IsWindows())
             start.Environment["DOTNET_SYSTEM_IO_DISABLEFILELOCKING"] = "1";
         using var process = Process.Start(start) ?? throw new InvalidOperationException("Cannot start the SQLite host probe.");
@@ -478,10 +477,10 @@ internal static partial class SqliteHostLifetimeChecks
         }
     }
 
-    private static SqliteEmbeddedHostedService Service(string path, string node, LifetimeActor actor, bool fenceInBatch,
+    private static SqliteEmbeddedHostedService Service(string path, string node, LifetimeActor actor,
         Action<string> endProcess, LifetimeLog? log = null, TimeSpan? disposeDeadline = null) =>
         SqliteNode.Over(path, node, actor, endProcess,
-            Loops with { DisposeDeadline = disposeDeadline ?? TimeSpan.FromSeconds(15) }, fenceInBatch, log);
+            Loops with { DisposeDeadline = disposeDeadline ?? TimeSpan.FromSeconds(15) }, log);
 
     private static async Task InstallAsync(string path, string actorType, CancellationToken token, int partitions = 1)
     {

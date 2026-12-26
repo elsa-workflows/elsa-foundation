@@ -24,7 +24,7 @@ internal static class WorkerReceiptCleanupChecks
     private const long Due = 10000;
     private const long Future = 4_000_000_000_000;
 
-    internal static async Task<int> RunAsync(bool server, bool inBatch)
+    internal static async Task<int> RunAsync(bool server)
     {
         using var budget = new CancellationTokenSource(TimeSpan.FromSeconds(45));
         var token = budget.Token;
@@ -40,7 +40,7 @@ internal static class WorkerReceiptCleanupChecks
                 options.UseSqlite(new SqliteConnectionStringBuilder { DataSource = path!, Pooling = false }.ToString());
             var eventHost = new RootPublicEventHost(Kind);
             EngineDb Open() => new EngineDb(options.Options, eventHost);
-            var store = new EfStore(Open, inBatch);
+            var store = new EfStore(Open);
             IWorkerJobStore jobs = store.WorkerJobs;
 
             await using (var db = Open())

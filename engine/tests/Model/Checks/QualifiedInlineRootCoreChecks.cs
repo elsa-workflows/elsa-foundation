@@ -273,7 +273,6 @@ internal static class QualifiedInlineRootCoreChecks
         public bool RecoversPark => false;
         public bool TakesLiveEventWaits => true;
         public bool RefusesParkedOperators => false;
-        public bool SettlesEndedMailbox => true;
 
         public (string Tenant, string Reference) Creator(Message creator) => creator.FoundationRootBinding is { } binding
             ? (binding.Tenant, binding.Reference) : throw new InvalidOperationException("Missing qualified creator.");

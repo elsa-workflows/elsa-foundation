@@ -14,7 +14,7 @@ internal static class ServerHeldDirectChecks
     private const string Receiver = "approval-receiver";
     private const string Operation = "approve";
 
-    internal static async Task<int> RunAsync(bool inBatch, bool afterDeadline)
+    internal static async Task<int> RunAsync(bool afterDeadline)
     {
         using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(40));
         var stop = deadline.Token;
@@ -126,7 +126,7 @@ internal static class ServerHeldDirectChecks
             (await api.TailAsync(scope, actor, bookmark, stop)).Items.SequenceEqual(suffix.Items),
             "The replay must add no reply or journal revision.");
         requests.Disconnect(replay);
-        Console.WriteLine($"ok held direct request {(inBatch ? "in-batch" : "checked")}: epochs {oldEpoch}->{successor.Fences.Single().Epoch}, revision 2, {(afterDeadline ? "timeout at receiver" : "one response")}, replay Duplicate.");
+        Console.WriteLine($"ok held direct request: epochs {oldEpoch}->{successor.Fences.Single().Epoch}, revision 2, {(afterDeadline ? "timeout at receiver" : "one response")}, replay Duplicate.");
         return 0;
 
         Task<long> DatabaseNow() => db.Database.SqlQueryRaw<long>("""
@@ -140,7 +140,7 @@ internal static class ServerHeldDirectChecks
                 await cold.Messages.AsNoTracking().AnyAsync(row => row.Id == pending.InboxKey.Id && row.Done && row.ReplyTo == null, stop);
         }
 
-        EfStore Store() => new(Open, fenceInBatch: inBatch);
+        EfStore Store() => new(Open);
 
         Task<Worker> Take(EfStore source, string node, Action<TurnCommit, object?, Message?>? prepare = null) =>
             TakeAsync(source, node, registry, transport, stop, prepare);

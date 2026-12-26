@@ -8,7 +8,6 @@ public sealed partial class EfStore
     internal async ValueTask<long> ReadRootTimedJobPublicationTimeAsync(CancellationToken token)
     {
         await using var db = create();
-        await RequireSqliteOperationalFormatAsync(db, token);
         return await EngineDialect.For(db).ReadTimeAsync(db, token);
     }
 

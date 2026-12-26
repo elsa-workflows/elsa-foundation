@@ -13,7 +13,7 @@ internal static class WorkerDiscoveryBoundaries
     private const string Kind = "worker-discovery-boundaries";
     private const string Tenant = "bench-boundary";
 
-    internal static async Task<int> RunAsync(bool inBatch, bool sparseSweep = false)
+    internal static async Task<int> RunAsync(bool sparseSweep = false)
     {
         var partitions = sparseSweep ? 130 : 66;
         using var budget = new CancellationTokenSource(TimeSpan.FromSeconds(55));
@@ -23,7 +23,7 @@ internal static class WorkerDiscoveryBoundaries
         var dbOptions = new DbContextOptionsBuilder<EngineDb>().UseServer(binding).AddInterceptors(probe).Options;
         var eventHost = new RootPublicEventHost(Kind);
         EngineDb Open() => new EngineDb(dbOptions, eventHost);
-        var store = new EfStore(Open, fenceInBatch: inBatch);
+        var store = new EfStore(Open);
         await using (var db = Open())
         {
             Check(await ServerDatabase.IsEmptyAsync(db, token), "fresh store");

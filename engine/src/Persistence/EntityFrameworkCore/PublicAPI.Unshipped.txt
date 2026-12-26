@@ -4,12 +4,7 @@ Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.EfStore.AddAsync(Elsa.Work
 Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.EfStore.AddEventAsync(Elsa.Workflows.Engine.Durable.EventDelivery! delivery, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Workflows.Engine.Durable.EventAcceptance!>
 Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.EfStore.CommitAsync(Elsa.Workflows.Engine.Durable.CommitBatch! batch, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Workflows.Engine.Durable.Committed!>
 Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.EfStore.CreationIdentityAvailable.get -> bool
-Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.EfStore.DefiniteBeatsFence.get -> bool
-Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.EfStore.DefiniteBeatsFence.init -> void
-Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.EfStore.EfStore(System.Func<Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.EngineDb!>! create, bool fenceInBatch = true) -> void
-Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.EfStore.FenceIgnoresCount.get -> bool
-Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.EfStore.FenceIgnoresCount.init -> void
-Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.EfStore.FenceInBatch.get -> bool
+Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.EfStore.EfStore(System.Func<Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.EngineDb!>! create) -> void
 Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.EfStore.FindEventsAsync(System.Collections.Generic.IReadOnlyCollection<string!>! keys, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Engine.Durable.EventRow!>!>
 Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.EfStore.FindSubscriptionsAsync(string! key, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Engine.Durable.SubscriptionRow!>!>
 Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.EfStore.FoundationClock.get -> System.Func<long>?
@@ -17,11 +12,7 @@ Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.EfStore.HeartbeatAsync(str
 Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.EfStore.KeptMatchesAsync(System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Engine.Durable.SubscriptionRow!>! waits, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Engine.Durable.EventRoute!>!>
 Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.EfStore.KeyViolationsAsFence.get -> int
 Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.EfStore.LoadAsync(System.Collections.Generic.IReadOnlyCollection<string!>! ids, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Engine.Durable.InstanceRow!>!>
-Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.EfStore.LockNodeRead.get -> bool
-Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.EfStore.LockNodeRead.init -> void
 Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.EfStore.NodeHeartbeatAsync(string! node, System.TimeSpan lease, System.TimeSpan window, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Workflows.Engine.Durable.NodeBeat!>
-Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.EfStore.NodeReadInUpdate.get -> bool
-Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.EfStore.NodeReadInUpdate.init -> void
 Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.EfStore.OwnedSetsAvailable.get -> bool
 Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.EfStore.PartitionCountAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<int?>
 Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.EfStore.PhysicalRetirementAvailable.get -> bool
@@ -32,18 +23,12 @@ Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.EfStore.PublishedMatchesAs
 Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.EfStore.ReadJournalAsync(int partition, long after, int take, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Engine.Durable.JournalRow!>!>
 Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.EfStore.ReleaseAsync(System.Collections.Generic.IReadOnlyCollection<Elsa.Workflows.Engine.Durable.PartitionFence!>! owned, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
 Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.EfStore.ReleaseAsync(int partition, long epoch, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
-Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.EfStore.RepeatableReadTake.get -> bool
-Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.EfStore.RepeatableReadTake.init -> void
 Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.EfStore.RetakeAsync(int partition, string! node, long epoch, System.TimeSpan lease, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Workflows.Engine.Durable.Lease?>
 Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.EfStore.RetakeAsync(int partition, string! node, long epoch, System.TimeSpan lease, bool countDeaths, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Workflows.Engine.Durable.Lease?>
 Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.EfStore.SubscribeAsync(Elsa.Workflows.Engine.Durable.SubscriptionRow! subscription, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
 Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.EfStore.SweepAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<int>
 Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.EfStore.TakeAsync(System.Collections.Generic.IReadOnlyCollection<int>! partitions, string! node, System.TimeSpan lease, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Workflows.Engine.Durable.OwnedLease!>
 Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.EfStore.TakeAsync(int partition, string! node, System.TimeSpan lease, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Workflows.Engine.Durable.Lease?>
-Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.EfStore.Unfenced.get -> bool
-Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.EfStore.Unfenced.init -> void
-Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.EfStore.UnorderedFenceLocks.get -> bool
-Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.EfStore.UnorderedFenceLocks.init -> void
 Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.EngineDb
 Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.EngineDb.Instances.get -> Microsoft.EntityFrameworkCore.DbSet<Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.InstanceEntity!>!
 Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.EngineDb.Journal.get -> Microsoft.EntityFrameworkCore.DbSet<Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.JournalEntity!>!

@@ -14,10 +14,10 @@ namespace Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 public sealed partial class EfStore
 {
     /// <summary>MUTATION, for the fence pins: the owned fence does not compare its matched rows with the rows it fenced.</summary>
-    public bool FenceIgnoresCount { get; init; }
+    internal bool FenceIgnoresCount { get; init; }
 
     /// <summary>MUTATION, for the lock-order case: the k fence rows are locked in the batch's own order, not in ascending partition id.</summary>
-    public bool UnorderedFenceLocks { get; init; }
+    internal bool UnorderedFenceLocks { get; init; }
 
     /// <summary>The store's own refusal of a mark, consume or done outside an owned batch's fenced set, after the transaction rolled back.</summary>
     private sealed class OutsideFencedSet(string message) : Exception(message);
@@ -47,21 +47,13 @@ public sealed partial class EfStore
             : await db.Database.UseTransactionAsync(joined, cancellationToken)
                 ?? throw new InvalidOperationException("The actor store could not join the shared transaction.");
         if (borrowed is not null) Database.Borrow(db.Database.GetDbConnection());
-        await RequireSqliteOperationalFormatAsync(db, cancellationToken);
-        long? checkedMarkTime = null;
         if (root is MarkPreparation marks)
         {
-            // The ordered pin prepares the exact mark binding and can check an unchanged fence in checked mode.
-            // Only the later fenced checkpoint binder writes Seen and Trial, in their own durable commit.
-            try
-            {
-                var (checkpoints, fenceChecked, fenceTime) = await marks.PrepareAsync(db, cancellationToken);
-                if (fenceChecked && fenceTime is null) return new Committed(false, 0, []);
-                (root, checkedMarkTime) = (checkpoints, fenceTime);
-            }
+            // This only reads. The checkpoint that it prepares writes Seen and Trial, behind the fence.
+            try { root = await marks.PrepareAsync(db, cancellationToken); }
             catch (Exception error) { throw new RootMarkPreparationFailure(error); }
         }
-        else if (pinned is null && Database.IsServer)
+        else if (pinned is null)
             await LockFormatForCommitAsync(db, cancellationToken, sharedInline: borrowed is not null);
         var publications = (root as RootCheckpoints)?.Publications;
         var keeping = root is RootCheckpoints
@@ -79,12 +71,11 @@ public sealed partial class EfStore
             await RootPublicEventLiveWaits.NewAsync(db, keeping, cancellationToken);
         if (root is RootPublicationCheckpoint eventCheckpoint)
             await eventCheckpoint.PrepareAsync(db, cancellationToken);
-        var commands = new List<OwnedCommand>();
-        var c = new OwnedCommand(dialect, db.Model) { HasFence = checkedMarkTime is null };
         // The fence is the first write (the partition rows are locked first, k of them in ascending partition id).
-        // The checked mode sends other writes after the fence holds. The in-batch mode sends them with the fence.
+        // The other writes are sent with it.
+        var c = new OwnedCommand(dialect, db.Model);
         var fences = Fenced(batch);
-        if (c.HasFence) dialect.Fence(c, fences, Unfenced, FenceIgnoresCount);
+        dialect.Fence(c, fences, Unfenced, FenceIgnoresCount);
         // An owned batch, one fence or several: each turn writes its own partition's rows and journal, each mark takes the
         // epoch of its message's partition, and a mark, consume or done may touch only the fenced partitions' messages
         // (InboxKey does not name its partition, so the statements carry the bound and their counts check it).
@@ -96,7 +87,6 @@ public sealed partial class EfStore
             $""" AND t."Partition" IN ({dialect.PartitionSet(c, [.. epochs.Keys.Order()])})""") : "";
         string MarkEpoch() => c.Shared("epoch", () => epochs.Count == 1 ? c.P<MessageEntity>("Seen", batch.Epoch)
             : dialect.EpochOfPartition(c, [.. epochs]));
-        if (!FenceInBatch && c.HasFence) { commands.Add(c); c = new OwnedCommand(dialect, db.Model); }
 
         var rows = new RowGroups(dialect, db.Model);
 
@@ -150,23 +140,16 @@ public sealed partial class EfStore
         foreach (var key in batch.Seen) Keyed(RowGroups.Kind.MessageSeen, key);
         foreach (var key in batch.Trial) Keyed(RowGroups.Kind.MessageTrial, key);
         rows.Flush(c, Bound, MarkEpoch);
-        if (c.Text.Length > 0) commands.Add(c);
 
-        var (now, seqs) = (checkedMarkTime ?? 0L, new List<long>());
-        foreach (var command in commands)
+        var (landed, fenceHeld, now, seqs) = await RunAsync(db, dialect, c, cancellationToken);
+        if (!landed)
         {
-            var result = await RunAsync(db, dialect, command, cancellationToken);
-            if (!result.Landed)
-            {
-                // A count that did not match while every fence held, in an owned batch with bound keys: a key outside the
-                // fenced set is refused as definite, as the in-memory store refuses it; anything else is "not landed".
-                if (!result.FenceHeld || !marked) return new Committed(false, 0, []);     // disposing the transaction rolls it back, or the caller that pinned it does
-                await transaction.RollbackAsync(cancellationToken);
-                if (await OutsideAsync(db, batch, epochs.Keys, cancellationToken)) throw new OutsideFencedSet("a mark, consume or done names a message outside the batch's fenced partitions");
-                return new Committed(false, 0, []);
-            }
-            if (command.HasFence) now = result.Now;
-            seqs.AddRange(result.Seqs);
+            // A count that did not match while every fence held, in an owned batch with bound keys: a key outside the
+            // fenced set is refused as definite, as the in-memory store refuses it; anything else is "not landed".
+            if (!fenceHeld || !marked) return new Committed(false, 0, []);     // disposing the transaction rolls it back, or the caller that pinned it does
+            await transaction.RollbackAsync(cancellationToken);
+            if (await OutsideAsync(db, batch, epochs.Keys, cancellationToken)) throw new OutsideFencedSet("a mark, consume or done names a message outside the batch's fenced partitions");
+            return new Committed(false, 0, []);
         }
         db.FencedAt = now;
         if (root is not null && !await root.BindCheckpointAsync(db, cancellationToken)) return new Committed(false, 0, []);
@@ -236,7 +219,7 @@ public sealed partial class EfStore
     private async Task<Ran> RunAsync(EngineDb db, CommitDialect dialect, OwnedCommand command, CancellationToken cancellationToken)
     {
         var (relational, parameters) = command.Build(db);
-        var (now, seqs, landed, held) = (0L, new List<long>(), true, !command.HasFence);
+        var (now, seqs, landed, held) = (0L, new List<long>(), true, false);
         RelationalDataReader? reader = null;
         try
         {
@@ -281,9 +264,8 @@ public sealed partial class EfStore
         {
             var ids = List(partitions.Distinct().Order());
             // The node lease: the owners' node records read first, then this node's own written, then the rows below.
-            var expired = await ReadAndRenewAsync(db, NodeReadInUpdate ? null : ids, node, lease, abort, token);
-            var free = NodeReadInUpdate ? $"""NOT EXISTS (SELECT 1 FROM "elsa_engine_node" n WHERE n."Id" = "elsa_engine_partition"."Owner" AND n."LeaseUntil" >= {Database.Clock})"""     // MUTATION
-                : expired.Count == 0 ? "1 = 0" : $"\"Owner\" IN ({string.Join(", ", expired.Select((_, i) => $"{{{i + 1}}}"))})";
+            var expired = await ReadAndRenewAsync(db, ids, node, lease, abort, token);
+            var free = expired.Count == 0 ? "1 = 0" : $"\"Owner\" IN ({string.Join(", ", expired.Select((_, i) => $"{{{i + 1}}}"))})";
             // MySQL assigns from left to right, so the old owner is read before it is replaced.
             var rows = await TakePartitionsAsync(db, ids, $$""" "Died" = {{Database.HadOtherOwner}}, "Owner" = {0}, "Epoch" = "Epoch" + 1""",
                 $$"""("Owner" IS NULL OR "Owner" = {0} OR {{free}})""", [node, .. expired], token);
@@ -337,9 +319,9 @@ public sealed partial class EfStore
     {
         if (owned.Count == 0) return;
         await using var db = create();
-        await using var pinned = await BeginPinnedRootOperationAsync(db, cancellationToken);
+        await using var transaction = await Database.BeginHoldingFormatAsync(db, readOnly: false, cancellationToken);
         await db.Database.ExecuteSqlRawAsync(Database.Sql(Database.UpdatePartitions(List(owned.Select(fence => fence.Partition).Distinct().Order()),
             """ "Owner" = NULL""", Database.IsOneOf("\"elsa_engine_partition\".\"Id\"", "\"Epoch\"", owned.Select(fence => (fence.Partition, fence.Epoch))))), cancellationToken);
-        if (pinned is not null) await pinned.CommitAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
     }
 }

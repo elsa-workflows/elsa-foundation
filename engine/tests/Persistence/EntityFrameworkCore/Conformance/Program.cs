@@ -5,12 +5,11 @@ using Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.Conformance;
 //   sqlite [flags] <command>
 //   postgresql|sqlserver|mysql <connection without a database> [flags] <command>
 // Every case gets a database of its own. Commands: those of Cli.cs and the ones below.
-// --checked-fence: a commit waits until the fence holds before it sends its rows, instead of sending them with the fence.
 // --m5: the mutation that lets a definite error beat a fence that did not match.
 // --fence-ignores-count: the mutation that lets the fence pass whatever it matched; semantic-broken must fail with it.
 
 const string Usage = "commit-group | sqlite [flags] <command> | postgresql|sqlserver|mysql <connection> [flags] <command>";
-string[] flags = ["--checked-fence", "--m5", "--fence-ignores-count"];
+string[] flags = ["--m5", "--fence-ignores-count"];
 if (args is ["commit-group"]) return await CommitGroupChecks.RunAsync();
 if (args is ["watchdog-worker", var engine, var waiting, var epoch, var position]) return await WatchdogChecks.RunWorkerAsync(engine, waiting, long.Parse(epoch), long.Parse(position));
 var (server, rest) = args switch

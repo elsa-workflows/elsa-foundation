@@ -12,7 +12,7 @@ namespace Elsa.Workflows.Engine.Model.Checks;
 
 internal static class SqliteChildWorkflowChecks
 {
-    internal static async Task<int> RunAsync(bool fenceInBatch, bool protectBirths = false)
+    internal static async Task<int> RunAsync(bool protectBirths = false)
     {
         using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(60));
         var token = deadline.Token;
@@ -21,7 +21,7 @@ internal static class SqliteChildWorkflowChecks
         var connection = new SqliteConnectionStringBuilder { DataSource = path, Pooling = false };
         var options = new DbContextOptionsBuilder<EngineDb>().UseSqlite(connection.ToString()).Options;
         EngineDb Open() => new EngineDb(options);
-        var store = new EfStore(Open, fenceInBatch: fenceInBatch);
+        var store = new EfStore(Open);
         var tenant = EmbeddedTenant.Bind("workflow-children");
         var protection = protectBirths ? new ChildBirthProtectionChecks(Open, tenant) : null;
         const string creatorFaultChild = "creator-fault-child";
@@ -257,7 +257,7 @@ internal static class SqliteChildWorkflowChecks
             }
             var parentPlans = new ParentReferenceReadChecks.Observation(server: false);
             var plannedOptions = new DbContextOptionsBuilder<EngineDb>().UseSqlite(connection.ToString()).AddInterceptors(parentPlans).Options;
-            var parentProbe = new EfStore(() => new EngineDb(plannedOptions), fenceInBatch: fenceInBatch);
+            var parentProbe = new EfStore(() => new EngineDb(plannedOptions));
             await ParentReferenceReadChecks.VerifyAsync(server: false, parentProbe, parentPlans, tenant.Tenant, heldChild.Id,
                 endedParent.Id, Check, token);
             await successor.StopAsync(token);
@@ -265,8 +265,8 @@ internal static class SqliteChildWorkflowChecks
             return 0;
 
             SqliteEmbeddedHostedService StartService(SqliteEmbeddedFoundation host) => (protection is null
-                ? host.CreateHostedService(model, Escalate, loop, fenceInBatch)
-                : host.CreateHostedService(model, Escalate, loop, fenceInBatch, protectChildBirths: protection.ProtectAsync)).WithJobs(tenant.Tenant, model);
+                ? host.CreateHostedService(model, Escalate, loop)
+                : host.CreateHostedService(model, Escalate, loop, protectChildBirths: protection.ProtectAsync)).WithJobs(tenant.Tenant, model);
 
             SqliteEmbeddedFoundation OpenFoundation(string node) => new(path, node, model.Type);
 

@@ -13,15 +13,15 @@ internal static partial class WorkerPickupRouteChecks
     private static readonly string[] RefillKeys = ["a", "b", "c", "d", "e"];
     private const string StuckJob = "stuck";
 
-    internal static async Task<int> RunCapacityAsync(bool fenceInBatch)
+    internal static async Task<int> RunCapacityAsync()
     {
-        await VerifyCapacityAsync(fenceInBatch, 3, singleWorker: true);
+        await VerifyCapacityAsync(3, singleWorker: true);
         foreach (var limit in new[] { 1, 2, 3 })
-            await VerifyCapacityAsync(fenceInBatch, limit);
+            await VerifyCapacityAsync(limit);
         return 0;
     }
 
-    private static async Task VerifyCapacityAsync(bool fenceInBatch, int limit, bool singleWorker = false)
+    private static async Task VerifyCapacityAsync(int limit, bool singleWorker = false)
     {
         using var budget = new CancellationTokenSource(TimeSpan.FromSeconds(25));
         var token = budget.Token;
@@ -69,7 +69,7 @@ internal static partial class WorkerPickupRouteChecks
 
             await using var runtime = await SqliteEmbeddedHosting.StartFoundationAsync(path, Kind, actor,
                 message => throw new InvalidOperationException(message),
-                new LoopOptions { PollInterval = TimeSpan.FromMilliseconds(100) }, fenceInBatch, token, errors.Enqueue, requests,
+                new LoopOptions { PollInterval = TimeSpan.FromMilliseconds(100) }, token, errors.Enqueue, requests,
                 jobWorkers: pickup);
             try
             {
@@ -107,7 +107,7 @@ internal static partial class WorkerPickupRouteChecks
                 }
                 var options = new DbContextOptionsBuilder<EngineDb>().UseSqlite(new SqliteConnectionStringBuilder
                     { DataSource = path, Pooling = false }.ToString()).Options;
-                var jobs = new EfStore(() => new EngineDb(options, new RootPublicEventHost(Kind)), fenceInBatch).WorkerJobs;
+                var jobs = new EfStore(() => new EngineDb(options, new RootPublicEventHost(Kind))).WorkerJobs;
                 var page = await jobs.ReadQueuedWorkerJobsAsync(new(scope.Tenant, JobPool.Default), 0, null, 24, token);
                 Check(page.Jobs.Length == RefillKeys.Length - limit && page.Jobs.All(row => row.OccupiedSlots == limit),
                     $"queued siblings remain visible with the exact count of {limit} occupied slots");

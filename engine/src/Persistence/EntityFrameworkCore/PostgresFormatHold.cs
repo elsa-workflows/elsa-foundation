@@ -27,12 +27,10 @@ internal static class PostgresFormatHold
         HoldAsync(db, [], static (_, head, _) => Task.FromResult(head), token);
 
     /// <summary>
-    /// Holds the store's format and reads the first-generation bindings of <paramref name="actors"/> and <paramref name="references"/>.
-    /// With <paramref name="checkedFences"/> it also locks those unchanged fences and returns the database
-    /// time, or null when one changed.
+    /// The same, and finds the workflows with these <paramref name="actors"/> or <paramref name="references"/>.
     /// </summary>
-    internal static Task<(IReadOnlyList<EfStore.WorkerRoot> Roots, long? FenceTime)> ReadMarkBindingsAsync(EngineDb db,
-        string[] actors, string[] references, IReadOnlyList<PartitionFence>? checkedFences, CancellationToken token)
+    internal static Task<IReadOnlyList<EfStore.WorkerRoot>> HoldAndFindAsync(EngineDb db,
+        string[] actors, string[] references, CancellationToken token)
     {
         var bindings = new NpgsqlBatchCommand("""
             SELECT "Tenant", "Reference", "Actor", "Partition", "Fingerprint" FROM "elsa_engine_root"
@@ -40,39 +38,14 @@ internal static class PostgresFormatHold
             """);
         bindings.Parameters.Add(new NpgsqlParameter<string[]> { TypedValue = actors });
         bindings.Parameters.Add(new NpgsqlParameter<string[]> { TypedValue = references });
-        List<NpgsqlBatchCommand> commands = [bindings];
-        if (checkedFences is not null) commands.Add(LockMarkFences(checkedFences));
-        return HoldAsync<(IReadOnlyList<EfStore.WorkerRoot>, long?)>(db, commands, async (reader, _, ct) =>
+        return HoldAsync<IReadOnlyList<EfStore.WorkerRoot>>(db, [bindings], async (reader, _, ct) =>
         {
             var roots = new List<EfStore.WorkerRoot>();
             await reader.NextResultAsync(ct);
             while (await reader.ReadAsync(ct))
                 roots.Add(new(reader.GetString(0), reader.GetString(1), reader.GetString(2), reader.GetInt32(3), reader.GetString(4)));
-            if (checkedFences is null) return (roots, null);
-            await reader.NextResultAsync(ct);
-            await reader.ReadAsync(ct);
-            return (roots, reader.IsDBNull(0) ? null : reader.GetInt64(0));
+            return roots;
         }, token);
-    }
-
-    // In checked mode an otherwise unchanged fence needs only the ordered row locks. All mark DML
-    // is sent after the checked result and runs while these exact epoch/position rows remain locked.
-    private static NpgsqlBatchCommand LockMarkFences(IReadOnlyList<PartitionFence> fences)
-    {
-        var command = new NpgsqlBatchCommand($"""
-            WITH locked AS MATERIALIZED (
-                SELECT p."Id"
-                FROM unnest($1::integer[], $2::bigint[], $3::bigint[]) AS wanted(id, epoch, position)
-                JOIN "elsa_engine_partition" p ON p."Id" = wanted.id AND p."Epoch" = wanted.epoch AND p."Position" = wanted.position
-                ORDER BY p."Id" FOR UPDATE OF p
-            )
-            SELECT CASE WHEN (SELECT count(*) FROM locked) = cardinality($1)
-                THEN {EfStore.RootClockMilliseconds} END
-            """);
-        command.Parameters.Add(new NpgsqlParameter<int[]> { TypedValue = fences.Select(fence => fence.Partition).ToArray() });
-        command.Parameters.Add(new NpgsqlParameter<long[]> { TypedValue = fences.Select(fence => fence.Epoch).ToArray() });
-        command.Parameters.Add(new NpgsqlParameter<long[]> { TypedValue = fences.Select(fence => fence.Position).ToArray() });
-        return command;
     }
 
     /// <summary>Sends <paramref name="commands"/> in the round trip that holds the format. <paramref name="read"/> starts before the first of their results.</summary>

@@ -12,12 +12,12 @@ namespace Elsa.Workflows.Engine.Model.Checks;
 
 internal static class ServerRootRetirementChecks
 {
-    internal static async Task<int> RunAsync(bool inBatch)
+    internal static async Task<int> RunAsync()
     {
         var connection = ServerDatabase.Connection;
         var options = new DbContextOptionsBuilder<EngineDb>().UseServer(connection).Options;
         EngineDb Open() => ProductStore.OpenServer(options);
-        EfStore Store() => new(Open, fenceInBatch: inBatch);
+        EfStore Store() => new(Open);
         using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(1));
         var stop = timeout.Token;
         await using (var db = Open())

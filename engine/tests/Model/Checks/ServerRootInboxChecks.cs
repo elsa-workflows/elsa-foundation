@@ -9,14 +9,14 @@ namespace Elsa.Workflows.Engine.Model.Checks;
 
 internal static class ServerRootInboxChecks
 {
-    internal static async Task<int> RunAsync(bool inBatch)
+    internal static async Task<int> RunAsync()
     {
         var connection = ServerDatabase.Connection;
         var options = new DbContextOptionsBuilder<EngineDb>().UseServer(connection).Options;
         EngineDb Context(DbContextOptions<EngineDb> configuration) =>
             ServerHosting.CreateContext(configuration, new Probe().Type);
         EngineDb Open() => Context(options);
-        EfStore Store() => new(Open, fenceInBatch: inBatch);
+        EfStore Store() => new(Open);
         using var budget = new CancellationTokenSource(TimeSpan.FromMinutes(1));
         var stop = budget.Token;
         await using (var db = Open())

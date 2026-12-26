@@ -12,7 +12,7 @@ namespace Elsa.Workflows.Engine.Model.Checks;
 
 internal static class InlineRootPromotionChecks
 {
-    internal static async Task<int> RunAsync(bool server, bool fenceInBatch)
+    internal static async Task<int> RunAsync(bool server)
     {
         using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(1));
         var token = timeout.Token;
@@ -31,7 +31,7 @@ internal static class InlineRootPromotionChecks
             RootPublicEventHost host = new(WorkflowActorType.ActorType);
             EngineDb Open() => new EngineDb(options.Options, host);
 
-            var store = new EfStore(Open, fenceInBatch);
+            var store = new EfStore(Open);
             await using (var db = Open())
             {
                 if (server) Check(await ServerDatabase.IsEmptyAsync(db, token), "the promotion fixture uses an empty database");
@@ -213,7 +213,7 @@ internal static class InlineRootPromotionChecks
                 var rateClock = new RootAdmissionPressureChecks.RateClock();
                 var pressure = new RootAdmissionPressure(new(2, 1, TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(1)),
                     ordinaryCapacity: 1, operatorCapacity: 1, ordinaryRate: new(1, 1), operatorRate: new(1, 1), rateClock);
-                var physical = new EfStore(Open, fenceInBatch)
+                var physical = new EfStore(Open)
                     { ProtectChildBirths = ProtectChildrenAsync, AdmissionPressure = pressure };
                 var checkingPressure = false;
                 var protectionCalls = 0;
@@ -429,7 +429,7 @@ internal static class InlineRootPromotionChecks
                     requests.Close();
                     await owner.ReleaseAsync(token);
 
-                    var cold = new EfStore(Open, fenceInBatch);
+                    var cold = new EfStore(Open);
                     var coldModel = new NativeExecutionModel(new WorkflowRegistry().Add(workflow).Add(longTimer).Add(earlyTimers)
                         .Add(parent).Add(selectedChild).Add(parkWorkflow).Add(initialParkWorkflow).Add(orderedParkWorkflow),
                         new NativeOptions { UseStructuralJournal = true });

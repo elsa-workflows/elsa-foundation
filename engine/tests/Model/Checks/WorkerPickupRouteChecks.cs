@@ -12,7 +12,7 @@ internal static partial class WorkerPickupRouteChecks
 {
     private const string Kind = "pickup-route-fixture";
 
-    internal static async Task<int> RunAsync(bool fenceInBatch, bool synchronous = false)
+    internal static async Task<int> RunAsync(bool synchronous = false)
     {
         using var budget = new CancellationTokenSource(TimeSpan.FromSeconds(25));
         var token = budget.Token;
@@ -56,7 +56,7 @@ internal static partial class WorkerPickupRouteChecks
             var pickup = CheckJobWorkers.For(scope.Tenant, actor, RouteAsync, synchronous ? TimeSpan.FromSeconds(3) : null);
             await using var runtime = await SqliteEmbeddedHosting.StartFoundationAsync(path, Kind, actor,
                 message => throw new InvalidOperationException(message),
-                new LoopOptions { PollInterval = TimeSpan.FromMilliseconds(100) }, fenceInBatch, token, errors.Enqueue, requests,
+                new LoopOptions { PollInterval = TimeSpan.FromMilliseconds(100) }, token, errors.Enqueue, requests,
                 jobWorkers: pickup);
 
             if (synchronous)

@@ -20,7 +20,7 @@ internal static class RetainedRootResponseChecks
     private const string Second = """{"status":202,"body":"later reply"}""";
     private static readonly Contract.BoundScope Scope = ContractScopes.Bind("default");
 
-    internal static async Task<int> RunAsync(bool server, bool fenceInBatch)
+    internal static async Task<int> RunAsync(bool server)
     {
         using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(55));
         var token = deadline.Token;
@@ -40,7 +40,7 @@ internal static class RetainedRootResponseChecks
             var hosted = new ServerHostedService(Open, Node, actor, Refused, loop, requests: requests)
             {
                 StartNode = (fault, ct) => ServerHosting.StartAsync(Open, Node, actor, Refused, loop, ct,
-                    fault, requests, fenceInBatch, new Elsa.Workflows.Engine.Model.WorkflowActors.ScheduleActor())
+                    fault, requests, new Elsa.Workflows.Engine.Model.WorkflowActors.ScheduleActor())
             };
             var handoff = ServerHosting.BindPreparedRootStartQualification(Open, requests, Scope);
             PendingRootStart accepted;
@@ -67,7 +67,7 @@ internal static class RetainedRootResponseChecks
                 var path = Path.Combine(folder.FullName, "response.db");
                 var foundation = SqliteEmbeddedFoundation.WithRootStartProtection(path, Node, ActorType, Allow, RootAdmissionPressure.DefaultTenantRequestsPerSecond);
                 await foundation.InstallAsync(token);
-                var hosted = foundation.CreateHostedService(actor, Refused, loop, fenceInBatch,
+                var hosted = foundation.CreateHostedService(actor, Refused, loop,
                     auxiliaryActor: new Elsa.Workflows.Engine.Model.WorkflowActors.ScheduleActor());
                 await using (hosted)
                     await CheckAsync(hosted, await foundation.OpenIngressAsync(token), foundation.CreateReads(),

@@ -14,7 +14,7 @@ arguments:
   scripts     Scripts beside Model/Checks/Program.cs. They build the project themselves, so they run one at a time.
   notRun      Commands that nothing runs, each with the reason.
 
-A command line may have words with alternatives, such as checked|in-batch: it runs once for each. A list instead of a command
+A command line may have words with alternatives, such as timely|late: it runs once for each. A list instead of a command
 line is one check of several processes: {word} stands for the rest of the output line that an earlier process started with that
 word, and {directory} for a directory that the processes share.
 

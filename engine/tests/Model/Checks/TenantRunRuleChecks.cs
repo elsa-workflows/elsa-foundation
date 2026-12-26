@@ -17,7 +17,7 @@ internal static class TenantRunRuleChecks
     private const string Outcome = """{"Outcome":"refused","Operation":"operator/none","Reason":"selection"}""";
     private static readonly TimeSpan LeaseTime = TimeSpan.FromMinutes(1);
 
-    internal static async Task<int> RunAsync(bool server, bool fenceInBatch)
+    internal static async Task<int> RunAsync(bool server)
     {
         using var budget = new CancellationTokenSource(TimeSpan.FromSeconds(60));
         var token = budget.Token;
@@ -34,7 +34,7 @@ internal static class TenantRunRuleChecks
                 }.ConnectionString);
             EngineDb Open() => server ? ServerHosting.CreateContext(options.Options, Waiting.ActorType)
                 : new EngineDb(options.Options, publicEventHost: new(Waiting.ActorType));
-            EfStore NewStore() => new(Open, fenceInBatch);
+            EfStore NewStore() => new(Open);
 
             var store = NewStore();
             string reference;

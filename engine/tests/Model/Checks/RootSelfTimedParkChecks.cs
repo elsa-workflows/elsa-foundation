@@ -9,7 +9,7 @@ namespace Elsa.Workflows.Engine.Model.Checks;
 
 internal static class RootSelfTimedParkChecks
 {
-    internal static async Task<int> RunAsync(bool server, bool fenceInBatch, bool rearm = false, bool retryFailed = false)
+    internal static async Task<int> RunAsync(bool server, bool rearm = false, bool retryFailed = false)
     {
         using var budget = new CancellationTokenSource(TimeSpan.FromSeconds(40));
         var token = budget.Token;
@@ -27,7 +27,7 @@ internal static class RootSelfTimedParkChecks
 
             var eventHost = new RootPublicEventHost(Probe.ActorType);
             EngineDb Open() => new EngineDb(options.Options, eventHost);
-            var store = new EfStore(Open, fenceInBatch);
+            var store = new EfStore(Open);
             await using var db = Open();
             var scope = EmbeddedTenant.Bind("mixed-park");
             var admission = new RootAdmission(Open, TimeSpan.FromMinutes(1));

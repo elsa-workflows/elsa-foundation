@@ -22,7 +22,7 @@ internal static class ServerHttpPreview
     private const string Operation = "approval";
     private const int ClockSampleLimitMs = 25;
 
-    internal static async Task<int> RunAsync(bool inBatch, string schedule)
+    internal static async Task<int> RunAsync(string schedule)
     {
         using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(45));
         var stop = deadline.Token;
@@ -37,7 +37,7 @@ internal static class ServerHttpPreview
         EngineDb Open() => ProductStore.OpenServer(options);
         await using var db = Open();
         Require(await ServerDatabase.IsEmptyAsync(db, stop), "The HTTP preview needs a fresh database.");
-        EfStore Store() => new(Open, fenceInBatch: inBatch);
+        EfStore Store() => new(Open);
         var store = Store();
         var admission = new RootAdmission(Open, TimeSpan.FromHours(1));
         await ProductStore.PrepareAsync(Open, stop);
@@ -172,7 +172,7 @@ internal static class ServerHttpPreview
         Require(replayStatus is { Error: "timeout", Status: Contract.ActorStatus.Finished },
             "The public contract must include the finished status when a duplicate times out.");
         var outcome = disconnect ? "disconnected" : late ? "504" : "202 approved";
-        Console.WriteLine($"ok HTTP {(inBatch ? "in-batch" : "checked")} {schedule}: epoch {firstEpoch}->{epoch}, one revision, HTTP {outcome}, replay 504, other tenant 404.");
+        Console.WriteLine($"ok HTTP {schedule}: epoch {firstEpoch}->{epoch}, one revision, HTTP {outcome}, replay 504, other tenant 404.");
         return 0;
 
         Task<HttpResponseMessage> PostAsync(string path, string approver, int ms, CancellationToken? clientToken = null) =>

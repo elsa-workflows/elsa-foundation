@@ -12,7 +12,7 @@ namespace Elsa.Workflows.Engine.Model.Checks;
 
 internal static partial class EngineAuthoredEventChecks
 {
-    internal static async Task<int> RunPagedEventPublicationAsync(string provider, bool inBatch, bool physicalPages = false, bool authored = false, bool parkPublication = false,
+    internal static async Task<int> RunPagedEventPublicationAsync(string provider, bool physicalPages = false, bool authored = false, bool parkPublication = false,
         bool replaceOwner = false)
     {
         using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(2));
@@ -24,7 +24,7 @@ internal static partial class EngineAuthoredEventChecks
         {
             var path = Path.Combine(directory.FullName, "store.db");
             var (open, ingress, reads, owner, events, restart) = await OpenAsync(model, provider,
-                path, inBatch, token, eventStarts: authored,
+                path, token, eventStarts: authored,
                 authorizeOperator: parkPublication ? (_, _, _) => true : null);
             await using var initialOwner = owner;
             var actors = new List<Contract.ActorRef>();
@@ -166,7 +166,7 @@ internal static partial class EngineAuthoredEventChecks
                 "a duplicate before matching sees the original pending publication");
 
             var interrupted = replaceOwner
-                ? await InterruptPagedEventOwnerAsync(provider, inBatch, path, open, scope.Tenant, publicationId, token)
+                ? await InterruptPagedEventOwnerAsync(provider, path, open, scope.Tenant, publicationId, token)
                 : null;
             await using var resumed = await restart(token);
             await UntilAsync(async () =>

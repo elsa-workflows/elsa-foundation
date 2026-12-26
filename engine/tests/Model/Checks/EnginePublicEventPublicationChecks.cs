@@ -13,7 +13,7 @@ internal static partial class EngineAuthoredEventChecks
     private sealed record StoredPublication(string? Payload, bool PayloadEscaped, long? KeepUntil, long? ReceiptUntil, long Ordinal);
 
     // What an outside event stores: its receipt, the payload it retains for a later wait, and what cleanup leaves of both.
-    internal static async Task<int> RunPublicEventPublicationsAsync(string provider, bool inBatch)
+    internal static async Task<int> RunPublicEventPublicationsAsync(string provider)
     {
         using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(45));
         var token = stop.Token;
@@ -24,7 +24,7 @@ internal static partial class EngineAuthoredEventChecks
         try
         {
             var path = Path.Combine(directory.FullName, "store.db");
-            var (open, ingress, reads, owner, _, restart) = await OpenAsync(model, provider, path, inBatch, token);
+            var (open, ingress, reads, owner, _, restart) = await OpenAsync(model, provider, path, token);
             await using var owned = owner;
             CheckDirectNullHeaders();
             var target = new Contract.Target.Event(key);

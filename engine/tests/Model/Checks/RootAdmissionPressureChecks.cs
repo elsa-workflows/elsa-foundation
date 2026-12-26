@@ -12,7 +12,7 @@ namespace Elsa.Workflows.Engine.Model.Checks;
 
 internal static class RootAdmissionPressureChecks
 {
-    internal static async Task<int> RunAsync(bool server, bool inBatch)
+    internal static async Task<int> RunAsync(bool server)
     {
         CheckRollbackDuringRefill(TimeSpan.FromSeconds(2), refresh: true);
         CheckRollbackDuringRefill(TimeSpan.FromMilliseconds(500), refresh: false);
@@ -68,14 +68,14 @@ internal static class RootAdmissionPressureChecks
                     cancellationToken: token);
                 ingress = foundation;
                 reads = foundation;
-                owner = await ServerHosting.StartAsync(Open, node, actor, Fatal, loops, token, null, requests, fenceInBatch: inBatch);
+                owner = await ServerHosting.StartAsync(Open, node, actor, Fatal, loops, token, null, requests);
             }
             else
             {
                 var requests = SqliteEmbeddedHosting.CreateRequests(path, node, actor.Type, pressure: pressure);
                 ingress = await SqliteEmbeddedHosting.OpenFoundationWithOperatorsAsync(path, actor.Type, Authorize, requests, token);
                 reads = new RootReads(store, FoundationReadCursor.For(await StoreIssuer.ReadAsync(db, token)), 8);
-                owner = await SqliteEmbeddedHosting.StartFoundationAsync(path, node, actor, Fatal, loops, inBatch, token, requests: requests);
+                owner = await SqliteEmbeddedHosting.StartFoundationAsync(path, node, actor, Fatal, loops, token, requests: requests);
             }
 
             await using var owned = owner;

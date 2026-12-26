@@ -17,7 +17,7 @@ internal static class RootScheduleLineageChecks
 {
     private static readonly string Tenant = ContractScopes.LongestTenant("tenant-a");
 
-    internal static async Task<int> RunAsync(bool server, bool fenceInBatch)
+    internal static async Task<int> RunAsync(bool server)
     {
         using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(1));
         var token = timeout.Token;
@@ -69,7 +69,7 @@ internal static class RootScheduleLineageChecks
             var foreign = (await SetAsync("tenant-b", timer)).Actor?.Id;
             Require(foreign is not null && foreign != reference, "another tenant owns its independent schedule");
 
-            await VerifyOccurrencesAsync(db, Open, foundation, fenceInBatch, timer, reference, foreign!, token);
+            await VerifyOccurrencesAsync(db, Open, foundation, timer, reference, foreign!, token);
             if (server)
                 Require(barrier.ConfirmedSettlementOverlap, "two relays contend on the same birth and creation identity");
             return 0;
@@ -85,7 +85,7 @@ internal static class RootScheduleLineageChecks
 
     // The lineage proof binds the lineage table to the marker's schema. A complete lineage and birth table pair that
     // the search path resolves in another schema is refused, even when its own definitions are shaped correctly.
-    private static async Task VerifyOccurrencesAsync(EngineDb db, Func<EngineDb> open, SqliteEmbeddedFoundation? foundation, bool fenceInBatch,
+    private static async Task VerifyOccurrencesAsync(EngineDb db, Func<EngineDb> open, SqliteEmbeddedFoundation? foundation,
         ScheduleRootKey timer, string reference, string foreignReference, CancellationToken token)
     {
         var occurrence = new RootScheduleOccurrence(timer, reference, 1, "~timer-a", 1000);
@@ -171,7 +171,7 @@ internal static class RootScheduleLineageChecks
         Require(deferred > 0, "the workflow-retirement fixture defers only the pending schedule actors");
         var nextOccurrence = occurrence with { ArmGeneration = 2 };
         var nextActor = next.Actor!.Value;
-        await RunRetirementAsync(open, db, server, fenceInBatch, pinned.Model, nextActor,
+        await RunRetirementAsync(open, db, server, pinned.Model, nextActor,
             () => RetiredAsync(nextOccurrence, nextActor.Id), token);
         Require(!await RetiredAsync(nextOccurrence, first.Actor.Value.Id),
             "retirement proof is tied to the exact occurrence birth");
@@ -182,7 +182,7 @@ internal static class RootScheduleLineageChecks
         Require(retiredReplay is { Outcome: Contract.AdmissionOutcome.Duplicate } && retiredReplay.Actor == nextActor &&
             await db.Messages.CountAsync(token) == messageCount, "the retired birth replays without recreating its inbox");
         await db.Database.ExecuteSqlRawAsync("""UPDATE "elsa_engine_actor" SET "KeepUntil" = 1 WHERE "Retired" """, token);
-        await new EfStore(open, fenceInBatch).SweepAsync(token);
+        await new EfStore(open).SweepAsync(token);
         Require(!await db.Database.SqlQuery<bool>($"""
                 SELECT EXISTS (SELECT 1 FROM "elsa_engine_root" WHERE "Reference" = {nextActor.Id}) AS "Value"
                 """).SingleAsync(token) && await RetiredAsync(nextOccurrence, nextActor.Id),
@@ -230,12 +230,12 @@ internal static class RootScheduleLineageChecks
         }
     }
 
-    private static async Task RunRetirementAsync(Func<EngineDb> open, EngineDb db, bool server, bool fenceInBatch, string type,
+    private static async Task RunRetirementAsync(Func<EngineDb> open, EngineDb db, bool server, string type,
         Contract.ActorRef reference, Func<Task<bool>> isRetired, CancellationToken token)
     {
         const string node = "schedule-retirement";
         var actor = new LifecycleActor(type, reference);
-        var store = new EfStore(open, fenceInBatch);
+        var store = new EfStore(open);
         await store.PrepareOwnerAsync(token);
         var roots = store.BindWorkerNode(actor.Withholds);
         var adapter = new ActorAdapter(store.WorkerHeaders(roots), actor, store.RootSelfIssuer,
@@ -262,7 +262,7 @@ internal static class RootScheduleLineageChecks
         var host = new DurableHost([worker]);
         await host.HeartbeatAsync(Defaults.Lease, token);
         Require(await host.ActivateAsync(0, token) == worker && worker.Fences.Count == partitions,
-            $"the fixture holds its partition fences ({(fenceInBatch ? "in-batch" : "checked")})");
+            "the fixture holds its partition fences");
         var scope = ContractScopes.Bind(Tenant);
         var completed = await WaitForAsync(reference, Contract.ActorStatus.Finished);
         Require(!await isRetired(), "a finished scheduled workflow still owns its executable pin");

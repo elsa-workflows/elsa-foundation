@@ -10,7 +10,7 @@ namespace Elsa.Workflows.Engine.Model.Checks;
 
 internal static partial class EngineAuthoredEventChecks
 {
-    internal static async Task<int> RunProtectedSnapshotAsync(string provider, bool inBatch)
+    internal static async Task<int> RunProtectedSnapshotAsync(string provider)
     {
         using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(2));
         var token = timeout.Token;
@@ -25,7 +25,7 @@ internal static partial class EngineAuthoredEventChecks
         try
         {
             var path = Path.Combine(directory.FullName, "store.db");
-            var (open, ingress, reads, owner, port, restart) = await OpenAsync(model, provider, path, inBatch, token, eventStarts: true);
+            var (open, ingress, reads, owner, port, restart) = await OpenAsync(model, provider, path, token, eventStarts: true);
             await using var initial = owner;
             var events = port ?? throw new InvalidOperationException("The protected Event start port is missing.");
             Check(await events.Apply(scope, slot, 1, [v1], token) == EventRegistrationResult.Applied,
@@ -37,7 +37,7 @@ internal static partial class EngineAuthoredEventChecks
             if (admitted is not { Outcome: Contract.AdmissionOutcome.Accepted, Actor: { } publisher })
                 throw new InvalidOperationException("The protected snapshot author was refused.");
 
-            var produced = await InterruptPagedEventOwnerAtAsync(provider, inBatch, path, afterProducer: true, async () =>
+            var produced = await InterruptPagedEventOwnerAtAsync(provider, path, afterProducer: true, async () =>
             {
                 await using var db = open();
                 var message = await db.Messages.AsNoTracking().SingleAsync(row => row.InboxScope == RootPublicEventTicket.Scope &&

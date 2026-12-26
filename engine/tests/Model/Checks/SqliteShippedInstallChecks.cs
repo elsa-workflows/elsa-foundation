@@ -47,7 +47,7 @@ internal static class SqliteShippedInstallChecks
             await CheckStoredRulesAsync(db, token);
             var versions = db.StoreVersions.Where(row => row.Id == StoreVersionEntity.MarkerId);
 
-            Task VerifyOperationalFormatAsync() => EfStore.ReadSqliteHeadAsync(db, token);
+            Task VerifyOperationalFormatAsync() => SqliteDialect.Instance.HoldFormatAsync(db, token);
             await VerifyOperationalFormatAsync();
             await versions.ExecuteUpdateAsync(row => row.SetProperty(x => x.MessageProtocol, StoreFormat.Current.MessageProtocol - 1), token);
             await RefusedAsync<EfIncompatibleStoreException>(() => ProductStore.PrepareAsync(db, token, 2),

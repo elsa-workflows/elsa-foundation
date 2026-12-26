@@ -2,11 +2,9 @@
 set -euo pipefail
 : "${ENGINE_PREVIEW_SERVER:?Supply a fresh, dedicated PostgreSQL database}"
 cd "$(dirname "$0")"
-fence=${1:-checked}
-[[ "$fence" == checked || "$fence" == in-batch ]] || exit 2
 dotnet restore --locked-mode
 dotnet build -c Release --no-restore
-run=(dotnet bin/Release/net10.0/Elsa.Workflows.Engine.Model.Checks.dll server-root-operators "$fence")
+run=(dotnet bin/Release/net10.0/Elsa.Workflows.Engine.Model.Checks.dll server-root-operators)
 admitted="$("${run[@]}" admit)"
 printf '%s\n' "$admitted"
 read -r phase pid a b c <<<"${admitted##*$'\n'}"

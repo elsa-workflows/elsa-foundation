@@ -21,7 +21,7 @@ namespace Elsa.Workflows.Engine.Model.Checks;
 
 internal static class EngineHttpWaitChecks
 {
-    internal static async Task<int> RunAsync(string? provider = null, bool inBatch = true)
+    internal static async Task<int> RunAsync(string? provider = null)
     {
         using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(40));
         var token = stop.Token;
@@ -48,7 +48,7 @@ internal static class EngineHttpWaitChecks
         var scope = ContractScopes.Bind("engine-http-waits");
         var model = new PublicWorkflow([new NativeExecutionModel(serving.Registry, new FixtureNativeOptions { RunRegisteredLeaf = TestActivity.RunAsync })]);
         using var temporary = provider == "sqlite" ? new TemporaryDatabase() : null;
-        var fixture = await OpenAsync(provider, inBatch, model, temporary?.Path, token);
+        var fixture = await OpenAsync(provider, model, temporary?.Path, token);
         await using var owner = fixture.Owner;
         var reads = fixture.Reads;
 
@@ -215,7 +215,7 @@ internal static class EngineHttpWaitChecks
         Func<CancellationToken, ValueTask<long>> Clock, Func<CancellationToken, Task<int>> EventCount,
         Func<bool> NoPendingCallers, Func<Task>? Pump = null, ServerEventRace? EventRace = null);
 
-    private static async Task<WaitFixture> OpenAsync(string? provider, bool inBatch, PublicWorkflow model, string? path, CancellationToken token)
+    private static async Task<WaitFixture> OpenAsync(string? provider, PublicWorkflow model, string? path, CancellationToken token)
     {
         const string node = "http-wait-owner";
         var loop = new LoopOptions
@@ -243,7 +243,7 @@ internal static class EngineHttpWaitChecks
             var foundation = await ServerHosting.OpenFoundationWithOperatorsAsync(Open, model.Type, Authorize,
                 requests, cancellationToken: token);
             var owner = await ServerHosting.StartAsync(Open, node, new ParkProbe(model), EndProcess, loop, token, Console.Error.WriteLine,
-                (IReplyTransport)requests, fenceInBatch: inBatch);
+                (IReplyTransport)requests);
             return new(owner, foundation, foundation, requests.ReadClockAsync, ct => EventCountAsync(Open, ct),
                 () => requests.Pending.All.Count == 0, EventRace: race);
         }
@@ -252,7 +252,7 @@ internal static class EngineHttpWaitChecks
         {
             var foundation = new SqliteEmbeddedFoundation(path!, node, model.Type);
             await foundation.InstallAsync(token);
-            var owner = foundation.CreateHostedService(new ParkProbe(model), EndProcess, loop, inBatch);
+            var owner = foundation.CreateHostedService(new ParkProbe(model), EndProcess, loop);
             await owner.StartAsync(token);
             var ingress = await foundation.OpenIngressWithOperatorsAsync(Authorize, token);
             var options = new DbContextOptionsBuilder<EngineDb>().UseSqlite(new Microsoft.Data.Sqlite.SqliteConnectionStringBuilder

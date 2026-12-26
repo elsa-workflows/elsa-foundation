@@ -15,7 +15,7 @@ namespace Elsa.Workflows.Engine.Model.Checks;
 
 internal static partial class EngineAuthoredEventChecks
 {
-    internal static async Task<int> RunAsync(string provider, bool inBatch)
+    internal static async Task<int> RunAsync(string provider)
     {
         using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(50));
         var token = stop.Token;
@@ -47,7 +47,7 @@ internal static partial class EngineAuthoredEventChecks
         var directory = Directory.CreateTempSubdirectory("authored-events");
         try
         {
-            var (open, ingress, reads, owner, _, _) = await OpenAsync(model, provider, Path.Combine(directory.FullName, "store.db"), inBatch, token);
+            var (open, ingress, reads, owner, _, _) = await OpenAsync(model, provider, Path.Combine(directory.FullName, "store.db"), token);
             await using var owned = owner;
             var native = await StartAsync(scope, "native-wait", "native");
             var flowchart = await StartAsync(scope, "chart-wait", "flowchart");
@@ -187,7 +187,7 @@ internal static partial class EngineAuthoredEventChecks
 
     private static async Task<(Func<EngineDb> Open, Contract.IIngress Ingress, Contract.IActorReads Reads,
         IAsyncDisposable Owner, EventStartPort? Events, Func<CancellationToken, Task<IAsyncDisposable>> Restart)>
-        OpenAsync(Contract.IActorType model, string provider, string path, bool inBatch, CancellationToken token, bool eventStarts = false,
+        OpenAsync(Contract.IActorType model, string provider, string path, CancellationToken token, bool eventStarts = false,
             Func<Contract.BoundScope, Contract.ActorRef, string, bool>? authorizeOperator = null, bool protectsStarts = false,
             Func<IReplyTransport, IReplyTransport>? observeReplies = null, string node = "authored-event-owner",
             bool attachExisting = false, TimeSpan? deduplicationWindow = null)
@@ -223,8 +223,8 @@ internal static partial class EngineAuthoredEventChecks
 
             async Task<IAsyncDisposable> StartAsync(CancellationToken cancellationToken)
             {
-                var host = bounded is null ? sqlite.CreateHostedService(model, EndProcess, loop, inBatch)
-                    : SqliteNode.Over(path, node, model, EndProcess, loop, inBatch, requests: bounded);
+                var host = bounded is null ? sqlite.CreateHostedService(model, EndProcess, loop)
+                    : SqliteNode.Over(path, node, model, EndProcess, loop, requests: bounded);
                 await host.StartAsync(cancellationToken);
                 return host;
             }
@@ -261,7 +261,7 @@ internal static partial class EngineAuthoredEventChecks
         {
             if (observeReplies is null)
                 return await ServerHosting.StartAsync(OpenServer, node, model, EndProcess, loop, cancellationToken,
-                    Console.Error.WriteLine, (IReplyTransport)requests, fenceInBatch: inBatch);
+                    Console.Error.WriteLine, (IReplyTransport)requests);
             var service = new ServerHostedService(OpenServer, node, model, EndProcess, loop, requests: requests)
                 { ObserveReplies = observeReplies };
             await service.StartAsync(cancellationToken);

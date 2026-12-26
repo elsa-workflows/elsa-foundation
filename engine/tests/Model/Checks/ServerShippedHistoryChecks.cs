@@ -20,13 +20,13 @@ internal static class ServerShippedHistoryChecks
 
     private sealed record Header(string Model, string Definition, string TypeData, KeyValuePair<string, string>[] Labels, bool EscapedState);
 
-    internal static async Task<int> RunAsync(bool inBatch)
+    internal static async Task<int> RunAsync()
     {
         var connection = ServerDatabase.Connection;
         var options = new DbContextOptionsBuilder<EngineDb>().UseServer(connection).Options;
         EngineDb OpenFor(DbContextOptions<EngineDb> configured) => ProductStore.OpenServer(configured);
         EngineDb Open() => OpenFor(options);
-        EfStore Store() => new(Open, fenceInBatch: inBatch);
+        EfStore Store() => new(Open);
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(120));
         var stop = timeout.Token;
         await using var db = Open();

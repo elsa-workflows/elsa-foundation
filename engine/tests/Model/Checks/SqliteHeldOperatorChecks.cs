@@ -8,7 +8,7 @@ namespace Elsa.Workflows.Engine.Model.Checks;
 
 internal static partial class SqliteHostLifetimeChecks
 {
-    internal static async Task<int> RunHeldOperatorsAsync(bool fenceInBatch)
+    internal static async Task<int> RunHeldOperatorsAsync()
     {
         using var budget = new CancellationTokenSource(TimeSpan.FromSeconds(60));
         var token = budget.Token;
@@ -23,7 +23,7 @@ internal static partial class SqliteHostLifetimeChecks
             var ingress = await SqliteEmbeddedHosting.OpenFoundationWithOperatorsAsync(file, RetirementKind,
                 (_, _, kind) => kind is Contract.Kinds.Terminate or Contract.Kinds.Delete, requests: replies, cancellationToken: token);
             var noOperator = await SqliteEmbeddedHosting.OpenFoundationWithRequestsAsync(file, RetirementKind, replies, token);
-            var reader = new EfStore(() => OpenDb(file), fenceInBatch);
+            var reader = new EfStore(() => OpenDb(file));
             var executor = new RetirementActor();
             await using var db = OpenDb(file);
             var cursor = FoundationReadCursor.For(await StoreIssuer.ReadAsync(db, token));
@@ -177,7 +177,7 @@ internal static partial class SqliteHostLifetimeChecks
             return 0;
 
             SqliteEmbeddedHostedService OpenHost() => SqliteNode.Over(file, "held-operators",
-                executor, reason => throw new InvalidOperationException(reason), Loops, fenceInBatch, requests: replies);
+                executor, reason => throw new InvalidOperationException(reason), Loops, requests: replies);
 
             async Task<Contract.ActorRef> StartAsync(string id, string definition = "running")
             {

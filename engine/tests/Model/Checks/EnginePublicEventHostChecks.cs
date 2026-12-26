@@ -8,7 +8,7 @@ namespace Elsa.Workflows.Engine.Model.Checks;
 
 internal static partial class EngineAuthoredEventChecks
 {
-    internal static async Task<int> RunPublicEventHostAsync(string provider, bool inBatch, bool observeReplies = false)
+    internal static async Task<int> RunPublicEventHostAsync(string provider, bool observeReplies = false)
     {
         using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(30));
         var token = stop.Token;
@@ -21,7 +21,7 @@ internal static partial class EngineAuthoredEventChecks
         try
         {
             var frames = new TaskCompletionSource<Reply>(TaskCreationOptions.RunContinuationsAsynchronously);
-            var (open, ingress, reads, owner, _, restart) = await OpenAsync(model, provider, path, inBatch, token, protectsStarts: true,
+            var (open, ingress, reads, owner, _, restart) = await OpenAsync(model, provider, path, token, protectsStarts: true,
                 observeReplies: observeReplies ? transport => new EventReplyObserver(transport, reply =>
                 {
                     if (reply.Status is not null) frames.TrySetResult(reply);

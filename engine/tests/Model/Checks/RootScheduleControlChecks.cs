@@ -16,19 +16,19 @@ namespace Elsa.Workflows.Engine.Model.Checks;
 
 internal static class RootScheduleControlChecks
 {
-    internal static async Task<int> RunAsync(bool server, bool inBatch = false)
+    internal static async Task<int> RunAsync(bool server)
     {
         using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(1));
         var directory = server ? null : Directory.CreateTempSubdirectory("root-schedule-controls-");
         try
         {
-            await RunCoreAsync(server, inBatch, directory?.FullName, timeout.Token);
+            await RunCoreAsync(server, directory?.FullName, timeout.Token);
             return 0;
         }
         finally { directory?.Delete(recursive: true); }
     }
 
-    private static async Task RunCoreAsync(bool server, bool inBatch, string? directory, CancellationToken token)
+    private static async Task RunCoreAsync(bool server, string? directory, CancellationToken token)
     {
         const string node = "schedule-controls-owner";
         const string definition = "workflow-with-schedule";
@@ -92,17 +92,10 @@ internal static class RootScheduleControlChecks
             "simultaneous different Set bytes share one watermark and one creator");
 
         IHostedService owner = sqlite is not null
-            ? sqlite.CreateHostedService(primary, Escalate, fenceInBatch: inBatch, auxiliaryActor: schedule)
+            ? sqlite.CreateHostedService(primary, Escalate, auxiliaryActor: schedule)
                 .WithJobs(scope.Tenant, primary, schedule)
-            : inBatch
-                ? new ServerHostedService(Open, node, primary, Escalate, requests: requests, auxiliaryActor: schedule)
-                    .WithJobs(scope.Tenant, primary, schedule)
-                : new ServerHostedService(Open, node, primary, Escalate, requests: requests)
-                {
-                    StartNode = (fault, stop) => ServerHosting.StartAsync(Open, node, primary, Escalate, null,
-                        stop, fault, requests, fenceInBatch: false, auxiliaryActor: schedule,
-                        jobWorkers: CheckJobWorkers.For(scope.Tenant, primary, schedule))
-                };
+            : new ServerHostedService(Open, node, primary, Escalate, requests: requests, auxiliaryActor: schedule)
+                .WithJobs(scope.Tenant, primary, schedule);
         await using var lifetime = (IAsyncDisposable)owner;
         await owner.StartAsync(token);
         var started = await ingress.SendAsync(scope, new Contract.Target.Start(new(primary.Type, "{}")),

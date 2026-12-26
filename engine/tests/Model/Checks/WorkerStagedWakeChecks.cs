@@ -179,7 +179,6 @@ internal static partial class WorkerStagedWakeChecks
         public bool KeepsPrivateParkInputs => false;
         public bool RecoversPark => false;
         public bool RefusesParkedOperators => false;
-        public bool SettlesEndedMailbox => false;
         public (string Tenant, string Reference) Creator(Message creator) => throw Unexpected();
         public FoundationDispatchHeader Checkpoint(InstanceRow row) => throw Unexpected();
     }

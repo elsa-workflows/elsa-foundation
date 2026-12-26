@@ -17,27 +17,19 @@ internal static class NodeLeaseDeadlockChecks
 
     /// <summary>
     /// Nodes a and b each take over the other's partitions, while both of their records are held.
-    /// With <paramref name="broken"/> the take makes the mistake that deadlocks on this database.
+    /// With <paramref name="broken"/> each take holds the other's record that it read, and then waits to write its own.
     /// </summary>
-    internal static async Task RunMutualTakesAsync(string engine, EfDatabase database, bool broken)
+    internal static async Task RunMutualTakesAsync(EfDatabase database, bool broken)
     {
         var levels = new TransactionLevels();
-        var store = new EfStore(database.CreateWorker(levels))
-        {
-            RepeatableReadTake = broken && engine != "postgresql",
-            NodeReadInUpdate = broken && engine == "mysql",
-            LockNodeRead = broken && engine == "postgresql"
-        };
+        var store = new EfStore(database.CreateWorker(levels)) { HoldsNodeRead = broken };
         await SeedJournalAsync(database.Core);
         var (a, b) = (await TakeAsync(store, "a", [1, 2]), await TakeAsync(store, "b", [3, 4]));
         await ExpireAsync();
         var deadlocks = await database.Sessions.CountDeadlocksAsync();
         levels.Seen.Clear();
 
-        // MySQL's broken take writes its own record before it reads the other's, so it has to be stopped at the partitions, after that write.
-        await using var hold = await database.Sessions.HoldAsync(store.NodeReadInUpdate
-            ? """UPDATE "elsa_engine_partition" SET "Died" = "Died" WHERE "Id" IN (1, 3)"""
-            : """UPDATE "elsa_engine_node" SET "SeenAt" = "SeenAt" + 1 WHERE "Id" IN ('a', 'b')""");
+        await using var hold = await database.Sessions.HoldAsync("""UPDATE "elsa_engine_node" SET "SeenAt" = "SeenAt" + 1 WHERE "Id" IN ('a', 'b')""");
         var takes = new Calls();
         var takenByA = takes.Send("a takes 3 and 4", () => store.TakeAsync([3, 4], "a", Lease));
         var waited = await database.Sessions.WaitAsync(1);

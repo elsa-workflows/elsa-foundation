@@ -7,7 +7,7 @@ namespace Elsa.Workflows.Engine.Model.Checks;
 
 internal static partial class SqliteHostLifetimeChecks
 {
-    internal static async Task<int> RunParkedOperatorsAsync(bool fenceInBatch)
+    internal static async Task<int> RunParkedOperatorsAsync()
     {
         using var budget = new CancellationTokenSource(TimeSpan.FromSeconds(55));
         var token = budget.Token;
@@ -21,7 +21,7 @@ internal static partial class SqliteHostLifetimeChecks
             var requests = SqliteEmbeddedHosting.CreateRequests(file, "park-control-node", ParkKind);
             var ingress = await SqliteEmbeddedHosting.OpenFoundationWithOperatorsAsync(file, ParkKind,
                 (_, _, kind) => kind is Contract.Kinds.Terminate or Contract.Kinds.Delete, requests: requests, cancellationToken: token);
-            var store = new EfStore(() => OpenDb(file), fenceInBatch);
+            var store = new EfStore(() => OpenDb(file));
             await using var db = OpenDb(file);
             var plain = await AdmitAsync("plain", "throw-at-start");
             var delete = await AdmitAsync("delete", "plain");
@@ -86,7 +86,7 @@ internal static partial class SqliteHostLifetimeChecks
             while (!await db.Messages.AnyAsync(row => row.Target == largeDeleteActor && row.Kind == Kinds.Delete && !row.Done, token))
                 await Task.Delay(25, token);
             var observation = new QueryPlanObservation("octet_length(");
-            var probe = new EfStore(() => OpenDb(file, observation), fenceInBatch);
+            var probe = new EfStore(() => OpenDb(file, observation));
             await probe.PrepareOwnerAsync(token);
             probe.BindWorkerNode();
             var probeFence = (await probe.TakeAsync(0, "park-page-plan", Defaults.Lease, token))!;
@@ -169,7 +169,7 @@ internal static partial class SqliteHostLifetimeChecks
                 return false;
             });
             await using var successor = SqliteNode.Over(file, "park-control-successor", replacement,
-                reason => throw new InvalidOperationException(reason), Loops, fenceInBatch);
+                reason => throw new InvalidOperationException(reason), Loops);
             await successor.StartAsync(token);
             while (await reads.GetAsync(scope, largeDelete, token) is not null) await Task.Delay(25, token);
             Require((await FenceAsync(file, token)).Epoch > originalEpoch,
@@ -214,7 +214,7 @@ internal static partial class SqliteHostLifetimeChecks
             return 0;
 
             SqliteEmbeddedHostedService Host() => SqliteNode.Over(file, "park-control-node", executor,
-                reason => throw new InvalidOperationException(reason), Loops, fenceInBatch, requests: requests);
+                reason => throw new InvalidOperationException(reason), Loops, requests: requests);
 
             async Task<Contract.ActorRef> AdmitAsync(string id, string definition) => (await ingress.SendAsync(scope,
                 new Contract.Target.Start(new(ParkKind, definition)), id, Contract.Kinds.Start, cancellationToken: token)).Actor!.Value;

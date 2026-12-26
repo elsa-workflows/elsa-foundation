@@ -13,20 +13,20 @@ namespace Elsa.Workflows.Engine.Model.Checks;
 
 internal static class RootAuxiliaryOwnerChecks
 {
-    internal static async Task<int> RunAsync(bool server, bool fenceInBatch)
+    internal static async Task<int> RunAsync(bool server)
     {
         using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(1));
         var token = timeout.Token;
         var directory = server ? null : Directory.CreateTempSubdirectory("root-auxiliary-owner-");
         try
         {
-            await RunOwnerAsync(server, fenceInBatch, directory?.FullName, token);
+            await RunOwnerAsync(server, directory?.FullName, token);
             return 0;
         }
         finally { directory?.Delete(recursive: true); }
     }
 
-    private static async Task RunOwnerAsync(bool server, bool fenceInBatch, string? directory, CancellationToken token)
+    private static async Task RunOwnerAsync(bool server, string? directory, CancellationToken token)
     {
         const string node = "auxiliary-root-owner";
         const string tenant = "owner-fixture";
@@ -84,17 +84,10 @@ internal static class RootAuxiliaryOwnerChecks
         catch (NotSupportedException) { Console.WriteLine("ok the store refuses a schedule control for another actor type"); }
 
         IHostedService owner = sqlite is not null
-            ? sqlite.CreateHostedService(primary, Escalate, fenceInBatch: fenceInBatch, auxiliaryActor: auxiliary)
+            ? sqlite.CreateHostedService(primary, Escalate, auxiliaryActor: auxiliary)
                 .WithJobs(scope.Tenant, primary, auxiliary)
-            : fenceInBatch
-                ? new ServerHostedService(Open, node, primary, Escalate, requests: requests, auxiliaryActor: auxiliary)
-                    .WithJobs(scope.Tenant, primary, auxiliary)
-                : new ServerHostedService(Open, node, primary, Escalate, requests: requests)
-                {
-                    StartNode = (fault, stop) => ServerHosting.StartAsync(Open, node, primary, Escalate, null,
-                        stop, fault, requests, fenceInBatch: false, auxiliaryActor: auxiliary,
-                        jobWorkers: CheckJobWorkers.For(scope.Tenant, primary, auxiliary))
-                };
+            : new ServerHostedService(Open, node, primary, Escalate, requests: requests, auxiliaryActor: auxiliary)
+                .WithJobs(scope.Tenant, primary, auxiliary);
         await using var lifetime = (IAsyncDisposable)owner;
         await owner.StartAsync(token);
         var primaryReference = primaryStart.Actor!.Value;

@@ -142,7 +142,7 @@ public static partial class ServerHosting
     // The node with the transport its owner answers held callers through (a check may observe it on the way).
     internal static async Task<RuntimeNode> StartAsync(Func<EngineDb> create, string node, Contract.IActorType actor,
         Action<string> endProcess, LoopOptions? options, CancellationToken cancellationToken,
-        Action<Exception>? onFault, IReplyTransport? replies, bool fenceInBatch = true,
+        Action<Exception>? onFault, IReplyTransport? replies,
         Contract.IActorType? auxiliaryActor = null,
         ProtectChildBirthsAsync? protectChildBirths = null, InlineRootRequests? inlineStarts = null, ServerDirectRequests? localRequests = null,
         QualifiedWorkerResults? workerResults = null, JobWorkers? jobWorkers = null)
@@ -176,11 +176,11 @@ public static partial class ServerHosting
             if (replies is null)
                 throw new NotSupportedException("A node needs the reply transport that held callers wait on.");
             partitions = await publicEvents.VerifyOwnerAsync(auxiliaryActor?.Type, cancellationToken, new(actor.Type));
-            if (db.Database.IsNpgsql() && requestEdge?.ProtectsRootStarts == true) wakeConnection = db.Database.GetConnectionString();
+            if (requestEdge?.ProtectsRootStarts == true) wakeConnection = db.Database.GetConnectionString();
         }
 
         var pressure = requestEdge?.Pressure;
-        var store = new EfStore(create, fenceInBatch: fenceInBatch)
+        var store = new EfStore(create)
             { AdmissionPressure = pressure, ProtectChildBirths = protectChildBirths, SharesWorkerJobOrigin = jobWorkers?.CarriesWorkForItsStarter };
         await store.PrepareOwnerAsync(cancellationToken);
         if (inlineStarts is not null) await inlineStarts.PrepareAsync(store, cancellationToken);

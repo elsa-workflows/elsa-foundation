@@ -65,7 +65,7 @@ internal sealed class PostgresNetworkOwnershipChecks(string connection, Guid run
         var store = new EfStore(Open);
         await using var anchor = await OpenAnchorAsync(Survivor);
         Log("bounds", new { run, scenario, local, partitions = Partitions, profile = StoreFormat.Current.MessageProtocol,
-            model = NativeExecutionModel.ModelKey, server = anchor.PostgreSqlVersion.ToString(), fenceInBatch = store.FenceInBatch,
+            model = NativeExecutionModel.ModelKey, server = anchor.PostgreSqlVersion.ToString(),
             leaseMs = LeaseMs, roundMs = RoundMs, crashMs = CrashBoundMs, wedgeMs = WedgeBoundMs,
             observationMs = ObservationAllowanceMs });
         var identity = await ReadIdentityAsync(anchor, Survivor);

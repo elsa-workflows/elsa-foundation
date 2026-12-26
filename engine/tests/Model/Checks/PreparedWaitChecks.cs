@@ -30,7 +30,7 @@ internal static class PreparedWaitChecks
     private static readonly string Digest = new('c', 64);
     private static readonly PreparedWaitDelivery[] Deliveries = [new(Literal, "literal reply"), new(Resolved, "resolved reply", RouteSuffix), new(Alternate, null, RouteSuffix)];
 
-    internal static async Task<int> RunAsync(bool server, bool fenceInBatch)
+    internal static async Task<int> RunAsync(bool server)
     {
         using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(50));
         var actor = new WaitActor();
@@ -49,7 +49,7 @@ internal static class PreparedWaitChecks
             await using (var hosted = new ServerHostedService(Open, Node, actor, Refused, loop, requests: requests)
             {
                 StartNode = (fault, ct) => ServerHosting.StartAsync(Open, Node, actor, Refused, loop, ct,
-                    fault, requests, fenceInBatch, new Elsa.Workflows.Engine.Model.WorkflowActors.ScheduleActor())
+                    fault, requests, new Elsa.Workflows.Engine.Model.WorkflowActors.ScheduleActor())
             })
                 await QualifyAsync(hosted, foundation, foundation, ServerHosting.BindPreparedRootStartQualification(Open, requests, Tenant),
                     ServerHosting.BindPreparedRootStartQualification(Open, peer, Tenant), Open, token);
@@ -73,7 +73,7 @@ internal static class PreparedWaitChecks
                 }.ToString()).Options;
                 EngineDb Open() => new EngineDb(options);
                 await foundation.InstallAsync(token);
-                await using (var hosted = foundation.CreateHostedService(actor, Refused, loop, fenceInBatch,
+                await using (var hosted = foundation.CreateHostedService(actor, Refused, loop,
                     auxiliaryActor: new Elsa.Workflows.Engine.Model.WorkflowActors.ScheduleActor()))
                     await QualifyAsync(hosted, await foundation.OpenIngressAsync(token), foundation.CreateReads(),
                         foundation.BindPreparedRootStartQualification(Tenant), foundation.BindPreparedRootStartQualification(Tenant), Open, token);

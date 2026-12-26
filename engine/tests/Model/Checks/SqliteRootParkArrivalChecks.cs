@@ -12,7 +12,7 @@ namespace Elsa.Workflows.Engine.Model.Checks;
 
 internal static partial class SqliteHostLifetimeChecks
 {
-    internal static async Task<int> RunParkArrivalsAsync(bool fenceInBatch, bool recovery = false, bool authored = false)
+    internal static async Task<int> RunParkArrivalsAsync(bool recovery = false, bool authored = false)
     {
         const string fixture = "sqlite-park-arrivals";
         const string payload = """{"input":"retained"}""";
@@ -35,7 +35,7 @@ internal static partial class SqliteHostLifetimeChecks
             var scope = EmbeddedTenant.Bind(fixture);
             var admission = new RootAdmission(Open, TimeSpan.FromHours(1));
             var cursor = FoundationReadCursor.For(await StoreIssuer.ReadAsync(db, token));
-            var store = new EfStore(Open, fenceInBatch);
+            var store = new EfStore(Open);
             await store.PrepareOwnerAsync(token);
             var reads = new RootReads(store, cursor, 8);
             var executor = new SqliteArrivalActor(fixture);

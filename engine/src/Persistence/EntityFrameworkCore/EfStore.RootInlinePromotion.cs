@@ -42,8 +42,6 @@ public sealed partial class EfStore : IInlineRootStore
         if (additionalScope?.Tenant == scope.Tenant)
             throw new ArgumentException("The additional inline scope must name a tenant of its own.", nameof(additionalScope));
         await using var db = create();
-        if (atomicPrimary is not null && !Database.IsServer)
-            throw new NotSupportedException("A database server is required for an atomic primary start.");
         await using var transaction = await Database.BeginAsync(db, readOnly: false, token);
         var issuer = await LockFormatAndReadIssuerKeyAsync(db, token);
         await transaction.CommitAsync(token);

@@ -13,24 +13,24 @@ internal static partial class SqliteHostLifetimeChecks
 {
     private const string TimedJobKind = "sqlite-timed-jobs";
 
-    internal static async Task<int> RunTimedJobsAsync(bool fenceInBatch)
+    internal static async Task<int> RunTimedJobsAsync()
     {
         using var budget = new CancellationTokenSource(TimeSpan.FromSeconds(45));
         var token = budget.Token;
         var directory = Directory.CreateTempSubdirectory(TimedJobKind);
         try
         {
-            await CheckNativeTimeLimitAsync(Path.Combine(directory.FullName, "native-time-limit.db"), fenceInBatch, token);
+            await CheckNativeTimeLimitAsync(Path.Combine(directory.FullName, "native-time-limit.db"), token);
             var path = Path.Combine(directory.FullName, "timed.db");
             await InstallAsync(path, TimedJobKind, token);
             var scope = EmbeddedTenant.Bind(TimedJobKind);
             var ingress = await SqliteEmbeddedHosting.OpenFoundationAsync(path, TimedJobKind, cancellationToken: token);
             var actor = new TimedJobActor();
-            var store = new EfStore(() => OpenDb(path), fenceInBatch);
+            var store = new EfStore(() => OpenDb(path));
             await using var db = OpenDb(path);
 
             await using var service = SqliteNode.Over(path, "sqlite-timed-node", actor,
-                reason => throw new InvalidOperationException(reason), Loops, fenceInBatch).WithJobs(scope.Tenant, actor);
+                reason => throw new InvalidOperationException(reason), Loops).WithJobs(scope.Tenant, actor);
             await service.StartAsync(token);
             var chained = await StartAsync("chained");
             var issued = await WaitForAsync(chained, 1);
@@ -82,8 +82,8 @@ internal static partial class SqliteHostLifetimeChecks
 
             await service.StopAsync(token);
             Require(service.LastError is null, "the timed job host stops cleanly");
-            await CheckGatedJobShutdownAsync(Path.Combine(directory.FullName, "gated-clean.db"), scope, fenceInBatch, stopFirst: false, token);
-            await CheckGatedJobShutdownAsync(Path.Combine(directory.FullName, "gated-stopped.db"), scope, fenceInBatch, stopFirst: true, token);
+            await CheckGatedJobShutdownAsync(Path.Combine(directory.FullName, "gated-clean.db"), scope, stopFirst: false, token);
+            await CheckGatedJobShutdownAsync(Path.Combine(directory.FullName, "gated-stopped.db"), scope, stopFirst: true, token);
             return 0;
 
             async Task<Contract.ActorRef> StartAsync(string definition)
@@ -113,7 +113,7 @@ internal static partial class SqliteHostLifetimeChecks
         finally { directory.Delete(recursive: true); }
     }
 
-    private static async Task CheckNativeTimeLimitAsync(string path, bool fenceInBatch, CancellationToken token)
+    private static async Task CheckNativeTimeLimitAsync(string path, CancellationToken token)
     {
         await InstallAsync(path, NativeActor.ActorType, token);
         var scope = EmbeddedTenant.Bind(TimedJobKind);
@@ -121,9 +121,9 @@ internal static partial class SqliteHostLifetimeChecks
         var registry = new Elsa.Workflows.Engine.Model.WorkflowRegistry()
             .Add(Workflow("time-limit", Elsa.Workflows.Engine.Model.TestWf.Job<WaitsForItsLimit>("job", 2_000, "TimedOut")));
         var actor = new NativeActor([new Elsa.Workflows.Engine.Model.NativeExecutionModel(registry, new Elsa.Workflows.Engine.Model.NativeOptions())]);
-        var store = new EfStore(() => OpenDb(path), fenceInBatch);
+        var store = new EfStore(() => OpenDb(path));
         await using var service = SqliteNode.Over(path, "native-time-limit", actor,
-            reason => throw new InvalidOperationException(reason), Loops, fenceInBatch).WithJobs(scope.Tenant, actor);
+            reason => throw new InvalidOperationException(reason), Loops).WithJobs(scope.Tenant, actor);
         await service.StartAsync(token);
 
         var limited = await RunAsync("time-limit");

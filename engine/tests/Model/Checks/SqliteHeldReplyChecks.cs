@@ -13,7 +13,7 @@ internal static partial class SqliteHostLifetimeChecks
 {
     private const string HeldReplyKind = "sqlite-held-replies";
 
-    internal static async Task<int> RunHeldRepliesAsync(bool fenceInBatch)
+    internal static async Task<int> RunHeldRepliesAsync()
     {
         using var budget = new CancellationTokenSource(TimeSpan.FromSeconds(40));
         var token = budget.Token;
@@ -161,7 +161,7 @@ internal static partial class SqliteHostLifetimeChecks
             var beforePeer = ingress.RequestAsync(scope, exact, "complete", "complete", null, null, new(null, peerDeadline), token).AsTask();
             await Task.Delay(100, token);
             Require(!beforePeer.IsCompleted, "the prior process still has a duplicate caller waiting");
-            await CheckHeldReplyPeerAsync(path, fenceInBatch, token, async () =>
+            await CheckHeldReplyPeerAsync(path, token, async () =>
             {
                 Require(await beforePeer.WaitAsync(TimeSpan.FromSeconds(5), token) is { Error: "lost" },
                     "an outstanding caller receives a loss reply when a peer process takes the file");
@@ -173,7 +173,7 @@ internal static partial class SqliteHostLifetimeChecks
 
             SqliteEmbeddedHostedService OpenHost(string node, HeldReplyActor executor, SqliteEmbeddedHosting.SqliteDirectRequests? edge) =>
                 SqliteNode.Over(path, node, executor, reason => throw new InvalidOperationException(reason),
-                    Loops, fenceInBatch, requests: edge);
+                    Loops, requests: edge);
 
             async Task<Contract.Reply> RequestAsync(Contract.BoundScope tenant, Contract.Target target, string id, string kind, long remaining,
                 CancellationToken? caller = null)
@@ -195,13 +195,12 @@ internal static partial class SqliteHostLifetimeChecks
         catch (IOException) { return false; }
     }
 
-    private static async Task CheckHeldReplyPeerAsync(string path, bool fenceInBatch, CancellationToken token, Func<Task> whileOwned)
+    private static async Task CheckHeldReplyPeerAsync(string path, CancellationToken token, Func<Task> whileOwned)
     {
         var start = new ProcessStartInfo("dotnet") { UseShellExecute = false, RedirectStandardInput = true, RedirectStandardOutput = true };
         start.ArgumentList.Add(typeof(SqliteHostLifetimeChecks).Assembly.Location);
         start.ArgumentList.Add("sqlite-held-reply-peer");
         start.ArgumentList.Add(path);
-        start.ArgumentList.Add(fenceInBatch ? "in-batch" : "checked");
         using var process = Process.Start(start) ?? throw new InvalidOperationException("Cannot start the SQLite reply peer.");
         try
         {
@@ -217,12 +216,12 @@ internal static partial class SqliteHostLifetimeChecks
         }
     }
 
-    internal static async Task<int> RunHeldReplyPeerAsync(string path, bool fenceInBatch)
+    internal static async Task<int> RunHeldReplyPeerAsync(string path)
     {
         using var budget = new CancellationTokenSource(TimeSpan.FromSeconds(30));
         var token = budget.Token;
         await using var service = SqliteNode.Over(path, "reply-peer", new HeldReplyActor(),
-            reason => throw new InvalidOperationException(reason), Loops, fenceInBatch);
+            reason => throw new InvalidOperationException(reason), Loops);
         await service.StartAsync(token);
         Console.WriteLine("ready");
         if (await Console.In.ReadLineAsync(token) != "stop") return 1;

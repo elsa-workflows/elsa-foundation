@@ -9,7 +9,7 @@ namespace Elsa.Workflows.Engine.Model.Checks;
 
 internal static partial class EngineAuthoredEventChecks
 {
-    internal static async Task<int> RunPagedAuthoredDeadLettersAsync(string provider, bool inBatch)
+    internal static async Task<int> RunPagedAuthoredDeadLettersAsync(string provider)
     {
         using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(1));
         var token = timeout.Token;
@@ -19,7 +19,7 @@ internal static partial class EngineAuthoredEventChecks
         try
         {
             var (open, ingress, reads, owner, _, restart) = await OpenAsync(model, provider,
-                Path.Combine(directory.FullName, "store.db"), inBatch, token,
+                Path.Combine(directory.FullName, "store.db"), token,
                 authorizeOperator: (_, _, _) => true);
             await using var firstOwner = owner;
             var ended = await StartAsync("ended", Contract.ActorStatus.Finished);
