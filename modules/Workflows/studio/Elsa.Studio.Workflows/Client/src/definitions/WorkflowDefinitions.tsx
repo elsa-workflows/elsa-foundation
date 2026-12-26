@@ -138,12 +138,12 @@ export function WorkflowDefinitions({ context, ai, assistant, onOpen, createRequ
   const canMove = organized && permissions.canManageFolders === true;
   const canTag = organized && permissions.canAssignTags === true;
   const explain = findAiAction(ai, "assistant.workflows.explain-definition");
-  const menu = (definition: WorkflowDefinitionSummary): OverflowMenuItem[] => definition.deletedAt ? [
+  const menu = (definition: WorkflowDefinitionSummary): OverflowMenuItem[] => definition.deletedAt ? mayManage ? [
     { id: "restore", label: "Restore", onSelect: () => void actions.restore(definition) },
     { id: "delete-permanently", label: "Delete permanently", destructive: true, onSelect: () => void actions.removePermanently(definition) }
-  ] : [
+  ] : [] : [
     ...(definition.publishedVersionId && may(workflowPermissions.run) ? [{ id: "run", label: "Run", onSelect: () => setRun(current => ({ id: (current?.id ?? 0) + 1, definition })) }] : []),
-    { id: "executables", label: "Show executables", onSelect: () => openPath(`/workflows/executables?definition=${encodeURIComponent(definition.id)}`) },
+    ...(may(workflowPermissions.readRuntime) ? [{ id: "executables", label: "Show executables", onSelect: () => openPath(`/workflows/executables?definition=${encodeURIComponent(definition.id)}`) }] : []),
     ...(canMove ? [{ id: "move", label: "Move to folder", onSelect: () => setDialog({ kind: "move", definitions: [definition] }) }] : []),
     ...(canTag ? [{ id: "tags", label: "Edit tags", onSelect: () => setDialog({ kind: "tags", definitions: [definition] }) }] : []),
     ...(organized ? [
@@ -196,7 +196,7 @@ export function WorkflowDefinitions({ context, ai, assistant, onOpen, createRequ
           onChanged={() => { void client.invalidateQueries({ queryKey: folderKey }); void lists.refresh(); }} />
       } : undefined}
       onOpen={definition => onOpen(definition.id)}
-      rowActions={mayManage || !inRecycleBin ? { getLabel: definition => definition.name, getItems: menu } : undefined}
+      rowActions={{ getLabel: definition => definition.name, getItems: menu }}
       selection={!inRecycleBin && (mayManage || canMove || canTag) ? {
         selected, onChange: setSelected, getLabel: definition => definition.name,
         actions: chosen => <>

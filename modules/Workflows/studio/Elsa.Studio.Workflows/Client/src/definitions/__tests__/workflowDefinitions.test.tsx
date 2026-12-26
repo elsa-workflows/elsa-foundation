@@ -14,7 +14,7 @@ import { WorkflowDefinitions } from "../WorkflowDefinitions";
 const auth = vi.hoisted(() => ({ permissions: undefined as string[] | undefined }));
 vi.mock("@elsa-workflows/studio-sdk", async original => {
   const sdk = await original<typeof import("@elsa-workflows/studio-sdk")>();
-  return { ...sdk, useMay: () => (permission: string) => !auth.permissions || sdk.hasEffectivePermission(auth.permissions, permission) };
+  return { ...sdk, useMay: () => (permission: string) => sdk.sessionMay(auth.permissions && { ...sdk.anonymousAuthSession, status: "authenticated", permissions: auth.permissions }, permission) };
 });
 
 const hostDialogs = getDialogs();
@@ -126,6 +126,19 @@ it("offers a reader no action that changes workflows, in the list and in the Rec
   click(tab("Recycle bin"));
   await vi.waitFor(() => expect(row("Order intake")!.textContent).toContain("Deleted"));
   expect(row("Order intake")!.querySelector("[aria-haspopup=menu]")).toBeNull();
+});
+
+it("tells a reader why an empty list has no way to create a workflow, also when another page asked for a new one", async () => {
+  auth.permissions = ["*:read"];
+  definitions = [];
+  const onCreateRequestHandled = vi.fn();
+  flushSync(() => root.render(<QueryClientProvider client={new QueryClient()}>
+    <WorkflowDefinitions context={context} ai={createAssistantRegistry()} onOpen={onOpen} createRequested onCreateRequestHandled={onCreateRequestHandled} />
+  </QueryClientProvider>));
+  await vi.waitFor(() => expect(host.textContent).toContain("Creating a workflow requires workflow design access."));
+  expect(onCreateRequestHandled).toHaveBeenCalled();
+  expect(document.body.textContent).not.toContain("Loading create dialog");
+  expect(document.querySelector("[role=dialog]")).toBeNull();
 });
 
 it("lets a user who may only assign tags select workflows, but not delete them", async () => {

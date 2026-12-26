@@ -11,7 +11,7 @@ import { SecretsPage } from "../SecretsPage";
 const auth = vi.hoisted(() => ({ permissions: undefined as string[] | undefined }));
 vi.mock("@elsa-workflows/studio-sdk", async original => {
   const sdk = await original<typeof import("@elsa-workflows/studio-sdk")>();
-  return { ...sdk, useMay: () => (permission: string) => !auth.permissions || sdk.hasEffectivePermission(auth.permissions, permission) };
+  return { ...sdk, useMay: () => (permission: string) => sdk.sessionMay(auth.permissions && { ...sdk.anonymousAuthSession, status: "authenticated", permissions: auth.permissions }, permission) };
 });
 
 const notifications = { notify: vi.fn((_input: { level: string; title: string; message?: string }) => ({ id: "test", update() {}, dismiss() {} })), track: <T,>(work: Promise<T>) => work };
@@ -31,6 +31,7 @@ describe("secrets page", () => {
     { permissions: ["secrets:read"], create: false, actions: null },
     { permissions: ["secrets:read", "secrets:write"], create: true, actions: null },
     { permissions: ["secrets:read", "secrets:test"], create: false, actions: ["Test"] },
+    { permissions: ["secrets:read", "secrets:delete"], create: false, actions: ["Revoke", "Delete"] },
     { permissions: ["secrets:*"], create: true, actions: ["Rotate", "Test", "Revoke", "Delete"] }
   ])("offers what $permissions allow", async ({ permissions, create, actions }) => {
     auth.permissions = permissions;

@@ -17,7 +17,7 @@ import { publishedSlot } from "../../__tests__/fixtures/publicationSlots";
 const auth = vi.hoisted(() => ({ permissions: undefined as string[] | undefined }));
 vi.mock("@elsa-workflows/studio-sdk", async original => {
   const sdk = await original<typeof import("@elsa-workflows/studio-sdk")>();
-  return { ...sdk, useMay: () => (permission: string) => !auth.permissions || sdk.hasEffectivePermission(auth.permissions, permission) };
+  return { ...sdk, useMay: () => (permission: string) => sdk.sessionMay(auth.permissions && { ...sdk.anonymousAuthSession, status: "authenticated", permissions: auth.permissions }, permission) };
 });
 vi.mock("../../runs/runtimeApi", () => ({ listExecutables: vi.fn() }));
 vi.mock("../../workflow-model/workflowDesignApi", () => ({ listDefinitions: vi.fn() }));
@@ -35,7 +35,7 @@ vi.mock("../../run-workflow/useExecutableWorkflowRun", () => ({
   useExecutableWorkflowRun: () => ({ pending: null, runningArtifactId: null, request: vi.fn(), confirm: vi.fn(), cancel: vi.fn() })
 }));
 vi.mock("../useExecutableArtifactExport", () => ({
-  useExecutableArtifactDownload: () => ({ supported: false, exportingArtifactId: null, exportArtifact: vi.fn() })
+  useExecutableArtifactDownload: () => ({ supported: auth.permissions !== undefined, exportingArtifactId: null, exportArtifact: vi.fn() })
 }));
 
 let root: Root;
@@ -77,9 +77,10 @@ describe("WorkflowExecutables", () => {
   });
 
   it.each([
-    { permissions: ["*:read"], offered: ["Open workflow"] },
-    { permissions: ["*:read", "workflows/runtime:execute"], offered: ["Run", "Open workflow"] },
-    { permissions: ["*:read", "workflows/publishing:manage"], offered: ["Open workflow", "Manage publication", "Unpublish…"] }
+    { permissions: ["workflows/runtime:read", "workflows/publishing:read"], offered: ["Export"] },
+    { permissions: ["workflows/runtime:read", "workflows/design:read"], offered: ["Open workflow"] },
+    { permissions: ["*:read", "workflows/runtime:execute"], offered: ["Run", "Open workflow", "Export"] },
+    { permissions: ["*:read", "workflows/publishing:manage"], offered: ["Open workflow", "Manage publication", "Export", "Unpublish…"] }
   ])("offers the actions that $permissions allow", async ({ permissions, offered }) => {
     auth.permissions = permissions;
     const menu = await openExecutableRowActions(executableSummary({ references: [executableReference()] }));

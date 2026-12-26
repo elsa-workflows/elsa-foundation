@@ -95,7 +95,7 @@ export function WorkflowExecutables({ context, ai, runInputEditors, browse, onBr
   };
   const getActions = (executable: WorkflowExecutableSummary): OverflowMenuItem[] => {
     const target = createExecutableWorkflowRunTarget(executable);
-    const sources = canBrowseDefinitions ? getExecutableDefinitionIds(executable) : [];
+    const sources = canBrowseDefinitions && may(workflowPermissions.read) ? getExecutableDefinitionIds(executable) : [];
     const published = canManagePublications ? getPublishedWorkflowDefinitionIds(executable) : [];
     const forEachWorkflow = (ids: string[], label: string) => (id: string) => ids.length === 1 ? label : `${label} · ${nameOf(id)}${names.has(id) ? ` (${id})` : ""}`;
     return [
@@ -103,7 +103,7 @@ export function WorkflowExecutables({ context, ai, runInputEditors, browse, onBr
         onSelect: () => { if (!target) return; clearFeedback(); void run.request(target); } }] : []),
       ...sources.map(id => ({ id: `workflow:${id}`, label: forEachWorkflow(sources, "Open workflow")(id), onSelect: () => defaultStudioPathNavigation(`/workflows/definitions?definition=${encodeURIComponent(id)}`) })),
       ...published.map(id => ({ id: `publication:${id}`, label: forEachWorkflow(published, "Manage publication")(id), onSelect: () => openExecutablePublicationManagement(id) })),
-      ...(artifactExport.supported ? [{ id: "export", label: "Export", disabled: !executable.definitionVersionId || artifactExport.exportingArtifactId !== null,
+      ...(artifactExport.supported && may(workflowPermissions.readPublishing) ? [{ id: "export", label: "Export", disabled: !executable.definitionVersionId || artifactExport.exportingArtifactId !== null,
         onSelect: () => { clearFeedback(); void artifactExport.exportArtifact(executable); } }] : []),
       ...(explainAction ? [{ id: "explain", label: "Explain", onSelect: () => explain(executable) }] : []),
       ...(reviewedUnpublishAvailable && published.length ? [{ id: "unpublish", label: "Unpublish…", destructive: true,
@@ -122,7 +122,7 @@ export function WorkflowExecutables({ context, ai, runInputEditors, browse, onBr
       onOpen={executable => openExecutableInspector(executable.artifactId)}
       rowActions={{ getLabel: nameExecutable, getItems: getActions }}
       notice={error ? <StudioAlert tone="danger">{error}</StudioAlert> : status ? <ExecutableRunNotice status={status} run={lastRun} /> : undefined}
-      empty={{ icon: <Play size={20} />, description: canBrowseDefinitions ? "Publish a workflow to create its executable." : "This backend has no published workflows." }}
+      empty={{ icon: <Play size={20} />, description: canBrowseDefinitions && may(workflowPermissions.publish) ? "Publish a workflow to create its executable." : "This backend has no published workflows." }}
       columns={[
         { id: "name", header: "Workflow", render: executable => <StudioLink className="studio-row-link" href={executablePath(executable.artifactId)}>{nameExecutable(executable)}</StudioLink> },
         { id: "version", header: "Version", render: executable => executable.artifactVersion },

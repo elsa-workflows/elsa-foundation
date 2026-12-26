@@ -28,7 +28,6 @@ export function SecretsPage({ context, dialogs, navigate, notifications }: { con
   const may = useMay();
   const mayDelete = may(secretPermissions.delete);
   const mayCreate = may(secretPermissions.write);
-  const hasRowActions = mayDelete || may(secretPermissions.rotate) || may(secretPermissions.test);
 
   const { pages, paging, ...secrets } = useStudioPagedCollection([...secretListKey(context), JSON.stringify(browse)], async cursor => {
     const page = Number(cursor ?? 0);
@@ -177,7 +176,7 @@ export function SecretsPage({ context, dialogs, navigate, notifications }: { con
         { label: "Status", value: browse.status, onChange: narrow("status"), options: secretStatuses.map(status => ({ value: status, label: statusLabel(status) })) }
       ]}
       paging={{ ...paging, totalCount: pages[0]?.totalCount ?? 0 }}
-      onOpen={secret => openEditor(secret.name)} rowActions={hasRowActions ? { getLabel: secret => secret.name, getItems: rowActions } : undefined}
+      onOpen={secret => openEditor(secret.name)} rowActions={{ getLabel: secret => secret.name, getItems: rowActions }}
       incomplete={descriptorsFailed ? {
         message: `Secret options could not be refreshed.${descriptors ? " Previously loaded options remain available." : mayCreate ? " Create a secret after retrying." : ""}`,
         onRetry: () => void descriptorQuery.refetch()

@@ -16,7 +16,7 @@ const template = { id: "starter", revision: "1", name: "Order starter", createdA
 const auth = vi.hoisted(() => ({ permissions: undefined as string[] | undefined }));
 vi.mock("@elsa-workflows/studio-sdk", async original => {
   const sdk = await original<typeof import("@elsa-workflows/studio-sdk")>();
-  return { ...sdk, useMay: () => (permission: string) => !auth.permissions || sdk.hasEffectivePermission(auth.permissions, permission) };
+  return { ...sdk, useMay: () => (permission: string) => sdk.sessionMay(auth.permissions && { ...sdk.anonymousAuthSession, status: "authenticated", permissions: auth.permissions }, permission) };
 });
 
 let host: HTMLDivElement;
@@ -46,6 +46,10 @@ it("shows a reader the templates without creating, copying or deleting them", as
   await vi.waitFor(() => expect(host.textContent).toContain("1 template"));
   expect(button("New template")).toBeUndefined();
   expect(button("Actions for Order starter")).toBeUndefined();
+
+  vi.mocked(listWorkflowTemplates).mockResolvedValue([]);
+  click("Refresh templates");
+  await vi.waitFor(() => expect(host.textContent).toContain("Creating a template requires workflow design access."));
 });
 
 it("hides the templates once the user may no longer see them, also when the next load fails for another reason", async () => {

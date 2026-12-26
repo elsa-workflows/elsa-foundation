@@ -80,7 +80,7 @@ export interface StudioCollectionPageProps<T> {
   /** A panel beside the list that narrows it, such as a folder tree. `value` names the chosen part. On a small screen a button with that name opens the panel, and `content` closes it with `close` once the user has chosen. */
   aside?: { label: string; value: string; content(close: () => void): React.ReactNode };
   onOpen?(item: T): void;
-  /** A menu at the end of each row. The label names the item. */
+  /** A menu at the end of each row, left out of a row without actions. The label names the item. */
   rowActions?: { getLabel(item: T): string; getItems(item: T): OverflowMenuItem[] };
   selection?: StudioCollectionPageSelection<T>;
   /** The title defaults to "No … yet". */
