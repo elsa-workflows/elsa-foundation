@@ -6,7 +6,7 @@ import type { ActivityNode, WorkflowDraft } from "../../workflow-model/workflowT
 import { activityVersionChangePinnedReason, createActivityVersionChangePrecondition, findActivityOccurrence } from "../version-change/activityVersionChangeModel";
 import { useWorkflowEditorSaveCommands } from "../useWorkflowEditorSaveCommands";
 
-// Spec 1193 FR-010: the editor's toolbar Save, template Back and activity version change each write a snapshot fixed
+// Spec 1193 FR-010: the editor's toolbar Save and activity version change each write a snapshot fixed
 // when the author acts, so each captures the history line with it, before any await; the version change is refused
 // while a pinned test-run snapshot is shown. These drive the hook WorkflowEditor uses.
 
@@ -15,8 +15,8 @@ let commands: ReturnType<typeof useWorkflowEditorSaveCommands>;
 let line: string[];
 let editable: boolean;
 const calls = {
-  saveDraft: vi.fn(), loadDraft: vi.fn(), save: vi.fn(), flushDefinitionMeta: vi.fn(), onBack: vi.fn(),
-  setAutosavePaused: vi.fn(), setError: vi.fn(), setStatus: vi.fn(), setNavigationPending: vi.fn()
+  saveDraft: vi.fn(), loadDraft: vi.fn(), save: vi.fn(), flushDefinitionMeta: vi.fn(),
+  setAutosavePaused: vi.fn(), setError: vi.fn(), setStatus: vi.fn()
 };
 
 function Probe({ draft }: { draft: WorkflowDraft }) {
@@ -82,21 +82,6 @@ describe("editor save commands capture the history line with their snapshot", ()
     await flush();
 
     expect(calls.save).toHaveBeenCalledWith({ lineage: ["batch-1"] });
-  });
-
-  it("a template's Back saves its click-time draft with the line of the click, then leaves", async () => {
-    const meta = deferred<boolean>();
-    calls.flushDefinitionMeta.mockReturnValueOnce(meta.promise);
-    calls.saveDraft.mockImplementationOnce(async (value: WorkflowDraft) => value);
-    const snapshot = draft();
-    commands.saveAndGoBack(snapshot);
-    line = [];
-    meta.resolve(true);
-    await flush();
-
-    expect(calls.saveDraft).toHaveBeenCalledWith(snapshot, { lineage: ["batch-1"] });
-    expect(calls.onBack).toHaveBeenCalledTimes(1);
-    expect(calls.setNavigationPending.mock.calls).toEqual([[true], [false]]);
   });
 });
 

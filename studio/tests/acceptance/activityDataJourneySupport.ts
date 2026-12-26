@@ -176,12 +176,13 @@ export async function activityDataSupport(page: Page, info: TestInfo, registerCl
   }
   async function open(created: Created) {
     const signedInProfile = new URL(page.url()).searchParams.get("backend");
+    await settleContext();
     await page.goto(studioBackendLink(page, `/workflows/definitions?definition=${created.definition.id}`));
     expect(new URL(page.url()).searchParams.get("backend"), "The definition link keeps the signed-in Studio backend profile").toBe(signedInProfile);
     await expect(page.locator('.wf-sequence-step[data-id="consumer"],.react-flow__node[data-id="consumer"]').first()).toBeAttached();
     await select(); await expectSaved(page);
   }
-  // A reload or navigation discards the old document's response bodies. Call this first: every context
+  // A reload or navigation discards the old document's response bodies. Call this before one (open does): every context
   // request has ended and every observed body is read. Failures stay recorded for settle().
   async function settleContext() {
     await expect.poll(() => contextRequests.size, { message: "Activity data context requests ended before the page goes away", timeout: 30_000 }).toBe(0);

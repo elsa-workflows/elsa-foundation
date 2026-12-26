@@ -1,10 +1,7 @@
 using System.Diagnostics;
-using System.Text;
-using System.Text.Json;
 using Elsa.Activities.Http.Responding;
 using Elsa.Activities.Http.Routing;
 using Elsa.Api.AspNetCore;
-using Elsa.Serialization.Core;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.Features;
 
@@ -15,8 +12,6 @@ internal sealed class HttpWorkflowRequestHandler(
     HttpWorkflowTriggerIndex index, HttpWorkflowDelivery delivery, HttpEndpointAuthorization authorization,
     WorkflowHttpEndpointSettings settings, TimeProvider? time = null)
 {
-    private const int MaxPayloadBytes = 15 * 1024 * 1024;
-
     internal static string BasePath(WorkflowHttpEndpointSettings settings)
     {
         var path = "/" + settings.BasePath.Trim().Trim('/');
@@ -36,7 +31,7 @@ internal sealed class HttpWorkflowRequestHandler(
             sent.Length != basePath.Length && sent[basePath.Length] != '/' ||
             index.Match(request.Method, sent[basePath.Length..]) is not { } match)
         {
-            await TextAsync(context.Response, 404, "no workflow serves this route", clientAborted);
+            await new HttpRequestRefusal(404, "no workflow serves this route").WriteAsync(context.Response, clientAborted);
             return;
         }
 
@@ -54,35 +49,16 @@ internal sealed class HttpWorkflowRequestHandler(
 
             var decoded = (request.PathBase + request.Path).Value ?? "";
             var path = decoded.StartsWith(basePath, StringComparison.OrdinalIgnoreCase) ? decoded : sent;
-            var result = await HttpWorkflowRequestReader.ReadAsync(request, match, path[basePath.Length..].Trim('/'),
+            var read = await HttpWorkflowRequestReader.ReadAsync(request, route.Options, match.Values, path[basePath.Length..].Trim('/'),
                 settings.MaxRequestBodyBytes, drop.Token);
-            if (result.Refusal is { } refusal)
+            if (read.Refusal is { } refusal)
             {
-                if (refusal.Upload)
-                {
-                    context.Response.StatusCode = refusal.StatusCode;
-                    await context.Response.WriteAsJsonAsync(new { message = refusal.Message }, drop.Token);
-                }
-                else await TextAsync(context.Response, refusal.StatusCode, refusal.Message, drop.Token);
-                return;
-            }
-
-            JsonElement payload;
-            try { payload = JsonSerializer.SerializeToElement(result.Request, JsonBaseline.Options); }
-            catch (JsonException)
-            {
-                // Parsing accepts half a surrogate pair ("\ud800") and one level of nesting more than fits in the message.
-                await TextAsync(context.Response, 400, "the request body holds JSON that a workflow message cannot", drop.Token);
-                return;
-            }
-            if (Encoding.UTF8.GetByteCount(payload.GetRawText()) > MaxPayloadBytes)
-            {
-                await TextAsync(context.Response, 413, $"the request is over the {MaxPayloadBytes:N0} bytes a workflow message can hold", drop.Token);
+                await refusal.WriteAsync(context.Response, drop.Token);
                 return;
             }
             if (Stopwatch.GetElapsedTime(started) >= timeout) throw new RequestTimeoutException();
 
-            var reply = await delivery.RequestAsync(match, payload, deadline, drop.Token);
+            var reply = await delivery.RequestAsync(match, read.Payload, deadline, drop.Token);
             if (reply.Status == EventReplyStatus.TimedOut) throw new RequestTimeoutException();
             await WriteReplyAsync(context.Response, reply, route.Options.ResponseMode == ResponseMode.Async, drop.Token);
         }
@@ -113,13 +89,6 @@ internal sealed class HttpWorkflowRequestHandler(
         if (answer.Body is not { } body) return;
         response.ContentType = answer.ContentType;
         await response.WriteAsync(body, token);
-    }
-
-    private static Task TextAsync(HttpResponse response, int status, string message, CancellationToken token)
-    {
-        response.StatusCode = status;
-        response.ContentType = "text/plain; charset=utf-8";
-        return response.WriteAsync(message, token);
     }
 
     private async Task FinishTimeoutAsync(HttpContext context, CancellationToken clientAborted, Exception cause)

@@ -46,9 +46,9 @@ them into packages of their own is K14 cleanup.
 
 ## The engine coordinator's duties
 
-The switch does the compare-and-swap, and retires or restores the source references the slot moves between. The
+The switch does the compare-and-swap, and makes a source reference live exactly while the slot names its activation. The
 coordinator does the rest, as the old one does:
-- mints or resumes the activation's source reference;
+- mints or resumes the activation's source reference, which is not live before the switch;
 - runs each sequence under a root-write lease, which fences the artifact's closure from reference garbage collection;
 - enforces the activation channel policy (`ChannelNotAllowed`);
 - answers the publish of the version and layout a slot already serves as `AlreadyActive`;

@@ -125,12 +125,40 @@ public sealed class PublicationProblemCodeEndpointTests : IAsyncLifetime
 
         // Races a distractor publish in behind the unpublish handler's own read of the slot, so its CAS below
         // loses a real revision race rather than a stubbed one.
-        using var unpublish = new HttpRequestMessage(HttpMethod.Delete, $"/publishing/workflows/{DefinitionId}/slots/default");
-        unpublish.Headers.TryAddWithoutValidation(PublishingCompatibilityCases.IdentityHeader, "trusted-success");
-        using var response = await host.Client.SendAsync(unpublish);
+        using var response = await UnpublishAsync(host);
         var raw = await response.Content.ReadAsStringAsync();
 
         AssertCodedProblem(response, raw, HttpStatusCode.Conflict, "slot_revision_conflict");
+    }
+
+    [Fact]
+    public async Task A_publish_or_unpublish_that_the_database_interrupts_answers_that_it_can_be_sent_again()
+    {
+        var interrupted = new HashSet<string>();
+        await using var host = await PublishingMinimalApiScenarioHost.StartAsync(
+            requestSenderFactory: services => new PublishHandlerSender(services.GetRequiredService<IHttpContextAccessor>()),
+            configureServices: services =>
+            {
+                ConfigureServices(services);
+                services.Decorate((_, inner) => new BrieflyUnavailableActivationSwitch(inner, interrupted));
+                services.RemoveAll<IPublicationSlotUnpublisher>();
+                services.AddScoped<IPublicationSlotUnpublisher, UnpublishPublicationSlotRequestHandler>();
+            });
+
+        await AssertInterruptedOnceAsync(() => PostAsync(host, PublishRoute, "{}"));
+        await AssertInterruptedOnceAsync(() => UnpublishAsync(host));
+
+        static async Task AssertInterruptedOnceAsync(Func<Task<HttpResponseMessage>> send)
+        {
+            using var first = await send();
+            using var repeated = await send();
+
+            Assert.Equal(HttpStatusCode.ServiceUnavailable, first.StatusCode);
+            using var problem = JsonDocument.Parse(await first.Content.ReadAsStringAsync());
+            Assert.Equal("database_unavailable", problem.RootElement.GetProperty("errorCode").GetString());
+            Assert.Equal(TimeSpan.FromSeconds(1), first.Headers.RetryAfter?.Delta);
+            Assert.True(IsSuccess(repeated.StatusCode), $"{(int)repeated.StatusCode}: {await repeated.Content.ReadAsStringAsync()}");
+        }
     }
 
     [Fact]
@@ -201,6 +229,13 @@ public sealed class PublicationProblemCodeEndpointTests : IAsyncLifetime
         return await host.Client.SendAsync(request);
     }
 
+    private static async Task<HttpResponseMessage> UnpublishAsync(PublishingMinimalApiScenarioHost host)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Delete, $"/publishing/workflows/{DefinitionId}/slots/default");
+        request.Headers.TryAddWithoutValidation(PublishingCompatibilityCases.IdentityHeader, "trusted-success");
+        return await host.Client.SendAsync(request);
+    }
+
     /// <summary>Hands the publish request to the real handler, as the mediator would; the capture sender would answer it.</summary>
     private sealed class PublishHandlerSender(IHttpContextAccessor accessor) : IRequestSender
     {
@@ -217,6 +252,17 @@ public sealed class PublicationProblemCodeEndpointTests : IAsyncLifetime
             string documentScope,
             CancellationToken cancellationToken) =>
             ValueTask.FromResult(new ExpressionDraftValidationResult(ExpressionDraftValidationState.Valid, []));
+    }
+
+    /// <summary>The first switch of each kind finds no database.</summary>
+    private sealed class BrieflyUnavailableActivationSwitch(IWorkflowActivationSwitch inner, HashSet<string> interrupted) : ForwardingActivationSwitch(inner)
+    {
+        public override ValueTask<WorkflowActivationTransition> TryActivateAsync(WorkflowActivationSlotRequest request, CancellationToken cancellationToken = default) =>
+            interrupted.Add("activate") ? throw new TimeoutException() : base.TryActivateAsync(request, cancellationToken);
+
+        public override ValueTask<WorkflowActivationTransition> TryDeactivateAsync(WorkflowDeactivationSlotRequest request,
+            IReadOnlyCollection<string> alsoServing, CancellationToken cancellationToken = default) =>
+            interrupted.Add("deactivate") ? throw new TimeoutException() : base.TryDeactivateAsync(request, alsoServing, cancellationToken);
     }
 
     /// <summary>Moves the slot on, once, just before the deactivation's own switch, as a publish on another node would.</summary>

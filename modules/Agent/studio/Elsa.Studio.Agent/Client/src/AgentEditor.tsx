@@ -28,7 +28,7 @@ const optionValue = (providerKey: string, connectionName: string) => `${encodeUR
  * onChange, member by member, so values it does not edit stay as saved. Model credentials stay in Connections, and only
  * options the selected model declares are offered.
  */
-export function AgentEditor({ context, value, readOnly, onChange, providerSchemaVersion, historyResetKey }: StudioActivityDefinitionImplementationEditorProps) {
+export function AgentEditor({ context, value, readOnly, onChange, providerSchemaVersion }: StudioActivityDefinitionImplementationEditorProps) {
   const raw = record(value.payload);
   const manifest = readAgentManifest(raw, providerSchemaVersion);
   const patch = (changes: Record<string, unknown>) => onChange({ ...value, payload: { ...raw, ...changes } });
@@ -107,9 +107,6 @@ export function AgentEditor({ context, value, readOnly, onChange, providerSchema
     setNumbers(current => Object.fromEntries((Object.keys(next) as NumberField[]).map(field =>
       [field, next[field] === previous[field] || (current[field].trim() !== "" && next[field] !== "" && Number(current[field]) === Number(next[field])) ? current[field] : next[field]])) as typeof saved);
   }, [savedKey]);
-  const savedKeyRef = useRef(savedKey);
-  savedKeyRef.current = savedKey;
-  useEffect(() => { previousSaved.current = JSON.parse(savedKeyRef.current); setNumbers(JSON.parse(savedKeyRef.current)); }, [historyResetKey]);
 
   const parse = (field: NumberField, input: string): number | null | undefined => {
     const trimmed = input.trim();

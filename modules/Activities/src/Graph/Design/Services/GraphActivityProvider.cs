@@ -103,21 +103,21 @@ public sealed class GraphActivityProvider(
 
     IReadOnlyList<ActivityProviderDiagnosticDescriptor> IActivityProviderDiagnosticCatalog.DiagnosticDescriptors { get; } =
     [
-        new("activity.graph.set-local-target-invalid", "Set must target a declared variable of this activity or of an enclosing native body container.",
+        StepGuidance("activity.graph.set-local-target-invalid", "Set must target a declared variable of this activity or of an enclosing native body container.",
             "Choose one of this reusable activity's own variables, or a variable of a container that encloses the Set inside the body."),
-        new("activity.graph.identity-intrinsic-invalid", "Correlate or Set Name inside a graph activity has an unsupported shape.",
-            "Provide exactly one value and no child structure or output captures."),
-        new("activity.graph.set-local-invalid", "Set of a body-local variable has an unsupported shape.",
-            "Provide exactly one storable value without child structure or output captures."),
-        new("activity.graph.local-value-invalid", "A body-local value could not be compiled to its declared contract.",
+        StepGuidance("activity.graph.identity-intrinsic-invalid", "Correlate and Set Name need exactly one value.",
+            "Enter the value of the step. It can't be a secret."),
+        StepGuidance("activity.graph.set-local-invalid", "Set Variable needs exactly one value.",
+            "Enter the value of the step. It can't be a secret."),
+        StepGuidance("activity.graph.local-value-invalid", "A body-local value could not be compiled to its declared contract.",
             "Review the local declaration's type, storage and literal default, and its assignment value."),
         new("activity.graph.set-output-mapping-conflict", "An output has both a mapped value and a Set Output assignment.",
             "Remove the connection in Outputs or remove the Set Output assignment in the designer.", "/outputMappings"),
-        new("activity.graph.set-output-unknown", "Set Output targets an output this activity does not declare.",
+        StepGuidance("activity.graph.set-output-unknown", "Set Output targets an output this activity does not declare.",
             "Select a declared activity output in the Set Output inspector."),
-        new("activity.graph.set-output-invalid", "Set Output requires an output name and a value that can be stored.",
+        StepGuidance("activity.graph.set-output-invalid", "Set Output requires an output name and a value that can be stored.",
             "Select a declared output and provide its value in the Set Output inspector."),
-        new("activity.graph.set-output-binding-invalid", "The Set Output value could not be bound to its declared output.",
+        StepGuidance("activity.graph.set-output-binding-invalid", "The Set Output value could not be bound to its declared output.",
             "Review the value expression and the selected output's type."),
         new("activity.graph.variable.initial-value-invalid", "The variable initial value is not a valid expression.",
             "Enter a valid initial value in Variables. For an unused initial value, omit initialValue from the draft JSON.", "/variables", "Edit variable initial value")
@@ -125,33 +125,75 @@ public sealed class GraphActivityProvider(
         new("activity.graph.output.source-invalid", "The output value source is missing or is not a valid expression.",
             "Choose an expression type and value for this output in Outputs.", "/outputMappings", "Edit output value source")
             { JsonPointerPattern = "/outputMappings/{index}/source" },
+        new("activity.graph.boundary-input-malformed", "A value reads an input of this activity, but no input is chosen.",
+            "Choose an input, or another kind of value.", ActionLabel: "Edit value")
+            { JsonPointerPattern = "/{path}" },
+        new("activity.graph.boundary-input-unknown", "A value reads an input that this activity no longer has.",
+            "Choose another input, or add the input again.", ActionLabel: "Edit value")
+            { JsonPointerPattern = "/{path}" },
+        new("activity.graph.output-mapping-required", "A required output has no value.",
+            "Choose the value of the output in Outputs, or add a Set Output step in the designer.", "/outputMappings"),
+        new("activity.graph.output-mapping-unknown", "A value belongs to an output that this activity no longer has.",
+            "Add the output again, or remove the value from the draft JSON.", "/outputMappings"),
+        new("activity.graph.outcome-mapping-required", "Nothing leads to one of the outcomes.",
+            "Connect a completion path to the outcome, add a Complete step for it, or remove the outcome.", "/outcomeMappings"),
+        new("activity.graph.outcome-mapping-boundary-unknown", "A completion path leads to an outcome that this activity no longer has.",
+            "Connect the path to another outcome, or remove the connection.", "/outcomeMappings"),
+        new("activity.graph.outcome-mapping-source-unknown", "A completion path starts at an outcome that the design no longer has.",
+            "Remove the connection, or connect another path.", "/outcomeMappings"),
+        new("activity.graph.outcome-required", "The activity has no outcome.",
+            "Add an outcome in Outcomes.", "/outcomeMappings"),
+        new("activity.graph.outcome-done-required", "The activity needs exactly one outcome, with the ID done.",
+            "Keep the outcome Done and remove the others.", "/outcomeMappings"),
+        StepGuidance("activity.graph.activity-version-required", "The activity has no steps yet.",
+            "Choose a layout in the designer, then add the steps."),
+        StepGuidance(ArgumentMalformedCode, "A step has an input or output in a format that can't be read.",
+            "Correct the inputs and outputs of the step in the code."),
+        StepGuidance("activity.graph.required-input-missing", "A step has a required input without a value.",
+            "Enter a value for each input of the step that is marked as required."),
+        StepGuidance("activity.graph.intrinsic-unsupported", "This step can't be used inside a reusable activity.",
+            "Remove the step. Set Variable, Set Output, Correlate and Set Name can be used."),
+        StepGuidance("activity.graph.trigger-entry-forbidden", "A trigger can't start a reusable activity.",
+            "Remove the trigger, and put it in the workflow that uses this activity."),
+        StepGuidance("activity.graph.complete.outcome-conflict", "Complete names its outcome in more than one way.",
+            "Use one of Outcome, Outcomes and Computed outcome, and leave the others empty."),
+        StepGuidance("activity.graph.complete.computed-outcome-expression-required", "The computed outcome of Complete is not an expression.",
+            "Enter an expression, or name the outcome in Outcome."),
+        StepGuidance("activity.graph.complete.outcome-literal-required", "Complete has no outcome that can be checked.",
+            "Enter the outcome as plain text, or use Computed outcome for an expression."),
+        StepGuidance("activity.graph.complete.outcome-unknown", "Complete names an outcome that this activity does not have.",
+            "Choose an outcome of this activity, or add it in Outcomes."),
         new("activity.graph.manifest.expression-required", "An expression is missing or has an unsupported format.",
             "Choose an expression type and value for the affected variable or output."),
         new("activity.graph.manifest.value-required", "The expression value is missing.",
             "Choose a value for the expression in the activity settings."),
         new("activity.graph.manifest.string-required", "A required graph setting is missing or has an unsupported format.",
             "Review the variable and output settings and supply the required value."),
-        new(StepVariableReferenceCode, "A variable-reference input is not bound to a declared variable of a fitting type.",
+        StepGuidance(StepVariableReferenceCode, "A variable-reference input is not bound to a declared variable of a fitting type.",
             "Bind the input to a variable this activity declares, or one of an enclosing container, whose type fits the input."),
-        new(StepScriptWriteCode, "A script writes a variable it cannot write.",
+        StepGuidance(StepScriptWriteCode, "A script writes a variable it cannot write.",
             "Declare the variable on this activity or an enclosing container, or write another variable. A loop's item and index are read-only."),
-        new(StepWriteOverlapsCaptureCode, "A step writes a variable that its own output capture also writes; the capture wins.",
+        StepGuidance(StepWriteOverlapsCaptureCode, "A step writes a variable that its own output capture also writes; the capture wins.",
             "Write the variable in one place: in the step, or through the output capture."),
-        new(StepScriptComputedWriteCode, "A script writes variables by a computed name, so it may write any variable of this activity.",
+        StepGuidance(StepScriptComputedWriteCode, "A script writes variables by a computed name, so it may write any variable of this activity.",
             "Write variables by a literal name (variables.total = …) to keep the write set exact; a name that is not declared faults the step."),
-        new(GraphBodyReferenceValidator.InputUnknown, "A step in the body reads an input this activity does not declare.",
+        StepGuidance(GraphBodyReferenceValidator.InputUnknown, "A step in the body reads an input this activity does not declare.",
             "Declare the input on this activity, or bind the step to one of its declared inputs."),
-        new(GraphBodyReferenceValidator.VariableUnknown, "A step in the body reads a variable this activity does not declare.",
+        StepGuidance(GraphBodyReferenceValidator.VariableUnknown, "A step in the body reads a variable this activity does not declare.",
             "Declare the variable on this activity, or bind the step to one of its declared variables."),
-        new(GraphBodyReferenceValidator.VariableScopeInvisible, "A step in the body reads a variable of a container that is not around it.",
+        StepGuidance(GraphBodyReferenceValidator.VariableScopeInvisible, "A step in the body reads a variable of a container that is not around it.",
             "Bind the step to a variable of this activity or of a container that encloses the step."),
-        new(GraphBodyReferenceValidator.ProducerUnknown, "A step in the body reads a result that no step of this body produces.",
+        StepGuidance(GraphBodyReferenceValidator.ProducerUnknown, "A step in the body reads a result that no step of this body produces.",
             "Bind the step to a result of a step inside this activity's body."),
-        new(GraphBodyReferenceValidator.CaptureTargetUnknown, "A step in the body captures an output into something other than a variable of this activity.",
+        StepGuidance(GraphBodyReferenceValidator.CaptureTargetUnknown, "A step in the body captures an output into something other than a variable of this activity.",
             "Capture the output into one of this activity's declared variables."),
-        new(GraphBodyReferenceValidator.CaptureTypeIncompatible, "A step in the body captures an output into a variable of another type without a conversion.",
+        StepGuidance(GraphBodyReferenceValidator.CaptureTypeIncompatible, "A step in the body captures an output into a variable of another type without a conversion.",
             "Change the variable's type to the output's type or to Object, or capture the output into a variable whose type fits.")
     ];
+
+    /// <summary>Guidance about one step of the body. Its location leads to that step.</summary>
+    private static ActivityProviderDiagnosticDescriptor StepGuidance(string code, string message, string remediation) =>
+        new(code, message, remediation, "/rootActivity") { JsonPointerPattern = "/rootActivity/{path}" };
 
     public string ProviderKey => Key;
     public string CompilerFingerprint => Fingerprint;
@@ -258,9 +300,11 @@ public sealed class GraphActivityProvider(
         var diagnostics = ReadManifest(manifest, subject, out var graph).ToList();
         if (graph is not null)
         {
-            // A draft has no resolved dependencies yet, so Complete nodes are recognised through the catalog.
+            // A draft has no resolved dependencies yet, so its steps are looked up in the catalog.
             var nodes = EnumerateNodes(graph.RootActivity);
-            var completeNodes = await FindCompleteNodesInCatalogAsync(nodes, cancellationToken);
+            var steps = await FindStepsInCatalogAsync(nodes, cancellationToken);
+            var completeNodes = steps.Where(step => step.Version.DefinitionId == CompleteDefinitionId).Select(step => step.Node).ToArray();
+            ValidateRequiredInputs(steps, subject, diagnostics);
             ValidateGraph(graph, contract, subject, diagnostics, completeNodes);
             // A draft has no resolved dependencies yet, so producer results and capture types are checked at compile.
             ValidateBodyReferences(graph, contract, nodes, dependencyContracts: null, subject, diagnostics);
@@ -1020,9 +1064,8 @@ public sealed class GraphActivityProvider(
         return nodes.Where(x => completeOccurrences.Contains(x.NodeId)).ToArray();
     }
 
-    // A draft is validated before dependencies are resolved, so the catalog maps each node's version to its type key.
-    // A version the catalog cannot resolve is treated as not a Complete node; compilation re-checks exactly.
-    private async ValueTask<IReadOnlyList<GraphNode>> FindCompleteNodesInCatalogAsync(
+    // A version the catalog cannot resolve is left out: compilation resolves and checks every step exactly.
+    private async ValueTask<IReadOnlyList<(GraphNode Node, IActivityDefinitionVersion Version)>> FindStepsInCatalogAsync(
         IReadOnlyList<GraphNode> nodes,
         CancellationToken cancellationToken)
     {
@@ -1034,15 +1077,33 @@ public sealed class GraphActivityProvider(
         if (lookup is null)
             return [];
 
-        var completeNodes = new List<GraphNode>();
+        var steps = new List<(GraphNode, IActivityDefinitionVersion)>();
         foreach (var node in nodes)
         {
-            var version = await lookup.FindVersion(node.ActivityVersionId, cancellationToken);
-            if (version is not null && StringComparer.Ordinal.Equals(version.DefinitionId, CompleteDefinitionId))
-                completeNodes.Add(node);
+            if (await lookup.FindVersion(node.ActivityVersionId, cancellationToken) is { } version)
+                steps.Add((node, version));
         }
 
-        return completeNodes;
+        return steps;
+    }
+
+    private static void ValidateRequiredInputs(
+        IReadOnlyList<(GraphNode Node, IActivityDefinitionVersion Version)> steps,
+        ActivityDiagnosticSubject subject,
+        ICollection<ActivityDiagnostic> diagnostics)
+    {
+        foreach (var (node, version) in steps.Where(step => !step.Node.IsLocalIntrinsic))
+        {
+            var bound = node.Activity.Inputs.Where(input => input.IsBound()).Select(input => input.ReferenceKey).ToHashSet(StringComparer.Ordinal);
+            var missing = version.Inputs.Where(input => input.IsRequired && input.DefaultValue is null && !bound.Contains(input.ReferenceKey)).ToArray();
+            if (missing.Length > 0)
+                diagnostics.Add(Diagnostic(
+                    "activity.graph.required-input-missing",
+                    $"Step '{node.NodeId}' has no value for required input '{string.Join("', '", missing.Select(input => input.Name))}'.",
+                    subject,
+                    $"{node.JsonPointer}/inputs",
+                    node.NodeId));
+        }
     }
 
     private static void ValidateBoundaryOutcomeMappings(

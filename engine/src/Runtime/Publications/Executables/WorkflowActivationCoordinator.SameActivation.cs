@@ -1,4 +1,5 @@
 using System.Runtime.ExceptionServices;
+using Elsa.Persistence.Core;
 using Elsa.Workflows.Runtime.Core.Models;
 using Microsoft.Extensions.Logging;
 
@@ -12,8 +13,8 @@ public sealed partial class WorkflowActivationCoordinator
 {
     /// <summary>
     /// Abandons a call that failed, or was cancelled, at <paramref name="failedStep"/>. A cancellation is rethrown once the
-    /// call is abandoned; a failure is answered as <see cref="WorkflowActivationOutcome.Failed"/> at that step, unless its
-    /// activation serves.
+    /// call is abandoned. Unless its activation serves, a failure is answered as <see cref="WorkflowActivationOutcome.Failed"/>
+    /// at that step, and rethrown when the database was only away for a moment.
     /// </summary>
     /// <param name="slotBeforeTransition">The slot as the call read it before a switch that threw, which may have committed.</param>
     private async ValueTask<WorkflowActivationResult> AbandonAsync(
@@ -32,7 +33,7 @@ public sealed partial class WorkflowActivationCoordinator
             cancelled ? "was cancelled" : $"failed at step {failedStep}",
             slotBeforeTransition,
             cancelled ? null : exception);
-        if (cancelled)
+        if (cancelled || !result.Succeeded && DatabaseFailures.IsTemporary(exception))
             ExceptionDispatchInfo.Throw(exception);
         return result;
     }
@@ -57,7 +58,7 @@ public sealed partial class WorkflowActivationCoordinator
         bool discarded;
         try
         {
-            discarded = await activationSwitch.TryDiscardAsync(reference, CancellationToken.None);
+            discarded = await activationSwitch.TryDiscardAsync(command.ActivationId, CancellationToken.None);
         }
         catch (Exception exception)
         {

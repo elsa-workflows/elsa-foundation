@@ -114,8 +114,8 @@ public sealed partial class EfWorkflowExecutableSourceReferenceStore(
             reference.SourceReferenceId,
             () => liveClock is null ? RowsOf(scope, reference.SourceReferenceId).AsNoTracking().SingleOrDefaultAsync(cancellationToken)
                 : context.WorkflowExecutableSourceReferences.AsNoTracking().SingleOrDefaultAsync(row => row.Id == id, cancellationToken));
-        if (liveClock is not null && !reference.IsLive(liveClock.GetUtcNow()))
-            throw new InvalidOperationException("The proposed template source reference is no longer live.");
+        if (liveClock is not null && reference.IsExpired(liveClock.GetUtcNow()))
+            throw new InvalidOperationException("The proposed source reference has expired.");
         if (existing is null)
         {
             await EfExecutableActivityTemplateStore.StageSourceTemplateFenceAsync(context, scope, reference.ArtifactId, cancellationToken);

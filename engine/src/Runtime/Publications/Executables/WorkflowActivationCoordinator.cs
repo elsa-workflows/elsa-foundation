@@ -1,3 +1,5 @@
+using System.Runtime.ExceptionServices;
+using Elsa.Persistence.Core;
 using Elsa.Workflows.Runtime.Core.Contracts;
 using Elsa.Workflows.Runtime.Core.Exceptions;
 using Elsa.Workflows.Runtime.Core.Models;
@@ -25,9 +27,6 @@ public sealed partial class WorkflowActivationCoordinator(
     ILogger<WorkflowActivationCoordinator>? logger = null,
     IOptions<ActivationChannelOptions>? activationChannelOptions = null) : IWorkflowActivationCoordinator
 {
-    public const string ReplacedRetireReason = "activation-replaced";
-    public const string FailedRetireReason = "activation-failed";
-
     private const int MaximumDiagnosticLength = 512;
     private readonly IReadOnlyCollection<IWorkflowTriggerIndexObserver> _triggerObservers = triggerObservers?.ToArray() ?? [];
     private readonly ActivationChannelOptions _activationChannelOptions = activationChannelOptions?.Value ?? new();
@@ -119,7 +118,7 @@ public sealed partial class WorkflowActivationCoordinator(
         {
             throw;
         }
-        catch (Exception exception)
+        catch (Exception exception) when (IsOwnFailure(exception, cancellationToken))
         {
             throw new WorkflowActivationException(
                 definitionId,
@@ -179,7 +178,7 @@ public sealed partial class WorkflowActivationCoordinator(
             // Committed or not, the slot and its projections agree.
             throw;
         }
-        catch (Exception exception) when (NotRequestedCancellation(exception, cancellationToken))
+        catch (Exception exception) when (IsOwnFailure(exception, cancellationToken))
         {
             return new(
                 false,
@@ -210,9 +209,6 @@ public sealed partial class WorkflowActivationCoordinator(
             return await FailDeactivationAsync(command, activationId, transition, exception);
         }
 
-        // Nothing serves the slot by now, so retiring the other activations' references neither observes cancellation nor
-        // fails the deactivation.
-        await RetireReferencesAsync(slot, others);
         return new(true, WorkflowActivationOutcome.Deactivated, transition.Slot, ReplacedActivationId: activationId);
     }
 
@@ -289,7 +285,7 @@ public sealed partial class WorkflowActivationCoordinator(
                 return (current, null);
             }
         }
-        catch (Exception exception) when (NotRequestedCancellation(exception, cancellationToken))
+        catch (Exception exception) when (IsOwnFailure(exception, cancellationToken))
         {
             logger?.LogError(
                 exception,
@@ -518,12 +514,14 @@ public sealed partial class WorkflowActivationCoordinator(
         {
             try
             {
-                if (rootWriteLeases is not null)
-                    return nativeFencedPublication
-                        ? await sourceReferenceStore.SaveWithRootWriteLeasesAsync(candidate, identity, rootWriteLeases, cancellationToken)
-                        : await sourceReferenceStore.SaveScopedPublicationAsync(candidate, identity, rootWriteLeases, cancellationToken);
-                await sourceReferenceStore.SaveAsync(candidate, cancellationToken);
-                return candidate;
+                var stored = WorkflowActivationSwitchRules.NotServingYet(candidate, timeProvider.GetUtcNow());
+                if (rootWriteLeases is null)
+                    await sourceReferenceStore.SaveAsync(stored, cancellationToken);
+                else
+                    stored = nativeFencedPublication
+                        ? await sourceReferenceStore.SaveWithRootWriteLeasesAsync(stored, identity, rootWriteLeases, cancellationToken)
+                        : await sourceReferenceStore.SaveScopedPublicationAsync(stored, identity, rootWriteLeases, cancellationToken);
+                return WorkflowActivationSwitchRules.MakeLive(stored) ?? stored;
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {
@@ -536,15 +534,14 @@ public sealed partial class WorkflowActivationCoordinator(
                 // or a conflicting payload. When no winner is visible, preserve the original store failure.
                 existing = await sourceReferenceStore.FindAsync(candidate.SourceReferenceId, cancellationToken);
                 if (existing is null)
-                    System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(saveFailure).Throw();
+                    ExceptionDispatchInfo.Throw(saveFailure);
             }
         }
 
         // A retry may rebuild the command later, so its wall-clock provenance can differ. Preserve the first
         // attempt's timestamps and require every other persisted identity/source field to be identical before an
         // existing row is reused. Nothing serializes this recovery with a competing attempt for the same activation:
-        // each call holds a root-write lease of its own (#2274). The compare-and-restore below admits one of them; an
-        // attempt that read the same retired row and lost it reports a resume conflict.
+        // each call holds a root-write lease of its own (#2274), and the switch admits one of them.
         var candidateAtOriginalTime = candidate with
         {
             CreatedAt = existing.CreatedAt,
@@ -557,23 +554,13 @@ public sealed partial class WorkflowActivationCoordinator(
                 $"Source reference '{candidate.SourceReferenceId}' already belongs to a different activation payload.");
         }
 
-        if (existing.DeletedAt is null)
-            return existing;
-
-        if (!StringComparer.Ordinal.Equals(existing.DeletedReason, FailedRetireReason))
+        if (!WorkflowActivationSwitchRules.CanServe(existing))
         {
             throw new SourceReferenceResumeConflictException(
                 $"Source reference '{candidate.SourceReferenceId}' was retired for '{existing.DeletedReason ?? "an unspecified reason"}' and cannot be resumed.");
         }
 
-        var restored = existing with { DeletedAt = null, DeletedReason = null };
-        if (!await sourceReferenceStore.TryRestoreAsync(existing, restored, cancellationToken))
-        {
-            throw new SourceReferenceResumeConflictException(
-                $"Source reference '{candidate.SourceReferenceId}' changed while its failed activation was being resumed.");
-        }
-
-        return restored;
+        return WorkflowActivationSwitchRules.MakeLive(existing) ?? existing;
     }
 
     private async ValueTask PrepareProjectionsAsync(
@@ -651,6 +638,7 @@ public sealed partial class WorkflowActivationCoordinator(
                 "Observer compensation",
                 () => NotifyTriggerObserversAsync(command.WorkflowDefinitionId, transition.ReplacedActivationId ?? command.ActivationId, command.Identity.ArtifactId, CancellationToken.None));
 
+        if (DatabaseFailures.IsTemporary(failure)) ExceptionDispatchInfo.Throw(failure);
         var compensationFailure = failures.Count == 0 ? null : string.Join(" ", failures);
         return new(
             false,
@@ -697,6 +685,7 @@ public sealed partial class WorkflowActivationCoordinator(
         });
         await CaptureAsync(failures, "Observer compensation", () => NotifyTriggerObserversAsync(definitionId, activationId, command.Identity.ArtifactId, CancellationToken.None));
 
+        if (DatabaseFailures.IsTemporary(failure)) ExceptionDispatchInfo.Throw(failure);
         var compensationFailure = failures.Count == 0 ? null : string.Join(" ", failures);
         return new(
             false,
@@ -706,34 +695,6 @@ public sealed partial class WorkflowActivationCoordinator(
             Diagnostic: Truncate(Join(SafeMessage(failure), compensationFailure)),
             FailedStep: WorkflowActivationStep.TriggerObserverNotification,
             CompensationDiagnostic: compensationFailure);
-    }
-
-    /// <summary>
-    /// Retires the references of activations a deactivation turned off beside the slot's own. A failure is logged as an
-    /// error and leaves that reference live, and the rest are still retired.
-    /// </summary>
-    private async ValueTask RetireReferencesAsync(WorkflowActivationSlot slot, IEnumerable<string> activationIds)
-    {
-        foreach (var activationId in activationIds)
-        {
-            try
-            {
-                await sourceReferenceStore.RetireAsync(
-                    WorkflowActivationReferenceIdentity.Create(activationId),
-                    timeProvider.GetUtcNow(),
-                    ReplacedRetireReason,
-                    CancellationToken.None);
-            }
-            catch (Exception exception)
-            {
-                logger?.LogError(
-                    exception,
-                    "The source reference of activation {ActivationId}, which no longer serves definition {DefinitionId} slot {SlotName}, could not be retired. It stays live and keeps its artifact from garbage collection; retire it as described under Operator recovery in the Runtime extension points",
-                    activationId,
-                    slot.WorkflowDefinitionId,
-                    slot.SlotName);
-            }
-        }
     }
 
     private async ValueTask<WorkflowActivationSlot> CurrentSlotAsync(string definitionId, string slotName)
@@ -769,6 +730,13 @@ public sealed partial class WorkflowActivationCoordinator(
             failures.Add($"{label} failed: {SafeMessage(exception)}");
         }
     }
+
+    /// <summary>
+    /// Whether a failure is the activation's own, and so the answer to the call. A cancelled request and a database that is away
+    /// for a moment say nothing about the activation: they go on to the caller, who can ask again.
+    /// </summary>
+    private static bool IsOwnFailure(Exception exception, CancellationToken cancellationToken) =>
+        NotRequestedCancellation(exception, cancellationToken) && !DatabaseFailures.IsTemporary(exception);
 
     private static bool NotRequestedCancellation(Exception exception, CancellationToken cancellationToken) =>
         exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested;

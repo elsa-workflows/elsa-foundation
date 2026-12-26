@@ -306,7 +306,9 @@ export function ActivityDataBrowser({ host: latestHost, target, inputLabel, anch
         inputLabel={inputLabel}
         consumerLabel={consumerLabel}
         waitingFor={waitingFor?.id ?? null}
-        onRetry={retry}
+        saving={host.saving === true}
+        // The Retry button goes away while the answer is on its way.
+        onRetry={() => { panelRef.current?.focus(); retry(); }}
         onChoose={choose}
       />}
       {lostChoice ? <p className="wf-data-chooser-note wf-data-chooser-lost" role="status">{lostChoice}</p> : null}
@@ -355,8 +357,10 @@ function useRequestsAfterTyping(host: ActivityDataSelectionHost, enabled: boolea
   return { host: useMemo(() => enabled ? { ...host, requestSources } : host, [enabled, host, requestSources]), sendNow };
 }
 
-function ActivityDataBrowserContent({ view, groups, current, inputLabel, consumerLabel, waitingFor, onRetry, onChoose }: {
+function ActivityDataBrowserContent({ view, saving, groups, current, inputLabel, consumerLabel, waitingFor, onRetry, onChoose }: {
   view: SourcesView;
+  /** The outputs are asked for after the save that runs now. */
+  saving: boolean;
   groups: ActivityDataProducerGroup[];
   current: ActivityResultReference | null;
   inputLabel: string;
@@ -365,7 +369,8 @@ function ActivityDataBrowserContent({ view, groups, current, inputLabel, consume
   onRetry(): void;
   onChoose(source: ActivityDataSourceFacts, label: string): void;
 }) {
-  if (view.status === "loading") return <SkeletonRows rows={3} label="Loading outputs" />;
+  const updating = <p className="wf-data-chooser-note" role="status">Updating for your latest changes…</p>;
+  if (view.status === "loading") return <><SkeletonRows rows={3} label="Loading outputs" />{saving ? updating : null}</>;
   if (view.status === "failed") {
     return <ChooserNotice tone="danger" message="Studio couldn't load the outputs. Try again." action={{ label: "Retry", run: onRetry }} />;
   }
@@ -395,7 +400,7 @@ function ActivityDataBrowserContent({ view, groups, current, inputLabel, consume
           <ProducerGroup key={group.producerNodeId} group={group} current={current} waitingFor={waitingFor} onChoose={onChoose} />
         ))}
       </div>
-      {refreshing ? <p className="wf-data-chooser-note" role="status">Updating for your latest changes…</p> : null}
+      {refreshing ? updating : null}
       {bounded ? <p className="wf-data-chooser-note">Showing the activity outputs among the first {sourceBound} inputs, variables and activity outputs available here. Use an expression for an activity not listed.</p> : null}
     </>
   );

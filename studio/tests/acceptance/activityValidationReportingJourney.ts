@@ -1,9 +1,10 @@
 import { expect, type Page, type TestInfo } from "@playwright/test";
 import { blocksMenu } from "./blockCommands";
+import { activityEditorViews, editorTitle, issueList, issuesToggle, openIssues, reviewPublication } from "../workflowEditor";
 
 /** Real HTTP and rendered Studio against the acceptance runner's disposable stores. */
 export async function activityValidationReportingJourney(page: Page, info: TestInfo, capture: (page: Page, info: TestInfo, name: string) => Promise<void>) {
-  const authoringTabs = page.getByRole("tablist", { name: "Activity Definition authoring views", exact: true });
+  const authoringTabs = activityEditorViews(page);
   const createDraft = async (name: string) => {
     await page.goto("/workflows/activity-definitions");
     await page.locator(".studio-page-header").getByRole("button", { name: "New activity definition", exact: true }).click();
@@ -28,8 +29,8 @@ export async function activityValidationReportingJourney(page: Page, info: TestI
   const draftUrl = response.url();
   const authorization = response.request().headers().authorization;
   const headers: Record<string, string> = authorization ? { Authorization: authorization } : {};
-  await expect(page.locator("#activity-draft-title")).toContainText("Validation guidance");
-  const implementation = page.getByRole("region", { name: "Provider implementation editor", exact: true });
+  await expect(editorTitle(page)).toContainText("Validation guidance");
+  const implementation = page.getByRole("region", { name: "Activity designer canvas", exact: true });
   await expect(implementation).toBeVisible();
   await expect(implementation.getByText("No steps yet", { exact: true })).toBeVisible();
   await expect(implementation.getByRole("button", { name: "Add the first step", exact: true })).toBeVisible();
@@ -37,22 +38,6 @@ export async function activityValidationReportingJourney(page: Page, info: TestI
   await expect(blocksMenu(page)).toBeVisible();
   await capture(page, info, "reference");
 
-  // Validate saved revision sits in Advanced, inside the toolbar's More activity actions menu.
-  const moreActions = page.getByRole("button", { name: "More activity actions", exact: true });
-  const validateSaved = async () => {
-    await moreActions.click();
-    await page.locator(".ad-authoring-advanced > summary").click();
-    const validated = page.waitForResponse(item => item.request().method() === "POST" && item.url() === `${draftUrl}/validate`);
-    const validate = page.getByRole("button", { name: "Validate saved revision", exact: true });
-    await validate.click();
-    expect((await validated).ok()).toBe(true);
-    // The menu closes on Escape at every width; on narrow layouts its open panel covers its own trigger.
-    await validate.press("Escape");
-    await expect(page.locator(".ad-authoring-advanced > summary")).toBeHidden();
-    await expect(page.getByRole("button", { name: "View 1 draft error", exact: true })).toBeVisible();
-    await page.getByRole("button", { name: "View 1 draft error", exact: true }).press("Enter");
-    await expect(page.locator('.ad-diagnostics-panel [aria-label="Diagnostic severity counts"]')).toHaveText("1 error");
-  };
   const seed = async (kind: "variable" | "output") => {
     const payload = structuredClone(draft.provider.payload);
     payload.variables = kind === "variable" ? [{ referenceKey: "total", name: "Total", type: { alias: "String", collectionKind: "Single" }, storageDriverKey: "elsa.json", initialValue: { syntax: "Literal" } }] : [];
@@ -73,65 +58,48 @@ export async function activityValidationReportingJourney(page: Page, info: TestI
     expect(saved.ok()).toBe(true);
     draft = await saved.json();
     await page.reload();
-    await expect(page.locator("#activity-draft-title")).toContainText("Validation guidance");
-    await validateSaved();
+    await expect(editorTitle(page)).toContainText("Validation guidance");
+    // The saved draft is checked without a command.
+    await expect(issuesToggle(page)).toHaveText("1 issue", { timeout: 30_000 });
+    await openIssues(page);
   };
   await seed("variable");
-  await expect(page.getByText("The variable initial value is not a valid expression.", { exact: true })).toBeVisible();
-  await page.getByRole("button", { name: "Edit variable initial value", exact: true }).scrollIntoViewIfNeeded();
+  const variableIssue = issueList(page).getByRole("button", { name: /The variable initial value is not a valid expression/ });
+  await expect(variableIssue).toBeVisible();
   await capture(page, info, "variable-blocker");
-  await page.getByRole("button", { name: "Edit variable initial value", exact: true }).press("Enter");
+  await variableIssue.press("Enter");
   await expect(authoringTabs.getByRole("tab", { name: "Variables", exact: true })).toHaveAttribute("aria-selected", "true");
   await expect(page.getByRole("textbox", { name: "Variable default value", exact: true })).toBeFocused();
   await capture(page, info, "variable-focused");
-  await page.getByRole("button", { name: "Return to diagnostic", exact: true }).click();
-  await expect(page.getByRole("button", { name: "Edit variable initial value", exact: true })).toBeFocused();
 
   await seed("output");
-  await expect(page.getByText("The output value source is missing or is not a valid expression.", { exact: true })).toBeVisible();
-  await page.getByRole("button", { name: "Edit output value source", exact: true }).scrollIntoViewIfNeeded();
+  const outputIssue = issueList(page).getByRole("button", { name: /The output value source is missing or is not a valid expression/ });
+  await expect(outputIssue).toBeVisible();
   await capture(page, info, "output-blocker");
-  await page.getByRole("button", { name: "Edit output value source", exact: true }).press("Enter");
-  await expect(authoringTabs.getByRole("tab", { name: "Outputs (2)", exact: true })).toHaveAttribute("aria-selected", "true");
+  await outputIssue.press("Enter");
+  await expect(authoringTabs.getByRole("tab", { name: /^Outputs/ })).toHaveAttribute("aria-selected", "true");
   const source = page.locator('.ad-output-value-source[data-output-reference-key="second"]');
   await expect(source).toBeFocused();
-  await expect(source.getByRole("button", { name: "Choose value", exact: true })).toBeVisible();
   await capture(page, info, "output-focused");
+  // The button waits for the expression types.
+  const chooseValue = source.getByRole("button", { name: "Choose value", exact: true });
+  await expect(chooseValue).toBeEnabled();
   await page.keyboard.press("Tab");
-  await expect(source.getByRole("button", { name: "Choose value", exact: true })).toBeFocused();
-  await expect(page.getByText("Focused the output value source.", { exact: true })).toBeVisible();
-  await page.getByRole("button", { name: "Return to diagnostic", exact: true }).click();
-  await expect(page.getByRole("button", { name: "Edit output value source", exact: true })).toBeFocused();
-  await capture(page, info, "output-diagnostic-return");
+  await expect(chooseValue).toBeFocused();
 
+  // Publishing leads to the same issue and asks the server for nothing.
   let reviews = 0;
   page.on("request", request => { if (request.method() === "POST" && request.url().endsWith("/publication-preflight")) reviews++; });
-  await page.locator(".studio-split-button-primary").click();
-  const dialog = page.getByRole("dialog", { name: "Review & publish", exact: true });
-  await expect(dialog.getByRole("button", { name: "Edit output value source", exact: true })).toBeVisible();
-  await dialog.getByRole("button", { name: "Close publication review", exact: true }).click();
-  const status = page.getByRole("button", { name: "View issues", exact: true });
-  await expect(status).toBeVisible();
-  await expect(page.locator(".ad-publication-toolbar-status")).toContainText(/\d+ errors?/);
-  await capture(page, info, "review-summary");
-  const existingReviews = reviews;
-  await status.press("Enter");
-  await expect(dialog.getByRole("button", { name: "Edit output value source", exact: true })).toBeVisible();
-  expect(reviews).toBe(existingReviews);
-  await capture(page, info, "review-retained");
-  await page.keyboard.press("Escape");
-  await expect(page.locator(".studio-split-button-primary")).toBeFocused();
-  expect(reviews).toBe(existingReviews);
-  await capture(page, info, "review-focus-return");
-  await status.press("Enter");
-  await dialog.getByRole("button", { name: "Edit output value source", exact: true }).press("Enter");
-  await expect(dialog).toBeHidden();
-  await expect(source).toBeFocused();
-  await capture(page, info, "review-output-focused");
+  await page.getByRole("button", { name: "Publish", exact: true }).press("Enter");
+  await expect(outputIssue).toBeFocused();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  expect(reviews).toBe(0);
+  await capture(page, info, "publish-blocked");
 
+  const dialog = page.getByRole("dialog", { name: "Review & publish", exact: true });
   const publish = async (currentUrl: string, revision: number, captureName: string) => {
     const reviewed = page.waitForResponse(item => item.request().method() === "POST" && item.url() === `${currentUrl}/publication-preflight`);
-    await page.getByRole("button", { name: "Review & publish", exact: true }).click();
+    await reviewPublication(page);
     const review = await reviewed;
     expect(review.ok()).toBe(true);
     expect(review.request().postDataJSON().expectedDraftRevision).toBe(revision);

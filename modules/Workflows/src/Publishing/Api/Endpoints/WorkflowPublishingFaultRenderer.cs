@@ -1,5 +1,6 @@
 using Elsa.Api.AspNetCore;
 using Elsa.Activities.Design.Core.Services;
+using Elsa.Persistence.Core;
 using Elsa.Primitives.Diagnostics;
 using Elsa.Primitives.Exceptions;
 using Elsa.Workflows.Publishing.Api.Services;
@@ -157,6 +158,18 @@ internal sealed class WorkflowPublishingFaultRenderer : IEndpointFaultRenderer
             return true;
         }
 
+        // A request that got this answer can be sent again: publishing the version a slot serves already answers with that
+        // publication, and withdrawing from an empty slot changes nothing.
+        if (DatabaseFailures.IsTemporary(exception))
+        {
+            Logger(context).LogWarning(exception, "The database was unavailable or too slow for {Path}", context.Request.Path);
+            context.Response.Headers.RetryAfter = "1";
+            await WorkflowPublishingLegacyProblems.WriteAsync(context, WorkflowPublishingLegacyProblems.Build(context,
+                EndpointProblem.General(StatusCodes.Status503ServiceUnavailable, "The database is temporarily unavailable. Try again."),
+                PublicationFailureCodes.DatabaseUnavailable));
+            return true;
+        }
+
         return false;
     }
 
@@ -186,7 +199,8 @@ internal sealed class WorkflowPublishingFaultRenderer : IEndpointFaultRenderer
     }
 
     private static void LogUnexpected(HttpContext context, Exception exception) =>
-        context.RequestServices.GetRequiredService<ILoggerFactory>()
-            .CreateLogger("Elsa.Workflows.Publishing.Api")
-            .LogError(exception, "Unexpected Publishing operation failure for {Path}", context.Request.Path);
+        Logger(context).LogError(exception, "Unexpected Publishing operation failure for {Path}", context.Request.Path);
+
+    private static ILogger Logger(HttpContext context) =>
+        context.RequestServices.GetRequiredService<ILoggerFactory>().CreateLogger("Elsa.Workflows.Publishing.Api");
 }

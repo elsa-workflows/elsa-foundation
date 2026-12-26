@@ -5,8 +5,7 @@ import type { ActivityNode } from "../../../modules/Workflows/studio/Elsa.Studio
 test("root If slots preserve siblings, nested edits, breadcrumbs and history", async ({ page }, testInfo) => {
   await page.setViewportSize({ width: 1600, height: 1000 });
   await page.goto("/?mode=activity-duplicate-editor&host=activity&composition=sequence&root-slots=empty&theme=dark");
-  const designer = page.getByRole("main", { name: "Activity Graph designer", exact: true });
-  await page.getByRole("tab", { name: "Slots", exact: true }).click();
+  const designer = page.getByRole("tabpanel", { name: "Designer", exact: true });
   await page.locator(".wf-slot-row > button").filter({ hasText: "Else" }).click();
   await expect(designer.getByRole("group", { name: "Fill Else" })).toBeVisible();
   await designer.getByRole("button", { name: "Browse all activities…", exact: true }).click();
@@ -20,19 +19,17 @@ test("root If slots preserve siblings, nested edits, breadcrumbs and history", a
   expect((await payload()).then).toBeNull();
   const otherwise = (await payload()).else as ActivityNode;
   expect(otherwise.structure!.payload.activities).toHaveLength(1);
-  await page.getByRole("button", { name: "Undo Activity Graph edit", exact: true }).click();
+  await page.getByRole("button", { name: "Undo", exact: true }).click();
   await expect(designer.locator(".wf-sequence-step")).toHaveCount(0);
-  await page.getByRole("button", { name: "Redo Activity Graph edit", exact: true }).click();
+  await page.getByRole("button", { name: "Redo", exact: true }).click();
   await expect(designer.locator(".wf-sequence-step")).toHaveCount(1);
   await page.screenshot({ path: testInfo.outputPath("root-if-else-sequence.png") });
   await designer.getByRole("button", { name: "Root", exact: true }).click();
-  await page.getByRole("tab", { name: "Slots", exact: true }).click();
   await page.getByRole("button", { name: "Choose Then activity", exact: true }).click();
   await page.getByRole("option", { name: /Write Line/ }).click();
-  await expect(page.locator(".wf-inspector-context h3")).toHaveText("Write Line");
+  await expect(inspectorTitle(page)).toHaveText("Write Line");
   expect((await payload()).else).toEqual(otherwise);
-  await designer.getByRole("button", { name: "Root", exact: true }).click();
-  await page.getByRole("tab", { name: "Slots", exact: true }).click();
+  await designer.locator(".react-flow__pane").click({ position: { x: 20, y: 20 } });
   await page.locator(".wf-slot-row > button").filter({ hasText: "Else" }).click();
   await expect(designer.locator(".wf-sequence-step")).toHaveCount(1);
 });
@@ -65,10 +62,11 @@ test("read-only Activity Graph diagnostic navigates and focuses a secondary root
   await page.setViewportSize({ width: 1600, height: 1000 });
   await page.goto("/?mode=activity-duplicate-editor&host=activity&composition=sequence&root-slots=filled&read-only&theme=light");
   const before = await page.getByTestId("activity-graph-payload").textContent();
+  await expect(page.locator("[data-graph-node-id='then-sibling']")).toBeVisible();
   await page.getByRole("button", { name: "Focus Else diagnostic", exact: true }).click();
   await expect(page.getByTestId("diagnostic-result")).toHaveText("focused");
   await expect(page.locator(".wf-sequence-step[data-id='else-leaf']")).toBeFocused();
   await expect(page.locator(".wf-breadcrumb")).toHaveText("Root›If / Else");
   expect(await page.getByTestId("activity-graph-payload").textContent()).toBe(before);
-  await expect(page.getByRole("button", { name: "Undo Activity Graph edit", exact: true })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Undo", exact: true })).toBeDisabled();
 });

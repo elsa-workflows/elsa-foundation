@@ -29,7 +29,7 @@ internal sealed record HttpWorkflowRequest(string Method, string Path, JsonNode?
         var content = Body is null ? (JsonElement?)null : JsonSerializer.SerializeToElement(Body);
         var request = new HttpRequestModel((EndpointPath ?? Path).Trim('/').ToLowerInvariant(), Method.ToUpperInvariant(),
             Fields(HttpFields.RequestHeaders(Headers)), Fields(HttpFields.Query(Query)), BodyText ?? ReadBodyText(Body), route,
-            form: FormBody ? FormOf(content) : null, files: null, queryKeys: StringComparer.Ordinal);
+            form: FormBody ? FormOf(content) : null, queryKeys: StringComparer.Ordinal);
         var files = Files ?? [];
         return new(request, route, content, files, files is [var first, ..] ? first : null);
     }

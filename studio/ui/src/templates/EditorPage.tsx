@@ -65,6 +65,8 @@ export interface StudioEditorHistory {
 export interface StudioEditorView {
   id: string;
   label: string;
+  /** The number of items in the view, so that the user need not open it to see that there are none. */
+  count?: number;
   /** Mounted when the user first opens the view, and kept while another view is open. */
   content: React.ReactNode;
 }
@@ -173,7 +175,7 @@ export function StudioEditorPage({
     {error ? <StudioResultState tone="danger" title={failure} description={error}
       actions={onRetry ? <StudioButton ref={retryRef} onClick={() => { keepFocus(); onRetry(); }}><RefreshCw size={16} aria-hidden="true" />Try again</StudioButton> : undefined} />
       : loading ? <SkeletonRows label={`Loading ${subject}`} /> : <div ref={resultsRef} className="studio-editor-body" tabIndex={-1}>
-        <StudioTabs tabs={views.map(({ id, label }) => ({ id, label }))} activeTab={activeView ?? ""} onSelect={id => onSelectView?.(id)}
+        <StudioTabs tabs={views.map(({ id, label, count }) => ({ id, label, count }))} activeTab={activeView ?? ""} onSelect={id => onSelectView?.(id)}
           ariaLabel={`${title} views`} baseId={tabsId} compact />
         {/* Below the tabs, so that a message that appears doesn't move a tab away under the pointer. */}
         {save?.state === "failed" ? <StudioAlert tone="danger"><div className="studio-page-alert">

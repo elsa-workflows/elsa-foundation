@@ -111,15 +111,26 @@ it("shows an event with its copyable technical identity and opens the execution 
   expect(activity).toHaveBeenLastCalledWith("activity-1");
 });
 
-it.each([
-  { firstSequence: 0, lastSequence: 0, purgedThroughSequence: 0, expected: "No retained events" },
-  { firstSequence: 3, lastSequence: 3, purgedThroughSequence: 2, expected: "3–3" },
-  { firstSequence: 1, lastSequence: 100, purgedThroughSequence: 0, expected: "1–100" }
-])("describes the retained event range truthfully at $firstSequence/$lastSequence", ({ expected, ...range }) => {
-  render(<HistoryCoverage coverage={{ ...historyCoverage, ...range }} readAt="2026-11-05T09:02:00Z" />);
+it("says nothing about coverage when the whole history was recorded", () => {
+  render(<><HistoryCoverage coverage={historyCoverage} readAt="2026-11-05T09:02:00Z" />
+    <HistoryCoverage variant="disclosure" coverage={historyCoverage} readAt="2026-11-05T09:02:00Z" /></>);
+  expect(container.textContent).toBe("");
+});
+
+it("names what is missing when the start of the history was removed", () => {
+  render(<HistoryCoverage readAt="2026-11-05T09:02:00Z" coverage={{ ...historyCoverage, state: "partial",
+    limitation: "The start of this run's history was removed.", firstSequence: 3, purgedThroughSequence: 2 }} />);
   const valueFor = (label: string) => [...container.querySelectorAll("dt")].find(item => item.textContent === label)?.nextElementSibling?.textContent;
-  expect(valueFor("Available positions")).toBe(expected);
-  expect(valueFor("Purged through")).toBe(range.purgedThroughSequence ? String(range.purgedThroughSequence) : undefined);
+  expect(container.textContent).toContain("Partial recorded history.The start of this run's history was removed.");
+  expect(valueFor("Available positions")).toBe("3–3");
+  expect(valueFor("Purged through")).toBe("2");
+});
+
+it("reports an incomplete execution scope without calling the recording partial", () => {
+  render(<HistoryCoverage coverage={historyCoverage} readAt="2026-11-05T09:02:00Z" scopeComplete={false}
+    scopeLimitation="Some descendant activity history is unavailable." />);
+  expect(container.textContent).toContain("This execution scope is incomplete.Some descendant activity history is unavailable.");
+  expect(container.textContent).not.toContain("Partial recorded history.");
 });
 
 it("does not invent an available range for a host without durable history", () => {
@@ -149,6 +160,7 @@ it("focuses the loaded event when the original navigation intent is unchanged", 
 });
 
 it("keeps the run overview in a toolbar popover and the partial coverage and a selection outside the list visible", async () => {
+  api.getWorkflowHistoryPage.mockResolvedValue(historyPage(undefined, { coverage: { ...historyCoverage, state: "partial" } }));
   render(<RunHistoryTimeline context={context} workflowExecutionId="run" filters={defaultHistoryFilters} selectedEventId="event-9"
     selectedEvent={historyEvent(9, { name: "ActivityCompleted" })} overviewContent={<div>Overview body</div>} onFiltersChange={vi.fn()} onSelectEvent={vi.fn()} />);
   await vi.waitFor(() => expect(container.querySelector("[data-history-event-id='event-1']")).toBeTruthy());

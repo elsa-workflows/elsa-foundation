@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Net;
 using System.Net.Http.Json;
 using System.Net.Sockets;
@@ -36,6 +37,7 @@ internal sealed class ElsaClient(IReadOnlyList<ElsaHost> hosts) : IDisposable
         _signIn = [.. response.Headers.GetValues("Set-Cookie").Select(cookie => cookie.Split(';')[0])];
     }
 
+    /// <summary>Publishes a new workflow. A name is used once, so that asking again after an unclear answer doesn't make a second one.</summary>
     public async Task<PublishedWorkflow> PublishAsync(string name, ICodeFirstWorkflow workflow, CancellationToken cancellationToken, string? persistenceMode = null)
     {
         var state = workflow.Compile(ActivityCatalogStableIds.VersionId("Elsa.Sequence", VersionAttribute.Of(typeof(Sequence)))!);
@@ -46,9 +48,17 @@ internal sealed class ElsaClient(IReadOnlyList<ElsaHost> hosts) : IDisposable
             state = state with { StrategyOptions = options };
         }
 
-        var submitted = await AskAsync(HttpMethod.Post, "design/workflows/definitions/submit", new { name, state = await UseActivitiesOfHostAsync(state, cancellationToken) }, cancellationToken);
+        var submitted = await AskAsync(HttpMethod.Post, "design/workflows/definitions/submit", new { operationKey = name, name, state = await UseActivitiesOfHostAsync(state, cancellationToken) }, cancellationToken);
         var published = await AskAsync(HttpMethod.Post, $"publishing/workflows/{Text(submitted.GetProperty("version"), "id")}/publish", new { }, cancellationToken);
         return new(Text(submitted.GetProperty("definition"), "id"), Text(published, "artifactId"), Text(published, "sourceReferenceId"));
+    }
+
+    /// <summary>Withdraws a workflow and deletes it with all its versions. Its runs go on.</summary>
+    public async Task DeleteAsync(PublishedWorkflow workflow, CancellationToken cancellationToken)
+    {
+        await AskAsync(HttpMethod.Delete, $"publishing/workflows/{workflow.DefinitionId}/slots/default", null, cancellationToken);
+        await AskAsync(HttpMethod.Delete, $"design/workflows/definitions/{workflow.DefinitionId}", null, cancellationToken);
+        await AskAsync(HttpMethod.Delete, $"design/workflows/definitions/{workflow.DefinitionId}/permanent", null, cancellationToken);
     }
 
     /// <summary>
@@ -62,12 +72,12 @@ internal sealed class ElsaClient(IReadOnlyList<ElsaHost> hosts) : IDisposable
         var refusal = Answer.Refused;
         while (true)
         {
-            var (status, body) = await TryAsync($"runtime/workflows/executables/{workflow.ArtifactId}/execute",
+            var (status, body) = await TryAsync(HttpMethod.Post, $"runtime/workflows/executables/{workflow.ArtifactId}/execute",
                 new { inputs = WorkflowRequestInputs.Read(request), sourceReferenceId = workflow.SourceReferenceId, idempotencyKey }, cancellationToken);
             switch (status)
             {
                 case HttpStatusCode.OK: return (Answer.Accepted, Text(body, "workflowExecutionId"));
-                case HttpStatusCode.Conflict when Text(body, "reason") == "AlreadyRunning": return (refusal, null);
+                case HttpStatusCode.Conflict when Has(body, "reason", "AlreadyRunning"): return (refusal, null);
                 case { } wrong when IsRefusal(wrong): throw Unexpected("The start", wrong, body);
             }
 
@@ -78,7 +88,7 @@ internal sealed class ElsaClient(IReadOnlyList<ElsaHost> hosts) : IDisposable
 
     /// <summary>Calls an HTTP endpoint of a workflow once.</summary>
     public async Task<Answer> CallAsync(string path, object content, CancellationToken cancellationToken) =>
-        await TryAsync(EndpointBase + path, content, cancellationToken) switch
+        await TryAsync(HttpMethod.Post, EndpointBase + path, content, cancellationToken) switch
         {
             (HttpStatusCode.Accepted, _) => Answer.Accepted,
             ({ } wrong, var body) when IsRefusal(wrong) => throw Unexpected(path, wrong, body),
@@ -88,7 +98,7 @@ internal sealed class ElsaClient(IReadOnlyList<ElsaHost> hosts) : IDisposable
     /// <summary>Asks once to cancel a run.</summary>
     /// <returns>Whether Elsa confirmed it. If not, the run has ended already, or the caller has to ask again.</returns>
     public async Task<bool> CancelAsync(string runId, CancellationToken cancellationToken) =>
-        (await TryAsync($"runtime/workflows/instances/{runId}/cancel", new { }, cancellationToken)).Status is HttpStatusCode.OK;
+        (await TryAsync(HttpMethod.Post, $"runtime/workflows/instances/{runId}/cancel", new { }, cancellationToken)).Status is HttpStatusCode.OK;
 
     public void Dispose() => _http.Dispose();
 
@@ -102,21 +112,37 @@ internal sealed class ElsaClient(IReadOnlyList<ElsaHost> hosts) : IDisposable
         return JsonNode.Parse(json)!;
     }
 
+    /// <summary>Asks for something that may be asked twice, until the cluster gives a clear answer. No fault lasts as long as this waits.</summary>
     private async Task<JsonElement> AskAsync(HttpMethod method, string path, object? content, CancellationToken cancellationToken)
     {
-        using var response = await SendAsync(method, path, content, cancellationToken);
-        var body = await response.Content.ReadAsStringAsync(cancellationToken);
-        return response.IsSuccessStatusCode
-            ? JsonSerializer.Deserialize<JsonElement>(body)
-            : throw new InvalidOperationException($"{path} answered {(int)response.StatusCode}: {body}");
+        var waited = Stopwatch.StartNew();
+        for (var askedBefore = false; ; askedBefore = true)
+        {
+            var (status, body) = await TryAsync(method, path, content, cancellationToken);
+            switch (status)
+            {
+                case HttpStatusCode.OK or HttpStatusCode.Created or HttpStatusCode.NoContent: return body;
+                case HttpStatusCode.NotFound when askedBefore && method == HttpMethod.Delete: return body; // An earlier attempt deleted it.
+                // An earlier attempt is still at work, or has just finished.
+                case HttpStatusCode.Conflict when askedBefore && Has(body, "errorCode", "slot_revision_conflict"): break;
+                case null or HttpStatusCode.ServiceUnavailable or HttpStatusCode.TooManyRequests: break;
+                // The design API answers this when the database is away for a moment.
+                case HttpStatusCode.InternalServerError when path.StartsWith("design/", StringComparison.Ordinal): break;
+                case { } wrong: throw Unexpected(path, wrong, body);
+            }
+
+            if (waited.Elapsed > TimeSpan.FromMinutes(10))
+                throw new TimeoutException($"{path} got no clear answer in ten minutes. The last status was {(int?)status}: {body}");
+            await Task.Delay(TimeSpan.FromSeconds(1), cancellationToken);
+        }
     }
 
     /// <returns>The status is null when no useful answer came, so the caller has to ask again.</returns>
-    private async Task<(HttpStatusCode? Status, JsonElement Body)> TryAsync(string path, object content, CancellationToken cancellationToken)
+    private async Task<(HttpStatusCode? Status, JsonElement Body)> TryAsync(HttpMethod method, string path, object? content, CancellationToken cancellationToken)
     {
         try
         {
-            using var response = await SendAsync(HttpMethod.Post, path, content, cancellationToken);
+            using var response = await SendAsync(method, path, content, cancellationToken);
             if (response.StatusCode is HttpStatusCode.Unauthorized)
             {
                 await LoginAsync(cancellationToken);
@@ -160,6 +186,9 @@ internal sealed class ElsaClient(IReadOnlyList<ElsaHost> hosts) : IDisposable
 
     /// <summary>Whether the cluster said no. "Too many requests" only asks to come back later.</summary>
     private static bool IsRefusal(HttpStatusCode status) => (int)status is >= 400 and < 500 and not (int)HttpStatusCode.TooManyRequests;
+
+    private static bool Has(JsonElement body, string property, string value) =>
+        body.ValueKind is JsonValueKind.Object && body.TryGetProperty(property, out var actual) && actual.ValueEquals(value);
 
     private static InvalidOperationException Unexpected(string request, HttpStatusCode status, JsonElement body) => new($"{request} was answered with {(int)status}: {body}");
 

@@ -117,13 +117,12 @@ public sealed class WorkflowExecutableSourceRootWriteTests
         Assert.Same(existing, await sources.FindAsync(candidate.SourceReferenceId));
     }
 
-    [Theory]
-    [InlineData(false)] [InlineData(true)]
-    public async Task Native_fenced_source_root_refuses_nonlive_proposals(bool retired)
+    [Fact]
+    public async Task Native_fenced_source_root_refuses_an_expired_proposal()
     {
         var clock = new FakeTimeProvider(Now); var artifacts = new InMemoryWorkflowExecutableStore(); var sources = new InMemoryWorkflowExecutableSourceReferenceStore(artifacts, clock);
         var root = Material("root"); await artifacts.SaveAsync(root); var grants = await Grants(artifacts, clock, root);
-        var candidate = retired ? Reference(root).Retire(Now, "retired") : Reference(root) with { ExpiresAt = Now };
+        var candidate = Reference(root) with { ExpiresAt = Now };
         await Assert.ThrowsAsync<InvalidOperationException>(() => sources.SaveWithRootWriteLeasesAsync(candidate, root.Identity, grants).AsTask()); Assert.Empty(await sources.ListAllAsync());
     }
 

@@ -1,12 +1,12 @@
+import { hasDiagnosticPlace } from "./activityDiagnosticFocus";
 import { graphPublicationValidationFailure } from "./activityPublicationValidationFailure";
 import { AdvancedSection, TechnicalDetails, StudioFactList, StudioButton, StudioDialog, StudioDialogFooter, StudioField } from "@elsa-workflows/studio-ui";
-import { useEffect, useId, useMemo, useRef, useState, type RefObject } from "react";
-import { AlertTriangle, CheckCircle2, ExternalLink, GitCompareArrows, LocateFixed, RefreshCw, ShieldCheck } from "lucide-react";
+import { useEffect, useId, useMemo, useRef, useState, useImperativeHandle, type Ref } from "react";
+import { AlertTriangle, CheckCircle2, GitCompareArrows, LocateFixed, RefreshCw, ShieldCheck } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { StudioHttpError, type StudioActivityDiagnostic, type StudioActivityDiagnosticFocusResult, type StudioEndpointContext } from "@elsa-workflows/studio-sdk";
 import { activityDesignKeys, getActivityDefinition } from "./activityDesignApi";
 import { compareSemVer, parseSemVer } from "../shared/semver";
-import { PublishActionButton, type WorkflowPublishMode } from "../publishing/PublishActionButton";
 import {
   getActivityPublicationReceipt,
   preflightActivityDraftPublication,
@@ -18,6 +18,12 @@ import {
 } from "../publishing/publishingApi";
 
 type ReviewPhase = "idle" | "preparing" | "review" | "publishing" | "success" | "stale" | "unknown" | "failed";
+
+export interface ActivityPublicationHandle {
+  /** Publishes at once, and shows the review only when there is something to decide or correct. */
+  publish(): void;
+  review(): void;
+}
 
 interface ExactDraftBinding {
   revision: number;
@@ -35,10 +41,9 @@ export function ActivityDefinitionPublicationReview({
   onPublicationPending,
   onPublished,
   onFocusDiagnostic,
-  onOpenVersion,
   onOpenDraft,
-  onOpenWorkflows,
-  triggerRef,
+  onBusyChange,
+  ref,
   openOnMount = false,
   mode = "full",
   titleLevel = "h2"
@@ -54,13 +59,13 @@ export function ActivityDefinitionPublicationReview({
   /** Receives the exact applied outcome; existing callers may ignore it. */
   onPublished(outcome: ActivityPublicationOutcome): void;
   onFocusDiagnostic(diagnostic: StudioActivityDiagnostic, trigger: HTMLButtonElement): Promise<StudioActivityDiagnosticFocusResult>;
-  /** Omit to hide the link, for example inside a flow that must not leave the current editor. */
-  onOpenVersion?(versionId: string): void;
   onOpenDraft?(draftId: string): void;
-  onOpenWorkflows?: () => void;
-  triggerRef?: RefObject<HTMLButtonElement | null>;
+  /** A publication is being prepared or carried out. */
+  onBusyChange?(busy: boolean): void;
+  /** Starts the publication in dialog mode, where the page has the button. */
+  ref?: Ref<ActivityPublicationHandle>;
   openOnMount?: boolean;
-  mode?: "full" | "toolbar";
+  mode?: "full" | "dialog";
   /** The review title's heading level where the review is embedded under another heading. */
   titleLevel?: "h2" | "h3";
 }) {
@@ -75,8 +80,6 @@ export function ActivityDefinitionPublicationReview({
   const [failure, setFailure] = useState<string | null>(null);
   const [recommendationEvidence, setRecommendationEvidence] = useState<"first" | "unchanged" | "unconfirmed" | null>(null);
   const [dialogOpen, setDialogOpen] = useState(false);
-  const localTriggerRef = useRef<HTMLButtonElement | null>(null);
-  const reviewTriggerRef = triggerRef ?? localTriggerRef;
   const afterCloseFocusRef = useRef<(() => void) | null>(null);
   const directPublishRequestedRef = useRef(false);
   const operationKeyRef = useRef<string | null>(null);
@@ -97,7 +100,7 @@ export function ActivityDefinitionPublicationReview({
   }, [binding, currentRevision, currentSignature, phase, preflight, rejectedDiagnostics]);
 
   const prepare = async () => {
-    if (disabled || phase === "preparing" || phase === "publishing" || phase === "unknown" || mode === "toolbar" && phase === "success") return;
+    if (disabled || phase === "preparing" || phase === "publishing" || phase === "unknown" || mode === "dialog" && phase === "success") return;
     setPhase("preparing");
     setRejectedDiagnostics([]);
     setFailure(null);
@@ -164,7 +167,7 @@ export function ActivityDefinitionPublicationReview({
       setPhase("success");
       setFailure(null);
       onPublished(next.outcome);
-      if (mode === "toolbar") setDialogOpen(false);
+      if (mode === "dialog") setDialogOpen(false);
       onPublicationPending(false);
       // Refresh the definition, drafts, and versions caches so the workbench's published-head and
       // recommendation panels reflect the new immutable version without a manual page reload.
@@ -264,33 +267,27 @@ export function ActivityDefinitionPublicationReview({
     ? `Enter an exact semantic version at or above ${preflight.minimumVersion}.`
     : null;
   const diagnosticSource = uniquePublicationDiagnostics(receipt?.diagnostics?.length ? receipt.diagnostics : preflight?.diagnostics ?? rejectedDiagnostics);
+  const isBusy = phase === "preparing" || phase === "publishing";
+  const canPublishAtOnce = phase === "review" && preflight?.isPublishable === true && diagnosticSource.length === 0 && !versionError
+    && binding?.revision === currentRevision && binding.signature === currentSignature;
   useEffect(() => {
-    if (!directPublishRequestedRef.current || phase === "preparing") return;
-    directPublishRequestedRef.current = false;
-    const exactBindingIsCurrent = binding?.revision === currentRevision && binding.signature === currentSignature;
-    if (phase === "review" && preflight?.isPublishable && exactBindingIsCurrent && diagnosticSource.length === 0 && !versionError) {
+    if (!directPublishRequestedRef.current || isBusy) return;
+    if (canPublishAtOnce) {
       void publish();
       return;
     }
-    setDialogOpen(true);
-  }, [binding, currentRevision, currentSignature, diagnosticSource.length, phase, preflight, versionError]);
+    directPublishRequestedRef.current = false;
+    if (phase !== "success") setDialogOpen(true);
+  }, [canPublishAtOnce, isBusy, phase]);
   const hasBlockingDiagnostics = diagnosticSource.some(item => diagnosticSeverity(item.severity) === "Error");
-  const diagnosticCounts = ["Error", "Warning", "Info"].flatMap(severity => {
-    const count = diagnosticSource.filter(item => diagnosticSeverity(item.severity) === severity).length;
-    return count ? [`${count} ${severity.toLowerCase()}${count === 1 || severity === "Info" ? "" : "s"}`] : [];
-  }).join(" · ");
   const publicationBlocked = Boolean(rejectedDiagnostics.length || preflight && phase !== "success" && (!preflight.isPublishable || phase === "failed" && (receipt?.status === "Rejected" || receipt?.status === "Failed")));
-  const needsAttention = phase === "failed" || phase === "stale" || phase === "unknown" || publicationBlocked || hasBlockingDiagnostics;
-  const actionableStatus = needsAttention || phase === "review" && diagnosticSource.length > 0;
-  const attentionTitle = publicationBlocked && hasBlockingDiagnostics ? "Publication blocked" : phase === "failed" ? preflight ? "Publication did not complete" : "Review could not be prepared"
-    : publicationBlocked ? "Publication blocked" : publicationStatusLabel(phase, preflight?.isPublishable);
   const closeAllowed = phase !== "publishing" && phase !== "unknown";
   const reviewPanelRef = useRef<HTMLElement>(null);
   useEffect(() => {
-    if (mode === "toolbar" && dialogOpen && !closeAllowed) reviewPanelRef.current?.focus();
+    if (mode === "dialog" && dialogOpen && !closeAllowed) reviewPanelRef.current?.focus();
   }, [closeAllowed, dialogOpen, mode]);
   const focusDiagnostic = async (diagnostic: StudioActivityDiagnostic, trigger: HTMLButtonElement) => {
-    if (mode === "toolbar" && closeAllowed) {
+    if (mode === "dialog" && closeAllowed) {
       // Start editor navigation after the dialog's focus scope restores focus.
       await new Promise<void>(resolve => {
         afterCloseFocusRef.current = resolve;
@@ -300,25 +297,23 @@ export function ActivityDefinitionPublicationReview({
     return onFocusDiagnostic(diagnostic, trigger);
   };
 
-  const publishFromToolbar = (selectedMode: WorkflowPublishMode) => {
-    if (selectedMode === "review") {
+  const mustPrepare = phase === "idle" || phase === "failed" || phase === "stale";
+  useImperativeHandle(ref, () => ({
+    review() {
       setDialogOpen(true);
-      if (phase === "idle") void prepare();
-      return;
+      if (mustPrepare) void prepare();
+    },
+    publish() {
+      directPublishRequestedRef.current = mustPrepare || canPublishAtOnce;
+      if (mustPrepare) void prepare();
+      else if (canPublishAtOnce) void publish();
+      else setDialogOpen(true);
     }
-
-    const exactBindingIsCurrent = binding?.revision === currentRevision && binding.signature === currentSignature;
-    if (phase === "review" && preflight?.isPublishable && exactBindingIsCurrent && diagnosticSource.length === 0 && !versionError) {
-      void publish();
-      return;
-    }
-    if (phase === "idle") {
-      directPublishRequestedRef.current = true;
-      void prepare();
-      return;
-    }
-    setDialogOpen(true);
-  };
+  }));
+  useEffect(() => {
+    onBusyChange?.(isBusy);
+    return () => onBusyChange?.(false);
+  }, [isBusy, onBusyChange]);
 
   const earlierDraft = diagnosticSource.find(item => item.code === "activity.version.pending-reservation" &&
     item.subject.kind === "ActivityDraft" && item.subject.definitionId === definitionId)?.subject.id;
@@ -335,7 +330,7 @@ export function ActivityDefinitionPublicationReview({
             setDialogOpen(false);
             onOpenDraft(earlierDraft);
           }}>Open earlier draft</StudioButton> : null}
-          {mode === "toolbar" ? <StudioButton onClick={() => setDialogOpen(false)}>Return to editor</StudioButton> : null}
+          {mode === "dialog" ? <StudioButton onClick={() => setDialogOpen(false)}>Return to editor</StudioButton> : null}
           <StudioButton onClick={() => void prepare()} disabled={disabled || phase === "preparing" || phase === "publishing" || phase === "unknown"}><RefreshCw size={15} aria-hidden /> Check again</StudioButton>
         </div>
       </div> : null;
@@ -343,8 +338,8 @@ export function ActivityDefinitionPublicationReview({
   const selectedVersion = phase === "success" ? receipt?.outcome?.version ?? version : version;
   const reviewDetails = preflight ? <>
       {blockerPanel}
-      <PublicationSummary preflight={preflight} blocked={publicationBlocked} publishedOutcome={phase === "success" ? receipt?.outcome ?? null : null} version={selectedVersion} compact={mode === "toolbar"} />
-      {mode === "toolbar" ? <>
+      <PublicationSummary preflight={preflight} blocked={publicationBlocked} publishedOutcome={phase === "success" ? receipt?.outcome ?? null : null} version={selectedVersion} compact={mode === "dialog"} />
+      {mode === "dialog" ? <>
         {!preflight.hasBaseline ? <>
           <p>{phase === "success" ? "First version published. Existing workflows are unaffected." : "Publish the first version for use in workflows."}</p>
           <AdvancedSection label="Review initial activity contents">
@@ -382,60 +377,41 @@ export function ActivityDefinitionPublicationReview({
       </footer> : null}
     </> : null;
 
-  const reviewPanel = <section ref={reviewPanelRef} tabIndex={mode === "toolbar" ? -1 : undefined} className="ad-publication-review" aria-labelledby={mode === "full" ? "activity-publication-title" : undefined}>
+  const reviewPanel = <section ref={reviewPanelRef} tabIndex={mode === "dialog" ? -1 : undefined} className="ad-publication-review" aria-labelledby={mode === "full" ? "activity-publication-title" : undefined}>
     {mode === "full" ? <header className="ad-publication-header">
       <div>{titleLevel === "h3" ? <h3 id="activity-publication-title">Review &amp; publish</h3> : <h2 id="activity-publication-title">Review &amp; publish</h2>}<p>Studio first saves the exact draft, then asks the backend for one authoritative impact and readiness projection.</p></div>
       <StudioButton variant="primary" onClick={() => void prepare()} disabled={disabled || phase === "preparing" || phase === "publishing" || phase === "unknown"}>
         <GitCompareArrows size={16} aria-hidden /> {phase === "preparing" ? "Saving & reviewing…" : preflight ? "Reopen preflight" : "Prepare publication"}
       </StudioButton>
     </header> : null}
-    {mode === "toolbar" && phase !== "success" && !publicationBlocked ? <div className="ad-publication-prepare-row"><StudioButton onClick={() => void prepare()} disabled={disabled || phase === "preparing" || phase === "publishing" || phase === "unknown"}><GitCompareArrows size={16} aria-hidden /> {phase === "preparing" ? "Saving & reviewing…" : preflight ? "Refresh review" : "Prepare publication"}</StudioButton></div> : null}
+    {mode === "dialog" && phase !== "success" && !publicationBlocked ? <div className="ad-publication-prepare-row"><StudioButton onClick={() => void prepare()} disabled={disabled || phase === "preparing" || phase === "publishing" || phase === "unknown"}><GitCompareArrows size={16} aria-hidden /> {phase === "preparing" ? "Saving & reviewing…" : preflight ? "Refresh review" : "Prepare publication"}</StudioButton></div> : null}
     {phase === "idle" ? <p className="ad-publication-empty">No publication review is active. Preparing a review never writes an immutable version.</p> : null}
     {!preflight ? blockerPanel : null}
     {failure && (phase === "stale" || phase === "failed" || phase === "unknown") ? <div className="ad-publication-status is-warning" role="alert"><AlertTriangle size={18} aria-hidden /><span>{failure}</span>{phase === "unknown" ? <StudioButton onClick={() => void reconcile()}><RefreshCw size={15} aria-hidden /> Reconcile authoritative status</StudioButton> : null}</div> : null}
     {phase === "success" && receipt?.outcome ? <div className="ad-publication-success" role="status">
       <CheckCircle2 size={20} aria-hidden />
-      <div><strong>Published immutable version {receipt.outcome.version}</strong><span>{recommendationMessage(recommendationEvidence, mode === "toolbar")}</span></div>
-      {onOpenWorkflows ? <StudioButton onClick={onOpenWorkflows}>Open workflows <ExternalLink size={15} aria-hidden /></StudioButton> : null}
-      {onOpenVersion ? <StudioButton onClick={() => onOpenVersion(receipt.outcome!.definitionVersionId)}>Open immutable version <ExternalLink size={15} aria-hidden /></StudioButton> : null}
+      <div><strong>Published immutable version {receipt.outcome.version}</strong><span>{recommendationMessage(recommendationEvidence, mode === "dialog")}</span></div>
     </div> : null}
-    {phase === "success" && mode === "toolbar" ? <TechnicalDetails label="Publication review details">{reviewDetails}</TechnicalDetails> : reviewDetails}
+    {phase === "success" && mode === "dialog" ? <TechnicalDetails label="Publication review details">{reviewDetails}</TechnicalDetails> : reviewDetails}
   </section>;
 
   if (mode === "full") return reviewPanel;
   if (phase === "success") return null;
-  return <div className="ad-publication-toolbar">
-    <PublishActionButton
-      ariaLabel="Activity Definition publication actions"
-      preferenceKey="elsa-studio-activity-definition-publish-mode"
-      primaryButtonRef={reviewTriggerRef}
-      busy={disabled || phase === "preparing" || phase === "publishing" || phase === "unknown"}
-      saving={phase === "preparing"}
-      unavailableReason={disabled ? "This Activity Definition cannot be published in its current state." : undefined}
-      onPublish={publishFromToolbar}
-    />
-    {phase !== "idle" && !dialogOpen ? actionableStatus ? <div className={`ad-publication-toolbar-status${needsAttention ? " is-attention" : ""}`} role={needsAttention ? "alert" : "status"}>
-      <AlertTriangle size={14} aria-hidden />
-      <div><strong>{attentionTitle}{diagnosticCounts ? ` · ${diagnosticCounts}` : ""}</strong>{failure ? <p>{failure}</p> : null}</div>
-      <StudioButton variant="ghost" size="sm" className="ad-draft-diagnostics-link" onClick={() => setDialogOpen(true)} aria-haspopup="dialog">{diagnosticSource.length ? "View issues" : "View details"}</StudioButton>
-    </div> : <span className="ad-publication-toolbar-status" role="status">{publicationStatusLabel(phase, preflight?.isPublishable)}</span> : null}
-    {dialogOpen ? <StudioDialog open title="Review & publish" size="wide" className="ad-publication-dialog"
+  return dialogOpen ? <StudioDialog open title="Review & publish" size="wide" className="ad-publication-dialog"
       description="Studio saves the current draft, then checks its impact and readiness before publication."
       closeLabel="Close publication review" dismissDisabled={!closeAllowed} onClose={() => setDialogOpen(false)}
-      onCloseAutoFocus={event => {
-        event.preventDefault();
-        reviewTriggerRef.current?.focus();
+      onCloseAutoFocus={() => {
+        // The dialog gives the focus back right after this.
         const afterCloseFocus = afterCloseFocusRef.current;
         afterCloseFocusRef.current = null;
-        afterCloseFocus?.();
+        if (afterCloseFocus) window.setTimeout(afterCloseFocus);
       }}
       footer={<StudioDialogFooter confirmType="button" onCancel={() => setDialogOpen(false)} cancelDisabled={!closeAllowed}
         cancelLabel="Cancel"
         confirmLabel={preflight ? phase === "publishing" ? "Publishing atomically…" : `Publish ${selectedVersion || "exact version"}` : undefined}
         confirmDisabled={disabled || phase !== "review" || !preflight?.isPublishable || Boolean(versionError)}
         confirmProps={{ "aria-describedby": publicationBlocked ? blockedReasonId : undefined }} onConfirm={() => void publish()} />}
-    >{reviewPanel}{preflight ? <p>Existing workflows keep the activity version they already use.</p> : null}</StudioDialog> : null}
-  </div>;
+    >{reviewPanel}{preflight ? <p>Existing workflows keep the activity version they already use.</p> : null}</StudioDialog> : null;
 }
 
 function PublicationSummary({ preflight, publishedOutcome, version, compact = false, blocked = false }: { preflight: ActivityPublicationPreflight; blocked?: boolean; publishedOutcome: ActivityPublicationReceipt["outcome"]; version: string; compact?: boolean }) {
@@ -481,7 +457,7 @@ function ReadinessReview({ preflight, compact = false, blocked = false, previous
 
 function PublicationDiagnostics({ diagnostics, onFocus, disabled = false, embedded = false }: { diagnostics: StudioActivityDiagnostic[]; embedded?: boolean; onFocus(diagnostic: StudioActivityDiagnostic, trigger: HTMLButtonElement): Promise<StudioActivityDiagnosticFocusResult>; disabled?: boolean }) {
   return <section className="ad-publication-diagnostics" aria-label={embedded ? "Publication issues" : undefined} aria-labelledby={embedded ? undefined : "publication-diagnostics-title"}>{!embedded ? <h3 id="publication-diagnostics-title">{diagnostics.some(item => diagnosticSeverity(item.severity) === "Error") ? "What needs to change" : "Publication notes"}</h3> : null}<ol>{diagnostics.map((item, index) => {
-    const focusable = Boolean(item.location?.jsonPointer || item.location?.referenceKey || item.location?.nodeOrigin?.length);
+    const focusable = hasDiagnosticPlace(item);
     const action = item.metadata?.actionLabel?.trim();
     return <li key={`${item.code}:${index}`}>
       <strong>{item.message}</strong>
@@ -505,16 +481,6 @@ function uniquePublicationDiagnostics(diagnostics: StudioActivityDiagnostic[]) {
     seen.add(key);
     return true;
   }).sort((left, right) => ["Error", "Warning", "Info"].indexOf(diagnosticSeverity(left.severity)) - ["Error", "Warning", "Info"].indexOf(diagnosticSeverity(right.severity)));
-}
-
-function publicationStatusLabel(phase: ReviewPhase, publishable?: boolean) {
-  if (phase === "success") return "Published";
-  if (phase === "review") return publishable ? "Ready to publish" : "Review required";
-  if (phase === "preparing") return "Preparing review";
-  if (phase === "unknown") return "Outcome needs reconciliation";
-  if (phase === "stale") return "Review is out of date";
-  if (phase === "failed") return "Review needs attention";
-  return "Review required";
 }
 
 function groupChanges(changes: ActivityPublicationChange[]) {

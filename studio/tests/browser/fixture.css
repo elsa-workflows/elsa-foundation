@@ -217,8 +217,11 @@ body {
   padding: 16px;
 }
 
+/* The host gives an editor page the rest of the window in the same way. */
 .activity-duplicate-editor,
-.activity-duplicate-editor .wf-editor {
+.activity-definitions-host:has(> .wf-editor) {
+  display: flex;
+  flex-direction: column;
   height: 100vh;
   width: 100vw;
 }

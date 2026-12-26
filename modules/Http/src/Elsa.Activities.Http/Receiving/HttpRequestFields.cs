@@ -75,7 +75,7 @@ internal static class HttpRequestFields
     }
 
     /// <summary>A form's fields as a request body: a single value as text and several as a list, as Elsa 3 read them (spec 1247 D5).</summary>
-    internal static JsonObject FormBody(IEnumerable<KeyValuePair<string, IReadOnlyList<string>>> fields) =>
+    private static JsonObject FormBody(IEnumerable<KeyValuePair<string, IReadOnlyList<string>>> fields) =>
         new(fields.Select(field => KeyValuePair.Create(field.Key, field.Value is [var single]
             ? JsonValue.Create(single ?? "")
             : (JsonNode?)new JsonArray([.. field.Value.Select(value => (JsonNode?)JsonValue.Create(value ?? ""))]))));

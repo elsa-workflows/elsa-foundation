@@ -234,7 +234,6 @@ Elsa.Workflows.Runtime.Core.Contracts.ITestRunRequestDriver
 Elsa.Workflows.Runtime.Core.Contracts.ITestRunRequestDriver.HoldsReply(System.Collections.Generic.IReadOnlyDictionary<string!, string!>! triggerMetadata) -> bool
 Elsa.Workflows.Runtime.Core.Contracts.ITestRunRequestDriver<TReply>
 Elsa.Workflows.Runtime.Core.Contracts.ITestRunRequestDriver<TReply>.CaptureReply(TReply reply, bool ownerAccepted) -> Elsa.Workflows.Runtime.Core.Models.WorkflowTestRunHeldReply!
-Elsa.Workflows.Runtime.Core.Contracts.ITestRunRequestDriver<TReply>.EncodeStimulus(System.Text.Json.JsonElement? stimulus) -> System.Text.Json.JsonElement
 Elsa.Workflows.Runtime.Core.Contracts.ITestRunTargetCleaner
 Elsa.Workflows.Runtime.Core.Contracts.ITestRunTargetCleaner.StopAsync(string! testRunId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
 Elsa.Workflows.Runtime.Core.Contracts.ITestRunTargetDispatcher
@@ -289,7 +288,7 @@ Elsa.Workflows.Runtime.Core.Contracts.IWorkflowActivationStrategy.RequiresCorrel
 Elsa.Workflows.Runtime.Core.Contracts.IWorkflowActivationSwitch
 Elsa.Workflows.Runtime.Core.Contracts.IWorkflowActivationSwitch.TryActivateAsync(Elsa.Workflows.Runtime.Core.Models.WorkflowActivationSlotRequest! request, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Workflows.Runtime.Core.Models.WorkflowActivationTransition!>
 Elsa.Workflows.Runtime.Core.Contracts.IWorkflowActivationSwitch.TryDeactivateAsync(Elsa.Workflows.Runtime.Core.Models.WorkflowDeactivationSlotRequest! request, System.Collections.Generic.IReadOnlyCollection<string!>! alsoServing, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Workflows.Runtime.Core.Models.WorkflowActivationTransition!>
-Elsa.Workflows.Runtime.Core.Contracts.IWorkflowActivationSwitch.TryDiscardAsync(Elsa.Workflows.Runtime.Core.Models.WorkflowExecutableSourceReference! reference, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<bool>
+Elsa.Workflows.Runtime.Core.Contracts.IWorkflowActivationSwitch.TryDiscardAsync(string! activationId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<bool>
 Elsa.Workflows.Runtime.Core.Contracts.IWorkflowActivationSwitch.TryRepairAsync(Elsa.Workflows.Runtime.Core.Models.WorkflowActivationSlot! slot, System.Collections.Generic.IReadOnlyCollection<string!>! alsoServing, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<bool>
 Elsa.Workflows.Runtime.Core.Contracts.IWorkflowActivationSwitch.TryRevertAsync(Elsa.Workflows.Runtime.Core.Models.WorkflowActivationRevert! revert, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<bool>
 Elsa.Workflows.Runtime.Core.Contracts.IWorkflowArtifactClosureSerializer

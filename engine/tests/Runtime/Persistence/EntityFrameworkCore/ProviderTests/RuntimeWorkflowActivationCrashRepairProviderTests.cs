@@ -7,7 +7,7 @@ namespace Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.ProviderTests;
 
 /// <summary>
 /// Runs <see cref="WorkflowActivationCrashRepairContract"/> on PostgreSQL, including the switches and discards that
-/// another writer interleaves inside their read committed transactions (#2230). Each scenario gets its own persistence
+/// another writer interleaves inside their serializable transactions (#2230). Each scenario gets its own persistence
 /// scope.
 /// </summary>
 [Collection(RuntimeBookmarksPostgreSqlFixture.CollectionName)]

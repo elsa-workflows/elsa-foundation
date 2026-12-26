@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { untilNextUndoStep } from "../workflowEditor";
 
 test.setTimeout(60_000);
 
@@ -85,11 +86,12 @@ for (const host of ["activity", "workflow"]) for (const composition of ["sequenc
     await expect(page.locator(".wf-sequence-step")).toContainText("Write Line");
     await returnToCases(page);
 
+    await untilNextUndoStep(page);
     await first.fill("[$&]{match}東京"); await first.press("Enter");
-    await page.getByRole("button", { name: /^Undo(?: Activity Graph edit)?$/ }).click();
+    await page.getByRole("button", { name: "Undo", exact: true }).click();
     if (host === "workflow") await ownerNode(page).click();
     await expect(first).toHaveValue("Approved");
-    await page.getByRole("button", { name: /^Redo(?: Activity Graph edit)?$/ }).click();
+    await page.getByRole("button", { name: "Redo", exact: true }).click();
     if (host === "workflow") await ownerNode(page).click();
     await expect(first).toHaveValue("[$&]{match}東京");
     await expect(cases(page).getByRole("button", { name: /Change .* activity/ })).toHaveCount(1);
@@ -111,7 +113,7 @@ for (const host of ["activity", "workflow"]) for (const composition of ["sequenc
     await cases(page).getByRole("button", { name: "Remove case 1", exact: true }).click();
     await confirmRemoval.getByRole("button", { name: "Remove case", exact: true }).click();
     await expect(cases(page).getByRole("textbox", { name: / label$/ })).toHaveCount(1);
-    await page.getByRole("button", { name: /^Undo(?: Activity Graph edit)?$/ }).click();
+    await page.getByRole("button", { name: "Undo", exact: true }).click();
     if (host === "workflow") await ownerNode(page).click();
     await expect(first).toHaveValue("[$&]{match}東京");
     expect(errors).toEqual([]);

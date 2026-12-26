@@ -1,6 +1,8 @@
-import type { StudioAssistantRegistry, StudioAiPromptActionContribution } from "@elsa-workflows/studio-sdk";
+import { useMay, type StudioAssistantRegistry, type StudioAiPromptActionContribution } from "@elsa-workflows/studio-sdk";
 
-export function findAiAction(ai: StudioAssistantRegistry, id: string) {
+/** An action of the assistant, or null where the module or the user's access to the assistant is missing. */
+export function useAiAction(ai: StudioAssistantRegistry, id: string) {
+  if (!useMay()("assistant:use")) return null;
   return ai.promptActions.list().find(action => action.id === id) ?? null;
 }
 

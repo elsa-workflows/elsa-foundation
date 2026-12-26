@@ -2,47 +2,38 @@ import React from "react";
 import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { StudioHttpError, type StudioActivityDiagnosticFocusResult, type StudioEndpointContext } from "@elsa-workflows/studio-sdk";
-import { ActivityDefinitionPublicationReview } from "../ActivityDefinitionPublicationReview";
+import { ActivityDefinitionPublicationReview, type ActivityPublicationHandle } from "../ActivityDefinitionPublicationReview";
 import { clearApiCapabilityCache } from "../../shared/capabilities";
 
 const unmounts: Array<() => void> = [];
-const activityPublishModeKey = "elsa-studio-activity-definition-publish-mode";
-const workflowPublishModeKey = "elsa-studio-workflow-publish-mode";
-
-beforeEach(() => {
-  window.localStorage.removeItem(activityPublishModeKey);
-  window.localStorage.setItem(workflowPublishModeKey, "review");
-});
 
 afterEach(() => {
   unmounts.splice(0).forEach(unmount => unmount());
   clearApiCapabilityCache();
-  window.localStorage.removeItem(activityPublishModeKey);
-  window.localStorage.removeItem(workflowPublishModeKey);
   document.body.replaceChildren();
 });
 
-describe("ActivityDefinitionPublicationReview toolbar mode", () => {
-  it("opens the review when that action is selected from the dropdown", async () => {
+describe("ActivityDefinitionPublicationReview in a dialog", () => {
+  it("opens the review without publishing", async () => {
     const postJson = vi.fn(async (_url: string, _body: unknown) => publicationPreflight());
     const harness = renderReview({ postJson });
 
-    choosePublishMode(harness.container, "review");
+    click(buttonByText(harness.container, "Review & publish"));
     await waitFor(() => expect(harness.container.querySelector('[role="dialog"]')).not.toBeNull());
     await waitFor(() => expect(postJson).toHaveBeenCalledTimes(1));
 
     expect((postJson.mock.calls as Array<[string, unknown]>).some(([url]) => url.endsWith("/publication"))).toBe(false);
   });
 
-  it("publishes directly from the dropdown only after a clear exact preflight", async () => {
+  it("publishes directly only after a clear exact preflight", async () => {
     const postJson = vi.fn(async (url: string, body: unknown) => url.endsWith("/publication-preflight")
       ? publicationPreflight()
       : publicationReceipt(body as Record<string, unknown>));
     const harness = renderReview({ postJson });
 
-    choosePublishMode(harness.container, "publish");
+    click(buttonByText(harness.container, "Publish now"));
     await waitFor(() => expect(postJson).toHaveBeenCalledTimes(2));
 
     const publicationBody = postJson.mock.calls[1][1] as Record<string, unknown>;
@@ -53,15 +44,27 @@ describe("ActivityDefinitionPublicationReview toolbar mode", () => {
       reviewToken: "review-1"
     });
     expect(harness.container.querySelector('[role="dialog"]')).toBeNull();
-    expect(window.localStorage.getItem(activityPublishModeKey)).toBe("publish");
-    expect(window.localStorage.getItem(workflowPublishModeKey)).toBe("review");
+  });
+
+  it.each([
+    ["Rejected", "was rejected"], ["Failed", "operation failed"], ["Stale", "is stale"], ["OutcomeUnknown", "not yet authoritative"]
+  ])("opens the review with the reason when a direct publication ends as %s", async (status, reason) => {
+    const harness = renderReview({
+      postJson: async (url, body) => url.endsWith("/publication-preflight")
+        ? publicationPreflight()
+        : { ...publicationReceipt(body as Record<string, unknown>), status, outcome: null }
+    });
+
+    click(buttonByText(harness.container, "Publish now"));
+
+    await waitFor(() => expect(harness.container.querySelector('[role="dialog"]')?.textContent).toContain(reason));
   });
 
   it("falls back to the publication review when direct preflight is blocked", async () => {
     const postJson = vi.fn(async () => ({ ...publicationPreflight(), isPublishable: false }));
     const harness = renderReview({ postJson });
 
-    choosePublishMode(harness.container, "publish");
+    click(buttonByText(harness.container, "Publish now"));
     await waitFor(() => expect(harness.container.querySelector('[role="dialog"]')).not.toBeNull());
 
     expect(harness.container.querySelector(".ad-publication-blockers")).not.toBeNull();
@@ -106,7 +109,7 @@ describe("ActivityDefinitionPublicationReview toolbar mode", () => {
       : Promise.resolve(publicationReceipt()));
     const harness = renderReview({ postJson });
 
-    choosePublishMode(harness.container, "publish");
+    click(buttonByText(harness.container, "Publish now"));
     await waitFor(() => expect(postJson).toHaveBeenCalledTimes(1));
     harness.render(4);
     resolvePreflight(publicationPreflight());
@@ -116,46 +119,32 @@ describe("ActivityDefinitionPublicationReview toolbar mode", () => {
     expect(postJson.mock.calls.filter(([url]) => url.endsWith("/publication"))).toHaveLength(0);
   });
 
-  it("reopens failure details without retrying until the explicit prepare action", async () => {
+  it("prepares a failed review again when it is reopened, and returns the focus on Escape", async () => {
     const postJson = vi.fn(async () => { throw new TypeError("private transport detail"); });
-    const flushExactSavedRevision = vi.fn(async () => ({ revision: 3, signature: "signature-3" }));
-    const harness = renderReview({ postJson, flushExactSavedRevision });
-    click(buttonByText(harness.container, "Review & publish"));
+    const harness = renderReview({ postJson });
+    const trigger = buttonByText(harness.container, "Review & publish");
+    trigger.focus();
+    click(trigger);
     await waitFor(() => expect(harness.container.textContent).toContain("Publication preflight could not be confirmed"));
-    click(buttonByText(harness.container, "Close publication review"));
-    await waitFor(() => expect(harness.container.querySelector('[role="dialog"]')).toBeNull());
-    const summary = harness.container.querySelector('.ad-publication-toolbar-status[role="alert"]')!;
-    expect(summary.textContent).toContain("Review could not be prepared");
-    expect(summary.textContent).not.toContain("error");
-    const details = buttonByText(summary, "View details");
-    details.focus();
-    click(details);
-    await waitFor(() => expect(harness.container.querySelector('[role="dialog"]')).not.toBeNull());
-    expect(harness.container.textContent).toContain("Publication preflight could not be confirmed");
-    expect(postJson).toHaveBeenCalledTimes(1);
-    expect(flushExactSavedRevision).toHaveBeenCalledTimes(1);
+    expect(harness.container.textContent).not.toContain("private transport detail");
     document.activeElement!.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
     await waitFor(() => expect(harness.container.querySelector('[role="dialog"]')).toBeNull());
-    expect(document.activeElement).toBe(buttonByText(harness.container, "Review & publish"));
-    click(buttonByText(harness.container, "Review & publish"));
-    expect(flushExactSavedRevision).toHaveBeenCalledTimes(1);
-    click(buttonByText(harness.container, "Prepare publication"));
+    expect(document.activeElement).toBe(trigger);
+    expect(postJson).toHaveBeenCalledTimes(1);
+    click(trigger);
     await waitFor(() => expect(postJson).toHaveBeenCalledTimes(2));
   });
 
-  it("shows real deduplicated severity counts and opens retained publication issues", async () => {
+  it("shows each issue once and keeps a blocked review when it is reopened", async () => {
     const diagnostic = { code: "activity.graph.output", severity: "Error", message: "Connect the declared output.", subject: { kind: "ActivityDraft", id: "draft-1" }, location: null, metadata: {} };
     const postJson = vi.fn(async () => ({ ...publicationPreflight(), isPublishable: false, diagnostics: [diagnostic, diagnostic, { ...diagnostic, code: "activity.note", severity: "Warning", message: "Review the output type." }] }));
     const harness = renderReview({ postJson });
     click(buttonByText(harness.container, "Review & publish"));
-    await waitFor(() => expect(harness.container.querySelector(".ad-publication-blockers")).not.toBeNull());
+    await waitFor(() => expect(harness.container.querySelectorAll(".ad-publication-blockers .ad-publication-diagnostics li")).toHaveLength(2));
     click(buttonByText(harness.container, "Close publication review"));
-    const summary = harness.container.querySelector(".ad-publication-toolbar-status")!;
-    expect(summary.textContent).toContain("Publication blocked · 1 error · 1 warning");
-    click(buttonByText(summary, "View issues"));
-    await waitFor(() => expect(harness.container.querySelector(".ad-publication-blockers")).not.toBeNull());
+    click(buttonByText(harness.container, "Review & publish"));
+    await waitFor(() => expect(harness.container.querySelectorAll(".ad-publication-blockers .ad-publication-diagnostics li")).toHaveLength(2));
     expect(postJson).toHaveBeenCalledTimes(1);
-    expect(harness.container.textContent).toContain(diagnostic.message);
   });
 
   it.each(["Error", "error"])("leads with deduplicated actionable blockers and explains the disabled publish action (%s)", async severity => {
@@ -194,37 +183,14 @@ describe("ActivityDefinitionPublicationReview toolbar mode", () => {
     expect(harness.container.textContent).not.toContain("PRIVATE");
     expect(harness.container.textContent).not.toContain("could not be confirmed");
     expect(harness.container.querySelector(".ad-publication-confirmation")).toBeNull();
-    click(buttonByText(harness.container, "Close publication review"));
-    click(buttonByText(harness.container, "View issues"));
-    expect(post).toHaveBeenCalledTimes(1);
     click(buttonByText(harness.container, "Edit output value source"));
     await waitFor(() => expect(harness.onFocusDiagnostic).toHaveBeenCalledWith(expect.objectContaining({
       location: { providerKey: "elsa.activity-graph", jsonPointer: "/outputMappings/1/source" },
       subject: { kind: "ActivityDraft", id: "draft-1", revision: 3 }
     }), expect.any(HTMLButtonElement)));
     harness.render(4);
-    await waitFor(() => expect(harness.container.textContent).toContain("Review is out of date"));
-    click(harness.container.querySelector<HTMLButtonElement>(".studio-split-button-primary")!);
-    expect(harness.container.textContent).not.toContain("Edit output value source");
-    expect(post).toHaveBeenCalledTimes(1);
-  });
-
-  it("reopens an existing service failure without clearing it or retrying", async () => {
-    const post = vi.fn(async () => { throw new TypeError("private server details"); });
-    const flush = vi.fn(async () => ({ revision: 3, signature: "signature-3" }));
-    const harness = renderReview({ postJson: post, flushExactSavedRevision: flush });
     click(buttonByText(harness.container, "Review & publish"));
-    await waitFor(() => expect(harness.container.textContent).toContain("Publication preflight could not be confirmed"));
-    click(buttonByText(harness.container, "Close publication review"));
-    const retained = buttonByText(harness.container, "View details");
-    expect(retained.closest(".is-attention")).not.toBeNull();
-    click(retained);
-    await waitFor(() => expect(harness.container.querySelector('[role="dialog"]')).not.toBeNull());
-    expect(harness.container.textContent).toContain("Publication preflight could not be confirmed");
-    expect(harness.container.textContent).not.toContain("private server details");
-    expect(post).toHaveBeenCalledTimes(1);
-    expect(flush).toHaveBeenCalledTimes(1);
-    click(buttonByText(harness.container, "Prepare publication"));
+    expect(harness.container.textContent).not.toContain("Edit output value source");
     await waitFor(() => expect(post).toHaveBeenCalledTimes(2));
   });
 
@@ -281,13 +247,10 @@ describe("ActivityDefinitionPublicationReview toolbar mode", () => {
     const flushExactSavedRevision = vi.fn(async () => ({ revision: 3, signature: "signature-3" }));
     const harness = renderReview({ postJson: async url => url.endsWith("/publication-preflight") ? preflight() : Promise.reject(new Error(`Unexpected POST ${url}`)), flushExactSavedRevision });
     const trigger = buttonByText(harness.container, "Review & publish");
-    const entryName = trigger.getAttribute("aria-label") ?? trigger.textContent?.trim();
     trigger.focus();
     click(trigger);
 
     await waitFor(() => expect(buttonByText(harness.container, "Publish 1.0.0")).toBeTruthy());
-    const continuationTrigger = buttonByText(harness.container, "Review & publish");
-    const continuationName = continuationTrigger.getAttribute("aria-label") ?? continuationTrigger.textContent?.trim();
     expect(flushExactSavedRevision).toHaveBeenCalledTimes(1);
     expect(preflight).toHaveBeenCalledTimes(1);
     expect(harness.container.textContent).toContain("Additive");
@@ -300,12 +263,10 @@ describe("ActivityDefinitionPublicationReview toolbar mode", () => {
     expect(document.activeElement).toBe(trigger);
     expect(document.body.style.overflow).toBe("");
 
-    click(continuationTrigger);
+    click(trigger);
     await waitFor(() => expect(harness.container.querySelector('[role="dialog"]')).not.toBeNull());
     expect(flushExactSavedRevision).toHaveBeenCalledTimes(1);
     expect(preflight).toHaveBeenCalledTimes(1);
-    expect(entryName).toBe("Review & publish");
-    expect(continuationName).toBe("Review & publish");
     await harness.unmount();
   });
 
@@ -357,7 +318,7 @@ describe("ActivityDefinitionPublicationReview toolbar mode", () => {
     expect((buttonByText(harness.container, "Close publication review") as HTMLButtonElement).disabled).toBe(true);
     document.activeElement!.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
     expect(harness.container.querySelector('[role="dialog"]')).not.toBeNull();
-    harness.container.querySelector<HTMLButtonElement>(".studio-split-button-primary")!.focus();
+    buttonByText(harness.container, "Publish now").focus();
     document.activeElement!.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", bubbles: true, cancelable: true }));
     expect(harness.container.querySelector('[role="dialog"]')?.contains(document.activeElement)).toBe(true);
     expect(publicationPending).toHaveBeenCalledWith(true);
@@ -366,7 +327,6 @@ describe("ActivityDefinitionPublicationReview toolbar mode", () => {
     await waitFor(() => expect(publishRequest).not.toBeNull());
     resolvePublish(publicationReceipt(publishRequest));
     await waitFor(() => expect(harness.container.querySelector('[role="dialog"]')).toBeNull());
-    expect(harness.container.querySelector(".ad-publication-toolbar")).toBeNull();
     expect(harness.container.textContent).not.toContain("View publication");
     expect(harness.container.textContent).not.toContain("Published immutable version");
     expect(publicationPending.mock.calls.map(call => call[0])).toEqual([true, false]);
@@ -420,7 +380,12 @@ function renderReview({
   const container = document.createElement("div");
   document.body.appendChild(container);
   const root: Root = createRoot(container);
-  const render = (revision = 3) => flushSync(() => root.render(<QueryClientProvider client={queryClient}><ActivityDefinitionPublicationReview
+  const publication = React.createRef<ActivityPublicationHandle>();
+  const render = (revision = 3) => flushSync(() => root.render(<QueryClientProvider client={queryClient}>
+    <button type="button" onClick={() => publication.current?.review()}>Review & publish</button>
+    <button type="button" onClick={() => publication.current?.publish()}>Publish now</button>
+    <ActivityDefinitionPublicationReview
+    ref={publication}
     context={context}
     definitionId="definition-1"
     draftId="draft-1"
@@ -431,8 +396,7 @@ function renderReview({
     onPublicationPending={onPublicationPending}
     onPublished={vi.fn()}
     onFocusDiagnostic={onFocusDiagnostic}
-    onOpenVersion={vi.fn()}
-    mode="toolbar"
+    mode="dialog"
   /></QueryClientProvider>));
   render();
   let mounted = true;
@@ -554,14 +518,6 @@ function buttonByText(container: ParentNode, text: string) {
 
 function click(element: Element) {
   flushSync(() => element.dispatchEvent(new MouseEvent("click", { bubbles: true })));
-}
-
-function choosePublishMode(container: ParentNode, mode: "review" | "publish") {
-  click(container.querySelector<HTMLButtonElement>("[aria-label='Publish options']")!);
-  const option = [...document.body.querySelectorAll<HTMLButtonElement>("[role='menuitemradio']")]
-    .find(candidate => candidate.textContent?.trim() === (mode === "review" ? "Review & publish" : "Publish"));
-  if (!option) throw new Error(`Publish mode '${mode}' not found.`);
-  click(option);
 }
 
 async function waitFor(assertion: () => void) {

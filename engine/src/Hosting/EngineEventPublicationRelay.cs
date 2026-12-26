@@ -64,8 +64,14 @@ internal sealed class EngineEventPublicationRelay(IServiceScopeFactory scopes, T
             .FindAsync(scope, slotId, revision, cancellationToken);
     }
 
-    public ValueTask ApplyAsync(RuntimeEventPublication publication, CancellationToken cancellationToken) =>
-        ApplyAsync(scopes, publication, restore: false, cancellationToken);
+    public async ValueTask ApplyAsync(RuntimeEventPublication publication, CancellationToken cancellationToken)
+    {
+        try { await ApplyAsync(scopes, publication, restore: false, cancellationToken); }
+        catch (OperationCanceledException silent) when (!cancellationToken.IsCancellationRequested)
+        {
+            throw new TimeoutException($"The database did not answer within {ReadBudget} for the event publication of slot '{publication.SlotId}'.", silent);
+        }
+    }
 
     private async ValueTask ApplyAsync(IServiceScopeFactory runtimeScopes, RuntimeEventPublication publication,
         bool restore, CancellationToken cancellationToken)

@@ -22,8 +22,8 @@ internal abstract class ForwardingActivationSwitch(IWorkflowActivationSwitch inn
         CancellationToken cancellationToken = default) =>
         inner.TryDeactivateAsync(request, alsoServing, cancellationToken);
 
-    public virtual ValueTask<bool> TryDiscardAsync(WorkflowExecutableSourceReference reference, CancellationToken cancellationToken = default) =>
-        inner.TryDiscardAsync(reference, cancellationToken);
+    public virtual ValueTask<bool> TryDiscardAsync(string activationId, CancellationToken cancellationToken = default) =>
+        inner.TryDiscardAsync(activationId, cancellationToken);
 
     public virtual ValueTask<bool> TryRepairAsync(
         WorkflowActivationSlot slot,

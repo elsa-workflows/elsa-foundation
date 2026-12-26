@@ -9,7 +9,8 @@ namespace Elsa.Workflows.Runtime.Core.Contracts;
 /// <remarks>
 /// <para>
 /// <b>Invariant.</b> The activation a slot names serves through every projection store, no other activation of that slot
-/// serves, the activation it replaced has a retired source reference, and no activation serves with a retired reference.
+/// serves, and an activation's source reference is live exactly while its slot names it. A reference is stored retired and
+/// goes live with the switch, so what a stopped or failed call leaves behind never looks published or holds an artifact.
 /// Every operation keeps it by being one commit. It writes nothing when the slot is not where its caller expects it, or
 /// when a projection cannot be switched, so a refusal or a failure leaves everything as it was, and a process that stops
 /// after it leaves everything as it committed.
@@ -50,8 +51,7 @@ public interface IWorkflowActivationSwitch
     /// <summary>
     /// Moves the slot to <paramref name="request"/>'s activation by compare-and-swap, and in the same commit switches that
     /// activation's prepared projections on, switches the projections of the activation the slot named off, and retires
-    /// that activation's source reference as replaced. The activation's own reference is made live again if a call sharing
-    /// its activation id discarded it as failed meanwhile.
+    /// that activation's source reference as replaced. The activation's own reference goes live.
     /// </summary>
     /// <returns>
     /// The transition, naming the activation it replaced; or a refusal, which changed nothing, when the slot is not at the
@@ -67,14 +67,15 @@ public interface IWorkflowActivationSwitch
     /// Undoes <paramref name="revert"/>'s transition, which its caller made itself, in one commit: moves the slot back to
     /// the activation the transition replaced (or empties it when there was none) by compare-and-swap on the revision the
     /// transition produced, switches that activation's projections back on and restores its source reference, deletes
-    /// the projections of the activation the transition switched on, and retires that one's reference as failed.
+    /// the projections of the activation the transition switched on, and retires that one's reference.
     /// </summary>
     /// <returns><see langword="false"/>, having changed nothing, when the slot has moved on since the transition.</returns>
     ValueTask<bool> TryRevertAsync(WorkflowActivationRevert revert, CancellationToken cancellationToken = default);
 
     /// <summary>
-    /// Empties the slot by compare-and-swap, and in the same commit deletes the projections of the activation it named and
-    /// of each of <paramref name="alsoServing"/>: activations an earlier version left serving beside it.
+    /// Empties the slot by compare-and-swap, and in the same commit deletes the projections and retires the source references
+    /// of the activation it named and of each of <paramref name="alsoServing"/>: activations an earlier version left serving
+    /// beside it.
     /// </summary>
     /// <returns>The transition, naming the activation it cleared; or a refusal, which changed nothing.</returns>
     ValueTask<WorkflowActivationTransition> TryDeactivateAsync(
@@ -83,14 +84,12 @@ public interface IWorkflowActivationSwitch
         CancellationToken cancellationToken = default);
 
     /// <summary>
-    /// Discards an activation that did not reach the slot, in one commit: deletes its projections from every projection
-    /// store and retires its source reference as failed, unless it serves. An activation that serves was switched on with
-    /// the slot by a call that shares its activation id, so it is left to the slot: compensating it would leave the slot
-    /// naming an activation that serves nothing (#2251).
+    /// Discards an activation that did not reach the slot: deletes its projections from every projection store in one commit,
+    /// unless it serves. An activation that serves was switched on with the slot by a call that shares its activation id, so
+    /// it is left to the slot: compensating it would leave the slot naming an activation that serves nothing (#2251).
     /// </summary>
-    /// <param name="reference">The activation's source reference as its caller minted or resumed it; a reference with another identity is not retired.</param>
     /// <returns><see langword="false"/>, having changed nothing, when the activation serves.</returns>
-    ValueTask<bool> TryDiscardAsync(WorkflowExecutableSourceReference reference, CancellationToken cancellationToken = default);
+    ValueTask<bool> TryDiscardAsync(string activationId, CancellationToken cancellationToken = default);
 
     /// <summary>
     /// Repairs a slot a version before #2230 left on its way to serving. That version committed the slot transition before
@@ -98,8 +97,8 @@ public interface IWorkflowActivationSwitch
     /// activation that is prepared in every projection store, or switched on in some and prepared in the others
     /// (<c>WorkflowActivationSwitchRules.IsRepairable</c>). In one commit the repair switches
     /// that activation on where it is prepared, deletes the projections of each of <paramref name="alsoServing"/> and
-    /// retires their references as replaced, and makes the activation's own reference live again if it was retired as
-    /// failed. The slot itself is not written: it already says what serves, so a caller's expected revision stays valid.
+    /// retires their references as replaced, and makes the activation's own reference live. The slot itself is not written:
+    /// it already says what serves, so a caller's expected revision stays valid.
     /// </summary>
     /// <param name="slot">The slot as its caller read it; the repair is made only while the slot still stands so.</param>
     /// <param name="alsoServing">The other activations a projection store lists as serving the slot; not the slot's own.</param>

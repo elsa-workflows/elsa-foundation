@@ -38,6 +38,16 @@ export function inspectorTitle(page: Page) {
   return page.getByRole("complementary", { name: "Inspector", exact: true }).getByRole("heading", { level: 3 });
 }
 
+/** The tabs of the reusable activity editor: Designer, Inputs, Outputs, Outcomes, Variables and Code. */
+export function activityEditorViews(page: Page) {
+  return page.getByRole("tablist").filter({ has: page.getByRole("tab", { name: /^Outcomes/ }) });
+}
+
+/** The name of the workflow or the activity that is open in an editor. */
+export function editorTitle(page: Page) {
+  return page.locator(".studio-editor-header").getByRole("heading", { level: 2 });
+}
+
 /** A tab of the inspector: Inputs, Outputs and Settings of the selected activity, or Test run and Triggers of the workflow. */
 export function inspectorTab(page: Page, name: string) {
   return page.getByRole("tablist", { name: "Inspector", exact: true }).getByRole("tab", { name, exact: true });
@@ -103,4 +113,16 @@ export async function openIssues(page: Page): Promise<Locator> {
 
 export async function expectNoIssues(page: Page) {
   await expect(page.locator(".studio-editor-status-bar")).toHaveText("No issues", { timeout: 30_000 });
+}
+
+/** An input, output or outcome of a reusable activity: its table row, and the details below it, which this opens. */
+export async function openContractMember(page: Page, kind: "input" | "output" | "outcome", name: string) {
+  const toggle = page.getByRole("button", { name: new RegExp(`^(Show|Hide) ${kind} details for ${name}$`) });
+  if (await toggle.getAttribute("aria-expanded") !== "true") await toggle.press("Enter");
+  return { row: page.getByRole("row").filter({ has: toggle }), details: page.getByRole("region", { name: `${name} details`, exact: true }), toggle };
+}
+
+/** Edits that follow each other within 250 ms are one undo step. Wait before an edit that must be undone alone. */
+export async function untilNextUndoStep(page: Page) {
+  await page.waitForTimeout(300);
 }

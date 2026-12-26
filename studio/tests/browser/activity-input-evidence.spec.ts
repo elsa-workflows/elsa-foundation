@@ -104,11 +104,7 @@ for (const theme of ["light", "dark"]) {
       await outputsTab.press("Home");
       await expect(overviewTab).toBeFocused();
       await expect(overviewTab).toHaveAttribute("aria-selected", "true");
-      const outcomes = page.locator(".wf-instance-section").filter({ has: page.getByRole("heading", { name: /Outcomes/ }) });
-      await expect(outcomes.getByText("Succeeded", { exact: true })).toBeVisible();
-      await expect(outcomes.getByText("NeedsReview", { exact: true })).toBeVisible();
-      await expect(outcomes.getByRole("listitem")).toHaveCount(2);
-      await expect(outcomes.getByText("Outcome", { exact: true })).toHaveCount(0);
+      await expect(inspector.getByRole("definition").filter({ hasText: "NeedsReview" })).toHaveText("Succeeded, NeedsReview");
 
       expect(await inspector.evaluate(element => element.scrollWidth - element.clientWidth)).toBeLessThanOrEqual(1);
       expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(1);

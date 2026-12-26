@@ -1108,6 +1108,26 @@ public sealed partial class GraphActivityProviderTests
         Assert.Contains(diagnostics, x => x.Code == "activity.graph.outcome-mapping-required" && x.Location!.ReferenceKey == "fail");
     }
 
+    [Theory]
+    [InlineData("[]", true)]
+    [InlineData("[]", false, "\"Hello\"")]
+    [InlineData("""[{ "referenceKey": "text", "value": { "value": "", "expressionType": "Literal" } }]""", true)]
+    [InlineData("""[{ "referenceKey": "text", "value": { "value": "Hello", "expressionType": "Literal" } }]""", false)]
+    public async Task Draft_validation_reports_a_step_without_a_value_for_a_required_input(string inputs, bool expected, string? defaultValue = null)
+    {
+        var text = new InputDefinition("text", "Text", new("String"), null, "Text", null, false, IsRequired: true, DefaultValue: defaultValue is null ? null : ParseJson(defaultValue));
+        var provider = ProviderWithCatalog(new TypeKeyActivityCatalog()
+            .Add("activity-ver-complete", GraphActivityProvider.CompleteActivityTypeKey)
+            .Add("activity-ver-write", "test.write", text));
+        var step = $$"""{ "nodeId": "write", "activityVersionId": "activity-ver-write", "inputs": {{inputs}}, "outputs": [] }""";
+
+        var diagnostics = await provider.ValidateAsync(CompleteManifest(step), CompleteContract());
+
+        var missing = diagnostics.SingleOrDefault(x => x.Code == "activity.graph.required-input-missing");
+        Assert.Equal(expected, missing is not null);
+        if (missing is not null) Assert.EndsWith("/inputs", missing.Location!.JsonPointer);
+    }
+
     private static GraphActivityProvider ProviderWithCatalog(TypeKeyActivityCatalog catalog) =>
         new(
             new TestActivityStructureService(),

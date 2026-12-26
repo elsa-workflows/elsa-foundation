@@ -213,7 +213,7 @@ export async function activityDataCopyJourney(page: Page, info: TestInfo, captur
       const producer: Node = role === "whole" ? echo() : { nodeId: "producer", activityVersionId: customerVersion, inputs: [], outputs: [] };
       const created = await s.seed(`copy ${sequencePairs ? "sequence" : "flowchart"} ${role}`,
         s.root(sequencePairs ? [canonicalLeaf(producer), canonicalLeaf(consumerLeaf())] : [producer, consumerLeaf()], sequencePairs ? "sequence" : "flowchart"));
-      await s.settleContext(); await s.open(created); await s.openChooser();
+      await s.open(created); await s.openChooser();
       const projection = role === "whole" ? "Result" : "Customer";
       await s.chooser().getByRole("option").filter({ has: page.locator(".wf-data-chooser-option-label", { hasText: new RegExp(`› ${projection}$`) }) }).click();
       if (role === "member") await s.commit(created, member, () => s.chooser().getByRole("option", { name: /^customerId/ }).click());
@@ -441,7 +441,7 @@ export async function activityDataCopyJourney(page: Page, info: TestInfo, captur
     consumer.inputs = [{ referenceKey: "text", value: selected }];
     const root = s.root(valid ? [echo(), consumer] : [consumer]); root.nodeId = `external-${info.project.name}-${Date.now()}`;
     const created = await s.seed(`consumer-only ${valid}`, root);
-    await s.settleContext(); await s.open(created); await capture(page, info, valid ? "external-valid-original" : "external-invalid-original");
+    await s.open(created); await capture(page, info, valid ? "external-valid-original" : "external-invalid-original");
     await s.canvas(); await node("consumer").press("ControlOrMeta+d");
     await waitCount(created, valid ? 4 : 3);
     const copiedConsumer = (await s.saved(created)).state.rootActivity.structure!.payload.activities.at(-1)!;
@@ -459,7 +459,7 @@ export async function activityDataCopyJourney(page: Page, info: TestInfo, captur
         mainHostData(), created.definition.id, root.nodeId, "--require-published"], { encoding: "utf8" }));
       boundaries.push({ kind: "published-store-positive-control", definitionId: created.definition.id, rootNodeId: root.nodeId, stores: publishedStores });
       const destination = await s.seed("resource-local same IDs", s.root([echo(), consumerLeaf()]));
-      await s.settleContext(); await s.open(destination); const before = (await s.saved(destination)).state;
+      await s.open(destination); const before = (await s.saved(destination)).state;
       await s.canvas(); await node("consumer").press("ControlOrMeta+v");
       expect((await s.saved(destination)).state).toEqual(before);
       await expect(page.locator(".wf-sequence-step")).toHaveCount(2);

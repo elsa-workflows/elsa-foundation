@@ -108,7 +108,6 @@ internal sealed class WorkflowVersionDeletionGuard(
         var restorable = false;
         foreach (var slot in await slots.ListByDefinitionAsync(definitionId, cancellationToken))
         {
-            // An interrupted publish or unpublish can leave a slot active while its publication is retired.
             if (slot.ActiveActivationId is { } active)
             {
                 if (activations.Contains(active)) return Use.Published;

@@ -638,7 +638,7 @@ describe("Activity Definitions experience", () => {
     const row = rendered.container.querySelector<HTMLElement>("[role='row'][tabindex='0']")!;
     row.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
 
-    await waitForText(rendered.container, "Saved revision 3");
+    await waitForEditor(rendered.container);
     expect(rendered.container.textContent).toContain("Visual graph editor");
     expect(rendered.container.querySelector(".ad-workbench")).toBeNull();
     expect(new URLSearchParams(window.location.search).get("definition")).toBe("definition-1");
@@ -646,12 +646,9 @@ describe("Activity Definitions experience", () => {
     expect(getJson.mock.calls.some(([url]) => url.includes("/drafts?"))).toBe(true);
     expect(getJson.mock.calls.some(([url]) => url === "/design/activities/drafts/draft-1")).toBe(true);
     expect(postJson).not.toHaveBeenCalled();
-    const history = rendered.container.querySelector<HTMLDetailsElement>(".ad-authoring-history")!;
-    expect(history.open).toBe(false);
-    click(history.querySelector("summary")!);
-    expect(history.open).toBe(true);
-    expect([...history.querySelectorAll("button")].map(button => button.textContent?.trim())).toEqual(["Drafts", "Versions", "Used by", "Details"]);
-    click(buttonByText(history, "Details"));
+    const items = managementMenu(rendered.container);
+    expect(items.map(item => item.textContent)).toEqual(expect.arrayContaining(["Drafts", "Versions", "Used by", "Details"]));
+    click(items.find(item => item.textContent === "Details")!);
     await waitForText(rendered.container, "Build your activity");
     expect(new URLSearchParams(window.location.search).get("section")).toBe("overview");
     expect(rendered.container.textContent).toContain("Contoso.InvoiceEvaluator");
@@ -702,14 +699,14 @@ describe("Activity Definitions experience", () => {
     await waitForText(rendered.container, "Display name");
     change(controlByLabel<HTMLInputElement>(rendered.container, "Display name"), displayName);
     click(await enabledButton(rendered.container, "Create"));
-    await waitForText(rendered.container, "Saved revision 1");
+    await waitForEditor(rendered.container);
     expect(rendered.container.textContent).toContain("Visual graph editor");
     expect(new URLSearchParams(window.location.search).get("draft")).toBe("draft-1");
     expect(postJson).toHaveBeenCalledTimes(1);
     expect(postJson).toHaveBeenCalledWith("/design/activities/definitions", expect.objectContaining({ displayName }));
 
     // Return immediately, without Refresh or waiting for the host's cache freshness window to expire.
-    click(elementByText(rendered.container, "Activity Definitions"));
+    click(elementByText(rendered.container, "Activity definitions"));
     await vi.waitFor(() => expect(collectionRequests()).toHaveLength(2));
     await waitFor(() => expect(rendered.container.querySelector('[role="row"][aria-label="Open Activity Definition New invoice evaluator"]')).not.toBeNull());
     expect(new URLSearchParams(window.location.search).has("definition")).toBe(false);
@@ -750,11 +747,11 @@ describe("Activity Definitions experience", () => {
     const pushState = vi.spyOn(window.history, "pushState");
 
     click(rendered.container.querySelector<HTMLElement>("[role='row'][tabindex='0']")!);
-    await waitForText(rendered.container, "Saved revision 3");
+    await waitForEditor(rendered.container);
     expect(window.history.state.unrelatedHostState).toBe("keep-me");
     const originCollection = JSON.parse(JSON.stringify(window.history.state.elsaActivityDefinitions.collection));
     const requestCountBeforeReturn = getJson.mock.calls.length;
-    click(elementByText(rendered.container, "Activity Definitions"));
+    click(elementByText(rendered.container, "Activity definitions"));
     await waitForText(rendered.container, "Second evaluator");
     expect(pushState).toHaveBeenCalled();
     expect(window.history.state.elsaActivityDefinitions.collection).toEqual(originCollection);
@@ -810,7 +807,7 @@ describe("Activity Definitions experience", () => {
     expect(firstOrigin.elsaActivityDefinitions.collection.entryId).not.toBe(secondOrigin.elsaActivityDefinitions.collection.entryId);
 
     click(rendered.container.querySelector<HTMLElement>("[role='row'][tabindex='0']")!);
-    await waitForText(rendered.container, "Saved revision 3");
+    await waitForEditor(rendered.container);
     window.history.replaceState(secondOrigin, "", "/workflows/activity-definitions");
     window.dispatchEvent(new PopStateEvent("popstate"));
     await waitForText(rendered.container, "Invoice evaluator");
@@ -888,7 +885,7 @@ describe("Activity Definitions experience", () => {
     await rendered.unmount();
   }, 15000);
 
-  it("keeps its collection context when a dirty editor vetoes browser Back", async () => {
+  it("returns to the list as it was after the author discards an unsaved edit", async () => {
     const activityEditor: StudioActivityDefinitionImplementationEditorContribution = {
       ...graphContribution(),
       component: ({ value, onChange, readOnly }) => {
@@ -911,25 +908,15 @@ describe("Activity Definitions experience", () => {
     change(rendered.container.querySelector<HTMLInputElement>("input[placeholder='Name, type key, or category']")!, "origin history search");
     await waitFor(() => expect(getJson.mock.calls.some(([url]) => String(url).includes("search=origin+history+search"))).toBe(true));
     click(rendered.container.querySelector<HTMLElement>("[role='row'][tabindex='0']")!);
-    await waitForText(rendered.container, "Saved revision 3");
+    await waitForEditor(rendered.container);
     expect(rendered.container.querySelector(".ad-workbench")).toBeNull();
     click(buttonByText(rendered.container, "Edit implementation"));
-    await waitForText(rendered.container, "Save failed");
+    await waitFor(() => expect(saveState(rendered.container)).toBe("failed"));
     const editorCollection = JSON.parse(JSON.stringify(window.history.state.elsaActivityDefinitions.collection));
-    const editorSearch = window.location.search;
 
-    const pushState = vi.spyOn(window.history, "pushState");
-    window.history.back();
-    await waitFor(() => expect(pushState).toHaveBeenCalled());
-    expect(window.location.search).toBe(editorSearch);
-    expect(rendered.container.textContent).toContain("Edit implementation 1");
-    expect(rendered.container.textContent).toContain("Save failed");
-    expect(window.history.state.elsaActivityDefinitions.collection).toEqual(editorCollection);
-    pushState.mockRestore();
-
-    click(buttonByText(rendered.container, "Discard local changes and return"));
-    await waitForText(rendered.container, "Invoice evaluator");
-    expect(new URLSearchParams(window.location.search).has("definition")).toBe(false);
+    setDialogs({ confirm: async () => true, prompt: async () => null, alert: async () => undefined });
+    click(elementByText(rendered.container, "Activity definitions"));
+    await waitFor(() => expect(new URLSearchParams(window.location.search).has("definition")).toBe(false));
     expect(window.location.pathname).toBe("/workflows/activity-definitions");
     expect(window.history.state.elsaActivityDefinitions.collection).toEqual(editorCollection);
     expect(rendered.container.querySelector<HTMLInputElement>("input[placeholder='Name, type key, or category']")?.value).toBe("origin history search");
@@ -967,7 +954,7 @@ describe("Activity Definitions experience", () => {
     const baseUrl = rendered.baseUrl;
     const originCollection = originState.elsaActivityDefinitions.collection;
     click(rendered.container.querySelector<HTMLElement>("[role='row'][tabindex='0']")!);
-    await waitForText(rendered.container, "Saved revision 3");
+    await waitForEditor(rendered.container);
     await rendered.unmount();
 
     changedScope = true;
@@ -1046,7 +1033,7 @@ describe("Activity Definitions experience", () => {
     const originState = JSON.parse(JSON.stringify(window.history.state));
 
     click(rendered.container.querySelector<HTMLElement>("[role='row'][tabindex='0']")!);
-    await waitForText(rendered.container, "Saved revision 3");
+    await waitForEditor(rendered.container);
     changedScope = true;
     if (scopeChange === "authentication") window.dispatchEvent(new Event(authSessionStartedEvent));
     else rendered.setBaseUrl("test://activity-definitions-new-authority");
@@ -1089,7 +1076,7 @@ describe("Activity Definitions experience", () => {
     click(primaryAction);
     expect(new URLSearchParams(window.location.search).get("section")).toBe("editor");
     expect(new URLSearchParams(window.location.search).get("draft")).toBe("draft-1");
-    await waitForText(rendered.container, "Saved revision 3");
+    await waitForEditor(rendered.container);
     openHistorySection(rendered.container, "Details");
     await waitForText(rendered.container, "Build your activity");
     expect(new URLSearchParams(window.location.search).has("draft")).toBe(false);
@@ -2032,7 +2019,7 @@ describe("Activity Definitions experience", () => {
     queryClient.setQueryData(activityDesignKeys.definition("inactive"), definition({ definitionId: "inactive", displayName: "Inactive identity" }));
     const path = "/workflows/activity-definitions?definition=definition-1&section=editor&draft=draft-1";
     let rendered = renderPage(getJson, queryClient, path, undefined, [graphContribution()]);
-    await waitFor(() => expect(rendered.container.querySelector("#activity-draft-title")?.textContent).toBe("Before authority change"));
+    await waitFor(() => expect(editorTitle(rendered.container)).toBe("Before authority change"));
     const initialReads = reads;
     mode = "pending";
     if (scope === "session") window.dispatchEvent(new Event(authSessionStartedEvent));
@@ -2051,7 +2038,7 @@ describe("Activity Definitions experience", () => {
     expect(rendered.container.textContent).not.toContain("Before authority change");
     expect(queryClient.getQueryData(activityDesignKeys.definition("inactive"))).toBeNull();
     resolveMetadata(definition({ displayName: "Current authorized name" }));
-    await waitFor(() => expect(rendered.container.querySelector("#activity-draft-title")?.textContent).toBe("Current authorized name"));
+    await waitFor(() => expect(editorTitle(rendered.container)).toBe("Current authorized name"));
     expect(new URLSearchParams(window.location.search).get("draft")).toBe("draft-1");
 
     const readsBeforeDenial = reads;
@@ -2496,10 +2483,13 @@ function forkReceipt() {
   };
 }
 
+function managementMenu(container: HTMLElement) {
+  click(elementByText(container, "More activity actions"));
+  return [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')];
+}
+
 function openHistorySection(container: HTMLElement, section: string) {
-  const history = container.querySelector<HTMLDetailsElement>(".ad-authoring-history")!;
-  click(history.querySelector("summary")!);
-  click(buttonByText(history, section));
+  click(managementMenu(container).find(item => item.textContent === section)!);
 }
 
 function buttonByText(container: HTMLElement, text: string) {
@@ -2509,7 +2499,7 @@ function buttonByText(container: HTMLElement, text: string) {
 }
 
 function elementByText(container: HTMLElement, text: string) {
-  const element = [...container.querySelectorAll<HTMLElement>("a, button")].find(candidate => candidate.textContent?.includes(text));
+  const element = [...container.querySelectorAll<HTMLElement>("a, button")].find(candidate => candidate.textContent?.includes(text) || candidate.getAttribute("aria-label") === text);
   if (!element) throw new Error(`Link or button '${text}' not found.`);
   return element;
 }
@@ -2531,5 +2521,8 @@ function controlByLabel<T extends HTMLInputElement | HTMLSelectElement | HTMLTex
   if (!control) throw new Error(`Control labelled '${text}' not found.`);
   return control as T;
 }
+function editorTitle(container: HTMLElement) { return container.querySelector(".studio-editor-header h2")?.textContent; }
+function saveState(container: HTMLElement) { return container.querySelector<HTMLElement>(".studio-editor-state [data-state]")?.dataset.state; }
+async function waitForEditor(container: HTMLElement) { await waitFor(() => expect(saveState(container)).toBe("saved")); }
 async function waitForText(container: HTMLElement, text: string) { await waitFor(() => { if (!container.textContent?.includes(text)) throw new Error(`Waiting for '${text}'.`); }); }
 async function waitFor(assertion: () => void) { await vi.waitFor(assertion, { timeout: 10_000 }); }

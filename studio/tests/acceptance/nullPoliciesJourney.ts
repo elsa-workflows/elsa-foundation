@@ -4,7 +4,7 @@ import { resolve } from "node:path";
 import { expect, type Locator, type Page, type TestInfo } from "@playwright/test";
 import { runStatus } from "./runStatus";
 import { executeWorkflow } from "./executeWorkflow.mjs";
-import { editorViews, inspectorCloser } from "../workflowEditor";
+import { activityEditorViews, editorViews, inspectorCloser } from "../workflowEditor";
 
 type Capture = (page: Page, info: TestInfo, name: string) => Promise<void>;
 type Member = { referenceKey: string; name: string; type: { alias: string }; isRequired: boolean; default: { syntax: string; value: unknown } | null };
@@ -122,7 +122,7 @@ export async function nullPoliciesJourney(page: Page, info: TestInfo, capture: C
   const row = (key = "note") => page.locator(`[data-contract-row-kind="input"][data-contract-reference-key="${key}"]`);
   // The Required checkbox lives in the input's editor, which inputs() opens; the row itself is a read-only summary.
   const required = () => page.locator('input[data-contract-field="isRequired"][aria-label="note required"]');
-  const views = () => page.getByRole("tablist", { name: "Activity Definition authoring views" });
+  const views = () => activityEditorViews(page);
   async function activate(control: Locator, name: string) {
     await expect(control).toBeEnabled();
     // The editor can still replace a control while its draft loads, which drops the focus.
@@ -153,11 +153,6 @@ export async function nullPoliciesJourney(page: Page, info: TestInfo, capture: C
   async function chooseDefault(value: string) {
     const control = page.getByRole("combobox", { name: "Default", exact: true });
     await selectWithKeyboard(control, value);
-  }
-  async function apply() {
-    const button = page.getByRole("button", { name: "Apply default", exact: true });
-    await expect(button).toBeEnabled(); await page.keyboard.press("Tab"); await expect(button).toBeFocused(); await page.keyboard.press("Enter");
-    keyboardActions.push("Tab to Apply default; Enter");
   }
   try {
     const emptyActivity = await api<{ definition: { definitionId: string }; draft: { draftId: string } }>("/design/activities/definitions", "POST", {
@@ -192,13 +187,12 @@ export async function nullPoliciesJourney(page: Page, info: TestInfo, capture: C
     await expect(page.getByText("Allow null", { exact: true })).toHaveCount(0);
     await capture(page, info, "reference");
     await chooseDefault("literal");
-    const value = page.getByRole("textbox", { name: "Value", exact: true });
+    const value = page.getByRole("textbox", { name: "Default value", exact: true });
     await page.keyboard.press("Tab"); await expect(value).toBeFocused();
-    keyboardActions.push("Tab from Default to Value");
-    await page.keyboard.type("saved default"); await apply();
+    keyboardActions.push("Tab from Default to Default value");
+    await page.keyboard.type("saved default");
     await expect.poll(async () => (await note()).default?.value).toBe("saved default");
     await expect(required()).not.toBeChecked(); await expect(required()).toBeDisabled();
-    await expect(page.getByText("A member with a default is optional", { exact: true })).toBeVisible();
     await capture(page, info, "contract-default");
     await page.reload(); await inputs();
     await expect(required()).not.toBeChecked(); await expect(required()).toBeDisabled();
@@ -207,24 +201,15 @@ export async function nullPoliciesJourney(page: Page, info: TestInfo, capture: C
     // This is a real old stored contract, in the disposable owned database; no HTTP response or UI is substituted.
     proof.legacySeed = JSON.parse(execFileSync("python3", [resolve("../tools/ux-acceptance/seed_s2_legacy_contract.py"), process.env.UX_ACCEPTANCE_OWNED_ROOT!, created.draft.draftId, "note"], { encoding: "utf8" }));
     await page.reload(); await inputs();
-    await expect(required()).toBeChecked(); await expect(required()).toBeDisabled();
-    const recover = page.getByRole("button", { name: "Make optional", exact: true });
-    await captureAt(recover, "contract-legacy-recovery");
-    await activate(recover, "Make optional");
+    await expect(required()).toBeChecked();
+    await captureAt(required(), "contract-legacy-recovery");
+    await required().focus(); await page.keyboard.press("Space");
     await expect.poll(async () => (await note()).isRequired).toBe(false);
     expect((await note()).default?.value).toBe("saved default");
     await capture(page, info, "contract-recovery");
-    await chooseDefault("none"); await apply(); await expect.poll(async () => (await note()).default).toBeNull();
+    await chooseDefault("none"); await expect.poll(async () => (await note()).default).toBeNull();
     await expect(required()).toBeEnabled(); await required().focus(); await page.keyboard.press("Space");
     await expect.poll(async () => (await note()).isRequired).toBe(true);
-    // A local candidate is cancelled by restoring No default, without applying it.
-    await chooseDefault("literal"); await page.keyboard.press("Tab"); await expect(value).toBeFocused();
-    await page.keyboard.type("not saved"); await page.keyboard.press("Shift+Tab");
-    await expect(page.getByRole("combobox", { name: "Default", exact: true })).toBeFocused();
-    keyboardActions.push("Tab to Value; Shift+Tab to Default; cancel without applying");
-    await chooseDefault("none");
-    expect((await note()).default).toBeNull();
-    await expect(page.getByRole("combobox", { name: "Default", exact: true })).toBeFocused();
     await capture(page, info, "contract-required");
 
     await activate(views().getByRole("tab", { name: /^Outputs/ }), "Activity Outputs tab");
@@ -244,7 +229,7 @@ export async function nullPoliciesJourney(page: Page, info: TestInfo, capture: C
     await captureAt(page.locator('[data-contract-row-kind="output"][data-contract-reference-key="number-result"]').locator('[data-contract-field="type.alias"]'), "activity-number-output-reopened");
     await inputs();
 
-    await activate(page.getByRole("button", { name: "Test Run", exact: true }), "Open Test Run");
+    await activate(page.getByRole("button", { name: "Test run", exact: true }), "Open Test Run");
     const dialog = page.getByRole("dialog");
     const runTest = dialog.getByRole("button", { name: "Run test", exact: true });
     await expect(runTest).toBeEnabled(); const beforeActivity = requests.length;
@@ -260,12 +245,12 @@ export async function nullPoliciesJourney(page: Page, info: TestInfo, capture: C
     await activate(dialog.getByRole("button", { name: "Close", exact: true }).first(), "Close Test Run");
 
     // A type edit must persist and change the reopened test-drive contract.
-    const countType = () => page.locator('section[data-contract-kind="input"][data-contract-reference-key="count"] [data-contract-field="type.alias"]');
+    const countType = () => row("count").locator('[data-contract-field="type.alias"]');
     await inputs("count", "Count"); await countType().selectOption("String");
     await expect.poll(async () => (await saved()).contract.inputs.find(member => member.referenceKey === "count")!.type.alias).toBe("String");
     await page.reload(); await inputs("count", "Count");
     await expect(countType()).toHaveValue("String");
-    await activate(page.getByRole("button", { name: "Test Run", exact: true }), "Open Test Run");
+    await activate(page.getByRole("button", { name: "Test run", exact: true }), "Open Test Run");
     await selectWithKeyboard(dialog.getByRole("combobox", { name: "Note", exact: true }), "Null");
     const changedCount = dialog.getByRole("combobox", { name: "Count", exact: true });
     await expect(changedCount.locator('option[value="Null"]')).toBeEnabled();
@@ -275,7 +260,7 @@ export async function nullPoliciesJourney(page: Page, info: TestInfo, capture: C
     expect(nullableOmission.request.body).toMatchObject({ inputs: { count: { state: "Absent" }, note: { state: "Present", value: null } } });
     // A completed Activity Test Run displays result evidence instead of editable inputs. Reopen to enter another value.
     await activate(dialog.getByRole("button", { name: "Close", exact: true }).first(), "Close omission Test Run");
-    await activate(page.getByRole("button", { name: "Test Run", exact: true }), "Reopen nullable Test Run");
+    await activate(page.getByRole("button", { name: "Test run", exact: true }), "Reopen nullable Test Run");
     await selectWithKeyboard(dialog.getByRole("combobox", { name: "Note", exact: true }), "Null");
     await selectWithKeyboard(changedCount, "Null");
     await capture(page, info, "contract-type-nullable");
@@ -286,7 +271,7 @@ export async function nullPoliciesJourney(page: Page, info: TestInfo, capture: C
     await countType().selectOption("Int32");
     await expect.poll(async () => (await saved()).contract.inputs.find(member => member.referenceKey === "count")!.type.alias).toBe("Int32");
     await page.reload(); await inputs();
-    await activate(page.getByRole("button", { name: "Test Run", exact: true }), "Open Test Run");
+    await activate(page.getByRole("button", { name: "Test run", exact: true }), "Open Test Run");
     await selectWithKeyboard(dialog.getByRole("combobox", { name: "Note", exact: true }), "Null");
     await selectWithKeyboard(dialog.getByRole("combobox", { name: "Count", exact: true }), "Null");
     await capture(page, info, "contract-value-type-null");
@@ -490,13 +475,11 @@ export async function nullPoliciesJourney(page: Page, info: TestInfo, capture: C
     const preflight = await api<{ isPublishable: boolean; reviewToken: string; minimumVersion: string; definitionHeadVersionId: string | null; diagnostics: unknown[] }>(`/design/activities/drafts/${activity.draftId}/publication-preflight`, "POST", { expectedDraftRevision: activity.revision, expectedDefinitionHeadVersionId: null });
     expect(preflight.isPublishable, JSON.stringify(preflight.diagnostics)).toBe(true);
     const activityPublication = await api<{ outcome: { definitionVersionId: string } }>(`/design/activities/drafts/${activity.draftId}/publish`, "POST", { expectedDraftRevision: activity.revision, expectedDefinitionHeadVersionId: preflight.definitionHeadVersionId, version: preflight.minimumVersion, reviewToken: preflight.reviewToken, idempotencyKey: crypto.randomUUID() });
-    await page.goto(activityRoute); await inputs(); await expect(required()).toBeDisabled(); await expect(page.getByRole("combobox", { name: "Default", exact: true })).toBeDisabled();
-    await capture(page, info, "contract-readonly");
-    await activate(views().getByRole("tab", { name: /^Outputs/ }), "Read-only Activity Outputs");
-    await expect(nullableOutput().locator('[data-contract-field="type.alias"]')).toBeDisabled();
-    await expect(page.locator('[data-contract-row-kind="output"][data-contract-reference-key="number-result"]').locator('[data-contract-field="type.alias"]')).toBeDisabled();
-    await captureAt(nullableOutput().locator('[data-contract-field="type.alias"]'), "contract-output-readonly");
-    await captureAt(page.locator('[data-contract-row-kind="output"][data-contract-reference-key="number-result"]').locator('[data-contract-field="type.alias"]'), "contract-number-output-readonly");
+    await page.goto(activityRoute); await inputs(); await expect(required()).toBeChecked();
+    await capture(page, info, "contract-published");
+    await activate(views().getByRole("tab", { name: /^Outputs/ }), "Published Activity Outputs");
+    await expect(nullableOutput().locator('[data-contract-field="type.alias"]')).toHaveValue("String");
+    await captureAt(nullableOutput().locator('[data-contract-field="type.alias"]'), "contract-output-published");
 
     await page.goto(`/workflows/activity-definitions?definition=${created.definition.definitionId}&section=versions&version=${activityPublication.outcome.definitionVersionId}`);
     const historical = () => page.getByRole("region", { name: "Selected exact version", exact: true }).locator(".ad-historical-contract");
