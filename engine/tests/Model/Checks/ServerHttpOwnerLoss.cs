@@ -19,7 +19,7 @@ internal static class ServerHttpOwnerLoss
 {
     private const string Tenant = "approval";
     private const string Receiver = "http-owner-loss-receiver";
-    // The first owner renews nothing, so its lease has to outlast the start of the standby process on a busy machine.
+    // The first owner renews nothing after its pause, so its lease has to outlast what comes before its exit, also on a busy machine.
     private static readonly TimeSpan Lease = TimeSpan.FromSeconds(12);
     private sealed record LeaseImage(string Owner, long Epoch, long Position, long Until, long Now);
 
@@ -74,6 +74,9 @@ internal static class ServerHttpOwnerLoss
         }
         await app.StartAsync(stop);
         using var client = new HttpClient { BaseAddress = new Uri(app.Urls.Single()) };
+        // The original owner's lease only lasts while it renews it, so the standby starts before the caller and that owner's pause.
+        await using var standby = OwnerProcess.Start("resume", actor, heldEvent);
+        await standby.ExpectAsync("waiting", stop);
         var response = ObserveResponseAsync();
         Message pending;
         while (true)
@@ -90,9 +93,6 @@ internal static class ServerHttpOwnerLoss
         Require(replyRoute.Node == Receiver,
             "The enrolled input must address the original HTTP receiver.");
 
-        // The original owner renews its lease once more before it pauses, so the standby must have started by then.
-        await using var standby = OwnerProcess.Start("resume", actor, heldEvent);
-        await standby.ExpectAsync("waiting", stop);
         await original.SendAsync($"approve {pending.InboxKey.Id}", stop);
         await original.ExpectAsync(after ? "landed" : "prepared", stop);
         Require(!response.IsCompleted, "The caller must still be waiting when the original owner pauses.");
@@ -295,7 +295,7 @@ internal static class ServerHttpOwnerLoss
         await using (activation)
         {
             Console.WriteLine($"owned {worker.Fences.Single().Epoch}");
-            while (await Console.In.ReadLineAsync(stop) is { } command && command != "stop")
+            while (await ReadCommandAsync() is { } command && command != "stop")
             {
                 int revision;
                 if (command == "birth") revision = 1;
@@ -313,6 +313,13 @@ internal static class ServerHttpOwnerLoss
         await carrier.Relay.FlushAsync(stop);
         carrier.RequireHealthy();
         return 0;
+
+        async Task<string?> ReadCommandAsync()
+        {
+            var command = Task.Run(Console.In.ReadLine);
+            while (await Task.WhenAny(command, Task.Delay(1_000, stop)) != command) await host.HeartbeatAsync(Lease, stop);
+            return await command;
+        }
 
         async Task<bool> ApprovalSettledAsync()
         {
