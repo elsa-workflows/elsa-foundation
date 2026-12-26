@@ -10,18 +10,18 @@ namespace Kernel.EntityFramework;
 /// <summary>What the owner of a partition reads of its workflows, and marks in their inboxes.</summary>
 internal static class OwnedWorkflows
 {
-    /// <summary>The workflows with an id in <paramref name="actors"/> or a reference in <paramref name="references"/>, in one partition when it is set.</summary>
-    internal static async Task<List<WorkerRoot>> FindAsync(ActorFoundationDbContext engine, int? partition, string[] actors, string[] references,
+    /// <summary>The workflows with an id in <paramref name="actors"/> or a reference in <paramref name="references"/>.</summary>
+    internal static async Task<List<WorkerRoot>> FindAsync(ActorFoundationDbContext engine, string[] actors, string[] references,
         CancellationToken token) =>
-        [.. (await In(engine, partition).Where(birth => actors.Contains(birth.Actor) || references.Contains(birth.Reference))
+        [.. (await Births(engine).Where(birth => actors.Contains(birth.Actor) || references.Contains(birth.Reference))
             .ToListAsync(token)).Select(ToRoot)];
 
-    /// <summary>The checkpoints of the workflows <paramref name="actors"/>, in one partition when it is set. One that is deleted or has not run yet has none.</summary>
-    internal static async Task<List<(WorkerRoot Root, RootImage Image)>> LoadAsync(ActorFoundationDbContext engine, int? partition, string[] actors,
+    /// <summary>The checkpoints of the workflows <paramref name="actors"/>. One that is deleted or has not run yet has none.</summary>
+    internal static async Task<List<(WorkerRoot Root, RootImage Image)>> LoadAsync(ActorFoundationDbContext engine, string[] actors,
         CancellationToken token)
     {
         var rows = await (
-            from birth in In(engine, partition)
+            from birth in Births(engine)
             join workflow in engine.Set<StoredActor>() on birth.Actor equals workflow.Id
             where actors.Contains(birth.Actor) && !workflow.Retired
             select new { birth, workflow }).ToListAsync(token);
@@ -42,11 +42,7 @@ internal static class OwnedWorkflows
                 if (trial) set.SetProperty(message => message.Trial, epoch);
             }, token);
 
-    private static IQueryable<RootBirthEntity> In(ActorFoundationDbContext engine, int? partition)
-    {
-        var births = engine.Set<RootBirthEntity>().AsNoTracking();
-        return partition is { } only ? births.Where(birth => birth.Partition == only) : births;
-    }
+    private static IQueryable<RootBirthEntity> Births(ActorFoundationDbContext engine) => engine.Set<RootBirthEntity>().AsNoTracking();
 
     private static WorkerRoot ToRoot(RootBirthEntity birth) => new(birth.Tenant, birth.Reference, birth.Actor, birth.Partition, birth.Fingerprint);
 }

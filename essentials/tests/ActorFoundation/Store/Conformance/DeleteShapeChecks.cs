@@ -31,7 +31,7 @@ internal static class DeleteShapeChecks
             Context.That(rows.SequenceEqual((await c.S.LoadAsync(rows.Select(r=>r.Id).ToArray())).OrderBy(r=>Array.FindIndex(rows,x=>x.Id==r.Id))),"malformed Delete changed a seeded actor");
             Context.That(journal.SequenceEqual(await c.S.ReadJournalAsync(0,0,100)) && inbox.SequenceEqual(await c.All(0)) &&
                 waits.SequenceEqual(await c.S.FindSubscriptionsAsync("delete-key-"+serial)),"malformed Delete leaked history/send/wait");
-            Context.Equal(position,(await c.S.ProjectedAsync(0)).Written,"malformed Delete advanced position");
+            await c.IsAt(0,lease.Epoch,position,"after a malformed Delete");
         }
         foreach(var bad in malformed)await Refuse(bad);
         foreach(var expected in new long?[]{null,0,-1,1,long.MinValue,long.MaxValue})

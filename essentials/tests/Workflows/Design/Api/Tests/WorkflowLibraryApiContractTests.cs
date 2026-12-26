@@ -956,8 +956,8 @@ public sealed partial class WorkflowLibraryApiContractTests
             return Task.FromResult(new WorkflowLibraryPage(rows, visible.Length > query.PageSize ? "next-page" : null, visible.Length));
         }
         public Task<WorkflowOrganization?> GetOrganizationAsync(string definitionId, CancellationToken cancellationToken = default) => Task.FromResult<WorkflowOrganization?>(Organization(definitionId));
-        public Task<IReadOnlyDictionary<string, string>> GetVersionLabelsAsync(IReadOnlyList<string> versionIds, CancellationToken cancellationToken = default)
-        { RequestedVersionIds = versionIds; return Task.FromResult<IReadOnlyDictionary<string, string>>(new Dictionary<string, string> { ["version-published"] = "1.0.0" }); }
+        public Task<IReadOnlyDictionary<string, WorkflowDefinitionVersionProjection>> GetVersionsAsync(IReadOnlyList<string> versionIds, CancellationToken cancellationToken = default)
+        { RequestedVersionIds = versionIds; return Task.FromResult<IReadOnlyDictionary<string, WorkflowDefinitionVersionProjection>>(new Dictionary<string, WorkflowDefinitionVersionProjection> { ["version-published"] = new("version-published", "1.0.0", EqualsDraft: true) }); }
         public Task<WorkflowOrganization> ReplaceTagsAsync(string definitionId, string revision, IReadOnlyList<WorkflowTagAssignment> tags, string actorId, string operationKey, CancellationToken cancellationToken = default)
         {
             DefinitionId = definitionId; Revision = revision; Actor = actorId; OperationKey = operationKey;

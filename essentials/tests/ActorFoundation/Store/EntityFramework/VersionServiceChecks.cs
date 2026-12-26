@@ -26,13 +26,8 @@ internal static class VersionServiceChecks
         var original = await ReadServiceRowsAsync();
         (string Operation, Func<Task> Call)[] services =
         [
-            ("projector position", () => store.ProjectedAsync(0).AsTask()),
             ("partition journal", () => store.ReadJournalAsync(0, 0, 8).AsTask()),
-            ("actor journal", () => store.ReadJournalOfAsync(0, actor, 0).AsTask()),
-            ("write projection", () => store.ProjectAsync(0, 0, 1, [journal]).AsTask()),
-            ("read views", () => store.ReadViewsAsync([actor]).AsTask()),
-            ("sweep", () => store.SweepAsync().AsTask()),
-            ("requested projection", () => new Projector(store, 0).CatchUpAsync())
+            ("sweep", () => store.SweepAsync().AsTask())
         ];
         foreach (var unsupported in VersionTakeChecks.IncompatibleFormats())
         {
@@ -42,27 +37,8 @@ internal static class VersionServiceChecks
             await CheckUnchangedAsync(unsupported);
         }
 
-        var current = StoreFormat.Plain;
-        var higherCodec = current with { JournalCodec = current.JournalCodec + 1 };
-        await VersionTakeChecks.SetFormatAsync(create, higherCodec);
-        var reports = new List<StoreFormatException>();
-        var background = new NodeProjection(store, reportFormatFailure: reports.Add);
-        background.Nudge([0, 1]);
-        await background.Idle.WaitAsync(TimeSpan.FromSeconds(10));
-        Check(reports is [var reported] && ReferenceEquals(reported, background.FormatFailure) &&
-            reported.Message.Contains($"Stored {higherCodec}.", StringComparison.Ordinal),
-            "scheduled projection reports the stored format to its host");
-        background.Nudge([0, 1]);
-        Check(background.Idle.IsCompletedSuccessfully && background.Rounds == 1, "scheduled projection stops on an incompatible format");
-        await CheckUnchangedAsync(higherCodec);
-        await VersionTakeChecks.SetFormatAsync(create, current);
-
-        Check(await store.ProjectedAsync(0) == new Projection(0, 1) &&
-            (await store.ReadJournalAsync(0, 0, 8)).SequenceEqual([journal]) &&
-            (await store.ReadJournalOfAsync(0, actor, 0)).SequenceEqual([journal]), "supported services read the committed journal");
-        Check(await store.ProjectAsync(0, 0, 1, [journal]) &&
-            await store.ProjectedAsync(0) == new Projection(1, 1) &&
-            (await store.ReadViewsAsync([actor])).Single().Revision == 1, "a supported projector advances its view");
+        await VersionTakeChecks.SetFormatAsync(create, StoreFormat.Plain);
+        Check((await store.ReadJournalAsync(0, 0, 8)).SequenceEqual([journal]), "a supported service reads the committed journal");
         await store.SweepAsync();
         await using var verified = create();
         Check(!await verified.Messages.AnyAsync() && !await verified.Events.AnyAsync(),
@@ -72,7 +48,7 @@ internal static class VersionServiceChecks
         {
             await using var db = create();
             Check(await ReadServiceRowsAsync() == original && (await db.StoreVersions.SingleAsync()).Format == unsupported,
-                $"refused services preserve the journal, cursor, views, retained data and marker for {unsupported}");
+                $"refused services preserve the journal, retained data and marker for {unsupported}");
         }
 
         async Task<ServiceRows> ReadServiceRowsAsync()
@@ -80,14 +56,12 @@ internal static class VersionServiceChecks
             await using var db = create();
             return new(
                 Json.Write(await db.Journal.AsNoTracking().OrderBy(row => row.Partition).ThenBy(row => row.Position).ToArrayAsync()),
-                Json.Write(await db.Projections.AsNoTracking().OrderBy(row => row.Partition).ToArrayAsync()),
-                Json.Write(await db.Views.AsNoTracking().OrderBy(row => row.Actor).ToArrayAsync()),
                 Json.Write(await db.Messages.AsNoTracking().OrderBy(row => row.Seq).ToArrayAsync()),
                 Json.Write(await db.Events.AsNoTracking().OrderBy(row => row.Key).ThenBy(row => row.Id).ToArrayAsync()));
         }
     }
 
-    private sealed record ServiceRows(string Journal, string Projections, string Views, string Messages, string Events);
+    private sealed record ServiceRows(string Journal, string Messages, string Events);
 
     private static void Check(bool valid, string message)
     {

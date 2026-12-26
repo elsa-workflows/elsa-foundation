@@ -1,3 +1,4 @@
+using Elsa.ActorFoundation.TestSupport;
 using Kernel.Foundation.Hosting;
 using System.Text.Json;
 using Kernel.EntityFramework;
@@ -162,7 +163,7 @@ internal static class PostgresRootThenDeleteChecks
             var command = (await admission.ReadDueRootOperatorAsync(tenant.Tenant, remove.Id, stop))!;
             var store = Store();
             await store.PrepareOwnerAsync(stop);
-            await store.BindWorkerPartitionAsync(0, stop);
+            store.BindWorkerNode();
             var lease = (await store.TakeAsync(0, "rollback", Defaults.Lease, stop))!;
             var history = await cold.ReadJournalOfAsync(0, current.Actor.Id, 0, stop);
             var terminated = new InstanceRow(current.Actor.Id, current.Model, current.Definition, InstanceStatus.Cancelled,

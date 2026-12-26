@@ -7,7 +7,7 @@ using StoredActor = Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCor
 namespace Kernel.EntityFramework;
 
 /// <summary>
-/// The store as it is at one moment. Every query on it sees that moment, however long the reader takes. It neither waits for writers nor
+/// The store as it is at one moment. Every query on it sees that moment, however long its queries take. It neither waits for writers nor
 /// makes them wait.
 /// </summary>
 internal sealed class StoreSnapshot : IAsyncDisposable
@@ -63,10 +63,10 @@ internal sealed class StoreSnapshot : IAsyncDisposable
         from birth in Engine.Set<RootBirthEntity>()
         join workflow in Engine.Set<StoredActor>() on birth.Actor equals workflow.Id
         where birth.Tenant == tenant && birth.Reference == reference && !workflow.Retired
-        select new SnapshotWorkflow(workflow.Id, workflow.Partition, workflow.Revision, birth.FirstRevision, (InstanceStatus)workflow.Status,
+        select new SnapshotWorkflow(workflow.Id, workflow.Partition, workflow.Revision, (InstanceStatus)workflow.Status,
             workflow.TerminalRevision, workflow.TerminalAt, (History)workflow.History, workflow.ParkAt, workflow.ParkRevision)).SingleOrDefaultAsync(token);
 }
 
 /// <summary>What the readers of a workflow's messages and history need of its row.</summary>
-internal sealed record SnapshotWorkflow(string Id, int Partition, long Revision, long FirstRevision, InstanceStatus Status, long? TerminalRevision,
+internal sealed record SnapshotWorkflow(string Id, int Partition, long Revision, InstanceStatus Status, long? TerminalRevision,
     long? TerminalAt, History History, long? ParkAt, long? ParkRevision);

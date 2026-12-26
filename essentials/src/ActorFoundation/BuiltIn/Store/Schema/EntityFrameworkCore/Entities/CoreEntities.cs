@@ -17,8 +17,6 @@ internal sealed class PartitionEntity
     public int Id { get; set; }
     public string? Owner { get; set; }
     public long Epoch { get; set; }
-    public long? WindowStart { get; set; }
-    public long? WindowEnd { get; set; }
     public long Position { get; set; }
     public bool Died { get; set; }
     public int Backlog { get; set; }

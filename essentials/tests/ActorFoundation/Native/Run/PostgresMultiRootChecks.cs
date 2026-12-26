@@ -27,20 +27,15 @@ internal static class PostgresMultiRootChecks
             new(store, await ingress.OpenJournalCursorAsync(stop), 64), WorkflowActor.WorkflowActor.ActorType);
         var registry = new WorkflowRegistry().Add(DirectApprovalWorkflow.Build());
         var scope = EmbeddedTenant.Bind(Primary);
-        string[] tenants = [Primary, Secondary, Primary];
+        string[] tenants = [Primary, Secondary];
         Contract.ActorRef[] actors = birth ? [await Start(foundation, scope, "start", stop),
-            new(await CallSecondaryAsync(stop, "start")), await Start(foundation, scope, "unbound", stop)]
+            new(await CallSecondaryAsync(stop, "start"))]
             : references.Select(id => new Contract.ActorRef(id)).ToArray();
-        Check(actors.Distinct().Count() == 3, "distinct generated roots");
+        Check(actors.Distinct().Count() == 2, "distinct generated roots");
         var turns = new List<string>();
-        var requested = actors.Take(2).Select((actor, i) => (tenants[i], actor.Id)).ToArray();
-        var refused = false;
-        try { await store.BindWorkerRootsAsync([(Primary, actors[1].Id), requested[0]], stop); }
-        catch (InvalidOperationException) { refused = true; }
-        Check(refused, "tenant mismatch refuses the entire binding");
         var prepared = await PostgresNativeRootOwner.PrepareAsync(store, "multi-" + Environment.ProcessId,
-            requested, registry, stop, (actor, _, _) => turns.Add(actor.Id));
-        Check(!store.SupportsJobTrialClear, "a scoped PostgreSQL owner does not accept grouped job trial clearing");
+            0, registry, 2, stop, (actor, _, _) => turns.Add(actor.Id));
+        Check(!store.SupportsJobTrialClear, "a PostgreSQL owner of workflows does not accept grouped job trial clearing");
         await using var owner = await prepared.TryActivateAsync(stop) ?? throw new InvalidOperationException("Occupied partition.");
         if (birth)
         {
@@ -68,8 +63,6 @@ internal static class PostgresMultiRootChecks
             await CheckReads(foundation, scope, actors[0], actors[1], stop);
             await CallSecondaryAsync(stop, "reads", actors[1].Id, actors[0].Id);
         }
-        Check(await foundation.GetAsync(scope, actors[2], stop) is null
-            && await ingress.ReadPendingCreatorAsync(Primary, actors[2].Id, stop) is not null, "unbound root remains untouched");
         Console.WriteLine($"passed multi-root {(birth ? "birth" : "cold replay and completion")} in process {Environment.ProcessId}");
         return 0;
 

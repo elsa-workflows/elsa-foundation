@@ -14,5 +14,6 @@ public sealed record WorkflowDefinitionListProjection(
     string? DraftSourceVersion = null,
     IReadOnlyList<WorkflowDefinitionVersionProjection>? Versions = null);
 
-/// <summary>The stable identity and semantic version of one saved workflow-definition version.</summary>
-public sealed record WorkflowDefinitionVersionProjection(string Id, string Version);
+/// <summary>One saved workflow-definition version, without its authored content.</summary>
+/// <param name="EqualsDraft">Whether the current draft of the definition holds the same workflow. False without a draft.</param>
+public sealed record WorkflowDefinitionVersionProjection(string Id, string Version, bool EqualsDraft);

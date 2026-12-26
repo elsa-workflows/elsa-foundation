@@ -71,6 +71,9 @@ public sealed class Context(ProvidedStore provided)
     public Task<Committed> Commit(int partition, long epoch, long position, IReadOnlyList<TurnCommit> turns, IReadOnlyList<InboxKey>? seen = null, IReadOnlyList<InboxKey>? trial = null) =>
         S.CommitAsync(new CommitBatch(partition, epoch, position, LeaseOf(partition, epoch), false, turns, seen ?? [], trial ?? [])).AsTask();
 
+    /// <summary>The partition's stored position: a commit with nothing in it lands only there, and moves nothing.</summary>
+    public Task IsAt(int partition, long epoch, long position, string what) => Lands(() => Commit(partition, epoch, position, []), $"an empty commit at position {position} of partition {partition}, {what},");
+
     /// <summary>A commit that must land. Transient failures are tried again, as the kernel does.</summary>
     public async Task<Committed> Lands(Func<Task<Committed>> commit, string what = "the commit")
     {
@@ -229,16 +232,6 @@ public static class Semantics
             try { await c.S.AddAsync(new Message("supplied", new("0/a"), Kinds.Job)); throw new ConformanceException("Outside ticket accepted."); }
             catch (ArgumentException) { }
             Context.That(await c.Row(0, "supplied") is null, "rejected outside ticket wrote a row");
-            IKernelStore wrapped = new RecordingStore(new FaultyStore(c.S, 0, 1));
-            Context.Equal(c.S.SupportsCommitWindow, wrapped.SupportsCommitWindow, "decorators must forward conditional commit support");
-            if (!wrapped.SupportsCommitWindow)
-            {
-                var guarded = new CommitBatch(0, lease.Epoch, lease.Position, TimeSpan.FromSeconds(10), false, [], [], [])
-                    { Window = new(lease.Now, lease.Now + 10_000) };
-                try { await c.S.CommitAsync(guarded); throw new ConformanceException("Unsupported conditional commit executed."); }
-                catch (NotSupportedException) { }
-                await c.Lands(() => c.Commit(lease, 0, []), "same fence after refusing the conditional commit");
-            }
             Context.That(lease.Epoch > 0, $"epoch {lease.Epoch} after the first take");
             Context.Equal(0L, lease.Position, "position of a new partition");
             var now = await c.Now();
@@ -363,7 +356,7 @@ public static class Semantics
                 var ids = Enumerable.Range(from, count).Select(i => $"0/v{i:D3}").ToArray();
                 var turns = ids.Select(id => Make.New(id)).ToArray();
                 await c.Lands(() => c.Commit(0, lease.Epoch, from, turns));
-                Context.Equal((long)(from + count), (await outside.ProjectedAsync(0)).Written, "partition position");
+                await c.IsAt(0, lease.Epoch, from + count, "after the creations");
                 var rows = await outside.LoadAsync(ids);
                 Context.That(rows.OrderBy(r => r.Id, StringComparer.Ordinal).SequenceEqual(ids.Select(id => Make.Row(id, 1))), "durable instances");
                 var journal = await outside.ReadJournalAsync(0, from, count + 1);
@@ -380,14 +373,14 @@ public static class Semantics
             if (c.Provided.MissingConsumeOutcome is { } expectedOutcome)
                 Context.Equal(expectedOutcome, outcome, "missing consume outcome");
             c.Notes.Add(outcome);
-            Context.Equal((long)from, (await outside.ProjectedAsync(0)).Written, "position after refusal");
+            await c.IsAt(0, lease.Epoch, from, "after the refusal");
             Context.Equal(0, (await outside.LoadAsync(idsToCreate)).Count, "instances after refusal");
             Context.Equal(0, (await outside.ReadJournalAsync(0, from, mixed.Length + 1)).Count, "journal rows after refusal");
 
             // Supply only the missing input, then repeat the identical mixed commit with the original fence.
             Context.That(await outside.AddAsync(Make.M("input", 0)), "the control input already exists");
             await c.Lands(() => c.Commit(0, lease.Epoch, from, mixed));
-            Context.Equal((long)(from + mixed.Length), (await outside.ProjectedAsync(0)).Written, "position after retry");
+            await c.IsAt(0, lease.Epoch, from + mixed.Length, "after the retry");
             var created = await outside.LoadAsync(idsToCreate);
             Context.That(created.OrderBy(r => r.Id, StringComparer.Ordinal).SequenceEqual(idsToCreate.Select(id => Make.Row(id, 1))), "instances after retry");
             var durable = await outside.ReadJournalAsync(0, from, mixed.Length + 1);
@@ -1138,131 +1131,17 @@ public static class Semantics
             Context.Equal(0, (await c.Row(0, "h"))!.Attempts, "attempts of the held message after the owner died");
             Context.Equal(1, (await c.Row(0, "t"))!.Attempts, "attempts of the message still on trial");
         }),
-        new("projection: both positions, a write that moves only from where it read, and the view rows", Level.Required, async c =>
+        new("journal: a partition's rows past a position, in order, one page at a time", Level.Required, async c =>
         {
             var lease = await c.Take(0);
             await c.Lands(() => c.Commit(lease, 0, [Make.New("0/a"), Make.New("0/b")]));
             await c.Lands(() => c.Commit(0, lease.Epoch, 2, [Make.Turn("0/a", Make.Row("0/a", 2), expected: 1)]));
-            Context.Equal(new Projection(0, 3), await c.S.ProjectedAsync(0), "projection of partition 0 before a round");
-            Context.Equal(new Projection(0, 0), await c.S.ProjectedAsync(1), "projection of partition 1");
-            var rows = await c.S.ReadJournalAsync(0, 0, 10);
-            Context.That(await c.S.ProjectAsync(0, 0, 3, rows), "the first projection did not move");
-            Context.That(!await c.S.ProjectAsync(0, 0, 3, rows), "a second projection from the same position moved");
-            Context.Equal(new Projection(3, 3), await c.S.ProjectedAsync(0), "projection after the round");
-            var views = (await c.S.ReadViewsAsync(["0/a", "0/b", "0/none"])).OrderBy(v => v.Instance, StringComparer.Ordinal).ToList();
-            Context.Equal("0/a:2:2,0/b:1:1", string.Join(",", views.Select(v => $"{v.Instance}:{v.Revision}:{v.Commits}")), "view rows");
             await c.Lands(() => c.Commit(0, lease.Epoch, 3, [Make.Turn("0/a", Make.Row("0/a", 3), expected: 2), Make.Delete("0/b", 1)]));
-            var next = await c.S.ReadJournalAsync(0, 3, 10);
-            Context.That(await c.S.ProjectAsync(0, 3, 5, next), "the second round did not move");
-            views = (await c.S.ReadViewsAsync(["0/a", "0/b"])).ToList();
-            Context.Equal("0/a:3:3", string.Join(",", views.Select(v => $"{v.Instance}:{v.Revision}:{v.Commits}")), "view rows after a delete");
-            // Recreate at the same store key. The earlier projected revision/count must be replaced.
-            await c.Lands(() => c.Commit(0, lease.Epoch, 5, [Make.Delete("0/a", 3)]));
-            await c.Lands(() => c.Commit(0, lease.Epoch, 6, [Make.New("0/a")]));
-            var fresh = new ViewRow("0/a", 1, 1);
-            Context.Equal(fresh, await Viewer.ReadAsync(c.S, 0, "0/a"), "new generation in the unprojected tail");
-            await new Projector(c.S, 0).CatchUpAsync();
-            Context.Equal(fresh, await Viewer.ReadAsync(c.S, 0, "0/a"), "delete and recreate in one projection page");
-            await c.Lands(() => c.Commit(0, lease.Epoch, 7, [Make.Delete("0/a", 1)]));
-            await c.Lands(() => c.Commit(0, lease.Epoch, 8, [Make.New("0/a")]));
-            var pages = new Projector(c.S, 0, take: 1);
-            await pages.RoundAsync();
-            Context.Equal(0, (await c.S.ReadViewsAsync(["0/a"])).Count, "delete at page boundary");
-            Context.Equal(fresh, await Viewer.ReadAsync(c.S, 0, "0/a"), "new generation after a projected delete");
-            await pages.CatchUpAsync();
-            Context.Equal(fresh, (await c.S.ReadViewsAsync(["0/a"])).Single(), "recreation on the next page");
-            await ProjectionIdentityChecks.RunAsync(c, lease);
-        }),
-        new("projection: rounds larger than a statement's chunk: 850 views in one, then 600 deletes alone", Level.Required, async c =>
-        {
-            var lease = await c.Take(0);
-            var ids = Enumerable.Range(0, 850).Select(i => $"0/v{i:D3}").ToList();
-            // Several creation and deletion commits feed a single large projection page.
-            for (var at = 0; at < 850; at += 170)
-            {
-                var (from, chunk) = (at, ids.Skip(at).Take(170).Select(id => Make.New(id)).ToList());
-                await c.Lands(() => c.Commit(0, lease.Epoch, from, chunk));
-            }
-            Context.That(await c.S.ProjectAsync(0, 0, 850, await c.S.ReadJournalAsync(0, 0, 1000)), "the first round did not move");
-            Context.Equal(850, (await c.S.ReadViewsAsync(ids)).Count(v => v is { Revision: 1, Commits: 1 }), "views after a round of 850 new instances");
-            for (var at = 0; at < 600; at += 200)
-            {
-                var (from, chunk) = (850 + at, ids.Skip(at).Take(200).Select(id => Make.Delete(id, 1)).ToList());
-                await c.Lands(() => c.Commit(0, lease.Epoch, from, chunk));
-            }
-            Context.That(await c.S.ProjectAsync(0, 850, 1450, await c.S.ReadJournalAsync(0, 850, 1000)), "the round of deletes did not move");
-            var left = await c.S.ReadViewsAsync(ids);
-            Context.Equal("250 from 0/v600", $"{left.Count} from {left.Select(v => v.Instance).Order(StringComparer.Ordinal).FirstOrDefault()}", "views after a round of 600 deletes");
-
-            // Delete and recreate all surviving keys within one projection page, across SQLite's upsert chunk.
-            var survivors = ids.Skip(600).ToList();
-            for (var at = 0; at < survivors.Count; at += 125)
-            {
-                var chunk = survivors.Skip(at).Take(125).Select(id => Make.Delete(id, 1)).ToList();
-                await c.Lands(() => c.Commit(0, lease.Epoch, 1450 + at, chunk));
-            }
-            // Single-turn recreation commands isolate the projection page from the MySQL provider's batch-write defect.
-            for (var at = 0; at < survivors.Count; at++)
-                await c.Lands(() => c.Commit(0, lease.Epoch, 1700 + at, [Make.New(survivors[at])]));
-            var mixed = await c.S.ReadJournalAsync(0, 1450, 1000);
-            Context.Equal(250, mixed.Count(r => r.Revision < 0), "durable delete markers in mixed page");
-            Context.Equal(250, mixed.Count(r => r.Revision == 1), "durable creations in mixed page");
-            Context.That(await c.S.ProjectAsync(0, 1450, 1950, mixed), "mixed delete and recreate round did not move");
-            left = await c.S.ReadViewsAsync(ids);
-            Context.Equal(250, left.Count, "view count after mixed page");
-            Context.Equal(250, left.Count(v => v is { Revision: 1, Commits: 1 }), "fresh view counts across projection chunks");
-            Context.That(survivors.SequenceEqual(left.Select(v => v.Instance).Order(StringComparer.Ordinal)), "incorrect keys after mixed page");
-        }),
-        new("journal: one instance's rows past a position, in order", Level.Required, async c =>
-        {
-            var lease = await c.Take(0);
-            await c.Lands(() => c.Commit(lease, 0, [Make.New("0/a"), Make.New("0/b")]));
-            await c.Lands(() => c.Commit(0, lease.Epoch, 2, [Make.Turn("0/a", Make.Row("0/a", 2), expected: 1)]));
-            await c.Lands(() => c.Commit(0, lease.Epoch, 3, [Make.Turn("0/a", Make.Row("0/a", 3), expected: 2), Make.Turn("0/b", Make.Row("0/b", 2), expected: 1)]));
-            var rows = await c.S.ReadJournalOfAsync(0, "0/a", 1);
-            Context.Equal("3:2,4:3", string.Join(",", rows.Select(r => $"{r.Position}:{r.Revision}")), "0/a's rows past position 1");
-            Context.Equal(0, (await c.S.ReadJournalOfAsync(0, "0/none", 0)).Count, "rows of an instance that has none");
-        }),
-        new("viewer: the tail read is current when a round commits between its reads (decision 11)", Level.Required, async c =>
-        {
-            var lease = await c.Take(0);
-            await c.Lands(() => c.Commit(lease, 0, [Make.New("0/a"), Make.New("0/b")]));
-            Context.That(await c.S.ProjectAsync(0, 0, 2, await c.S.ReadJournalAsync(0, 0, 10)), "the first round did not move");
-            await c.Lands(() => c.Commit(0, lease.Epoch, 2, [Make.Turn("0/a", Make.Row("0/a", 2), expected: 1), Make.Delete("0/b", 1)]));
-            await c.Lands(() => c.Commit(0, lease.Epoch, 4, [Make.Turn("0/a", Make.Row("0/a", 3), expected: 2)]));
-            var cursor = (await c.S.ProjectedAsync(0)).Position;       // the viewer reads the cursor first
-            Context.That(await c.S.ProjectAsync(0, 2, 4, (await c.S.ReadJournalAsync(0, 2, 10)).Where(r => r.Position <= 4).ToList()), "the round between the reads did not move");
-            string Show(ViewRow? v) => v is null ? "none" : $"{v.Revision}:{v.Commits}";
-            foreach (var (id, expected) in new[] { ("0/a", "3:3"), ("0/b", "none") })
-            {
-                var view = Viewer.Merge(id, (await c.S.ReadViewsAsync([id])).SingleOrDefault(), await c.S.ReadJournalOfAsync(0, id, cursor));
-                Context.Equal(expected, Show(view), $"the tail read of {id}");
-            }
-            Context.Equal("3:3", Show(await Viewer.ReadAsync(c.S, 0, "0/a")), "a tail read with nothing between its reads");
-            await ViewerChecks.DeleteDuringReadAsync(c, lease);
-            await ViewerChecks.PartitionAsync(c);
-        }),
-        new("projector: catch-up requests are coalesced and leave the projection current, past one page (decision 11)", Level.Required, async c =>
-        {
-            var lease = await c.Take(0);
-            await c.Lands(() => c.Commit(lease, 0, Enumerable.Range(0, 250).Select(i => Make.New($"0/p{i:D3}")).ToList()));     // two pages past the round under way
-            await ViewerChecks.CatchUpAsync(c);
-        }),
-        new("projector: a delete between bound and page reads cannot acknowledge a stale view", Level.Required,
-            ViewerChecks.DeleteDuringCatchUpAsync),
-        new("projection: of many concurrent writes from one position, exactly one moves it", Level.Required, async c =>
-        {
-            var lease = await c.Take(0);
-            await c.Lands(() => c.Commit(lease, 0, [Make.New("0/a")]));
-            var rows = await c.S.ReadJournalAsync(0, 0, 10);
-            var moved = await Task.WhenAll(Enumerable.Range(0, 8).Select(_ => Task.Run(async () =>
-            {
-                for (var attempt = 0; ; attempt++)
-                    try { return await c.S.ProjectAsync(0, 0, 1, rows); }
-                    catch (StoreException e) when (e.Failure == Failure.Transient && attempt < 50) { await Task.Delay(Random.Shared.Next(5)); }
-            })));
-            Context.Equal(1, moved.Count(m => m), "writes that moved the projection");
-            Context.Equal(1, (await c.S.ReadViewsAsync(["0/a"])).Single().Commits, "commits counted in the view");
+            async Task<string> Rows(long after, int take) =>
+                string.Join(",", (await c.S.ReadJournalAsync(0, after, take)).Select(r => $"{r.Position}:{r.Instance}:{r.Revision}"));
+            Context.Equal("1:0/a:1,3:0/a:2", await Rows(0, 2), "the first page; the rows of the deleted 0/b are gone");
+            Context.Equal("4:0/a:3,5:0/b:-1", await Rows(3, 10), "the rows past position 3, with the delete of 0/b");
+            Context.Equal(0, (await c.S.ReadJournalAsync(1, 0, 10)).Count, "rows of a partition without commits");
         }),
         new("fence: a stale owner's delete, unsubscribe and hold after its successor's commit answer 'not landed' and write nothing", Level.Required, async c =>
         {

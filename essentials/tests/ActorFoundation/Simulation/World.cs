@@ -35,8 +35,6 @@ public sealed record Act(string Kind, int A = 0, int B = 0, string S = "", Messa
         "pass" => $"actor {A} runs a pass",
         "pause" => $"node {A} pauses",
         "resume" => $"node {A} resumes",
-        "project" when S != "" => $"the projector of {S} on actor {A} runs a round",
-        "project" => $"the projector of actor {A} runs a round",
         "sweep" => "the sweep runs",
         "register" => $"an outsider registers start subscription {S} for key {M!.Kind}",
         "catch-up" => $"the registrar of {S} reads the events of its key",
@@ -96,9 +94,6 @@ public sealed class Actor(int id, int node, int partition)
     public SerialHost? Serial;          // a set world: that host as its layer 1 sees it, one operation at a time
     public DurableHost NodeHost = null!;    // Its incarnation's host, which keeps the node's heartbeat
     public GiveUps GiveUps = null!;     // What its runtime gave up, so a partition is adopted only when the runtime did not
-    public Projector Projector = null!;
-    public Projector[] Projectors = [];     // a set world: a projector per partition of the world, on every node
-    public Projector ProjectorOf(int partition) => Set ? Projectors[partition] : Projector;
     public TrialGate Gate = null!;
     public PartitionRuntime Runtime = null!;    // layer 1 of this actor's process: its takes and releases go through it
     public bool Dead, Zombie;
@@ -118,7 +113,6 @@ public sealed class Actor(int id, int node, int partition)
 public sealed class Wire(World world, Actor actor) : IKernelStore
 {
     public Func<long>? FoundationClock => world.Store.FoundationClock;
-    public bool SupportsCommitWindow => world.Store.SupportsCommitWindow;
     public bool SupportsJobTrialClear => world.Store.SupportsJobTrialClear;
     public bool CreationIdentityAvailable => world.Store.CreationIdentityAvailable;
     public bool PhysicalRetirementAvailable => world.Store.PhysicalRetirementAvailable;
@@ -289,15 +283,7 @@ public sealed class Wire(World world, Actor actor) : IKernelStore
         Immediate($"subscribe {Describe(subscription)}", world.Store.SubscribeAsync(subscription));
     public ValueTask<IReadOnlyList<JournalRow>> ReadJournalAsync(int partition, long after, int take, CancellationToken cancellationToken = default) =>
         Send("journal", $"journal p{partition} after {after}", () => world.Store.ReadJournalAsync(partition, after, take));
-    public ValueTask<IReadOnlyList<JournalRow>> ReadJournalOfAsync(int partition, string instance, long after, CancellationToken cancellationToken = default) =>
-        Send("journal", $"journal of {instance} after {after}", () => world.Store.ReadJournalOfAsync(partition, instance, after, cancellationToken));
-    public ValueTask<Projection> ProjectedAsync(int partition, CancellationToken cancellationToken = default) =>
-        Send("projected", $"projection p{partition}", () => world.Store.ProjectedAsync(partition));
-    public ValueTask<bool> ProjectAsync(int partition, long from, long to, IReadOnlyList<JournalRow> rows, CancellationToken cancellationToken = default) =>
-        Send("project", $"project p{partition} from {from} to {to}", () => world.Store.ProjectAsync(partition, from, to, rows));
     public ValueTask<int> SweepAsync(CancellationToken cancellationToken = default) => Immediate("sweep", world.Store.SweepAsync());
-    public ValueTask<IReadOnlyList<ViewRow>> ReadViewsAsync(IReadOnlyCollection<string> instances, CancellationToken cancellationToken = default) =>
-        Immediate($"views of [{string.Join(", ", instances)}]", world.Store.ReadViewsAsync(instances));
 
     private static string Describe(TurnCommit turn) =>
         (turn.Row is { } row ? $"{row.Id} r{row.Revision} {row.Status}" : turn.Instance == "" ? "tickets" : $"{turn.Instance} (no row)")
@@ -315,7 +301,6 @@ public sealed class Wire(World world, Actor actor) : IKernelStore
         IReadOnlyList<ActorLookup> lookups => $"[{string.Join(", ", lookups.Select(l => $"{l.Requested} = {(l.Row is { } row ? $"{l.Canonical} r{row.Revision}" : "none")}"))}]",
         IReadOnlyList<EventRoute> routes => $"[{string.Join(", ", routes.Select(r => $"{r.Event.Id} to {Describe(r.Wait)}"))}]",
         IReadOnlyList<SubscriptionRow> waits => $"[{string.Join(", ", waits.Select(Describe))}]",
-        IReadOnlyList<ViewRow> views => $"[{string.Join(", ", views)}]",
         NodeBeat beat => $"owns [{string.Join(", ", beat.Owned.Select(o => $"p{o.Partition} e{o.Epoch}"))}], {Describe(beat.Cluster)}",
         Cluster cluster => $"{cluster.Nodes} nodes, rank {cluster.Rank}, free [{Ranges(cluster.Free)}]",
         EventAcceptance accepted => $"{(accepted.Added ? "added" : "not added")} to {accepted.Target}",
@@ -531,9 +516,6 @@ public sealed partial class World
         var wire = new Wire(this, actor);
         actor.Wire = wire;
         actor.Version = Versions[node];
-        // A projector runs on every node, whoever owns the partition.
-        if (actor.Set) actor.Projectors = [.. Enumerable.Range(0, Config.Partitions).Select(p => new Projector(wire, p, take: 5, Config.Flaws))];
-        else actor.Projector = new Projector(wire, partition, take: 5, Config.Flaws);
         IExecutionModel[] models =
         [
             new Counter(Versions[node]), new Parent(Config.Flaws.HasFlag(Flaw.CancelKnownChildren)), new Child(), new Waiter(), new Sequence(), new Correlation(Config.Flaws.HasFlag(Flaw.CorrelationForgets)), new CWaiter(Config.Partitions),
@@ -837,13 +819,6 @@ public sealed partial class World
                 if (Paused[act.A] == (act.Kind == "pause")) return null;
                 Paused[act.A] = act.Kind == "pause";
                 return "";
-            case "project":
-            {
-                if (Live(act.A) is not { } actor || act.B >= Config.Partitions) return null;
-                var calls = actor.Calls.Count;
-                Watch(actor.ProjectorOf(act.B).RoundAsync());
-                return actor.Calls.Count > calls ? $"call {calls}: {actor.Calls[calls].Text}" : "nothing to send";
-            }
             case "sweep":
                 return $"{Store.SweepAsync().Result} rows deleted";
             case "request":
@@ -968,7 +943,6 @@ public sealed class Generator(int seed, World world)
                 var pick = running[r.Next(running.Count)];
                 return new Act("finish", pick.Id, S: pick.key);
             }
-            case < 99: return actor.Set ? OnPartition("project", actor, r.Next(world.Config.Partitions)) : new Act("project", actor.Id);
             case < 100: return new Act("sweep");
             case < 103: return Asking(r, alive);
             case < 105: return Control(r);

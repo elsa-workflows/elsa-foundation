@@ -354,43 +354,53 @@ static class EngineRun
     // ---- the multi-row fence --------------------------------------------------------------------------------
 
     /// <summary>
-    /// The owned fence for k rows at once: eight partitions taken by
-    /// one node, fenced 1, 3 and 8 at a time, then 8 again with one row stale: refused whole, no position moved.
+    /// The fence of an owned commit over k partitions at once: eight partitions taken by
+    /// one node, committed to 1, 3 and 8 at a time, then 8 again with one fence stale: refused whole, no position moved.
     /// </summary>
     private static async Task<int> Fence(Target target)
     {
         const int partitions = 8;
+        var lease = TimeSpan.FromMinutes(1);
         await target.ResetAsync(partitions);
-        var store = target.Store(target.Workers());
+        var (admin, store) = (target.Admins(), target.Store(target.Workers()));
         if (!store.OwnedCommit) { Console.WriteLine($"{target.Engine}: no owned commit dialect; the multi-row fence is the owned commit's"); return 2; }
         Console.WriteLine($"{target.Engine}: {await target.DescribeAsync()}; the owned fence over {partitions} partitions");
         var wrong = 0;
-        var leases = new Lease[partitions];
-        for (var p = 0; p < partitions; p++) leases[p] = (await store.TakeAsync(p, "fence-probe", TimeSpan.FromMinutes(1)))!;
-        async Task<string> Positions() => string.Join(" ", await Task.WhenAll(Enumerable.Range(0, partitions).Select(async p => (await store.ProjectedAsync(p)).Written)));
+        var fences = (await store.TakeAsync([.. Enumerable.Range(0, partitions)], "fence-probe", lease)).Taken.ToArray();
+        // One new row in each partition, so that each position moves by one.
+        CommitBatch Flush(int k, string name) => CommitBatch.Owned([.. fences.Take(k)], lease, false, [.. fences.Take(k).Select(f => NewRow(f.Partition, name))], [], []);
         foreach (var k in new[] { 1, 3, partitions })
         {
-            var rows = Enumerable.Range(0, k).Select(p => new FenceRow(p, leases[p].Epoch, leases[p].Position, leases[p].Position + 1)).ToArray();
-            var now = await store.FenceAsync(rows);
-            if (now is null) wrong++;
-            for (var p = 0; p < k; p++) leases[p] = leases[p] with { Position = leases[p].Position + 1 };
-            Console.WriteLine($"fence of {k} row(s): {(now is null ? "REFUSED (wrong)" : "landed, database time " + now)}; positions {await Positions()}");
+            var result = await store.CommitAsync(Flush(k, "k" + k));
+            for (var p = 0; p < k; p++) fences[p] = fences[p] with { Position = fences[p].Position + 1 };
+            var positions = await PositionsAsync(admin);
+            var moved = result.Landed && positions == string.Join(" ", fences.Select(f => f.Position));
+            if (!moved) wrong++;
+            Console.WriteLine($"fence of {k} row(s): {(result.Landed ? "landed, database time " + result.Now : "REFUSED (wrong)")}; positions {positions}{(moved ? "" : " (wrong)")}");
         }
         // One row stale: partition 5 released and taken by another node, so its epoch moved on.
-        await store.ReleaseAsync(5, leases[5].Epoch);
-        _ = await store.TakeAsync(5, "other-node", TimeSpan.FromMinutes(1));
-        var before = await Positions();
-        var stale = Enumerable.Range(0, partitions).Select(p => new FenceRow(p, leases[p].Epoch, leases[p].Position, leases[p].Position + 1)).ToArray();
-        var refused = await store.FenceAsync(stale) is null;
-        var after = await Positions();
+        await store.ReleaseAsync(5, fences[5].Epoch);
+        _ = await store.TakeAsync(5, "other-node", lease);
+        var before = await PositionsAsync(admin);
+        var refused = !(await store.CommitAsync(Flush(partitions, "stale"))).Landed;
+        var after = await PositionsAsync(admin);
         if (!refused || before != after) wrong++;
         Console.WriteLine($"fence of {partitions} rows with row 5 stale: {(refused ? "refused" : "LANDED (wrong)")}; positions before {before}, after {after}{(before == after ? "" : " (MOVED: wrong)")}");
-        // The same rows again: a retry from the same picture is refused too (the stale row stays stale), and the other node's commit on 5 lands.
-        var again = await store.FenceAsync(stale) is null;
+        // The same rows again: a retry from the same picture is refused too (the stale row stays stale).
+        var again = !(await store.CommitAsync(Flush(partitions, "stale"))).Landed;
         if (!again) wrong++;
         Console.WriteLine($"the same fence again: {(again ? "refused" : "LANDED (wrong)")}");
         Console.WriteLine(wrong == 0 ? "fence probe: all as expected" : $"fence probe: {wrong} wrong");
         return wrong == 0 ? 0 : 1;
+    }
+
+    private static TurnCommit NewRow(int partition, string name) =>
+        new($"{partition}/{name}", new InstanceRow($"{partition}/{name}", "m", "d", InstanceStatus.Running, "{}", 1, null), null, [], [], [], [], [], "[]");
+
+    private static async Task<string> PositionsAsync(Func<KernelDb> admin)
+    {
+        await using var db = admin();
+        return string.Join(" ", await db.Partitions.AsNoTracking().OrderBy(p => p.Id).Select(p => p.Position).ToListAsync());
     }
 
     /// <summary>
@@ -410,7 +420,7 @@ static class EngineRun
         if (held.Count != 3) { Console.WriteLine("the probe could not take partitions 1, 2 and 3"); return 2; }
         CommitBatch Flush(IEnumerable<PartitionFence> order, string name) =>
             CommitBatch.Owned([.. order], TimeSpan.FromMinutes(5), false,
-                [.. order.Select(f => new TurnCommit($"{f.Partition}/{name}", new InstanceRow($"{f.Partition}/{name}", "m", "d", InstanceStatus.Running, "{}", 1, null), null, [], [], [], [], [], "[]"))], [], []);
+                [.. order.Select(f => NewRow(f.Partition, name))], [], []);
         var deadlocks = await target.DeadlocksAsync(admin);
         var masked = ef.KeyViolationsAsFence;
         var clock = Stopwatch.StartNew();
@@ -428,14 +438,14 @@ static class EngineRun
         var done = await Task.WhenAny(Task.WhenAll(x, y), Task.Delay(TimeSpan.FromSeconds(60))) is Task<string[]>;
         var (ax, ay) = (x.IsCompleted ? x.Result : "HUNG", y.IsCompleted ? y.Result : "HUNG");
         var counted = await target.DeadlocksAsync(admin) - deadlocks;
-        var positions = string.Join(" ", await Task.WhenAll(new[] { 1, 2, 3 }.Select(async p => (await ef.ProjectedAsync(p)).Written)));
+        var positions = await PositionsAsync(admin);
         var rows = (await ef.LoadAsync(["1/x", "2/x", "3/x", "1/y", "2/y", "3/y"])).Select(r => r.Id).Order();
         Console.WriteLine($"both waiting before the release: {(waited ? "yes" : "NO (timing not forced)")}; X (1, 2, 3): {ax}; Y (3, 2, 1): {ay}; {clock.ElapsedMilliseconds} ms");
-        Console.WriteLine($"engine deadlocks counted: {counted}; deadlock or key errors answered as a stale fence (E1): {ef.KeyViolationsAsFence - masked}; positions of 1 2 3: {positions}; rows: {string.Join(" ", rows)}");
+        Console.WriteLine($"engine deadlocks counted: {counted}; deadlock or key errors answered as a stale fence (E1): {ef.KeyViolationsAsFence - masked}; positions: {positions}; rows: {string.Join(" ", rows)}");
         var landed = new[] { ax, ay }.Count(a => a == "landed");
         // PostgreSQL's counter lags behind the deadlock; the store's own answer does not.
         var deadlocked = counted > 0 || ef.KeyViolationsAsFence > masked || new[] { ax, ay }.Any(answer => answer.Contains(target.DeadlockCode));
-        var clean = done && waited && counted == 0 && landed == 1 && new[] { ax, ay }.All(a => a is "landed" or "not landed") && ef.KeyViolationsAsFence == masked && positions == "1 1 1";
+        var clean = done && waited && counted == 0 && landed == 1 && new[] { ax, ay }.All(a => a is "landed" or "not landed") && ef.KeyViolationsAsFence == masked && positions == "0 1 1 1 0 0 0 0";
         Console.WriteLine(unordered
             ? $"lockorder negative: {(deadlocked ? "DEADLOCKED, broken by the engine" : clean ? "serialized, no deadlock" : "other")}"
             : $"lockorder: {(clean ? "both completed, one landed, no deadlock" : "WRONG")}");
@@ -689,7 +699,6 @@ sealed class Tally(IKernelStore inner) : IKernelStore
 {
     public Func<long>? FoundationClock => inner.FoundationClock;
 
-    public bool SupportsCommitWindow => inner.SupportsCommitWindow;
     public bool CreationIdentityAvailable => inner.CreationIdentityAvailable;
     public bool PhysicalRetirementAvailable => inner.PhysicalRetirementAvailable;
     public bool CommitClockAvailable => inner.CommitClockAvailable;
@@ -723,8 +732,6 @@ sealed class Tally(IKernelStore inner) : IKernelStore
     private void Count(string key) => _counts.AddOrUpdate(key, 1, (_, n) => n + 1);
 
     public int Sum(params string[] parts) => _counts.Where(c => parts.All(c.Key.Contains)).Sum(c => c.Value);
-
-    public bool HasCompletedCall(string op) => _times.TryGetValue(op, out var times) && !times.IsEmpty;
 
     private async ValueTask<T> Call<T>(string op, Func<ValueTask<T>> call)
     {
@@ -785,12 +792,8 @@ sealed class Tally(IKernelStore inner) : IKernelStore
     public ValueTask<IReadOnlyList<EventRoute>> PublishedMatchesAsync(EventRow published, CancellationToken cancellationToken = default) => Call("events", () => inner.PublishedMatchesAsync(published, cancellationToken));
     public ValueTask<IReadOnlyList<EventRoute>> KeptMatchesAsync(IReadOnlyList<SubscriptionRow> waits, CancellationToken cancellationToken = default) => Call("events", () => inner.KeptMatchesAsync(waits, cancellationToken));
     public ValueTask<IReadOnlyList<JournalRow>> ReadJournalAsync(int partition, long after, int take, CancellationToken cancellationToken = default) => inner.ReadJournalAsync(partition, after, take, cancellationToken);
-    public ValueTask<IReadOnlyList<JournalRow>> ReadJournalOfAsync(int partition, string instance, long after, CancellationToken cancellationToken = default) => inner.ReadJournalOfAsync(partition, instance, after, cancellationToken);
     public ValueTask<int> SweepAsync(CancellationToken cancellationToken = default) => inner.SweepAsync(cancellationToken);
-    public ValueTask<IReadOnlyList<ViewRow>> ReadViewsAsync(IReadOnlyCollection<string> instances, CancellationToken cancellationToken = default) => inner.ReadViewsAsync(instances, cancellationToken);
     public async ValueTask ReleaseAsync(int partition, long epoch, CancellationToken cancellationToken = default) => await Call("release", async () => { await inner.ReleaseAsync(partition, epoch, cancellationToken); return 0; });
     public ValueTask<Cluster> HeartbeatAsync(string node, TimeSpan window, CancellationToken cancellationToken = default) => Call("beat", () => inner.HeartbeatAsync(node, window, cancellationToken));
     public async ValueTask SubscribeAsync(SubscriptionRow subscription, CancellationToken cancellationToken = default) => await Call("subscribe", async () => { await inner.SubscribeAsync(subscription, cancellationToken); return 0; });
-    public ValueTask<Projection> ProjectedAsync(int partition, CancellationToken cancellationToken = default) => Call("projected", () => inner.ProjectedAsync(partition, cancellationToken));
-    public ValueTask<bool> ProjectAsync(int partition, long from, long to, IReadOnlyList<JournalRow> rows, CancellationToken cancellationToken = default) => Call("project", () => inner.ProjectAsync(partition, from, to, rows, cancellationToken));
 }

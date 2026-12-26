@@ -19,7 +19,12 @@ internal static class SqlitePairedLabelChecks
     private const string Original = "embedded-original";
     private const string Correlation = "attempted-new";
     private const string Name = "attempted-name";
-    private const string Sentinel = "sentinel-label";
+
+    /// <summary>
+    /// Labels that, beside the correlation ID, fill all that a workflow may set. The actor keeps three labels of the header for itself.
+    /// </summary>
+    private static readonly string[] Sentinels =
+        [.. Enumerable.Range(1, HeaderLimits.MaxLabels - 3 - 1).Select(index => $"sentinel-label-{index}")];
 
     private sealed record Scenario(
         string Id, bool NameFirst = false, bool AtCapacity = false, bool EarlierWrite = false,
@@ -84,7 +89,8 @@ internal static class SqlitePairedLabelChecks
             foreach (var scenario in Cases)
             {
                 var labels = new Dictionary<string, string> { [NativeLabels.CorrelationId] = Original };
-                if (scenario.AtCapacity) labels.Add(Sentinel, "untouched");
+                if (scenario.AtCapacity)
+                    foreach (var sentinel in Sentinels) labels.Add(sentinel, "untouched");
                 if (scenario.PriorName) labels.Add(NativeLabels.InstanceName, "original name");
                 var start = WorkflowActorType.Start(NativeExecutionModel.Start(scenario.Id, Modes.Balanced)) with { Labels = labels };
                 var admitted = await ingress.SendAsync(scope, new Contract.Target.Start(start), scenario.Id, Contract.Kinds.Start,
@@ -125,7 +131,7 @@ internal static class SqlitePairedLabelChecks
                     $"{scenario.Id}: correlation label after resume; expected {expectedCorrelation ?? "<absent>"}");
                 Require(header.Labels.GetValueOrDefault(NativeLabels.InstanceName) == expectedName,
                     $"{scenario.Id}: instance name after resume; expected {expectedName ?? "<absent>"}");
-                Require(header.Labels.GetValueOrDefault(Sentinel) == (scenario.AtCapacity ? "untouched" : null),
+                Require(HoldsSentinels(scenario, header),
                     $"{scenario.Id}: unrelated embedded label preserved");
                 Console.WriteLine($"{scenario.Id}: {header.Status} with expected labels on {reference.Id}");
             }
@@ -145,9 +151,12 @@ internal static class SqlitePairedLabelChecks
         Require(header.Status == Contract.ActorStatus.Running && header.Labels.GetValueOrDefault(NativeLabels.CorrelationId) == Original,
             $"{scenario.Id}: committed wait with the embedded correlation label");
         Require(header.Labels.GetValueOrDefault(NativeLabels.InstanceName) == (scenario.PriorName ? "original name" : null) &&
-            header.Labels.GetValueOrDefault(Sentinel) == (scenario.AtCapacity ? "untouched" : null),
+            HoldsSentinels(scenario, header),
             $"{scenario.Id}: original name and unrelated labels");
     }
+
+    private static bool HoldsSentinels(Scenario scenario, Contract.ActorHeader header) =>
+        Sentinels.All(sentinel => header.Labels.GetValueOrDefault(sentinel) == (scenario.AtCapacity ? "untouched" : null));
 
     private static void Require(bool expected, string message)
     {

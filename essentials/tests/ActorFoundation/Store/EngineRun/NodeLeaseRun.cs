@@ -69,12 +69,12 @@ static class NodeLeaseRun
             // A subquery take writes its own record before it reads the peer's. Held at its first partition row, each session
             // already has that write. Held at the records, SQL Server grants the waiting MERGE an update lock first, which the
             // peer's shared read passes: one take can then finish before the other has written, and no cycle forms.
-            ("mutual", "subquery" or "rr-subquery") => """UPDATE "elsa_engine_partition" SET "WindowStart" = 1 WHERE "Id" IN (1, 3)""",
+            ("mutual", "subquery" or "rr-subquery") => """UPDATE "elsa_engine_partition" SET "Died" = "Died" WHERE "Id" IN (1, 3)""",
             // Update locks on the ordered locking-read setup allow both peer reads to reach
             // their expiry decision. The two sessions then wait on renewal until the hold ends.
             ("mutual", "") when lockingReads => """SELECT 1 FROM "elsa_engine_node" WITH (UPDLOCK, ROWLOCK) WHERE "Id" IN ('a', 'b')""",
             ("mutual", _) => """UPDATE "elsa_engine_node" SET "SeenAt" = "SeenAt" + 1 WHERE "Id" IN ('a', 'b')""",
-            _ => """UPDATE "elsa_engine_partition" SET "WindowStart" = 1 WHERE "Id" = 0""",
+            _ => """UPDATE "elsa_engine_partition" SET "Died" = "Died" WHERE "Id" = 0""",
         });
         var sent = new List<(string What, Task<string> Outcome)>();
         void Send(string what, Func<Task<string>> run) => sent.Add((what, Task.Run(async () =>

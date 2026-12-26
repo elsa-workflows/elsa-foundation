@@ -175,6 +175,27 @@ public sealed partial class EfWorkflowDesignPersistenceTests
     }
 
     [Fact]
+    public async Task Library_tells_whether_the_draft_still_holds_the_workflow_of_a_version()
+    {
+        await using var database = new TemporarySqliteDatabase("workflow-library-draft"); await using var host = LibraryHost(database.ConnectionString);
+        using var scope = host.CreateScope(); var services = scope.ServiceProvider;
+        var db = services.GetRequiredService<WorkflowsDesignDbContext>(); await db.Database.EnsureCreatedAsync();
+        await services.GetRequiredService<IAddWorkflowDefinitionCommand>().Execute(new("create"), new WorkflowDefinition { Id = "one", Name = "One" },
+            new WorkflowDefinitionDraft { Id = "draft-one", WorkflowDefinitionId = "one", State = WorkflowDefinitionState.Empty with { Outputs = [new("total", "Total", new("Decimal"), null, "Total", null, false)] } }, [], []);
+        var versionId = await services.GetRequiredService<IPromoteDraftToVersionCommand>().Execute(new("promote"), "draft-one", "1.0.0",
+            WorkflowDraftStateHash.Compute((await db.Drafts.AsNoTracking().SingleAsync()).StateSource));
+        var clonedDraftId = await services.GetRequiredService<ICloneDraftFromVersionCommand>().Execute(new("clone"), versionId);
+        var library = services.GetRequiredService<IWorkflowLibraryStore>();
+
+        // The clone was saved after the version, but nobody changed it.
+        Assert.Equal(new WorkflowDefinitionVersionProjection(versionId, "1.0.0", EqualsDraft: true), Assert.Single(await library.GetVersionsAsync([versionId, "unknown"])).Value);
+
+        var clone = await db.Drafts.Include(draft => draft.Source).SingleAsync(draft => draft.Id == clonedDraftId);
+        clone.StateSource = """{"changed":true}"""; await db.SaveChangesAsync();
+        Assert.False((await library.GetVersionsAsync([versionId]))[versionId].EqualsDraft);
+    }
+
+    [Fact]
     public async Task Library_ten_thousand_definitions_have_complete_paging_and_bounded_queries_without_loading_version_payloads()
     {
         await using var database = new TemporarySqliteDatabase("workflow-library-scale"); var commands = new LibraryCommands();
@@ -250,7 +271,7 @@ public sealed partial class EfWorkflowDesignPersistenceTests
         failure.Enabled = true;
         Func<Task>[] reads = [() => library.ListFoldersAsync(null), () => library.GetFolderAsync(folder.Id), () => library.ListTagsAsync(),
             () => library.GetTagAsync(tag.Id), () => library.ListViewsAsync("alice"), () => library.GetOrganizationAsync("one"),
-            () => library.ListDefinitionsAsync(new(), "alice"), () => library.GetVersionLabelsAsync(["version"])];
+            () => library.ListDefinitionsAsync(new(), "alice"), () => library.GetVersionsAsync(["version"])];
         foreach (var read in reads)
         {
             var exception = await Assert.ThrowsAsync<Elsa.Workflows.Design.Persistence.Core.Exceptions.DesignPersistenceException>(read);

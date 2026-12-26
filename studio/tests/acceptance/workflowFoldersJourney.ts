@@ -101,9 +101,10 @@ export async function workflowFoldersJourney(page: Page, info: TestInfo, capture
   await openMenu("Add to favorites");
   await expect(row.getByRole("img", { name: "Favorite", exact: true })).toBeVisible();
 
-  await page.getByRole("button", { name: /^More filters/ }).click();
-  await page.getByRole("checkbox", { name: "Show tags", exact: true }).check();
-  await page.getByRole("checkbox", { name: "Show folder", exact: true }).check();
+  await page.getByRole("button", { name: "Columns", exact: true }).click();
+  await page.getByRole("menuitemcheckbox", { name: "Tags", exact: true }).click();
+  await page.getByRole("menuitemcheckbox", { name: "Folder", exact: true }).click();
+  await page.keyboard.press("Escape");
   await expect(row).toContainText(tagName);
   await expect(row).toContainText(childName);
   await views.getByRole("tab", { name: "Favorites", exact: true }).click();

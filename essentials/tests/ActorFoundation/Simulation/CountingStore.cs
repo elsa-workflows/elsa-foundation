@@ -15,7 +15,6 @@ public sealed class CountingStore(IKernelStore inner, Action committed, Action<C
         ((IDueBacklogStore)inner).ReadPublishedDueBacklogAsync(partition, cancellationToken);
     ValueTask<int> IDueBacklogStore.CountDueBacklogAsync(int partition, int cap, CancellationToken cancellationToken) =>
         ((IDueBacklogStore)inner).CountDueBacklogAsync(partition, cap, cancellationToken);
-    public bool SupportsCommitWindow => inner.SupportsCommitWindow;
     bool IKernelStore.SupportsCascadePages => inner.SupportsCascadePages;
     public bool SupportsJobTrialClear => inner.SupportsJobTrialClear;
     public bool CreationIdentityAvailable => inner.CreationIdentityAvailable;
@@ -79,9 +78,5 @@ public sealed class CountingStore(IKernelStore inner, Action committed, Action<C
     public ValueTask<IReadOnlyList<EventRoute>> PublishedMatchesAsync(EventRow published, CancellationToken cancellationToken = default) { beforeRead?.Invoke(nameof(PublishedMatchesAsync)); return inner.PublishedMatchesAsync(published, cancellationToken); }
     public ValueTask<IReadOnlyList<EventRoute>> KeptMatchesAsync(IReadOnlyList<SubscriptionRow> waits, CancellationToken cancellationToken = default) { beforeRead?.Invoke(nameof(KeptMatchesAsync)); return inner.KeptMatchesAsync(waits, cancellationToken); }
     public ValueTask<IReadOnlyList<JournalRow>> ReadJournalAsync(int partition, long after, int take, CancellationToken cancellationToken = default) { beforeRead?.Invoke(nameof(ReadJournalAsync)); return inner.ReadJournalAsync(partition, after, take, cancellationToken); }
-    public ValueTask<IReadOnlyList<JournalRow>> ReadJournalOfAsync(int partition, string instance, long after, CancellationToken cancellationToken = default) { beforeRead?.Invoke(nameof(ReadJournalOfAsync)); return inner.ReadJournalOfAsync(partition, instance, after, cancellationToken); }
-    public ValueTask<Projection> ProjectedAsync(int partition, CancellationToken cancellationToken = default) { beforeRead?.Invoke(nameof(ProjectedAsync)); return inner.ProjectedAsync(partition, cancellationToken); }
-    public ValueTask<bool> ProjectAsync(int partition, long from, long to, IReadOnlyList<JournalRow> rows, CancellationToken cancellationToken = default) => inner.ProjectAsync(partition, from, to, rows, cancellationToken);
     public ValueTask<int> SweepAsync(CancellationToken cancellationToken = default) => inner.SweepAsync(cancellationToken);
-    public ValueTask<IReadOnlyList<ViewRow>> ReadViewsAsync(IReadOnlyCollection<string> instances, CancellationToken cancellationToken = default) { beforeRead?.Invoke(nameof(ReadViewsAsync)); return inner.ReadViewsAsync(instances, cancellationToken); }
 }

@@ -42,9 +42,8 @@ internal sealed class MySqlCommitDialect : CommitDialect
     /// <summary>A batch that subscribes and unsubscribes writes one statement per wait in batch order (CommitDialect.Waits).</summary>
     public override WaitOrder Waits => WaitOrder.InOrderWhenMixed;
 
-    public override void Fence(OwnedCommand c, IReadOnlyList<FenceRow> rows, CommitWindow? window, bool unfenced, bool ignoreCount = false)
+    public override void Fence(OwnedCommand c, IReadOnlyList<FenceRow> rows, bool unfenced, bool ignoreCount = false)
     {
-        if (window is not null) throw new NotSupportedException("Commit windows are PostgreSQL's.");
         if (rows.Count == 1)
         {
             var r = rows[0];

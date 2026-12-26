@@ -72,8 +72,8 @@ public abstract class WorkflowsDesignDbContext(DbContextOptions options) : DbCon
     /// covers: lookup hashes, the identity columns beside them, the ordinal-normalized search projections
     /// the definition list filters with <c>Contains</c>, and the sort keys. The serialized columns
     /// (<c>StateSource</c>, <c>RecordsJson</c>, <c>ActivityPresentationJson</c>, <c>ResultJson</c>,
-    /// <c>DeletedReason</c>) are absent because nothing compares them in SQL; they are read and
-    /// deserialized in .NET.
+    /// <c>DeletedReason</c>) are absent because no filter or sort uses them. The one query that compares a
+    /// version's content with its draft's names the collation itself.
     /// </summary>
     private static readonly string[] OrdinallyComparedColumns =
     [

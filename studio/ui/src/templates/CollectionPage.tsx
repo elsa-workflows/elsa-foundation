@@ -1,6 +1,7 @@
 import React, { useId, useImperativeHandle, useRef, useState } from "react";
-import { ChevronDown, CircleX, Plus, RefreshCw, Search } from "lucide-react";
+import { ChevronDown, CircleX, Columns3, Plus, RefreshCw, Search } from "lucide-react";
 import { AdvancedSection } from "../disclosure/AdvancedSection";
+import { OverflowMenu } from "../disclosure/OverflowMenu";
 import { PeerViewSwitch } from "../disclosure/PeerViewSwitch";
 import type { OverflowMenuItem } from "../disclosure/types";
 import { StudioAlert } from "../feedback/FeedbackStates";
@@ -23,6 +24,10 @@ export interface StudioCollectionPageColumn<T> {
   kind?: "status" | "number";
   /** Low-priority columns are left out where space is short. */
   priority?: "low";
+  /** A quieter second line under the name. Only the first column shows it. */
+  detail?(item: T): React.ReactNode;
+  /** The user chooses whether to see this column, in a "Columns" menu beside the filters. Not for the first column. */
+  optional?: { shown: boolean; onChange(shown: boolean): void };
 }
 
 /** Narrows the list to one value of a property. An empty value shows all items. */
@@ -123,6 +128,7 @@ export function StudioCollectionPage<T>({
   const count = (value: number) => `${value.toLocaleString()} ${value === 1 ? singular : plural}`;
   const filtered = filters.some(filter => filter.value);
   const advanced = filters.filter(filter => filter.advanced);
+  const optionalColumns = columns.filter(column => column.optional);
   const clear = () => {
     (searchRef.current ?? resultsRef.current)?.focus();
     search?.onChange("");
@@ -141,11 +147,16 @@ export function StudioCollectionPage<T>({
     {views ? <div className="studio-collection-views">
       <PeerViewSwitch ariaLabel={`${capitalize(plural)} views`} value={views.value} onChange={views.onChange} views={views.options} />
     </div> : null}
-    {search || filters.length > 0 ? <StudioCollectionToolbar role="search" aria-label={capitalize(plural)}>
+    {search || filters.length > 0 || optionalColumns.length > 0 ? <StudioCollectionToolbar role="search" aria-label={capitalize(plural)}>
       {search ? <StudioSearchInput ref={searchRef} aria-label={`Search ${plural}`} placeholder={`Search ${plural}`}
         value={search.value} onChange={event => search.onChange(event.currentTarget.value)} /> : null}
       {filters.filter(filter => !filter.advanced).map(filter => <CollectionFilter key={filter.label} filter={filter} />)}
       {filtered && hasItems ? <StudioButton onClick={clear}>Clear filters</StudioButton> : null}
+      {optionalColumns.length > 0 ? <div className="studio-collection-columns">
+        <OverflowMenu ariaLabel="Columns" triggerText="Columns" triggerIcon={<Columns3 size={16} aria-hidden="true" />} items={optionalColumns.map(({ id, header, optional }) => ({
+          id, label: header, selection: { type: "checkbox", checked: optional!.shown }, onSelect: () => optional!.onChange(!optional!.shown)
+        }))} />
+      </div> : null}
     </StudioCollectionToolbar> : null}
     {advanced.length > 0 ? <AdvancedSection label="More filters" setCount={advanced.filter(filter => filter.value).length}
       defaultOpen={advanced.some(filter => filter.value)} allowCollapseWhenSet>
@@ -165,7 +176,7 @@ export function StudioCollectionPage<T>({
       {aside ? <CollectionAside {...aside} /> : null}
       <div className="studio-collection-main">
         <div ref={resultsRef} role="group" aria-labelledby={titleId} tabIndex={-1} onClickCapture={rememberClicked}>
-          {hasItems || loading ? <CollectionTable {...{ title, items, getKey, columns, onOpen: open, rowActions, selection }} loadingLabel={`Loading ${plural}`} />
+          {hasItems || loading ? <CollectionTable {...{ title, items, getKey, columns: columns.filter(column => column.optional?.shown !== false), onOpen: open, rowActions, selection }} loadingLabel={`Loading ${plural}`} />
             : error ? <StudioTableContainer>
                 <StudioResultState headingLevel={3} tone="danger" icon={<CircleX size={20} />} title={failure} description={error} actions={retryButton} />
               </StudioTableContainer>

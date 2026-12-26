@@ -136,13 +136,8 @@ export function WorkflowTemplatesPage(props: Props) {
       notice={error && !dialog ? <StudioAlert tone="danger" dismiss={{ label: "Dismiss error", onDismiss: () => { setError(""); searchInput.current?.focus(); } }}>{error}</StudioAlert> : null}
       empty={{ icon: <LayoutTemplate size={20} />, description: "Create a template to reuse a workflow as a starting point." }}
       columns={[
-        { id: "name", header: "Name", render: template => {
-          const reason = templateAvailabilityReason(template, catalog);
-          return <>
-            <StudioLink className="studio-row-link" href={templatePath(template.id)} navigateToStudioPath={() => open(template.id)}>{template.name}</StudioLink>
-            {reason ? <div><small>{reason}</small></div> : null}
-          </>;
-        } },
+        { id: "name", header: "Name", detail: template => templateAvailabilityReason(template, catalog),
+          render: template => <StudioLink className="studio-row-link" href={templatePath(template.id)} navigateToStudioPath={() => open(template.id)}>{template.name}</StudioLink> },
         { id: "description", header: "Description", priority: "low", render: template => template.description },
         { id: "status", header: "Status", kind: "status", render: template => templateAvailabilityReason(template, catalog)
           ? <StatusChip tone="warning">Unavailable</StatusChip> : <StatusChip tone="success">Ready</StatusChip> },

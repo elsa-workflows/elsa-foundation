@@ -225,7 +225,7 @@ internal static partial class KernelAuthoredEventChecks
             async Task<IAsyncDisposable> StartAsync(CancellationToken cancellationToken)
             {
                 var host = bounded is null ? sqlite.CreateHostedService(model, EndProcess, loop, inBatch)
-                    : SqliteEmbeddedHostedService.ForFoundation(path, node, model, EndProcess, loop, inBatch, requests: bounded);
+                    : SqliteNode.Over(path, node, model, EndProcess, loop, inBatch, requests: bounded);
                 await host.StartAsync(cancellationToken);
                 return host;
             }

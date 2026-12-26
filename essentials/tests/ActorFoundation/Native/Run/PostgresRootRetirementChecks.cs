@@ -1,3 +1,4 @@
+using Elsa.ActorFoundation.TestSupport;
 using Kernel.Foundation.Hosting;
 using System.Text.Json;
 using Kernel.EntityFramework;
@@ -233,7 +234,7 @@ internal static class PostgresRootRetirementChecks
         {
             var store = Store();
             await store.PrepareOwnerAsync(stop);
-            await store.BindWorkerPartitionAsync(0, stop);
+            store.BindWorkerNode();
             var lease = (await store.TakeAsync(0, "leftovers", Defaults.Lease, stop))!;
             var instance = new InstanceRow(current.Actor.Id, current.Model, current.Definition, current.Status,
                 current.State!, current.Revision, null, Creation: current.Actor.Creation);
@@ -267,7 +268,7 @@ internal static class PostgresRootRetirementChecks
         {
             var store = Store();
             await store.PrepareOwnerAsync(stop);
-            await store.BindWorkerPartitionAsync(0, stop);
+            store.BindWorkerNode();
             var lease = (await store.TakeAsync(0, "late-refusal", Defaults.Lease, stop))!;
             var priorHistory = await cold.ReadJournalOfAsync(0, current.Actor.Id, 0, stop);
             var instance = new InstanceRow(current.Actor.Id, current.Model, current.Definition, current.Status,

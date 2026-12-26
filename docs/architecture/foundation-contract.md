@@ -196,7 +196,7 @@ reaches the foundation only through `IActorTurn`.
 | Term | Disposition | Reason |
 |---|---|---|
 | partition, virtual partition, epoch, position, fence, lease, node record, heartbeat, take, release, retake, poll, seen, trial, `seq`, owned set, pass, database time | Into the built-in foundation | How that foundation gives one writer per actor and an atomic commit; a foundation on Orleans or Proto.Actor has none of them |
-| `IKernelStore`, `CommitBatch`, `TurnCommit`, `PartitionFence`, `Committed`, `Stored`, `Polled`, `IMembership`, `Cluster`, the projector's cursor, `Viewer.ReadAsync(partition, …)`, `SweepAsync` | Into the built-in foundation | Its storage contract; still how it swaps EF Core, MongoDB and the in-memory store |
+| `IKernelStore`, `CommitBatch`, `TurnCommit`, `PartitionFence`, `Committed`, `Stored`, `Polled`, `IMembership`, `Cluster`, `SweepAsync` | Into the built-in foundation | Its storage contract; still how it swaps EF Core, MongoDB and the in-memory store |
 | `IActorRuntime`, `IScopeHost`, `IScopeActivation`, `IScopeCount`, `IWakeSignal`, `Worker`, `DurableHost`, `PartitionRuntime` | Into the built-in foundation | Its layer 1 seam, kept with its conformance suite (owner, 19 November) |
 | `InboxKey`, scope, `Match`, the derived-id grammar `{origin}#{revision}.{ordinal}`, `TicketId`, `CreationProtocol` (origin, fingerprint, terminal notice id, retire), `StoredState`, `DurableKeyJson`, the cascade origin mark, the terminal mark's encoding | Into the built-in foundation | Identity encodings and the foundation's own authority marks; the end mark reaches layer 3 only inside `Selection`. Layer 3 compares ids as strings; the guarantee that issued and outside ids never coincide is FC-3 |
 | `KeptBy`, `ReleasedBy`, `Cohort`, `P_cascade`, `kernel.drain`, `kernel.park-expiry`, `kernel.cascade`, `Incarnation`, `CatchUpId`, `CatchUpCover`, `EventHorizon`, publish and meet tickets, `kernel.job`, `kernel.meet`, `kernel.publish`, `JobGeneration`, `ParkRecord` | Into the built-in foundation | The gate 2 mechanisms behind Park, recovery, termination and event matching. The guarantees stay (FC-6, FC-9, FC-10); the mechanisms are one foundation's. `KeptBy`'s two reasons surface as `DeliveryState` `Consumed` and `Arrived` |
@@ -238,7 +238,7 @@ reaches the foundation only through `IActorTurn`.
 | Commands, `OperatorCommand` | `Kinds.IsControl`, `WorkflowInstance.Command`, `Withholds`; `ParkSelection`, `DeleteSelection`, `ThenDelete`, the drains under `ParkRecord.Resolution` |
 | Park and recover | `IActorType.Park`, `ParkRecord`, the drains and `kernel.drain` |
 | `IIngress` | `IKernelStore.AddAsync`, `Events.PublishAsync`, `Events.SubscribeAsync`, `IKeyAdmission`, `Worker.Post` with `ambient`, `Requests`, `ReplyTo` and `RespondBeforeCommit`; the HTTP resume's one-waiter delivery (`Live.cs` 108–110) becomes the fan-out |
-| Read models | `Viewer.ReadAsync`, `Projector`, `ReadViewsAsync`, `ReadJournalOfAsync`; `KeptBy`'s reasons |
+| Read models | The actor list and the journal readers (`JournalReader`, `PlaybackReader`); `KeptBy`'s reasons |
 | The foundation clock | The owner's `Now`, anchored on database time |
 | Tenant | Not yet in the prototype; the tenancy page's `Q(t, n)` and `tenant` column |
 

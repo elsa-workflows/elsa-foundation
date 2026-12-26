@@ -7,7 +7,7 @@ public sealed partial class EfStore
 {
     internal static Task RequireSqliteOperationalFormatAsync(KernelDb db, CancellationToken token) =>
         !db.Database.IsSqlite() ? Task.CompletedTask
-        : db.HoldsRoots ? RequireSqliteStampAsync(db, token) : RequireStoreVersionsAsync(db, token);
+        : db.HoldsRoots ? ReadSqliteHeadAsync(db, token) : RequireStoreVersionsAsync(db, token);
 
     private sealed record SqliteDefinition(string Type, string Name, string Table, string Sql);
 
@@ -26,17 +26,20 @@ public sealed partial class EfStore
             throw new StoreFormatException("The SQLite root issuer and partition count differ from this install. Recreate or migrate the database.");
     }
 
-    private sealed record SqliteOperationalStamp(bool SafeConnection, int? StoreSchema,
-        int? MessageProtocol, int? JournalCodec);
+    private sealed record SqliteHead(bool SafeConnection, int? StoreSchema,
+        int? MessageProtocol, int? JournalCodec, long Now, byte[]? Key, int? PartitionCount);
 
-    private static readonly string SqliteOperationalStampSql = FormattableString.Invariant($"""
+    private static readonly string SqliteHeadSql = FormattableString.Invariant($"""
         SELECT ({SqliteConnectionPolicy}) AS "SafeConnection",
-            version."StoreSchema", version."MessageProtocol", version."JournalCodec"
+            version."StoreSchema", version."MessageProtocol", version."JournalCodec",
+            {SqliteCommitDialect.MillisecondClock} AS "Now", issuer."Key", issuer."PartitionCount"
         FROM (SELECT 1)
         LEFT JOIN main."{StoreVersionEntity.Table}" AS version ON version."Id" = {StoreVersionEntity.MarkerId}
+        LEFT JOIN main."elsa_engine_reference_issuer" AS issuer ON issuer."Singleton" = 1
         """);
 
-    internal static async Task RequireSqliteStampAsync(KernelDb db, CancellationToken token)
+    /// <summary>Refuses a store of another format or an unsafe connection. The time is that of the snapshot, when this is its first query.</summary>
+    internal static async Task<StoreHead> ReadSqliteHeadAsync(KernelDb db, CancellationToken token)
     {
         if (!db.Database.IsSqlite())
             throw new NotSupportedException("The store is not a SQLite database.");
@@ -45,21 +48,22 @@ public sealed partial class EfStore
         await db.Database.OpenConnectionAsync(token);
         try
         {
-            SqliteOperationalStamp stamp;
+            SqliteHead head;
             try
             {
-                stamp = await db.Database.SqlQueryRaw<SqliteOperationalStamp>(SqliteOperationalStampSql).SingleAsync(token);
+                head = await db.Database.SqlQueryRaw<SqliteHead>(SqliteHeadSql).SingleAsync(token);
             }
-            catch (SqliteException error) when (error.SqliteErrorCode == 1 &&
-                error.Message.Contains("no such table: main." + StoreVersionEntity.Table, StringComparison.Ordinal))
+            catch (SqliteException error) when (error.SqliteErrorCode == 1 && error.Message.Contains("no such table: main.", StringComparison.Ordinal))
             {
-                // Preserve the connection-policy refusal even on an invalid database without a marker table.
+                // A store of another format can lack a table. Report the connection or the format rather than the table.
                 await RequireSqliteInstallConnectionAsync(db, token);
-                throw new StoreFormatException("The kernel store version marker table is missing.", error);
+                await RequireStoreVersionsAsync(db, token);
+                throw new StoreFormatException("The kernel store schema is unreadable.", error);
             }
 
-            if (!stamp.SafeConnection) throw new StoreFormatException(SqliteConnectionRefusal);
-            RequireSnapshotFormat(db, stamp.StoreSchema, stamp.MessageProtocol, stamp.JournalCodec);
+            if (!head.SafeConnection) throw new StoreFormatException(SqliteConnectionRefusal);
+            RequireSnapshotFormat(db, head.StoreSchema, head.MessageProtocol, head.JournalCodec);
+            return new(head.Now, head.Key is null ? null : new(head.Key, head.PartitionCount!.Value));
         }
         finally { await db.Database.CloseConnectionAsync(); }
     }

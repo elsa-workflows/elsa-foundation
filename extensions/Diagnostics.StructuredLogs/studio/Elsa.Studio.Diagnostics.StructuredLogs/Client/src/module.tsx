@@ -1,6 +1,6 @@
 import { useStudioTimeZone } from "@elsa-workflows/studio-sdk";
 import { formatStudioDate } from "@elsa-workflows/studio-sdk";
-import { OverflowMenu, StudioPageHeader, StudioButton, StudioField, StudioTimestamp, StudioToggleButton } from "@elsa-workflows/studio-ui";
+import { OverflowMenu, StudioPageHeader, StudioButton, StudioField, StudioResizableColumnHeader, StudioTimestamp, StudioToggleButton, useStudioColumnWidths } from "@elsa-workflows/studio-ui";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ElsaStudioModuleApi, StudioEndpointContext } from "@elsa-workflows/studio-sdk";
 import { resolveBackendPath } from "@elsa-workflows/studio-sdk";
@@ -428,11 +428,11 @@ function StructuredLogsHeader({ state, compactControls = false }: { state: Struc
         {state.upstreamDroppedCount > 0 ? ` · ${state.upstreamDroppedCount} dropped upstream` : null}
         {state.localDiscardedCount > 0 ? ` · ${state.localDiscardedCount} discarded locally` : null}
       </span>
-      <StudioField label="Minimum log level"><select ref={state.levelSelectRef} value={state.filters.minLevel} onChange={event => state.setFilters({ ...state.filters, minLevel: event.target.value as StructuredLogFilters["minLevel"] })}>
+      <StudioField className="structured-logs-filter" label="Minimum log level"><select ref={state.levelSelectRef} value={state.filters.minLevel} onChange={event => state.setFilters({ ...state.filters, minLevel: event.target.value as StructuredLogFilters["minLevel"] })}>
         <option value="">All levels</option>
         {levelOrder.map(level => <option value={level} key={level}>{level}</option>)}
       </select></StudioField>
-      <StudioField label="Structured log source"><select value={state.filters.sourceId} onChange={event => state.setFilters({ ...state.filters, sourceId: event.target.value })}>
+      <StudioField className="structured-logs-filter" label="Source"><select value={state.filters.sourceId} onChange={event => state.setFilters({ ...state.filters, sourceId: event.target.value })}>
         <option value="">All sources</option>
         {state.sources.map(source => <option value={source.id} key={source.id}>{formatStructuredLogSourceLabel(source)}</option>)}
       </select></StudioField>
@@ -459,6 +459,24 @@ function StructuredLogsHeader({ state, compactControls = false }: { state: Struc
   );
 }
 
+/** Owns the column widths, so that dragging a column doesn't render the rows again. */
+function StructuredLogTable({ className, viewportRef, children }: { className: string; viewportRef: React.Ref<HTMLDivElement>; children: React.ReactNode }) {
+  const columns = useStudioColumnWidths("structured-logs", { time: 152, level: 84, source: 80, category: 124 });
+  return (
+    <div className={className} style={columns.style} ref={viewportRef} role="table" aria-label="Structured logs">
+      <div className="structured-logs-grid-header" role="row">
+        <StudioResizableColumnHeader columns={columns} id="time" label="Time" />
+        <StudioResizableColumnHeader columns={columns} id="level" label="Level" />
+        <StudioResizableColumnHeader columns={columns} id="source" label="Source" />
+        <StudioResizableColumnHeader columns={columns} id="category" label="Category" />
+        <span role="columnheader">Message</span>
+        <span role="columnheader" aria-label="Actions" />
+      </div>
+      {children}
+    </div>
+  );
+}
+
 function StructuredLogRows({ state, panelMode = false }: { state: StructuredLogsState; panelMode?: boolean }) {
   useStudioTimeZone();
   const ready = state.status === "live" || state.status === "paused";
@@ -472,15 +490,7 @@ function StructuredLogRows({ state, panelMode = false }: { state: StructuredLogs
   ].filter(Boolean).join(" ");
 
   return (
-    <div className={rowClassName} ref={state.viewportRef} role="table" aria-label="Structured logs">
-      <div className="structured-logs-grid-header" role="row">
-        <span role="columnheader">Time</span>
-        <span role="columnheader">Level</span>
-        <span role="columnheader">Source</span>
-        <span role="columnheader">Category</span>
-        <span role="columnheader">Message</span>
-        <span role="columnheader" aria-label="Actions" />
-      </div>
+    <StructuredLogTable className={rowClassName} viewportRef={state.viewportRef}>
       {state.rows.length === 0 ? (
         <div className="structured-logs-empty" role="row">
           <span role="cell" aria-colspan={6} className="structured-logs-empty-content">
@@ -522,7 +532,7 @@ function StructuredLogRows({ state, panelMode = false }: { state: StructuredLogs
           </span>
         </div>
       ))}
-    </div>
+    </StructuredLogTable>
   );
 }
 
