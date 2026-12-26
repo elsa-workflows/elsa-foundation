@@ -17,15 +17,16 @@ class RetainedMigrationGeneratorTests(unittest.TestCase):
         scripts.mkdir(parents=True)
         shutil.copyfile(Path(__file__).with_name("generate-module-migrations.sh"), scripts / "generate-module-migrations.sh")
         (scripts / "strip-provider-calls.sh").write_text("#!/bin/bash\nexit 0\n")
+        (self.root / "foundation/Secrets/src").mkdir(parents=True)
         self.originals = {}
         self.owners = {
-            "Runtime": ("Workflows/Runtime/Persistence/Schema/EntityFrameworkCore",
+            "Runtime": ("engine/src/Runtime/Persistence/Schema/EntityFrameworkCore",
                         "Elsa.Workflows.Runtime.Persistence.Schema.EntityFrameworkCore"),
-            "WorkflowsDesign": ("Workflows/Design/Persistence/EntityFrameworkCore",
+            "WorkflowsDesign": ("modules/Workflows/src/Design/Persistence/EntityFrameworkCore",
                                 "Elsa.Workflows.Design.Persistence.EntityFrameworkCore"),
         }
         for module, (directory, assembly) in self.owners.items():
-            base = self.root / "essentials/src" / directory
+            base = self.root / directory
             base.mkdir(parents=True)
             (base / (assembly + ".csproj")).write_text("<Project />")
             for provider in ("Sqlite", "SqlServer", "PostgreSql", "MySql"):
@@ -90,7 +91,7 @@ fi
         self.assertEqual(4, len(additions))
         self.assertTrue(all("migrations add NextAddition --context " + context in line for line in additions))
         directory, assembly = self.owners[context]
-        self.assertTrue(all(f"--project essentials/src/{directory}/{assembly}.csproj" in line for line in additions))
+        self.assertTrue(all(f"--project {directory}/{assembly}.csproj" in line for line in additions))
         self.assertTrue(all("--startup-project tools/ef/Elsa.EntityFrameworkCore.Tooling/" in line for line in additions))
 
     def test_invalid_incremental_names_refuse_before_invoking_any_tool(self):

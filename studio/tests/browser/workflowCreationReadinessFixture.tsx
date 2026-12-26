@@ -1,10 +1,10 @@
 import React, { useMemo, useState } from "react";
 import type { StudioAiContributionApi } from "@elsa-workflows/studio-sdk";
-import type { ActivityCatalogItem } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/workflow-model/workflowTypes";
-import type { CreateWorkflowDraft } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/editor/editorTypes";
-import { CreateWorkflowDialog } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/definitions/create/CreateWorkflowDialog";
+import type { ActivityCatalogItem } from "../../../modules/Workflows/studio/Elsa.Studio.Workflows/Client/src/workflow-model/workflowTypes";
+import type { CreateWorkflowDraft } from "../../../modules/Workflows/studio/Elsa.Studio.Workflows/Client/src/editor/editorTypes";
+import { CreateWorkflowDialog } from "../../../modules/Workflows/studio/Elsa.Studio.Workflows/Client/src/definitions/create/CreateWorkflowDialog";
 import "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/styles.css";
-import "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/styles.css";
+import "../../../modules/Workflows/studio/Elsa.Studio.Workflows/Client/src/styles.css";
 import { setAppearanceMode } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/appearance";
 
 const scenario = new URLSearchParams(window.location.search).get("scenario") ?? "ready";

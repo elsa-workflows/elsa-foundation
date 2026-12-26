@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <PackageReference Include="CShells.Abstractions" />
+    <PackageReference Include="Cronos" />
+    <PackageReference Include="Elsa.Specifications.PackageManifest.Generator" PrivateAssets="all" />
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection.Abstractions" />
+    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" />
+    <PackageReference Include="Microsoft.Extensions.Options" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../Core/Elsa.Workflows.Runtime.Core.csproj" />
+    <ProjectReference Include="../../../../foundation/Tasks/src/Core/Elsa.Tasks.Core.csproj" />
+    <ProjectReference Include="../../../../foundation/Tasks/src/Schedules/Elsa.Tasks.Schedules.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Elsa.Workflows.Engine.Hosting.Tests" />
+    <InternalsVisibleTo Include="Elsa.Workflows.Runtime.Scheduling.Tests" />
+  </ItemGroup>
+
+</Project>

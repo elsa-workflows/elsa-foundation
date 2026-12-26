@@ -2,8 +2,8 @@ import { CopyableIdentifier, StudioDataGrid } from "@elsa-workflows/studio-ui";
 import { useState } from "react";
 import { createRoot } from "react-dom/client";
 import type { ElsaStudioModuleApi } from "@elsa-workflows/studio-sdk";
-import { ForecastPage } from "../../../extensions/Samples.WeatherForecast/studio/Elsa.Studio.Samples.WeatherForecast/Client/src/ForecastPage";
-import { ForecastsPage } from "../../../extensions/Samples.WeatherForecast/studio/Elsa.Studio.Samples.WeatherForecast/Client/src/ForecastsPage";
+import { ForecastPage } from "../../../modules/Samples.WeatherForecast/studio/Elsa.Studio.Samples.WeatherForecast/Client/src/ForecastPage";
+import { ForecastsPage } from "../../../modules/Samples.WeatherForecast/studio/Elsa.Studio.Samples.WeatherForecast/Client/src/ForecastsPage";
 // Deliberately no host stylesheet: exercise the public primitive rules.
 import "../../ui/src/styles.css";
 

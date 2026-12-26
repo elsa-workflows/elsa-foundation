@@ -1,5 +1,5 @@
 # Optional Workbench import composition. Use with docker-compose.images.yml.
-# Keep the normal Studio sign-in and default Actor Foundation configuration.
+# Keep the normal Studio sign-in and default workflow engine configuration.
 services:
   elsa-workbench:
     environment:

@@ -128,7 +128,7 @@ first, as the sketch requires.
 - Values by reference for large values, as value rows in the same database (decision 1), accepted by the `pad=`
   PostgreSQL run (decision 2); a size benchmark stays in the cost runs.
 - The owned commit on PostgreSQL, SQL Server, SQLite and MySQL, as built.
-- Default table settings, with the [PostgreSQL operations note](../../essentials/src/ActorFoundation/BuiltIn/PostgreSql/README.md#postgresql-operations)
+- Default table settings, with the [PostgreSQL operations note](../../engine/src/Persistence/PostgreSql/README.md#postgresql-operations)
   carrying the prototype guidance (decision 3).
 - No partitioned inbox, no lazy snapshot, no new tuning default.
 - A write-volume run on the release's final schema before release, since every later field, index and guard changes
@@ -146,7 +146,7 @@ first, as the sketch requires.
 ## Decisions (owner, 16–17 November 2026)
 
 The owner took these on 17 November; the [decision register](decisions.md#the-seven-design-now-answers-1617-november) lists them with the
-rest of the kernel's. Rejected options are kept for the record.
+rest of the engine's. Rejected options are kept for the record.
 
 1. **Values by reference live in the same database (a):** an immutable values row per instance and digest, written in
    the same fenced batch as the reference and removed with the instance

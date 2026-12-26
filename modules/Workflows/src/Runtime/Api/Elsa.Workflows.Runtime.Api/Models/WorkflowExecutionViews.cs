@@ -1,0 +1,567 @@
+using System.Collections.ObjectModel;
+using System.Globalization;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using Elsa.Workflows.Runtime.Core.Constants;
+using Elsa.Workflows.Runtime.Core.Models;
+using Elsa.Workflows.Runtime.Services.Values;
+
+namespace Elsa.Workflows.Runtime.Api.Models;
+
+/// <summary>
+/// A page of the Runs list. It can hold fewer runs than asked for, or none, while <paramref name="HasNext"/> says that more
+/// follow: a request reads a bounded number of runs, and some do not match or are hidden from the caller.
+/// </summary>
+public sealed record WorkflowInstanceListView(
+    IReadOnlyCollection<WorkflowInstanceSummaryView> Items,
+    string? NextCursor,
+    bool HasNext,
+    int Count);
+
+/// <summary>
+/// One run in the Runs list or at the head of its details. <paramref name="ActivityCount"/> and <paramref name="IncidentCount"/>
+/// are null when the host does not count them for its run summaries (an engine host), so a client never reads a missing count as 0.
+/// </summary>
+public sealed record WorkflowInstanceSummaryView(
+    string WorkflowExecutionId,
+    string ArtifactId,
+    string DefinitionId,
+    string DefinitionVersionId,
+    string ArtifactVersion,
+    string ArtifactHash,
+    string Status,
+    string RunKind,
+    string? SubStatus,
+    DateTimeOffset CreatedAt,
+    DateTimeOffset? StartedAt,
+    DateTimeOffset? UpdatedAt,
+    DateTimeOffset? CompletedAt,
+    string? CorrelationId,
+    string? ParentWorkflowExecutionId,
+    string? TenantId,
+    long? ActivityCount,
+    int? IncidentCount,
+    string? SourceReferenceId = null,
+    string? PublicationId = null,
+    string? SlotId = null,
+    string? SourceKind = null,
+    string? SourceId = null,
+    string? SourceVersion = null)
+{
+    /// <summary>Current committed instance name, disclosed under the existing identity permission.</summary>
+    public string? InstanceName { get; init; }
+
+    /// <inheritdoc cref="WorkflowExecutionState.NeedsAttention"/>
+    public bool NeedsAttention { get; init; }
+
+    /// <summary>A display hint for the caller's run actions. Hosts that do not project it omit the value.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public bool? CanManage { get; init; }
+
+    public static WorkflowInstanceSummaryView From(
+        WorkflowExecutionState state,
+        long? activityCount = null,
+        int? incidentCount = null,
+        bool canInspectSensitiveValues = false) =>
+        new(
+            state.WorkflowExecutionId,
+            state.PinnedExecutable.ArtifactId,
+            state.PinnedSource?.DefinitionId ?? state.PinnedExecutable.DefinitionId,
+            state.PinnedSource?.DefinitionVersionId ?? state.PinnedExecutable.DefinitionVersionId,
+            state.PinnedSource?.ArtifactVersion ?? state.PinnedExecutable.ArtifactVersion,
+            state.PinnedExecutable.ArtifactHash,
+            state.Status.ToString(),
+            state.RunKind.ToString(),
+            state.SubStatus,
+            state.CreatedAt,
+            state.StartedAt,
+            state.UpdatedAt,
+            state.CompletedAt,
+            canInspectSensitiveValues ? state.CorrelationId : null,
+            state.ParentWorkflowExecutionId,
+            state.TenantId,
+            activityCount,
+            incidentCount,
+            state.PinnedSource?.SourceReferenceId,
+            state.PinnedSource?.PublicationId,
+            state.PinnedSource?.SlotId,
+            state.PinnedSource?.SourceKind,
+            state.PinnedSource?.SourceId,
+            state.PinnedSource?.SourceVersion)
+        {
+            InstanceName = canInspectSensitiveValues ? state.SystemMetadata.GetValueOrDefault(RuntimeMetadataKeys.InstanceName) : null,
+            NeedsAttention = state.NeedsAttention
+        };
+}
+
+/// <summary>
+/// Instance detail read model. Beyond the per-instance projections it also surfaces the run's
+/// <paramref name="PersistenceMode"/> (<c>Durable</c>, <c>Balanced</c> or <c>Ephemeral</c>) and the
+/// <paramref name="InspectionGranularity"/> that mode implies (<c>activity-level</c> vs <c>boundary-level</c>). They let
+/// an inspection consumer know whether per-activity evidence is exact or folded to a commit boundary, rather than
+/// assuming activity-level fidelity. Both facts are omitted when the effective mode cannot be established.
+/// </summary>
+public sealed record WorkflowInstanceDetailsView(
+    WorkflowInstanceSummaryView Instance,
+    IReadOnlyCollection<ActivityExecutionInspectionSummaryView> Activities,
+    IReadOnlyCollection<IncidentStateView> Incidents,
+    [property: JsonConverter(typeof(WorkflowOutputsJsonConverter))] IReadOnlyDictionary<string, WorkflowOutputView> Outputs,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? PersistenceMode = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? InspectionGranularity = null,
+    string? ActivityNextContinuationToken = null,
+    WorkflowInstancePermissionsView? Permissions = null)
+{
+    /// <summary>The activity timeline loads separately through the activity browse operation.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool ActivitiesDeferred { get; init; }
+
+    /// <summary>
+    /// Spec 1266: the current value of each workflow variable, as the run's last commit holds it, ordered by name.
+    /// Absent when the host does not read current values or cannot read them for this run; never an empty stand-in.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<WorkflowValueView>? Variables { get; init; }
+
+    /// <summary>The inputs the run was started with, ordered by name, under the same rules as <see cref="Variables"/>.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<WorkflowValueView>? Inputs { get; init; }
+}
+
+/// <summary>
+/// A workflow variable's current value, or a workflow input, on the instance details view (spec 1266). <see cref="Presence"/> is
+/// <c>present</c>, <c>null</c> (it holds JSON <c>null</c>) or <c>absent</c> (it holds nothing). A redacted one
+/// carries its key, name and <see cref="RedactionReason"/>, never its value or presence.
+/// </summary>
+public sealed record WorkflowValueView(
+    string Key,
+    string Name,
+    JsonElement? Value,
+    string? Presence,
+    bool IsRedacted,
+    string? RedactionReason)
+{
+    public const string Present = "present";
+    public const string Null = "null";
+    public const string Absent = "absent";
+    internal const string Sensitive = "The value is sensitive.";
+
+    /// <summary>
+    /// The view of one value for a reader: redacted without the sensitive-inspect permission (the outputs' rule), and
+    /// redacted for every reader when its declared policy hides its value (<see cref="ValueProtectionPolicy.HidesValue"/>).
+    /// </summary>
+    public static WorkflowValueView From(string key, string name, ValueEnvelope value, bool canInspectSensitiveValues)
+    {
+        if (value.Policy.HidesValue() || value.Presence == ValuePresence.Withheld)
+            return new(key, name, null, null, true, Sensitive);
+        if (!canInspectSensitiveValues)
+            return new(key, name, null, null, true, "Caller is not authorized to inspect sensitive values.");
+        return value.Presence switch
+        {
+            ValuePresence.Present when value.ExternalReference is { } stored =>
+                new(key, name, null, null, true, $"Storage driver '{stored.StorageProfile}' cannot read the value."),
+            ValuePresence.Present => new(key, name, value.InlineValue, Present, false, null),
+            ValuePresence.ExplicitNull => new(key, name, null, Null, false, null),
+            _ => new(key, name, null, Absent, false, null)
+        };
+    }
+}
+
+/// <summary>
+/// A named workflow output on the instance details view. A withheld output keeps its name: <see cref="IsRedacted"/> is
+/// true, <see cref="Value"/> is null and <see cref="RedactionReason"/> says why.
+/// </summary>
+public sealed record WorkflowOutputView(
+    JsonElement? Value,
+    bool IsRedacted,
+    string? RedactionReason,
+    DateTimeOffset CapturedAt)
+{
+    public static WorkflowOutputView Redacted(DateTimeOffset capturedAt) =>
+        new(null, true, "Caller is not authorized to inspect sensitive values.", capturedAt);
+}
+
+public sealed record ActivityExecutionInspectionView(
+    string ActivityExecutionId,
+    string WorkflowExecutionId,
+    string ExecutableNodeId,
+    string AuthoredActivityId,
+    string ActivityType,
+    string ActivityTypeVersion,
+    string Status,
+    long ExecutionSequence,
+    DateTimeOffset ScheduledAt,
+    DateTimeOffset? StartedAt,
+    DateTimeOffset? CompletedAt,
+    DateTimeOffset? LastCommittedAt,
+    string? ParentActivityExecutionId,
+    IReadOnlyCollection<string> OutcomeNames,
+    IReadOnlyCollection<ActivityExecutionIncidentSummaryView> Incidents,
+    IReadOnlyCollection<ActivityExecutionInspectionValueSnapshotView> ValueSnapshots,
+    IReadOnlyDictionary<string, string> Metadata)
+{
+    public static ActivityExecutionInspectionView From(
+        ActivityExecutionInspectionProjection projection,
+        bool canInspectSensitiveValues = false,
+        bool canResolveValuePayloads = false) =>
+        new(
+            projection.ActivityExecutionId,
+            projection.WorkflowExecutionId,
+            projection.ExecutableNodeId,
+            projection.AuthoredActivityId,
+            projection.ActivityType,
+            projection.ActivityTypeVersion,
+            projection.Status.ToString(),
+            projection.ExecutionSequence,
+            projection.ScheduledAt,
+            projection.StartedAt,
+            projection.CompletedAt,
+            projection.LastCommittedAt,
+            projection.ParentActivityExecutionId,
+            projection.OutcomeNames,
+            projection.Incidents.Select(x => ActivityExecutionIncidentSummaryView.From(x, canInspectSensitiveValues)).ToArray(),
+            projection.ValueSnapshots.Select(x => ActivityExecutionInspectionValueSnapshotView.From(
+                x, canInspectSensitiveValues, canResolveValuePayloads)).ToArray(),
+            ActivityExecutionInspectionDisclosure.Metadata(projection.Metadata, canInspectSensitiveValues))
+        {
+            WorkflowStateEffects = StepWorkflowStateEffects.Read(projection.Metadata), WorkflowStateEffectReceipts = StepWorkflowStateEffects.ReadReceipts(projection.Metadata),
+            Warnings = ExecutionWarningView.From(projection)
+        };
+
+    /// <summary>
+    /// The warnings this execution raised (spec 1228, the shared run-time warning channel): first those of its input
+    /// expressions, then those of its steps. None carries a value (spec 1229 FR-006). Absent when there were none.
+    /// </summary>
+    public IReadOnlyCollection<ExecutionWarningView>? Warnings { get; init; }
+
+    /// <summary>Accepted workflow-state effects, with no attempted values or output names.</summary>
+    public IReadOnlyCollection<string> WorkflowStateEffects { get; init; } = [];
+
+    /// <summary>Value-free accepted evaluation attribution, preserved across later failures.</summary>
+    public IReadOnlyCollection<StepWorkflowStateEffectReceipt> WorkflowStateEffectReceipts { get; init; } = [];
+}
+
+public sealed record ActivityExecutionIncidentSummaryView(
+    string IncidentId,
+    string Severity,
+    string Status,
+    IncidentResolutionOutcomeView? ResolutionOutcome,
+    string FailureType,
+    string Message,
+    DateTimeOffset CreatedAt,
+    DateTimeOffset? ResolvedAt,
+    bool IsBlocking,
+    ActivityExecutionIncidentCausationView? Causation,
+    IReadOnlyDictionary<string, string> Metadata)
+{
+    public static ActivityExecutionIncidentSummaryView From(
+        ActivityExecutionIncidentSummary summary,
+        bool canInspectSensitiveValues = false) =>
+        new(
+            summary.IncidentId,
+            summary.Severity.ToString(),
+            summary.Status.ToString(),
+            IncidentResolutionOutcomeView.From(summary.ResolutionOutcome),
+            summary.FailureType,
+            canInspectSensitiveValues ? summary.Message : "Incident details are redacted.",
+            summary.CreatedAt,
+            summary.ResolvedAt,
+            summary.IsBlocking,
+            ActivityExecutionIncidentCausationView.From(summary.Causation),
+            ActivityExecutionInspectionDisclosure.Metadata(summary.Metadata, canInspectSensitiveValues));
+}
+
+public sealed record ActivityExecutionIncidentCausationView(
+    string IncidentId,
+    string ActivityExecutionId,
+    string? ExecutableNodeId,
+    string Kind)
+{
+    public static ActivityExecutionIncidentCausationView? From(ActivityExecutionIncidentCausation? causation) =>
+        causation is null
+            ? null
+            : new(causation.IncidentId, causation.ActivityExecutionId, causation.ExecutableNodeId, causation.Kind);
+}
+
+/// <summary>
+/// One value evidence record of an activity execution. It never carries the value, which a client
+/// reads through the separately authorized value-payload read.
+/// </summary>
+/// <remarks>
+/// A withheld value is rendered by its marker: <see cref="WithheldKind"/> names the
+/// <c>WithheldValueKind</c> and <see cref="SecretReferenceName"/> the secret reference behind a secret-bound input. Both
+/// are shown to every caller that may inspect the execution, because neither is a value. A withheld record is always
+/// reported as sensitive, and its capture state and access state are always <c>unavailable</c>, whatever payload it
+/// carries beside its marker: there is no value to show or resolve.
+/// </remarks>
+public sealed record ActivityExecutionInspectionValueSnapshotView(
+    string EvidenceId,
+    string Name,
+    string Subject,
+    string CaptureMode,
+    string CaptureState,
+    RuntimeValueTypeDescriptor? Type,
+    DateTimeOffset CapturedAt,
+    string CaptureReason,
+    bool IsSensitive,
+    IReadOnlyDictionary<string, string> Metadata,
+    string? InputKey,
+    string AccessState,
+    string? WithheldKind,
+    string? SecretReferenceName)
+{
+    public static ActivityExecutionInspectionValueSnapshotView From(
+        ActivityExecutionInspectionValueSnapshot snapshot,
+        bool canInspectSensitiveValues,
+        bool canResolveValuePayloads)
+    {
+        var withheldKind = ActivityExecutionInspectionDisclosure.WithheldKind(snapshot);
+        return new(
+            snapshot.EvidenceId,
+            snapshot.Name,
+            snapshot.Subject.ToString(),
+            snapshot.CaptureMode.ToString(),
+            withheldKind is null ? DetermineCaptureState(snapshot) : "unavailable",
+            snapshot.Type,
+            snapshot.CapturedAt,
+            snapshot.CaptureReason,
+            snapshot.IsSensitive || withheldKind is not null,
+            ActivityExecutionInspectionDisclosure.Metadata(snapshot.Metadata, canInspectSensitiveValues),
+            snapshot.InputKey,
+            withheldKind is null ? DetermineAccessState(snapshot, canInspectSensitiveValues, canResolveValuePayloads) : "unavailable",
+            withheldKind,
+            withheldKind is null ? null : snapshot.Metadata.GetValueOrDefault(RuntimeMetadataKeys.SecretReferenceName));
+    }
+
+    private static string DetermineCaptureState(ActivityExecutionInspectionValueSnapshot snapshot) =>
+        snapshot.CaptureMode == RuntimePayloadCaptureMode.Payload ? "payloadCaptured" : "metadataOnly";
+
+    private static string DetermineAccessState(
+        ActivityExecutionInspectionValueSnapshot snapshot,
+        bool canInspectSensitiveValues,
+        bool canResolveValuePayloads)
+    {
+        if (snapshot.CaptureMode != RuntimePayloadCaptureMode.Payload)
+            return "unavailable";
+        if (!canInspectSensitiveValues)
+            return "redacted";
+        return canResolveValuePayloads ? "resolutionAvailable" : "resolutionPermissionRequired";
+    }
+}
+
+public sealed record ActivityExecutionInspectionSummaryView(
+    string ActivityExecutionId,
+    string WorkflowExecutionId,
+    string ExecutableNodeId,
+    string AuthoredActivityId,
+    string ActivityType,
+    string ActivityTypeVersion,
+    string Status,
+    long ExecutionSequence,
+    DateTimeOffset ScheduledAt,
+    DateTimeOffset? StartedAt,
+    DateTimeOffset? CompletedAt,
+    DateTimeOffset? LastCommittedAt,
+    string? ParentActivityExecutionId,
+    IReadOnlyCollection<string> OutcomeNames,
+    int IncidentCount,
+    IReadOnlyDictionary<string, string> Metadata)
+{
+    /// <summary>Accepted workflow-state kinds available without payload access.</summary>
+    public IReadOnlyCollection<string> WorkflowStateEffects { get; init; } = [];
+
+    /// <summary>Value-free accepted evaluation attribution, preserved across later failures.</summary>
+    public IReadOnlyCollection<StepWorkflowStateEffectReceipt> WorkflowStateEffectReceipts { get; init; } = [];
+
+    public static ActivityExecutionInspectionSummaryView From(ActivityExecutionInspectionSummaryProjection projection) =>
+        new(
+            projection.ActivityExecutionId,
+            projection.WorkflowExecutionId,
+            projection.ExecutableNodeId,
+            projection.AuthoredActivityId,
+            projection.ActivityType,
+            projection.ActivityTypeVersion,
+            projection.Status.ToString(),
+            projection.ExecutionSequence,
+            projection.ScheduledAt,
+            projection.StartedAt,
+            projection.CompletedAt,
+            projection.LastCommittedAt,
+            projection.ParentActivityExecutionId,
+            projection.OutcomeNames,
+            projection.IncidentCount,
+            ActivityExecutionInspectionDisclosure.EmptyMetadata)
+        { WorkflowStateEffects = StepWorkflowStateEffects.Read(projection.Metadata), WorkflowStateEffectReceipts = StepWorkflowStateEffects.ReadReceipts(projection.Metadata) };
+}
+
+public sealed record IncidentStateView(
+    string IncidentId,
+    string WorkflowExecutionId,
+    string? ActivityExecutionId,
+    string? ExecutableNodeId,
+    string Severity,
+    string Status,
+    IncidentResolutionOutcomeView? ResolutionOutcome,
+    string FailureType,
+    string Message,
+    DateTimeOffset CreatedAt,
+    DateTimeOffset? ResolvedAt,
+    bool IsBlocking,
+    IReadOnlyDictionary<string, string> Metadata)
+{
+    public static IncidentStateView From(string workflowExecutionId, string activityExecutionId, string executableNodeId,
+        ActivityExecutionIncidentSummary summary, bool canInspectSensitiveValues = false)
+    {
+        var view = ActivityExecutionIncidentSummaryView.From(summary, canInspectSensitiveValues);
+        return new(view.IncidentId, workflowExecutionId, activityExecutionId, executableNodeId, view.Severity, view.Status, view.ResolutionOutcome,
+            view.FailureType, view.Message, view.CreatedAt, view.ResolvedAt, view.IsBlocking, view.Metadata);
+    }
+}
+
+public sealed record IncidentStrategyReferenceView(string Alias, string Version);
+
+public sealed record IncidentResolutionOutcomeView(
+    string ActionKind,
+    DateTimeOffset AppliedAt,
+    IncidentStrategyReferenceView? Strategy,
+    string? SystemSource,
+    IReadOnlyDictionary<string, string> Metadata)
+{
+    public static IncidentResolutionOutcomeView? From(IncidentResolutionOutcome? outcome) =>
+        outcome is null
+            ? null
+            : new(
+                outcome.ActionKind,
+                outcome.AppliedAt,
+                outcome.Strategy is null
+                    ? null
+                    : new IncidentStrategyReferenceView(outcome.Strategy.Alias, outcome.Strategy.Version),
+                outcome.SystemSource,
+                outcome.Metadata);
+}
+
+internal static class ActivityExecutionInspectionDisclosure
+{
+    public static IReadOnlyDictionary<string, string> EmptyMetadata { get; } =
+        new ReadOnlyDictionary<string, string>(new Dictionary<string, string>(StringComparer.Ordinal));
+
+    public static IReadOnlyDictionary<string, string> Metadata(
+        IReadOnlyDictionary<string, string> metadata,
+        bool canInspectSensitiveValues) =>
+        canInspectSensitiveValues ? metadata : EmptyMetadata;
+
+    /// <summary>
+    /// The <c>WithheldValueKind</c> of a value evidence record whose envelope was withheld, or null. The
+    /// marker is the inspection metadata the runtime records for it; a withheld record has no value to show or resolve.
+    /// </summary>
+    public static string? WithheldKind(ActivityExecutionInspectionValueSnapshot snapshot) =>
+        snapshot.Metadata.TryGetValue(RuntimeMetadataKeys.WithheldKind, out var kind) && !string.IsNullOrWhiteSpace(kind)
+            ? kind
+            : null;
+}
+
+public sealed record WorkflowExecutionStartDispatchView(
+    string? WorkflowExecutionId,
+    string ArtifactId,
+    string ArtifactVersion,
+    string ArtifactHash,
+    string CommandDispatchStatus,
+    string EnvelopeId,
+    string? Reason,
+    string? SourceReferenceId = null,
+    string? PublicationId = null,
+    string? SlotId = null,
+    bool Shed = false,
+    int? RetryAfterSeconds = null)
+{
+    internal const string PersistenceOutcomeUnknown = "Unknown";
+
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public string? PersistenceOutcome { get; init; }
+
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public string? ActorStatus { get; init; }
+
+    /// <summary>The run that the workflow's activation strategy allows no second one beside, when it refused this start.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public string? ActiveWorkflowExecutionId { get; init; }
+
+    public static WorkflowExecutionStartDispatchView From(WorkflowExecutionStartDispatchResult result)
+    {
+        var metadata = result.CommandDispatch.Metadata;
+        var outcome = metadata.GetValueOrDefault(RuntimeMetadataKeys.EnginePersistenceOutcome);
+        var hasAddress = outcome is null or "Committed";
+        return new(
+            hasAddress ? result.WorkflowExecutionId : null,
+            result.PinnedExecutable.ArtifactId,
+            result.PinnedSource?.ArtifactVersion ?? result.PinnedExecutable.ArtifactVersion,
+            result.PinnedExecutable.ArtifactHash,
+            result.CommandDispatch.Status.ToString(),
+            result.CommandDispatch.EnvelopeId,
+            result.CommandDispatch.Reason,
+            result.PinnedSource?.SourceReferenceId,
+            result.PinnedSource?.PublicationId,
+            result.PinnedSource?.SlotId,
+            // Deferred alone does not identify backpressure — the distributed leaf returns it for "forwarded to the
+            // owning node" — so the shed marker is lifted out of the dispatch metadata rather than inferred from the
+            // status. The endpoint needs it to choose 429 over 200 (RB1, #1235).
+            IsShed(metadata), ReadRetryAfterSeconds(metadata))
+        {
+            PersistenceOutcome = outcome,
+            ActorStatus = metadata.GetValueOrDefault(RuntimeMetadataKeys.EngineStartActorStatus),
+            ActiveWorkflowExecutionId = metadata.GetValueOrDefault(RuntimeMetadataKeys.ActiveRunId)
+        };
+    }
+
+    private static bool IsShed(IReadOnlyDictionary<string, string> metadata) =>
+        metadata.TryGetValue(RuntimeMetadataKeys.DispatchShed, out var shed) &&
+        string.Equals(shed, "true", StringComparison.Ordinal);
+
+    private static int? ReadRetryAfterSeconds(IReadOnlyDictionary<string, string> metadata) =>
+        metadata.TryGetValue(RuntimeMetadataKeys.DispatchRetryAfterSeconds, out var seconds) &&
+        int.TryParse(seconds, NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsed)
+            ? parsed
+            : null;
+}
+
+/// <summary>
+/// One warning an execution raised (spec 1228): its stable code, severity and message, where it came from (an input
+/// expression or the step), and structured details such as the paths it names. It never carries a value.
+/// </summary>
+public sealed record ExecutionWarningView(
+    string Code,
+    string Severity,
+    string Message,
+    string Source,
+    string? InputKey,
+    string ExecutableNodeId,
+    string ActivityExecutionId,
+    IReadOnlyDictionary<string, string> Details)
+{
+    public const string InputSource = "input";
+    public const string StepSource = "step";
+
+    /// <summary>The warnings a projection carries (#6795): a warning that names an input came from it, any other from the step.</summary>
+    public static IReadOnlyCollection<ExecutionWarningView>? From(ActivityExecutionInspectionProjection projection)
+    {
+        ArgumentNullException.ThrowIfNull(projection);
+        if (projection.Warnings is not { Count: > 0 } warnings) return null;
+        return warnings.Select(warning => From(warning, warning.Details?.ContainsKey("input") == true ? InputSource : StepSource,
+            projection.ExecutableNodeId, projection.ActivityExecutionId)).ToArray();
+    }
+
+    private static ExecutionWarningView From(Elsa.Expressions.Core.Models.ExecutionWarning warning, string source, string executableNodeId, string activityExecutionId)
+    {
+        var details = warning.Details ?? new Dictionary<string, string>();
+        return new(
+            warning.Code,
+            warning.Severity.ToString(),
+            warning.Message,
+            source,
+            source == InputSource ? details.GetValueOrDefault("input") : null,
+            executableNodeId,
+            activityExecutionId,
+            details.Where(item => !(source == InputSource && item.Key == "input"))
+                .OrderBy(item => item.Key, StringComparer.Ordinal)
+                .ToDictionary(item => item.Key, item => item.Value, StringComparer.Ordinal));
+    }
+}

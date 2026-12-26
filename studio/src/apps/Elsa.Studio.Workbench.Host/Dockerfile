@@ -27,41 +27,41 @@ COPY studio/Elsa.Studio.slnx ./studio/
 # Hosting and its optional administration package use these lightweight Foundation libraries.
 # Their shared build/version inputs and compile-only naming analyzer are required in this context too.
 COPY Directory.Build.props Directory.Packages.props VersionLines.props PackageVersioning.props PackageRanges.targets .editorconfig ./
-COPY essentials/build/Analyzers/ ./essentials/build/Analyzers/
-COPY essentials/src/Modularity/Core/ ./essentials/src/Modularity/Core/
-COPY essentials/src/Modularity/Nuplane/ ./essentials/src/Modularity/Nuplane/
-COPY essentials/src/Preferences/Core/ ./essentials/src/Preferences/Core/
-COPY essentials/src/Events/ ./essentials/src/Events/
-COPY essentials/src/Foundation/Identity/Core/ ./essentials/src/Foundation/Identity/Core/
-COPY essentials/src/Pipelines/Core/ ./essentials/src/Pipelines/Core/
-COPY essentials/src/Primitives/Primitives/ ./essentials/src/Primitives/Primitives/
-COPY essentials/src/Tasks/Core/ ./essentials/src/Tasks/Core/
-COPY essentials/src/Serialization/Core/ ./essentials/src/Serialization/Core/
-COPY essentials/src/Api/AspNetCore/ ./essentials/src/Api/AspNetCore/
+COPY tools/Analyzers/ ./tools/Analyzers/
+COPY foundation/Modularity/src/Core/ ./foundation/Modularity/src/Core/
+COPY foundation/Modularity/src/Nuplane/ ./foundation/Modularity/src/Nuplane/
+COPY foundation/Preferences/src/Core/ ./foundation/Preferences/src/Core/
+COPY foundation/Events/src/ ./foundation/Events/src/
+COPY foundation/Identity/src/Core/ ./foundation/Identity/src/Core/
+COPY foundation/Pipelines/src/Core/ ./foundation/Pipelines/src/Core/
+COPY foundation/Primitives/src/Primitives/ ./foundation/Primitives/src/Primitives/
+COPY foundation/Tasks/src/Core/ ./foundation/Tasks/src/Core/
+COPY foundation/Serialization/src/Core/ ./foundation/Serialization/src/Core/
+COPY foundation/Api/src/AspNetCore/ ./foundation/Api/src/AspNetCore/
 
 # Copy the Studio host and shared modules.
 COPY studio/src/ ./studio/src/
 
 # Copy only the optional Studio modules consumed by the host, not every Foundation extension.
-COPY extensions/Agent/studio/ ./extensions/Agent/studio/
-COPY extensions/Attention/studio/ ./extensions/Attention/studio/
-COPY extensions/ConsoleStream/studio/ ./extensions/ConsoleStream/studio/
-COPY extensions/Connections/studio/ ./extensions/Connections/studio/
-COPY extensions/Dashboard/studio/ ./extensions/Dashboard/studio/
-COPY extensions/Decisions/studio/ ./extensions/Decisions/studio/
-COPY extensions/Diagnostics.OpenTelemetry/studio/ ./extensions/Diagnostics.OpenTelemetry/studio/
-COPY extensions/Diagnostics.StructuredLogs/studio/ ./extensions/Diagnostics.StructuredLogs/studio/
-COPY extensions/Elsa3/studio/ ./extensions/Elsa3/studio/
-COPY extensions/ExpressionEditors.JavaScript/studio/ ./extensions/ExpressionEditors.JavaScript/studio/
-COPY extensions/ExpressionEditors.Liquid/studio/ ./extensions/ExpressionEditors.Liquid/studio/
-COPY extensions/ExtensionBuilder/studio/ ./extensions/ExtensionBuilder/studio/
-COPY extensions/FeatureManagement/studio/ ./extensions/FeatureManagement/studio/
-COPY extensions/Identity/studio/ ./extensions/Identity/studio/
-COPY extensions/Secrets/studio/ ./extensions/Secrets/studio/
-COPY extensions/UserTasks/studio/ ./extensions/UserTasks/studio/
-COPY extensions/Weaver/studio/ ./extensions/Weaver/studio/
-COPY extensions/Workflows/studio/ ./extensions/Workflows/studio/
-COPY extensions/Workflows.Dashboard/studio/ ./extensions/Workflows.Dashboard/studio/
+COPY modules/Agent/studio/ ./modules/Agent/studio/
+COPY modules/Attention/studio/ ./modules/Attention/studio/
+COPY modules/ConsoleStream/studio/ ./modules/ConsoleStream/studio/
+COPY modules/Connections/studio/ ./modules/Connections/studio/
+COPY modules/Dashboard/studio/ ./modules/Dashboard/studio/
+COPY modules/Decisions/studio/ ./modules/Decisions/studio/
+COPY modules/Diagnostics.OpenTelemetry/studio/ ./modules/Diagnostics.OpenTelemetry/studio/
+COPY modules/Diagnostics.StructuredLogs/studio/ ./modules/Diagnostics.StructuredLogs/studio/
+COPY modules/Elsa3/studio/ ./modules/Elsa3/studio/
+COPY modules/ExpressionEditors.JavaScript/studio/ ./modules/ExpressionEditors.JavaScript/studio/
+COPY modules/ExpressionEditors.Liquid/studio/ ./modules/ExpressionEditors.Liquid/studio/
+COPY modules/ExtensionBuilder/studio/ ./modules/ExtensionBuilder/studio/
+COPY modules/FeatureManagement/studio/ ./modules/FeatureManagement/studio/
+COPY modules/Identity/studio/ ./modules/Identity/studio/
+COPY modules/Secrets/studio/ ./modules/Secrets/studio/
+COPY modules/UserTasks/studio/ ./modules/UserTasks/studio/
+COPY modules/AI/studio/ ./modules/AI/studio/
+COPY modules/Workflows/studio/ ./modules/Workflows/studio/
+COPY modules/Workflows.Dashboard/studio/ ./modules/Workflows.Dashboard/studio/
 
 # Fail the image build clearly if the frontend build was skipped. The generated
 # wwwroot files are intentionally ignored by Git, so this protects both CI and

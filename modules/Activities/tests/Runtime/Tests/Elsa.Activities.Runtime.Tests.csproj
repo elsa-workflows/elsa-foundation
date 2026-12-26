@@ -1,0 +1,26 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <IsTestProject>true</IsTestProject>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection" />
+    <PackageReference Include="xunit" />
+    <PackageReference Include="xunit.runner.visualstudio" />
+    <PackageReference Include="coverlet.collector" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\src\Runtime\Hosting\Elsa.Activities.Runtime.Hosting.csproj" />
+    <ProjectReference Include="..\..\..\src\Primitives\Elsa.Activities.Primitives.csproj" />
+    <ProjectReference Include="..\..\..\src\Testing\Elsa.Activities.Testing.csproj" Aliases="ActivityKit" />
+    <ProjectReference Include="..\..\..\..\..\foundation\Expressions\tests\Testing\Elsa.Expressions.Testing.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="..\..\Testing\TestRunTriggerFixture.cs" Link="TestRunTriggerFixture.cs" />
+  </ItemGroup>
+
+</Project>

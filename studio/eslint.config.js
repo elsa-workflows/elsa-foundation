@@ -73,7 +73,7 @@ export default tseslint.config(
   {
     // A hash of JSON comes from the SDK's hashJson functions, which hash one canonical form (docs/serialization.md).
     // So shipped code reaches no other digest. One that hashes something else says so in a disable directive.
-    files: ['studio/{src,ui}/**/*.{js,mjs,cjs,ts,tsx}', 'extensions/*/studio/**/*.{js,mjs,cjs,ts,tsx}'],
+    files: ['studio/{src,ui}/**/*.{js,mjs,cjs,ts,tsx}', 'modules/*/studio/**/*.{js,mjs,cjs,ts,tsx}'],
     ignores: [
       '**/__tests__/**',
       '**/scripts/**',
@@ -104,12 +104,12 @@ export default tseslint.config(
   },
   {
     ...studioModule,
-    files: ['studio/src/essentials/**/*.tsx', 'extensions/*/studio/**/*.tsx'],
+    files: ['studio/src/essentials/**/*.tsx', 'modules/*/studio/**/*.tsx'],
     // These screens predate the shared components. Take a module out when its screens are rebuilt.
     ignores: [
       ...studioModule.ignores,
       'studio/src/essentials/{Elsa.Studio.Backends,Elsa.Studio.Hosting}/**',
-      'extensions/{Dashboard,Decisions,Diagnostics.OpenTelemetry,Diagnostics.StructuredLogs,Elsa3,ExtensionBuilder,Identity,UserTasks,Workflows,Workflows.Dashboard}/**',
+      'modules/{Dashboard,Decisions,Diagnostics.OpenTelemetry,Diagnostics.StructuredLogs,Elsa3,ExtensionBuilder,Identity,UserTasks,Workflows,Workflows.Dashboard}/**',
     ],
   },
   {
@@ -133,7 +133,7 @@ export default tseslint.config(
       'studio/ui/scripts/*.mjs',
       'studio/tests/**/scripts/**/*.mjs',
       'studio/examples/**/scripts/**/*.mjs',
-      'extensions/*/studio/**/scripts/**/*.mjs',
+      'modules/*/studio/**/scripts/**/*.mjs',
     ],
     languageOptions: {
       globals: {

@@ -1,6 +1,6 @@
 # Generic OAuth2 connector (#2727)
 
-The Generic OAuth2 connector lives under [`extensions/Integrations`](../../extensions/Integrations/README.md).
+The Generic OAuth2 connector lives under [`modules/Integrations`](../../modules/Integrations/README.md).
 It contributes one authentication scheme (`oauth2`, connections plan D3) for the foundation `http`
 connection. It does not add a second HTTP activity and does not ship a `connector.json` activity
 catalog ([#2726](https://github.com/elsa-workflows/elsa-foundation/issues/2726) contract rules).

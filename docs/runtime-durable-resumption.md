@@ -1,6 +1,6 @@
 # Recovering a workflow after a crash
 
-Native and Flowchart runs resume through the built-in Actor Foundation. The
+Native and Flowchart runs resume through the workflow engine. The
 owner reads a committed run and processes its pending messages. On PostgreSQL,
 a successor can take the partition after the previous owner loses its lease.
 Each commit checks the ownership fence, so the previous owner cannot publish a

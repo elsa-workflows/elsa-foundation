@@ -54,7 +54,7 @@ public sealed class EchoValue : Activity<EchoValueResult>
 public sealed record EchoValueResult([property: Output(Key = "Result", Path = "result")] string Result);
 
 // TEST ONLY. A consumer whose one String result is its Text input. A composed run hands that result to a workflow output
-// and reads the value the consumer received from the finished run, because the kernel host keeps no activity input values.
+// and reads the value the consumer received from the finished run, because the engine host keeps no activity input values.
 [Activity("Fixture.ObserveText", Icon = "Eye")]
 [ActivityOutcome("Done")]
 [ActivitySideEffectProfile(SideEffectProfile.ReplaySafe)]

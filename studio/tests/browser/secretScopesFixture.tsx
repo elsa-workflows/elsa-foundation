@@ -2,11 +2,11 @@ import React, { useMemo, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ElsaStudioModuleApi, StudioEndpointContext } from "@elsa-workflows/studio-sdk";
-import { SecretEditorPage } from "../../../extensions/Secrets/studio/Elsa.Studio.Secrets/Client/src/SecretEditorPage";
-import { SecretsPage } from "../../../extensions/Secrets/studio/Elsa.Studio.Secrets/Client/src/SecretsPage";
-import type { CreateSecretRequest, SecretDescriptorsResponse, SecretMetadata } from "../../../extensions/Secrets/studio/Elsa.Studio.Secrets/Client/src/secretTypes";
+import { SecretEditorPage } from "../../../modules/Secrets/studio/Elsa.Studio.Secrets/Client/src/SecretEditorPage";
+import { SecretsPage } from "../../../modules/Secrets/studio/Elsa.Studio.Secrets/Client/src/SecretsPage";
+import type { CreateSecretRequest, SecretDescriptorsResponse, SecretMetadata } from "../../../modules/Secrets/studio/Elsa.Studio.Secrets/Client/src/secretTypes";
 import "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/styles.css";
-import "../../../extensions/Secrets/studio/Elsa.Studio.Secrets/Client/src/styles.css";
+import "../../../modules/Secrets/studio/Elsa.Studio.Secrets/Client/src/styles.css";
 import { setAppearanceMode } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/appearance";
 
 const fixtureQuery = new URLSearchParams(window.location.search);

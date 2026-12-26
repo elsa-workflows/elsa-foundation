@@ -17,9 +17,9 @@ class WorkflowScopeTests(unittest.TestCase):
         self.assertFalse(any(self.selected(paths=['docs/glossary/root.md']).values()))
 
     def test_studio_inputs_select_the_frontend_checks_on_every_event(self):
-        for path in ['studio/src/Feature.ts', 'extensions/Example/studio/Client/src/module.ts',
-                     'tools/ux-acceptance/run.py', 'server/apps/Elsa.Workbench.Host/shells.json',
-                     'extensions/Agent/agents/Core/Manifest.cs', 'Directory.Build.targets']:
+        for path in ['studio/src/Feature.ts', 'modules/Example/studio/Client/src/module.ts',
+                     'tools/ux-acceptance/run.py', 'hosts/src/Elsa.Workbench.Host/shells.json',
+                     'modules/Agent/agents/Core/Manifest.cs', 'Directory.Build.targets']:
             for event in ('push', 'pull_request', 'merge_group'):
                 with self.subTest(path=path, event=event):
                     self.assertTrue(self.selected(event, [path])['studio'])
@@ -29,7 +29,7 @@ class WorkflowScopeTests(unittest.TestCase):
         self.assertTrue(self.selected('merge_group', changed)['package-evidence'])
 
     def test_a_star_stays_within_one_directory(self):
-        self.assertFalse(scope.matches('extensions/Example/other/studio/a.ts', 'extensions/*/studio/**'))
+        self.assertFalse(scope.matches('modules/Example/other/studio/a.ts', 'modules/*/studio/**'))
 
     def test_an_unreadable_diff_matches_every_filter(self):
         self.assertTrue(all(self.selected().values()))

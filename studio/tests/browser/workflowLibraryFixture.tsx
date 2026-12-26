@@ -1,17 +1,17 @@
 import { useEffect, useState } from "react";
-import { WorkflowTagsRoute } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/tags/WorkflowTagsPage";
-import { WorkflowViewsPage } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/definitions/WorkflowViewsPage";
+import { WorkflowTagsRoute } from "../../../modules/Workflows/studio/Elsa.Studio.Workflows/Client/src/tags/WorkflowTagsPage";
+import { WorkflowViewsPage } from "../../../modules/Workflows/studio/Elsa.Studio.Workflows/Client/src/definitions/WorkflowViewsPage";
 import { DialogHost } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/feedback/DialogHost";
 import { dialogs } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/dialogs";
-import { setDialogs } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/shared/dialogs";
+import { setDialogs } from "../../../modules/Workflows/studio/Elsa.Studio.Workflows/Client/src/shared/dialogs";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import type { StudioWeaverRegistry, StudioEndpointContext } from "@elsa-workflows/studio-sdk";
-import { WorkflowOrganizationButton } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/definitions/WorkflowOrganizationButton";
-import { WorkflowDefinitions } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/definitions/WorkflowDefinitions";
-import type { WorkflowLibraryView, WorkflowOrganization, WorkflowTag, WorkflowTagAssignment, WorkflowTagBulkOutcome, WorkflowTagFilter, WorkflowTagInput } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/definitions/workflowOrganizationApi";
-import type { WorkflowDefinitionSummary, WorkflowFolder } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/workflow-model/workflowTypes";
+import type { StudioAssistantRegistry, StudioEndpointContext } from "@elsa-workflows/studio-sdk";
+import { WorkflowOrganizationButton } from "../../../modules/Workflows/studio/Elsa.Studio.Workflows/Client/src/definitions/WorkflowOrganizationButton";
+import { WorkflowDefinitions } from "../../../modules/Workflows/studio/Elsa.Studio.Workflows/Client/src/definitions/WorkflowDefinitions";
+import type { WorkflowLibraryView, WorkflowOrganization, WorkflowTag, WorkflowTagAssignment, WorkflowTagBulkOutcome, WorkflowTagFilter, WorkflowTagInput } from "../../../modules/Workflows/studio/Elsa.Studio.Workflows/Client/src/definitions/workflowOrganizationApi";
+import type { WorkflowDefinitionSummary, WorkflowFolder } from "../../../modules/Workflows/studio/Elsa.Studio.Workflows/Client/src/workflow-model/workflowTypes";
 import "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/styles.css";
-import "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/styles.css";
+import "../../../modules/Workflows/studio/Elsa.Studio.Workflows/Client/src/styles.css";
 import { setAppearanceMode } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/appearance";
 
 setDialogs(dialogs);
@@ -190,7 +190,7 @@ const context = { baseUrl: `${window.location.origin}/`, http: {
     throw new Error(`Unexpected DELETE ${url}`);
   }
 } } as unknown as StudioEndpointContext;
-const ai = { promptActions: { list: () => [] }, dispatchPrompt: () => undefined } as unknown as StudioWeaverRegistry;
+const ai = { promptActions: { list: () => [] }, dispatchPrompt: () => undefined } as unknown as StudioAssistantRegistry;
 
 function Library() {
   const [path, setPath] = useState(window.location.pathname);

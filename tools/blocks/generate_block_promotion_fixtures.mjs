@@ -7,12 +7,12 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 const repository = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 const require = createRequire(resolve(repository, "studio/package.json"));
 const { createServer } = await import(pathToFileURL(require.resolve("vite")).href);
-const client = resolve(repository, "extensions/Workflows/studio/Elsa.Studio.Workflows/Client");
+const client = resolve(repository, "modules/Workflows/studio/Elsa.Studio.Workflows/Client");
 const server = await createServer({ root: client, configFile: false, optimizeDeps: { noDiscovery: true }, server: { middlewareMode: true }, appType: "custom", logLevel: "error" });
 try {
   const { planBlockPromotion, bindBlockPromotionVersion } = await server.ssrLoadModule(resolve(client, "src/blocks/blockPromotion.ts"));
   const { context, descriptor, literal } = await server.ssrLoadModule(resolve(client, "src/blocks/__tests__/blockPromotionFixtures.ts"));
-  const { preservesJavaScriptWithAddedVariable } = await server.ssrLoadModule(resolve(repository, "extensions/ExpressionEditors.JavaScript/studio/Elsa.Studio.ExpressionEditors.JavaScript/Client/src/variableAdditionPreservation.ts"));
+  const { preservesJavaScriptWithAddedVariable } = await server.ssrLoadModule(resolve(repository, "modules/ExpressionEditors.JavaScript/studio/Elsa.Studio.ExpressionEditors.JavaScript/Client/src/variableAdditionPreservation.ts"));
   const cases = [];
   const versions = { sequence: "Elsa.Sequence", flowchart: "Elsa.Flowchart", bpmn: "Elsa.BpmnProcess", write: "Elsa.WriteLine" };
   for (const kind of ["sequence", "flowchart", "bpmn"]) for (const parameter of [false, true]) {
@@ -45,7 +45,7 @@ try {
       inputs: ctx.publicInputs, callSite: { ...plan.callSite, activityVersionId: "published-version", structure: null }, replacement: replaced.document,
       outputReferenceKey: plan.candidate.contract.outputs[0].referenceKey, expected: ["one", "two", "one"] });
   }
-  const output = resolve(repository, "essentials/tests/Workflows/Publishing/Api/Tests/Fixtures/block-promotion-cases.json");
+  const output = resolve(repository, "modules/Workflows/tests/Publishing/Api/Tests/Fixtures/block-promotion-cases.json");
   const bytes = JSON.stringify({ formatVersion: 1, kind: "pure-planner-golden-documents-not-runtime-evidence", versions, cases }, null, 2) + "\n";
   if (process.argv.includes("--check")) { if (await readFile(output, "utf8") !== bytes) throw new Error("Promotion fixtures are stale. Regenerate and review them."); }
   else { await mkdir(dirname(output), { recursive: true }); await writeFile(output, bytes); }

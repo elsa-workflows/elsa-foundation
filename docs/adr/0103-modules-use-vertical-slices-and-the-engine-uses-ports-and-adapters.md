@@ -63,7 +63,7 @@ Its HTTP API stays a separate project, so a worker can run the engine without AS
 
 `tools/ci/module_layout.py` enforces the rules. It compares a pull request with its base and reports only what the change
 adds. The folder, namespace and slice rules start to apply to a module once it has no folder named after a kind of type,
-so there is no list of exceptions to keep.
+so there is no list of exceptions to keep. `Elsa.Architecture.Boundaries.Tests` checks what each top-level folder references.
 
 ## Alternatives considered
 

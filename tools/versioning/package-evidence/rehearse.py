@@ -44,7 +44,7 @@ def verify_feature_guard(manifest, plan, settings):
 
 
 root = Path(__file__).resolve().parents[3]
-project = Path("essentials/src/Mediator/Elsa.Mediator/Elsa.Mediator.csproj")
+project = Path("foundation/Mediator/src/Elsa.Mediator/Elsa.Mediator.csproj")
 commit = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=root, text=True).strip()
 fingerprint = "sha256:" + hashlib.sha256(b"package evidence rehearsal").hexdigest()
 with tempfile.TemporaryDirectory() as temporary:

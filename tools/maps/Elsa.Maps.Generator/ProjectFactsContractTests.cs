@@ -44,11 +44,11 @@ public static class ProjectFactsContractTests
             // target adds. Private.Pin is reached only through a PrivateAssets="all" reference, which keeps it out of the
             // nuspec, so it is left out; made public, the same reference brings it in.
             AssertPinnedTransitive(repo, "PinnedTransitive", "Transitive.A 1.0.0, Transitive.B 2.0.0");
-            WriteProject(root, "essentials/src/PinnedTransitive", PinnedTransitiveProject.Replace(" PrivateAssets=\"all\"", string.Empty, StringComparison.Ordinal));
+            WriteProject(root, "engine/src/PinnedTransitive", PinnedTransitiveProject.Replace(" PrivateAssets=\"all\"", string.Empty, StringComparison.Ordinal));
             AssertPinnedTransitive(repo, "PinnedTransitive", "Private.Pin 6.0.0, Transitive.A 1.0.0, Transitive.B 2.0.0");
-            WriteProject(root, "essentials/src/PinnedTransitive", PinnedTransitiveProject.Replace("DefaultIsPackable.csproj\" />", "DefaultIsPackable.csproj\"><PrivateAssets>All</PrivateAssets></ProjectReference>", StringComparison.Ordinal));
+            WriteProject(root, "engine/src/PinnedTransitive", PinnedTransitiveProject.Replace("DefaultIsPackable.csproj\" />", "DefaultIsPackable.csproj\"><PrivateAssets>All</PrivateAssets></ProjectReference>", StringComparison.Ordinal));
             AssertPinnedTransitive(repo, "PinnedTransitive", "Transitive.A 1.0.0");
-            WriteProject(root, "essentials/src/PinnedTransitive", PinnedTransitiveProject);
+            WriteProject(root, "engine/src/PinnedTransitive", PinnedTransitiveProject);
 
             // A lock file the tree has moved past is refused rather than read, since a stale list would leave a package's
             // nuspec change undetected: a pin, a reference or the project's references changed without it.
@@ -60,12 +60,12 @@ public static class ProjectFactsContractTests
             WriteCentralPackages(root, ("Unpinned.Dependency", "1.0.0"));
             AssertRefused(repo, "PinnedTransitive", "leaves Unpinned.Dependency unpinned");
             WriteCentralPackages(root);
-            WriteProject(root, "essentials/src/PinnedTransitive", PinnedTransitiveProject.Replace("</ItemGroup>", "<PackageReference Include=\"Transitive.B\" /></ItemGroup>", StringComparison.Ordinal));
+            WriteProject(root, "engine/src/PinnedTransitive", PinnedTransitiveProject.Replace("</ItemGroup>", "<PackageReference Include=\"Transitive.B\" /></ItemGroup>", StringComparison.Ordinal));
             AssertRefused(repo, "PinnedTransitive", "before it referenced Transitive.B");
-            WriteProject(root, "essentials/src/PinnedTransitive", PinnedTransitiveProject.Replace("<ProjectReference Include=\"..\\DefaultIsPackable\\DefaultIsPackable.csproj\" />", string.Empty, StringComparison.Ordinal));
+            WriteProject(root, "engine/src/PinnedTransitive", PinnedTransitiveProject.Replace("<ProjectReference Include=\"..\\DefaultIsPackable\\DefaultIsPackable.csproj\" />", string.Empty, StringComparison.Ordinal));
             AssertRefused(repo, "PinnedTransitive", "other projects");
-            WriteProject(root, "essentials/src/PinnedTransitive", PinnedTransitiveProject);
-            File.WriteAllText(Path.Join(root, "essentials/src/PinnedTransitive/packages.lock.json"), PinnedTransitiveLockFile.Replace("\"version\": 2", "\"version\": 1", StringComparison.Ordinal));
+            WriteProject(root, "engine/src/PinnedTransitive", PinnedTransitiveProject);
+            File.WriteAllText(Path.Join(root, "engine/src/PinnedTransitive/packages.lock.json"), PinnedTransitiveLockFile.Replace("\"version\": 2", "\"version\": 1", StringComparison.Ordinal));
             AssertRefused(repo, "PinnedTransitive", "not a version 2 lock file");
 
             Console.WriteLine("Project facts contract cases passed.");
@@ -89,27 +89,27 @@ public static class ProjectFactsContractTests
         File.WriteAllText(Path.Join(root, "VersionLines.props"),
             "<Project><PropertyGroup><ElsaVersionLineAMembers>;Fixture.LineA.Core;</ElsaVersionLineAMembers></PropertyGroup></Project>");
 
-        WriteProject(root, "essentials/tests/ProjectFileOverridesTestFolder",
+        WriteProject(root, "engine/tests/ProjectFileOverridesTestFolder",
             "<Project Sdk=\"Microsoft.NET.Sdk\"><PropertyGroup><IsPackable>true</IsPackable></PropertyGroup></Project>");
-        WriteProject(root, "essentials/src/ProjectFileOverridesDefault",
+        WriteProject(root, "engine/src/ProjectFileOverridesDefault",
             "<Project Sdk=\"Microsoft.NET.Sdk\"><PropertyGroup><IsPackable>false</IsPackable></PropertyGroup></Project>");
-        WriteProject(root, "essentials/tests/TestFolderIsFalse", "<Project Sdk=\"Microsoft.NET.Sdk\"></Project>");
-        WriteProject(root, "essentials/src/WebSdkDefaultsToFalse", "<Project Sdk=\"Microsoft.NET.Sdk.Web\"></Project>");
+        WriteProject(root, "engine/tests/TestFolderIsFalse", "<Project Sdk=\"Microsoft.NET.Sdk\"></Project>");
+        WriteProject(root, "engine/src/WebSdkDefaultsToFalse", "<Project Sdk=\"Microsoft.NET.Sdk.Web\"></Project>");
 
-        WriteProject(root, "essentials/src/DefaultIsPackable", "<Project Sdk=\"Microsoft.NET.Sdk\"></Project>");
+        WriteProject(root, "engine/src/DefaultIsPackable", "<Project Sdk=\"Microsoft.NET.Sdk\"></Project>");
 
-        WriteProject(root, "essentials/src/PackageIdWins",
+        WriteProject(root, "engine/src/PackageIdWins",
             "<Project Sdk=\"Microsoft.NET.Sdk\"><PropertyGroup><PackageId>Custom.Package.Id</PackageId><AssemblyName>Ignored.Assembly.Name</AssemblyName></PropertyGroup></Project>");
-        WriteProject(root, "essentials/src/AssemblyNameWins",
+        WriteProject(root, "engine/src/AssemblyNameWins",
             "<Project Sdk=\"Microsoft.NET.Sdk\"><PropertyGroup><AssemblyName>Custom.Assembly.Name</AssemblyName></PropertyGroup></Project>");
-        WriteProject(root, "essentials/src/ProjectNameWins", "<Project Sdk=\"Microsoft.NET.Sdk\"></Project>");
+        WriteProject(root, "engine/src/ProjectNameWins", "<Project Sdk=\"Microsoft.NET.Sdk\"></Project>");
 
-        WriteProject(root, "essentials/src/Fixture.LineA.Core", "<Project Sdk=\"Microsoft.NET.Sdk\"></Project>");
-        WriteProject(root, "essentials/src/Fixture.LineA", "<Project Sdk=\"Microsoft.NET.Sdk\"></Project>");
+        WriteProject(root, "engine/src/Fixture.LineA.Core", "<Project Sdk=\"Microsoft.NET.Sdk\"></Project>");
+        WriteProject(root, "engine/src/Fixture.LineA", "<Project Sdk=\"Microsoft.NET.Sdk\"></Project>");
 
         WriteCentralPackages(root);
-        WriteProject(root, "essentials/src/PinnedTransitive", PinnedTransitiveProject);
-        File.WriteAllText(Path.Join(root, "essentials/src/PinnedTransitive/packages.lock.json"), PinnedTransitiveLockFile);
+        WriteProject(root, "engine/src/PinnedTransitive", PinnedTransitiveProject);
+        File.WriteAllText(Path.Join(root, "engine/src/PinnedTransitive/packages.lock.json"), PinnedTransitiveLockFile);
     }
 
     /// <summary>

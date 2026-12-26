@@ -1,9 +1,9 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { createHttpClient, type StudioEndpointContext } from "@elsa-workflows/studio-sdk";
-import { getDefinition } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/workflow-model/workflowDesignApi";
-import { WorkflowAlert } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/shared/WorkflowAlert";
-import { describeWorkflowError } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/editor/editorHelpers";
-import type { WorkflowEditorError } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/editor/editorTypes";
+import { getDefinition } from "../../../modules/Workflows/studio/Elsa.Studio.Workflows/Client/src/workflow-model/workflowDesignApi";
+import { WorkflowAlert } from "../../../modules/Workflows/studio/Elsa.Studio.Workflows/Client/src/shared/WorkflowAlert";
+import { describeWorkflowError } from "../../../modules/Workflows/studio/Elsa.Studio.Workflows/Client/src/editor/editorHelpers";
+import type { WorkflowEditorError } from "../../../modules/Workflows/studio/Elsa.Studio.Workflows/Client/src/editor/editorTypes";
 
 // The design API's exact wire bodies (spec 1193, story 5): what WorkflowDesignFaultRenderer writes when the owning
 // authorizer cannot decide, and the existing 403 when it denies. The server tests pin these bytes.

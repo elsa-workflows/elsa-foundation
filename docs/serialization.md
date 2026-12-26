@@ -1,7 +1,7 @@
 # Serialization rule
 
 Every ordinary JSON option set derives from the read-only `JsonBaseline.Options` in
-[`Elsa.Serialization.Core`](../essentials/src/Serialization/Core/JsonBaseline.cs). Use `JsonBaseline.CreateCopy()`
+[`Elsa.Serialization.Core`](../foundation/Serialization/src/Core/JsonBaseline.cs). Use `JsonBaseline.CreateCopy()`
 when an owner needs its own resolver or a registered wire-format converter. Modules contribute resolvers for their
 owned contracts; they do not change host-wide HTTP JSON settings.
 
@@ -67,7 +67,7 @@ Semantic package-manifest catalog hashes still use `JsonHashInput`; a file's JSO
 ## Boundary contract review
 
 `JsonDataBoundaryArchitectureTests` discovers generated contexts across every shipping C# source root, then inspects
-their actual constructed metadata. The [wire pins](../essentials/tests/Architecture/Tests/Baselines/json-wire-contracts.json)
+their actual constructed metadata. The [wire pins](../tests/Architecture/Tests/Baselines/json-wire-contracts.json)
 make a new root, member, wire name, converter, nullability rule or polymorphic alternative require review. A mismatch
 prints each changed shape and retains the full current graph under the temporary evidence directory named in the
 failure. Updating a pin is a reviewed contract change, not permission to call the new member metadata.
@@ -83,9 +83,9 @@ The guard also pins these semantic roles separately:
 | `WorkflowInstanceSummaryView.InstanceName` | Owned instance identity scalar, disclosed under the same sensitive-value permission as correlation identity. |
 | `WorkflowInstanceDetailsView.Outputs`, `WorkflowOutputView.Value` | A named map of owned output records; the member converter preserves authored output names and each record's data remains JSON. `WorkflowOutputView` is also an explicit owner-context root. |
 | `WorkflowInstanceDetailsView.Variables` / `.Inputs`, `WorkflowValueView.Value` | Lists of owned value records (spec 1266), ordered by name: the current workflow variables and the inputs the run was started with. Each record's value is carried JSON, as an output's is, and is omitted when redacted or when it is `null` or absent. |
-| `WeaverContextAttachment.Content`, `WeaverActionProposal.Operations[*]` | Detached JSON data. Proposal operation roots are objects. |
-| `WeaverStreamEvent.Payload` | Owned event protocol alternatives described by `WeaverSseJsonContext`; their nested carried data remains JSON. It is not an arbitrary workflow-data slot. |
-| `WeaverToolCallOutcome.Result` | The owned `WeaverToolResult` protocol projection; its payload data remains JSON. |
+| `AssistantContextAttachment.Content`, `AssistantActionProposal.Operations[*]` | Detached JSON data. Proposal operation roots are objects. |
+| `AssistantStreamEvent.Payload` | Owned event protocol alternatives described by `AssistantSseJsonContext`; their nested carried data remains JSON. It is not an arbitrary workflow-data slot. |
+| `AssistantToolCallOutcome.Result` | The owned `AssistantToolResult` protocol projection; its payload data remains JSON. |
 | `RuntimePreflightProblemDetails.Diagnostics` | An owned diagnostic projection; its three current producers supply empty lists. No arbitrary data producer is admitted by this role. |
 | `ActivityLayoutRecordsPayload`, `ActivityNodePresentationPayload` | Owner converters for layout/presentation request alternatives, including named node metadata. |
 
@@ -164,7 +164,7 @@ bindings) must be able to evolve without silently breaking already-suspended wor
 
 - **EF Core migrations are the mechanism.** Each module owns its own migrations set and its own
   `__EFMigrationsHistory_*` table, applied or validated on shell activation according to the module's
-  `EfMigratePolicy`. See [`essentials/src/Persistence/EntityFramework/README.md`](../essentials/src/Persistence/EntityFramework/README.md)
+  `EfMigratePolicy`. See [`foundation/Persistence/src/EntityFramework/README.md`](../foundation/Persistence/src/EntityFramework/README.md)
   for the shared policy.
 - **Loud enforcement on read.** A pending model change, a missing migration, or a provider mismatch fails
   shell activation rather than serving a partially readable store.
@@ -227,7 +227,7 @@ From 4.0 on, a change to what a family stores is a new version of that family ([
 4. Commit the upcaster's fixture pair under `Fixtures/SchemaUpcasters/<family>/<from>-to-<to>/` in the module's
    test project - one row per table, `<table>.source.json` and `<table>.expected.json`, each a JSON object of the row's
    content columns, the table named by its entity type - record it in
-   `essentials/tests/Architecture/Tests/Baselines/schema-upcaster-fixtures.sha256`, and prove the
+   `tests/Architecture/Tests/Baselines/schema-upcaster-fixtures.sha256`, and prove the
    upcast, the old-format round trip and the store's read of the source fixture (FR-022) with a test class deriving
    directly from `EfSchemaUpcasterProof<TUpcaster, TValue>(family, store)`, compiled in from
    `EfSchemaUpcasterFixtureSupport.cs`. The base class holds all three proofs; the module supplies only the store's
@@ -277,14 +277,14 @@ every repeated request a second time, so add a new version beside the old one in
 ### Published executables are saved durably
 
 A published workflow compiles to a `WorkflowExecutable` artifact. The Runtime artifact EF provider stores it through
-[`EfWorkflowExecutableStore`](../essentials/src/Workflows/Runtime/Persistence/Artifacts/EntityFrameworkCore/Stores/EfWorkflowExecutableStore.cs)
+[`EfWorkflowExecutableStore`](../engine/src/Runtime/Persistence/Artifacts/EntityFrameworkCore/Stores/EfWorkflowExecutableStore.cs)
 over the `IWorkflowExecutableStore` seam. Its payload carries the compiled workflow-scope variable
 declarations (`workflowVariables`, #972), the pinned activity contract, and the explicit input-nullability
 data required by typed value flow. The
 `InMemory` executable store registered by `WorkflowsPublishingFeature` is a `TryAdd` default that the
 Runtime artifact EF persistence feature overrides. When durable persistence is composed, publishing is durable
 by construction. The publication flow saves the compiled artifact before switching its activation slot and making
-its prepared trigger and schedule projections active. The [retained publication restart test](../essentials/tests/Workflows/Runtime/Persistence/EntityFrameworkCore/Tests/SharedPersistenceCompositionTests.cs)
+its prepared trigger and schedule projections active. The [retained publication restart test](../engine/tests/Runtime/Persistence/EntityFrameworkCore/Tests/SharedPersistenceCompositionTests.cs)
 reopens the same file-backed SQLite database with a fresh service provider and checks the artifact, slot, and
 projections.
 
