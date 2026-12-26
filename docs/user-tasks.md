@@ -4,25 +4,25 @@ Studio's **Operate → User tasks** opens the authorized inbox. **Task forms** s
 publishing and reopening immutable reusable forms. Both are included in the default
 [Essentials server](../docker/profiles/essentials/README.md) and
 [Studio Essentials](../studio/docker/profiles/essentials/README.md) pair and are also available
-in the built-in Actor Workbench.
+in the Workbench.
 
-## Actor workflow tasks
+## Workflow tasks
 
 Add **Create User Task** to a Native or Flowchart workflow. Enter a title, one assignee or
 group, and a fixed list of action names. Optionally select a published form version and supply
-a prefill object. The Actor activity uses plain literal fields. Connect the Flowchart outcomes
+a prefill object. The activity uses plain literal fields. Connect the Flowchart outcomes
 by action name and use the `TaskId`, `Action` and `Data` outputs to carry the result forward.
 
 Publish and execute the workflow. The assigned person can respond from the inbox. Eligible
 group members can claim or release a group task. A manager can move an open or claimed task to
 another person or group, for example when someone is away. An accepted response may show **Response
-pending** while the workflow resumes. The inbox shows **Completed** after the Actor records
+pending** while the workflow resumes. The inbox shows **Completed** after the engine records
 consumption of that response. Recovery can resume a parked workflow with its existing task.
-Historical classic task records remain readable in the Actor inbox.
+Historical classic task records remain readable in the inbox.
 
-### Upgrading an Actor store
+### Upgrading an engine store
 
-Actor hosts use the same shipped store format on SQLite and PostgreSQL. Essentials,
+Hosts use the same shipped store format on SQLite and PostgreSQL. Essentials,
 source Workbench and its PostgreSQL Compose shell enable `UserTasksRuntime` with the
 durable task journal and User Tasks API. The module uses the same durable wait and receipt
 contract as other registered waiting activities. Use the same module configuration for every
@@ -39,7 +39,7 @@ accepted while the workflow is opening the task or is parked stays in the journa
 workflow can resume. The workflow run stays protected from deletion until the journal records
 completion and the module acknowledges the matching wait receipt.
 
-Start the current host with an empty Actor store. A store created by an earlier preview cannot be updated.
+Start the current host with an empty engine store. A store created by an earlier preview cannot be updated.
 See the [pre-GA store recreation policy](program-goals/clean-slate-kernel.md#kernel-schema-and-protocol-compatibility-proposed).
 
 A workflow run can hold up to 64 live tracked waits and unacknowledged responses combined.
@@ -49,12 +49,12 @@ for workflows that do not open user tasks.
 
 ### Participant API
 
-In `elsa.api.user-tasks` version 1, the Actor task owner advertises `claim`, `release`, `complete`,
+In `elsa.api.user-tasks` version 1, the engine task owner advertises `claim`, `release`, `complete`,
 `reassign` and `targets` alongside the inbox and form relations. Participants need `user-tasks:read`
 and `user-tasks:act`. Reassigning a task needs `user-tasks:read` and `user-tasks:manage`. Clients send
 the task revision and a stable request ID with every change. Keep the request ID and response together
 for retries. A `202` means the response is recorded
-and still awaiting confirmation that the Actor consumed it.
+and still awaiting confirmation that the engine consumed it.
 
 ## Classic workflow tasks
 

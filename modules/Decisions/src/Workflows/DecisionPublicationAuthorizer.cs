@@ -1,9 +1,8 @@
 using Elsa.Decisions.Core;
-using Elsa.Decisions.Workflows.Runtime;
 using Elsa.Foundation.Identity.Core.Authorization;
 using Microsoft.AspNetCore.Http;
 
-namespace Elsa.Decisions.Workflows.Design;
+namespace Elsa.Decisions.Workflows;
 
 /// <summary>Host replacement contract for decision source access at workflow publication.</summary>
 [ReplacementContract]

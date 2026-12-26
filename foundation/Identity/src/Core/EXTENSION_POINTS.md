@@ -57,7 +57,7 @@ The Foundation Identity Abstractions feature owns the provider-agnostic authenti
 - **Kind:** Contributor (resource-specific authorization decision hook).
 - **Register:** `services.AddScoped<IPermissionResourceHandler, MyResourceHandler>()`.
 - **Consumed by:** the shared single/any/all permission handler before falling back to `IPermissionEvaluator`. For one member, every resource source runs in registration order: any denial vetoes grants; otherwise any grant succeeds; the evaluator runs only after unanimous abstention. Exceptions, timeouts, and request cancellation propagate and stop later sources. The protected resource is preserved, while the active HTTP request's `RequestAborted` token is supplied through both evaluator APIs.
-- **Known implementations:** `DecisionWorkflowResourceHandler` (`Elsa.Decisions.Workflows.Api`) contributes deny-only checks for the exact retained decision dependencies in workflow values/evidence and executable exports *(cross-domain)*. It never grants the underlying workflow permission.
+- **Known implementations:** `DecisionWorkflowResourceHandler` (`Elsa.Decisions.Workflows`) contributes deny-only checks for the exact retained decision dependencies in workflow values/evidence and executable exports *(cross-domain)*. It never grants the underlying workflow permission.
 
 ## Endpoint permission metadata and trusted principals
 

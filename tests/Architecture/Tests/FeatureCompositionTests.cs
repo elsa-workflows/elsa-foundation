@@ -90,7 +90,7 @@ public sealed class FeatureCompositionTests
 
         var (compositions, withoutHttp, inProcess, embedded) = Compositions(features);
         await using var host = await CompositionHost.StartAsync(compositions);
-        // Each Actor host owns its default shell and requires a host restart to change that selection.
+        // Each engine host owns its default shell and requires a host restart to change that selection.
         await using var withoutHttpHost = await CompositionHost.StartAsync([withoutHttp]);
         await using var inProcessHost = await CompositionHost.StartAsync([inProcess]);
         await using var embeddedHost = await CompositionHost.StartAsync([embedded]);
@@ -164,7 +164,7 @@ public sealed class FeatureCompositionTests
 
     private sealed record Composition(string Shell, IReadOnlyList<Type> Features);
 
-    /// <summary>Compose the Actor hosts with alternate owners for conflicting feature pairs.</summary>
+    /// <summary>Compose the engine hosts with alternate owners for conflicting feature pairs.</summary>
     private static (IReadOnlyList<Composition> Main, Composition WithoutHttp, Composition InProcess, Composition Embedded) Compositions(IReadOnlyList<Type> features)
     {
         var catalog = FeatureDiscovery.DiscoverFeatures(features.Select(feature => feature.Assembly).Distinct())

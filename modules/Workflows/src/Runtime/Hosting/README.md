@@ -10,7 +10,7 @@ Automatic deletion is off by default. Set `FinishedRetentionSeconds`, `Cancelled
 
 Every node sweeps once a minute, oldest run first, until no expired run is left. It offers eight runs at a time, because a run waits behind the deletes that its owner already has. The owner checks the configured window and the terminal mark again before deleting the run. Unresolved Parks are excluded.
 
-For the standalone runtime selection, see [in-process Actor hosting](../../../../../engine/src/Hosting/README.md).
+For the standalone runtime selection, see [in-process engine hosting](../../../../../engine/src/Hosting/README.md).
 
 ## Prepared statements on PostgreSQL
 

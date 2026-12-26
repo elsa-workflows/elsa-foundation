@@ -9,8 +9,8 @@ namespace Elsa.UserTasks;
 
 internal sealed class UserTaskInputConstraint : IActivityInputSourceConstraintProvider, IRegisteredActivityInputValidator
 {
-    private const string Refusal = "actor-user-task.literal-required";
-    private const string Guidance = "Enter a plain value for this Actor user task field.";
+    private const string Refusal = "user-task.literal-required";
+    private const string Guidance = "Enter a plain value for this user task field.";
 
     public ValueTask<ActivityDataInputConstraint?> GetConstraintAsync(IActivityDefinitionVersion activityVersion,
         string inputKey, CancellationToken cancellationToken = default)
@@ -21,10 +21,10 @@ internal sealed class UserTaskInputConstraint : IActivityInputSourceConstraintPr
         ActivityDataInputConstraint? constraint = inputKey switch
         {
             nameof(CreateUserTask.Actions) or nameof(CreateUserTask.OptionalFormActions) or nameof(CreateUserTask.Prefill) =>
-                new("Actor User Tasks", ["Literal", "Object"], Refusal, Guidance),
+                new("User Tasks", ["Literal", "Object"], Refusal, Guidance),
             nameof(CreateUserTask.Title) or nameof(CreateUserTask.Description) or nameof(CreateUserTask.AssigneeId) or
                 nameof(CreateUserTask.GroupId) or nameof(CreateUserTask.FormId) or nameof(CreateUserTask.FormVersion) =>
-                new("Actor User Tasks", ["Literal"], Refusal, Guidance),
+                new("User Tasks", ["Literal"], Refusal, Guidance),
             _ => null
         };
         return ValueTask.FromResult(constraint);

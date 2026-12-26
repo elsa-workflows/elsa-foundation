@@ -241,7 +241,7 @@ public sealed class EngineShellInstalledConnectionTests
         services.AddSecrets(config);
         services.AddConnections(config);
         ShellHttp.Add(services, TimeSpan.FromSeconds(10));
-        new ActorHttpConnectionsFeature().ConfigureServices(services);
+        new HttpConnectionsFeature().ConfigureServices(services);
         var runtime = new SqliteConnectionStringBuilder
         {
             DataSource = Path.Combine(directory.FullName, "runtime.db"), Pooling = false

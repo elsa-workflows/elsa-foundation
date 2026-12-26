@@ -21,7 +21,7 @@
     <Project Path="src/essentials/Elsa.Studio.Hosting.Nuplane/Elsa.Studio.Hosting.Nuplane.csproj" />
     <Project Path="src/essentials/Elsa.Studio.Hosting.Distribution/Elsa.Studio.Hosting.Distribution.csproj" />
   </Folder>
-  <Folder Name="/src/extensions/">
+  <Folder Name="/modules/">
     <Project Path="../modules/Dashboard/studio/Elsa.Studio.Dashboard/Elsa.Studio.Dashboard.csproj" />
     <Project Path="../modules/Attention/studio/Elsa.Studio.Attention/Elsa.Studio.Attention.csproj" />
     <Project Path="../modules/Connections/studio/Elsa.Studio.Connections/Elsa.Studio.Connections.csproj" />

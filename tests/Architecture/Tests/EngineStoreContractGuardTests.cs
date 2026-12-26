@@ -5,10 +5,10 @@ using static Elsa.Architecture.Tests.RepoPaths;
 namespace Elsa.Architecture.Tests;
 
 /// <summary>
-/// The storage contract of the actor engine names no database technology (ADR 0102), so that a provider that is not
+/// The storage contract of the workflow engine names no database technology (ADR 0102), so that a provider that is not
 /// relational can implement it. The engine project holds the contract and how a host selects a store.
 /// </summary>
-public sealed partial class ActorStoreContractGuardTests
+public sealed partial class EngineStoreContractGuardTests
 {
     private const string Contract = "engine/src/Elsa.Workflows.Engine";
 
@@ -27,7 +27,7 @@ public sealed partial class ActorStoreContractGuardTests
             .Select(path => Path.GetRelativePath(RepoRoot, path)).Order(StringComparer.Ordinal).ToArray();
 
         Assert.True(offenders.Length == 0,
-            "The actor engine's storage contract must not use ADO.NET, EF Core or a database driver. Move this into a provider:" +
+            "The workflow engine's storage contract must not use ADO.NET, EF Core or a database driver. Move this into a provider:" +
             Environment.NewLine + string.Join(Environment.NewLine, offenders));
     }
 

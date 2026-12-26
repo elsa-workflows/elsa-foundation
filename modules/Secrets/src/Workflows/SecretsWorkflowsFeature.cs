@@ -9,11 +9,11 @@ namespace Elsa.Secrets.Workflows;
 [ManifestFeatureCategory("Secrets")]
 [ManifestFeatureCategory("Workflows")]
 [ShellFeature(
-    name: "ActorSecretsWorkflows",
-    DisplayName = "Actor Workflow Secret Resolution",
+    name: "SecretsWorkflows",
+    DisplayName = "Workflow Secret Resolution",
     Description = "Registers the workflow secret resolver and validates its composition.",
     DependsOn = new object[] { "Secrets", "ActivitiesRuntimeHosting" })]
-public sealed class ActorSecretsWorkflowsFeature : IShellFeature
+public sealed class SecretsWorkflowsFeature : IShellFeature
 {
     public void ConfigureServices(IServiceCollection services) => services.AddSecretsWorkflows();
 }

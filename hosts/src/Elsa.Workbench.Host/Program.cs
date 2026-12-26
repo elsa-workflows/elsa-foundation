@@ -296,7 +296,7 @@ builder.AddFoundationShellHosting(shells =>
             // custom hosts can compose exactly the plane they need.
             typeof(GraphActivitiesDesignFeature).Assembly,
             typeof(GraphActivitiesRuntimeHostingFeature).Assembly,
-            // HTTP endpoint authoring, standalone route projection and Actor HTTP intake.
+            // HTTP endpoint authoring, standalone route projection and engine HTTP intake.
             // Both assemblies are explicit because the dependency is feature-name based; it cannot make an assembly
             // absent from a clean host deployment discoverable.
             typeof(ActivitiesHttpFeature).Assembly,
@@ -388,7 +388,7 @@ builder.AddFoundationShellHosting(shells =>
             // Available for durable local/model connections when explicitly selected in the shell.
             typeof(Elsa.Connections.Persistence.EntityFrameworkCore.ConnectionsEntityFrameworkCoreFeature).Assembly,
             typeof(ConnectionsDesignFeature).Assembly,
-            typeof(ActorHttpConnectionsFeature).Assembly,
+            typeof(HttpConnectionsFeature).Assembly,
             // User-defined agents: authoring, the editor's model reads and the model connection types.
             typeof(Elsa.Agent.Design.AgentDesignFeature).Assembly,
             typeof(Elsa.Agent.Api.AgentApiFeature).Assembly,

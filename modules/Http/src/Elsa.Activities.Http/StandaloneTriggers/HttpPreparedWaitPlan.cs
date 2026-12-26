@@ -84,7 +84,7 @@ internal sealed record HttpPreparedWaitPlan(string Method, string Path, string T
         if (mediaType.StartsWith("text/", StringComparison.OrdinalIgnoreCase))
         {
             // The ordinary body model retains UTF-8 text only. Refuse a different declared decoder
-            // before accepting an Actor source rather than hand the wait replacement characters.
+            // before accepting an engine source rather than hand the wait replacement characters.
             if (HttpRequestFields.EncodingOf(contentType.CharSet?.Trim('"'))?.CodePage != Encoding.UTF8.CodePage) return false;
             body = JsonValue.Create(text);
             return true;

@@ -10,8 +10,8 @@ using Xunit;
 
 namespace Elsa.Connections.Tests;
 
-/// <summary>What the Actor HTTP Connections feature registers for the engine host.</summary>
-public sealed class ActorHttpConnectionsFeatureTests
+/// <summary>What the HTTP Connections feature registers for the engine host.</summary>
+public sealed class HttpConnectionsFeatureTests
 {
     // #6396: a connector activity applies its bound connection through IHttpConnectionApplicator in its run's scope.
     [Fact]
@@ -20,7 +20,7 @@ public sealed class ActorHttpConnectionsFeatureTests
         var services = new ServiceCollection();
         services.TryAddScoped<IHttpConnectionApplicator, UnboundHttpConnectionApplicator>();
 
-        new ActorHttpConnectionsFeature().ConfigureServices(services);
+        new HttpConnectionsFeature().ConfigureServices(services);
 
         var applicator = Assert.Single(services, descriptor => descriptor.ServiceType == typeof(IHttpConnectionApplicator));
         Assert.Equal((typeof(HttpConnectionApplicator), ServiceLifetime.Scoped), (applicator.ImplementationType, applicator.Lifetime));
@@ -31,7 +31,7 @@ public sealed class ActorHttpConnectionsFeatureTests
     {
         var services = new ServiceCollection();
 
-        new ActorHttpConnectionsFeature().ConfigureServices(services);
+        new HttpConnectionsFeature().ConfigureServices(services);
         services.TryAddScoped<IHttpConnectionApplicator, UnboundHttpConnectionApplicator>();
 
         Assert.Equal(typeof(HttpConnectionApplicator),
@@ -47,7 +47,7 @@ public sealed class ActorHttpConnectionsFeatureTests
     {
         var services = new ServiceCollection().AddLogging();
         if (primaryFirst) AddEnginePrimaryHandler(services);
-        new ActorHttpConnectionsFeature().ConfigureServices(services);
+        new HttpConnectionsFeature().ConfigureServices(services);
         if (!primaryFirst) AddEnginePrimaryHandler(services);
         using var provider = services.BuildServiceProvider();
 
@@ -63,7 +63,7 @@ public sealed class ActorHttpConnectionsFeatureTests
         var services = new ServiceCollection().AddLogging();
         AddEnginePrimaryHandler(services);
         services.AddConnectionsWorkflows();
-        new ActorHttpConnectionsFeature().ConfigureServices(services);
+        new HttpConnectionsFeature().ConfigureServices(services);
         using var provider = services.BuildServiceProvider();
 
         var chain = Chain(provider.GetRequiredService<IHttpMessageHandlerFactory>().CreateHandler(HttpActivityConstants.HttpClientName));
@@ -76,7 +76,7 @@ public sealed class ActorHttpConnectionsFeatureTests
     {
         var services = new ServiceCollection().AddLogging();
         services.AddHttpClient(HttpActivityConstants.HttpClientName).ConfigurePrimaryHttpMessageHandler(() => new OpaqueTransport());
-        new ActorHttpConnectionsFeature().ConfigureServices(services);
+        new HttpConnectionsFeature().ConfigureServices(services);
         using var provider = services.BuildServiceProvider();
 
         var refused = Assert.Throws<InvalidOperationException>(() =>
@@ -90,7 +90,7 @@ public sealed class ActorHttpConnectionsFeatureTests
         var transport = new HttpClientHandler { AllowAutoRedirect = true };
         var services = new ServiceCollection().AddLogging();
         services.AddHttpClient(HttpActivityConstants.HttpClientName).ConfigurePrimaryHttpMessageHandler(() => new Wrapper(transport));
-        new ActorHttpConnectionsFeature().ConfigureServices(services);
+        new HttpConnectionsFeature().ConfigureServices(services);
         using var provider = services.BuildServiceProvider();
 
         provider.GetRequiredService<IHttpMessageHandlerFactory>().CreateHandler(HttpActivityConstants.HttpClientName);
@@ -121,9 +121,9 @@ public sealed class ActorHttpConnectionsFeatureTests
     {
         var services = new ServiceCollection();
 
-        new ActorHttpConnectionsFeature().ConfigureServices(services);
+        new HttpConnectionsFeature().ConfigureServices(services);
 
-        Assert.Equal(typeof(ActorHttpConnectionApplicator),
+        Assert.Equal(typeof(WorkflowHttpConnectionApplier),
             Assert.Single(services, descriptor => descriptor.ServiceType == typeof(IWorkflowHttpConnectionApplier)).ImplementationType);
     }
 }
