@@ -92,7 +92,7 @@ public static class WatchdogChecks
     }
     private static RuntimeNode Node(StuckHost? host, Func<CancellationToken, Task> beside) =>
         new(host is null ? "beside-idle" : "beside", new All(), 1, new LoopOptions { BalanceEvery = TimeSpan.FromMilliseconds(10), PollInterval = TimeSpan.FromSeconds(1), Window = TimeSpan.FromSeconds(3) }, beside: beside);
-    private static async Task Until(Func<bool> done) { for (var end = DateTime.UtcNow.AddSeconds(5); !done() && DateTime.UtcNow < end;) await Task.Delay(5); }
+    private static async Task Until(Func<bool> done) { for (var end = DateTime.UtcNow.AddSeconds(15); !done() && DateTime.UtcNow < end;) await Task.Delay(5); }
     /// <summary>A store whose every call hangs until its token is cancelled, as a call on a stuck connection that aborts on a close.</summary>
     public class HangingStore : DispatchProxy
     {

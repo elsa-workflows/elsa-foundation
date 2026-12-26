@@ -12,7 +12,7 @@ namespace Kernel.Durable;
 /// so it drops what it had in memory and must take its partitions again under a new epoch. A commit that was already on its way lands before
 /// that take, which then reads it, or changes nothing.</item>
 /// <item>Six leases later it ends the process, through <c>endProcess</c>, when the caller still did not go on: the call blocks its thread, and
-/// nothing can take that back. It is that patient because a busy host can be slow to go on, and other hosts have its partitions by now. In
+/// nothing can take that back. It is that patient because a busy host can be slow to go on, and its lease has long expired. In
 /// the Embedded profile, where the host process is the application, this step is the application's policy.</item>
 /// </list>
 /// The host wraps its store with <see cref="Watch"/> and runs <see cref="RunAsync(Action{Exception}, CancellationToken)"/> beside its loops.

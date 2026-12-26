@@ -4,9 +4,9 @@ using Kernel.Runtime;
 
 namespace Kernel.Native.Run;
 
-/// <summary>A job whose lease ends while the database is silent. Another host may run it by then, so its handler has to stop.</summary>
 internal static partial class WorkerStagedWakeChecks
 {
+    /// <summary>A job whose lease ends while the database is silent. Another host may run it by then, so its handler has to stop.</summary>
     private static async Task VerifyHandlerStopsWithoutDatabaseAsync()
     {
         using var budget = new CancellationTokenSource(TimeSpan.FromSeconds(10));

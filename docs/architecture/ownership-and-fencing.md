@@ -221,10 +221,10 @@ call is still in flight a grace of a third of the lease after the close, the wat
 an unknown outcome, drops what it had in memory and must take its partitions again at a new epoch. A commit that was
 already on its way lands before that take, which then reads it, or its old epoch refuses it. A host therefore outlives a
 silent database, and writes and answers nothing until it owns partitions again. When the caller still has not gone on
-six leases later, the call blocks its thread, and the watchdog ends the process. That can wait so long because other
-hosts have its partitions by then, and a busy host may be slow to go on. The watchdog looks every third of a lease, so
-it closes a stuck call between 2 and 2⅓ leases after the call was sent, and leaves it behind ⅓ to ⅔ of a lease after
-that close: about 3 leases after the send in the worst case. In the Embedded profile, where the host process is the
+six leases later, the call blocks its thread, and the watchdog ends the process. That can wait so long because the lease
+of the host has expired by then, and a busy host may be slow to go on. The watchdog looks every third of a lease, so it
+closes a stuck call between 2 and 2⅓ leases after the call was sent, and leaves it behind ⅓ to ⅔ of a lease after that
+close: about 3 leases after the send in the worst case. In the Embedded profile, where the host process is the
 application, the end of the process is the application's policy. A batch's command timeout is at most the lease. This is
 the bound on SQL Server, where `LOCK_TIMEOUT` cancels only the waiting take and keepalive detects only a dead peer. K4
 qualifies these bounds on each provider, including the server-side heartbeat timeout and a stuck holder on a live
