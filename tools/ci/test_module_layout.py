@@ -2,8 +2,8 @@ import unittest
 
 from module_layout import Layout, find_problems
 
-SAMPLE = "extensions/Sample/src/Elsa.Sample/"
-OTHER = "extensions/Other/src/"
+SAMPLE = "modules/Sample/src/Elsa.Sample/"
+OTHER = "modules/Other/src/"
 PROJECT = {f"{SAMPLE}Elsa.Sample.csproj": "<Project />"}
 
 
@@ -14,10 +14,6 @@ def source(path, body="", root="Elsa.Sample", using=""):
 
 def problems(head, base=None, moved=None):
     return [problem for _, problem in find_problems(Layout({**PROJECT, **(base or {})}), Layout({**PROJECT, **head}), moved or {})]
-
-
-def reference(target):
-    return f'<ProjectReference Include="{target}" />'
 
 
 class FolderTests(unittest.TestCase):
@@ -73,28 +69,6 @@ class SliceTests(unittest.TestCase):
 
     def test_code_above_the_slices_may_use_them(self):
         self.assertEqual([], problems({**self.slices, **source("Orders/Orders.cs", using="using Elsa.Sample.Orders.Bill;")}))
-
-
-class ReferenceTests(unittest.TestCase):
-    def head(self, include):
-        return {f"{SAMPLE}Elsa.Sample.csproj": reference(include)}
-
-    def test_only_the_core_project_of_another_module_may_be_referenced(self):
-        self.assertEqual(1, len(problems(self.head("../../../Other/src/Elsa.Other/Elsa.Other.csproj"))))
-        self.assertEqual([], problems(self.head("..\\..\\..\\Other\\src\\Core\\Elsa.Other.Core.csproj")))
-        self.assertEqual([], problems(self.head("../Persistence/Elsa.Sample.Persistence.csproj")))
-
-    def test_the_package_that_composes_the_modules_may_reference_them(self):
-        self.assertEqual([], problems({"extensions/Hosting/src/Elsa.Hosting/Elsa.Hosting.csproj":
-                                       reference("../../../Other/src/Elsa.Other/Elsa.Other.csproj")}))
-
-    def test_an_existing_reference_passes(self):
-        head = self.head("../../../Other/src/Elsa.Other/Elsa.Other.csproj")
-        self.assertEqual([], problems(head, base=head))
-
-    def test_the_foundation_cannot_reference_a_module(self):
-        head = {"essentials/src/Primitives/Elsa.Primitives.csproj": reference("../../../extensions/Other/src/Core/Elsa.Other.Core.csproj")}
-        self.assertEqual(["The foundation and the engine cannot reference a module, and Elsa.Other.Core is in one."], problems(head))
 
 
 class InterfaceTests(unittest.TestCase):

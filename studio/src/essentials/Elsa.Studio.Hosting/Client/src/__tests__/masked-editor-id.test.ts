@@ -11,7 +11,7 @@ import { createEndpointContext, type StudioActivityInputDescriptor } from "../sd
 describe("masked property editor id", () => {
   it("is the id of the editor the registry resolves for a password-hinted text input", () => {
     const descriptor: StudioActivityInputDescriptor = { name: "ApiToken", typeName: "System.String", uiHint: "password" };
-    const panel = readFileSync(new URL("../../../../../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/activity-properties/ActivityPropertiesPanel.tsx", import.meta.url), "utf8");
+    const panel = readFileSync(new URL("../../../../../../../modules/Workflows/studio/Elsa.Studio.Workflows/Client/src/activity-properties/ActivityPropertiesPanel.tsx", import.meta.url), "utf8");
     const panelEditorId = /const maskedPropertyEditorId = "([^"]+)";/.exec(panel)?.[1];
     const api = createStudioRegistry({ hostVersion: "1.0.0", sdkVersion: "1.0.0", ...createEndpointContext("https://studio.example/") });
     registerBuiltInPropertyEditors(api);

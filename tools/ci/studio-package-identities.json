@@ -4,65 +4,65 @@
   "support_projects": [
     {
       "id": "Elsa.Modularity.Core",
-      "project": "essentials/src/Modularity/Core/Elsa.Modularity.Core.csproj"
+      "project": "foundation/Modularity/src/Core/Elsa.Modularity.Core.csproj"
     },
     {
       "id": "Elsa.Modularity.Nuplane",
-      "project": "essentials/src/Modularity/Nuplane/Elsa.Modularity.Nuplane.csproj"
+      "project": "foundation/Modularity/src/Nuplane/Elsa.Modularity.Nuplane.csproj"
     },
     {
       "id": "Elsa.Studio.Preferences.Core",
-      "project": "essentials/src/Preferences/Core/Elsa.Studio.Preferences.Core.csproj"
+      "project": "foundation/Preferences/src/Core/Elsa.Studio.Preferences.Core.csproj"
     },
     {
       "id": "Elsa.Api.AspNetCore",
-      "project": "essentials/src/Api/AspNetCore/Elsa.Api.AspNetCore.csproj",
+      "project": "foundation/Api/src/AspNetCore/Elsa.Api.AspNetCore.csproj",
       "hosting_required": true
     },
     {
       "id": "Elsa.Events",
-      "project": "essentials/src/Events/Elsa.Events/Elsa.Events.csproj",
+      "project": "foundation/Events/src/Elsa.Events/Elsa.Events.csproj",
       "api_required": true,
       "hosting_required": true
     },
     {
       "id": "Elsa.Events.Core",
-      "project": "essentials/src/Events/Core/Elsa.Events.Core.csproj",
+      "project": "foundation/Events/src/Core/Elsa.Events.Core.csproj",
       "api_required": true,
       "hosting_required": true
     },
     {
       "id": "Elsa.Events.Strategies",
-      "project": "essentials/src/Events/Strategies/Elsa.Events.Strategies.csproj",
+      "project": "foundation/Events/src/Strategies/Elsa.Events.Strategies.csproj",
       "api_required": true,
       "hosting_required": true
     },
     {
       "id": "Elsa.Foundation.Identity.Core",
-      "project": "essentials/src/Foundation/Identity/Core/Elsa.Foundation.Identity.Core.csproj",
+      "project": "foundation/Identity/src/Core/Elsa.Foundation.Identity.Core.csproj",
       "api_required": true,
       "hosting_required": true
     },
     {
       "id": "Elsa.Pipelines.Core",
-      "project": "essentials/src/Pipelines/Core/Elsa.Pipelines.Core.csproj",
+      "project": "foundation/Pipelines/src/Core/Elsa.Pipelines.Core.csproj",
       "api_required": true,
       "hosting_required": true
     },
     {
       "id": "Elsa.Primitives",
-      "project": "essentials/src/Primitives/Primitives/Elsa.Primitives.csproj",
+      "project": "foundation/Primitives/src/Primitives/Elsa.Primitives.csproj",
       "api_required": true,
       "hosting_required": true
     },
     {
       "id": "Elsa.Serialization.Core",
-      "project": "essentials/src/Serialization/Core/Elsa.Serialization.Core.csproj",
+      "project": "foundation/Serialization/src/Core/Elsa.Serialization.Core.csproj",
       "hosting_required": true
     },
     {
       "id": "Elsa.Tasks.Core",
-      "project": "essentials/src/Tasks/Core/Elsa.Tasks.Core.csproj",
+      "project": "foundation/Tasks/src/Core/Elsa.Tasks.Core.csproj",
       "api_required": true,
       "hosting_required": true
     }
@@ -74,26 +74,26 @@
     { "id": "Elsa.Studio.Hosting.Nuplane", "project": "studio/src/essentials/Elsa.Studio.Hosting.Nuplane/Elsa.Studio.Hosting.Nuplane.csproj", "verify_dependency_metadata": true },
     { "id": "Elsa.Studio.Backends", "project": "studio/src/essentials/Elsa.Studio.Backends/Elsa.Studio.Backends.csproj", "verify_dependency_metadata": true },
     { "id": "Elsa.Studio.Hosting.Distribution", "project": "studio/src/essentials/Elsa.Studio.Hosting.Distribution/Elsa.Studio.Hosting.Distribution.csproj", "verify_dependency_metadata": true },
-    { "id": "Elsa.Studio.Dashboard", "project": "extensions/Dashboard/studio/Elsa.Studio.Dashboard/Elsa.Studio.Dashboard.csproj" },
-    { "id": "Elsa.Studio.UserTasks", "project": "extensions/UserTasks/studio/Elsa.Studio.UserTasks/Elsa.Studio.UserTasks.csproj", "verify_dependency_metadata": true },
-    { "id": "Elsa.Studio.Workflows", "project": "extensions/Workflows/studio/Elsa.Studio.Workflows/Elsa.Studio.Workflows.csproj" },
-    { "id": "Elsa.Studio.Attention", "project": "extensions/Attention/studio/Elsa.Studio.Attention/Elsa.Studio.Attention.csproj" },
-    { "id": "Elsa.Studio.ConsoleStream", "project": "extensions/ConsoleStream/studio/Elsa.Studio.ConsoleStream/Elsa.Studio.ConsoleStream.csproj", "verify_dependency_metadata": true },
-    { "id": "Elsa.Studio.Decisions", "project": "extensions/Decisions/studio/Elsa.Studio.Decisions/Elsa.Studio.Decisions.csproj" },
-    { "id": "Elsa.Studio.Diagnostics.OpenTelemetry", "project": "extensions/Diagnostics.OpenTelemetry/studio/Elsa.Studio.Diagnostics.OpenTelemetry/Elsa.Studio.Diagnostics.OpenTelemetry.csproj" },
-    { "id": "Elsa.Studio.Diagnostics.StructuredLogs", "project": "extensions/Diagnostics.StructuredLogs/studio/Elsa.Studio.Diagnostics.StructuredLogs/Elsa.Studio.Diagnostics.StructuredLogs.csproj" },
-    { "id": "Elsa.Studio.Elsa3Import", "project": "extensions/Elsa3/studio/Elsa.Studio.Elsa3Import/Elsa.Studio.Elsa3Import.csproj" },
-    { "id": "Elsa.Studio.ExpressionEditors.JavaScript", "project": "extensions/ExpressionEditors.JavaScript/studio/Elsa.Studio.ExpressionEditors.JavaScript/Elsa.Studio.ExpressionEditors.JavaScript.csproj" },
-    { "id": "Elsa.Studio.ExpressionEditors.Liquid", "project": "extensions/ExpressionEditors.Liquid/studio/Elsa.Studio.ExpressionEditors.Liquid/Elsa.Studio.ExpressionEditors.Liquid.csproj" },
-    { "id": "Elsa.Studio.ExtensionBuilder", "project": "extensions/ExtensionBuilder/studio/Elsa.Studio.ExtensionBuilder/Elsa.Studio.ExtensionBuilder.csproj" },
-    { "id": "Elsa.Studio.FeatureManagement", "project": "extensions/FeatureManagement/studio/Elsa.Studio.FeatureManagement/Elsa.Studio.FeatureManagement.csproj" },
-    { "id": "Elsa.Studio.Identity.ExternalAuthentication", "project": "extensions/Identity/studio/Elsa.Studio.Identity.ExternalAuthentication/Elsa.Studio.Identity.ExternalAuthentication.csproj", "verify_dependency_metadata": true },
-    { "id": "Elsa.Studio.Samples.WeatherForecast", "project": "extensions/Samples.WeatherForecast/studio/Elsa.Studio.Samples.WeatherForecast/Elsa.Studio.Samples.WeatherForecast.csproj" },
-    { "id": "Elsa.Studio.Secrets", "project": "extensions/Secrets/studio/Elsa.Studio.Secrets/Elsa.Studio.Secrets.csproj" },
-    { "id": "Elsa.Studio.Agent", "project": "extensions/Agent/studio/Elsa.Studio.Agent/Elsa.Studio.Agent.csproj" },
-    { "id": "Elsa.Studio.Connections", "project": "extensions/Connections/studio/Elsa.Studio.Connections/Elsa.Studio.Connections.csproj" },
-    { "id": "Elsa.Studio.Weaver.Workflows", "project": "extensions/Weaver/studio/Elsa.Studio.Weaver.Workflows/Elsa.Studio.Weaver.Workflows.csproj" },
-    { "id": "Elsa.Studio.Workflows.Dashboard", "project": "extensions/Workflows.Dashboard/studio/Elsa.Studio.Workflows.Dashboard/Elsa.Studio.Workflows.Dashboard.csproj" }
+    { "id": "Elsa.Studio.Dashboard", "project": "modules/Dashboard/studio/Elsa.Studio.Dashboard/Elsa.Studio.Dashboard.csproj" },
+    { "id": "Elsa.Studio.UserTasks", "project": "modules/UserTasks/studio/Elsa.Studio.UserTasks/Elsa.Studio.UserTasks.csproj", "verify_dependency_metadata": true },
+    { "id": "Elsa.Studio.Workflows", "project": "modules/Workflows/studio/Elsa.Studio.Workflows/Elsa.Studio.Workflows.csproj" },
+    { "id": "Elsa.Studio.Attention", "project": "modules/Attention/studio/Elsa.Studio.Attention/Elsa.Studio.Attention.csproj" },
+    { "id": "Elsa.Studio.ConsoleStream", "project": "modules/ConsoleStream/studio/Elsa.Studio.ConsoleStream/Elsa.Studio.ConsoleStream.csproj", "verify_dependency_metadata": true },
+    { "id": "Elsa.Studio.Decisions", "project": "modules/Decisions/studio/Elsa.Studio.Decisions/Elsa.Studio.Decisions.csproj" },
+    { "id": "Elsa.Studio.Diagnostics.OpenTelemetry", "project": "modules/Diagnostics.OpenTelemetry/studio/Elsa.Studio.Diagnostics.OpenTelemetry/Elsa.Studio.Diagnostics.OpenTelemetry.csproj" },
+    { "id": "Elsa.Studio.Diagnostics.StructuredLogs", "project": "modules/Diagnostics.StructuredLogs/studio/Elsa.Studio.Diagnostics.StructuredLogs/Elsa.Studio.Diagnostics.StructuredLogs.csproj" },
+    { "id": "Elsa.Studio.Elsa3Import", "project": "modules/Elsa3/studio/Elsa.Studio.Elsa3Import/Elsa.Studio.Elsa3Import.csproj" },
+    { "id": "Elsa.Studio.ExpressionEditors.JavaScript", "project": "modules/ExpressionEditors.JavaScript/studio/Elsa.Studio.ExpressionEditors.JavaScript/Elsa.Studio.ExpressionEditors.JavaScript.csproj" },
+    { "id": "Elsa.Studio.ExpressionEditors.Liquid", "project": "modules/ExpressionEditors.Liquid/studio/Elsa.Studio.ExpressionEditors.Liquid/Elsa.Studio.ExpressionEditors.Liquid.csproj" },
+    { "id": "Elsa.Studio.ExtensionBuilder", "project": "modules/ExtensionBuilder/studio/Elsa.Studio.ExtensionBuilder/Elsa.Studio.ExtensionBuilder.csproj" },
+    { "id": "Elsa.Studio.FeatureManagement", "project": "modules/FeatureManagement/studio/Elsa.Studio.FeatureManagement/Elsa.Studio.FeatureManagement.csproj" },
+    { "id": "Elsa.Studio.Identity.ExternalAuthentication", "project": "modules/Identity/studio/Elsa.Studio.Identity.ExternalAuthentication/Elsa.Studio.Identity.ExternalAuthentication.csproj", "verify_dependency_metadata": true },
+    { "id": "Elsa.Studio.Samples.WeatherForecast", "project": "modules/Samples.WeatherForecast/studio/Elsa.Studio.Samples.WeatherForecast/Elsa.Studio.Samples.WeatherForecast.csproj" },
+    { "id": "Elsa.Studio.Secrets", "project": "modules/Secrets/studio/Elsa.Studio.Secrets/Elsa.Studio.Secrets.csproj" },
+    { "id": "Elsa.Studio.Agent", "project": "modules/Agent/studio/Elsa.Studio.Agent/Elsa.Studio.Agent.csproj" },
+    { "id": "Elsa.Studio.Connections", "project": "modules/Connections/studio/Elsa.Studio.Connections/Elsa.Studio.Connections.csproj" },
+    { "id": "Elsa.Studio.Weaver.Workflows", "project": "modules/Weaver/studio/Elsa.Studio.Weaver.Workflows/Elsa.Studio.Weaver.Workflows.csproj" },
+    { "id": "Elsa.Studio.Workflows.Dashboard", "project": "modules/Workflows.Dashboard/studio/Elsa.Studio.Workflows.Dashboard/Elsa.Studio.Workflows.Dashboard.csproj" }
   ],
   "non_packable_projects": [
     { "id": "Elsa.Studio.Foundation.Host", "project": "studio/src/apps/Elsa.Studio.Foundation.Host/Elsa.Studio.Foundation.Host.csproj" },

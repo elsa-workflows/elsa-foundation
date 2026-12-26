@@ -650,7 +650,7 @@ class CopyAssetOwnershipTests(unittest.TestCase):
 
 class CompositionTests(unittest.TestCase):
     def setUp(self):
-        self.shells = json.loads((acceptance.ROOT / 'server/apps/Elsa.Workbench.Host/shells.json').read_text(encoding='utf-8-sig'))
+        self.shells = json.loads((acceptance.ROOT / 'hosts/src/Elsa.Workbench.Host/shells.json').read_text(encoding='utf-8-sig'))
         self.features = self.shells['CShells']['Shells']['default']['Features']
 
     def test_subset_lists_name_only_currently_configured_features(self):
@@ -785,8 +785,8 @@ class OrchestrationTests(unittest.TestCase):
             # These commands are mocked: keep their simulated fixture build entirely in an owned source copy.
             source = Path(temporary) / 'source'
             for relative in (
-                'server/apps/Elsa.Workbench.Host/appsettings.json',
-                'server/apps/Elsa.Workbench.Host/shells.json',
+                'hosts/src/Elsa.Workbench.Host/appsettings.json',
+                'hosts/src/Elsa.Workbench.Host/shells.json',
                 'studio/src/apps/Elsa.Studio.Workbench.Host/appsettings.json',
                 'studio/src/apps/Elsa.Studio.Workbench.Host/shells.json',
                 'e2e-tests/activity-data-selection/fixtures/fixture.targets',
@@ -795,11 +795,11 @@ class OrchestrationTests(unittest.TestCase):
                 target = source / relative
                 target.parent.mkdir(parents=True, exist_ok=True)
                 target.write_bytes((acceptance.ROOT / relative).read_bytes())
-            workflow_module = source / 'extensions/Workflows/studio/Elsa.Studio.Workflows'
+            workflow_module = source / 'modules/Workflows/studio/Elsa.Studio.Workflows'
             for relative in acceptance.COPY_SOURCE_PATHS:
                 target = workflow_module / 'Client/src' / relative
                 target.parent.mkdir(parents=True, exist_ok=True)
-                target.write_bytes((acceptance.ROOT / 'extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src' / relative).read_bytes())
+                target.write_bytes((acceptance.ROOT / 'modules/Workflows/studio/Elsa.Studio.Workflows/Client/src' / relative).read_bytes())
             assets = workflow_module / 'wwwroot/studio/modules/workflows'
             assets.mkdir(parents=True)
             (assets / 'copy-current.js').write_bytes(b'synthetic compiled copy module')
@@ -838,7 +838,7 @@ class OrchestrationTests(unittest.TestCase):
                     }))
                     return
                 if log.name == 'fixture-cleanup-build.log':
-                    dll = source / 'server/apps/Elsa.Workbench.Host/bin/Debug/net10.0/Elsa.Workbench.Host.dll'
+                    dll = source / 'hosts/src/Elsa.Workbench.Host/bin/Debug/net10.0/Elsa.Workbench.Host.dll'
                     dll.parent.mkdir(parents=True, exist_ok=True)
                     dll.write_bytes(b'fixture-free default host')
                     return
@@ -1056,7 +1056,7 @@ class SourcePairTests(unittest.TestCase):
                 root = Path(directory); output = root / 'evidence'
                 fixture = root / 'e2e-tests/activity-data-selection/fixtures/fixture.targets'
                 fixture.parent.mkdir(parents=True); fixture.write_text('test import'); fixture.with_name('CustomerFixture.cs').write_text('test fixture')
-                dll = root / 'server/apps/Elsa.Workbench.Host/bin/Debug/net10.0/Elsa.Workbench.Host.dll'
+                dll = root / 'hosts/src/Elsa.Workbench.Host/bin/Debug/net10.0/Elsa.Workbench.Host.dll'
                 dll.parent.mkdir(parents=True)
                 def command(_args, log, **_kwargs):
                     if log.name == 'backend-build.log': raise RuntimeError('primary build failure')

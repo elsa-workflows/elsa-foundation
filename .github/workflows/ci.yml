@@ -104,8 +104,8 @@ jobs:
 
       - name: Check that the hash vectors match their generators
         run: |
-          for generator in essentials/tests/Serialization/HashVectors/generate-*.py; do python3 "$generator"; done
-          git diff --exit-code -- essentials/tests/Serialization/HashVectors
+          for generator in foundation/Serialization/tests/HashVectors/generate-*.py; do python3 "$generator"; done
+          git diff --exit-code -- foundation/Serialization/tests/HashVectors
 
       # The merge queue lands the very commit it tested, so a push whose head already has a green Build & test is not
       # built and tested again. A direct merge has no such result and gets the whole gate.
@@ -280,9 +280,9 @@ jobs:
           if not isinstance(runs, list):
               raise RuntimeError("Expected the shard's recorded run list")
           projects = {
-              "extensions/Bpmn/tests/Interchange/Tests/Elsa.Activities.Bpmn.Interchange.Tests.csproj",
-              "extensions/Bpmn/tests/Tests/Elsa.Activities.Bpmn.Tests.csproj",
-              "essentials/tests/Workflows/Design/Tests/Elsa.Workflows.Design.Tests.csproj",
+              "modules/Bpmn/tests/Interchange/Tests/Elsa.Activities.Bpmn.Interchange.Tests.csproj",
+              "modules/Bpmn/tests/Tests/Elsa.Activities.Bpmn.Tests.csproj",
+              "modules/Workflows/tests/Design/Tests/Elsa.Workflows.Design.Tests.csproj",
           }
           seen = set()
           failed = False
@@ -604,12 +604,12 @@ jobs:
         run: bash tools/architecture/restore-ci-project-graph.sh --locked-mode -p:WarningsNotAsErrors=NU1603
 
       - name: Build the architecture guards
-        run: dotnet build essentials/tests/Architecture/Tests/Elsa.Architecture.Tests.csproj -c Release --no-restore -p:WarningsNotAsErrors=NU1603
+        run: dotnet build tests/Architecture/Tests/Elsa.Architecture.Tests.csproj -c Release --no-restore -p:WarningsNotAsErrors=NU1603
 
       # Through the shard runner, so a failure gets the same single retry and quarantine as every PR-tier test (FR-004).
       - name: Run the architecture guards
         run: |
-          entry=$(python3 tools/ci/test_tiers.py entry --shard architecture-guards --project essentials/tests/Architecture/Tests/Elsa.Architecture.Tests.csproj)
+          entry=$(python3 tools/ci/test_tiers.py entry --shard architecture-guards --project tests/Architecture/Tests/Elsa.Architecture.Tests.csproj)
           python3 tools/ci/run_shard.py --entry "$entry" --out "$RUNNER_TEMP/shard" --head "$GITHUB_SHA" --summary "$GITHUB_STEP_SUMMARY"
 
       - name: Upload the outcome
@@ -643,7 +643,7 @@ jobs:
   # closure grows, the committed .slnf stops matching, and the "Generated maps" job's solution
   # filter check goes red alongside this one.
   #
-  # The ExtensionBoundary guard that enforces the rule directly also runs inside "Build & test",
+  # The guard in tests/Architecture/Boundaries that enforces the rule directly also runs inside "Build & test",
   # because it lives under tests/ and references no Testcontainers, so it is already covered by a
   # required check. This job adds the thing that guard cannot prove on its own: that the core
   # actually compiles and passes its tests with every optional module absent. The two required checks

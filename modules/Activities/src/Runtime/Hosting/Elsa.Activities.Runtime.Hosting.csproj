@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <PackageReference Include="CShells.Abstractions" />
+    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" />
+    <PackageReference Include="Elsa.Specifications.PackageManifest.Generator" PrivateAssets="all" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../../../../../engine/src/Activities/Contracts/Elsa.Activities.Contracts.csproj" />
+    <ProjectReference Include="../../../../../foundation/Primitives/src/Primitives/Elsa.Primitives.csproj" />
+    <ProjectReference Include="../../../../../foundation/Serialization/src/Core/Elsa.Serialization.Core.csproj" />
+    <ProjectReference Include="../../../../../foundation/Tasks/src/Core/Elsa.Tasks.Core.csproj" />
+    <ProjectReference Include="../../../../../engine/src/Runtime/Core/Elsa.Workflows.Runtime.Core.csproj" />
+  </ItemGroup>
+
+</Project>

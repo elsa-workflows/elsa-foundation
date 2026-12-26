@@ -67,7 +67,7 @@ The reference app #4154 supplies the complete host-auth, migration, application 
 
 ## What is built
 
-The [`Elsa.Hosting`](../../extensions/Hosting/src/Elsa.Hosting/README.md) package has `AddElsa`, `UseSqlite`, `UsePostgreSql` and `ApplyMigrationsAtStart`. It also adds
+The [`Elsa.Hosting`](../../hosts/src/Hosting/Elsa.Hosting/README.md) package has `AddElsa`, `UseSqlite`, `UsePostgreSql` and `ApplyMigrationsAtStart`. It also adds
 workflows and activities written in C# (`AddWorkflow`, `AddActivity`) and the typed `IWorkflowRunner` (#2590).
 [`samples/HelloElsa`](../../samples/HelloElsa) uses it (#2570).
 

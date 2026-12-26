@@ -1,6 +1,6 @@
 # Actor Foundation starting profile
 
-`actor-foundation@1` is the starting profile for a modular host that runs Native and Flowchart workflows. It expands to the feature IDs in the [bundled catalog](../../essentials/src/Modularity/Planning/Catalogs/foundation-selection-catalog.json). Your authored composition pins that catalog and the definition. Adding or removing individual IDs remains possible, and the planner shows why each feature is selected.
+`actor-foundation@1` is the starting profile for a modular host that runs Native and Flowchart workflows. It expands to the feature IDs in the [bundled catalog](../../foundation/Modularity/src/Planning/Catalogs/foundation-selection-catalog.json). Your authored composition pins that catalog and the definition. Adding or removing individual IDs remains possible, and the planner shows why each feature is selected.
 
 ```bash
 dotnet elsa composition init --profile actor-foundation@1 --output composition.json

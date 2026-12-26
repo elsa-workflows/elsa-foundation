@@ -2,11 +2,11 @@ import { useEffect, useMemo, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { StudioAiContributionApi, StudioEndpointContext } from "@elsa-workflows/studio-sdk";
-import { WorkflowInstanceDetailsWorkbench } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/runs/WorkflowInstances";
-import { WorkflowRuns } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/runs/WorkflowRuns";
-import type { IncidentStateSummary, WorkflowInstanceSummary } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/workflow-model/workflowTypes";
+import { WorkflowInstanceDetailsWorkbench } from "../../../modules/Workflows/studio/Elsa.Studio.Workflows/Client/src/runs/WorkflowInstances";
+import { WorkflowRuns } from "../../../modules/Workflows/studio/Elsa.Studio.Workflows/Client/src/runs/WorkflowRuns";
+import type { IncidentStateSummary, WorkflowInstanceSummary } from "../../../modules/Workflows/studio/Elsa.Studio.Workflows/Client/src/workflow-model/workflowTypes";
 import "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/styles.css";
-import "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/styles.css";
+import "../../../modules/Workflows/studio/Elsa.Studio.Workflows/Client/src/styles.css";
 import { startAppearance } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/appearance";
 
 startAppearance();

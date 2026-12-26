@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Extensions.Options" />
+	  <PackageReference Include="CShells.Abstractions" />
+    <PackageReference Include="Elsa.Specifications.PackageManifest.Generator" PrivateAssets="all" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\..\..\foundation\Expressions\src\JavaScript\Rendering\Core\Elsa.Expressions.JavaScript.Rendering.Core.csproj" />
+    <ProjectReference Include="..\..\..\..\..\foundation\Events\src\Core\Elsa.Events.Core.csproj" />
+    <ProjectReference Include="..\Core\Elsa.Workflows.Design.Core.csproj" />
+  </ItemGroup>
+
+</Project>

@@ -1,7 +1,7 @@
 import { chromium, expect, type Locator, type Page, type Request, type TestInfo } from "@playwright/test";
 import { closeOtherTabs, expectTabCount, openPage, readActiveTab, switchToTab } from "../areaNavigation";
 import { expectedStudioDate, selectStudioTimeZone } from "./studioDateAssertions";
-import type { QueryResult } from "../../../extensions/Dashboard/studio/Elsa.Studio.Dashboard/Client/src/native/types";
+import type { QueryResult } from "../../../modules/Dashboard/studio/Elsa.Studio.Dashboard/Client/src/native/types";
 import { attachDashboardJson, dashboardBackend, registerDashboardCleanup, observeNativeWeaverBoundary, openQuerySection, previewQuestion, questionAction, questionBuild, questionProperties, questionTab, seedDashboardRuns, signInDashboardReader, tag, type Capture, type Resource, type Result } from "./dashboardJourneySupport";
 import { runStatus } from "./runStatus";
 import { executeWorkflow } from "./executeWorkflow.mjs";

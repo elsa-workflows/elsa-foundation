@@ -64,7 +64,7 @@ services:
     build:
       # Build context MUST be the repository root (two levels up from docker/compose).
       context: ../..
-      dockerfile: server/apps/Elsa.Workbench.Host/Dockerfile
+      dockerfile: hosts/src/Elsa.Workbench.Host/Dockerfile
     image: elsa-workbench:local
     depends_on:
       actor-database:

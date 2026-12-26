@@ -1,14 +1,14 @@
 import React, { useState } from "react";
 import { createRoot } from "react-dom/client";
 import { AnonymousAuthProvider, type ElsaStudioModuleApi } from "@elsa-workflows/studio-sdk";
-import { DecisionsPage } from "../../../extensions/Decisions/studio/Elsa.Studio.Decisions/Client/src/DecisionsPage";
-import { NamedDashboardsRoute } from "../../../extensions/Dashboard/studio/Elsa.Studio.Dashboard/Client/src/native/NamedDashboards";
-import { OpenTelemetryPage, register as registerTelemetry } from "../../../extensions/Diagnostics.OpenTelemetry/studio/Elsa.Studio.Diagnostics.OpenTelemetry/Client/src/module";
-import "../../../extensions/Diagnostics.OpenTelemetry/studio/Elsa.Studio.Diagnostics.OpenTelemetry/Client/src/styles.css";
-import "../../../extensions/Connections/studio/Elsa.Studio.Connections/Client/src/styles.css";
+import { DecisionsPage } from "../../../modules/Decisions/studio/Elsa.Studio.Decisions/Client/src/DecisionsPage";
+import { NamedDashboardsRoute } from "../../../modules/Dashboard/studio/Elsa.Studio.Dashboard/Client/src/native/NamedDashboards";
+import { OpenTelemetryPage, register as registerTelemetry } from "../../../modules/Diagnostics.OpenTelemetry/studio/Elsa.Studio.Diagnostics.OpenTelemetry/Client/src/module";
+import "../../../modules/Diagnostics.OpenTelemetry/studio/Elsa.Studio.Diagnostics.OpenTelemetry/Client/src/styles.css";
+import "../../../modules/Connections/studio/Elsa.Studio.Connections/Client/src/styles.css";
 import "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/styles.css";
-import "../../../extensions/Dashboard/studio/Elsa.Studio.Dashboard/Client/src/native/native.css";
-import "../../../extensions/Decisions/studio/Elsa.Studio.Decisions/Client/src/styles.css";
+import "../../../modules/Dashboard/studio/Elsa.Studio.Dashboard/Client/src/native/native.css";
+import "../../../modules/Decisions/studio/Elsa.Studio.Decisions/Client/src/styles.css";
 import { setAppearanceMode } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/appearance";
 
 const params = new URLSearchParams(location.search);

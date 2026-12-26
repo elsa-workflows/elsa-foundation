@@ -9,724 +9,724 @@
     "$comment": "Spec 1251, tools/ci/local_tests.py: the wall-clock cap in minutes for one test project on a developer machine, and the projects that need more.",
     "projectTimeoutMinutes": 15,
     "projectTimeouts": {
-      "essentials/tests/Workbench/Tests/Elsa.Workbench.Tests.csproj": 60,
-      "essentials/tests/Cluster/EntityFrameworkCore/Tests/Elsa.Cluster.EntityFrameworkCore.Tests.csproj": 40,
-      "extensions/Elsa3/tests/Activities/Design/Import/Integration/Tests/Elsa3.Activities.Design.Import.Integration.Tests.csproj": 75
+      "hosts/tests/Workbench/Tests/Elsa.Workbench.Tests.csproj": 60,
+      "foundation/Cluster/tests/EntityFrameworkCore/Tests/Elsa.Cluster.EntityFrameworkCore.Tests.csproj": 40,
+      "modules/Elsa3/tests/Activities/Design/Import/Integration/Tests/Elsa3.Activities.Design.Import.Integration.Tests.csproj": 75
     }
   },
   "ownJobs": {
-    "essentials/tests/Architecture/Tests/Elsa.Architecture.Tests.csproj": "Architecture guards"
+    "tests/Architecture/Tests/Elsa.Architecture.Tests.csproj": "Architecture guards"
   },
   "hostLaunchExemptions": [
     {
-      "project": "essentials/tests/Architecture/Tests/Elsa.Architecture.Tests.csproj",
+      "project": "tests/Architecture/Tests/Elsa.Architecture.Tests.csproj",
       "reason": "Runs SDK commands (dotnet build, dotnet msbuild) through Support/ChildProcess.cs, never a host process."
     },
     {
-      "project": "extensions/Integrations/tests/Tests/Elsa.Integrations.Tests.csproj",
+      "project": "modules/Integrations/tests/Tests/Elsa.Integrations.Tests.csproj",
       "reason": "Runs SDK commands (dotnet msbuild) to evaluate the connector template's Compile items, never a host process."
     }
   ],
   "projects": [
     {
-      "project": "essentials/tests/Workflows/Runtime/Graph/Tests/Elsa.Workflows.Runtime.Graph.Tests.csproj",
+      "project": "engine/tests/Runtime/Graph/Tests/Elsa.Workflows.Runtime.Graph.Tests.csproj",
       "tier": "pr",
       "medianMinutes": null
     },
     {
-      "project": "essentials/tests/Workflows/Runtime/KernelHost/Tests/Elsa.Workflows.Runtime.KernelHost.Tests.csproj",
+      "project": "engine/tests/Runtime/KernelHost/Tests/Elsa.Workflows.Runtime.KernelHost.Tests.csproj",
       "tier": "pr",
       "trait": "child-process",
       "medianMinutes": null
     },
     {
-      "project": "essentials/tests/Activities/Contracts/Tests/Elsa.Activities.Contracts.Tests.csproj",
+      "project": "engine/tests/Activities/Contracts/Tests/Elsa.Activities.Contracts.Tests.csproj",
       "tier": "pr",
       "medianMinutes": null
     },
     {
-      "project": "essentials/tests/Activities/Behavioral/Tests/Elsa.Activities.Behavioral.Tests.csproj",
+      "project": "modules/Activities/tests/Behavioral/Tests/Elsa.Activities.Behavioral.Tests.csproj",
       "tier": "pr",
       "medianMinutes": 0.54
     },
     {
-      "project": "extensions/Bpmn/tests/Interchange/Tests/Elsa.Activities.Bpmn.Interchange.Tests.csproj",
+      "project": "modules/Bpmn/tests/Interchange/Tests/Elsa.Activities.Bpmn.Interchange.Tests.csproj",
       "tier": "pr",
       "medianMinutes": 0.02
     },
     {
-      "project": "extensions/Bpmn/tests/Tests/Elsa.Activities.Bpmn.Tests.csproj",
+      "project": "modules/Bpmn/tests/Tests/Elsa.Activities.Bpmn.Tests.csproj",
       "tier": "pr",
       "medianMinutes": 0.37
     },
     {
-      "project": "essentials/tests/Activities/Compensation/Tests/Elsa.Activities.Compensation.Tests.csproj",
+      "project": "modules/Activities/tests/Compensation/Tests/Elsa.Activities.Compensation.Tests.csproj",
       "tier": "pr",
       "medianMinutes": null
     },
     {
-      "project": "essentials/tests/Activities/ControlFlow/Tests/Elsa.Activities.ControlFlow.Tests.csproj",
+      "project": "modules/Activities/tests/ControlFlow/Tests/Elsa.Activities.ControlFlow.Tests.csproj",
       "tier": "pr",
       "medianMinutes": 0.15
     },
     {
-      "project": "essentials/tests/Activities/Design/Api/Tests/Elsa.Activities.Design.Api.Tests.csproj",
+      "project": "modules/Activities/tests/Design/Api/Tests/Elsa.Activities.Design.Api.Tests.csproj",
       "tier": "pr",
       "medianMinutes": 0.01
     },
     {
-      "project": "essentials/tests/Activities/Design/Persistence/EntityFrameworkCore/ProviderTests/Elsa.Activities.Design.Persistence.EntityFrameworkCore.ProviderTests.csproj",
+      "project": "modules/Activities/tests/Design/Persistence/EntityFrameworkCore/ProviderTests/Elsa.Activities.Design.Persistence.EntityFrameworkCore.ProviderTests.csproj",
       "tier": "integration",
       "trait": "testcontainers",
       "medianMinutes": null
     },
     {
-      "project": "essentials/tests/Activities/Design/Persistence/EntityFrameworkCore/Tests/Elsa.Activities.Design.Persistence.EntityFrameworkCore.Tests.csproj",
+      "project": "modules/Activities/tests/Design/Persistence/EntityFrameworkCore/Tests/Elsa.Activities.Design.Persistence.EntityFrameworkCore.Tests.csproj",
       "tier": "pr",
       "medianMinutes": 0.74
     },
     {
-      "project": "essentials/tests/Activities/Design/Tests/Elsa.Activities.Design.Tests.csproj",
+      "project": "modules/Activities/tests/Design/Tests/Elsa.Activities.Design.Tests.csproj",
       "tier": "pr",
       "medianMinutes": 0.42
     },
     {
-      "project": "essentials/tests/Activities/DispatchWorkflow/Tests/Elsa.Activities.DispatchWorkflow.Tests.csproj",
+      "project": "modules/Activities/tests/DispatchWorkflow/Tests/Elsa.Activities.DispatchWorkflow.Tests.csproj",
       "tier": "pr",
       "medianMinutes": 0.18
     },
     {
-      "project": "essentials/tests/Activities/Flowchart/Tests/Elsa.Activities.Flowchart.Tests.csproj",
+      "project": "modules/Activities/tests/Flowchart/Tests/Elsa.Activities.Flowchart.Tests.csproj",
       "tier": "pr",
       "medianMinutes": 0.25
     },
     {
-      "project": "essentials/tests/Activities/Graph/Tests/Elsa.Activities.Graph.Tests.csproj",
+      "project": "modules/Activities/tests/Graph/Tests/Elsa.Activities.Graph.Tests.csproj",
       "tier": "pr",
       "medianMinutes": 0.08
     },
     {
-      "project": "extensions/Http/tests/Activities/Tests/Elsa.Activities.Http.Tests.csproj",
+      "project": "modules/Http/tests/Activities/Tests/Elsa.Activities.Http.Tests.csproj",
       "tier": "pr",
       "medianMinutes": 0.12
     },
     {
-      "project": "essentials/tests/Activities/Runtime/Tests/Elsa.Activities.Runtime.Tests.csproj",
+      "project": "modules/Activities/tests/Runtime/Tests/Elsa.Activities.Runtime.Tests.csproj",
       "tier": "pr",
       "medianMinutes": 0.57
     },
     {
-      "project": "essentials/tests/Activities/Scheduling/Tests/Elsa.Activities.Scheduling.Tests.csproj",
+      "project": "modules/Activities/tests/Scheduling/Tests/Elsa.Activities.Scheduling.Tests.csproj",
       "tier": "pr",
       "medianMinutes": 0.38
     },
     {
-      "project": "essentials/tests/Activities/Scripting/Tests/Elsa.Activities.Scripting.Tests.csproj",
+      "project": "modules/Activities/tests/Scripting/Tests/Elsa.Activities.Scripting.Tests.csproj",
       "tier": "pr",
       "medianMinutes": 0.03
     },
     {
-      "project": "essentials/tests/Activities/Sequence/Tests/Elsa.Activities.Sequence.Tests.csproj",
+      "project": "modules/Activities/tests/Sequence/Tests/Elsa.Activities.Sequence.Tests.csproj",
       "tier": "pr",
       "medianMinutes": 0.07
     },
     {
-      "project": "essentials/tests/Api/Capabilities/Tests/Elsa.Api.Capabilities.Tests.csproj",
+      "project": "foundation/Api/tests/Capabilities/Tests/Elsa.Api.Capabilities.Tests.csproj",
       "tier": "pr",
       "medianMinutes": 0.02
     },
     {
-      "project": "essentials/tests/Api/Compatibility/Tests/Elsa.Api.Compatibility.Testing.Tests.csproj",
+      "project": "foundation/Api/tests/Compatibility/Tests/Elsa.Api.Compatibility.Testing.Tests.csproj",
       "tier": "pr",
       "medianMinutes": 0.08
     },
     {
-      "project": "essentials/tests/Architecture/Analyzers/Tests/Elsa.Architecture.Analyzers.Tests.csproj",
+      "project": "tests/Architecture/Analyzers/Tests/Elsa.Architecture.Analyzers.Tests.csproj",
       "tier": "pr",
       "medianMinutes": 0.08
     },
     {
-      "project": "essentials/tests/Architecture/ExtensionBoundary/Tests/Elsa.Architecture.ExtensionBoundary.Tests.csproj",
+      "project": "tests/Architecture/Boundaries/Tests/Elsa.Architecture.Boundaries.Tests.csproj",
       "tier": "pr",
       "medianMinutes": 0.02
     },
     {
-      "project": "essentials/tests/Architecture/Tests/Elsa.Architecture.Tests.csproj",
+      "project": "tests/Architecture/Tests/Elsa.Architecture.Tests.csproj",
       "tier": "pr",
       "medianMinutes": 3.83
     },
     {
-      "project": "extensions/Attention/tests/Api/Tests/Elsa.Attention.Api.Tests.csproj",
+      "project": "modules/Attention/tests/Api/Tests/Elsa.Attention.Api.Tests.csproj",
       "tier": "pr",
       "medianMinutes": 0.01
     },
     {
-      "project": "essentials/tests/Attention/Core/Tests/Elsa.Attention.Core.Tests.csproj",
+      "project": "modules/Attention/tests/Core/Tests/Elsa.Attention.Core.Tests.csproj",
       "tier": "pr",
       "medianMinutes": 0.01
     },
     {
-      "project": "essentials/tests/Cli/Tests/Elsa.Cli.Tests.csproj",
+      "project": "hosts/tests/Cli/Tests/Elsa.Cli.Tests.csproj",
       "tier": "integration",
       "trait": "child-process",
       "medianMinutes": 5.2
     },
     {
-      "project": "essentials/tests/ActorFoundation/Store/Schema/Tests/Elsa.ActorFoundation.Store.Schema.Tests.csproj",
+      "project": "engine/tests/ActorFoundation/Store/Schema/Tests/Elsa.ActorFoundation.Store.Schema.Tests.csproj",
       "tier": "integration",
       "trait": "testcontainers",
       "medianMinutes": null
     },
     {
-      "project": "essentials/tests/Cluster/EntityFrameworkCore/ProviderTests/Elsa.Cluster.EntityFrameworkCore.ProviderTests.csproj",
+      "project": "foundation/Cluster/tests/EntityFrameworkCore/ProviderTests/Elsa.Cluster.EntityFrameworkCore.ProviderTests.csproj",
       "tier": "integration",
       "trait": "testcontainers",
       "medianMinutes": null
     },
     {
-      "project": "essentials/tests/Cluster/EntityFrameworkCore/Tests/Elsa.Cluster.EntityFrameworkCore.Tests.csproj",
+      "project": "foundation/Cluster/tests/EntityFrameworkCore/Tests/Elsa.Cluster.EntityFrameworkCore.Tests.csproj",
       "tier": "integration",
       "trait": "child-process",
       "medianMinutes": 15.53
     },
     {
-      "project": "essentials/tests/Cluster/Readability/Tests/Elsa.Cluster.Readability.Tests.csproj",
+      "project": "foundation/Cluster/tests/Readability/Tests/Elsa.Cluster.Readability.Tests.csproj",
       "tier": "pr",
       "medianMinutes": 0.1
     },
     {
-      "project": "essentials/tests/Cluster/Tests/Elsa.Cluster.Tests.csproj",
+      "project": "foundation/Cluster/tests/Tests/Elsa.Cluster.Tests.csproj",
       "tier": "pr",
       "medianMinutes": 0.02
     },
     {
-      "project": "extensions/Connections/tests/Persistence/EntityFrameworkCore/ProviderTests/Elsa.Connections.Persistence.EntityFrameworkCore.ProviderTests.csproj",
+      "project": "modules/Connections/tests/Persistence/EntityFrameworkCore/ProviderTests/Elsa.Connections.Persistence.EntityFrameworkCore.ProviderTests.csproj",
       "tier": "integration",
       "trait": "testcontainers",
       "medianMinutes": null
     },
     {
-      "project": "extensions/Connections/tests/Persistence/EntityFrameworkCore/Tests/Elsa.Connections.Persistence.EntityFrameworkCore.Tests.csproj",
+      "project": "modules/Connections/tests/Persistence/EntityFrameworkCore/Tests/Elsa.Connections.Persistence.EntityFrameworkCore.Tests.csproj",
       "tier": "pr",
       "trait": "child-process",
       "medianMinutes": 0.1
     },
     {
-      "project": "extensions/Connections/tests/Tests/Elsa.Connections.Tests.csproj",
+      "project": "modules/Connections/tests/Tests/Elsa.Connections.Tests.csproj",
       "tier": "pr",
       "medianMinutes": 0.02
     },
     {
-      "project": "extensions/ConsoleStream/tests/Tests/Elsa.Diagnostics.ConsoleLogStreaming.Tests.csproj",
+      "project": "modules/ConsoleStream/tests/Tests/Elsa.Diagnostics.ConsoleLogStreaming.Tests.csproj",
       "tier": "pr",
       "medianMinutes": 0.0
     },
     {
-      "project": "extensions/Diagnostics.OpenTelemetry/tests/Persistence/EntityFrameworkCore/ProviderTests/Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.ProviderTests.csproj",
+      "project": "modules/Diagnostics.OpenTelemetry/tests/Persistence/EntityFrameworkCore/ProviderTests/Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.ProviderTests.csproj",
       "tier": "integration",
       "trait": "testcontainers",
       "medianMinutes": null
     },
     {
-      "project": "extensions/Diagnostics.OpenTelemetry/tests/Persistence/EntityFrameworkCore/Tests/Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Tests.csproj",
+      "project": "modules/Diagnostics.OpenTelemetry/tests/Persistence/EntityFrameworkCore/Tests/Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Tests.csproj",
       "tier": "pr",
       "medianMinutes": 0.23
     },
     {
-      "project": "extensions/Diagnostics.OpenTelemetry/tests/Tests/Elsa.Diagnostics.OpenTelemetry.Tests.csproj",
+      "project": "modules/Diagnostics.OpenTelemetry/tests/Tests/Elsa.Diagnostics.OpenTelemetry.Tests.csproj",
       "tier": "pr",
       "medianMinutes": 0.02
     },
     {
-      "project": "extensions/Diagnostics/tests/Persistence/Tests/Elsa.Diagnostics.Persistence.Tests.csproj",
+      "project": "modules/Diagnostics/tests/Persistence/Tests/Elsa.Diagnostics.Persistence.Tests.csproj",
       "tier": "pr",
       "medianMinutes": 0.02
     },
     {
-      "project": "extensions/Diagnostics.StructuredLogs/tests/Persistence/EntityFrameworkCore/ProviderTests/Elsa.Diagnostics.StructuredLogs.Persistence.EntityFrameworkCore.ProviderTests.csproj",
+      "project": "modules/Diagnostics.StructuredLogs/tests/Persistence/EntityFrameworkCore/ProviderTests/Elsa.Diagnostics.StructuredLogs.Persistence.EntityFrameworkCore.ProviderTests.csproj",
       "tier": "integration",
       "trait": "testcontainers",
       "medianMinutes": null
     },
     {
-      "project": "extensions/Diagnostics.StructuredLogs/tests/Persistence/EntityFrameworkCore/Tests/Elsa.Diagnostics.StructuredLogs.Persistence.EntityFrameworkCore.Tests.csproj",
+      "project": "modules/Diagnostics.StructuredLogs/tests/Persistence/EntityFrameworkCore/Tests/Elsa.Diagnostics.StructuredLogs.Persistence.EntityFrameworkCore.Tests.csproj",
       "tier": "pr",
       "medianMinutes": 0.17
     },
     {
-      "project": "extensions/Diagnostics.StructuredLogs/tests/Tests/Elsa.Diagnostics.StructuredLogs.Tests.csproj",
+      "project": "modules/Diagnostics.StructuredLogs/tests/Tests/Elsa.Diagnostics.StructuredLogs.Tests.csproj",
       "tier": "pr",
       "medianMinutes": 0.05
     },
     {
-      "project": "essentials/tests/Events/Tests/Elsa.Events.Tests.csproj",
+      "project": "foundation/Events/tests/Tests/Elsa.Events.Tests.csproj",
       "tier": "pr",
       "medianMinutes": 0.0
     },
     {
-      "project": "essentials/tests/Expressions/Api/Tests/Elsa.Expressions.Api.Tests.csproj",
+      "project": "foundation/Expressions/tests/Api/Tests/Elsa.Expressions.Api.Tests.csproj",
       "tier": "pr",
       "medianMinutes": 0.0
     },
     {
-      "project": "essentials/tests/Expressions/JavaScript/Jint/Tests/Elsa.Expressions.JavaScript.Jint.Tests.csproj",
+      "project": "foundation/Expressions/tests/JavaScript/Jint/Tests/Elsa.Expressions.JavaScript.Jint.Tests.csproj",
       "tier": "pr",
       "trait": "child-process",
       "medianMinutes": 0.02
     },
     {
-      "project": "essentials/tests/Expressions/Tests/Elsa.Expressions.Tests.csproj",
+      "project": "foundation/Expressions/tests/Tests/Elsa.Expressions.Tests.csproj",
       "tier": "pr",
       "medianMinutes": 0.01
     },
     {
-      "project": "essentials/tests/Foundation/DataProtection/EntityFrameworkCore/ProviderTests/Elsa.Foundation.DataProtection.EntityFrameworkCore.ProviderTests.csproj",
+      "project": "foundation/DataProtection/tests/EntityFrameworkCore/ProviderTests/Elsa.Foundation.DataProtection.EntityFrameworkCore.ProviderTests.csproj",
       "tier": "integration",
       "trait": "testcontainers",
       "medianMinutes": null
     },
     {
-      "project": "essentials/tests/Foundation/DataProtection/EntityFrameworkCore/Tests/Elsa.Foundation.DataProtection.EntityFrameworkCore.Tests.csproj",
+      "project": "foundation/DataProtection/tests/EntityFrameworkCore/Tests/Elsa.Foundation.DataProtection.EntityFrameworkCore.Tests.csproj",
       "tier": "pr",
       "medianMinutes": 0.13
     },
     {
-      "project": "essentials/tests/Foundation/Hosting/Tests/Elsa.Foundation.Hosting.Tests.csproj",
+      "project": "foundation/Hosting/tests/Tests/Elsa.Foundation.Hosting.Tests.csproj",
       "tier": "pr",
       "medianMinutes": null
     },
     {
-      "project": "essentials/tests/Foundation/Identity/AspNetCoreIdentity/EntityFrameworkCore/Tests/Elsa.Foundation.Identity.AspNetCoreIdentity.EntityFrameworkCore.Tests.csproj",
+      "project": "modules/Identity/tests/AspNetCoreIdentity/EntityFrameworkCore/Tests/Elsa.Foundation.Identity.AspNetCoreIdentity.EntityFrameworkCore.Tests.csproj",
       "tier": "pr",
       "medianMinutes": 0.33
     },
     {
-      "project": "essentials/tests/Foundation/Identity/Persistence/EntityFrameworkCore/ProviderTests/Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.ProviderTests.csproj",
+      "project": "modules/Identity/tests/Persistence/EntityFrameworkCore/ProviderTests/Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.ProviderTests.csproj",
       "tier": "integration",
       "trait": "testcontainers",
       "medianMinutes": null
     },
     {
-      "project": "essentials/tests/Foundation/Identity/Persistence/EntityFrameworkCore/Tests/Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Tests.csproj",
+      "project": "modules/Identity/tests/Persistence/EntityFrameworkCore/Tests/Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Tests.csproj",
       "tier": "pr",
       "medianMinutes": 0.2
     },
     {
-      "project": "essentials/tests/Foundation/Identity/Tests/Elsa.Foundation.Identity.Tests.csproj",
+      "project": "modules/Identity/tests/Tests/Elsa.Foundation.Identity.Tests.csproj",
       "tier": "pr",
       "medianMinutes": 1.7
     },
     {
-      "project": "extensions/Http/tests/Tests/Elsa.Http.Tests.csproj",
+      "project": "modules/Http/tests/Tests/Elsa.Http.Tests.csproj",
       "tier": "pr",
       "medianMinutes": 0.01
     },
     {
-      "project": "extensions/Hosting/tests/Tests/Elsa.Hosting.Tests.csproj",
+      "project": "hosts/tests/Hosting/Tests/Elsa.Hosting.Tests.csproj",
       "tier": "pr",
       "trait": "child-process",
       "medianMinutes": 0.5
     },
     {
-      "project": "extensions/Hosting/tests/ProviderTests/Elsa.Hosting.ProviderTests.csproj",
+      "project": "hosts/tests/Hosting/ProviderTests/Elsa.Hosting.ProviderTests.csproj",
       "tier": "integration",
       "trait": "testcontainers",
       "medianMinutes": null
     },
     {
-      "project": "essentials/tests/Locking/Database/ProviderTests/Elsa.Locking.Database.ProviderTests.csproj",
+      "project": "foundation/Locking/tests/Database/ProviderTests/Elsa.Locking.Database.ProviderTests.csproj",
       "tier": "integration",
       "trait": "testcontainers",
       "medianMinutes": null
     },
     {
-      "project": "essentials/tests/Locking/Tests/Elsa.Locking.Tests.csproj",
+      "project": "foundation/Locking/tests/Tests/Elsa.Locking.Tests.csproj",
       "tier": "pr",
       "medianMinutes": 0.01
     },
     {
-      "project": "essentials/tests/Migration/Host/Tests/Elsa.Migration.Host.Tests.csproj",
+      "project": "hosts/tests/Migration/Host/Tests/Elsa.Migration.Host.Tests.csproj",
       "tier": "pr",
       "medianMinutes": null
     },
     {
-      "project": "essentials/tests/Mediator/Tests/Elsa.Mediator.Tests.csproj",
+      "project": "foundation/Mediator/tests/Tests/Elsa.Mediator.Tests.csproj",
       "tier": "pr",
       "medianMinutes": 0.0
     },
     {
-      "project": "essentials/tests/Modularity/EntityFramework/Tests/Elsa.Modularity.EntityFramework.Tests.csproj",
+      "project": "foundation/Modularity/tests/EntityFramework/Tests/Elsa.Modularity.EntityFramework.Tests.csproj",
       "tier": "pr",
       "medianMinutes": 0.07
     },
     {
-      "project": "essentials/tests/Modularity/Planning/Tests/Elsa.Modularity.Planning.Tests.csproj",
+      "project": "foundation/Modularity/tests/Planning/Tests/Elsa.Modularity.Planning.Tests.csproj",
       "tier": "pr",
       "medianMinutes": 0.01
     },
     {
-      "project": "essentials/tests/Modularity/Tests/Elsa.Modularity.Tests.csproj",
+      "project": "foundation/Modularity/tests/Tests/Elsa.Modularity.Tests.csproj",
       "tier": "pr",
       "medianMinutes": 0.17
     },
     {
-      "project": "essentials/tests/Persistence/EntityFramework/BindingDriftTests/Elsa.Persistence.EntityFramework.BindingDriftTests.csproj",
+      "project": "foundation/Persistence/tests/EntityFramework/BindingDriftTests/Elsa.Persistence.EntityFramework.BindingDriftTests.csproj",
       "tier": "pr",
       "medianMinutes": 0.02
     },
     {
-      "project": "essentials/tests/Persistence/EntityFramework/Tests/Elsa.Persistence.EntityFramework.Tests.csproj",
+      "project": "foundation/Persistence/tests/EntityFramework/Tests/Elsa.Persistence.EntityFramework.Tests.csproj",
       "tier": "pr",
       "medianMinutes": 0.33
     },
     {
-      "project": "essentials/tests/Persistence/EntityFrameworkCore/CliAcceptance/ProviderTests/Elsa.Persistence.EntityFrameworkCore.CliAcceptance.ProviderTests.csproj",
+      "project": "foundation/Persistence/tests/EntityFrameworkCore/CliAcceptance/ProviderTests/Elsa.Persistence.EntityFrameworkCore.CliAcceptance.ProviderTests.csproj",
       "tier": "integration",
       "trait": "testcontainers",
       "medianMinutes": null
     },
     {
-      "project": "essentials/tests/Persistence/EntityFrameworkCore/Migrations/ProviderTests/Elsa.Persistence.EntityFrameworkCore.Migrations.ProviderTests.csproj",
+      "project": "foundation/Persistence/tests/EntityFrameworkCore/Migrations/ProviderTests/Elsa.Persistence.EntityFrameworkCore.Migrations.ProviderTests.csproj",
       "tier": "integration",
       "trait": "testcontainers",
       "medianMinutes": null
     },
     {
-      "project": "essentials/tests/Persistence/EntityFrameworkCore/Migrations/Tests/Elsa.Persistence.EntityFrameworkCore.Migrations.Tests.csproj",
+      "project": "foundation/Persistence/tests/EntityFrameworkCore/Migrations/Tests/Elsa.Persistence.EntityFrameworkCore.Migrations.Tests.csproj",
       "tier": "pr",
       "trait": "child-process",
       "medianMinutes": 1.78
     },
     {
-      "project": "essentials/tests/Persistence/EntityFrameworkCore/MySql/FeasibilityTests/Elsa.Persistence.EntityFrameworkCore.MySql.FeasibilityTests.csproj",
+      "project": "foundation/Persistence/tests/EntityFrameworkCore/MySql/FeasibilityTests/Elsa.Persistence.EntityFrameworkCore.MySql.FeasibilityTests.csproj",
       "tier": "integration",
       "trait": "testcontainers",
       "medianMinutes": null
     },
     {
-      "project": "essentials/tests/Persistence/EntityFrameworkCore/SharedResources/Tests/Elsa.Persistence.EntityFrameworkCore.SharedResources.Tests.csproj",
+      "project": "foundation/Persistence/tests/EntityFrameworkCore/SharedResources/Tests/Elsa.Persistence.EntityFrameworkCore.SharedResources.Tests.csproj",
       "tier": "integration",
       "trait": "testcontainers",
       "medianMinutes": null
     },
     {
-      "project": "essentials/tests/Persistence/EntityFrameworkCore/TransactionTopology/Tests/Elsa.Persistence.EntityFrameworkCore.TransactionTopology.Tests.csproj",
+      "project": "foundation/Persistence/tests/EntityFrameworkCore/TransactionTopology/Tests/Elsa.Persistence.EntityFrameworkCore.TransactionTopology.Tests.csproj",
       "tier": "integration",
       "trait": "testcontainers",
       "medianMinutes": null
     },
     {
-      "project": "essentials/tests/Primitives/Hosting/Tests/Elsa.Primitives.Hosting.Tests.csproj",
+      "project": "foundation/Primitives/tests/Hosting/Tests/Elsa.Primitives.Hosting.Tests.csproj",
       "tier": "pr",
       "medianMinutes": 0.0
     },
     {
-      "project": "essentials/tests/Primitives/Tests/Elsa.Primitives.Tests.csproj",
+      "project": "foundation/Primitives/tests/Tests/Elsa.Primitives.Tests.csproj",
       "tier": "pr",
       "medianMinutes": 0.0
     },
     {
-      "project": "extensions/Secrets/tests/Nuplane/Tests/Elsa.Secrets.Nuplane.Tests.csproj",
+      "project": "modules/Secrets/tests/Nuplane/Tests/Elsa.Secrets.Nuplane.Tests.csproj",
       "tier": "pr",
       "medianMinutes": 0.44
     },
     {
-      "project": "extensions/Secrets/tests/Persistence/EntityFrameworkCore/MySql/Tests/Elsa.Secrets.Persistence.EntityFrameworkCore.MySql.Tests.csproj",
+      "project": "modules/Secrets/tests/Persistence/EntityFrameworkCore/MySql/Tests/Elsa.Secrets.Persistence.EntityFrameworkCore.MySql.Tests.csproj",
       "tier": "integration",
       "trait": "testcontainers",
       "medianMinutes": null
     },
     {
-      "project": "extensions/Secrets/tests/Persistence/EntityFrameworkCore/PostgreSql/Tests/Elsa.Secrets.Persistence.EntityFrameworkCore.PostgreSql.Tests.csproj",
+      "project": "modules/Secrets/tests/Persistence/EntityFrameworkCore/PostgreSql/Tests/Elsa.Secrets.Persistence.EntityFrameworkCore.PostgreSql.Tests.csproj",
       "tier": "integration",
       "trait": "testcontainers",
       "medianMinutes": null
     },
     {
-      "project": "extensions/Secrets/tests/Persistence/EntityFrameworkCore/SqlServer/Tests/Elsa.Secrets.Persistence.EntityFrameworkCore.SqlServer.Tests.csproj",
+      "project": "modules/Secrets/tests/Persistence/EntityFrameworkCore/SqlServer/Tests/Elsa.Secrets.Persistence.EntityFrameworkCore.SqlServer.Tests.csproj",
       "tier": "integration",
       "trait": "testcontainers",
       "medianMinutes": null
     },
     {
-      "project": "extensions/Secrets/tests/Persistence/EntityFrameworkCore/Tests/Elsa.Secrets.Persistence.EntityFrameworkCore.Tests.csproj",
+      "project": "modules/Secrets/tests/Persistence/EntityFrameworkCore/Tests/Elsa.Secrets.Persistence.EntityFrameworkCore.Tests.csproj",
       "tier": "pr",
       "trait": "child-process",
       "medianMinutes": 0.2
     },
     {
-      "project": "extensions/Secrets/tests/Tests/Elsa.Secrets.Tests.csproj",
+      "project": "modules/Secrets/tests/Tests/Elsa.Secrets.Tests.csproj",
       "tier": "pr",
       "medianMinutes": 0.06
     },
     {
-      "project": "extensions/Secrets/tests/Workflows/Tests/Elsa.Secrets.Workflows.Tests.csproj",
+      "project": "modules/Secrets/tests/Workflows/Tests/Elsa.Secrets.Workflows.Tests.csproj",
       "tier": "pr",
       "medianMinutes": 3.54
     },
     {
-      "project": "essentials/tests/Serialization/Tests/Elsa.Serialization.Tests.csproj",
+      "project": "foundation/Serialization/tests/Tests/Elsa.Serialization.Tests.csproj",
       "tier": "pr",
       "medianMinutes": 0.01
     },
     {
-      "project": "extensions/Dashboard/tests/Persistence/ProviderTests/Elsa.Studio.Dashboard.Persistence.ProviderTests.csproj",
+      "project": "modules/Dashboard/tests/Persistence/ProviderTests/Elsa.Studio.Dashboard.Persistence.ProviderTests.csproj",
       "tier": "integration",
       "medianMinutes": null,
       "trait": "testcontainers"
     },
     {
-      "project": "extensions/Dashboard/tests/QueryTests/Elsa.Studio.Dashboard.QueryTests.csproj",
+      "project": "modules/Dashboard/tests/QueryTests/Elsa.Studio.Dashboard.QueryTests.csproj",
       "tier": "pr",
       "medianMinutes": null
     },
     {
-      "project": "extensions/Dashboard/tests/ResourceTests/Elsa.Studio.Dashboard.ResourceTests.csproj",
+      "project": "modules/Dashboard/tests/ResourceTests/Elsa.Studio.Dashboard.ResourceTests.csproj",
       "tier": "pr",
       "medianMinutes": null
     },
     {
-      "project": "essentials/tests/Preferences/Persistence/EntityFrameworkCore/ProviderTests/Elsa.Studio.Preferences.Persistence.EntityFrameworkCore.ProviderTests.csproj",
+      "project": "foundation/Preferences/tests/Persistence/EntityFrameworkCore/ProviderTests/Elsa.Studio.Preferences.Persistence.EntityFrameworkCore.ProviderTests.csproj",
       "tier": "integration",
       "trait": "testcontainers",
       "medianMinutes": null
     },
     {
-      "project": "essentials/tests/Preferences/Persistence/EntityFrameworkCore/Tests/Elsa.Studio.Preferences.Persistence.EntityFrameworkCore.Tests.csproj",
+      "project": "foundation/Preferences/tests/Persistence/EntityFrameworkCore/Tests/Elsa.Studio.Preferences.Persistence.EntityFrameworkCore.Tests.csproj",
       "tier": "pr",
       "medianMinutes": 0.03
     },
     {
-      "project": "essentials/tests/Preferences/Tests/Elsa.Studio.Preferences.Tests.csproj",
+      "project": "foundation/Preferences/tests/Tests/Elsa.Studio.Preferences.Tests.csproj",
       "tier": "pr",
       "medianMinutes": 0.12
     },
     {
-      "project": "essentials/tests/Tasks/Tests/Elsa.Tasks.Tests.csproj",
+      "project": "foundation/Tasks/tests/Tests/Elsa.Tasks.Tests.csproj",
       "tier": "pr",
       "medianMinutes": 0.02
     },
     {
-      "project": "extensions/Tasks/tests/Execution/Tests/Elsa.Tasks.Execution.Tests.csproj",
+      "project": "foundation/Tasks/tests/Execution/Tests/Elsa.Tasks.Execution.Tests.csproj",
       "tier": "pr",
       "medianMinutes": 0.15
     },
     {
-      "project": "essentials/tests/Versioning/Calculator/Tests/Elsa.Versioning.Calculator.Tests.csproj",
+      "project": "tests/Versioning/Calculator/Tests/Elsa.Versioning.Calculator.Tests.csproj",
       "tier": "pr",
       "medianMinutes": 0.21
     },
     {
-      "project": "essentials/tests/Versioning/Publisher/Tests/Elsa.Versioning.Publisher.Tests.csproj",
+      "project": "tests/Versioning/Publisher/Tests/Elsa.Versioning.Publisher.Tests.csproj",
       "tier": "pr",
       "medianMinutes": 0.37
     },
     {
-      "project": "essentials/tests/Workbench/Tests/Elsa.Workbench.Tests.csproj",
+      "project": "hosts/tests/Workbench/Tests/Elsa.Workbench.Tests.csproj",
       "tier": "integration",
       "trait": "child-process",
       "medianMinutes": null
     },
     {
-      "project": "essentials/tests/Workflows/Dashboard/Persistence/EntityFrameworkCore/ProviderTests/Elsa.Workflows.Dashboard.Persistence.EntityFrameworkCore.ProviderTests.csproj",
+      "project": "modules/Workflows.Dashboard/tests/Persistence/EntityFrameworkCore/ProviderTests/Elsa.Workflows.Dashboard.Persistence.EntityFrameworkCore.ProviderTests.csproj",
       "tier": "integration",
       "trait": "testcontainers",
       "medianMinutes": null
     },
     {
-      "project": "essentials/tests/Workflows/Dashboard/Persistence/EntityFrameworkCore/Tests/Elsa.Workflows.Dashboard.Persistence.EntityFrameworkCore.Tests.csproj",
+      "project": "modules/Workflows.Dashboard/tests/Persistence/EntityFrameworkCore/Tests/Elsa.Workflows.Dashboard.Persistence.EntityFrameworkCore.Tests.csproj",
       "tier": "pr",
       "medianMinutes": 0.18
     },
     {
-      "project": "essentials/tests/Workflows/Dashboard/Tests/Elsa.Workflows.Dashboard.Tests.csproj",
+      "project": "modules/Workflows.Dashboard/tests/Tests/Elsa.Workflows.Dashboard.Tests.csproj",
       "tier": "pr",
       "medianMinutes": 0.01
     },
     {
-      "project": "extensions/Dashboard/tests/Workflows/QueryTests/Elsa.Workflows.Dashboard.QueryTests.csproj",
+      "project": "modules/Dashboard/tests/Workflows/QueryTests/Elsa.Workflows.Dashboard.QueryTests.csproj",
       "tier": "pr",
       "medianMinutes": null
     },
     {
-      "project": "essentials/tests/Workflows/Design/Api/Tests/Elsa.Workflows.Design.Api.Tests.csproj",
+      "project": "modules/Workflows/tests/Design/Api/Tests/Elsa.Workflows.Design.Api.Tests.csproj",
       "tier": "pr",
       "medianMinutes": 0.18
     },
     {
-      "project": "essentials/tests/Workflows/Design/CodeGeneration/Tests/Elsa.Workflows.Design.CodeGeneration.Tests.csproj",
+      "project": "modules/Workflows/tests/Design/CodeGeneration/Tests/Elsa.Workflows.Design.CodeGeneration.Tests.csproj",
       "tier": "pr",
       "medianMinutes": 0.27
     },
     {
-      "project": "essentials/tests/Workflows/Design/Persistence/EntityFrameworkCore/ProviderTests/Elsa.Workflows.Design.Persistence.EntityFrameworkCore.ProviderTests.csproj",
+      "project": "modules/Workflows/tests/Design/Persistence/EntityFrameworkCore/ProviderTests/Elsa.Workflows.Design.Persistence.EntityFrameworkCore.ProviderTests.csproj",
       "tier": "integration",
       "trait": "testcontainers",
       "medianMinutes": null
     },
     {
-      "project": "essentials/tests/Workflows/Design/Persistence/EntityFrameworkCore/Tests/Elsa.Workflows.Design.Persistence.EntityFrameworkCore.Tests.csproj",
+      "project": "modules/Workflows/tests/Design/Persistence/EntityFrameworkCore/Tests/Elsa.Workflows.Design.Persistence.EntityFrameworkCore.Tests.csproj",
       "tier": "pr",
       "medianMinutes": 0.28
     },
     {
-      "project": "essentials/tests/Workflows/Design/Tests/Elsa.Workflows.Design.Tests.csproj",
+      "project": "modules/Workflows/tests/Design/Tests/Elsa.Workflows.Design.Tests.csproj",
       "tier": "pr",
       "medianMinutes": 0.37
     },
     {
-      "project": "essentials/tests/Workflows/Publishing/Api/Tests/Elsa.Workflows.Publishing.Api.Tests.csproj",
+      "project": "modules/Workflows/tests/Publishing/Api/Tests/Elsa.Workflows.Publishing.Api.Tests.csproj",
       "tier": "pr",
       "medianMinutes": 0.5
     },
     {
-      "project": "essentials/tests/Workflows/Publishing/Persistence/EntityFrameworkCore/Tests/Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Tests.csproj",
+      "project": "modules/Workflows/tests/Publishing/Persistence/EntityFrameworkCore/Tests/Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Tests.csproj",
       "tier": "integration",
       "trait": "testcontainers",
       "medianMinutes": null
     },
     {
-      "project": "essentials/tests/Workflows/Publishing/Tests/Elsa.Workflows.Publishing.Tests.csproj",
+      "project": "modules/Workflows/tests/Publishing/Tests/Elsa.Workflows.Publishing.Tests.csproj",
       "tier": "pr",
       "medianMinutes": 0.08
     },
     {
-      "project": "essentials/tests/Workflows/Runtime/Api/Tests/Elsa.Workflows.Runtime.Api.Tests.csproj",
+      "project": "modules/Workflows/tests/Runtime/Api/Tests/Elsa.Workflows.Runtime.Api.Tests.csproj",
       "tier": "pr",
       "medianMinutes": 0.37
     },
     {
-      "project": "extensions/Http/tests/Workflows/Runtime/Tests/Elsa.Workflows.Runtime.Http.Tests.csproj",
+      "project": "modules/Http/tests/Workflows/Runtime/Tests/Elsa.Workflows.Runtime.Http.Tests.csproj",
       "tier": "pr",
       "medianMinutes": 0.02
     },
     {
-      "project": "essentials/tests/Workflows/Runtime/Persistence/EntityFrameworkCore/ProviderTests/Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.ProviderTests.csproj",
+      "project": "engine/tests/Runtime/Persistence/EntityFrameworkCore/ProviderTests/Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.ProviderTests.csproj",
       "tier": "integration",
       "trait": "testcontainers",
       "medianMinutes": null
     },
     {
-      "project": "essentials/tests/Workflows/Runtime/Persistence/EntityFrameworkCore/Tests/Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Tests.csproj",
+      "project": "engine/tests/Runtime/Persistence/EntityFrameworkCore/Tests/Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Tests.csproj",
       "tier": "integration",
       "medianMinutes": 3.85
     },
     {
-      "project": "essentials/tests/Workflows/Runtime/Scheduling/Tests/Elsa.Workflows.Runtime.Scheduling.Tests.csproj",
+      "project": "engine/tests/Runtime/Scheduling/Tests/Elsa.Workflows.Runtime.Scheduling.Tests.csproj",
       "tier": "pr",
       "medianMinutes": 0.02
     },
     {
-      "project": "essentials/tests/Workflows/Runtime/Tests/Elsa.Workflows.Runtime.Tests.csproj",
+      "project": "engine/tests/Runtime/Tests/Elsa.Workflows.Runtime.Tests.csproj",
       "tier": "pr",
       "medianMinutes": 0.25
     },
     {
-      "project": "extensions/Weaver/tests/Persistence/ProviderTests/Elsa.Weaver.Persistence.ProviderTests.csproj",
+      "project": "modules/Weaver/tests/Persistence/ProviderTests/Elsa.Weaver.Persistence.ProviderTests.csproj",
       "tier": "integration",
       "trait": "testcontainers",
       "medianMinutes": null
     },
     {
-      "project": "extensions/Weaver/tests/Persistence/Tests/Elsa.Weaver.Persistence.Tests.csproj",
+      "project": "modules/Weaver/tests/Persistence/Tests/Elsa.Weaver.Persistence.Tests.csproj",
       "tier": "pr",
       "medianMinutes": 0.05
     },
     {
-      "project": "extensions/Agent/tests/Tests/Elsa.Agent.Tests.csproj",
+      "project": "modules/Agent/tests/Tests/Elsa.Agent.Tests.csproj",
       "tier": "pr",
       "medianMinutes": 0.02
     },
     {
-      "project": "extensions/Weaver/tests/Tests/Elsa.Weaver.Tests.csproj",
+      "project": "modules/Weaver/tests/Tests/Elsa.Weaver.Tests.csproj",
       "tier": "pr",
       "medianMinutes": 0.02
     },
     {
-      "project": "extensions/Weaver/tests/Workflows/Runtime/Tests/Elsa.Weaver.Workflows.Runtime.Tests.csproj",
+      "project": "modules/Weaver/tests/Workflows/Runtime/Tests/Elsa.Weaver.Workflows.Runtime.Tests.csproj",
       "tier": "pr",
       "medianMinutes": 0.02
     },
     {
-      "project": "extensions/Elsa3/tests/Activities/Design/Import/Integration/Tests/Elsa3.Activities.Design.Import.Integration.Tests.csproj",
+      "project": "modules/Elsa3/tests/Activities/Design/Import/Integration/Tests/Elsa3.Activities.Design.Import.Integration.Tests.csproj",
       "tier": "pr",
       "medianMinutes": 2.82
     },
     {
-      "project": "extensions/Elsa3/tests/Activities/Design/Import/Persistence/EntityFrameworkCore/ProviderTests/Elsa3.Activities.Design.Import.Persistence.EntityFrameworkCore.ProviderTests.csproj",
+      "project": "modules/Elsa3/tests/Activities/Design/Import/Persistence/EntityFrameworkCore/ProviderTests/Elsa3.Activities.Design.Import.Persistence.EntityFrameworkCore.ProviderTests.csproj",
       "tier": "integration",
       "trait": "testcontainers",
       "medianMinutes": null
     },
     {
-      "project": "extensions/Elsa3/tests/Activities/Design/Import/Persistence/EntityFrameworkCore/Tests/Elsa3.Activities.Design.Import.Persistence.EntityFrameworkCore.Tests.csproj",
+      "project": "modules/Elsa3/tests/Activities/Design/Import/Persistence/EntityFrameworkCore/Tests/Elsa3.Activities.Design.Import.Persistence.EntityFrameworkCore.Tests.csproj",
       "tier": "pr",
       "medianMinutes": 0.42
     },
     {
-      "project": "extensions/Elsa3/tests/Mapping/Tests/Elsa3.Mapping.Tests.csproj",
+      "project": "modules/Elsa3/tests/Mapping/Tests/Elsa3.Mapping.Tests.csproj",
       "tier": "pr",
       "medianMinutes": 0.06
     },
     {
-      "project": "extensions/Elsa3/tests/Migration/Tests/Elsa3.Migration.Tests.csproj",
+      "project": "modules/Elsa3/tests/Migration/Tests/Elsa3.Migration.Tests.csproj",
       "tier": "pr",
       "trait": "child-process",
       "medianMinutes": null
     },
     {
-      "project": "extensions/ExtensionBuilder/tests/Api/Tests/Elsa.ExtensionBuilder.Api.Tests.csproj",
+      "project": "modules/ExtensionBuilder/tests/Api/Tests/Elsa.ExtensionBuilder.Api.Tests.csproj",
       "tier": "pr",
       "medianMinutes": 0.12
     },
     {
-      "project": "extensions/Integrations/tests/Connectors/Microsoft365/Tests/Elsa.Integrations.Connectors.Microsoft365.Tests.csproj",
+      "project": "modules/Integrations/tests/Connectors/Microsoft365/Tests/Elsa.Integrations.Connectors.Microsoft365.Tests.csproj",
       "tier": "pr",
       "medianMinutes": 0.01
     },
     {
-      "project": "extensions/Integrations/tests/Connectors/OAuth2/Tests/Elsa.Integrations.Connectors.OAuth2.Tests.csproj",
+      "project": "modules/Integrations/tests/Connectors/OAuth2/Tests/Elsa.Integrations.Connectors.OAuth2.Tests.csproj",
       "tier": "pr",
       "medianMinutes": 0.01
     },
     {
-      "project": "extensions/Integrations/tests/Connectors/Slack/Tests/Elsa.Integrations.Connectors.Slack.Tests.csproj",
+      "project": "modules/Integrations/tests/Connectors/Slack/Tests/Elsa.Integrations.Connectors.Slack.Tests.csproj",
       "tier": "pr",
       "medianMinutes": 0.01
     },
     {
-      "project": "extensions/Integrations/tests/Tests/Elsa.Integrations.Tests.csproj",
+      "project": "modules/Integrations/tests/Tests/Elsa.Integrations.Tests.csproj",
       "tier": "pr",
       "medianMinutes": 0.01
     },
     {
-      "project": "extensions/Decisions/tests/Evaluation/Tests/Elsa.Decisions.Evaluation.Tests.csproj",
+      "project": "modules/Decisions/tests/Evaluation/Tests/Elsa.Decisions.Evaluation.Tests.csproj",
       "tier": "pr",
       "medianMinutes": null
     },
     {
-      "project": "extensions/Decisions/tests/Api/Tests/Elsa.Decisions.Api.Tests.csproj",
+      "project": "modules/Decisions/tests/Api/Tests/Elsa.Decisions.Api.Tests.csproj",
       "tier": "pr",
       "medianMinutes": null
     },
     {
-      "project": "extensions/Decisions/tests/Design/Tests/Elsa.Decisions.Design.Tests.csproj",
+      "project": "modules/Decisions/tests/Design/Tests/Elsa.Decisions.Design.Tests.csproj",
       "tier": "pr",
       "medianMinutes": null
     },
     {
-      "project": "extensions/Weaver/tests/Dashboard/Tests/Elsa.Weaver.Dashboard.Tests.csproj",
+      "project": "modules/Weaver/tests/Dashboard/Tests/Elsa.Weaver.Dashboard.Tests.csproj",
       "tier": "pr",
       "medianMinutes": 0.03
     },
     {
-      "project": "extensions/Examples/tests/Acme.Processing.Tests/Acme.Processing.Tests.csproj",
+      "project": "modules/Examples/tests/Acme.Processing.Tests/Acme.Processing.Tests.csproj",
       "tier": "pr",
       "medianMinutes": 0.03
     }
   ],
   "splits": {
-    "essentials/tests/Cluster/EntityFrameworkCore/Tests/Elsa.Cluster.EntityFrameworkCore.Tests.csproj": {
+    "foundation/Cluster/tests/EntityFrameworkCore/Tests/Elsa.Cluster.EntityFrameworkCore.Tests.csproj": {
       "groups": [
         {
           "name": "cluster-foundation-host",
@@ -753,118 +753,118 @@
         "name": "pr-1",
         "qualifiedBuildRootsSha256": "080fc7bebab702dfab11b69a562d77a91f53921bcbf13fc0d62e6ed8a6d3dec5",
         "units": [
-          "essentials/tests/Activities/Contracts/Tests/Elsa.Activities.Contracts.Tests.csproj",
-          "essentials/tests/Activities/Compensation/Tests/Elsa.Activities.Compensation.Tests.csproj",
-          "essentials/tests/Activities/Design/Persistence/EntityFrameworkCore/Tests/Elsa.Activities.Design.Persistence.EntityFrameworkCore.Tests.csproj",
-          "essentials/tests/Foundation/Identity/Tests/Elsa.Foundation.Identity.Tests.csproj",
-          "extensions/Elsa3/tests/Activities/Design/Import/Persistence/EntityFrameworkCore/Tests/Elsa3.Activities.Design.Import.Persistence.EntityFrameworkCore.Tests.csproj",
-          "essentials/tests/Workflows/Runtime/Api/Tests/Elsa.Workflows.Runtime.Api.Tests.csproj",
-          "essentials/tests/Versioning/Publisher/Tests/Elsa.Versioning.Publisher.Tests.csproj",
-          "essentials/tests/Foundation/Identity/AspNetCoreIdentity/EntityFrameworkCore/Tests/Elsa.Foundation.Identity.AspNetCoreIdentity.EntityFrameworkCore.Tests.csproj",
-          "essentials/tests/Activities/Flowchart/Tests/Elsa.Activities.Flowchart.Tests.csproj",
-          "essentials/tests/Foundation/Identity/Persistence/EntityFrameworkCore/Tests/Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Tests.csproj",
-          "essentials/tests/Activities/DispatchWorkflow/Tests/Elsa.Activities.DispatchWorkflow.Tests.csproj",
-          "extensions/Diagnostics.StructuredLogs/tests/Persistence/EntityFrameworkCore/Tests/Elsa.Diagnostics.StructuredLogs.Persistence.EntityFrameworkCore.Tests.csproj",
-          "extensions/ExtensionBuilder/tests/Api/Tests/Elsa.ExtensionBuilder.Api.Tests.csproj",
-          "extensions/Http/tests/Activities/Tests/Elsa.Activities.Http.Tests.csproj",
-          "essentials/tests/Workflows/Publishing/Tests/Elsa.Workflows.Publishing.Tests.csproj",
-          "essentials/tests/Architecture/Analyzers/Tests/Elsa.Architecture.Analyzers.Tests.csproj",
-          "essentials/tests/Modularity/EntityFramework/Tests/Elsa.Modularity.EntityFramework.Tests.csproj",
-          "extensions/Secrets/tests/Tests/Elsa.Secrets.Tests.csproj",
-          "essentials/tests/Preferences/Persistence/EntityFrameworkCore/Tests/Elsa.Studio.Preferences.Persistence.EntityFrameworkCore.Tests.csproj",
-          "essentials/tests/Workflows/Runtime/Scheduling/Tests/Elsa.Workflows.Runtime.Scheduling.Tests.csproj",
-          "essentials/tests/Persistence/EntityFramework/BindingDriftTests/Elsa.Persistence.EntityFramework.BindingDriftTests.csproj",
-          "extensions/Diagnostics.OpenTelemetry/tests/Tests/Elsa.Diagnostics.OpenTelemetry.Tests.csproj",
-          "essentials/tests/Architecture/ExtensionBoundary/Tests/Elsa.Architecture.ExtensionBoundary.Tests.csproj",
-          "essentials/tests/Serialization/Tests/Elsa.Serialization.Tests.csproj",
-          "essentials/tests/Locking/Tests/Elsa.Locking.Tests.csproj",
-          "essentials/tests/Attention/Core/Tests/Elsa.Attention.Core.Tests.csproj",
-          "essentials/tests/Primitives/Tests/Elsa.Primitives.Tests.csproj",
-          "essentials/tests/Primitives/Hosting/Tests/Elsa.Primitives.Hosting.Tests.csproj",
-          "essentials/tests/Mediator/Tests/Elsa.Mediator.Tests.csproj",
-          "essentials/tests/Migration/Host/Tests/Elsa.Migration.Host.Tests.csproj",
-          "essentials/tests/Expressions/Api/Tests/Elsa.Expressions.Api.Tests.csproj",
-          "essentials/tests/Events/Tests/Elsa.Events.Tests.csproj",
-          "extensions/ConsoleStream/tests/Tests/Elsa.Diagnostics.ConsoleLogStreaming.Tests.csproj",
-          "extensions/Decisions/tests/Evaluation/Tests/Elsa.Decisions.Evaluation.Tests.csproj"
+          "engine/tests/Activities/Contracts/Tests/Elsa.Activities.Contracts.Tests.csproj",
+          "modules/Activities/tests/Compensation/Tests/Elsa.Activities.Compensation.Tests.csproj",
+          "modules/Activities/tests/Design/Persistence/EntityFrameworkCore/Tests/Elsa.Activities.Design.Persistence.EntityFrameworkCore.Tests.csproj",
+          "modules/Identity/tests/Tests/Elsa.Foundation.Identity.Tests.csproj",
+          "modules/Elsa3/tests/Activities/Design/Import/Persistence/EntityFrameworkCore/Tests/Elsa3.Activities.Design.Import.Persistence.EntityFrameworkCore.Tests.csproj",
+          "modules/Workflows/tests/Runtime/Api/Tests/Elsa.Workflows.Runtime.Api.Tests.csproj",
+          "tests/Versioning/Publisher/Tests/Elsa.Versioning.Publisher.Tests.csproj",
+          "modules/Identity/tests/AspNetCoreIdentity/EntityFrameworkCore/Tests/Elsa.Foundation.Identity.AspNetCoreIdentity.EntityFrameworkCore.Tests.csproj",
+          "modules/Activities/tests/Flowchart/Tests/Elsa.Activities.Flowchart.Tests.csproj",
+          "modules/Identity/tests/Persistence/EntityFrameworkCore/Tests/Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Tests.csproj",
+          "modules/Activities/tests/DispatchWorkflow/Tests/Elsa.Activities.DispatchWorkflow.Tests.csproj",
+          "modules/Diagnostics.StructuredLogs/tests/Persistence/EntityFrameworkCore/Tests/Elsa.Diagnostics.StructuredLogs.Persistence.EntityFrameworkCore.Tests.csproj",
+          "modules/ExtensionBuilder/tests/Api/Tests/Elsa.ExtensionBuilder.Api.Tests.csproj",
+          "modules/Http/tests/Activities/Tests/Elsa.Activities.Http.Tests.csproj",
+          "modules/Workflows/tests/Publishing/Tests/Elsa.Workflows.Publishing.Tests.csproj",
+          "tests/Architecture/Analyzers/Tests/Elsa.Architecture.Analyzers.Tests.csproj",
+          "foundation/Modularity/tests/EntityFramework/Tests/Elsa.Modularity.EntityFramework.Tests.csproj",
+          "modules/Secrets/tests/Tests/Elsa.Secrets.Tests.csproj",
+          "foundation/Preferences/tests/Persistence/EntityFrameworkCore/Tests/Elsa.Studio.Preferences.Persistence.EntityFrameworkCore.Tests.csproj",
+          "engine/tests/Runtime/Scheduling/Tests/Elsa.Workflows.Runtime.Scheduling.Tests.csproj",
+          "foundation/Persistence/tests/EntityFramework/BindingDriftTests/Elsa.Persistence.EntityFramework.BindingDriftTests.csproj",
+          "modules/Diagnostics.OpenTelemetry/tests/Tests/Elsa.Diagnostics.OpenTelemetry.Tests.csproj",
+          "tests/Architecture/Boundaries/Tests/Elsa.Architecture.Boundaries.Tests.csproj",
+          "foundation/Serialization/tests/Tests/Elsa.Serialization.Tests.csproj",
+          "foundation/Locking/tests/Tests/Elsa.Locking.Tests.csproj",
+          "modules/Attention/tests/Core/Tests/Elsa.Attention.Core.Tests.csproj",
+          "foundation/Primitives/tests/Tests/Elsa.Primitives.Tests.csproj",
+          "foundation/Primitives/tests/Hosting/Tests/Elsa.Primitives.Hosting.Tests.csproj",
+          "foundation/Mediator/tests/Tests/Elsa.Mediator.Tests.csproj",
+          "hosts/tests/Migration/Host/Tests/Elsa.Migration.Host.Tests.csproj",
+          "foundation/Expressions/tests/Api/Tests/Elsa.Expressions.Api.Tests.csproj",
+          "foundation/Events/tests/Tests/Elsa.Events.Tests.csproj",
+          "modules/ConsoleStream/tests/Tests/Elsa.Diagnostics.ConsoleLogStreaming.Tests.csproj",
+          "modules/Decisions/tests/Evaluation/Tests/Elsa.Decisions.Evaluation.Tests.csproj"
         ]
       },
       {
         "name": "pr-2",
         "units": [
-          "extensions/Hosting/tests/Tests/Elsa.Hosting.Tests.csproj",
-          "extensions/Elsa3/tests/Activities/Design/Import/Integration/Tests/Elsa3.Activities.Design.Import.Integration.Tests.csproj",
-          "essentials/tests/Activities/Runtime/Tests/Elsa.Activities.Runtime.Tests.csproj",
-          "essentials/tests/Workflows/Publishing/Api/Tests/Elsa.Workflows.Publishing.Api.Tests.csproj",
-          "essentials/tests/Activities/Design/Tests/Elsa.Activities.Design.Tests.csproj",
-          "essentials/tests/Workflows/Design/Tests/Elsa.Workflows.Design.Tests.csproj",
-          "essentials/tests/Persistence/EntityFramework/Tests/Elsa.Persistence.EntityFramework.Tests.csproj",
-          "essentials/tests/Workflows/Design/CodeGeneration/Tests/Elsa.Workflows.Design.CodeGeneration.Tests.csproj",
-          "extensions/Diagnostics.OpenTelemetry/tests/Persistence/EntityFrameworkCore/Tests/Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Tests.csproj",
-          "extensions/Secrets/tests/Persistence/EntityFrameworkCore/Tests/Elsa.Secrets.Persistence.EntityFrameworkCore.Tests.csproj",
-          "essentials/tests/Workflows/Dashboard/Persistence/EntityFrameworkCore/Tests/Elsa.Workflows.Dashboard.Persistence.EntityFrameworkCore.Tests.csproj",
-          "essentials/tests/Modularity/Tests/Elsa.Modularity.Tests.csproj",
-          "essentials/tests/Foundation/DataProtection/EntityFrameworkCore/Tests/Elsa.Foundation.DataProtection.EntityFrameworkCore.Tests.csproj",
-          "essentials/tests/Cluster/Readability/Tests/Elsa.Cluster.Readability.Tests.csproj",
-          "essentials/tests/Activities/Graph/Tests/Elsa.Activities.Graph.Tests.csproj",
-          "extensions/Elsa3/tests/Mapping/Tests/Elsa3.Mapping.Tests.csproj",
-          "extensions/Elsa3/tests/Migration/Tests/Elsa3.Migration.Tests.csproj",
-          "extensions/Weaver/tests/Tests/Elsa.Weaver.Tests.csproj",
-          "extensions/Weaver/tests/Workflows/Runtime/Tests/Elsa.Weaver.Workflows.Runtime.Tests.csproj",
-          "extensions/Agent/tests/Tests/Elsa.Agent.Tests.csproj",
-          "extensions/Integrations/tests/Connectors/Microsoft365/Tests/Elsa.Integrations.Connectors.Microsoft365.Tests.csproj",
-          "extensions/Integrations/tests/Connectors/OAuth2/Tests/Elsa.Integrations.Connectors.OAuth2.Tests.csproj",
-          "extensions/Integrations/tests/Connectors/Slack/Tests/Elsa.Integrations.Connectors.Slack.Tests.csproj",
-          "extensions/Integrations/tests/Tests/Elsa.Integrations.Tests.csproj",
-          "extensions/Diagnostics/tests/Persistence/Tests/Elsa.Diagnostics.Persistence.Tests.csproj",
-          "essentials/tests/Cluster/Tests/Elsa.Cluster.Tests.csproj",
-          "extensions/Bpmn/tests/Interchange/Tests/Elsa.Activities.Bpmn.Interchange.Tests.csproj",
-          "essentials/tests/Modularity/Planning/Tests/Elsa.Modularity.Planning.Tests.csproj",
-          "essentials/tests/Expressions/Tests/Elsa.Expressions.Tests.csproj",
-          "essentials/tests/Activities/Design/Api/Tests/Elsa.Activities.Design.Api.Tests.csproj",
-          "extensions/Connections/tests/Persistence/EntityFrameworkCore/Tests/Elsa.Connections.Persistence.EntityFrameworkCore.Tests.csproj",
-          "extensions/Decisions/tests/Api/Tests/Elsa.Decisions.Api.Tests.csproj"
+          "hosts/tests/Hosting/Tests/Elsa.Hosting.Tests.csproj",
+          "modules/Elsa3/tests/Activities/Design/Import/Integration/Tests/Elsa3.Activities.Design.Import.Integration.Tests.csproj",
+          "modules/Activities/tests/Runtime/Tests/Elsa.Activities.Runtime.Tests.csproj",
+          "modules/Workflows/tests/Publishing/Api/Tests/Elsa.Workflows.Publishing.Api.Tests.csproj",
+          "modules/Activities/tests/Design/Tests/Elsa.Activities.Design.Tests.csproj",
+          "modules/Workflows/tests/Design/Tests/Elsa.Workflows.Design.Tests.csproj",
+          "foundation/Persistence/tests/EntityFramework/Tests/Elsa.Persistence.EntityFramework.Tests.csproj",
+          "modules/Workflows/tests/Design/CodeGeneration/Tests/Elsa.Workflows.Design.CodeGeneration.Tests.csproj",
+          "modules/Diagnostics.OpenTelemetry/tests/Persistence/EntityFrameworkCore/Tests/Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Tests.csproj",
+          "modules/Secrets/tests/Persistence/EntityFrameworkCore/Tests/Elsa.Secrets.Persistence.EntityFrameworkCore.Tests.csproj",
+          "modules/Workflows.Dashboard/tests/Persistence/EntityFrameworkCore/Tests/Elsa.Workflows.Dashboard.Persistence.EntityFrameworkCore.Tests.csproj",
+          "foundation/Modularity/tests/Tests/Elsa.Modularity.Tests.csproj",
+          "foundation/DataProtection/tests/EntityFrameworkCore/Tests/Elsa.Foundation.DataProtection.EntityFrameworkCore.Tests.csproj",
+          "foundation/Cluster/tests/Readability/Tests/Elsa.Cluster.Readability.Tests.csproj",
+          "modules/Activities/tests/Graph/Tests/Elsa.Activities.Graph.Tests.csproj",
+          "modules/Elsa3/tests/Mapping/Tests/Elsa3.Mapping.Tests.csproj",
+          "modules/Elsa3/tests/Migration/Tests/Elsa3.Migration.Tests.csproj",
+          "modules/Weaver/tests/Tests/Elsa.Weaver.Tests.csproj",
+          "modules/Weaver/tests/Workflows/Runtime/Tests/Elsa.Weaver.Workflows.Runtime.Tests.csproj",
+          "modules/Agent/tests/Tests/Elsa.Agent.Tests.csproj",
+          "modules/Integrations/tests/Connectors/Microsoft365/Tests/Elsa.Integrations.Connectors.Microsoft365.Tests.csproj",
+          "modules/Integrations/tests/Connectors/OAuth2/Tests/Elsa.Integrations.Connectors.OAuth2.Tests.csproj",
+          "modules/Integrations/tests/Connectors/Slack/Tests/Elsa.Integrations.Connectors.Slack.Tests.csproj",
+          "modules/Integrations/tests/Tests/Elsa.Integrations.Tests.csproj",
+          "modules/Diagnostics/tests/Persistence/Tests/Elsa.Diagnostics.Persistence.Tests.csproj",
+          "foundation/Cluster/tests/Tests/Elsa.Cluster.Tests.csproj",
+          "modules/Bpmn/tests/Interchange/Tests/Elsa.Activities.Bpmn.Interchange.Tests.csproj",
+          "foundation/Modularity/tests/Planning/Tests/Elsa.Modularity.Planning.Tests.csproj",
+          "foundation/Expressions/tests/Tests/Elsa.Expressions.Tests.csproj",
+          "modules/Activities/tests/Design/Api/Tests/Elsa.Activities.Design.Api.Tests.csproj",
+          "modules/Connections/tests/Persistence/EntityFrameworkCore/Tests/Elsa.Connections.Persistence.EntityFrameworkCore.Tests.csproj",
+          "modules/Decisions/tests/Api/Tests/Elsa.Decisions.Api.Tests.csproj"
         ]
       },
       {
         "name": "pr-3",
         "qualifiedBuildRootsSha256": "bb4761a9aaf4ce0d0e12e55d1d8478fd62380eb2df2741bf17e77546beb979ea",
         "units": [
-          "extensions/Secrets/tests/Workflows/Tests/Elsa.Secrets.Workflows.Tests.csproj",
-          "essentials/tests/Persistence/EntityFrameworkCore/Migrations/Tests/Elsa.Persistence.EntityFrameworkCore.Migrations.Tests.csproj",
-          "essentials/tests/Activities/Behavioral/Tests/Elsa.Activities.Behavioral.Tests.csproj",
-          "extensions/Secrets/tests/Nuplane/Tests/Elsa.Secrets.Nuplane.Tests.csproj",
-          "essentials/tests/Activities/Scheduling/Tests/Elsa.Activities.Scheduling.Tests.csproj",
-          "extensions/Bpmn/tests/Tests/Elsa.Activities.Bpmn.Tests.csproj",
-          "essentials/tests/Workflows/Design/Persistence/EntityFrameworkCore/Tests/Elsa.Workflows.Design.Persistence.EntityFrameworkCore.Tests.csproj",
-          "essentials/tests/Workflows/Runtime/Graph/Tests/Elsa.Workflows.Runtime.Graph.Tests.csproj",
-          "essentials/tests/Workflows/Runtime/KernelHost/Tests/Elsa.Workflows.Runtime.KernelHost.Tests.csproj",
-          "essentials/tests/Workflows/Runtime/Tests/Elsa.Workflows.Runtime.Tests.csproj",
-          "essentials/tests/Versioning/Calculator/Tests/Elsa.Versioning.Calculator.Tests.csproj",
-          "essentials/tests/Workflows/Design/Api/Tests/Elsa.Workflows.Design.Api.Tests.csproj",
-          "essentials/tests/Tasks/Tests/Elsa.Tasks.Tests.csproj",
-          "extensions/Tasks/tests/Execution/Tests/Elsa.Tasks.Execution.Tests.csproj",
-          "essentials/tests/Activities/ControlFlow/Tests/Elsa.Activities.ControlFlow.Tests.csproj",
-          "essentials/tests/Foundation/Hosting/Tests/Elsa.Foundation.Hosting.Tests.csproj",
-          "extensions/Dashboard/tests/QueryTests/Elsa.Studio.Dashboard.QueryTests.csproj",
-          "extensions/Dashboard/tests/Workflows/QueryTests/Elsa.Workflows.Dashboard.QueryTests.csproj",
-          "extensions/Weaver/tests/Dashboard/Tests/Elsa.Weaver.Dashboard.Tests.csproj",
-          "extensions/Examples/tests/Acme.Processing.Tests/Acme.Processing.Tests.csproj",
-          "extensions/Dashboard/tests/ResourceTests/Elsa.Studio.Dashboard.ResourceTests.csproj",
-          "essentials/tests/Preferences/Tests/Elsa.Studio.Preferences.Tests.csproj",
-          "essentials/tests/Api/Compatibility/Tests/Elsa.Api.Compatibility.Testing.Tests.csproj",
-          "essentials/tests/Activities/Sequence/Tests/Elsa.Activities.Sequence.Tests.csproj",
-          "extensions/Diagnostics.StructuredLogs/tests/Tests/Elsa.Diagnostics.StructuredLogs.Tests.csproj",
-          "essentials/tests/Activities/Scripting/Tests/Elsa.Activities.Scripting.Tests.csproj",
-          "extensions/Http/tests/Workflows/Runtime/Tests/Elsa.Workflows.Runtime.Http.Tests.csproj",
-          "essentials/tests/Expressions/JavaScript/Jint/Tests/Elsa.Expressions.JavaScript.Jint.Tests.csproj",
-          "extensions/Connections/tests/Tests/Elsa.Connections.Tests.csproj",
-          "essentials/tests/Api/Capabilities/Tests/Elsa.Api.Capabilities.Tests.csproj",
-          "essentials/tests/Workflows/Dashboard/Tests/Elsa.Workflows.Dashboard.Tests.csproj",
-          "extensions/Http/tests/Tests/Elsa.Http.Tests.csproj",
-          "extensions/Attention/tests/Api/Tests/Elsa.Attention.Api.Tests.csproj",
-          "extensions/Weaver/tests/Persistence/Tests/Elsa.Weaver.Persistence.Tests.csproj",
-          "extensions/Decisions/tests/Design/Tests/Elsa.Decisions.Design.Tests.csproj"
+          "modules/Secrets/tests/Workflows/Tests/Elsa.Secrets.Workflows.Tests.csproj",
+          "foundation/Persistence/tests/EntityFrameworkCore/Migrations/Tests/Elsa.Persistence.EntityFrameworkCore.Migrations.Tests.csproj",
+          "modules/Activities/tests/Behavioral/Tests/Elsa.Activities.Behavioral.Tests.csproj",
+          "modules/Secrets/tests/Nuplane/Tests/Elsa.Secrets.Nuplane.Tests.csproj",
+          "modules/Activities/tests/Scheduling/Tests/Elsa.Activities.Scheduling.Tests.csproj",
+          "modules/Bpmn/tests/Tests/Elsa.Activities.Bpmn.Tests.csproj",
+          "modules/Workflows/tests/Design/Persistence/EntityFrameworkCore/Tests/Elsa.Workflows.Design.Persistence.EntityFrameworkCore.Tests.csproj",
+          "engine/tests/Runtime/Graph/Tests/Elsa.Workflows.Runtime.Graph.Tests.csproj",
+          "engine/tests/Runtime/KernelHost/Tests/Elsa.Workflows.Runtime.KernelHost.Tests.csproj",
+          "engine/tests/Runtime/Tests/Elsa.Workflows.Runtime.Tests.csproj",
+          "tests/Versioning/Calculator/Tests/Elsa.Versioning.Calculator.Tests.csproj",
+          "modules/Workflows/tests/Design/Api/Tests/Elsa.Workflows.Design.Api.Tests.csproj",
+          "foundation/Tasks/tests/Tests/Elsa.Tasks.Tests.csproj",
+          "foundation/Tasks/tests/Execution/Tests/Elsa.Tasks.Execution.Tests.csproj",
+          "modules/Activities/tests/ControlFlow/Tests/Elsa.Activities.ControlFlow.Tests.csproj",
+          "foundation/Hosting/tests/Tests/Elsa.Foundation.Hosting.Tests.csproj",
+          "modules/Dashboard/tests/QueryTests/Elsa.Studio.Dashboard.QueryTests.csproj",
+          "modules/Dashboard/tests/Workflows/QueryTests/Elsa.Workflows.Dashboard.QueryTests.csproj",
+          "modules/Weaver/tests/Dashboard/Tests/Elsa.Weaver.Dashboard.Tests.csproj",
+          "modules/Examples/tests/Acme.Processing.Tests/Acme.Processing.Tests.csproj",
+          "modules/Dashboard/tests/ResourceTests/Elsa.Studio.Dashboard.ResourceTests.csproj",
+          "foundation/Preferences/tests/Tests/Elsa.Studio.Preferences.Tests.csproj",
+          "foundation/Api/tests/Compatibility/Tests/Elsa.Api.Compatibility.Testing.Tests.csproj",
+          "modules/Activities/tests/Sequence/Tests/Elsa.Activities.Sequence.Tests.csproj",
+          "modules/Diagnostics.StructuredLogs/tests/Tests/Elsa.Diagnostics.StructuredLogs.Tests.csproj",
+          "modules/Activities/tests/Scripting/Tests/Elsa.Activities.Scripting.Tests.csproj",
+          "modules/Http/tests/Workflows/Runtime/Tests/Elsa.Workflows.Runtime.Http.Tests.csproj",
+          "foundation/Expressions/tests/JavaScript/Jint/Tests/Elsa.Expressions.JavaScript.Jint.Tests.csproj",
+          "modules/Connections/tests/Tests/Elsa.Connections.Tests.csproj",
+          "foundation/Api/tests/Capabilities/Tests/Elsa.Api.Capabilities.Tests.csproj",
+          "modules/Workflows.Dashboard/tests/Tests/Elsa.Workflows.Dashboard.Tests.csproj",
+          "modules/Http/tests/Tests/Elsa.Http.Tests.csproj",
+          "modules/Attention/tests/Api/Tests/Elsa.Attention.Api.Tests.csproj",
+          "modules/Weaver/tests/Persistence/Tests/Elsa.Weaver.Persistence.Tests.csproj",
+          "modules/Decisions/tests/Design/Tests/Elsa.Decisions.Design.Tests.csproj"
         ]
       }
     ],
@@ -872,21 +872,21 @@
       {
         "name": "workbench",
         "units": [
-          "essentials/tests/Workbench/Tests/Elsa.Workbench.Tests.csproj"
+          "hosts/tests/Workbench/Tests/Elsa.Workbench.Tests.csproj"
         ]
       },
       {
         "name": "cluster-foundation-host",
         "units": [
-          "essentials/tests/Cluster/EntityFrameworkCore/Tests/Elsa.Cluster.EntityFrameworkCore.Tests.csproj#cluster-foundation-host"
+          "foundation/Cluster/tests/EntityFrameworkCore/Tests/Elsa.Cluster.EntityFrameworkCore.Tests.csproj#cluster-foundation-host"
         ]
       },
       {
         "name": "integration-other",
         "units": [
-          "essentials/tests/Cli/Tests/Elsa.Cli.Tests.csproj",
-          "essentials/tests/Workflows/Runtime/Persistence/EntityFrameworkCore/Tests/Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Tests.csproj",
-          "essentials/tests/Cluster/EntityFrameworkCore/Tests/Elsa.Cluster.EntityFrameworkCore.Tests.csproj#cluster-rest"
+          "hosts/tests/Cli/Tests/Elsa.Cli.Tests.csproj",
+          "engine/tests/Runtime/Persistence/EntityFrameworkCore/Tests/Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Tests.csproj",
+          "foundation/Cluster/tests/EntityFrameworkCore/Tests/Elsa.Cluster.EntityFrameworkCore.Tests.csproj#cluster-rest"
         ]
       }
     ],
@@ -937,134 +937,134 @@
   "containerSuites": [
     {
       "suite": "studio-dashboard",
-      "project": "extensions/Dashboard/tests/Persistence/ProviderTests/Elsa.Studio.Dashboard.Persistence.ProviderTests.csproj",
+      "project": "modules/Dashboard/tests/Persistence/ProviderTests/Elsa.Studio.Dashboard.Persistence.ProviderTests.csproj",
       "require": "ELSA_REQUIRE_NATIVE_PROVIDER_MATRIX"
     },
     {
       "suite": "migrations",
-      "project": "essentials/tests/Persistence/EntityFrameworkCore/Migrations/ProviderTests/Elsa.Persistence.EntityFrameworkCore.Migrations.ProviderTests.csproj",
+      "project": "foundation/Persistence/tests/EntityFrameworkCore/Migrations/ProviderTests/Elsa.Persistence.EntityFrameworkCore.Migrations.ProviderTests.csproj",
       "require": "ELSA_REQUIRE_NATIVE_PROVIDER_MATRIX"
     },
     {
       "suite": "runtime",
-      "project": "essentials/tests/Workflows/Runtime/Persistence/EntityFrameworkCore/ProviderTests/Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.ProviderTests.csproj",
+      "project": "engine/tests/Runtime/Persistence/EntityFrameworkCore/ProviderTests/Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.ProviderTests.csproj",
       "require": "ELSA_RUNTIME_PLACEMENT_EF_REQUIRE_NATIVE_PROVIDERS"
     },
     {
       "suite": "dashboard",
-      "project": "essentials/tests/Workflows/Dashboard/Persistence/EntityFrameworkCore/ProviderTests/Elsa.Workflows.Dashboard.Persistence.EntityFrameworkCore.ProviderTests.csproj",
+      "project": "modules/Workflows.Dashboard/tests/Persistence/EntityFrameworkCore/ProviderTests/Elsa.Workflows.Dashboard.Persistence.EntityFrameworkCore.ProviderTests.csproj",
       "require": "ELSA_RUNTIME_PLACEMENT_EF_REQUIRE_NATIVE_PROVIDERS"
     },
     {
       "suite": "activities-design",
-      "project": "essentials/tests/Activities/Design/Persistence/EntityFrameworkCore/ProviderTests/Elsa.Activities.Design.Persistence.EntityFrameworkCore.ProviderTests.csproj",
+      "project": "modules/Activities/tests/Design/Persistence/EntityFrameworkCore/ProviderTests/Elsa.Activities.Design.Persistence.EntityFrameworkCore.ProviderTests.csproj",
       "require": "ELSA_ACTIVITIES_DESIGN_EF_REQUIRE_NATIVE_PROVIDERS"
     },
     {
       "suite": "actor-foundation-schema",
-      "project": "essentials/tests/ActorFoundation/Store/Schema/Tests/Elsa.ActorFoundation.Store.Schema.Tests.csproj",
+      "project": "engine/tests/ActorFoundation/Store/Schema/Tests/Elsa.ActorFoundation.Store.Schema.Tests.csproj",
       "require": "ELSA_ACTOR_FOUNDATION_REQUIRE_DATABASES"
     },
     {
       "suite": "cluster-membership",
-      "project": "essentials/tests/Cluster/EntityFrameworkCore/ProviderTests/Elsa.Cluster.EntityFrameworkCore.ProviderTests.csproj",
+      "project": "foundation/Cluster/tests/EntityFrameworkCore/ProviderTests/Elsa.Cluster.EntityFrameworkCore.ProviderTests.csproj",
       "require": "ELSA_CLUSTER_MEMBERSHIP_EF_REQUIRE_NATIVE_PROVIDERS"
     },
     {
       "suite": "data-protection",
-      "project": "essentials/tests/Foundation/DataProtection/EntityFrameworkCore/ProviderTests/Elsa.Foundation.DataProtection.EntityFrameworkCore.ProviderTests.csproj",
+      "project": "foundation/DataProtection/tests/EntityFrameworkCore/ProviderTests/Elsa.Foundation.DataProtection.EntityFrameworkCore.ProviderTests.csproj",
       "require": "ELSA_DATA_PROTECTION_EF_REQUIRE_NATIVE_PROVIDERS"
     },
     {
       "suite": "publishing",
-      "project": "essentials/tests/Workflows/Publishing/Persistence/EntityFrameworkCore/Tests/Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Tests.csproj",
+      "project": "modules/Workflows/tests/Publishing/Persistence/EntityFrameworkCore/Tests/Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Tests.csproj",
       "require": "ELSA_REQUIRE_NATIVE_PROVIDER_MATRIX"
     },
     {
       "suite": "elsa3-import",
-      "project": "extensions/Elsa3/tests/Activities/Design/Import/Persistence/EntityFrameworkCore/ProviderTests/Elsa3.Activities.Design.Import.Persistence.EntityFrameworkCore.ProviderTests.csproj",
+      "project": "modules/Elsa3/tests/Activities/Design/Import/Persistence/EntityFrameworkCore/ProviderTests/Elsa3.Activities.Design.Import.Persistence.EntityFrameworkCore.ProviderTests.csproj",
       "require": "ELSA_REQUIRE_NATIVE_PROVIDER_MATRIX"
     },
     {
       "suite": "workflows-design",
-      "project": "essentials/tests/Workflows/Design/Persistence/EntityFrameworkCore/ProviderTests/Elsa.Workflows.Design.Persistence.EntityFrameworkCore.ProviderTests.csproj",
+      "project": "modules/Workflows/tests/Design/Persistence/EntityFrameworkCore/ProviderTests/Elsa.Workflows.Design.Persistence.EntityFrameworkCore.ProviderTests.csproj",
       "require": ""
     },
     {
       "suite": "identity",
-      "project": "essentials/tests/Foundation/Identity/Persistence/EntityFrameworkCore/ProviderTests/Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.ProviderTests.csproj",
+      "project": "modules/Identity/tests/Persistence/EntityFrameworkCore/ProviderTests/Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.ProviderTests.csproj",
       "require": "ELSA_OPENIDDICT_EF_REQUIRE_NATIVE_PROVIDERS"
     },
     {
       "suite": "opentelemetry",
-      "project": "extensions/Diagnostics.OpenTelemetry/tests/Persistence/EntityFrameworkCore/ProviderTests/Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.ProviderTests.csproj",
+      "project": "modules/Diagnostics.OpenTelemetry/tests/Persistence/EntityFrameworkCore/ProviderTests/Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.ProviderTests.csproj",
       "require": ""
     },
     {
       "suite": "structured-logs",
-      "project": "extensions/Diagnostics.StructuredLogs/tests/Persistence/EntityFrameworkCore/ProviderTests/Elsa.Diagnostics.StructuredLogs.Persistence.EntityFrameworkCore.ProviderTests.csproj",
+      "project": "modules/Diagnostics.StructuredLogs/tests/Persistence/EntityFrameworkCore/ProviderTests/Elsa.Diagnostics.StructuredLogs.Persistence.EntityFrameworkCore.ProviderTests.csproj",
       "require": ""
     },
     {
       "suite": "studio-preferences",
-      "project": "essentials/tests/Preferences/Persistence/EntityFrameworkCore/ProviderTests/Elsa.Studio.Preferences.Persistence.EntityFrameworkCore.ProviderTests.csproj",
+      "project": "foundation/Preferences/tests/Persistence/EntityFrameworkCore/ProviderTests/Elsa.Studio.Preferences.Persistence.EntityFrameworkCore.ProviderTests.csproj",
       "require": ""
     },
     {
       "suite": "secrets-sqlserver",
-      "project": "extensions/Secrets/tests/Persistence/EntityFrameworkCore/SqlServer/Tests/Elsa.Secrets.Persistence.EntityFrameworkCore.SqlServer.Tests.csproj",
+      "project": "modules/Secrets/tests/Persistence/EntityFrameworkCore/SqlServer/Tests/Elsa.Secrets.Persistence.EntityFrameworkCore.SqlServer.Tests.csproj",
       "require": ""
     },
     {
       "suite": "secrets-mysql",
-      "project": "extensions/Secrets/tests/Persistence/EntityFrameworkCore/MySql/Tests/Elsa.Secrets.Persistence.EntityFrameworkCore.MySql.Tests.csproj",
+      "project": "modules/Secrets/tests/Persistence/EntityFrameworkCore/MySql/Tests/Elsa.Secrets.Persistence.EntityFrameworkCore.MySql.Tests.csproj",
       "require": ""
     },
     {
       "suite": "transaction-topology",
-      "project": "essentials/tests/Persistence/EntityFrameworkCore/TransactionTopology/Tests/Elsa.Persistence.EntityFrameworkCore.TransactionTopology.Tests.csproj",
+      "project": "foundation/Persistence/tests/EntityFrameworkCore/TransactionTopology/Tests/Elsa.Persistence.EntityFrameworkCore.TransactionTopology.Tests.csproj",
       "require": ""
     },
     {
       "suite": "shared-persistence-fixture",
-      "project": "essentials/tests/Persistence/EntityFrameworkCore/SharedResources/Tests/Elsa.Persistence.EntityFrameworkCore.SharedResources.Tests.csproj",
+      "project": "foundation/Persistence/tests/EntityFrameworkCore/SharedResources/Tests/Elsa.Persistence.EntityFrameworkCore.SharedResources.Tests.csproj",
       "require": "ELSA_SHARED_PERSISTENCE_REQUIRE_POSTGRESQL"
     },
     {
       "suite": "mysql-feasibility",
-      "project": "essentials/tests/Persistence/EntityFrameworkCore/MySql/FeasibilityTests/Elsa.Persistence.EntityFrameworkCore.MySql.FeasibilityTests.csproj",
+      "project": "foundation/Persistence/tests/EntityFrameworkCore/MySql/FeasibilityTests/Elsa.Persistence.EntityFrameworkCore.MySql.FeasibilityTests.csproj",
       "require": ""
     },
     {
       "suite": "cli-acceptance",
-      "project": "essentials/tests/Persistence/EntityFrameworkCore/CliAcceptance/ProviderTests/Elsa.Persistence.EntityFrameworkCore.CliAcceptance.ProviderTests.csproj",
+      "project": "foundation/Persistence/tests/EntityFrameworkCore/CliAcceptance/ProviderTests/Elsa.Persistence.EntityFrameworkCore.CliAcceptance.ProviderTests.csproj",
       "require": "ELSA_REQUIRE_NATIVE_PROVIDER_MATRIX",
       "retryOnFailure": false
     },
     {
       "suite": "hosting",
-      "project": "extensions/Hosting/tests/ProviderTests/Elsa.Hosting.ProviderTests.csproj",
+      "project": "hosts/tests/Hosting/ProviderTests/Elsa.Hosting.ProviderTests.csproj",
       "require": ""
     },
     {
       "suite": "locking-database",
-      "project": "essentials/tests/Locking/Database/ProviderTests/Elsa.Locking.Database.ProviderTests.csproj",
+      "project": "foundation/Locking/tests/Database/ProviderTests/Elsa.Locking.Database.ProviderTests.csproj",
       "require": "ELSA_LOCKING_DATABASE_REQUIRE_NATIVE_PROVIDERS"
     },
     {
       "suite": "connections",
-      "project": "extensions/Connections/tests/Persistence/EntityFrameworkCore/ProviderTests/Elsa.Connections.Persistence.EntityFrameworkCore.ProviderTests.csproj",
+      "project": "modules/Connections/tests/Persistence/EntityFrameworkCore/ProviderTests/Elsa.Connections.Persistence.EntityFrameworkCore.ProviderTests.csproj",
       "require": "ELSA_CONNECTIONS_EF_REQUIRE_NATIVE_PROVIDERS"
     },
     {
       "suite": "weaver-records",
-      "project": "extensions/Weaver/tests/Persistence/ProviderTests/Elsa.Weaver.Persistence.ProviderTests.csproj",
+      "project": "modules/Weaver/tests/Persistence/ProviderTests/Elsa.Weaver.Persistence.ProviderTests.csproj",
       "require": "ELSA_REQUIRE_NATIVE_PROVIDER_MATRIX"
     }
   ],
   "secretsCompositionSuite": {
     "suite": "secrets-ef-composition",
-    "project": "extensions/Secrets/tests/Persistence/EntityFrameworkCore/PostgreSql/Tests/Elsa.Secrets.Persistence.EntityFrameworkCore.PostgreSql.Tests.csproj"
+    "project": "modules/Secrets/tests/Persistence/EntityFrameworkCore/PostgreSql/Tests/Elsa.Secrets.Persistence.EntityFrameworkCore.PostgreSql.Tests.csproj"
   },
   "slowAllowList": [],
   "quarantine": []

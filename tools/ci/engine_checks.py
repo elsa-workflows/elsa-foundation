@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Run the engine checks that no other job names, and prove that no check is left out.
 
-An engine check is a command of essentials/tests/ActorFoundation/Native/Run/Program.cs, or of
-essentials/tests/ActorFoundation/Simulation/Program.cs, which runs the engine in memory with a simulated clock. A command
+An engine check is a command of engine/tests/ActorFoundation/Native/Run/Program.cs, or of
+engine/tests/ActorFoundation/Simulation/Program.cs, which runs the engine in memory with a simulated clock. A command
 that nothing runs rots without anyone noticing, so each one has to be in kernel.yml or nightly.yml, in a script under
 tools/ci, or in tools/ci/actor-foundation/engine-checks.json. The proof goes by the name of the command, not by its
 arguments:
@@ -35,10 +35,10 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-PROJECT = Path("essentials/tests/ActorFoundation/Native/Run")
+PROJECT = Path("engine/tests/ActorFoundation/Native/Run")
 LIST = Path("tools/ci/actor-foundation/engine-checks.json")
 RUNNER = PROJECT / "bin/Release/net10.0/Kernel.Native.Run.dll"
-SIMULATION = Path("essentials/tests/ActorFoundation/Simulation")
+SIMULATION = Path("engine/tests/ActorFoundation/Simulation")
 SIMULATOR = SIMULATION / "bin/Release/net10.0/Kernel.Sim.dll"
 TIMEOUT_SECONDS = 1200
 

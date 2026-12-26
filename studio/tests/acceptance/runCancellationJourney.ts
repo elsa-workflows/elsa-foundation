@@ -1,7 +1,7 @@
 import { expect, type Locator, type Page, type TestInfo } from "@playwright/test";
 import { writeFileSync } from "node:fs";
 import { executeWorkflow } from "./executeWorkflow.mjs";
-import type { WorkflowInstanceDetails } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/workflow-model/workflowTypes";
+import type { WorkflowInstanceDetails } from "../../../modules/Workflows/studio/Elsa.Studio.Workflows/Client/src/workflow-model/workflowTypes";
 import { runRow } from "./runRow";
 
 type Capture = (page: Page, info: TestInfo, name: string) => Promise<void>;

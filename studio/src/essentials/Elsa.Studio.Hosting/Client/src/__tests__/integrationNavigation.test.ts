@@ -2,13 +2,13 @@ import { describe, expect, it } from "vitest";
 import { createEndpointContext, type StudioBackendSession } from "../sdk";
 import { createStudioRegistry } from "../app/registry";
 import { filterAccessibleNavigation, getTopLevelNavigationItemsByPlacement } from "../app/navigation/placement";
-import { register as registerConnections } from "../../../../../../../extensions/Connections/studio/Elsa.Studio.Connections/Client/src/module";
-import { register as registerSecrets } from "../../../../../../../extensions/Secrets/studio/Elsa.Studio.Secrets/Client/src/module";
-import { register as registerExternalAuthentication } from "../../../../../../../extensions/Identity/studio/Elsa.Studio.Identity.ExternalAuthentication/Client/src/module";
-import { register as registerUserTasks } from "../../../../../../../extensions/UserTasks/studio/Elsa.Studio.UserTasks/Client/src/module";
-import { register as registerElsa3Import } from "../../../../../../../extensions/Elsa3/studio/Elsa.Studio.Elsa3Import/Client/src/module";
+import { register as registerConnections } from "../../../../../../../modules/Connections/studio/Elsa.Studio.Connections/Client/src/module";
+import { register as registerSecrets } from "../../../../../../../modules/Secrets/studio/Elsa.Studio.Secrets/Client/src/module";
+import { register as registerExternalAuthentication } from "../../../../../../../modules/Identity/studio/Elsa.Studio.Identity.ExternalAuthentication/Client/src/module";
+import { register as registerUserTasks } from "../../../../../../../modules/UserTasks/studio/Elsa.Studio.UserTasks/Client/src/module";
+import { register as registerElsa3Import } from "../../../../../../../modules/Elsa3/studio/Elsa.Studio.Elsa3Import/Client/src/module";
 
-import { register as registerDashboard } from "../../../../../../../extensions/Dashboard/studio/Elsa.Studio.Dashboard/Client/src/module";
+import { register as registerDashboard } from "../../../../../../../modules/Dashboard/studio/Elsa.Studio.Dashboard/Client/src/module";
 import { registerHome } from "../app/home/registerHome";
 
 describe("registered integration navigation", () => {

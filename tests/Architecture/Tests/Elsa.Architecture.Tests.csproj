@@ -1,0 +1,257 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <IsTestProject>true</IsTestProject>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <None Include="Baselines\endpoint-manifest.json"
+          CopyToOutputDirectory="PreserveNewest" />
+    <None Include="Baselines\runtime-e2e-build-receipt.json"
+          CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="CShells.AspNetCore" />
+    <PackageReference Include="CShells.FastEndpoints" />
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" />
+    <PackageReference Include="System.IO.Hashing" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="Microsoft.AspNetCore.TestHost" />
+    <PackageReference Include="Microsoft.AspNetCore.OpenApi" />
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection" />
+    <!-- FeatureCompositionTests hosts its shells, and an EF module binds the provider its host references. -->
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Sqlite" />
+    <!-- FeatureCompositionTests supplies OpenIddict's vendor store, which a host owns, as the Workbench does. -->
+    <PackageReference Include="OpenIddict.EntityFrameworkCore" />
+    <PackageReference Include="YamlDotNet" />
+    <PackageReference Include="xunit" />
+    <PackageReference Include="xunit.runner.visualstudio" />
+    <PackageReference Include="coverlet.collector" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <ProjectReference Include="../Fixtures/JsonHostOptionsProbe/JsonHostOptionsProbe.csproj" ReferenceOutputAssembly="false" />
+  </ItemGroup>
+
+  <!--
+    Built, never referenced: the production projects the references below do not already build. The InternalsVisibleTo
+    guard reads the grants compiled into every production assembly, so each must be built before this suite runs;
+    ArchitectureGuardTests.Every_production_project_is_built_before_the_architecture_tests keeps this list complete.
+  -->
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\hosts\src\Cli\Elsa.Cli\Elsa.Cli.csproj" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="..\..\..\modules\Integrations\src\Templates\Elsa.Integrations.Templates.csproj" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="..\..\..\hosts\src\Elsa.Workbench.Host\Elsa.Workbench.Host.csproj" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="..\..\..\hosts\src\Elsa.Foundation.Host\Elsa.Foundation.Host.csproj" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="..\..\..\hosts\src\Elsa.Migration.Host\Elsa.Migration.Host.csproj" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="..\..\..\hosts\src\Cli\Worker\Elsa.Cli.Worker.csproj" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="..\..\..\modules\Workflows\src\Design\CodeGeneration\Elsa.Workflows.Design.CodeGeneration.csproj" ReferenceOutputAssembly="false" />
+    <!-- The Elsa 3 migration CLI (spec 1237 R-7): nothing references it, so the architecture tests build it; it builds the tooling. -->
+    <ProjectReference Include="..\..\..\hosts\src\Elsa3.Migration.Cli\Elsa3.Migration.Cli.csproj" ReferenceOutputAssembly="false" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../../../modules/Agent/src/OpenAI/Elsa.Agent.OpenAI.csproj" />
+    <ProjectReference Include="../../../modules/Decisions/src/Core/Elsa.Decisions.Core.csproj" />
+    <ProjectReference Include="../../../modules/Decisions/src/Elsa.Decisions/Elsa.Decisions.csproj" />
+    <ProjectReference Include="../../../modules/Decisions/src/Design/Elsa.Decisions.Design.csproj" />
+    <ProjectReference Include="../../../modules/Decisions/src/Api/Elsa.Decisions.Api.csproj" />
+    <ProjectReference Include="../../../modules/Decisions/src/Workflows/Actor/Elsa.Decisions.Workflows.Actor.csproj" />
+    <ProjectReference Include="../../../modules/Decisions/src/Persistence/Core/Elsa.Decisions.Persistence.Core.csproj" />
+    <ProjectReference Include="../../../modules/Decisions/src/Persistence/EntityFrameworkCore/Elsa.Decisions.Persistence.EntityFrameworkCore.csproj" />
+    <ProjectReference Include="../../../modules/Decisions/src/Tooling/Elsa.Decisions.Tooling.csproj" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="..\..\..\modules\Activities\src\Design\Api\Elsa.Activities.Design.Api.csproj" />
+    <ProjectReference Include="..\..\..\modules\Weaver\src\Api\Elsa.Weaver.Api.csproj" />
+    <ProjectReference Include="..\..\..\modules\Weaver\src\Elsa.Weaver\Elsa.Weaver.csproj" />
+    <ProjectReference Include="..\..\..\modules\Weaver\src\Core\Elsa.Weaver.Core.csproj" />
+    <ProjectReference Include="..\..\..\modules\Agent\src\Core\Elsa.Agent.Core.csproj" />
+    <ProjectReference Include="../../../modules/Agent/src/Connections/Elsa.Agent.Connections.csproj" />
+    <ProjectReference Include="../../../modules/Weaver/src/Persistence/EntityFrameworkCore/Elsa.Weaver.Persistence.EntityFrameworkCore.csproj" />
+    <ProjectReference Include="../../../modules/Agent/src/Persistence/EntityFrameworkCore/Elsa.Agent.Persistence.EntityFrameworkCore.csproj" />
+    <ProjectReference Include="../../../modules/Agent/src/Anthropic/Elsa.Agent.Anthropic.csproj" />
+    <ProjectReference Include="../../../modules/Agent/src/AzureOpenAI/Elsa.Agent.AzureOpenAI.csproj" />
+    <ProjectReference Include="..\..\..\modules\Agent\src\Design\Elsa.Agent.Design.csproj" />
+    <ProjectReference Include="..\..\..\modules\Agent\src\JsonSchema\Elsa.Agent.JsonSchema.csproj" />
+    <ProjectReference Include="../../../modules/Agent/src/Api/Elsa.Agent.Api.csproj" />
+    <ProjectReference Include="..\..\..\modules\Weaver\src\Workflows\Elsa.Weaver.Workflows\Elsa.Weaver.Workflows.csproj" />
+    <ProjectReference Include="..\..\..\modules\Weaver\src\Workflows\Runtime\Elsa.Weaver.Workflows.Runtime.csproj" />
+    <ProjectReference Include="../../../modules/Bpmn/src/Composite/Elsa.Activities.Bpmn.Composite.csproj" />
+    <ProjectReference Include="..\..\..\modules\Bpmn\src\Interchange\Elsa.Activities.Bpmn.Interchange.csproj" />
+    <ProjectReference Include="..\..\..\modules\Bpmn\src\Core\Elsa.Activities.Bpmn.Core.csproj" />
+    <ProjectReference Include="..\..\..\modules\Activities\src\Graph\Design\Elsa.Activities.Graph.Design.csproj" />
+    <ProjectReference Include="../../../engine/src/ActorFoundation/BuiltIn/Runtime/Elsa.ActorFoundation.BuiltIn.Runtime.csproj" />
+    <ProjectReference Include="../../../engine/src/ActorFoundation/BuiltIn/Hosting/Elsa.ActorFoundation.BuiltIn.Hosting.csproj" />
+    <ProjectReference Include="../../../engine/src/ActorFoundation/BuiltIn/Durable/Elsa.ActorFoundation.BuiltIn.Durable.csproj" />
+    <ProjectReference Include="../../../engine/src/ActorFoundation/BuiltIn/Store/EntityFrameworkCore/Elsa.ActorFoundation.BuiltIn.Store.EntityFrameworkCore.csproj" />
+    <ProjectReference Include="../../../engine/src/ActorFoundation/BuiltIn/Store/Schema/EntityFrameworkCore/Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.csproj" />
+    <ProjectReference Include="../../../engine/src/ActorFoundation/BuiltIn/PostgreSql/Elsa.ActorFoundation.BuiltIn.PostgreSql.csproj" />
+    <ProjectReference Include="../../../engine/src/ActorFoundation/BuiltIn/Sqlite/Elsa.ActorFoundation.BuiltIn.Sqlite.csproj" />
+    <ProjectReference Include="../../../engine/src/ActorFoundation/Contracts/Elsa.ActorFoundation.Contracts.csproj" />
+    <ProjectReference Include="../../../engine/src/ActorFoundation/Hosting/Elsa.ActorFoundation.Hosting.csproj" />
+    <ProjectReference Include="../../../engine/src/ActorFoundation/Model/Contracts/Elsa.ActorFoundation.Model.Contracts.csproj" />
+    <ProjectReference Include="../../../engine/src/Runtime/WorkflowActor/Elsa.Workflows.Runtime.WorkflowActor.csproj" />
+    <ProjectReference Include="../../../engine/src/Runtime/KernelHost/Elsa.Workflows.Runtime.KernelHost.csproj" />
+    <ProjectReference Include="../../../hosts/src/Hosting/Elsa.Hosting/Elsa.Hosting.csproj" />
+    <ProjectReference Include="../../../modules/Workflows/src/Runtime/KernelHosting/Elsa.Workflows.Runtime.KernelHosting.csproj" />
+    <ProjectReference Include="../../../modules/Workflows/src/Runtime/KernelApi/Elsa.Workflows.Runtime.KernelApi.csproj" />
+    <ProjectReference Include="../../../modules/Activities/src/Runtime/Hosting/Elsa.Activities.Runtime.Hosting.csproj" />
+    <ProjectReference Include="../../../modules/Workflows/src/Runtime/Api/StandaloneTriggers/Elsa.Workflows.Runtime.Api.StandaloneTriggers.csproj" />
+    <ProjectReference Include="../../../engine/src/Runtime/PreparedSchedules/Elsa.Workflows.Runtime.PreparedSchedules.csproj" />
+    <ProjectReference Include="../../../engine/src/Runtime/Persistence/Standalone/EntityFrameworkCore/Elsa.Workflows.Runtime.Persistence.Standalone.EntityFrameworkCore.csproj" />
+    <ProjectReference Include="../../../engine/src/Runtime/Graph/Elsa.Workflows.Runtime.Graph.csproj" />
+    <ProjectReference Include="../../../engine/src/Runtime/Publications/Elsa.Workflows.Runtime.Publications.csproj" />
+    <ProjectReference Include="../../../engine/src/Runtime/Native/Model/Elsa.Workflows.Runtime.Native.Model.csproj" />
+    <ProjectReference Include="../../../engine/src/Runtime/Native/Activities/Elsa.Workflows.Runtime.Native.Activities.csproj" />
+    <ProjectReference Include="..\..\..\foundation\Api\src\Capabilities\Elsa.Api.Capabilities\Elsa.Api.Capabilities.csproj" />
+    <ProjectReference Include="..\..\..\foundation\Api\src\AspNetCore\Elsa.Api.AspNetCore.csproj" />
+    <ProjectReference Include="..\..\..\modules\Identity\src\Api\Elsa.Foundation.Identity.Api.csproj" />
+    <ProjectReference Include="..\..\..\foundation\Hosting\src\Elsa.Foundation.Hosting\Elsa.Foundation.Hosting.csproj" />
+    <ProjectReference Include="..\..\..\modules\Identity\src\AspNetCoreIdentity\Elsa.Foundation.Identity.AspNetCoreIdentity\Elsa.Foundation.Identity.AspNetCoreIdentity.csproj" />
+    <ProjectReference Include="..\..\..\modules\Diagnostics.OpenTelemetry\src\Elsa.Diagnostics.OpenTelemetry\Elsa.Diagnostics.OpenTelemetry.csproj" />
+    <ProjectReference Include="..\..\..\foundation\Modularity\src\Api\Elsa.Modularity.Api.csproj" />
+    <ProjectReference Include="..\..\..\foundation\Modularity\src\Core\Elsa.Modularity.Core.csproj" />
+    <ProjectReference Include="..\..\..\modules\Http\src\Elsa.Http\Elsa.Http.csproj" />
+    <ProjectReference Include="..\..\..\modules\Http\src\Core\Elsa.Http.Core.csproj" />
+    <ProjectReference Include="..\..\..\modules\Attention\src\Api\Elsa.Attention.Api.csproj" />
+    <ProjectReference Include="..\..\..\foundation\Api\tests\Compatibility\Testing\Elsa.Api.Compatibility.Testing.csproj" />
+    <ProjectReference Include="..\..\..\foundation\Expressions\src\Api\Elsa.Expressions.Api.csproj" />
+    <ProjectReference Include="..\..\..\foundation\Expressions\src\JavaScript\Rendering\Elsa.Expressions.JavaScript.Rendering\Elsa.Expressions.JavaScript.Rendering.csproj" />
+    <ProjectReference Include="..\..\..\foundation\Expressions\src\JavaScript\Rendering\Core\Elsa.Expressions.JavaScript.Rendering.Core.csproj" />
+    <ProjectReference Include="..\..\..\foundation\Expressions\src\Elsa.Expressions\Elsa.Expressions.csproj" />
+    <!-- spec 145: the split publish engine DependsOn the Events feature (host assembly); the stock-shell
+         composition test must be able to discover it. -->
+    <ProjectReference Include="..\..\..\foundation\Events\src\Elsa.Events\Elsa.Events.csproj" />
+    <ProjectReference Include="..\..\..\foundation\Mediator\src\Elsa.Mediator\Elsa.Mediator.csproj" />
+    <ProjectReference Include="..\..\..\foundation\Primitives\src\Hosting\Elsa.Primitives.Hosting.csproj" />
+    <ProjectReference Include="..\..\..\foundation\Serialization\src\Newtonsoft\Elsa.Serialization.Newtonsoft.csproj" />
+    <ProjectReference Include="..\..\..\foundation\Tasks\src\Elsa.Tasks\Elsa.Tasks.csproj" />
+    <ProjectReference Include="../../../modules/UserTasks/src/Elsa.UserTasks/Elsa.UserTasks.csproj" />
+    <ProjectReference Include="..\..\..\modules\Workflows\src\Design\Api\Elsa.Workflows.Design.Api.csproj" />
+    <ProjectReference Include="..\..\..\modules\Workflows\src\Publishing\Elsa.Workflows.Publishing\Elsa.Workflows.Publishing.csproj" />
+    <ProjectReference Include="..\..\..\modules\Workflows\src\Publishing\Api\Elsa.Workflows.Publishing.Api.csproj" />
+    <ProjectReference Include="..\..\..\engine\src\Runtime\Core\Elsa.Workflows.Runtime.Core.csproj" />
+    <!-- Core_projects_contain_no_implementation_shaped_types loads every src .Core assembly; these are not otherwise reachable. -->
+    <ProjectReference Include="..\..\..\foundation\Cluster\src\Core\Elsa.Cluster.Core.csproj" />
+    <ProjectReference Include="..\..\..\modules\Diagnostics.StructuredLogs\src\Core\Elsa.Diagnostics.StructuredLogs.Core.csproj" />
+    <!-- Structured Logs composes into the representative host in DomainManagementApiCompositionTests, so its endpoints appear in the committed endpoint-manifest baseline (#1455). -->
+    <ProjectReference Include="..\..\..\modules\Diagnostics.StructuredLogs\src\Elsa.Diagnostics.StructuredLogs\Elsa.Diagnostics.StructuredLogs.csproj" />
+    <ProjectReference Include="..\..\..\modules\Secrets\src\Core\Elsa.Secrets.Core.csproj" />
+    <ProjectReference Include="..\..\..\modules\Connections\src\Core\Elsa.Connections.Core.csproj" />
+    <ProjectReference Include="..\..\..\foundation\Preferences\src\Core\Elsa.Studio.Preferences.Core.csproj" />
+    <ProjectReference Include="../../../modules/Dashboard/src/Core/Elsa.Studio.Dashboard.Core.csproj" />
+    <ProjectReference Include="../../../engine/src/Runtime/Inspection/Core/Elsa.Workflows.Runtime.Inspection.Core.csproj" />
+    <ProjectReference Include="../../../modules/Dashboard/src/Workflows/Queries/Elsa.Workflows.Dashboard.Queries.csproj" />
+    <ProjectReference Include="../../../modules/Dashboard/src/Api/Elsa.Studio.Dashboard.Api.csproj" />
+    <ProjectReference Include="../../../modules/Dashboard/src/Persistence/EntityFrameworkCore/Elsa.Studio.Dashboard.Persistence.EntityFrameworkCore.csproj" />
+    <ProjectReference Include="../../../modules/Dashboard/src/Management/Elsa.Studio.Dashboard.Management.csproj" />
+    <!-- Studio Preferences composes into the representative host in DomainManagementApiCompositionTests, so its endpoints appear in the committed endpoint-manifest baseline (#1455). -->
+    <ProjectReference Include="..\..\..\foundation\Preferences\src\Api\Elsa.Studio.Preferences.Api.csproj" />
+    <ProjectReference Include="..\..\..\engine\src\Runtime\JavaScript\Elsa.Workflows.Runtime.JavaScript.csproj" />
+    <ProjectReference Include="..\..\..\modules\Workflows.Dashboard\src\Retained\Elsa.Workflows.Dashboard.Retained.csproj" />
+    <ProjectReference Include="..\..\..\modules\Elsa3\src\Activities\Design\Import\Elsa3.Activities.Design.Import\Elsa3.Activities.Design.Import.csproj" />
+    <ProjectReference Include="..\..\..\modules\Elsa3\src\Activities\Design\Import\Publishing\Elsa3.Activities.Design.Import.Publishing.csproj" />
+    <ProjectReference Include="..\..\..\modules\Elsa3\src\Activities\Design\Import\Reconciliation\Elsa3.Activities.Design.Import.Reconciliation.csproj" />
+    <ProjectReference Include="..\..\..\modules\Elsa3\src\Mapping\Elsa3.Mapping.csproj" />
+    <ProjectReference Include="..\..\..\modules\Elsa3\src\Models\Elsa3.Models.csproj" />
+    <!-- PinnedTransitivePackTests runs the maps generator's own pinned-transitive reader over a real fixture,
+         the way Elsa.Versioning.Publisher.Tests references the publisher it proves (#2122). -->
+    <ProjectReference Include="..\..\..\tools\maps\Elsa.Maps.Generator\Elsa.Maps.Generator.csproj" />
+  </ItemGroup>
+
+  <!-- FeatureCompositionTests composes every feature of every packable runtime library, so each such library must be
+       loadable here. These are the ones no reference above already reaches; the test fails, naming the project, for a
+       packable library that is missing from this closure. -->
+  <ItemGroup>
+    <ProjectReference Include="../../../engine/src/Activities/Contracts/Elsa.Activities.Contracts.csproj" />
+    <ProjectReference Include="../../../modules/Activities/src/Testing/Elsa.Activities.Testing.csproj" />
+    <ProjectReference Include="..\..\..\modules\Activities\src\Compensation\Elsa.Activities.Compensation.csproj" />
+    <ProjectReference Include="..\..\..\modules\Activities\src\ControlFlow\Elsa.Activities.ControlFlow.csproj" />
+    <ProjectReference Include="..\..\..\modules\Activities\src\Design\Reconciliation\Elsa.Activities.Design.Reconciliation\Elsa.Activities.Design.Reconciliation.csproj" />
+    <ProjectReference Include="..\..\..\modules\Activities\src\Design\Reconciliation\Clr\Elsa.Activities.Design.Reconciliation.Clr.csproj" />
+    <ProjectReference Include="..\..\..\modules\Activities\src\Design\Reconciliation\Json\Elsa.Activities.Design.Reconciliation.Json.csproj" />
+    <ProjectReference Include="..\..\..\modules\Activities\src\DispatchWorkflow\Design\Elsa.Activities.DispatchWorkflow.Design.csproj" />
+    <ProjectReference Include="..\..\..\modules\Activities\src\Flowchart\Elsa.Activities.Flowchart.csproj" />
+    <ProjectReference Include="..\..\..\modules\Activities\src\Graph\Runtime\Elsa.Activities.Graph.Runtime.csproj" />
+    <ProjectReference Include="..\..\..\modules\Http\src\Elsa.Activities.Http\Elsa.Activities.Http.csproj" />
+    <ProjectReference Include="..\..\..\modules\Activities\src\Primitives\Elsa.Activities.Primitives.csproj" />
+    <ProjectReference Include="..\..\..\modules\Activities\src\Scheduling\Elsa.Activities.Scheduling.csproj" />
+    <ProjectReference Include="..\..\..\modules\Activities\src\Scripting\Elsa.Activities.Scripting.csproj" />
+    <ProjectReference Include="..\..\..\modules\Activities\src\Sequence\Elsa.Activities.Sequence.csproj" />
+    <ProjectReference Include="..\..\..\modules\Weaver\src\Anthropic\Elsa.Weaver.Anthropic.csproj" />
+    <ProjectReference Include="..\..\..\modules\Weaver\src\GitHubCopilot\Elsa.Weaver.GitHubCopilot.csproj" />
+    <ProjectReference Include="..\..\..\foundation\Cluster\src\EntityFrameworkCore\Elsa.Cluster.EntityFrameworkCore.csproj" />
+    <ProjectReference Include="..\..\..\modules\ConsoleStream\src\Elsa.Diagnostics.ConsoleLogStreaming\Elsa.Diagnostics.ConsoleLogStreaming.csproj" />
+    <ProjectReference Include="..\..\..\modules\Diagnostics.OpenTelemetry\src\Persistence\EntityFrameworkCore\Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.csproj" />
+    <ProjectReference Include="..\..\..\modules\Diagnostics.StructuredLogs\src\Persistence\EntityFrameworkCore\Elsa.Diagnostics.StructuredLogs.Persistence.EntityFrameworkCore.csproj" />
+    <ProjectReference Include="..\..\..\foundation\Expressions\src\JavaScript\Elsa.Expressions.JavaScript\Elsa.Expressions.JavaScript.csproj" />
+    <ProjectReference Include="..\..\..\foundation\Expressions\src\JavaScript\Jint\Elsa.Expressions.JavaScript.Jint.csproj" />
+    <ProjectReference Include="..\..\..\foundation\Expressions\src\Liquid\Elsa.Expressions.Liquid.csproj" />
+    <ProjectReference Include="..\..\..\modules\ExtensionBuilder\src\Api\Elsa.ExtensionBuilder.Api.csproj" />
+    <ProjectReference Include="..\..\..\modules\Integrations\src\Sdk\Elsa.Integrations.Sdk\Elsa.Integrations.Sdk.csproj" />
+    <ProjectReference Include="..\..\..\modules\Integrations\src\Sdk\Elsa.Integrations.Sdk.Testing\Elsa.Integrations.Sdk.Testing.csproj" />
+    <ProjectReference Include="..\..\..\foundation\DataProtection\src\EntityFrameworkCore\Elsa.Foundation.DataProtection.EntityFrameworkCore.csproj" />
+    <ProjectReference Include="..\..\..\modules\Identity\src\AspNetCoreIdentity\EntityFrameworkCore\Elsa.Foundation.Identity.AspNetCoreIdentity.EntityFrameworkCore.csproj" />
+    <ProjectReference Include="..\..\..\modules\Identity\src\Oidc\Elsa.Foundation.Identity.Oidc.csproj" />
+    <ProjectReference Include="..\..\..\modules\Identity\src\OpenIddict\Elsa.Foundation.Identity.OpenIddict\Elsa.Foundation.Identity.OpenIddict.csproj" />
+    <ProjectReference Include="..\..\..\modules\Identity\src\OpenIddict\EntityFrameworkCore\Elsa.Foundation.Identity.OpenIddict.EntityFrameworkCore.csproj" />
+    <ProjectReference Include="..\..\..\foundation\Locking\src\Database\Elsa.Locking.Database.csproj" />
+    <ProjectReference Include="..\..\..\foundation\Locking\src\FileSystem\Elsa.Locking.FileSystem.csproj" />
+    <ProjectReference Include="..\..\..\foundation\Modularity\src\EntityFramework\Elsa.Modularity.EntityFramework.csproj" />
+    <ProjectReference Include="..\..\..\foundation\Modularity\src\Planning\Elsa.Modularity.Planning.csproj" />
+    <ProjectReference Include="..\..\..\modules\Secrets\src\Elsa.Secrets\Elsa.Secrets.csproj" />
+    <ProjectReference Include="..\..\..\modules\Secrets\src\Nuplane\Elsa.Secrets.Nuplane.csproj" />
+    <ProjectReference Include="..\..\..\modules\Secrets\src\Persistence\EntityFrameworkCore\Elsa.Secrets.Persistence.EntityFrameworkCore.csproj" />
+    <ProjectReference Include="..\..\..\modules\Secrets\src\Workflows\Elsa.Secrets.Workflows.csproj" />
+    <ProjectReference Include="..\..\..\modules\Connections\src\Elsa.Connections\Elsa.Connections.csproj" />
+    <ProjectReference Include="..\..\..\modules\Connections\src\Persistence\EntityFrameworkCore\Elsa.Connections.Persistence.EntityFrameworkCore.csproj" />
+    <ProjectReference Include="..\..\..\modules\Connections\src\Design\Elsa.Connections.Design.csproj" />
+    <ProjectReference Include="..\..\..\modules\Connections\src\Workflows\Elsa.Connections.Workflows.csproj" />
+    <ProjectReference Include="..\..\..\foundation\Serialization\src\SystemText\Elsa.Serialization.SystemText.csproj" />
+    <ProjectReference Include="..\..\..\foundation\Preferences\src\Persistence\EntityFrameworkCore\Elsa.Studio.Preferences.Persistence.EntityFrameworkCore.csproj" />
+    <ProjectReference Include="..\..\..\modules\Workflows.Dashboard\src\Persistence\EntityFrameworkCore\Elsa.Workflows.Dashboard.Persistence.EntityFrameworkCore.csproj" />
+    <ProjectReference Include="..\..\..\modules\Workflows\src\Design\JavaScript\Elsa.Workflows.Design.JavaScript.csproj" />
+    <ProjectReference Include="..\..\..\modules\Git\src\Elsa.Workflows.Design.Reconciliation.Git\Elsa.Workflows.Design.Reconciliation.Git.csproj" />
+    <ProjectReference Include="..\..\..\modules\Workflows\src\Design\Reconciliation\Json\Elsa.Workflows.Design.Reconciliation.Json.csproj" />
+    <ProjectReference Include="..\..\..\modules\Workflows\src\Publishing\Persistence\EntityFrameworkCore\Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.csproj" />
+    <!-- Feature composition covers classic EF selectors alongside the retained provider. -->
+    <ProjectReference Include="..\..\..\modules\Http\src\Elsa.Workflows.Runtime.Http\Elsa.Workflows.Runtime.Http.csproj" />
+    <ProjectReference Include="..\..\..\modules\Elsa3\src\Activities\Design\Import\Persistence\EntityFrameworkCore\Elsa3.Activities.Design.Import.Persistence.EntityFrameworkCore.csproj" />
+    <ProjectReference Include="..\..\..\modules\Integrations\src\Connectors\Microsoft365\Elsa.Integrations.Connectors.Microsoft365.csproj" />
+    <ProjectReference Include="..\..\..\modules\Integrations\src\Connectors\OAuth2\Elsa.Integrations.Connectors.OAuth2.csproj" />
+    <ProjectReference Include="..\..\..\modules\Integrations\src\Connectors\Slack\Elsa.Integrations.Connectors.Slack.csproj" />
+  </ItemGroup>
+
+  <!-- SharedAssemblyMajorVersionGuardTests binds, validates and matches each host's shares with Nuplane's own code (#2150). -->
+  <ItemGroup>
+    <PackageReference Include="Nuplane.Loading" />
+    <Compile Include="../../Shared/NuplaneSharedAssemblyPolicy.cs" Link="Support/NuplaneSharedAssemblyPolicy.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Include="Baselines\management-api.openapi.yaml"
+          Link="Contracts\management-api.openapi.yaml"
+          CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../../../modules/Weaver/src/Dashboard/Elsa.Weaver.Dashboard.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../../modules/Examples/src/Acme.Processing/Module/Acme.Processing.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../../modules/Identity/src/ExternalAuthentication/Elsa.Foundation.Identity.ExternalAuthentication/Elsa.Foundation.Identity.ExternalAuthentication.csproj" />
+    <ProjectReference Include="../../../modules/Identity/src/ExternalAuthentication/Oidc/Elsa.Foundation.Identity.ExternalAuthentication.Oidc.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../../../modules/Identity/src/ExternalAuthentication/Persistence/EntityFrameworkCore/Elsa.Foundation.Identity.ExternalAuthentication.Persistence.EntityFrameworkCore.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../../../modules/Identity/src/ExternalAuthentication/Api/Elsa.Foundation.Identity.ExternalAuthentication.Api.csproj" />
+  </ItemGroup>
+
+</Project>

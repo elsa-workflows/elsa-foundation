@@ -9,7 +9,7 @@ from uuid import uuid4
 
 
 REPOSITORY = Path(__file__).resolve().parents[2]
-IMPORT_FIXTURES = REPOSITORY / "extensions/Elsa3/tests/Activities/Design/Import/Integration/Tests/Fixtures"
+IMPORT_FIXTURES = REPOSITORY / "modules/Elsa3/tests/Activities/Design/Import/Integration/Tests/Fixtures"
 
 
 class ProfileRequestError(RuntimeError):

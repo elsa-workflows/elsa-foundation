@@ -1,0 +1,35 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <IsTestProject>true</IsTestProject>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="../../../../../foundation/Serialization/tests/HashVectors/s13-integration-hash-vectors.json" LogicalName="s13-integration-hash-vectors.json" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="xunit" />
+    <PackageReference Include="xunit.runner.visualstudio" />
+    <PackageReference Include="coverlet.collector" />
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!--
+      US1 (spec 145): the engine composes standalone. This test project references ONLY the
+      endpoint-free engine and the Core contracts it asserts on — no …Publishing.Api, no
+      Elsa.Api.FastEndpoints — so the absence of transport/authorization is proven by construction,
+      not just by assertion.
+    -->
+    <ProjectReference Include="..\..\..\src\Publishing\Elsa.Workflows.Publishing\Elsa.Workflows.Publishing.csproj" />
+    <ProjectReference Include="..\..\..\src\Publishing\Core\Elsa.Workflows.Publishing.Core.csproj" />
+    <ProjectReference Include="..\..\..\..\..\engine\src\Runtime\Core\Elsa.Workflows.Runtime.Core.csproj" />
+    <ProjectReference Include="..\..\..\src\Publishing\Api\Elsa.Workflows.Publishing.Api.csproj" />
+    <ProjectReference Include="..\..\..\..\..\foundation\Mediator\src\Core\Elsa.Mediator.Core.csproj" />
+    <ProjectReference Include="..\..\..\..\..\foundation\Serialization\tests\Testing\Elsa.Serialization.Testing.csproj" />
+    <ProjectReference Include="..\..\..\..\..\tests\Testing\Elsa.Testing.csproj" />
+  </ItemGroup>
+
+</Project>

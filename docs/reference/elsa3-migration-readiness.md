@@ -3,10 +3,10 @@
 What to check and change in Elsa 3 workflows **before** exporting them for the Elsa 4 collection import, so that the
 import applies and every imported reusable activity publishes and runs. It covers workflows marked **Usable as
 activity** (reusable workflows) and the workflows that call them. General conversion rules for every Elsa 3 activity are
-in the [Elsa 3 mapping README](../../extensions/Elsa3/src/Mapping/README.md#behaviour-worth-knowing).
+in the [Elsa 3 mapping README](../../modules/Elsa3/src/Mapping/README.md#behaviour-worth-knowing).
 
 This page describes the import as of specs 246, 247 and 248 (2026-10-20). JavaScript and Liquid rules for every workflow
-are in the README's [Migrating Elsa 3 JavaScript](../../extensions/Elsa3/src/Mapping/README.md#migrating-elsa-3-javascript);
+are in the README's [Migrating Elsa 3 JavaScript](../../modules/Elsa3/src/Mapping/README.md#migrating-elsa-3-javascript);
 this page adds what differs inside a reusable workflow. Each check names the diagnostic code the import reports if it is
 not met. Every code comes with a message and guidance
 in the API response; this page is the checklist, the response is the authority for one case.
@@ -34,7 +34,7 @@ services.AddSingleton(new IncidentStrategyCatalogOptions
 ```
 
 Or set the strategy on each workflow in Elsa 3 before exporting, so the converter fixes it on the workflow. The other
-workflow options are listed in the mapping README's [behaviour notes](../../extensions/Elsa3/src/Mapping/README.md#behaviour-worth-knowing).
+workflow options are listed in the mapping README's [behaviour notes](../../modules/Elsa3/src/Mapping/README.md#behaviour-worth-knowing).
 
 ## Nulls and missing starting values (S-2)
 
@@ -167,7 +167,7 @@ Correlate and Set Name (spec 1244), and does not for Finish.
 ## When other workflows also start a reusable workflow by its id
 
 Ask the import to create a workflow for it too:
-[A reusable workflow that is also started by its id](../../extensions/Elsa3/src/Mapping/README.md#a-reusable-workflow-that-is-also-started-by-its-id).
+[A reusable workflow that is also started by its id](../../modules/Elsa3/src/Mapping/README.md#a-reusable-workflow-that-is-also-started-by-its-id).
 
 ## When a reusable workflow cannot meet the checklist yet
 
@@ -246,7 +246,7 @@ the receipt.
 ## Import from a folder at engine start
 
 Instead of uploading, a host can import a folder of Elsa 3 exports every time it starts, with
-[`Elsa3JsonReconciliation`](../../extensions/Elsa3/src/Activities/Design/Import/Reconciliation/README.md) (spec 235). It
+[`Elsa3JsonReconciliation`](../../modules/Elsa3/src/Activities/Design/Import/Reconciliation/README.md) (spec 235). It
 runs the same import, so every check on this page applies, and it also publishes the imported workflows. What differs:
 
 - A workflow the import refuses is skipped with its code, together with every workflow that uses it, and the rest is
@@ -260,7 +260,7 @@ runs the same import, so every check on this page applies, and it also publishes
 ## Step workflow-state body conversion
 
 Spec 1234 adds the three direct workflow-state body setters and pending correlation/name getters documented in the
-[converter's supported body contract](../../extensions/Elsa3/src/Mapping/README.md#workflow-state-in-supported-script-bodies-spec-1234).
+[converter's supported body contract](../../modules/Elsa3/src/Mapping/README.md#workflow-state-in-supported-script-bodies-spec-1234).
 This narrows the historical setter-refusal inventory for supported inline bodies only. Input-expression writes,
 `setInput`/`setResult`, structural/background sessions, and running-workflow state set from a script in a reusable body
 remain excluded; a reusable body changes that state with its Set Output, Correlate and Set Name activities (spec 1244). A

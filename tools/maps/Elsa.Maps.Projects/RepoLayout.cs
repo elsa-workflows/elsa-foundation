@@ -11,9 +11,10 @@ public static partial class RepoLayout
 {
     /// <summary>
     /// A path inside a folder that holds backend projects. The versioning calculator also reads older commits, so the
-    /// folders of earlier layouts (<c>server/essentials</c>, <c>apps</c>, and the capitalised names) stay in the rule.
+    /// second line keeps the folders of earlier layouts.
     /// </summary>
-    [GeneratedRegex("^((server/)?([Ee]ssentials/(src|tests|apps)|apps)|[Ee]xtensions/[^/]+/(src|tests))/")]
+    [GeneratedRegex("^(((engine|hosts|(foundation|modules)/[^/]+)/(src|tests)|tests)" +
+                    "|(server/)?([Ee]ssentials/(src|tests|apps)|apps)|[Ee]xtensions/[^/]+/(src|tests))/")]
     private static partial Regex BackendFolder { get; }
 
     /// <summary>True for a project that builds the backend or tests it.</summary>

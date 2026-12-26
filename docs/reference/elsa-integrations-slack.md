@@ -1,7 +1,7 @@
 # Slack connector (#3322)
 
 `Elsa.Integrations.Connectors.Slack` ships Slack Web API activities on
-[`Elsa.Integrations.Sdk`](../../extensions/Integrations/README.md). Auth is the foundation
+[`Elsa.Integrations.Sdk`](../../modules/Integrations/README.md). Auth is the foundation
 `http` connection plus the generic [`oauth2` scheme](elsa-integrations-oauth2.md). Bring your
 own Slack app. There are no Valence client ids, redirect defaults, or app manifests in this
 repository.
@@ -10,7 +10,7 @@ repository.
 
 1. Open [https://api.slack.com/apps](https://api.slack.com/apps) and create an app **From scratch**.
 2. Under **OAuth & Permissions**, add the bot token scopes your workflows need
-   (see the activity table in the [package README](../../extensions/Integrations/src/Connectors/Slack/README.md)).
+   (see the activity table in the [package README](../../modules/Integrations/src/Connectors/Slack/README.md)).
 3. Set the redirect URL to:
 
    `{PublicBaseUrl}/_elsa/connections/oauth/callback`

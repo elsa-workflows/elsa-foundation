@@ -137,7 +137,7 @@ class Graph:
     references: dict[str, set[str]]
     # (path, consuming project, places): a consumer reads that file, or the files under that directory, from outside
     # its own directory. A claim on a file, or on a directory that holds no project, places the paths it covers: they
-    # select the consumer instead of everything. A broader claim (`essentials/src`, `specs`) adds the consumer but never
+    # select the consumer instead of everything. A broader claim (`modules`, `specs`) adds the consumer but never
     # stops a path it covers from selecting everything.
     claims: list[tuple[str, str, bool]]
     shared_imports: set[str]
@@ -439,7 +439,7 @@ def fixture_tree() -> Tree:
         "Elsa.Server.slnx": "".join(f'<Project Path="{p}" />' for p in (
             "src/Core/Core.csproj", "src/Leaf/Leaf.csproj", "src/Mid/Mid.csproj", "src/Orphan/Orphan.csproj",
             "tests/Core/Core.Tests.csproj", "tests/Leaf/Leaf.Tests.csproj", "tests/Mid/Mid.Tests.csproj",
-            "tests/Arch/Arch.Tests.csproj", "server/apps/Host/Host.csproj")),
+            "tests/Arch/Arch.Tests.csproj", "hosts/src/Host/Host.csproj")),
         "Elsa.Server.Core.slnf": json.dumps({"solution": {"projects": ["src\\Core\\Core.csproj"]}}),
         "src/Core/Core.csproj": _csproj(),
         "src/Core/Thing.cs": "",
@@ -451,8 +451,8 @@ def fixture_tree() -> Tree:
         "src/Mid/Mid.cs": "",
         "src/Orphan/Orphan.csproj": _csproj(),
         "src/Orphan/Orphan.cs": "",
-        "server/apps/Shared.targets": "<Project />",
-        "server/apps/Host/Host.csproj": _csproj("../../../src/Mid/Mid.csproj", extra=(
+        "hosts/src/Shared.targets": "<Project />",
+        "hosts/src/Host/Host.csproj": _csproj("../../../src/Mid/Mid.csproj", extra=(
             '<Compile Include="../../../e2e/Probe.cs" />'
             '<Import Project="$(MSBuildThisFileDirectory)../Shared.targets" />')),
         "e2e/Probe.cs": "",
@@ -464,7 +464,7 @@ def fixture_tree() -> Tree:
         "tests/Mid/Reads.cs": 'var p = Path.Combine(root, "studio", "src", "fixture.json");',
         "tests/Host/Host.Tests.csproj": _csproj(extra=(
             '<PropertyGroup><HostProject>$([System.IO.Path]::GetFullPath(\'$(MSBuildProjectDirectory)/'
-            '../../server/apps/Host/Host.csproj\'))</HostProject></PropertyGroup>')),
+            '../../hosts/src/Host/Host.csproj\'))</HostProject></PropertyGroup>')),
         "tests/Arch/Arch.Tests.csproj": _csproj("../../src/Core/Core.csproj"),
         "tests/Store/Store.Tests.csproj": _csproj(extra='<Compile Include="../Shared/*.cs" />'),
         "tests/Shared/Reader.cs": 'var db = Path.Combine(FindRoot(),\n    "fixtures", "store", "v1.db");',
@@ -505,16 +505,16 @@ def self_test() -> int:
     d = run("src/Core/Thing.cs")
     check("core: every dependent, backslash references included",
           not d.everything and {"tests/Core/Core.Tests.csproj", "tests/Leaf/Leaf.Tests.csproj", "tests/Mid/Mid.Tests.csproj",
-                                "tests/Host/Host.Tests.csproj", "server/apps/Host/Host.csproj"} <= d.affected)
+                                "tests/Host/Host.Tests.csproj", "hosts/src/Host/Host.csproj"} <= d.affected)
     d = run("src/Mid/Mid.cs")
     check("a path property to a project is a reference", "tests/Host/Host.Tests.csproj" in d.affected)
     d = run("specs/9-x/evidence/a.json", "src/Leaf/Leaf.cs")
     check("glob evidence maps to its consumer", not d.everything and "tests/Leaf/Leaf.Tests.csproj" in d.affected)
     d = run("e2e/Probe.cs")
-    check("a linked Compile item is placed in its consumer", not d.everything and "server/apps/Host/Host.csproj" in d.affected
+    check("a linked Compile item is placed in its consumer", not d.everything and "hosts/src/Host/Host.csproj" in d.affected
           and "tests/Host/Host.Tests.csproj" in d.affected)
-    d = run("server/apps/Shared.targets")
-    check("an imported .targets maps to its importer", not d.everything and "server/apps/Host/Host.csproj" in d.affected)
+    d = run("hosts/src/Shared.targets")
+    check("an imported .targets maps to its importer", not d.everything and "hosts/src/Host/Host.csproj" in d.affected)
     d = run("studio/src/fixture.json")
     check("a C# Path.Combine reader is a consumer", not d.everything and "tests/Mid/Mid.Tests.csproj" in d.affected)
     d = run("studio/package.json", "studio/src/Studio.Core/Page.razor")

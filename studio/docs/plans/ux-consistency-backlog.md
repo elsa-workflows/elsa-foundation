@@ -126,15 +126,15 @@ The narrow viewport table above also records the A2 menu, dock, activity authori
 
 | Short | Path from the repository root |
 |---|---|
-| `WF` | `extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src` |
+| `WF` | `modules/Workflows/studio/Elsa.Studio.Workflows/Client/src` |
 | `H` | `studio/src/essentials/Elsa.Studio.Hosting/Client/src/app` |
 | `KIT` | `studio/ui/src` |
-| `DASH` | `extensions/Dashboard/studio/Elsa.Studio.Dashboard/Client/src` |
+| `DASH` | `modules/Dashboard/studio/Elsa.Studio.Dashboard/Client/src` |
 | `BACK` | `studio/src/essentials/Elsa.Studio.Backends/Client/src` |
-| `EXT/<Name>` | `extensions/<Name>/studio/Elsa.Studio.<Name>/Client/src` |
+| `EXT/<Name>` | `modules/<Name>/studio/Elsa.Studio.<Name>/Client/src` |
 
-Exceptions to the `EXT` pattern: Identity is `extensions/Identity/studio/Elsa.Studio.Identity.ExternalAuthentication/Client/src`,
-Weaver is `extensions/Weaver/studio/Elsa.Studio.Weaver.Workflows/Client/src`, and Extension Builder
+Exceptions to the `EXT` pattern: Identity is `modules/Identity/studio/Elsa.Studio.Identity.ExternalAuthentication/Client/src`,
+Weaver is `modules/Weaver/studio/Elsa.Studio.Weaver.Workflows/Client/src`, and Extension Builder
 keeps its components under `EXT/ExtensionBuilder/extension-builder/`.
 
 ## Owner decisions

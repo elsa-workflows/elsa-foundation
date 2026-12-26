@@ -59,7 +59,7 @@ The same checkout retains the classic in-memory run-health aggregation tests.
 ```sh
 (
   cd "$archive/source"
-  dotnet test essentials/tests/Workflows/Dashboard/Tests/Elsa.Workflows.Dashboard.Tests.csproj -c Release -p:RestoreLockedMode=true \
+  dotnet test modules/Workflows.Dashboard/tests/Tests/Elsa.Workflows.Dashboard.Tests.csproj -c Release -p:RestoreLockedMode=true \
     --filter FullyQualifiedName~WorkflowRunHealthServiceTests
 )
 ```

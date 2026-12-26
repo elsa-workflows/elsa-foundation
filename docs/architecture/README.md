@@ -43,7 +43,7 @@ The walkthrough's data cards link to the storage reference. Its ownership chapte
 
 ## Implementation and evidence
 
-- [Installed Actor Foundation packages](../../essentials/src/ActorFoundation/README.md) and [workflow hosting composition](../../essentials/src/Workflows/Runtime/KernelHosting/).
+- [Installed Actor Foundation packages](../../engine/src/ActorFoundation/README.md) and [workflow hosting composition](../../modules/Workflows/src/Runtime/KernelHosting/).
 - [Retained Curated production journeys on both providers](https://github.com/elsa-workflows/elsa-foundation/issues/4229#issuecomment-7231333589).
 - [K14 retirement inventory](https://github.com/elsa-workflows/elsa-foundation/issues/4229#issuecomment-7231865702) and [first production removal](https://github.com/elsa-workflows/elsa-foundation/issues/4229#issuecomment-7232157480).
 

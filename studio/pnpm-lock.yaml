@@ -73,7 +73,7 @@ importers:
         specifier: ^2.1.8
         version: 2.1.9(jsdom@25.0.1)
 
-  ../extensions/Agent/studio/Elsa.Studio.Agent/Client:
+  ../modules/Agent/studio/Elsa.Studio.Agent/Client:
     dependencies:
       '@elsa-workflows/studio-sdk':
         specifier: workspace:*
@@ -113,7 +113,7 @@ importers:
         specifier: ^2.1.8
         version: 2.1.9(jsdom@25.0.1)
 
-  ../extensions/Attention/studio/Elsa.Studio.Attention/Client:
+  ../modules/Attention/studio/Elsa.Studio.Attention/Client:
     dependencies:
       '@elsa-workflows/studio-sdk':
         specifier: workspace:*
@@ -144,7 +144,7 @@ importers:
         specifier: ^2.1.8
         version: 2.1.9(jsdom@25.0.1)
 
-  ../extensions/Connections/studio/Elsa.Studio.Connections/Client:
+  ../modules/Connections/studio/Elsa.Studio.Connections/Client:
     dependencies:
       '@elsa-workflows/studio-sdk':
         specifier: workspace:*
@@ -178,7 +178,7 @@ importers:
         specifier: ^2.1.8
         version: 2.1.9(jsdom@25.0.1)
 
-  ../extensions/ConsoleStream/studio/Elsa.Studio.ConsoleStream/Client:
+  ../modules/ConsoleStream/studio/Elsa.Studio.ConsoleStream/Client:
     dependencies:
       '@elsa-workflows/studio-sdk':
         specifier: workspace:*
@@ -212,7 +212,7 @@ importers:
         specifier: ^2.1.8
         version: 2.1.9(jsdom@25.0.1)
 
-  ../extensions/Dashboard/studio/Elsa.Studio.Dashboard/Client:
+  ../modules/Dashboard/studio/Elsa.Studio.Dashboard/Client:
     dependencies:
       '@elsa-workflows/studio-sdk':
         specifier: workspace:*
@@ -246,7 +246,7 @@ importers:
         specifier: ^2.1.8
         version: 2.1.9(jsdom@25.0.1)
 
-  ../extensions/Decisions/studio/Elsa.Studio.Decisions/Client:
+  ../modules/Decisions/studio/Elsa.Studio.Decisions/Client:
     dependencies:
       '@elsa-workflows/studio-sdk':
         specifier: workspace:*
@@ -280,7 +280,7 @@ importers:
         specifier: ^2.1.8
         version: 2.1.9(jsdom@25.0.1)
 
-  ../extensions/Diagnostics.OpenTelemetry/studio/Elsa.Studio.Diagnostics.OpenTelemetry/Client:
+  ../modules/Diagnostics.OpenTelemetry/studio/Elsa.Studio.Diagnostics.OpenTelemetry/Client:
     dependencies:
       '@elsa-workflows/studio-sdk':
         specifier: workspace:*
@@ -311,7 +311,7 @@ importers:
         specifier: ^2.1.8
         version: 2.1.9(jsdom@25.0.1)
 
-  ../extensions/Diagnostics.StructuredLogs/studio/Elsa.Studio.Diagnostics.StructuredLogs/Client:
+  ../modules/Diagnostics.StructuredLogs/studio/Elsa.Studio.Diagnostics.StructuredLogs/Client:
     dependencies:
       '@elsa-workflows/studio-sdk':
         specifier: workspace:*
@@ -342,7 +342,7 @@ importers:
         specifier: ^2.1.8
         version: 2.1.9(jsdom@25.0.1)
 
-  ../extensions/Elsa3/studio/Elsa.Studio.Elsa3Import/Client:
+  ../modules/Elsa3/studio/Elsa.Studio.Elsa3Import/Client:
     dependencies:
       '@elsa-workflows/studio-sdk':
         specifier: workspace:*
@@ -376,7 +376,7 @@ importers:
         specifier: ^2.1.8
         version: 2.1.9(jsdom@25.0.1)
 
-  ../extensions/ExpressionEditors.JavaScript/studio/Elsa.Studio.ExpressionEditors.JavaScript/Client:
+  ../modules/ExpressionEditors.JavaScript/studio/Elsa.Studio.ExpressionEditors.JavaScript/Client:
     dependencies:
       '@elsa-workflows/studio-code-editor':
         specifier: workspace:*
@@ -404,7 +404,7 @@ importers:
         specifier: ^2.1.8
         version: 2.1.9(jsdom@25.0.1)
 
-  ../extensions/ExpressionEditors.Liquid/studio/Elsa.Studio.ExpressionEditors.Liquid/Client:
+  ../modules/ExpressionEditors.Liquid/studio/Elsa.Studio.ExpressionEditors.Liquid/Client:
     dependencies:
       '@codemirror/lang-liquid':
         specifier: 6.3.2
@@ -432,7 +432,7 @@ importers:
         specifier: ^2.1.8
         version: 2.1.9(jsdom@25.0.1)
 
-  ../extensions/ExtensionBuilder/studio/Elsa.Studio.ExtensionBuilder/Client:
+  ../modules/ExtensionBuilder/studio/Elsa.Studio.ExtensionBuilder/Client:
     dependencies:
       '@elsa-workflows/studio-code-editor':
         specifier: workspace:*
@@ -469,7 +469,7 @@ importers:
         specifier: ^2.1.8
         version: 2.1.9(jsdom@25.0.1)
 
-  ../extensions/FeatureManagement/studio/Elsa.Studio.FeatureManagement/Client:
+  ../modules/FeatureManagement/studio/Elsa.Studio.FeatureManagement/Client:
     dependencies:
       '@elsa-workflows/studio-sdk':
         specifier: workspace:*
@@ -503,7 +503,7 @@ importers:
         specifier: ^2.1.8
         version: 2.1.9(jsdom@25.0.1)
 
-  ../extensions/Identity/studio/Elsa.Studio.Identity.ExternalAuthentication/Client:
+  ../modules/Identity/studio/Elsa.Studio.Identity.ExternalAuthentication/Client:
     dependencies:
       '@elsa-workflows/studio-sdk':
         specifier: workspace:*
@@ -537,7 +537,7 @@ importers:
         specifier: ^2.1.8
         version: 2.1.9(jsdom@25.0.1)
 
-  ../extensions/Samples.WeatherForecast/studio/Elsa.Studio.Samples.WeatherForecast/Client:
+  ../modules/Samples.WeatherForecast/studio/Elsa.Studio.Samples.WeatherForecast/Client:
     dependencies:
       '@elsa-workflows/studio-sdk':
         specifier: workspace:*
@@ -565,7 +565,7 @@ importers:
         specifier: ^2.1.8
         version: 2.1.9(jsdom@25.0.1)
 
-  ../extensions/Secrets/studio/Elsa.Studio.Secrets/Client:
+  ../modules/Secrets/studio/Elsa.Studio.Secrets/Client:
     dependencies:
       '@elsa-workflows/studio-sdk':
         specifier: workspace:*
@@ -602,7 +602,7 @@ importers:
         specifier: ^2.1.8
         version: 2.1.9(jsdom@25.0.1)
 
-  ../extensions/UserTasks/studio/Elsa.Studio.UserTasks/Client:
+  ../modules/UserTasks/studio/Elsa.Studio.UserTasks/Client:
     dependencies:
       '@dnd-kit/core':
         specifier: ^6.3.1
@@ -651,7 +651,7 @@ importers:
         specifier: ^2.1.8
         version: 2.1.9(jsdom@25.0.1)
 
-  ../extensions/Weaver/studio/Elsa.Studio.Weaver.Workflows/Client:
+  ../modules/Weaver/studio/Elsa.Studio.Weaver.Workflows/Client:
     dependencies:
       '@elsa-workflows/studio-sdk':
         specifier: workspace:*
@@ -676,7 +676,7 @@ importers:
         specifier: ^2.1.8
         version: 2.1.9(jsdom@25.0.1)
 
-  ../extensions/Workflows.Dashboard/studio/Elsa.Studio.Workflows.Dashboard/Client:
+  ../modules/Workflows.Dashboard/studio/Elsa.Studio.Workflows.Dashboard/Client:
     dependencies:
       '@elsa-workflows/studio-sdk':
         specifier: workspace:*
@@ -710,7 +710,7 @@ importers:
         specifier: ^2.1.8
         version: 2.1.9(jsdom@25.0.1)
 
-  ../extensions/Workflows/studio/Elsa.Studio.Workflows/Client:
+  ../modules/Workflows/studio/Elsa.Studio.Workflows/Client:
     dependencies:
       '@elsa-workflows/studio-code-editor':
         specifier: workspace:*
@@ -775,7 +775,7 @@ importers:
         version: link:../../ui
       '@elsa-workflows/studio-workflows':
         specifier: workspace:*
-        version: link:../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client
+        version: link:../../../modules/Workflows/studio/Elsa.Studio.Workflows/Client
       '@tanstack/react-query':
         specifier: ^5.101.0
         version: 5.101.0(react@19.2.7)

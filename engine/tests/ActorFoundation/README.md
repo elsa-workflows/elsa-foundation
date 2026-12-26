@@ -1,0 +1,71 @@
+# Engine checks
+
+Checks of the workflow engine's actor foundation: the actor runtime, the durable actors on it, and the stores they run on.
+Most of them are command-line programs, because they simulate, stress or break the engine on purpose. The
+[Kernel workflow](../../../.github/workflows/kernel.yml) runs a fast selection on a pull request that changes the engine,
+and the rest every night.
+
+| Folder | What it checks |
+|---|---|
+| `Simulation` | The whole engine in one process, with faults, crashes and takeovers chosen from a seed |
+| `Runtime/Conformance` | The actor runtime: ownership, heartbeats, the watchdog and a stress test |
+| `Store/Conformance` | The rules every store must follow, as cases and a stress test |
+| `Store/ConformanceRun` | Those rules on the in-memory store |
+| `Store/EntityFramework` | Those rules on PostgreSQL, SQL Server, MySQL and SQLite |
+| `Store/EngineRun` | Locking, deadlocks and lost connections between several sessions on a real database |
+| `Native/Run` | Workflows, HTTP, jobs and schedules on the shipped hosts |
+
+## Run one
+
+```bash
+dotnet run -c Release --project engine/tests/ActorFoundation/Store/ConformanceRun -- semantic
+dotnet run -c Release --project engine/tests/ActorFoundation/Store/EntityFramework -- postgres "$CONNECTION" semantic
+```
+
+Use a disposable database server: the checks drop and create databases. The list of `Native/Run` commands is in
+[engine-checks.json](../../../tools/ci/actor-foundation/engine-checks.json), and
+`python3 tools/ci/engine_checks.py verify` fails when a command runs nowhere.
+
+## The simulation
+
+One action happens at a time, chosen from the seed: a node takes or releases a partition, a turn runs, an answer from the
+store is lost, a process crashes, a clock jumps, an outsider sends, suspends or cancels. Invariants are checked along the
+way, and once the faults stop everything must settle. A seed fixes every choice, so a failure replays exactly:
+
+```bash
+SIM="dotnet engine/tests/ActorFoundation/Simulation/bin/Release/net10.0/Kernel.Sim.dll"
+$SIM --seeds 20000                       # the engine alone
+$SIM --native --seeds 20000              # with workflows in the mix
+$SIM --seed 22 --flaw TrialPerPartition  # replay one seed with one rule switched off; prints a shortened trace
+$SIM --mutations --seeds 20000           # switch off every rule in turn: each must be caught
+```
+
+Two mutations, `FenceWithoutPosition` and `DeleteWithoutCount`, are caught only together with the rule that covers them.
+[mutation_gate.py](../../../tools/ci/mutation_gate.py) allows exactly those.
+
+## Before and after a refactor
+
+A change that claims to keep behavior gives the same output for these, apart from times:
+
+```bash
+$SIM --seeds 200000 --digests before.txt
+$SIM --native --seeds 20000 --actions 1000 --digests before-native.txt
+$SIM --mutations --seeds 20000
+$SIM --native-mutations --seeds 20000
+```
+
+The first two print a digest, and that is what must stay the same. The counts beside it cannot tell two engines apart:
+a seed that breaks no invariant always counts the same actions. A seed's digest covers every act and its outcome,
+every store call a worker sent and its answer, every turn and the messages it took, every reply sent to a caller, and
+at the end what each caller got and the store's rows.
+
+`--digests` writes one line per seed, so `diff before.txt after.txt` names the seeds that differ. For one of them,
+`--seed N --trace file` writes the lines behind its digest, and a `diff` of two traces shows the first call that
+differs. `--digest-check` shows that the digest sees a change which no invariant catches.
+
+The digest does not cover what the simulation does not run: real threads, real databases and the shipped job path.
+
+Run the store conformance on the affected databases as well.
+
+The design notes, measurements and experiments that led to the engine are at the commit
+[28911f13c6](https://github.com/elsa-workflows/elsa-foundation/tree/28911f13c6831438b7e8bd54071bca4ead7a3fe9/prototypes/kernel-model).

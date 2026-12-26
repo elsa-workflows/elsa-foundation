@@ -44,7 +44,7 @@ In Foundation Host and Workbench, a persistence resource can select another data
 
 Remove `Provider`, `ConnectionName` and `ConnectionString` from those features: a shell that sets both refuses to start. Workbench's own `shells.json` sets a provider and a connection string on the Structured Logs and OpenTelemetry stores, so remove those too.
 
-While a shell uses a resource, Studio's feature editor refuses to change its features. Edit the configuration and reload the shell instead. The [persistence README](../essentials/src/Persistence/EntityFramework/README.md#shared-persistence-resources) names the features that take part. The kernel still needs its own `Provider`, as above.
+While a shell uses a resource, Studio's feature editor refuses to change its features. Edit the configuration and reload the shell instead. The [persistence README](../foundation/Persistence/src/EntityFramework/README.md#shared-persistence-resources) names the features that take part. The kernel still needs its own `Provider`, as above.
 
 ## A separate kernel database
 
@@ -71,7 +71,7 @@ Every Elsa EF module and the kernel add the following Npgsql settings to the Pos
 | `Minimum Pool Size` | 4 | Keeps the local owners' connections open while idle. Not added when the string sets a `Maximum Pool Size`. |
 | `Options` | `-c jit=off` | Turns JIT compilation off for Elsa's connections. PostgreSQL compiles a statement whose estimated cost passes `jit_above_cost` again on every run, which costs far more than the short statements of the stores take to run. Set `Options=` to send no server options, for example behind a PgBouncer that does not accept them, and turn JIT off on the server instead with `ALTER DATABASE <name> SET jit = off` or `ALTER ROLE <name> SET jit = off`. Not added where the process sets `PGOPTIONS`: Npgsql sends that only when the connection string has no `Options`, so put `-c jit=off` in it there. |
 
-The host-wide [schema](../essentials/src/Persistence/EntityFramework/README.md#putting-elsa-in-its-own-schema-operator-setting) also becomes the connection's `Search Path`, in place of any that the string sets.
+The host-wide [schema](../foundation/Persistence/src/EntityFramework/README.md#putting-elsa-in-its-own-schema-operator-setting) also becomes the connection's `Search Path`, in place of any that the string sets.
 
 All Elsa modules and the kernel apply the same defaults to the same connection string. They therefore keep one pool, and the kernel still sees the same connection string as the Runtime store.
 

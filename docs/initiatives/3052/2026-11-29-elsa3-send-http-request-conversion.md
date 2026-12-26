@@ -9,8 +9,8 @@ Sources:
 - Elsa 3.6.3: `src/modules/Elsa.Http/Activities/SendHttpRequestBase.cs`, `FlowSendHttpRequest.cs`,
   `SendHttpRequest.cs`, `ContentWriters/*`, `Parsers/*`, `Models/HttpHeaders.cs`,
   `Extensions/HttpActivityExecutionContextExtensions.cs`.
-- Elsa 4: `extensions/Http/src/Activities/Sending/SendHttpRequest.cs`.
-- Converter: `extensions/Elsa3/src/Mapping/ActivityMap/Elsa3BuiltInActivityMap.Entries.cs` (`SendHttpRequest(...)`),
+- Elsa 4: `modules/Http/src/Elsa.Activities.Http/Sending/SendHttpRequest.cs`.
+- Converter: `modules/Elsa3/src/Mapping/ActivityMap/Elsa3BuiltInActivityMap.Entries.cs` (`SendHttpRequest(...)`),
   `Conversion/Elsa3ActivityNormalizer.cs`, `Conversion/Elsa3ActivityNormalizer.MemberDefaults.cs`,
   `Services/Elsa3ValueFlowLowerer.cs`.
 

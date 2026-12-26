@@ -1030,7 +1030,7 @@ def run(output, journey=None, studio_root=None, composition='normal', *, shard=N
     selected = selected_journeys(journey, composition)
     fixture_built = False
     owned_processes = {}
-    backend_project = ROOT / 'server/apps/Elsa.Workbench.Host/Elsa.Workbench.Host.csproj'
+    backend_project = ROOT / 'hosts/src/Elsa.Workbench.Host/Elsa.Workbench.Host.csproj'
     report = {'sourceSha': sha, 'headSha': head, 'dirty': bool(dirty),
               'kind': 'composed-source', 'studioSourceSha': studio_sha, 'studioDirty': bool(studio_dirty), 'startedAt': time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime()),
               'status': 'failed', 'stage': 'build', 'visualApproval': 'requires independent review',
@@ -1054,7 +1054,7 @@ def run(output, journey=None, studio_root=None, composition='normal', *, shard=N
             backend_command.append('-p:ElsaStepStateAcceptanceProbe=true')
         command(backend_command, output / 'backend-build.log')
         build_frontend(studio_product, output)
-        workflow_module = studio_product.parent / 'extensions/Workflows/studio/Elsa.Studio.Workflows'
+        workflow_module = studio_product.parent / 'modules/Workflows/studio/Elsa.Studio.Workflows'
         workflow_assets = fingerprints(workflow_module / 'wwwroot/studio/modules/workflows')
         report['workflowSourceAssets'] = workflow_assets
         copy_assets = {}

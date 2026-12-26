@@ -22,7 +22,7 @@ import threading
 import time
 
 ROOT = Path(__file__).resolve().parents[2]
-STORE_VERSIONS = ROOT / 'essentials/src/ActorFoundation/BuiltIn/Store/EntityFrameworkCore/EfStore.Versions.cs'
+STORE_VERSIONS = ROOT / 'engine/src/ActorFoundation/BuiltIn/Store/EntityFrameworkCore/EfStore.Versions.cs'
 
 # Share the acceptance runner's process ownership, readiness, clean-environment and copy guards.
 _spec = importlib.util.spec_from_file_location('current_acceptance_runner', ROOT / 'tools/ux-acceptance/run.py')
@@ -328,7 +328,7 @@ def run(output, journey=None, provider='postgres', history_authority=False, *, i
     try:
         if dirty:
             raise ValueError('Commit source changes before acceptance; a dirty run cannot certify a revision')
-        backend_project = ROOT / 'server/apps/Elsa.Workbench.Host/Elsa.Workbench.Host.csproj'
+        backend_project = ROOT / 'hosts/src/Elsa.Workbench.Host/Elsa.Workbench.Host.csproj'
         studio_project = ROOT / 'studio/src/apps/Elsa.Studio.Workbench.Host/Elsa.Studio.Workbench.Host.csproj'
         build = ['-p:RestoreLockedMode=true', '-v:q', '-nologo', '-m:1', '-p:BuildInParallel=false', '/nr:false']
         if installed_foundation_host:

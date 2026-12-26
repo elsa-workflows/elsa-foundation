@@ -1,11 +1,11 @@
 import React, { useState } from "react";
 import { ReactFlow } from "@xyflow/react";
-import { buildExecutableActivityGraph } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/executables/executableGraph";
-import { buildExecutableInspectorCanvas } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/executables/WorkflowExecutableInspector";
-import { buildInstanceCanvas } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/runs/WorkflowInstances";
-import { nodeTypes, edgeTypes } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/canvas/graph";
-import { bpmnActivity, sequenceActivity, setVariableActivity, setOutputActivity, writeLine } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/__tests__/fixtures";
-import type { WorkflowExecutableNode, WorkflowInstanceDetails, WorkflowDefinitionVersionDetails } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/workflow-model/workflowTypes";
+import { buildExecutableActivityGraph } from "../../../modules/Workflows/studio/Elsa.Studio.Workflows/Client/src/executables/executableGraph";
+import { buildExecutableInspectorCanvas } from "../../../modules/Workflows/studio/Elsa.Studio.Workflows/Client/src/executables/WorkflowExecutableInspector";
+import { buildInstanceCanvas } from "../../../modules/Workflows/studio/Elsa.Studio.Workflows/Client/src/runs/WorkflowInstances";
+import { nodeTypes, edgeTypes } from "../../../modules/Workflows/studio/Elsa.Studio.Workflows/Client/src/canvas/graph";
+import { bpmnActivity, sequenceActivity, setVariableActivity, setOutputActivity, writeLine } from "../../../modules/Workflows/studio/Elsa.Studio.Workflows/Client/src/__tests__/fixtures";
+import type { WorkflowExecutableNode, WorkflowInstanceDetails, WorkflowDefinitionVersionDetails } from "../../../modules/Workflows/studio/Elsa.Studio.Workflows/Client/src/workflow-model/workflowTypes";
 
 function leaf(id: string, type: string): WorkflowExecutableNode {
   return { executableNodeId: id, authoredActivityId: id, activityType: type, activityTypeVersion: "1.0.0", childSlots: [] };

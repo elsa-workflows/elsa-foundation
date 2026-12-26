@@ -1,6 +1,6 @@
 import { expect, type Page, type TestInfo } from "@playwright/test";
 import type { Capture, CorePreviewStack, Receipt } from "./corePreviewSmokeJourney";
-import type { WorkflowInstanceDetails, WorkflowTestRunView } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/workflow-model/workflowTypes";
+import type { WorkflowInstanceDetails, WorkflowTestRunView } from "../../../modules/Workflows/studio/Elsa.Studio.Workflows/Client/src/workflow-model/workflowTypes";
 import { runRow } from "./runRow";
 import { saveWorkflow } from "../workflowEditor";
 

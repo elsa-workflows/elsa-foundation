@@ -3,7 +3,7 @@
 # Every number is a cheap, deterministic count over the working tree; trends matter, not exact values.
 #
 # Usage: quality-metrics.sh [repo-root] [--by-domain]
-#   --by-domain  also prints the public-type count per domain folder of essentials/src, each Workflows.* folder
+#   --by-domain  also prints the public-type count per folder of the backend, each folder of the engine
 #                counted as its own domain, as the before/after evidence of a domain's internal-by-default change.
 # Called by tools/repo-hygiene/hygiene.sh for the weekly report; safe to run locally.
 
@@ -25,22 +25,21 @@ grep_ok() { grep "$@" || [[ $? -eq 1 ]]; }
 # /dev/null keeps grep and cat off stdin when a file list is empty.
 count() { grep_ok -hEc "$1" /dev/null "${@:2}" | awk '{s+=$1} END {print s+0}'; }
 
-mapfile -t essentials < <(cs_files essentials/src)
-# Production and test files are disjoint, so a file under src/**/tests is counted once, as a test.
-backend_roots=(essentials/src server essentials/tests extensions)
-mapfile -t src_all < <(cs_files "${backend_roots[@]}" -not -path '*/tests/*' -not -path '*/studio/*')
-mapfile -t tests_all < <(cs_files "${backend_roots[@]}" -path '*/tests/*' -not -path '*/studio/*')
+backend=(foundation engine modules hosts tests)
+# A file in a tests folder is a test, also when that folder is inside src.
+mapfile -t src_all < <(cs_files "${backend[@]}" -not -path '*/tests/*' -not -path 'tests/*' -not -path '*/studio/*')
+mapfile -t tests_all < <(cs_files "${backend[@]}" \( -path '*/tests/*' -o -path 'tests/*' \) -not -path '*/studio/*')
 # Test classes can sit in a Migrations folder (EF migration tests); count their methods, not generated migration LOC.
-mapfile -t test_classes < <(find "${backend_roots[@]}" -name '*.cs' -not -path '*/obj/*' -not -path '*/bin/*' -path '*/tests/*' -not -path '*/studio/*')
+mapfile -t test_classes < <(find "${backend[@]}" -name '*.cs' -not -path '*/obj/*' -not -path '*/bin/*' \( -path '*/tests/*' -o -path 'tests/*' \) -not -path '*/studio/*')
 
 type_decl='^\s*((public|internal|private|protected|file)\s+)?((sealed|static|abstract|partial|readonly|unsafe|ref)\s+)*(class|record|struct|interface|enum|delegate)\s'
 public_decl='^\s*public\s+((sealed|static|abstract|partial|readonly|unsafe|ref)\s+)*(class|record|struct|interface|enum|delegate)\s'
 
-public_types=$(count "$public_decl" "${essentials[@]}")
-all_types=$(count "$type_decl" "${essentials[@]}")
+public_types=$(count "$public_decl" "${src_all[@]}")
+all_types=$(count "$type_decl" "${src_all[@]}")
 pct=$(( all_types > 0 ? public_types * 100 / all_types : 0 ))
 
-prod_projects=$(find "${backend_roots[@]}" -name '*.csproj' -not -path '*/tests/*' -not -path '*/studio/*' -not -name '*Tests.csproj' | wc -l)
+prod_projects=$(find "${backend[@]}" -name '*.csproj' -not -path '*/tests/*' -not -path '*/studio/*' -not -name '*Tests.csproj' | wc -l)
 test_loc=$(cat /dev/null "${tests_all[@]}" | wc -l)
 test_methods=$(count '^\s*\[[A-Za-z]*(Fact|Theory)[](]' "${test_classes[@]}")
 obsolete=$(count '\[Obsolete' "${src_all[@]}")
@@ -60,10 +59,10 @@ kb() {
     du -sk --exclude=bin --exclude=obj "$@" 2>/dev/null | awk '{s+=$1} END {print s+0}'
   fi
 }
-meta_kb=$(kb '' docs specs); code_kb=$(kb '^extensions/[^/]+/studio/' essentials server extensions)
+meta_kb=$(kb '' docs specs); code_kb=$(kb '^modules/[^/]+/studio/' "${backend[@]}")
 meta_pct=$(( meta_kb * 100 / (meta_kb + code_kb) ))
 
-budget_file=$(find essentials/tests extensions -name 'ef-command-budgets.json' -not -path '*/bin/*' -not -path '*/studio/*' 2>/dev/null | head -1)
+budget_file=$(find "${backend[@]}" -name 'ef-command-budgets.json' -not -path '*/bin/*' -not -path '*/studio/*' | head -1)
 if [[ -n "$budget_file" ]] && command -v jq >/dev/null; then
   ef=$(jq -r 'to_entries | map("\(.key): \(.value)") | join("; ")' "$budget_file" 2>/dev/null || echo "unreadable")
 else
@@ -75,7 +74,7 @@ cat <<MD
 
 | Metric | Value | Target |
 |---|---|---|
-| Public types in \`essentials/src\` (excluding migrations) | $public_types of $all_types ($pct%) | none, reported only (ADR 0080 D3) |
+| Public types in the backend (excluding migrations) | $public_types of $all_types ($pct%) | none, reported only (ADR 0080 D3) |
 | Production projects | $prod_projects | ~100 |
 | Test LOC / test methods | $test_loc / $test_methods | trend down |
 | \`[Obsolete]\` members in backend source | $obsolete | 0 |
@@ -95,17 +94,10 @@ domain_row() {
 if $by_domain; then
   cat <<MD
 
-### Public types per domain in \`essentials/src\` (excluding migrations)
+### Public types per folder (excluding migrations)
 
-| Domain | Public types | All types |
+| Folder | Public types | All types |
 |---|---|---|
 MD
-  for dir in essentials/src/*/; do
-    domain=$(basename "$dir")
-    if [[ "$domain" == Workflows ]]; then
-      for sub in "$dir"*/; do domain_row "Workflows.$(basename "$sub")" "$sub"; done
-    else
-      domain_row "$domain" "$dir"
-    fi
-  done
+  for dir in foundation/*/src engine/src/* modules/*/src; do domain_row "${dir%/src}" "$dir"; done
 fi

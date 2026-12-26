@@ -1,0 +1,5 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="../../../../../src/Runtime/WorkflowActor/Elsa.Workflows.Runtime.WorkflowActor.csproj" />
+  </ItemGroup>
+</Project>

@@ -1,7 +1,7 @@
 import { expect, request as browserRequest, type Page, type Response, type TestInfo } from "@playwright/test";
 import { verifyLiveHistoryRevocation } from "./corePreviewHistoryAuthority";
 import type { Capture, CorePreviewStack, Receipt } from "./corePreviewSmokeJourney";
-import type { RuntimeHistoryPage } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/runs/history/runtimeHistoryTypes";
+import type { RuntimeHistoryPage } from "../../../modules/Workflows/studio/Elsa.Studio.Workflows/Client/src/runs/history/runtimeHistoryTypes";
 
 export async function corePreviewActivityTimelineJourney(page: Page, info: TestInfo, stack: CorePreviewStack,
   capture: Capture, receipt: Receipt) {

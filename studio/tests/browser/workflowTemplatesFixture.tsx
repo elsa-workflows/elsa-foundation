@@ -3,20 +3,20 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { ShellFrame } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/shell/ShellFrame";
 import { getStudioNavigation } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/navigation/studioNavigation";
 import "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/styles.css";
-import "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/styles.css";
+import "../../../modules/Workflows/studio/Elsa.Studio.Workflows/Client/src/styles.css";
 import { createNotificationController, type StudioWeaverRegistry, type StudioEndpointContext } from "@elsa-workflows/studio-sdk";
-import { WorkflowTemplatesPage } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/templates/WorkflowTemplatesPage";
+import { WorkflowTemplatesPage } from "../../../modules/Workflows/studio/Elsa.Studio.Workflows/Client/src/templates/WorkflowTemplatesPage";
 import { builtInPropertyEditors } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/propertyEditors";
-import { setDialogs } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/shared/dialogs";
-import { setNotifications } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/shared/notifications";
+import { setDialogs } from "../../../modules/Workflows/studio/Elsa.Studio.Workflows/Client/src/shared/dialogs";
+import { setNotifications } from "../../../modules/Workflows/studio/Elsa.Studio.Workflows/Client/src/shared/notifications";
 import { ToastHost } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/feedback/ToastHost";
 import { createEditorContext } from "./activityDuplicateEditorFixture";
-import type { WorkflowTemplate } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/templates/workflowTemplates";
+import type { WorkflowTemplate } from "../../../modules/Workflows/studio/Elsa.Studio.Workflows/Client/src/templates/workflowTemplates";
 import { startAppearance } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/appearance";
 
 startAppearance();
 
-const WorkflowEditor = lazy(() => import("../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/editor/WorkflowEditor").then(module => ({ default: module.WorkflowEditor })));
+const WorkflowEditor = lazy(() => import("../../../modules/Workflows/studio/Elsa.Studio.Workflows/Client/src/editor/WorkflowEditor").then(module => ({ default: module.WorkflowEditor })));
 const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
 const storage = "workflow-template-fixture";
 const read = () => JSON.parse(localStorage.getItem(storage) ?? "[]") as WorkflowTemplate[];
