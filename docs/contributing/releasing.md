@@ -42,8 +42,7 @@ The environment `release` must require the owner's approval, because nothing els
 
    Don't use a trial **Packages** run for this: it signs, and signatures for final versions stay in a public log.
 4. Write the API baseline: `python3 tools/versioning/public_api.py --ship` puts the surface being released in every
-   library's `PublicAPI.Shipped.txt`. In the same pull request, make RS0016 and RS0017 errors
-   ([#4862](https://github.com/elsa-workflows/elsa-foundation/issues/4862)), so a later change to it cannot go unseen.
+   library's `PublicAPI.Shipped.txt`.
    From the release on, every public member is a promise: first make internal what nobody building on Elsa needs
    ([#2591](https://github.com/elsa-workflows/elsa-foundation/issues/2591)).
 5. Check that the database schema is still [frozen](../../tools/ef/README.md#the-schema-is-frozen-for-40), with one
