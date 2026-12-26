@@ -13,7 +13,7 @@ gains a context. `module-migrate.sh` also builds this same project as the `--hos
 `dotnet elsa persistence` CLI at (#1878) — every first-party module and every provider engine, in one place.
 
 ```bash
-bash tools/ef/generate-module-migrations.sh [context-regex]   # regenerate Initial after a model change
+bash tools/ef/generate-module-migrations.sh [context-regex]   # regenerate Initial; the schema is frozen, see below
 bash tools/ef/generate-module-migrations.sh --add MigrationName context-regex # only once 4.0 has shipped, see below
 bash tools/ef/module-migrate.sh pending                        # CI-safe: fails on an unmigrated model change
 bash tools/ef/module-migrate.sh apply PostgreSql --connection-env ELSA_EF_CONNECTION # out-of-process apply, every module except the engine
@@ -30,25 +30,22 @@ CLI's own canonical module names (`dotnet elsa persistence list`), comma-separat
 regex this script used to take — and defaults to every module except the engine (`Engine`). A host finds the
 engine's database through settings of its own, so run it by name, with its own connection and the same `--schema`, if any.
 
-### One `Initial` until 4.0 ships
+### The schema is frozen for 4.0
 
-Until 4.0 ships as a stable release, every context has exactly one migration per provider, `Initial`. When you
-change a model, regenerate it for that context on all four providers and commit the result:
+Every context has exactly one migration per provider, `Initial`, and that is what 4.0 ships with. `tools/ci/schema_freeze.py`
+fails a pull request that adds, changes or deletes a migration or a snapshot, and `ModuleMigrationTests` fails when a
+model no longer matches its migration. So a model change that needs another table, column or index waits for 4.1.
 
-```bash
-bash tools/ef/generate-module-migrations.sh 'Secrets.*DbContext'
-```
+- A class, namespace or context may still get another name, and a module may move. Leave the class names inside the
+  snapshots as they are: EF compares tables, not classes.
+- If 4.0 can't ship without a schema change, the owner of the release decides. That pull request takes the check out of
+  `ci.yml` and regenerates the context on all four providers, `bash tools/ef/generate-module-migrations.sh
+  'Secrets.*DbContext'`; the next one puts the check back. A regenerated `Initial` has a new id, so every database of
+  an earlier build has to be created again.
+- The OpenIddict contexts of Identity are frozen too, but `ModuleMigrationTests` doesn't cover their models.
 
-- Don't add a second migration. `ModuleMigrationTests` fails on one, and on an `Initial` that no longer describes
-  its model.
-- A regenerated `Initial` has a new id, so a database of an earlier build can't be upgraded: create it again. Say so
-  to whoever keeps one.
-- The OpenIddict contexts of Identity follow the same rule, but neither the generator nor the test covers them: run
-  `dotnet ef` with their own design-time factories.
-- When two branches change the same model, merge the model and regenerate; don't merge the generated files.
-
-From the stable release on, each `Initial` is frozen (#1976) and a model change adds a migration with `--add`,
-which deletes nothing.
+After the stable release a model change adds a migration with `--add`, which deletes nothing (#1976). The check and
+`ModuleMigrationTests` then have to accept a new migration, but still no change to one that has shipped.
 
 The generator rewrites the few provider-package calls EF emits so modules stay provider-free. It uses the `dotnet-ef`
 version that `.config/dotnet-tools.json` pins.

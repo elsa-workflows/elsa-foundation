@@ -206,11 +206,9 @@ bindings) must be able to evolve without silently breaking already-suspended wor
 
 ### How to change a persisted runtime state record
 
-Until 4.0 ships as a stable release, migrations are regenerated and every family stays at its baseline version
-([ADR 0078](adr/0078-workflow-executions-are-virtual-actors-and-cluster-membership-is-a-foundation-contract.md),
-Consequences): alter the entity and its model configuration, regenerate the module's migration for every provider
-it ships, update the payload expectation, and treat installations carrying the older generation as
-reset-and-republish upgrades.
+The tables are [frozen for 4.0](../tools/ef/README.md#the-schema-is-frozen-for-40), and until 4.0 ships as a stable release every family stays at
+its baseline version. A change to the content of a column is still possible: update the payload expectation, and treat
+installations with the older content as reset-and-republish upgrades.
 
 From 4.0 on, a change to what a family stores is a new version of that family ([spec 180](https://github.com/elsa-workflows/elsa-foundation/blob/2e994579112fb01293ac4055591416990131a8bb/specs/180-schema-upcaster-chain/spec.md)):
 
