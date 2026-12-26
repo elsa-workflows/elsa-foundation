@@ -1,7 +1,8 @@
 import type { WorkflowEditorDocumentAdapter } from "./WorkflowEditorDocumentAdapter";
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { studioNavigationRequestedEvent, type StudioEndpointContext } from "@elsa-workflows/studio-sdk";
+import { useStudioUnsavedChanges, type StudioEndpointContext } from "@elsa-workflows/studio-sdk";
 import type { WorkflowDefinitionDetails } from "../workflow-model/workflowTypes";
+import { getDialogs } from "../shared/dialogs";
 import { updateDefinitionMetadata } from "../workflow-model/workflowDesignApi";
 
 interface DefinitionMetadataParams {
@@ -16,6 +17,7 @@ interface DefinitionMetadataParams {
 // failed save keeps the typed value and is reported as `metadataFailed` until a later one succeeds.
 export function useDefinitionMetadata({ context, documentAdapter, details, setDetails }: DefinitionMetadataParams) {
   const [metadataFailed, setMetadataFailed] = useState(false);
+  const [unsaved, setUnsaved] = useState(false);
   const detailsRef = useRef<WorkflowDefinitionDetails | null>(null);
   const metaSaveTimeoutRef = useRef<number | null>(null);
   const pendingMetaRef = useRef<{ name?: string; description?: string }>({});
@@ -26,18 +28,6 @@ export function useDefinitionMetadata({ context, documentAdapter, details, setDe
   // the pending patch over the current definition — so a name-only edit can't drop the description
   // regardless of whether the backend does a partial or full-replace update.
   const inFlightRef = useRef<Promise<boolean> | null>(null);
-  useEffect(() => {
-    const preventNavigation = (event: Event) => {
-      const pending = pendingMetaRef.current;
-      if (inFlightRef.current || pending.name !== undefined || pending.description !== undefined) event.preventDefault();
-    };
-    window.addEventListener(studioNavigationRequestedEvent, preventNavigation);
-    window.addEventListener("beforeunload", preventNavigation);
-    return () => {
-      window.removeEventListener(studioNavigationRequestedEvent, preventNavigation);
-      window.removeEventListener("beforeunload", preventNavigation);
-    };
-  }, []);
   const flushDefinitionMeta = useCallback(async (): Promise<boolean> => {
     if (metaSaveTimeoutRef.current !== null) {
       window.clearTimeout(metaSaveTimeoutRef.current);
@@ -51,7 +41,7 @@ export function useDefinitionMetadata({ context, documentAdapter, details, setDe
       name: body.name ?? definition.name,
       description: body.description ?? definition.description ?? null
     }).then(saved => {
-      if (pendingMetaRef.current === body) pendingMetaRef.current = {};
+      if (pendingMetaRef.current === body) { pendingMetaRef.current = {}; setUnsaved(false); }
       setDetails(prev => prev && prev.definition.id === saved.definition.id
         ? { ...prev, definition: { ...saved.definition, ...pendingMetaRef.current } } : prev);
       setMetadataFailed(false);
@@ -66,6 +56,7 @@ export function useDefinitionMetadata({ context, documentAdapter, details, setDe
   const updateDefinitionMeta = useCallback((patch: { name?: string; description?: string }) => {
     setDetails(current => current ? { ...current, definition: { ...current.definition, ...patch } } : current);
     pendingMetaRef.current = { ...pendingMetaRef.current, ...patch };
+    setUnsaved(true);
     if (metaSaveTimeoutRef.current !== null) window.clearTimeout(metaSaveTimeoutRef.current);
     metaSaveTimeoutRef.current = window.setTimeout(() => { void flushDefinitionMeta(); }, 800);
   }, [flushDefinitionMeta, setDetails]);
@@ -73,6 +64,8 @@ export function useDefinitionMetadata({ context, documentAdapter, details, setDe
   // Flush a pending name/description save on unmount (or when the target workflow changes) so a debounced
   // edit isn't discarded when the properties panel closes within the debounce window.
   useEffect(() => () => { void flushDefinitionMeta(); }, [flushDefinitionMeta]);
+
+  useStudioUnsavedChanges({ dirty: unsaved, save: flushDefinitionMeta, dialogs: getDialogs(), subject: documentAdapter ? "template" : "workflow" });
 
   return { updateDefinitionMeta, flushDefinitionMeta, metadataFailed };
 }

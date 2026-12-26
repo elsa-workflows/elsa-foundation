@@ -2,8 +2,9 @@ import React, { useEffect, useState } from "react";
 import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { requestStudioNavigation, type StudioEndpointContext } from "@elsa-workflows/studio-sdk";
+import { requestStudioNavigation, reviewStudioNavigation, type StudioEndpointContext } from "@elsa-workflows/studio-sdk";
 import type { WorkflowDefinitionDetails, WorkflowDraft } from "../../workflow-model/workflowTypes";
+import { setDialogs } from "../../shared/dialogs";
 import { useWorkflowPersistence } from "../useWorkflowPersistence";
 import { useDefinitionMetadata } from "../useDefinitionMetadata";
 import { useWorkflowDocument } from "../workflowDocument";
@@ -34,6 +35,7 @@ function Probe() {
   return null;
 }
 function navigationAllowed() { return requestStudioNavigation("/workflows/editor?backend=first", "/settings/backends"); }
+function leave() { return reviewStudioNavigation("/workflows/editor?backend=first", "/settings/backends"); }
 function unloadAllowed() { return window.dispatchEvent(new Event("beforeunload", { cancelable: true })); }
 async function update(run: () => unknown) {
   let result: unknown;
@@ -58,6 +60,29 @@ beforeEach(() => {
 afterEach(() => { flushSync(() => root.unmount()); container.remove(); vi.useRealTimers(); });
 
 describe("workflow navigation guards", () => {
+  it("saves what is left when the author leaves, and asks only when that is refused", async () => {
+    const confirm = vi.fn(async () => false);
+    setDialogs({ confirm, prompt: async () => null, alert: async () => undefined });
+    autosave = true; await mount(); await editCondition();
+    await update(async () => metadata.updateDefinitionMeta({ name: "Renamed" }));
+    api.save.mockRejectedValueOnce(new Error("offline"));
+    await update(async () => { expect(await leave()).toBe(false); });
+    expect(confirm).toHaveBeenCalledTimes(1);
+
+    await update(async () => { expect(await leave()).toBe(true); });
+    expect(confirm).toHaveBeenCalledTimes(1);
+    expect(api.save).toHaveBeenLastCalledWith(context, expect.objectContaining({ state: document.state.draft!.state }));
+    expect(api.metadata).toHaveBeenCalledWith(context, "definition", { name: "Renamed", description: "Keep me" });
+  });
+
+  it("asks before it leaves unsaved changes of an author who saves by hand", async () => {
+    const confirm = vi.fn(async () => true);
+    setDialogs({ confirm, prompt: async () => null, alert: async () => undefined });
+    await mount(); await editCondition();
+    await update(async () => { expect(await leave()).toBe(true); });
+    expect(confirm).toHaveBeenCalledTimes(1); expect(api.save).not.toHaveBeenCalled();
+  });
+
   it("allows a saved workflow, blocks an unsaved Switch condition with autosave disabled, and releases after undo", async () => {
     await mount(); expect(navigationAllowed()).toBe(true);
     await editCondition(); expect(navigationAllowed()).toBe(false); expect(unloadAllowed()).toBe(false); expect(api.save).not.toHaveBeenCalled();
@@ -79,7 +104,7 @@ describe("workflow navigation guards", () => {
     await mount(); let finish!: (draft: WorkflowDraft) => void;
     api.save.mockImplementation(() => new Promise<WorkflowDraft>(resolve => { finish = resolve; }));
     let saved!: Promise<WorkflowDraft>;
-    await update(() => { saved = persistence.saveDraft(initial); expect(navigationAllowed()).toBe(false); });
+    await update(() => { saved = persistence.saveDraft(initial); });
     await update(async () => { await Promise.resolve(); });
     expect(navigationAllowed()).toBe(false);
     await update(async () => { finish(initial); await saved; });

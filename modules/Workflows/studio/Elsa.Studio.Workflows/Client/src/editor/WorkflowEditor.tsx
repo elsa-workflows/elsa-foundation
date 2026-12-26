@@ -222,7 +222,6 @@ export function WorkflowEditor({
 }) {
   const publicationUnavailableReason = operations?.publishing.state === "unavailable" ? operations.publishing.reason ?? "Publication is unavailable on this backend." : undefined;
   const [saveTemplateOpen, setSaveTemplateOpen] = useState(false);
-  const [templateNavigationPending, setTemplateNavigationPending] = useState(false);
   const [templatesAvailable, setTemplatesAvailable] = useState(false);
   useEffect(() => {
     let active = true;
@@ -867,7 +866,7 @@ export function WorkflowEditor({
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (templateNavigationPending || canvasView !== "designer" || editorDoc.pinned) return;
+      if (canvasView !== "designer" || editorDoc.pinned) return;
       const clipboardShortcut = matchActivityClipboardShortcut(event);
       if (canvasMenu) {
         // The browser has its own Ctrl+D.
@@ -893,9 +892,9 @@ export function WorkflowEditor({
 
     window.addEventListener("keydown", handleKeyDown, true);
     return () => window.removeEventListener("keydown", handleKeyDown, true);
-  }, [canvasMenu, templateNavigationPending, canvasView, copySelectedActivities, duplicateSelectedActivities, editorDoc.pinned, pasteCopiedActivities]);
+  }, [canvasMenu, canvasView, copySelectedActivities, duplicateSelectedActivities, editorDoc.pinned, pasteCopiedActivities]);
 
-  useUndoShortcuts(!templateNavigationPending && canvasView === "designer" && !editorDoc.pinned, undo, redo);
+  useUndoShortcuts(canvasView === "designer" && !editorDoc.pinned, undo, redo);
 
   // Enter a slot from the inspector list or a canvas slot badge, along the planned frame path: a slot
   // holding a single canvas container is descended THROUGH (the canvas shows the container's contents),
@@ -1214,9 +1213,9 @@ export function WorkflowEditor({
     }
   }, [captureNotificationGuard, context, details?.definition?.name, draft, setError, setStatus]);
 
-  const { versionChange, openVersionChange, cancelVersionChange, applyVersionChange, saveFromToolbar, saveAndGoBack } = useWorkflowEditorSaveCommands({
-    draft, canEdit: editorDoc.canEdit, lineage: lineageHold.lineage, saveDraft, loadDraft, save, flushDefinitionMeta, onBack,
-    setAutosavePaused, setError, setNavigationPending: setTemplateNavigationPending, recommendation: inspectedRecommendation
+  const { versionChange, openVersionChange, cancelVersionChange, applyVersionChange, saveFromToolbar } = useWorkflowEditorSaveCommands({
+    draft, canEdit: editorDoc.canEdit, lineage: lineageHold.lineage, saveDraft, loadDraft, save, flushDefinitionMeta,
+    setAutosavePaused, setError, recommendation: inspectedRecommendation
   });
 
   // Navigates the designer to the activity that owns an invalid scoped variable reference so the
@@ -1358,8 +1357,7 @@ export function WorkflowEditor({
     renderLink={item => <StudioLink href={item.href} onClick={event => {
       if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
       event.preventDefault();
-      if (!documentAdapter || !editableDraft) onBack();
-      else if (!templateNavigationPending) saveAndGoBack(editableDraft);
+      onBack();
     }}>{item.label}</StudioLink>} />;
 
   if (!details || !draft) {
@@ -1857,7 +1855,7 @@ export function WorkflowEditor({
   </StudioEditorWorkspace>;
 
   return (
-    <div ref={editorRootRef} className="wf-editor" data-studio-workflow-editor="" data-studio-workspace-backdrop="none" inert={templateNavigationPending} aria-busy={templateNavigationPending}>
+    <div ref={editorRootRef} className="wf-editor" data-studio-workflow-editor="" data-studio-workspace-backdrop="none">
       <StudioEditorPage
         ref={pageRef}
         title={details.definition.name}

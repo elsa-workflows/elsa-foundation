@@ -1,7 +1,8 @@
 import type { WorkflowEditorDocumentAdapter } from "./WorkflowEditorDocumentAdapter";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { studioNavigationRequestedEvent, type StudioEndpointContext } from "@elsa-workflows/studio-sdk";
+import { useStudioUnsavedChanges, type StudioEndpointContext } from "@elsa-workflows/studio-sdk";
 import type { WorkflowDraft } from "../workflow-model/workflowTypes";
+import { getDialogs } from "../shared/dialogs";
 import { updateDraft } from "../workflow-model/workflowDesignApi";
 import { autosaveDelayMs } from "./constants";
 import { describeWorkflowError, getDraftSignature } from "./editorHelpers";
@@ -59,23 +60,10 @@ export function useWorkflowPersistence({ context, draft, documentAdapter, autosa
   const [persistedDraft, setPersistedDraft] = useState<WorkflowDraft | null>(null);
   const saveRequestIdRef = useRef(0);
   const saveQueueRef = useRef<Promise<unknown>>(Promise.resolve());
-  const inFlightSavesRef = useRef(0);
   const queuedSavesRef = useRef(0);
   // Keep the latest draft addressable so flushPendingSave can persist unsaved edits without a stale closure.
   const latestDraftRef = useRef<WorkflowDraft | null>(draft);
   latestDraftRef.current = draft;
-  useEffect(() => {
-    const preventNavigation = (event: Event) => {
-      const current = latestDraftRef.current;
-      if (queuedSavesRef.current > 0 || current && getDraftSignature(current) !== lastSavedDraftSignatureRef.current) event.preventDefault();
-    };
-    window.addEventListener(studioNavigationRequestedEvent, preventNavigation);
-    window.addEventListener("beforeunload", preventNavigation);
-    return () => {
-      window.removeEventListener(studioNavigationRequestedEvent, preventNavigation);
-      window.removeEventListener("beforeunload", preventNavigation);
-    };
-  }, []);
 
   const markSaved = useCallback((savedDraft: WorkflowDraft | null) => {
     reviewHoldGenerationRef.current++;
@@ -108,8 +96,6 @@ export function useWorkflowPersistence({ context, draft, documentAdapter, autosa
       if (options?.automatic && (reviewHoldRef.current || lineageHoldRef.current?.isHeld())) return draftSnapshot;
       const requestId = ++saveRequestIdRef.current;
       setSaveFailure(null);
-      inFlightSavesRef.current += 1;
-      setSaving(true);
       try {
         const saved = await (documentAdapter?.save ?? updateDraft)(context, draftSnapshot);
         const savedSignature = getDraftSignature(saved);
@@ -138,13 +124,14 @@ export function useWorkflowPersistence({ context, draft, documentAdapter, autosa
           setSaveFailure(describeWorkflowError(e, "The server did not accept them."));
         }
         throw e;
-      } finally {
-        inFlightSavesRef.current -= 1;
-        if (inFlightSavesRef.current === 0) setSaving(false);
       }
     };
     queuedSavesRef.current += 1;
-    const queued = saveQueueRef.current.then(queuedSave, queuedSave).finally(() => { queuedSavesRef.current -= 1; });
+    setSaving(true);
+    const queued = saveQueueRef.current.then(queuedSave, queuedSave).finally(() => {
+      queuedSavesRef.current -= 1;
+      if (queuedSavesRef.current === 0) setSaving(false);
+    });
     saveQueueRef.current = queued.catch(() => undefined);
     return queued;
   }, [context, documentAdapter, editDraft]);
@@ -160,8 +147,9 @@ export function useWorkflowPersistence({ context, draft, documentAdapter, autosa
     await saveQueueRef.current.catch(() => undefined);
   }, [saveDraft]);
 
+  const savesByItself = autosaveEnabled && !autosavePaused && !reviewHeld && !lineageHeld;
   useEffect(() => {
-    if (!autosaveEnabled || autosavePaused || reviewHeld || lineageHeld || !draft) return;
+    if (!savesByItself || !draft) return;
 
     const draftSignature = getDraftSignature(draft);
     if (draftSignature === lastSavedDraftSignatureRef.current) return;
@@ -173,7 +161,7 @@ export function useWorkflowPersistence({ context, draft, documentAdapter, autosa
       void saveDraft(draft, { automatic: true }).catch(() => undefined);
     }, autosaveDelayMs);
     return () => { window.clearTimeout(timeoutId); setAutosaveScheduled(false); };
-  }, [autosaveEnabled, autosavePaused, reviewHeld, lineageHeld, draft, saveDraft]);
+  }, [savesByItself, draft, saveDraft]);
 
   // An edit back to the saved version leaves nothing that could not be saved.
   useLayoutEffect(() => {
@@ -184,6 +172,14 @@ export function useWorkflowPersistence({ context, draft, documentAdapter, autosa
     : saveFailure ? { state: "failed", error: saveFailure }
     : draft && persistedDraft && getDraftSignature(draft) !== getDraftSignature(persistedDraft) ? { state: "unsaved" }
     : { state: "saved", at: savedAt };
+
+  useStudioUnsavedChanges({
+    dirty: saveState.state !== "saved",
+    saving,
+    save: savesByItself ? () => flushPendingSave().then(() => true, () => false) : undefined,
+    dialogs: getDialogs(),
+    subject: documentAdapter ? "template" : "workflow"
+  });
 
   return { persistedDraft, holdForReview, reviewHeld, saveDraft, flushPendingSave, saveState, saving, autosaveEnabled, setAutosaveEnabled, autosavePaused, setAutosavePaused, markSaved };
 }
