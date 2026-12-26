@@ -161,3 +161,6 @@ static Elsa.Serialization.Core.JsonCanonicalForm.EqualsJson(string? left, string
 
 Elsa.Serialization.Core.JsonShapeIgnoreAttribute
 Elsa.Serialization.Core.JsonShapeIgnoreAttribute.JsonShapeIgnoreAttribute() -> void
+Elsa.Serialization.Core.JsonHashContract<T>
+Elsa.Serialization.Core.JsonHashContract<T>.Hash(T value) -> string!
+static Elsa.Serialization.Core.JsonHashInput.ContractOf<T>() -> Elsa.Serialization.Core.JsonHashContract<T>!

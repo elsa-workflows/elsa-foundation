@@ -17,6 +17,9 @@ public static partial class JsonHashInput
     /// <summary>Serializes an owned contract with explicitly fixed hash settings, then hashes its canonical value.</summary>
     public static string Hash<T>(T value) => Hash(JsonSerializer.SerializeToElement(value, options: OperationOptions()));
 
+    /// <summary>The hash of one contract type for code that hashes it often. The caller keeps the result in a static field.</summary>
+    public static JsonHashContract<T> ContractOf<T>() => new(OperationOptions());
+
     /// <summary>Serializes with the declared contract type, then hashes the canonical value.</summary>
     public static string Hash(object? value, Type type) => Hash(JsonSerializer.SerializeToElement(value, type, options: OperationOptions()));
 
