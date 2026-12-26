@@ -22,10 +22,9 @@ export function useDefinitionMetadata({ context, documentAdapter, details, setDe
   const pendingMetaRef = useRef<{ name?: string; description?: string }>({});
   useEffect(() => { detailsRef.current = details; }, [details]);
 
-  // Sends any pending name/description edit now (used by the debounce timer AND on unmount, so an edit
-  // isn't lost when the panel closes within the debounce window). Both fields are always sent — merging
-  // the pending patch over the current definition — so a name-only edit can't drop the description
-  // regardless of whether the backend does a partial or full-replace update.
+  // Sends any pending name/description edit now, for the debounce timer, the toolbar Save and an author who leaves.
+  // Both fields are always sent, the pending patch over the current definition, so a name-only edit can't drop the
+  // description regardless of whether the backend does a partial or full-replace update.
   const inFlightRef = useRef<Promise<boolean> | null>(null);
   const flushDefinitionMeta = useCallback(async (): Promise<boolean> => {
     if (metaSaveTimeoutRef.current !== null) {
@@ -60,9 +59,10 @@ export function useDefinitionMetadata({ context, documentAdapter, details, setDe
     metaSaveTimeoutRef.current = window.setTimeout(() => { void flushDefinitionMeta(); }, 800);
   }, [flushDefinitionMeta, setDetails]);
 
-  // Flush a pending name/description save on unmount (or when the target workflow changes) so a debounced
-  // edit isn't discarded when the properties panel closes within the debounce window.
-  useEffect(() => () => { void flushDefinitionMeta(); }, [flushDefinitionMeta]);
+  // Leaving the editor saves what is pending or asks (useWorkflowUnsavedChanges); after that nothing may be written.
+  useEffect(() => () => { if (metaSaveTimeoutRef.current !== null) window.clearTimeout(metaSaveTimeoutRef.current); }, []);
 
-  return { updateDefinitionMeta, flushDefinitionMeta, metadataUnsaved, metadataFailed };
+  const hasPendingDefinitionMeta = useCallback(() => Object.keys(pendingMetaRef.current).length > 0, []);
+
+  return { updateDefinitionMeta, flushDefinitionMeta, hasPendingDefinitionMeta, metadataUnsaved, metadataFailed };
 }

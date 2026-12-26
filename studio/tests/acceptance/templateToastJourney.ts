@@ -107,6 +107,10 @@ export async function templateToastJourney(page: Page, info: TestInfo, capture: 
   await expect(page.getByRole("textbox", { name: "Text", exact: true })).toHaveValue("Unsaved template text");
   await revealCanvas();
   await expect(page.locator(".wf-sequence-summary").filter({ hasText: "Unsaved template text" })).toBeVisible();
+  // Only the real host shows whether the breadcrumb asks: it leads to another address of the same page.
+  await page.getByRole("navigation", { name: "Breadcrumb" }).getByRole("link", { name: "Definitions", exact: true }).click();
+  await page.getByRole("dialog", { name: "Discard unsaved changes?", exact: true }).getByRole("button", { name: "Keep editing", exact: true }).click();
+  await expect(page.locator(".wf-sequence-summary").filter({ hasText: "Unsaved template text" })).toBeVisible();
   await switchToTab(page, templateTab);
   // The original workflow deliberately retains unsaved edits. Its template copy is persisted;
   // accept only the native reload guard for this owned disposable journey.

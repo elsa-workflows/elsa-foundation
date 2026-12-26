@@ -77,6 +77,44 @@ describe("workflow navigation guards", () => {
     expect(api.metadata).toHaveBeenCalledWith(context, "definition", { name: "Renamed", description: "Keep me" });
   });
 
+  it("saves an edit that is made while the leaving save runs", async () => {
+    autosave = true; await mount(); await editCondition();
+    let finish = (_saved: WorkflowDraft) => {};
+    api.save.mockImplementationOnce(() => new Promise<WorkflowDraft>(resolve => { finish = resolve; }));
+    const first = document.state.draft!, leaving = leave();
+    await update(async () => document.editDraft(({ draft }) => ({ ...draft!, state: { ...draft!.state, variables: [{ referenceKey: "late", name: "Late", type: { alias: "String", collectionKind: "Single" } }] } })));
+    await update(async () => { await metadata.updateDefinitionMeta({ name: "Late name" }); finish(first); });
+    await update(async () => { expect(await leaving).toBe(true); });
+    expect(api.save).toHaveBeenLastCalledWith(context, expect.objectContaining({ state: expect.objectContaining({ variables: [expect.objectContaining({ name: "Late" })] }) }));
+    expect(api.metadata).toHaveBeenCalledTimes(1);
+  });
+
+  it("waits for a save by hand and leaves without a question", async () => {
+    const confirm = vi.fn(async () => true);
+    setDialogs({ confirm, prompt: async () => null, alert: async () => undefined });
+    await mount(); await editCondition();
+    let finish = (_saved: WorkflowDraft) => {};
+    api.save.mockImplementationOnce(() => new Promise<WorkflowDraft>(resolve => { finish = resolve; }));
+    const saved = document.state.draft!;
+    await update(() => { void persistence.saveDraft(saved); });
+    const leaving = leave();
+    finish(saved);
+    await update(async () => { expect(await leaving).toBe(true); });
+    expect(confirm).not.toHaveBeenCalled();
+  });
+
+  it("writes nothing after the author discarded the changes", async () => {
+    setDialogs({ confirm: async () => true, prompt: async () => null, alert: async () => undefined });
+    autosave = true; await mount(); await editCondition();
+    await update(async () => metadata.updateDefinitionMeta({ name: "Discarded" }));
+    api.save.mockRejectedValue(new Error("offline")); api.metadata.mockRejectedValue(new Error("offline"));
+    await update(async () => { expect(await leave()).toBe(true); });
+    api.save.mockClear(); api.metadata.mockClear();
+    flushSync(() => root.render(null));
+    await vi.runAllTimersAsync();
+    expect(api.save).not.toHaveBeenCalled(); expect(api.metadata).not.toHaveBeenCalled();
+  });
+
   it("asks before it leaves unsaved changes of an author who saves by hand", async () => {
     const confirm = vi.fn(async () => true);
     setDialogs({ confirm, prompt: async () => null, alert: async () => undefined });

@@ -313,7 +313,7 @@ export function WorkflowEditor({
 
   // Draft persistence (serialised save queue + debounced autosave) and the definition data load both live
   // in dedicated hooks; `markSaved`/`reload` let the loader seed the save baseline and reload after promote.
-  const { persistedDraft, holdForReview, reviewHeld, saveDraft, flushPendingSave, saveState, saving, savesByItself, autosaveEnabled, setAutosaveEnabled, setAutosavePaused, markSaved } = useWorkflowPersistence({ context, documentAdapter, draft: editableDraft, autosaveEnabledByDefault, editDraft: editableDoc.editDraft, onSaveReconciled: acceptSavedDraft, lineageHold });
+  const { persistedDraft, holdForReview, reviewHeld, saveDraft, flushPendingSave, saveState, saving, settleSaves, autosaveEnabled, setAutosaveEnabled, setAutosavePaused, markSaved } = useWorkflowPersistence({ context, documentAdapter, draft: editableDraft, autosaveEnabledByDefault, editDraft: editableDoc.editDraft, onSaveReconciled: acceptSavedDraft, lineageHold });
   const {
     details,
     setDetails,
@@ -341,9 +341,9 @@ export function WorkflowEditor({
   const commitNativeBlock = useWorkflowNativeBlockCommit(editorDoc, { prepareEdit, recordEdit, cancelPreparedEdit });
   const { loadDraft, editDraft, editDraftAndSelect, select, navigateToScope, resetToRoot, startTestRun } = editorDoc;
   // Debounced metadata saves still belong to the editable definition.
-  const { updateDefinitionMeta: updateEditableDefinitionMeta, flushDefinitionMeta, metadataUnsaved, metadataFailed } = useDefinitionMetadata({ context, documentAdapter, details, setDetails });
+  const { updateDefinitionMeta: updateEditableDefinitionMeta, flushDefinitionMeta, hasPendingDefinitionMeta, metadataUnsaved, metadataFailed } = useDefinitionMetadata({ context, documentAdapter, details, setDetails });
   useWorkflowUnsavedChanges({
-    draft: { saveState, saving, savesByItself, flushPendingSave }, metadata: { metadataUnsaved, flushDefinitionMeta },
+    draft: { saveState, saving, settleSaves }, metadata: { metadataUnsaved, hasPendingDefinitionMeta, flushDefinitionMeta },
     subject: documentAdapter ? "template" : "workflow"
   });
   useStudioWorkspaceTitle(details?.definition?.name, documentAdapter ? "Template" : undefined);

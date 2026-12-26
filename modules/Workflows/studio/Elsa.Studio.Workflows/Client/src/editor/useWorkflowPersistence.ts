@@ -147,6 +147,9 @@ export function useWorkflowPersistence({ context, draft, documentAdapter, autosa
   }, [saveDraft]);
 
   const savesByItself = autosaveEnabled && !autosavePaused && !reviewHeld && !lineageHeld;
+  const savesByItselfRef = useRef(savesByItself);
+  savesByItselfRef.current = savesByItself;
+  const autosaveTimeoutRef = useRef<number | undefined>(undefined);
   useEffect(() => {
     if (!savesByItself || !draft) return;
 
@@ -154,13 +157,32 @@ export function useWorkflowPersistence({ context, draft, documentAdapter, autosa
     if (draftSignature === lastSavedDraftSignatureRef.current) return;
 
     setAutosaveScheduled(true);
-    const timeoutId = window.setTimeout(() => {
+    autosaveTimeoutRef.current = window.setTimeout(() => {
       setAutosaveScheduled(false);
       // The save itself reports a failure to the user.
       void saveDraft(draft, { automatic: true }).catch(() => undefined);
     }, autosaveDelayMs);
-    return () => { window.clearTimeout(timeoutId); setAutosaveScheduled(false); };
+    return () => { window.clearTimeout(autosaveTimeoutRef.current); setAutosaveScheduled(false); };
   }, [savesByItself, draft, saveDraft]);
+
+  /**
+   * Ends the saves that run or are due, for an author who leaves, together with the edits made meanwhile. Returns false
+   * when edits are left: a save failed, or the author saves by hand.
+   */
+  const settleSaves = useCallback(async () => {
+    window.clearTimeout(autosaveTimeoutRef.current);
+    setAutosaveScheduled(false);
+    let written = "";
+    for (;;) {
+      await saveQueueRef.current;
+      const current = latestDraftRef.current;
+      const signature = current ? getDraftSignature(current) : written;
+      if (signature === written || signature === lastSavedDraftSignatureRef.current) return true;
+      if (!current || !savesByItselfRef.current) return false;
+      try { await saveDraft(current); } catch { return false; }
+      written = signature;
+    }
+  }, [saveDraft]);
 
   // An edit back to the saved version leaves nothing that could not be saved.
   useLayoutEffect(() => {
@@ -172,5 +194,5 @@ export function useWorkflowPersistence({ context, draft, documentAdapter, autosa
     : draft && persistedDraft && getDraftSignature(draft) !== getDraftSignature(persistedDraft) ? { state: "unsaved" }
     : { state: "saved", at: savedAt };
 
-  return { persistedDraft, holdForReview, reviewHeld, saveDraft, flushPendingSave, saveState, saving, savesByItself, autosaveEnabled, setAutosaveEnabled, autosavePaused, setAutosavePaused, markSaved };
+  return { persistedDraft, holdForReview, reviewHeld, saveDraft, flushPendingSave, saveState, saving, settleSaves, autosaveEnabled, setAutosaveEnabled, autosavePaused, setAutosavePaused, markSaved };
 }
