@@ -54,6 +54,49 @@ internal static class PassTurnBudgetChecks
               Json.Read<List<int>>(finished.State).SequenceEqual([5, 4, 3, 2, 1]) &&
               store.Messages.Values.All(message => message.Done),
             "subsequent budgeted passes drain the productive actor without losing its turns");
+        await SlowTurns(check);
+    }
+
+    /// <summary>
+    /// The host renews an owner's lease only while its passes complete within the lease. Thirty turns of a second each are three
+    /// leases of work: in one pass they would be lost with the lease, and the next pass would begin the same thirty again.
+    /// </summary>
+    private static async Task SlowTurns(Action<bool, string> check)
+    {
+        const int actors = 30;
+        var clock = 0L;
+        var turns = 0;
+        var store = new InMemoryStore(1, () => 1_701_700_000_000);
+        var options = new WorkerOptions
+        {
+            Monotonic = () => clock,
+            OnTurn = (_, _, _) =>
+            {
+                turns++;
+                clock += 1_000;
+            }
+        };
+        for (var actor = 0; actor < actors; actor++)
+            await store.AddAsync(new Message("note-" + actor, InstanceRef.In(0, "timed-" + actor), "note", Json.Write(actor), Start: Probe.Spec));
+
+        await using var worker = new Worker("timed", 0, store, new WorkflowInstance([new Probe()]), options);
+        var host = new DurableHost([worker]);
+        await using var owner = (await host.ActivateAsync(0))!;
+        var longest = 0;
+        var advised = true;
+        for (var pass = 0; pass < actors && store.Instances.Count < actors; pass++)
+        {
+            await host.HeartbeatAsync(Defaults.Lease);
+            var before = turns;
+            await owner.WokenAsync(null);
+            var delay = await owner.RunAsync();
+            longest = Math.Max(longest, turns - before);
+            advised &= delay == TimeSpan.Zero;
+        }
+        check(longest == 3 && advised,
+            "a pass runs no further turn once its turns have taken a quarter of the lease, and advises another pass for those that are left");
+        check(store.Instances.Count == actors && turns == actors,
+            "so an owner whose ready turns take longer than its lease commits each of them once");
     }
 
     private sealed class Probe : Model<List<int>>
