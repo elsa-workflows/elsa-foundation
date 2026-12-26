@@ -1,0 +1,22 @@
+#nullable enable
+Elsa.Studio.ConsoleStream.ConsoleStreamHookInstaller
+Elsa.Studio.ConsoleStream.ConsoleStreamStudioFeature
+Elsa.Studio.ConsoleStream.ConsoleStreamStudioFeature.ConfigureServices(Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> void
+Elsa.Studio.ConsoleStream.ConsoleStreamStudioFeature.ConsoleStreamStudioFeature() -> void
+Elsa.Studio.ConsoleStream.ConsoleStreamStudioFeature.MapEndpoints(Microsoft.AspNetCore.Routing.IEndpointRouteBuilder! endpoints, Microsoft.Extensions.Hosting.IHostEnvironment? environment) -> void
+Elsa.Studio.ConsoleStream.ConsoleStreamStudioServiceCollectionExtensions
+Elsa.Studio.ConsoleStream.Extensions.ConsoleStreamEndpointRouteBuilderExtensions
+Elsa.Studio.ConsoleStream.PacedConsoleLogProvider
+Elsa.Studio.ConsoleStream.PacedConsoleLogProvider.GetRecentAsync(ConsoleLogStreaming.Core.Models.ConsoleLogFilter! filter, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<ConsoleLogStreaming.Core.Models.RecentConsoleLogsResult!>
+Elsa.Studio.ConsoleStream.PacedConsoleLogProvider.ListSourcesAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyCollection<ConsoleLogStreaming.Core.Models.ConsoleLogSource!>!>
+Elsa.Studio.ConsoleStream.PacedConsoleLogProvider.PacedConsoleLogProvider(ConsoleLogStreaming.Core.IConsoleLogProvider! inner, System.TimeSpan minReleaseInterval, System.TimeProvider? timeProvider = null) -> void
+Elsa.Studio.ConsoleStream.PacedConsoleLogProvider.PublishAsync(ConsoleLogStreaming.Core.Models.ConsoleLogLine! line, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
+Elsa.Studio.ConsoleStream.PacedConsoleLogProvider.ReportDropped(ConsoleLogStreaming.Core.Models.ConsoleLogDroppedSummary! summary) -> void
+Elsa.Studio.ConsoleStream.PacedConsoleLogProvider.SubscribeAsync(ConsoleLogStreaming.Core.Models.ConsoleLogFilter! filter, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Collections.Generic.IAsyncEnumerable<ConsoleLogStreaming.Core.Models.ConsoleLogStreamingItem!>!
+const Elsa.Studio.ConsoleStream.ConsoleStreamStudioServiceCollectionExtensions.HubPath = "/_elsa/studio/diagnostics/console-logs/hub" -> string!
+static Elsa.Studio.ConsoleStream.ConsoleStreamHookInstaller.InstallConsoleStreamHookIfEnabled(Microsoft.Extensions.Configuration.IConfiguration! configuration) -> void
+static Elsa.Studio.ConsoleStream.ConsoleStreamHookInstaller.InstallConsoleStreamHookIfEnabled(string![]! args) -> void
+static Elsa.Studio.ConsoleStream.ConsoleStreamStudioServiceCollectionExtensions.AddConsoleStreamStudioHost(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
+static Elsa.Studio.ConsoleStream.ConsoleStreamStudioServiceCollectionExtensions.AddConsoleStreamStudioHostIfEnabled(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services, Microsoft.Extensions.Configuration.IConfiguration! configuration) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
+static Elsa.Studio.ConsoleStream.Extensions.ConsoleStreamEndpointRouteBuilderExtensions.MapConsoleStreamStudio(this Microsoft.AspNetCore.Routing.IEndpointRouteBuilder! endpoints, string? authorizationPolicy = null) -> Microsoft.AspNetCore.Routing.IEndpointRouteBuilder!
+static Elsa.Studio.ConsoleStream.Extensions.ConsoleStreamEndpointRouteBuilderExtensions.MapConsoleStreamStudioIfEnabled(this Microsoft.AspNetCore.Routing.IEndpointRouteBuilder! endpoints, Microsoft.Extensions.Configuration.IConfiguration! configuration, string! authorizationPolicy) -> Microsoft.AspNetCore.Routing.IEndpointRouteBuilder!

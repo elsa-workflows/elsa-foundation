@@ -1,4 +1,5 @@
-<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><ElsaTrackPublicApi>true</ElsaTrackPublicApi></PropertyGroup>  <ItemGroup>
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
     <ProjectReference Include="../Core/Elsa.Decisions.Core.csproj" />
     <ProjectReference Include="../Persistence/Core/Elsa.Decisions.Persistence.Core.csproj" />
     <PackageReference Include="Microsoft.Extensions.DependencyInjection" />

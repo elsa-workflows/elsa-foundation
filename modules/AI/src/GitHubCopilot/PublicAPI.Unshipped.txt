@@ -1,0 +1,164 @@
+#nullable enable
+Elsa.AI.GitHubCopilot.AssistantGitHubCopilotFeature
+Elsa.AI.GitHubCopilot.AssistantGitHubCopilotFeature.AssistantGitHubCopilotFeature() -> void
+Elsa.AI.GitHubCopilot.AssistantGitHubCopilotFeature.BaseDirectory.get -> string?
+Elsa.AI.GitHubCopilot.AssistantGitHubCopilotFeature.BaseDirectory.set -> void
+Elsa.AI.GitHubCopilot.AssistantGitHubCopilotFeature.Enabled.get -> bool
+Elsa.AI.GitHubCopilot.AssistantGitHubCopilotFeature.Enabled.set -> void
+Elsa.AI.GitHubCopilot.AssistantGitHubCopilotFeature.GitHubToken.get -> string?
+Elsa.AI.GitHubCopilot.AssistantGitHubCopilotFeature.GitHubToken.set -> void
+Elsa.AI.GitHubCopilot.AssistantGitHubCopilotFeature.GitHubTokenEnvironmentVariable.get -> string?
+Elsa.AI.GitHubCopilot.AssistantGitHubCopilotFeature.GitHubTokenEnvironmentVariable.set -> void
+Elsa.AI.GitHubCopilot.AssistantGitHubCopilotFeature.Model.get -> string!
+Elsa.AI.GitHubCopilot.AssistantGitHubCopilotFeature.Model.set -> void
+Elsa.AI.GitHubCopilot.AssistantGitHubCopilotFeature.ReasoningEffort.get -> string?
+Elsa.AI.GitHubCopilot.AssistantGitHubCopilotFeature.ReasoningEffort.set -> void
+Elsa.AI.GitHubCopilot.AssistantGitHubCopilotFeature.RuntimeConnectionToken.get -> string?
+Elsa.AI.GitHubCopilot.AssistantGitHubCopilotFeature.RuntimeConnectionToken.set -> void
+Elsa.AI.GitHubCopilot.AssistantGitHubCopilotFeature.RuntimeUrl.get -> string?
+Elsa.AI.GitHubCopilot.AssistantGitHubCopilotFeature.RuntimeUrl.set -> void
+Elsa.AI.GitHubCopilot.AssistantGitHubCopilotFeature.SystemMessage.get -> string?
+Elsa.AI.GitHubCopilot.AssistantGitHubCopilotFeature.SystemMessage.set -> void
+Elsa.AI.GitHubCopilot.AssistantGitHubCopilotFeature.UseLoggedInUser.get -> bool
+Elsa.AI.GitHubCopilot.AssistantGitHubCopilotFeature.UseLoggedInUser.set -> void
+Elsa.AI.GitHubCopilot.AssistantGitHubCopilotFeature.WorkingDirectory.get -> string?
+Elsa.AI.GitHubCopilot.AssistantGitHubCopilotFeature.WorkingDirectory.set -> void
+Elsa.AI.GitHubCopilot.AssistantGitHubCopilotOptions
+Elsa.AI.GitHubCopilot.AssistantGitHubCopilotOptions.AssistantGitHubCopilotOptions() -> void
+Elsa.AI.GitHubCopilot.AssistantGitHubCopilotOptions.AvailableTools.get -> System.Collections.Generic.IList<string!>!
+Elsa.AI.GitHubCopilot.AssistantGitHubCopilotOptions.BaseDirectory.get -> string?
+Elsa.AI.GitHubCopilot.AssistantGitHubCopilotOptions.BaseDirectory.set -> void
+Elsa.AI.GitHubCopilot.AssistantGitHubCopilotOptions.Enabled.get -> bool
+Elsa.AI.GitHubCopilot.AssistantGitHubCopilotOptions.Enabled.set -> void
+Elsa.AI.GitHubCopilot.AssistantGitHubCopilotOptions.ExcludedTools.get -> System.Collections.Generic.IList<string!>!
+Elsa.AI.GitHubCopilot.AssistantGitHubCopilotOptions.GitHubToken.get -> string?
+Elsa.AI.GitHubCopilot.AssistantGitHubCopilotOptions.GitHubToken.set -> void
+Elsa.AI.GitHubCopilot.AssistantGitHubCopilotOptions.GitHubTokenEnvironmentVariable.get -> string?
+Elsa.AI.GitHubCopilot.AssistantGitHubCopilotOptions.GitHubTokenEnvironmentVariable.set -> void
+Elsa.AI.GitHubCopilot.AssistantGitHubCopilotOptions.IncludeSensitiveContextContent.get -> bool
+Elsa.AI.GitHubCopilot.AssistantGitHubCopilotOptions.IncludeSensitiveContextContent.set -> void
+Elsa.AI.GitHubCopilot.AssistantGitHubCopilotOptions.Model.get -> string!
+Elsa.AI.GitHubCopilot.AssistantGitHubCopilotOptions.Model.set -> void
+Elsa.AI.GitHubCopilot.AssistantGitHubCopilotOptions.ReasoningEffort.get -> string?
+Elsa.AI.GitHubCopilot.AssistantGitHubCopilotOptions.ReasoningEffort.set -> void
+Elsa.AI.GitHubCopilot.AssistantGitHubCopilotOptions.RuntimeConnectionToken.get -> string?
+Elsa.AI.GitHubCopilot.AssistantGitHubCopilotOptions.RuntimeConnectionToken.set -> void
+Elsa.AI.GitHubCopilot.AssistantGitHubCopilotOptions.RuntimeUrl.get -> string?
+Elsa.AI.GitHubCopilot.AssistantGitHubCopilotOptions.RuntimeUrl.set -> void
+Elsa.AI.GitHubCopilot.AssistantGitHubCopilotOptions.Streaming.get -> bool
+Elsa.AI.GitHubCopilot.AssistantGitHubCopilotOptions.Streaming.set -> void
+Elsa.AI.GitHubCopilot.AssistantGitHubCopilotOptions.SystemMessage.get -> string?
+Elsa.AI.GitHubCopilot.AssistantGitHubCopilotOptions.SystemMessage.set -> void
+Elsa.AI.GitHubCopilot.AssistantGitHubCopilotOptions.UseLoggedInUser.get -> bool
+Elsa.AI.GitHubCopilot.AssistantGitHubCopilotOptions.UseLoggedInUser.set -> void
+Elsa.AI.GitHubCopilot.AssistantGitHubCopilotOptions.WorkingDirectory.get -> string?
+Elsa.AI.GitHubCopilot.AssistantGitHubCopilotOptions.WorkingDirectory.set -> void
+Elsa.AI.GitHubCopilot.AssistantGitHubCopilotProvider
+Elsa.AI.GitHubCopilot.AssistantGitHubCopilotProvider.ApproveToolAsync(Elsa.AI.Core.Providers.AssistantProviderToolApprovalRequest! request, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Elsa.AI.Core.Tools.AssistantToolApprovalResult!>!
+Elsa.AI.GitHubCopilot.AssistantGitHubCopilotProvider.AssistantGitHubCopilotProvider(Elsa.AI.GitHubCopilot.IGitHubCopilotClientFactory! clientFactory, Microsoft.Extensions.Options.IOptions<Elsa.AI.GitHubCopilot.AssistantGitHubCopilotOptions!>! options, Elsa.AI.Core.Tools.IAssistantToolInvoker! toolInvoker, Microsoft.Extensions.Logging.ILogger<Elsa.AI.GitHubCopilot.AssistantGitHubCopilotProvider!>! logger, Elsa.AI.Core.Sessions.IAssistantSessionService? sessions = null) -> void
+Elsa.AI.GitHubCopilot.AssistantGitHubCopilotProvider.Capabilities.get -> Elsa.AI.Core.Providers.AssistantHarnessCapabilities
+Elsa.AI.GitHubCopilot.AssistantGitHubCopilotProvider.ContinueTurnAsync(Elsa.AI.Core.Turns.AssistantTurnContext! context, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Collections.Generic.IAsyncEnumerable<Elsa.AI.Core.Turns.AssistantStreamEvent!>!
+Elsa.AI.GitHubCopilot.AssistantGitHubCopilotProvider.CreateSessionAsync(Elsa.AI.Core.Sessions.AssistantSession! session, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Elsa.AI.Core.Providers.AssistantProviderSession!>!
+Elsa.AI.GitHubCopilot.AssistantGitHubCopilotProvider.GetDiagnosticsAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Elsa.AI.Core.Providers.AssistantProviderDiagnostics!>!
+Elsa.AI.GitHubCopilot.AssistantGitHubCopilotProvider.ProviderId.get -> string!
+Elsa.AI.GitHubCopilot.AssistantGitHubCopilotProvider.RunTurnAsync(Elsa.AI.Core.Providers.AssistantHarnessTurnRequest! request, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Collections.Generic.IAsyncEnumerable<Elsa.AI.Core.Turns.AssistantStreamEvent!>!
+Elsa.AI.GitHubCopilot.AssistantGitHubCopilotServiceCollectionExtensions
+Elsa.AI.GitHubCopilot.GitHubCopilotClientRequest
+Elsa.AI.GitHubCopilot.GitHubCopilotClientRequest.<Clone>$() -> Elsa.AI.GitHubCopilot.GitHubCopilotClientRequest!
+Elsa.AI.GitHubCopilot.GitHubCopilotClientRequest.BaseDirectory.get -> string?
+Elsa.AI.GitHubCopilot.GitHubCopilotClientRequest.BaseDirectory.init -> void
+Elsa.AI.GitHubCopilot.GitHubCopilotClientRequest.Deconstruct(out string? GitHubToken, out bool UseLoggedInUser, out string? RuntimeUrl, out string? RuntimeConnectionToken, out string? BaseDirectory, out string? WorkingDirectory) -> void
+Elsa.AI.GitHubCopilot.GitHubCopilotClientRequest.Equals(Elsa.AI.GitHubCopilot.GitHubCopilotClientRequest? other) -> bool
+Elsa.AI.GitHubCopilot.GitHubCopilotClientRequest.GitHubCopilotClientRequest(string? GitHubToken, bool UseLoggedInUser, string? RuntimeUrl, string? RuntimeConnectionToken, string? BaseDirectory, string? WorkingDirectory) -> void
+Elsa.AI.GitHubCopilot.GitHubCopilotClientRequest.GitHubToken.get -> string?
+Elsa.AI.GitHubCopilot.GitHubCopilotClientRequest.GitHubToken.init -> void
+Elsa.AI.GitHubCopilot.GitHubCopilotClientRequest.RuntimeConnectionToken.get -> string?
+Elsa.AI.GitHubCopilot.GitHubCopilotClientRequest.RuntimeConnectionToken.init -> void
+Elsa.AI.GitHubCopilot.GitHubCopilotClientRequest.RuntimeUrl.get -> string?
+Elsa.AI.GitHubCopilot.GitHubCopilotClientRequest.RuntimeUrl.init -> void
+Elsa.AI.GitHubCopilot.GitHubCopilotClientRequest.TenantId.get -> string?
+Elsa.AI.GitHubCopilot.GitHubCopilotClientRequest.TenantId.init -> void
+Elsa.AI.GitHubCopilot.GitHubCopilotClientRequest.UseLoggedInUser.get -> bool
+Elsa.AI.GitHubCopilot.GitHubCopilotClientRequest.UseLoggedInUser.init -> void
+Elsa.AI.GitHubCopilot.GitHubCopilotClientRequest.WorkingDirectory.get -> string?
+Elsa.AI.GitHubCopilot.GitHubCopilotClientRequest.WorkingDirectory.init -> void
+Elsa.AI.GitHubCopilot.GitHubCopilotSessionRequest
+Elsa.AI.GitHubCopilot.GitHubCopilotSessionRequest.<Clone>$() -> Elsa.AI.GitHubCopilot.GitHubCopilotSessionRequest!
+Elsa.AI.GitHubCopilot.GitHubCopilotSessionRequest.AvailableTools.get -> System.Collections.Generic.IReadOnlyCollection<string!>!
+Elsa.AI.GitHubCopilot.GitHubCopilotSessionRequest.AvailableTools.init -> void
+Elsa.AI.GitHubCopilot.GitHubCopilotSessionRequest.CustomTools.get -> System.Collections.Generic.IReadOnlyCollection<Microsoft.Extensions.AI.AIFunction!>?
+Elsa.AI.GitHubCopilot.GitHubCopilotSessionRequest.CustomTools.init -> void
+Elsa.AI.GitHubCopilot.GitHubCopilotSessionRequest.Deconstruct(out string! SessionId, out string? Model, out string? ReasoningEffort, out bool Streaming, out string? SystemMessage, out System.Collections.Generic.IReadOnlyCollection<string!>! AvailableTools, out System.Collections.Generic.IReadOnlyCollection<string!>! ExcludedTools, out System.Collections.Generic.IReadOnlyCollection<Microsoft.Extensions.AI.AIFunction!>? CustomTools) -> void
+Elsa.AI.GitHubCopilot.GitHubCopilotSessionRequest.Equals(Elsa.AI.GitHubCopilot.GitHubCopilotSessionRequest? other) -> bool
+Elsa.AI.GitHubCopilot.GitHubCopilotSessionRequest.ExcludedTools.get -> System.Collections.Generic.IReadOnlyCollection<string!>!
+Elsa.AI.GitHubCopilot.GitHubCopilotSessionRequest.ExcludedTools.init -> void
+Elsa.AI.GitHubCopilot.GitHubCopilotSessionRequest.GitHubCopilotSessionRequest(string! SessionId, string? Model, string? ReasoningEffort, bool Streaming, string? SystemMessage, System.Collections.Generic.IReadOnlyCollection<string!>! AvailableTools, System.Collections.Generic.IReadOnlyCollection<string!>! ExcludedTools, System.Collections.Generic.IReadOnlyCollection<Microsoft.Extensions.AI.AIFunction!>? CustomTools = null) -> void
+Elsa.AI.GitHubCopilot.GitHubCopilotSessionRequest.Model.get -> string?
+Elsa.AI.GitHubCopilot.GitHubCopilotSessionRequest.Model.init -> void
+Elsa.AI.GitHubCopilot.GitHubCopilotSessionRequest.ReasoningEffort.get -> string?
+Elsa.AI.GitHubCopilot.GitHubCopilotSessionRequest.ReasoningEffort.init -> void
+Elsa.AI.GitHubCopilot.GitHubCopilotSessionRequest.SessionId.get -> string!
+Elsa.AI.GitHubCopilot.GitHubCopilotSessionRequest.SessionId.init -> void
+Elsa.AI.GitHubCopilot.GitHubCopilotSessionRequest.Streaming.get -> bool
+Elsa.AI.GitHubCopilot.GitHubCopilotSessionRequest.Streaming.init -> void
+Elsa.AI.GitHubCopilot.GitHubCopilotSessionRequest.SystemMessage.get -> string?
+Elsa.AI.GitHubCopilot.GitHubCopilotSessionRequest.SystemMessage.init -> void
+Elsa.AI.GitHubCopilot.GitHubCopilotStreamEvent
+Elsa.AI.GitHubCopilot.GitHubCopilotStreamEvent.<Clone>$() -> Elsa.AI.GitHubCopilot.GitHubCopilotStreamEvent!
+Elsa.AI.GitHubCopilot.GitHubCopilotStreamEvent.Content.get -> string?
+Elsa.AI.GitHubCopilot.GitHubCopilotStreamEvent.Content.init -> void
+Elsa.AI.GitHubCopilot.GitHubCopilotStreamEvent.Deconstruct(out Elsa.AI.GitHubCopilot.GitHubCopilotStreamEventKind Kind, out string? Content, out string? ErrorCode, out string? ErrorMessage, out string? ToolCallId, out string? ToolName, out bool? Success) -> void
+Elsa.AI.GitHubCopilot.GitHubCopilotStreamEvent.Equals(Elsa.AI.GitHubCopilot.GitHubCopilotStreamEvent? other) -> bool
+Elsa.AI.GitHubCopilot.GitHubCopilotStreamEvent.ErrorCode.get -> string?
+Elsa.AI.GitHubCopilot.GitHubCopilotStreamEvent.ErrorCode.init -> void
+Elsa.AI.GitHubCopilot.GitHubCopilotStreamEvent.ErrorMessage.get -> string?
+Elsa.AI.GitHubCopilot.GitHubCopilotStreamEvent.ErrorMessage.init -> void
+Elsa.AI.GitHubCopilot.GitHubCopilotStreamEvent.GitHubCopilotStreamEvent(Elsa.AI.GitHubCopilot.GitHubCopilotStreamEventKind Kind, string? Content = null, string? ErrorCode = null, string? ErrorMessage = null, string? ToolCallId = null, string? ToolName = null, bool? Success = null) -> void
+Elsa.AI.GitHubCopilot.GitHubCopilotStreamEvent.Kind.get -> Elsa.AI.GitHubCopilot.GitHubCopilotStreamEventKind
+Elsa.AI.GitHubCopilot.GitHubCopilotStreamEvent.Kind.init -> void
+Elsa.AI.GitHubCopilot.GitHubCopilotStreamEvent.Success.get -> bool?
+Elsa.AI.GitHubCopilot.GitHubCopilotStreamEvent.Success.init -> void
+Elsa.AI.GitHubCopilot.GitHubCopilotStreamEvent.ToolCallId.get -> string?
+Elsa.AI.GitHubCopilot.GitHubCopilotStreamEvent.ToolCallId.init -> void
+Elsa.AI.GitHubCopilot.GitHubCopilotStreamEvent.ToolName.get -> string?
+Elsa.AI.GitHubCopilot.GitHubCopilotStreamEvent.ToolName.init -> void
+Elsa.AI.GitHubCopilot.GitHubCopilotStreamEventKind
+Elsa.AI.GitHubCopilot.GitHubCopilotStreamEventKind.Completed = 4 -> Elsa.AI.GitHubCopilot.GitHubCopilotStreamEventKind
+Elsa.AI.GitHubCopilot.GitHubCopilotStreamEventKind.Error = 5 -> Elsa.AI.GitHubCopilot.GitHubCopilotStreamEventKind
+Elsa.AI.GitHubCopilot.GitHubCopilotStreamEventKind.MessageDelta = 1 -> Elsa.AI.GitHubCopilot.GitHubCopilotStreamEventKind
+Elsa.AI.GitHubCopilot.GitHubCopilotStreamEventKind.Started = 0 -> Elsa.AI.GitHubCopilot.GitHubCopilotStreamEventKind
+Elsa.AI.GitHubCopilot.GitHubCopilotStreamEventKind.ToolExecutionCompleted = 3 -> Elsa.AI.GitHubCopilot.GitHubCopilotStreamEventKind
+Elsa.AI.GitHubCopilot.GitHubCopilotStreamEventKind.ToolExecutionStarted = 2 -> Elsa.AI.GitHubCopilot.GitHubCopilotStreamEventKind
+Elsa.AI.GitHubCopilot.IGitHubCopilotClient
+Elsa.AI.GitHubCopilot.IGitHubCopilotClient.CreateSessionAsync(Elsa.AI.GitHubCopilot.GitHubCopilotSessionRequest! request, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<Elsa.AI.GitHubCopilot.IGitHubCopilotSession!>!
+Elsa.AI.GitHubCopilot.IGitHubCopilotClient.ListModelsAsync(System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyCollection<string!>!>!
+Elsa.AI.GitHubCopilot.IGitHubCopilotClient.PingAsync(System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task!
+Elsa.AI.GitHubCopilot.IGitHubCopilotClient.ResumeSessionAsync(Elsa.AI.GitHubCopilot.GitHubCopilotSessionRequest! request, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<Elsa.AI.GitHubCopilot.IGitHubCopilotSession!>!
+Elsa.AI.GitHubCopilot.IGitHubCopilotClient.StartAsync(System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task!
+Elsa.AI.GitHubCopilot.IGitHubCopilotClientFactory
+Elsa.AI.GitHubCopilot.IGitHubCopilotClientFactory.Create(Elsa.AI.GitHubCopilot.GitHubCopilotClientRequest! request) -> Elsa.AI.GitHubCopilot.IGitHubCopilotClient!
+Elsa.AI.GitHubCopilot.IGitHubCopilotSession
+Elsa.AI.GitHubCopilot.IGitHubCopilotSession.AbortAsync(System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task!
+Elsa.AI.GitHubCopilot.IGitHubCopilotSession.SendAsync(string! prompt, System.Threading.CancellationToken cancellationToken) -> System.Collections.Generic.IAsyncEnumerable<Elsa.AI.GitHubCopilot.GitHubCopilotStreamEvent!>!
+Elsa.AI.GitHubCopilot.IGitHubCopilotSession.SessionId.get -> string!
+Elsa.AI.GitHubCopilot.IGitHubCopilotSession.WorkspacePath.get -> string?
+const Elsa.AI.GitHubCopilot.AssistantGitHubCopilotOptions.SectionName = "Elsa:Assistant:GitHubCopilot" -> string!
+const Elsa.AI.GitHubCopilot.AssistantGitHubCopilotProvider.ConversationResetCode = "assistant.provider.github_copilot.conversation_reset" -> string!
+const Elsa.AI.GitHubCopilot.AssistantGitHubCopilotProvider.Id = "github-copilot" -> string!
+override Elsa.AI.GitHubCopilot.AssistantGitHubCopilotFeature.ConfigureServices(Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> void
+override Elsa.AI.GitHubCopilot.GitHubCopilotClientRequest.Equals(object? obj) -> bool
+override Elsa.AI.GitHubCopilot.GitHubCopilotClientRequest.GetHashCode() -> int
+override Elsa.AI.GitHubCopilot.GitHubCopilotClientRequest.ToString() -> string!
+override Elsa.AI.GitHubCopilot.GitHubCopilotSessionRequest.Equals(object? obj) -> bool
+override Elsa.AI.GitHubCopilot.GitHubCopilotSessionRequest.GetHashCode() -> int
+override Elsa.AI.GitHubCopilot.GitHubCopilotSessionRequest.ToString() -> string!
+override Elsa.AI.GitHubCopilot.GitHubCopilotStreamEvent.Equals(object? obj) -> bool
+override Elsa.AI.GitHubCopilot.GitHubCopilotStreamEvent.GetHashCode() -> int
+override Elsa.AI.GitHubCopilot.GitHubCopilotStreamEvent.ToString() -> string!
+static Elsa.AI.GitHubCopilot.AssistantGitHubCopilotServiceCollectionExtensions.AddAssistantGitHubCopilotProvider(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services, Microsoft.Extensions.Configuration.IConfiguration? configuration = null) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
+static Elsa.AI.GitHubCopilot.GitHubCopilotClientRequest.operator !=(Elsa.AI.GitHubCopilot.GitHubCopilotClientRequest? left, Elsa.AI.GitHubCopilot.GitHubCopilotClientRequest? right) -> bool
+static Elsa.AI.GitHubCopilot.GitHubCopilotClientRequest.operator ==(Elsa.AI.GitHubCopilot.GitHubCopilotClientRequest? left, Elsa.AI.GitHubCopilot.GitHubCopilotClientRequest? right) -> bool
+static Elsa.AI.GitHubCopilot.GitHubCopilotSessionRequest.operator !=(Elsa.AI.GitHubCopilot.GitHubCopilotSessionRequest? left, Elsa.AI.GitHubCopilot.GitHubCopilotSessionRequest? right) -> bool
+static Elsa.AI.GitHubCopilot.GitHubCopilotSessionRequest.operator ==(Elsa.AI.GitHubCopilot.GitHubCopilotSessionRequest? left, Elsa.AI.GitHubCopilot.GitHubCopilotSessionRequest? right) -> bool
+static Elsa.AI.GitHubCopilot.GitHubCopilotStreamEvent.operator !=(Elsa.AI.GitHubCopilot.GitHubCopilotStreamEvent? left, Elsa.AI.GitHubCopilot.GitHubCopilotStreamEvent? right) -> bool
+static Elsa.AI.GitHubCopilot.GitHubCopilotStreamEvent.operator ==(Elsa.AI.GitHubCopilot.GitHubCopilotStreamEvent? left, Elsa.AI.GitHubCopilot.GitHubCopilotStreamEvent? right) -> bool

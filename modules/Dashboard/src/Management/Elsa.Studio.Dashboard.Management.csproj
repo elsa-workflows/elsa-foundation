@@ -1,7 +1,4 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <PropertyGroup>
-    <ElsaTrackPublicApi>true</ElsaTrackPublicApi>
-  </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../Core/Elsa.Studio.Dashboard.Core.csproj" />
     <ProjectReference Include="../../../../foundation/Serialization/src/Core/Elsa.Serialization.Core.csproj" />

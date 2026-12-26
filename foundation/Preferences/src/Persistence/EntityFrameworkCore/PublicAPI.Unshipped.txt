@@ -1,0 +1,105 @@
+#nullable enable
+Elsa.Studio.Preferences.Persistence.EntityFrameworkCore.Configuration.StudioPreferenceRecordConfiguration
+Elsa.Studio.Preferences.Persistence.EntityFrameworkCore.Configuration.StudioPreferenceRecordConfiguration.Configure(Microsoft.EntityFrameworkCore.Metadata.Builders.EntityTypeBuilder<Elsa.Studio.Preferences.Persistence.EntityFrameworkCore.Entities.StudioPreferenceRecord!>! builder) -> void
+Elsa.Studio.Preferences.Persistence.EntityFrameworkCore.Configuration.StudioPreferenceRecordConfiguration.StudioPreferenceRecordConfiguration() -> void
+Elsa.Studio.Preferences.Persistence.EntityFrameworkCore.DependencyInjection.StudioPreferencesEntityFrameworkCoreOptions
+Elsa.Studio.Preferences.Persistence.EntityFrameworkCore.DependencyInjection.StudioPreferencesEntityFrameworkCoreOptions.ConnectionName.get -> string?
+Elsa.Studio.Preferences.Persistence.EntityFrameworkCore.DependencyInjection.StudioPreferencesEntityFrameworkCoreOptions.ConnectionName.set -> void
+Elsa.Studio.Preferences.Persistence.EntityFrameworkCore.DependencyInjection.StudioPreferencesEntityFrameworkCoreOptions.ConnectionString.get -> string?
+Elsa.Studio.Preferences.Persistence.EntityFrameworkCore.DependencyInjection.StudioPreferencesEntityFrameworkCoreOptions.ConnectionString.set -> void
+Elsa.Studio.Preferences.Persistence.EntityFrameworkCore.DependencyInjection.StudioPreferencesEntityFrameworkCoreOptions.Pooling.get -> bool
+Elsa.Studio.Preferences.Persistence.EntityFrameworkCore.DependencyInjection.StudioPreferencesEntityFrameworkCoreOptions.Pooling.set -> void
+Elsa.Studio.Preferences.Persistence.EntityFrameworkCore.DependencyInjection.StudioPreferencesEntityFrameworkCoreOptions.Provider.get -> string!
+Elsa.Studio.Preferences.Persistence.EntityFrameworkCore.DependencyInjection.StudioPreferencesEntityFrameworkCoreOptions.Provider.set -> void
+Elsa.Studio.Preferences.Persistence.EntityFrameworkCore.DependencyInjection.StudioPreferencesEntityFrameworkCoreOptions.Schema.get -> string?
+Elsa.Studio.Preferences.Persistence.EntityFrameworkCore.DependencyInjection.StudioPreferencesEntityFrameworkCoreOptions.Schema.set -> void
+Elsa.Studio.Preferences.Persistence.EntityFrameworkCore.DependencyInjection.StudioPreferencesEntityFrameworkCoreOptions.StudioPreferencesEntityFrameworkCoreOptions() -> void
+Elsa.Studio.Preferences.Persistence.EntityFrameworkCore.DependencyInjection.StudioPreferencesEntityFrameworkCoreRegistration
+Elsa.Studio.Preferences.Persistence.EntityFrameworkCore.Entities.StudioPreferenceRecord
+Elsa.Studio.Preferences.Persistence.EntityFrameworkCore.Entities.StudioPreferenceRecord.Id.get -> string!
+Elsa.Studio.Preferences.Persistence.EntityFrameworkCore.Entities.StudioPreferenceRecord.Id.set -> void
+Elsa.Studio.Preferences.Persistence.EntityFrameworkCore.Entities.StudioPreferenceRecord.Namespace.get -> string!
+Elsa.Studio.Preferences.Persistence.EntityFrameworkCore.Entities.StudioPreferenceRecord.Namespace.set -> void
+Elsa.Studio.Preferences.Persistence.EntityFrameworkCore.Entities.StudioPreferenceRecord.PreferenceSchemaVersion.get -> int
+Elsa.Studio.Preferences.Persistence.EntityFrameworkCore.Entities.StudioPreferenceRecord.PreferenceSchemaVersion.set -> void
+Elsa.Studio.Preferences.Persistence.EntityFrameworkCore.Entities.StudioPreferenceRecord.Revision.get -> long
+Elsa.Studio.Preferences.Persistence.EntityFrameworkCore.Entities.StudioPreferenceRecord.Revision.set -> void
+Elsa.Studio.Preferences.Persistence.EntityFrameworkCore.Entities.StudioPreferenceRecord.SchemaVersion.get -> string!
+Elsa.Studio.Preferences.Persistence.EntityFrameworkCore.Entities.StudioPreferenceRecord.SchemaVersion.set -> void
+Elsa.Studio.Preferences.Persistence.EntityFrameworkCore.Entities.StudioPreferenceRecord.StudioHostId.get -> string!
+Elsa.Studio.Preferences.Persistence.EntityFrameworkCore.Entities.StudioPreferenceRecord.StudioHostId.set -> void
+Elsa.Studio.Preferences.Persistence.EntityFrameworkCore.Entities.StudioPreferenceRecord.StudioPreferenceRecord() -> void
+Elsa.Studio.Preferences.Persistence.EntityFrameworkCore.Entities.StudioPreferenceRecord.SubjectId.get -> string!
+Elsa.Studio.Preferences.Persistence.EntityFrameworkCore.Entities.StudioPreferenceRecord.SubjectId.set -> void
+Elsa.Studio.Preferences.Persistence.EntityFrameworkCore.Entities.StudioPreferenceRecord.TenantId.get -> string!
+Elsa.Studio.Preferences.Persistence.EntityFrameworkCore.Entities.StudioPreferenceRecord.TenantId.set -> void
+Elsa.Studio.Preferences.Persistence.EntityFrameworkCore.Entities.StudioPreferenceRecord.UpdatedAt.get -> System.DateTimeOffset
+Elsa.Studio.Preferences.Persistence.EntityFrameworkCore.Entities.StudioPreferenceRecord.UpdatedAt.set -> void
+Elsa.Studio.Preferences.Persistence.EntityFrameworkCore.Entities.StudioPreferenceRecord.ValueJson.get -> string!
+Elsa.Studio.Preferences.Persistence.EntityFrameworkCore.Entities.StudioPreferenceRecord.ValueJson.set -> void
+Elsa.Studio.Preferences.Persistence.EntityFrameworkCore.Migrations.StudioPreferences.MySql.Initial
+Elsa.Studio.Preferences.Persistence.EntityFrameworkCore.Migrations.StudioPreferences.MySql.Initial.Initial() -> void
+Elsa.Studio.Preferences.Persistence.EntityFrameworkCore.Migrations.StudioPreferences.PostgreSql.Initial
+Elsa.Studio.Preferences.Persistence.EntityFrameworkCore.Migrations.StudioPreferences.PostgreSql.Initial.Initial() -> void
+Elsa.Studio.Preferences.Persistence.EntityFrameworkCore.Migrations.StudioPreferences.SqlServer.Initial
+Elsa.Studio.Preferences.Persistence.EntityFrameworkCore.Migrations.StudioPreferences.SqlServer.Initial.Initial() -> void
+Elsa.Studio.Preferences.Persistence.EntityFrameworkCore.Migrations.StudioPreferences.Sqlite.Initial
+Elsa.Studio.Preferences.Persistence.EntityFrameworkCore.Migrations.StudioPreferences.Sqlite.Initial.Initial() -> void
+Elsa.Studio.Preferences.Persistence.EntityFrameworkCore.Stores.EfStudioPreferenceStore
+Elsa.Studio.Preferences.Persistence.EntityFrameworkCore.Stores.EfStudioPreferenceStore.DeleteAsync(Elsa.Studio.Preferences.Core.Models.StudioPreferenceKey! key, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<bool>
+Elsa.Studio.Preferences.Persistence.EntityFrameworkCore.Stores.EfStudioPreferenceStore.EfStudioPreferenceStore(Elsa.Studio.Preferences.Persistence.EntityFrameworkCore.StudioPreferencesDbContext! context) -> void
+Elsa.Studio.Preferences.Persistence.EntityFrameworkCore.Stores.EfStudioPreferenceStore.FindAsync(Elsa.Studio.Preferences.Core.Models.StudioPreferenceKey! key, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Studio.Preferences.Core.Models.StudioPreferenceDocument?>
+Elsa.Studio.Preferences.Persistence.EntityFrameworkCore.Stores.EfStudioPreferenceStore.WriteAsync(Elsa.Studio.Preferences.Core.Models.StudioPreferenceKey! key, Elsa.Studio.Preferences.Core.Models.StudioPreferenceWrite! write, Elsa.Studio.Preferences.Core.Models.StudioPreferenceWriteCondition! condition, System.DateTimeOffset updatedAt, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Studio.Preferences.Core.Models.StudioPreferenceStoreWriteResult!>
+Elsa.Studio.Preferences.Persistence.EntityFrameworkCore.StudioPreferencesDbContext
+Elsa.Studio.Preferences.Persistence.EntityFrameworkCore.StudioPreferencesDbContext.Preferences.get -> Microsoft.EntityFrameworkCore.DbSet<Elsa.Studio.Preferences.Persistence.EntityFrameworkCore.Entities.StudioPreferenceRecord!>!
+Elsa.Studio.Preferences.Persistence.EntityFrameworkCore.StudioPreferencesDbContext.StudioPreferencesDbContext(Microsoft.EntityFrameworkCore.DbContextOptions! options) -> void
+Elsa.Studio.Preferences.Persistence.EntityFrameworkCore.StudioPreferencesEfModule
+Elsa.Studio.Preferences.Persistence.EntityFrameworkCore.StudioPreferencesEntityFrameworkCoreFeature
+Elsa.Studio.Preferences.Persistence.EntityFrameworkCore.StudioPreferencesEntityFrameworkCoreFeature.ConfigureServices(Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> void
+Elsa.Studio.Preferences.Persistence.EntityFrameworkCore.StudioPreferencesEntityFrameworkCoreFeature.ConnectionName.get -> string?
+Elsa.Studio.Preferences.Persistence.EntityFrameworkCore.StudioPreferencesEntityFrameworkCoreFeature.ConnectionName.set -> void
+Elsa.Studio.Preferences.Persistence.EntityFrameworkCore.StudioPreferencesEntityFrameworkCoreFeature.ConnectionString.get -> string?
+Elsa.Studio.Preferences.Persistence.EntityFrameworkCore.StudioPreferencesEntityFrameworkCoreFeature.ConnectionString.set -> void
+Elsa.Studio.Preferences.Persistence.EntityFrameworkCore.StudioPreferencesEntityFrameworkCoreFeature.Pooling.get -> bool
+Elsa.Studio.Preferences.Persistence.EntityFrameworkCore.StudioPreferencesEntityFrameworkCoreFeature.Pooling.set -> void
+Elsa.Studio.Preferences.Persistence.EntityFrameworkCore.StudioPreferencesEntityFrameworkCoreFeature.Provider.get -> string!
+Elsa.Studio.Preferences.Persistence.EntityFrameworkCore.StudioPreferencesEntityFrameworkCoreFeature.Provider.set -> void
+Elsa.Studio.Preferences.Persistence.EntityFrameworkCore.StudioPreferencesEntityFrameworkCoreFeature.Schema.get -> string?
+Elsa.Studio.Preferences.Persistence.EntityFrameworkCore.StudioPreferencesEntityFrameworkCoreFeature.Schema.set -> void
+Elsa.Studio.Preferences.Persistence.EntityFrameworkCore.StudioPreferencesEntityFrameworkCoreFeature.StudioPreferencesEntityFrameworkCoreFeature() -> void
+Elsa.Studio.Preferences.Persistence.EntityFrameworkCore.StudioPreferencesMySqlDbContext
+Elsa.Studio.Preferences.Persistence.EntityFrameworkCore.StudioPreferencesMySqlDbContext.StudioPreferencesMySqlDbContext(Microsoft.EntityFrameworkCore.DbContextOptions<Elsa.Studio.Preferences.Persistence.EntityFrameworkCore.StudioPreferencesMySqlDbContext!>! options) -> void
+Elsa.Studio.Preferences.Persistence.EntityFrameworkCore.StudioPreferencesPostgreSqlDbContext
+Elsa.Studio.Preferences.Persistence.EntityFrameworkCore.StudioPreferencesPostgreSqlDbContext.StudioPreferencesPostgreSqlDbContext(Microsoft.EntityFrameworkCore.DbContextOptions<Elsa.Studio.Preferences.Persistence.EntityFrameworkCore.StudioPreferencesPostgreSqlDbContext!>! options) -> void
+Elsa.Studio.Preferences.Persistence.EntityFrameworkCore.StudioPreferencesSqlServerDbContext
+Elsa.Studio.Preferences.Persistence.EntityFrameworkCore.StudioPreferencesSqlServerDbContext.StudioPreferencesSqlServerDbContext(Microsoft.EntityFrameworkCore.DbContextOptions<Elsa.Studio.Preferences.Persistence.EntityFrameworkCore.StudioPreferencesSqlServerDbContext!>! options) -> void
+Elsa.Studio.Preferences.Persistence.EntityFrameworkCore.StudioPreferencesSqliteDbContext
+Elsa.Studio.Preferences.Persistence.EntityFrameworkCore.StudioPreferencesSqliteDbContext.StudioPreferencesSqliteDbContext(Microsoft.EntityFrameworkCore.DbContextOptions<Elsa.Studio.Preferences.Persistence.EntityFrameworkCore.StudioPreferencesSqliteDbContext!>! options) -> void
+abstract Elsa.Studio.Preferences.Persistence.EntityFrameworkCore.StudioPreferencesDbContext.ConfigureProvider(Microsoft.EntityFrameworkCore.ModelBuilder! modelBuilder) -> void
+const Elsa.Studio.Preferences.Persistence.EntityFrameworkCore.DependencyInjection.StudioPreferencesEntityFrameworkCoreRegistration.StoreBackendName = "entity-framework" -> string!
+const Elsa.Studio.Preferences.Persistence.EntityFrameworkCore.StudioPreferencesEfModule.DefaultConnectionName = "Elsa" -> string!
+const Elsa.Studio.Preferences.Persistence.EntityFrameworkCore.StudioPreferencesEfModule.DefaultSqliteConnectionString = "Data Source=elsa.db" -> string!
+const Elsa.Studio.Preferences.Persistence.EntityFrameworkCore.StudioPreferencesEfModule.HistoryModuleName = "ElsaStudioPreferences" -> string!
+const Elsa.Studio.Preferences.Persistence.EntityFrameworkCore.StudioPreferencesEfModule.SchemaFamily = "StudioPreferences" -> string!
+const Elsa.Studio.Preferences.Persistence.EntityFrameworkCore.StudioPreferencesEfModule.SchemaVersion = "1.0.0" -> string!
+const Elsa.Studio.Preferences.Persistence.EntityFrameworkCore.StudioPreferencesEfModule.TableName = "elsa_studio_preferences" -> string!
+const Elsa.Studio.Preferences.Persistence.EntityFrameworkCore.StudioPreferencesMySqlDbContext.ExpectedProviderName = "MySql.EntityFrameworkCore" -> string!
+const Elsa.Studio.Preferences.Persistence.EntityFrameworkCore.StudioPreferencesPostgreSqlDbContext.ExpectedProviderName = "Npgsql.EntityFrameworkCore.PostgreSQL" -> string!
+const Elsa.Studio.Preferences.Persistence.EntityFrameworkCore.StudioPreferencesSqlServerDbContext.ExpectedProviderName = "Microsoft.EntityFrameworkCore.SqlServer" -> string!
+const Elsa.Studio.Preferences.Persistence.EntityFrameworkCore.StudioPreferencesSqliteDbContext.ExpectedProviderName = "Microsoft.EntityFrameworkCore.Sqlite" -> string!
+override Elsa.Studio.Preferences.Persistence.EntityFrameworkCore.StudioPreferencesDbContext.OnModelCreating(Microsoft.EntityFrameworkCore.ModelBuilder! modelBuilder) -> void
+static Elsa.Studio.Preferences.Persistence.EntityFrameworkCore.DependencyInjection.StudioPreferencesEntityFrameworkCoreRegistration.AddStudioPreferencesEntityFrameworkCore(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services, Elsa.Studio.Preferences.Persistence.EntityFrameworkCore.DependencyInjection.StudioPreferencesEntityFrameworkCoreOptions! options) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
+static Elsa.Studio.Preferences.Persistence.EntityFrameworkCore.StudioPreferencesEfModule.HistoryTableName.get -> string!
+static readonly Elsa.Studio.Preferences.Persistence.EntityFrameworkCore.StudioPreferencesEfModule.Chain -> Elsa.Persistence.EntityFramework.EfSchemaChain!
+~override Elsa.Studio.Preferences.Persistence.EntityFrameworkCore.Migrations.StudioPreferences.MySql.Initial.BuildTargetModel(Microsoft.EntityFrameworkCore.ModelBuilder modelBuilder) -> void
+~override Elsa.Studio.Preferences.Persistence.EntityFrameworkCore.Migrations.StudioPreferences.MySql.Initial.Down(Microsoft.EntityFrameworkCore.Migrations.MigrationBuilder migrationBuilder) -> void
+~override Elsa.Studio.Preferences.Persistence.EntityFrameworkCore.Migrations.StudioPreferences.MySql.Initial.Up(Microsoft.EntityFrameworkCore.Migrations.MigrationBuilder migrationBuilder) -> void
+~override Elsa.Studio.Preferences.Persistence.EntityFrameworkCore.Migrations.StudioPreferences.PostgreSql.Initial.BuildTargetModel(Microsoft.EntityFrameworkCore.ModelBuilder modelBuilder) -> void
+~override Elsa.Studio.Preferences.Persistence.EntityFrameworkCore.Migrations.StudioPreferences.PostgreSql.Initial.Down(Microsoft.EntityFrameworkCore.Migrations.MigrationBuilder migrationBuilder) -> void
+~override Elsa.Studio.Preferences.Persistence.EntityFrameworkCore.Migrations.StudioPreferences.PostgreSql.Initial.Up(Microsoft.EntityFrameworkCore.Migrations.MigrationBuilder migrationBuilder) -> void
+~override Elsa.Studio.Preferences.Persistence.EntityFrameworkCore.Migrations.StudioPreferences.SqlServer.Initial.BuildTargetModel(Microsoft.EntityFrameworkCore.ModelBuilder modelBuilder) -> void
+~override Elsa.Studio.Preferences.Persistence.EntityFrameworkCore.Migrations.StudioPreferences.SqlServer.Initial.Down(Microsoft.EntityFrameworkCore.Migrations.MigrationBuilder migrationBuilder) -> void
+~override Elsa.Studio.Preferences.Persistence.EntityFrameworkCore.Migrations.StudioPreferences.SqlServer.Initial.Up(Microsoft.EntityFrameworkCore.Migrations.MigrationBuilder migrationBuilder) -> void
+~override Elsa.Studio.Preferences.Persistence.EntityFrameworkCore.Migrations.StudioPreferences.Sqlite.Initial.BuildTargetModel(Microsoft.EntityFrameworkCore.ModelBuilder modelBuilder) -> void
+~override Elsa.Studio.Preferences.Persistence.EntityFrameworkCore.Migrations.StudioPreferences.Sqlite.Initial.Down(Microsoft.EntityFrameworkCore.Migrations.MigrationBuilder migrationBuilder) -> void
+~override Elsa.Studio.Preferences.Persistence.EntityFrameworkCore.Migrations.StudioPreferences.Sqlite.Initial.Up(Microsoft.EntityFrameworkCore.Migrations.MigrationBuilder migrationBuilder) -> void

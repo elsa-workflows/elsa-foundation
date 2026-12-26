@@ -1,0 +1,18 @@
+#nullable enable
+Elsa.Modularity.EntityFramework.EfPendingMigrationActivationGuard
+Elsa.Modularity.EntityFramework.EfPendingMigrationActivationGuard.EfPendingMigrationActivationGuard(System.IServiceProvider! services, Elsa.Modularity.EntityFramework.IEfModuleAssemblySource! assemblies) -> void
+Elsa.Modularity.EntityFramework.EfPendingMigrationActivationGuard.EvaluateAsync(Elsa.Modularity.Core.Models.FeatureActivationContext! context, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Elsa.Modularity.Core.Models.FeatureActivationDecision!>!
+Elsa.Modularity.EntityFramework.EfPersistenceActivationContextPreparer
+Elsa.Modularity.EntityFramework.EfPersistenceActivationContextPreparer.EfPersistenceActivationContextPreparer(Microsoft.Extensions.Configuration.IConfiguration! rootConfiguration, CShells.Features.IRuntimeFeatureCatalog! featureCatalog, Elsa.Persistence.EntityFramework.Tooling.IEfToolingShellDefaults! hostDefaults, Elsa.Persistence.Schema.ISupersededAssemblySource? superseded = null) -> void
+Elsa.Modularity.EntityFramework.EfPersistenceActivationContextPreparer.PrepareAsync(Elsa.Modularity.Core.Models.FeatureActivationContext! context, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Elsa.Modularity.Core.Models.FeatureActivationContext!>!
+Elsa.Modularity.EntityFramework.EfPersistenceShellSettingsPreparer
+Elsa.Modularity.EntityFramework.EfPersistenceShellSettingsPreparer.EfPersistenceShellSettingsPreparer(Microsoft.Extensions.Configuration.IConfiguration! rootConfiguration, Elsa.Persistence.Schema.ISupersededAssemblySource? superseded = null) -> void
+Elsa.Modularity.EntityFramework.EfPersistenceShellSettingsPreparer.PrepareAsync(CShells.Lifecycle.ShellSettingsPreparationContext! context, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<CShells.Lifecycle.ShellSettingsPreparationResult!>!
+Elsa.Modularity.EntityFramework.Extensions.ModularityEntityFrameworkServiceCollectionExtensions
+Elsa.Modularity.EntityFramework.IEfModuleAssemblySource
+Elsa.Modularity.EntityFramework.IEfModuleAssemblySource.GetAssembliesAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<System.Reflection.Assembly!>!>
+Elsa.Modularity.EntityFramework.LoadedEfModuleAssemblySource
+Elsa.Modularity.EntityFramework.LoadedEfModuleAssemblySource.GetAssembliesAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<System.Reflection.Assembly!>!>
+Elsa.Modularity.EntityFramework.LoadedEfModuleAssemblySource.LoadedEfModuleAssemblySource(Elsa.Persistence.Schema.ISupersededAssemblySource? superseded = null) -> void
+static Elsa.Modularity.EntityFramework.Extensions.ModularityEntityFrameworkServiceCollectionExtensions.AddEfPendingMigrationActivationGuard(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
+static Elsa.Modularity.EntityFramework.Extensions.ModularityEntityFrameworkServiceCollectionExtensions.AddEfPersistenceResources(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services, Microsoft.Extensions.Configuration.IConfiguration! configuration, System.Reflection.Assembly! hostAssembly) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!

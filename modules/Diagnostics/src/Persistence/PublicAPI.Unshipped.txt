@@ -1,0 +1,180 @@
+#nullable enable
+Elsa.Diagnostics.Persistence.DiagnosticsPersistenceObserverRegistrationValidator
+Elsa.Diagnostics.Persistence.DiagnosticsPersistenceObserverRegistrationValidator.DiagnosticsPersistenceObserverRegistrationValidator(Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> void
+Elsa.Diagnostics.Persistence.DiagnosticsPersistenceObserverRegistrationValidator.Validate() -> Microsoft.Extensions.Options.ValidateOptionsResult!
+Elsa.Diagnostics.Persistence.DiagnosticsPersistenceRegistration
+Elsa.Diagnostics.Persistence.Draining.DiagnosticsDrain<TItem, TResult>
+Elsa.Diagnostics.Persistence.Draining.DiagnosticsDrain<TItem, TResult>.ApplyPendingRetentionAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+Elsa.Diagnostics.Persistence.Draining.DiagnosticsDrain<TItem, TResult>.ApplyRetentionIfPendingAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+Elsa.Diagnostics.Persistence.Draining.DiagnosticsDrain<TItem, TResult>.DiagnosticsDrain(Elsa.Diagnostics.Persistence.Draining.IDiagnosticsDrainTarget<TItem, TResult>! target, Elsa.Diagnostics.Persistence.Draining.DiagnosticsDrainOptions! options, Elsa.Diagnostics.Persistence.Observability.IDiagnosticsPersistenceObserver? observer = null) -> void
+Elsa.Diagnostics.Persistence.Draining.DiagnosticsDrain<TItem, TResult>.Dispose() -> void
+Elsa.Diagnostics.Persistence.Draining.DiagnosticsDrain<TItem, TResult>.DisposeAsync() -> System.Threading.Tasks.ValueTask
+Elsa.Diagnostics.Persistence.Draining.DiagnosticsDrain<TItem, TResult>.EnqueueAsync(TItem item, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<TResult>
+Elsa.Diagnostics.Persistence.Draining.DiagnosticsDrain<TItem, TResult>.RecordWriteBeforeStart() -> bool
+Elsa.Diagnostics.Persistence.Draining.DiagnosticsDrain<TItem, TResult>.Start() -> void
+Elsa.Diagnostics.Persistence.Draining.DiagnosticsDrain<TItem, TResult>.State.get -> Elsa.Diagnostics.Persistence.Observability.DiagnosticsDrainState
+Elsa.Diagnostics.Persistence.Draining.DiagnosticsDrain<TItem, TResult>.StopAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Elsa.Diagnostics.Persistence.Draining.DiagnosticsDrainStopResult!>!
+Elsa.Diagnostics.Persistence.Draining.DiagnosticsDrain<TItem, TResult>.StopIfStartedAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Elsa.Diagnostics.Persistence.Draining.DiagnosticsDrainStopResult!>!
+Elsa.Diagnostics.Persistence.Draining.DiagnosticsDrain<TItem, TResult>.TryEnqueue(TItem item, out System.Threading.Tasks.Task<TResult>! acknowledgement) -> bool
+Elsa.Diagnostics.Persistence.Draining.DiagnosticsDrainBatch<TItem>
+Elsa.Diagnostics.Persistence.Draining.DiagnosticsDrainBatch<TItem>.<Clone>$() -> Elsa.Diagnostics.Persistence.Draining.DiagnosticsDrainBatch<TItem>!
+Elsa.Diagnostics.Persistence.Draining.DiagnosticsDrainBatch<TItem>.Deconstruct(out Elsa.Diagnostics.Persistence.Draining.DiagnosticsDrainBatchId Id, out System.Collections.Generic.IReadOnlyList<TItem>! Items) -> void
+Elsa.Diagnostics.Persistence.Draining.DiagnosticsDrainBatch<TItem>.DiagnosticsDrainBatch(Elsa.Diagnostics.Persistence.Draining.DiagnosticsDrainBatchId Id, System.Collections.Generic.IReadOnlyList<TItem>! Items) -> void
+Elsa.Diagnostics.Persistence.Draining.DiagnosticsDrainBatch<TItem>.Equals(Elsa.Diagnostics.Persistence.Draining.DiagnosticsDrainBatch<TItem>? other) -> bool
+Elsa.Diagnostics.Persistence.Draining.DiagnosticsDrainBatch<TItem>.Id.get -> Elsa.Diagnostics.Persistence.Draining.DiagnosticsDrainBatchId
+Elsa.Diagnostics.Persistence.Draining.DiagnosticsDrainBatch<TItem>.Id.init -> void
+Elsa.Diagnostics.Persistence.Draining.DiagnosticsDrainBatch<TItem>.Items.get -> System.Collections.Generic.IReadOnlyList<TItem>!
+Elsa.Diagnostics.Persistence.Draining.DiagnosticsDrainBatch<TItem>.Items.init -> void
+Elsa.Diagnostics.Persistence.Draining.DiagnosticsDrainBatchId
+Elsa.Diagnostics.Persistence.Draining.DiagnosticsDrainBatchId.Deconstruct(out System.Guid Value, out System.DateTimeOffset IssuedAt) -> void
+Elsa.Diagnostics.Persistence.Draining.DiagnosticsDrainBatchId.DiagnosticsDrainBatchId() -> void
+Elsa.Diagnostics.Persistence.Draining.DiagnosticsDrainBatchId.DiagnosticsDrainBatchId(System.Guid Value, System.DateTimeOffset IssuedAt) -> void
+Elsa.Diagnostics.Persistence.Draining.DiagnosticsDrainBatchId.DiagnosticsDrainBatchId(System.Guid value) -> void
+Elsa.Diagnostics.Persistence.Draining.DiagnosticsDrainBatchId.Equals(Elsa.Diagnostics.Persistence.Draining.DiagnosticsDrainBatchId other) -> bool
+Elsa.Diagnostics.Persistence.Draining.DiagnosticsDrainBatchId.IssuedAt.get -> System.DateTimeOffset
+Elsa.Diagnostics.Persistence.Draining.DiagnosticsDrainBatchId.IssuedAt.init -> void
+Elsa.Diagnostics.Persistence.Draining.DiagnosticsDrainBatchId.Value.get -> System.Guid
+Elsa.Diagnostics.Persistence.Draining.DiagnosticsDrainBatchId.Value.init -> void
+Elsa.Diagnostics.Persistence.Draining.DiagnosticsDrainCommit<TResult>
+Elsa.Diagnostics.Persistence.Draining.DiagnosticsDrainCommit<TResult>.<Clone>$() -> Elsa.Diagnostics.Persistence.Draining.DiagnosticsDrainCommit<TResult>!
+Elsa.Diagnostics.Persistence.Draining.DiagnosticsDrainCommit<TResult>.Deconstruct(out System.Collections.Generic.IReadOnlyList<TResult>! Results, out int RetentionUnits) -> void
+Elsa.Diagnostics.Persistence.Draining.DiagnosticsDrainCommit<TResult>.DiagnosticsDrainCommit(System.Collections.Generic.IReadOnlyList<TResult>! Results, int RetentionUnits) -> void
+Elsa.Diagnostics.Persistence.Draining.DiagnosticsDrainCommit<TResult>.Equals(Elsa.Diagnostics.Persistence.Draining.DiagnosticsDrainCommit<TResult>? other) -> bool
+Elsa.Diagnostics.Persistence.Draining.DiagnosticsDrainCommit<TResult>.ItemFailures.get -> System.Collections.Generic.IReadOnlyList<System.Exception?>?
+Elsa.Diagnostics.Persistence.Draining.DiagnosticsDrainCommit<TResult>.ItemFailures.init -> void
+Elsa.Diagnostics.Persistence.Draining.DiagnosticsDrainCommit<TResult>.Results.get -> System.Collections.Generic.IReadOnlyList<TResult>!
+Elsa.Diagnostics.Persistence.Draining.DiagnosticsDrainCommit<TResult>.Results.init -> void
+Elsa.Diagnostics.Persistence.Draining.DiagnosticsDrainCommit<TResult>.RetentionUnits.get -> int
+Elsa.Diagnostics.Persistence.Draining.DiagnosticsDrainCommit<TResult>.RetentionUnits.init -> void
+Elsa.Diagnostics.Persistence.Draining.DiagnosticsDrainException
+Elsa.Diagnostics.Persistence.Draining.DiagnosticsDrainException.DiagnosticsDrainException(Elsa.Diagnostics.Persistence.Observability.DiagnosticsPersistenceLossReason reason, string! message, System.Exception? innerException = null) -> void
+Elsa.Diagnostics.Persistence.Draining.DiagnosticsDrainException.Reason.get -> Elsa.Diagnostics.Persistence.Observability.DiagnosticsPersistenceLossReason
+Elsa.Diagnostics.Persistence.Draining.DiagnosticsDrainOptions
+Elsa.Diagnostics.Persistence.Draining.DiagnosticsDrainOptions.BaseRetryDelay.get -> System.TimeSpan
+Elsa.Diagnostics.Persistence.Draining.DiagnosticsDrainOptions.BaseRetryDelay.init -> void
+Elsa.Diagnostics.Persistence.Draining.DiagnosticsDrainOptions.BatchSize.get -> int
+Elsa.Diagnostics.Persistence.Draining.DiagnosticsDrainOptions.BatchSize.init -> void
+Elsa.Diagnostics.Persistence.Draining.DiagnosticsDrainOptions.DiagnosticsDrainOptions() -> void
+Elsa.Diagnostics.Persistence.Draining.DiagnosticsDrainOptions.FlushDelay.get -> System.TimeSpan
+Elsa.Diagnostics.Persistence.Draining.DiagnosticsDrainOptions.FlushDelay.init -> void
+Elsa.Diagnostics.Persistence.Draining.DiagnosticsDrainOptions.MaxAttempts.get -> int
+Elsa.Diagnostics.Persistence.Draining.DiagnosticsDrainOptions.MaxAttempts.init -> void
+Elsa.Diagnostics.Persistence.Draining.DiagnosticsDrainOptions.MaxRetryDelay.get -> System.TimeSpan
+Elsa.Diagnostics.Persistence.Draining.DiagnosticsDrainOptions.MaxRetryDelay.init -> void
+Elsa.Diagnostics.Persistence.Draining.DiagnosticsDrainOptions.QueueCapacity.get -> int
+Elsa.Diagnostics.Persistence.Draining.DiagnosticsDrainOptions.QueueCapacity.init -> void
+Elsa.Diagnostics.Persistence.Draining.DiagnosticsDrainOptions.RetentionInterval.get -> int
+Elsa.Diagnostics.Persistence.Draining.DiagnosticsDrainOptions.RetentionInterval.init -> void
+Elsa.Diagnostics.Persistence.Draining.DiagnosticsDrainOptions.ShutdownTimeout.get -> System.TimeSpan
+Elsa.Diagnostics.Persistence.Draining.DiagnosticsDrainOptions.ShutdownTimeout.init -> void
+Elsa.Diagnostics.Persistence.Draining.DiagnosticsDrainStopResult
+Elsa.Diagnostics.Persistence.Draining.DiagnosticsDrainStopResult.<Clone>$() -> Elsa.Diagnostics.Persistence.Draining.DiagnosticsDrainStopResult!
+Elsa.Diagnostics.Persistence.Draining.DiagnosticsDrainStopResult.Deconstruct(out Elsa.Diagnostics.Persistence.Observability.DiagnosticsDrainState State, out bool Drained) -> void
+Elsa.Diagnostics.Persistence.Draining.DiagnosticsDrainStopResult.DiagnosticsDrainStopResult(Elsa.Diagnostics.Persistence.Observability.DiagnosticsDrainState State, bool Drained) -> void
+Elsa.Diagnostics.Persistence.Draining.DiagnosticsDrainStopResult.Drained.get -> bool
+Elsa.Diagnostics.Persistence.Draining.DiagnosticsDrainStopResult.Drained.init -> void
+Elsa.Diagnostics.Persistence.Draining.DiagnosticsDrainStopResult.Equals(Elsa.Diagnostics.Persistence.Draining.DiagnosticsDrainStopResult? other) -> bool
+Elsa.Diagnostics.Persistence.Draining.DiagnosticsDrainStopResult.State.get -> Elsa.Diagnostics.Persistence.Observability.DiagnosticsDrainState
+Elsa.Diagnostics.Persistence.Draining.DiagnosticsDrainStopResult.State.init -> void
+Elsa.Diagnostics.Persistence.Draining.IDiagnosticsDrainTarget<TItem, TResult>
+Elsa.Diagnostics.Persistence.Draining.IDiagnosticsDrainTarget<TItem, TResult>.ApplyRetentionAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<int>
+Elsa.Diagnostics.Persistence.Draining.IDiagnosticsDrainTarget<TItem, TResult>.CommitAsync(Elsa.Diagnostics.Persistence.Draining.DiagnosticsDrainBatch<TItem>! batch, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Diagnostics.Persistence.Draining.DiagnosticsDrainCommit<TResult>!>
+Elsa.Diagnostics.Persistence.Draining.IDiagnosticsPersistenceDrain
+Elsa.Diagnostics.Persistence.Draining.IDiagnosticsPersistenceDrain.Start() -> void
+Elsa.Diagnostics.Persistence.Draining.IDiagnosticsPersistenceDrain.StopAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+Elsa.Diagnostics.Persistence.Draining.IDiagnosticsPersistenceResourceLease
+Elsa.Diagnostics.Persistence.Draining.IDiagnosticsPersistenceStartupResource
+Elsa.Diagnostics.Persistence.Draining.IDiagnosticsPersistenceStartupResource.AcquireAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Diagnostics.Persistence.Draining.IDiagnosticsPersistenceResourceLease!>
+Elsa.Diagnostics.Persistence.Observability.DiagnosticsDrainState
+Elsa.Diagnostics.Persistence.Observability.DiagnosticsDrainState.Closing = 2 -> Elsa.Diagnostics.Persistence.Observability.DiagnosticsDrainState
+Elsa.Diagnostics.Persistence.Observability.DiagnosticsDrainState.Created = 0 -> Elsa.Diagnostics.Persistence.Observability.DiagnosticsDrainState
+Elsa.Diagnostics.Persistence.Observability.DiagnosticsDrainState.Draining = 3 -> Elsa.Diagnostics.Persistence.Observability.DiagnosticsDrainState
+Elsa.Diagnostics.Persistence.Observability.DiagnosticsDrainState.Running = 1 -> Elsa.Diagnostics.Persistence.Observability.DiagnosticsDrainState
+Elsa.Diagnostics.Persistence.Observability.DiagnosticsDrainState.Stopped = 4 -> Elsa.Diagnostics.Persistence.Observability.DiagnosticsDrainState
+Elsa.Diagnostics.Persistence.Observability.DiagnosticsDrainState.TimedOut = 5 -> Elsa.Diagnostics.Persistence.Observability.DiagnosticsDrainState
+Elsa.Diagnostics.Persistence.Observability.DiagnosticsPersistenceCounters
+Elsa.Diagnostics.Persistence.Observability.DiagnosticsPersistenceCounters.DiagnosticsPersistenceCounters() -> void
+Elsa.Diagnostics.Persistence.Observability.DiagnosticsPersistenceCounters.RecordAccepted(long count) -> void
+Elsa.Diagnostics.Persistence.Observability.DiagnosticsPersistenceCounters.RecordLoss(Elsa.Diagnostics.Persistence.Observability.DiagnosticsPersistenceLossReason reason, long count) -> void
+Elsa.Diagnostics.Persistence.Observability.DiagnosticsPersistenceCounters.RecordOperationFailure(Elsa.Diagnostics.Persistence.Observability.DiagnosticsPersistenceOperation operation) -> void
+Elsa.Diagnostics.Persistence.Observability.DiagnosticsPersistenceCounters.RecordQueueDepth(long depth) -> void
+Elsa.Diagnostics.Persistence.Observability.DiagnosticsPersistenceCounters.RecordQueueDepth(long depth, long sequence) -> void
+Elsa.Diagnostics.Persistence.Observability.DiagnosticsPersistenceCounters.RecordRetry(Elsa.Diagnostics.Persistence.Observability.DiagnosticsPersistenceOperation operation, int attempt, int maxAttempts) -> void
+Elsa.Diagnostics.Persistence.Observability.DiagnosticsPersistenceCounters.RecordState(Elsa.Diagnostics.Persistence.Observability.DiagnosticsDrainState state) -> void
+Elsa.Diagnostics.Persistence.Observability.DiagnosticsPersistenceCounters.Snapshot() -> Elsa.Diagnostics.Persistence.Observability.DiagnosticsPersistenceSnapshot!
+Elsa.Diagnostics.Persistence.Observability.DiagnosticsPersistenceLossReason
+Elsa.Diagnostics.Persistence.Observability.DiagnosticsPersistenceLossReason.DurableRetentionDeletion = 4 -> Elsa.Diagnostics.Persistence.Observability.DiagnosticsPersistenceLossReason
+Elsa.Diagnostics.Persistence.Observability.DiagnosticsPersistenceLossReason.QueueOverflow = 0 -> Elsa.Diagnostics.Persistence.Observability.DiagnosticsPersistenceLossReason
+Elsa.Diagnostics.Persistence.Observability.DiagnosticsPersistenceLossReason.RetryExhausted = 1 -> Elsa.Diagnostics.Persistence.Observability.DiagnosticsPersistenceLossReason
+Elsa.Diagnostics.Persistence.Observability.DiagnosticsPersistenceLossReason.ShutdownTimeout = 2 -> Elsa.Diagnostics.Persistence.Observability.DiagnosticsPersistenceLossReason
+Elsa.Diagnostics.Persistence.Observability.DiagnosticsPersistenceLossReason.SubscriberDelivery = 5 -> Elsa.Diagnostics.Persistence.Observability.DiagnosticsPersistenceLossReason
+Elsa.Diagnostics.Persistence.Observability.DiagnosticsPersistenceLossReason.WriteAfterClosure = 3 -> Elsa.Diagnostics.Persistence.Observability.DiagnosticsPersistenceLossReason
+Elsa.Diagnostics.Persistence.Observability.DiagnosticsPersistenceLossReason.WriteBeforeStart = 6 -> Elsa.Diagnostics.Persistence.Observability.DiagnosticsPersistenceLossReason
+Elsa.Diagnostics.Persistence.Observability.DiagnosticsPersistenceOperation
+Elsa.Diagnostics.Persistence.Observability.DiagnosticsPersistenceOperation.Commit = 0 -> Elsa.Diagnostics.Persistence.Observability.DiagnosticsPersistenceOperation
+Elsa.Diagnostics.Persistence.Observability.DiagnosticsPersistenceOperation.Retention = 1 -> Elsa.Diagnostics.Persistence.Observability.DiagnosticsPersistenceOperation
+Elsa.Diagnostics.Persistence.Observability.DiagnosticsPersistenceSnapshot
+Elsa.Diagnostics.Persistence.Observability.DiagnosticsPersistenceSnapshot.<Clone>$() -> Elsa.Diagnostics.Persistence.Observability.DiagnosticsPersistenceSnapshot!
+Elsa.Diagnostics.Persistence.Observability.DiagnosticsPersistenceSnapshot.Accepted.get -> long
+Elsa.Diagnostics.Persistence.Observability.DiagnosticsPersistenceSnapshot.Accepted.init -> void
+Elsa.Diagnostics.Persistence.Observability.DiagnosticsPersistenceSnapshot.CommitFailures.get -> long
+Elsa.Diagnostics.Persistence.Observability.DiagnosticsPersistenceSnapshot.CommitFailures.init -> void
+Elsa.Diagnostics.Persistence.Observability.DiagnosticsPersistenceSnapshot.CommitRetries.get -> long
+Elsa.Diagnostics.Persistence.Observability.DiagnosticsPersistenceSnapshot.CommitRetries.init -> void
+Elsa.Diagnostics.Persistence.Observability.DiagnosticsPersistenceSnapshot.Deconstruct(out Elsa.Diagnostics.Persistence.Observability.DiagnosticsDrainState State, out long Accepted, out long QueueDepth, out long QueueHighWater, out long CommitRetries, out long RetentionRetries, out long CommitFailures, out long RetentionFailures, out System.Collections.Generic.IReadOnlyDictionary<Elsa.Diagnostics.Persistence.Observability.DiagnosticsPersistenceLossReason, long>! Losses) -> void
+Elsa.Diagnostics.Persistence.Observability.DiagnosticsPersistenceSnapshot.DiagnosticsPersistenceSnapshot(Elsa.Diagnostics.Persistence.Observability.DiagnosticsDrainState State, long Accepted, long QueueDepth, long QueueHighWater, long CommitRetries, long RetentionRetries, long CommitFailures, long RetentionFailures, System.Collections.Generic.IReadOnlyDictionary<Elsa.Diagnostics.Persistence.Observability.DiagnosticsPersistenceLossReason, long>! Losses) -> void
+Elsa.Diagnostics.Persistence.Observability.DiagnosticsPersistenceSnapshot.Equals(Elsa.Diagnostics.Persistence.Observability.DiagnosticsPersistenceSnapshot? other) -> bool
+Elsa.Diagnostics.Persistence.Observability.DiagnosticsPersistenceSnapshot.Losses.get -> System.Collections.Generic.IReadOnlyDictionary<Elsa.Diagnostics.Persistence.Observability.DiagnosticsPersistenceLossReason, long>!
+Elsa.Diagnostics.Persistence.Observability.DiagnosticsPersistenceSnapshot.Losses.init -> void
+Elsa.Diagnostics.Persistence.Observability.DiagnosticsPersistenceSnapshot.QueueDepth.get -> long
+Elsa.Diagnostics.Persistence.Observability.DiagnosticsPersistenceSnapshot.QueueDepth.init -> void
+Elsa.Diagnostics.Persistence.Observability.DiagnosticsPersistenceSnapshot.QueueHighWater.get -> long
+Elsa.Diagnostics.Persistence.Observability.DiagnosticsPersistenceSnapshot.QueueHighWater.init -> void
+Elsa.Diagnostics.Persistence.Observability.DiagnosticsPersistenceSnapshot.RetentionFailures.get -> long
+Elsa.Diagnostics.Persistence.Observability.DiagnosticsPersistenceSnapshot.RetentionFailures.init -> void
+Elsa.Diagnostics.Persistence.Observability.DiagnosticsPersistenceSnapshot.RetentionRetries.get -> long
+Elsa.Diagnostics.Persistence.Observability.DiagnosticsPersistenceSnapshot.RetentionRetries.init -> void
+Elsa.Diagnostics.Persistence.Observability.DiagnosticsPersistenceSnapshot.State.get -> Elsa.Diagnostics.Persistence.Observability.DiagnosticsDrainState
+Elsa.Diagnostics.Persistence.Observability.DiagnosticsPersistenceSnapshot.State.init -> void
+Elsa.Diagnostics.Persistence.Observability.DiagnosticsSubscriberDeliveryLossBridge
+Elsa.Diagnostics.Persistence.Observability.DiagnosticsSubscriberDeliveryLossBridge.CreateStructuredLogRecorder() -> System.Action<Elsa.Diagnostics.StructuredLogs.Core.Live.DroppedEntriesSignal!>!
+Elsa.Diagnostics.Persistence.Observability.DiagnosticsSubscriberDeliveryLossBridge.DiagnosticsSubscriberDeliveryLossBridge(Elsa.Diagnostics.Persistence.Observability.IDiagnosticsPersistenceObserver! observer) -> void
+Elsa.Diagnostics.Persistence.Observability.DiagnosticsSubscriberDeliveryLossBridge.RecordOpenTelemetry(Elsa.Diagnostics.OpenTelemetry.Core.OpenTelemetryDroppedItemSummary! signal) -> void
+Elsa.Diagnostics.Persistence.Observability.IDiagnosticsPersistenceObserver
+Elsa.Diagnostics.Persistence.Observability.IDiagnosticsPersistenceObserver.RecordAccepted(long count) -> void
+Elsa.Diagnostics.Persistence.Observability.IDiagnosticsPersistenceObserver.RecordLoss(Elsa.Diagnostics.Persistence.Observability.DiagnosticsPersistenceLossReason reason, long count) -> void
+Elsa.Diagnostics.Persistence.Observability.IDiagnosticsPersistenceObserver.RecordOperationFailure(Elsa.Diagnostics.Persistence.Observability.DiagnosticsPersistenceOperation operation) -> void
+Elsa.Diagnostics.Persistence.Observability.IDiagnosticsPersistenceObserver.RecordQueueDepth(long depth) -> void
+Elsa.Diagnostics.Persistence.Observability.IDiagnosticsPersistenceObserver.RecordQueueDepth(long depth, long sequence) -> void
+Elsa.Diagnostics.Persistence.Observability.IDiagnosticsPersistenceObserver.RecordRetry(Elsa.Diagnostics.Persistence.Observability.DiagnosticsPersistenceOperation operation, int attempt, int maxAttempts) -> void
+Elsa.Diagnostics.Persistence.Observability.IDiagnosticsPersistenceObserver.RecordState(Elsa.Diagnostics.Persistence.Observability.DiagnosticsDrainState state) -> void
+override Elsa.Diagnostics.Persistence.Draining.DiagnosticsDrainBatch<TItem>.Equals(object? obj) -> bool
+override Elsa.Diagnostics.Persistence.Draining.DiagnosticsDrainBatch<TItem>.GetHashCode() -> int
+override Elsa.Diagnostics.Persistence.Draining.DiagnosticsDrainBatch<TItem>.ToString() -> string!
+override Elsa.Diagnostics.Persistence.Draining.DiagnosticsDrainBatchId.GetHashCode() -> int
+override Elsa.Diagnostics.Persistence.Draining.DiagnosticsDrainBatchId.ToString() -> string!
+override Elsa.Diagnostics.Persistence.Draining.DiagnosticsDrainCommit<TResult>.Equals(object? obj) -> bool
+override Elsa.Diagnostics.Persistence.Draining.DiagnosticsDrainCommit<TResult>.GetHashCode() -> int
+override Elsa.Diagnostics.Persistence.Draining.DiagnosticsDrainCommit<TResult>.ToString() -> string!
+override Elsa.Diagnostics.Persistence.Draining.DiagnosticsDrainStopResult.Equals(object? obj) -> bool
+override Elsa.Diagnostics.Persistence.Draining.DiagnosticsDrainStopResult.GetHashCode() -> int
+override Elsa.Diagnostics.Persistence.Draining.DiagnosticsDrainStopResult.ToString() -> string!
+override Elsa.Diagnostics.Persistence.Observability.DiagnosticsPersistenceSnapshot.Equals(object? obj) -> bool
+override Elsa.Diagnostics.Persistence.Observability.DiagnosticsPersistenceSnapshot.GetHashCode() -> int
+override Elsa.Diagnostics.Persistence.Observability.DiagnosticsPersistenceSnapshot.ToString() -> string!
+static Elsa.Diagnostics.Persistence.DiagnosticsPersistenceRegistration.AddDefaultDiagnosticsStore<TContract, TImplementation>(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services, Microsoft.Extensions.DependencyInjection.ServiceLifetime lifetime = Microsoft.Extensions.DependencyInjection.ServiceLifetime.Scoped) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
+static Elsa.Diagnostics.Persistence.DiagnosticsPersistenceRegistration.AddDiagnosticsPersistenceLifecycle<TDrain>(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
+static Elsa.Diagnostics.Persistence.DiagnosticsPersistenceRegistration.AddDiagnosticsPersistenceObservability(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
+static Elsa.Diagnostics.Persistence.DiagnosticsPersistenceRegistration.ReplaceDiagnosticsStore<TContract, TImplementation>(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services, Microsoft.Extensions.DependencyInjection.ServiceLifetime lifetime = Microsoft.Extensions.DependencyInjection.ServiceLifetime.Scoped) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
+static Elsa.Diagnostics.Persistence.Draining.DiagnosticsDrainBatch<TItem>.operator !=(Elsa.Diagnostics.Persistence.Draining.DiagnosticsDrainBatch<TItem>? left, Elsa.Diagnostics.Persistence.Draining.DiagnosticsDrainBatch<TItem>? right) -> bool
+static Elsa.Diagnostics.Persistence.Draining.DiagnosticsDrainBatch<TItem>.operator ==(Elsa.Diagnostics.Persistence.Draining.DiagnosticsDrainBatch<TItem>? left, Elsa.Diagnostics.Persistence.Draining.DiagnosticsDrainBatch<TItem>? right) -> bool
+static Elsa.Diagnostics.Persistence.Draining.DiagnosticsDrainBatchId.New() -> Elsa.Diagnostics.Persistence.Draining.DiagnosticsDrainBatchId
+static Elsa.Diagnostics.Persistence.Draining.DiagnosticsDrainBatchId.operator !=(Elsa.Diagnostics.Persistence.Draining.DiagnosticsDrainBatchId left, Elsa.Diagnostics.Persistence.Draining.DiagnosticsDrainBatchId right) -> bool
+static Elsa.Diagnostics.Persistence.Draining.DiagnosticsDrainBatchId.operator ==(Elsa.Diagnostics.Persistence.Draining.DiagnosticsDrainBatchId left, Elsa.Diagnostics.Persistence.Draining.DiagnosticsDrainBatchId right) -> bool
+static Elsa.Diagnostics.Persistence.Draining.DiagnosticsDrainCommit<TResult>.operator !=(Elsa.Diagnostics.Persistence.Draining.DiagnosticsDrainCommit<TResult>? left, Elsa.Diagnostics.Persistence.Draining.DiagnosticsDrainCommit<TResult>? right) -> bool
+static Elsa.Diagnostics.Persistence.Draining.DiagnosticsDrainCommit<TResult>.operator ==(Elsa.Diagnostics.Persistence.Draining.DiagnosticsDrainCommit<TResult>? left, Elsa.Diagnostics.Persistence.Draining.DiagnosticsDrainCommit<TResult>? right) -> bool
+static Elsa.Diagnostics.Persistence.Draining.DiagnosticsDrainStopResult.operator !=(Elsa.Diagnostics.Persistence.Draining.DiagnosticsDrainStopResult? left, Elsa.Diagnostics.Persistence.Draining.DiagnosticsDrainStopResult? right) -> bool
+static Elsa.Diagnostics.Persistence.Draining.DiagnosticsDrainStopResult.operator ==(Elsa.Diagnostics.Persistence.Draining.DiagnosticsDrainStopResult? left, Elsa.Diagnostics.Persistence.Draining.DiagnosticsDrainStopResult? right) -> bool
+static Elsa.Diagnostics.Persistence.Observability.DiagnosticsPersistenceSnapshot.operator !=(Elsa.Diagnostics.Persistence.Observability.DiagnosticsPersistenceSnapshot? left, Elsa.Diagnostics.Persistence.Observability.DiagnosticsPersistenceSnapshot? right) -> bool
+static Elsa.Diagnostics.Persistence.Observability.DiagnosticsPersistenceSnapshot.operator ==(Elsa.Diagnostics.Persistence.Observability.DiagnosticsPersistenceSnapshot? left, Elsa.Diagnostics.Persistence.Observability.DiagnosticsPersistenceSnapshot? right) -> bool
+~override Elsa.Diagnostics.Persistence.Draining.DiagnosticsDrainBatchId.Equals(object obj) -> bool

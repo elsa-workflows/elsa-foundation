@@ -711,18 +711,22 @@ public sealed class EfCoreDependencyGuardTests
     }
 
     /// <summary>
-    /// The declared exceptions, both in the root Directory.Build.props: the PublicApiAnalyzers reference a project opts
-    /// into with ElsaTrackPublicApi, and the naming analyzer every production project compiles with. Neither condition
-    /// reads $(Configuration): one reads a property the project file sets unconditionally, the other the project's
-    /// location. The Release and Debug restore graphs this guard reads therefore resolve both identically, and
-    /// neither can hide a package or project from one of them. An exception matches on path, element, Include and the
+    /// The declared exceptions: the PublicApiAnalyzers reference every packed library gets, from the root
+    /// Directory.Build.props and from Studio's, and the naming analyzer every production project compiles with. No
+    /// condition reads $(Configuration): they read the project's location and what it packs, which project files set
+    /// unconditionally. The Release and Debug restore graphs this guard reads therefore resolve them identically, and
+    /// none can hide a package or project from one of them. An exception matches on path, element, Include and the
     /// exact condition text, so another reference placed under the same condition is still an offender.
     /// </summary>
     private static readonly (string RelativePath, string ElementName, string Include, string Condition)[] AdmittedConditionalDependencies =
     [
-        ("Directory.Build.props", "PackageReference", "Microsoft.CodeAnalysis.PublicApiAnalyzers", "'$(ElsaTrackPublicApi)' == 'true'"),
+        ("Directory.Build.props", "PackageReference", "Microsoft.CodeAnalysis.PublicApiAnalyzers", PackedLibrary),
+        ("studio/Directory.Build.props", "PackageReference", "Microsoft.CodeAnalysis.PublicApiAnalyzers", "'$(IsPackable)' != 'false'"),
         ("Directory.Build.props", "ProjectReference", "$(_ElsaNamingAnalyzerProject)", "'$(ElsaIsProductionProject)' == 'true'"),
     ];
+
+    private const string PackedLibrary =
+        "'$(ElsaIsProductionProject)' == 'true' and '$(IsPackable)' != 'false' and '$(PackAsTool)' != 'true' and '$(PackageType)' != 'Template'";
 
     private static bool IsAdmittedConditionalDependency(string relativePath, XElement element) =>
         AdmittedConditionalDependencies.Any(admitted =>
@@ -743,22 +747,21 @@ public sealed class EfCoreDependencyGuardTests
     }
 
     /// <summary>
-    /// The allowlist admits exactly the two declared references - same path, element, Include and condition text - and
+    /// The allowlist admits exactly the declared references - same path, element, Include and condition text - and
     /// nothing else: a different path, element, Include or condition still counts as an offender.
     /// </summary>
     [Fact]
     public void Only_the_declared_analyzer_references_are_admitted_as_conditional_dependencies()
     {
-        const string trackingCondition = "'$(ElsaTrackPublicApi)' == 'true'";
         const string productionCondition = "'$(ElsaIsProductionProject)' == 'true'";
         const string analyzerProject = "$(_ElsaNamingAnalyzerProject)";
 
-        Assert.True(IsAdmittedConditionalDependency("Directory.Build.props", Reference("PackageReference", "Microsoft.CodeAnalysis.PublicApiAnalyzers", trackingCondition)));
+        Assert.True(IsAdmittedConditionalDependency("Directory.Build.props", Reference("PackageReference", "Microsoft.CodeAnalysis.PublicApiAnalyzers", PackedLibrary)));
         Assert.True(IsAdmittedConditionalDependency("Directory.Build.props", Reference("ProjectReference", analyzerProject, productionCondition)));
 
-        Assert.False(IsAdmittedConditionalDependency("VersionLines.props", Reference("PackageReference", "Microsoft.CodeAnalysis.PublicApiAnalyzers", trackingCondition)));
-        Assert.False(IsAdmittedConditionalDependency("Directory.Build.props", Reference("ProjectReference", "Contoso.csproj", trackingCondition)));
-        Assert.False(IsAdmittedConditionalDependency("Directory.Build.props", Reference("PackageReference", "Contoso.Persistence", trackingCondition)));
+        Assert.False(IsAdmittedConditionalDependency("VersionLines.props", Reference("PackageReference", "Microsoft.CodeAnalysis.PublicApiAnalyzers", PackedLibrary)));
+        Assert.False(IsAdmittedConditionalDependency("Directory.Build.props", Reference("ProjectReference", "Contoso.csproj", PackedLibrary)));
+        Assert.False(IsAdmittedConditionalDependency("Directory.Build.props", Reference("PackageReference", "Contoso.Persistence", PackedLibrary)));
         Assert.False(IsAdmittedConditionalDependency("Directory.Build.props", Reference("ProjectReference", "Contoso.csproj", productionCondition)));
         Assert.False(IsAdmittedConditionalDependency("Directory.Build.props", Reference("PackageReference", "Microsoft.CodeAnalysis.PublicApiAnalyzers", "'$(Configuration)' == 'Debug'")));
         Assert.False(IsAdmittedConditionalDependency("Directory.Build.props", Reference("PackageReference", "Microsoft.CodeAnalysis.PublicApiAnalyzers", "'$(ElsaVersionLine)' == 'A'")));

@@ -1,0 +1,63 @@
+#nullable enable
+Elsa.AI.Workflows.AssistantWorkflowsFeature
+Elsa.AI.Workflows.AssistantWorkflowsFeature.AssistantWorkflowsFeature() -> void
+Elsa.AI.Workflows.Drafts.WorkflowAssistantActivitySummary
+Elsa.AI.Workflows.Drafts.WorkflowAssistantActivitySummary.<Clone>$() -> Elsa.AI.Workflows.Drafts.WorkflowAssistantActivitySummary!
+Elsa.AI.Workflows.Drafts.WorkflowAssistantActivitySummary.Deconstruct(out string! Id, out string! Type, out string! DisplayName) -> void
+Elsa.AI.Workflows.Drafts.WorkflowAssistantActivitySummary.DisplayName.get -> string!
+Elsa.AI.Workflows.Drafts.WorkflowAssistantActivitySummary.DisplayName.init -> void
+Elsa.AI.Workflows.Drafts.WorkflowAssistantActivitySummary.Equals(Elsa.AI.Workflows.Drafts.WorkflowAssistantActivitySummary? other) -> bool
+Elsa.AI.Workflows.Drafts.WorkflowAssistantActivitySummary.Id.get -> string!
+Elsa.AI.Workflows.Drafts.WorkflowAssistantActivitySummary.Id.init -> void
+Elsa.AI.Workflows.Drafts.WorkflowAssistantActivitySummary.Type.get -> string!
+Elsa.AI.Workflows.Drafts.WorkflowAssistantActivitySummary.Type.init -> void
+Elsa.AI.Workflows.Drafts.WorkflowAssistantActivitySummary.WorkflowAssistantActivitySummary(string! Id, string! Type, string! DisplayName) -> void
+Elsa.AI.Workflows.Drafts.WorkflowAssistantConnectionSummary
+Elsa.AI.Workflows.Drafts.WorkflowAssistantConnectionSummary.<Clone>$() -> Elsa.AI.Workflows.Drafts.WorkflowAssistantConnectionSummary!
+Elsa.AI.Workflows.Drafts.WorkflowAssistantConnectionSummary.Deconstruct(out string! Source, out string! Target, out string? SourcePort, out string? TargetPort) -> void
+Elsa.AI.Workflows.Drafts.WorkflowAssistantConnectionSummary.Equals(Elsa.AI.Workflows.Drafts.WorkflowAssistantConnectionSummary? other) -> bool
+Elsa.AI.Workflows.Drafts.WorkflowAssistantConnectionSummary.Source.get -> string!
+Elsa.AI.Workflows.Drafts.WorkflowAssistantConnectionSummary.Source.init -> void
+Elsa.AI.Workflows.Drafts.WorkflowAssistantConnectionSummary.SourcePort.get -> string?
+Elsa.AI.Workflows.Drafts.WorkflowAssistantConnectionSummary.SourcePort.init -> void
+Elsa.AI.Workflows.Drafts.WorkflowAssistantConnectionSummary.Target.get -> string!
+Elsa.AI.Workflows.Drafts.WorkflowAssistantConnectionSummary.Target.init -> void
+Elsa.AI.Workflows.Drafts.WorkflowAssistantConnectionSummary.TargetPort.get -> string?
+Elsa.AI.Workflows.Drafts.WorkflowAssistantConnectionSummary.TargetPort.init -> void
+Elsa.AI.Workflows.Drafts.WorkflowAssistantConnectionSummary.WorkflowAssistantConnectionSummary(string! Source, string! Target, string? SourcePort, string? TargetPort) -> void
+Elsa.AI.Workflows.Drafts.WorkflowAssistantGraph
+Elsa.AI.Workflows.Drafts.WorkflowAssistantGraph.<Clone>$() -> Elsa.AI.Workflows.Drafts.WorkflowAssistantGraph!
+Elsa.AI.Workflows.Drafts.WorkflowAssistantGraph.Activities.get -> System.Collections.Generic.IReadOnlyCollection<Elsa.AI.Workflows.Drafts.WorkflowAssistantActivitySummary!>!
+Elsa.AI.Workflows.Drafts.WorkflowAssistantGraph.Activities.init -> void
+Elsa.AI.Workflows.Drafts.WorkflowAssistantGraph.Connections.get -> System.Collections.Generic.IReadOnlyCollection<Elsa.AI.Workflows.Drafts.WorkflowAssistantConnectionSummary!>!
+Elsa.AI.Workflows.Drafts.WorkflowAssistantGraph.Connections.init -> void
+Elsa.AI.Workflows.Drafts.WorkflowAssistantGraph.Deconstruct(out string? Revision, out System.Collections.Generic.IReadOnlyCollection<Elsa.AI.Workflows.Drafts.WorkflowAssistantActivitySummary!>! Activities, out System.Collections.Generic.IReadOnlyCollection<Elsa.AI.Workflows.Drafts.WorkflowAssistantConnectionSummary!>! Connections) -> void
+Elsa.AI.Workflows.Drafts.WorkflowAssistantGraph.Equals(Elsa.AI.Workflows.Drafts.WorkflowAssistantGraph? other) -> bool
+Elsa.AI.Workflows.Drafts.WorkflowAssistantGraph.Revision.get -> string?
+Elsa.AI.Workflows.Drafts.WorkflowAssistantGraph.Revision.init -> void
+Elsa.AI.Workflows.Drafts.WorkflowAssistantGraph.WorkflowAssistantGraph(string? Revision, System.Collections.Generic.IReadOnlyCollection<Elsa.AI.Workflows.Drafts.WorkflowAssistantActivitySummary!>! Activities, System.Collections.Generic.IReadOnlyCollection<Elsa.AI.Workflows.Drafts.WorkflowAssistantConnectionSummary!>! Connections) -> void
+Elsa.AI.Workflows.Drafts.WorkflowReadGraphTool
+Elsa.AI.Workflows.Drafts.WorkflowReadGraphTool.AuthorizeAsync(string! actorId, string! tenantId, Elsa.AI.Core.Context.AssistantResourceTarget? target, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.AI.Core.Policy.AssistantPolicyDecision!>
+Elsa.AI.Workflows.Drafts.WorkflowReadGraphTool.Descriptor.get -> Elsa.AI.Core.Tools.AssistantToolDescriptor!
+Elsa.AI.Workflows.Drafts.WorkflowReadGraphTool.ExecuteAsync(Elsa.AI.Core.Tools.AssistantPreparedToolInvocation! invocation, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Elsa.AI.Core.AssistantResult<Elsa.AI.Core.Tools.AssistantToolResult!>!>!
+Elsa.AI.Workflows.Drafts.WorkflowReadGraphTool.PrepareAsync(Elsa.AI.Core.Tools.AssistantToolInvocation! invocation, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Elsa.AI.Core.AssistantResult<Elsa.AI.Core.Tools.AssistantToolPreparation!>!>!
+Elsa.AI.Workflows.Drafts.WorkflowReadGraphTool.WorkflowReadGraphTool(System.Collections.Generic.IEnumerable<Elsa.Workflows.Design.Core.Contracts.IWorkflowDefinitionAuthorizer!>? resourceAuthorizers = null) -> void
+Elsa.AI.Workflows.WorkflowAssistantServiceCollectionExtensions
+const Elsa.AI.Workflows.Drafts.WorkflowReadGraphTool.ToolName = "workflow_read_graph" -> string!
+override Elsa.AI.Workflows.AssistantWorkflowsFeature.ConfigureServices(Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> void
+override Elsa.AI.Workflows.Drafts.WorkflowAssistantActivitySummary.Equals(object? obj) -> bool
+override Elsa.AI.Workflows.Drafts.WorkflowAssistantActivitySummary.GetHashCode() -> int
+override Elsa.AI.Workflows.Drafts.WorkflowAssistantActivitySummary.ToString() -> string!
+override Elsa.AI.Workflows.Drafts.WorkflowAssistantConnectionSummary.Equals(object? obj) -> bool
+override Elsa.AI.Workflows.Drafts.WorkflowAssistantConnectionSummary.GetHashCode() -> int
+override Elsa.AI.Workflows.Drafts.WorkflowAssistantConnectionSummary.ToString() -> string!
+override Elsa.AI.Workflows.Drafts.WorkflowAssistantGraph.Equals(object? obj) -> bool
+override Elsa.AI.Workflows.Drafts.WorkflowAssistantGraph.GetHashCode() -> int
+override Elsa.AI.Workflows.Drafts.WorkflowAssistantGraph.ToString() -> string!
+static Elsa.AI.Workflows.Drafts.WorkflowAssistantActivitySummary.operator !=(Elsa.AI.Workflows.Drafts.WorkflowAssistantActivitySummary? left, Elsa.AI.Workflows.Drafts.WorkflowAssistantActivitySummary? right) -> bool
+static Elsa.AI.Workflows.Drafts.WorkflowAssistantActivitySummary.operator ==(Elsa.AI.Workflows.Drafts.WorkflowAssistantActivitySummary? left, Elsa.AI.Workflows.Drafts.WorkflowAssistantActivitySummary? right) -> bool
+static Elsa.AI.Workflows.Drafts.WorkflowAssistantConnectionSummary.operator !=(Elsa.AI.Workflows.Drafts.WorkflowAssistantConnectionSummary? left, Elsa.AI.Workflows.Drafts.WorkflowAssistantConnectionSummary? right) -> bool
+static Elsa.AI.Workflows.Drafts.WorkflowAssistantConnectionSummary.operator ==(Elsa.AI.Workflows.Drafts.WorkflowAssistantConnectionSummary? left, Elsa.AI.Workflows.Drafts.WorkflowAssistantConnectionSummary? right) -> bool
+static Elsa.AI.Workflows.Drafts.WorkflowAssistantGraph.operator !=(Elsa.AI.Workflows.Drafts.WorkflowAssistantGraph? left, Elsa.AI.Workflows.Drafts.WorkflowAssistantGraph? right) -> bool
+static Elsa.AI.Workflows.Drafts.WorkflowAssistantGraph.operator ==(Elsa.AI.Workflows.Drafts.WorkflowAssistantGraph? left, Elsa.AI.Workflows.Drafts.WorkflowAssistantGraph? right) -> bool
+static Elsa.AI.Workflows.WorkflowAssistantServiceCollectionExtensions.AddAssistantWorkflows(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!

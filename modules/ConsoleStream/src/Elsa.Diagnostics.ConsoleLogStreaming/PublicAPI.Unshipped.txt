@@ -1,0 +1,14 @@
+#nullable enable
+Elsa.Diagnostics.ConsoleLogStreaming.ConsoleLogStreamingSetup
+const Elsa.Diagnostics.ConsoleLogStreaming.ConsoleLogStreamingSetup.DefaultHubPath = "/_elsa/server/diagnostics/console-logs/hub" -> string!
+const Elsa.Diagnostics.ConsoleLogStreaming.ConsoleLogStreamingSetup.DefaultRecentPath = "/_elsa/server/diagnostics/console-logs/recent" -> string!
+const Elsa.Diagnostics.ConsoleLogStreaming.ConsoleLogStreamingSetup.DefaultSourcesPath = "/_elsa/server/diagnostics/console-logs/sources" -> string!
+const Elsa.Diagnostics.ConsoleLogStreaming.ConsoleLogStreamingSetup.EnabledConfigKey = "Elsa:Diagnostics:ConsoleLogStreaming:Enabled" -> string!
+static Elsa.Diagnostics.ConsoleLogStreaming.ConsoleLogStreamingSetup.ConfigureEndpoints(ConsoleLogStreaming.AspNetCore.ConsoleLogStreamingAspNetCoreOptions! options) -> void
+static Elsa.Diagnostics.ConsoleLogStreaming.ConsoleLogStreamingSetup.ConfigureHost(ConsoleLogStreaming.Core.Options.ConsoleLogOptions! options) -> void
+static Elsa.Diagnostics.ConsoleLogStreaming.ConsoleLogStreamingSetup.InstallConsoleStreamHook() -> void
+static Elsa.Diagnostics.ConsoleLogStreaming.ConsoleLogStreamingSetup.InstallConsoleStreamHookIfEnabled(Microsoft.Extensions.Configuration.IConfiguration! configuration, System.Action! install) -> void
+static Elsa.Diagnostics.ConsoleLogStreaming.ConsoleLogStreamingSetup.InstallConsoleStreamHookIfEnabled(string![]! args) -> void
+static Elsa.Diagnostics.ConsoleLogStreaming.ConsoleLogStreamingSetup.InstallConsoleStreamHookIfEnabled(string![]! args, System.Action! install) -> void
+static Elsa.Diagnostics.ConsoleLogStreaming.ConsoleLogStreamingSetup.IsEnabled(Microsoft.Extensions.Configuration.IConfiguration! configuration) -> bool
+static Elsa.Diagnostics.ConsoleLogStreaming.ConsoleLogStreamingSetup.ResetConsoleStreamHookInstallStateForTests() -> void

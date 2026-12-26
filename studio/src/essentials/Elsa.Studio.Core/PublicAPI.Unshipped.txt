@@ -1,9 +1,4 @@
 #nullable enable
-const Elsa.Studio.Core.Models.StudioModuleDiagnosticStatuses.Available = "available" -> string!
-const Elsa.Studio.Core.Models.StudioModuleDiagnosticStatuses.Disabled = "disabled" -> string!
-const Elsa.Studio.Core.Models.StudioModuleDiagnosticStatuses.Failed = "failed" -> string!
-const Elsa.Studio.Core.Models.StudioModuleDiagnosticStatuses.Incompatible = "incompatible" -> string!
-const Elsa.Studio.Core.Models.StudioModuleDiagnosticStatuses.Loaded = "loaded" -> string!
 Elsa.Studio.Core.Attributes.StudioModuleAttribute
 Elsa.Studio.Core.Attributes.StudioModuleAttribute.Capabilities.get -> string![]!
 Elsa.Studio.Core.Attributes.StudioModuleAttribute.DisplayName.get -> string!
@@ -83,8 +78,8 @@ Elsa.Studio.Core.Models.StudioModuleManifest.RequiredSdkVersion.get -> string!
 Elsa.Studio.Core.Models.StudioModuleManifest.RequiredSdkVersion.init -> void
 Elsa.Studio.Core.Models.StudioModuleManifest.ShellFeatureName.get -> string?
 Elsa.Studio.Core.Models.StudioModuleManifest.ShellFeatureName.init -> void
-Elsa.Studio.Core.Models.StudioModuleManifest.StudioModuleManifest(string! id, string! displayName, string! version, string! entry, System.Collections.Generic.IReadOnlyCollection<string!>! styles, string! requiredHostVersion, string! requiredSdkVersion, System.Collections.Generic.IReadOnlyCollection<string!>! capabilities) -> void
 Elsa.Studio.Core.Models.StudioModuleManifest.StudioModuleManifest(string! Id, string! DisplayName, string! Version, string! Entry, System.Collections.Generic.IReadOnlyCollection<string!>! Styles, string! RequiredHostVersion, string! RequiredSdkVersion, System.Collections.Generic.IReadOnlyCollection<string!>! Capabilities, string? ShellFeatureName = null) -> void
+Elsa.Studio.Core.Models.StudioModuleManifest.StudioModuleManifest(string! id, string! displayName, string! version, string! entry, System.Collections.Generic.IReadOnlyCollection<string!>! styles, string! requiredHostVersion, string! requiredSdkVersion, System.Collections.Generic.IReadOnlyCollection<string!>! capabilities) -> void
 Elsa.Studio.Core.Models.StudioModuleManifest.Styles.get -> System.Collections.Generic.IReadOnlyCollection<string!>!
 Elsa.Studio.Core.Models.StudioModuleManifest.Styles.init -> void
 Elsa.Studio.Core.Models.StudioModuleManifest.StylesHaveContentHashes.get -> bool
@@ -101,6 +96,11 @@ Elsa.Studio.Core.Models.StudioRuntimeConfigurationEntry.StudioRuntimeConfigurati
 Elsa.Studio.Core.Models.StudioRuntimeConfigurationEntry.Value.get -> object?
 Elsa.Studio.Core.Models.StudioRuntimeConfigurationEntry.Value.init -> void
 Elsa.Studio.Core.Services.StudioEventServiceCollectionExtensions
+const Elsa.Studio.Core.Models.StudioModuleDiagnosticStatuses.Available = "available" -> string!
+const Elsa.Studio.Core.Models.StudioModuleDiagnosticStatuses.Disabled = "disabled" -> string!
+const Elsa.Studio.Core.Models.StudioModuleDiagnosticStatuses.Failed = "failed" -> string!
+const Elsa.Studio.Core.Models.StudioModuleDiagnosticStatuses.Incompatible = "incompatible" -> string!
+const Elsa.Studio.Core.Models.StudioModuleDiagnosticStatuses.Loaded = "loaded" -> string!
 override Elsa.Studio.Core.Models.StudioBackendAuthority.Equals(object? obj) -> bool
 override Elsa.Studio.Core.Models.StudioBackendAuthority.GetHashCode() -> int
 override Elsa.Studio.Core.Models.StudioBackendAuthority.ToString() -> string!

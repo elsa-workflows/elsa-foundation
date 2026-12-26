@@ -1,0 +1,50 @@
+#nullable enable
+Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.EngineDbContext
+Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.EngineDbContext.EngineDbContext(Microsoft.EntityFrameworkCore.DbContextOptions! options) -> void
+Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.EngineEfModule
+Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.EngineMigrations
+Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.EngineMySqlDbContext
+Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.EngineMySqlDbContext.EngineMySqlDbContext(Microsoft.EntityFrameworkCore.DbContextOptions<Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.EngineMySqlDbContext!>! options) -> void
+Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.EnginePostgreSqlDbContext
+Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.EnginePostgreSqlDbContext.EnginePostgreSqlDbContext(Microsoft.EntityFrameworkCore.DbContextOptions<Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.EnginePostgreSqlDbContext!>! options) -> void
+Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.EngineSqlServerDbContext
+Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.EngineSqlServerDbContext.EngineSqlServerDbContext(Microsoft.EntityFrameworkCore.DbContextOptions<Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.EngineSqlServerDbContext!>! options) -> void
+Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.EngineSqliteDbContext
+Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.EngineSqliteDbContext.EngineSqliteDbContext(Microsoft.EntityFrameworkCore.DbContextOptions<Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.EngineSqliteDbContext!>! options) -> void
+Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.Migrations.Engine.MySql.Initial
+Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.Migrations.Engine.MySql.Initial.Initial() -> void
+Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.Migrations.Engine.PostgreSql.Initial
+Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.Migrations.Engine.PostgreSql.Initial.Initial() -> void
+Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.Migrations.Engine.SqlServer.Initial
+Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.Migrations.Engine.SqlServer.Initial.Initial() -> void
+Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.Migrations.Engine.Sqlite.Initial
+Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.Migrations.Engine.Sqlite.Initial.Initial() -> void
+abstract Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.EngineDbContext.ConfigureProvider(Microsoft.EntityFrameworkCore.ModelBuilder! modelBuilder) -> void
+const Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.EngineEfModule.HistoryModuleName = "ElsaEngine" -> string!
+const Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.EngineEfModule.ModuleName = "Engine" -> string!
+const Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.EngineMySqlDbContext.ExpectedProviderName = "MySql.EntityFrameworkCore" -> string!
+const Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.EnginePostgreSqlDbContext.ExpectedProviderName = "Npgsql.EntityFrameworkCore.PostgreSQL" -> string!
+const Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.EngineSqlServerDbContext.ExpectedProviderName = "Microsoft.EntityFrameworkCore.SqlServer" -> string!
+const Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.EngineSqliteDbContext.ExpectedProviderName = "Microsoft.EntityFrameworkCore.Sqlite" -> string!
+override Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.EngineDbContext.OnModelCreating(Microsoft.EntityFrameworkCore.ModelBuilder! modelBuilder) -> void
+static Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.EngineDbContext.AddNodeSignals(Microsoft.EntityFrameworkCore.ModelBuilder! modelBuilder, string! numberType) -> void
+static Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.EngineDbContext.ApplyOrdinalCollation(Microsoft.EntityFrameworkCore.ModelBuilder! modelBuilder, string! providerName) -> void
+static Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.EngineDbContext.CheckTenants(Microsoft.EntityFrameworkCore.ModelBuilder! modelBuilder, string! sql) -> void
+static Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.EngineDbContext.IndexOperatorCommands(Microsoft.EntityFrameworkCore.ModelBuilder! modelBuilder, string? includeAnnotation = null) -> void
+static Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.EngineDbContext.MapDocuments(Microsoft.EntityFrameworkCore.ModelBuilder! modelBuilder, string! columnType) -> void
+static Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.EngineDbContext.NumberRows(Microsoft.EntityFrameworkCore.ModelBuilder! modelBuilder, string! strategyAnnotation, string! columnType) -> void
+static Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.EngineDbContext.RewriteCheckConstraints(Microsoft.EntityFrameworkCore.Metadata.IMutableEntityType! entity, System.Func<string!, string!>! rewrite) -> void
+static Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.EngineEfModule.HistoryTableName.get -> string!
+static Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.EngineMigrations.ApplyAsync(string! provider, string! connectionString, Elsa.Persistence.EntityFramework.EfMigrateOptions! options, string? schema = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+~override Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.Migrations.Engine.MySql.Initial.BuildTargetModel(Microsoft.EntityFrameworkCore.ModelBuilder modelBuilder) -> void
+~override Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.Migrations.Engine.MySql.Initial.Down(Microsoft.EntityFrameworkCore.Migrations.MigrationBuilder migrationBuilder) -> void
+~override Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.Migrations.Engine.MySql.Initial.Up(Microsoft.EntityFrameworkCore.Migrations.MigrationBuilder migrationBuilder) -> void
+~override Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.Migrations.Engine.PostgreSql.Initial.BuildTargetModel(Microsoft.EntityFrameworkCore.ModelBuilder modelBuilder) -> void
+~override Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.Migrations.Engine.PostgreSql.Initial.Down(Microsoft.EntityFrameworkCore.Migrations.MigrationBuilder migrationBuilder) -> void
+~override Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.Migrations.Engine.PostgreSql.Initial.Up(Microsoft.EntityFrameworkCore.Migrations.MigrationBuilder migrationBuilder) -> void
+~override Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.Migrations.Engine.SqlServer.Initial.BuildTargetModel(Microsoft.EntityFrameworkCore.ModelBuilder modelBuilder) -> void
+~override Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.Migrations.Engine.SqlServer.Initial.Down(Microsoft.EntityFrameworkCore.Migrations.MigrationBuilder migrationBuilder) -> void
+~override Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.Migrations.Engine.SqlServer.Initial.Up(Microsoft.EntityFrameworkCore.Migrations.MigrationBuilder migrationBuilder) -> void
+~override Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.Migrations.Engine.Sqlite.Initial.BuildTargetModel(Microsoft.EntityFrameworkCore.ModelBuilder modelBuilder) -> void
+~override Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.Migrations.Engine.Sqlite.Initial.Down(Microsoft.EntityFrameworkCore.Migrations.MigrationBuilder migrationBuilder) -> void
+~override Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.Migrations.Engine.Sqlite.Initial.Up(Microsoft.EntityFrameworkCore.Migrations.MigrationBuilder migrationBuilder) -> void

@@ -1,7 +1,5 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
-  <PropertyGroup><ElsaTrackPublicApi>true</ElsaTrackPublicApi></PropertyGroup>
-
   <PropertyGroup>
     <Description>
       Opt-in, host-composed Entity Framework Core token store for Elsa's OpenIddict feature: OpenIddict's own EF Core

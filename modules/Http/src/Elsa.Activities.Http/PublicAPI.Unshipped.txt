@@ -1,0 +1,304 @@
+#nullable enable
+Elsa.Activities.Http.ActivitiesHttpFeature
+Elsa.Activities.Http.ActivitiesHttpFeature.ActivitiesHttpFeature() -> void
+Elsa.Activities.Http.ActivitiesHttpFeature.BasePath.get -> string!
+Elsa.Activities.Http.ActivitiesHttpFeature.BasePath.set -> void
+Elsa.Activities.Http.ActivitiesHttpFeature.ConfigureServices(Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> void
+Elsa.Activities.Http.ActivitiesHttpFeature.MapEndpoints(Microsoft.AspNetCore.Routing.IEndpointRouteBuilder! endpoints, Microsoft.Extensions.Hosting.IHostEnvironment? environment) -> void
+Elsa.Activities.Http.ActivitiesHttpFeature.MaxRequestBodyBytes.get -> long?
+Elsa.Activities.Http.ActivitiesHttpFeature.MaxRequestBodyBytes.set -> void
+Elsa.Activities.Http.ActivitiesHttpFeature.Order.get -> int
+Elsa.Activities.Http.ActivitiesHttpFeature.PostConfigureServices(Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> void
+Elsa.Activities.Http.ActivitiesHttpFeature.PublicBaseUrl.get -> string?
+Elsa.Activities.Http.ActivitiesHttpFeature.PublicBaseUrl.set -> void
+Elsa.Activities.Http.ActivitiesHttpFeature.SyncRequestTimeout.get -> System.TimeSpan
+Elsa.Activities.Http.ActivitiesHttpFeature.SyncRequestTimeout.set -> void
+Elsa.Activities.Http.ActivitiesHttpFeature.UseMiddleware(Microsoft.AspNetCore.Builder.IApplicationBuilder! app, Microsoft.Extensions.Hosting.IHostEnvironment? environment) -> void
+Elsa.Activities.Http.Address.GetWorkflowHttpAddressEndpoint
+Elsa.Activities.Http.Address.GetWorkflowHttpAddressEndpoint.GetWorkflowHttpAddressEndpoint(Microsoft.Extensions.Options.IOptions<Elsa.Activities.Http.HttpEndpointOptions!>! options) -> void
+Elsa.Activities.Http.Address.WorkflowHttpAddressResponse
+Elsa.Activities.Http.Address.WorkflowHttpAddressResponse.<Clone>$() -> Elsa.Activities.Http.Address.WorkflowHttpAddressResponse!
+Elsa.Activities.Http.Address.WorkflowHttpAddressResponse.Deconstruct(out string? PublicBaseUrl) -> void
+Elsa.Activities.Http.Address.WorkflowHttpAddressResponse.Equals(Elsa.Activities.Http.Address.WorkflowHttpAddressResponse? other) -> bool
+Elsa.Activities.Http.Address.WorkflowHttpAddressResponse.PublicBaseUrl.get -> string?
+Elsa.Activities.Http.Address.WorkflowHttpAddressResponse.PublicBaseUrl.init -> void
+Elsa.Activities.Http.Address.WorkflowHttpAddressResponse.WorkflowHttpAddressResponse(string? PublicBaseUrl) -> void
+Elsa.Activities.Http.Connections.HttpConnectionApplyOptions
+Elsa.Activities.Http.Connections.IHttpConnectionApplicator
+Elsa.Activities.Http.Connections.IHttpConnectionApplicator.ApplyAsync(System.Net.Http.HttpRequestMessage! request, Elsa.Activities.ConnectionReference? connection, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
+Elsa.Activities.Http.Connections.UnboundHttpConnectionApplicator
+Elsa.Activities.Http.Connections.UnboundHttpConnectionApplicator.ApplyAsync(System.Net.Http.HttpRequestMessage! request, Elsa.Activities.ConnectionReference? connection, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
+Elsa.Activities.Http.Connections.UnboundHttpConnectionApplicator.UnboundHttpConnectionApplicator() -> void
+Elsa.Activities.Http.Headers.HttpHeaderValuesJsonConverter
+Elsa.Activities.Http.Headers.HttpHeaderValuesJsonConverter.HttpHeaderValuesJsonConverter() -> void
+Elsa.Activities.Http.HttpEndpointOptions
+Elsa.Activities.Http.HttpEndpointOptions.BasePath.get -> string!
+Elsa.Activities.Http.HttpEndpointOptions.BasePath.set -> void
+Elsa.Activities.Http.HttpEndpointOptions.HttpEndpointOptions() -> void
+Elsa.Activities.Http.HttpEndpointOptions.HttpEndpointOptions(Elsa.Activities.Http.HttpEndpointOptions! original) -> void
+Elsa.Activities.Http.HttpEndpointOptions.MaxRequestBodyBytes.get -> long
+Elsa.Activities.Http.HttpEndpointOptions.MaxRequestBodyBytes.set -> void
+Elsa.Activities.Http.HttpEndpointOptions.PublicBaseUrl.get -> string?
+Elsa.Activities.Http.HttpEndpointOptions.PublicBaseUrl.set -> void
+Elsa.Activities.Http.HttpEndpointOptions.SyncRequestTimeout.get -> System.TimeSpan
+Elsa.Activities.Http.HttpEndpointOptions.SyncRequestTimeout.set -> void
+Elsa.Activities.Http.Receiving.HttpEndpoint
+Elsa.Activities.Http.Receiving.HttpEndpoint.AllowedFileExtensions.get -> System.Collections.Generic.ICollection<string!>?
+Elsa.Activities.Http.Receiving.HttpEndpoint.AllowedFileExtensions.set -> void
+Elsa.Activities.Http.Receiving.HttpEndpoint.AllowedMimeTypes.get -> System.Collections.Generic.ICollection<string!>?
+Elsa.Activities.Http.Receiving.HttpEndpoint.AllowedMimeTypes.set -> void
+Elsa.Activities.Http.Receiving.HttpEndpoint.Authorize.get -> bool
+Elsa.Activities.Http.Receiving.HttpEndpoint.Authorize.set -> void
+Elsa.Activities.Http.Receiving.HttpEndpoint.BlockedFileExtensions.get -> System.Collections.Generic.ICollection<string!>?
+Elsa.Activities.Http.Receiving.HttpEndpoint.BlockedFileExtensions.set -> void
+Elsa.Activities.Http.Receiving.HttpEndpoint.CanStartWorkflow.get -> bool
+Elsa.Activities.Http.Receiving.HttpEndpoint.CanStartWorkflow.set -> void
+Elsa.Activities.Http.Receiving.HttpEndpoint.FileSizeLimit.get -> long?
+Elsa.Activities.Http.Receiving.HttpEndpoint.FileSizeLimit.set -> void
+Elsa.Activities.Http.Receiving.HttpEndpoint.HttpEndpoint() -> void
+Elsa.Activities.Http.Receiving.HttpEndpoint.Path.get -> string!
+Elsa.Activities.Http.Receiving.HttpEndpoint.Path.set -> void
+Elsa.Activities.Http.Receiving.HttpEndpoint.Policy.get -> string?
+Elsa.Activities.Http.Receiving.HttpEndpoint.Policy.set -> void
+Elsa.Activities.Http.Receiving.HttpEndpoint.RequestSizeLimit.get -> long?
+Elsa.Activities.Http.Receiving.HttpEndpoint.RequestSizeLimit.set -> void
+Elsa.Activities.Http.Receiving.HttpEndpoint.RequestTimeout.get -> System.TimeSpan?
+Elsa.Activities.Http.Receiving.HttpEndpoint.RequestTimeout.set -> void
+Elsa.Activities.Http.Receiving.HttpEndpoint.ResponseMode.get -> Elsa.Activities.Http.Receiving.ResponseMode
+Elsa.Activities.Http.Receiving.HttpEndpoint.ResponseMode.set -> void
+Elsa.Activities.Http.Receiving.HttpEndpoint.RouteValues.get -> System.Collections.Generic.IReadOnlyDictionary<string!, string!>?
+Elsa.Activities.Http.Receiving.HttpEndpoint.RouteValues.set -> void
+Elsa.Activities.Http.Receiving.HttpEndpoint.SupportedMethods.get -> System.Collections.Generic.ICollection<string!>?
+Elsa.Activities.Http.Receiving.HttpEndpoint.SupportedMethods.set -> void
+Elsa.Activities.Http.Receiving.HttpEndpointResult
+Elsa.Activities.Http.Receiving.HttpEndpointResult.<Clone>$() -> Elsa.Activities.Http.Receiving.HttpEndpointResult!
+Elsa.Activities.Http.Receiving.HttpEndpointResult.Deconstruct(out Elsa.Activities.Http.Receiving.HttpRequestModel! Request, out System.Collections.Generic.IReadOnlyDictionary<string!, string!>! RouteData, out System.Text.Json.JsonElement? ParsedContent, out System.Collections.Generic.IReadOnlyList<Elsa.Primitives.Models.WorkflowFile!>! Files, out Elsa.Primitives.Models.WorkflowFile? File) -> void
+Elsa.Activities.Http.Receiving.HttpEndpointResult.Equals(Elsa.Activities.Http.Receiving.HttpEndpointResult? other) -> bool
+Elsa.Activities.Http.Receiving.HttpEndpointResult.File.get -> Elsa.Primitives.Models.WorkflowFile?
+Elsa.Activities.Http.Receiving.HttpEndpointResult.File.init -> void
+Elsa.Activities.Http.Receiving.HttpEndpointResult.Files.get -> System.Collections.Generic.IReadOnlyList<Elsa.Primitives.Models.WorkflowFile!>!
+Elsa.Activities.Http.Receiving.HttpEndpointResult.Files.init -> void
+Elsa.Activities.Http.Receiving.HttpEndpointResult.HttpEndpointResult(Elsa.Activities.Http.Receiving.HttpRequestModel! Request, System.Collections.Generic.IReadOnlyDictionary<string!, string!>! RouteData, System.Text.Json.JsonElement? ParsedContent, System.Collections.Generic.IReadOnlyList<Elsa.Primitives.Models.WorkflowFile!>! Files, Elsa.Primitives.Models.WorkflowFile? File) -> void
+Elsa.Activities.Http.Receiving.HttpEndpointResult.ParsedContent.get -> System.Text.Json.JsonElement?
+Elsa.Activities.Http.Receiving.HttpEndpointResult.ParsedContent.init -> void
+Elsa.Activities.Http.Receiving.HttpEndpointResult.Request.get -> Elsa.Activities.Http.Receiving.HttpRequestModel!
+Elsa.Activities.Http.Receiving.HttpEndpointResult.Request.init -> void
+Elsa.Activities.Http.Receiving.HttpEndpointResult.RouteData.get -> System.Collections.Generic.IReadOnlyDictionary<string!, string!>!
+Elsa.Activities.Http.Receiving.HttpEndpointResult.RouteData.init -> void
+Elsa.Activities.Http.Receiving.HttpEndpointStimulus
+Elsa.Activities.Http.Receiving.HttpEndpointStimulusOptions
+Elsa.Activities.Http.Receiving.HttpEndpointStimulusOptions.<Clone>$() -> Elsa.Activities.Http.Receiving.HttpEndpointStimulusOptions!
+Elsa.Activities.Http.Receiving.HttpEndpointStimulusOptions.Authorize.get -> bool
+Elsa.Activities.Http.Receiving.HttpEndpointStimulusOptions.Authorize.init -> void
+Elsa.Activities.Http.Receiving.HttpEndpointStimulusOptions.Deconstruct(out bool Authorize, out string? Policy, out System.TimeSpan? RequestTimeout, out long? RequestSizeLimit, out Elsa.Activities.Http.Receiving.ResponseMode ResponseMode, out Elsa.Activities.Http.Receiving.HttpEndpointUploadLimits? Upload) -> void
+Elsa.Activities.Http.Receiving.HttpEndpointStimulusOptions.Equals(Elsa.Activities.Http.Receiving.HttpEndpointStimulusOptions? other) -> bool
+Elsa.Activities.Http.Receiving.HttpEndpointStimulusOptions.HttpEndpointStimulusOptions(bool Authorize = false, string? Policy = null, System.TimeSpan? RequestTimeout = null, long? RequestSizeLimit = null, Elsa.Activities.Http.Receiving.ResponseMode ResponseMode = Elsa.Activities.Http.Receiving.ResponseMode.Async, Elsa.Activities.Http.Receiving.HttpEndpointUploadLimits? Upload = null) -> void
+Elsa.Activities.Http.Receiving.HttpEndpointStimulusOptions.Policy.get -> string?
+Elsa.Activities.Http.Receiving.HttpEndpointStimulusOptions.Policy.init -> void
+Elsa.Activities.Http.Receiving.HttpEndpointStimulusOptions.RequestSizeLimit.get -> long?
+Elsa.Activities.Http.Receiving.HttpEndpointStimulusOptions.RequestSizeLimit.init -> void
+Elsa.Activities.Http.Receiving.HttpEndpointStimulusOptions.RequestTimeout.get -> System.TimeSpan?
+Elsa.Activities.Http.Receiving.HttpEndpointStimulusOptions.RequestTimeout.init -> void
+Elsa.Activities.Http.Receiving.HttpEndpointStimulusOptions.ResponseMode.get -> Elsa.Activities.Http.Receiving.ResponseMode
+Elsa.Activities.Http.Receiving.HttpEndpointStimulusOptions.ResponseMode.init -> void
+Elsa.Activities.Http.Receiving.HttpEndpointStimulusOptions.ToMetadata() -> System.Collections.Generic.IReadOnlyDictionary<string!, string!>!
+Elsa.Activities.Http.Receiving.HttpEndpointStimulusOptions.Upload.get -> Elsa.Activities.Http.Receiving.HttpEndpointUploadLimits?
+Elsa.Activities.Http.Receiving.HttpEndpointStimulusOptions.Upload.init -> void
+Elsa.Activities.Http.Receiving.HttpEndpointStimulusOptions.UploadLimits.get -> Elsa.Activities.Http.Receiving.HttpEndpointUploadLimits!
+Elsa.Activities.Http.Receiving.HttpEndpointTriggerStimulusProvider
+Elsa.Activities.Http.Receiving.HttpEndpointTriggerStimulusProvider.Cardinality.get -> Elsa.Workflows.Runtime.Core.Models.TriggerCardinality
+Elsa.Activities.Http.Receiving.HttpEndpointTriggerStimulusProvider.Describe(Elsa.Workflows.Runtime.Core.Models.ExecutableNode! node) -> Elsa.Workflows.Runtime.Core.Models.ActivityTriggerStimulusResult!
+Elsa.Activities.Http.Receiving.HttpEndpointTriggerStimulusProvider.HttpEndpointTriggerStimulusProvider() -> void
+Elsa.Activities.Http.Receiving.HttpEndpointTriggerStimulusProvider.ProviderId.get -> string!
+Elsa.Activities.Http.Receiving.HttpEndpointUploadLimits
+Elsa.Activities.Http.Receiving.HttpEndpointUploadLimits.<Clone>$() -> Elsa.Activities.Http.Receiving.HttpEndpointUploadLimits!
+Elsa.Activities.Http.Receiving.HttpEndpointUploadLimits.AllowedFileExtensions.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Elsa.Activities.Http.Receiving.HttpEndpointUploadLimits.AllowedFileExtensions.init -> void
+Elsa.Activities.Http.Receiving.HttpEndpointUploadLimits.AllowedMimeTypes.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Elsa.Activities.Http.Receiving.HttpEndpointUploadLimits.AllowedMimeTypes.init -> void
+Elsa.Activities.Http.Receiving.HttpEndpointUploadLimits.BlockedFileExtensions.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Elsa.Activities.Http.Receiving.HttpEndpointUploadLimits.BlockedFileExtensions.init -> void
+Elsa.Activities.Http.Receiving.HttpEndpointUploadLimits.Check(System.Collections.Generic.IReadOnlyList<Elsa.Primitives.Models.WorkflowFile!>! files) -> Elsa.Activities.Http.Receiving.HttpEndpointUploadRejection?
+Elsa.Activities.Http.Receiving.HttpEndpointUploadLimits.Deconstruct(out long? FileSizeLimit, out System.Collections.Generic.IReadOnlyList<string!>! AllowedFileExtensions, out System.Collections.Generic.IReadOnlyList<string!>! BlockedFileExtensions, out System.Collections.Generic.IReadOnlyList<string!>! AllowedMimeTypes) -> void
+Elsa.Activities.Http.Receiving.HttpEndpointUploadLimits.Equals(Elsa.Activities.Http.Receiving.HttpEndpointUploadLimits? other) -> bool
+Elsa.Activities.Http.Receiving.HttpEndpointUploadLimits.FileSizeLimit.get -> long?
+Elsa.Activities.Http.Receiving.HttpEndpointUploadLimits.FileSizeLimit.init -> void
+Elsa.Activities.Http.Receiving.HttpEndpointUploadLimits.HttpEndpointUploadLimits(long? FileSizeLimit, System.Collections.Generic.IReadOnlyList<string!>! AllowedFileExtensions, System.Collections.Generic.IReadOnlyList<string!>! BlockedFileExtensions, System.Collections.Generic.IReadOnlyList<string!>! AllowedMimeTypes) -> void
+Elsa.Activities.Http.Receiving.HttpEndpointUploadLimits.IsNone.get -> bool
+Elsa.Activities.Http.Receiving.HttpEndpointUploadLimits.WriteTo(System.Collections.Generic.IDictionary<string!, string!>! metadata) -> void
+Elsa.Activities.Http.Receiving.HttpEndpointUploadRejection
+Elsa.Activities.Http.Receiving.HttpEndpointUploadRejection.<Clone>$() -> Elsa.Activities.Http.Receiving.HttpEndpointUploadRejection!
+Elsa.Activities.Http.Receiving.HttpEndpointUploadRejection.Deconstruct(out int StatusCode, out string! Message) -> void
+Elsa.Activities.Http.Receiving.HttpEndpointUploadRejection.Equals(Elsa.Activities.Http.Receiving.HttpEndpointUploadRejection? other) -> bool
+Elsa.Activities.Http.Receiving.HttpEndpointUploadRejection.HttpEndpointUploadRejection(int StatusCode, string! Message) -> void
+Elsa.Activities.Http.Receiving.HttpEndpointUploadRejection.Message.get -> string!
+Elsa.Activities.Http.Receiving.HttpEndpointUploadRejection.Message.init -> void
+Elsa.Activities.Http.Receiving.HttpEndpointUploadRejection.StatusCode.get -> int
+Elsa.Activities.Http.Receiving.HttpEndpointUploadRejection.StatusCode.init -> void
+Elsa.Activities.Http.Receiving.HttpRequestModel
+Elsa.Activities.Http.Receiving.HttpRequestModel.Body.get -> string?
+Elsa.Activities.Http.Receiving.HttpRequestModel.Files.get -> System.Collections.Generic.IReadOnlyList<Elsa.Primitives.Models.WorkflowFile!>?
+Elsa.Activities.Http.Receiving.HttpRequestModel.Form.get -> System.Collections.Generic.IReadOnlyDictionary<string!, System.Collections.Generic.IReadOnlyList<string!>!>?
+Elsa.Activities.Http.Receiving.HttpRequestModel.Headers.get -> System.Collections.Generic.IReadOnlyDictionary<string!, System.Collections.Generic.IReadOnlyList<string!>!>!
+Elsa.Activities.Http.Receiving.HttpRequestModel.HttpRequestModel(string! Path, string! Method, System.Collections.Generic.IDictionary<string!, string![]!>! Headers, System.Collections.Generic.IDictionary<string!, string![]!>! Query, string? Body, System.Collections.Generic.IDictionary<string!, string!>? RouteData = null, System.Collections.Generic.IDictionary<string!, string![]!>? Form = null, System.Collections.Generic.IReadOnlyList<Elsa.Primitives.Models.WorkflowFile!>? Files = null) -> void
+Elsa.Activities.Http.Receiving.HttpRequestModel.HttpRequestModel(string! Path, string! Method, System.Collections.Generic.IReadOnlyDictionary<string!, System.Collections.Generic.IReadOnlyList<string!>!>? Headers, System.Collections.Generic.IReadOnlyDictionary<string!, System.Collections.Generic.IReadOnlyList<string!>!>? Query, string? Body, System.Collections.Generic.IReadOnlyDictionary<string!, string!>? RouteData = null, System.Collections.Generic.IReadOnlyDictionary<string!, System.Collections.Generic.IReadOnlyList<string!>!>? Form = null, System.Collections.Generic.IReadOnlyList<Elsa.Primitives.Models.WorkflowFile!>? Files = null) -> void
+Elsa.Activities.Http.Receiving.HttpRequestModel.Method.get -> string!
+Elsa.Activities.Http.Receiving.HttpRequestModel.Path.get -> string!
+Elsa.Activities.Http.Receiving.HttpRequestModel.Query.get -> System.Collections.Generic.IReadOnlyDictionary<string!, System.Collections.Generic.IReadOnlyList<string!>!>!
+Elsa.Activities.Http.Receiving.HttpRequestModel.RouteData.get -> System.Collections.Generic.IReadOnlyDictionary<string!, string!>!
+Elsa.Activities.Http.Receiving.ResponseMode
+Elsa.Activities.Http.Receiving.ResponseMode.Async = 0 -> Elsa.Activities.Http.Receiving.ResponseMode
+Elsa.Activities.Http.Receiving.ResponseMode.Sync = 1 -> Elsa.Activities.Http.Receiving.ResponseMode
+Elsa.Activities.Http.Responding.HttpResponseInstruction
+Elsa.Activities.Http.Responding.HttpResponseInstruction.<Clone>$() -> Elsa.Activities.Http.Responding.HttpResponseInstruction!
+Elsa.Activities.Http.Responding.HttpResponseInstruction.Body.get -> System.Text.Json.JsonElement?
+Elsa.Activities.Http.Responding.HttpResponseInstruction.Body.init -> void
+Elsa.Activities.Http.Responding.HttpResponseInstruction.ContentType.get -> string?
+Elsa.Activities.Http.Responding.HttpResponseInstruction.ContentType.init -> void
+Elsa.Activities.Http.Responding.HttpResponseInstruction.Deconstruct(out int StatusCode, out System.Collections.Generic.IDictionary<string!, string![]!>! Headers, out System.Text.Json.JsonElement? Body, out string? ContentType) -> void
+Elsa.Activities.Http.Responding.HttpResponseInstruction.Equals(Elsa.Activities.Http.Responding.HttpResponseInstruction? other) -> bool
+Elsa.Activities.Http.Responding.HttpResponseInstruction.Headers.get -> System.Collections.Generic.IDictionary<string!, string![]!>!
+Elsa.Activities.Http.Responding.HttpResponseInstruction.Headers.init -> void
+Elsa.Activities.Http.Responding.HttpResponseInstruction.HttpResponseInstruction(int StatusCode, System.Collections.Generic.IDictionary<string!, string![]!>! Headers, System.Text.Json.JsonElement? Body, string? ContentType) -> void
+Elsa.Activities.Http.Responding.HttpResponseInstruction.StatusCode.get -> int
+Elsa.Activities.Http.Responding.HttpResponseInstruction.StatusCode.init -> void
+Elsa.Activities.Http.Responding.WriteHttpResponse
+Elsa.Activities.Http.Responding.WriteHttpResponse.Body.get -> System.Text.Json.JsonElement?
+Elsa.Activities.Http.Responding.WriteHttpResponse.Body.set -> void
+Elsa.Activities.Http.Responding.WriteHttpResponse.ContentType.get -> string?
+Elsa.Activities.Http.Responding.WriteHttpResponse.ContentType.set -> void
+Elsa.Activities.Http.Responding.WriteHttpResponse.Headers.get -> System.Collections.Generic.IDictionary<string!, string![]!>?
+Elsa.Activities.Http.Responding.WriteHttpResponse.Headers.set -> void
+Elsa.Activities.Http.Responding.WriteHttpResponse.StatusCode.get -> int
+Elsa.Activities.Http.Responding.WriteHttpResponse.StatusCode.set -> void
+Elsa.Activities.Http.Responding.WriteHttpResponse.WriteHttpResponse() -> void
+Elsa.Activities.Http.Sending.HttpActivityClientLogger
+Elsa.Activities.Http.Sending.HttpActivityClientLogger.HttpActivityClientLogger(Microsoft.Extensions.Logging.ILoggerFactory! loggerFactory) -> void
+Elsa.Activities.Http.Sending.HttpActivityClientLogger.LogRequestFailed(object? context, System.Net.Http.HttpRequestMessage! request, System.Net.Http.HttpResponseMessage? response, System.Exception! exception, System.TimeSpan elapsed) -> void
+Elsa.Activities.Http.Sending.HttpActivityClientLogger.LogRequestStart(System.Net.Http.HttpRequestMessage! request) -> object?
+Elsa.Activities.Http.Sending.HttpActivityClientLogger.LogRequestStop(object? context, System.Net.Http.HttpRequestMessage! request, System.Net.Http.HttpResponseMessage! response, System.TimeSpan elapsed) -> void
+Elsa.Activities.Http.Sending.HttpActivityConstants
+Elsa.Activities.Http.Sending.HttpActivityOptions
+Elsa.Activities.Http.Sending.HttpActivityOptions.AllowAutoRedirect.get -> bool
+Elsa.Activities.Http.Sending.HttpActivityOptions.AllowAutoRedirect.init -> void
+Elsa.Activities.Http.Sending.HttpActivityOptions.HttpActivityOptions() -> void
+Elsa.Activities.Http.Sending.HttpActivityOptions.HttpActivityOptions(Elsa.Activities.Http.Sending.HttpActivityOptions! original) -> void
+Elsa.Activities.Http.Sending.HttpActivityOptions.MaxAutomaticRedirections.get -> int
+Elsa.Activities.Http.Sending.HttpActivityOptions.MaxAutomaticRedirections.init -> void
+Elsa.Activities.Http.Sending.HttpActivityOutcomes
+Elsa.Activities.Http.Sending.SendHttpRequest
+Elsa.Activities.Http.Sending.SendHttpRequest.Connection.get -> Elsa.Activities.ConnectionReference?
+Elsa.Activities.Http.Sending.SendHttpRequest.Connection.set -> void
+Elsa.Activities.Http.Sending.SendHttpRequest.Content.get -> string?
+Elsa.Activities.Http.Sending.SendHttpRequest.Content.set -> void
+Elsa.Activities.Http.Sending.SendHttpRequest.ContentType.get -> string?
+Elsa.Activities.Http.Sending.SendHttpRequest.ContentType.set -> void
+Elsa.Activities.Http.Sending.SendHttpRequest.ExpectedStatusCodes.get -> System.Collections.Generic.ICollection<int>?
+Elsa.Activities.Http.Sending.SendHttpRequest.ExpectedStatusCodes.set -> void
+Elsa.Activities.Http.Sending.SendHttpRequest.Method.get -> string?
+Elsa.Activities.Http.Sending.SendHttpRequest.Method.set -> void
+Elsa.Activities.Http.Sending.SendHttpRequest.RequestHeaders.get -> System.Collections.Generic.IDictionary<string!, string![]!>?
+Elsa.Activities.Http.Sending.SendHttpRequest.RequestHeaders.set -> void
+Elsa.Activities.Http.Sending.SendHttpRequest.SendHttpRequest(System.Net.Http.IHttpClientFactory! httpClientFactory, Elsa.Workflows.Runtime.Core.Models.WorkflowConnectionAdmission? connectionAdmission = null, Elsa.Workflows.Runtime.Core.Contracts.IWorkflowExecutionPartitionAccessor? partition = null, Elsa.Workflows.Runtime.Core.Contracts.IWorkflowHttpConnectionApplier? connectionApplier = null, Elsa.Workflows.Runtime.Core.Contracts.IRuntimeSecretMask? secretMask = null) -> void
+Elsa.Activities.Http.Sending.SendHttpRequest.Timeout.get -> System.TimeSpan?
+Elsa.Activities.Http.Sending.SendHttpRequest.Timeout.set -> void
+Elsa.Activities.Http.Sending.SendHttpRequest.Url.get -> System.Uri!
+Elsa.Activities.Http.Sending.SendHttpRequest.Url.set -> void
+Elsa.Activities.Http.Sending.SendHttpRequestResult
+Elsa.Activities.Http.Sending.SendHttpRequestResult.<Clone>$() -> Elsa.Activities.Http.Sending.SendHttpRequestResult!
+Elsa.Activities.Http.Sending.SendHttpRequestResult.Deconstruct(out int? StatusCode, out string? ResponseBody, out System.Collections.Generic.IDictionary<string!, string![]!>? ResponseHeaders) -> void
+Elsa.Activities.Http.Sending.SendHttpRequestResult.Equals(Elsa.Activities.Http.Sending.SendHttpRequestResult? other) -> bool
+Elsa.Activities.Http.Sending.SendHttpRequestResult.ResponseBody.get -> string?
+Elsa.Activities.Http.Sending.SendHttpRequestResult.ResponseBody.init -> void
+Elsa.Activities.Http.Sending.SendHttpRequestResult.ResponseHeaders.get -> System.Collections.Generic.IDictionary<string!, string![]!>?
+Elsa.Activities.Http.Sending.SendHttpRequestResult.ResponseHeaders.init -> void
+Elsa.Activities.Http.Sending.SendHttpRequestResult.SendHttpRequestResult(int? StatusCode, string? ResponseBody, System.Collections.Generic.IDictionary<string!, string![]!>? ResponseHeaders) -> void
+Elsa.Activities.Http.Sending.SendHttpRequestResult.StatusCode.get -> int?
+Elsa.Activities.Http.Sending.SendHttpRequestResult.StatusCode.init -> void
+Elsa.Activities.Http.StandaloneTriggers.StandaloneHttpTriggerAuthoringFeature
+Elsa.Activities.Http.StandaloneTriggers.StandaloneHttpTriggerAuthoringFeature.StandaloneHttpTriggerAuthoringFeature() -> void
+Elsa.Activities.Http.StandaloneTriggers.StandaloneHttpTriggerSource
+Elsa.Activities.Http.StandaloneTriggers.StandaloneHttpTriggerSource.StandaloneHttpTriggerSource() -> void
+MinimalEndpoints.Generated.ElsaActivitiesHttpEndpoints
+const Elsa.Activities.Http.ActivitiesHttpFeature.FeatureName = "ActivitiesHttp" -> string!
+const Elsa.Activities.Http.Receiving.HttpEndpoint.ActivityType = "Elsa.HttpEndpoint" -> string!
+const Elsa.Activities.Http.Receiving.HttpEndpointStimulus.StimulusType = "HttpEndpoint" -> string!
+const Elsa.Activities.Http.Sending.HttpActivityClientLogger.CategoryName = "System.Net.Http.HttpClient.Elsa.Activities.Http.ClientHandler" -> string!
+const Elsa.Activities.Http.Sending.HttpActivityConstants.HttpClientName = "Elsa.Activities.Http" -> string!
+const Elsa.Activities.Http.Sending.HttpActivityOutcomes.Failed = "Failed" -> string!
+const Elsa.Activities.Http.Sending.HttpActivityOutcomes.ResponseTooLarge = "ResponseTooLarge" -> string!
+const Elsa.Activities.Http.Sending.HttpActivityOutcomes.Timeout = "Timeout" -> string!
+const Elsa.Activities.Http.Sending.HttpActivityOutcomes.UnmatchedStatusCode = "Unmatched status code" -> string!
+override Elsa.Activities.Http.Address.GetWorkflowHttpAddressEndpoint.Configure(MinimalEndpoints.ApiEndpointOptions! endpointOptions) -> void
+override Elsa.Activities.Http.Address.GetWorkflowHttpAddressEndpoint.HandleAsync(System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<Elsa.Activities.Http.Address.WorkflowHttpAddressResponse!>!
+override Elsa.Activities.Http.Address.WorkflowHttpAddressResponse.Equals(object? obj) -> bool
+override Elsa.Activities.Http.Address.WorkflowHttpAddressResponse.GetHashCode() -> int
+override Elsa.Activities.Http.Address.WorkflowHttpAddressResponse.ToString() -> string!
+override Elsa.Activities.Http.Headers.HttpHeaderValuesJsonConverter.CanConvert(System.Type! typeToConvert) -> bool
+override Elsa.Activities.Http.Headers.HttpHeaderValuesJsonConverter.CreateConverter(System.Type! typeToConvert, System.Text.Json.JsonSerializerOptions! options) -> System.Text.Json.Serialization.JsonConverter!
+override Elsa.Activities.Http.HttpEndpointOptions.Equals(object? obj) -> bool
+override Elsa.Activities.Http.HttpEndpointOptions.GetHashCode() -> int
+override Elsa.Activities.Http.HttpEndpointOptions.ToString() -> string!
+override Elsa.Activities.Http.Receiving.HttpEndpointResult.Equals(object? obj) -> bool
+override Elsa.Activities.Http.Receiving.HttpEndpointResult.GetHashCode() -> int
+override Elsa.Activities.Http.Receiving.HttpEndpointResult.ToString() -> string!
+override Elsa.Activities.Http.Receiving.HttpEndpointStimulusOptions.Equals(object? obj) -> bool
+override Elsa.Activities.Http.Receiving.HttpEndpointStimulusOptions.GetHashCode() -> int
+override Elsa.Activities.Http.Receiving.HttpEndpointStimulusOptions.ToString() -> string!
+override Elsa.Activities.Http.Receiving.HttpEndpointUploadLimits.Equals(object? obj) -> bool
+override Elsa.Activities.Http.Receiving.HttpEndpointUploadLimits.GetHashCode() -> int
+override Elsa.Activities.Http.Receiving.HttpEndpointUploadLimits.ToString() -> string!
+override Elsa.Activities.Http.Receiving.HttpEndpointUploadRejection.Equals(object? obj) -> bool
+override Elsa.Activities.Http.Receiving.HttpEndpointUploadRejection.GetHashCode() -> int
+override Elsa.Activities.Http.Receiving.HttpEndpointUploadRejection.ToString() -> string!
+override Elsa.Activities.Http.Responding.HttpResponseInstruction.Equals(object? obj) -> bool
+override Elsa.Activities.Http.Responding.HttpResponseInstruction.GetHashCode() -> int
+override Elsa.Activities.Http.Responding.HttpResponseInstruction.ToString() -> string!
+override Elsa.Activities.Http.Sending.HttpActivityOptions.Equals(object? obj) -> bool
+override Elsa.Activities.Http.Sending.HttpActivityOptions.GetHashCode() -> int
+override Elsa.Activities.Http.Sending.HttpActivityOptions.ToString() -> string!
+override Elsa.Activities.Http.Sending.SendHttpRequestResult.Equals(object? obj) -> bool
+override Elsa.Activities.Http.Sending.SendHttpRequestResult.GetHashCode() -> int
+override Elsa.Activities.Http.Sending.SendHttpRequestResult.ToString() -> string!
+static Elsa.Activities.Http.Address.WorkflowHttpAddressResponse.operator !=(Elsa.Activities.Http.Address.WorkflowHttpAddressResponse? left, Elsa.Activities.Http.Address.WorkflowHttpAddressResponse? right) -> bool
+static Elsa.Activities.Http.Address.WorkflowHttpAddressResponse.operator ==(Elsa.Activities.Http.Address.WorkflowHttpAddressResponse? left, Elsa.Activities.Http.Address.WorkflowHttpAddressResponse? right) -> bool
+static Elsa.Activities.Http.Connections.HttpConnectionApplyOptions.GetMaskedSecrets(System.Net.Http.HttpRequestMessage! request) -> System.Collections.Generic.IReadOnlyList<(string! Name, string! Value)>!
+static Elsa.Activities.Http.Connections.HttpConnectionApplyOptions.MaskSecret(System.Net.Http.HttpRequestMessage! request, string! name, string? value) -> void
+static Elsa.Activities.Http.HttpEndpointOptions.operator !=(Elsa.Activities.Http.HttpEndpointOptions? left, Elsa.Activities.Http.HttpEndpointOptions? right) -> bool
+static Elsa.Activities.Http.HttpEndpointOptions.operator ==(Elsa.Activities.Http.HttpEndpointOptions? left, Elsa.Activities.Http.HttpEndpointOptions? right) -> bool
+static Elsa.Activities.Http.Receiving.HttpEndpointResult.operator !=(Elsa.Activities.Http.Receiving.HttpEndpointResult? left, Elsa.Activities.Http.Receiving.HttpEndpointResult? right) -> bool
+static Elsa.Activities.Http.Receiving.HttpEndpointResult.operator ==(Elsa.Activities.Http.Receiving.HttpEndpointResult? left, Elsa.Activities.Http.Receiving.HttpEndpointResult? right) -> bool
+static Elsa.Activities.Http.Receiving.HttpEndpointStimulus.Describe(string! path, System.Collections.Generic.IReadOnlyCollection<string!>! methods, Elsa.Activities.Http.Receiving.HttpEndpointStimulusOptions? options = null) -> System.Collections.Generic.IReadOnlyCollection<Elsa.Workflows.Runtime.Core.Models.TriggerStimulusDescriptor!>!
+static Elsa.Activities.Http.Receiving.HttpEndpointStimulus.Hash(string! template, string! method) -> string!
+static Elsa.Activities.Http.Receiving.HttpEndpointStimulus.NormalizeTemplate(string! path) -> string!
+static Elsa.Activities.Http.Receiving.HttpEndpointStimulusOptions.FromMetadata(System.Collections.Generic.IReadOnlyDictionary<string!, string!>? metadata) -> Elsa.Activities.Http.Receiving.HttpEndpointStimulusOptions!
+static Elsa.Activities.Http.Receiving.HttpEndpointStimulusOptions.operator !=(Elsa.Activities.Http.Receiving.HttpEndpointStimulusOptions? left, Elsa.Activities.Http.Receiving.HttpEndpointStimulusOptions? right) -> bool
+static Elsa.Activities.Http.Receiving.HttpEndpointStimulusOptions.operator ==(Elsa.Activities.Http.Receiving.HttpEndpointStimulusOptions? left, Elsa.Activities.Http.Receiving.HttpEndpointStimulusOptions? right) -> bool
+static Elsa.Activities.Http.Receiving.HttpEndpointUploadLimits.From(long? fileSizeLimit, System.Collections.Generic.IEnumerable<string!>? allowedFileExtensions, System.Collections.Generic.IEnumerable<string!>? blockedFileExtensions, System.Collections.Generic.IEnumerable<string!>? allowedMimeTypes) -> Elsa.Activities.Http.Receiving.HttpEndpointUploadLimits!
+static Elsa.Activities.Http.Receiving.HttpEndpointUploadLimits.ReadFrom(System.Collections.Generic.IReadOnlyDictionary<string!, string!>! metadata) -> Elsa.Activities.Http.Receiving.HttpEndpointUploadLimits!
+static Elsa.Activities.Http.Receiving.HttpEndpointUploadLimits.operator !=(Elsa.Activities.Http.Receiving.HttpEndpointUploadLimits? left, Elsa.Activities.Http.Receiving.HttpEndpointUploadLimits? right) -> bool
+static Elsa.Activities.Http.Receiving.HttpEndpointUploadLimits.operator ==(Elsa.Activities.Http.Receiving.HttpEndpointUploadLimits? left, Elsa.Activities.Http.Receiving.HttpEndpointUploadLimits? right) -> bool
+static Elsa.Activities.Http.Receiving.HttpEndpointUploadRejection.operator !=(Elsa.Activities.Http.Receiving.HttpEndpointUploadRejection? left, Elsa.Activities.Http.Receiving.HttpEndpointUploadRejection? right) -> bool
+static Elsa.Activities.Http.Receiving.HttpEndpointUploadRejection.operator ==(Elsa.Activities.Http.Receiving.HttpEndpointUploadRejection? left, Elsa.Activities.Http.Receiving.HttpEndpointUploadRejection? right) -> bool
+static Elsa.Activities.Http.Responding.HttpResponseInstruction.operator !=(Elsa.Activities.Http.Responding.HttpResponseInstruction? left, Elsa.Activities.Http.Responding.HttpResponseInstruction? right) -> bool
+static Elsa.Activities.Http.Responding.HttpResponseInstruction.operator ==(Elsa.Activities.Http.Responding.HttpResponseInstruction? left, Elsa.Activities.Http.Responding.HttpResponseInstruction? right) -> bool
+static Elsa.Activities.Http.Sending.HttpActivityOptions.operator !=(Elsa.Activities.Http.Sending.HttpActivityOptions? left, Elsa.Activities.Http.Sending.HttpActivityOptions? right) -> bool
+static Elsa.Activities.Http.Sending.HttpActivityOptions.operator ==(Elsa.Activities.Http.Sending.HttpActivityOptions? left, Elsa.Activities.Http.Sending.HttpActivityOptions? right) -> bool
+static Elsa.Activities.Http.Sending.SendHttpRequestResult.NoResponse.get -> Elsa.Activities.Http.Sending.SendHttpRequestResult!
+static Elsa.Activities.Http.Sending.SendHttpRequestResult.operator !=(Elsa.Activities.Http.Sending.SendHttpRequestResult? left, Elsa.Activities.Http.Sending.SendHttpRequestResult? right) -> bool
+static Elsa.Activities.Http.Sending.SendHttpRequestResult.operator ==(Elsa.Activities.Http.Sending.SendHttpRequestResult? left, Elsa.Activities.Http.Sending.SendHttpRequestResult? right) -> bool
+static Elsa.Activities.Http.StandaloneTriggers.StandaloneHttpTriggerSource.Descriptor.get -> Elsa.Workflows.Runtime.Core.StandaloneTriggers.StandaloneTriggerSourceDescriptor!
+static MinimalEndpoints.Generated.ElsaActivitiesHttpEndpoints.Map(this MinimalEndpoints.EndpointGroup! group, string? routePrefix = null) -> MinimalEndpoints.EndpointGroup!
+static readonly Elsa.Activities.Http.Connections.HttpConnectionApplyOptions.HasRefreshableState -> System.Net.Http.HttpRequestOptionsKey<bool>
+static readonly Elsa.Activities.Http.Connections.HttpConnectionApplyOptions.RefreshCredentials -> System.Net.Http.HttpRequestOptionsKey<bool>
+static readonly Elsa.Activities.Http.Receiving.HttpEndpointStimulusOptions.None -> Elsa.Activities.Http.Receiving.HttpEndpointStimulusOptions!
+static readonly Elsa.Activities.Http.Receiving.HttpEndpointUploadLimits.None -> Elsa.Activities.Http.Receiving.HttpEndpointUploadLimits!
+virtual Elsa.Activities.Http.HttpEndpointOptions.<Clone>$() -> Elsa.Activities.Http.HttpEndpointOptions!
+virtual Elsa.Activities.Http.HttpEndpointOptions.EqualityContract.get -> System.Type!
+virtual Elsa.Activities.Http.HttpEndpointOptions.Equals(Elsa.Activities.Http.HttpEndpointOptions? other) -> bool
+virtual Elsa.Activities.Http.HttpEndpointOptions.PrintMembers(System.Text.StringBuilder! builder) -> bool
+virtual Elsa.Activities.Http.Sending.HttpActivityOptions.<Clone>$() -> Elsa.Activities.Http.Sending.HttpActivityOptions!
+virtual Elsa.Activities.Http.Sending.HttpActivityOptions.EqualityContract.get -> System.Type!
+virtual Elsa.Activities.Http.Sending.HttpActivityOptions.Equals(Elsa.Activities.Http.Sending.HttpActivityOptions? other) -> bool
+virtual Elsa.Activities.Http.Sending.HttpActivityOptions.PrintMembers(System.Text.StringBuilder! builder) -> bool
+virtual Elsa.Activities.Http.StandaloneTriggers.StandaloneHttpTriggerAuthoringFeature.ConfigureServices(Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> void

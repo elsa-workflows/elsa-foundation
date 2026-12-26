@@ -1,0 +1,4 @@
+#nullable enable
+Elsa.Studio.Dashboard.DashboardStudioFeature
+Elsa.Studio.Dashboard.DashboardStudioFeature.ConfigureServices(Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> void
+Elsa.Studio.Dashboard.DashboardStudioFeature.DashboardStudioFeature() -> void

@@ -1,11 +1,5 @@
 #nullable enable
-Elsa.Workflows.Runtime.Services.Recovery.HmacRuntimeRecoveryContinuationCodec
-Elsa.Workflows.Runtime.Services.Recovery.HmacRuntimeRecoveryContinuationCodec.Decode(string! purpose, string! token) -> byte[]!
-Elsa.Workflows.Runtime.Services.Recovery.HmacRuntimeRecoveryContinuationCodec.Encode(string! purpose, System.ReadOnlySpan<byte> payload) -> string!
-Elsa.Workflows.Runtime.Services.Recovery.HmacRuntimeRecoveryContinuationCodec.HmacRuntimeRecoveryContinuationCodec(Microsoft.Extensions.Options.IOptions<Elsa.Workflows.Runtime.Core.Models.RuntimeRecoveryContinuationOptions!>! options) -> void
-Elsa.Workflows.Runtime.Services.Recovery.ValidateRuntimeRecoveryContinuationCodecStartupTask
-Elsa.Workflows.Runtime.Services.Recovery.ValidateRuntimeRecoveryContinuationCodecStartupTask.ExecuteAsync(System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task!
-Elsa.Workflows.Runtime.Services.Recovery.ValidateRuntimeRecoveryContinuationCodecStartupTask.ValidateRuntimeRecoveryContinuationCodecStartupTask(Elsa.Workflows.Runtime.Core.Contracts.IRuntimeRecoveryContinuationCodec! _) -> void
+Elsa.Workflows.Runtime.Services.Dispatch.WorkflowTestScopeAdmission
 Elsa.Workflows.Runtime.Services.Executables.AllowWorkflowExecutableStartPolicy
 Elsa.Workflows.Runtime.Services.Executables.AllowWorkflowExecutableStartPolicy.AllowWorkflowExecutableStartPolicy() -> void
 Elsa.Workflows.Runtime.Services.Executables.AllowWorkflowExecutableStartPolicy.EvaluateAsync(Elsa.Workflows.Runtime.Core.Models.WorkflowExecutableStartPolicyContext! context, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Workflows.Runtime.Core.Models.WorkflowExecutableStartDecision!>
@@ -13,9 +7,15 @@ Elsa.Workflows.Runtime.Services.Executables.WorkflowExecutableInputValidator
 Elsa.Workflows.Runtime.Services.Executables.WorkflowExecutableInputValidator.Validate(Elsa.Workflows.Runtime.Core.Models.WorkflowExecutableInputContract! contract, System.Collections.Generic.IEnumerable<System.Collections.Generic.KeyValuePair<string!, System.Text.Json.JsonElement>>! inputs) -> Elsa.Workflows.Runtime.Core.Models.WorkflowExecutableInputValidation!
 Elsa.Workflows.Runtime.Services.Executables.WorkflowExecutableInputValidator.ValidateKnownInputs(Elsa.Workflows.Runtime.Core.Models.WorkflowExecutableInputContract! contract, System.Collections.Generic.IEnumerable<System.Collections.Generic.KeyValuePair<string!, System.Text.Json.JsonElement>>! inputs) -> Elsa.Workflows.Runtime.Core.Models.WorkflowExecutableInputValidation!
 Elsa.Workflows.Runtime.Services.Executables.WorkflowExecutableInputValidator.WorkflowExecutableInputValidator(Elsa.Serialization.Core.IWellKnownTypeRegistry? wellKnownTypeRegistry = null) -> void
-Elsa.Workflows.Runtime.Services.Triggers.Management.TriggerAuthoringRegistration
-static Elsa.Workflows.Runtime.Services.Triggers.Management.TriggerAuthoringRegistration.AddServices(Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> void
-Elsa.Workflows.Runtime.Services.Dispatch.WorkflowTestScopeAdmission
-static Elsa.Workflows.Runtime.Services.Dispatch.WorkflowTestScopeAdmission.EnsureOpen(Elsa.Workflows.Runtime.Core.Models.WorkflowTestScopeRecord? persisted, Elsa.Workflows.Runtime.Core.Models.WorkflowTestScope! expected, System.DateTimeOffset observedAt) -> void
+Elsa.Workflows.Runtime.Services.Recovery.HmacRuntimeRecoveryContinuationCodec
+Elsa.Workflows.Runtime.Services.Recovery.HmacRuntimeRecoveryContinuationCodec.Decode(string! purpose, string! token) -> byte[]!
 Elsa.Workflows.Runtime.Services.Recovery.HmacRuntimeRecoveryContinuationCodec.DecodeJson(string! purpose, string! token) -> byte[]!
+Elsa.Workflows.Runtime.Services.Recovery.HmacRuntimeRecoveryContinuationCodec.Encode(string! purpose, System.ReadOnlySpan<byte> payload) -> string!
 Elsa.Workflows.Runtime.Services.Recovery.HmacRuntimeRecoveryContinuationCodec.EncodeJson(string! purpose, System.ReadOnlySpan<byte> payload) -> string!
+Elsa.Workflows.Runtime.Services.Recovery.HmacRuntimeRecoveryContinuationCodec.HmacRuntimeRecoveryContinuationCodec(Microsoft.Extensions.Options.IOptions<Elsa.Workflows.Runtime.Core.Models.RuntimeRecoveryContinuationOptions!>! options) -> void
+Elsa.Workflows.Runtime.Services.Recovery.ValidateRuntimeRecoveryContinuationCodecStartupTask
+Elsa.Workflows.Runtime.Services.Recovery.ValidateRuntimeRecoveryContinuationCodecStartupTask.ExecuteAsync(System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task!
+Elsa.Workflows.Runtime.Services.Recovery.ValidateRuntimeRecoveryContinuationCodecStartupTask.ValidateRuntimeRecoveryContinuationCodecStartupTask(Elsa.Workflows.Runtime.Core.Contracts.IRuntimeRecoveryContinuationCodec! _) -> void
+Elsa.Workflows.Runtime.Services.Triggers.Management.TriggerAuthoringRegistration
+static Elsa.Workflows.Runtime.Services.Dispatch.WorkflowTestScopeAdmission.EnsureOpen(Elsa.Workflows.Runtime.Core.Models.WorkflowTestScopeRecord? persisted, Elsa.Workflows.Runtime.Core.Models.WorkflowTestScope! expected, System.DateTimeOffset observedAt) -> void
+static Elsa.Workflows.Runtime.Services.Triggers.Management.TriggerAuthoringRegistration.AddServices(Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> void

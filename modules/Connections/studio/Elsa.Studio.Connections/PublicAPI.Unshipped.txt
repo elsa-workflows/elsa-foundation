@@ -1,0 +1,4 @@
+#nullable enable
+Elsa.Studio.Connections.ConnectionsStudioFeature
+Elsa.Studio.Connections.ConnectionsStudioFeature.ConfigureServices(Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> void
+Elsa.Studio.Connections.ConnectionsStudioFeature.ConnectionsStudioFeature() -> void

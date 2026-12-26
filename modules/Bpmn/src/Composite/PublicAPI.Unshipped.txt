@@ -1,0 +1,26 @@
+#nullable enable
+Elsa.Activities.Bpmn.Activities.BpmnDecision
+Elsa.Activities.Bpmn.Activities.BpmnDecision.BpmnDecision() -> void
+Elsa.Activities.Bpmn.Activities.BpmnDecision.Outcome.get -> string?
+Elsa.Activities.Bpmn.Activities.BpmnDecision.Outcome.set -> void
+Elsa.Activities.Bpmn.Activities.BpmnDecisionResult
+Elsa.Activities.Bpmn.Activities.BpmnDecisionResult.<Clone>$() -> Elsa.Activities.Bpmn.Activities.BpmnDecisionResult!
+Elsa.Activities.Bpmn.Activities.BpmnDecisionResult.BpmnDecisionResult(string! Outcome) -> void
+Elsa.Activities.Bpmn.Activities.BpmnDecisionResult.Deconstruct(out string! Outcome) -> void
+Elsa.Activities.Bpmn.Activities.BpmnDecisionResult.Equals(Elsa.Activities.Bpmn.Activities.BpmnDecisionResult? other) -> bool
+Elsa.Activities.Bpmn.Activities.BpmnDecisionResult.Outcome.get -> string!
+Elsa.Activities.Bpmn.Activities.BpmnDecisionResult.Outcome.init -> void
+Elsa.Activities.Bpmn.Activities.BpmnProcess
+Elsa.Activities.Bpmn.Activities.BpmnProcess.BpmnProcess() -> void
+Elsa.Activities.Bpmn.Activities.BpmnProcess.CanStartWorkflow.get -> bool
+Elsa.Activities.Bpmn.Activities.BpmnProcess.CanStartWorkflow.set -> void
+Elsa.Activities.Bpmn.ActivitiesBpmnFeature
+Elsa.Activities.Bpmn.ActivitiesBpmnFeature.ActivitiesBpmnFeature() -> void
+Elsa.Activities.Bpmn.ActivitiesBpmnFeature.ConfigureServices(Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> void
+override Elsa.Activities.Bpmn.Activities.BpmnDecisionResult.Equals(object? obj) -> bool
+override Elsa.Activities.Bpmn.Activities.BpmnDecisionResult.GetHashCode() -> int
+override Elsa.Activities.Bpmn.Activities.BpmnDecisionResult.ToString() -> string!
+override Elsa.Activities.Bpmn.Activities.BpmnProcess.Execute(Elsa.Activities.CompositeContext! context) -> void
+override Elsa.Activities.Bpmn.Activities.BpmnProcess.OnChildCompleted(Elsa.Activities.CompositeContext! context, Elsa.Activities.ChildCompleted! child) -> void
+static Elsa.Activities.Bpmn.Activities.BpmnDecisionResult.operator !=(Elsa.Activities.Bpmn.Activities.BpmnDecisionResult? left, Elsa.Activities.Bpmn.Activities.BpmnDecisionResult? right) -> bool
+static Elsa.Activities.Bpmn.Activities.BpmnDecisionResult.operator ==(Elsa.Activities.Bpmn.Activities.BpmnDecisionResult? left, Elsa.Activities.Bpmn.Activities.BpmnDecisionResult? right) -> bool

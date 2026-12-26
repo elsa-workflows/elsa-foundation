@@ -1,0 +1,19 @@
+#nullable enable
+Elsa.Git.GitClient
+Elsa.Git.GitClient.GitClient(string! gitExecutable, Microsoft.Extensions.Logging.ILogger! logger) -> void
+Elsa.Git.GitClient.IsGitRepository(string! repositoryPath) -> bool
+Elsa.Git.GitClient.RunAsync(string! workingDirectory, System.Collections.Generic.IReadOnlyDictionary<string!, string!>! environment, System.Threading.CancellationToken cancellationToken, params string![]! arguments) -> System.Threading.Tasks.Task<string!>!
+Elsa.Git.GitClient.RunAsync(string! workingDirectory, System.Threading.CancellationToken cancellationToken, params string![]! arguments) -> System.Threading.Tasks.Task<string!>!
+Elsa.Git.GitClient.RunOrDefault(string! workingDirectory, params string![]! arguments) -> string!
+Elsa.Git.GitClientOptions
+Elsa.Git.GitClientOptions.GitClientOptions() -> void
+Elsa.Git.GitClientOptions.GitExecutable.get -> string!
+Elsa.Git.GitClientOptions.GitExecutable.set -> void
+Elsa.Git.GitClientServiceCollectionExtensions
+Elsa.Git.IGitClient
+Elsa.Git.IGitClient.IsGitRepository(string! repositoryPath) -> bool
+Elsa.Git.IGitClient.RunAsync(string! workingDirectory, System.Collections.Generic.IReadOnlyDictionary<string!, string!>! environment, System.Threading.CancellationToken cancellationToken, params string![]! arguments) -> System.Threading.Tasks.Task<string!>!
+Elsa.Git.IGitClient.RunAsync(string! workingDirectory, System.Threading.CancellationToken cancellationToken, params string![]! arguments) -> System.Threading.Tasks.Task<string!>!
+Elsa.Git.IGitClient.RunOrDefault(string! workingDirectory, params string![]! arguments) -> string!
+static Elsa.Git.GitClient.CreateStartInfo(string! gitExecutable, string! workingDirectory, System.Collections.Generic.IReadOnlyList<string!>! arguments, System.Collections.Generic.IReadOnlyDictionary<string!, string!>? environment = null) -> System.Diagnostics.ProcessStartInfo!
+static Elsa.Git.GitClientServiceCollectionExtensions.AddGitClient(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services, System.Action<Elsa.Git.GitClientOptions!>? configure = null) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!

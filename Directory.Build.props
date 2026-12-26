@@ -27,7 +27,7 @@
     Version line, ADR 0067. VersionLines.props holds the one reviewed Line A list; this turns it into
     a per-project signal every project can read from its own $(ElsaVersionLine), without repeating the
     list or re-parsing it per project. PackageVersioning.props reads it to choose between ElsaVersion
-    and ElsaContractsVersion. Public API tracking no longer reads it (see ElsaTrackPublicApi below).
+    and ElsaContractsVersion.
 
     The membership check is a property function ($(...Contains(...))), not an item-list Condition,
     because outside a Target MSBuild rejects an item-list reference in a PropertyGroup Condition
@@ -120,29 +120,20 @@
   <Import Project="$(MSBuildThisFileDirectory)PackageRanges.targets" />
 
   <!--
-    Public API tracking. A packable project opts in with <ElsaTrackPublicApi>true</ElsaTrackPublicApi> in
-    its own project file, beside its PublicAPI.Shipped.txt and PublicAPI.Unshipped.txt; a domain's
-    internal-by-default change flips it on for each of the domain's packable projects. PublicApiAnalyzers
-    then reports when a public member is added or removed without a matching entry, so every
-    change to the public surface is a reviewed diff of those two files. PublicApiFilesGuardTests holds the
-    opt-in, the two files and the analyzer together.
+    Public API tracking. Every library this repository packs declares its public members in PublicAPI.Shipped.txt (the
+    last release) and PublicAPI.Unshipped.txt (added since) beside its project file. PublicApiAnalyzers reports a public
+    member that is added or removed without its entry, so a change to the public surface is a reviewed diff.
+    tools/versioning/public_api.py writes the entries. A tool or a template package has no API to compile against.
+    PrivateAssets="all" keeps the analyzer out of every packed nupkg's dependencies.
 
-    Only items are conditioned on the opt-in. The project sets it in its own body, which MSBuild evaluates
-    after this file but before any item, so an item condition here sees it and a property condition would
-    not. RS0016 (public API not declared) and RS0017 (declared API removed) stay warnings until Elsa 4's
-    first release: there is no compatibility promise yet, and promoting them to errors failed builds
-    before any tests ran. They do not fail the build here because they are not in WarningsAsErrors and
-    root projects do not set TreatWarningsAsErrors. WarningsNotAsErrors is a local safety net only; some
-    non-Studio CI steps still pass -p:WarningsNotAsErrors=NU1603, which is a global property and would
-    override this list. At the first Elsa 4 release (see #4862), put them back in WarningsAsErrors,
-    drop them from WarningsNotAsErrors, and refresh PublicAPI.Shipped.txt as a new baseline. Every other
-    PublicApiAnalyzers rule stays a warning. PrivateAssets="all" keeps the analyzer out of every packed
-    nupkg's dependencies.
+    RS0016 (not declared) and RS0017 (declared but gone) stay warnings until Elsa 4's first release makes the surface a
+    promise. The release's baseline puts them back in WarningsAsErrors (#4862). WarningsNotAsErrors is a local safety net
+    only: a CI step that passes -p:WarningsNotAsErrors overrides this list.
 
-    The condition reads a project-file property, never $(Configuration), so the Release and Debug restore
-    graphs agree; EfCoreDependencyGuardTests admits exactly this condition.
+    The condition reads what the project packs, never $(Configuration), so the Release and Debug restore graphs agree;
+    EfCoreDependencyGuardTests admits exactly this condition.
   -->
-  <ItemGroup Condition="'$(ElsaTrackPublicApi)' == 'true'">
+  <ItemGroup Condition="'$(ElsaIsProductionProject)' == 'true' and '$(IsPackable)' != 'false' and '$(PackAsTool)' != 'true' and '$(PackageType)' != 'Template'">
     <PackageReference Include="Microsoft.CodeAnalysis.PublicApiAnalyzers" PrivateAssets="all" />
     <AdditionalFiles Include="PublicAPI.Shipped.txt" />
     <AdditionalFiles Include="PublicAPI.Unshipped.txt" />

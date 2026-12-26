@@ -1,0 +1,67 @@
+#nullable enable
+Elsa.Modularity.Api.Authorization.ModuleManagementPermissionContributor
+Elsa.Modularity.Api.Authorization.ModuleManagementPermissionContributor.Contribute() -> System.Collections.Generic.IEnumerable<Elsa.Foundation.Identity.Core.Authorization.Permission!>!
+Elsa.Modularity.Api.Authorization.ModuleManagementPermissionContributor.ModuleManagementPermissionContributor() -> void
+Elsa.Modularity.Api.Authorization.ModuleManagementPermissionContributor.OwnerId.get -> string!
+Elsa.Modularity.Api.Authorization.ModuleManagementPermissionKeys
+Elsa.Modularity.Api.Endpoints.Features.Apply.Endpoint
+Elsa.Modularity.Api.Endpoints.Features.Apply.Endpoint.Endpoint(Elsa.Modularity.Core.Contracts.IFeatureManagementService! service) -> void
+Elsa.Modularity.Api.Endpoints.Features.List.Endpoint
+Elsa.Modularity.Api.Endpoints.Features.List.Endpoint.Endpoint(Elsa.Modularity.Core.Contracts.IFeatureManagementService! service) -> void
+Elsa.Modularity.Api.Endpoints.ModularityApi
+Elsa.Modularity.Api.Endpoints.ModularityFaultRenderer
+Elsa.Modularity.Api.Endpoints.ModularityFaultRenderer.ModularityFaultRenderer() -> void
+Elsa.Modularity.Api.Endpoints.ModularityFaultRenderer.TryWriteAsync(Microsoft.AspNetCore.Http.HttpContext! context, System.Exception! exception) -> System.Threading.Tasks.ValueTask<bool>
+Elsa.Modularity.Api.Endpoints.ModularityProblemWriter
+Elsa.Modularity.Api.Endpoints.ModularityProblemWriter.ModularityProblemWriter() -> void
+Elsa.Modularity.Api.Endpoints.ModularityProblemWriter.WriteAsync(Microsoft.AspNetCore.Http.HttpContext! context, MinimalEndpoints.EndpointProblem! problem) -> System.Threading.Tasks.Task!
+Elsa.Modularity.Api.Extensions.ModularityApiServiceCollectionExtensions
+Elsa.Modularity.Api.ModularityApiFeature
+Elsa.Modularity.Api.ModularityApiFeature.ConfigureServices(Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> void
+Elsa.Modularity.Api.ModularityApiFeature.MapEndpoints(Microsoft.AspNetCore.Routing.IEndpointRouteBuilder! endpoints, Microsoft.Extensions.Hosting.IHostEnvironment? environment) -> void
+Elsa.Modularity.Api.ModularityApiFeature.ModularityApiFeature() -> void
+Elsa.Modularity.Api.ModularityApiFeature.RevisionKey.get -> string?
+Elsa.Modularity.Api.ModularityApiFeature.RevisionKey.set -> void
+Elsa.Modularity.Api.ModularityApiFeature.ShellsJsonPath.get -> string!
+Elsa.Modularity.Api.ModularityApiFeature.ShellsJsonPath.set -> void
+Elsa.Modularity.Api.ModuleManagement.ModuleManagementApiEndpoints
+Elsa.Modularity.Api.ModuleManagement.ModuleManagementApiOptions
+Elsa.Modularity.Api.ModuleManagement.ModuleManagementApiOptions.ConfigurationFileName.get -> string!
+Elsa.Modularity.Api.ModuleManagement.ModuleManagementApiOptions.ConfigurationFileName.set -> void
+Elsa.Modularity.Api.ModuleManagement.ModuleManagementApiOptions.HostDisplayName.get -> string!
+Elsa.Modularity.Api.ModuleManagement.ModuleManagementApiOptions.HostDisplayName.set -> void
+Elsa.Modularity.Api.ModuleManagement.ModuleManagementApiOptions.HostId.get -> string!
+Elsa.Modularity.Api.ModuleManagement.ModuleManagementApiOptions.HostId.set -> void
+Elsa.Modularity.Api.ModuleManagement.ModuleManagementApiOptions.HostOwner.get -> string?
+Elsa.Modularity.Api.ModuleManagement.ModuleManagementApiOptions.HostOwner.set -> void
+Elsa.Modularity.Api.ModuleManagement.ModuleManagementApiOptions.ModuleManagementApiOptions() -> void
+Elsa.Modularity.Api.ModuleManagement.ModuleManagementApiServiceCollectionExtensions
+Elsa.Modularity.Api.Options.FeatureManagementOptions
+Elsa.Modularity.Api.Options.FeatureManagementOptions.FeatureManagementOptions() -> void
+Elsa.Modularity.Api.Options.FeatureManagementOptions.RevisionKey.get -> string?
+Elsa.Modularity.Api.Options.FeatureManagementOptions.RevisionKey.set -> void
+Elsa.Modularity.Api.Options.FeatureManagementOptions.ShellsJsonPath.get -> string!
+Elsa.Modularity.Api.Options.FeatureManagementOptions.ShellsJsonPath.set -> void
+Elsa.Modularity.Api.Services.FeatureAvailabilityCatalogContributor
+Elsa.Modularity.Api.Services.FeatureAvailabilityCatalogContributor.ContributeAsync(Elsa.Modularity.Core.Models.FeatureCatalogContributionContext! context, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+Elsa.Modularity.Api.Services.FeatureAvailabilityCatalogContributor.FeatureAvailabilityCatalogContributor(Elsa.Cluster.Core.Contracts.ISchemaDormancyCheck? check = null) -> void
+Elsa.Modularity.Api.Services.JsonShellFeatureConfigurationStore
+Elsa.Modularity.Api.Services.JsonShellFeatureConfigurationStore.JsonShellFeatureConfigurationStore(Microsoft.AspNetCore.Hosting.IWebHostEnvironment! environment, CShells.ShellSettings! shellSettings, Microsoft.Extensions.Options.IOptions<Elsa.Modularity.Api.Options.FeatureManagementOptions!>! options, Microsoft.Extensions.Hosting.HostBuilderContext! hostContext) -> void
+Elsa.Modularity.Api.Services.JsonShellFeatureConfigurationStore.LoadAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Elsa.Modularity.Core.Models.ShellFeatureConfigurationSnapshot!>!
+Elsa.Modularity.Api.Services.JsonShellFeatureConfigurationStore.SaveAsync(string! expectedRevision, System.Collections.Generic.IReadOnlyList<Elsa.Modularity.Core.Models.FeatureConfigurationChange!>! features, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Elsa.Modularity.Core.Models.ShellFeatureConfigurationSnapshot!>!
+Elsa.Modularity.Api.Services.ShellReloader
+Elsa.Modularity.Api.Services.ShellReloader.ReloadAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<int>!
+Elsa.Modularity.Api.Services.ShellReloader.ShellReloader(CShells.Lifecycle.IShellRegistry! shellRegistry, CShells.Lifecycle.IShell! shell, Microsoft.Extensions.Logging.ILogger<Elsa.Modularity.Api.Services.ShellReloader!>? logger = null) -> void
+MinimalEndpoints.Generated.ElsaModularityApiEndpoints
+const Elsa.Modularity.Api.Authorization.ModuleManagementPermissionKeys.Manage = "module-management:manage" -> string!
+const Elsa.Modularity.Api.Authorization.ModuleManagementPermissionKeys.OwnerId = "elsa.modularity.module-management" -> string!
+const Elsa.Modularity.Api.Authorization.ModuleManagementPermissionKeys.Read = "module-management:read" -> string!
+override Elsa.Modularity.Api.Endpoints.Features.Apply.Endpoint.Configure(MinimalEndpoints.ApiEndpointOptions! options) -> void
+override Elsa.Modularity.Api.Endpoints.Features.Apply.Endpoint.HandleAsync(Elsa.Modularity.Core.Models.FeatureApplyRequest! request, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<Elsa.Modularity.Core.Models.FeatureApplyResult!>!
+override Elsa.Modularity.Api.Endpoints.Features.List.Endpoint.Configure(MinimalEndpoints.ApiEndpointOptions! options) -> void
+override Elsa.Modularity.Api.Endpoints.Features.List.Endpoint.HandleAsync(System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<Elsa.Modularity.Core.Models.FeatureCatalogResponse!>!
+static Elsa.Modularity.Api.Endpoints.ModularityApi.MapModularityApi(Microsoft.AspNetCore.Routing.IEndpointRouteBuilder! endpoints) -> void
+static Elsa.Modularity.Api.Extensions.ModularityApiServiceCollectionExtensions.AddModularityApi(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services, System.Action<Elsa.Modularity.Api.Options.FeatureManagementOptions!>? configure = null) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
+static Elsa.Modularity.Api.ModuleManagement.ModuleManagementApiEndpoints.MapElsaModuleManagement(this Microsoft.AspNetCore.Routing.IEndpointRouteBuilder! endpoints) -> Microsoft.AspNetCore.Routing.IEndpointRouteBuilder!
+static Elsa.Modularity.Api.ModuleManagement.ModuleManagementApiServiceCollectionExtensions.AddElsaModuleManagement(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services, System.Action<Elsa.Modularity.Api.ModuleManagement.ModuleManagementApiOptions!>? configure = null) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
+static MinimalEndpoints.Generated.ElsaModularityApiEndpoints.Map(this MinimalEndpoints.EndpointGroup! group, string? routePrefix = null) -> MinimalEndpoints.EndpointGroup!

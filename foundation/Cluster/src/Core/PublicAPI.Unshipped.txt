@@ -1,0 +1,662 @@
+#nullable enable
+Elsa.Cluster.Core.Contracts.ClusterMembershipProviderRegistration
+Elsa.Cluster.Core.Contracts.ClusterMembershipProviderRegistration.ClusterMembershipProviderRegistration(string! name, Elsa.Cluster.Core.Models.ClusterProviderKind kind, Microsoft.Extensions.DependencyInjection.ServiceDescriptor! membershipDescriptor) -> void
+Elsa.Cluster.Core.Contracts.ClusterMembershipProviderRegistration.Kind.get -> Elsa.Cluster.Core.Models.ClusterProviderKind
+Elsa.Cluster.Core.Contracts.ClusterMembershipProviderRegistration.MembershipDescriptor.get -> Microsoft.Extensions.DependencyInjection.ServiceDescriptor!
+Elsa.Cluster.Core.Contracts.ClusterMembershipProviderRegistration.Name.get -> string!
+Elsa.Cluster.Core.Contracts.ClusterMembershipReplacementContractAttribute
+Elsa.Cluster.Core.Contracts.ClusterMembershipReplacementContractAttribute.ClusterMembershipReplacementContractAttribute() -> void
+Elsa.Cluster.Core.Contracts.IClusterMembership
+Elsa.Cluster.Core.Contracts.IClusterMembership.GetChangeToken() -> Microsoft.Extensions.Primitives.IChangeToken!
+Elsa.Cluster.Core.Contracts.IClusterMembership.GetLocalStanding() -> Elsa.Cluster.Core.Models.LocalMemberStanding!
+Elsa.Cluster.Core.Contracts.IClusterMembership.ProviderKind.get -> Elsa.Cluster.Core.Models.ClusterProviderKind
+Elsa.Cluster.Core.Contracts.IClusterMembership.PublishReportAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Cluster.Core.Models.PublishedMemberReport!>
+Elsa.Cluster.Core.Contracts.IClusterMembership.QueryAsync(Elsa.Cluster.Core.Models.MemberQuery! query, Elsa.Cluster.Core.Models.FleetReadMode mode, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Cluster.Core.Models.MemberQueryAnswer!>
+Elsa.Cluster.Core.Contracts.IClusterMembership.ReadFleetAsync(Elsa.Cluster.Core.Models.FleetReadMode mode, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Cluster.Core.Models.FleetView!>
+Elsa.Cluster.Core.Contracts.IMemberReportSource<TSection>
+Elsa.Cluster.Core.Contracts.IMemberReportSource<TSection>.ReadAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<TSection!>
+Elsa.Cluster.Core.Contracts.IObservedSchemaFinalization
+Elsa.Cluster.Core.Contracts.IObservedSchemaFinalization.Find(string! family) -> Elsa.Cluster.Core.Models.SchemaFamilyObservation?
+Elsa.Cluster.Core.Contracts.IObservedSchemaFinalization.Observe() -> System.Collections.Generic.IReadOnlyList<Elsa.Cluster.Core.Models.SchemaFamilyObservation!>!
+Elsa.Cluster.Core.Contracts.IObservedSchemaFinalization.ReadStatusAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<Elsa.Cluster.Core.Models.SchemaFamilyObservation!>!>
+Elsa.Cluster.Core.Contracts.IObservedSchemaFinalization.RefreshAsync(string! family, System.TimeSpan maxAge, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
+Elsa.Cluster.Core.Contracts.ISchemaDormancyCheck
+Elsa.Cluster.Core.Contracts.ISchemaDormancyCheck.EnsureAvailableAsync(System.Collections.Generic.IEnumerable<Elsa.Cluster.Core.Models.SchemaVersionRequirement!>! requirements, string? featureId = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
+Elsa.Cluster.Core.Contracts.ISchemaDormancyCheck.Evaluate(System.Collections.Generic.IEnumerable<Elsa.Cluster.Core.Models.SchemaVersionRequirement!>! requirements) -> Elsa.Cluster.Core.Models.SchemaAvailability!
+Elsa.Cluster.Core.Contracts.ISchemaDormancyCheck.EvaluateAsync(System.Collections.Generic.IEnumerable<Elsa.Cluster.Core.Models.SchemaVersionRequirement!>! requirements, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Cluster.Core.Models.SchemaAvailability!>
+Elsa.Cluster.Core.Contracts.ISchemaDormancyCheck.Observe() -> System.Collections.Generic.IReadOnlyList<Elsa.Cluster.Core.Models.SchemaFamilyObservation!>!
+Elsa.Cluster.Core.Contracts.ISchemaDormancyCheck.ReadStatusAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<Elsa.Cluster.Core.Models.SchemaFamilyObservation!>!>
+Elsa.Cluster.Core.Contracts.MemberReportComposition
+Elsa.Cluster.Core.Contracts.SchemaDormancyReplacementContractAttribute
+Elsa.Cluster.Core.Contracts.SchemaDormancyReplacementContractAttribute.SchemaDormancyReplacementContractAttribute() -> void
+Elsa.Cluster.Core.Exceptions.ClusterMembershipConfigurationException
+Elsa.Cluster.Core.Exceptions.ClusterMembershipConfigurationException.ClusterMembershipConfigurationException(string! message) -> void
+Elsa.Cluster.Core.Exceptions.ClusterMembershipDuplicateHostIdException
+Elsa.Cluster.Core.Exceptions.ClusterMembershipDuplicateHostIdException.ClusterMembershipDuplicateHostIdException(string! hostId, Elsa.Cluster.Core.Models.MemberCondition! condition) -> void
+Elsa.Cluster.Core.Exceptions.ClusterMembershipDuplicateHostIdException.Condition.get -> Elsa.Cluster.Core.Models.MemberCondition!
+Elsa.Cluster.Core.Exceptions.ClusterMembershipDuplicateHostIdException.HostId.get -> string!
+Elsa.Cluster.Core.Exceptions.ClusterMembershipException
+Elsa.Cluster.Core.Exceptions.ClusterMembershipException.ClusterMembershipException(string! message, System.Exception? innerException = null) -> void
+Elsa.Cluster.Core.Exceptions.ClusterMembershipJoinRefusedException
+Elsa.Cluster.Core.Exceptions.ClusterMembershipJoinRefusedException.ClusterMembershipJoinRefusedException(string! hostId, Elsa.Cluster.Core.Models.MemberIncarnation! incarnation, System.DateTimeOffset lastHeartbeatAt) -> void
+Elsa.Cluster.Core.Exceptions.ClusterMembershipJoinRefusedException.HostId.get -> string!
+Elsa.Cluster.Core.Exceptions.ClusterMembershipJoinRefusedException.Incarnation.get -> Elsa.Cluster.Core.Models.MemberIncarnation!
+Elsa.Cluster.Core.Exceptions.ClusterMembershipJoinRefusedException.LastHeartbeatAt.get -> System.DateTimeOffset
+Elsa.Cluster.Core.Exceptions.ClusterMembershipReadException
+Elsa.Cluster.Core.Exceptions.ClusterMembershipReadException.ClusterMembershipReadException(string! message, System.Exception? innerException = null) -> void
+Elsa.Cluster.Core.Extensions.ClusterMembershipServiceCollectionExtensions
+Elsa.Cluster.Core.Extensions.SchemaDormancyServiceCollectionExtensions
+Elsa.Cluster.Core.Models.ActivatesRuntimeConsumer
+Elsa.Cluster.Core.Models.ActivatesRuntimeConsumer.ActivatesRuntimeConsumer(string! consumerKey, string! schemaVersion, string? databaseIdentity = null) -> void
+Elsa.Cluster.Core.Models.ActivatesRuntimeConsumer.ConsumerKey.get -> string!
+Elsa.Cluster.Core.Models.ActivatesRuntimeConsumer.Equals(Elsa.Cluster.Core.Models.ActivatesRuntimeConsumer? other) -> bool
+Elsa.Cluster.Core.Models.ActivatesRuntimeConsumer.SchemaVersion.get -> string!
+Elsa.Cluster.Core.Models.ClusterHostIdConstraints
+Elsa.Cluster.Core.Models.ClusterMemberIdentity
+Elsa.Cluster.Core.Models.ClusterMemberIdentity.<Clone>$() -> Elsa.Cluster.Core.Models.ClusterMemberIdentity!
+Elsa.Cluster.Core.Models.ClusterMemberIdentity.ClusterMemberIdentity(string! hostId, Elsa.Cluster.Core.Models.MemberIncarnation! incarnation) -> void
+Elsa.Cluster.Core.Models.ClusterMemberIdentity.Equals(Elsa.Cluster.Core.Models.ClusterMemberIdentity? other) -> bool
+Elsa.Cluster.Core.Models.ClusterMemberIdentity.HostId.get -> string!
+Elsa.Cluster.Core.Models.ClusterMemberIdentity.Incarnation.get -> Elsa.Cluster.Core.Models.MemberIncarnation!
+Elsa.Cluster.Core.Models.ClusterProviderKind
+Elsa.Cluster.Core.Models.ClusterProviderKind.Durable = 1 -> Elsa.Cluster.Core.Models.ClusterProviderKind
+Elsa.Cluster.Core.Models.ClusterProviderKind.InProcess = 0 -> Elsa.Cluster.Core.Models.ClusterProviderKind
+Elsa.Cluster.Core.Models.FleetMember
+Elsa.Cluster.Core.Models.FleetMember.<Clone>$() -> Elsa.Cluster.Core.Models.FleetMember!
+Elsa.Cluster.Core.Models.FleetMember.Conditions.get -> System.Collections.Generic.IReadOnlyList<Elsa.Cluster.Core.Models.MemberCondition!>!
+Elsa.Cluster.Core.Models.FleetMember.Conditions.init -> void
+Elsa.Cluster.Core.Models.FleetMember.Deconstruct(out Elsa.Cluster.Core.Models.ClusterMemberIdentity! Identity, out Elsa.Cluster.Core.Models.MemberStatus Status, out System.DateTimeOffset LastHeartbeatAt, out System.TimeSpan ExpiryPeriod, out bool IsLive, out bool IsDisplaced, out Elsa.Cluster.Core.Models.MemberReport! Report, out long ReportRevision, out System.Collections.Generic.IReadOnlyList<Elsa.Cluster.Core.Models.MemberCondition!>! Conditions) -> void
+Elsa.Cluster.Core.Models.FleetMember.Equals(Elsa.Cluster.Core.Models.FleetMember? other) -> bool
+Elsa.Cluster.Core.Models.FleetMember.ExpiryPeriod.get -> System.TimeSpan
+Elsa.Cluster.Core.Models.FleetMember.ExpiryPeriod.init -> void
+Elsa.Cluster.Core.Models.FleetMember.FleetMember(Elsa.Cluster.Core.Models.ClusterMemberIdentity! Identity, Elsa.Cluster.Core.Models.MemberStatus Status, System.DateTimeOffset LastHeartbeatAt, System.TimeSpan ExpiryPeriod, bool IsLive, bool IsDisplaced, Elsa.Cluster.Core.Models.MemberReport! Report, long ReportRevision, System.Collections.Generic.IReadOnlyList<Elsa.Cluster.Core.Models.MemberCondition!>! Conditions) -> void
+Elsa.Cluster.Core.Models.FleetMember.HostId.get -> string!
+Elsa.Cluster.Core.Models.FleetMember.Identity.get -> Elsa.Cluster.Core.Models.ClusterMemberIdentity!
+Elsa.Cluster.Core.Models.FleetMember.Identity.init -> void
+Elsa.Cluster.Core.Models.FleetMember.IsDisplaced.get -> bool
+Elsa.Cluster.Core.Models.FleetMember.IsDisplaced.init -> void
+Elsa.Cluster.Core.Models.FleetMember.IsLive.get -> bool
+Elsa.Cluster.Core.Models.FleetMember.IsLive.init -> void
+Elsa.Cluster.Core.Models.FleetMember.LastHeartbeatAt.get -> System.DateTimeOffset
+Elsa.Cluster.Core.Models.FleetMember.LastHeartbeatAt.init -> void
+Elsa.Cluster.Core.Models.FleetMember.Report.get -> Elsa.Cluster.Core.Models.MemberReport!
+Elsa.Cluster.Core.Models.FleetMember.Report.init -> void
+Elsa.Cluster.Core.Models.FleetMember.ReportRevision.get -> long
+Elsa.Cluster.Core.Models.FleetMember.ReportRevision.init -> void
+Elsa.Cluster.Core.Models.FleetMember.Status.get -> Elsa.Cluster.Core.Models.MemberStatus
+Elsa.Cluster.Core.Models.FleetMember.Status.init -> void
+Elsa.Cluster.Core.Models.FleetReadMode
+Elsa.Cluster.Core.Models.FleetReadMode.Cached = 1 -> Elsa.Cluster.Core.Models.FleetReadMode
+Elsa.Cluster.Core.Models.FleetReadMode.Fresh = 0 -> Elsa.Cluster.Core.Models.FleetReadMode
+Elsa.Cluster.Core.Models.FleetView
+Elsa.Cluster.Core.Models.FleetView.<Clone>$() -> Elsa.Cluster.Core.Models.FleetView!
+Elsa.Cluster.Core.Models.FleetView.Deconstruct(out Elsa.Cluster.Core.Models.ClusterProviderKind ProviderKind, out Elsa.Cluster.Core.Models.FleetReadMode ReadMode, out System.DateTimeOffset JudgedAt, out System.Collections.Generic.IReadOnlyList<Elsa.Cluster.Core.Models.FleetMember!>! Members) -> void
+Elsa.Cluster.Core.Models.FleetView.Equals(Elsa.Cluster.Core.Models.FleetView? other) -> bool
+Elsa.Cluster.Core.Models.FleetView.Find(Elsa.Cluster.Core.Models.ClusterMemberIdentity! identity) -> Elsa.Cluster.Core.Models.FleetMember?
+Elsa.Cluster.Core.Models.FleetView.FleetView(Elsa.Cluster.Core.Models.ClusterProviderKind ProviderKind, Elsa.Cluster.Core.Models.FleetReadMode ReadMode, System.DateTimeOffset JudgedAt, System.Collections.Generic.IReadOnlyList<Elsa.Cluster.Core.Models.FleetMember!>! Members) -> void
+Elsa.Cluster.Core.Models.FleetView.JudgedAt.get -> System.DateTimeOffset
+Elsa.Cluster.Core.Models.FleetView.JudgedAt.init -> void
+Elsa.Cluster.Core.Models.FleetView.Members.get -> System.Collections.Generic.IReadOnlyList<Elsa.Cluster.Core.Models.FleetMember!>!
+Elsa.Cluster.Core.Models.FleetView.Members.init -> void
+Elsa.Cluster.Core.Models.FleetView.ProviderKind.get -> Elsa.Cluster.Core.Models.ClusterProviderKind
+Elsa.Cluster.Core.Models.FleetView.ProviderKind.init -> void
+Elsa.Cluster.Core.Models.FleetView.ReadMode.get -> Elsa.Cluster.Core.Models.FleetReadMode
+Elsa.Cluster.Core.Models.FleetView.ReadMode.init -> void
+Elsa.Cluster.Core.Models.HasStorageDriver
+Elsa.Cluster.Core.Models.HasStorageDriver.DriverKey.get -> string!
+Elsa.Cluster.Core.Models.HasStorageDriver.Equals(Elsa.Cluster.Core.Models.HasStorageDriver? other) -> bool
+Elsa.Cluster.Core.Models.HasStorageDriver.HasStorageDriver(string! driverKey, string? databaseIdentity = null) -> void
+Elsa.Cluster.Core.Models.LocalMemberStanding
+Elsa.Cluster.Core.Models.LocalMemberStanding.<Clone>$() -> Elsa.Cluster.Core.Models.LocalMemberStanding!
+Elsa.Cluster.Core.Models.LocalMemberStanding.Deconstruct(out Elsa.Cluster.Core.Models.ClusterMemberIdentity! Identity, out Elsa.Cluster.Core.Models.MemberStatus Status, out Elsa.Cluster.Core.Models.MemberLapse? Lapse) -> void
+Elsa.Cluster.Core.Models.LocalMemberStanding.Equals(Elsa.Cluster.Core.Models.LocalMemberStanding? other) -> bool
+Elsa.Cluster.Core.Models.LocalMemberStanding.HasLapsed.get -> bool
+Elsa.Cluster.Core.Models.LocalMemberStanding.Identity.get -> Elsa.Cluster.Core.Models.ClusterMemberIdentity!
+Elsa.Cluster.Core.Models.LocalMemberStanding.Identity.init -> void
+Elsa.Cluster.Core.Models.LocalMemberStanding.Lapse.get -> Elsa.Cluster.Core.Models.MemberLapse?
+Elsa.Cluster.Core.Models.LocalMemberStanding.Lapse.init -> void
+Elsa.Cluster.Core.Models.LocalMemberStanding.LocalMemberStanding(Elsa.Cluster.Core.Models.ClusterMemberIdentity! Identity, Elsa.Cluster.Core.Models.MemberStatus Status, Elsa.Cluster.Core.Models.MemberLapse? Lapse) -> void
+Elsa.Cluster.Core.Models.LocalMemberStanding.Status.get -> Elsa.Cluster.Core.Models.MemberStatus
+Elsa.Cluster.Core.Models.LocalMemberStanding.Status.init -> void
+Elsa.Cluster.Core.Models.MemberCondition
+Elsa.Cluster.Core.Models.MemberCondition.<Clone>$() -> Elsa.Cluster.Core.Models.MemberCondition!
+Elsa.Cluster.Core.Models.MemberCondition.Deconstruct(out Elsa.Cluster.Core.Models.MemberConditionKind Kind, out System.Collections.Generic.IReadOnlyList<string!>! HostIds, out string! Message) -> void
+Elsa.Cluster.Core.Models.MemberCondition.Equals(Elsa.Cluster.Core.Models.MemberCondition? other) -> bool
+Elsa.Cluster.Core.Models.MemberCondition.HostIds.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Elsa.Cluster.Core.Models.MemberCondition.HostIds.init -> void
+Elsa.Cluster.Core.Models.MemberCondition.Kind.get -> Elsa.Cluster.Core.Models.MemberConditionKind
+Elsa.Cluster.Core.Models.MemberCondition.Kind.init -> void
+Elsa.Cluster.Core.Models.MemberCondition.MemberCondition(Elsa.Cluster.Core.Models.MemberConditionKind Kind, System.Collections.Generic.IReadOnlyList<string!>! HostIds, string! Message) -> void
+Elsa.Cluster.Core.Models.MemberCondition.Message.get -> string!
+Elsa.Cluster.Core.Models.MemberCondition.Message.init -> void
+Elsa.Cluster.Core.Models.MemberConditionKind
+Elsa.Cluster.Core.Models.MemberConditionKind.ClockSkew = 3 -> Elsa.Cluster.Core.Models.MemberConditionKind
+Elsa.Cluster.Core.Models.MemberConditionKind.Displaced = 1 -> Elsa.Cluster.Core.Models.MemberConditionKind
+Elsa.Cluster.Core.Models.MemberConditionKind.DuplicateHostId = 2 -> Elsa.Cluster.Core.Models.MemberConditionKind
+Elsa.Cluster.Core.Models.MemberConditionKind.FailedFreshRead = 5 -> Elsa.Cluster.Core.Models.MemberConditionKind
+Elsa.Cluster.Core.Models.MemberConditionKind.Lapsed = 0 -> Elsa.Cluster.Core.Models.MemberConditionKind
+Elsa.Cluster.Core.Models.MemberConditionKind.UninterpretableEntry = 4 -> Elsa.Cluster.Core.Models.MemberConditionKind
+Elsa.Cluster.Core.Models.MemberIncarnation
+Elsa.Cluster.Core.Models.MemberIncarnation.<Clone>$() -> Elsa.Cluster.Core.Models.MemberIncarnation!
+Elsa.Cluster.Core.Models.MemberIncarnation.Equals(Elsa.Cluster.Core.Models.MemberIncarnation? other) -> bool
+Elsa.Cluster.Core.Models.MemberIncarnation.MemberIncarnation(string! value) -> void
+Elsa.Cluster.Core.Models.MemberIncarnation.Value.get -> string!
+Elsa.Cluster.Core.Models.MemberLapse
+Elsa.Cluster.Core.Models.MemberLapse.<Clone>$() -> Elsa.Cluster.Core.Models.MemberLapse!
+Elsa.Cluster.Core.Models.MemberLapse.ConcludedAt.get -> System.DateTimeOffset
+Elsa.Cluster.Core.Models.MemberLapse.ConcludedAt.init -> void
+Elsa.Cluster.Core.Models.MemberLapse.Deconstruct(out Elsa.Cluster.Core.Models.MemberLapseReason Reason, out System.DateTimeOffset ConcludedAt) -> void
+Elsa.Cluster.Core.Models.MemberLapse.Equals(Elsa.Cluster.Core.Models.MemberLapse? other) -> bool
+Elsa.Cluster.Core.Models.MemberLapse.MemberLapse(Elsa.Cluster.Core.Models.MemberLapseReason Reason, System.DateTimeOffset ConcludedAt) -> void
+Elsa.Cluster.Core.Models.MemberLapse.Reason.get -> Elsa.Cluster.Core.Models.MemberLapseReason
+Elsa.Cluster.Core.Models.MemberLapse.Reason.init -> void
+Elsa.Cluster.Core.Models.MemberLapseReason
+Elsa.Cluster.Core.Models.MemberLapseReason.Displaced = 2 -> Elsa.Cluster.Core.Models.MemberLapseReason
+Elsa.Cluster.Core.Models.MemberLapseReason.DuplicateHostId = 3 -> Elsa.Cluster.Core.Models.MemberLapseReason
+Elsa.Cluster.Core.Models.MemberLapseReason.EntryMissing = 1 -> Elsa.Cluster.Core.Models.MemberLapseReason
+Elsa.Cluster.Core.Models.MemberLapseReason.ExpiryPassed = 0 -> Elsa.Cluster.Core.Models.MemberLapseReason
+Elsa.Cluster.Core.Models.MemberLiveness
+Elsa.Cluster.Core.Models.MemberQuery
+Elsa.Cluster.Core.Models.MemberQuery.<Clone>$() -> Elsa.Cluster.Core.Models.MemberQuery!
+Elsa.Cluster.Core.Models.MemberQuery.Equals(Elsa.Cluster.Core.Models.MemberQuery? other) -> bool
+Elsa.Cluster.Core.Models.MemberQuery.Evaluate(Elsa.Cluster.Core.Models.FleetView! fleet) -> Elsa.Cluster.Core.Models.MemberQueryAnswer!
+Elsa.Cluster.Core.Models.MemberQuery.MemberQuery(Elsa.Cluster.Core.Models.MemberQueryPurpose purpose, System.Collections.Generic.IEnumerable<Elsa.Cluster.Core.Models.MemberRequirement!>! requirements) -> void
+Elsa.Cluster.Core.Models.MemberQuery.Purpose.get -> Elsa.Cluster.Core.Models.MemberQueryPurpose
+Elsa.Cluster.Core.Models.MemberQuery.Requirements.get -> System.Collections.Generic.IReadOnlyList<Elsa.Cluster.Core.Models.MemberRequirement!>!
+Elsa.Cluster.Core.Models.MemberQueryAnswer
+Elsa.Cluster.Core.Models.MemberQueryAnswer.<Clone>$() -> Elsa.Cluster.Core.Models.MemberQueryAnswer!
+Elsa.Cluster.Core.Models.MemberQueryAnswer.Deconstruct(out Elsa.Cluster.Core.Models.MemberQuery! Query, out Elsa.Cluster.Core.Models.FleetView! Fleet, out System.Collections.Generic.IReadOnlyList<Elsa.Cluster.Core.Models.FleetMember!>! Matches, out System.Collections.Generic.IReadOnlyList<Elsa.Cluster.Core.Models.MemberQueryFailure!>! Failures) -> void
+Elsa.Cluster.Core.Models.MemberQueryAnswer.Equals(Elsa.Cluster.Core.Models.MemberQueryAnswer? other) -> bool
+Elsa.Cluster.Core.Models.MemberQueryAnswer.EveryConsideredMemberMatches.get -> bool
+Elsa.Cluster.Core.Models.MemberQueryAnswer.Failures.get -> System.Collections.Generic.IReadOnlyList<Elsa.Cluster.Core.Models.MemberQueryFailure!>!
+Elsa.Cluster.Core.Models.MemberQueryAnswer.Failures.init -> void
+Elsa.Cluster.Core.Models.MemberQueryAnswer.Fleet.get -> Elsa.Cluster.Core.Models.FleetView!
+Elsa.Cluster.Core.Models.MemberQueryAnswer.Fleet.init -> void
+Elsa.Cluster.Core.Models.MemberQueryAnswer.Matches.get -> System.Collections.Generic.IReadOnlyList<Elsa.Cluster.Core.Models.FleetMember!>!
+Elsa.Cluster.Core.Models.MemberQueryAnswer.Matches.init -> void
+Elsa.Cluster.Core.Models.MemberQueryAnswer.MemberQueryAnswer(Elsa.Cluster.Core.Models.MemberQuery! Query, Elsa.Cluster.Core.Models.FleetView! Fleet, System.Collections.Generic.IReadOnlyList<Elsa.Cluster.Core.Models.FleetMember!>! Matches, System.Collections.Generic.IReadOnlyList<Elsa.Cluster.Core.Models.MemberQueryFailure!>! Failures) -> void
+Elsa.Cluster.Core.Models.MemberQueryAnswer.Query.get -> Elsa.Cluster.Core.Models.MemberQuery!
+Elsa.Cluster.Core.Models.MemberQueryAnswer.Query.init -> void
+Elsa.Cluster.Core.Models.MemberQueryFailure
+Elsa.Cluster.Core.Models.MemberQueryFailure.<Clone>$() -> Elsa.Cluster.Core.Models.MemberQueryFailure!
+Elsa.Cluster.Core.Models.MemberQueryFailure.Deconstruct(out Elsa.Cluster.Core.Models.FleetMember! Member, out Elsa.Cluster.Core.Models.MemberRequirement! Requirement) -> void
+Elsa.Cluster.Core.Models.MemberQueryFailure.Equals(Elsa.Cluster.Core.Models.MemberQueryFailure? other) -> bool
+Elsa.Cluster.Core.Models.MemberQueryFailure.Member.get -> Elsa.Cluster.Core.Models.FleetMember!
+Elsa.Cluster.Core.Models.MemberQueryFailure.Member.init -> void
+Elsa.Cluster.Core.Models.MemberQueryFailure.MemberQueryFailure(Elsa.Cluster.Core.Models.FleetMember! Member, Elsa.Cluster.Core.Models.MemberRequirement! Requirement) -> void
+Elsa.Cluster.Core.Models.MemberQueryFailure.Requirement.get -> Elsa.Cluster.Core.Models.MemberRequirement!
+Elsa.Cluster.Core.Models.MemberQueryFailure.Requirement.init -> void
+Elsa.Cluster.Core.Models.MemberQueryPurpose
+Elsa.Cluster.Core.Models.MemberQueryPurpose.Counting = 0 -> Elsa.Cluster.Core.Models.MemberQueryPurpose
+Elsa.Cluster.Core.Models.MemberQueryPurpose.Placement = 1 -> Elsa.Cluster.Core.Models.MemberQueryPurpose
+Elsa.Cluster.Core.Models.MemberReport
+Elsa.Cluster.Core.Models.MemberReport.<Clone>$() -> Elsa.Cluster.Core.Models.MemberReport!
+Elsa.Cluster.Core.Models.MemberReport.Equals(Elsa.Cluster.Core.Models.MemberReport? other) -> bool
+Elsa.Cluster.Core.Models.MemberReport.IsUnknown.get -> bool
+Elsa.Cluster.Core.Models.MemberReport.MemberReport(Elsa.Cluster.Core.Models.ReadabilitySection? readability = null, Elsa.Cluster.Core.Models.RunnabilitySection? runnability = null) -> void
+Elsa.Cluster.Core.Models.MemberReport.Readability.get -> Elsa.Cluster.Core.Models.ReadabilitySection?
+Elsa.Cluster.Core.Models.MemberReport.Runnability.get -> Elsa.Cluster.Core.Models.RunnabilitySection?
+Elsa.Cluster.Core.Models.MemberReportSection
+Elsa.Cluster.Core.Models.MemberReportSection.MemberReportSection(Elsa.Cluster.Core.Models.MemberReportSection! original) -> void
+Elsa.Cluster.Core.Models.MemberRequirement
+Elsa.Cluster.Core.Models.MemberRequirement.MemberRequirement(Elsa.Cluster.Core.Models.MemberRequirement! original) -> void
+Elsa.Cluster.Core.Models.MemberStatus
+Elsa.Cluster.Core.Models.MemberStatus.Active = 1 -> Elsa.Cluster.Core.Models.MemberStatus
+Elsa.Cluster.Core.Models.MemberStatus.Draining = 2 -> Elsa.Cluster.Core.Models.MemberStatus
+Elsa.Cluster.Core.Models.MemberStatus.Joining = 0 -> Elsa.Cluster.Core.Models.MemberStatus
+Elsa.Cluster.Core.Models.MemberStatus.Left = 3 -> Elsa.Cluster.Core.Models.MemberStatus
+Elsa.Cluster.Core.Models.ObservesFinalizedSchemaVersion
+Elsa.Cluster.Core.Models.ObservesFinalizedSchemaVersion.DatabaseIdentity.get -> string?
+Elsa.Cluster.Core.Models.ObservesFinalizedSchemaVersion.Equals(Elsa.Cluster.Core.Models.ObservesFinalizedSchemaVersion? other) -> bool
+Elsa.Cluster.Core.Models.ObservesFinalizedSchemaVersion.Family.get -> string!
+Elsa.Cluster.Core.Models.ObservesFinalizedSchemaVersion.ObservesFinalizedSchemaVersion(string! family, System.Collections.Generic.IEnumerable<string!>! versions, string? databaseIdentity = null) -> void
+Elsa.Cluster.Core.Models.ObservesFinalizedSchemaVersion.Versions.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Elsa.Cluster.Core.Models.PublishedMemberReport
+Elsa.Cluster.Core.Models.PublishedMemberReport.<Clone>$() -> Elsa.Cluster.Core.Models.PublishedMemberReport!
+Elsa.Cluster.Core.Models.PublishedMemberReport.Deconstruct(out Elsa.Cluster.Core.Models.ClusterMemberIdentity! Member, out Elsa.Cluster.Core.Models.MemberReport! Report, out long Revision) -> void
+Elsa.Cluster.Core.Models.PublishedMemberReport.Equals(Elsa.Cluster.Core.Models.PublishedMemberReport? other) -> bool
+Elsa.Cluster.Core.Models.PublishedMemberReport.Member.get -> Elsa.Cluster.Core.Models.ClusterMemberIdentity!
+Elsa.Cluster.Core.Models.PublishedMemberReport.Member.init -> void
+Elsa.Cluster.Core.Models.PublishedMemberReport.PublishedMemberReport(Elsa.Cluster.Core.Models.ClusterMemberIdentity! Member, Elsa.Cluster.Core.Models.MemberReport! Report, long Revision) -> void
+Elsa.Cluster.Core.Models.PublishedMemberReport.Report.get -> Elsa.Cluster.Core.Models.MemberReport!
+Elsa.Cluster.Core.Models.PublishedMemberReport.Report.init -> void
+Elsa.Cluster.Core.Models.PublishedMemberReport.Revision.get -> long
+Elsa.Cluster.Core.Models.PublishedMemberReport.Revision.init -> void
+Elsa.Cluster.Core.Models.ReadabilityEntry
+Elsa.Cluster.Core.Models.ReadabilityEntry.<Clone>$() -> Elsa.Cluster.Core.Models.ReadabilityEntry!
+Elsa.Cluster.Core.Models.ReadabilityEntry.AppliesTo(string? databaseIdentity) -> bool
+Elsa.Cluster.Core.Models.ReadabilityEntry.CanRead(string! version) -> bool
+Elsa.Cluster.Core.Models.ReadabilityEntry.DatabaseIdentity.get -> string?
+Elsa.Cluster.Core.Models.ReadabilityEntry.EfModule.get -> string?
+Elsa.Cluster.Core.Models.ReadabilityEntry.Equals(Elsa.Cluster.Core.Models.ReadabilityEntry? other) -> bool
+Elsa.Cluster.Core.Models.ReadabilityEntry.Family.get -> string!
+Elsa.Cluster.Core.Models.ReadabilityEntry.ModuleActive.get -> bool
+Elsa.Cluster.Core.Models.ReadabilityEntry.ObservedFinalizedVersion.get -> string?
+Elsa.Cluster.Core.Models.ReadabilityEntry.ReadabilityEntry(string! family, string? efModule, System.Collections.Generic.IEnumerable<string!>! readableVersions, string? databaseIdentity = null, string? observedFinalizedVersion = null, bool moduleActive = true) -> void
+Elsa.Cluster.Core.Models.ReadabilityEntry.ReadableVersions.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Elsa.Cluster.Core.Models.ReadabilitySection
+Elsa.Cluster.Core.Models.ReadabilitySection.Entries.get -> System.Collections.Generic.IReadOnlyList<Elsa.Cluster.Core.Models.ReadabilityEntry!>!
+Elsa.Cluster.Core.Models.ReadabilitySection.Equals(Elsa.Cluster.Core.Models.ReadabilitySection? other) -> bool
+Elsa.Cluster.Core.Models.ReadabilitySection.ReadabilitySection(System.Collections.Generic.IEnumerable<Elsa.Cluster.Core.Models.ReadabilityEntry!>! entries) -> void
+Elsa.Cluster.Core.Models.ReadsSchemaVersion
+Elsa.Cluster.Core.Models.ReadsSchemaVersion.DatabaseIdentity.get -> string?
+Elsa.Cluster.Core.Models.ReadsSchemaVersion.Equals(Elsa.Cluster.Core.Models.ReadsSchemaVersion? other) -> bool
+Elsa.Cluster.Core.Models.ReadsSchemaVersion.Family.get -> string!
+Elsa.Cluster.Core.Models.ReadsSchemaVersion.ReadsSchemaVersion(string! family, string! version, string? databaseIdentity = null) -> void
+Elsa.Cluster.Core.Models.ReadsSchemaVersion.Version.get -> string!
+Elsa.Cluster.Core.Models.RequiresSchemaVersionAttribute
+Elsa.Cluster.Core.Models.RequiresSchemaVersionAttribute.Family.get -> string!
+Elsa.Cluster.Core.Models.RequiresSchemaVersionAttribute.RequiresCompleteness.get -> bool
+Elsa.Cluster.Core.Models.RequiresSchemaVersionAttribute.RequiresCompleteness.init -> void
+Elsa.Cluster.Core.Models.RequiresSchemaVersionAttribute.RequiresSchemaVersionAttribute(string! family, string! version) -> void
+Elsa.Cluster.Core.Models.RequiresSchemaVersionAttribute.Version.get -> string!
+Elsa.Cluster.Core.Models.ResolvesActivityType
+Elsa.Cluster.Core.Models.ResolvesActivityType.Equals(Elsa.Cluster.Core.Models.ResolvesActivityType? other) -> bool
+Elsa.Cluster.Core.Models.ResolvesActivityType.ResolvesActivityType(string! typeAlias, string? databaseIdentity = null) -> void
+Elsa.Cluster.Core.Models.ResolvesActivityType.TypeAlias.get -> string!
+Elsa.Cluster.Core.Models.RunnabilityEntry
+Elsa.Cluster.Core.Models.RunnabilityEntry.<Clone>$() -> Elsa.Cluster.Core.Models.RunnabilityEntry!
+Elsa.Cluster.Core.Models.RunnabilityEntry.Activates(string! consumerKey, string! schemaVersion) -> bool
+Elsa.Cluster.Core.Models.RunnabilityEntry.ActivityTypes.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Elsa.Cluster.Core.Models.RunnabilityEntry.AppliesTo(string? databaseIdentity) -> bool
+Elsa.Cluster.Core.Models.RunnabilityEntry.Consumers.get -> System.Collections.Generic.IReadOnlyList<Elsa.Cluster.Core.Models.RunnableConsumer!>!
+Elsa.Cluster.Core.Models.RunnabilityEntry.DatabaseIdentity.get -> string?
+Elsa.Cluster.Core.Models.RunnabilityEntry.Equals(Elsa.Cluster.Core.Models.RunnabilityEntry? other) -> bool
+Elsa.Cluster.Core.Models.RunnabilityEntry.HasStorageDriver(string! driverKey) -> bool
+Elsa.Cluster.Core.Models.RunnabilityEntry.Resolves(string! activityTypeAlias) -> bool
+Elsa.Cluster.Core.Models.RunnabilityEntry.RunnabilityEntry(System.Collections.Generic.IEnumerable<Elsa.Cluster.Core.Models.RunnableConsumer!>! consumers, System.Collections.Generic.IEnumerable<string!>! storageDrivers, System.Collections.Generic.IEnumerable<string!>! activityTypes, string? databaseIdentity = null) -> void
+Elsa.Cluster.Core.Models.RunnabilityEntry.StorageDrivers.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Elsa.Cluster.Core.Models.RunnabilityRequirement
+Elsa.Cluster.Core.Models.RunnabilityRequirement.DatabaseIdentity.get -> string?
+Elsa.Cluster.Core.Models.RunnabilityRequirement.IsMetBy(Elsa.Cluster.Core.Models.RunnabilityEntry! entry) -> bool
+Elsa.Cluster.Core.Models.RunnabilityRequirement.RunnabilityRequirement(Elsa.Cluster.Core.Models.RunnabilityRequirement! original) -> void
+Elsa.Cluster.Core.Models.RunnabilitySection
+Elsa.Cluster.Core.Models.RunnabilitySection.Entries.get -> System.Collections.Generic.IReadOnlyList<Elsa.Cluster.Core.Models.RunnabilityEntry!>!
+Elsa.Cluster.Core.Models.RunnabilitySection.Equals(Elsa.Cluster.Core.Models.RunnabilitySection? other) -> bool
+Elsa.Cluster.Core.Models.RunnabilitySection.RunnabilitySection(System.Collections.Generic.IEnumerable<Elsa.Cluster.Core.Models.RunnabilityEntry!>! entries) -> void
+Elsa.Cluster.Core.Models.RunnableConsumer
+Elsa.Cluster.Core.Models.RunnableConsumer.<Clone>$() -> Elsa.Cluster.Core.Models.RunnableConsumer!
+Elsa.Cluster.Core.Models.RunnableConsumer.ConsumerKey.get -> string!
+Elsa.Cluster.Core.Models.RunnableConsumer.Equals(Elsa.Cluster.Core.Models.RunnableConsumer? other) -> bool
+Elsa.Cluster.Core.Models.RunnableConsumer.RunnableConsumer(string! consumerKey, System.Collections.Generic.IEnumerable<string!>! schemaVersions) -> void
+Elsa.Cluster.Core.Models.RunnableConsumer.SchemaVersions.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Elsa.Cluster.Core.Models.SchemaAvailability
+Elsa.Cluster.Core.Models.SchemaAvailability.<Clone>$() -> Elsa.Cluster.Core.Models.SchemaAvailability!
+Elsa.Cluster.Core.Models.SchemaAvailability.Equals(Elsa.Cluster.Core.Models.SchemaAvailability? other) -> bool
+Elsa.Cluster.Core.Models.SchemaAvailability.IsAvailable.get -> bool
+Elsa.Cluster.Core.Models.SchemaAvailability.IsDormant.get -> bool
+Elsa.Cluster.Core.Models.SchemaAvailability.Reason.get -> string!
+Elsa.Cluster.Core.Models.SchemaAvailability.SchemaAvailability(System.Collections.Generic.IReadOnlyList<Elsa.Cluster.Core.Models.UnmetSchemaRequirement!>! unmet) -> void
+Elsa.Cluster.Core.Models.SchemaAvailability.Unmet.get -> System.Collections.Generic.IReadOnlyList<Elsa.Cluster.Core.Models.UnmetSchemaRequirement!>!
+Elsa.Cluster.Core.Models.SchemaBackfillObservation
+Elsa.Cluster.Core.Models.SchemaBackfillObservation.<Clone>$() -> Elsa.Cluster.Core.Models.SchemaBackfillObservation!
+Elsa.Cluster.Core.Models.SchemaBackfillObservation.Blockers.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Elsa.Cluster.Core.Models.SchemaBackfillObservation.Blockers.init -> void
+Elsa.Cluster.Core.Models.SchemaBackfillObservation.CompletenessUnreachable.get -> bool
+Elsa.Cluster.Core.Models.SchemaBackfillObservation.CompletenessUnreachable.init -> void
+Elsa.Cluster.Core.Models.SchemaBackfillObservation.Deconstruct(out string! State, out string? TargetVersion, out long RowsRewritten, out System.Collections.Generic.IReadOnlyList<string!>! SettleWaitingFor, out System.Collections.Generic.IReadOnlyList<string!>! Blockers, out bool CompletenessUnreachable, out string? Detail) -> void
+Elsa.Cluster.Core.Models.SchemaBackfillObservation.Detail.get -> string?
+Elsa.Cluster.Core.Models.SchemaBackfillObservation.Detail.init -> void
+Elsa.Cluster.Core.Models.SchemaBackfillObservation.Equals(Elsa.Cluster.Core.Models.SchemaBackfillObservation? other) -> bool
+Elsa.Cluster.Core.Models.SchemaBackfillObservation.RowsRewritten.get -> long
+Elsa.Cluster.Core.Models.SchemaBackfillObservation.RowsRewritten.init -> void
+Elsa.Cluster.Core.Models.SchemaBackfillObservation.SchemaBackfillObservation(string! State, string? TargetVersion, long RowsRewritten, System.Collections.Generic.IReadOnlyList<string!>! SettleWaitingFor, System.Collections.Generic.IReadOnlyList<string!>! Blockers, bool CompletenessUnreachable, string? Detail) -> void
+Elsa.Cluster.Core.Models.SchemaBackfillObservation.SettleWaitingFor.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Elsa.Cluster.Core.Models.SchemaBackfillObservation.SettleWaitingFor.init -> void
+Elsa.Cluster.Core.Models.SchemaBackfillObservation.State.get -> string!
+Elsa.Cluster.Core.Models.SchemaBackfillObservation.State.init -> void
+Elsa.Cluster.Core.Models.SchemaBackfillObservation.TargetVersion.get -> string?
+Elsa.Cluster.Core.Models.SchemaBackfillObservation.TargetVersion.init -> void
+Elsa.Cluster.Core.Models.SchemaCompletionWithdrawal
+Elsa.Cluster.Core.Models.SchemaCompletionWithdrawal.<Clone>$() -> Elsa.Cluster.Core.Models.SchemaCompletionWithdrawal!
+Elsa.Cluster.Core.Models.SchemaCompletionWithdrawal.At.get -> System.DateTimeOffset
+Elsa.Cluster.Core.Models.SchemaCompletionWithdrawal.At.init -> void
+Elsa.Cluster.Core.Models.SchemaCompletionWithdrawal.Deconstruct(out string! Version, out string! WithdrawnBy, out System.DateTimeOffset At, out string? Reason) -> void
+Elsa.Cluster.Core.Models.SchemaCompletionWithdrawal.Equals(Elsa.Cluster.Core.Models.SchemaCompletionWithdrawal? other) -> bool
+Elsa.Cluster.Core.Models.SchemaCompletionWithdrawal.Reason.get -> string?
+Elsa.Cluster.Core.Models.SchemaCompletionWithdrawal.Reason.init -> void
+Elsa.Cluster.Core.Models.SchemaCompletionWithdrawal.SchemaCompletionWithdrawal(string! Version, string! WithdrawnBy, System.DateTimeOffset At, string? Reason) -> void
+Elsa.Cluster.Core.Models.SchemaCompletionWithdrawal.Version.get -> string!
+Elsa.Cluster.Core.Models.SchemaCompletionWithdrawal.Version.init -> void
+Elsa.Cluster.Core.Models.SchemaCompletionWithdrawal.WithdrawnBy.get -> string!
+Elsa.Cluster.Core.Models.SchemaCompletionWithdrawal.WithdrawnBy.init -> void
+Elsa.Cluster.Core.Models.SchemaDormancyKind
+Elsa.Cluster.Core.Models.SchemaDormancyKind.Held = 1 -> Elsa.Cluster.Core.Models.SchemaDormancyKind
+Elsa.Cluster.Core.Models.SchemaDormancyKind.NotObserved = 4 -> Elsa.Cluster.Core.Models.SchemaDormancyKind
+Elsa.Cluster.Core.Models.SchemaDormancyKind.NotYetAdopted = 3 -> Elsa.Cluster.Core.Models.SchemaDormancyKind
+Elsa.Cluster.Core.Models.SchemaDormancyKind.UnknownVersion = 5 -> Elsa.Cluster.Core.Models.SchemaDormancyKind
+Elsa.Cluster.Core.Models.SchemaDormancyKind.WaitingForCompleteness = 2 -> Elsa.Cluster.Core.Models.SchemaDormancyKind
+Elsa.Cluster.Core.Models.SchemaDormancyKind.WaitingForHosts = 0 -> Elsa.Cluster.Core.Models.SchemaDormancyKind
+Elsa.Cluster.Core.Models.SchemaDormancyKind.WritesRefused = 6 -> Elsa.Cluster.Core.Models.SchemaDormancyKind
+Elsa.Cluster.Core.Models.SchemaFamilyObservation
+Elsa.Cluster.Core.Models.SchemaFamilyObservation.<Clone>$() -> Elsa.Cluster.Core.Models.SchemaFamilyObservation!
+Elsa.Cluster.Core.Models.SchemaFamilyObservation.Backfill.get -> Elsa.Cluster.Core.Models.SchemaBackfillObservation?
+Elsa.Cluster.Core.Models.SchemaFamilyObservation.Backfill.init -> void
+Elsa.Cluster.Core.Models.SchemaFamilyObservation.CompletionVersion.get -> string?
+Elsa.Cluster.Core.Models.SchemaFamilyObservation.CompletionVersion.init -> void
+Elsa.Cluster.Core.Models.SchemaFamilyObservation.Deconstruct(out string! Family, out string? Module, out System.Collections.Generic.IReadOnlyList<string!>! ReadableVersions, out string? FinalizedVersion, out string? WriteVersion, out bool WritesRefused, out string? CompletionVersion, out System.Collections.Generic.IReadOnlyList<Elsa.Cluster.Core.Models.SchemaPendingVersion!>! Pending, out Elsa.Cluster.Core.Models.SchemaIntentObservation? Intent, out System.DateTimeOffset? ObservedAt, out Elsa.Cluster.Core.Models.SchemaBackfillObservation? Backfill, out Elsa.Cluster.Core.Models.SchemaCompletionWithdrawal? Withdrawal) -> void
+Elsa.Cluster.Core.Models.SchemaFamilyObservation.Equals(Elsa.Cluster.Core.Models.SchemaFamilyObservation? other) -> bool
+Elsa.Cluster.Core.Models.SchemaFamilyObservation.Family.get -> string!
+Elsa.Cluster.Core.Models.SchemaFamilyObservation.Family.init -> void
+Elsa.Cluster.Core.Models.SchemaFamilyObservation.FinalizedVersion.get -> string?
+Elsa.Cluster.Core.Models.SchemaFamilyObservation.FinalizedVersion.init -> void
+Elsa.Cluster.Core.Models.SchemaFamilyObservation.Intent.get -> Elsa.Cluster.Core.Models.SchemaIntentObservation?
+Elsa.Cluster.Core.Models.SchemaFamilyObservation.Intent.init -> void
+Elsa.Cluster.Core.Models.SchemaFamilyObservation.Module.get -> string?
+Elsa.Cluster.Core.Models.SchemaFamilyObservation.Module.init -> void
+Elsa.Cluster.Core.Models.SchemaFamilyObservation.ObservedAt.get -> System.DateTimeOffset?
+Elsa.Cluster.Core.Models.SchemaFamilyObservation.ObservedAt.init -> void
+Elsa.Cluster.Core.Models.SchemaFamilyObservation.Pending.get -> System.Collections.Generic.IReadOnlyList<Elsa.Cluster.Core.Models.SchemaPendingVersion!>!
+Elsa.Cluster.Core.Models.SchemaFamilyObservation.Pending.init -> void
+Elsa.Cluster.Core.Models.SchemaFamilyObservation.PendingOf(string! version) -> Elsa.Cluster.Core.Models.SchemaPendingVersion?
+Elsa.Cluster.Core.Models.SchemaFamilyObservation.PositionOf(string? version) -> int
+Elsa.Cluster.Core.Models.SchemaFamilyObservation.ReadableVersions.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Elsa.Cluster.Core.Models.SchemaFamilyObservation.ReadableVersions.init -> void
+Elsa.Cluster.Core.Models.SchemaFamilyObservation.SchemaFamilyObservation(string! Family, string? Module, System.Collections.Generic.IReadOnlyList<string!>! ReadableVersions, string? FinalizedVersion, string? WriteVersion, bool WritesRefused, string? CompletionVersion, System.Collections.Generic.IReadOnlyList<Elsa.Cluster.Core.Models.SchemaPendingVersion!>! Pending, Elsa.Cluster.Core.Models.SchemaIntentObservation? Intent, System.DateTimeOffset? ObservedAt, Elsa.Cluster.Core.Models.SchemaBackfillObservation? Backfill = null, Elsa.Cluster.Core.Models.SchemaCompletionWithdrawal? Withdrawal = null) -> void
+Elsa.Cluster.Core.Models.SchemaFamilyObservation.Withdrawal.get -> Elsa.Cluster.Core.Models.SchemaCompletionWithdrawal?
+Elsa.Cluster.Core.Models.SchemaFamilyObservation.Withdrawal.init -> void
+Elsa.Cluster.Core.Models.SchemaFamilyObservation.WriteVersion.get -> string?
+Elsa.Cluster.Core.Models.SchemaFamilyObservation.WriteVersion.init -> void
+Elsa.Cluster.Core.Models.SchemaFamilyObservation.WritesRefused.get -> bool
+Elsa.Cluster.Core.Models.SchemaFamilyObservation.WritesRefused.init -> void
+Elsa.Cluster.Core.Models.SchemaHoldObservation
+Elsa.Cluster.Core.Models.SchemaHoldObservation.<Clone>$() -> Elsa.Cluster.Core.Models.SchemaHoldObservation!
+Elsa.Cluster.Core.Models.SchemaHoldObservation.Deconstruct(out string? Version, out string! Reason, out string! PlacedBy, out System.DateTimeOffset PlacedAt) -> void
+Elsa.Cluster.Core.Models.SchemaHoldObservation.Equals(Elsa.Cluster.Core.Models.SchemaHoldObservation? other) -> bool
+Elsa.Cluster.Core.Models.SchemaHoldObservation.PlacedAt.get -> System.DateTimeOffset
+Elsa.Cluster.Core.Models.SchemaHoldObservation.PlacedAt.init -> void
+Elsa.Cluster.Core.Models.SchemaHoldObservation.PlacedBy.get -> string!
+Elsa.Cluster.Core.Models.SchemaHoldObservation.PlacedBy.init -> void
+Elsa.Cluster.Core.Models.SchemaHoldObservation.Reason.get -> string!
+Elsa.Cluster.Core.Models.SchemaHoldObservation.Reason.init -> void
+Elsa.Cluster.Core.Models.SchemaHoldObservation.SchemaHoldObservation(string? Version, string! Reason, string! PlacedBy, System.DateTimeOffset PlacedAt) -> void
+Elsa.Cluster.Core.Models.SchemaHoldObservation.Version.get -> string?
+Elsa.Cluster.Core.Models.SchemaHoldObservation.Version.init -> void
+Elsa.Cluster.Core.Models.SchemaIntentObservation
+Elsa.Cluster.Core.Models.SchemaIntentObservation.<Clone>$() -> Elsa.Cluster.Core.Models.SchemaIntentObservation!
+Elsa.Cluster.Core.Models.SchemaIntentObservation.At.get -> System.DateTimeOffset
+Elsa.Cluster.Core.Models.SchemaIntentObservation.At.init -> void
+Elsa.Cluster.Core.Models.SchemaIntentObservation.Deconstruct(out string! Version, out string! Member, out System.DateTimeOffset At) -> void
+Elsa.Cluster.Core.Models.SchemaIntentObservation.Equals(Elsa.Cluster.Core.Models.SchemaIntentObservation? other) -> bool
+Elsa.Cluster.Core.Models.SchemaIntentObservation.Member.get -> string!
+Elsa.Cluster.Core.Models.SchemaIntentObservation.Member.init -> void
+Elsa.Cluster.Core.Models.SchemaIntentObservation.SchemaIntentObservation(string! Version, string! Member, System.DateTimeOffset At) -> void
+Elsa.Cluster.Core.Models.SchemaIntentObservation.Version.get -> string!
+Elsa.Cluster.Core.Models.SchemaIntentObservation.Version.init -> void
+Elsa.Cluster.Core.Models.SchemaPendingVersion
+Elsa.Cluster.Core.Models.SchemaPendingVersion.<Clone>$() -> Elsa.Cluster.Core.Models.SchemaPendingVersion!
+Elsa.Cluster.Core.Models.SchemaPendingVersion.Blockers.get -> System.Collections.Generic.IReadOnlyList<string!>?
+Elsa.Cluster.Core.Models.SchemaPendingVersion.Blockers.init -> void
+Elsa.Cluster.Core.Models.SchemaPendingVersion.Deconstruct(out string! Version, out bool ReadableEverywhere, out System.Collections.Generic.IReadOnlyList<Elsa.Cluster.Core.Models.SchemaHoldObservation!>! HeldBy, out System.Collections.Generic.IReadOnlyList<string!>? Blockers) -> void
+Elsa.Cluster.Core.Models.SchemaPendingVersion.Equals(Elsa.Cluster.Core.Models.SchemaPendingVersion? other) -> bool
+Elsa.Cluster.Core.Models.SchemaPendingVersion.HeldBy.get -> System.Collections.Generic.IReadOnlyList<Elsa.Cluster.Core.Models.SchemaHoldObservation!>!
+Elsa.Cluster.Core.Models.SchemaPendingVersion.HeldBy.init -> void
+Elsa.Cluster.Core.Models.SchemaPendingVersion.ReadableEverywhere.get -> bool
+Elsa.Cluster.Core.Models.SchemaPendingVersion.ReadableEverywhere.init -> void
+Elsa.Cluster.Core.Models.SchemaPendingVersion.SchemaPendingVersion(string! Version, bool ReadableEverywhere, System.Collections.Generic.IReadOnlyList<Elsa.Cluster.Core.Models.SchemaHoldObservation!>! HeldBy, System.Collections.Generic.IReadOnlyList<string!>? Blockers) -> void
+Elsa.Cluster.Core.Models.SchemaPendingVersion.Version.get -> string!
+Elsa.Cluster.Core.Models.SchemaPendingVersion.Version.init -> void
+Elsa.Cluster.Core.Models.SchemaVersionRequirement
+Elsa.Cluster.Core.Models.SchemaVersionRequirement.<Clone>$() -> Elsa.Cluster.Core.Models.SchemaVersionRequirement!
+Elsa.Cluster.Core.Models.SchemaVersionRequirement.Equals(Elsa.Cluster.Core.Models.SchemaVersionRequirement? other) -> bool
+Elsa.Cluster.Core.Models.SchemaVersionRequirement.Family.get -> string!
+Elsa.Cluster.Core.Models.SchemaVersionRequirement.RequiresCompleteness.get -> bool
+Elsa.Cluster.Core.Models.SchemaVersionRequirement.SchemaVersionRequirement(string! family, string! version, bool requiresCompleteness = false) -> void
+Elsa.Cluster.Core.Models.SchemaVersionRequirement.Version.get -> string!
+Elsa.Cluster.Core.Models.UnmetSchemaRequirement
+Elsa.Cluster.Core.Models.UnmetSchemaRequirement.<Clone>$() -> Elsa.Cluster.Core.Models.UnmetSchemaRequirement!
+Elsa.Cluster.Core.Models.UnmetSchemaRequirement.Deconstruct(out Elsa.Cluster.Core.Models.SchemaVersionRequirement! Requirement, out Elsa.Cluster.Core.Models.SchemaDormancyKind Kind, out string? ObservedVersion, out string! Reason, out System.Collections.Generic.IReadOnlyList<Elsa.Cluster.Core.Models.SchemaHoldObservation!>! Holds) -> void
+Elsa.Cluster.Core.Models.UnmetSchemaRequirement.Equals(Elsa.Cluster.Core.Models.UnmetSchemaRequirement? other) -> bool
+Elsa.Cluster.Core.Models.UnmetSchemaRequirement.Holds.get -> System.Collections.Generic.IReadOnlyList<Elsa.Cluster.Core.Models.SchemaHoldObservation!>!
+Elsa.Cluster.Core.Models.UnmetSchemaRequirement.Holds.init -> void
+Elsa.Cluster.Core.Models.UnmetSchemaRequirement.Kind.get -> Elsa.Cluster.Core.Models.SchemaDormancyKind
+Elsa.Cluster.Core.Models.UnmetSchemaRequirement.Kind.init -> void
+Elsa.Cluster.Core.Models.UnmetSchemaRequirement.ObservedVersion.get -> string?
+Elsa.Cluster.Core.Models.UnmetSchemaRequirement.ObservedVersion.init -> void
+Elsa.Cluster.Core.Models.UnmetSchemaRequirement.Reason.get -> string!
+Elsa.Cluster.Core.Models.UnmetSchemaRequirement.Reason.init -> void
+Elsa.Cluster.Core.Models.UnmetSchemaRequirement.Requirement.get -> Elsa.Cluster.Core.Models.SchemaVersionRequirement!
+Elsa.Cluster.Core.Models.UnmetSchemaRequirement.Requirement.init -> void
+Elsa.Cluster.Core.Models.UnmetSchemaRequirement.UnmetSchemaRequirement(Elsa.Cluster.Core.Models.SchemaVersionRequirement! Requirement, Elsa.Cluster.Core.Models.SchemaDormancyKind Kind, string? ObservedVersion, string! Reason, System.Collections.Generic.IReadOnlyList<Elsa.Cluster.Core.Models.SchemaHoldObservation!>! Holds) -> void
+Elsa.Cluster.Core.Options.ClusterMembershipOptions
+Elsa.Cluster.Core.Options.ClusterMembershipOptions.ClusterMembershipOptions() -> void
+Elsa.Cluster.Core.Options.ClusterMembershipOptions.ExpiryPeriod.get -> System.TimeSpan
+Elsa.Cluster.Core.Options.ClusterMembershipOptions.ExpiryPeriod.set -> void
+Elsa.Cluster.Core.Options.ClusterMembershipOptions.HeartbeatInterval.get -> System.TimeSpan
+Elsa.Cluster.Core.Options.ClusterMembershipOptions.HeartbeatInterval.set -> void
+Elsa.Cluster.Core.Options.ClusterMembershipOptions.HostId.get -> string?
+Elsa.Cluster.Core.Options.ClusterMembershipOptions.HostId.set -> void
+Elsa.Cluster.Core.Options.ClusterMembershipOptions.SkewAllowance.get -> System.TimeSpan
+Elsa.Cluster.Core.Options.ClusterMembershipOptions.SkewAllowance.set -> void
+Elsa.Cluster.Core.Options.SchemaDormancyOptions
+Elsa.Cluster.Core.Options.SchemaDormancyOptions.RefreshBound.get -> System.TimeSpan
+Elsa.Cluster.Core.Options.SchemaDormancyOptions.RefreshBound.set -> void
+Elsa.Cluster.Core.Options.SchemaDormancyOptions.SchemaDormancyOptions() -> void
+Elsa.Cluster.Core.Services.RunnabilityRegistry
+Elsa.Cluster.Core.Services.RunnabilityRegistry.Entries.get -> System.Collections.Generic.IReadOnlyList<Elsa.Cluster.Core.Models.RunnabilityEntry!>!
+Elsa.Cluster.Core.Services.RunnabilityRegistry.Record(string! shellInstance, Elsa.Cluster.Core.Models.RunnabilityEntry! entry) -> bool
+Elsa.Cluster.Core.Services.RunnabilityRegistry.Remove(string! shellInstance) -> bool
+Elsa.Cluster.Core.Services.RunnabilityRegistry.RunnabilityRegistry() -> void
+Elsa.Cluster.Core.Services.SchemaDormancyReasons
+Elsa.Cluster.Core.Services.SchemaDormancyRule
+abstract Elsa.Cluster.Core.Models.MemberReportSection.<Clone>$() -> Elsa.Cluster.Core.Models.MemberReportSection!
+abstract Elsa.Cluster.Core.Models.MemberRequirement.<Clone>$() -> Elsa.Cluster.Core.Models.MemberRequirement!
+const Elsa.Cluster.Core.Models.ClusterHostIdConstraints.MaximumLength = 128 -> int
+const Elsa.Cluster.Core.Options.ClusterMembershipOptions.SectionName = "Elsa:Cluster:Membership" -> string!
+override Elsa.Cluster.Core.Models.ActivatesRuntimeConsumer.<Clone>$() -> Elsa.Cluster.Core.Models.ActivatesRuntimeConsumer!
+override Elsa.Cluster.Core.Models.ActivatesRuntimeConsumer.Equals(object? obj) -> bool
+override Elsa.Cluster.Core.Models.ActivatesRuntimeConsumer.GetHashCode() -> int
+override Elsa.Cluster.Core.Models.ActivatesRuntimeConsumer.ToString() -> string!
+override Elsa.Cluster.Core.Models.ClusterMemberIdentity.Equals(object? obj) -> bool
+override Elsa.Cluster.Core.Models.ClusterMemberIdentity.GetHashCode() -> int
+override Elsa.Cluster.Core.Models.ClusterMemberIdentity.ToString() -> string!
+override Elsa.Cluster.Core.Models.FleetMember.Equals(object? obj) -> bool
+override Elsa.Cluster.Core.Models.FleetMember.GetHashCode() -> int
+override Elsa.Cluster.Core.Models.FleetMember.ToString() -> string!
+override Elsa.Cluster.Core.Models.FleetView.Equals(object? obj) -> bool
+override Elsa.Cluster.Core.Models.FleetView.GetHashCode() -> int
+override Elsa.Cluster.Core.Models.FleetView.ToString() -> string!
+override Elsa.Cluster.Core.Models.HasStorageDriver.<Clone>$() -> Elsa.Cluster.Core.Models.HasStorageDriver!
+override Elsa.Cluster.Core.Models.HasStorageDriver.Equals(object? obj) -> bool
+override Elsa.Cluster.Core.Models.HasStorageDriver.GetHashCode() -> int
+override Elsa.Cluster.Core.Models.HasStorageDriver.ToString() -> string!
+override Elsa.Cluster.Core.Models.LocalMemberStanding.Equals(object? obj) -> bool
+override Elsa.Cluster.Core.Models.LocalMemberStanding.GetHashCode() -> int
+override Elsa.Cluster.Core.Models.LocalMemberStanding.ToString() -> string!
+override Elsa.Cluster.Core.Models.MemberCondition.Equals(object? obj) -> bool
+override Elsa.Cluster.Core.Models.MemberCondition.GetHashCode() -> int
+override Elsa.Cluster.Core.Models.MemberCondition.ToString() -> string!
+override Elsa.Cluster.Core.Models.MemberIncarnation.Equals(object? obj) -> bool
+override Elsa.Cluster.Core.Models.MemberIncarnation.GetHashCode() -> int
+override Elsa.Cluster.Core.Models.MemberIncarnation.ToString() -> string!
+override Elsa.Cluster.Core.Models.MemberLapse.Equals(object? obj) -> bool
+override Elsa.Cluster.Core.Models.MemberLapse.GetHashCode() -> int
+override Elsa.Cluster.Core.Models.MemberLapse.ToString() -> string!
+override Elsa.Cluster.Core.Models.MemberQuery.Equals(object? obj) -> bool
+override Elsa.Cluster.Core.Models.MemberQuery.GetHashCode() -> int
+override Elsa.Cluster.Core.Models.MemberQuery.ToString() -> string!
+override Elsa.Cluster.Core.Models.MemberQueryAnswer.Equals(object? obj) -> bool
+override Elsa.Cluster.Core.Models.MemberQueryAnswer.GetHashCode() -> int
+override Elsa.Cluster.Core.Models.MemberQueryAnswer.ToString() -> string!
+override Elsa.Cluster.Core.Models.MemberQueryFailure.Equals(object? obj) -> bool
+override Elsa.Cluster.Core.Models.MemberQueryFailure.GetHashCode() -> int
+override Elsa.Cluster.Core.Models.MemberQueryFailure.ToString() -> string!
+override Elsa.Cluster.Core.Models.MemberReport.Equals(object? obj) -> bool
+override Elsa.Cluster.Core.Models.MemberReport.GetHashCode() -> int
+override Elsa.Cluster.Core.Models.MemberReport.ToString() -> string!
+override Elsa.Cluster.Core.Models.MemberReportSection.Equals(object? obj) -> bool
+override Elsa.Cluster.Core.Models.MemberReportSection.GetHashCode() -> int
+override Elsa.Cluster.Core.Models.MemberReportSection.ToString() -> string!
+override Elsa.Cluster.Core.Models.MemberRequirement.Equals(object? obj) -> bool
+override Elsa.Cluster.Core.Models.MemberRequirement.GetHashCode() -> int
+override Elsa.Cluster.Core.Models.MemberRequirement.ToString() -> string!
+override Elsa.Cluster.Core.Models.ObservesFinalizedSchemaVersion.<Clone>$() -> Elsa.Cluster.Core.Models.ObservesFinalizedSchemaVersion!
+override Elsa.Cluster.Core.Models.ObservesFinalizedSchemaVersion.Equals(object? obj) -> bool
+override Elsa.Cluster.Core.Models.ObservesFinalizedSchemaVersion.GetHashCode() -> int
+override Elsa.Cluster.Core.Models.ObservesFinalizedSchemaVersion.ToString() -> string!
+override Elsa.Cluster.Core.Models.PublishedMemberReport.Equals(object? obj) -> bool
+override Elsa.Cluster.Core.Models.PublishedMemberReport.GetHashCode() -> int
+override Elsa.Cluster.Core.Models.PublishedMemberReport.ToString() -> string!
+override Elsa.Cluster.Core.Models.ReadabilityEntry.Equals(object? obj) -> bool
+override Elsa.Cluster.Core.Models.ReadabilityEntry.GetHashCode() -> int
+override Elsa.Cluster.Core.Models.ReadabilityEntry.ToString() -> string!
+override Elsa.Cluster.Core.Models.ReadabilitySection.<Clone>$() -> Elsa.Cluster.Core.Models.ReadabilitySection!
+override Elsa.Cluster.Core.Models.ReadabilitySection.Equals(object? obj) -> bool
+override Elsa.Cluster.Core.Models.ReadabilitySection.GetHashCode() -> int
+override Elsa.Cluster.Core.Models.ReadabilitySection.ToString() -> string!
+override Elsa.Cluster.Core.Models.ReadsSchemaVersion.<Clone>$() -> Elsa.Cluster.Core.Models.ReadsSchemaVersion!
+override Elsa.Cluster.Core.Models.ReadsSchemaVersion.Equals(object? obj) -> bool
+override Elsa.Cluster.Core.Models.ReadsSchemaVersion.GetHashCode() -> int
+override Elsa.Cluster.Core.Models.ReadsSchemaVersion.ToString() -> string!
+override Elsa.Cluster.Core.Models.ResolvesActivityType.<Clone>$() -> Elsa.Cluster.Core.Models.ResolvesActivityType!
+override Elsa.Cluster.Core.Models.ResolvesActivityType.Equals(object? obj) -> bool
+override Elsa.Cluster.Core.Models.ResolvesActivityType.GetHashCode() -> int
+override Elsa.Cluster.Core.Models.ResolvesActivityType.ToString() -> string!
+override Elsa.Cluster.Core.Models.RunnabilityEntry.Equals(object? obj) -> bool
+override Elsa.Cluster.Core.Models.RunnabilityEntry.GetHashCode() -> int
+override Elsa.Cluster.Core.Models.RunnabilityEntry.ToString() -> string!
+override Elsa.Cluster.Core.Models.RunnabilityRequirement.EqualityContract.get -> System.Type!
+override Elsa.Cluster.Core.Models.RunnabilityRequirement.Equals(object? obj) -> bool
+override Elsa.Cluster.Core.Models.RunnabilityRequirement.GetHashCode() -> int
+override Elsa.Cluster.Core.Models.RunnabilityRequirement.PrintMembers(System.Text.StringBuilder! builder) -> bool
+override Elsa.Cluster.Core.Models.RunnabilityRequirement.ToString() -> string!
+override Elsa.Cluster.Core.Models.RunnabilitySection.<Clone>$() -> Elsa.Cluster.Core.Models.RunnabilitySection!
+override Elsa.Cluster.Core.Models.RunnabilitySection.Equals(object? obj) -> bool
+override Elsa.Cluster.Core.Models.RunnabilitySection.GetHashCode() -> int
+override Elsa.Cluster.Core.Models.RunnabilitySection.ToString() -> string!
+override Elsa.Cluster.Core.Models.RunnableConsumer.Equals(object? obj) -> bool
+override Elsa.Cluster.Core.Models.RunnableConsumer.GetHashCode() -> int
+override Elsa.Cluster.Core.Models.RunnableConsumer.ToString() -> string!
+override Elsa.Cluster.Core.Models.SchemaAvailability.Equals(object? obj) -> bool
+override Elsa.Cluster.Core.Models.SchemaAvailability.GetHashCode() -> int
+override Elsa.Cluster.Core.Models.SchemaAvailability.ToString() -> string!
+override Elsa.Cluster.Core.Models.SchemaBackfillObservation.Equals(object? obj) -> bool
+override Elsa.Cluster.Core.Models.SchemaBackfillObservation.GetHashCode() -> int
+override Elsa.Cluster.Core.Models.SchemaBackfillObservation.ToString() -> string!
+override Elsa.Cluster.Core.Models.SchemaCompletionWithdrawal.Equals(object? obj) -> bool
+override Elsa.Cluster.Core.Models.SchemaCompletionWithdrawal.GetHashCode() -> int
+override Elsa.Cluster.Core.Models.SchemaCompletionWithdrawal.ToString() -> string!
+override Elsa.Cluster.Core.Models.SchemaFamilyObservation.Equals(object? obj) -> bool
+override Elsa.Cluster.Core.Models.SchemaFamilyObservation.GetHashCode() -> int
+override Elsa.Cluster.Core.Models.SchemaFamilyObservation.ToString() -> string!
+override Elsa.Cluster.Core.Models.SchemaHoldObservation.Equals(object? obj) -> bool
+override Elsa.Cluster.Core.Models.SchemaHoldObservation.GetHashCode() -> int
+override Elsa.Cluster.Core.Models.SchemaHoldObservation.ToString() -> string!
+override Elsa.Cluster.Core.Models.SchemaIntentObservation.Equals(object? obj) -> bool
+override Elsa.Cluster.Core.Models.SchemaIntentObservation.GetHashCode() -> int
+override Elsa.Cluster.Core.Models.SchemaIntentObservation.ToString() -> string!
+override Elsa.Cluster.Core.Models.SchemaPendingVersion.Equals(object? obj) -> bool
+override Elsa.Cluster.Core.Models.SchemaPendingVersion.GetHashCode() -> int
+override Elsa.Cluster.Core.Models.SchemaPendingVersion.ToString() -> string!
+override Elsa.Cluster.Core.Models.SchemaVersionRequirement.Equals(object? obj) -> bool
+override Elsa.Cluster.Core.Models.SchemaVersionRequirement.GetHashCode() -> int
+override Elsa.Cluster.Core.Models.SchemaVersionRequirement.ToString() -> string!
+override Elsa.Cluster.Core.Models.UnmetSchemaRequirement.Equals(object? obj) -> bool
+override Elsa.Cluster.Core.Models.UnmetSchemaRequirement.GetHashCode() -> int
+override Elsa.Cluster.Core.Models.UnmetSchemaRequirement.ToString() -> string!
+override abstract Elsa.Cluster.Core.Models.RunnabilityRequirement.<Clone>$() -> Elsa.Cluster.Core.Models.RunnabilityRequirement!
+override sealed Elsa.Cluster.Core.Models.ActivatesRuntimeConsumer.Equals(Elsa.Cluster.Core.Models.RunnabilityRequirement? other) -> bool
+override sealed Elsa.Cluster.Core.Models.HasStorageDriver.Equals(Elsa.Cluster.Core.Models.RunnabilityRequirement? other) -> bool
+override sealed Elsa.Cluster.Core.Models.ObservesFinalizedSchemaVersion.Equals(Elsa.Cluster.Core.Models.MemberRequirement? other) -> bool
+override sealed Elsa.Cluster.Core.Models.ReadabilitySection.Equals(Elsa.Cluster.Core.Models.MemberReportSection? other) -> bool
+override sealed Elsa.Cluster.Core.Models.ReadsSchemaVersion.Equals(Elsa.Cluster.Core.Models.MemberRequirement? other) -> bool
+override sealed Elsa.Cluster.Core.Models.ResolvesActivityType.Equals(Elsa.Cluster.Core.Models.RunnabilityRequirement? other) -> bool
+override sealed Elsa.Cluster.Core.Models.RunnabilityRequirement.Equals(Elsa.Cluster.Core.Models.MemberRequirement? other) -> bool
+override sealed Elsa.Cluster.Core.Models.RunnabilitySection.Equals(Elsa.Cluster.Core.Models.MemberReportSection? other) -> bool
+static Elsa.Cluster.Core.Contracts.MemberReportComposition.ComposeAsync(Elsa.Cluster.Core.Contracts.IMemberReportSource<Elsa.Cluster.Core.Models.ReadabilitySection!>? readability, Elsa.Cluster.Core.Contracts.IMemberReportSource<Elsa.Cluster.Core.Models.RunnabilitySection!>? runnability, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Cluster.Core.Models.MemberReport!>
+static Elsa.Cluster.Core.Contracts.MemberReportComposition.ComposeAsync(Elsa.Cluster.Core.Contracts.IMemberReportSource<Elsa.Cluster.Core.Models.ReadabilitySection!>? readability, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Cluster.Core.Models.MemberReport!>
+static Elsa.Cluster.Core.Contracts.MemberReportComposition.SingleSource<TSection>(System.Collections.Generic.IEnumerable<Elsa.Cluster.Core.Contracts.IMemberReportSource<TSection!>!>! sources) -> Elsa.Cluster.Core.Contracts.IMemberReportSource<TSection!>?
+static Elsa.Cluster.Core.Extensions.ClusterMembershipServiceCollectionExtensions.AddClusterMembershipProvider(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services, Elsa.Cluster.Core.Contracts.ClusterMembershipProviderRegistration! registration) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
+static Elsa.Cluster.Core.Extensions.ClusterMembershipServiceCollectionExtensions.TryAddClusterMembershipDefault(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services, Elsa.Cluster.Core.Contracts.ClusterMembershipProviderRegistration! registration) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
+static Elsa.Cluster.Core.Extensions.SchemaDormancyServiceCollectionExtensions.AddObservedSchemaFinalization<TSource>(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
+static Elsa.Cluster.Core.Models.ActivatesRuntimeConsumer.operator !=(Elsa.Cluster.Core.Models.ActivatesRuntimeConsumer? left, Elsa.Cluster.Core.Models.ActivatesRuntimeConsumer? right) -> bool
+static Elsa.Cluster.Core.Models.ActivatesRuntimeConsumer.operator ==(Elsa.Cluster.Core.Models.ActivatesRuntimeConsumer? left, Elsa.Cluster.Core.Models.ActivatesRuntimeConsumer? right) -> bool
+static Elsa.Cluster.Core.Models.ClusterHostIdConstraints.Describe(string? value) -> string?
+static Elsa.Cluster.Core.Models.ClusterHostIdConstraints.Validate(string? value, string! parameterName) -> string!
+static Elsa.Cluster.Core.Models.ClusterMemberIdentity.operator !=(Elsa.Cluster.Core.Models.ClusterMemberIdentity? left, Elsa.Cluster.Core.Models.ClusterMemberIdentity? right) -> bool
+static Elsa.Cluster.Core.Models.ClusterMemberIdentity.operator ==(Elsa.Cluster.Core.Models.ClusterMemberIdentity? left, Elsa.Cluster.Core.Models.ClusterMemberIdentity? right) -> bool
+static Elsa.Cluster.Core.Models.FleetMember.operator !=(Elsa.Cluster.Core.Models.FleetMember? left, Elsa.Cluster.Core.Models.FleetMember? right) -> bool
+static Elsa.Cluster.Core.Models.FleetMember.operator ==(Elsa.Cluster.Core.Models.FleetMember? left, Elsa.Cluster.Core.Models.FleetMember? right) -> bool
+static Elsa.Cluster.Core.Models.FleetView.operator !=(Elsa.Cluster.Core.Models.FleetView? left, Elsa.Cluster.Core.Models.FleetView? right) -> bool
+static Elsa.Cluster.Core.Models.FleetView.operator ==(Elsa.Cluster.Core.Models.FleetView? left, Elsa.Cluster.Core.Models.FleetView? right) -> bool
+static Elsa.Cluster.Core.Models.HasStorageDriver.operator !=(Elsa.Cluster.Core.Models.HasStorageDriver? left, Elsa.Cluster.Core.Models.HasStorageDriver? right) -> bool
+static Elsa.Cluster.Core.Models.HasStorageDriver.operator ==(Elsa.Cluster.Core.Models.HasStorageDriver? left, Elsa.Cluster.Core.Models.HasStorageDriver? right) -> bool
+static Elsa.Cluster.Core.Models.LocalMemberStanding.operator !=(Elsa.Cluster.Core.Models.LocalMemberStanding? left, Elsa.Cluster.Core.Models.LocalMemberStanding? right) -> bool
+static Elsa.Cluster.Core.Models.LocalMemberStanding.operator ==(Elsa.Cluster.Core.Models.LocalMemberStanding? left, Elsa.Cluster.Core.Models.LocalMemberStanding? right) -> bool
+static Elsa.Cluster.Core.Models.MemberCondition.operator !=(Elsa.Cluster.Core.Models.MemberCondition? left, Elsa.Cluster.Core.Models.MemberCondition? right) -> bool
+static Elsa.Cluster.Core.Models.MemberCondition.operator ==(Elsa.Cluster.Core.Models.MemberCondition? left, Elsa.Cluster.Core.Models.MemberCondition? right) -> bool
+static Elsa.Cluster.Core.Models.MemberIncarnation.New() -> Elsa.Cluster.Core.Models.MemberIncarnation!
+static Elsa.Cluster.Core.Models.MemberIncarnation.operator !=(Elsa.Cluster.Core.Models.MemberIncarnation? left, Elsa.Cluster.Core.Models.MemberIncarnation? right) -> bool
+static Elsa.Cluster.Core.Models.MemberIncarnation.operator ==(Elsa.Cluster.Core.Models.MemberIncarnation? left, Elsa.Cluster.Core.Models.MemberIncarnation? right) -> bool
+static Elsa.Cluster.Core.Models.MemberLapse.operator !=(Elsa.Cluster.Core.Models.MemberLapse? left, Elsa.Cluster.Core.Models.MemberLapse? right) -> bool
+static Elsa.Cluster.Core.Models.MemberLapse.operator ==(Elsa.Cluster.Core.Models.MemberLapse? left, Elsa.Cluster.Core.Models.MemberLapse? right) -> bool
+static Elsa.Cluster.Core.Models.MemberLiveness.ExpiresAfter(System.DateTimeOffset lastHeartbeatAt, System.TimeSpan expiryPeriod, System.TimeSpan skewAllowance) -> System.DateTimeOffset
+static Elsa.Cluster.Core.Models.MemberLiveness.HasLapsed(System.TimeSpan wallClockElapsed, System.TimeSpan monotonicElapsed, System.TimeSpan expiryPeriod) -> bool
+static Elsa.Cluster.Core.Models.MemberLiveness.IsLive(Elsa.Cluster.Core.Models.MemberStatus status, System.DateTimeOffset lastHeartbeatAt, System.TimeSpan expiryPeriod, System.TimeSpan skewAllowance, System.DateTimeOffset judgedAt) -> bool
+static Elsa.Cluster.Core.Models.MemberQuery.Counting(params Elsa.Cluster.Core.Models.MemberRequirement![]! requirements) -> Elsa.Cluster.Core.Models.MemberQuery!
+static Elsa.Cluster.Core.Models.MemberQuery.Placement(params Elsa.Cluster.Core.Models.MemberRequirement![]! requirements) -> Elsa.Cluster.Core.Models.MemberQuery!
+static Elsa.Cluster.Core.Models.MemberQuery.operator !=(Elsa.Cluster.Core.Models.MemberQuery? left, Elsa.Cluster.Core.Models.MemberQuery? right) -> bool
+static Elsa.Cluster.Core.Models.MemberQuery.operator ==(Elsa.Cluster.Core.Models.MemberQuery? left, Elsa.Cluster.Core.Models.MemberQuery? right) -> bool
+static Elsa.Cluster.Core.Models.MemberQueryAnswer.operator !=(Elsa.Cluster.Core.Models.MemberQueryAnswer? left, Elsa.Cluster.Core.Models.MemberQueryAnswer? right) -> bool
+static Elsa.Cluster.Core.Models.MemberQueryAnswer.operator ==(Elsa.Cluster.Core.Models.MemberQueryAnswer? left, Elsa.Cluster.Core.Models.MemberQueryAnswer? right) -> bool
+static Elsa.Cluster.Core.Models.MemberQueryFailure.operator !=(Elsa.Cluster.Core.Models.MemberQueryFailure? left, Elsa.Cluster.Core.Models.MemberQueryFailure? right) -> bool
+static Elsa.Cluster.Core.Models.MemberQueryFailure.operator ==(Elsa.Cluster.Core.Models.MemberQueryFailure? left, Elsa.Cluster.Core.Models.MemberQueryFailure? right) -> bool
+static Elsa.Cluster.Core.Models.MemberReport.Empty.get -> Elsa.Cluster.Core.Models.MemberReport!
+static Elsa.Cluster.Core.Models.MemberReport.Unknown.get -> Elsa.Cluster.Core.Models.MemberReport!
+static Elsa.Cluster.Core.Models.MemberReport.operator !=(Elsa.Cluster.Core.Models.MemberReport? left, Elsa.Cluster.Core.Models.MemberReport? right) -> bool
+static Elsa.Cluster.Core.Models.MemberReport.operator ==(Elsa.Cluster.Core.Models.MemberReport? left, Elsa.Cluster.Core.Models.MemberReport? right) -> bool
+static Elsa.Cluster.Core.Models.MemberReportSection.operator !=(Elsa.Cluster.Core.Models.MemberReportSection? left, Elsa.Cluster.Core.Models.MemberReportSection? right) -> bool
+static Elsa.Cluster.Core.Models.MemberReportSection.operator ==(Elsa.Cluster.Core.Models.MemberReportSection? left, Elsa.Cluster.Core.Models.MemberReportSection? right) -> bool
+static Elsa.Cluster.Core.Models.MemberRequirement.operator !=(Elsa.Cluster.Core.Models.MemberRequirement? left, Elsa.Cluster.Core.Models.MemberRequirement? right) -> bool
+static Elsa.Cluster.Core.Models.MemberRequirement.operator ==(Elsa.Cluster.Core.Models.MemberRequirement? left, Elsa.Cluster.Core.Models.MemberRequirement? right) -> bool
+static Elsa.Cluster.Core.Models.ObservesFinalizedSchemaVersion.operator !=(Elsa.Cluster.Core.Models.ObservesFinalizedSchemaVersion? left, Elsa.Cluster.Core.Models.ObservesFinalizedSchemaVersion? right) -> bool
+static Elsa.Cluster.Core.Models.ObservesFinalizedSchemaVersion.operator ==(Elsa.Cluster.Core.Models.ObservesFinalizedSchemaVersion? left, Elsa.Cluster.Core.Models.ObservesFinalizedSchemaVersion? right) -> bool
+static Elsa.Cluster.Core.Models.PublishedMemberReport.operator !=(Elsa.Cluster.Core.Models.PublishedMemberReport? left, Elsa.Cluster.Core.Models.PublishedMemberReport? right) -> bool
+static Elsa.Cluster.Core.Models.PublishedMemberReport.operator ==(Elsa.Cluster.Core.Models.PublishedMemberReport? left, Elsa.Cluster.Core.Models.PublishedMemberReport? right) -> bool
+static Elsa.Cluster.Core.Models.ReadabilityEntry.operator !=(Elsa.Cluster.Core.Models.ReadabilityEntry? left, Elsa.Cluster.Core.Models.ReadabilityEntry? right) -> bool
+static Elsa.Cluster.Core.Models.ReadabilityEntry.operator ==(Elsa.Cluster.Core.Models.ReadabilityEntry? left, Elsa.Cluster.Core.Models.ReadabilityEntry? right) -> bool
+static Elsa.Cluster.Core.Models.ReadabilitySection.operator !=(Elsa.Cluster.Core.Models.ReadabilitySection? left, Elsa.Cluster.Core.Models.ReadabilitySection? right) -> bool
+static Elsa.Cluster.Core.Models.ReadabilitySection.operator ==(Elsa.Cluster.Core.Models.ReadabilitySection? left, Elsa.Cluster.Core.Models.ReadabilitySection? right) -> bool
+static Elsa.Cluster.Core.Models.ReadsSchemaVersion.operator !=(Elsa.Cluster.Core.Models.ReadsSchemaVersion? left, Elsa.Cluster.Core.Models.ReadsSchemaVersion? right) -> bool
+static Elsa.Cluster.Core.Models.ReadsSchemaVersion.operator ==(Elsa.Cluster.Core.Models.ReadsSchemaVersion? left, Elsa.Cluster.Core.Models.ReadsSchemaVersion? right) -> bool
+static Elsa.Cluster.Core.Models.ResolvesActivityType.operator !=(Elsa.Cluster.Core.Models.ResolvesActivityType? left, Elsa.Cluster.Core.Models.ResolvesActivityType? right) -> bool
+static Elsa.Cluster.Core.Models.ResolvesActivityType.operator ==(Elsa.Cluster.Core.Models.ResolvesActivityType? left, Elsa.Cluster.Core.Models.ResolvesActivityType? right) -> bool
+static Elsa.Cluster.Core.Models.RunnabilityEntry.operator !=(Elsa.Cluster.Core.Models.RunnabilityEntry? left, Elsa.Cluster.Core.Models.RunnabilityEntry? right) -> bool
+static Elsa.Cluster.Core.Models.RunnabilityEntry.operator ==(Elsa.Cluster.Core.Models.RunnabilityEntry? left, Elsa.Cluster.Core.Models.RunnabilityEntry? right) -> bool
+static Elsa.Cluster.Core.Models.RunnabilityRequirement.operator !=(Elsa.Cluster.Core.Models.RunnabilityRequirement? left, Elsa.Cluster.Core.Models.RunnabilityRequirement? right) -> bool
+static Elsa.Cluster.Core.Models.RunnabilityRequirement.operator ==(Elsa.Cluster.Core.Models.RunnabilityRequirement? left, Elsa.Cluster.Core.Models.RunnabilityRequirement? right) -> bool
+static Elsa.Cluster.Core.Models.RunnabilitySection.operator !=(Elsa.Cluster.Core.Models.RunnabilitySection? left, Elsa.Cluster.Core.Models.RunnabilitySection? right) -> bool
+static Elsa.Cluster.Core.Models.RunnabilitySection.operator ==(Elsa.Cluster.Core.Models.RunnabilitySection? left, Elsa.Cluster.Core.Models.RunnabilitySection? right) -> bool
+static Elsa.Cluster.Core.Models.RunnableConsumer.operator !=(Elsa.Cluster.Core.Models.RunnableConsumer? left, Elsa.Cluster.Core.Models.RunnableConsumer? right) -> bool
+static Elsa.Cluster.Core.Models.RunnableConsumer.operator ==(Elsa.Cluster.Core.Models.RunnableConsumer? left, Elsa.Cluster.Core.Models.RunnableConsumer? right) -> bool
+static Elsa.Cluster.Core.Models.SchemaAvailability.Available.get -> Elsa.Cluster.Core.Models.SchemaAvailability!
+static Elsa.Cluster.Core.Models.SchemaAvailability.operator !=(Elsa.Cluster.Core.Models.SchemaAvailability? left, Elsa.Cluster.Core.Models.SchemaAvailability? right) -> bool
+static Elsa.Cluster.Core.Models.SchemaAvailability.operator ==(Elsa.Cluster.Core.Models.SchemaAvailability? left, Elsa.Cluster.Core.Models.SchemaAvailability? right) -> bool
+static Elsa.Cluster.Core.Models.SchemaBackfillObservation.operator !=(Elsa.Cluster.Core.Models.SchemaBackfillObservation? left, Elsa.Cluster.Core.Models.SchemaBackfillObservation? right) -> bool
+static Elsa.Cluster.Core.Models.SchemaBackfillObservation.operator ==(Elsa.Cluster.Core.Models.SchemaBackfillObservation? left, Elsa.Cluster.Core.Models.SchemaBackfillObservation? right) -> bool
+static Elsa.Cluster.Core.Models.SchemaCompletionWithdrawal.operator !=(Elsa.Cluster.Core.Models.SchemaCompletionWithdrawal? left, Elsa.Cluster.Core.Models.SchemaCompletionWithdrawal? right) -> bool
+static Elsa.Cluster.Core.Models.SchemaCompletionWithdrawal.operator ==(Elsa.Cluster.Core.Models.SchemaCompletionWithdrawal? left, Elsa.Cluster.Core.Models.SchemaCompletionWithdrawal? right) -> bool
+static Elsa.Cluster.Core.Models.SchemaFamilyObservation.operator !=(Elsa.Cluster.Core.Models.SchemaFamilyObservation? left, Elsa.Cluster.Core.Models.SchemaFamilyObservation? right) -> bool
+static Elsa.Cluster.Core.Models.SchemaFamilyObservation.operator ==(Elsa.Cluster.Core.Models.SchemaFamilyObservation? left, Elsa.Cluster.Core.Models.SchemaFamilyObservation? right) -> bool
+static Elsa.Cluster.Core.Models.SchemaHoldObservation.operator !=(Elsa.Cluster.Core.Models.SchemaHoldObservation? left, Elsa.Cluster.Core.Models.SchemaHoldObservation? right) -> bool
+static Elsa.Cluster.Core.Models.SchemaHoldObservation.operator ==(Elsa.Cluster.Core.Models.SchemaHoldObservation? left, Elsa.Cluster.Core.Models.SchemaHoldObservation? right) -> bool
+static Elsa.Cluster.Core.Models.SchemaIntentObservation.operator !=(Elsa.Cluster.Core.Models.SchemaIntentObservation? left, Elsa.Cluster.Core.Models.SchemaIntentObservation? right) -> bool
+static Elsa.Cluster.Core.Models.SchemaIntentObservation.operator ==(Elsa.Cluster.Core.Models.SchemaIntentObservation? left, Elsa.Cluster.Core.Models.SchemaIntentObservation? right) -> bool
+static Elsa.Cluster.Core.Models.SchemaPendingVersion.operator !=(Elsa.Cluster.Core.Models.SchemaPendingVersion? left, Elsa.Cluster.Core.Models.SchemaPendingVersion? right) -> bool
+static Elsa.Cluster.Core.Models.SchemaPendingVersion.operator ==(Elsa.Cluster.Core.Models.SchemaPendingVersion? left, Elsa.Cluster.Core.Models.SchemaPendingVersion? right) -> bool
+static Elsa.Cluster.Core.Models.SchemaVersionRequirement.DeclaredBy(System.Type! featureType) -> System.Collections.Generic.IReadOnlyList<Elsa.Cluster.Core.Models.SchemaVersionRequirement!>!
+static Elsa.Cluster.Core.Models.SchemaVersionRequirement.operator !=(Elsa.Cluster.Core.Models.SchemaVersionRequirement? left, Elsa.Cluster.Core.Models.SchemaVersionRequirement? right) -> bool
+static Elsa.Cluster.Core.Models.SchemaVersionRequirement.operator ==(Elsa.Cluster.Core.Models.SchemaVersionRequirement? left, Elsa.Cluster.Core.Models.SchemaVersionRequirement? right) -> bool
+static Elsa.Cluster.Core.Models.UnmetSchemaRequirement.operator !=(Elsa.Cluster.Core.Models.UnmetSchemaRequirement? left, Elsa.Cluster.Core.Models.UnmetSchemaRequirement? right) -> bool
+static Elsa.Cluster.Core.Models.UnmetSchemaRequirement.operator ==(Elsa.Cluster.Core.Models.UnmetSchemaRequirement? left, Elsa.Cluster.Core.Models.UnmetSchemaRequirement? right) -> bool
+static Elsa.Cluster.Core.Services.SchemaDormancyReasons.ForCaller(Elsa.Cluster.Core.Models.SchemaVersionRequirement! requirement, Elsa.Cluster.Core.Models.SchemaDormancyKind kind, bool completenessUnreachable = false) -> string!
+static Elsa.Cluster.Core.Services.SchemaDormancyReasons.ForOperator(Elsa.Cluster.Core.Models.UnmetSchemaRequirement! unmet, Elsa.Cluster.Core.Models.SchemaFamilyObservation? status) -> string!
+static Elsa.Cluster.Core.Services.SchemaDormancyRule.Check(Elsa.Cluster.Core.Models.SchemaVersionRequirement! requirement, Elsa.Cluster.Core.Models.SchemaFamilyObservation? family) -> Elsa.Cluster.Core.Models.UnmetSchemaRequirement?
+static Elsa.Cluster.Core.Services.SchemaDormancyRule.Evaluate(System.Collections.Generic.IEnumerable<Elsa.Cluster.Core.Models.SchemaVersionRequirement!>! requirements, System.Func<string!, Elsa.Cluster.Core.Models.SchemaFamilyObservation?>! find) -> Elsa.Cluster.Core.Models.SchemaAvailability!
+virtual Elsa.Cluster.Core.Models.MemberReportSection.EqualityContract.get -> System.Type!
+virtual Elsa.Cluster.Core.Models.MemberReportSection.Equals(Elsa.Cluster.Core.Models.MemberReportSection? other) -> bool
+virtual Elsa.Cluster.Core.Models.MemberReportSection.PrintMembers(System.Text.StringBuilder! builder) -> bool
+virtual Elsa.Cluster.Core.Models.MemberRequirement.EqualityContract.get -> System.Type!
+virtual Elsa.Cluster.Core.Models.MemberRequirement.Equals(Elsa.Cluster.Core.Models.MemberRequirement? other) -> bool
+virtual Elsa.Cluster.Core.Models.MemberRequirement.PrintMembers(System.Text.StringBuilder! builder) -> bool
+virtual Elsa.Cluster.Core.Models.RunnabilityRequirement.Equals(Elsa.Cluster.Core.Models.RunnabilityRequirement? other) -> bool

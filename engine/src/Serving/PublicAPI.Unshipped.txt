@@ -1,0 +1,127 @@
+#nullable enable
+Elsa.Workflows.Engine.Serving.EngineActivationCoordinator
+Elsa.Workflows.Engine.Serving.EngineActivationCoordinator.ActivateAsync(Elsa.Workflows.Runtime.Core.Models.WorkflowActivationCommand! command, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Workflows.Runtime.Core.Models.WorkflowActivationResult!>
+Elsa.Workflows.Engine.Serving.EngineActivationCoordinator.ActivateMaterialAsync(Elsa.Workflows.Runtime.Core.Models.WorkflowMaterialActivationCommand! command, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Workflows.Runtime.Core.Models.WorkflowActivationResult!>
+Elsa.Workflows.Engine.Serving.EngineActivationCoordinator.DeactivateAsync(Elsa.Workflows.Runtime.Core.Models.WorkflowDeactivationCommand! command, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Workflows.Runtime.Core.Models.WorkflowActivationResult!>
+Elsa.Workflows.Engine.Serving.EngineActivationCoordinator.DeactivateMaterialAsync(Elsa.Workflows.Runtime.Core.Models.WorkflowMaterialDeactivationCommand! command, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Workflows.Runtime.Core.Models.WorkflowActivationResult!>
+Elsa.Workflows.Engine.Serving.EngineActivationCoordinator.EngineActivationCoordinator(Elsa.Workflows.Runtime.Core.Contracts.IWorkflowActivationAuthority! authority, Elsa.Workflows.Runtime.Core.Contracts.IWorkflowActivationSwitch! activationSwitch, Elsa.Workflows.Runtime.Core.Contracts.IWorkflowExecutableSourceReferenceStore! sourceReferenceStore, Elsa.Workflows.Runtime.Core.Contracts.IWorkflowExecutableRootWriteLeaseManager! rootWriteLeaseManager, Elsa.Workflows.Runtime.Core.Contracts.IWorkflowExecutableStore! executableStore, Elsa.Workflows.Runtime.Core.Contracts.IWorkflowTriggerBindingStore! triggerBindingStore, Elsa.Workflows.Engine.Serving.EngineServing! serving, Elsa.Workflows.Engine.Serving.IScheduleActors! schedules, System.TimeProvider! timeProvider, Elsa.Workflows.Runtime.Core.Contracts.IRecurringTriggerScheduleStore? recurringScheduleStore = null, Elsa.Workflows.Runtime.Core.Options.ActivationChannelOptions? channels = null, System.Collections.Generic.IEnumerable<Elsa.Workflows.Runtime.Core.Contracts.IWorkflowTriggerIndexObserver!>? triggerObservers = null, Microsoft.Extensions.Logging.ILogger<Elsa.Workflows.Engine.Serving.EngineActivationCoordinator!>? logger = null, Elsa.Persistence.Core.Contracts.IPersistenceAccessContextAccessor? access = null) -> void
+Elsa.Workflows.Engine.Serving.EngineActivationCoordinator.EnsureServingAsync(string! workflowDefinitionId, string! slotName, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Workflows.Runtime.Core.Models.WorkflowActivationResult!>
+Elsa.Workflows.Engine.Serving.EngineActivationCoordinator.RequiresInactiveAcknowledgment.get -> bool
+Elsa.Workflows.Engine.Serving.EngineActivationCoordinator.ServeActiveSlotsAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Runtime.Core.Models.WorkflowActivationResult!>!>
+Elsa.Workflows.Engine.Serving.EngineHostCapabilities
+Elsa.Workflows.Engine.Serving.EngineHostCapabilities.<Clone>$() -> Elsa.Workflows.Engine.Serving.EngineHostCapabilities!
+Elsa.Workflows.Engine.Serving.EngineHostCapabilities.Children.get -> bool
+Elsa.Workflows.Engine.Serving.EngineHostCapabilities.Children.init -> void
+Elsa.Workflows.Engine.Serving.EngineHostCapabilities.Deconstruct(out bool Schedules, out bool Timers, out bool Children, out bool SelfSends, out bool RequestWaits) -> void
+Elsa.Workflows.Engine.Serving.EngineHostCapabilities.EngineHostCapabilities(bool Schedules = true, bool Timers = true, bool Children = true, bool SelfSends = true, bool RequestWaits = true) -> void
+Elsa.Workflows.Engine.Serving.EngineHostCapabilities.Equals(Elsa.Workflows.Engine.Serving.EngineHostCapabilities? other) -> bool
+Elsa.Workflows.Engine.Serving.EngineHostCapabilities.HasStorageDriver.get -> System.Func<string!, bool>!
+Elsa.Workflows.Engine.Serving.EngineHostCapabilities.HasStorageDriver.init -> void
+Elsa.Workflows.Engine.Serving.EngineHostCapabilities.RequestEndpoints.get -> bool
+Elsa.Workflows.Engine.Serving.EngineHostCapabilities.RequestEndpoints.init -> void
+Elsa.Workflows.Engine.Serving.EngineHostCapabilities.RequestWaits.get -> bool
+Elsa.Workflows.Engine.Serving.EngineHostCapabilities.RequestWaits.init -> void
+Elsa.Workflows.Engine.Serving.EngineHostCapabilities.Schedules.get -> bool
+Elsa.Workflows.Engine.Serving.EngineHostCapabilities.Schedules.init -> void
+Elsa.Workflows.Engine.Serving.EngineHostCapabilities.SelfSends.get -> bool
+Elsa.Workflows.Engine.Serving.EngineHostCapabilities.SelfSends.init -> void
+Elsa.Workflows.Engine.Serving.EngineHostCapabilities.Timers.get -> bool
+Elsa.Workflows.Engine.Serving.EngineHostCapabilities.Timers.init -> void
+Elsa.Workflows.Engine.Serving.EngineRuns
+Elsa.Workflows.Engine.Serving.EngineRuns.EngineRuns(Elsa.Workflows.Engine.Contracts.BoundScope! tenant, System.Func<System.Threading.CancellationToken, System.Threading.Tasks.ValueTask<Elsa.Workflows.Engine.Contracts.IActorReads!>>! reads) -> void
+Elsa.Workflows.Engine.Serving.EngineRuns.GetAsync(Elsa.Workflows.Engine.Contracts.ActorRef actor, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<(bool Missing, (Elsa.Workflows.Engine.Contracts.ActorView! View, Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowRunHeader! Run)? Run)>
+Elsa.Workflows.Engine.Serving.EngineRuns.IsWaitingAsync(Elsa.Workflows.Engine.Contracts.ActorRef actor, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<bool>
+Elsa.Workflows.Engine.Serving.EngineRuns.ListAsync(string? definition, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Collections.Generic.IAsyncEnumerable<(Elsa.Workflows.Engine.Contracts.ActorView! View, Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowRunHeader! Run)>!
+Elsa.Workflows.Engine.Serving.EngineRuns.ReadFaultAsync(Elsa.Workflows.Engine.Contracts.ActorRef actor, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<string?>
+Elsa.Workflows.Engine.Serving.EngineRuns.ReadParkInboxAsync(Elsa.Workflows.Engine.Contracts.ActorRef actor, string! selection, Elsa.Workflows.Engine.Contracts.PageToken? from, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Workflows.Engine.Contracts.Page<Elsa.Workflows.Engine.Contracts.ParkInboxEntry!>?>
+Elsa.Workflows.Engine.Serving.EngineRuns.ReadPlaybackAsync(Elsa.Workflows.Engine.Contracts.ActorRef actor, Elsa.Workflows.Engine.Contracts.ActorPlaybackQuery! query, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Workflows.Engine.Contracts.ActorPlaybackPage?>
+Elsa.Workflows.Engine.Serving.EngineRuns.ReadSequencedJournalAsync(Elsa.Workflows.Engine.Contracts.ActorRef actor, long afterSequence, long? upperSequence, int limit, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Workflows.Engine.Contracts.ActorSequencedJournalPage?>
+Elsa.Workflows.Engine.Serving.EngineRuns.ReadTerminalOutputAsync(Elsa.Workflows.Engine.Contracts.ActorRef actor, long endedAt, bool includeValues, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Workflows.Engine.Contracts.ActorTerminalOutput?>
+Elsa.Workflows.Engine.Serving.EngineRuns.SupportsParkInboxAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<bool>
+Elsa.Workflows.Engine.Serving.EngineRuns.SupportsPlaybackAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<bool>
+Elsa.Workflows.Engine.Serving.EngineRuns.SupportsSequencedJournalAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<bool>
+Elsa.Workflows.Engine.Serving.EngineRuns.TailAsync(Elsa.Workflows.Engine.Contracts.ActorRef actor, Elsa.Workflows.Engine.Contracts.PageToken? from = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Workflows.Engine.Contracts.Page<Elsa.Workflows.Engine.Contracts.JournalEntry!>!>
+Elsa.Workflows.Engine.Serving.EngineRuns.Tenant.get -> Elsa.Workflows.Engine.Contracts.BoundScope!
+Elsa.Workflows.Engine.Serving.EngineServedSlot
+Elsa.Workflows.Engine.Serving.EngineServedSlot.<Clone>$() -> Elsa.Workflows.Engine.Serving.EngineServedSlot!
+Elsa.Workflows.Engine.Serving.EngineServedSlot.ActivationId.get -> string!
+Elsa.Workflows.Engine.Serving.EngineServedSlot.ActivationId.init -> void
+Elsa.Workflows.Engine.Serving.EngineServedSlot.Deconstruct(out string! SlotId, out string! DefinitionId, out string! SlotName, out string! ActivationId, out Elsa.Workflows.Engine.Model.Workflow! Workflow, out long Revision) -> void
+Elsa.Workflows.Engine.Serving.EngineServedSlot.DefinitionId.get -> string!
+Elsa.Workflows.Engine.Serving.EngineServedSlot.DefinitionId.init -> void
+Elsa.Workflows.Engine.Serving.EngineServedSlot.EngineServedSlot(string! SlotId, string! DefinitionId, string! SlotName, string! ActivationId, Elsa.Workflows.Engine.Model.Workflow! Workflow, long Revision) -> void
+Elsa.Workflows.Engine.Serving.EngineServedSlot.Equals(Elsa.Workflows.Engine.Serving.EngineServedSlot? other) -> bool
+Elsa.Workflows.Engine.Serving.EngineServedSlot.Revision.get -> long
+Elsa.Workflows.Engine.Serving.EngineServedSlot.Revision.init -> void
+Elsa.Workflows.Engine.Serving.EngineServedSlot.SlotId.get -> string!
+Elsa.Workflows.Engine.Serving.EngineServedSlot.SlotId.init -> void
+Elsa.Workflows.Engine.Serving.EngineServedSlot.SlotName.get -> string!
+Elsa.Workflows.Engine.Serving.EngineServedSlot.SlotName.init -> void
+Elsa.Workflows.Engine.Serving.EngineServedSlot.Workflow.get -> Elsa.Workflows.Engine.Model.Workflow!
+Elsa.Workflows.Engine.Serving.EngineServedSlot.Workflow.init -> void
+Elsa.Workflows.Engine.Serving.EngineServing
+Elsa.Workflows.Engine.Serving.EngineServing.Capabilities.get -> Elsa.Workflows.Engine.Serving.EngineHostCapabilities!
+Elsa.Workflows.Engine.Serving.EngineServing.EngineServing(Elsa.Workflows.Engine.Serving.EngineHostCapabilities? capabilities = null, Elsa.Persistence.Core.Models.PersistenceScope? publicationScope = null) -> void
+Elsa.Workflows.Engine.Serving.EngineServing.Find(string! slotId) -> Elsa.Workflows.Engine.Serving.EngineServedSlot?
+Elsa.Workflows.Engine.Serving.EngineServing.Registry.get -> Elsa.Workflows.Engine.Model.WorkflowRegistry!
+Elsa.Workflows.Engine.Serving.EngineServing.Schedules.get -> Elsa.Workflows.Engine.Model.NativeSchedules!
+Elsa.Workflows.Engine.Serving.EngineServing.ServedWorkflow(string! definition) -> Elsa.Workflows.Engine.Model.ServedDefinition!
+Elsa.Workflows.Engine.Serving.EngineServing.Slots.get -> System.Collections.Generic.IReadOnlyCollection<Elsa.Workflows.Engine.Serving.EngineServedSlot!>!
+Elsa.Workflows.Engine.Serving.EngineTriggerBindingExtractor
+Elsa.Workflows.Engine.Serving.EngineTriggerBindingExtractor.EngineTriggerBindingExtractor(Elsa.Workflows.Engine.Serving.EngineServing? serving = null, Microsoft.Extensions.DependencyInjection.IServiceScopeFactory? scopes = null) -> void
+Elsa.Workflows.Engine.Serving.EngineTriggerBindingExtractor.Extract(Elsa.Workflows.Runtime.Core.Models.WorkflowExecutable! executable) -> System.Collections.Generic.IReadOnlyCollection<Elsa.Workflows.Runtime.Core.Models.WorkflowTriggerBinding!>!
+Elsa.Workflows.Engine.Serving.IScheduleActors
+Elsa.Workflows.Engine.Serving.IScheduleActors.RequiresPublicationClaims.get -> bool
+Elsa.Workflows.Engine.Serving.IScheduleActors.SetAsync(string! key, long revision, Elsa.Workflows.Engine.Model.WorkflowActors.RecurringSchedule! schedule, string! startKey, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
+Elsa.Workflows.Engine.Serving.IScheduleActors.StopAsync(string! key, long revision, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
+Elsa.Workflows.Engine.Serving.NativeExecutableMapper
+Elsa.Workflows.Engine.Serving.NativeMappingRefusedException
+Elsa.Workflows.Engine.Serving.NativeMappingRefusedException.Code.get -> string!
+Elsa.Workflows.Engine.Serving.NativeMappingRefusedException.DisplayName.get -> string?
+Elsa.Workflows.Engine.Serving.NativeMappingRefusedException.Input.get -> string?
+Elsa.Workflows.Engine.Serving.NativeMappingRefusedException.NativeMappingRefusedException(string! code, string! node, string? input, string! reason, string? displayName = null) -> void
+Elsa.Workflows.Engine.Serving.NativeMappingRefusedException.Node.get -> string!
+Elsa.Workflows.Engine.Serving.NativeMappingRefusedException.Reason.get -> string!
+Elsa.Workflows.Engine.Serving.RuntimeManagedScheduleActors
+Elsa.Workflows.Engine.Serving.RuntimeManagedScheduleActors.RequiresPublicationClaims.get -> bool
+Elsa.Workflows.Engine.Serving.RuntimeManagedScheduleActors.RuntimeManagedScheduleActors() -> void
+Elsa.Workflows.Engine.Serving.RuntimeManagedScheduleActors.SetAsync(string! key, long revision, Elsa.Workflows.Engine.Model.WorkflowActors.RecurringSchedule! schedule, string! startKey, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
+Elsa.Workflows.Engine.Serving.RuntimeManagedScheduleActors.StopAsync(string! key, long revision, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
+Elsa.Workflows.Engine.Serving.UnavailableScheduleActors
+Elsa.Workflows.Engine.Serving.UnavailableScheduleActors.Reason.get -> string!
+Elsa.Workflows.Engine.Serving.UnavailableScheduleActors.SetAsync(string! key, long revision, Elsa.Workflows.Engine.Model.WorkflowActors.RecurringSchedule! schedule, string! startKey, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
+Elsa.Workflows.Engine.Serving.UnavailableScheduleActors.StopAsync(string! key, long revision, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
+Elsa.Workflows.Engine.Serving.UnavailableScheduleActors.UnavailableScheduleActors(string! reason) -> void
+Elsa.Workflows.Engine.Serving.WorkflowsEngineFeature
+Elsa.Workflows.Engine.Serving.WorkflowsEngineFeature.DefaultPersistenceMode.get -> Elsa.Workflows.Runtime.Core.Models.PersistenceMode
+Elsa.Workflows.Engine.Serving.WorkflowsEngineFeature.DefaultPersistenceMode.set -> void
+Elsa.Workflows.Engine.Serving.WorkflowsEngineFeature.WorkflowsEngineFeature() -> void
+const Elsa.Workflows.Engine.Serving.EngineActivationCoordinator.FailedRetireReason = "activation-failed" -> string!
+const Elsa.Workflows.Engine.Serving.EngineActivationCoordinator.ReplacedRetireReason = "activation-replaced" -> string!
+const Elsa.Workflows.Engine.Serving.EngineHostCapabilities.SchedulesUnavailable = "This host does not support managed recurring starts. Remove the recurring trigger or use another workflow start." -> string!
+const Elsa.Workflows.Engine.Serving.EngineServing.DefaultSlotName = "default" -> string!
+const Elsa.Workflows.Engine.Serving.NativeMappingRefusedException.ActivationStrategyUnsupported = "activation-strategy-unsupported" -> string!
+const Elsa.Workflows.Engine.Serving.NativeMappingRefusedException.ActivityUnsupported = "activity-unsupported" -> string!
+const Elsa.Workflows.Engine.Serving.NativeMappingRefusedException.BindingUnsupported = "binding-unsupported" -> string!
+const Elsa.Workflows.Engine.Serving.NativeMappingRefusedException.PersistenceModeUnsupported = "persistence-mode-unsupported" -> string!
+const Elsa.Workflows.Engine.Serving.WorkflowsEngineFeature.DefaultCoordinatorTypeName = "Elsa.Workflows.Runtime.Services.Executables.WorkflowActivationCoordinator" -> string!
+const Elsa.Workflows.Engine.Serving.WorkflowsEngineFeature.DefaultExtractorTypeName = "Elsa.Workflows.Runtime.Services.Triggers.WorkflowTriggerBindingExtractor" -> string!
+const Elsa.Workflows.Engine.Serving.WorkflowsEngineFeature.FeatureName = "WorkflowsEngine" -> string!
+override Elsa.Workflows.Engine.Serving.EngineHostCapabilities.Equals(object? obj) -> bool
+override Elsa.Workflows.Engine.Serving.EngineHostCapabilities.GetHashCode() -> int
+override Elsa.Workflows.Engine.Serving.EngineHostCapabilities.ToString() -> string!
+override Elsa.Workflows.Engine.Serving.EngineServedSlot.Equals(object? obj) -> bool
+override Elsa.Workflows.Engine.Serving.EngineServedSlot.GetHashCode() -> int
+override Elsa.Workflows.Engine.Serving.EngineServedSlot.ToString() -> string!
+static Elsa.Workflows.Engine.Serving.EngineHostCapabilities.All.get -> Elsa.Workflows.Engine.Serving.EngineHostCapabilities!
+static Elsa.Workflows.Engine.Serving.EngineHostCapabilities.operator !=(Elsa.Workflows.Engine.Serving.EngineHostCapabilities? left, Elsa.Workflows.Engine.Serving.EngineHostCapabilities? right) -> bool
+static Elsa.Workflows.Engine.Serving.EngineHostCapabilities.operator ==(Elsa.Workflows.Engine.Serving.EngineHostCapabilities? left, Elsa.Workflows.Engine.Serving.EngineHostCapabilities? right) -> bool
+static Elsa.Workflows.Engine.Serving.EngineServedSlot.operator !=(Elsa.Workflows.Engine.Serving.EngineServedSlot? left, Elsa.Workflows.Engine.Serving.EngineServedSlot? right) -> bool
+static Elsa.Workflows.Engine.Serving.EngineServedSlot.operator ==(Elsa.Workflows.Engine.Serving.EngineServedSlot? left, Elsa.Workflows.Engine.Serving.EngineServedSlot? right) -> bool
+static Elsa.Workflows.Engine.Serving.NativeExecutableMapper.Map(Elsa.Workflows.Runtime.Core.Models.WorkflowExecutable! executable) -> Elsa.Workflows.Engine.Model.Workflow!
+static Elsa.Workflows.Engine.Serving.NativeExecutableMapper.Map(Elsa.Workflows.Runtime.Core.Models.WorkflowExecutable! executable, Elsa.Workflows.Engine.Serving.EngineHostCapabilities! capabilities) -> Elsa.Workflows.Engine.Model.Workflow!
+static Elsa.Workflows.Engine.Serving.NativeExecutableMapper.MapStoredAsync(Elsa.Workflows.Runtime.Core.Contracts.IWorkflowExecutableStore! executables, Elsa.Activities.IActivityRegistry! activityRegistry, string! artifactId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Workflows.Engine.Model.Workflow?>
+static Elsa.Workflows.Engine.Serving.NativeExecutableMapper.MapStoredAsync(Elsa.Workflows.Runtime.Core.Contracts.IWorkflowExecutableStore! executables, string! artifactId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Workflows.Engine.Model.Workflow?>
+static Elsa.Workflows.Engine.Serving.WorkflowsEngineFeature.IsComposedIn(System.IServiceProvider! shellServices) -> bool
+virtual Elsa.Workflows.Engine.Serving.WorkflowsEngineFeature.ConfigureServices(Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> void
+virtual Elsa.Workflows.Engine.Serving.WorkflowsEngineFeature.PostConfigureServices(Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> void

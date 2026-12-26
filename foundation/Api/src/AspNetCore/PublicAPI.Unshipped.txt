@@ -1,0 +1,123 @@
+#nullable enable
+Elsa.Api.AspNetCore.AllowPublicAttribute
+Elsa.Api.AspNetCore.AllowPublicAttribute.AllowPublicAttribute(string! category, string! reason) -> void
+Elsa.Api.AspNetCore.AllowPublicAttribute.Apply(Microsoft.AspNetCore.Builder.IEndpointConventionBuilder! builder) -> void
+Elsa.Api.AspNetCore.AllowPublicAttribute.Category.get -> string!
+Elsa.Api.AspNetCore.AllowPublicAttribute.Reason.get -> string!
+Elsa.Api.AspNetCore.ElsaEndpointConventions
+Elsa.Api.AspNetCore.ElsaEndpointGroupExtensions
+Elsa.Api.AspNetCore.ElsaEndpointsServiceCollectionExtensions
+Elsa.Api.AspNetCore.ElsaFallbackEndpointProblemWriter
+Elsa.Api.AspNetCore.ElsaFallbackEndpointProblemWriter.ElsaFallbackEndpointProblemWriter() -> void
+Elsa.Api.AspNetCore.ElsaFallbackEndpointProblemWriter.WriteAsync(Microsoft.AspNetCore.Http.HttpContext! context, MinimalEndpoints.EndpointProblem! problem) -> System.Threading.Tasks.Task!
+Elsa.Api.AspNetCore.EndpointAuthoringMetadata
+Elsa.Api.AspNetCore.EndpointAuthoringMetadata.<Clone>$() -> Elsa.Api.AspNetCore.EndpointAuthoringMetadata!
+Elsa.Api.AspNetCore.EndpointAuthoringMetadata.EndpointAuthoringMetadata(string! model) -> void
+Elsa.Api.AspNetCore.EndpointAuthoringMetadata.Equals(Elsa.Api.AspNetCore.EndpointAuthoringMetadata? other) -> bool
+Elsa.Api.AspNetCore.EndpointAuthoringMetadata.Model.get -> string!
+Elsa.Api.AspNetCore.EndpointAuthoringModels
+Elsa.Api.AspNetCore.EndpointHostCredentialEnforcementMetadata
+Elsa.Api.AspNetCore.EndpointHostCredentialEnforcementMetadata.<Clone>$() -> Elsa.Api.AspNetCore.EndpointHostCredentialEnforcementMetadata!
+Elsa.Api.AspNetCore.EndpointHostCredentialEnforcementMetadata.Credential.get -> string!
+Elsa.Api.AspNetCore.EndpointHostCredentialEnforcementMetadata.EndpointHostCredentialEnforcementMetadata(string! credential, string! owner) -> void
+Elsa.Api.AspNetCore.EndpointHostCredentialEnforcementMetadata.Equals(Elsa.Api.AspNetCore.EndpointHostCredentialEnforcementMetadata? other) -> bool
+Elsa.Api.AspNetCore.EndpointHostCredentialEnforcementMetadata.Owner.get -> string!
+Elsa.Api.AspNetCore.EndpointOwnerKind
+Elsa.Api.AspNetCore.EndpointOwnerKind.DynamicShell = 2 -> Elsa.Api.AspNetCore.EndpointOwnerKind
+Elsa.Api.AspNetCore.EndpointOwnerKind.Host = 0 -> Elsa.Api.AspNetCore.EndpointOwnerKind
+Elsa.Api.AspNetCore.EndpointOwnerKind.Module = 1 -> Elsa.Api.AspNetCore.EndpointOwnerKind
+Elsa.Api.AspNetCore.EndpointOwnershipMetadata
+Elsa.Api.AspNetCore.EndpointOwnershipMetadata.<Clone>$() -> Elsa.Api.AspNetCore.EndpointOwnershipMetadata!
+Elsa.Api.AspNetCore.EndpointOwnershipMetadata.EndpointOwnershipMetadata(Elsa.Api.AspNetCore.EndpointOwnerKind kind, string! ownerId, string? shellId = null, int? generation = null) -> void
+Elsa.Api.AspNetCore.EndpointOwnershipMetadata.EndpointOwnershipMetadata(string! ownerId) -> void
+Elsa.Api.AspNetCore.EndpointOwnershipMetadata.Equals(Elsa.Api.AspNetCore.EndpointOwnershipMetadata? other) -> bool
+Elsa.Api.AspNetCore.EndpointOwnershipMetadata.Generation.get -> int?
+Elsa.Api.AspNetCore.EndpointOwnershipMetadata.Kind.get -> Elsa.Api.AspNetCore.EndpointOwnerKind
+Elsa.Api.AspNetCore.EndpointOwnershipMetadata.Owner.get -> string!
+Elsa.Api.AspNetCore.EndpointOwnershipMetadata.OwnerId.get -> string!
+Elsa.Api.AspNetCore.EndpointOwnershipMetadata.ShellId.get -> string?
+Elsa.Api.AspNetCore.EndpointOwnershipValidator
+Elsa.Api.AspNetCore.EndpointOwnershipViolationCategory
+Elsa.Api.AspNetCore.EndpointOwnershipViolationCategory.DuplicateOwnership = 1 -> Elsa.Api.AspNetCore.EndpointOwnershipViolationCategory
+Elsa.Api.AspNetCore.EndpointOwnershipViolationCategory.MissingOwnership = 0 -> Elsa.Api.AspNetCore.EndpointOwnershipViolationCategory
+Elsa.Api.AspNetCore.EndpointSecurityDispositionKind
+Elsa.Api.AspNetCore.EndpointSecurityDispositionKind.HostCredential = 2 -> Elsa.Api.AspNetCore.EndpointSecurityDispositionKind
+Elsa.Api.AspNetCore.EndpointSecurityDispositionKind.NamedPolicy = 3 -> Elsa.Api.AspNetCore.EndpointSecurityDispositionKind
+Elsa.Api.AspNetCore.EndpointSecurityDispositionKind.Permission = 0 -> Elsa.Api.AspNetCore.EndpointSecurityDispositionKind
+Elsa.Api.AspNetCore.EndpointSecurityDispositionKind.Public = 1 -> Elsa.Api.AspNetCore.EndpointSecurityDispositionKind
+Elsa.Api.AspNetCore.EndpointSecurityDispositionMetadata
+Elsa.Api.AspNetCore.EndpointSecurityDispositionMetadata.<Clone>$() -> Elsa.Api.AspNetCore.EndpointSecurityDispositionMetadata!
+Elsa.Api.AspNetCore.EndpointSecurityDispositionMetadata.Category.get -> string?
+Elsa.Api.AspNetCore.EndpointSecurityDispositionMetadata.EndpointSecurityDispositionMetadata(Elsa.Api.AspNetCore.EndpointSecurityDispositionKind kind, string? value = null, string? owner = null, string? category = null, string? reason = null) -> void
+Elsa.Api.AspNetCore.EndpointSecurityDispositionMetadata.Equals(Elsa.Api.AspNetCore.EndpointSecurityDispositionMetadata? other) -> bool
+Elsa.Api.AspNetCore.EndpointSecurityDispositionMetadata.Kind.get -> Elsa.Api.AspNetCore.EndpointSecurityDispositionKind
+Elsa.Api.AspNetCore.EndpointSecurityDispositionMetadata.Owner.get -> string?
+Elsa.Api.AspNetCore.EndpointSecurityDispositionMetadata.Reason.get -> string?
+Elsa.Api.AspNetCore.EndpointSecurityDispositionMetadata.Value.get -> string?
+Elsa.Api.AspNetCore.ManagementApiKeyAuthentication
+Elsa.Api.AspNetCore.SchemaWriteRefusalProblem
+Elsa.Api.AspNetCore.UnownedEndpointException
+Elsa.Api.AspNetCore.UnownedEndpointException.Category.get -> Elsa.Api.AspNetCore.EndpointOwnershipViolationCategory
+Elsa.Api.AspNetCore.UnownedEndpointException.Endpoint.get -> string!
+Elsa.Api.AspNetCore.UnownedEndpointException.UnownedEndpointException(Elsa.Api.AspNetCore.EndpointOwnershipViolationCategory category, string! endpoint, string! detail) -> void
+Elsa.Api.AspNetCore.WorkflowHttpEndpointSettings
+Elsa.Api.AspNetCore.WorkflowHttpEndpointSettings.BasePath.get -> string!
+Elsa.Api.AspNetCore.WorkflowHttpEndpointSettings.HandleTimeoutAsync.get -> System.Func<Microsoft.AspNetCore.Http.HttpContext!, System.Exception!, System.Threading.CancellationToken, System.Threading.Tasks.ValueTask>!
+Elsa.Api.AspNetCore.WorkflowHttpEndpointSettings.MaxRequestBodyBytes.get -> long
+Elsa.Api.AspNetCore.WorkflowHttpEndpointSettings.SyncRequestTimeout.get -> System.TimeSpan
+Elsa.Api.AspNetCore.WorkflowHttpEndpointSettings.WorkflowHttpEndpointSettings(string! basePath, System.TimeSpan syncRequestTimeout, long maxRequestBodyBytes, System.Func<Microsoft.AspNetCore.Http.HttpContext!, System.Exception!, System.Threading.CancellationToken, System.Threading.Tasks.ValueTask>! handleTimeoutAsync) -> void
+const Elsa.Api.AspNetCore.EndpointAuthoringModels.FastEndpoints = "FastEndpoints" -> string!
+const Elsa.Api.AspNetCore.EndpointAuthoringModels.MinimalApi = "Minimal API" -> string!
+const Elsa.Api.AspNetCore.EndpointAuthoringModels.Mvc = "MVC" -> string!
+const Elsa.Api.AspNetCore.ManagementApiKeyAuthentication.ConfigurationKey = "Elsa:ModuleManagement:ApiKey" -> string!
+const Elsa.Api.AspNetCore.ManagementApiKeyAuthentication.HeaderName = "X-Elsa-Module-Management-Key" -> string!
+const Elsa.Api.AspNetCore.SchemaWriteRefusalProblem.StatusCode = 409 -> int
+override Elsa.Api.AspNetCore.EndpointAuthoringMetadata.Equals(object? obj) -> bool
+override Elsa.Api.AspNetCore.EndpointAuthoringMetadata.GetHashCode() -> int
+override Elsa.Api.AspNetCore.EndpointAuthoringMetadata.ToString() -> string!
+override Elsa.Api.AspNetCore.EndpointHostCredentialEnforcementMetadata.Equals(object? obj) -> bool
+override Elsa.Api.AspNetCore.EndpointHostCredentialEnforcementMetadata.GetHashCode() -> int
+override Elsa.Api.AspNetCore.EndpointHostCredentialEnforcementMetadata.ToString() -> string!
+override Elsa.Api.AspNetCore.EndpointOwnershipMetadata.Equals(object? obj) -> bool
+override Elsa.Api.AspNetCore.EndpointOwnershipMetadata.GetHashCode() -> int
+override Elsa.Api.AspNetCore.EndpointOwnershipMetadata.ToString() -> string!
+override Elsa.Api.AspNetCore.EndpointSecurityDispositionMetadata.Equals(object? obj) -> bool
+override Elsa.Api.AspNetCore.EndpointSecurityDispositionMetadata.GetHashCode() -> int
+override Elsa.Api.AspNetCore.EndpointSecurityDispositionMetadata.ToString() -> string!
+static Elsa.Api.AspNetCore.ElsaEndpointConventions.AllowPublic<TBuilder>(this TBuilder builder, string! category, string! reason) -> TBuilder
+static Elsa.Api.AspNetCore.ElsaEndpointConventions.RequireHostCredential<TBuilder>(this TBuilder builder, string! credential, string! owner) -> TBuilder
+static Elsa.Api.AspNetCore.ElsaEndpointConventions.RequireNamedPolicy<TBuilder>(this TBuilder builder, string! policy, string! owner) -> TBuilder
+static Elsa.Api.AspNetCore.ElsaEndpointConventions.WithAuthoringModel<TBuilder>(this TBuilder builder, string! model) -> TBuilder
+static Elsa.Api.AspNetCore.ElsaEndpointConventions.WithDynamicShellOwner<TBuilder>(this TBuilder builder, string! owner, string! shellId, int generation) -> TBuilder
+static Elsa.Api.AspNetCore.ElsaEndpointConventions.WithElsaJsonResponseHeaders<TBuilder>(this TBuilder builder, bool normalizeContentType = true) -> TBuilder
+static Elsa.Api.AspNetCore.ElsaEndpointConventions.WithHostApplicationOpenApiTag<TBuilder>(this TBuilder builder, System.IServiceProvider! services) -> TBuilder
+static Elsa.Api.AspNetCore.ElsaEndpointConventions.WithHostCredentialEnforcement<TBuilder>(this TBuilder builder, string! credential, string! owner) -> TBuilder
+static Elsa.Api.AspNetCore.ElsaEndpointConventions.WithHostOwner<TBuilder>(this TBuilder builder, string! owner) -> TBuilder
+static Elsa.Api.AspNetCore.ElsaEndpointConventions.WithModuleOperation<TBuilder>(this TBuilder builder, string! name, string! owner, System.Type? responseType = null, System.Type? requestType = null, string![]? accepts = null, int? responseStatus = null, string? tag = null, bool documentAuthResponses = true, string? successContentType = null) -> TBuilder
+static Elsa.Api.AspNetCore.ElsaEndpointConventions.WithOwner<TBuilder>(this TBuilder builder, string! owner) -> TBuilder
+static Elsa.Api.AspNetCore.ElsaEndpointConventions.WithSecurityDisposition<TBuilder>(this TBuilder builder, Elsa.Api.AspNetCore.EndpointSecurityDispositionMetadata! disposition) -> TBuilder
+static Elsa.Api.AspNetCore.ElsaEndpointGroupExtensions.MapOperation<TMessage>(this MinimalEndpoints.EndpointGroup! api, string! method, string! pattern, string! operation, MinimalEndpoints.EndpointBodyMode? bodyMode, string![]? accepts, System.Type? responseType, int successStatus, int? documentedStatus, System.Func<Microsoft.AspNetCore.Http.HttpContext!, TMessage, System.Threading.CancellationToken, System.Threading.Tasks.Task!>! dispatch, bool strictTypedParsing = false, string? name = null, bool documentAuthResponses = true) -> Microsoft.AspNetCore.Builder.IEndpointConventionBuilder!
+static Elsa.Api.AspNetCore.ElsaEndpointGroupExtensions.MapUnboundOperation(this MinimalEndpoints.EndpointGroup! api, string! method, string! pattern, string! operation, System.Type? responseType, int successStatus, int? documentedStatus, System.Func<Microsoft.AspNetCore.Http.HttpContext!, System.Threading.Tasks.Task!>! dispatch, string? name = null, bool documentAuthResponses = true, string? successContentType = null, bool containFailures = true) -> Microsoft.AspNetCore.Builder.IEndpointConventionBuilder!
+static Elsa.Api.AspNetCore.ElsaEndpointsServiceCollectionExtensions.AddElsaEndpoints(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
+static Elsa.Api.AspNetCore.ElsaEndpointsServiceCollectionExtensions.AddElsaJsonResponseHeaders(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
+static Elsa.Api.AspNetCore.EndpointAuthoringMetadata.operator !=(Elsa.Api.AspNetCore.EndpointAuthoringMetadata? left, Elsa.Api.AspNetCore.EndpointAuthoringMetadata? right) -> bool
+static Elsa.Api.AspNetCore.EndpointAuthoringMetadata.operator ==(Elsa.Api.AspNetCore.EndpointAuthoringMetadata? left, Elsa.Api.AspNetCore.EndpointAuthoringMetadata? right) -> bool
+static Elsa.Api.AspNetCore.EndpointHostCredentialEnforcementMetadata.operator !=(Elsa.Api.AspNetCore.EndpointHostCredentialEnforcementMetadata? left, Elsa.Api.AspNetCore.EndpointHostCredentialEnforcementMetadata? right) -> bool
+static Elsa.Api.AspNetCore.EndpointHostCredentialEnforcementMetadata.operator ==(Elsa.Api.AspNetCore.EndpointHostCredentialEnforcementMetadata? left, Elsa.Api.AspNetCore.EndpointHostCredentialEnforcementMetadata? right) -> bool
+static Elsa.Api.AspNetCore.EndpointOwnershipMetadata.DynamicShell(string! ownerId, string! shellId, int generation) -> Elsa.Api.AspNetCore.EndpointOwnershipMetadata!
+static Elsa.Api.AspNetCore.EndpointOwnershipMetadata.Host(string! ownerId) -> Elsa.Api.AspNetCore.EndpointOwnershipMetadata!
+static Elsa.Api.AspNetCore.EndpointOwnershipMetadata.Module(string! ownerId) -> Elsa.Api.AspNetCore.EndpointOwnershipMetadata!
+static Elsa.Api.AspNetCore.EndpointOwnershipMetadata.operator !=(Elsa.Api.AspNetCore.EndpointOwnershipMetadata? left, Elsa.Api.AspNetCore.EndpointOwnershipMetadata? right) -> bool
+static Elsa.Api.AspNetCore.EndpointOwnershipMetadata.operator ==(Elsa.Api.AspNetCore.EndpointOwnershipMetadata? left, Elsa.Api.AspNetCore.EndpointOwnershipMetadata? right) -> bool
+static Elsa.Api.AspNetCore.EndpointOwnershipValidator.Validate(Microsoft.AspNetCore.Builder.EndpointBuilder! builder) -> Elsa.Api.AspNetCore.EndpointOwnershipMetadata!
+static Elsa.Api.AspNetCore.EndpointSecurityDispositionMetadata.HostCredential(string! credential, string! owner) -> Elsa.Api.AspNetCore.EndpointSecurityDispositionMetadata!
+static Elsa.Api.AspNetCore.EndpointSecurityDispositionMetadata.NamedPolicy(string! policy, string! owner) -> Elsa.Api.AspNetCore.EndpointSecurityDispositionMetadata!
+static Elsa.Api.AspNetCore.EndpointSecurityDispositionMetadata.Permission(string! permission) -> Elsa.Api.AspNetCore.EndpointSecurityDispositionMetadata!
+static Elsa.Api.AspNetCore.EndpointSecurityDispositionMetadata.Public(string! category, string! reason) -> Elsa.Api.AspNetCore.EndpointSecurityDispositionMetadata!
+static Elsa.Api.AspNetCore.EndpointSecurityDispositionMetadata.operator !=(Elsa.Api.AspNetCore.EndpointSecurityDispositionMetadata? left, Elsa.Api.AspNetCore.EndpointSecurityDispositionMetadata? right) -> bool
+static Elsa.Api.AspNetCore.EndpointSecurityDispositionMetadata.operator ==(Elsa.Api.AspNetCore.EndpointSecurityDispositionMetadata? left, Elsa.Api.AspNetCore.EndpointSecurityDispositionMetadata? right) -> bool
+static Elsa.Api.AspNetCore.ManagementApiKeyAuthentication.KeysEqual(string! expected, string! actual) -> bool
+static Elsa.Api.AspNetCore.ManagementApiKeyAuthentication.RequireAsync(Microsoft.AspNetCore.Http.EndpointFilterInvocationContext! context, Microsoft.AspNetCore.Http.EndpointFilterDelegate! next) -> System.Threading.Tasks.ValueTask<object?>
+static Elsa.Api.AspNetCore.ManagementApiKeyAuthentication.Validate(Microsoft.AspNetCore.Http.HttpContext! httpContext) -> Microsoft.AspNetCore.Http.IResult?
+static Elsa.Api.AspNetCore.SchemaWriteRefusalProblem.For(Elsa.Primitives.Exceptions.SchemaWriteRefusedException! refusal) -> MinimalEndpoints.EndpointProblem!
+static readonly Elsa.Api.AspNetCore.ElsaEndpointConventions.ElsaModuleOperation -> MinimalEndpoints.EndpointOperationConvention!
