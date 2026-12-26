@@ -1,5 +1,6 @@
 using Elsa.Persistence.EntityFramework;
 using Elsa.Persistence.EntityFramework.SchemaFinalization;
+using Elsa.Persistence.EntityFramework.Tests;
 using Elsa.Persistence.Schema.SchemaFinalization;
 using Elsa.Persistence.Core.Contracts;
 using Elsa.Workflows.Runtime.Core.Contracts;
@@ -75,6 +76,21 @@ public sealed class RuntimeArtifactFenceTests
         await using var context = fixture.Open();
         Assert.Throws<EfSchemaWriteRefusedException>(() => RuntimeSchemaWriteVersion.Artifact(context, "1.2.0"));
         Assert.Throws<InvalidOperationException>(() => RuntimeSchemaWriteVersion.For(context, "UnknownArtifactFamily", "1.0.0"));
+    }
+
+    [Fact]
+    public async Task A_host_cannot_start_a_test_run_once_a_later_version_of_its_scope_is_finalized()
+    {
+        await using var fixture = await Fixture.Create();
+        await using var context = fixture.Open();
+        var scopes = new EfWorkflowTestScopeStore(context, new Accessor(), new NoTokens());
+        var scope = new WorkflowTestScope("refused-start", Now.AddMinutes(5), Scope.Value, new(WorkflowExecutionPartition.DefaultValue));
+        await scopes.CreateAsync(scope, Now);
+        await fixture.FinalizeNewerAsync(RuntimeWorkflowTestScopeEfModule.SchemaFamily, RuntimeWorkflowTestScopeEfModule.SchemaVersion);
+
+        await Assert.ThrowsAsync<EfSchemaFamilyWritesRefusedException>(() => scopes.BeginInlineStartAsync(scope, () => Now).AsTask());
+
+        Assert.Null((await scopes.FindAsync(scope.ScopeId))!.InlineStart);
     }
 
     [Fact]
@@ -297,6 +313,13 @@ public sealed class RuntimeArtifactFenceTests
             EfSchemaWriteGateInterceptor.EnsureAdded(builder);
             if (failure is not null) builder.AddInterceptors(failure);
             return new(builder.Options);
+        }
+        /// <summary>What a newer host leaves behind: the family finalized at a version this one cannot read, and seen by its gate.</summary>
+        public async Task FinalizeNewerAsync(string family, string current)
+        {
+            await using var context = Open();
+            await EfSchemaFinalizationTestSupport.FinalizeAsync(new EfSchemaFinalizationStore(context), family, [current, "99.0.0"], "99.0.0");
+            await gate.RefreshAsync(context);
         }
         public async ValueTask DisposeAsync() { await services.DisposeAsync(); await connection.DisposeAsync(); }
     }

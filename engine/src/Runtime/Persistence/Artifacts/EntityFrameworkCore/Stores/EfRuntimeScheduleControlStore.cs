@@ -215,7 +215,7 @@ internal sealed partial class EfRuntimeScheduleControlStore(RuntimeDbContext con
 
     private static RuntimeScheduleControl Read(RuntimeScheduleControlEntity row, PersistenceScope physicalScope)
     {
-        if (row.Revision <= 0 || EfSchemaVersion.NotReadable(RuntimeScheduleControlEfModule.Chain, row.SchemaVersion))
+        if (EfSchemaVersion.NotReadable(RuntimeScheduleControlEfModule.Chain, row.SchemaVersion) || row.Revision <= 0)
             throw InvalidControl();
         var control = RuntimeArtifactJson.Deserialize<RuntimeScheduleControl>(row.ContentJson);
         if (control.Scope is null || control.Scope.Persistence != physicalScope || control.Revision != row.Revision ||

@@ -170,7 +170,7 @@ It comes from the module's own `[EfModule]` declaration, not from a magic base-c
 
 ## Applying out of process
 
-Applying, validating and repairing any module — Secrets included — goes through the same commands:
+Applying and validating any module goes through the same commands:
 
 ```bash
 bash tools/ef/module-migrate.sh pending 'Secrets.*'
@@ -179,9 +179,9 @@ bash tools/ef/module-migrate.sh validate PostgreSql --connection-env ELSA_EF_CON
 ```
 
 The connection is never an argument: `--connection-env NAME` reads it from the environment and
-`--connection-stdin` reads it from stdin. A module that declares a
-post-migration action is repaired with `dotnet elsa persistence post-migrate --host <host>`, which has no shim command.
-An operator with a packaged host runs the CLI against the host for all of these.
+`--connection-stdin` reads it from stdin. A module that declares a post-migration action is repaired with
+`dotnet elsa persistence post-migrate --host <host>`, which has no shim command. An operator with a packaged
+host runs the CLI against the host for all of these.
 
 ## What the checks mean
 

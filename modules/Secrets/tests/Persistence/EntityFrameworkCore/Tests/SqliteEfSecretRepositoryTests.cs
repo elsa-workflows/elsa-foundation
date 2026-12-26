@@ -373,9 +373,12 @@ public sealed class SqliteEfSecretRepositoryTests
         await fixture.Context.SaveChangesAsync();
         fixture.Context.ChangeTracker.Clear();
 
-        await Assert.ThrowsAsync<InvalidOperationException>(() => fixture.Repository.FindAsync("tenant-a", "payments.api").AsTask());
-        await Assert.ThrowsAsync<InvalidOperationException>(() => fixture.Repository.FindWithRevisionAsync("tenant-a", "payments.api").AsTask());
-        await Assert.ThrowsAsync<InvalidOperationException>(() => fixture.Repository.ListPageAsync("tenant-a", new SecretRepositoryListRequest()).AsTask());
+        await AssertRefusedAsync(() => fixture.Repository.FindAsync("tenant-a", "payments.api").AsTask());
+        await AssertRefusedAsync(() => fixture.Repository.FindWithRevisionAsync("tenant-a", "payments.api").AsTask());
+        await AssertRefusedAsync(() => fixture.Repository.ListPageAsync("tenant-a", new SecretRepositoryListRequest()).AsTask());
+
+        static async Task AssertRefusedAsync(Func<Task> read) =>
+            Assert.Equal("The stored secret does not match the key of its row.", (await Assert.ThrowsAsync<InvalidOperationException>(read)).Message);
     }
 
     [Fact]
