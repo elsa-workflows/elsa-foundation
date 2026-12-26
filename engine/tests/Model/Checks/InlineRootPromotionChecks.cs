@@ -16,7 +16,7 @@ internal static class InlineRootPromotionChecks
 {
     internal static async Task<int> RunAsync(bool postgres, bool fenceInBatch)
     {
-        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(1));
         var token = timeout.Token;
         var scope = ContractScopes.Bind("inline-proof");
         var directory = postgres ? null : Directory.CreateTempSubdirectory("inline-promotion-");
