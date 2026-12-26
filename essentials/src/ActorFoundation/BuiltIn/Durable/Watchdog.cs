@@ -35,19 +35,19 @@ public sealed class Watchdog
     /// <summary>The store as the host's Workers use it: its owner-path calls are watched; every other call goes through as it is.</summary>
     public IKernelStore Watch(IKernelStore store) => new WatchedStore(this, store);
 
-    private sealed class Call(string what, long started)
+    private sealed class Call(string what, long started, CancellationTokenSource close)
     {
         public string What => what;
         public long Started => started;
         public long? ClosedAt, LeftAt;
         public bool Ended;
-        public readonly CancellationTokenSource Close = new();
-        public readonly TaskCompletionSource Leave = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public CancellationTokenSource Close => close;
+        public TaskCompletionSource Leave { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
     }
 
     internal async ValueTask<T> RunAsync<T>(string what, CancellationToken cancellationToken, Func<CancellationToken, ValueTask<T>> call)
     {
-        var entry = new Call(what, _monotonic());
+        var entry = new Call(what, _monotonic(), CancellationTokenSource.CreateLinkedTokenSource(cancellationToken));
         lock (_calls) _calls.Add(entry);
         try
         {
@@ -68,7 +68,7 @@ public sealed class Watchdog
     // Keeps the token alive until the call itself ends, which can be long after its caller has gone on.
     private static async Task<T> CallAsync<T>(Call entry, CancellationToken cancellationToken, Func<CancellationToken, ValueTask<T>> call)
     {
-        using var close = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, entry.Close.Token);
+        using var close = entry.Close;
         try { return await call(close.Token); }
         // The link is this watchdog's own: a cancellation of its caller reached the call through it, so it is reported on
         // the caller's token, and the caller can tell its own cancellation by token (RuntimeNode tells a kill so).
