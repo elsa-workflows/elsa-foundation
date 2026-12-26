@@ -1,6 +1,8 @@
 #nullable enable
 Elsa.Foundation.Identity.AspNetCoreIdentity.EntityFrameworkCore.AspNetCoreIdentityEntityFrameworkCoreFeature
 Elsa.Foundation.Identity.AspNetCoreIdentity.EntityFrameworkCore.AspNetCoreIdentityEntityFrameworkCoreFeature.AspNetCoreIdentityEntityFrameworkCoreFeature() -> void
+Elsa.Foundation.Identity.AspNetCoreIdentity.EntityFrameworkCore.AspNetCoreIdentityEntityFrameworkCoreFeature.AllowCrossSiteCookies.get -> bool
+Elsa.Foundation.Identity.AspNetCoreIdentity.EntityFrameworkCore.AspNetCoreIdentityEntityFrameworkCoreFeature.AllowCrossSiteCookies.set -> void
 Elsa.Foundation.Identity.AspNetCoreIdentity.EntityFrameworkCore.AspNetCoreIdentityEntityFrameworkCoreFeature.ConnectionName.get -> string?
 Elsa.Foundation.Identity.AspNetCoreIdentity.EntityFrameworkCore.AspNetCoreIdentityEntityFrameworkCoreFeature.ConnectionName.set -> void
 Elsa.Foundation.Identity.AspNetCoreIdentity.EntityFrameworkCore.AspNetCoreIdentityEntityFrameworkCoreFeature.ConnectionString.get -> string?

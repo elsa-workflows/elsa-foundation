@@ -11,8 +11,11 @@ using Elsa.Foundation.Identity.Persistence.EntityFrameworkCore;
 using Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.DependencyInjection;
 using Elsa.Foundation.Identity.AspNetCoreIdentity.Models;
 using Elsa.Foundation.Identity.AspNetCoreIdentity.Seeding;
+using Microsoft.AspNetCore.Authentication.Cookies;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
 
 namespace Elsa.Foundation.Identity.Tests.AspNetCoreIdentity;
 
@@ -49,7 +52,37 @@ public sealed class AspNetCoreIdentityRegistrationTests : IAsyncDisposable
         Assert.DoesNotContain(provider.GetServices<IShellInitializer>(), x => x is EfCoreIdentitySeeder);
     }
 
-    // Kept beside the composition test: conditional registration, a configured admin registers the seeder outside development.
+    [Fact]
+    public void Cross_site_cookie_mode_requires_https()
+    {
+        var feature = NewFeature(isDevelopmentOrDemo: true);
+        feature.AllowCrossSiteCookies = true;
+
+        var services = CreateServices();
+        feature.ConfigureServices(services);
+
+        using var provider = services.BuildServiceProvider();
+        var cookie = provider.GetRequiredService<IOptionsMonitor<CookieAuthenticationOptions>>()
+            .Get(AspNetCoreIdentityDefaults.CookieScheme).Cookie;
+
+        Assert.Equal(SameSiteMode.None, cookie.SameSite);
+        Assert.Equal(CookieSecurePolicy.Always, cookie.SecurePolicy);
+    }
+
+    [Fact]
+    public void Development_cookie_remains_local_http_compatible_by_default()
+    {
+        var services = CreateServices();
+        NewFeature(isDevelopmentOrDemo: true).ConfigureServices(services);
+
+        using var provider = services.BuildServiceProvider();
+        var cookie = provider.GetRequiredService<IOptionsMonitor<CookieAuthenticationOptions>>()
+            .Get(AspNetCoreIdentityDefaults.CookieScheme).Cookie;
+
+        Assert.Equal(SameSiteMode.Lax, cookie.SameSite);
+        Assert.Equal(CookieSecurePolicy.SameAsRequest, cookie.SecurePolicy);
+    }
+
     [Fact]
     public void Configured_Initial_Admin_Registers_Seeder_When_Not_Dev()
     {

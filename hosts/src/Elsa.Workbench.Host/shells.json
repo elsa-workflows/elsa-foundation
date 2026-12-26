@@ -49,6 +49,7 @@
           "IdentityProviderConfigurationEntityFrameworkCore": {},
           "FoundationIdentityAspNetCoreIdentityEntityFrameworkCore": {
             "IsDevelopmentOrDemo": true,
+            "AllowCrossSiteCookies": true,
             "SeedAdminUserName": "admin",
             "SeedAdminPassword": "Password123!",
             "SeedAdminEmail": "admin@elsa.local",

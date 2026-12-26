@@ -4,7 +4,10 @@ using Elsa.Foundation.Identity.AspNetCoreIdentity.EntityFrameworkCore.Dependency
 using Elsa.Foundation.Identity.AspNetCoreIdentity.Seeding;
 using Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.DependencyInjection;
 using Elsa.Specifications.PackageManifest.Generator.Hints;
+using Microsoft.AspNetCore.Authentication.Cookies;
+using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
 
 namespace Elsa.Foundation.Identity.AspNetCoreIdentity.EntityFrameworkCore;
 
@@ -42,6 +45,9 @@ public class AspNetCoreIdentityEntityFrameworkCoreFeature : IShellFeature
     [ManifestSetting(DisplayName = "Development or demo", Description = "Relaxes cookie transport to support local HTTP. Credentials remain explicitly configured.", Category = "Identity", DefaultValue = "false")]
     public bool IsDevelopmentOrDemo { get; set; }
 
+    [ManifestSetting(DisplayName = "Allow cross-site cookies", Description = "Sets the sign-in cookie to SameSite=None and SecurePolicy=Always for cross-site browser clients. Requires HTTPS; leave disabled for HTTP development.", Category = "Security", DefaultValue = "false")]
+    public bool AllowCrossSiteCookies { get; set; }
+
     [ManifestSetting(DisplayName = "Seed admin username", Description = "Provisions this administrator at startup. Requires a password.", Category = "Identity")]
     public string? SeedAdminUserName { get; set; }
 
@@ -54,7 +60,8 @@ public class AspNetCoreIdentityEntityFrameworkCoreFeature : IShellFeature
     [ManifestSetting(DisplayName = "Seed admin role", Description = "Role granted to the seeded administrator.", Category = "Identity")]
     public string? SeedAdminRoleName { get; set; }
 
-    public virtual void ConfigureServices(IServiceCollection services) =>
+    public virtual void ConfigureServices(IServiceCollection services)
+    {
         services.AddFoundationAspNetCoreIdentityEntityFrameworkCore(
             new IdentityIamEntityFrameworkCoreOptions
             {
@@ -65,6 +72,16 @@ public class AspNetCoreIdentityEntityFrameworkCoreFeature : IShellFeature
             BuildInitialAdmin(),
             IsDevelopmentOrDemo)
         .AddEfModuleMigrations<Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.IdentityIamDbContext>(Provider);
+
+        if (AllowCrossSiteCookies)
+        {
+            services.PostConfigure<CookieAuthenticationOptions>(AspNetCoreIdentityDefaults.CookieScheme, options =>
+            {
+                options.Cookie.SameSite = SameSiteMode.None;
+                options.Cookie.SecurePolicy = CookieSecurePolicy.Always;
+            });
+        }
+    }
 
     private IdentitySeedOptions? BuildInitialAdmin()
     {
