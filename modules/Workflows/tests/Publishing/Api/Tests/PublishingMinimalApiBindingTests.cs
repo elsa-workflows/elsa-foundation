@@ -95,7 +95,7 @@ public sealed class PublishingMinimalApiBindingTests
                 {
                   "versionId": "version-body",
                   "idempotencyKey": "run-key",
-                  "inputs": { "greeting": { "state": "Value", "value": "Hello" } }
+                  "inputs": { "greeting": { "state": "Present", "value": "Hello" } }
                 }
                 """);
 
@@ -103,7 +103,10 @@ public sealed class PublishingMinimalApiBindingTests
         var run = Assert.IsType<StartActivityVersionTestRun>(service.LastStartVersion);
         Assert.Equal("version-route", run.VersionId);
         Assert.Equal("run-key", run.IdempotencyKey);
-        Assert.Equal("Hello", run.Inputs?["greeting"].Value?.GetString());
+        Assert.NotNull(run.Inputs);
+        var input = run.Inputs["greeting"];
+        Assert.Equal("Present", input.State);
+        Assert.Equal("Hello", input.Value?.GetString());
         Assert.Null(service.LastStart);
 
         using var request = new HttpRequestMessage(HttpMethod.Get,
