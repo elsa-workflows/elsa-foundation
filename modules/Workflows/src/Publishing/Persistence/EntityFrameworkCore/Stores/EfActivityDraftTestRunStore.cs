@@ -201,7 +201,7 @@ public sealed class EfActivityDraftTestRunStore(
         row.ReceiptExpiresAtOffsetMinutes = expiry.OffsetMinutes;
         row.Status = receipt.Status.ToString();
         row.Content = PublishingEfJson.Serialize(receipt);
-        row.SchemaVersion = PublishingLedgerWriteVersion.For(context, row.SchemaVersion);
+        row.SchemaVersion = PublishingLedgerEfModule.ContentSchemaVersion;
         row.Revision = receipt.Revision;
     }
 

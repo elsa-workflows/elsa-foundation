@@ -7,7 +7,7 @@ internal sealed class RuntimeScheduleControlEntity
     public string TenantKeyHash { get; set; } = null!;
     public string? OwnerSlotHash { get; set; }
     public string ContentJson { get; set; } = null!;
-    public string SchemaVersion { get; set; } = RuntimeScheduleControlEfModule.InitialSchemaVersion;
+    public string SchemaVersion { get; set; } = null!;
     public long Revision { get; set; }
     public long InsertionOrdinal { get; set; }
 }

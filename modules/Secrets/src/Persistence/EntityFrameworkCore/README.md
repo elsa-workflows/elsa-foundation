@@ -116,27 +116,9 @@ History table: `__EFMigrationsHistory_ElsaSecrets`.
 Case-insensitive search and Type/Store/Scope lookup keys use the Elsa-owned
 `elsa-secrets-unicode-ordinal-ignore-case-v1-bcbcc4bf0951b182137ed0f42681f30bafda7777f500c42203cf58bb7e4eaaa1`
 projection. Its generated table is pinned to Unicode 16 plus the 26 mappings observed on the .NET
-10 development host when Phase 1 began writing rows. Phase 1's runtime casing API did not define
-portable bytes: .NET can consume different Unicode data on different operating systems. Runtime
-casing APIs are no longer used, so changing a host runtime or its Unicode data cannot silently
-change newly persisted keys.
-
-Before upgrading a database written by the pre-contract Phase 1 pilot, quiesce writers, apply the
-migrations, and then run the declared post-migration action:
-
-```bash
-dotnet elsa persistence apply       --modules Secrets --provider <provider>
-dotnet elsa persistence post-migrate --modules Secrets --provider <provider>
-```
-
-`SecretsProjectionReindex` rewrites the stored projection columns and document copies from the
-authoritative `Secret` payload in bounded keyset transactions over the whole key
-`(TenantId, NormalizedName, Tombstone)` while preserving concurrency tokens. Rows created on a host
-whose runtime casing data differed from this pinned table otherwise remain unreadable through
-canonical lookups. Host startup — and `apply`/`validate` — audit every row in bounded, read-only
-keyset pages over the same key and fail closed naming `post-migrate` instead of silently serving a
-partially readable store. A live secret under a tombstone and a deleted secret without one fail closed
-as damaged rows. No command ever reindexes as a side effect; only `post-migrate` does (ADR 0076 D8).
+10 development host when the module began writing rows. The runtime's own casing APIs are not used,
+because .NET can consume different Unicode data on different operating systems: a key must not change
+with the host that writes it.
 
 The mapping deviates from plain Unicode 16 only at the exact, exhaustively tested boundary `U+017F`
 and `U+16EBB` through `U+16ED3`. This module persists projected text rather than a separate
@@ -163,20 +145,14 @@ Out of process (no host):
 ```bash
 bash tools/ef/module-migrate.sh pending 'Secrets.*'
 bash tools/ef/module-migrate.sh apply Sqlite --connection-env ELSA_EF_CONNECTION Secrets
-dotnet elsa persistence post-migrate --host <host> --provider Sqlite --modules Secrets \
-  --connection-env ELSA_EF_CONNECTION
 ```
 
 `pending` is `dotnet ef migrations has-pending-model-changes` per derived context. `apply` applies the
-compiled migrations missing from `__EFMigrationsHistory_ElsaSecrets`, then audits this module's declared
-projection reindex and fails closed naming `post-migrate` rather than running it. Runtime AutoMigrate /
-Validate uses the same compiled migrations in this module, but the checks are different: `pending`
-compares the source model to its snapshot without reading database history, whereas runtime
-`Validate` checks whether the selected database has unapplied compiled migrations; both runtime
-policies also reject legacy projection bytes until the operator reindex completes. Recommended
-deployment order is `pending`, backup/quiesce, provider-specific `apply`, `dotnet elsa persistence
-post-migrate` for any action the apply reports as required, history/table-shape verification, then
-application startup with `Elsa:Persistence:EntityFramework:Migrate:Policy=Validate`.
+compiled migrations missing from `__EFMigrationsHistory_ElsaSecrets`. Runtime AutoMigrate / Validate
+uses the same compiled migrations in this module, but the checks are different: `pending` compares the
+source model to its snapshot without reading database history, whereas runtime `Validate` checks whether
+the selected database has unapplied compiled migrations. Recommended deployment order is `pending`,
+backup/quiesce, provider-specific `apply`, history/table-shape verification, then application startup with `Elsa:Persistence:EntityFramework:Migrate:Policy=Validate`.
 
 For deployment boundaries, name the provider and the modules explicitly, point `--connection-env` at
 the variable carrying the target database's connection string, use a short-lived least-privilege

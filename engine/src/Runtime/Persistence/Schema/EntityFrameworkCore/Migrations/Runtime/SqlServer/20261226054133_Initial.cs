@@ -52,7 +52,7 @@ namespace Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Migrations.Runt
                     SourceFingerprint = table.Column<string>(type: "nvarchar(64)", maxLength: 64, nullable: false),
                     ContentJson = table.Column<string>(type: "nvarchar(max)", nullable: false),
                     AcceptedAtUtcTicks = table.Column<long>(type: "bigint", nullable: false),
-                    SchemaVersion = table.Column<string>(type: "nvarchar(16)", maxLength: 16, nullable: false, defaultValue: "1.0.0")
+                    SchemaVersion = table.Column<string>(type: "nvarchar(16)", maxLength: 16, nullable: false)
                 },
                 constraints: table =>
                 {

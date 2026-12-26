@@ -19,7 +19,7 @@ public sealed record PublicationRecord(
     PublicationFailure? Failure,
     string SlotName = "default")
 {
-    /// <summary>Optional immutable producer request identity; null retains legacy publication semantics.</summary>
+    /// <summary>The identity of the request that produced this publication; null when none was recorded, as for a rollback.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? RequestFingerprint { get; init; }
 }

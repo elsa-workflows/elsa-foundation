@@ -196,17 +196,13 @@ The checks cover different failure classes:
   `__EFMigrationsHistory_*` table, then audits that module's declared post-migration actions and fails
   closed — naming `dotnet elsa persistence post-migrate` — when one is required. The migrations are
   applied either way; what the refusal withholds is the claim that the database is ready.
-- `post-migrate` is the only command that runs a post-migration action. For Secrets that is the
-  projection reindex: it targets fields written by the pre-contract host-runtime casing algorithm,
-  derives them from the stored document in bounded transactions, preserves concurrency tokens, and is
-  idempotent.
+- `post-migrate` is the only command that runs a post-migration action. No
+  first-party module declares one today.
 - Runtime `Elsa:Persistence:EntityFramework:Migrate:Policy=Validate` calls EF's
   pending-database-migration check and fails closed when the database history is behind. Both
-  runtime policies then audit the module's declared post-migration actions — for Secrets, the pinned
-  projection contract — and fail closed naming `dotnet elsa persistence post-migrate` when a repair
-  is still required. Neither runtime path rewrites legacy rows, and neither replaces the
-  source/model `pending` check. Since #1877 that audit is the general
-  `IEfPostMigrationAction` seam rather than a Secrets-specific call.
+  runtime policies then audit the module's declared post-migration actions (`IEfPostMigrationAction`)
+  and fail closed naming `dotnet elsa persistence post-migrate` when a repair is still required. Neither
+  runtime path runs an action, and neither replaces the source/model `pending` check.
 
 ## Deployment and rollback boundary
 

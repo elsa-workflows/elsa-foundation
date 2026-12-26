@@ -69,7 +69,7 @@ public sealed class EfSecretRepository(SecretsDbContext context) : ISecretReposi
         cancellationToken.ThrowIfCancellationRequested();
         ArgumentNullException.ThrowIfNull(secret);
         ValidateIdentity(secret);
-        var record = NewRecord(SecretDocument.FromSecret(secret));
+        var record = NewRecord(secret);
         // Only the row holding the name refuses a new secret; rows of secrets deleted under it do not.
         var exists = await context.Secrets.AnyAsync(
             row => row.TenantId == record.TenantId &&
@@ -109,11 +109,11 @@ public sealed class EfSecretRepository(SecretsDbContext context) : ISecretReposi
             return SecretRevisionMapper.InvalidRevision();
 
         ValidateIdentity(secret);
-        var document = SecretDocument.FromSecret(secret);
+        var normalizedName = SecretRecordMapper.NormalizedName(secret);
+        var tombstone = SecretRecordMapper.Tombstone(secret);
         // A revision guards the row holding the name: a deleted secret's row is history, and no revision saves over it.
-        // A create, which has no revision, targets the row its document maps to.
-        var tombstone = expectedToken is null ? document.Tombstone : "";
-        var existing = await context.Secrets.FindAsync([secret.TenantId, document.NormalizedName, tombstone], cancellationToken);
+        // A create, which has no revision, targets the row its secret maps to.
+        var existing = await context.Secrets.FindAsync([secret.TenantId, normalizedName, expectedToken is null ? tombstone : ""], cancellationToken);
         // Settled before the stored revision is compared, and before a row this build cannot read is replaced.
         if (existing is not null)
             EfSchemaVersion.EnsureReadable(SecretsEfModule.Chain, existing.SchemaVersion);
@@ -123,7 +123,7 @@ public sealed class EfSecretRepository(SecretsDbContext context) : ISecretReposi
         {
             if (existing is not null)
                 return new SecretRevisionSaveResult(SecretRevisionSaveStatus.Conflict);
-            saved = NewRecord(document);
+            saved = NewRecord(secret);
             context.Secrets.Add(saved);
         }
         else if (existing is null)
@@ -134,11 +134,9 @@ public sealed class EfSecretRepository(SecretsDbContext context) : ISecretReposi
         {
             return new SecretRevisionSaveResult(SecretRevisionSaveStatus.Conflict);
         }
-        else if (document.Tombstone.Length == 0)
+        else if (tombstone.Length == 0)
         {
-            var writeVersion = SecretsWriteVersion.For(context, secret, existing.SchemaVersion);
-            document.CopyProjectionsTo(existing);
-            existing.SchemaVersion = writeVersion;
+            SecretRecordMapper.CopyTo(secret, existing);
             saved = existing;
         }
         else
@@ -146,8 +144,7 @@ public sealed class EfSecretRepository(SecretsDbContext context) : ISecretReposi
             // Deleting frees the name. The row that held it goes in the same save that adds the secret's tombstoned row,
             // so the delete is one atomic change, and the delete of the old row still carries the revision compared above.
             context.Secrets.Remove(existing);
-            saved = NewRecord(document);
-            saved.SchemaVersion = SecretsWriteVersion.For(context, secret, existing.SchemaVersion);
+            saved = NewRecord(secret);
             context.Secrets.Add(saved);
         }
 
@@ -185,15 +182,14 @@ public sealed class EfSecretRepository(SecretsDbContext context) : ISecretReposi
             .FirstOrDefaultAsync(cancellationToken);
 
     /// <summary>
-    /// The row a write adds for <paramref name="document"/>. A row that holds a name is added only when the row its delete
+    /// The row a write adds for <paramref name="secret"/>. A row that holds a name is added only when the row its delete
     /// will write under the secret's id fits the key as well, so a secret this store accepts can always be deleted.
     /// </summary>
-    private SecretRecord NewRecord(SecretDocument document)
+    private SecretRecord NewRecord(Secret secret)
     {
-        if (document.Tombstone.Length == 0)
-            SecretNameConstraints.ValidateKeyLength(document.TenantId, document.NormalizedName, document.Secret.Id);
-        var record = document.ToRecord();
-        record.SchemaVersion = SecretsWriteVersion.For(context, document.Secret);
+        var record = SecretRecordMapper.ToRecord(secret);
+        if (record.Tombstone.Length == 0)
+            SecretNameConstraints.ValidateKeyLength(record.TenantId, record.NormalizedName, secret.Id);
         return record;
     }
 
@@ -278,13 +274,11 @@ public sealed class EfSecretRepository(SecretsDbContext context) : ISecretReposi
     private static Secret Map(SecretRecord record, string tenantId)
     {
         EfSchemaVersion.EnsureReadable(SecretsEfModule.Chain, record.SchemaVersion);
-        var document = SecretDocument.Parse(SecretsEfModule.Chain.Upcast<SecretRecord>(record.SchemaVersion, (nameof(record.Payload), record.Payload))[nameof(record.Payload)]!);
-        if (!string.Equals(document.TenantId, document.Secret.TenantId, StringComparison.Ordinal))
-            throw new InvalidOperationException("Secret document contains conflicting tenant identities.");
-        if (!string.Equals(document.TenantId, tenantId, StringComparison.Ordinal) ||
+        var secret = SecretRecordMapper.Parse(SecretsEfModule.Chain.Upcast<SecretRecord>(record.SchemaVersion, (nameof(record.Payload), record.Payload))[nameof(record.Payload)]!);
+        if (!string.Equals(secret.TenantId, tenantId, StringComparison.Ordinal) ||
             !string.Equals(record.TenantId, tenantId, StringComparison.Ordinal))
             throw new InvalidOperationException("Secret document tenant does not match its storage identity.");
-        return document.Secret;
+        return secret;
     }
 
     private static bool IsContradictory(SecretRepositoryListRequest request) =>

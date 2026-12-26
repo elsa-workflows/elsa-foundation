@@ -497,10 +497,8 @@ namespace Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Migrations.Runt
 
                     b.Property<string>("SchemaVersion")
                         .IsRequired()
-                        .ValueGeneratedOnAdd()
                         .HasMaxLength(16)
-                        .HasColumnType("varchar(16)")
-                        .HasDefaultValue("1.0.0");
+                        .HasColumnType("varchar(16)");
 
                     b.Property<string>("SourceFingerprint")
                         .IsRequired()

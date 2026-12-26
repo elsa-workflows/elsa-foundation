@@ -59,8 +59,6 @@ public sealed class WorkflowMaterialActivationTests
         var source = published.Reference!;
         Assert.Equal(physical, source.PublicationScope);
         Assert.Equal("actual-tenant", source.TenantId);
-        Assert.Equal(RuntimeArtifactEfModule.ScopedPublicationSchemaVersion,
-            (await host.Context.WorkflowExecutableSourceReferences.AsNoTracking().SingleAsync()).SchemaVersion);
 
         var forgedId = WorkflowActivationReferenceIdentity.Create("forged-publication");
         await Assert.ThrowsAsync<NotSupportedException>(() => host.References.SaveAsync(source with { SourceReferenceId = forgedId, ActivationId = "forged-publication" }).AsTask());
@@ -75,8 +73,6 @@ public sealed class WorkflowMaterialActivationTests
         Assert.Equal("actual-tenant", readRetired.TenantId);
         Assert.True(await host.References.TryRestoreAsync(readRetired, source));
         Assert.True(WorkflowExecutableSourceReferenceComparer.SameSnapshot(source, (await host.References.FindAsync(source.SourceReferenceId))!));
-        Assert.Equal(RuntimeArtifactEfModule.ScopedPublicationSchemaVersion,
-            (await host.Context.WorkflowExecutableSourceReferences.AsNoTracking().SingleAsync()).SchemaVersion);
     }
 
     [Fact]

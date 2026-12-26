@@ -76,7 +76,7 @@ internal sealed partial class EfRuntimeScheduleControlStore
         var through = next is null ? (long?)null : pass.Through;
         var after = next ?? 0;
         var writeVersion = RuntimeSchemaWriteVersion.For(context, RuntimeScheduleControlEfModule.SchemaFamily,
-            RuntimeScheduleControlEfModule.InitialSchemaVersion, pass.SchemaVersion);
+            RuntimeScheduleControlEfModule.SchemaVersion, pass.SchemaVersion);
         var count = await ScanState(context, Hash(scope.Persistence.Value), TenantHash(scope)).Where(state => state.Pass == pass.Pass &&
                 state.Through == pass.Through && state.AfterOrdinal == pass.After &&
                 state.SchemaVersion == pass.SchemaVersion)
@@ -125,7 +125,7 @@ internal sealed partial class EfRuntimeScheduleControlStore
 
     private static void StampScanState(RuntimeDbContext db, RuntimeScheduleControlScanEntity state) =>
         state.SchemaVersion = RuntimeSchemaWriteVersion.For(db, RuntimeScheduleControlEfModule.SchemaFamily,
-            RuntimeScheduleControlEfModule.InitialSchemaVersion, state.SchemaVersion);
+            RuntimeScheduleControlEfModule.SchemaVersion, state.SchemaVersion);
 
     private sealed record ScanPosition(long Pass, long Through, long After, string SchemaVersion);
     private sealed record ScanPage(TriggerScope Scope, IReadOnlyList<RuntimeScheduleControl> Items, ScanPosition Position,

@@ -270,7 +270,6 @@ internal static partial class EngineScheduleOccurrenceContract
             _ => ValueTask.FromResult(recoveredAt)));
         var accepted = Assert.Single(await relay.ListPendingAsync(scope, null, 10), item => item.Occurrence == outage);
         Assert.Equal(recoveredAt.UtcTicks, accepted.Cursor.AcceptedAtUtcTicks);
-        Assert.Equal("1.2.0", (await context.EngineScheduleOccurrences.AsNoTracking().SingleAsync(row => row.Id == accepted.Cursor.Id)).SchemaVersion);
         Assert.Equal(RuntimeScheduleAttemptOutcome.Accepted, await store.TryAcceptAttemptAsync(outage, recoveryDeadline.AddMinutes(1),
             _ => throw new InvalidOperationException("A renewed accepted occurrence replays without reading the clock.")));
         var outageActor = new string('E', 64);
@@ -439,10 +438,9 @@ internal static partial class EngineScheduleOccurrenceContract
         var originalCutoverId = EfRuntimeScheduleControlStore.CutoverId(unqualified.Persistence, slot, 1, initial.Stamp);
         var originalCutover = context.EngineScheduleCutovers.Where(row => row.Id == originalCutoverId);
         var storedCutover = await originalCutover.AsNoTracking().SingleAsync();
-        Assert.Equal("1.1.0", storedCutover.SchemaVersion);
         Assert.Equal(middle.FoundationActivatedAt.UtcTicks, storedCutover.ActivatedAtUtcTicks);
-        Assert.Equal(1, await originalCutover.ExecuteUpdateAsync(set => set.SetProperty(row => row.SchemaVersion, "1.0.0")));
-        await Assert.ThrowsAsync<InvalidDataException>(() =>
+        Assert.Equal(1, await originalCutover.ExecuteUpdateAsync(set => set.SetProperty(row => row.SchemaVersion, "0.9.0")));
+        await Assert.ThrowsAsync<EfSchemaVersionSkewException>(() =>
             store.TryHandoffAttemptAsync(due, Successor(due), latest.Stamp, due.AcceptBefore, ReadClock).AsTask());
         Assert.Equal(1, await originalCutover.ExecuteUpdateAsync(set => set.SetProperty(row => row.SchemaVersion, storedCutover.SchemaVersion)));
 

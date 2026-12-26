@@ -246,7 +246,7 @@ public sealed class SessionHttpTests : ExternalAuthenticationHttpTestBase
                 TenantMembershipStatus.Suspended, new HashSet<string>(), new HashSet<string>()));
             else if (change == "unlink") Assert.Equal(1, await scope.ServiceProvider.GetRequiredService<IdentityIamDbContext>().ExternalIdentities.Where(row => row.UserId == subject).ExecuteDeleteAsync());
             else if (change is "missing-link-revision" or "stale-link-revision")
-                await RewritePriorSessionLinkRevision(host, pair.AccessToken, change == "stale-link-revision" ? new string('0', 64) : null);
+                await RewriteSessionLinkRevision(host, pair.AccessToken, change == "stale-link-revision" ? new string('0', 64) : null);
             else
             {
                 var manager = scope.ServiceProvider.GetRequiredService<UserManager<AspNetCoreIdentityUser>>();
@@ -270,13 +270,13 @@ public sealed class SessionHttpTests : ExternalAuthenticationHttpTestBase
         Assert.Equal("authenticated", (await Session(control)).Status);
     }
 
-    private static async Task RewritePriorSessionLinkRevision(HttpHost host, string accessToken, string? revision)
+    private static async Task RewriteSessionLinkRevision(HttpHost host, string accessToken, string? revision)
     {
         await using var scope = host.Scope();
         var id = new JsonWebToken(accessToken).GetClaim(IdentityClaimTypes.SessionId).Value;
         var store = scope.ServiceProvider.GetRequiredService<IAuthenticationSessionStore>();
         var original = (await store.FindAsync("default", id))!;
-        var legacy = original with { ExternalLinkRevision = revision, Revision = null, RevokedAt = null };
+        var rewritten = original with { ExternalLinkRevision = revision, Revision = null, RevokedAt = null };
         var context = scope.ServiceProvider.GetRequiredService<ExternalAuthenticationDbContext>();
         var tenantKey = await context.Database.SqlQueryRaw<string>("SELECT TenantKey AS Value FROM identity_authentication_sessions WHERE Id = {0}", id).SingleAsync();
         var userKey = await context.Database.SqlQueryRaw<string>("SELECT UserKey AS Value FROM identity_authentication_sessions WHERE Id = {0}", id).SingleAsync();
@@ -284,10 +284,10 @@ public sealed class SessionHttpTests : ExternalAuthenticationHttpTestBase
             tenantKey, id, userKey,
             original.CreatedAt.ToUnixTimeMilliseconds().ToString(System.Globalization.CultureInfo.InvariantCulture),
             original.ExpiresAt.ToUnixTimeMilliseconds().ToString(System.Globalization.CultureInfo.InvariantCulture));
-        var payload = protector.Protect(JsonSerializer.Serialize(legacy));
-        await context.Database.ExecuteSqlInterpolatedAsync($"UPDATE identity_authentication_sessions SET ProtectedPayload = {payload}, SchemaVersion = '1.1.0' WHERE Id = {id}");
+        var payload = protector.Protect(JsonSerializer.Serialize(rewritten));
+        await context.Database.ExecuteSqlInterpolatedAsync($"UPDATE identity_authentication_sessions SET ProtectedPayload = {payload} WHERE Id = {id}");
         // A successful content read ensures the subsequent HTTP refusal is about current authority,
-        // rather than a corrupt payload or an unsupported schema stamp.
+        // rather than a corrupt payload.
         Assert.Equal(revision, (await store.FindAsync("default", id))!.ExternalLinkRevision);
     }
 

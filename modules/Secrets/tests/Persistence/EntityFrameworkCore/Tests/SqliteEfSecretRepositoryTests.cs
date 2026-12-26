@@ -45,7 +45,6 @@ public sealed class SqliteEfSecretRepositoryTests
         Assert.True(await repository.TryAddAsync(Secret("tenant-a", "DBConnectionString", "successor")));
         Assert.Equal(SecretRevisionSaveStatus.Conflict, (await reopened.Repository.SaveAsync(loaded.Secret, loaded.Revision)).Status);
         Assert.Equal("DBConnectionString", (await repository.FindAsync("tenant-a", "dbconnectionstring"))!.Name);
-        Assert.Equal(0, await SecretsProjectionContract.ReindexAsync(fixture.Context));
     }
 
     [Fact]
@@ -251,7 +250,7 @@ public sealed class SqliteEfSecretRepositoryTests
     {
         await using var fixture = await SqliteFixture.CreateAsync();
         for (var index = 0; index < 10_001; index++)
-            fixture.Context.Secrets.Add(SecretDocument.FromSecret(Secret("tenant-a", $"bounded-{index:D5}", "v")).ToRecord());
+            fixture.Context.Secrets.Add(SecretRecordMapper.ToRecord(Secret("tenant-a", $"bounded-{index:D5}", "v")));
         await fixture.Context.SaveChangesAsync();
         fixture.Context.ChangeTracker.Clear();
 
@@ -374,8 +373,7 @@ public sealed class SqliteEfSecretRepositoryTests
             () => fixture.Repository.FindAsync("tenant-a", secret.Name).AsTask(),
             () => fixture.Repository.FindWithRevisionAsync("tenant-a", secret.Name).AsTask(),
             () => fixture.Repository.ListPageAsync("tenant-a", new SecretRepositoryListRequest()).AsTask(),
-            () => fixture.Repository.SaveAsync(Secret("tenant-a", secret.Name, "beta"), revision).AsTask(),
-            () => SecretsProjectionContract.HasLegacyProjectionsAsync(fixture.Context)
+            () => fixture.Repository.SaveAsync(Secret("tenant-a", secret.Name, "beta"), revision).AsTask()
         ];
         foreach (var operation in operations)
         {

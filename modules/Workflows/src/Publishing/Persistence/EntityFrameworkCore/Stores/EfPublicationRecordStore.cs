@@ -251,7 +251,7 @@ public sealed class EfPublicationRecordStore(
     /// <summary>Copies the lifecycle members a transition may change, stamps the schema version, and advances the row revision.</summary>
     private void CopyMutable(PublicationRecordEntity row, PublicationRecord publication)
     {
-        row.SchemaVersion = PublishingLedgerWriteVersion.For(context, row.SchemaVersion, publication.RequestFingerprint is not null);
+        row.SchemaVersion = PublishingLedgerEfModule.ContentSchemaVersion;
         row.SourceReferenceId = EfPublishingStoreSupport.EncodeNullable(publication.SourceReferenceId);
         row.Status = publication.Status.ToString();
         (row.ActivatedAtUtcTicks, row.ActivatedAtOffsetMinutes) = NullableParts(publication.ActivatedAt);
@@ -265,8 +265,6 @@ public sealed class EfPublicationRecordStore(
     private static PublicationRecord ToModel(PublicationRecordEntity row)
     {
         EfSchemaVersion.EnsureReadable(PublishingLedgerEfModule.Chain, row.SchemaVersion);
-        if (row.SchemaVersion == PublishingLedgerEfModule.LegacyContentSchemaVersion && row.RequestFingerprint is not null)
-            throw new InvalidOperationException("A predecessor publication row cannot carry exact request replay evidence.");
         var publicationId = EfPublishingStoreSupport.DecodeIdentity(row.PublicationId, nameof(row.PublicationId));
         var tenantId = EfPublishingStoreSupport.DecodeNullableIdentity(row.TenantId, nameof(row.TenantId));
         if (!StringComparer.Ordinal.Equals(row.TenantIdHash, EfPublishingStoreSupport.TenantHash(tenantId)) ||

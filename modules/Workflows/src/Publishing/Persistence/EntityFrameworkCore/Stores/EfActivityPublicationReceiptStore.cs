@@ -106,7 +106,7 @@ public sealed class EfActivityPublicationReceiptStore(
             IdempotencyKey = EfPublishingStoreSupport.Encode(receipt.IdempotencyKey),
             ReceiptTenantId = EfPublishingStoreSupport.EncodeNullable(receipt.TenantId),
             Status = receipt.Status.ToString(),
-            SchemaVersion = PublishingLedgerWriteVersion.For(context),
+            SchemaVersion = PublishingLedgerEfModule.ContentSchemaVersion,
             Content = PublishingEfJson.Serialize(receipt),
             TenantId = EfPublishingStoreSupport.EncodeNullable(scope),
             TenantIdHash = EfPublishingStoreSupport.TenantHash(scope)
