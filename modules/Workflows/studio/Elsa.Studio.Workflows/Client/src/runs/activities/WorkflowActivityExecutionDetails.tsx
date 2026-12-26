@@ -217,7 +217,7 @@ export function WorkflowActivityExecutionDetails({
   const executionDetailRows = [
     ...(compact ? [
       { label: "Status", value: recorded.status, copiedLabel: "activity status" },
-      { label: "Outcome", value: currentInspectionState.inspection?.outcomeNames?.join(", ") || "None recorded", copiedLabel: "outcome" },
+      { label: "Outcome", value: currentInspectionState.inspection ? currentInspectionState.inspection.outcomeNames?.join(", ") || "None recorded" : "Unavailable", copiedLabel: "outcome" },
       { label: "Started", value: startedLabel, copiedLabel: "start time" },
       { label: "Elapsed", value: durationLabel, copiedLabel: "duration" },
       { label: "Incidents", value: incidentCount == null ? "Unavailable" : String(incidentCount), copiedLabel: "incident count" }
@@ -252,12 +252,14 @@ export function WorkflowActivityExecutionDetails({
       ))}
     </dl>
   </details>;
+  const recordingHint = compact ? undefined : valueRecordingHint;
   const inputs = <WorkflowActivityInputEvidence
     state={currentInspectionState}
     rows={inputRows}
     executableNodeFacts={executableNodeFacts}
     expressionEditors={expressionEditors}
     focusInputKey={focusInputKey}
+    recordingHint={recordingHint}
   />;
   const outputs = <WorkflowActivityValueEvidence
     state={currentInspectionState}
@@ -266,6 +268,7 @@ export function WorkflowActivityExecutionDetails({
     loadingText="Loading recorded outputs..."
     failureText="Recorded outputs are unavailable."
     emptyText="No outputs recorded."
+    recordingHint={recordingHint}
   />;
   const events = <Suspense fallback={<p className="wf-instance-note" role="status">Loading activity events…</p>}>
     <ActivityHistoryJournal
@@ -448,13 +451,15 @@ function WorkflowActivityInputEvidence({
   rows,
   executableNodeFacts,
   expressionEditors,
-  focusInputKey
+  focusInputKey,
+  recordingHint
 }: {
   state: ActivityExecutionInspectionState;
   rows: InputInspectionRow[];
   executableNodeFacts?: ExecutableGraphNodeFacts;
   expressionEditors: StudioExpressionEditorContribution[];
   focusInputKey: string | null;
+  recordingHint?: string;
 }) {
 
   if (state.status === "idle") return null;
@@ -477,7 +482,7 @@ function WorkflowActivityInputEvidence({
       ) : null}
       {rows.length === 0 && state.status === "ready" ? <p>No inputs.</p> : null}
       {rows.length > 0 && state.status === "ready" && !rows.some(inputRuntimeSnapshot)
-        ? <p className="wf-instance-note">No inputs recorded. {valueRecordingHint}</p> : null}
+        ? <p className="wf-instance-note">No inputs recorded. {recordingHint}</p> : null}
       {rows.length > 0 ? (
         <div className="wf-runtime-input-list wf-input-inspection-list" role="list">
           {rows.map(row => (
@@ -793,7 +798,8 @@ function WorkflowActivityValueEvidence({
   title,
   loadingText,
   failureText,
-  emptyText
+  emptyText,
+  recordingHint
 }: {
   state: ActivityExecutionInspectionState;
   subject: "ActivityInput" | "ActivityOutput";
@@ -801,6 +807,7 @@ function WorkflowActivityValueEvidence({
   loadingText: string;
   failureText: string;
   emptyText: string;
+  recordingHint?: string;
 }) {
 
   if (state.status === "idle") return null;
@@ -830,7 +837,7 @@ function WorkflowActivityValueEvidence({
     return (
       <section className="wf-instance-section">
         <h4>{title}</h4>
-        <p>{emptyText}{recorded.length === 0 ? ` ${valueRecordingHint}` : null}</p>
+        <p>{emptyText}{recorded.length === 0 && recordingHint ? ` ${recordingHint}` : null}</p>
       </section>
     );
   }

@@ -80,6 +80,7 @@ function Probe({ context, shouldLoadDraft }: { context: StudioEndpointContext; s
       <output data-testid="expressions" data-status={data.expressionDescriptorStatus}>
         {data.expressionDescriptors.map(descriptor => descriptor.type).join(",")}
       </output>
+      <output data-testid="draft-equal-to-live">{data.draftEqualToLive?.id}</output>
       <output data-testid="palette">{data.paletteCatalog.map(activity => activity.activityVersionId).join(",")}</output>
       <output data-testid="catalog">
         {data.catalog.map(activity => `${activity.activityVersionId}:${activity.activityDefinitionVersion ?? "-"}`).join(",")}
@@ -492,13 +493,17 @@ async function waitFor(assertion: () => void) {
 }
 
 describe("useWorkflowEditorData in a background workspace tab", () => {
-  it("refreshes publication status when a hidden tab returns while preserving the live draft", async () => {
+  it("refreshes what is live, and whether the draft equals it, when a hidden tab returns while preserving the live draft", async () => {
     const slots = vi.spyOn(publishingApi, "listPublicationSlots")
       .mockResolvedValueOnce({ available: true, slots: [publishedSlot("default")] })
       .mockResolvedValue({ available: true, slots: [] });
     vi.spyOn(workflowDesignApi, "getWorkflowDefinitionVersion")
       .mockResolvedValue({ ...versionDetails("version-default"), activityPresentation: [] });
-    const api = createApi([[]]);
+    const details = (hasUnpublishedChanges: boolean | null) => ({
+      definition: { id: "definition-1", name: "Test", createdAt: "", lastModifiedAt: "", versionCount: 1, hasUnpublishedChanges },
+      versions: [], draft: { id: "draft-1", state: {}, layout: [] }
+    });
+    const api = createApi([[]], { definitionResponses: [details(false), details(null)] });
     const container = document.createElement("div");
     document.body.appendChild(container);
     const root = createRoot(container);
@@ -507,16 +512,15 @@ describe("useWorkflowEditorData in a background workspace tab", () => {
     show("visible");
     const publication = container.querySelector("[data-testid='publication-status']")!;
     await waitFor(() => expect(publication.textContent).toBe("default:1.0.0"));
-    await waitFor(() => expect(callbacks.loadDraft).toHaveBeenCalledTimes(1));
-    const definitionReads = () => api.getJson.mock.calls.filter(([path]) => String(path).endsWith("/definitions/definition-1")).length;
-    expect(definitionReads()).toBe(1);
+    const draftEqualToLive = container.querySelector("[data-testid='draft-equal-to-live']")!;
+    await waitFor(() => expect(draftEqualToLive.textContent).toBe("draft-1"));
 
     show("hidden");
     show("visible");
     await waitFor(() => expect(publication.textContent).toBe("empty"));
 
     expect(slots).toHaveBeenCalledTimes(2);
-    expect(definitionReads()).toBe(1);
+    await waitFor(() => expect(draftEqualToLive.textContent).toBe(""));
     expect(callbacks.loadDraft).toHaveBeenCalledTimes(1);
     expect(callbacks.markSaved).toHaveBeenCalledTimes(1);
     expect(callbacks.resetHistory).toHaveBeenCalledTimes(1);
