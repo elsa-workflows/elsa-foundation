@@ -1,7 +1,7 @@
 using System.Runtime.InteropServices;
 using Elsa.Endurance;
 
-// Ctrl+C ends the load early, and the run is still judged. A second one ends the run at once. Both ways clean up.
+// Ctrl+C ends the load early, and the run is still judged if the load had started. A second one ends the run at once. Both ways clean up.
 using var stop = new CancellationTokenSource();
 using var abort = new CancellationTokenSource();
 using var interrupt = PosixSignalRegistration.Create(PosixSignal.SIGINT, OnSignal);

@@ -15,13 +15,12 @@ internal sealed class EngineDatabase(PostgresServer postgres, Findings findings)
         LIMIT 100
         """;
 
-    // A timer still starts a run now and then, so what is less than a minute old doesn't count.
-    private const string Leftovers = """
-        SELECT 'runs that did not end', count(*) FROM elsa_engine_actor_list WHERE "Type" = '"workflow"' AND "Status" = 0 AND "SortAt" < @before
-        UNION ALL SELECT 'overdue messages', count(*) FROM elsa_engine_message WHERE NOT "Done" AND "Due" < @before
-        UNION ALL SELECT 'jobs of ended runs', count(*) FROM elsa_engine_worker_assignment job
+    private const string OpenWork = """
+        SELECT 'runs that did not end', "Reference" FROM elsa_engine_actor_list WHERE "Type" = '"workflow"' AND "Status" = 0
+        UNION ALL SELECT 'overdue messages', concat_ws(' ', "Kind", "Id", 'for', "Target") FROM elsa_engine_message WHERE NOT "Done" AND "Due" < @now
+        UNION ALL SELECT 'jobs of ended runs', concat_ws(' ', "JobKey", 'of', "Actor") FROM elsa_engine_worker_assignment job
             WHERE "ReceiptUntil" IS NULL AND NOT EXISTS (SELECT 1 FROM elsa_engine_actor run WHERE run."Id" = job."Actor" AND run."Status" = 0)
-        UNION ALL SELECT 'waits', count(*) FROM elsa_engine_subscription
+        UNION ALL SELECT 'waits', concat_ws(' ', "Wait", 'of', "Actor") FROM elsa_engine_subscription
         """;
 
     // One host can have several owners. Their names differ only in the number at the end.
@@ -48,15 +47,27 @@ internal sealed class EngineDatabase(PostgresServer postgres, Findings findings)
         foreach (var (run, kind, text) in unhealthy ?? []) findings.Add(kind, run, text);
     }
 
-    /// <summary>Counts the work that is still there after every order has ended. All of it should be gone.</summary>
+    /// <summary>
+    /// Finds the work that is still there after every order has ended. A timer still starts a run now and then, so only what is there twice, a
+    /// minute apart, stays behind.
+    /// </summary>
     public async Task FindLeftoversAsync(CancellationToken cancellationToken)
     {
-        var leftovers = await postgres.Engine.ReadAsync(Leftovers, row => (Kind: row.GetString(0), Count: row.GetInt64(1)), cancellationToken, ("before", DateTimeOffset.UtcNow.AddMinutes(-1).ToUnixTimeMilliseconds()));
-        if (leftovers is null) findings.Add(Findings.TestFailed, "leftovers", "PostgreSQL gave no answer.");
-        foreach (var (kind, count) in (leftovers ?? []).Where(leftover => leftover.Count > 0)) findings.Add("leftover", kind, $"{count} left after every order ended.");
+        var open = await ReadOpenWorkAsync(cancellationToken);
+        if (open.Count == 0) return;
+        await Task.Delay(TimeSpan.FromMinutes(1), cancellationToken);
+        foreach (var kind in open.Intersect(await ReadOpenWorkAsync(cancellationToken)).GroupBy(work => work.Kind, work => work.What))
+            findings.Add("leftover", kind.Key, $"{kind.Count()} left after every order ended, such as {string.Join(", ", kind.Take(5))}.");
     }
 
     /// <summary>Counts the hosts that own a share of the work at this moment.</summary>
     public async Task<long> CountWorkingHostsAsync(CancellationToken cancellationToken) =>
         await postgres.Engine.ReadAsync(WorkingHosts, row => row.GetInt64(0), cancellationToken, ("now", DateTimeOffset.UtcNow.ToUnixTimeMilliseconds())) is [var count] ? count : 0;
+
+    private async Task<List<(string Kind, string What)>> ReadOpenWorkAsync(CancellationToken cancellationToken)
+    {
+        var work = await postgres.Engine.ReadAsync(OpenWork, row => (row.GetString(0), row.GetString(1)), cancellationToken, ("now", DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()));
+        if (work is null) findings.Add(Findings.TestFailed, "leftovers", "PostgreSQL gave no answer.");
+        return work ?? [];
+    }
 }

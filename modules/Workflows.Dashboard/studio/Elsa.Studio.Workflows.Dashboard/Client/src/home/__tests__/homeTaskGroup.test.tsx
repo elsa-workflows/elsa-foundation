@@ -1,10 +1,10 @@
 import React, { useLayoutEffect } from "react";
 import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
-import { AnonymousAuthProvider, AuthProvider, useAuthContext, type AuthProviderManager, type AuthSession } from "@elsa-workflows/studio-sdk";
+import { AnonymousAuthProvider, AuthProvider, useAuthContext, type AuthSession } from "@elsa-workflows/studio-sdk";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { HomeTaskGroup } from "../HomeTaskGroup";
-import { stubApi, waitUntil } from "./testSupport";
+import { authenticatedManager, stubApi, waitUntil } from "./testSupport";
 
 const definitionsPath = "/design/workflows/definitions?take=8";
 const mountedViews = new Set<{ unmount(): void }>();
@@ -438,19 +438,4 @@ function AuthRefreshProbe({ onRefresh, onAuthorityCommit }: {
 function click(element: Element | null) {
   if (!(element instanceof HTMLElement)) throw new Error("Element not found");
   flushSync(() => element.click());
-}
-
-function authenticatedManager(overrides: Partial<AuthSession> = {}): AuthProviderManager {
-  const session: AuthSession = { status: "authenticated", subject: "alice", tenantId: "tenant-a", roles: [], permissions: [], ...overrides };
-  return {
-    getSession: () => session,
-    subscribe: () => () => undefined,
-    getCapabilities: async () => ({ ownershipMode: "foundation-owned", providers: [] }),
-    initialize: async () => session,
-    login: async () => undefined,
-    handleCallback: async () => session,
-    logout: async () => undefined,
-    getAccessToken: async () => "token",
-    refresh: async () => session
-  };
 }

@@ -11,6 +11,7 @@ internal sealed class ResourceMonitor(ElsaCluster cluster, PostgresServer postgr
     // Elsa keeps a small row of every deleted run in these tables for a week, so in a shorter run they only grow.
     private static readonly string[] KeepRowsForAWeek = ["elsa_engine_actor", "elsa_runtime_schedule_occurrence"];
 
+    private readonly DateTimeOffset _startedAt = DateTimeOffset.UtcNow;
     private readonly StreamWriter _file = Create(Path.Combine(settings.Output, "resources.csv"));
 
     /// <summary>The measurements by name, such as <c>host-a memory (MB)</c>.</summary>
@@ -29,7 +30,7 @@ internal sealed class ResourceMonitor(ElsaCluster cluster, PostgresServer postgr
     /// </summary>
     public void FindGrowth()
     {
-        if (settings.Duration < settings.Retention * 4) return;
+        if (DateTimeOffset.UtcNow - _startedAt < settings.Retention * 4) return;
 
         // Only the first host lives through the whole run.
         foreach (var (name, series) in All.Where(series => series.Key.StartsWith(cluster.Hosts[0].Name) || !series.Key.StartsWith("host-")))

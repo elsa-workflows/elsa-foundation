@@ -30,13 +30,11 @@ internal sealed class EffectReceiver : IAsyncDisposable
             var key = request.Headers["Idempotency-Key"].ToString();
             using var body = new StreamReader(request.Body);
             var content = await body.ReadToEndAsync();
-            if (orders.Find(order, key, scenarios) is not { } known)
+            if (orders.Find(order, key, scenarios)?.Receive(step, key, content) is not { } effect)
             {
                 findings.Add("late effect", order, $"Step '{step}' came after the order was checked and closed (key {key}).");
                 return Results.StatusCode(StatusCodes.Status410Gone);
             }
-
-            var effect = known.Receive(step, key, content);
 
             // The effect has happened, but Elsa doesn't know it yet. A host that dies now makes another one ask again.
             await Task.Delay(Random.Shared.NextDouble() * LongestAnswer);

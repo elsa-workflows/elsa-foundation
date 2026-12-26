@@ -104,7 +104,7 @@ public sealed class TestServers : IAsyncLifetime
 
         var server = await ServerAsync(provider);
         await new TestDatabase(provider, Connection(null), name, password).ExecuteAsync(
-            $"""CREATE DATABASE "{name}";""" + (provider == "SqlServer" ? $"ALTER DATABASE [{name}] SET READ_COMMITTED_SNAPSHOT ON;" : ""));
+            $"""CREATE DATABASE "{name}";""" + (provider == "SqlServer" ? $"ALTER DATABASE [{name}] SET READ_COMMITTED_SNAPSHOT ON; ALTER DATABASE [{name}] SET ALLOW_SNAPSHOT_ISOLATION ON;" : ""));
         return new(provider, Connection(name), name, password);
 
         string Connection(string? database) => provider switch

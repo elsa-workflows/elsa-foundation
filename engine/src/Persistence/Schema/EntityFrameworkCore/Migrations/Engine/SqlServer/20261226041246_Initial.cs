@@ -413,6 +413,20 @@ namespace Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.Migration
                 });
 
             migrationBuilder.CreateTable(
+                name: "elsa_engine_node_signal",
+                columns: table => new
+                {
+                    Id = table.Column<long>(type: "bigint IDENTITY", nullable: false),
+                    Node = table.Column<string>(type: "nvarchar(256)", maxLength: 256, nullable: false, collation: "Latin1_General_100_BIN2"),
+                    Partition = table.Column<int>(type: "int", nullable: true),
+                    Reply = table.Column<string>(type: "nvarchar(max)", nullable: true, collation: "Latin1_General_100_BIN2")
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("PK_elsa_engine_node_signal", x => x.Id);
+                });
+
+            migrationBuilder.CreateTable(
                 name: "elsa_engine_operator_receipt",
                 columns: table => new
                 {
@@ -1073,6 +1087,11 @@ namespace Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.Migration
                 .Annotation("SqlServer:Clustered", true);
 
             migrationBuilder.CreateIndex(
+                name: "IX_elsa_engine_node_signal_Node",
+                table: "elsa_engine_node_signal",
+                columns: new[] { "Node", "Id" });
+
+            migrationBuilder.CreateIndex(
                 name: "IX_elsa_engine_operator_receipt_Until",
                 table: "elsa_engine_operator_receipt",
                 column: "Until");
@@ -1244,6 +1263,9 @@ namespace Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.Migration
 
             migrationBuilder.DropTable(
                 name: "elsa_engine_node");
+
+            migrationBuilder.DropTable(
+                name: "elsa_engine_node_signal");
 
             migrationBuilder.DropTable(
                 name: "elsa_engine_operator_receipt");

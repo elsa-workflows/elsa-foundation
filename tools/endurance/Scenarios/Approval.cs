@@ -14,10 +14,10 @@ internal sealed class Approval(EngineDatabase database) : Scenario
     public override string Name => "approval";
     public override double Share => 2;
 
-    public override async Task PublishAsync(ElsaClient elsa, Uri effects)
+    public override async Task PublishAsync(ElsaClient elsa, Uri effects, CancellationToken cancellationToken)
     {
-        _workflow = await elsa.PublishAsync(Name, new Workflow(effects));
-        await elsa.PublishAsync("approve", new ApproveWorkflow());
+        _workflow = await elsa.PublishAsync(Name, new Workflow(effects), cancellationToken);
+        await elsa.PublishAsync("approve", new ApproveWorkflow(), cancellationToken);
     }
 
     public override async Task DriveAsync(Order order, ElsaClient elsa, CancellationToken cancellationToken)

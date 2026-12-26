@@ -54,6 +54,7 @@ public sealed partial class EfStore
     // land calls it before the failure is handled, because that handling reads the fence on another connection.
     private sealed record PinnedCommit(DbTransaction Transaction, Func<ValueTask> Release);
 
+    [CrossesPartitions(CrossPartitionWork.EventWait)]
     private async Task<Committed> CommitOwnedAsync(CommitBatch batch, Dictionary<(string Key, string Instance, string Wait), bool> waits, long sentAt, QualifiedRootCheckpoint? root, CancellationToken cancellationToken, DbTransaction? borrowed = null,
         PinnedCommit? pinned = null, MySqlSessionAbort? abort = null)
     {
