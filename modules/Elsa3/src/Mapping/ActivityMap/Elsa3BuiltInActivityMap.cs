@@ -1,7 +1,7 @@
 namespace Elsa3.Mapping.ActivityMap;
 
 /// <summary>
-/// The built-in Elsa 3 → Elsa 4 activity map: the decision record <c>specs/236-elsa3-activity-map/member-map.md</c> as
+/// The built-in Elsa 3 → Elsa 4 activity map: the decision record <c>member-map.md</c> as
 /// data. Pure and order-independent; lookups are ordinal dictionaries built once.
 /// </summary>
 internal sealed partial class Elsa3BuiltInActivityMap : IElsa3ActivityMap

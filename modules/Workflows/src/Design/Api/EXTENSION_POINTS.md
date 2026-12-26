@@ -296,7 +296,7 @@ The Draft-validation contributor (`IDraftValidator`) lives in [`Elsa.Workflows.D
 - **Output:** An ordered list of `ActivityInputOption` values. Labels are nonblank and values are JSON strings, numbers, booleans, or enum names.
 - **Aggregation:** `ActivityInputOptionsProviderResolver` resolves the one provider named by the cataloged input metadata. Duplicate keys fail shell startup; the client cannot choose a provider key in its request.
 - **Registration:** Register the provider as `IActivityInputOptionsProvider` from a design-side module. Runtime activity libraries declare only the stable key through `ActivityInputAttribute.OptionsProvider`, preserving the Runtime → Design boundary.
-- **Authoring contract:** [`specs/090-activity-input-editor-options/contracts/activity-input-authoring.md`](../../../../../specs/090-activity-input-editor-options/contracts/activity-input-authoring.md).
+- **Authoring contract:** [`docs/reference/activity-input-authoring.md`](../../../../../docs/reference/activity-input-authoring.md).
 
 Known implementations: none in the foundation host; feature modules opt in by registering providers.
 

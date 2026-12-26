@@ -135,7 +135,7 @@ D4); the async contexts are the only request authorization contexts.
 
 ## Opt-in external bearer normalization
 
-`Elsa.Foundation.Identity.Oidc` consumes `IClaimMappingStore` and `IClaimsNormalizer` for its default-false fixed-host bearer bridge. The store is explicitly supplied through the existing replacement-contract registration; opt-in activation requires exactly one normalizer descriptor. It filters internal input claims before matching and validates the single output identity, without changing shared normalizer semantics. It does not invoke `IPrincipalFactory` or mutate user/link stores. See the [owning OIDC README](../../../../modules/Identity/src/Oidc/README.md) and [canonical bearer contract](../../../../specs/190-worker-oidc-normalization/contracts/bearer-normalization.md) for supported callbacks, ordinary persistence-scope agreement and trust enrollment.
+`Elsa.Foundation.Identity.Oidc` consumes `IClaimMappingStore` and `IClaimsNormalizer` for its default-false fixed-host bearer bridge. The store is explicitly supplied through the existing replacement-contract registration; opt-in activation requires exactly one normalizer descriptor. It filters internal input claims before matching and validates the single output identity, without changing shared normalizer semantics. It does not invoke `IPrincipalFactory` or mutate user/link stores. See the [owning OIDC README](../../../../modules/Identity/src/Oidc/README.md) and [canonical bearer contract](../../../../docs/reference/oidc-bearer-normalization.md) for supported callbacks, ordinary persistence-scope agreement and trust enrollment.
 
 ## ASP.NET Core Identity login presentation
 

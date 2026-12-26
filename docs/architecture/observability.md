@@ -2334,7 +2334,7 @@ forced handover after it. Cross-tenant support uses ADR 0097's support context
 inspecting metadata, reading inbox and delivery payloads, recovering, discarding and handing over are separate
 permissions, and each action is audited with its principal, reason and outcome. A workflow run's inspection is not
 this API: its current variable values follow the outputs rule, unaudited
-([spec 1266](../../specs/1266-kernel-run-variables/spec.md), D1).
+([spec 1266](https://github.com/elsa-workflows/elsa-foundation/blob/0ca147264ba72bca1bfa7b8a6e8aae30e52f418d/specs/1266-kernel-run-variables/spec.md), D1).
 
 > **Third review: counterexample and answer** ([third gate 2 review, R3-m2](https://github.com/elsa-workflows/elsa-foundation/issues/4229#issuecomment-6960856712)).
 > The trace: this paragraph said that release, drain and handover touch no tenant rows, while the tenancy page, T12 and
