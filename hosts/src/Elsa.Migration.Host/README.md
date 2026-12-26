@@ -3,7 +3,7 @@
 **Local migration tool. Don't deploy it.** Run converted workflows on the
 [Essentials image](../../../docker/profiles/essentials/converted-workflows.md) instead. This host is for porting your own
 activities in a clone, and the published conversion tool converts on its composition.
-Spec: [1236](../../../specs/1236-elsa3-migration-host/spec.md).
+Spec: [1236](https://github.com/elsa-workflows/elsa-foundation/blob/2e994579112fb01293ac4055591416990131a8bb/specs/1236-elsa3-migration-host/spec.md).
 
 The host runs the Elsa 4 workflows the migration CLI (spec 1237,
 [Elsa 3 workflows migration tooling](../../../modules/Elsa3/src/Migration/Tooling/README.md)) writes to a `migrated/` folder. It composes only the

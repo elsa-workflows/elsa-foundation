@@ -22,7 +22,7 @@ The controlled loopback backend follows the existing session/registry contracts;
 
 ## Assistant candidate source fixture
 
-Program #3428 uses the `AssistantJourney.Backend.*.in` and `AssistantJourney.Studio.*.in` templates for the bounded #3437 journeys described in the [candidate contract](../../../specs/1018-weaver-module-contributions/contracts/contributions.md). The Studio fixture consumes public module/SDK surfaces and owns its note context, review rendering and resource refresh. Its assembly/module identity is `Assistant.Journey`; the RCL package identity is `Assistant.Journey.Studio`.
+Program #3428 uses the `AssistantJourney.Backend.*.in` and `AssistantJourney.Studio.*.in` templates for the bounded #3437 journeys described in the [candidate contract](https://github.com/elsa-workflows/elsa-foundation/blob/2e994579112fb01293ac4055591416990131a8bb/specs/1018-weaver-module-contributions/contracts/contributions.md). The Studio fixture consumes public module/SDK surfaces and owns its note context, review rendering and resource refresh. Its assembly/module identity is `Assistant.Journey`; the RCL package identity is `Assistant.Journey.Studio`.
 
 Instantiate the frontend fixture into a new owned directory with:
 

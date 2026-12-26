@@ -5,13 +5,13 @@ date: 2026-11-05
 
 # Decisions owns business-decision semantics
 
-Status: Accepted on Sipke Schoorstra's explicit authority in the owning session on 5 November 2026. [Approval receipt](https://github.com/elsa-workflows/elsa-foundation/issues/3602#issuecomment-6670626201). This records owner-approved domain admission, not consensus of all architects or completed implementation. Work: [#3602](https://github.com/elsa-workflows/elsa-foundation/issues/3602), [spec 1195](../../specs/1195-business-decisions/spec.md).
+Status: Accepted on Sipke Schoorstra's explicit authority in the owning session on 5 November 2026. [Approval receipt](https://github.com/elsa-workflows/elsa-foundation/issues/3602#issuecomment-6670626201). This records owner-approved domain admission, not consensus of all architects or completed implementation. Work: [#3602](https://github.com/elsa-workflows/elsa-foundation/issues/3602), [spec 1195](https://github.com/elsa-workflows/elsa-foundation/blob/2e994579112fb01293ac4055591416990131a8bb/specs/1195-business-decisions/spec.md).
 
 ## Decision
 
 Admit optional `Elsa.Decisions`, with purpose **“Evaluates versioned business decisions and explains their results.”** It owns business-decision assets, the declared DMN profile, validation/evaluation, actual rule explanations, immutable publication and representative saved cases. Evaluation returns data; external business actions belong to callers.
 
-The initial closed profile is [elsa-dmn-table-v1](../../specs/1195-business-decisions/contracts/dmn-profile.md): bounded DMN 1.3 independent tables, exact scalar values, literal outputs and five hit policies. Unsupported constructs are explicit and cannot execute/publish through silent omission. XML import/rendering alone does not qualify evaluation. This decision does not assert full DMN/FEEL or Camunda compatibility.
+The initial closed profile is [elsa-dmn-table-v1](../reference/decisions-dmn-profile.md): bounded DMN 1.3 independent tables, exact scalar values, literal outputs and five hit policies. Unsupported constructs are explicit and cannot execute/publish through silent omission. XML import/rendering alone does not qualify evaluation. This decision does not assert full DMN/FEEL or Camunda compatibility.
 
 ## Domain ownership and execution
 
@@ -19,7 +19,7 @@ The initial closed profile is [elsa-dmn-table-v1](../../specs/1195-business-deci
 
 The direct evaluator is a pure, dependency-light .NET library. Ordinary native/BPMN callers use it inside their existing execution authority, checkpoint, retry, cancellation and recovery lifecycle. Publication freezes exact decision content/profile/semantics rather than making runtime read mutable Design storage.
 
-The shared model execution foundation owns independently durable hosting. If Decisions later needs first-class durable runs, it contributes model material and a protocol driver through the existing model-state/checkpoint ports. It must not introduce another scheduler, ownership/fencing system, accepted-work ledger or coordinator. [Concrete integration contract](../../specs/1195-business-decisions/contracts/execution-integration.md).
+The shared model execution foundation owns independently durable hosting. If Decisions later needs first-class durable runs, it contributes model material and a protocol driver through the existing model-state/checkpoint ports. It must not introduce another scheduler, ownership/fencing system, accepted-work ledger or coordinator. [Concrete integration contract](https://github.com/elsa-workflows/elsa-foundation/blob/2e994579112fb01293ac4055591416990131a8bb/specs/1195-business-decisions/contracts/execution-integration.md).
 
 Saved-case evaluation is bounded synchronous computation with atomically stored completed receipts and exact request fingerprints. A lost response replays an existing receipt; interruption before receipt commit accepts no durable job and cannot silently retry newer content. This avoids inventing a separate test-job engine.
 

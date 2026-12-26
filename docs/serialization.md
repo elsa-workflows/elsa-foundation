@@ -169,7 +169,7 @@ bindings) must be able to evolve without silently breaking already-suspended wor
 - **Loud enforcement on read.** A pending model change, a missing migration, or a provider mismatch fails
   shell activation rather than serving a partially readable store.
 - **Every row carries its schema family's stamp, and reads go through the family's upcaster chain**
-  ([spec 180](../specs/180-schema-upcaster-chain/spec.md)). A family declares, in its module's assembly, its current
+  ([spec 180](https://github.com/elsa-workflows/elsa-foundation/blob/2e994579112fb01293ac4055591416990131a8bb/specs/180-schema-upcaster-chain/spec.md)). A family declares, in its module's assembly, its current
   version and an ordered chain of upcasters (`[EfSchemaFamily(..., Upcasters = ...)]`, each upcaster an
   `IEfSchemaUpcaster` carrying `[EfSchemaUpcaster(from, to)]`). Its readable set is the current version plus every
   predecessor the chain reaches without a gap; a host's readability report credits exactly that set, and a store's
@@ -212,7 +212,7 @@ Consequences): alter the entity and its model configuration, regenerate the modu
 it ships, update the payload expectation, and treat installations carrying the older generation as
 reset-and-republish upgrades.
 
-From 4.0 on, a change to what a family stores is a new version of that family ([spec 180](../specs/180-schema-upcaster-chain/spec.md)):
+From 4.0 on, a change to what a family stores is a new version of that family ([spec 180](https://github.com/elsa-workflows/elsa-foundation/blob/2e994579112fb01293ac4055591416990131a8bb/specs/180-schema-upcaster-chain/spec.md)):
 
 1. Bump the family's `SchemaVersion` constant, and add one upcaster from the previous version to the end of its
    declared chain, beside the family's store code. It is a pure function of the row it receives (FR-019) and preserves

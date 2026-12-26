@@ -8,4 +8,4 @@ Immutable decision artifacts, exact tagged scalar values, safe diagnostics and c
 
 Use exact tagged numbers with invariant decimal text, including values above 2^53; do not pass numbers through binary floating point. Scalar kinds are `number`, `string`, `boolean`, `null`. Boolean values use lowercase text, and null has a null value. Compound results contain these same tagged scalars.
 
-Canonical profile: [DMN contract](../../../../specs/1195-business-decisions/contracts/dmn-profile.md). Terms: [framework glossary](../../../../docs/glossary/root.md).
+Canonical profile: [DMN contract](../../../../docs/reference/decisions-dmn-profile.md). Terms: [framework glossary](../../../../docs/glossary/root.md).
