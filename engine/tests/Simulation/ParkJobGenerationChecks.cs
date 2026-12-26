@@ -74,8 +74,10 @@ internal static class ParkJobGenerationChecks
         for (var i = 0; i < 8 && Row().ParkRecovery is not null; i++) await Step();
         if (!Check(Row().ParkRecovery is null && JobRegistry.Generation(Row(), Probe.Key) == successor,
             "Complete preserves the same-key successor")) return;
+        var secondDelivery = next.JobCompletion(id, Probe.Key, creation)!;
         probe.Second.SetResult();
-        for (var i = 0; i < 8 && Row().Jobs is not null; i++) await Pump(owner);
+        await secondDelivery.WaitAsync(TimeSpan.FromSeconds(5));
+        await Pump(owner);
         Check(Row().Jobs is null && Row().State == "second applied" && probe.Results.SequenceEqual(["first", "second"]) &&
             !probe.EnteredInRecovery, "both results apply once, in generation order");
 
