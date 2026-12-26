@@ -1,0 +1,121 @@
+using Elsa.Workflows.Engine.Durable;
+using Elsa.Workflows.Engine.Partitions;
+using Xunit;
+using Contract = Elsa.Workflows.Engine.Contracts;
+
+namespace Elsa.Workflows.Engine.Tests.Durable;
+
+public sealed class ActorContributionTests
+{
+    private static readonly Contract.ActorValueRecord Omission = new(Contract.ActorRecordedValueKind.Input, "secret", "step",
+        Contract.ActorRecordedValueStatus.Withheld, 0, null, null);
+
+    [Fact]
+    public async Task Only_the_selected_actor_gets_its_declared_sink()
+    {
+        var plain = new Actor("counter", turn => Assert.IsNotAssignableFrom<Contract.IActorContributionSink>(turn));
+        var contributing = new Contributor(turn => Assert.IsAssignableFrom<Contract.IActorContributionSink>(turn));
+        var adapter = new ActorAdapter(new Headers(), plain, auxiliaryActor: contributing);
+        Assert.Null((await Invoke(adapter, plain.Type)).FoundationRecordedValues);
+        Assert.Null((await Invoke(adapter, contributing.Type)).FoundationRecordedValues);
+    }
+
+    [Fact]
+    public async Task Values_are_staged_in_order_and_the_sink_cannot_change_a_finished_turn()
+    {
+        Contract.IActorContributionSink? previous = null;
+        var actor = new Contributor(turn =>
+        {
+            var sink = Assert.IsAssignableFrom<Contract.IActorContributionSink>(turn);
+            if (previous is not null) Assert.Throws<InvalidOperationException>(() => previous.Add(Omission));
+            previous = sink;
+            Assert.Throws<ArgumentNullException>(() => sink.Add<Contract.ActorValueRecord>(null!));
+            Assert.Throws<InvalidOperationException>(() => sink.Add("undeclared"));
+            Assert.Throws<InvalidOperationException>(() => sink.Add<object>(Omission));
+            sink.Add(Omission);
+            byte[] payload = [49];
+            sink.Add(Omission with { Status = Contract.ActorRecordedValueStatus.Recorded, Size = 1, Payload = payload });
+            payload[0] = 50;
+        });
+        var adapter = new ActorAdapter(new Headers(), actor);
+
+        var first = await Invoke(adapter, actor.Type);
+        Assert.Throws<InvalidOperationException>(() => previous!.Add(Omission));
+        var second = await Invoke(adapter, actor.Type);
+        foreach (var outcome in new[] { first, second })
+        {
+            Assert.NotNull(outcome.Row);
+            Assert.Collection(outcome.FoundationRecordedValues!,
+                value => Assert.Equal(Omission, value),
+                value => Assert.Equal(new byte[] { 49 }, value.Payload));
+        }
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Failure_or_cancellation_closes_the_sink(bool cancel)
+    {
+        Contract.IActorContributionSink? retained = null;
+        Exception failure = cancel ? new OperationCanceledException() : new ApplicationException();
+        var actor = new Contributor(turn =>
+        {
+            retained = Assert.IsAssignableFrom<Contract.IActorContributionSink>(turn);
+            retained.Add(Omission);
+            throw failure;
+        });
+        var adapter = new ActorAdapter(new Headers(), actor);
+        Assert.Same(failure, await Record.ExceptionAsync(async () => await Invoke(adapter, actor.Type)));
+        Assert.Throws<InvalidOperationException>(() => retained!.Add(Omission));
+    }
+
+    [Fact]
+    public void Registration_rejects_empty_unknown_and_duplicate_declarations_for_either_actor()
+    {
+        var plain = new Actor("counter", _ => { });
+        var value = typeof(Contract.ActorValueRecord);
+        foreach (var types in new Type[][] { [], [typeof(string)], [value, value] })
+        {
+            var actor = new Contributor(_ => { }) { ContributionTypes = types };
+            Assert.Throws<NotSupportedException>(() => new ActorAdapter(new Headers(), actor));
+            Assert.Throws<NotSupportedException>(() => new ActorAdapter(new Headers(), plain, auxiliaryActor: actor));
+            Assert.Throws<NotSupportedException>(() => new ActorAdapter(new InMemoryStore(1, () => 1), actor));
+        }
+    }
+
+    private static async ValueTask<TurnOutcome> Invoke(ActorAdapter adapter, string type)
+    {
+        var worker = new Worker("owner", 0, new InMemoryStore(1, () => 1), adapter);
+        await using var active = await new DurableHost([worker]).ActivateAsync(0);
+        var spec = new StartSpec(type, "data", Creation: new(1, 0, "birth"));
+        var creator = new Message("birth", InstanceRef.In(0, "test"), Kinds.Start, Start: spec, TargetCreation: 1);
+        return await adapter.TurnAsync(new TurnInput(worker, new Slot(), creator.Target.Id, [new Delivery(creator, 1)], 0, spec, 1));
+    }
+
+    private sealed class Headers : IRootDispatchHeaders
+    {
+        public (string Tenant, string Reference) Creator(Message creator) => ("tenant", "ref");
+        public FoundationDispatchHeader Checkpoint(InstanceRow row) => throw new NotSupportedException();
+    }
+
+    private sealed class Contributor(Action<Contract.IActorTurn> invoke) : Actor("recording", invoke), Contract.IActorContributions
+    {
+        public IReadOnlyList<Type> ContributionTypes { get; init; } = [typeof(Contract.ActorValueRecord)];
+    }
+
+    private class Actor(string type, Action<Contract.IActorTurn> invoke) : Contract.IActorType
+    {
+        public string Type => type;
+        public async ValueTask TurnAsync(Contract.IActorTurn turn, CancellationToken cancellationToken)
+        {
+            await Task.Yield();
+            invoke(turn);
+        }
+
+        public bool Withholds(Contract.ActorHeader header) => false;
+        public long TerminalGrowth(Contract.ActorHeader header, string state) => 0;
+        public bool ProtectsDeletion(Contract.ActorHeader header, string state, long now) => false;
+        public Contract.RestorePlan RestoreWaits(Contract.ActorHeader header, string state) => throw new NotSupportedException();
+        public ValueTask<object?> ExecuteJobAsync(Contract.IJob job, CancellationToken cancellationToken) => throw new NotSupportedException();
+    }
+}
