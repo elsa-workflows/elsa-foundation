@@ -97,30 +97,30 @@ export function ActivityPlaybackControls({ playback, scopeLabel, labelFor }: {
         disabled={playback.phase === "unavailable"} aria-valuetext={[pendingText, `${stepText} · ${label}`].filter(Boolean).join(". ")}
         onChange={event => { void playback.seek(event.currentTarget.value); }} /> : null}
       <div className="wf-playback-position" role="status" aria-live="polite" aria-atomic="true">
-        {cursor ? <><strong>{stepText}</strong> · {label}</> : loading ? "Loading playback…" : null}
-        {cursor && pendingText ? <span className="wf-playback-pending"> · {pendingText}</span> : null}
-        {cursor && scopeLabel ? <span> · {scopeLabel}</span> : null}
+        {cursor ? <><strong>{stepText}</strong>{" "}<span className="wf-playback-name" title={label}>· {label}</span></> : loading ? "Loading playback…" : null}
+        {cursor && pendingText ? <>{" "}<span className="wf-playback-pending">· {pendingText}</span></> : null}
       </div>
-      <div className="wf-playback-actions">
+      <div className="wf-playback-notices" role="status">
+        {cursor && scopeLabel ? <StatusChip tone="neutral">{scopeLabel}</StatusChip> : null}
         {partialReason ? <span title={partialReason}><StatusChip tone="warning">Partial recording</StatusChip></span> : null}
         {canRefresh ? <><KeepFocusWhenRemoved owns={element => element.classList.contains("wf-playback-refresh")} fallback={() => optionsTriggerRef.current} />
-          <StudioButton className="wf-playback-refresh" disabled={playback.playing || loading} onClick={() => { void playback.refresh(); }}>{playback.newer ? "Load new steps" : "Refresh playback"}</StudioButton></> : null}
-        <StudioIconButton
-          ref={optionsTriggerRef}
-          className="wf-playback-options-trigger"
-          aria-label="Playback options"
-          aria-haspopup="dialog"
-          aria-expanded={optionsOpen}
-          aria-controls={optionsOpen ? optionsPopoverId : undefined}
-          onClick={() => setOptionsOpen(current => !current)}
-          onKeyDown={event => {
-            if (event.key === "Escape" && optionsOpen) {
-              event.preventDefault();
-              setOptionsOpen(false);
-            }
-          }}
-        ><SlidersHorizontal size={16} aria-hidden="true" /></StudioIconButton>
+          <StudioButton className="wf-playback-refresh" onClick={() => { void playback.refresh(); }}>{playback.newer ? "Load new steps" : "Refresh playback"}</StudioButton></> : null}
       </div>
+      <StudioIconButton
+        ref={optionsTriggerRef}
+        className="wf-playback-options-trigger"
+        aria-label="Playback options"
+        aria-haspopup="dialog"
+        aria-expanded={optionsOpen}
+        aria-controls={optionsOpen ? optionsPopoverId : undefined}
+        onClick={() => setOptionsOpen(current => !current)}
+        onKeyDown={event => {
+          if (event.key === "Escape" && optionsOpen) {
+            event.preventDefault();
+            setOptionsOpen(false);
+          }
+        }}
+      ><SlidersHorizontal size={16} aria-hidden="true" /></StudioIconButton>
     </div>
     {cursor && !range ? <p className="wf-playback-note">Direct scrubbing is unavailable because the total or its safe numeric range is unknown. Use Previous and Next.</p> : null}
     {playback.note ? <p className="wf-playback-note" role="status">{playback.note}</p> : null}

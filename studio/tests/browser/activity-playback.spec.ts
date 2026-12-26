@@ -183,3 +183,24 @@ for (const theme of ["light", "dark"]) for (const width of [320, 390]) {
     await expect(page.getByLabel("Inspected fixture occurrence")).toHaveText("fixture-execution-1");
   });
 }
+
+for (const theme of ["light", "dark"]) for (const width of [320, 390, 700, 800, 1280]) {
+  test(`notices leave every control free, and loading new steps keeps the focus at ${width}px ${theme}`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto(`/activity-playback.html?theme=${theme}&scenario=live`);
+    const playback = page.getByRole("region", { name: "Activity playback", exact: true });
+    const load = playback.getByRole("button", { name: "Load new steps", exact: true });
+    await expect(load).toBeVisible();
+    const boxes = await playback.locator("button, input, .studio-status-chip, .wf-playback-position").evaluateAll(elements =>
+      elements.map(element => { const { left, right, top, bottom } = element.getBoundingClientRect(); return { left, right, top, bottom }; }));
+    const overlaps = boxes.flatMap((a, index) => boxes.slice(index + 1).filter(b =>
+      a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom));
+    expect(boxes).toHaveLength(9);
+    expect(overlaps).toEqual([]);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    await page.screenshot({ path: test.info().outputPath("playback-notices.png") });
+    await load.press("Enter");
+    await expect(load).toHaveCount(0);
+    await expect(playback.getByRole("button", { name: "Playback options", exact: true })).toBeFocused();
+  });
+}

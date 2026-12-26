@@ -201,7 +201,7 @@ export function WorkflowActivityExecutionDetails({
   ];
   const panelFor = (tab: ActivityExecutionDetailView) => ({ baseId: detailTabsId, index: detailTabs.findIndex(item => item.id === tab), hidden: activeDetailTab !== tab });
   const facts = <>
-    {outcomeNames.length > 0 ? <><dt>{outcomeNames.length === 1 ? "Outcome" : "Outcomes"}</dt><dd>{outcomeNames.join(", ")}</dd></> : null}
+    {outcomeNames.length > 0 ? <><dt>{outcomeNames.length === 1 ? "Outcome" : "Outcomes"}</dt><dd className="wf-activity-outcomes">{outcomeNames.join(", ")}</dd></> : null}
     <dt>Started</dt>
     <dd><StudioTimestamp value={recorded.startedAt} format="date-time" fallback="—" /></dd>
     <dt>Duration</dt>
@@ -319,7 +319,7 @@ export function WorkflowActivityExecutionDetails({
           <StudioTabPanel {...panelFor("overview")} className="wf-activity-inspection-tab-panel">
             {incidents}
             {currentInspectionState.status === "failed" ? <div className="wf-instance-section" role="status">
-              <p>What this activity recorded is unavailable.</p>
+              <p>Couldn't load this activity's details.</p>
               {currentInspectionState.error ? <p className="wf-instance-note">{currentInspectionState.error}</p> : null}
             </div> : null}
             <dl className="wf-instance-meta" aria-busy={currentInspectionState.status === "loading"}>{facts}</dl>

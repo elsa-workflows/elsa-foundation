@@ -18,7 +18,7 @@ function response(position = 0, count = 5, owner = "run", upper = String(count +
   const start = Math.floor(position / 50) * 50;
   return { state: "complete", reason: null, upperSequence: upper, retainedAfterSequence: "0", totalCount: String(count),
     selectedPosition: count ? String(position) : null, sequenceToken: `opaque-${upper}`, hasNewerHistory: false, readAt: "2026-11-14T06:00:00Z",
-    coverage: { state: "complete", lastSequence: upper, purgedThroughSequence: "0" },
+    coverage: { lastSequence: upper, purgedThroughSequence: "0" },
     items: Array.from({ length: Math.max(0, Math.min(50, count - start)) }, (_, index) => {
       const p = start + index;
       return { position: String(p), sequence: String(p + 1), workflowExecutionId: owner, activityExecutionId: `${owner}-execution-${p}`,

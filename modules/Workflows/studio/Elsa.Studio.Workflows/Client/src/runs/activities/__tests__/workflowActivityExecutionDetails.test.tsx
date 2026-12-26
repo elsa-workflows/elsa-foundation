@@ -357,7 +357,7 @@ describe("WorkflowActivityExecutionDetails", () => {
 
     const container = render(<WorkflowActivityExecutionDetails context={context} activity={activity} activityCatalog={catalog} />);
 
-    await waitFor(() => expect(container.querySelector("[role=tabpanel]")?.textContent).toContain("What this activity recorded is unavailable.The server is offline."));
+    await waitFor(() => expect(container.querySelector("[role=tabpanel]")?.textContent).toContain("Couldn't load this activity's details.The server is offline."));
   });
 
   it("shows output capture provenance once per group", async () => {

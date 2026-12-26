@@ -189,6 +189,7 @@ export async function variableLifecycleJourney(page: Page, info: TestInfo, captu
   await expect(inspector().locator(".wf-activity-overview")).toContainText("Set", { timeout: 30_000 });
   // The recorded facts leave their loading state together with the warnings.
   await expect(inspector().locator("dl[aria-busy]")).toHaveAttribute("aria-busy", "false", { timeout: 30_000 });
+  await expect(inspector()).not.toContainText("Couldn't load this activity's details.");
   await expect(inspector().getByTestId("execution-warnings")).toHaveCount(0);
 
   // A Fault refusal says what was refused and why, and the other branch's value stays.

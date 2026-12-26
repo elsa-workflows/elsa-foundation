@@ -145,6 +145,11 @@
   padding: 0;
 }
 
+.wf-instance-meta dd.wf-activity-outcomes {
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
 .wf-instance-section.wf-activity-overview {
   border-bottom: 1px solid var(--studio-border);
   padding: 0;

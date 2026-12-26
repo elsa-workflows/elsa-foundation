@@ -2076,7 +2076,7 @@ function enableRecordedPlayback() {
     const selected = request.position !== undefined ? Number(request.position) : request.anchorActivityExecutionId ? rows.findIndex(row => row.activityExecutionId === request.anchorActivityExecutionId) : 0;
     return { state: "complete", reason: null, sequenceToken: "fixture-frozen-window", upperSequence: "3", retainedAfterSequence: "0", totalCount: "3",
       selectedPosition: String(selected), readAt: "2026-11-14T06:00:00Z", hasNewerHistory: false,
-      coverage: { state: "complete", lastSequence: "3", purgedThroughSequence: "0" },
+      coverage: { lastSequence: "3", purgedThroughSequence: "0" },
       items: rows.map((row, index) => ({ workflowExecutionId: "run-1", activityExecutionId: row.activityExecutionId,
         historyEventId: `event-${row.activityExecutionId}`, position: String(index), sequence: String(index + 1), observationKind: "ActivityCompleted",
         executableNodeId: row.executableNodeId, occurredAt: "2026-11-14T06:00:00Z", recordedAt: "2026-11-14T06:00:01Z",

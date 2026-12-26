@@ -12,14 +12,14 @@
 /* The position has a fixed width, so that the slider keeps its size when a step has a longer name. */
 .wf-playback-bar {
   display: grid;
-  grid-template-columns: auto minmax(80px, 1fr) minmax(0, 20rem) auto;
-  grid-template-areas: "transport scrubber position actions";
+  grid-template-columns: auto minmax(80px, 1fr) minmax(0, 20rem) auto auto;
+  grid-template-areas: "transport scrubber position notices options";
   align-items: center;
   gap: 8px 16px;
 }
 
 .wf-playback-transport,
-.wf-playback-actions {
+.wf-playback-notices {
   display: flex;
   align-items: center;
   gap: 6px;
@@ -29,8 +29,21 @@
   grid-area: transport;
 }
 
-.wf-playback-actions {
-  grid-area: actions;
+.wf-playback-notices {
+  flex-wrap: wrap;
+  grid-area: notices;
+}
+
+.wf-playback-notices > span {
+  display: inline-flex;
+}
+
+.wf-playback-notices:empty {
+  display: none;
+}
+
+.wf-playback-options-trigger {
+  grid-area: options;
 }
 
 .wf-playback-play {
@@ -59,14 +72,22 @@
 }
 
 .wf-playback-position {
+  display: flex;
   grid-area: position;
+  min-width: 0;
+  gap: 0.35em;
   overflow: hidden;
   font-size: var(--studio-label-size);
-  text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.wf-playback-position > span,
+.wf-playback-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.wf-playback-pending,
 .wf-playback-note {
   color: var(--studio-text-muted);
 }
@@ -91,8 +112,9 @@
   .wf-playback-bar {
     grid-template-columns: auto minmax(0, 1fr) auto;
     grid-template-areas:
-      "transport position actions"
-      "scrubber scrubber scrubber";
+      "transport position options"
+      "scrubber scrubber scrubber"
+      "notices notices notices";
   }
 }
 
@@ -100,9 +122,10 @@
   .wf-playback-bar {
     grid-template-columns: minmax(0, 1fr) auto;
     grid-template-areas:
-      "transport actions"
+      "transport options"
       "position position"
-      "scrubber scrubber";
+      "scrubber scrubber"
+      "notices notices";
   }
 }
 

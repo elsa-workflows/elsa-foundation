@@ -14,7 +14,7 @@ function entry(position: number, changes: Partial<PlaybackOccurrence> = {}): Pla
 function page(changes: Partial<PlaybackPage> = {}): PlaybackPage {
   return { state: "complete", reason: null, upperSequence: "3", retainedAfterSequence: "0", totalCount: "3", selectedPosition: "0",
     sequenceToken: "opaque+/=", hasNewerHistory: false, readAt: "2026-11-14T06:00:02Z", items: [entry(0), entry(1), entry(2)],
-    coverage: { state: "complete", lastSequence: "3", purgedThroughSequence: "0" }, ...changes };
+    coverage: { lastSequence: "3", purgedThroughSequence: "0" }, ...changes };
 }
 function setup(value: unknown, links = [relation]) {
   const getJson = vi.fn().mockResolvedValueOnce({ capabilities: [{ id: "elsa.api.runtime", contractVersion: "1", links }] }).mockResolvedValue(value);
@@ -111,13 +111,11 @@ it.each([
   ["negative ordinal", page({ items: [entry(0, { position: "-1" })] })],
   ["out of signed64 range", page({ totalCount: "9223372036854775808" })],
   ["unknown observation", page({ items: [entry(0, { observationKind: "NewUnsupportedFact" })] })],
-  ["invalid coverage", page({ coverage: { ...page().coverage, state: "invalid" as "complete" } })],
   ["fabricated new-history flag", page({ hasNewerHistory: true })],
   ["rebased retention", page({ retainedAfterSequence: "1" })],
   ["missing coverage", { ...page(), coverage: null }],
   ["missing neighbor knowledge", page({ items: [entry(0, { nextActivityExecutionId: undefined as unknown as null })] })],
   ["invalid parent", page({ items: [entry(0, { parentActivityExecutionId: {} as unknown as string })] })],
-  ["unsupported admission", page({ coverage: { ...page().coverage, state: "unsupported" } })],
   ["unknown occurrence time", page({ items: [entry(0, { occurredAt: null as unknown as string })] })],
   ["oversized page", page({ items: Array.from({ length: 51 }, (_, i) => entry(i)) })],
   ["unavailable disclosure", page({ state: "unavailable" })]

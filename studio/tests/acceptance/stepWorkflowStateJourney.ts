@@ -90,6 +90,7 @@ export async function stepWorkflowStateJourney(page: Page, info: TestInfo, captu
     await inspector().getByRole("tab", { name: "Activity", exact: true }).click();
     await expect(inspector()).toContainText(expected);
     await expect(inspector().locator("dl[aria-busy]")).toHaveAttribute("aria-busy", "false");
+    await expect(inspector()).not.toContainText("Couldn't load this activity's details.");
     return { path, step, details: await api<{ instance: { correlationId: string | null; instanceName: string | null }; outputs: Record<string, unknown> }>(path) };
   }
   const nativeDefinition = await seed("Native state", native, [literal("Mode", "complete")]);

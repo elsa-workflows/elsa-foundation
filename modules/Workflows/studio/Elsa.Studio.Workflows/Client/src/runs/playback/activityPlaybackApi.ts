@@ -8,7 +8,7 @@ export class ActivityPlaybackIdentityError extends Error {
   constructor() { super("The recorded activity sequence could not be verified. Refresh playback to recover."); }
 }
 export interface PlaybackCoverage {
-  state: "complete" | "partial" | "unsupported"; lastSequence: string; purgedThroughSequence: string;
+  lastSequence: string; purgedThroughSequence: string;
 }
 export interface PlaybackOccurrence {
   position: string; workflowExecutionId: string; activityExecutionId: string; historyEventId: string; sequence: string;
@@ -65,14 +65,13 @@ function validatePage(value: unknown, run: string, request: PlaybackRequest): Pl
   const page = value as unknown as PlaybackPage;
   const upper = playbackOrdinal(page.upperSequence), retained = playbackOrdinal(page.retainedAfterSequence);
   for (const field of ["lastSequence", "purgedThroughSequence"] as const) playbackOrdinal(page.coverage[field]);
-  if (!["complete", "partial", "unsupported"].includes(page.coverage.state)) invalid();
   if (page.totalCount !== null) playbackOrdinal(page.totalCount);
   if (page.selectedPosition !== null) playbackOrdinal(page.selectedPosition);
   if (page.state !== "complete" && page.state !== "partial") {
     if (page.items.length || page.sequenceToken !== null || page.selectedPosition !== null || page.totalCount !== null) invalid();
     return page;
   }
-  if (!identity(page.sequenceToken) || retained > upper || page.coverage.state !== page.state || (page.state === "complete") !== (retained === 0n)
+  if (!identity(page.sequenceToken) || retained > upper || (page.state === "complete") !== (retained === 0n)
     || playbackOrdinal(page.coverage.lastSequence) < upper || page.coverage.purgedThroughSequence !== page.retainedAfterSequence
     || page.hasNewerHistory !== (playbackOrdinal(page.coverage.lastSequence) > upper)) invalid();
   if (request.window && (page.sequenceToken !== request.window.sequenceToken || page.upperSequence !== request.window.upperSequence
