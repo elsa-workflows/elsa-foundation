@@ -1,8 +1,7 @@
 import type { WorkflowEditorDocumentAdapter } from "./WorkflowEditorDocumentAdapter";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { useStudioUnsavedChanges, type StudioEndpointContext } from "@elsa-workflows/studio-sdk";
+import type { StudioEndpointContext } from "@elsa-workflows/studio-sdk";
 import type { WorkflowDraft } from "../workflow-model/workflowTypes";
-import { getDialogs } from "../shared/dialogs";
 import { updateDraft } from "../workflow-model/workflowDesignApi";
 import { autosaveDelayMs } from "./constants";
 import { describeWorkflowError, getDraftSignature } from "./editorHelpers";
@@ -173,13 +172,5 @@ export function useWorkflowPersistence({ context, draft, documentAdapter, autosa
     : draft && persistedDraft && getDraftSignature(draft) !== getDraftSignature(persistedDraft) ? { state: "unsaved" }
     : { state: "saved", at: savedAt };
 
-  useStudioUnsavedChanges({
-    dirty: saveState.state !== "saved",
-    saving,
-    save: savesByItself ? () => flushPendingSave().then(() => true, () => false) : undefined,
-    dialogs: getDialogs(),
-    subject: documentAdapter ? "template" : "workflow"
-  });
-
-  return { persistedDraft, holdForReview, reviewHeld, saveDraft, flushPendingSave, saveState, saving, autosaveEnabled, setAutosaveEnabled, autosavePaused, setAutosavePaused, markSaved };
+  return { persistedDraft, holdForReview, reviewHeld, saveDraft, flushPendingSave, saveState, saving, savesByItself, autosaveEnabled, setAutosaveEnabled, autosavePaused, setAutosavePaused, markSaved };
 }

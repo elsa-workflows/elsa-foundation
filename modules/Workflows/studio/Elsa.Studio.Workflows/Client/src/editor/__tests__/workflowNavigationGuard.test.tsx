@@ -7,6 +7,7 @@ import type { WorkflowDefinitionDetails, WorkflowDraft } from "../../workflow-mo
 import { setDialogs } from "../../shared/dialogs";
 import { useWorkflowPersistence } from "../useWorkflowPersistence";
 import { useDefinitionMetadata } from "../useDefinitionMetadata";
+import { useWorkflowUnsavedChanges } from "../useWorkflowUnsavedChanges";
 import { useWorkflowDocument } from "../workflowDocument";
 
 const api = vi.hoisted(() => ({ save: vi.fn(), metadata: vi.fn() }));
@@ -32,6 +33,7 @@ function Probe() {
   useEffect(() => { markSaved(initial); loadDraft(initial); }, [markSaved, loadDraft]);
   const [currentDetails, setDetails] = useState<WorkflowDefinitionDetails | null>(details);
   metadata = useDefinitionMetadata({ context, details: currentDetails, setDetails });
+  useWorkflowUnsavedChanges({ draft: persistence, metadata, subject: "workflow" });
   return null;
 }
 function navigationAllowed() { return requestStudioNavigation("/workflows/editor?backend=first", "/settings/backends"); }
@@ -60,13 +62,13 @@ beforeEach(() => {
 afterEach(() => { flushSync(() => root.unmount()); container.remove(); vi.useRealTimers(); });
 
 describe("workflow navigation guards", () => {
-  it("saves what is left when the author leaves, and asks only when that is refused", async () => {
-    const confirm = vi.fn(async () => false);
+  it("saves what is left when the author leaves, and asks once when that is refused", async () => {
+    const confirm = vi.fn(async () => true);
     setDialogs({ confirm, prompt: async () => null, alert: async () => undefined });
     autosave = true; await mount(); await editCondition();
     await update(async () => metadata.updateDefinitionMeta({ name: "Renamed" }));
-    api.save.mockRejectedValueOnce(new Error("offline"));
-    await update(async () => { expect(await leave()).toBe(false); });
+    api.save.mockRejectedValueOnce(new Error("offline")); api.metadata.mockRejectedValueOnce(new Error("offline"));
+    await update(async () => { expect(await leave()).toBe(true); });
     expect(confirm).toHaveBeenCalledTimes(1);
 
     await update(async () => { expect(await leave()).toBe(true); });

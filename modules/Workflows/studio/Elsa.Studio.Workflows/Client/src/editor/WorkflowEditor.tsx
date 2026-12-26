@@ -130,6 +130,7 @@ import { useWorkflowActivityDataSelection } from "../expressions/useWorkflowActi
 import { resolveWorkflowActivityCanvasTarget } from "./workflowActivityCanvasTarget";
 import { useWorkflowEditorData } from "./useWorkflowEditorData";
 import { useDefinitionMetadata } from "./useDefinitionMetadata";
+import { useWorkflowUnsavedChanges } from "./useWorkflowUnsavedChanges";
 import { useWorkflowOperations } from "./useWorkflowOperations";
 import { useDraftEquivalence } from "./useDraftEquivalence";
 import { useWorkflowScope } from "./useWorkflowScope";
@@ -312,7 +313,7 @@ export function WorkflowEditor({
 
   // Draft persistence (serialised save queue + debounced autosave) and the definition data load both live
   // in dedicated hooks; `markSaved`/`reload` let the loader seed the save baseline and reload after promote.
-  const { persistedDraft, holdForReview, reviewHeld, saveDraft, flushPendingSave, saveState, saving, autosaveEnabled, setAutosaveEnabled, setAutosavePaused, markSaved } = useWorkflowPersistence({ context, documentAdapter, draft: editableDraft, autosaveEnabledByDefault, editDraft: editableDoc.editDraft, onSaveReconciled: acceptSavedDraft, lineageHold });
+  const { persistedDraft, holdForReview, reviewHeld, saveDraft, flushPendingSave, saveState, saving, savesByItself, autosaveEnabled, setAutosaveEnabled, setAutosavePaused, markSaved } = useWorkflowPersistence({ context, documentAdapter, draft: editableDraft, autosaveEnabledByDefault, editDraft: editableDoc.editDraft, onSaveReconciled: acceptSavedDraft, lineageHold });
   const {
     details,
     setDetails,
@@ -340,7 +341,11 @@ export function WorkflowEditor({
   const commitNativeBlock = useWorkflowNativeBlockCommit(editorDoc, { prepareEdit, recordEdit, cancelPreparedEdit });
   const { loadDraft, editDraft, editDraftAndSelect, select, navigateToScope, resetToRoot, startTestRun } = editorDoc;
   // Debounced metadata saves still belong to the editable definition.
-  const { updateDefinitionMeta: updateEditableDefinitionMeta, flushDefinitionMeta, metadataFailed } = useDefinitionMetadata({ context, documentAdapter, details, setDetails });
+  const { updateDefinitionMeta: updateEditableDefinitionMeta, flushDefinitionMeta, metadataUnsaved, metadataFailed } = useDefinitionMetadata({ context, documentAdapter, details, setDetails });
+  useWorkflowUnsavedChanges({
+    draft: { saveState, saving, savesByItself, flushPendingSave }, metadata: { metadataUnsaved, flushDefinitionMeta },
+    subject: documentAdapter ? "template" : "workflow"
+  });
   useStudioWorkspaceTitle(details?.definition?.name, documentAdapter ? "Template" : undefined);
   const updateDefinitionMeta: typeof updateEditableDefinitionMeta = (...args) => { if (editorDoc.canEdit()) updateEditableDefinitionMeta(...args); };
 

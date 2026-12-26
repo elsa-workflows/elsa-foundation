@@ -1,8 +1,7 @@
 import type { WorkflowEditorDocumentAdapter } from "./WorkflowEditorDocumentAdapter";
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { useStudioUnsavedChanges, type StudioEndpointContext } from "@elsa-workflows/studio-sdk";
+import type { StudioEndpointContext } from "@elsa-workflows/studio-sdk";
 import type { WorkflowDefinitionDetails } from "../workflow-model/workflowTypes";
-import { getDialogs } from "../shared/dialogs";
 import { updateDefinitionMetadata } from "../workflow-model/workflowDesignApi";
 
 interface DefinitionMetadataParams {
@@ -17,7 +16,7 @@ interface DefinitionMetadataParams {
 // failed save keeps the typed value and is reported as `metadataFailed` until a later one succeeds.
 export function useDefinitionMetadata({ context, documentAdapter, details, setDetails }: DefinitionMetadataParams) {
   const [metadataFailed, setMetadataFailed] = useState(false);
-  const [unsaved, setUnsaved] = useState(false);
+  const [metadataUnsaved, setMetadataUnsaved] = useState(false);
   const detailsRef = useRef<WorkflowDefinitionDetails | null>(null);
   const metaSaveTimeoutRef = useRef<number | null>(null);
   const pendingMetaRef = useRef<{ name?: string; description?: string }>({});
@@ -41,7 +40,7 @@ export function useDefinitionMetadata({ context, documentAdapter, details, setDe
       name: body.name ?? definition.name,
       description: body.description ?? definition.description ?? null
     }).then(saved => {
-      if (pendingMetaRef.current === body) { pendingMetaRef.current = {}; setUnsaved(false); }
+      if (pendingMetaRef.current === body) { pendingMetaRef.current = {}; setMetadataUnsaved(false); }
       setDetails(prev => prev && prev.definition.id === saved.definition.id
         ? { ...prev, definition: { ...saved.definition, ...pendingMetaRef.current } } : prev);
       setMetadataFailed(false);
@@ -56,7 +55,7 @@ export function useDefinitionMetadata({ context, documentAdapter, details, setDe
   const updateDefinitionMeta = useCallback((patch: { name?: string; description?: string }) => {
     setDetails(current => current ? { ...current, definition: { ...current.definition, ...patch } } : current);
     pendingMetaRef.current = { ...pendingMetaRef.current, ...patch };
-    setUnsaved(true);
+    setMetadataUnsaved(true);
     if (metaSaveTimeoutRef.current !== null) window.clearTimeout(metaSaveTimeoutRef.current);
     metaSaveTimeoutRef.current = window.setTimeout(() => { void flushDefinitionMeta(); }, 800);
   }, [flushDefinitionMeta, setDetails]);
@@ -65,7 +64,5 @@ export function useDefinitionMetadata({ context, documentAdapter, details, setDe
   // edit isn't discarded when the properties panel closes within the debounce window.
   useEffect(() => () => { void flushDefinitionMeta(); }, [flushDefinitionMeta]);
 
-  useStudioUnsavedChanges({ dirty: unsaved, save: flushDefinitionMeta, dialogs: getDialogs(), subject: documentAdapter ? "template" : "workflow" });
-
-  return { updateDefinitionMeta, flushDefinitionMeta, metadataFailed };
+  return { updateDefinitionMeta, flushDefinitionMeta, metadataUnsaved, metadataFailed };
 }
