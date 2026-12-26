@@ -289,8 +289,8 @@ public sealed class DefinitionReadAuthorizationTests
 
     // A host whose workflow persistence has one scope stores every definition under that scope's tenant, whatever tenant
     // created it (some hosts store "default"). The owner then refuses a principal of another tenant: the stored tenant must
-    // equal the principal's. This comparison predates the read evidence (it is the authorizer's tenant check), and the evidence confirms only the same tenant, so the outcome is unchanged with
-    // or without a library store. Manage satisfies Read in the permission evaluator.
+    // equal the principal's. This comparison predates the read evidence (it is the authorizer's tenant check), and
+    // the evidence confirms only the same tenant, so the outcome is unchanged with or without a library store. Manage satisfies Read in the permission evaluator.
     [Theory]
     [InlineData(true, "tenant-b", "default", StatusCodes.Status403Forbidden)]
     [InlineData(false, "tenant-b", "default", StatusCodes.Status403Forbidden)]
