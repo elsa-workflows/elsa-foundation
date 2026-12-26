@@ -1,5 +1,10 @@
+using Elsa.Locking.Core;
 using Elsa.Mediator.Core.Contracts;
+using Elsa.Primitives.Exceptions;
 using Elsa.Primitives.Identity;
+using Elsa.Workflows.Design.Persistence.Core.Constants;
+using Elsa.Workflows.Design.Persistence.Core.Entities;
+using Elsa.Workflows.Design.Persistence.Core.Stores;
 using Elsa.Workflows.Publishing.Api.Requests;
 using Elsa.Workflows.Publishing.Core.Contracts;
 using Elsa.Workflows.Publishing.Core.Models;
@@ -27,7 +32,8 @@ public interface IPublicationSlotRestorer
 
 /// <summary>
 /// Publishing bookkeeping around one runtime coordinator deactivation. Slot authority, projection removal,
-/// observer notification and compensation belong exclusively to <see cref="IWorkflowActivationCoordinator"/>.
+/// observer notification and compensation belong exclusively to <see cref="IWorkflowActivationCoordinator"/>. The compensation
+/// serves the publication again, so the definition must not be deleted meanwhile: hence its lock.
 /// </summary>
 public sealed class UnpublishPublicationSlotRequestHandler(
     IWorkflowActivationAuthority activationAuthority,
@@ -35,6 +41,7 @@ public sealed class UnpublishPublicationSlotRequestHandler(
     IPublicationRecordStore publicationStore,
     IWorkflowExecutableStore executableStore,
     IWorkflowExecutableSourceReferenceStore sourceReferenceStore,
+    IDistributedLockProvider lockProvider,
     TimeProvider timeProvider,
     ILogger<UnpublishPublicationSlotRequestHandler>? logger = null) : IPublicationSlotUnpublisher, IRequestHandler<UnpublishPublicationSlot, WorkflowActivationSlot>
 {
@@ -42,10 +49,16 @@ public sealed class UnpublishPublicationSlotRequestHandler(
         Handle(new UnpublishPublicationSlot(workflowDefinitionId, slotName), cancellationToken);
 
     public Task<WorkflowActivationSlot> UnpublishAtRevisionAsync(string workflowDefinitionId, string slotName, long expectedRevision, CancellationToken cancellationToken) =>
-        UnpublishAsync(workflowDefinitionId, slotName, expectedRevision, cancellationToken);
+        UnpublishUnderLockAsync(workflowDefinitionId, slotName, expectedRevision, cancellationToken);
 
     public Task<WorkflowActivationSlot> Handle(UnpublishPublicationSlot request, CancellationToken cancellationToken) =>
-        UnpublishAsync(request.WorkflowDefinitionId, request.SlotName, expectedRevision: null, cancellationToken);
+        UnpublishUnderLockAsync(request.WorkflowDefinitionId, request.SlotName, expectedRevision: null, cancellationToken);
+
+    private Task<WorkflowActivationSlot> UnpublishUnderLockAsync(string workflowDefinitionId, string slotName, long? expectedRevision, CancellationToken cancellationToken) =>
+        lockProvider.RunUnderLockAsync(
+            WorkflowDesignPersistenceLockKeys.DefinitionKey(workflowDefinitionId),
+            token => UnpublishAsync(workflowDefinitionId, slotName, expectedRevision, token),
+            cancellationToken);
 
     private async Task<WorkflowActivationSlot> UnpublishAsync(string workflowDefinitionId, string slotName, long? expectedRevision, CancellationToken cancellationToken)
     {
@@ -155,13 +168,21 @@ public sealed class RestorePublicationSlotRequestHandler(
     IPublicationActivator activator,
     IWorkflowExecutableStore executableStore,
     IWorkflowExecutableSourceReferenceStore sourceReferenceStore,
+    IWorkflowDefinitionVersionStore versionStore,
+    IDistributedLockProvider lockProvider,
     TimeProvider timeProvider,
     ILogger<RestorePublicationSlotRequestHandler>? logger = null) : IPublicationSlotRestorer, IRequestHandler<RestorePublicationSlot, WorkflowActivationSlot>
 {
     public Task<WorkflowActivationSlot> RestoreAsync(string workflowDefinitionId, string slotName, CancellationToken cancellationToken) =>
         Handle(new RestorePublicationSlot(workflowDefinitionId, slotName), cancellationToken);
 
-    public async Task<WorkflowActivationSlot> Handle(RestorePublicationSlot request, CancellationToken cancellationToken)
+    public Task<WorkflowActivationSlot> Handle(RestorePublicationSlot request, CancellationToken cancellationToken) =>
+        lockProvider.RunUnderLockAsync(
+            WorkflowDesignPersistenceLockKeys.DefinitionKey(request.WorkflowDefinitionId),
+            token => RestoreAsync(request, token),
+            cancellationToken);
+
+    private async Task<WorkflowActivationSlot> RestoreAsync(RestorePublicationSlot request, CancellationToken cancellationToken)
     {
         var slot = await activationAuthority.FindAsync(request.WorkflowDefinitionId, request.SlotName, cancellationToken)
             ?? throw new PublicationSlotNotFoundException($"Publication slot '{request.SlotName}' does not exist.");
@@ -175,6 +196,8 @@ public sealed class RestorePublicationSlotRequestHandler(
             throw new PublicationSlotNotFoundException($"Publication slot '{request.SlotName}' has no unpublished publication to restore.");
         if (prior.WorkflowDefinitionId != slot.WorkflowDefinitionId || prior.SlotId != slot.SlotId || prior.SlotName != slot.SlotName)
             throw new PublicationSlotNotFoundException("The retired publication does not belong to the selected logical slot.");
+        if (await versionStore.FindByIdAsync(prior.WorkflowDefinitionVersionId, cancellationToken) is null)
+            throw EntityNotFoundException.ForEntity(typeof(WorkflowDefinitionVersion), prior.WorkflowDefinitionVersionId);
         var material = await PublicationSlotMaterialReader.FindAsync(executableStore, prior.ArtifactId, cancellationToken);
         var executable = material is not null ? material.NativeWorkflow
             : await executableStore.FindAsync(prior.ArtifactId, cancellationToken);

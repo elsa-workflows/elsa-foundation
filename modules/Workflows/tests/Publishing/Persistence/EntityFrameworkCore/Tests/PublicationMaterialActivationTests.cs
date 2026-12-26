@@ -160,7 +160,7 @@ public sealed class PublicationMaterialActivationTests
         var original = await host.Activator().ActivateMaterialAsync(host.Request(await host.ModelAsync("original"), "publication-original", "version-original"));
         var replacement = host.Request(await host.ModelAsync("replacement"), "publication-replacement", "version-replacement", original.Slot.Revision);
         var raced = new BeforeDeactivation(host.Coordinator(), async () => Assert.True((await host.Activator().ActivateMaterialAsync(replacement)).Succeeded));
-        var handler = new UnpublishPublicationSlotRequestHandler(host.Authority, raced, host.Publications, host.Materials, host.References, TimeProvider.System);
+        var handler = new UnpublishPublicationSlotRequestHandler(host.Authority, raced, host.Publications, host.Materials, host.References, new ImmediateLockProvider(), TimeProvider.System);
 
         var refusal = await Assert.ThrowsAsync<PublicationActivationException>(() => handler.Handle(new("logical-definition", "default"), default));
 
@@ -274,7 +274,7 @@ public sealed class PublicationMaterialActivationTests
             producer = await activator.ActivateMaterialAsync(MaterialRequest(material, "native-producer-publication", "producer-version", definition: material.Identity.DefinitionId));
         var original = await activator.ActivateMaterialAsync(MaterialRequest(material, "native-logical-publication", "logical-version"));
         Assert.True(original.Succeeded);
-        var handler = new UnpublishPublicationSlotRequestHandler(authority, coordinator, publications, materials, references, TimeProvider.System);
+        var handler = new UnpublishPublicationSlotRequestHandler(authority, coordinator, publications, materials, references, new ImmediateLockProvider(), TimeProvider.System);
         var inactive = await handler.Handle(new("logical-definition", "default"), default);
         Assert.Equal("logical-definition", inactive.WorkflowDefinitionId);
         Assert.Null((await authority.FindAsync("logical-definition", "default"))!.ActiveActivationId);
@@ -285,7 +285,7 @@ public sealed class PublicationMaterialActivationTests
             Assert.Equal(PublicationStatus.Active, (await publications.FindAsync("native-producer-publication"))!.Status);
             Assert.Null((await references.FindAsync(producer.Publication.SourceReferenceId!))!.DeletedAt);
         }
-        var restored = await new RestorePublicationSlotRequestHandler(authority, publications, activator, materials, references, TimeProvider.System)
+        var restored = await new RestorePublicationSlotRequestHandler(authority, publications, activator, materials, references, new EveryVersionStore("logical-definition"), new ImmediateLockProvider(), TimeProvider.System)
             .Handle(new("logical-definition", "default"), default);
         Assert.Equal("logical-definition", restored.WorkflowDefinitionId);
         Assert.NotNull(restored.ActiveActivationId);
@@ -305,7 +305,7 @@ public sealed class PublicationMaterialActivationTests
         var originalReference = (await host.References.FindAsync(original.Publication.SourceReferenceId!))!;
         Assert.NotNull(originalReference.PublicationScope);
         var legacy = new LegacyNativeReader(host.Materials);
-        var unpublish = new UnpublishPublicationSlotRequestHandler(host.Authority, host.Coordinator(), host.Publications, legacy, host.References, TimeProvider.System);
+        var unpublish = new UnpublishPublicationSlotRequestHandler(host.Authority, host.Coordinator(), host.Publications, legacy, host.References, new ImmediateLockProvider(), TimeProvider.System);
         await Assert.ThrowsAsync<NotSupportedException>(() => unpublish.Handle(new(definition, "default"), default));
         Assert.Equal(original.Slot, await host.Authority.FindAsync(definition, "default"));
         Assert.Equal(PublicationStatus.Active, (await host.Publications.FindAsync("opaque-publication"))!.Status);
@@ -313,7 +313,7 @@ public sealed class PublicationMaterialActivationTests
 
         var inactive = await host.Unpublisher().Handle(new(definition, "default"), default);
         var prior = Assert.Single(await host.Publications.ListBySlotAsync(inactive.SlotId));
-        var restore = new RestorePublicationSlotRequestHandler(host.Authority, host.Publications, host.Activator(), legacy, host.References, TimeProvider.System);
+        var restore = new RestorePublicationSlotRequestHandler(host.Authority, host.Publications, host.Activator(), legacy, host.References, new EveryVersionStore(definition), new ImmediateLockProvider(), TimeProvider.System);
         await Assert.ThrowsAsync<NotSupportedException>(() => restore.Handle(new(definition, "default"), default));
         Assert.Equal(inactive, await host.Authority.FindAsync(definition, "default"));
         Assert.Equal(prior, Assert.Single(await host.Publications.ListBySlotAsync(inactive.SlotId)));
@@ -433,9 +433,9 @@ public sealed class PublicationMaterialActivationTests
 
         public PublicationActivator Activator(IWorkflowTriggerIndexObserver? observer = null) => new(
             Coordinator(observer), Publications, Authority, References, TimeProvider.System);
-        public UnpublishPublicationSlotRequestHandler Unpublisher() => new(Authority, Coordinator(), Publications, Materials, References, TimeProvider.System);
+        public UnpublishPublicationSlotRequestHandler Unpublisher() => new(Authority, Coordinator(), Publications, Materials, References, new ImmediateLockProvider(), TimeProvider.System);
         public RestorePublicationSlotRequestHandler Restorer(IPublicationActivator? activator = null) => new(Authority, Publications,
-            activator ?? Activator(), Materials, References, TimeProvider.System);
+            activator ?? Activator(), Materials, References, new EveryVersionStore("logical-definition"), new ImmediateLockProvider(), TimeProvider.System);
 
         public async Task<RuntimeExecutionMaterial> ModelAsync(string behavior)
         {

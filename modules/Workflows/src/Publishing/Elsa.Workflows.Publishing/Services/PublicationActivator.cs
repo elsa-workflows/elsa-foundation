@@ -155,6 +155,7 @@ public sealed class PublicationActivator(
             // the journal right.
             await RetireReplacedRecordAsync(candidate, activation.ReplacedActivationId, now, cancellationToken);
             await FinishUnpublishAsync(activation.Slot, now, cancellationToken);
+            await CloseInterruptedCandidatesAsync(activation.Slot, now, cancellationToken);
             var recorded = await MarkActiveAsync(candidate, now, cancellationToken);
             if (recorded.Status is not (PublicationStatus.Active or PublicationStatus.Retired))
                 throw new InvalidOperationException(
@@ -313,8 +314,34 @@ public sealed class PublicationActivator(
             RetiredAt = null,
             Failure = failure
         };
-        await TransitionOrThrowAsync(failed, current.Status, cancellationToken);
-        return failed;
+        if (await publicationStore.TryTransitionAsync(failed, current.Status, cancellationToken))
+            return failed;
+
+        // The activation that won the slot may have closed the candidate first.
+        return await publicationStore.FindAsync(candidate.PublicationId, cancellationToken) is { Status: PublicationStatus.Failed or PublicationStatus.Retired } closed
+            ? closed
+            : throw new InvalidOperationException($"Publication '{candidate.PublicationId}' did not transition from '{current.Status}' to '{failed.Status}'.");
+    }
+
+    /// <summary>
+    /// Closes the candidates of a publish that stopped halfway. The switch refuses a candidate that expects an older
+    /// revision than the slot has, so none of them can serve anymore. One that did serve has a reference that says so.
+    /// </summary>
+    private async ValueTask CloseInterruptedCandidatesAsync(WorkflowActivationSlot slot, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        foreach (var candidate in (await publicationStore.ListBySlotAsync(slot.SlotId, cancellationToken))
+                     .Where(candidate => candidate.Status == PublicationStatus.Candidate &&
+                                         candidate.ExpectedSlotRevision < slot.Revision &&
+                                         !StringComparer.Ordinal.Equals(candidate.PublicationId, slot.ActiveActivationId)))
+        {
+            if (await FindReferenceAsync(candidate, cancellationToken) is null or { DeletedReason: WorkflowActivationSwitchRules.NotServingRetireReason })
+                await FailCandidateAsync(
+                    candidate,
+                    new(PublicationFailureCodes.PublicationInterrupted, "The publish stopped before it was activated, and the slot has moved on since."),
+                    cancellationToken);
+            else
+                await PublicationRecordRetirement.RetireAsync(publicationStore, candidate, now, cancellationToken);
+        }
     }
 
     /// <summary>
@@ -401,16 +428,6 @@ public sealed class PublicationActivator(
         RetiredAt = null,
         Failure = null
     };
-
-    private async ValueTask TransitionOrThrowAsync(
-        PublicationRecord publication,
-        PublicationStatus expectedStatus,
-        CancellationToken cancellationToken)
-    {
-        if (!await publicationStore.TryTransitionAsync(publication, expectedStatus, cancellationToken))
-            throw new InvalidOperationException(
-                $"Publication '{publication.PublicationId}' did not transition from '{expectedStatus}' to '{publication.Status}'.");
-    }
 
     private static string SafeMessage(string message) =>
         string.IsNullOrWhiteSpace(message)

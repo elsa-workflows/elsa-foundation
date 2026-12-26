@@ -24,6 +24,8 @@
   </ItemGroup>
   <ItemGroup>
     <Compile Include="../../Runtime/Persistence/EntityFrameworkCore/Tests/HeldExecutables.cs" Link="HeldExecutables.cs" />
+    <Compile Include="../../../../modules/Workflows/tests/Design/Tests/Infrastructure/InMemoryDistributedLockProvider.cs" Link="InMemoryDistributedLockProvider.cs" />
+    <Compile Include="../../../../modules/Workflows/tests/Publishing/Persistence/EntityFrameworkCore/Tests/EveryVersionStore.cs" Link="EveryVersionStore.cs" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../../../../modules/Activities/src/ControlFlow/Elsa.Activities.ControlFlow.csproj" />

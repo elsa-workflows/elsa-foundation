@@ -1,7 +1,3 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
-  <ItemGroup>
-    <InternalsVisibleTo Include="Elsa.Locking.Tests" />
-  </ItemGroup>
-
 </Project>

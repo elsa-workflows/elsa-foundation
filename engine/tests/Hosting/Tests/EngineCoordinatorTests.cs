@@ -1,3 +1,5 @@
+using Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Tests;
+using Elsa.Workflows.Design.Tests.Infrastructure;
 using Elsa.Workflows.Engine.Serving;
 using Elsa.Workflows.Publishing.Api.Handlers;
 using Elsa.Workflows.Publishing.Core.Models;
@@ -997,7 +999,7 @@ public sealed class EngineCoordinatorTests
         if (restart) host.Restart();
         host.Schedules.Calls.Clear();
 
-        var unpublished = await new UnpublishPublicationSlotRequestHandler(host.Authority, host.Coordinator, records, host.Executables, host.References, host.Clock)
+        var unpublished = await new UnpublishPublicationSlotRequestHandler(host.Authority, host.Coordinator, records, host.Executables, host.References, new InMemoryDistributedLockProvider(), host.Clock)
             .UnpublishAsync("second", EngineServing.DefaultSlotName, CancellationToken.None);
 
         Assert.Null(unpublished.ActiveActivationId);
@@ -1007,7 +1009,7 @@ public sealed class EngineCoordinatorTests
         Assert.Null((await host.ReferenceAsync("publication-first"))!.DeletedAt);
 
         if (restart) host.Restart();
-        var restored = await new RestorePublicationSlotRequestHandler(host.Authority, records, Activator(), host.Executables, host.References, host.Clock)
+        var restored = await new RestorePublicationSlotRequestHandler(host.Authority, records, Activator(), host.Executables, host.References, new EveryVersionStore("second"), new InMemoryDistributedLockProvider(), host.Clock)
             .RestoreAsync("second", EngineServing.DefaultSlotName, CancellationToken.None);
 
         Assert.Equal("shared@1", host.Serving.ServedWorkflow("second").Workflow?.Id);

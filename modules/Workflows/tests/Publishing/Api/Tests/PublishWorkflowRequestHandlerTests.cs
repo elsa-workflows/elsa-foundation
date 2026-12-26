@@ -1,3 +1,7 @@
+using Elsa.Workflows.Design.Persistence.Core.Constants;
+using Elsa.Primitives.Exceptions;
+using Elsa.Locking.Core;
+using Elsa.Workflows.Design.Tests.Infrastructure;
 using Elsa.Workflows.Runtime.Graph.Models;
 using Elsa.Workflows.Runtime.Services.Values;
 using Elsa.Workflows.Testing;
@@ -73,6 +77,7 @@ public sealed partial class PublishWorkflowRequestHandlerTests
     private readonly InMemoryWorkflowTriggerBindingStore _bindingStore = new();
     private readonly InMemoryWorkflowActivationAuthority _activationAuthority = new();
     private readonly InMemoryPublicationRecordStore _publicationStore = new();
+    private readonly InMemoryDistributedLockProvider _locks = new();
     private readonly InMemoryPublicationPolicyStore _policyStore = new();
     private readonly PublicationSnapshotReviewService _snapshotReviews = new(
         TimeProvider.System,
@@ -1102,6 +1107,56 @@ public sealed partial class PublishWorkflowRequestHandlerTests
         Assert.NotNull(await _store.FindAsync(published.ArtifactId));
     }
 
+    [Theory]
+    [InlineData("Publish")]
+    [InlineData("Restore")]
+    public async Task APublishOrRestoreWaitsForADeletionOfTheWorkflowAndIsThenRefused(string operation)
+    {
+        var version = WorkflowVersion(Node("write-one", Text("one")));
+        var versions = new DeletableVersionStore(version);
+        await Handler(version).Handle(new PublishWorkflow("version-1"), CancellationToken.None);
+        await InvokeSlotLifecycleHandlerAsync("Unpublish", "definition-1", "default");
+        var deletion = await _locks.AcquireLockAsync(WorkflowDesignPersistenceLockKeys.DefinitionKey("definition-1"));
+
+        Task late = operation == "Publish"
+            ? Handler(layout: null, TestCompiler.Create(versions, new FakeActivityVersionStore([_writeLineActivity]), _activityStructureService, TestWellKnownTypeRegistry.Create()), versions).Handle(new PublishWorkflow("version-1"), CancellationToken.None)
+            : InvokeSlotLifecycleHandlerAsync("Restore", "definition-1", "default", versions);
+        Assert.False(late.IsCompleted);
+        versions.IsDeleted = true;
+        await deletion.DisposeAsync();
+
+        await Assert.ThrowsAsync<EntityNotFoundException>(() => late);
+        Assert.Null((await _activationAuthority.FindAsync("definition-1", "default"))!.ActiveActivationId);
+    }
+
+    [Fact]
+    public async Task AnUnpublishWaitsForADeletionOfTheWorkflow()
+    {
+        await Handler(WorkflowVersion(Node("write-one", Text("one")))).Handle(new PublishWorkflow("version-1"), CancellationToken.None);
+        var deletion = await _locks.AcquireLockAsync(WorkflowDesignPersistenceLockKeys.DefinitionKey("definition-1"));
+
+        var unpublish = InvokeSlotLifecycleHandlerAsync("Unpublish", "definition-1", "default");
+
+        Assert.False(unpublish.IsCompleted);
+        Assert.NotNull((await _activationAuthority.FindAsync("definition-1", "default"))!.ActiveActivationId);
+        await deletion.DisposeAsync();
+        await unpublish;
+    }
+
+    private sealed class DeletableVersionStore(WorkflowDefinitionVersion version) : IWorkflowDefinitionVersionStore
+    {
+        public bool IsDeleted { get; set; }
+
+        public Task<WorkflowDefinitionVersion> GetWithDefinitionAsync(string versionId, CancellationToken cancellationToken = default) =>
+            IsDeleted ? throw EntityNotFoundException.ForEntity(typeof(WorkflowDefinitionVersion), versionId) : Task.FromResult(version);
+        public Task<WorkflowDefinitionVersion?> FindByIdAsync(string versionId, CancellationToken cancellationToken = default) => Task.FromResult(IsDeleted ? null : version);
+
+        public Task<WorkflowDefinitionVersion> GetAsync(string versionId, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<WorkflowDefinitionVersion?> FindLatestVersionAsync(string definitionId, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<IReadOnlyList<WorkflowDefinitionVersion>> ListByDefinitionAsync(string definitionId, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<bool> ExistsAsync(string definitionId, string semVerSortKey, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+    }
+
     [Fact]
     public async Task RestoringUnpublishedSlotReestablishesAuthorityAfterLifecycleValidation()
     {
@@ -1628,7 +1683,7 @@ public sealed partial class PublishWorkflowRequestHandlerTests
         return request;
     }
 
-    private async Task InvokeSlotLifecycleHandlerAsync(string operation, string definitionId, string slotName)
+    private async Task InvokeSlotLifecycleHandlerAsync(string operation, string definitionId, string slotName, IWorkflowDefinitionVersionStore? versions = null)
     {
         // The slot-lifecycle handlers stay in the Api assembly; anchor on an Api type, since
         // PublishWorkflowRequestHandler itself has moved to the engine assembly.
@@ -1649,6 +1704,8 @@ public sealed partial class PublishWorkflowRequestHandlerTests
         services.AddSingleton<IWorkflowActivationAuthority>(_activationAuthority);
         services.AddSingleton<IPublicationRecordStore>(_publicationStore);
         services.AddSingleton<IPublicationPolicyStore>(_policyStore);
+        services.AddSingleton(versions ?? new FakeVersionStore(new WorkflowDefinitionVersion(definitionId, "1.0.0") { Id = "version-1" }));
+        services.AddSingleton<IDistributedLockProvider>(_locks);
         services.AddSingleton<IWorkflowExecutableRootWriteLeaseManager>(TestRootWriteLeases.Create(_store));
         var extractor = new WorkflowTriggerBindingExtractor([]);
         services.AddSingleton<IWorkflowTriggerBindingExtractor>(extractor);
@@ -1722,6 +1779,7 @@ public sealed partial class PublishWorkflowRequestHandlerTests
             _publicationStore,
             _preflightService,
             WrapActivator(new PublicationActivator(Coordinator(extractor), _publicationStore, _activationAuthority, _referenceStore, TimeProvider.System)),
+            _locks,
             TimeProvider.System,
             workflowVersionStore: versionStore,
             snapshotReviews: _snapshotReviews,

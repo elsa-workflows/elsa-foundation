@@ -38,7 +38,7 @@ internal static class ConcurrencyTokenScenarios
             new WorkflowDefinition { Id = definitionId, Name = "Materialized", IsSourceOwned = true }));
         await Save(new WorkflowDefinition { Id = definitionId, Name = "Renamed", IsSourceOwned = true });
         await Save(new WorkflowDefinition { Id = definitionId, Name = "Renamed", DeletedAt = DateTimeOffset.UtcNow, IsSourceOwned = true });
-        await scopes.RunAsync(context => new EfDeleteWorkflowDefinitionPermanentlyCommand(context, access, Writer(context), [new NeverPublishedGuard()])
+        await scopes.RunAsync(context => new EfDeleteWorkflowDefinitionPermanentlyCommand(context, access, Writer(context), new InMemoryDistributedLockProvider(), [new NeverPublishedGuard()])
             .Execute(new DesignOperationKey($"token-permanent-delete-{Guid.NewGuid():N}"), definitionId));
 
         await using var reopened = createContext();
