@@ -272,8 +272,6 @@ def build_graph(tree: Tree) -> Graph:
         if ".md" in text:
             markdown_projects.add(project)
         base = posixpath.dirname(project)
-        # Both build props files select the analyzer inputs by MSBuildProjectName.
-        claim(project, "eng/public-api/" + posixpath.basename(project).removesuffix(".csproj"))
         for token in MSBUILD_PATH.findall(text) + MSBUILD_IMPORT.findall(text):
             resolved = _resolve(base, token)
             if resolved:
@@ -302,6 +300,13 @@ def build_graph(tree: Tree) -> Graph:
     directories = tree.read_many(directory_files)
     for path, text in directories.items():
         base = posixpath.dirname(path)
+        # The shared scanners stop at the first property and would otherwise classify the
+        # entire baseline tree as shared. Only the per-project inputs mapped in decide() are exempt.
+        if path in ("Directory.Build.props", "studio/Directory.Build.props"):
+            prefix = "../" if base else ""
+            for kind in ("Shipped", "Unshipped"):
+                pattern = f'$(MSBuildThisFileDirectory){prefix}eng/public-api/$(MSBuildProjectName)/PublicAPI.{kind}.txt'
+                text = text.replace(f'<AdditionalFiles Include="{pattern}"', '<AdditionalFiles')
         for token in MSBUILD_PATH.findall(text) + MSBUILD_SIBLING.findall(text) + MSBUILD_IMPORT.findall(text):
             resolved = _resolve(base, token)
             if resolved:
@@ -378,6 +383,15 @@ def decide(paths: list[str], graph: Graph, always_run: set[str] = frozenset()) -
             return Decision(True, f"`{path}` is {why}")
         if path.endswith(".csproj") and path not in graph.projects:
             return Decision(True, f"`{path}` is a project this change deletes")
+        # Preserve the project-local selection, including tests that read a whole source
+        # directory. The central files themselves may also have direct consumers.
+        if re.fullmatch(r"eng/public-api/[^/]+/PublicAPI\.(Shipped|Unshipped)\.txt", path):
+            filename = path.split("/")[2] + ".csproj"
+            projects = [project for project in graph.projects if posixpath.basename(project) == filename]
+            if len(projects) != 1:
+                return Decision(True, f"Cannot identify a unique owner for `{path}`")
+            changed.update(graph.claimants(path)[0])
+            path = posixpath.join(posixpath.dirname(projects[0]), posixpath.basename(path))
         owners = graph.owners(path)
         if path.endswith(".md"):
             owners = [owner for owner in owners if owner in graph.markdown_projects]
@@ -433,6 +447,7 @@ def _csproj(*refs: str, extra: str = "") -> str:
 def fixture_tree() -> Tree:
     return _tree({
         "Directory.Build.props": ('<Project><Import Project="$(MSBuildThisFileDirectory)VersionLines.props" />'
+                                  '<AdditionalFiles Include="$(MSBuildThisFileDirectory)eng/public-api/$(MSBuildProjectName)/PublicAPI.Shipped.txt" />'
                                   '<PropertyGroup><A>$(MSBuildThisFileDirectory)build/Analyzer/Analyzer.csproj</A>'
                                   '</PropertyGroup></Project>'),
         "build/Analyzer/Analyzer.csproj": _csproj(),
@@ -479,7 +494,8 @@ def fixture_tree() -> Tree:
         "studio/src/Studio.Core/Studio.Core.csproj": _csproj(),
         "studio/src/Studio.Core/Page.razor": "",
         "studio/package.json": "",
-        "studio/Directory.Build.props": "<Project />",
+        "studio/Directory.Build.props": ('<Project><AdditionalFiles Include="$(MSBuildThisFileDirectory)../eng/public-api/'
+                                         '$(MSBuildProjectName)/PublicAPI.Unshipped.txt" /></Project>'),
         "tools/ci/test-tiers.json": "{}",
         "README.md": "",
         "website/index.html": "",
@@ -506,6 +522,9 @@ def self_test() -> int:
     check("leaf: only its dependents", not d.everything and d.affected == {"src/Leaf/Leaf.csproj", "tests/Leaf/Leaf.Tests.csproj"})
     check("a central API change selects the same dependents as its library",
           run("eng/public-api/Leaf/PublicAPI.Unshipped.txt").affected == d.affected)
+    studio = run("eng/public-api/Studio.Core/PublicAPI.Shipped.txt")
+    check("a Studio baseline selects only its owner", not studio.everything and
+          studio.affected == {"studio/src/Studio.Core/Studio.Core.csproj"})
     d = run("src/Core/Thing.cs")
     check("core: every dependent, backslash references included",
           not d.everything and {"tests/Core/Core.Tests.csproj", "tests/Leaf/Leaf.Tests.csproj", "tests/Mid/Mid.Tests.csproj",
