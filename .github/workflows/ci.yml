@@ -9,6 +9,9 @@ name: CI
 #   nightly                     Both test tiers and Core-only. `alert` files an issue per failing one.
 #   manual run                  One test tier, or both. See the input below.
 #
+# An upload that only keeps evidence has a short limit and can't fail its job: GitHub's artifact service being down
+# says nothing about the change.
+#
 # `Plan` decides what runs. Its path filters are in tools/ci/workflow-paths.json, the test shards in
 # tools/ci/test-tiers.json. An initiative branch and the pull requests into it start no CI of their own (spec 1251).
 # Details: docs/contributing/merging.md#ci-tiers
@@ -321,6 +324,8 @@ jobs:
 
       - name: Upload the shard outcome
         if: ${{ !cancelled() }}
+        timeout-minutes: 2
+        continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
           name: test-outcomes-${{ matrix.shard }}
@@ -331,6 +336,8 @@ jobs:
       # Kept for tools/maps/Elsa.Maps.Generator test-tiers-rebalance, which takes medians over several runs.
       - name: Upload the shard TRX files
         if: ${{ !cancelled() }}
+        timeout-minutes: 2
+        continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
           name: trx-${{ matrix.shard }}
@@ -466,6 +473,8 @@ jobs:
 
       - name: Upload the shard outcome
         if: ${{ !cancelled() }}
+        timeout-minutes: 2
+        continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
           name: test-outcomes-${{ matrix.shard }}
@@ -475,6 +484,8 @@ jobs:
 
       - name: Upload the shard TRX files
         if: ${{ !cancelled() }}
+        timeout-minutes: 2
+        continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
           name: trx-${{ matrix.shard }}
@@ -556,6 +567,8 @@ jobs:
 
       - name: Upload the shard outcome
         if: ${{ !cancelled() }}
+        timeout-minutes: 2
+        continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
           name: test-outcomes-${{ matrix.shard }}
@@ -598,7 +611,8 @@ jobs:
     needs: plan
     if: needs.plan.outputs.docs_only != 'true' && inputs.tier != 'full'
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    # Three times the usual run: GitHub can take minutes to close a job whose steps have all finished.
+    timeout-minutes: 30
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -631,6 +645,8 @@ jobs:
 
       - name: Upload the outcome
         if: ${{ !cancelled() }}
+        timeout-minutes: 2
+        continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
           name: test-outcomes-architecture-guards
@@ -702,6 +718,8 @@ jobs:
 
       - name: Upload the outcome
         if: ${{ !cancelled() }}
+        timeout-minutes: 2
+        continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
           name: test-outcomes-core-only
@@ -946,6 +964,8 @@ jobs:
             publish "$RUNNER_TEMP/maps" --source-commit "$GITHUB_SHA" --repo-url "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"
 
       - name: Upload the maps as a build artifact
+        timeout-minutes: 2
+        continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
           name: generated-maps-${{ github.sha }}

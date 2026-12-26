@@ -57,6 +57,8 @@ jobs:
       # checks keep it off on green runs and on setup failures.
       - name: Upload failed browser traces
         if: ${{ always() && (steps.browser-tests.outcome == 'failure' || steps.browser-tests.outcome == 'cancelled') }}
+        timeout-minutes: 5
+        continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
           name: browser-failures-${{ matrix.shard }}
@@ -337,6 +339,8 @@ jobs:
 
       - name: Retain package candidates and qualification evidence
         if: always()
+        timeout-minutes: 5
+        continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
           name: studio-package-qualification-${{ github.run_id }}-${{ github.run_attempt }}
@@ -546,6 +550,8 @@ jobs:
 
       - name: Upload owned-server diagnostics on failure
         if: ${{ failure() && steps.platform-journey.outcome == 'failure' && steps.platform-journey.outputs.diagnostics_path != '' }}
+        timeout-minutes: 5
+        continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
           name: backend-source-diagnostics-${{ matrix.runner }}
@@ -555,6 +561,8 @@ jobs:
 
       - name: Upload run-profile diagnostics on failure
         if: ${{ failure() && steps.run-profile-journey.outcome == 'failure' && steps.run-profile-journey.outputs.diagnostics_path != '' }}
+        timeout-minutes: 5
+        continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
           name: backend-source-run-profile-diagnostics-${{ matrix.runner }}
@@ -564,6 +572,8 @@ jobs:
 
       - name: Upload source-edit test and command evidence
         if: ${{ always() && steps.source-edit-journey.outcome != 'skipped' && steps.source-edit-journey.outputs.diagnostics_path != '' }}
+        timeout-minutes: 5
+        continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
           name: backend-source-edit-evidence-${{ matrix.runner }}
@@ -573,6 +583,8 @@ jobs:
 
       - name: Upload owned Sequence server diagnostics on failure
         if: ${{ always() && steps.source-edit-journey.outcome == 'failure' && steps.source-edit-journey.outputs.sequence_diagnostics_path != '' }}
+        timeout-minutes: 5
+        continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
           name: backend-source-edit-server-diagnostics-${{ matrix.runner }}
@@ -582,6 +594,8 @@ jobs:
 
       - name: Upload failure-control diagnostics on failure
         if: ${{ failure() && steps.run-profile-negative-control.outcome == 'failure' && steps.run-profile-negative-control.outputs.diagnostics_path != '' }}
+        timeout-minutes: 5
+        continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
           name: backend-source-run-profile-control-diagnostics-${{ matrix.runner }}
@@ -753,6 +767,8 @@ jobs:
 
       - name: Retain bounded published pair failure diagnostics
         if: ${{ failure() && steps.published-pair-journey.outcome == 'failure' }}
+        timeout-minutes: 5
+        continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
           name: published-pair-diagnostics-${{ github.run_id }}-${{ github.run_attempt }}
