@@ -373,12 +373,30 @@ describe("workspace tabs", () => {
       expect(controller.state.tabs).toHaveLength(2);
     });
 
-    it("closes the tab when it opened on that screen", async () => {
+    it("remembers the page before that screen while the tab is in the background", async () => {
+      await mount("/editor?definition=a");
+      const editorTab = controller.state.activeId;
+      await act(async () => controller.open("/list?page=2"));
+      const listTab = controller.state.activeId;
+      await write("pushState", "/overview?definition=a");
+      await act(async () => controller.activate(editorTab));
+      await act(async () => controller.activate(listTab));
+      await write("replaceState", "/editor?definition=a");
+      expect(controller.state.tabs.find(tab => tab.id === listTab)?.location).toBe("/list?page=2");
+    });
+
+    it("shows that screen without its query in a tab that opened on it, also after another tab closed", async () => {
       await mount("/editor?definition=a");
       const editorTab = controller.state.activeId;
       await act(async () => controller.open("/overview?definition=a"));
+      const overviewTab = controller.state.activeId;
+      await act(async () => controller.open("/list"));
+      await write("pushState", "/detail");
+      await act(async () => controller.close(controller.state.activeId));
+      expect(controller.state.activeId).toBe(overviewTab);
       await write("replaceState", "/editor?definition=a");
-      expect(controller.state.tabs.map(tab => tab.id)).toEqual([editorTab]);
+      expect(controller.state.activeId).toBe(editorTab);
+      expect(controller.state.tabs.find(tab => tab.id === overviewTab)?.location).toBe("/overview");
     });
   });
 

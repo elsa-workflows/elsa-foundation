@@ -84,8 +84,6 @@ export function useWorkspaceTabs({ scope, qualifyPath, resourceKeyOf, titleOf, c
   // Where the active tab was before a screen pushed an entry the shell has not accepted yet. A screen
   // that opens a resource another tab shows pushes first; that tab keeps this location.
   const locationBeforePushRef = useRef<string | null>(null);
-  // Where the active tab was before the page it shows now; null when it opened on that page.
-  const previousLocationRef = useRef<string | null>(null);
   const pendingScrollRef = useRef<number | null>(null);
   const forgetTitlesRef = useRef(false);
   const heldWork = useRef(new Map<string, Set<symbol>>());
@@ -136,7 +134,6 @@ export function useWorkspaceTabs({ scope, qualifyPath, resourceKeyOf, titleOf, c
     const outgoing = getActiveTab(current);
     const outgoingLocation = locationBeforePushRef.current ?? activeLocationRef.current;
     locationBeforePushRef.current = null;
-    previousLocationRef.current = null;
     if (requestStudioNavigation(outgoingLocation, outgoingLocation, "probe")) probedWork.current.delete(outgoing.id);
     else probedWork.current.add(outgoing.id);
     let next = updateTab(current, outgoing.id, {
@@ -173,7 +170,7 @@ export function useWorkspaceTabs({ scope, qualifyPath, resourceKeyOf, titleOf, c
 
   const accept = useCallback((location: string) => {
     const traversed = unqualifyLocation(location) !== activeLocationRef.current;
-    if (locationBeforePushRef.current !== null || traversed) previousLocationRef.current = locationBeforePushRef.current;
+    const pushedFrom = locationBeforePushRef.current;
     locationBeforePushRef.current = null;
     acceptedLocationRef.current = currentRelativeLocation();
     activeLocationRef.current = unqualifyLocation(location);
@@ -181,7 +178,8 @@ export function useWorkspaceTabs({ scope, qualifyPath, resourceKeyOf, titleOf, c
     const active = getActiveTab(current);
     // Another page starts at its top. A page that only changes its query, such as for a filter, stays where it is.
     if (locationPathname(active.location) !== locationPathname(activeLocationRef.current)) pendingScrollRef.current = 0;
-    if (active.location !== activeLocationRef.current) commit(updateTab(current, active.id, { location: activeLocationRef.current }));
+    const previousLocation = pushedFrom ?? (traversed ? undefined : active.previousLocation);
+    if (active.location !== activeLocationRef.current || active.previousLocation !== previousLocation) commit(updateTab(current, active.id, { location: activeLocationRef.current, previousLocation }));
   }, [commit]);
 
   /** Ordinary navigation replaces the active tab's screen, unless another tab already shows that resource. */
@@ -334,17 +332,22 @@ export function useWorkspaceTabs({ scope, qualifyPath, resourceKeyOf, titleOf, c
       if (owner) {
         event.stopImmediatePropagation();
         // A screen that replaced its own address, such as an overview that forwards to its only draft, would forward
-        // again on every visit. Its tab goes back to the page before that screen, or closes when it had none.
+        // again on every visit. Its tab goes back to the page before that screen, or to the screen without its query when
+        // that page is unknown or another tab shows it by now.
         const forwarded = locationBeforePushRef.current === null && activeLocationRef.current === location;
-        const previous = previousLocationRef.current;
         const forwardingState = window.history.state;
         if (forwarded) activeLocationRef.current = getActiveTab(current).location;
         switchTo(owner.id, "replace");
         const left = stateRef.current.tabs.find(tab => tab.id === current.activeId);
         if (forwarded && left && !left.guarded) {
-          commit(previous
-            ? updateTab(stateRef.current, left.id, { location: previous, retained: false, historyState: forwardingState })
-            : removeTabs(stateRef.current, new Set([left.id])));
+          const previous = left.previousLocation;
+          commit(updateTab(stateRef.current, left.id, {
+            location: previous && !findShowing(previous, { excludeId: left.id, matchLists: false }) ? previous : locationPathname(left.location),
+            previousLocation: undefined,
+            retained: false,
+            scrollTop: 0,
+            historyState: forwardingState
+          }));
         }
         return;
       }
