@@ -1,12 +1,9 @@
 #!/usr/bin/env python3
-"""Writes the PublicAPI files of every packed library, from what the libraries declare now.
+"""Writes the PublicAPI files of every packed library, from what PublicApiAnalyzers reports.
 
-  python3 tools/versioning/public_api.py                 records changes in PublicAPI.Unshipped.txt
-  python3 tools/versioning/public_api.py --ship          records everything in PublicAPI.Shipped.txt: the baseline of a release
+  python3 tools/versioning/public_api.py                 records what changed since the last release in PublicAPI.Unshipped.txt
+  python3 tools/versioning/public_api.py --ship          then moves it to PublicAPI.Shipped.txt: the baseline of a release
   python3 tools/versioning/public_api.py <project>...    only these projects, which may be new
-
-It empties the files, builds the projects and writes back every member that PublicApiAnalyzers reports as undeclared
-(RS0016), so the files can't disagree with the analyzer.
 """
 import argparse
 import json
@@ -20,6 +17,9 @@ ROOT = Path(__file__).resolve().parents[2]
 HEADER = "#nullable enable"
 SHIPPED = "PublicAPI.Shipped.txt"
 UNSHIPPED = "PublicAPI.Unshipped.txt"
+REMOVED = "*REMOVED*"
+UNDECLARED_MEMBER = "RS0016"
+MISSING_MEMBER = "RS0017"
 # MSBuild resolves this against each project's own folder.
 ERROR_LOG = "obj/public-api.sarif"
 
@@ -28,19 +28,15 @@ def tracking_projects() -> list[Path]:
     found = subprocess.run(
         ["git", "ls-files", "--cached", "--others", "--exclude-standard", f"*/{UNSHIPPED}"],
         cwd=ROOT, check=True, capture_output=True, text=True)
-    return [next((ROOT / line).parent.glob("*.csproj")) for line in found.stdout.splitlines()]
+    return [project for line in found.stdout.splitlines() for project in (ROOT / line).parent.glob("*.csproj")]
+
+
+def read_entries(path: Path) -> set[str]:
+    return {line for line in path.read_text(encoding="utf-8").splitlines() if line and line != HEADER}
 
 
 def write_entries(path: Path, entries: set[str]) -> None:
     path.write_text("\n".join([HEADER, *sorted(entries)]) + "\n", encoding="utf-8", newline="\n")
-
-
-def undeclared(sarif: Path) -> set[str]:
-    log = json.loads(sarif.read_text(encoding="utf-8-sig"))
-    return {
-        result["properties"]["customProperties"]["APIName"]
-        for run in log["runs"] for result in run["results"] if result["ruleId"] == "RS0016"
-    }
 
 
 def build(projects: list[Path]) -> None:
@@ -54,35 +50,58 @@ def build(projects: list[Path]) -> None:
             '<Target Name="Build"><MSBuild Projects="@(Project)" BuildInParallel="true" /></Target></Project>',
             encoding="utf-8")
         subprocess.run(
-            ["dotnet", "build", str(traversal), "-c", "Release", "-v:quiet", "-clp:ErrorsOnly;NoSummary",
-             # Every member is undeclared in this build, so that must not fail it.
+            ["dotnet", "build", str(traversal), "-c", "Release", "-v:quiet", "-clp:ErrorsOnly",
+             # The differences this build looks for must not fail it.
              "-p:WarningsAsErrors=", "-p:TreatWarningsAsErrors=false", f"-p:ErrorLog={ERROR_LOG}%2cversion=2.1"],
             cwd=ROOT, check=True)
 
 
+def update(folder: Path) -> None:
+    """Applies the differences the build reported to the project's PublicAPI.Unshipped.txt."""
+    log = json.loads((folder / ERROR_LOG).read_text(encoding="utf-8-sig"))
+    entries = read_entries(folder / UNSHIPPED)
+    for result in (result for run in log["runs"] for result in run["results"]):
+        if result["ruleId"] not in (UNDECLARED_MEMBER, MISSING_MEMBER):
+            continue
+        entry = result["properties"]["customProperties"]["APIName"]
+        if result["ruleId"] == UNDECLARED_MEMBER:
+            entries.add(entry)
+        elif result["locations"][0]["physicalLocation"]["artifactLocation"]["uri"].endswith(UNSHIPPED):
+            entries.discard(entry)
+        else:
+            entries.add(REMOVED + entry)
+    write_entries(folder / UNSHIPPED, entries)
+
+
+def ship(folder: Path) -> None:
+    unshipped = read_entries(folder / UNSHIPPED)
+    removed = {entry for entry in unshipped if entry.startswith(REMOVED)}
+    kept = read_entries(folder / SHIPPED) - {entry.removeprefix(REMOVED) for entry in removed}
+    write_entries(folder / SHIPPED, kept | (unshipped - removed))
+    write_entries(folder / UNSHIPPED, set())
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--ship", action="store_true", help="write the released baseline")
+    parser.add_argument("--ship", action="store_true", help="write the baseline of a release")
     parser.add_argument("projects", nargs="*", type=Path, help="project files; every project with PublicAPI files by default")
     arguments = parser.parse_args()
 
     projects = [project.resolve() for project in arguments.projects] or tracking_projects()
-    target = SHIPPED if arguments.ship else UNSHIPPED
     for project in projects:
-        shipped = project.parent / SHIPPED
-        if arguments.ship or not shipped.exists():
-            write_entries(shipped, set())
-        write_entries(project.parent / UNSHIPPED, set())
-        (project.parent / ERROR_LOG).unlink(missing_ok=True)
+        for name in (SHIPPED, UNSHIPPED):
+            if not (project.parent / name).exists():
+                write_entries(project.parent / name, set())
+        # A newer input makes the compiler run, and so report, even when nothing else changed.
+        (project.parent / UNSHIPPED).touch()
 
     build(projects)
 
-    total = 0
     for project in projects:
-        entries = undeclared(project.parent / ERROR_LOG)
-        write_entries(project.parent / target, entries)
-        total += len(entries)
-    print(f"{total} public members of {len(projects)} projects written to {target}.")
+        update(project.parent)
+        if arguments.ship:
+            ship(project.parent)
+    print(f"Updated the PublicAPI files of {len(projects)} projects.")
     return 0
 
 
