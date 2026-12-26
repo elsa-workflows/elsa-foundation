@@ -7017,6 +7017,11 @@
         },
         {
           "type": "internal",
+          "id": "Elsa.Studio.Dashboard.Persistence.EntityFrameworkCore",
+          "path": "modules/Dashboard/src/Persistence/EntityFrameworkCore/Elsa.Studio.Dashboard.Persistence.EntityFrameworkCore.csproj"
+        },
+        {
+          "type": "internal",
           "id": "Elsa.Decisions.Persistence.EntityFrameworkCore",
           "path": "modules/Decisions/src/Persistence/EntityFrameworkCore/Elsa.Decisions.Persistence.EntityFrameworkCore.csproj"
         },
@@ -7211,13 +7216,13 @@
         },
         {
           "type": "internal",
-          "id": "Elsa.Decisions.Persistence.EntityFrameworkCore",
-          "path": "modules/Decisions/src/Persistence/EntityFrameworkCore/Elsa.Decisions.Persistence.EntityFrameworkCore.csproj"
+          "id": "Elsa.Studio.Dashboard.Persistence.EntityFrameworkCore",
+          "path": "modules/Dashboard/src/Persistence/EntityFrameworkCore/Elsa.Studio.Dashboard.Persistence.EntityFrameworkCore.csproj"
         },
         {
           "type": "internal",
-          "id": "Elsa.Decisions.Tooling",
-          "path": "modules/Decisions/src/Tooling/Elsa.Decisions.Tooling.csproj"
+          "id": "Elsa.Decisions.Persistence.EntityFrameworkCore",
+          "path": "modules/Decisions/src/Persistence/EntityFrameworkCore/Elsa.Decisions.Persistence.EntityFrameworkCore.csproj"
         },
         {
           "type": "internal",
@@ -17848,16 +17853,6 @@
         },
         {
           "type": "external",
-          "id": "Microsoft.EntityFrameworkCore.Design",
-          "version": "10.0.10"
-        },
-        {
-          "type": "external",
-          "id": "Microsoft.EntityFrameworkCore.SqlServer",
-          "version": "10.0.10"
-        },
-        {
-          "type": "external",
           "id": "Microsoft.EntityFrameworkCore.Sqlite",
           "version": "10.0.10"
         },
@@ -17865,16 +17860,6 @@
           "type": "external",
           "id": "Microsoft.NET.Test.Sdk",
           "version": "18.0.0"
-        },
-        {
-          "type": "external",
-          "id": "MySql.EntityFrameworkCore",
-          "version": "10.0.9"
-        },
-        {
-          "type": "external",
-          "id": "Npgsql.EntityFrameworkCore.PostgreSQL",
-          "version": "10.0.0"
         },
         {
           "type": "external",
@@ -18293,55 +18278,6 @@
           "type": "pinned-transitive",
           "id": "Microsoft.Extensions.Primitives",
           "version": "10.0.12"
-        }
-      ]
-    },
-    {
-      "path": "modules/Decisions/src/Tooling/Elsa.Decisions.Tooling.csproj",
-      "name": "Elsa.Decisions.Tooling",
-      "kind": "source",
-      "domain": "Elsa.Decisions",
-      "sub_domain": "Tooling",
-      "role": "feature/implementation",
-      "declared_target_framework": null,
-      "packable": false,
-      "package_id": null,
-      "line": null,
-      "edges": [
-        {
-          "type": "internal",
-          "id": "Elsa.Persistence.EntityFramework",
-          "path": "foundation/Persistence/src/EntityFramework/Elsa.Persistence.EntityFramework.csproj"
-        },
-        {
-          "type": "internal",
-          "id": "Elsa.Decisions.Persistence.EntityFrameworkCore",
-          "path": "modules/Decisions/src/Persistence/EntityFrameworkCore/Elsa.Decisions.Persistence.EntityFrameworkCore.csproj"
-        },
-        {
-          "type": "external",
-          "id": "Microsoft.EntityFrameworkCore.Design",
-          "version": "10.0.10"
-        },
-        {
-          "type": "external",
-          "id": "Microsoft.EntityFrameworkCore.SqlServer",
-          "version": "10.0.10"
-        },
-        {
-          "type": "external",
-          "id": "Microsoft.EntityFrameworkCore.Sqlite",
-          "version": "10.0.10"
-        },
-        {
-          "type": "external",
-          "id": "MySql.EntityFrameworkCore",
-          "version": "10.0.9"
-        },
-        {
-          "type": "external",
-          "id": "Npgsql.EntityFrameworkCore.PostgreSQL",
-          "version": "10.0.0"
         }
       ]
     },
@@ -28556,11 +28492,6 @@
           "type": "internal",
           "id": "Elsa.Decisions.Persistence.EntityFrameworkCore",
           "path": "modules/Decisions/src/Persistence/EntityFrameworkCore/Elsa.Decisions.Persistence.EntityFrameworkCore.csproj"
-        },
-        {
-          "type": "internal",
-          "id": "Elsa.Decisions.Tooling",
-          "path": "modules/Decisions/src/Tooling/Elsa.Decisions.Tooling.csproj"
         },
         {
           "type": "internal",
