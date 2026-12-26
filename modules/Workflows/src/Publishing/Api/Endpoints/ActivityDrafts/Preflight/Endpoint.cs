@@ -11,7 +11,7 @@ namespace Elsa.Workflows.Publishing.Api.Endpoints.ActivityDrafts.Preflight;
 
 [Post("/design/activities/drafts/{draftId}/publication-preflight")]
 [RequirePermission(WorkflowPublishingPermissions.Read)]
-public sealed class Endpoint(IActivityDefinitionPublisher publisher) : ApiEndpoint<PreflightActivityDraftPublication, ActivityPublicationPreflightView>
+internal sealed class Endpoint(IActivityDefinitionPublisher publisher) : ApiEndpoint<PreflightActivityDraftPublication, ActivityPublicationPreflightView>
 {
     public override void Configure(ApiEndpointOptions options)
     {

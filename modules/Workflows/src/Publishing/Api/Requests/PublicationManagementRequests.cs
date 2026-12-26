@@ -5,23 +5,23 @@ using Elsa.Workflows.Publishing.Core.Models;
 
 namespace Elsa.Workflows.Publishing.Api.Requests;
 
-public sealed record GetPublicationRecord(string PublicationId);
+internal sealed record GetPublicationRecord(string PublicationId);
 
-public sealed record GetWorkflowPublicationPolicy(string DefinitionId);
+internal sealed record GetWorkflowPublicationPolicy(string DefinitionId);
 
-public sealed record SetWorkflowPublicationPolicy(
+internal sealed record SetWorkflowPublicationPolicy(
     string DefinitionId,
     PublicationPolicyDefaultActionView DefaultAction,
     string DefaultSlotName = "default",
     long ExpectedRevision = 0);
 
-public sealed record PreflightWorkflowPublication(
+internal sealed record PreflightWorkflowPublication(
     string VersionId,
     PublicationActionView? Action = null,
     string? SlotName = null,
     string? ExpectedPublicationId = null);
 
-public sealed record PreflightWorkflowPublicationSnapshot(
+internal sealed record PreflightWorkflowPublicationSnapshot(
     string DefinitionId,
     WorkflowDefinitionState State,
     IReadOnlyCollection<DesignMetadataRecord> Layout,
@@ -29,15 +29,15 @@ public sealed record PreflightWorkflowPublicationSnapshot(
     string? SlotName = null,
     string? ExpectedPublicationId = null);
 
-public sealed record PublishWorkflowRequest(
+internal sealed record PublishWorkflowRequest(
     string VersionId,
     PublicationActionView? Action = null,
     string? SlotName = null,
     string? ExpectedPublicationId = null,
     string? PreflightToken = null);
 
-public sealed record UnpublishPublicationSlotRequest(string DefinitionId, string SlotName);
+internal sealed record UnpublishPublicationSlotRequest(string DefinitionId, string SlotName);
 
-public sealed record UnpublishPublicationSlotAtRevisionRequest(string DefinitionId, string SlotName, long ExpectedRevision);
+internal sealed record UnpublishPublicationSlotAtRevisionRequest(string DefinitionId, string SlotName, long ExpectedRevision);
 
-public sealed record RestorePublicationSlotRequest(string DefinitionId, string SlotName);
+internal sealed record RestorePublicationSlotRequest(string DefinitionId, string SlotName);

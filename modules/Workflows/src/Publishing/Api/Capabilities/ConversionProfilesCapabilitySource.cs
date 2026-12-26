@@ -18,7 +18,7 @@ namespace Elsa.Workflows.Publishing.Api.Capabilities;
 /// <c>elsa.api.expressions</c> capability, and mirrors the client contract: the same authoring surface that consumes
 /// expression descriptors consumes conversion-profile pickers.
 /// </remarks>
-public sealed class ConversionProfilesCapabilitySource(IEnumerable<ApiCapabilityDeclaration> staticDeclarations)
+internal sealed class ConversionProfilesCapabilitySource(IEnumerable<ApiCapabilityDeclaration> staticDeclarations)
     : IApiCapabilitySource
 {
     /// <summary>

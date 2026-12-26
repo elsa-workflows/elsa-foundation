@@ -6,20 +6,14 @@ using Elsa.Workflows.Runtime.Core.Models;
 
 namespace Elsa.Workflows.Publishing.Api.Services;
 
-/// <summary>Test-control replacement seam for inspecting and deliberately driving active waits.</summary>
-public interface ITestRunWaitOperations
-{
-    Task<TestRunWaitsView> GetAsync(string testRunId, CancellationToken cancellationToken);
-    Task<TestRunEventView> DeliverAsync(TestRunEventRequest request, CancellationToken cancellationToken);
-}
-
+/// <summary>Inspects the active waits of a test run and deliberately drives them.</summary>
 internal sealed class TestRunWaitOperations(
     IWorkflowTestRunStarter testRuns,
     IWorkflowTestScopeStore scopes,
     IWorkflowExecutableStore executables,
     IEnumerable<ITestRunWaitDriver> drivers,
     TimeProvider time,
-    IWorkflowTestRunWaitControl control) : ITestRunWaitOperations
+    IWorkflowTestRunWaitControl control)
 {
     public async Task<TestRunWaitsView> GetAsync(string testRunId, CancellationToken cancellationToken) =>
         await FindOpenRunAsync(testRunId, cancellationToken) is { } run

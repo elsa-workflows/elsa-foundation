@@ -29,7 +29,7 @@ namespace Elsa.Workflows.Publishing.Api;
 /// runtime configuration (camel-cased string enums), so the group receives a context constructed
 /// over them, and the success content type is the module's published bare <c>application/json</c>.
 /// </remarks>
-public static class WorkflowsPublishingApi
+internal static class WorkflowsPublishingApi
 {
     internal const string OwnerId = "Elsa.Workflows.Publishing.Api";
 

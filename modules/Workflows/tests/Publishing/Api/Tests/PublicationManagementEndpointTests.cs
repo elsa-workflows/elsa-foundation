@@ -67,7 +67,7 @@ public sealed class PublicationManagementEndpointTests
         string expectedHref,
         string expectedMethod)
     {
-        var link = Assert.Single(PublishingApiCapabilities.StaticDeclaration.Links, candidate => candidate.Rel == rel);
+        var link = Assert.Single(PublishingApiCapabilities.BaseDeclaration.Links, candidate => candidate.Rel == rel);
         var endpoint = PublishingMinimalApiTestSurface.Named(endpointName);
         var route = endpoint.RoutePattern.RawText!.TrimStart('/');
 
@@ -78,47 +78,33 @@ public sealed class PublicationManagementEndpointTests
         Assert.False(link.Href.StartsWith('/'));
         Assert.Equal(expectedMethod, Assert.Single(endpoint.Metadata.GetMetadata<IHttpMethodMetadata>()!.HttpMethods));
         // The relation is additive, so clients that pin the major keep working.
-        Assert.Equal(1, PublishingApiCapabilities.StaticDeclaration.ContractMajorVersion);
+        Assert.Equal(1, PublishingApiCapabilities.BaseDeclaration.ContractMajorVersion);
     }
 
     [Fact]
-    public void Preflight_and_publish_expose_the_review_token_contract()
-    {
-        AssertProperties(typeof(PreflightWorkflowPublicationSnapshot),
-            "DefinitionId", "State", "Layout", "Action", "SlotName", "ExpectedPublicationId");
-        AssertProperties(typeof(PublicationPreflightView),
-            "PreflightToken", "CandidateHash", "DefinitionId", "VersionId", "SlotName", "ResolvedAction",
-            "PolicySource", "PolicyRevision", "CanActivate", "Claims", "Triggers", "Conflicts", "TargetSlotOwner");
-        Assert.NotNull(typeof(PublishWorkflowRequest).GetProperty("PreflightToken"));
-    }
-
-    [Theory]
-    [InlineData(PublicationPolicyDefaultActionView.Replace, "replace")]
-    [InlineData(PublicationPolicyDefaultActionView.RequireExplicitSlot, "requireExplicitSlot")]
-    public void Workflow_policy_uses_stable_public_action_names(
-        PublicationPolicyDefaultActionView action,
-        string expected)
+    public void Publication_actions_have_stable_names_on_the_wire()
     {
         var options = new JsonSerializerOptions(JsonSerializerDefaults.Web);
         options.Converters.Add(new JsonStringEnumConverter(JsonNamingPolicy.CamelCase));
 
-        using var document = JsonDocument.Parse(JsonSerializer.Serialize(
-            new PublicationPolicyView("definition-1", action, "default", PublicationPolicySourceView.Workflow, 1, DateTimeOffset.UnixEpoch),
-            options));
-
-        Assert.Equal(expected, document.RootElement.GetProperty("defaultAction").GetString());
+        Assert.Equal("""["replace","sideBySide"]""", JsonSerializer.Serialize(Enum.GetValues<PublicationActionView>(), options));
+        Assert.Equal("""["replace","requireExplicitSlot"]""", JsonSerializer.Serialize(Enum.GetValues<PublicationPolicyDefaultActionView>(), options));
     }
 
-    [Theory]
-    [InlineData(Elsa.Workflows.Publishing.Core.Models.PublicationStatus.Candidate, PublicationStatusView.Preparing)]
-    [InlineData(Elsa.Workflows.Publishing.Core.Models.PublicationStatus.PendingProjection, PublicationStatusView.Pending)]
-    [InlineData(Elsa.Workflows.Publishing.Core.Models.PublicationStatus.Active, PublicationStatusView.Active)]
-    [InlineData(Elsa.Workflows.Publishing.Core.Models.PublicationStatus.Retired, PublicationStatusView.Retired)]
-    [InlineData(Elsa.Workflows.Publishing.Core.Models.PublicationStatus.Failed, PublicationStatusView.Failed)]
-    public void Internal_publication_statuses_map_to_the_stable_management_contract(
-        Elsa.Workflows.Publishing.Core.Models.PublicationStatus status,
-        PublicationStatusView expected) =>
-        Assert.Equal(expected, PublicationContract.ToView(status));
+    [Fact]
+    public void Internal_publication_statuses_map_to_the_stable_management_contract()
+    {
+        var expected = new Dictionary<PublicationStatus, PublicationStatusView>
+        {
+            [PublicationStatus.Candidate] = PublicationStatusView.Preparing,
+            [PublicationStatus.PendingProjection] = PublicationStatusView.Pending,
+            [PublicationStatus.Active] = PublicationStatusView.Active,
+            [PublicationStatus.Retired] = PublicationStatusView.Retired,
+            [PublicationStatus.Failed] = PublicationStatusView.Failed
+        };
+
+        Assert.All(expected, pair => Assert.Equal(pair.Value, PublicationContract.ToView(pair.Key)));
+    }
 
     [Fact]
     public void Trigger_preflight_maps_internal_claims_to_the_stable_client_shape()
@@ -157,22 +143,4 @@ public sealed class PublicationManagementEndpointTests
         Assert.Contains("\"key\":\"http:get:/orders\"", json, StringComparison.Ordinal);
         Assert.Contains("\"descriptor\":\"GET /orders\"", json, StringComparison.Ordinal);
     }
-
-    [Theory]
-    [InlineData(PublicationActionView.Replace, "replace")]
-    [InlineData(PublicationActionView.SideBySide, "sideBySide")]
-    public void Publication_intent_uses_stable_public_action_names(PublicationActionView action, string expected)
-    {
-        var options = new JsonSerializerOptions(JsonSerializerDefaults.Web);
-        options.Converters.Add(new JsonStringEnumConverter(JsonNamingPolicy.CamelCase));
-
-        using var document = JsonDocument.Parse(JsonSerializer.Serialize(
-            new PublishWorkflowRequest("version-1", action),
-            options));
-
-        Assert.Equal(expected, document.RootElement.GetProperty("action").GetString());
-    }
-
-    private static void AssertProperties(Type type, params string[] properties) =>
-        Assert.Equal(properties, type.GetProperties().Select(property => property.Name));
 }

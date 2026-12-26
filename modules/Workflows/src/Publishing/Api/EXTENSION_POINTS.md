@@ -24,7 +24,8 @@ default. It never constructs scoped strategy implementations and never exposes C
 | Contract | Built-in default | Replace when |
 |---|---|---|
 | `IActivityPublishingAuthorizationContext` | `HttpContextActivityPublishingAuthorizationContext` (scoped) | A host authenticates activity publish/test-run requests through another transport. Authorization is a transport concern; the engine neither registers nor depends on this contract. |
-| `IWorkflowTestRunStarter` *(this project, `Elsa.Workflows.Publishing.Api.Handlers`)* | `StartWorkflowTestRunRequestHandler` (scoped) | A host starts versioned and workflow draft test runs another way: `StartAsync`, `StartDraftAsync` and `GetDraftOptionsAsync` serve the test-run endpoints. A replacement keeps the draft-snapshot refusal in [Workflow draft Test Runs](#workflow-draft-test-runs). |
+| `IWorkflowTestRunStarter` *(this project, `Elsa.Workflows.Publishing.Api.Handlers`)* | `WorkflowTestRunStarter` (scoped) | A host starts versioned and workflow draft test runs another way: `StartAsync`, `StartDraftAsync` and `GetDraftOptionsAsync` serve the test-run endpoints. A replacement keeps the draft-snapshot refusal in [Workflow draft Test Runs](#workflow-draft-test-runs). |
+| `IPublicationSlotUnpublisher`, `IPublicationSlotRestorer` *(this project, `Elsa.Workflows.Publishing.Api.Handlers`)* | `PublicationSlotUnpublisher`, `PublicationSlotRestorer` (scoped) | Normally called rather than replaced: a host takes a published workflow out of service, or back into it, from its own code. |
 | `IWorkflowTestRunStore` | `InMemoryWorkflowTestRunStore` (singleton) | Test-run projections need shared/durable retention. Runtime owns the matching scope lifecycle; expiry opens an operation scope and closes Runtime before removing the projection. |
 | `IActivityDraftTestRunStore` | `InMemoryActivityDraftTestRunStore` (singleton) | Activity draft Test Run receipts, idempotency, and status lookup must survive restart. The Publishing EF Core package replaces this default. |
 | `IActivityDraftTestRunCancellationPolicy` | `DefaultActivityDraftTestRunCancellationPolicy` (singleton) | A host needs to suppress or further constrain cancellation while advertising the effective capability truthfully. |
@@ -86,7 +87,7 @@ reaches the decorated context unchanged.
 
 ### Workflow draft Test Runs
 
-`IWorkflowTestRunStarter` (default `StartWorkflowTestRunRequestHandler`, scoped) serves
+`IWorkflowTestRunStarter` (default `WorkflowTestRunStarter`, scoped) serves
 `POST publishing/workflows/drafts/test-run-options` and `POST publishing/workflows/drafts/test-runs`. Both compile the
 posted draft snapshot, which never passed the draft validation gate. Before anything reads it (expression validation or
 the compiler), a node whose `inputs` or `outputs` list is missing or null, at any depth, is refused with the
@@ -104,8 +105,8 @@ way.
 
 ## HTTP endpoint surface
 
-The endpoint surface is documented in the [module README](README.md#http-endpoint-surface). The public
-`WorkflowsPublishingApi.MapWorkflowsPublishingApi` mapper contributes standard ASP.NET Core endpoints;
+The endpoint surface is documented in the [module README](README.md#http-endpoint-surface). `WorkflowsPublishingApiFeature.MapEndpoints`
+maps standard ASP.NET Core endpoints;
 authorization is expressed through Foundation Identity permission policies and endpoint metadata. Hosts may
 apply ordinary route-group conventions such as API-prefixing, CORS, rate limiting, filters, and OpenAPI.
 

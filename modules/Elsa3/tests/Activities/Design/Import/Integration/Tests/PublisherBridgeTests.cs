@@ -168,13 +168,13 @@ public sealed class PublisherBridgeTests
     }
 
     [Fact]
-    public void Imp_publishing_permission_constant_equals_WorkflowPublishingPermissions_Manage()
+    public void The_import_asks_for_the_permission_that_guards_publishing()
     {
         // The import duplicates the constant rather than reference Publishing; this pins the copy.
         var permissions = typeof(Elsa3ImportActivitiesFeature).Assembly.GetType("Elsa3.Activities.Design.Import.Endpoints.Elsa3ImportPermissions", throwOnError: true)!;
         var constant = permissions.GetField("PublishingManage", System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static)!;
 
-        Assert.Equal(Elsa.Workflows.Publishing.Api.Authorization.WorkflowPublishingPermissions.Manage, constant.GetRawConstantValue());
+        Assert.Equal("workflows/publishing:manage", constant.GetRawConstantValue());
     }
 
     [Fact]

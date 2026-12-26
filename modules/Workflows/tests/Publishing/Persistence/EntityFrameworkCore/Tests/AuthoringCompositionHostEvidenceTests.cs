@@ -141,7 +141,7 @@ public sealed class AuthoringCompositionHostEvidenceTests : IDisposable
         Assert.Empty(testRunRoutes);
         Assert.Empty(testRunLinks);
         Assert.Null(provider.GetService<IWorkflowTestRunStarter>());
-        Assert.Null(provider.GetService<ITestRunWaitOperations>());
+        Assert.Null(provider.GetService<TestRunWaitOperations>());
         Assert.Null(provider.GetService<IActivityDraftTestRunService>());
         Assert.Contains("/publishing/incident-strategies", endpoints);
         Assert.Contains(declared.Links, link => link.Rel == "incident-strategies");

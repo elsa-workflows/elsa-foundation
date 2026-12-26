@@ -3,7 +3,7 @@ using Elsa.Workflows.Publishing.Core.Models;
 
 namespace Elsa.Workflows.Publishing.Api.Services;
 
-public sealed class InMemoryActivityDraftTestRunStore : IActivityDraftTestRunStore
+internal sealed class InMemoryActivityDraftTestRunStore : IActivityDraftTestRunStore
 {
     private readonly Dictionary<string, ActivityDraftTestRunReceipt> _receipts = new(StringComparer.Ordinal);
     private readonly Lock _gate = new();

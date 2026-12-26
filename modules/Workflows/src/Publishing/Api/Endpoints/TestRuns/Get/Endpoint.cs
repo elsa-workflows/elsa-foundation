@@ -11,7 +11,7 @@ namespace Elsa.Workflows.Publishing.Api.Endpoints.TestRuns.Get;
 
 [Get("/publishing/workflow-test-runs/{testRunId}")]
 [RequirePermission(WorkflowPublishingPermissions.Manage)]
-public sealed class Endpoint(IWorkflowTestRunStarter testRuns)
+internal sealed class Endpoint(IWorkflowTestRunStarter testRuns)
     : ApiEndpoint<GetWorkflowTestRun, WorkflowTestRunView>
 {
     public override void Configure(ApiEndpointOptions options) =>

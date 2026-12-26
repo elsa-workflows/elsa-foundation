@@ -15,7 +15,6 @@ using Elsa.Foundation.Identity.Core.Authorization;
 using Elsa.Foundation.Identity.Extensions;
 using Elsa.Workflows.Design.Validations;
 using Elsa.Workflows.Publishing;
-using Elsa.Workflows.Publishing.Api.Authorization;
 using Elsa.Workflows.Runtime.Api.Authorization;
 using Elsa.Workflows.Runtime.Api.Contracts;
 using Elsa.Workflows.Runtime.Api.Handlers;
@@ -379,7 +378,7 @@ public sealed class EngineRunListTests
         builder.Services.AddFoundationIdentityAbstractions(options => options.NormalizedAuthenticationTypes = new HashSet<string> { scheme });
         new ApiCapabilitiesFeature().ConfigureServices(builder.Services);
         if (publishingPermissions)
-            builder.Services.AddPermissionContributor<WorkflowPublishingPermissionContributor>();
+            builder.Services.AddPermissionContributor<PublishingPermissions>();
         builder.Services.AddPersistenceCore();
         builder.Services.AddSingleton<IRuntimeRecoveryContinuationCodec, HmacRuntimeRecoveryContinuationCodec>();
         builder.Services.AddSingleton<IWorkflowExecutableStore, InMemoryWorkflowExecutableStore>();

@@ -12,7 +12,7 @@ namespace Elsa.Workflows.Publishing.Api.Endpoints.TestRuns.Stop;
 
 [Post("/publishing/workflow-test-runs/{testRunId}/stop")]
 [RequirePermission(WorkflowPublishingPermissions.Manage)]
-public sealed class Endpoint(IWorkflowTestRunStarter testRuns)
+internal sealed class Endpoint(IWorkflowTestRunStarter testRuns)
     : ApiEndpoint<StopWorkflowTestRun, WorkflowTestRunView>
 {
     public override void Configure(ApiEndpointOptions options)

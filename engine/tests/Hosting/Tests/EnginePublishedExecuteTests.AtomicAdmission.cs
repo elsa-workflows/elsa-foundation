@@ -21,7 +21,6 @@ using Elsa.Foundation.Identity.Extensions;
 using Elsa.Persistence.Core.Extensions;
 using Elsa.Primitives.Models;
 using Elsa.Serialization.Core;
-using Elsa.Workflows.Publishing.Api.Authorization;
 using Elsa.Workflows.Runtime.Api;
 using Elsa.Workflows.Runtime.Api.Authorization;
 using Elsa.Workflows.Runtime.Api.Handlers;
@@ -230,7 +229,7 @@ public sealed partial class EnginePublishedExecuteTests
         builder.Services.AddAuthentication("EngineExecuteFixture").AddScheme<AuthenticationSchemeOptions, FixtureAuthentication>("EngineExecuteFixture", _ => { });
         builder.Services.AddFoundationIdentityAbstractions(options => options.NormalizedAuthenticationTypes = new HashSet<string>(StringComparer.Ordinal)
             { "EngineExecuteFixture" });
-        builder.Services.AddPermissionContributor<WorkflowPublishingPermissionContributor>();
+        builder.Services.AddPermissionContributor<PublishingPermissions>();
         builder.Services.ReplaceCurrentSubjectPermissionAuthorizer<FixtureReadAuthorizer>();
         builder.Services.AddAuthorization();
         builder.Services.AddSingleton<IWorkflowExecutableStartPolicy>(new FixturePolicy());

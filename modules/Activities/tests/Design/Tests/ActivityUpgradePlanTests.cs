@@ -10,8 +10,9 @@ using Elsa.Activities.Design.Core.Services;
 using Elsa.Activities.Design.Persistence.Core.Entities;
 using Elsa.Activities.Design.Persistence.Core.Stores;
 using Elsa.Primitives.Contracts;
-using Elsa.Workflows.Publishing.Api.Commands;
+using Elsa.Workflows.Publishing.Api;
 using Elsa.Workflows.Publishing.Core.Contracts;
+using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
 namespace Elsa.Activities.Design.Tests;
@@ -146,7 +147,7 @@ public sealed class ActivityUpgradePlanTests
         Assert.Equal(ActivityUpgradePlanStatus.Blocked, plan.Status);
         var mutations = new RecordingMutationStore();
         var exception = await Assert.ThrowsAsync<ActivityUpgradeApplyException>(async () =>
-            await new ApplyActivityUpgradePlanCommand(
+            await Applier(
                     new PlanStore(plan),
                     new ReceiptStore(),
                     mutations,
@@ -250,7 +251,7 @@ public sealed class ActivityUpgradePlanTests
         var plan = ReadyPlan();
         var plans = new PlanStore(plan);
         var mutations = new RecordingMutationStore();
-        var command = new ApplyActivityUpgradePlanCommand(plans, new ReceiptStore(), mutations, new Clock(Now));
+        var command = Applier(plans, new ReceiptStore(), mutations, new Clock(Now));
 
         var exception = await Assert.ThrowsAsync<ActivityUpgradeApplyException>(async () =>
             await command.ApplyAsync(new(plan.PlanId, "stage-parent", "operation-1")));
@@ -266,7 +267,7 @@ public sealed class ActivityUpgradePlanTests
         var plan = ReadyPlan();
         var published = new Dictionary<string, string>(StringComparer.Ordinal) { ["activity-v1"] = "immutable", ["workflow-v1"] = "immutable" };
         var mutations = new RecordingMutationStore(published);
-        var command = new ApplyActivityUpgradePlanCommand(new PlanStore(plan), new ReceiptStore(), mutations, new Clock(Now));
+        var command = Applier(new PlanStore(plan), new ReceiptStore(), mutations, new Clock(Now));
 
         var result = await command.ApplyAsync(new(plan.PlanId, "stage-child", "operation-1"));
 
@@ -281,7 +282,7 @@ public sealed class ActivityUpgradePlanTests
     {
         var mutations = new RecordingMutationStore();
         var plan = ReadyPlan();
-        var command = new ApplyActivityUpgradePlanCommand(new PlanStore(plan), new ReceiptStore(), mutations, new Clock(Now));
+        var command = Applier(new PlanStore(plan), new ReceiptStore(), mutations, new Clock(Now));
 
         var exception = await Assert.ThrowsAsync<ActivityUpgradeApplyException>(async () =>
             await command.ApplyAsync(new(plan.PlanId, "stage-child", "")));
@@ -297,7 +298,7 @@ public sealed class ActivityUpgradePlanTests
         var plan = ReadyPlan();
         var store = new PlanStore(plan);
         var operations = Operations(
-            applier: new ApplyActivityUpgradePlanCommand(store, new ReceiptStore(), new RecordingMutationStore(), new Clock(Now)),
+            applier: Applier(store, new ReceiptStore(), new RecordingMutationStore(), new Clock(Now)),
             plans: store,
             context: new AuthoringContext(null));
 
@@ -313,7 +314,7 @@ public sealed class ActivityUpgradePlanTests
     {
         var plan = ReadyPlan();
         var mutations = new RecordingMutationStore { FailStale = true };
-        var command = new ApplyActivityUpgradePlanCommand(new PlanStore(plan), new ReceiptStore(), mutations, new Clock(Now));
+        var command = Applier(new PlanStore(plan), new ReceiptStore(), mutations, new Clock(Now));
 
         var exception = await Assert.ThrowsAsync<ActivityUpgradeApplyException>(async () => await command.ApplyAsync(new(plan.PlanId, "stage-child", "operation-1")));
 
@@ -327,7 +328,7 @@ public sealed class ActivityUpgradePlanTests
     {
         var plan = ReadyPlan() with { ExpiresAt = Now };
         var mutations = new RecordingMutationStore();
-        var command = new ApplyActivityUpgradePlanCommand(new PlanStore(plan), new ReceiptStore(), mutations, new Clock(Now));
+        var command = Applier(new PlanStore(plan), new ReceiptStore(), mutations, new Clock(Now));
 
         var exception = await Assert.ThrowsAsync<ActivityUpgradeApplyException>(async () => await command.ApplyAsync(new(plan.PlanId, "stage-child", "operation-1")));
 
@@ -356,7 +357,7 @@ public sealed class ActivityUpgradePlanTests
             2,
             result));
         var mutations = new RecordingMutationStore();
-        var command = new ApplyActivityUpgradePlanCommand(new PlanStore(plan), receipts, mutations, new Clock(Now));
+        var command = Applier(new PlanStore(plan), receipts, mutations, new Clock(Now));
 
         var replay = await command.ApplyAsync(new(plan.PlanId, "stage-child", "operation-1"));
 
@@ -384,7 +385,7 @@ public sealed class ActivityUpgradePlanTests
             1,
             LeaseExpiresAt: Now.AddMinutes(1));
         var mutations = new RecordingMutationStore();
-        var command = new ApplyActivityUpgradePlanCommand(
+        var command = Applier(
             new PlanStore(plan),
             new ReceiptStore(receipt),
             mutations,
@@ -419,7 +420,7 @@ public sealed class ActivityUpgradePlanTests
         var receipts = new ReceiptStore(receipt);
         var mutations = new RecordingMutationStore();
 
-        var result = await new ApplyActivityUpgradePlanCommand(
+        var result = await Applier(
                 new PlanStore(plan),
                 receipts,
                 mutations,
@@ -450,7 +451,7 @@ public sealed class ActivityUpgradePlanTests
             Now,
             Now,
             1);
-        var command = new ApplyActivityUpgradePlanCommand(
+        var command = Applier(
             new PlanStore(plan),
             new ReceiptStore(receipt),
             new RecordingMutationStore(),
@@ -724,6 +725,17 @@ public sealed class ActivityUpgradePlanTests
             authorization ?? new Authorization(),
             new Ids(),
             new Clock(Now));
+
+    private static IActivityUpgradePlanApplier Applier(
+        IActivityUpgradePlanStore plans,
+        IActivityUpgradeApplyReceiptStore receipts,
+        IActivityUpgradePlanMutationStore mutations,
+        ISystemClock clock)
+    {
+        var services = new ServiceCollection().AddSingleton(plans).AddSingleton(receipts).AddSingleton(mutations).AddSingleton(clock);
+        new WorkflowsPublishingApiFeature().ConfigureServices(services);
+        return services.BuildServiceProvider().GetRequiredService<IActivityUpgradePlanApplier>();
+    }
 
     private static ActivityUpgradePlanRequest Request() => new(
         [new("old", "new")],

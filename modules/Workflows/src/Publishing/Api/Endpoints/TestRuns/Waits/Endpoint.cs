@@ -9,7 +9,7 @@ namespace Elsa.Workflows.Publishing.Api.Endpoints.TestRuns.Waits;
 
 [Get("/publishing/workflow-test-runs/{testRunId}/waits")]
 [RequirePermission(WorkflowPublishingPermissions.Manage)]
-public sealed class Endpoint(ITestRunWaitOperations waits) : ApiEndpoint<TestRunWaitsRequest, TestRunWaitsView>
+internal sealed class Endpoint(TestRunWaitOperations waits) : ApiEndpoint<TestRunWaitsRequest, TestRunWaitsView>
 {
     public override void Configure(ApiEndpointOptions options) => options.Operation = "TestRunWaits";
     public override Task<TestRunWaitsView> HandleAsync(TestRunWaitsRequest request, CancellationToken cancellationToken) => waits.GetAsync(request.TestRunId, cancellationToken);

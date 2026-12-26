@@ -25,7 +25,7 @@ namespace Elsa.Workflows.Publishing.Api.Tests.Support;
 /// operation — the same canned payloads and the same scenario-keyed failures — so the frozen
 /// evidence stays comparable while the endpoints run their real handling.
 /// </summary>
-public static class PublishingDomainSeams
+internal static class PublishingDomainSeams
 {
     public static void Register(IServiceCollection services)
     {
@@ -67,7 +67,7 @@ internal static class CaptureScenarios
     }
 }
 
-public sealed class CaptureActivityTestRunService(IHttpContextAccessor accessor) : IActivityDraftTestRunService
+internal sealed class CaptureActivityTestRunService(IHttpContextAccessor accessor) : IActivityDraftTestRunService
 {
     public StartActivityDraftTestRun? LastStart { get; private set; }
     public string? LastGetTestRunId { get; private set; }
@@ -110,7 +110,7 @@ public sealed class CaptureActivityTestRunService(IHttpContextAccessor accessor)
     }
 }
 
-public sealed class CaptureWorkflowTestRunStarter(IHttpContextAccessor accessor) : IWorkflowTestRunStarter
+internal sealed class CaptureWorkflowTestRunStarter(IHttpContextAccessor accessor) : IWorkflowTestRunStarter
 {
     public StartWorkflowTestRun? LastStart { get; set; }
     public StartWorkflowDraftTestRun? LastStartDraft { get; set; }
@@ -127,6 +127,10 @@ public sealed class CaptureWorkflowTestRunStarter(IHttpContextAccessor accessor)
         return CannedAsync(cancellationToken);
     }
 
+    public Task<DraftTestRunOptionsView> GetDraftOptionsAsync(DraftTestRunOptionsRequest request, CancellationToken cancellationToken) => throw new NotSupportedException();
+    public Task<WorkflowTestRunView?> GetAsync(string testRunId, CancellationToken cancellationToken) => throw new NotSupportedException();
+    public Task<WorkflowTestRunView?> StopAsync(string testRunId, CancellationToken cancellationToken) => throw new NotSupportedException();
+
     private Task<WorkflowTestRunView> CannedAsync(CancellationToken cancellationToken)
     {
         CaptureScenarios.ThrowIfRequested(accessor, cancellationToken);
@@ -134,7 +138,7 @@ public sealed class CaptureWorkflowTestRunStarter(IHttpContextAccessor accessor)
     }
 }
 
-public sealed class CaptureActivityPublisher(IHttpContextAccessor accessor) : IActivityDefinitionPublisher
+internal sealed class CaptureActivityPublisher(IHttpContextAccessor accessor) : IActivityDefinitionPublisher
 {
     public PublishActivityDefinitionRequest? LastPublish { get; private set; }
     public PreflightActivityDefinitionPublicationRequest? LastPreflight { get; private set; }
@@ -200,7 +204,7 @@ public sealed class CaptureActivityPublisher(IHttpContextAccessor accessor) : IA
     }
 }
 
-public sealed class CaptureRuntimeRequirementPreflight(IHttpContextAccessor accessor) : IRuntimeRequirementPreflight
+internal sealed class CaptureRuntimeRequirementPreflight(IHttpContextAccessor accessor) : IRuntimeRequirementPreflight
 {
     public Exception? Failure { get; set; }
 
@@ -218,7 +222,7 @@ public sealed class CaptureRuntimeRequirementPreflight(IHttpContextAccessor acce
     }
 }
 
-public sealed class CaptureSlotLifecycle(IHttpContextAccessor accessor) : IPublicationSlotUnpublisher, IPublicationSlotRestorer
+internal sealed class CaptureSlotLifecycle(IHttpContextAccessor accessor) : IPublicationSlotUnpublisher, IPublicationSlotRestorer
 {
     public Task<WorkflowActivationSlot> UnpublishAsync(string workflowDefinitionId, string slotName, CancellationToken cancellationToken) =>
         CannedAsync(cancellationToken);
@@ -236,7 +240,7 @@ public sealed class CaptureSlotLifecycle(IHttpContextAccessor accessor) : IPubli
     }
 }
 
-public sealed class CaptureActivityDefinitionVersionStore : IActivityDefinitionVersionStore
+internal sealed class CaptureActivityDefinitionVersionStore : IActivityDefinitionVersionStore
 {
     private static ActivityDefinitionVersion Canned()
     {
@@ -268,7 +272,7 @@ public sealed class CaptureActivityDefinitionVersionStore : IActivityDefinitionV
         Task.FromResult<IReadOnlyList<ActivityDefinitionVersion>>([]);
 }
 
-public sealed class CaptureIncidentStrategyCatalog : IIncidentStrategyCatalog
+internal sealed class CaptureIncidentStrategyCatalog : IIncidentStrategyCatalog
 {
     public IReadOnlyCollection<IncidentStrategyDescriptor> List() => [];
     public IncidentStrategyReference DefaultStrategy => new("capture", "capture");
@@ -279,7 +283,7 @@ public sealed class CaptureIncidentStrategyCatalog : IIncidentStrategyCatalog
     }
 }
 
-public sealed class CaptureValueConversionProfileRegistry : IValueConversionProfileRegistry
+internal sealed class CaptureValueConversionProfileRegistry : IValueConversionProfileRegistry
 {
     public bool TryGet(ValueConversionProfileReference profile, out ValueConversionProfileDefinition definition)
     {

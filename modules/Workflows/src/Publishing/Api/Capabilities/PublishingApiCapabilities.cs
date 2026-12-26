@@ -3,7 +3,7 @@ using Elsa.Api.Capabilities.Models;
 
 namespace Elsa.Workflows.Publishing.Api.Capabilities;
 
-public static class PublishingApiCapabilities
+internal static class PublishingApiCapabilities
 {
     public const string CapabilityId = "elsa.api.publishing";
     public const string SourceFeatureId = "WorkflowsPublishingApi";
@@ -52,10 +52,6 @@ public static class PublishingApiCapabilities
             new("publication-policy", "publishing/workflows/{definitionId}/policy", templated: true)
         ],
         SourceFeatureId);
-
-    public static ApiCapabilityDeclaration StaticDeclaration { get; } = new(
-        CapabilityId, BaseDeclaration.ContractMajorVersion,
-        [.. BaseDeclaration.Links, .. WorkflowTestRunLinks, .. WorkflowTestRunWaitLinks, .. ActivityTestRunLinks], SourceFeatureId);
 
     internal static IReadOnlyCollection<ApiCapabilityLink> TestRunLinks(PublishingTestRunRoutes routes) =>
     [

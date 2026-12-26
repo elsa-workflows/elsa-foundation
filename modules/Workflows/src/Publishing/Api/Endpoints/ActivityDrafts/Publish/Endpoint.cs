@@ -15,7 +15,7 @@ namespace Elsa.Workflows.Publishing.Api.Endpoints.ActivityDrafts.Publish;
 
 [Post("/design/activities/drafts/{draftId}/publish")]
 [RequirePermission(WorkflowPublishingPermissions.Manage)]
-public sealed class Endpoint(IActivityDefinitionPublisher publisher) : ApiEndpoint<PublishActivityDraft, ActivityPublicationReceiptView>
+internal sealed class Endpoint(IActivityDefinitionPublisher publisher) : ApiEndpoint<PublishActivityDraft, ActivityPublicationReceiptView>
 {
     public override void Configure(ApiEndpointOptions options)
     {

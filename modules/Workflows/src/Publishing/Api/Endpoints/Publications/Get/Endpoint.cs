@@ -23,7 +23,7 @@ namespace Elsa.Workflows.Publishing.Api.Endpoints.Publications.Get;
 /// </remarks>
 [Get("/publishing/publications/{publicationId}")]
 [RequirePermission(WorkflowPublishingPermissions.Read)]
-public sealed class Endpoint(IPublicationRecordStore publicationStore)
+internal sealed class Endpoint(IPublicationRecordStore publicationStore)
     : ApiEndpoint<GetPublicationRecord, PublicationView>
 {
     public override void Configure(ApiEndpointOptions options)
