@@ -98,9 +98,10 @@ public static class NuplaneHostingExtensions
             : catalog.ImplementationFactory is { } factory
                 ? ServiceDescriptor.DescribeKeyed(typeof(IPackageAssemblyCatalog), catalogKey, (provider, _) => factory(provider), catalog.Lifetime)
                 : ServiceDescriptor.DescribeKeyed(typeof(IPackageAssemblyCatalog), catalogKey, catalog.ImplementationType!, catalog.Lifetime);
-        studio.Services[studio.Services.IndexOf(catalog)] = ServiceDescriptor.Describe(typeof(IPackageAssemblyCatalog), provider =>
-            new StudioPackageAssemblyCatalog(provider.GetRequiredKeyedService<IPackageAssemblyCatalog>(catalogKey)), catalog.Lifetime);
-        studio.Services.Add(innerCatalog);
+        var catalogIndex = studio.Services.IndexOf(catalog);
+        studio.Services[catalogIndex] = innerCatalog;
+        studio.Services.Insert(catalogIndex + 1, ServiceDescriptor.Describe(typeof(IPackageAssemblyCatalog), provider =>
+            new StudioPackageAssemblyCatalog(provider.GetRequiredKeyedService<IPackageAssemblyCatalog>(catalogKey)), catalog.Lifetime));
         studio.Services.AddNuplaneFeatureCatalog();
         // Retain shared feature/settings semantics while requiring native admission for installed metadata.
         var manifestContributor = studio.Services.Single(service => service.ServiceType == typeof(IFeatureCatalogContributor)

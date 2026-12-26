@@ -69,11 +69,19 @@ public sealed class StudioPackageLifecycleTests
             var packages = host.Services.GetRequiredService<IPackageAssemblyCatalog>();
             Assert.Null(await packages.GetPackagedAssembliesAsync(retired, CancellationToken.None));
             Assert.NotNull(await packages.GetPackagedAssembliesAsync(supported, CancellationToken.None));
+            Assert.Equal(supported, Assert.Single(await packages.GetPackagedAssembliesAsync(CancellationToken.None)).PackageId);
+            var features = await host.Services.GetRequiredService<IRuntimeFeatureCatalog>().GetSnapshotAsync();
+            var supportedFeature = Assert.Single(features.FeatureDescriptors, feature => feature.Id == "StudioReuseProbe");
+            Assert.Equal("Second", supportedFeature.StartupType?.Assembly.GetName().Name);
             Assert.True(File.Exists(retiredArchive));
 
             using var client = host.GetTestClient();
             using var manifest = await client.GetAsync("/_elsa/studio/modules");
             Assert.Equal(HttpStatusCode.OK, manifest.StatusCode);
+            using var registry = await client.GetAsync("/_elsa/module-management/registry");
+            Assert.Equal(HttpStatusCode.OK, registry.StatusCode);
+            var visiblePackages = JsonNode.Parse(await registry.Content.ReadAsStringAsync())!["packages"]!.AsArray();
+            Assert.Equal(supported, Assert.Single(visiblePackages)?["id"]?.GetValue<string>());
             using var bridge = await client.GetAsync("/_elsa/studio/backend-management/extension-builder/capabilities");
             Assert.Equal(HttpStatusCode.NotFound, bridge.StatusCode);
             using var retiredAsset = await client.GetAsync($"/_content/{retired}/{asset}");
