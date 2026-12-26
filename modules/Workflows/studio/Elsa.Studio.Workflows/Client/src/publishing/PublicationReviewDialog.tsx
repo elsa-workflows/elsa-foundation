@@ -533,7 +533,7 @@ function PublicationSuccess({ review }: { review: PublicationReviewState }) {
         <dl className="wf-publication-detail-grid">
           <DecisionFact label="Executable" value={review.published?.artifactId ?? "—"} />
           <DecisionFact label="Source Reference" value={review.published?.sourceReferenceId ?? "—"} />
-          <DecisionFact label="Promoted version ID" value={review.promotedVersionId ?? "—"} />
+          <DecisionFact label="Version ID" value={review.published?.versionId ?? "—"} />
         </dl>
       </TechnicalDetails>
     </section>

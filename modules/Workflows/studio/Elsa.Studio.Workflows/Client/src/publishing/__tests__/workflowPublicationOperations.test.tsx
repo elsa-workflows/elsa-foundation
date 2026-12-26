@@ -8,7 +8,7 @@ import { activationSlotReadsUnavailableReason, type Publication, type Publicatio
 import type { WorkflowActivationSlot } from "../../runs/runtimeApi";
 import type { PromotionPreflightAssessment } from "../../workflow-model/workflowDesignApi";
 import type { ActivityCatalogItem, ValidationError, WorkflowDefinitionDetails, WorkflowDraft } from "../../workflow-model/workflowTypes";
-import { publicationBaselineFor, publicationChangesFor, publicationIntentForChannel } from "../publicationReview";
+import { publicationBaselineFor, publicationChangesFor, publicationIntentForChannel, type PublicationVersionSelection } from "../publicationReview";
 import * as notifications from "../../shared/notifications";
 import { useWorkflowOperations } from "../../editor/useWorkflowOperations";
 import { collectContributionDraftValidation, contributionDraftValidationCollectors } from "../../validation/contributionDraftValidation";
@@ -289,7 +289,7 @@ describe("workflow publication operations", () => {
     } else {
       await prepare(fixture);
       await publish(fixture);
-      expect(fixture.current().publicationReview).toMatchObject({ phase: "success", proposedVersion: "2.0.0", promotedVersionId: "version-2" });
+      expect(fixture.current().publicationReview).toMatchObject({ phase: "success", proposedVersion: "2.0.0" });
     }
 
     expect(fixture.setError).toHaveBeenLastCalledWith("");
@@ -300,6 +300,41 @@ describe("workflow publication operations", () => {
       "/publishing/workflows/version-2/publish"
     ]);
     expect(fixture.postJson).toHaveBeenLastCalledWith(expect.anything(), expect.objectContaining({ preflightToken: "version-preflight-token" }));
+  });
+
+  it("publishes the draft in the editor when only the stored draft equals a version", async () => {
+    const fixture = renderOperations({
+      versionPreflightOverrides: { resolvedVersion: "1.0.0", latestVersion: "1.0.0", existingVersionId: "version-1" },
+      exactVersionSupport: true,
+      storedDraft: { ...draft(), state: { ...draft().state, rootActivity: null } }
+    });
+
+    await fixture.current().preparePublication("publish");
+    await flushUpdates();
+
+    expect(fixture.mutationOrder.filter(step => step !== "version-preflight")).toEqual(["snapshot-preflight", "save", "promote", "publish"]);
+    expect(fixture.saveDraft).toHaveBeenCalledWith(expect.objectContaining({ state: draft().state }), expect.anything());
+  });
+
+  it("promotes the version the author asks for after publishing an existing version failed", async () => {
+    const fixture = renderOperations({
+      exactVersionSupport: true,
+      stalePublishAttempts: 1,
+      versionPreflightOverrides: { existingVersionId: "version-2" }
+    });
+    const intent: PublicationIntent = { action: "replace", slotName: "default", expectedPublicationId: "publication-1" };
+    const exact: PublicationVersionSelection = { mode: "exact", requestedVersion: "9.0.0" };
+    await prepare(fixture);
+    await publish(fixture);
+    expect(fixture.current().publicationReview).toMatchObject({ phase: "partialFailure", promotedVersionId: undefined });
+
+    await fixture.current().confirmPublication(intent, exact);
+    await flushUpdates();
+    await fixture.current().confirmPublication(intent, exact);
+    await flushUpdates();
+
+    expect(fixture.postJson).toHaveBeenCalledWith("/design/workflows/drafts/draft-1/promote", { requestedVersion: "9.0.0" });
+    expect(fixture.current().publicationReview).toMatchObject({ phase: "success", proposedVersion: "9.0.0" });
   });
 
   it("publishes the immutable authoritative review through save, promote, and token-bound publish", async () => {
@@ -546,7 +581,7 @@ describe("workflow publication operations", () => {
       phase: "partialFailure",
       promotedVersionId: "version-2"
     });
-    expect(fixture.current().publicationReview?.failureMessage).toContain("The promoted version was retained");
+    expect(fixture.current().publicationReview?.failureMessage).toContain("The version was retained");
 
     const intent = fixture.current().publicationReview!.intent;
     await fixture.current().confirmPublication(intent);
@@ -788,7 +823,7 @@ describe("workflow publication operations", () => {
       phase: "partialFailure",
       promotedVersionId: "version-2"
     });
-    expect(fixture.current().publicationReview?.failureMessage).toContain("The promoted version was retained");
+    expect(fixture.current().publicationReview?.failureMessage).toContain("The version was retained");
     expect(fixture.current().publicationReview?.failureMessage).toContain("retry Publish");
   });
 
@@ -1245,6 +1280,8 @@ function renderOperations(options: {
   failPromoteAttempts?: number;
   failSnapshotPreflight?: boolean;
   stalePublishAttempts?: number;
+  /** The draft on the server, when something else than this editor changed it. */
+  storedDraft?: WorkflowDraft;
   publishFailure?: Error;
   publishValidationDiagnostics?: unknown[];
   savedValidationErrors?: string[];
@@ -1292,6 +1329,7 @@ function renderOperations(options: {
       if (!record) throw Object.assign(new Error(`Publication '${publicationId}' was not found.`), { status: 404 });
       return record;
     }
+    if (url === "/design/workflows/drafts/draft-1") return options.storedDraft ?? sourceDraft;
     if (url === "/design/workflows/versions/version-1") return { id: "version-1", version: "1.0.0", definition: details().definition, state: sourceDraft.state, layout: [] };
     throw new Error(`Unexpected GET ${url}`);
   });
@@ -1313,7 +1351,8 @@ function renderOperations(options: {
         resolvedVersion: requestedVersion ?? "2.0.0",
         latestVersion: "1.0.0",
         issues: [],
-        ...options.versionPreflightOverrides
+        ...options.versionPreflightOverrides,
+        ...(requestedVersion ? { existingVersionId: null } : {})
       };
     }
     if (url === "/publishing/workflows/preflight") {
@@ -1453,6 +1492,7 @@ function draft(): WorkflowDraft {
     sourceVersionId: "version-1",
     state: { rootActivity: { nodeId: "root", activityVersionId: "root-v1", inputs: [], outputs: [] } },
     layout: [],
+    activityPresentation: [],
     validationErrors: []
   };
 }

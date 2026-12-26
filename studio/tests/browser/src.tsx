@@ -1341,7 +1341,7 @@ function PublicationReviewFixture() {
         versionSelection,
         proposedVersion: versionSelection.mode === "exact" ? versionSelection.requestedVersion : "2.0.0",
         promotedVersionId: "version-2",
-        failureMessage: "The activation request timed out. The promoted version was retained and can be retried without another promotion."
+        failureMessage: "The activation request timed out. The version was retained and can be retried without another promotion."
       }));
       return;
     }

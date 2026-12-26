@@ -731,7 +731,7 @@ describe("publication channel UX", () => {
       phase: "partialFailure",
       proposedVersion: "2.1.0",
       promotedVersionId: "version-2",
-      failureMessage: "Activation timed out. The promoted version was retained."
+      failureMessage: "Activation timed out. The version was retained."
     }));
 
     expect(text(container)).toContain("Version 2.1.0 was retained. Channel default was not activated.");

@@ -6,6 +6,7 @@ import { isCurrentPublicationSnapshot, readTriggerPlacementErrors } from "../val
 import {
   getWorkflowDefinitionVersion,
   getWorkflowPromotionVersionCapabilities,
+  getDraft,
   preflightDraftPromotion,
   promoteDraft
 } from "../workflow-model/workflowDesignApi";
@@ -299,10 +300,11 @@ export function useWorkflowOperations({
     setError("");
     // A draft that equals a version is not saved again: Studio writes content of another author in its own way, so the
     // saved draft would differ from the version.
-    let promotedVersionId = publicationReview.promotedVersionId ?? publicationReview.versionPreflight?.existingVersionId ?? undefined;
+    let promotedVersionId = publicationReview.promotedVersionId;
+    let versionId = promotedVersionId ?? publicationReview.versionPreflight?.existingVersionId;
     let savedDraft = publicationReview.savedDraft;
     try {
-      if (!promotedVersionId) {
+      if (!versionId) {
         if (!savedDraft) {
           setPublicationReview(current => current ? { ...current, phase: "publishing", progressStep: "saving", intent } : current);
           const justSaved = await saveDraft(publicationReview.draftSnapshot, { lineage: publicationReview.draftLineage });
@@ -335,12 +337,12 @@ export function useWorkflowOperations({
           context,
           persistedDraft.id,
           versionSelection.mode === "exact" ? versionSelection.requestedVersion.trim() : undefined);
-        promotedVersionId = promoted.id;
+        versionId = promotedVersionId = promoted.id;
         setPublicationReview(current => current ? { ...current, promotedVersionId, proposedVersion: promoted.version } : current);
       }
 
       setPublicationReview(current => current ? { ...current, progressStep: "publishing", preflight: reviewedPreflight, intent } : current);
-      const published = await publishVersion(context, promotedVersionId, {
+      const published = await publishVersion(context, versionId, {
         ...intent,
         action: reviewedPreflight.resolvedAction,
         slotName: reviewedPreflight.slotName,
@@ -396,7 +398,7 @@ export function useWorkflowOperations({
       const failureMessage = decorateConversionDiagnostic(failure.detail || failure.message);
       const publicationValidationErrors = extractExpressionValidationDiagnosticMessages(e);
       const publicationUnsupported = failure.code === "definition_unsupported";
-      if (promotedVersionId && isStalePreflightError(e)) {
+      if (versionId && isStalePreflightError(e)) {
         setPublicationReview(current => current ? {
           ...current,
           phase: "partialFailure",
@@ -404,9 +406,9 @@ export function useWorkflowOperations({
           promotedVersionId,
           preflight: undefined,
           intent,
-          failureMessage: "The reviewed publication target became stale before activation. The promoted version was retained; review the target again before publishing."
+          failureMessage: "The reviewed publication target became stale before activation. The version was retained; review the target again before publishing."
         } : current);
-      } else if (promotedVersionId) {
+      } else if (versionId) {
         setPublicationReview(current => current ? {
           ...current,
           phase: "partialFailure",
@@ -420,8 +422,8 @@ export function useWorkflowOperations({
           failureMessage: publicationUnsupported
             ? `${failureMessage} Close this review to edit the workflow.`
             : publicationValidationErrors.length
-              ? `Publication was blocked by ${publicationValidationErrors.length} expression validation error${publicationValidationErrors.length === 1 ? "" : "s"} (listed above). The promoted version was retained; correct the expressions, then review and publish again.`
-              : `Publication failed after promotion: ${failureMessage}. The promoted version was retained; retry Publish or close this review and publish it later.`
+              ? `Publication was blocked by ${publicationValidationErrors.length} expression validation error${publicationValidationErrors.length === 1 ? "" : "s"} (listed above). The version was retained; correct the expressions, then review and publish again.`
+              : `Publication failed: ${failureMessage}. The version was retained; retry Publish or close this review and publish it later.`
         } : current);
       } else if (savedDraft) {
         const failedSavedDraft = savedDraft;
@@ -697,6 +699,19 @@ function isExpressionValidationUnavailable(testRun: { status: string; reason?: s
     /expression validation is unavailable/i.test(testRun.reason ?? "");
 }
 
+/**
+ * The server compares its stored draft with the latest version. When something else changed that draft, for example a
+ * second tab, the answer is not about what the author sees, and Publish saves and promotes the author's draft.
+ */
+async function preflightPromotion(context: StudioEndpointContext, draftSnapshot: WorkflowDraft, requestedVersion?: string) {
+  const assessment = await preflightDraftPromotion(context, draftSnapshot.id, requestedVersion);
+  if (!assessment.existingVersionId) return assessment;
+  const storedDraft = await getDraft(context, draftSnapshot.id);
+  return getDraftSignature(storedDraft) === getDraftSignature(draftSnapshot)
+    ? assessment
+    : { ...assessment, existingVersionId: null, resolvedVersion: null };
+}
+
 /** Reviews what Publish will activate: the version when there is one already, otherwise the draft. */
 async function preflightReview(
   context: StudioEndpointContext,
@@ -706,7 +721,7 @@ async function preflightReview(
 ) {
   const { draftSnapshot } = review;
   const versionPreflight = review.versionPreflightSupported
-    ? await preflightDraftPromotion(context, draftSnapshot.id, requestedVersion)
+    ? await preflightPromotion(context, draftSnapshot, requestedVersion)
     : undefined;
   const versionId = review.promotedVersionId ?? versionPreflight?.existingVersionId;
   const preflight = versionId
