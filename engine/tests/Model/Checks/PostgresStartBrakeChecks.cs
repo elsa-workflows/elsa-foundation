@@ -33,7 +33,7 @@ internal static class PostgresStartBrakeChecks
             throw new InvalidOperationException("Use an empty dedicated PostgreSQL database.")).Options;
         EngineDb Open() => PostgresPreviewHosting.CreateShippedContext(options, actor.Type);
         await using var db = Open();
-        Check(await PostgresFixtureDatabase.IsEmptyAsync(db, token), "the PostgreSQL fixture is empty");
+        Check(await ServerDatabase.IsEmptyAsync(db, token), "the PostgreSQL fixture is empty");
         await ProductStore.PrepareAsync(Open, token, Partitions);
 
         var tenant = ContractScopes.Bind("start-brake");

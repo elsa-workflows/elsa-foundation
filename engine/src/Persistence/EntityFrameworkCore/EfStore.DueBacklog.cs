@@ -46,8 +46,10 @@ public sealed partial class EfStore
         var partitions = owned.Select(held => held.Partition).ToArray();
         // A start that an owner lost in a crash may never begin, so it does not count as waiting. The count reads every message that waits
         // in these partitions, through the index of messages that are not done, never the finished ones.
-        var waiting = await db.Messages.CountAsync(row => partitions.Contains(row.Partition) && !row.Done && row.Kind == Kinds.Start &&
-            row.Due <= now && row.Attempts == 0, cancellationToken);
+        var dialect = EngineDialect.For(db);
+        await using var engine = dialect.Open(db);
+        var waiting = await dialect.MessagesByDue(engine).CountAsync(row => partitions.Contains(row.Partition) && !row.Done &&
+            row.Kind == Kinds.Start && row.Due <= now && row.Attempts == 0, cancellationToken);
         pressure.Brake.Counted(node, partitions.ToHashSet(), waiting);
     }
 
