@@ -8,8 +8,6 @@ using Elsa.Persistence.EntityFramework;
 using Elsa.Persistence.Core.Contracts;
 using Elsa.Persistence.Core.Models;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.EntityFrameworkCore.Infrastructure;
-using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 
 namespace Elsa.Foundation.Identity.Tests;
@@ -114,7 +112,7 @@ public sealed class ExternalIdentityLinkTests
     }
 
     [Fact]
-    public async Task Additive_migration_preserves_old_users_and_issuerless_links_without_guessing_an_issuer()
+    public async Task Older_users_and_issuerless_links_are_read_without_guessing_an_issuer()
     {
         await using var database = new LinkDatabase();
         await using var db = await database.Open();
@@ -123,9 +121,6 @@ public sealed class ExternalIdentityLinkTests
         await store.SaveAsync(Link("user"));
         await db.Users.ExecuteUpdateAsync(setters => setters.SetProperty(x => x.SchemaVersion, "1.0.0"));
         await db.ExternalIdentities.ExecuteUpdateAsync(setters => setters.SetProperty(x => x.SchemaVersion, "1.0.0"));
-        var migrator = db.GetService<IMigrator>();
-        await migrator.MigrateAsync("20260928040656_Initial");
-        await migrator.MigrateAsync();
         Assert.Equal("user", (await store.FindBySubjectAsync("tenant", "company", "subject"))?.UserId);
         Assert.Null(await store.FindByKeyAsync(new("tenant", "company", "https://issuer/", "Subject")));
         var users = new EfUserStore(db, database.Access);

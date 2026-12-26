@@ -8,9 +8,12 @@ import tempfile
 import unittest
 
 
-class RetainedMigrationGeneratorTests(unittest.TestCase):
+PROVIDERS = ("Sqlite", "SqlServer", "PostgreSql", "MySql")
+
+
+class MigrationGeneratorTests(unittest.TestCase):
     def setUp(self):
-        self.directory = tempfile.TemporaryDirectory(prefix="elsa-retained-migrations-")
+        self.directory = tempfile.TemporaryDirectory(prefix="elsa-migration-generator-")
         self.addCleanup(self.directory.cleanup)
         self.root = Path(self.directory.name)
         scripts = self.root / "tools/ef"
@@ -29,12 +32,12 @@ class RetainedMigrationGeneratorTests(unittest.TestCase):
             base = self.root / directory
             base.mkdir(parents=True)
             (base / (assembly + ".csproj")).write_text("<Project />")
-            for provider in ("Sqlite", "SqlServer", "PostgreSql", "MySql"):
+            for provider in PROVIDERS:
                 migrations = base / "Migrations" / module / provider
                 migrations.mkdir(parents=True)
                 for name, content in ((module + provider + "DbContextModelSnapshot.cs", "snapshot"),
                                       ("20260928040714_Initial.cs", "original migration"),
-                                      ("20261030020434_WorkflowTemplates.cs", "already applied addition")):
+                                      ("20260928040714_Initial.Designer.cs", "original model")):
                     path = migrations / name
                     path.write_text(content)
                     self.originals[path] = content
@@ -44,6 +47,7 @@ class RetainedMigrationGeneratorTests(unittest.TestCase):
         dotnet.write_text('''#!/bin/bash
 set -eu
 printf '%s\\n' "$*" >> "$ELSA_GENERATOR_TEST_LOG"
+if [[ "$*" == "ef migrations add"* && -n "${ELSA_GENERATOR_FAIL:-}" ]]; then echo "the model could not be built"; exit 1; fi
 if [[ "${1:-}" == "run" ]]; then
   for module in Runtime WorkflowsDesign; do
     case "$module" in
@@ -57,6 +61,15 @@ if [[ "${1:-}" == "run" ]]; then
 fi
 ''')
         dotnet.chmod(0o755)
+        factories = scripts / "Elsa.EntityFrameworkCore.Tooling/ModuleDesignTimeFactories.cs"
+        factories.parent.mkdir()
+        factories.write_text("".join(f"ModuleDesignTimeFactory<Elsa.{module}{provider}DbContext>\n"
+                                     for module in self.owners for provider in PROVIDERS))
+        # A context that the tooling cannot regenerate.
+        unlisted = self.root / "modules/Other/src/Persistence/EntityFrameworkCore/Migrations/Other/Sqlite/OtherSqliteDbContextModelSnapshot.cs"
+        unlisted.parent.mkdir(parents=True)
+        unlisted.write_text("snapshot")
+        self.originals[unlisted] = "snapshot"
         self.log = self.root / "calls.txt"
         self.environment = {**os.environ, "PATH": str(shim) + os.pathsep + os.environ["PATH"],
                             "ELSA_GENERATOR_RUNTIME_OWNER": self.owners["Runtime"][1],
@@ -66,41 +79,56 @@ fi
         return subprocess.run(["bash", str(self.root / "tools/ef/generate-module-migrations.sh"), *arguments],
                               env=self.environment, capture_output=True, text=True, timeout=15)
 
-    def assert_preserved(self):
-        for path, content in self.originals.items():
+    def assert_preserved(self, paths=None):
+        for path in paths or self.originals:
             self.assertTrue(path.is_file(), str(path))
-            self.assertEqual(content, path.read_text())
+            self.assertEqual(self.originals[path], path.read_text())
 
-    def test_default_regeneration_does_not_delete_runtime_or_design_history(self):
+    def additions(self):
+        return [line for line in self.log.read_text().splitlines() if line.startswith("ef migrations add")]
+
+    def test_regeneration_replaces_only_the_matching_sets(self):
+        result = self.run_generator("Runtime.*DbContext")
+        self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+        self.assertEqual(4, len(self.additions()))
+        self.assertTrue(all("migrations add Initial --context Runtime" in line for line in self.additions()))
+        runtime = [path for path in self.originals if "Runtime" in path.parts]
+        self.assertFalse(any(path.exists() for path in runtime))
+        self.assert_preserved([path for path in self.originals if path not in runtime])
+
+    def test_regeneration_without_a_filter_replaces_every_set_the_tooling_lists(self):
         result = self.run_generator()
         self.assertEqual(0, result.returncode, result.stdout + result.stderr)
-        self.assert_preserved()
-        self.assertNotIn("ef migrations add", self.log.read_text())
+        self.assertEqual(8, len(self.additions()))
+        kept = [path for path in self.originals if path.exists()]
+        self.assertEqual(["OtherSqliteDbContextModelSnapshot.cs"], [path.name for path in kept])
 
-    def test_design_incremental_targets_only_design_and_preserves_all_history(self):
-        self.check_incremental("design", "WorkflowsDesign")
-
-    def test_runtime_incremental_still_targets_only_runtime_and_preserves_all_history(self):
-        self.check_incremental("runtime", "Runtime")
-
-    def check_incremental(self, mode, context):
-        result = self.run_generator("--" + mode + "-incremental", "NextAddition")
+    def test_an_added_migration_targets_only_the_matching_contexts_and_deletes_nothing(self):
+        result = self.run_generator("--add", "NextAddition", "WorkflowsDesign.*DbContext")
         self.assertEqual(0, result.returncode, result.stdout + result.stderr)
         self.assert_preserved()
-        additions = [line for line in self.log.read_text().splitlines() if line.startswith("ef migrations add")]
+        additions = self.additions()
         self.assertEqual(4, len(additions))
-        self.assertTrue(all("migrations add NextAddition --context " + context in line for line in additions))
-        directory, assembly = self.owners[context]
-        self.assertTrue(all(f"--project {directory}/{assembly}.csproj" in line for line in additions))
-        self.assertTrue(all("--startup-project tools/ef/Elsa.EntityFrameworkCore.Tooling/" in line for line in additions))
+        directory, assembly = self.owners["WorkflowsDesign"]
+        for line in additions:
+            self.assertIn("migrations add NextAddition --context WorkflowsDesign", line)
+            self.assertIn(f"--project {directory}/{assembly}.csproj", line)
+            self.assertIn("--startup-project tools/ef/Elsa.EntityFrameworkCore.Tooling/", line)
 
-    def test_invalid_incremental_names_refuse_before_invoking_any_tool(self):
-        for mode in ("runtime", "design"):
-            for name in ("Initial", "../escape", ""):
-                result = self.run_generator("--" + mode + "-incremental", name)
-                self.assertEqual(2, result.returncode)
-                self.assertFalse(self.log.exists())
-                self.assert_preserved()
+    def test_invalid_arguments_refuse_before_invoking_any_tool(self):
+        for arguments in (("--add",), ("--add", "Next"), ("--add", "Initial", ".*"), ("--add", "../escape", ".*"),
+                          ("--add", "", ".*"), ("--runtime-incremental",), ("Runtime.*", "Secrets.*")):
+            result = self.run_generator(*arguments)
+            self.assertEqual(2, result.returncode, arguments)
+            self.assertFalse(self.log.exists())
+            self.assert_preserved()
+
+    def test_a_failing_tool_stops_the_run_and_shows_what_it_wrote(self):
+        self.environment["ELSA_GENERATOR_FAIL"] = "1"
+        result = self.run_generator("Runtime.*DbContext")
+        self.assertNotEqual(0, result.returncode)
+        self.assertIn("the model could not be built", result.stderr)
+        self.assertEqual(1, len(self.additions()))
 
 
 if __name__ == "__main__":

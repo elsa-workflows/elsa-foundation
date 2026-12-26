@@ -1,9 +1,7 @@
-using System.Data.Common;
 using Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 using Elsa.Workflows.Engine.Persistence.PostgreSql;
 using Elsa.Workflows.Engine.Nodes;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.EntityFrameworkCore.Diagnostics;
 using Contract = Elsa.Workflows.Engine.Contracts;
 
 namespace Elsa.Workflows.Engine.Model.Checks;
@@ -12,7 +10,8 @@ internal static class PostgresPreviewHostChecks
 {
     internal static async Task<int> RunAsync()
     {
-        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(55));
+        // The watchdog waits more than eight leases before it asks to end the process.
+        using var deadline = new CancellationTokenSource(Defaults.Lease * 15);
         var stop = deadline.Token;
         var connection = Environment.GetEnvironmentVariable("ENGINE_PREVIEW_POSTGRES")
             ?? throw new InvalidOperationException("Use a dedicated PostgreSQL fixture database.");
@@ -58,18 +57,22 @@ internal static class PostgresPreviewHostChecks
         if (admitted is not { Outcome: Contract.AdmissionOutcome.Accepted, Actor: { } root })
             throw new InvalidOperationException("The public start must succeed before launching the host.");
 
-        var hang = new StalledHeartbeat();
-        var watched = new DbContextOptionsBuilder<EngineDb>(data).AddInterceptors(hang).Options;
-        var escalated = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var unblocked = new ManualResetEventSlim(initialState: true);
+        var escalated = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var failure = new InvalidOperationException("Fixture escalation failed.");
-        EngineDb OpenWatched() => Open(watched);
-        await using var service = new PostgresPreviewHostedService(OpenWatched, "preview-host",
-            actor, message =>
+        // The store opens its context before its first await, so blocking here keeps the thread of its caller.
+        EngineDb OpenUnlessBlocked()
+        {
+            unblocked.Wait();
+            return Open(data);
+        }
+        await using var service = new PostgresPreviewHostedService(OpenUnlessBlocked, "preview-host",
+            actor, _ =>
             {
-                escalated.TrySetResult(message);
+                escalated.TrySetResult();
                 throw failure;
             }, new() { PollInterval = TimeSpan.FromMilliseconds(25) },
-            requests: PostgresPreviewHosting.CreateRequests(OpenWatched, "preview-host", actor.Type));
+            requests: PostgresPreviewHosting.CreateRequests(OpenUnlessBlocked, "preview-host", actor.Type));
         if (service.LastError is not null)
             throw new InvalidOperationException("A node that has not started has no runtime error.");
         await service.StartAsync(stop);
@@ -86,12 +89,9 @@ internal static class PostgresPreviewHostChecks
                 throw new InvalidOperationException("The launcher must serve the public actor and journal its one terminal turn.");
             Console.WriteLine("ok the terminal header names the actor type and the journal is nonempty");
 
-            hang.Arm();
-            await hang.Entered.Task.WaitAsync(stop);
-            var message = await escalated.Task.WaitAsync(stop);
-            if (!message.Contains("heartbeat", StringComparison.Ordinal) || hang.Released.Task.IsCompleted)
-                throw new InvalidOperationException("The watchdog did not escalate the stalled owner heartbeat.");
-            Console.WriteLine("ok the host watchdog invokes the supplied escalation policy for an entered heartbeat");
+            unblocked.Reset();
+            await escalated.Task.WaitAsync(stop);
+            Console.WriteLine("ok the host watchdog invokes the supplied escalation policy for a store call that blocks its caller");
             while (service.LastError is null) await Task.Delay(25, stop);
             if (service.LastError != failure)
                 throw new InvalidOperationException("The hosted service must report the watchdog loop error.", service.LastError);
@@ -99,31 +99,11 @@ internal static class PostgresPreviewHostChecks
         }
         finally
         {
-            // This fixture records the process-termination policy and releases the synthetic call to leave normally.
-            hang.Released.TrySetResult();
+            // This fixture records the process-termination policy and releases the blocked calls to leave normally.
+            unblocked.Set();
         }
         await service.StopAsync(stop);
         return 0;
-    }
-
-    private sealed class StalledHeartbeat : DbCommandInterceptor
-    {
-        private int _armed;
-        internal TaskCompletionSource Entered { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        internal TaskCompletionSource Released { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        internal void Arm() => Volatile.Write(ref _armed, 1);
-
-        public override async ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(DbCommand command,
-            CommandEventData eventData, InterceptionResult<DbDataReader> result, CancellationToken cancellationToken = default)
-        {
-            if (command.CommandText.Contains("""INSERT INTO "elsa_engine_node" """, StringComparison.Ordinal) &&
-                Interlocked.Exchange(ref _armed, 0) == 1)
-            {
-                Entered.TrySetResult();
-                await Released.Task;
-            }
-            return result;
-        }
     }
 
     private sealed class ProbeActor(string type) : Contract.IActorType

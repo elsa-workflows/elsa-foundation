@@ -17,6 +17,7 @@ using Elsa.Foundation.Identity.Persistence.EntityFrameworkCore;
 using Elsa.Foundation.Identity.ExternalAuthentication.Persistence.EntityFrameworkCore;
 using Elsa.Persistence.EntityFramework;
 using Elsa.Secrets.Persistence.EntityFrameworkCore;
+using Elsa.Studio.Dashboard.Persistence.EntityFrameworkCore;
 using Elsa.Studio.Preferences.Persistence.EntityFrameworkCore;
 using Elsa.Workflows.Dashboard.Persistence.EntityFrameworkCore;
 using Elsa.Workflows.Design.Persistence.EntityFrameworkCore;
@@ -50,7 +51,7 @@ public sealed class EfModuleDescriptorTests
     [
         ("AI", typeof(AssistantDbContext), AssistantEfModule.HistoryModuleName),
         ("Agent", typeof(AgentDbContext), AgentEfModule.HistoryModuleName),
-        ("Decisions", typeof(DecisionsEfModule).Assembly.GetType("Elsa.Decisions.Persistence.EntityFrameworkCore.DecisionsDbContext", throwOnError: true)!, DecisionsEfModule.HistoryModuleName),
+        ("Decisions", typeof(DecisionsDbContext), DecisionsEfModule.HistoryModuleName),
         ("Secrets", typeof(SecretsDbContext), SecretsEfModule.HistoryModuleName),
         ("Connections", typeof(ConnectionsDbContext), ConnectionsEfModule.HistoryModuleName),
         ("Workflows.Runtime", typeof(RuntimeDbContext), RuntimeEfModule.HistoryModuleName),
@@ -62,6 +63,7 @@ public sealed class EfModuleDescriptorTests
         ("Identity.ExternalAuthentication", typeof(ExternalAuthenticationDbContext), ExternalAuthenticationEfModule.HistoryModuleName),
         ("Diagnostics.OpenTelemetry", typeof(EfOpenTelemetryDbContext), EfOpenTelemetryModule.HistoryModuleName),
         ("Diagnostics.StructuredLogs", typeof(StructuredLogsDbContext), StructuredLogsEfModule.HistoryModuleName),
+        ("Studio.Dashboard", typeof(DashboardResourceDbContext), DashboardResourcesEfModule.HistoryModuleName),
         ("Studio.Preferences", typeof(StudioPreferencesDbContext), StudioPreferencesEfModule.HistoryModuleName),
         ("Elsa3.Activities.Design.Import", typeof(Elsa3ImportDbContext), Elsa3ImportEfModule.HistoryModuleName),
         (EngineEfModule.ModuleName, typeof(EngineDbContext), EngineEfModule.HistoryModuleName),
@@ -182,6 +184,7 @@ public sealed class EfModuleDescriptorTests
         (typeof(IdentityIamDbContext).Assembly, "modules/Identity/src/Persistence/EntityFrameworkCore"),
         (typeof(ExternalAuthenticationDbContext).Assembly, "modules/Identity/src/ExternalAuthentication/Persistence/EntityFrameworkCore"),
         (typeof(SecretsDbContext).Assembly, "modules/Secrets/src/Persistence/EntityFrameworkCore"),
+        (typeof(DashboardResourceDbContext).Assembly, "modules/Dashboard/src/Persistence/EntityFrameworkCore"),
         (typeof(StudioPreferencesDbContext).Assembly, "foundation/Preferences/src/Persistence/EntityFrameworkCore"),
         (typeof(WorkflowsDesignDbContext).Assembly, "modules/Workflows/src/Design/Persistence/EntityFrameworkCore"),
         (typeof(PublishingSnapshotReviewDbContext).Assembly, "modules/Workflows/src/Publishing/Persistence/EntityFrameworkCore"),
