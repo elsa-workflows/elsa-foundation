@@ -98,22 +98,33 @@ public sealed class SharedAssemblyClosureGuardTests
         });
     }
 
+    /// <summary>The public key token every EF Core assembly is signed with.</summary>
+    private const string EfCorePublicKeyToken = "adb9793829ddae60";
+
+    /// <summary>The four provider engines a module can select, with the public key token each is signed with.</summary>
+    private static readonly IReadOnlyDictionary<string, string> ProviderEngines = new Dictionary<string, string>
+    {
+        ["Microsoft.EntityFrameworkCore.Sqlite"] = EfCorePublicKeyToken,
+        ["Microsoft.EntityFrameworkCore.SqlServer"] = EfCorePublicKeyToken,
+        ["MySql.EntityFrameworkCore"] = "c5687fc88969c44d",
+        ["Npgsql.EntityFrameworkCore.PostgreSQL"] = "5d8b90d52f46fda7"
+    };
+
     /// <summary>
     /// What <c>Elsa.Foundation.Host</c> carries for its EF cluster membership provider alone (#2151).
     /// A feed-loaded EF module has to bind these as the host's copies: <c>dotnet elsa persistence</c> runs through the
     /// host's own <c>Elsa.Persistence.EntityFramework</c> and finds a module only by that assembly's attribute types, and a
-    /// second EF Core would bring a second engine closure into the process.
+    /// second EF Core would bring a second engine closure into the process. The provider engines are among them because the
+    /// workflow engine's packages reference them directly, while <c>EfRelationalProviderBinding</c> takes the host's copy.
     /// </summary>
-    internal static readonly string[] FoundationHostMembershipShares =
+    private static readonly string[] FoundationHostMembershipShares =
     [
         "Elsa.Persistence.EntityFramework",
         "Microsoft.EntityFrameworkCore",
         "Microsoft.EntityFrameworkCore.Abstractions",
-        "Microsoft.EntityFrameworkCore.Relational"
+        "Microsoft.EntityFrameworkCore.Relational",
+        .. ProviderEngines.Keys
     ];
-
-    /// <summary>The public key token every EF Core assembly is signed with.</summary>
-    private const string EfCorePublicKeyToken = "adb9793829ddae60";
 
     /// <summary>
     /// <c>Elsa.Foundation.Host</c> shares the EF closure its membership provider carries, and each strong-named entry names
@@ -137,10 +148,10 @@ public sealed class SharedAssemblyClosureGuardTests
                 "Nuplane:Loading:SharedAssemblies), so a feed-loaded EF module could bind a copy of its own (#2151).");
             Assert.True(carried.Contains(share) || locked.ContainsKey(share), $"{host} shares {share} but does not carry it.");
         });
-        Assert.All(FoundationHostMembershipShares.Where(share => share.StartsWith("Microsoft.", StringComparison.Ordinal)), share =>
+        Assert.All(FoundationHostMembershipShares.Where(share => !ProjectGraph.IsElsa(share)), share =>
         {
             var entry = entries[share];
-            Assert.Equal((EfCorePublicKeyToken, Major(locked[share])), (entry["PublicKeyToken"], int.Parse(entry["MajorVersion"]!)));
+            Assert.Equal((ProviderEngines.GetValueOrDefault(share, EfCorePublicKeyToken), Major(locked[share])), (entry["PublicKeyToken"], int.Parse(entry["MajorVersion"]!)));
         });
     }
 

@@ -131,8 +131,8 @@ the host's own `deps.json` (rule 2) or the host explicitly adds the `Microsoft.E
 `Nuplane:HostProvidedPackages` (rule 1). `Microsoft.EntityFrameworkCore.*` and `Npgsql.*` were never
 covered by the old prefix rule either way, so EF and its provider have always arrived through the feed
 normally — until `Elsa.Foundation.Host` began carrying them for its cluster membership
-([#2151](https://github.com/elsa-workflows/elsa-foundation/issues/2151)). On that host EF Core, Abstractions and
-Relational are declared (rule 1) and the engines' closures are in its `deps.json` (rule 2), so a module's
+([#2151](https://github.com/elsa-workflows/elsa-foundation/issues/2151)). On that host EF Core, Abstractions,
+Relational and the four engines are declared (rule 1) and the engines' closures are in its `deps.json` (rule 2), so a module's
 dependency on any of them is never acquired, and binds the host's copy.
 
 ### Cluster membership and EF module packages
@@ -330,11 +330,10 @@ is what says the selection is where it came from. Changing the selection changes
 cycle reconciles the previous engine out of the desired set and the new one in.
 
 **On `Elsa.Foundation.Host` the engine is also the host's.** The host carries all four engines for its cluster
-membership, and a module binds its engine by name through the host's `Elsa.Persistence.EntityFramework`, so it binds
-the host's copy. The selection still has to be made, because a module that declares the capability is refused without
-one. The package it injects is still acquired as a root: `Microsoft.EntityFrameworkCore.Sqlite` carries no assembly of
-its own, and for the other three the engine assembly is loaded into the module's graph unused, while everything each
-depends on is the host's.
+membership and shares them with every package. A module binds its engine by name through the host's
+`Elsa.Persistence.EntityFramework`, and the workflow engine's packages also reference the engines directly, so both
+have to reach one copy. The selection still has to be made, because a module that declares the capability is refused
+without one. The package it injects is still acquired as a root, but its own copy of the engine assembly is not loaded.
 
 **`--provider` stays authoritative** (ADR 0076 D4). `dotnet elsa persistence` reads this key out of the
 host's own `appsettings.json` plus its `--environment` overlay, and when the selection does not contain
