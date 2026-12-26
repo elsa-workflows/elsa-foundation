@@ -21,7 +21,11 @@ function readOpened(): string | null {
   return window.history.state?.[openedItemKey] ?? null;
 }
 
-/** Continues at the item that the user opened when they come back to the list with Back or a breadcrumb. */
+/**
+ * Continues at the item that the user opened when they come back to the list with Back or a breadcrumb.
+ * `StudioCollectionPage` does this itself. A page with its own `StudioDataGrid` passes the element around the grid and
+ * the keys in row order, and calls the returned function right before it opens an item.
+ */
 export function useReturnToRow(resultsRef: RefObject<HTMLElement | null>, keys: readonly string[], loading: boolean) {
   const [opened] = useState(readOpened);
   const pending = useRef(opened !== null);
@@ -33,7 +37,7 @@ export function useReturnToRow(resultsRef: RefObject<HTMLElement | null>, keys: 
     const index = keys.indexOf(opened!);
     if (index < 0 && loading) return;
     pending.current = false;
-    if (document.activeElement === focusOnReturn.current) resultsRef.current?.querySelectorAll<HTMLElement>("tbody tr")[index]?.focus();
+    if (document.activeElement === focusOnReturn.current) resultsRef.current?.querySelectorAll<HTMLElement>("tbody tr, [role='row'][data-studio-row-interactive]")[index]?.focus();
   });
   return rememberOpened;
 }

@@ -79,9 +79,35 @@ public sealed class ConnectionAuthorizationStatusTests
         {
             Name = "plain-bearer",
             AuthScheme = HttpAuthSchemes.Bearer,
-            Settings = new Dictionary<string, string> { [HttpConnectionSettingKeys.AllowedHosts] = "api.example" }
+            Settings = new Dictionary<string, string> { [HttpConnectionSettingKeys.AllowedHosts] = "api.example" },
+            SecretFields = new Dictionary<string, ConnectionSecretFieldInput> { [HttpConnectionSecretFields.Token] = new() { Value = "token-value" } }
         });
         Assert.Equal(ConnectionStatuses.Ready, created.Status);
+    }
+
+    [Theory]
+    [InlineData(HttpAuthSchemes.Bearer, HttpConnectionSecretFields.Token)]
+    [InlineData(HttpAuthSchemes.Basic, HttpConnectionSecretFields.Password)]
+    [InlineData(HttpAuthSchemes.ApiKey, HttpConnectionSecretFields.ApiKey)]
+    public async Task A_connection_without_its_required_credential_is_not_created(string scheme, string field)
+    {
+        await using var provider = ConnectionsTestComposition.CreateProvider();
+        var manager = provider.GetRequiredService<IConnectionManager>();
+        Dictionary<string, ConnectionSecretFieldInput>[] incomplete = [[], new() { [field] = new() { Value = " " } }];
+
+        foreach (var secretFields in incomplete)
+        {
+            var refused = await Assert.ThrowsAsync<ArgumentException>(() => manager.CreateAsync(Tenant, new CreateConnectionRequest
+            {
+                Name = "incomplete",
+                AuthScheme = scheme,
+                Settings = new Dictionary<string, string> { [HttpConnectionSettingKeys.AllowedHosts] = "api.example" },
+                SecretFields = secretFields
+            }).AsTask());
+            Assert.Contains($"'{field}' is required", refused.Message, StringComparison.Ordinal);
+        }
+
+        Assert.Null(await manager.FindAsync(Tenant, "incomplete"));
     }
 
     private static ServiceProvider CreateProvider() =>
