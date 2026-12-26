@@ -13,6 +13,7 @@ internal static class StartBrakeChecks
     {
         Pace(check);
         Levels(check);
+        Silence(check);
         Count(check);
         Hosts(check);
         Publication(check);
@@ -71,6 +72,49 @@ internal static class StartBrakeChecks
         check(!slow.IsBehind, "63 waiting starts never make a host behind");
         slow.Refresh("a", Left, 64);
         check(slow.IsBehind, "64 waiting starts can");
+    }
+
+    private static void Silence(Action<bool, string> check)
+    {
+        var clock = new Clock();
+        var brake = New(clock);
+        brake.Refresh("a", Left, 1_000);
+        clock.Advance(4 * Second);
+        brake.Accepted(0);
+        check(!brake.IsBehind, "a host without a pace is not behind while its owner has taken 4 seconds over a pass");
+        clock.Advance(Second);
+        brake.Refresh("a", Left, 1_000);
+        check(Wait(brake) == 5_000, "it is behind once an owner that starts wait for has not ended a pass for 5 seconds, whatever the store counts");
+        brake.Worked("a", 5 * Second, 100);
+        check(Wait(brake) == 45_000, "when the pass ends, the pace that it showed decides");
+
+        brake = Paced(100, clock);
+        clock.Advance(TimeSpan.FromHours(1));
+        brake.Refresh("a", Left, 64);
+        check(!brake.IsBehind, "an owner is silent from when starts began to wait for it, not from its last pass");
+        clock.Advance(5 * Second);
+        brake.Refresh("b", Right, 1);
+        check(brake.IsBehind, "which makes a host with a pace behind too, whatever its other owners do");
+        brake.Worked("a", Second / 100, 0);
+        check(!brake.IsBehind, "the host has caught up when the pass ends and few starts wait");
+
+        brake.Worked("a", Second, 64);
+        brake.Worked("b", Second, 1);
+        clock.Advance(TimeSpan.FromHours(1));
+        for (var start = 0; start < 64; start++) brake.Accepted(0);
+        check(!brake.IsBehind, "nor from before the first start that the host accepted for it");
+        brake.Worked("a", Second, 64);
+        brake.Refresh("b", Right, 64);
+        clock.Advance(TimeSpan.FromHours(1));
+        brake.Worked("b", Second / 100, 0);
+        check(!brake.IsBehind, "an owner that no start waits for is not silent");
+
+        clock.Advance(TimeSpan.FromHours(1));
+        brake.Refresh("b", Right, 0);
+        brake.Refresh("a", Left, 63);
+        clock.Advance(TimeSpan.FromHours(1));
+        brake.Refresh("b", Right, 0);
+        check(!brake.IsBehind, "63 starts never make a host behind, however long they wait");
     }
 
     private static void Count(Action<bool, string> check)
@@ -207,15 +251,24 @@ internal static class StartBrakeChecks
         }
     }
 
-    private static StartBrake New() => new(StartBrakeOptions.Default);
+    private static StartBrake New(Clock? clock = null) => new(StartBrakeOptions.Default, clock ?? new Clock());
 
     /// <summary>A host whose owner "a" begins <paramref name="perSecond"/> starts in a second, with none left waiting.</summary>
-    private static StartBrake Paced(int perSecond)
+    private static StartBrake Paced(int perSecond, Clock? clock = null)
     {
-        var brake = New();
+        var brake = New(clock);
         brake.Refresh("a", Left, perSecond);
         brake.Worked("a", Second, perSecond);
         return brake;
+    }
+
+    /// <summary>A clock that stands still until a check moves it.</summary>
+    private sealed class Clock : TimeProvider
+    {
+        private long _ticks;
+        public override long TimestampFrequency => TimeSpan.TicksPerSecond;
+        public override long GetTimestamp() => _ticks;
+        internal void Advance(TimeSpan time) => _ticks += time.Ticks;
     }
 
     /// <summary>How long a start would wait on a host that is behind, in milliseconds.</summary>

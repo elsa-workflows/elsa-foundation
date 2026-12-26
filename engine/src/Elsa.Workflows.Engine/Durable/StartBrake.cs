@@ -21,9 +21,11 @@ internal sealed record StartBrakeOptions(TimeSpan On, TimeSpan Off)
 /// off with every start.
 /// </para>
 /// <para>
-/// A host has no pace before one of its owners has worked for a second with starts waiting. Until then it is never behind,
-/// so the first flood after the process starts gets in for about that second. A quiet host keeps the pace that it measured
-/// last. Few waiting starts never make a host behind, whatever its pace: an estimate from so few says nothing.
+/// An owner tells of its work when a pass ends, and under a heavy load one pass can take many seconds. So a start has also
+/// waited too long when an owner that starts wait for has not ended a pass for as long as the upper level. That is also all
+/// that makes a host behind before it has a pace: it has none until one of its owners has worked for a second with starts
+/// waiting. A quiet host keeps the pace that it measured last. Few waiting starts never make a host behind: an estimate from
+/// so few says nothing.
 /// </para>
 /// <para>
 /// The owners of one host are judged together. They share its processor and its connections, and a caller that is refused
@@ -37,6 +39,7 @@ internal sealed class StartBrake
     {
         internal string Node => node;
         internal int Waiting;                               // the stored starts that wait for it
+        internal long Heard;                                // when it last ended a pass, or when starts began to wait for it, if that is later
         internal double PerSecond;                          // its pace; 0 before it has measured one
         internal TimeSpan Worked;                           // the work that the next measurement of its pace covers,
         internal int Begun;                                 // and the starts that it began in it
@@ -53,17 +56,19 @@ internal sealed class StartBrake
         "Number of starts refused because they would have waited too long.");
 
     private readonly StartBrakeOptions _options;
+    private readonly TimeProvider _time;
     private readonly object _sync = new();
     private Owner[] _owners = [];
     private long _behindMs;         // how long a start would wait on this host while it is behind; 0 while it keeps up
     private IReadOnlySet<int> _elsewhere = None;    // the partitions of owners on other hosts that are behind
     private int _partitions;                        // how many partitions the store has; 0 before the first heartbeat
 
-    internal StartBrake(StartBrakeOptions options)
+    internal StartBrake(StartBrakeOptions options, TimeProvider time)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(options.Off, TimeSpan.FromMilliseconds(1));
         ArgumentOutOfRangeException.ThrowIfLessThan(options.On, options.Off);
         _options = options;
+        _time = time;
     }
 
     /// <summary>Called when this host falls behind (true) or has caught up (false), with how long a start would wait on it.</summary>
@@ -95,7 +100,7 @@ internal sealed class StartBrake
     internal void Accepted(int partition)
     {
         if (Holder(partition) is not { } owner) return;
-        lock (_sync) owner.Waiting++;
+        lock (_sync) SetWaiting(owner, owner.Waiting + 1);
         Judge();
     }
 
@@ -119,6 +124,7 @@ internal sealed class StartBrake
                 }
             }
             owner.Waiting = Math.Max(0, owner.Waiting - starts);
+            owner.Heard = _time.GetTimestamp();
         }
         Judge();
     }
@@ -141,7 +147,7 @@ internal sealed class StartBrake
     {
         var owner = Local(node);
         Volatile.Write(ref owner.Partitions, owned);
-        lock (_sync) owner.Waiting = waiting;
+        lock (_sync) SetWaiting(owner, waiting);
         Judge();
     }
 
@@ -170,13 +176,22 @@ internal sealed class StartBrake
         lock (_sync)
         {
             var (waiting, perSecond) = (_owners.Sum(owner => owner.Waiting), _owners.Sum(owner => owner.PerSecond));
-            wait = waiting < Fewest || perSecond == 0 ? TimeSpan.Zero : TimeSpan.FromSeconds(waiting / perSecond);
+            var silent = _owners.Where(owner => owner.Waiting > 0).Select(owner => _time.GetElapsedTime(owner.Heard)).DefaultIfEmpty().Max();
+            var estimate = perSecond == 0 ? TimeSpan.Zero : TimeSpan.FromSeconds(waiting / perSecond);
+            wait = waiting < Fewest ? TimeSpan.Zero : silent > estimate ? silent : estimate;
             was = _behindMs > 0;
             behind = wait >= _options.On || was && wait > _options.Off;
             Volatile.Write(ref _behindMs, behind ? (long)wait.TotalMilliseconds : 0);
         }
         Wait.Record((long)wait.TotalMilliseconds);
         if (behind != was) Changed?.Invoke(behind, wait);
+    }
+
+    /// <summary>Sets how many starts wait for <paramref name="owner"/>. Its silence counts from when the first of them began to wait.</summary>
+    private void SetWaiting(Owner owner, int waiting)
+    {
+        if (owner.Waiting == 0) owner.Heard = _time.GetTimestamp();
+        owner.Waiting = waiting;
     }
 
     private Owner? Holder(int partition)

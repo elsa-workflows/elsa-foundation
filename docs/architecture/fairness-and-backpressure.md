@@ -236,6 +236,11 @@ came. What waits, divided by the pace, is how long a new start would wait. The h
 5 seconds and has caught up at 2 seconds. Fewer than 64 waiting starts never make it behind. The age of the oldest
 waiting message was tried first and rejected: it shows an overload only after the queue has grown for that long.
 
+An owner tells the brake of its work when a pass ends, and a pass can take many seconds on a host whose callers leave
+its owners little processor time. A start waits at least until that pass ends. So the host is also behind once an owner
+that starts wait for has not ended a pass for 5 seconds, counted from when the first of those starts began to wait.
+This is the only rule that holds before a host has a pace.
+
 **What is refused.** Only a start that a caller outside the engine asks for. It is refused as `NodeBusy` with a
 `Retry-After` of one second: on arrival and without a database call when every partition belongs to a host that is
 behind, otherwise once it has its partition. It is not moved to another partition, because the hosts that keep up would
@@ -253,13 +258,17 @@ that host caught up. A partition whose owner died while its host was behind stay
 `elsa.engine.starts.wait` (milliseconds) and the counter `elsa.engine.starts.braked`, whose `at` says where the start
 was refused: `arrival` or `placement`.
 
-**Limits.** A host that has not worked for a second with starts waiting has no pace and is never behind, so the first
-flood after a process starts gets in for about that second. A quiet host keeps the pace it measured last. The two levels
-are fixed. Under lasting overload the queue settles between the levels, so each step of running work also waits 2 to
-5 seconds. SQLite hosts have no brake.
+**Limits.** A host has no pace until one of its owners has worked for a second with starts waiting. The first flood
+after a process starts therefore gets in until an owner ends such a pass, or for 5 seconds when the pass takes longer,
+and the host then works through what it took. A quiet host keeps the pace it measured last. The two levels are fixed.
+Under lasting overload the queue settles between the levels, so each step of running work also waits 2 to 5 seconds.
+SQLite hosts have no brake.
 
 **Measured** with the same flood: the queue stays at 250 to 1,800 messages instead of 25,000, the host finishes 266 runs
-a second while it refuses the rest, and the quiet run's first step waits 3 to 9 seconds.
+a second while it refuses the rest, and the quiet run's first step waits 3 to 9 seconds. On a host that just started
+(`pg-tenant-start-load limited 30000`: 32 callers in the host's own process offer 30,000 starts as fast as they can) the
+host takes 4,722 starts and refuses the rest, where it took 26,991 before, and the quiet tenant's slowest start takes
+32 seconds instead of 157.
 
 ## Fair scheduling within a pass
 

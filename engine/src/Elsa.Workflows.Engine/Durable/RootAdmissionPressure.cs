@@ -45,9 +45,9 @@ internal sealed class RootAdmissionPressure
     internal const int DefaultTenantRequestsPerSecond = 1_000;
 
     /// <param name="tenantRequestsPerSecond">Also the burst: after a quiet second a tenant may send this many at once.</param>
-    internal static RootAdmissionPressure CreateDefault(int tenantRequestsPerSecond = DefaultTenantRequestsPerSecond) => new(
+    internal static RootAdmissionPressure CreateDefault(int tenantRequestsPerSecond = DefaultTenantRequestsPerSecond, TimeProvider? timeProvider = null) => new(
         new(10_000, 8_000, TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(5)),
-        ordinaryCapacity: 256, operatorCapacity: 32, ordinaryRate: new(tenantRequestsPerSecond, tenantRequestsPerSecond), operatorRate: new(100, 100));
+        ordinaryCapacity: 256, operatorCapacity: 32, ordinaryRate: new(tenantRequestsPerSecond, tenantRequestsPerSecond), operatorRate: new(100, 100), timeProvider);
 
     internal RootAdmissionPressure(BacklogOptions backlog, int ordinaryCapacity, int operatorCapacity,
         Rate ordinaryRate, Rate operatorRate, TimeProvider? timeProvider = null, StartBrakeOptions? brake = null)
@@ -65,7 +65,7 @@ internal sealed class RootAdmissionPressure
         _ordinary = new(ordinaryCapacity, ordinaryCapacity);
         _operators = new(operatorCapacity, operatorCapacity);
         _time = timeProvider ?? TimeProvider.System;
-        Brake = new(brake ?? StartBrakeOptions.Default);
+        Brake = new(brake ?? StartBrakeOptions.Default, _time);
         _ordinaryRate = ordinaryRate;
         _operatorRate = operatorRate;
     }

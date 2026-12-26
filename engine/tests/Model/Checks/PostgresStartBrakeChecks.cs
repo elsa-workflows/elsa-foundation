@@ -38,6 +38,7 @@ internal static class PostgresStartBrakeChecks
         var tenant = ContractScopes.Bind("start-brake");
         var start = new Contract.Target.Start(new(actor.Type, TypeData: "serve"));
         var offered = 0;
+        var clock = new RootAdmissionPressureChecks.RateClock();    // the hosts' clock, which stands still: the brake also judges by time
         var near = await OpenAsync("near");
         var far = await OpenAsync("far");
         int[] nearOwned = [0, 1, 2, 3], farOwned = [4, 5, 6, 7];
@@ -48,18 +49,20 @@ internal static class PostgresStartBrakeChecks
         Check(await LagAsync(near.Node) == 0 && near.Brake.ToPublish(near.Node) is null, "an owner's first heartbeat stores that its host keeps up");
 
         var (taken, refused) = await OfferAsync(near, 300);
-        Check(taken == 300 && !near.Brake.IsBehind, "a host that has not measured its pace takes every start");
+        Check(taken == 300 && !near.Brake.IsBehind, "a host that has not measured its pace takes every start at first");
         var nearStarts = await StartsAsync(nearOwned);
         var farStarts = await StartsAsync(farOwned);
         if (nearStarts < 80) throw new InvalidOperationException($"Only {nearStarts} of 300 starts went to four of eight partitions.");
 
-        near.Brake.Worked(near.Node, TimeSpan.FromSeconds(1), 1);     // the owner begins one start a second
-        Check(near.Brake.IsBehind && near.Brake.ToPublish(near.Node) == (nearStarts - 1) * 1_000,
-            "the starts that a host stored for its own owners wait for it, before any heartbeat");
+        clock.Advance(TimeSpan.FromSeconds(5));
+        await near.BeatAsync(token);
         (taken, refused) = await OfferAsync(near, 40);
         Check(taken > 0 && refused > 0 && await StartsAsync(nearOwned) == nearStarts && await StartsAsync(farOwned) == farStarts + taken,
-            "a host that is behind refuses a start for its own owners as NodeBusy and takes one for another host's owner");
+            "once its owner has not ended a pass for 5 seconds, it refuses a start for its own owners as NodeBusy and takes one for another host's");
         farStarts += taken;
+        near.Brake.Worked(near.Node, TimeSpan.FromSeconds(1), 1);     // the owner ends a pass in which it began one start in a second
+        Check(near.Brake.IsBehind && near.Brake.ToPublish(near.Node) == (nearStarts - 1) * 1_000,
+            "the starts that a host stored for its own owners wait for it, before any heartbeat");
 
         // Four of the messages are no starts that wait: one has begun, one was lost with an owner, one is not due, and one is another message.
         var others = await db.Messages.Where(row => nearOwned.Contains(row.Partition)).OrderBy(row => row.Id).Select(row => row.Id).Take(4).ToListAsync(token);
@@ -105,7 +108,7 @@ internal static class PostgresStartBrakeChecks
 
         async Task<Host> OpenAsync(string node)
         {
-            var pressure = RootAdmissionPressure.CreateDefault();
+            var pressure = RootAdmissionPressure.CreateDefault(timeProvider: clock);
             var requests = PostgresPreviewHosting.CreateRequests(Open, node, actor.Type, deduplicationWindow: null, pressure);
             var ingress = await PostgresPreviewHosting.OpenFoundationAsync(Open, actor.Type, requests, cancellationToken: token);
             return new(node, pressure, new EfStore(Open, postgres: true) { AdmissionPressure = pressure }, ingress);
