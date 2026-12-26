@@ -1,4 +1,5 @@
 using System.Collections.Frozen;
+using System.Runtime.CompilerServices;
 using System.Text;
 using System.Text.Json.Nodes;
 using Elsa.Workflows.Engine.Partitions;
@@ -13,15 +14,31 @@ internal sealed partial class ActorAdapter
         : ActorTurn(owner, input, header, ambient), Contract.IActorContributionSink
     {
         private readonly Lock _gate = new();
-        // The handler can finish before the adapter's continuation gets a chance to close the sink.
-        // Null means the synchronous part of TurnAsync is still executing.
-        private Task? _invocation;
 
-        public Task Track(ValueTask invocation)
+        // Null during the synchronous part of TurnAsync. Observe the original operation because a
+        // source can already be complete while its continuation (including an AsTask proxy) is queued.
+        private ValueTaskAwaiter? _invocation;
+
+        public Invocation Track(ValueTask invocation)
         {
-            var task = invocation.AsTask();
-            lock (_gate) _invocation = task;
-            return task;
+            var awaiter = invocation.GetAwaiter();
+            lock (_gate) _invocation = awaiter;
+            return new(this, awaiter);
+        }
+
+        // GetResult may release a pooled source for reuse. Stop consulting it before consuming it once.
+        public readonly struct Invocation(ContributingTurn turn, ValueTaskAwaiter awaiter) : ICriticalNotifyCompletion
+        {
+            public Invocation GetAwaiter() => this;
+            public bool IsCompleted => awaiter.IsCompleted;
+            public void OnCompleted(Action continuation) => awaiter.OnCompleted(continuation);
+            public void UnsafeOnCompleted(Action continuation) => awaiter.UnsafeOnCompleted(continuation);
+
+            public void GetResult()
+            {
+                turn.Close();
+                awaiter.GetResult();
+            }
         }
 
         public void Add<T>(T data) where T : notnull
@@ -38,7 +55,7 @@ internal sealed partial class ActorAdapter
 
         public void Close()
         {
-            lock (_gate) _invocation = Task.CompletedTask;
+            lock (_gate) _invocation = ValueTask.CompletedTask.GetAwaiter();
         }
     }
 

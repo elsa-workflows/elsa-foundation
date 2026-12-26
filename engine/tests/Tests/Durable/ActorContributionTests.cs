@@ -1,3 +1,4 @@
+using System.Threading.Tasks.Sources;
 using Elsa.Workflows.Engine.Durable;
 using Elsa.Workflows.Engine.Partitions;
 using Xunit;
@@ -57,7 +58,7 @@ public sealed class ActorContributionTests
         var completion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var context = new HeldContinuation();
         Contract.IActorContributionSink? sink = null;
-        var actor = new Contributor(turn => sink = (Contract.IActorContributionSink)turn, completion.Task);
+        var actor = new Contributor(turn => sink = (Contract.IActorContributionSink)turn, new ValueTask(completion.Task));
         var adapter = new ActorAdapter(new Headers(), actor);
         var worker = new Worker("owner", 0, new InMemoryStore(1, () => 1), adapter);
         await using var active = await new DurableHost([worker]).ActivateAsync(0);
@@ -82,6 +83,56 @@ public sealed class ActorContributionTests
 
         Assert.IsType<InvalidOperationException>(error);
         Assert.Single(outcome.FoundationRecordedValues!);
+    }
+
+    [Fact]
+    public async Task A_completed_source_rejects_late_values_before_its_callback_and_during_consumption()
+    {
+        Contract.IActorContributionSink? sink = null;
+        var source = new HeldSource(() => Assert.Throws<InvalidOperationException>(() => sink!.Add(Omission)));
+        var actor = new Contributor(turn => sink = (Contract.IActorContributionSink)turn, new ValueTask(source, 0));
+        var adapter = new ActorAdapter(new Headers(), actor);
+        var worker = new Worker("owner", 0, new InMemoryStore(1, () => 1), adapter);
+        await using var active = await new DurableHost([worker]).ActivateAsync(0);
+        var invocation = adapter.TurnAsync(Input(worker, actor.Type));
+        Assert.NotNull(sink);
+        sink.Add(Omission);
+        source.Completed = true;
+        var error = Record.Exception(() => sink.Add(Omission));
+        source.Resume();
+        var outcome = await invocation;
+
+        Assert.IsType<InvalidOperationException>(error);
+        Assert.Single(outcome.FoundationRecordedValues!);
+        Assert.Throws<InvalidOperationException>(() => sink.Add(Omission));
+    }
+
+    private sealed class HeldSource(Action consuming) : IValueTaskSource
+    {
+        private Action? _resume;
+        private bool _consumed;
+        public bool Completed { get; set; }
+        public void Resume() => _resume!();
+
+        public ValueTaskSourceStatus GetStatus(short token)
+        {
+            Assert.False(_consumed);
+            return Completed ? ValueTaskSourceStatus.Succeeded : ValueTaskSourceStatus.Pending;
+        }
+
+        public void OnCompleted(Action<object?> continuation, object? state, short token, ValueTaskSourceOnCompletedFlags flags)
+        {
+            Assert.Null(_resume);
+            _resume = () => continuation(state);
+        }
+
+        public void GetResult(short token)
+        {
+            Assert.True(Completed);
+            Assert.False(_consumed);
+            _consumed = true;
+            consuming();
+        }
     }
 
     private sealed class HeldContinuation : SynchronizationContext
@@ -142,18 +193,18 @@ public sealed class ActorContributionTests
         public FoundationDispatchHeader Checkpoint(InstanceRow row) => throw new NotSupportedException();
     }
 
-    private sealed class Contributor(Action<Contract.IActorTurn> invoke, Task? completion = null) : Actor("recording", invoke, completion), Contract.IActorContributions
+    private sealed class Contributor(Action<Contract.IActorTurn> invoke, ValueTask completion = default) : Actor("recording", invoke, completion), Contract.IActorContributions
     {
         public IReadOnlyList<Type> ContributionTypes { get; init; } = [typeof(Contract.ActorValueRecord)];
     }
 
-    private class Actor(string type, Action<Contract.IActorTurn> invoke, Task? completion = null) : Contract.IActorType
+    private class Actor(string type, Action<Contract.IActorTurn> invoke, ValueTask completion = default) : Contract.IActorType
     {
         public string Type => type;
         public ValueTask TurnAsync(Contract.IActorTurn turn, CancellationToken cancellationToken)
         {
             invoke(turn);
-            return new ValueTask(completion ?? Task.CompletedTask);
+            return completion;
         }
 
         public bool Withholds(Contract.ActorHeader header) => false;
