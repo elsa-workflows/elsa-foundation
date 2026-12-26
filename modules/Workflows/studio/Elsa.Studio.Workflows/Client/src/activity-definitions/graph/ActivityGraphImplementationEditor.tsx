@@ -96,6 +96,7 @@ import { WorkflowReferenceAuthoringProvider } from "../../expressions/workflowRe
 import { ActivityImplementationHostContext } from "../activityImplementationHost";
 import { getDialogs } from "../../shared/dialogs";
 import { getNotifications } from "../../shared/notifications";
+import { useMayEditActivities } from "../../shared/useMayManageActivities";
 import { ActivityInspectorNotice, ActivityInspectorSections, activityInspectorTabs, type ActivityInspectorTabId } from "../../activity-properties/activityInspectorTabs";
 import { supportsScopedVariables, WORKFLOW_SCOPE_ID } from "../../variables/scopedVariables";
 import { getActivityGraphOutcomeMappingOptions, type ActivityGraphOutcomeChoice } from "./activityGraphOutcomeMappingOptions";
@@ -290,6 +291,7 @@ export function ActivityGraphImplementationEditor({
   readOnly,
   onChange
 }: StudioActivityDefinitionImplementationEditorProps) {
+  const mayEdit = useMayEditActivities();
   const blockAuthority = useNativeBlockAuthority();
   const promotionCapabilities = useActivityAuthoringCapabilities(context);
   const promotionExpressionSupport = useMemo(() => composePromotionExpressionSupport(expressionEditors), [expressionEditors]);
@@ -1023,7 +1025,7 @@ export function ActivityGraphImplementationEditor({
 
   return <WorkflowReferenceAuthoringProvider inputBindingTarget="referenceKey" workflowState={workflowState} workflowInputs={publicInputs} visibleVariables={visibleVariables} status="ready">
   <div ref={editorRef} className="ad-graph-editor" data-provider-diagnostic-focus-root>
-    <StudioEditorWorkspace ref={workspaceRef} storageId="activity-graph" canvasLabel="Activity designer canvas" palette={palette} inspector={inspector}>
+    <StudioEditorWorkspace ref={workspaceRef} storageId="activity-graph" canvasLabel="Activity designer canvas" palette={mayEdit ? palette : undefined} inspector={inspector}>
       <div className="wf-canvas-shell ad-graph-canvas" tabIndex={-1} data-graph-root-location="">
         {scopeFrames.length ? <ScopeBreadcrumb
           frames={presentationScopeFrames(root, scopeFrames, catalogByVersion, value.activityPresentation)}
@@ -1033,7 +1035,7 @@ export function ActivityGraphImplementationEditor({
           }}
         /> : null}
         {isBpmnSlot ? <BpmnNotRunnableNotice resource="activity" /> : null}
-        <NativeBlockCommands
+        {mayEdit ? <NativeBlockCommands
           endpoint={context}
           promotion={blockPromotion}
           context={{
@@ -1057,7 +1059,7 @@ export function ActivityGraphImplementationEditor({
             const child = node && getChildSlots(node, catalogByVersion).find(item => item.property === "activities");
             if (node && child) enterChildSlot(nodeId, child, slotCrumbLabel(resolveActivityLabel(indexActivityPresentation(value.activityPresentation).get(nodeId), catalogByVersion.get(node.activityVersionId), nodeId), child));
           }}
-        />
+        /> : null}
         {isSequenceSlot ? <SequenceDesigner
           nodes={nodes.filter(node => node.type !== "bpmnElement")}
           selectedNodeId={selectedNodeId}

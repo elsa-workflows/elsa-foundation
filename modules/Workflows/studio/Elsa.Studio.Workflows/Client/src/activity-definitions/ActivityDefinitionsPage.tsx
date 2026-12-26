@@ -26,7 +26,7 @@ import { isActivityDefinitionTimestamp, formatActivityVersion, resolveActivityDe
 import { activityDesignKeys, archiveActivityDefinition, classifyActivityDefinitionReadFailure, isInvalidActivityDefinitionCursor, redactActivityDefinitionManagementCache, restoreActivityDefinition, useActivityAuthoringCapabilities, useActivityDefinitions } from "./activityDesignApi";
 import { activityDefinitionDurationBucket, activityDefinitionResultBand, observeActivityDefinitions } from "./activityDefinitionObservability";
 import { WorkflowLazyBoundary } from "../shared/WorkflowLazyBoundary";
-import { useMayManageActivities } from "../shared/useMayManageActivities";
+import { useMayEditActivities, useMayManageActivities } from "../shared/useMayManageActivities";
 import { WorkflowListIdentifiers } from "../shared/WorkflowListIdentifiers";
 import { getDialogs } from "../shared/dialogs";
 import { getNotifications } from "../shared/notifications";
@@ -103,7 +103,7 @@ export function ActivityDefinitionsPage({
   runtime?: StudioRuntimeSettings;
   navigateToStudioPath?(path: string): void;
 }) {
-
+  const mayEdit = useMayEditActivities();
   const [route, setRoute] = useState(readRouteState);
   // A create or upgrade can complete while this screen's workspace tab is in the background; its
   // navigation then waits for the tab to return instead of taking over the active tab's address.
@@ -195,7 +195,7 @@ export function ActivityDefinitionsPage({
   if (route.definitionId) {
     if (route.section === "editor" && (route.draftId || route.versionId)) {
       const extensions = graphExtensions();
-      return <WorkflowLazyBoundary label="activity definition draft editor"><ActivityDefinitionDraftEditor agentWorkspace={agentWorkspace} context={context} definitionId={route.definitionId} draftId={route.draftId ?? undefined} versionId={route.versionId ?? undefined} allowStartEditing={!route.draftId && Boolean(route.versionId)} openPublicationReviewOnMount={route.publicationReview} activityEditors={activityEditors()} propertyEditors={extensions.properties} expressionEditors={extensions.expressions} graphAuthoringPanels={extensions.panels} inputEditors={inputEditors()} recoverySettings={runtime.activityDefinitions?.localRecovery} identity={runtime.identity} onNavigationGuardChange={blocked => { navigationBlockedRef.current = blocked; }} backTo={route.returnPlanId ? { href: upgradePlanPath(route.returnPlanId), label: "Upgrade plan" } : undefined} onBack={force => {
+      return <WorkflowLazyBoundary label="activity definition draft editor"><ActivityDefinitionDraftEditor agentWorkspace={agentWorkspace} context={context} definitionId={route.definitionId} draftId={route.draftId ?? undefined} versionId={route.versionId ?? undefined} allowStartEditing={!route.draftId && Boolean(route.versionId)} readOnly={!mayEdit} openPublicationReviewOnMount={route.publicationReview} activityEditors={activityEditors()} propertyEditors={extensions.properties} expressionEditors={extensions.expressions} graphAuthoringPanels={extensions.panels} inputEditors={inputEditors()} recoverySettings={runtime.activityDefinitions?.localRecovery} identity={runtime.identity} onNavigationGuardChange={blocked => { navigationBlockedRef.current = blocked; }} backTo={route.returnPlanId ? { href: upgradePlanPath(route.returnPlanId), label: "Upgrade plan" } : undefined} onBack={force => {
         if (route.returnPlanId) {
           navigationBlockedRef.current = false;
           navigateToStudioPath(upgradePlanPath(route.returnPlanId));

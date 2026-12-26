@@ -27,6 +27,11 @@ import { activityDefinitionsObservationEvent, type ActivityDefinitionsObservatio
 import type { ActivityDefinitionDraftView, ActivityDefinitionManagementView, ActivityDefinitionVersionView } from "../activityDefinitionTypes";
 import { isExactVersionAtLeast, safeChangeValue } from "../ActivityDefinitionPublicationReview";
 
+const auth = vi.hoisted(() => ({ permissions: undefined as string[] | undefined }));
+vi.mock("@elsa-workflows/studio-sdk", async original => {
+  const sdk = await original<typeof import("@elsa-workflows/studio-sdk")>();
+  return { ...sdk, useMay: () => (permission: string) => sdk.sessionMay(auth.permissions && { ...sdk.anonymousAuthSession, status: "authenticated", permissions: auth.permissions }, permission) };
+});
 vi.mock("../../shared/dialogs", () => {
   const dialogs = { confirm: vi.fn(async () => false) };
   return { getDialogs: () => dialogs };
@@ -40,6 +45,7 @@ const mountedAuthoringRoots = new Set<() => Promise<void>>();
 
 afterEach(async () => {
   for (const unmount of [...mountedAuthoringRoots]) await unmount();
+  auth.permissions = undefined;
   vi.clearAllMocks();
   clearApiCapabilityCache();
   window.history.replaceState({}, "", "/");
@@ -248,6 +254,22 @@ describe("Activity Definition authoring", () => {
     expect(postJson).not.toHaveBeenCalled();
     expect(putJson).not.toHaveBeenCalled();
     expect(requestStudioNavigation(window.location.pathname, "/dashboard")).toBe(true);
+  });
+
+  it.each([
+    { who: "someone who may only read", permissions: ["activities/design:read", "activities/design/provider-payload:read"], editable: false, actions: [] },
+    { who: "someone who may edit but not publish", permissions: ["activities/design:manage", "activities/design:author"], editable: true, actions: [] },
+    { who: "someone who may edit and publish", permissions: ["activities/design:manage", "activities/design:author", "workflows/publishing:manage"], editable: true, actions: ["Test run", "Publish"] }
+  ])("opens a draft for $who", async ({ permissions, editable, actions }) => {
+    auth.permissions = permissions;
+    const putJson = vi.fn();
+    const rendered = renderPage({ path: "/workflows/activity-definitions?definition=activity-def-1&section=editor&draft=activity-draft-1", contributions: [editingContribution()], putJson, getJson: publishedEditorGet(fullDraft({ payload: { edit: 0 } })) });
+    await waitForText(rendered.container, "Edit implementation 0");
+    expect(buttonByText(rendered.container, "Edit implementation 0").disabled).toBe(!editable);
+    expect(rendered.container.textContent?.includes("Read-only")).toBe(!editable);
+    expect(buttonLabels(rendered.container).filter(label => ["Test run", "Publish"].includes(label))).toEqual(actions);
+    expect(requestStudioNavigation(window.location.pathname, "/dashboard")).toBe(true);
+    expect(putJson).not.toHaveBeenCalled();
   });
 
   it("preserves an actual first layout edit and retries failed autosave against the same real draft", async () => {
@@ -2499,6 +2521,7 @@ describe("Activity Definition publication", () => {
     change(controlByLabel<HTMLInputElement>(rendered.container, "Publication version"), "3.2.1");
     click(buttonByText(rendered.container, "Publish 3.2.1"));
     await waitForText(rendered.container, "Version 3.2.1");
+    expect(getNotifications().notify).toHaveBeenCalledWith(expect.objectContaining({ message: expect.stringContaining("Existing workflows keep their version") }));
     expect(statusChip(rendered.container)).toBe("Published");
     expect(postJson.mock.calls.filter(([url]) => String(url).endsWith("/publish"))).toHaveLength(1);
     expect(postJson).toHaveBeenCalledWith("/design/activities/drafts/activity-draft-1/publish", expect.objectContaining({

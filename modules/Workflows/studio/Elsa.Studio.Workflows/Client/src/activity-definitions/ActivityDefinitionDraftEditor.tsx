@@ -11,6 +11,7 @@ import {
   authSessionEndedEvent,
   formatStudioDate,
   StudioHttpError,
+  useMay,
   useStudioTimeZone,
   useStudioUnsavedChanges,
   useStudioWorkspaceTitle,
@@ -47,7 +48,7 @@ import { observeActivityDefinitions } from "./activityDefinitionObservability";
 import type { ChangedReferenceKey } from "./contract/activityContractComparison";
 import { ActivityDefinitionContractEditor, type ActivityDefinitionContractEditorHandle } from "./contract/ActivityDefinitionContractEditor";
 import { ClrActivityDefinitionOverview, type ClrOverviewPort } from "./ClrActivityDefinitionOverview";
-import { ActivityDefinitionPublicationReview, type ActivityPublicationHandle } from "./ActivityDefinitionPublicationReview";
+import { ActivityDefinitionPublicationReview, laterVersionEffect, type ActivityPublicationHandle } from "./ActivityDefinitionPublicationReview";
 import { ActivityDefinitionContractProposalReview } from "./contract/ActivityDefinitionContractProposalReview";
 import { draftMigrationChoices } from "./activityDefinitionDraftManagementShared";
 import { ActivityDefinitionProviderMigrationDialog } from "./ActivityDefinitionDraftManagementDialogs";
@@ -61,6 +62,7 @@ import { getDialogs } from "../shared/dialogs";
 import { getNotifications, useNotificationGuard } from "../shared/notifications";
 import { useUndoShortcuts } from "../editor/useUndoShortcuts";
 import { WorkflowLazyBoundary } from "../shared/WorkflowLazyBoundary";
+import { workflowPermissions } from "../shared/workflowPermissions";
 import { StudioLink, type StudioLinkTarget } from "../shared/StudioLink";
 import type { ActivityPublicationOutcome } from "../publishing/publishingApi";
 import { useSnapshotHistory } from "../editor/useSnapshotHistory";
@@ -238,6 +240,9 @@ function LoadedActivityDefinitionDraftEditor({ agentWorkspace, context, initialD
   onOpenStudioPath(path: string): void;
 }) {
   useStudioTimeZone();
+  // Publishing and test runs are separate from editing on the server too.
+  const may = useMay();
+  const mayPublish = may(workflowPermissions.publish);
   const queryClient = useQueryClient();
   const initialDraftIsActive = isActiveDraft(initialDraft.status);
   const [draft, setDraft] = useState(initialDraft);
@@ -838,6 +843,9 @@ function LoadedActivityDefinitionDraftEditor({ agentWorkspace, context, initialD
   const testRunSourceVersion = draftIsActive ? null : publishedRunSource ?? (!draft.draftId ? initialVersion ?? null : null);
   const canStartEditing = !draft.draftId && Boolean(sourceVersionRef.current) && effectiveAllowStartEditing && hasPayload && Boolean(contribution && Editor) && !providerEditorFailed;
   const documentEditable = !readOnly && (draftIsActive || canStartEditing);
+  const mayPublishDraft = Boolean(draft.draftId) && draftIsActive && !readOnly && mayPublish;
+  // A test run of a draft saves it first; one of a published version changes nothing.
+  const mayTestRun = !workspaceContribution && mayPublish && !(readOnly && draftIsActive);
   const providerReadOnly = !documentEditable || publicationPending || status === "conflict" || proposalApplying;
   const canEditProvider = !readOnly && draftIsActive && !publicationPending && hasPayload && Boolean(contribution && Editor) && !providerEditorFailed;
   const openTestRun = async () => {
@@ -908,6 +916,7 @@ function LoadedActivityDefinitionDraftEditor({ agentWorkspace, context, initialD
     if (canNotify?.()) getNotifications().notify({
       level: "success",
       title: `Published ${definitionLabel} ${outcome.version}`,
+      message: headVersion ? laterVersionEffect : undefined,
       link: {
         label: "View version",
         path: `/workflows/activity-definitions?definition=${encodeURIComponent(current.definitionId)}&section=versions&version=${encodeURIComponent(outcome.definitionVersionId)}`
@@ -965,7 +974,7 @@ function LoadedActivityDefinitionDraftEditor({ agentWorkspace, context, initialD
     : proposalApplying ? "Wait until the suggestion is applied." : recovery ? "Restore or discard the changes from your last visit first." : status === "conflict" ? "Someone else changed this draft." : undefined;
 
   const unavailableEditor = showClrOverview ? null : !hasPayload
-    ? { title: "The content of this activity is not available", description: "The server did not send it. Your activity is unchanged." }
+    ? { title: "The content of this activity is not available", description: may("activities/design/provider-payload:read") ? "The server did not send it. Your activity is unchanged." : "You don't have permission to see it." }
     : !contribution || !Editor
       ? { title: "This activity can't be edited here", description: <>No installed Studio module edits <code>{draft.provider.providerKey}</code> version {draft.provider.schemaVersion}. Your activity is unchanged.</> }
       : null;
@@ -1083,18 +1092,18 @@ function LoadedActivityDefinitionDraftEditor({ agentWorkspace, context, initialD
       subject="activity"
       breadcrumbs={<StudioShellBreadcrumbs items={[home]} current={draftHeaderTitle(definitionDisplayName, draft)}
         renderLink={item => <StudioLink href={item.href} navigateToStudioPath={() => { void leave(() => onBack(true)); }}>{item.label}</StudioLink>} />}
-      status={<StatusChip tone="neutral">{draftStatusLabel(draft.status)}</StatusChip>}
+      status={<><StatusChip tone="neutral">{draftStatusLabel(draft.status)}</StatusChip>{readOnly ? <StatusChip tone="neutral">Read-only</StatusChip> : null}</>}
       live={draftIsActive ? headVersion ? `Version ${headVersion} is published` : "Not published" : publishedVersion ? `Version ${publishedVersion}` : undefined}
       save={save}
       history={documentEditable ? { canUndo: canStepBack && history.canUndo, canRedo: canStepBack && history.canRedo, onUndo: history.undo, onRedo: history.redo } : undefined}
-      secondaryAction={workspaceContribution || readOnly ? undefined : {
+      secondaryAction={mayTestRun ? {
         label: "Test run",
         busyLabel: "Opening…",
         busy: checkingPublishedTestRunAvailability,
         disabledReason: finishFirst ?? (!draftIsActive && !testRunSourceVersion ? "There is no version to test." : undefined),
         onAction: () => { void openTestRun(); }
-      }}
-      primaryAction={draft.draftId && draftIsActive && !readOnly ? {
+      } : undefined}
+      primaryAction={mayPublishDraft ? {
         label: "Publish",
         busyLabel: "Publishing…",
         busy: publicationBusy,
@@ -1127,7 +1136,7 @@ function LoadedActivityDefinitionDraftEditor({ agentWorkspace, context, initialD
         { id: "code", label: "Code", content: <ActivityDefinitionDraftCodeView draft={draft} readOnly={providerReadOnly} onApply={scheduleSave} onBufferStateChange={updateCodeBufferState} /> }
       ]}
     />
-    {draft.draftId && draftIsActive ? <ActivityDefinitionPublicationReview
+    {mayPublishDraft ? <ActivityDefinitionPublicationReview
       ref={publicationRef}
       context={context}
       definitionId={draft.definitionId}
@@ -1144,7 +1153,7 @@ function LoadedActivityDefinitionDraftEditor({ agentWorkspace, context, initialD
       onOpenDraft={nextDraftId => { void leave(() => onOpenDraft(draft.definitionId, nextDraftId)); }}
       mode="dialog"
     /> : null}
-    {testRunOpen && !readOnly ? <Suspense fallback={null}><ActivityDefinitionTestRunDialog
+    {testRunOpen && mayTestRun ? <Suspense fallback={null}><ActivityDefinitionTestRunDialog
       context={context}
       draft={draft}
       sourceVersion={testRunSourceVersion}
