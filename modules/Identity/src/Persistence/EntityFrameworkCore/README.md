@@ -72,7 +72,6 @@ configured connection-string target before opening it. Lost commit acknowledgeme
 requiring a current-state read rather than blind replay or a plain-conflict report.
 The existing two-argument store constructor and ordinary saves remain available.
 
-This is the storage operation for managed-authentication recovery coordination. Managed catalog-writer and
-qualified-unlink integration remain tracked by spec 1205 T024; the new storage operation alone does not provide
-those product-level guarantees. Split-target or custom authorities must supply proven atomic coordination
+This is the storage operation for managed-authentication recovery coordination. The storage operation alone gives no
+catalog-writer or unlink guarantee; the guards that use it are described in [spec 1212 T024](https://github.com/elsa-workflows/elsa-foundation/blob/3fc2d87d42f7e51fb6a40467a586e81ef2494c2c/specs/1212-external-authentication/tasks.md). Split-target or custom authorities must supply proven atomic coordination
 before their revision guards can authorize a managed destructive change.

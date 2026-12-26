@@ -191,7 +191,7 @@ several declared inputs only ignoring case, refuse the apply with 422 (`elsa3.im
 output is not mapped. As at every entry point, a node whose activity the catalog does not hold is not judged;
 publication refuses a version holding one. The rule does not apply to the upload itself; a refused apply deletes it,
 and until the apply is decided it rests in the ledger. A delete that fails leaves it longer, as Upload retention above
-states (spec 188 credential-literal contract, Known gaps).
+states (Known gaps in the [credential-literal rule](https://github.com/elsa-workflows/elsa-foundation/blob/3fc2d87d42f7e51fb6a40467a586e81ef2494c2c/specs/188-workflow-secret-safety/contracts/credential-literal-rule.md)).
 
 ### `IActivityCollectionJsonSource` *(Feature contract — `Elsa3.Activities.Design.Import`)*
 - **Kind:** Source (opens a stream of activity JSON — pull pattern).

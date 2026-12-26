@@ -44,7 +44,7 @@ without this optional operation return `unavailable`.
 | Forks | Candidate apply and idempotency status under `/design/activities/fork-candidates` and `/design/activities/forks` |
 | Upgrade plans | Create/get/apply/receipt/refresh under `/design/activities/upgrade-plans` |
 
-The original management operations retain the executable [38-route manifest](https://github.com/elsa-workflows/elsa-foundation/blob/2e994579112fb01293ac4055591416990131a8bb/specs/166-activities-design-api-migration/contracts/activities-design-route-manifest.md); additive activity-data context, definition archive, and definition restore operations are listed above and covered by their owning endpoint/security contracts.
+The original management operations are listed in the historical [38-route manifest](https://github.com/elsa-workflows/elsa-foundation/blob/2e994579112fb01293ac4055591416990131a8bb/specs/166-activities-design-api-migration/contracts/activities-design-route-manifest.md); additive activity-data context, definition archive, and definition restore operations are listed above and covered by their owning endpoint/security contracts.
 
 `DELETE /design/activities/definitions/{definitionId}` requires `activities/design:manage` and archives only Design-owned definitions. Archiving is idempotent, hides the definition from the normal management collection and recommended picker (including collection pages opened from an earlier snapshot), and blocks further authoring and publication. It preserves drafts, immutable versions, exact-version reads, and existing workflow references; it does not hard-delete records.
 
@@ -59,6 +59,12 @@ Catalog items and version details carry a `provenance` object (`sourceKind`, `so
 Each catalog input carries `isSensitive` and `isCredential`, the activity's sensitivity declaration, always present and `false` for an input that declares nothing and for every engine-intrinsic input; a credential input is sensitive too.
 
 Each catalog input also carries `tier`: `essential`, `optional`, `setting`, or `null`. It is presentation only at runtime. CLR authors set `[ActivityInput(Tier = InputTier.Optional)]`; JSON catalogs and the descriptor/version API set `InputDefinition.Tier` to the same strings (`ActivityInputTiers`). When the activity does not declare a tier, the catalog writes `tier: null` and the client applies its own default. Unknown stored strings are not echoed: a value that is not one of those three (a typo, a future name, or empty) is dropped to `null` the same way, so the client never sees an unrecognized tier. The hasher includes `tier`, so adding or changing it re-reconciles the stored version in place. Other content changes on the same `(DefinitionId, Version)` still throw `ActivityVersionHashMismatchException`.
+
+## What errors may disclose
+
+Problem Details and diagnostics never carry secrets, captured sensitive values, provider payloads, stack traces or
+another tenant's data. Clients branch on `errorCode`, not on `title` or `detail`. `404` means absent within the caller's
+authorized scope and does not confirm that a hidden resource exists. `403` stays generic.
 
 ## Extension points
 
