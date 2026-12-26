@@ -29,7 +29,8 @@ public sealed class ModuleSchemaFinalizationProviderTests
             await using var admin = new SqlConnection(new SqlConnectionStringBuilder(connection) { InitialCatalog = "master" }.ConnectionString);
             await admin.OpenAsync();
             await using var command = admin.CreateCommand();
-            command.CommandText = $"ALTER DATABASE [{database.InitialCatalog}] SET READ_COMMITTED_SNAPSHOT ON WITH ROLLBACK IMMEDIATE";
+            command.CommandText = $"ALTER DATABASE [{database.InitialCatalog}] SET READ_COMMITTED_SNAPSHOT ON WITH ROLLBACK IMMEDIATE; " +
+                $"ALTER DATABASE [{database.InitialCatalog}] SET ALLOW_SNAPSHOT_ISOLATION ON";
             await command.ExecuteNonQueryAsync();
         });
 

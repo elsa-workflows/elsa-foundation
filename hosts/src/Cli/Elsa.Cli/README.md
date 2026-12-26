@@ -356,8 +356,8 @@ The `Engine` file first checks the database, and stops without changes when:
 - the history holds a migration the file does not know, such as one from a newer Elsa version;
 - the version marker in `elsa_engine_store_version` differs from what the latest applied migration wrote, or exists without a migration
   history; or
-- `READ_COMMITTED_SNAPSHOT` is off in a SQL Server database, which is the default of a new one. The message has the command that turns it
-  on. The file does not run it, because the setting changes how every application in that database reads.
+- `READ_COMMITTED_SNAPSHOT` or `ALLOW_SNAPSHOT_ISOLATION` is off in a SQL Server database, which is the default of a new one. The message
+  has the commands that turn them on. The file does not run them, because the first changes how every application in that database reads.
 
 It does not compare the tables themselves, so a missing index or column goes unnoticed. `apply` and `validate` check the same, except that
 they accept newer migrations that keep the version.

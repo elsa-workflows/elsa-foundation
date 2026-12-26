@@ -214,17 +214,17 @@ public sealed class PersistenceCommandTests(TestServers servers)
     }
 
     [SkippableTheory]
-    [InlineData("apply")]
-    [InlineData("validate")]
-    public async Task SQL_Server_without_read_committed_snapshot_is_refused_with_the_command_that_turns_it_on(string command)
+    [InlineData("apply", "READ_COMMITTED_SNAPSHOT")]
+    [InlineData("validate", "ALLOW_SNAPSHOT_ISOLATION")]
+    public async Task SQL_Server_without_a_setting_is_refused_with_the_command_that_turns_it_on(string command, string setting)
     {
         var database = await servers.CreateAsync("SqlServer");
-        await database.ExecuteAsync($"ALTER DATABASE [{database.Name}] SET READ_COMMITTED_SNAPSHOT OFF");
+        await database.ExecuteAsync($"ALTER DATABASE [{database.Name}] SET {setting} OFF");
 
         var (exitCode, response) = await RunAsync(command, database);
 
         Assert.NotEqual(EfToolingExitCode.Success, exitCode);
-        Assert.Contains($"ALTER DATABASE [{database.Name}] SET READ_COMMITTED_SNAPSHOT ON;", response.GetRawText(), StringComparison.Ordinal);
+        Assert.Contains($"ALTER DATABASE [{database.Name}] SET {setting} ON;", response.GetRawText(), StringComparison.Ordinal);
         Assert.Empty(await database.DescribeAsync());
     }
 

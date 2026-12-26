@@ -33,6 +33,27 @@ internal sealed class NodeEntity
     public long LeaseUntil { get; set; }
 }
 
+/// <summary>
+/// What one node tells another, on a database that can't notify its clients: that a partition has new messages, or the answer to a caller that
+/// waits. The other node deletes it when it reads it. It is a hint, so nothing is lost when a node never reads it.
+/// </summary>
+internal sealed class NodeSignalEntity
+{
+    public long Id { get; set; }
+    [MaxLength(KeyLength.Name)] public string Node { get; set; } = "";
+    public int? Partition { get; set; }
+    public string? Reply { get; set; }
+}
+
+/// <summary>
+/// A lock on names that need not be rows, on a database that has no such lock for one transaction. Names share a row by their hash, and a
+/// transaction adds the rows that it is the first to need.
+/// </summary>
+internal sealed class NameLockEntity
+{
+    public int Id { get; set; }
+}
+
 /// <summary>The current state of one actor.</summary>
 internal sealed class InstanceEntity
 {

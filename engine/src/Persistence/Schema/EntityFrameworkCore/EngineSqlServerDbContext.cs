@@ -13,18 +13,19 @@ public sealed class EngineSqlServerDbContext(DbContextOptions<EngineSqlServerDbC
     public const string ExpectedProviderName = EfProviderNames.SqlServer;
 
     /// <summary>
-    /// Why the engine can't use this database, or no row. Without this setting its readers and writers wait for each other. The database
-    /// can hold other applications too, so only its owner changes the setting.
+    /// Why the engine can't use this database, or no row. Without READ_COMMITTED_SNAPSHOT its readers and writers wait for each other, and
+    /// without ALLOW_SNAPSHOT_ISOLATION it can't read several tables as of one moment. The database can hold other applications too, so
+    /// only its owner changes the settings.
     /// </summary>
     internal const string SettingRefusalSql = """
-        SELECT CONCAT('The workflow engine needs READ_COMMITTED_SNAPSHOT, which is off in this database. Turn it on while nothing else uses the database: ',
-            'ALTER DATABASE ', QUOTENAME(DB_NAME()), ' SET READ_COMMITTED_SNAPSHOT ON;') AS [Value]
-        FROM sys.databases WHERE database_id = DB_ID() AND is_read_committed_snapshot_on = 0
+        SELECT CONCAT('The workflow engine needs a setting that is off in this database. Turn it on while nothing else uses the database:',
+            IIF(is_read_committed_snapshot_on = 0, CONCAT(' ALTER DATABASE ', QUOTENAME(name), ' SET READ_COMMITTED_SNAPSHOT ON;'), ''),
+            IIF(snapshot_isolation_state <> 1, CONCAT(' ALTER DATABASE ', QUOTENAME(name), ' SET ALLOW_SNAPSHOT_ISOLATION ON;'), '')) AS [Value]
+        FROM sys.databases WHERE database_id = DB_ID() AND (is_read_committed_snapshot_on = 0 OR snapshot_isolation_state <> 1)
         """;
 
     string? IEfMigrationPrecondition.GetScriptSql() => EngineScriptPrecondition.SqlServer(this);
 
-    // EF turns the setting on when it creates the database itself.
     Task<string?> IEfMigrationPrecondition.GetRefusalAsync(CancellationToken cancellationToken) => EngineStorePrecondition.GetRefusalAsync(this,
         $"SELECT CAST(IIF(OBJECT_ID(N'{EngineStorePrecondition.Table(this, EngineStorePrecondition.MarkerTable)}') IS NULL, 0, 1) AS bit) AS [Value]",
         cancellationToken, SettingRefusalSql);
@@ -32,6 +33,7 @@ public sealed class EngineSqlServerDbContext(DbContextOptions<EngineSqlServerDbC
     protected override void ConfigureProvider(ModelBuilder modelBuilder)
     {
         NumberRows(modelBuilder, "SqlServer:ValueGenerationStrategy", "bigint IDENTITY");
+        AddNodeSignals(modelBuilder, "bigint IDENTITY");
         IndexOperatorCommands(modelBuilder, "SqlServer:Include");
         foreach (var entity in modelBuilder.Model.GetEntityTypes())
         {
