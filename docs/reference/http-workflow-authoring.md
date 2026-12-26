@@ -23,9 +23,8 @@ waits in the middle of a workflow.
 Bind a request output when a later activity reads it. The HTTP endpoint reads JSON, supported text and
 `multipart/form-data` bodies and captures the decoded template values. For a multipart body, `ParsedContent`
 holds the form fields, `Request.form` holds each field as a list of its values when the form has fields, and `Files`
-and `File` hold the uploaded files (spec 1247). `Request.files` is never filled and is not offered to pick. A draft
-with an input that picks it from the `Request` output has a validation error and cannot become a version, so it is
-never published. Read `Files`. An endpoint accepts every HTTP method you select, and GET when you select none.
+and `File` hold the uploaded files (spec 1247). A Test Run reads and refuses a request as the live endpoint does.
+An endpoint accepts every HTTP method you select, and GET when you select none.
 Two endpoints that start a workflow can share a path when they have no method in common.
 
 **Request timeout** shortens the route's deadline below the synchronous request timeout; it cannot lengthen it.

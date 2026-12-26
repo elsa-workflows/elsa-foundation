@@ -63,7 +63,7 @@ internal sealed class HttpTriggerSourceContext(IHttpContextAccessor http, IPersi
         current = new(reservation.Scope, new WorkflowExecutionPartition(reservation.Scope.Persistence.Value),
             new WorkflowExecutionAuthoritySnapshot("standalone-trigger", rootActor)) { Reservation = reservation };
     }
-    internal void CaptureRequest(HttpRequestModel model, string stimulusHash, string exactRelativePath, bool utf8Body)
+    internal void CaptureRequest(HttpRequestModel model, string stimulusHash, string exactRelativePath)
     {
         if (current is null || current.WaitCandidate is not null || request is null || !ReferenceEquals(request, http.HttpContext))
             throw new TriggerOperationException("unavailable", "HTTP request intent cannot be rebound or detached from its source.");
@@ -83,7 +83,6 @@ internal sealed class HttpTriggerSourceContext(IHttpContextAccessor http, IPersi
         {
             metadata[RuntimeMetadataKeys.StandaloneHttpExactPath] = exactRelativePath;
             intent["rawQuery"] = request.Request.QueryString.Value ?? "";
-            intent["utf8Body"] = utf8Body;
         }
         var candidate = new RuntimeIngressWaitCandidate(HttpEndpointStimulus.StimulusType, stimulusHash,
             JsonSerializer.SerializeToElement(model, options: Elsa.Serialization.Core.JsonBaseline.Options), metadata,

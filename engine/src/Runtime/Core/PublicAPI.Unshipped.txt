@@ -6063,7 +6063,6 @@ Elsa.Workflows.Runtime.Core.Contracts.RuntimePreparedRequestWait.RequiredSuffix.
 Elsa.Workflows.Runtime.Core.Contracts.RuntimePreparedRequestWait.RequiredSuffix.init -> void
 Elsa.Workflows.Runtime.Core.Contracts.RuntimePreparedRequestWait.AlternateSuffix.get -> string?
 Elsa.Workflows.Runtime.Core.Contracts.RuntimePreparedRequestWait.AlternateSuffix.init -> void
-Elsa.Workflows.Runtime.Core.Contracts.ITestRunRequestDriver<TReply>.EncodeStimulus(System.Text.Json.JsonElement? stimulus) -> System.Text.Json.JsonElement
 Elsa.Workflows.Runtime.Core.Contracts.ITestRunRequestDriver
 Elsa.Workflows.Runtime.Core.Contracts.ITestRunRequestDriver.HoldsReply(System.Collections.Generic.IReadOnlyDictionary<string!, string!>! triggerMetadata) -> bool
 Elsa.Workflows.Runtime.Core.Contracts.ITestRunRequestDriver<TReply>.CaptureReply(TReply reply, bool ownerAccepted) -> Elsa.Workflows.Runtime.Core.Models.WorkflowTestRunHeldReply!

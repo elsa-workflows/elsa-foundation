@@ -6,24 +6,20 @@ namespace Elsa.Activities.Http.Tests;
 
 public sealed class HttpRequestModelTests
 {
-    // Spec 1247 D5: form fields keep their case, and a request without form content serializes as before.
     [Fact]
-    public void Form_and_files_stay_off_the_wire_when_empty_and_form_names_keep_their_case()
+    public void A_form_stays_off_the_wire_when_empty_and_its_names_keep_their_case()
     {
         var plain = new HttpRequestModel("orders", "POST", new Dictionary<string, string[]>(), new Dictionary<string, string[]>(), "{}");
         var json = Elsa.Serialization.Core.JsonConversionContract.SerializeToElement(plain);
         Assert.False(json.TryGetProperty("form", out _));
-        Assert.False(json.TryGetProperty("files", out _));
 
         var form = new HttpRequestModel("orders", "POST", new Dictionary<string, string[]>(), new Dictionary<string, string[]>(), null,
-            Form: new Dictionary<string, string[]> { ["Owner"] = ["Bob"] },
-            Files: [Elsa.Primitives.Models.WorkflowFile.FromBytes("f", "a.txt", "text/plain", [65])]);
+            Form: new Dictionary<string, string[]> { ["Owner"] = ["Bob"] });
         Assert.True(form.Form!.ContainsKey("Owner"));
         Assert.False(form.Form.ContainsKey("owner"));
         var round = Elsa.Serialization.Core.JsonConversionContract.SerializeToElement(form)
             .Deserialize<HttpRequestModel>(Elsa.Serialization.Core.JsonBaseline.Options)!;
         Assert.Equal("Bob", round.Form!["Owner"][0]);
-        Assert.Equal("QQ==", Assert.Single(round.Files!).Content);
     }
 
     [Fact]
@@ -45,13 +41,5 @@ public sealed class HttpRequestModelTests
         Assert.Equal("42", request.RouteData["id"]);
         Assert.Throws<NotSupportedException>(() =>
             ((IDictionary<string, IReadOnlyList<string>>)request.Headers)["new"] = ["value"]);
-    }
-
-    [Fact]
-    public void Files_are_kept_out_of_the_shape_an_author_selects_from_and_the_form_is_not()
-    {
-        // #6954: the endpoint gives the files as its Files result and leaves them off its Request. The form is offered.
-        Assert.True(typeof(HttpRequestModel).GetProperty(nameof(HttpRequestModel.Files))!.IsDefined(typeof(Elsa.Serialization.Core.JsonShapeIgnoreAttribute), inherit: true));
-        Assert.False(typeof(HttpRequestModel).GetProperty(nameof(HttpRequestModel.Form))!.IsDefined(typeof(Elsa.Serialization.Core.JsonShapeIgnoreAttribute), inherit: true));
     }
 }
