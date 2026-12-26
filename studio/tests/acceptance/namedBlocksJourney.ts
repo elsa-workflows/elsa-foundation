@@ -1,7 +1,7 @@
 import { expect, type Page, type TestInfo } from "@playwright/test";
 import { studioBackendLink } from "./studioBackendLink";
 import { runStatus } from "./runStatus";
-import { blocksMenu, chooseBlockCommand, expectBlockCommandsDisabled } from "./blockCommands";
+import { blockCommand, blocksMenu, chooseBlockCommand, expectBlockCommandsDisabled } from "./blockCommands";
 import { executeWorkflow } from "./executeWorkflow.mjs";
 import { closeSidePanels, inspectorCloser, openInspector, saveWorkflow } from "../workflowEditor";
 
@@ -422,6 +422,10 @@ export async function namedBlocksJourney(page: Page, info: TestInfo, capture: Ca
       await canvas(); await expect(row(blockId)).toBeVisible();
       // The tested version can't be changed. A published activity can: its first change starts a new draft.
       if (host === "workflow") await expectBlockCommandsDisabled(page, ["Create Sequence block", "Create Flowchart block", "Extract block…", "Ungroup…"]);
+      else {
+        await expect(await blockCommand(page, "Create Sequence block")).toBeEnabled();
+        await page.keyboard.press("Escape");
+      }
       if (host === "activity" && kind === "flowchart") {
         await terminalAffordance();
         await capture(page, info, `${host}-${kind}-terminal-readonly`);

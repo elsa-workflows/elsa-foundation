@@ -160,7 +160,7 @@ export async function scopedExpressionReferencesJourney(page: Page, info: TestIn
     await page.keyboard.press("Escape");
     await page.keyboard.press("Tab");
     await expect(insertTextData).toBeFocused({ timeout: 500 });
-  }).toPass();
+  }).toPass({ timeout: 15_000 });
   await page.keyboard.press("Enter");
   await expect(insertTextData).toHaveAttribute("aria-expanded", "true");
   const data = page.getByRole("dialog", { name: "Choose data for Text", exact: true });
