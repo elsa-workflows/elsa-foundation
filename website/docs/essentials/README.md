@@ -8,7 +8,7 @@ For development and deeper operational guidance:
 - [Build and run the backend from source](https://github.com/elsa-workflows/elsa-foundation/blob/main/docs/contributing/backend-source-quickstart.md).
 - [Build and run Studio from source](https://github.com/elsa-workflows/elsa-foundation/blob/main/studio/docs/contributing/studio-source-quickstart.md) (monorepo `studio/`, paired with a source-built Workbench).
 - [Import an Elsa 3 workflow](import-elsa-3.md).
-- [Run and inspect workflows on Actor Foundation](workflow-execution.md).
+- [Run and inspect workflows on the workflow engine](workflow-execution.md).
 - [Choose a persistence mode](persistence-modes.md): how often a run is committed and what a crash costs.
 - [Choose an activation strategy](activation-strategies.md): whether a workflow can have more than one active run.
 - [Protect HTTP endpoints](protect-http-endpoints.md): who may call the HTTP Endpoint of a workflow.

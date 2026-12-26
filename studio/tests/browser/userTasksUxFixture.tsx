@@ -2,12 +2,12 @@ import { useState } from "react";
 import { createRoot } from "react-dom/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { reviewStudioNavigation, StudioHttpError, type ElsaStudioModuleApi } from "@elsa-workflows/studio-sdk";
-import { TasksPage } from "../../../extensions/UserTasks/studio/Elsa.Studio.UserTasks/Client/src/TasksPage";
-import { TaskDetailPage } from "../../../extensions/UserTasks/studio/Elsa.Studio.UserTasks/Client/src/TaskDetailPage";
-import { BasicTaskForm } from "../../../extensions/UserTasks/studio/Elsa.Studio.UserTasks/Client/src/TaskForm";
-import { basicProvider } from "../../../extensions/UserTasks/studio/Elsa.Studio.UserTasks/Client/src/taskApi";
+import { TasksPage } from "../../../modules/UserTasks/studio/Elsa.Studio.UserTasks/Client/src/TasksPage";
+import { TaskDetailPage } from "../../../modules/UserTasks/studio/Elsa.Studio.UserTasks/Client/src/TaskDetailPage";
+import { BasicTaskForm } from "../../../modules/UserTasks/studio/Elsa.Studio.UserTasks/Client/src/TaskForm";
+import { basicProvider } from "../../../modules/UserTasks/studio/Elsa.Studio.UserTasks/Client/src/taskApi";
 import "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/styles.css";
-import "../../../extensions/UserTasks/studio/Elsa.Studio.UserTasks/Client/src/styles.css";
+import "../../../modules/UserTasks/studio/Elsa.Studio.UserTasks/Client/src/styles.css";
 import { setAppearanceMode } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/appearance";
 
 const params = new URLSearchParams(location.search);

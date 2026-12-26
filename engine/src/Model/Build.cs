@@ -1,0 +1,59 @@
+using System.Text.Json.Nodes;
+
+namespace Elsa.Workflows.Engine.Model;
+
+/// <summary>Definitions in code: what a designer would produce, without the designer.</summary>
+public static class Wf
+{
+    private static Node Node<T>(string id, params (string Input, Binding Value)[] inputs) where T : ActivityBase
+    {
+        var node = new Node(id, typeof(T));
+        foreach (var (input, value) in inputs) node.Inputs[input] = value;
+        return node;
+    }
+
+    public static Node With(this Node node, params Node[] children)
+    {
+        node.Children.AddRange(children);
+        return node;
+    }
+
+    public static Node Capture(this Node node, string variable, string path = "")
+    {
+        node.Captures[variable] = path;
+        return node;
+    }
+
+    public static Node In(this Node node, string slot)
+    {
+        node.Slot = slot;
+        return node;
+    }
+
+    public static Node Set(string id, string variable, Binding value) => Node<SetVariable>(id, ("Name", variable), ("Value", value));
+    public static Node GraphActivity(string id, GraphBoundary graph, Node body, params (string Input, Binding Value)[] inputs)
+    {
+        var node = Node<GraphActivity>(id, inputs).With(body);
+        node.Graph = graph;
+        return node;
+    }
+
+    public static Node SetOutput(string id, string name, Binding value) => Node<SetOutput>(id, ("Name", name), ("Value", value));
+    public static Node SetCorrelationId(string id, Binding value) => Node<SetCorrelationId>(id, ("Value", value));
+    public static Node SetInstanceName(string id, Binding value) => Node<SetInstanceName>(id, ("Value", value));
+    public static Node Finish(string id, string outcome) => Node<Finish>(id, ("Outcome", outcome));
+
+    /// <summary>The same workflow as a version of <paramref name="definition"/> (<see cref="Model.Workflow.Definition"/>).</summary>
+    public static Workflow VersionOf(string definition, Workflow workflow) =>
+        new(workflow.Id, workflow.Root, workflow.Variables, definition) { UndefinedAsNull = workflow.UndefinedAsNull, VariableLabels = workflow.VariableLabels, DefaultOnNull = workflow.DefaultOnNull, IncidentStrategy = workflow.IncidentStrategy };
+
+    public static Workflow Workflow(string id, Node root, params (string Name, object? Value)[] variables) =>
+        new(id, root, variables.ToDictionary(v => v.Name, v => Values.From(v.Value)));
+
+    public static JsonObject Object(params (string Name, object? Value)[] fields)
+    {
+        var o = new JsonObject();
+        foreach (var (name, value) in fields) o[name] = Values.From(value);
+        return o;
+    }
+}

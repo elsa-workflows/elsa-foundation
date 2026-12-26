@@ -22,7 +22,7 @@ In a workflow definition:
 }
 ```
 
-In a [workflow written in C#](https://github.com/elsa-workflows/elsa-foundation/blob/main/extensions/Hosting/src/Elsa.Hosting/README.md), set it in `Build`:
+In a [workflow written in C#](https://github.com/elsa-workflows/elsa-foundation/blob/main/hosts/src/Hosting/Elsa.Hosting/README.md), set it in `Build`:
 
 ```csharp
 protected override void Build(IWorkflowBuilder<OrderRequest> workflow)

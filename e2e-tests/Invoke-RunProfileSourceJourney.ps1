@@ -394,7 +394,7 @@ try {
     Assert-RunProfilePortFree
 
     if ($InvalidCommandControl) {
-        $invalidProject = 'server/apps/Elsa.Workbench.Host/NoSuchRunProfileControl.csproj'
+        $invalidProject = 'hosts/src/Elsa.Workbench.Host/NoSuchRunProfileControl.csproj'
         $ownedProcess = Start-RunProfileProcess -ProjectPath $invalidProject -OutputLog $serverOutputLog -ErrorLog $serverErrorLog
         $ownedProcessSnapshots = @(New-RunProfileProcessSnapshot -ProcessId $ownedProcess.Id)
         $deadline = (Get-Date).AddSeconds(30)
@@ -418,7 +418,7 @@ try {
         Assert-RunProfilePortFree
         Write-Host "[negative control] nonexistent-project dotnet run returned exit code $failureControlExitCode and left port $port free."
     } else {
-        $ownedProcess = Start-RunProfileProcess -ProjectPath 'server/apps/Elsa.Workbench.Host/Elsa.Workbench.Host.csproj' -LaunchProfile 'http' -OutputLog $serverOutputLog -ErrorLog $serverErrorLog
+        $ownedProcess = Start-RunProfileProcess -ProjectPath 'hosts/src/Elsa.Workbench.Host/Elsa.Workbench.Host.csproj' -LaunchProfile 'http' -OutputLog $serverOutputLog -ErrorLog $serverErrorLog
         $ownedProcessSnapshots = @(New-RunProfileProcessSnapshot -ProcessId $ownedProcess.Id)
         $curlName = if ($runProfileIsWindows) { 'curl.exe' } else { 'curl' }
         $curl = Get-Command $curlName -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1

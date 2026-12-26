@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>Elsa.Workflows.Engine.Persistence.Sqlite</RootNamespace>
+    <AssemblyName>Elsa.Workflows.Engine.Persistence.Sqlite</AssemblyName>
+    <PackageId>Elsa.Workflows.Engine.Persistence.Sqlite</PackageId>
+    <Description>Runs the Elsa workflow engine on a SQLite file.</Description>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../EntityFrameworkCore/Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.csproj" />
+    <ProjectReference Include="../../Elsa.Workflows.Engine/Elsa.Workflows.Engine.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Elsa.Workflows.Engine.Model.Checks" />
+    <None Update="README.md" Pack="true" PackagePath="/" />
+  </ItemGroup>
+</Project>

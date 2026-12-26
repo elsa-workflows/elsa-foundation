@@ -3,7 +3,7 @@ import { ShellFrame } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/
 import type { StudioNavigationContribution } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/sdk";
 import { StudioCodeEditor } from "../../src/essentials/Elsa.Studio.CodeEditor/Client/src";
 import "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/styles.css";
-import "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/activity-definitions/activityDefinitions.css";
+import "../../../modules/Workflows/studio/Elsa.Studio.Workflows/Client/src/activity-definitions/activityDefinitions.css";
 import { setAppearanceMode } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/appearance";
 
 const parameters = new URLSearchParams(window.location.search);

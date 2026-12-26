@@ -91,8 +91,8 @@ function inspectHistory(history, executionId, activities, readStatus) {
   return {
     readStatus,
     executionId,
-    expected: { policyId: "kernel-activity-journal-v1", scopeComplete: true, eventName: "ActivityCompleted" },
-    policyId: safeValue(history?.coverage?.policyId, ["kernel-activity-journal-v1"]),
+    expected: { policyId: "engine-activity-journal-v1", scopeComplete: true, eventName: "ActivityCompleted" },
+    policyId: safeValue(history?.coverage?.policyId, ["engine-activity-journal-v1"]),
     coverage: safeValue(history?.coverage?.state, ["partial", "unsupported", "invalid"]),
     scopeComplete: safeValue(history?.scopeComplete, [true, false]),
     nextContinuation: history?.nextContinuationToken === null ? "none" : history?.nextContinuationToken === undefined ? "missing" : "present",
@@ -413,7 +413,7 @@ try {
   let events;
   await checkStudio("history", "verify the Actor journal completions for the same run", async () => {
     assert.equal(historyReadStatus, "matched");
-    assert.equal(history.coverage.policyId, "kernel-activity-journal-v1");
+    assert.equal(history.coverage.policyId, "engine-activity-journal-v1");
     assert.equal(history.scopeComplete, true);
     assert.equal(history.nextContinuationToken, null, "the fixture history should fit within one page");
     assert.ok(history.items.every(event => event.workflowExecutionId === executionId), "history contains a different execution");

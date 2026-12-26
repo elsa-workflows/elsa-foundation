@@ -1,6 +1,6 @@
 # Elsa.Studio.Foundation.Host
 
-The bare Studio shell pairs with the bare server host, [`server/apps/Elsa.Foundation.Host`](../../../../server/apps/Elsa.Foundation.Host).
+The bare Studio shell pairs with the bare server host, [`hosts/src/Elsa.Foundation.Host`](../../../../hosts/src/Elsa.Foundation.Host).
 Use it as a base for custom Studio builds that load add-on modules from a Nuplane feed.
 
 | Studio host or profile | Pairs with | Studio modules |

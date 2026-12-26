@@ -17,7 +17,7 @@
           "ModularityAttention": {},
           "AttentionApi": {},
           "Http": {},
-          "KernelActivitiesHttp": {},
+          "ActivitiesHttp": {},
           "JavaScriptExpressions": {
             "TypeDescriptors": [
               {
@@ -106,15 +106,14 @@
           "WorkflowsPublishing": {},
           "WorkflowsPublishingApi": {},
           "WorkflowsPublishingEntityFrameworkCore": {},
-          "WorkflowsRuntimeKernelHosting": {
-            "Foundation": "BuiltIn",
+          "WorkflowsRuntimeHosting": {
             "Provider": "SQLite",
-            "SqlitePath": "/app/data/elsa-kernel.db",
+            "SqlitePath": "/app/data/elsa-engine.db",
             "Tenant": "default",
             "PreparedStandaloneStarts": true
           },
           "UserTasksRuntime": {},
-          "WorkflowsRuntimeKernelUserTasksApi": {},
+          "WorkflowsRuntimeUserTasksApi": {},
           "StandaloneTriggersApi": {},
           "StandaloneHttpTriggerAuthoring": {},
           "StandaloneEventTriggerAuthoring": {},
@@ -161,7 +160,7 @@
             "WorkflowExecutableCacheCapacity": 256
           },
           "WorkflowsRuntimeTestScopeEntityFrameworkCorePersistence": {},
-          "KernelActivitiesScheduling": {},
+          "ActivitiesScheduling": {},
           "WorkflowsRuntimePublicationEntityFrameworkCorePersistence": {},
           "WorkflowsDashboardRetained": {},
           "WorkflowsDashboardPortfolioEntityFrameworkCore": {}

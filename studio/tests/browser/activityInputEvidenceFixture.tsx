@@ -1,7 +1,7 @@
 import type { StudioEndpointContext } from "@elsa-workflows/studio-sdk";
-import { WorkflowActivityExecutionDetails } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/runs/WorkflowInstances";
-import type { ExecutableGraphNodeFacts } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/executables/executableGraph";
-import type { ActivityCatalogItem, ActivityExecutionStateSummary } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/workflow-model/workflowTypes";
+import { WorkflowActivityExecutionDetails } from "../../../modules/Workflows/studio/Elsa.Studio.Workflows/Client/src/runs/WorkflowInstances";
+import type { ExecutableGraphNodeFacts } from "../../../modules/Workflows/studio/Elsa.Studio.Workflows/Client/src/executables/executableGraph";
+import type { ActivityCatalogItem, ActivityExecutionStateSummary } from "../../../modules/Workflows/studio/Elsa.Studio.Workflows/Client/src/workflow-model/workflowTypes";
 
 const activity: ActivityExecutionStateSummary = {
   activityExecutionId: "renewal-execution", workflowExecutionId: "renewal-run",

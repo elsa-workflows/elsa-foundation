@@ -2,7 +2,7 @@ import unittest
 
 from new_mess import MAX_FILE_BYTES, MAX_SOURCE_LINES, SourceFile, Tree, find_mess, is_mention, is_production
 
-ROOT = "essentials/src/Sample/"
+ROOT = "foundation/Sample/src/"
 COPIED = "    private static int Total(int[] values)\n    {\n" + "".join(
     f"        values[{index}] = values[{index}] + {index} * 31;\n" for index in range(10)) + "        return values[0];\n    }\n"
 
@@ -33,7 +33,7 @@ class UnusedTypeTests(unittest.TestCase):
 
     def test_a_use_in_a_test_does_not_count(self):
         head = tree(**{"Lonely": "internal sealed class Lonely;\n",
-                       "essentials/tests/Sample/LonelyTests.cs": "new Lonely();\n"})
+                       "foundation/Sample/tests/LonelyTests.cs": "new Lonely();\n"})
         self.assertEqual(1, len(problems(tree(), head)))
 
     def test_a_list_of_file_names_in_a_tool_does_not_count(self):

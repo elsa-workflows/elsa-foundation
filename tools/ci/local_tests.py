@@ -46,7 +46,7 @@ import test_results  # noqa: E402
 
 MANIFEST = "tools/ci/test-tiers.json"
 SOLUTION = affected_tests.SOLUTION
-ARCHITECTURE_TESTS = "essentials/tests/Architecture/Tests/Elsa.Architecture.Tests.csproj"
+ARCHITECTURE_TESTS = "tests/Architecture/Tests/Elsa.Architecture.Tests.csproj"
 WORK_DIR = "artifacts/local-tests"
 HANG_TIMEOUT = "10m"  # run_shard.py's value: one test that makes no progress
 DEFAULT_PROJECT_MINUTES = 15
@@ -1193,7 +1193,7 @@ def self_test() -> int:
     check("stale lock files are read from NU1004 only", stale_lock_projects(output, root) == ["src/A/A.csproj", "src/C/C.csproj"])
     check("restore is locked", "--locked-mode" in restore_command("x.slnf"))
 
-    analyzer = "essentials/tests/Architecture/Analyzers/Tests/Elsa.Architecture.Analyzers.Tests.csproj"
+    analyzer = "tests/Architecture/Analyzers/Tests/Elsa.Architecture.Analyzers.Tests.csproj"
     guard = Selection(False, "affected", run=[{"project": path, "suite": ""} for path in (analyzer, ARCHITECTURE_TESTS)])
     projects = [r["project"] for r in guard.run]
     graphs = architecture_restore_commands(projects, update_locks=False, all_projects=False)
@@ -1305,22 +1305,22 @@ def self_test() -> int:
 
     files = {
         "studio/pnpm-workspace.yaml": 'packages:\n  - "src/Hosting/Sdk"\n  - "src/Hosting/Ui"\n  - "src/Workflows/Client"\n'
-                          '  - "../extensions/*/studio/*/Client"\n  - examples/host # trailing\noverrides:\n  - "not/a/package"\n',
+                          '  - "../modules/*/studio/*/Client"\n  - examples/host # trailing\noverrides:\n  - "not/a/package"\n',
         "studio/package.json": package("root"),
         "studio/src/Hosting/Sdk/package.json": package("@x/sdk", test=False),
         "studio/src/Hosting/Ui/package.json": package("@x/ui", "@x/sdk"),
         "studio/src/Workflows/Client/package.json": package("@x/workflows", "@x/ui"),
         "studio/src/Workflows/Client/src/a.test.ts": "",
         "studio/examples/host/package.json": package("@x/host", "@x/workflows"),
-        "extensions/Decisions/studio/Decisions/Client/package.json": package("@x/decisions", "@x/sdk"),
-        "extensions/Decisions/studio/Decisions/Client/node_modules/dep/package.json": package("dep"),
-        "extensions/Decisions/src/Other/package.json": package("@x/not-a-member"),
+        "modules/Decisions/studio/Decisions/Client/package.json": package("@x/decisions", "@x/sdk"),
+        "modules/Decisions/studio/Decisions/Client/node_modules/dep/package.json": package("dep"),
+        "modules/Decisions/src/Other/package.json": package("@x/not-a-member"),
         "studio/not/a/package/package.json": package("@x/override-line"),
     }
     tree = affected_tests.Tree(sorted(files), lambda wanted: {path: files.get(path, "") for path in wanted})
     members = studio_packages(tree)
     check("workspace members come from the packages list only, an extension's Client included",
-          sorted(members) == ["extensions/Decisions/studio/Decisions/Client", "studio/examples/host", "studio/src/Hosting/Sdk",
+          sorted(members) == ["modules/Decisions/studio/Decisions/Client", "studio/examples/host", "studio/src/Hosting/Sdk",
                               "studio/src/Hosting/Ui", "studio/src/Workflows/Client"])
     check("a tree without the Studio workspace has no packages", studio_packages(affected_tests.Tree([], lambda wanted: {})) == {})
     picked, why = studio_selection(["studio/src/Hosting/Ui/src/button.tsx"], members)
@@ -1328,13 +1328,13 @@ def self_test() -> int:
           picked == ["studio/examples/host", "studio/src/Hosting/Ui", "studio/src/Workflows/Client"] and "depend" in why)
     picked, _ = studio_selection(["studio/src/Hosting/Sdk/src/api.ts"], members)
     check("a package without a test script is not run, its dependents are",
-          picked == ["extensions/Decisions/studio/Decisions/Client", "studio/examples/host", "studio/src/Hosting/Ui", "studio/src/Workflows/Client"])
+          picked == ["modules/Decisions/studio/Decisions/Client", "studio/examples/host", "studio/src/Hosting/Ui", "studio/src/Workflows/Client"])
     check("an extension's Client package is selected by its own path",
-          studio_selection(["extensions/Decisions/studio/Decisions/Client/src/x.ts"], members)[0] == ["extensions/Decisions/studio/Decisions/Client"])
+          studio_selection(["modules/Decisions/studio/Decisions/Client/src/x.ts"], members)[0] == ["modules/Decisions/studio/Decisions/Client"])
     picked, why = studio_selection(["studio/tsconfig.base.json"], members)
     check("a shared Studio root file selects every package with tests", len(picked) == 4 and "tsconfig.base.json" in why)
     for path in ("studio/README.md", "studio/src/Hosting/Ui/README.md", "studio/docs/guide.md", "studio/tests/browser/a.spec.ts",
-                 "studio/src/Hosting/Elsa.Studio.Hosting.csproj", "essentials/src/A/A.cs"):
+                 "studio/src/Hosting/Elsa.Studio.Hosting.csproj", "foundation/A/src/A.cs"):
         check(f"no vitest suite for {path}", studio_selection([path], members) == ([], ""))
     studio_entry = {"project": "studio/src/Hosting/Ui", "tier": "studio", "suite": "", "env": {}, "package": "@x/ui"}
     with tempfile.TemporaryDirectory() as directory:

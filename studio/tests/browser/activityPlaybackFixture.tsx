@@ -1,9 +1,9 @@
 import { useMemo, useState } from "react";
 import { createRoot } from "react-dom/client";
 import type { StudioEndpointContext } from "@elsa-workflows/studio-sdk";
-import { ActivityPlaybackControls } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/runs/playback/ActivityPlaybackControls";
-import { useActivityPlayback } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/runs/playback/useActivityPlayback";
-import type { PlaybackPage } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/runs/playback/activityPlaybackApi";
+import { ActivityPlaybackControls } from "../../../modules/Workflows/studio/Elsa.Studio.Workflows/Client/src/runs/playback/ActivityPlaybackControls";
+import { useActivityPlayback } from "../../../modules/Workflows/studio/Elsa.Studio.Workflows/Client/src/runs/playback/useActivityPlayback";
+import type { PlaybackPage } from "../../../modules/Workflows/studio/Elsa.Studio.Workflows/Client/src/runs/playback/activityPlaybackApi";
 import "../../ui/src/styles.css";
 import { setAppearanceMode } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/appearance";
 

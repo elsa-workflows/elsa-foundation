@@ -1,0 +1,64 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- NativeExecutableMapper's checks: compiled executables, built as publishing compiles them, mapped onto the Native
+       model and through published Actor runs. Coordinator cases use the in-memory publication stores. -->
+  <PropertyGroup>
+    <IsTestProject>true</IsTestProject>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <!-- EngineWorkerClusterTests starts this assembly as a process per host. -->
+    <GenerateProgramFile>false</GenerateProgramFile>
+  </PropertyGroup>
+  <ItemGroup>
+    <Using Include="Elsa.Workflows.Engine.Hosting.TestSupport" />
+    <ProjectReference Include="../TestSupport/Elsa.Workflows.Engine.Hosting.TestSupport.csproj" />
+    <ProjectReference Include="../../../../tests/Testing/Elsa.Testing.csproj" />
+    <ProjectReference Include="../../../../modules/Activities/src/DispatchWorkflow/Design/Elsa.Activities.DispatchWorkflow.Design.csproj" />
+    <ProjectReference Include="../../../../modules/Activities/src/Testing/Elsa.Activities.Testing.csproj" />
+    <ProjectReference Include="../../../../modules/Activities/src/Flowchart/Elsa.Activities.Flowchart.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="xunit" />
+    <PackageReference Include="xunit.runner.visualstudio" />
+    <PackageReference Include="Xunit.SkippableFact" />
+    <PackageReference Include="Microsoft.Extensions.TimeProvider.Testing" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Include="../../Runtime/Persistence/EntityFrameworkCore/Tests/HeldExecutables.cs" Link="HeldExecutables.cs" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../../../modules/Activities/src/ControlFlow/Elsa.Activities.ControlFlow.csproj" />
+    <ProjectReference Include="../../../../modules/Activities/src/Graph/Runtime/Elsa.Activities.Graph.Runtime.csproj" />
+    <ProjectReference Include="../../../../modules/Activities/src/Sequence/Elsa.Activities.Sequence.csproj" />
+    <ProjectReference Include="../../../../modules/Activities/src/Scheduling/Elsa.Activities.Scheduling.csproj" />
+    <ProjectReference Include="../../../../modules/Activities/src/Scripting/Elsa.Activities.Scripting.csproj" />
+    <ProjectReference Include="../../../../modules/Activities/src/Primitives/Elsa.Activities.Primitives.csproj" />
+    <ProjectReference Include="../../../src/Runtime/PreparedSchedules/Elsa.Workflows.Runtime.PreparedSchedules.csproj" />
+    <ProjectReference Include="../../../src/Serving/Elsa.Workflows.Engine.Serving.csproj" />
+    <ProjectReference Include="../../../../modules/Workflows/src/Runtime/Hosting/Elsa.Workflows.Runtime.Hosting.csproj" />
+    <ProjectReference Include="../../../src/Runtime/Persistence/Artifacts/EntityFrameworkCore/Elsa.Workflows.Runtime.Persistence.Artifacts.EntityFrameworkCore.csproj" />
+    <ProjectReference Include="../../../src/Runtime/Persistence/Standalone/EntityFrameworkCore/Elsa.Workflows.Runtime.Persistence.Standalone.EntityFrameworkCore.csproj" />
+    <ProjectReference Include="../../../../modules/Workflows/src/Runtime/Api/Elsa.Workflows.Runtime.Api/Elsa.Workflows.Runtime.Api.csproj" />
+    <ProjectReference Include="../../../../modules/Workflows/src/Runtime/Api/StandaloneTriggers/Elsa.Workflows.Runtime.Api.StandaloneTriggers.csproj" />
+    <ProjectReference Include="../../../../modules/Workflows/src/Publishing/Api/Elsa.Workflows.Publishing.Api.csproj" />
+    <ProjectReference Include="../../../../modules/Workflows/src/Publishing/Persistence/EntityFrameworkCore/Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.csproj" />
+    <ProjectReference Include="../../../src/Hosting/Elsa.Workflows.Engine.Hosting.csproj" />
+    <ProjectReference Include="../../TestSupport/Elsa.Workflows.Engine.TestSupport.csproj" />
+    <ProjectReference Include="../../../../foundation/Events/src/Elsa.Events/Elsa.Events.csproj" />
+    <ProjectReference Include="../../../../foundation/Expressions/src/Elsa.Expressions/Elsa.Expressions.csproj" />
+    <ProjectReference Include="../../../../foundation/Expressions/src/JavaScript/Elsa.Expressions.JavaScript/Elsa.Expressions.JavaScript.csproj" />
+    <ProjectReference Include="../../../../foundation/Expressions/src/JavaScript/Jint/Elsa.Expressions.JavaScript.Jint.csproj" />
+    <ProjectReference Include="../../../../foundation/Expressions/src/Liquid/Elsa.Expressions.Liquid.csproj" />
+    <ProjectReference Include="../../../../foundation/Locking/src/FileSystem/Elsa.Locking.FileSystem.csproj" />
+    <ProjectReference Include="../../../../foundation/Serialization/src/SystemText/Elsa.Serialization.SystemText.csproj" />
+    <ProjectReference Include="../../../../modules/UserTasks/src/Elsa.UserTasks/Elsa.UserTasks.csproj" />
+    <ProjectReference Include="../../../../foundation/Tasks/src/Elsa.Tasks/Elsa.Tasks.csproj" />
+    <ProjectReference Include="../../../src/Runtime/Publications/Elsa.Workflows.Runtime.Publications.csproj" />
+    <ProjectReference Include="../../../../modules/Http/src/Elsa.Http/Elsa.Http.csproj" />
+    <ProjectReference Include="../../../../modules/Http/src/Elsa.Workflows.Runtime.Http/Elsa.Workflows.Runtime.Http.csproj" />
+    <ProjectReference Include="../../../../modules/Http/src/Elsa.Activities.Http/Elsa.Activities.Http.csproj" />
+    <ProjectReference Include="../../../../modules/Connections/src/Workflows/Elsa.Connections.Workflows.csproj" />
+    <ProjectReference Include="../../../../modules/Decisions/src/Workflows/Actor/Elsa.Decisions.Workflows.Actor.csproj" />
+    <ProjectReference Include="../../../../modules/Secrets/src/Elsa.Secrets/Elsa.Secrets.csproj" />
+  </ItemGroup>
+</Project>

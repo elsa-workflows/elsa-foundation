@@ -1,0 +1,35 @@
+# The workflow engine
+
+The engine runs published workflows. It keeps every run as one durable actor: messages come into its inbox, a turn handles
+them, and one database commit saves the new state, the timers, the jobs and the messages to others.
+
+| Project | What it does |
+|---|---|
+| `Elsa.Activities.Contracts` | What an activity is written against |
+| `Elsa.Workflows.Runtime.Core` | What the modules may use of the engine: executables, runs and their inspection |
+| `Elsa.Workflows.Engine.Contracts` | The contract between the engine and an execution model, and the calls into the engine: start, send, read |
+| `Elsa.Workflows.Engine` | Inbox, commits, timers, jobs and journal (`Durable`); which node owns which run (`Partitions`); a node's schedule and lifetime (`Nodes`). It names no database |
+| `Elsa.Workflows.Engine.Model` | The rules of a workflow turn, without I/O |
+| `Elsa.Workflows.Runtime.Graph` | The rules of a flowchart, which the model uses |
+| `Elsa.Workflows.Engine.Persistence.EntityFrameworkCore` | The stores, in EF Core, for every database |
+| `Elsa.Workflows.Engine.Persistence.{PostgreSql,Sqlite}` | What one database needs, with its driver |
+| `Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore` | The tables and their migrations, as the EF module `Engine` |
+| `Elsa.Workflows.Engine.Serving` | Turns a published executable into a workflow of the model, and holds what a host serves |
+| `Elsa.Workflows.Engine.Hosting` | The shell feature that runs the engine in a host |
+
+The HTTP API of runs and the feature for web hosts are in the Workflows module: `Elsa.Workflows.Runtime.Api` and
+`Elsa.Workflows.Runtime.Hosting`.
+
+A host starts the engine with one of the two features. A program that brings its own execution model uses the contracts and a
+database package: it opens an installed store, registers an actor type and starts a node. `BoundScope`, which binds calls to a
+tenant, can only be made by `Elsa.Workflows.Engine.Hosting`, so a caller can't choose its own tenant.
+
+A host applies the migrations in its Prepare phase. When you change a table, change the EF model and add a migration with
+`tools/ef/generate-module-migrations.sh`.
+
+Read more:
+
+- [How a workflow executes](../docs/how-a-workflow-executes.md)
+- [The contract in full](../docs/architecture/foundation-contract.md)
+- [Storage behind one contract, ADR 0102](../docs/adr/0102-the-engine-uses-standard-ef-persistence-behind-one-storage-contract.md)
+- [Engine checks](tests/README.md)

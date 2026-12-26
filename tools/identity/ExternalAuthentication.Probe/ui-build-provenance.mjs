@@ -9,7 +9,7 @@ import { absoluteToolPath, assertToolchain, captureToolchain, isExecutableIdenti
 const repo = resolve(import.meta.dirname, "../../..");
 const studioBin = "studio/src/apps/Elsa.Studio.Workbench.Host/bin/Debug/net10.0";
 const probeProject = "tools/identity/ExternalAuthentication.Probe/ExternalAuthentication.Probe.csproj";
-const moduleRoot = "extensions/Identity/studio/Elsa.Studio.Identity.ExternalAuthentication/wwwroot";
+const moduleRoot = "modules/Identity/studio/Elsa.Studio.Identity.ExternalAuthentication/wwwroot";
 // Each independently owned composed shard retains the existing command and cleanup budgets.
 const studioTimeoutMinutes = 80;
 const marker = "elsa-external-auth-ui-build/v1";

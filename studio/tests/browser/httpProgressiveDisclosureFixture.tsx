@@ -1,9 +1,9 @@
 import React, { useState } from "react";
-import { ActivityPropertiesPanel } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/activity-properties/ActivityPropertiesPanel";
+import { ActivityPropertiesPanel } from "../../../modules/Workflows/studio/Elsa.Studio.Workflows/Client/src/activity-properties/ActivityPropertiesPanel";
 import { builtInPropertyEditors } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/propertyEditors";
 import { createEndpointContext, type StudioActivityDescriptor, type StudioExpressionEditorContribution } from "@elsa-workflows/studio-sdk";
-import { ConnectionPickerEditor } from "../../../extensions/Connections/studio/Elsa.Studio.Connections/Client/src/ConnectionPickerEditor";
-import type { ActivityNode } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/workflow-model/workflowTypes";
+import { ConnectionPickerEditor } from "../../../modules/Connections/studio/Elsa.Studio.Connections/Client/src/ConnectionPickerEditor";
+import type { ActivityNode } from "../../../modules/Workflows/studio/Elsa.Studio.Workflows/Client/src/workflow-model/workflowTypes";
 
 const endpointContext = createEndpointContext(window.location.origin);
 

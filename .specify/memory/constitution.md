@@ -17,7 +17,7 @@ Approval: Sipke Schoorstra, 2026-12-24 (ADR 0103).
 
 ## Gate index
 
-The framework Gate index applies. Elsa-specific gates with an automated check (tests in `essentials/tests/Architecture/Tests/`, or the generator check named); every other gate is on [docs/contributing/review-checklist.md](../../docs/contributing/review-checklist.md).
+The framework Gate index applies. Elsa-specific gates with an automated check (tests in `tests/Architecture/Tests/`, or the generator check named); every other gate is on [docs/contributing/review-checklist.md](../../docs/contributing/review-checklist.md).
 
 | § | Gate | Check |
 |---|---|---|
@@ -35,7 +35,7 @@ The framework Gate index applies. Elsa-specific gates with an automated check (t
 
 ### §E2.1 The Elsa domain tree
 
-The pinned root-level domains (D1): `Elsa.Activities`, `Elsa.Agent`, `Elsa.Api`, `Elsa.Attention`, `Elsa.Decisions`, `Elsa.Diagnostics`, `Elsa.Etl`, `Elsa.Events`, `Elsa.Expressions`, `Elsa.Foundation`, `Elsa.Git`, `Elsa.Http`, `Elsa.Locking`, `Elsa.Mediator`, `Elsa.Modularity`, `Elsa.Persistence`, `Elsa.Pipelines`, `Elsa.Primitives`, `Elsa.Rules`, `Elsa.Secrets`, `Elsa.Serialization`, `Elsa.Studio`, `Elsa.Tasks`, `Elsa.Weaver`, `Elsa.Workflows.Dashboard`, `Elsa.Workflows.Design`, `Elsa.Workflows.Publishing`, `Elsa.Workflows.Runtime`, `Elsa3`. Purposes: [docs/reference/elsa-domain-tree.md](../../docs/reference/elsa-domain-tree.md); packages: the generated [domain map](https://github.com/elsa-workflows/elsa-foundation/blob/generated-maps/docs/maps/domain-map.md) (published on the `generated-maps` branch). `Elsa.Workbench`, `Elsa.Architecture`, `Elsa.Samples` and `Elsa.Testing` are host and test groupings, not domains.
+The pinned root-level domains (D1): `Elsa.Activities`, `Elsa.Agent`, `Elsa.AI`, `Elsa.Api`, `Elsa.Attention`, `Elsa.Decisions`, `Elsa.Diagnostics`, `Elsa.Etl`, `Elsa.Events`, `Elsa.Expressions`, `Elsa.Foundation`, `Elsa.Git`, `Elsa.Http`, `Elsa.Locking`, `Elsa.Mediator`, `Elsa.Modularity`, `Elsa.Persistence`, `Elsa.Pipelines`, `Elsa.Primitives`, `Elsa.Rules`, `Elsa.Secrets`, `Elsa.Serialization`, `Elsa.Studio`, `Elsa.Tasks`, `Elsa.Workflows.Dashboard`, `Elsa.Workflows.Design`, `Elsa.Workflows.Publishing`, `Elsa.Workflows.Runtime`, `Elsa3`. Purposes: [docs/reference/elsa-domain-tree.md](../../docs/reference/elsa-domain-tree.md); packages: the generated [domain map](https://github.com/elsa-workflows/elsa-foundation/blob/generated-maps/docs/maps/domain-map.md) (published on the `generated-maps` branch). `Elsa.Workbench`, `Elsa.Architecture`, `Elsa.Samples` and `Elsa.Testing` are host and test groupings, not domains.
 
 ### §E2.2 Workflows.Design ↔ Workflows.Runtime bounded-context split
 
@@ -88,7 +88,7 @@ Every activity the design-time picker can show is a persisted `ActivityDefinitio
 
 ## §E5 Elsa packaging and versioning
 
-**framework §2.13 — Elsa specialization.** `server/apps/Elsa.Workbench.Host` is a development and demo host, not the product; it publishes as `elsaworkflows/elsa-workbench`. A clean product host is a product specification, and the `Elsa.Server` name and `elsaworkflows/elsa-server` image are reserved for it.
+**framework §2.13 — Elsa specialization.** `hosts/src/Elsa.Workbench.Host` is a development and demo host, not the product; it publishes as `elsaworkflows/elsa-workbench`. A clean product host is a product specification, and the `Elsa.Server` name and `elsaworkflows/elsa-server` image are reserved for it.
 
 **One version line until GA** ([ADR 0080 D4](../../docs/adr/0080-elsa-4-simplification-decisions.md#d4--pre-ga-cleanup)): every package shares one version line until 4.0 GA; post-GA versioning is revisited once #2576 retires Line A. **Versions are computed, not authored:** no project hand-maintains `<Version>`, `VersionPrefix`, `VersionSuffix` or `PackageVersion`; `PackageVersioning.props` derives each package's version. **Dependency ranges on this repository's own packages carry an upper bound at the next major**. **Version magnitude** is to be enforced mechanically against the last released baseline: a bump smaller than the detected API delta fails (not yet built; ApiCompat is a separate issue). **Nuplane:** Strategy B per framework §3; a domain's `.Core` is not host-pinned, because a clean host carries no domains, and Nuplane promotes it to a shared assembly within that domain's subtree when the domain is installed, first- and third-party alike. Strategy A is not the default but not excluded. Small-project audit and reversibility notes: [elsa-worked-examples](../../docs/reference/elsa-worked-examples.md#elsa-packaging).
 
@@ -103,9 +103,9 @@ Every activity the design-time picker can show is a persisted `ActivityDefinitio
 - **R5** Concrete domain nouns over borrowed infra metaphors; kept jargon (`Quiesce`, `Passivation`, `ControlPlane`, `Nuplane`) MUST have a `docs/glossary/elsa.md` entry.
 - **R6** One concept, one head noun; the head makes the distinction.
 - **R7** Default-implementation prefixes `Default…`, `InMemory…`, `Noop…` and the provider prefix `Ef…`.
-- **R8** `Agent` is reserved for user-defined agents (the `Elsa.Agent` domain) and `Weaver` for the Studio assistant (the `Elsa.Weaver` domain); workflow-execution roles use `Actor`/`Worker`/`Host`.
+- **R8** `Agent` is reserved for user-defined agents (the `Elsa.Agent` domain) and `Assistant` for the assistant in Studio (the `Elsa.AI` domain); workflow-execution roles use `Actor`/`Worker`/`Host`.
 
-**Exceptions:** provenance `Source…` names, OpenTelemetry `ActivitySource` mirrors and the existing origin-value `…Source` types; the serialized single-payload `…Response` types in `Elsa.Weaver.Api` and `Elsa.Foundation.Identity.Api`; older `…State` enums with serialized values; the scheduler `…WorkHandler` family. New and renamed types conform or record an explicit exception. **Protected names (NM-14):** `Bookmark`, `Trigger`, `Incident`, `Outbox`, `Checkpoint`, `WorkItem`, `Hold`, `PauseGate`, `Envelope` and `Slot` are exempt from shortening pressure.
+**Exceptions:** provenance `Source…` names, OpenTelemetry `ActivitySource` mirrors and the existing origin-value `…Source` types; the serialized single-payload `…Response` types in `Elsa.AI.Api` and `Elsa.Foundation.Identity.Api`; older `…State` enums with serialized values; the scheduler `…WorkHandler` family. New and renamed types conform or record an explicit exception. **Protected names (NM-14):** `Bookmark`, `Trigger`, `Incident`, `Outbox`, `Checkpoint`, `WorkItem`, `Hold`, `PauseGate`, `Envelope` and `Slot` are exempt from shortening pressure.
 
 ## §E7 CI test tiers
 

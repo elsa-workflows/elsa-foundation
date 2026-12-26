@@ -1,6 +1,6 @@
 {
   "//": "Curated DEMO shell composition for the docker-compose reference stack.",
-  "//_purpose": "Mounted into the Elsa.Workbench container at /app/shells.json. It replaces the repo default (SQLite) composition with the EF Core persistence features bound to PostgreSQL. The repo default server/apps/Elsa.Workbench.Host/shells.json remains the local SQLite composition.",
+  "//_purpose": "Mounted into the Elsa.Workbench container at /app/shells.json. It replaces the repo default (SQLite) composition with the EF Core persistence features bound to PostgreSQL. The repo default hosts/src/Elsa.Workbench.Host/shells.json remains the local SQLite composition.",
   "//_persistence": "Elsa:Persistence:EntityFramework:Provider selects PostgreSQL for every EF module, the ones shells.Production.json adds included, and each resolves its connection from ConnectionStrings:Elsa, which docker-compose.yml supplies as ConnectionStrings__Elsa. Each module owns its own migrations and history table and applies them when the shell activates. A host that wants a module on its own database sets ConnectionString on that feature, except that IdentityIamEntityFrameworkCore and FoundationIdentityAspNetCoreIdentityEntityFrameworkCore bind one shared context and must carry identical provider, connection, schema and pooling settings or activation fails. The workflow engine is not such a module: it names its provider and its own database.",
   "//_recoverykey": "The Workbench container reads the cursor key and the dedicated Actor database connection from docker-compose.yml.",
   "//_identity": "First-party sign-in mirrors the repo default composition: the identity API and the ASP.NET Core Identity login provider are composed here, while shells.Production.json supplies the admin seed and OpenIddict token issuance. The seed password and the token signing key are secrets that overlay blanks or requires, so docker-compose.yml supplies them as environment variables.",
@@ -35,8 +35,8 @@
           "Events": {},
           "Expressions": {},
           "FileSystemDistributedLocking": {},
-          "Weaver": {},
-          "WeaverApi": {},
+          "Assistant": {},
+          "AssistantApi": {},
           "FoundationIdentityAbstractions": {},
           "FoundationIdentityApi": {},
           "FoundationIdentityAspNetCoreIdentity": {
@@ -48,9 +48,9 @@
           "FoundationIdentityOidc": {
             "IsDefault": false
           },
-          "WeaverWorkflows": {},
-          "WeaverWorkflowsRuntime": {},
-          "WeaverGitHubCopilot": {
+          "AssistantWorkflows": {},
+          "AssistantWorkflowsRuntime": {},
+          "AssistantGitHubCopilot": {
             "Enabled": true,
             "GitHubTokenEnvironmentVariable": "COPILOT_GITHUB_TOKEN",
             "Model": "auto",
@@ -105,11 +105,11 @@
           "WorkflowsDesignApi": {},
           "WorkflowsPublishing": {},
           "WorkflowsPublishingApi": {},
-          "KernelActivitiesHttp": {},
-          "WorkflowsRuntimeKernelRetainedApi": {},
+          "ActivitiesHttp": {},
+          "WorkflowsRuntimeApi": {},
           "UserTasksRuntime": {},
-          "WorkflowsRuntimeKernelUserTasksApi": {},
-          "WorkflowsRuntimeKernelHosting": {
+          "WorkflowsRuntimeUserTasksApi": {},
+          "WorkflowsRuntimeHosting": {
             "Provider": "PostgreSql"
           },
           "WorkflowsRuntimeArtifactsEntityFrameworkCorePersistence": {
@@ -118,7 +118,7 @@
           },
           "WorkflowsRuntimePublicationEntityFrameworkCorePersistence": {},
           "WorkflowsRuntimeTestScopeEntityFrameworkCorePersistence": {},
-          "KernelActivitiesScheduling": {},
+          "ActivitiesScheduling": {},
           "WorkflowsDashboardRetained": {},
           "WorkflowsDashboardPortfolioEntityFrameworkCore": {}
         },

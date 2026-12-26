@@ -1,14 +1,14 @@
 import { useState } from "react";
 import { createRoot } from "react-dom/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { FormEditorPage } from "../../../extensions/UserTasks/studio/Elsa.Studio.UserTasks/Client/src/FormEditorPage";
-import { FormsPage } from "../../../extensions/UserTasks/studio/Elsa.Studio.UserTasks/Client/src/FormsPage";
-import { basicProvider, type FormDefinition, type FormVersion, type TaskActor, type TaskField, type TaskForm } from "../../../extensions/UserTasks/studio/Elsa.Studio.UserTasks/Client/src/taskApi";
-import { builtInTaskFieldControls } from "../../../extensions/UserTasks/studio/Elsa.Studio.UserTasks/Client/src/fieldControls";
+import { FormEditorPage } from "../../../modules/UserTasks/studio/Elsa.Studio.UserTasks/Client/src/FormEditorPage";
+import { FormsPage } from "../../../modules/UserTasks/studio/Elsa.Studio.UserTasks/Client/src/FormsPage";
+import { basicProvider, type FormDefinition, type FormVersion, type TaskActor, type TaskField, type TaskForm } from "../../../modules/UserTasks/studio/Elsa.Studio.UserTasks/Client/src/taskApi";
+import { builtInTaskFieldControls } from "../../../modules/UserTasks/studio/Elsa.Studio.UserTasks/Client/src/fieldControls";
 import { createContributionRegistry, studioSlots, type ElsaStudioModuleApi, type StudioUserTaskFieldControlContribution } from "@elsa-workflows/studio-sdk";
 import { StudioField } from "@elsa-workflows/studio-ui";
 import "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/styles.css";
-import "../../../extensions/UserTasks/studio/Elsa.Studio.UserTasks/Client/src/styles.css";
+import "../../../modules/UserTasks/studio/Elsa.Studio.UserTasks/Client/src/styles.css";
 import "./formDesignerFixture.css";
 import { startAppearance } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/appearance";
 

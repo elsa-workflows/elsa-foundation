@@ -79,7 +79,7 @@ docker run -d --name elsa-workbench \
   -e CShells__Shells__default__Features__FoundationIdentityAspNetCoreIdentity__AllowedReturnUrlOrigins__2=http://localhost:14000 \
   -e Elsa__DataProtection__EntityFrameworkCore__Enabled=true \
   -e "Elsa__DataProtection__EntityFrameworkCore__ConnectionString=Data Source=/app/data/data-protection.db" \
-  -e CShells__Shells__default__Features__WorkflowsRuntimeKernelHosting__SqlitePath=/app/data/elsa-workbench-actors.db \
+  -e CShells__Shells__default__Features__WorkflowsRuntimeHosting__SqlitePath=/app/data/elsa-workbench-actors.db \
   -e "ConnectionStrings__Elsa=Data Source=/app/data/elsa.db" \
   -v elsa-workbench-packages:/app/packages \
   -v elsa-data:/app/data \
@@ -137,7 +137,7 @@ no `"Enabled": false` convention:
       "default": {
         "Name": "default",
         "Features": {
-          "KernelActivitiesHttp": {},                          // enabled, default config
+          "ActivitiesHttp": {},                          // enabled, default config
           "FastEndpoints": { "EndpointRoutePrefix": "" } // enabled, with settings
           // "WeatherForecastSample" absent => disabled
         }
@@ -222,7 +222,7 @@ definitions folder and enable the `JsonWorkflowReconciliation` feature:
 Each `*.json` file is an array of workflow-version envelopes; **pin `definitionId`** in every envelope
 (an omitted id is regenerated per restart, duplicating the definition) and name each activity by its type
 and version, such as `Elsa.WriteLine@4.0.0`. The authoring rules are in the
-[feature README](../essentials/src/Workflows/Design/Reconciliation/Json/README.md).
+[feature README](../modules/Workflows/src/Design/Reconciliation/Json/README.md).
 
 > **Readiness:** deployment completes during shell activation. Wait on **`GET /health/ready`**
 > (200 = every definition imported and, with `PublishOnReconcile`, published). `GET /` returns 200

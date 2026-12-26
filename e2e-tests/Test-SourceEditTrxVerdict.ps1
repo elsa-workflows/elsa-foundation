@@ -14,7 +14,7 @@ function New-TestTrx {
         [int] $ErrorCount = 0,
         [int] $Total = 1,
         [int] $Executed = 1,
-        [string] $TestName = 'Elsa.Workflows.Runtime.KernelHost.Tests.WriteLineBoundInputExecutionTests.WriteLine_writes_its_text'
+        [string] $TestName = 'Elsa.Workflows.Engine.Hosting.Tests.WriteLineBoundInputExecutionTests.WriteLine_writes_its_text'
     )
         @"
 <TestRun>

@@ -1,136 +1,921 @@
 <Solution>
-  <Folder Name="/extensions/" />
-  <Folder Name="/extensions/Agent/" />
-  <Folder Name="/extensions/Weaver/" />
-  <Folder Name="/extensions/Weaver/src/">
-    <Project Path="extensions/Weaver/src/Dashboard/Elsa.Weaver.Dashboard.csproj" />
-    <Project Path="extensions/Weaver/src/Elsa.Weaver/Elsa.Weaver.csproj" />
-    <Project Path="extensions/Weaver/src/Anthropic/Elsa.Weaver.Anthropic.csproj" />
-    <Project Path="extensions/Weaver/src/Api/Elsa.Weaver.Api.csproj" />
-    <Project Path="extensions/Weaver/src/Core/Elsa.Weaver.Core.csproj" />
-    <Project Path="extensions/Weaver/src/GitHubCopilot/Elsa.Weaver.GitHubCopilot.csproj" />
+  <Folder Name="/engine/" />
+  <Folder Name="/engine/src/">
+    <Project Path="engine/src/Contracts/Elsa.Workflows.Engine.Contracts.csproj" />
+    <Project Path="engine/src/Elsa.Workflows.Engine/Elsa.Workflows.Engine.csproj" />
+    <Project Path="engine/src/Hosting/Elsa.Workflows.Engine.Hosting.csproj" />
+    <Project Path="engine/src/Model/Elsa.Workflows.Engine.Model.csproj" />
+    <Project Path="engine/src/Serving/Elsa.Workflows.Engine.Serving.csproj" />
   </Folder>
-  <Folder Name="/extensions/Weaver/src/Persistence/">
-    <Project Path="extensions/Weaver/src/Persistence/EntityFrameworkCore/Elsa.Weaver.Persistence.EntityFrameworkCore.csproj" />
+  <Folder Name="/engine/src/Activities/">
+    <Project Path="engine/src/Activities/Contracts/Elsa.Activities.Contracts.csproj" />
   </Folder>
-  <Folder Name="/extensions/Agent/src/">
-    <Project Path="extensions/Agent/src/Connections/Elsa.Agent.Connections.csproj" />
-    <Project Path="extensions/Agent/src/Anthropic/Elsa.Agent.Anthropic.csproj" />
-    <Project Path="extensions/Agent/src/Api/Elsa.Agent.Api.csproj" />
-    <Project Path="extensions/Agent/src/AzureOpenAI/Elsa.Agent.AzureOpenAI.csproj" />
-    <Project Path="extensions/Agent/src/OpenAI/Elsa.Agent.OpenAI.csproj" />
-    <Project Path="extensions/Agent/src/Core/Elsa.Agent.Core.csproj" />
-    <Project Path="extensions/Agent/src/Design/Elsa.Agent.Design.csproj" />
-    <Project Path="extensions/Agent/src/JsonSchema/Elsa.Agent.JsonSchema.csproj" />
+  <Folder Name="/engine/src/Persistence/">
+    <Project Path="engine/src/Persistence/EntityFrameworkCore/Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.csproj" />
+    <Project Path="engine/src/Persistence/PostgreSql/Elsa.Workflows.Engine.Persistence.PostgreSql.csproj" />
+    <Project Path="engine/src/Persistence/Sqlite/Elsa.Workflows.Engine.Persistence.Sqlite.csproj" />
   </Folder>
-  <Folder Name="/extensions/Agent/src/Inspection/">
+  <Folder Name="/engine/src/Persistence/Schema/">
+    <Project Path="engine/src/Persistence/Schema/EntityFrameworkCore/Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.csproj" />
   </Folder>
-  <Folder Name="/extensions/Agent/src/Persistence/">
-    <Project Path="extensions/Agent/src/Persistence/EntityFrameworkCore/Elsa.Agent.Persistence.EntityFrameworkCore.csproj" />
+  <Folder Name="/engine/src/Runtime/">
+    <Project Path="engine/src/Runtime/Core/Elsa.Workflows.Runtime.Core.csproj" />
+    <Project Path="engine/src/Runtime/Graph/Elsa.Workflows.Runtime.Graph.csproj" />
+    <Project Path="engine/src/Runtime/JavaScript/Elsa.Workflows.Runtime.JavaScript.csproj" />
+    <Project Path="engine/src/Runtime/PreparedSchedules/Elsa.Workflows.Runtime.PreparedSchedules.csproj" />
+    <Project Path="engine/src/Runtime/Publications/Elsa.Workflows.Runtime.Publications.csproj" />
   </Folder>
-  <Folder Name="/extensions/Weaver/src/Workflows/">
-    <Project Path="extensions/Weaver/src/Workflows/Elsa.Weaver.Workflows/Elsa.Weaver.Workflows.csproj" />
-    <Project Path="extensions/Weaver/src/Workflows/Runtime/Elsa.Weaver.Workflows.Runtime.csproj" />
+  <Folder Name="/engine/src/Runtime/Inspection/">
+    <Project Path="engine/src/Runtime/Inspection/Core/Elsa.Workflows.Runtime.Inspection.Core.csproj" />
   </Folder>
-  <Folder Name="/extensions/Weaver/tests/Dashboard/">
-    <Project Path="extensions/Weaver/tests/Dashboard/Tests/Elsa.Weaver.Dashboard.Tests.csproj" />
+  <Folder Name="/engine/src/Runtime/Persistence/">
+    <Project Path="engine/src/Runtime/Persistence/Elsa.Workflows.Runtime.Persistence/Elsa.Workflows.Runtime.Persistence.csproj" />
   </Folder>
-  <Folder Name="/extensions/Weaver/tests/">
-    <Project Path="extensions/Weaver/tests/Tests/Elsa.Weaver.Tests.csproj" />
+  <Folder Name="/engine/src/Runtime/Persistence/Artifacts/">
+    <Project Path="engine/src/Runtime/Persistence/Artifacts/EntityFrameworkCore/Elsa.Workflows.Runtime.Persistence.Artifacts.EntityFrameworkCore.csproj" />
   </Folder>
-  <Folder Name="/extensions/Weaver/tests/Persistence/">
-    <Project Path="extensions/Weaver/tests/Persistence/Tests/Elsa.Weaver.Persistence.Tests.csproj" />
-    <Project Path="extensions/Weaver/tests/Persistence/ProviderTests/Elsa.Weaver.Persistence.ProviderTests.csproj" />
+  <Folder Name="/engine/src/Runtime/Persistence/Schema/">
+    <Project Path="engine/src/Runtime/Persistence/Schema/EntityFrameworkCore/Elsa.Workflows.Runtime.Persistence.Schema.EntityFrameworkCore.csproj" />
   </Folder>
-  <Folder Name="/extensions/Weaver/tests/Workflows/" />
-  <Folder Name="/extensions/Weaver/tests/Workflows/Runtime/">
-    <Project Path="extensions/Weaver/tests/Workflows/Runtime/Tests/Elsa.Weaver.Workflows.Runtime.Tests.csproj" />
+  <Folder Name="/engine/src/Runtime/Persistence/Standalone/">
+    <Project Path="engine/src/Runtime/Persistence/Standalone/EntityFrameworkCore/Elsa.Workflows.Runtime.Persistence.Standalone.EntityFrameworkCore.csproj" />
   </Folder>
-  <Folder Name="/extensions/Agent/tests/">
-    <Project Path="extensions/Agent/tests/Tests/Elsa.Agent.Tests.csproj" />
+  <Folder Name="/engine/tests/">
+    <Project Path="engine/tests/SampleActors/Elsa.Workflows.Engine.SampleActors.csproj" />
+    <Project Path="engine/tests/Simulation/Elsa.Workflows.Engine.Simulation.csproj" />
+    <Project Path="engine/tests/TestSupport/Elsa.Workflows.Engine.TestSupport.csproj" />
   </Folder>
-  <Folder Name="/extensions/Elsa3/" />
-  <Folder Name="/extensions/Elsa3/tests/" />
-  <Folder Name="/extensions/Elsa3/src/">
-    <Project Path="extensions/Elsa3/src/Mapping/Elsa3.Mapping.csproj" />
-    <Project Path="extensions/Elsa3/src/Models/Elsa3.Models.csproj" />
+  <Folder Name="/engine/tests/Activities/" />
+  <Folder Name="/engine/tests/Activities/Contracts/">
+    <Project Path="engine/tests/Activities/Contracts/Tests/Elsa.Activities.Contracts.Tests.csproj" />
   </Folder>
-  <Folder Name="/extensions/Elsa3/src/Activities/" />
-  <Folder Name="/extensions/Elsa3/src/Activities/Design/" />
-  <Folder Name="/extensions/Elsa3/src/Activities/Design/Import/">
-    <Project Path="extensions/Elsa3/src/Activities/Design/Import/Elsa3.Activities.Design.Import/Elsa3.Activities.Design.Import.csproj" />
-    <Project Path="extensions/Elsa3/src/Activities/Design/Import/Publishing/Elsa3.Activities.Design.Import.Publishing.csproj" />
-    <Project Path="extensions/Elsa3/src/Activities/Design/Import/Reconciliation/Elsa3.Activities.Design.Import.Reconciliation.csproj" />
+  <Folder Name="/engine/tests/Hosting/">
+    <Project Path="engine/tests/Hosting/TestSupport/Elsa.Workflows.Engine.Hosting.TestSupport.csproj" />
+    <Project Path="engine/tests/Hosting/Tests/Elsa.Workflows.Engine.Hosting.Tests.csproj" />
   </Folder>
-  <Folder Name="/extensions/Elsa3/src/Activities/Design/Import/Persistence/">
-    <Project Path="extensions/Elsa3/src/Activities/Design/Import/Persistence/EntityFrameworkCore/Elsa3.Activities.Design.Import.Persistence.EntityFrameworkCore.csproj" />
+  <Folder Name="/engine/tests/Model/">
+    <Project Path="engine/tests/Model/Checks/Elsa.Workflows.Engine.Model.Checks.csproj" />
+    <Project Path="engine/tests/Model/TestActivities/Elsa.Workflows.Engine.Model.TestActivities.csproj" />
   </Folder>
-  <Folder Name="/extensions/Elsa3/src/Mapping/" />
-  <Folder Name="/extensions/Elsa3/src/Migration/">
-    <Project Path="extensions/Elsa3/src/Migration/Cli/Elsa3.Migration.Cli.csproj" />
-    <Project Path="extensions/Elsa3/src/Migration/Tooling/Elsa3.Migration.Tooling.csproj" />
+  <Folder Name="/engine/tests/Model/Migration/">
+    <Project Path="engine/tests/Model/Migration/Checks/Elsa.Workflows.Engine.Model.Migration.Checks.csproj" />
+    <Project Path="engine/tests/Model/Migration/SelectionFixture/Elsa.Workflows.Engine.Model.Migration.SelectionFixture.csproj" />
+    <Project Path="engine/tests/Model/Migration/SqliteFixture/Elsa.Workflows.Engine.Model.Migration.SqliteFixture.csproj" />
   </Folder>
-  <Folder Name="/extensions/Elsa3/tests/Activities/" />
-  <Folder Name="/extensions/Elsa3/tests/Activities/Design/" />
-  <Folder Name="/extensions/Elsa3/tests/Activities/Design/Import/" />
-  <Folder Name="/extensions/Elsa3/tests/Activities/Design/Import/Integration/">
-    <Project Path="extensions/Elsa3/tests/Activities/Design/Import/Integration/Tests/Elsa3.Activities.Design.Import.Integration.Tests.csproj" />
+  <Folder Name="/engine/tests/Model/Scopes/">
+    <Project Path="engine/tests/Model/Scopes/Checks/Elsa.Workflows.Engine.Model.Scopes.Checks.csproj" />
   </Folder>
-  <Folder Name="/extensions/Elsa3/tests/Activities/Design/Import/Persistence/" />
-  <Folder Name="/extensions/Elsa3/tests/Activities/Design/Import/Persistence/EntityFrameworkCore/">
-    <Project Path="extensions/Elsa3/tests/Activities/Design/Import/Persistence/EntityFrameworkCore/ProviderTests/Elsa3.Activities.Design.Import.Persistence.EntityFrameworkCore.ProviderTests.csproj" />
-    <Project Path="extensions/Elsa3/tests/Activities/Design/Import/Persistence/EntityFrameworkCore/Tests/Elsa3.Activities.Design.Import.Persistence.EntityFrameworkCore.Tests.csproj" />
+  <Folder Name="/engine/tests/Partitions/">
+    <Project Path="engine/tests/Partitions/Checks/Elsa.Workflows.Engine.Partitions.Checks.csproj" />
   </Folder>
-  <Folder Name="/extensions/Elsa3/tests/Mapping/">
-    <Project Path="extensions/Elsa3/tests/Mapping/Tests/Elsa3.Mapping.Tests.csproj" />
+  <Folder Name="/engine/tests/Persistence/">
+    <Project Path="engine/tests/Persistence/Conformance/Elsa.Workflows.Engine.Persistence.Conformance.csproj" />
+    <Project Path="engine/tests/Persistence/InMemory.Checks/Elsa.Workflows.Engine.Persistence.InMemory.Checks.csproj" />
+    <Project Path="engine/tests/Persistence/InMemory/Elsa.Workflows.Engine.Persistence.InMemory.csproj" />
   </Folder>
-  <Folder Name="/extensions/Elsa3/tests/Migration/">
-    <Project Path="extensions/Elsa3/tests/Migration/Tests/Elsa3.Migration.Tests.csproj" />
+  <Folder Name="/engine/tests/Persistence/EntityFrameworkCore/">
+    <Project Path="engine/tests/Persistence/EntityFrameworkCore/Checks/Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.Checks.csproj" />
+    <Project Path="engine/tests/Persistence/EntityFrameworkCore/Conformance/Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.Conformance.csproj" />
   </Folder>
-  <Folder Name="/extensions/Elsa3/tests/Migration/Fixtures/" />
-  <Folder Name="/extensions/Elsa3/tests/Migration/Fixtures/AcmeFeature/">
-    <Project Path="extensions/Elsa3/tests/Migration/Fixtures/AcmeFeature/Acme.Elsa3MigrationFixture.csproj" />
+  <Folder Name="/engine/tests/Persistence/Schema/">
+    <Project Path="engine/tests/Persistence/Schema/Tests/Elsa.Workflows.Engine.Persistence.Schema.Tests.csproj" />
   </Folder>
-  <Folder Name="/extensions/Integrations/" />
-  <Folder Name="/extensions/Integrations/src/">
-    <Project Path="extensions/Integrations/src/Templates/Elsa.Integrations.Templates.csproj" />
+  <Folder Name="/engine/tests/Runtime/">
+    <Project Path="engine/tests/Runtime/Tests/Elsa.Workflows.Runtime.Tests.csproj" />
   </Folder>
-  <Folder Name="/extensions/Integrations/src/Sdk/">
-    <Project Path="extensions/Integrations/src/Sdk/Elsa.Integrations.Sdk/Elsa.Integrations.Sdk.csproj" />
-    <Project Path="extensions/Integrations/src/Sdk/Elsa.Integrations.Sdk.Testing/Elsa.Integrations.Sdk.Testing.csproj" />
+  <Folder Name="/engine/tests/Runtime/Fixtures/">
+    <Project Path="engine/tests/Runtime/Fixtures/StandaloneTriggerConsumer/IndependentTriggers.Consumer.csproj" />
   </Folder>
-  <Folder Name="/extensions/Integrations/tests/">
-    <Project Path="extensions/Integrations/tests/Tests/Elsa.Integrations.Tests.csproj" />
+  <Folder Name="/engine/tests/Runtime/Graph/">
+    <Project Path="engine/tests/Runtime/Graph/Tests/Elsa.Workflows.Runtime.Graph.Tests.csproj" />
   </Folder>
-  <Folder Name="/extensions/ExtensionBuilder/" />
-  <Folder Name="/extensions/ExtensionBuilder/src/">
-    <Project Path="extensions/ExtensionBuilder/src/Api/Elsa.ExtensionBuilder.Api.csproj" />
+  <Folder Name="/engine/tests/Runtime/Persistence/" />
+  <Folder Name="/engine/tests/Runtime/Persistence/EntityFrameworkCore/">
+    <Project Path="engine/tests/Runtime/Persistence/EntityFrameworkCore/ProviderTests/Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.ProviderTests.csproj" />
+    <Project Path="engine/tests/Runtime/Persistence/EntityFrameworkCore/Tests/Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Tests.csproj" />
   </Folder>
-  <Folder Name="/extensions/ExtensionBuilder/tests/" />
-  <Folder Name="/extensions/ExtensionBuilder/tests/Api/">
-    <Project Path="extensions/ExtensionBuilder/tests/Api/Tests/Elsa.ExtensionBuilder.Api.Tests.csproj" />
+  <Folder Name="/engine/tests/Runtime/Scheduling/">
+    <Project Path="engine/tests/Runtime/Scheduling/Tests/Elsa.Workflows.Runtime.Scheduling.Tests.csproj" />
   </Folder>
-  <Folder Name="/extensions/Integrations/src/Connectors/">
-    <Project Path="extensions/Integrations/src/Connectors/Microsoft365/Elsa.Integrations.Connectors.Microsoft365.csproj" />
-    <Project Path="extensions/Integrations/src/Connectors/OAuth2/Elsa.Integrations.Connectors.OAuth2.csproj" />
-    <Project Path="extensions/Integrations/src/Connectors/Slack/Elsa.Integrations.Connectors.Slack.csproj" />
+  <Folder Name="/foundation/" />
+  <Folder Name="/foundation/Api/" />
+  <Folder Name="/foundation/Api/src/">
+    <Project Path="foundation/Api/src/AspNetCore/Elsa.Api.AspNetCore.csproj" />
   </Folder>
-  <Folder Name="/extensions/Integrations/tests/Connectors/" />
-  <Folder Name="/extensions/Integrations/tests/Connectors/Microsoft365/">
-    <Project Path="extensions/Integrations/tests/Connectors/Microsoft365/Tests/Elsa.Integrations.Connectors.Microsoft365.Tests.csproj" />
+  <Folder Name="/foundation/Api/src/Capabilities/">
+    <Project Path="foundation/Api/src/Capabilities/Core/Elsa.Api.Capabilities.Core.csproj" />
+    <Project Path="foundation/Api/src/Capabilities/Elsa.Api.Capabilities/Elsa.Api.Capabilities.csproj" />
   </Folder>
-  <Folder Name="/extensions/Integrations/tests/Connectors/OAuth2/">
-    <Project Path="extensions/Integrations/tests/Connectors/OAuth2/Tests/Elsa.Integrations.Connectors.OAuth2.Tests.csproj" />
+  <Folder Name="/foundation/Api/tests/" />
+  <Folder Name="/foundation/Api/tests/Capabilities/">
+    <Project Path="foundation/Api/tests/Capabilities/Tests/Elsa.Api.Capabilities.Tests.csproj" />
   </Folder>
-  <Folder Name="/extensions/Integrations/tests/Connectors/Slack/">
-    <Project Path="extensions/Integrations/tests/Connectors/Slack/Tests/Elsa.Integrations.Connectors.Slack.Tests.csproj" />
+  <Folder Name="/foundation/Api/tests/Compatibility/">
+    <Project Path="foundation/Api/tests/Compatibility/Testing/Elsa.Api.Compatibility.Testing.csproj" />
+    <Project Path="foundation/Api/tests/Compatibility/Tests/Elsa.Api.Compatibility.Testing.Tests.csproj" />
+  </Folder>
+  <Folder Name="/foundation/Cluster/" />
+  <Folder Name="/foundation/Cluster/src/">
+    <Project Path="foundation/Cluster/src/Core/Elsa.Cluster.Core.csproj" />
+    <Project Path="foundation/Cluster/src/EntityFrameworkCore/Elsa.Cluster.EntityFrameworkCore.csproj" />
+    <Project Path="foundation/Cluster/src/InProcess/Elsa.Cluster.InProcess.csproj" />
+    <Project Path="foundation/Cluster/src/Readability/Elsa.Cluster.Readability.csproj" />
+  </Folder>
+  <Folder Name="/foundation/Cluster/tests/">
+    <Project Path="foundation/Cluster/tests/Testing/Elsa.Cluster.Testing.csproj" />
+    <Project Path="foundation/Cluster/tests/Tests/Elsa.Cluster.Tests.csproj" />
+  </Folder>
+  <Folder Name="/foundation/Cluster/tests/EntityFrameworkCore/">
+    <Project Path="foundation/Cluster/tests/EntityFrameworkCore/ProviderTests/Elsa.Cluster.EntityFrameworkCore.ProviderTests.csproj" />
+    <Project Path="foundation/Cluster/tests/EntityFrameworkCore/Testing/Elsa.Cluster.EntityFrameworkCore.Testing.csproj" />
+    <Project Path="foundation/Cluster/tests/EntityFrameworkCore/Tests/Elsa.Cluster.EntityFrameworkCore.Tests.csproj" />
+  </Folder>
+  <Folder Name="/foundation/Cluster/tests/Fixtures/">
+    <Project Path="foundation/Cluster/tests/Fixtures/FeedModule/Elsa.Cluster.Fixtures.FeedModule.csproj" />
+    <Project Path="foundation/Cluster/tests/Fixtures/MigratingModule/Elsa.Cluster.Fixtures.MigratingModule.csproj" />
+  </Folder>
+  <Folder Name="/foundation/Cluster/tests/Readability/">
+    <Project Path="foundation/Cluster/tests/Readability/Tests/Elsa.Cluster.Readability.Tests.csproj" />
+  </Folder>
+  <Folder Name="/foundation/DataProtection/" />
+  <Folder Name="/foundation/DataProtection/src/">
+    <Project Path="foundation/DataProtection/src/EntityFrameworkCore/Elsa.Foundation.DataProtection.EntityFrameworkCore.csproj" />
+  </Folder>
+  <Folder Name="/foundation/DataProtection/tests/" />
+  <Folder Name="/foundation/DataProtection/tests/EntityFrameworkCore/">
+    <Project Path="foundation/DataProtection/tests/EntityFrameworkCore/ProviderTests/Elsa.Foundation.DataProtection.EntityFrameworkCore.ProviderTests.csproj" />
+    <Project Path="foundation/DataProtection/tests/EntityFrameworkCore/Tests/Elsa.Foundation.DataProtection.EntityFrameworkCore.Tests.csproj" />
+  </Folder>
+  <Folder Name="/foundation/Events/" />
+  <Folder Name="/foundation/Events/src/">
+    <Project Path="foundation/Events/src/Core/Elsa.Events.Core.csproj" />
+    <Project Path="foundation/Events/src/Elsa.Events/Elsa.Events.csproj" />
+    <Project Path="foundation/Events/src/Strategies/Elsa.Events.Strategies.csproj" />
+  </Folder>
+  <Folder Name="/foundation/Events/tests/">
+    <Project Path="foundation/Events/tests/Tests/Elsa.Events.Tests.csproj" />
+  </Folder>
+  <Folder Name="/foundation/Expressions/" />
+  <Folder Name="/foundation/Expressions/src/">
+    <Project Path="foundation/Expressions/src/Api/Elsa.Expressions.Api.csproj" />
+    <Project Path="foundation/Expressions/src/Core/Elsa.Expressions.Core.csproj" />
+    <Project Path="foundation/Expressions/src/Elsa.Expressions/Elsa.Expressions.csproj" />
+    <Project Path="foundation/Expressions/src/Liquid/Elsa.Expressions.Liquid.csproj" />
+  </Folder>
+  <Folder Name="/foundation/Expressions/src/JavaScript/">
+    <Project Path="foundation/Expressions/src/JavaScript/Core/Elsa.Expressions.JavaScript.Core.csproj" />
+    <Project Path="foundation/Expressions/src/JavaScript/Elsa.Expressions.JavaScript/Elsa.Expressions.JavaScript.csproj" />
+    <Project Path="foundation/Expressions/src/JavaScript/Jint/Elsa.Expressions.JavaScript.Jint.csproj" />
+  </Folder>
+  <Folder Name="/foundation/Expressions/src/JavaScript/Rendering/">
+    <Project Path="foundation/Expressions/src/JavaScript/Rendering/Core/Elsa.Expressions.JavaScript.Rendering.Core.csproj" />
+    <Project Path="foundation/Expressions/src/JavaScript/Rendering/Elsa.Expressions.JavaScript.Rendering/Elsa.Expressions.JavaScript.Rendering.csproj" />
+  </Folder>
+  <Folder Name="/foundation/Expressions/tests/">
+    <Project Path="foundation/Expressions/tests/Testing/Elsa.Expressions.Testing.csproj" />
+    <Project Path="foundation/Expressions/tests/Tests/Elsa.Expressions.Tests.csproj" />
+  </Folder>
+  <Folder Name="/foundation/Expressions/tests/Api/">
+    <Project Path="foundation/Expressions/tests/Api/Tests/Elsa.Expressions.Api.Tests.csproj" />
+  </Folder>
+  <Folder Name="/foundation/Expressions/tests/JavaScript/" />
+  <Folder Name="/foundation/Expressions/tests/JavaScript/Jint/">
+    <Project Path="foundation/Expressions/tests/JavaScript/Jint/Tests/Elsa.Expressions.JavaScript.Jint.Tests.csproj" />
+  </Folder>
+  <Folder Name="/foundation/Hosting/" />
+  <Folder Name="/foundation/Hosting/src/">
+    <Project Path="foundation/Hosting/src/Elsa.Foundation.Hosting/Elsa.Foundation.Hosting.csproj" />
+  </Folder>
+  <Folder Name="/foundation/Hosting/tests/">
+    <Project Path="foundation/Hosting/tests/Tests/Elsa.Foundation.Hosting.Tests.csproj" />
+  </Folder>
+  <Folder Name="/foundation/Identity/" />
+  <Folder Name="/foundation/Identity/src/">
+    <Project Path="foundation/Identity/src/Core/Elsa.Foundation.Identity.Core.csproj" />
+    <Project Path="foundation/Identity/src/Elsa.Foundation.Identity/Elsa.Foundation.Identity.csproj" />
+  </Folder>
+  <Folder Name="/foundation/Locking/" />
+  <Folder Name="/foundation/Locking/src/">
+    <Project Path="foundation/Locking/src/Core/Elsa.Locking.Core.csproj" />
+    <Project Path="foundation/Locking/src/Database/Elsa.Locking.Database.csproj" />
+    <Project Path="foundation/Locking/src/FileSystem/Elsa.Locking.FileSystem.csproj" />
+  </Folder>
+  <Folder Name="/foundation/Locking/tests/">
+    <Project Path="foundation/Locking/tests/Tests/Elsa.Locking.Tests.csproj" />
+  </Folder>
+  <Folder Name="/foundation/Locking/tests/Database/">
+    <Project Path="foundation/Locking/tests/Database/ProviderTests/Elsa.Locking.Database.ProviderTests.csproj" />
+  </Folder>
+  <Folder Name="/foundation/Mediator/" />
+  <Folder Name="/foundation/Mediator/src/">
+    <Project Path="foundation/Mediator/src/Core/Elsa.Mediator.Core.csproj" />
+    <Project Path="foundation/Mediator/src/Elsa.Mediator/Elsa.Mediator.csproj" />
+  </Folder>
+  <Folder Name="/foundation/Mediator/tests/">
+    <Project Path="foundation/Mediator/tests/Tests/Elsa.Mediator.Tests.csproj" />
+  </Folder>
+  <Folder Name="/foundation/Modularity/" />
+  <Folder Name="/foundation/Modularity/src/">
+    <Project Path="foundation/Modularity/src/Api/Elsa.Modularity.Api.csproj" />
+    <Project Path="foundation/Modularity/src/Core/Elsa.Modularity.Core.csproj" />
+    <Project Path="foundation/Modularity/src/EntityFramework/Elsa.Modularity.EntityFramework.csproj" />
+    <Project Path="foundation/Modularity/src/Nuplane/Elsa.Modularity.Nuplane.csproj" />
+    <Project Path="foundation/Modularity/src/Planning/Elsa.Modularity.Planning.csproj" />
+  </Folder>
+  <Folder Name="/foundation/Modularity/tests/">
+    <Project Path="foundation/Modularity/tests/Tests/Elsa.Modularity.Tests.csproj" />
+  </Folder>
+  <Folder Name="/foundation/Modularity/tests/EntityFramework/">
+    <Project Path="foundation/Modularity/tests/EntityFramework/Tests/Elsa.Modularity.EntityFramework.Tests.csproj" />
+  </Folder>
+  <Folder Name="/foundation/Modularity/tests/Planning/">
+    <Project Path="foundation/Modularity/tests/Planning/Tests/Elsa.Modularity.Planning.Tests.csproj" />
+  </Folder>
+  <Folder Name="/foundation/Persistence/" />
+  <Folder Name="/foundation/Persistence/src/">
+    <Project Path="foundation/Persistence/src/Core/Elsa.Persistence.Core.csproj" />
+    <Project Path="foundation/Persistence/src/EntityFramework/Elsa.Persistence.EntityFramework.csproj" />
+    <Project Path="foundation/Persistence/src/Schema/Elsa.Persistence.Schema.csproj" />
+  </Folder>
+  <Folder Name="/foundation/Persistence/tests/" />
+  <Folder Name="/foundation/Persistence/tests/EntityFramework/">
+    <Project Path="foundation/Persistence/tests/EntityFramework/BindingDriftTests/Elsa.Persistence.EntityFramework.BindingDriftTests.csproj" />
+    <Project Path="foundation/Persistence/tests/EntityFramework/Tests/Elsa.Persistence.EntityFramework.Tests.csproj" />
+  </Folder>
+  <Folder Name="/foundation/Persistence/tests/EntityFrameworkCore/" />
+  <Folder Name="/foundation/Persistence/tests/EntityFrameworkCore/CliAcceptance/">
+    <Project Path="foundation/Persistence/tests/EntityFrameworkCore/CliAcceptance/ProviderTests/Elsa.Persistence.EntityFrameworkCore.CliAcceptance.ProviderTests.csproj" />
+  </Folder>
+  <Folder Name="/foundation/Persistence/tests/EntityFrameworkCore/Migrations/">
+    <Project Path="foundation/Persistence/tests/EntityFrameworkCore/Migrations/ProviderTests/Elsa.Persistence.EntityFrameworkCore.Migrations.ProviderTests.csproj" />
+    <Project Path="foundation/Persistence/tests/EntityFrameworkCore/Migrations/Tests/Elsa.Persistence.EntityFrameworkCore.Migrations.Tests.csproj" />
+  </Folder>
+  <Folder Name="/foundation/Persistence/tests/EntityFrameworkCore/MySql/">
+    <Project Path="foundation/Persistence/tests/EntityFrameworkCore/MySql/FeasibilityTests/Elsa.Persistence.EntityFrameworkCore.MySql.FeasibilityTests.csproj" />
+  </Folder>
+  <Folder Name="/foundation/Persistence/tests/EntityFrameworkCore/SharedResources/">
+    <Project Path="foundation/Persistence/tests/EntityFrameworkCore/SharedResources/Tests/Elsa.Persistence.EntityFrameworkCore.SharedResources.Tests.csproj" />
+  </Folder>
+  <Folder Name="/foundation/Persistence/tests/EntityFrameworkCore/TransactionTopology/">
+    <Project Path="foundation/Persistence/tests/EntityFrameworkCore/TransactionTopology/Tests/Elsa.Persistence.EntityFrameworkCore.TransactionTopology.Tests.csproj" />
+  </Folder>
+  <Folder Name="/foundation/Pipelines/" />
+  <Folder Name="/foundation/Pipelines/src/">
+    <Project Path="foundation/Pipelines/src/Core/Elsa.Pipelines.Core.csproj" />
+  </Folder>
+  <Folder Name="/foundation/Preferences/" />
+  <Folder Name="/foundation/Preferences/src/">
+    <Project Path="foundation/Preferences/src/Api/Elsa.Studio.Preferences.Api.csproj" />
+    <Project Path="foundation/Preferences/src/Core/Elsa.Studio.Preferences.Core.csproj" />
+  </Folder>
+  <Folder Name="/foundation/Preferences/src/Persistence/">
+    <Project Path="foundation/Preferences/src/Persistence/EntityFrameworkCore/Elsa.Studio.Preferences.Persistence.EntityFrameworkCore.csproj" />
+  </Folder>
+  <Folder Name="/foundation/Preferences/tests/">
+    <Project Path="foundation/Preferences/tests/Tests/Elsa.Studio.Preferences.Tests.csproj" />
+  </Folder>
+  <Folder Name="/foundation/Preferences/tests/Persistence/" />
+  <Folder Name="/foundation/Preferences/tests/Persistence/EntityFrameworkCore/">
+    <Project Path="foundation/Preferences/tests/Persistence/EntityFrameworkCore/ProviderTests/Elsa.Studio.Preferences.Persistence.EntityFrameworkCore.ProviderTests.csproj" />
+    <Project Path="foundation/Preferences/tests/Persistence/EntityFrameworkCore/Tests/Elsa.Studio.Preferences.Persistence.EntityFrameworkCore.Tests.csproj" />
+  </Folder>
+  <Folder Name="/foundation/Primitives/" />
+  <Folder Name="/foundation/Primitives/src/">
+    <Project Path="foundation/Primitives/src/Hosting/Elsa.Primitives.Hosting.csproj" />
+    <Project Path="foundation/Primitives/src/Primitives/Elsa.Primitives.csproj" />
+  </Folder>
+  <Folder Name="/foundation/Primitives/tests/">
+    <Project Path="foundation/Primitives/tests/Tests/Elsa.Primitives.Tests.csproj" />
+  </Folder>
+  <Folder Name="/foundation/Primitives/tests/Hosting/">
+    <Project Path="foundation/Primitives/tests/Hosting/Tests/Elsa.Primitives.Hosting.Tests.csproj" />
+  </Folder>
+  <Folder Name="/foundation/Serialization/" />
+  <Folder Name="/foundation/Serialization/src/">
+    <Project Path="foundation/Serialization/src/Core/Elsa.Serialization.Core.csproj" />
+    <Project Path="foundation/Serialization/src/Newtonsoft/Elsa.Serialization.Newtonsoft.csproj" />
+    <Project Path="foundation/Serialization/src/SystemText/Elsa.Serialization.SystemText.csproj" />
+  </Folder>
+  <Folder Name="/foundation/Serialization/tests/">
+    <Project Path="foundation/Serialization/tests/Testing/Elsa.Serialization.Testing.csproj" />
+    <Project Path="foundation/Serialization/tests/Tests/Elsa.Serialization.Tests.csproj" />
+  </Folder>
+  <Folder Name="/foundation/Tasks/" />
+  <Folder Name="/foundation/Tasks/src/">
+    <Project Path="foundation/Tasks/src/Core/Elsa.Tasks.Core.csproj" />
+    <Project Path="foundation/Tasks/src/Elsa.Tasks/Elsa.Tasks.csproj" />
+    <Project Path="foundation/Tasks/src/Schedules/Elsa.Tasks.Schedules.csproj" />
+  </Folder>
+  <Folder Name="/foundation/Tasks/tests/">
+    <Project Path="foundation/Tasks/tests/Testing/Elsa.Tasks.Testing.csproj" />
+    <Project Path="foundation/Tasks/tests/Tests/Elsa.Tasks.Tests.csproj" />
+  </Folder>
+  <Folder Name="/foundation/Tasks/tests/Execution/">
+    <Project Path="foundation/Tasks/tests/Execution/Tests/Elsa.Tasks.Execution.Tests.csproj" />
+  </Folder>
+  <Folder Name="/hosts/" />
+  <Folder Name="/hosts/src/">
+    <Project Path="hosts/src/Elsa.Foundation.Host/Elsa.Foundation.Host.csproj" />
+    <Project Path="hosts/src/Elsa.Migration.Host/Elsa.Migration.Host.csproj" />
+    <Project Path="hosts/src/Elsa.Workbench.Host/Elsa.Workbench.Host.csproj" />
+    <Project Path="hosts/src/Elsa3.Migration.Cli/Elsa3.Migration.Cli.csproj" />
+  </Folder>
+  <Folder Name="/hosts/src/Cli/">
+    <Project Path="hosts/src/Cli/Elsa.Cli/Elsa.Cli.csproj" />
+    <Project Path="hosts/src/Cli/Worker/Elsa.Cli.Worker.csproj" />
+  </Folder>
+  <Folder Name="/hosts/src/Hosting/">
+    <Project Path="hosts/src/Hosting/Elsa.Hosting/Elsa.Hosting.csproj" />
+  </Folder>
+  <Folder Name="/hosts/tests/" />
+  <Folder Name="/hosts/tests/Cli/">
+    <Project Path="hosts/tests/Cli/Tests/Elsa.Cli.Tests.csproj" />
+  </Folder>
+  <Folder Name="/hosts/tests/Cli/Fixtures/">
+    <Project Path="hosts/tests/Cli/Fixtures/ClusterHost/Elsa.Cli.Fixtures.ClusterHost.csproj" />
+    <Project Path="hosts/tests/Cli/Fixtures/Collision/Acme.Widgets.Collision.csproj" />
+    <Project Path="hosts/tests/Cli/Fixtures/CollisionHost/Elsa.Cli.Fixtures.CollisionHost.csproj" />
+    <Project Path="hosts/tests/Cli/Fixtures/Host/Elsa.Cli.Fixtures.Host.csproj" />
+    <Project Path="hosts/tests/Cli/Fixtures/LegacyHost/Elsa.Cli.Fixtures.LegacyHost.csproj" />
+    <Project Path="hosts/tests/Cli/Fixtures/LegacyPersistence/Elsa.Cli.Fixtures.LegacyPersistence.csproj" />
+    <Project Path="hosts/tests/Cli/Fixtures/MinimalHost/Elsa.Cli.Fixtures.MinimalHost.csproj" />
+    <Project Path="hosts/tests/Cli/Fixtures/NuplaneCapabilityHost/Elsa.Cli.Fixtures.NuplaneCapabilityHost.csproj" />
+    <Project Path="hosts/tests/Cli/Fixtures/NuplaneHost/Elsa.Cli.Fixtures.NuplaneHost.csproj" />
+    <Project Path="hosts/tests/Cli/Fixtures/PartialContextHost/Elsa.Cli.Fixtures.PartialContextHost.csproj" />
+    <Project Path="hosts/tests/Cli/Fixtures/PartialContextPersistence/Elsa.Cli.Fixtures.PartialContextPersistence.csproj" />
+    <Project Path="hosts/tests/Cli/Fixtures/ResourceAwareLiveHost/Elsa.Cli.Fixtures.ResourceAwareLiveHost.csproj" />
+    <Project Path="hosts/tests/Cli/Fixtures/ShellsHost/Elsa.Cli.Fixtures.ShellsHost.csproj" />
+    <Project Path="hosts/tests/Cli/Fixtures/UnsupportedContextHost/Elsa.Cli.Fixtures.UnsupportedContextHost.csproj" />
+    <Project Path="hosts/tests/Cli/Fixtures/UnsupportedContextPersistence/Elsa.Cli.Fixtures.UnsupportedContextPersistence.csproj" />
+    <Project Path="hosts/tests/Cli/Fixtures/Widgets/Acme.Widgets.csproj" />
+    <Project Path="hosts/tests/Cli/Fixtures/WorkerContextHost/Elsa.Cli.Fixtures.WorkerContextHost.csproj" />
+  </Folder>
+  <Folder Name="/hosts/tests/Hosting/">
+    <Project Path="hosts/tests/Hosting/ProviderTests/Elsa.Hosting.ProviderTests.csproj" />
+    <Project Path="hosts/tests/Hosting/Tests/Elsa.Hosting.Tests.csproj" />
+  </Folder>
+  <Folder Name="/hosts/tests/Migration/" />
+  <Folder Name="/hosts/tests/Migration/Host/">
+    <Project Path="hosts/tests/Migration/Host/Tests/Elsa.Migration.Host.Tests.csproj" />
+  </Folder>
+  <Folder Name="/hosts/tests/Workbench/">
+    <Project Path="hosts/tests/Workbench/Tests/Elsa.Workbench.Tests.csproj" />
+  </Folder>
+  <Folder Name="/modules/" />
+  <Folder Name="/modules/Activities/" />
+  <Folder Name="/modules/Activities/src/">
+    <Project Path="modules/Activities/src/Compensation/Elsa.Activities.Compensation.csproj" />
+    <Project Path="modules/Activities/src/ControlFlow/Elsa.Activities.ControlFlow.csproj" />
+    <Project Path="modules/Activities/src/Flowchart/Elsa.Activities.Flowchart.csproj" />
+    <Project Path="modules/Activities/src/Primitives/Elsa.Activities.Primitives.csproj" />
+    <Project Path="modules/Activities/src/Scheduling/Elsa.Activities.Scheduling.csproj" />
+    <Project Path="modules/Activities/src/Scripting/Elsa.Activities.Scripting.csproj" />
+    <Project Path="modules/Activities/src/Sequence/Elsa.Activities.Sequence.csproj" />
+    <Project Path="modules/Activities/src/Testing/Elsa.Activities.Testing.csproj" />
+  </Folder>
+  <Folder Name="/modules/Activities/src/Design/">
+    <Project Path="modules/Activities/src/Design/Api/Elsa.Activities.Design.Api.csproj" />
+    <Project Path="modules/Activities/src/Design/Core/Elsa.Activities.Design.Core.csproj" />
+  </Folder>
+  <Folder Name="/modules/Activities/src/Design/Persistence/">
+    <Project Path="modules/Activities/src/Design/Persistence/Core/Elsa.Activities.Design.Persistence.Core.csproj" />
+    <Project Path="modules/Activities/src/Design/Persistence/EntityFrameworkCore/Elsa.Activities.Design.Persistence.EntityFrameworkCore.csproj" />
+  </Folder>
+  <Folder Name="/modules/Activities/src/Design/Reconciliation/">
+    <Project Path="modules/Activities/src/Design/Reconciliation/Clr/Elsa.Activities.Design.Reconciliation.Clr.csproj" />
+    <Project Path="modules/Activities/src/Design/Reconciliation/Elsa.Activities.Design.Reconciliation/Elsa.Activities.Design.Reconciliation.csproj" />
+    <Project Path="modules/Activities/src/Design/Reconciliation/Json/Elsa.Activities.Design.Reconciliation.Json.csproj" />
+  </Folder>
+  <Folder Name="/modules/Activities/src/DispatchWorkflow/">
+    <Project Path="modules/Activities/src/DispatchWorkflow/Design/Elsa.Activities.DispatchWorkflow.Design.csproj" />
+    <Project Path="modules/Activities/src/DispatchWorkflow/Runtime/Elsa.Activities.DispatchWorkflow.Runtime.csproj" />
+  </Folder>
+  <Folder Name="/modules/Activities/src/Graph/">
+    <Project Path="modules/Activities/src/Graph/Design/Elsa.Activities.Graph.Design.csproj" />
+    <Project Path="modules/Activities/src/Graph/Runtime/Elsa.Activities.Graph.Runtime.csproj" />
+  </Folder>
+  <Folder Name="/modules/Activities/src/Runtime/">
+    <Project Path="modules/Activities/src/Runtime/Hosting/Elsa.Activities.Runtime.Hosting.csproj" />
+  </Folder>
+  <Folder Name="/modules/Activities/tests/" />
+  <Folder Name="/modules/Activities/tests/Behavioral/">
+    <Project Path="modules/Activities/tests/Behavioral/Tests/Elsa.Activities.Behavioral.Tests.csproj" />
+  </Folder>
+  <Folder Name="/modules/Activities/tests/Compensation/">
+    <Project Path="modules/Activities/tests/Compensation/Tests/Elsa.Activities.Compensation.Tests.csproj" />
+  </Folder>
+  <Folder Name="/modules/Activities/tests/ControlFlow/">
+    <Project Path="modules/Activities/tests/ControlFlow/Tests/Elsa.Activities.ControlFlow.Tests.csproj" />
+  </Folder>
+  <Folder Name="/modules/Activities/tests/Design/">
+    <Project Path="modules/Activities/tests/Design/Tests/Elsa.Activities.Design.Tests.csproj" />
+  </Folder>
+  <Folder Name="/modules/Activities/tests/Design/Api/">
+    <Project Path="modules/Activities/tests/Design/Api/Tests/Elsa.Activities.Design.Api.Tests.csproj" />
+  </Folder>
+  <Folder Name="/modules/Activities/tests/Design/Persistence/" />
+  <Folder Name="/modules/Activities/tests/Design/Persistence/EntityFrameworkCore/">
+    <Project Path="modules/Activities/tests/Design/Persistence/EntityFrameworkCore/ProviderTests/Elsa.Activities.Design.Persistence.EntityFrameworkCore.ProviderTests.csproj" />
+    <Project Path="modules/Activities/tests/Design/Persistence/EntityFrameworkCore/Tests/Elsa.Activities.Design.Persistence.EntityFrameworkCore.Tests.csproj" />
+  </Folder>
+  <Folder Name="/modules/Activities/tests/DispatchWorkflow/">
+    <Project Path="modules/Activities/tests/DispatchWorkflow/Tests/Elsa.Activities.DispatchWorkflow.Tests.csproj" />
+  </Folder>
+  <Folder Name="/modules/Activities/tests/Flowchart/">
+    <Project Path="modules/Activities/tests/Flowchart/Tests/Elsa.Activities.Flowchart.Tests.csproj" />
+  </Folder>
+  <Folder Name="/modules/Activities/tests/Graph/">
+    <Project Path="modules/Activities/tests/Graph/Tests/Elsa.Activities.Graph.Tests.csproj" />
+  </Folder>
+  <Folder Name="/modules/Activities/tests/Runtime/">
+    <Project Path="modules/Activities/tests/Runtime/Tests/Elsa.Activities.Runtime.Tests.csproj" />
+  </Folder>
+  <Folder Name="/modules/Activities/tests/Scheduling/">
+    <Project Path="modules/Activities/tests/Scheduling/Tests/Elsa.Activities.Scheduling.Tests.csproj" />
+  </Folder>
+  <Folder Name="/modules/Activities/tests/Scripting/">
+    <Project Path="modules/Activities/tests/Scripting/Tests/Elsa.Activities.Scripting.Tests.csproj" />
+  </Folder>
+  <Folder Name="/modules/Activities/tests/Sequence/">
+    <Project Path="modules/Activities/tests/Sequence/Tests/Elsa.Activities.Sequence.Tests.csproj" />
+  </Folder>
+  <Folder Name="/modules/Agent/" />
+  <Folder Name="/modules/Agent/src/">
+    <Project Path="modules/Agent/src/Anthropic/Elsa.Agent.Anthropic.csproj" />
+    <Project Path="modules/Agent/src/Api/Elsa.Agent.Api.csproj" />
+    <Project Path="modules/Agent/src/AzureOpenAI/Elsa.Agent.AzureOpenAI.csproj" />
+    <Project Path="modules/Agent/src/Connections/Elsa.Agent.Connections.csproj" />
+    <Project Path="modules/Agent/src/Core/Elsa.Agent.Core.csproj" />
+    <Project Path="modules/Agent/src/Design/Elsa.Agent.Design.csproj" />
+    <Project Path="modules/Agent/src/JsonSchema/Elsa.Agent.JsonSchema.csproj" />
+    <Project Path="modules/Agent/src/OpenAI/Elsa.Agent.OpenAI.csproj" />
+  </Folder>
+  <Folder Name="/modules/Agent/src/Persistence/">
+    <Project Path="modules/Agent/src/Persistence/EntityFrameworkCore/Elsa.Agent.Persistence.EntityFrameworkCore.csproj" />
+  </Folder>
+  <Folder Name="/modules/Agent/tests/">
+    <Project Path="modules/Agent/tests/Tests/Elsa.Agent.Tests.csproj" />
+  </Folder>
+  <Folder Name="/modules/Attention/" />
+  <Folder Name="/modules/Attention/src/">
+    <Project Path="modules/Attention/src/Api/Elsa.Attention.Api.csproj" />
+    <Project Path="modules/Attention/src/Core/Elsa.Attention.Core.csproj" />
+  </Folder>
+  <Folder Name="/modules/Attention/tests/" />
+  <Folder Name="/modules/Attention/tests/Api/">
+    <Project Path="modules/Attention/tests/Api/Tests/Elsa.Attention.Api.Tests.csproj" />
+  </Folder>
+  <Folder Name="/modules/Attention/tests/Core/">
+    <Project Path="modules/Attention/tests/Core/Tests/Elsa.Attention.Core.Tests.csproj" />
+  </Folder>
+  <Folder Name="/modules/Bpmn/" />
+  <Folder Name="/modules/Bpmn/src/">
+    <Project Path="modules/Bpmn/src/Composite/Elsa.Activities.Bpmn.Composite.csproj" />
+    <Project Path="modules/Bpmn/src/Core/Elsa.Activities.Bpmn.Core.csproj" />
+    <Project Path="modules/Bpmn/src/Design/Elsa.Activities.Bpmn.Design.csproj" />
+    <Project Path="modules/Bpmn/src/Interchange/Elsa.Activities.Bpmn.Interchange.csproj" />
+  </Folder>
+  <Folder Name="/modules/Bpmn/tests/">
+    <Project Path="modules/Bpmn/tests/Tests/Elsa.Activities.Bpmn.Tests.csproj" />
+  </Folder>
+  <Folder Name="/modules/Bpmn/tests/Interchange/">
+    <Project Path="modules/Bpmn/tests/Interchange/Tests/Elsa.Activities.Bpmn.Interchange.Tests.csproj" />
+  </Folder>
+  <Folder Name="/modules/Connections/" />
+  <Folder Name="/modules/Connections/src/">
+    <Project Path="modules/Connections/src/Core/Elsa.Connections.Core.csproj" />
+    <Project Path="modules/Connections/src/Design/Elsa.Connections.Design.csproj" />
+    <Project Path="modules/Connections/src/Elsa.Connections/Elsa.Connections.csproj" />
+    <Project Path="modules/Connections/src/Workflows/Elsa.Connections.Workflows.csproj" />
+  </Folder>
+  <Folder Name="/modules/Connections/src/Persistence/">
+    <Project Path="modules/Connections/src/Persistence/EntityFrameworkCore/Elsa.Connections.Persistence.EntityFrameworkCore.csproj" />
+  </Folder>
+  <Folder Name="/modules/Connections/tests/">
+    <Project Path="modules/Connections/tests/Tests/Elsa.Connections.Tests.csproj" />
+  </Folder>
+  <Folder Name="/modules/Connections/tests/Persistence/" />
+  <Folder Name="/modules/Connections/tests/Persistence/EntityFrameworkCore/">
+    <Project Path="modules/Connections/tests/Persistence/EntityFrameworkCore/ProviderTests/Elsa.Connections.Persistence.EntityFrameworkCore.ProviderTests.csproj" />
+    <Project Path="modules/Connections/tests/Persistence/EntityFrameworkCore/RestartProbe/Elsa.Connections.Persistence.EntityFrameworkCore.RestartProbe.csproj" />
+    <Project Path="modules/Connections/tests/Persistence/EntityFrameworkCore/Tests/Elsa.Connections.Persistence.EntityFrameworkCore.Tests.csproj" />
+  </Folder>
+  <Folder Name="/modules/ConsoleStream/" />
+  <Folder Name="/modules/ConsoleStream/src/">
+    <Project Path="modules/ConsoleStream/src/Elsa.Diagnostics.ConsoleLogStreaming/Elsa.Diagnostics.ConsoleLogStreaming.csproj" />
+  </Folder>
+  <Folder Name="/modules/ConsoleStream/tests/">
+    <Project Path="modules/ConsoleStream/tests/Tests/Elsa.Diagnostics.ConsoleLogStreaming.Tests.csproj" />
+  </Folder>
+  <Folder Name="/modules/Dashboard/" />
+  <Folder Name="/modules/Dashboard/src/">
+    <Project Path="modules/Dashboard/src/Api/Elsa.Studio.Dashboard.Api.csproj" />
+    <Project Path="modules/Dashboard/src/Core/Elsa.Studio.Dashboard.Core.csproj" />
+    <Project Path="modules/Dashboard/src/Management/Elsa.Studio.Dashboard.Management.csproj" />
+  </Folder>
+  <Folder Name="/modules/Dashboard/src/Persistence/">
+    <Project Path="modules/Dashboard/src/Persistence/EntityFrameworkCore/Elsa.Studio.Dashboard.Persistence.EntityFrameworkCore.csproj" />
+  </Folder>
+  <Folder Name="/modules/Dashboard/src/Workflows/">
+    <Project Path="modules/Dashboard/src/Workflows/Queries/Elsa.Workflows.Dashboard.Queries.csproj" />
+  </Folder>
+  <Folder Name="/modules/Dashboard/tests/">
+    <Project Path="modules/Dashboard/tests/QueryTests/Elsa.Studio.Dashboard.QueryTests.csproj" />
+    <Project Path="modules/Dashboard/tests/ResourceTests/Elsa.Studio.Dashboard.ResourceTests.csproj" />
+  </Folder>
+  <Folder Name="/modules/Dashboard/tests/Persistence/">
+    <Project Path="modules/Dashboard/tests/Persistence/ProviderTests/Elsa.Studio.Dashboard.Persistence.ProviderTests.csproj" />
+  </Folder>
+  <Folder Name="/modules/Dashboard/tests/Workflows/">
+    <Project Path="modules/Dashboard/tests/Workflows/QueryTests/Elsa.Workflows.Dashboard.QueryTests.csproj" />
+  </Folder>
+  <Folder Name="/modules/Decisions/" />
+  <Folder Name="/modules/Decisions/src/">
+    <Project Path="modules/Decisions/src/Api/Elsa.Decisions.Api.csproj" />
+    <Project Path="modules/Decisions/src/Core/Elsa.Decisions.Core.csproj" />
+    <Project Path="modules/Decisions/src/Design/Elsa.Decisions.Design.csproj" />
+    <Project Path="modules/Decisions/src/Elsa.Decisions/Elsa.Decisions.csproj" />
+    <Project Path="modules/Decisions/src/Tooling/Elsa.Decisions.Tooling.csproj" />
+  </Folder>
+  <Folder Name="/modules/Decisions/src/Persistence/">
+    <Project Path="modules/Decisions/src/Persistence/Core/Elsa.Decisions.Persistence.Core.csproj" />
+    <Project Path="modules/Decisions/src/Persistence/EntityFrameworkCore/Elsa.Decisions.Persistence.EntityFrameworkCore.csproj" />
+  </Folder>
+  <Folder Name="/modules/Decisions/src/Workflows/">
+    <Project Path="modules/Decisions/src/Workflows/Actor/Elsa.Decisions.Workflows.Actor.csproj" />
+  </Folder>
+  <Folder Name="/modules/Decisions/tests/" />
+  <Folder Name="/modules/Decisions/tests/Api/">
+    <Project Path="modules/Decisions/tests/Api/Tests/Elsa.Decisions.Api.Tests.csproj" />
+  </Folder>
+  <Folder Name="/modules/Decisions/tests/Design/">
+    <Project Path="modules/Decisions/tests/Design/Tests/Elsa.Decisions.Design.Tests.csproj" />
+  </Folder>
+  <Folder Name="/modules/Decisions/tests/Evaluation/">
+    <Project Path="modules/Decisions/tests/Evaluation/Tests/Elsa.Decisions.Evaluation.Tests.csproj" />
+  </Folder>
+  <Folder Name="/modules/Diagnostics.OpenTelemetry/" />
+  <Folder Name="/modules/Diagnostics.OpenTelemetry/src/">
+    <Project Path="modules/Diagnostics.OpenTelemetry/src/Core/Elsa.Diagnostics.OpenTelemetry.Core.csproj" />
+    <Project Path="modules/Diagnostics.OpenTelemetry/src/Elsa.Diagnostics.OpenTelemetry/Elsa.Diagnostics.OpenTelemetry.csproj" />
+  </Folder>
+  <Folder Name="/modules/Diagnostics.OpenTelemetry/src/Persistence/">
+    <Project Path="modules/Diagnostics.OpenTelemetry/src/Persistence/EntityFrameworkCore/Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.csproj" />
+  </Folder>
+  <Folder Name="/modules/Diagnostics.OpenTelemetry/tests/">
+    <Project Path="modules/Diagnostics.OpenTelemetry/tests/Tests/Elsa.Diagnostics.OpenTelemetry.Tests.csproj" />
+  </Folder>
+  <Folder Name="/modules/Diagnostics.OpenTelemetry/tests/Persistence/" />
+  <Folder Name="/modules/Diagnostics.OpenTelemetry/tests/Persistence/EntityFrameworkCore/">
+    <Project Path="modules/Diagnostics.OpenTelemetry/tests/Persistence/EntityFrameworkCore/ProviderTests/Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.ProviderTests.csproj" />
+    <Project Path="modules/Diagnostics.OpenTelemetry/tests/Persistence/EntityFrameworkCore/Tests/Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Tests.csproj" />
+  </Folder>
+  <Folder Name="/modules/Diagnostics.StructuredLogs/" />
+  <Folder Name="/modules/Diagnostics.StructuredLogs/src/">
+    <Project Path="modules/Diagnostics.StructuredLogs/src/Core/Elsa.Diagnostics.StructuredLogs.Core.csproj" />
+    <Project Path="modules/Diagnostics.StructuredLogs/src/Elsa.Diagnostics.StructuredLogs/Elsa.Diagnostics.StructuredLogs.csproj" />
+  </Folder>
+  <Folder Name="/modules/Diagnostics.StructuredLogs/src/Persistence/">
+    <Project Path="modules/Diagnostics.StructuredLogs/src/Persistence/EntityFrameworkCore/Elsa.Diagnostics.StructuredLogs.Persistence.EntityFrameworkCore.csproj" />
+  </Folder>
+  <Folder Name="/modules/Diagnostics.StructuredLogs/tests/">
+    <Project Path="modules/Diagnostics.StructuredLogs/tests/Tests/Elsa.Diagnostics.StructuredLogs.Tests.csproj" />
+  </Folder>
+  <Folder Name="/modules/Diagnostics.StructuredLogs/tests/Persistence/" />
+  <Folder Name="/modules/Diagnostics.StructuredLogs/tests/Persistence/EntityFrameworkCore/">
+    <Project Path="modules/Diagnostics.StructuredLogs/tests/Persistence/EntityFrameworkCore/ProviderTests/Elsa.Diagnostics.StructuredLogs.Persistence.EntityFrameworkCore.ProviderTests.csproj" />
+    <Project Path="modules/Diagnostics.StructuredLogs/tests/Persistence/EntityFrameworkCore/Tests/Elsa.Diagnostics.StructuredLogs.Persistence.EntityFrameworkCore.Tests.csproj" />
+  </Folder>
+  <Folder Name="/modules/Diagnostics/" />
+  <Folder Name="/modules/Diagnostics/src/">
+    <Project Path="modules/Diagnostics/src/Persistence/Elsa.Diagnostics.Persistence.csproj" />
+  </Folder>
+  <Folder Name="/modules/Diagnostics/tests/" />
+  <Folder Name="/modules/Diagnostics/tests/Persistence/">
+    <Project Path="modules/Diagnostics/tests/Persistence/Tests/Elsa.Diagnostics.Persistence.Tests.csproj" />
+  </Folder>
+  <Folder Name="/modules/Elsa3/" />
+  <Folder Name="/modules/Elsa3/src/">
+    <Project Path="modules/Elsa3/src/Mapping/Elsa3.Mapping.csproj" />
+    <Project Path="modules/Elsa3/src/Models/Elsa3.Models.csproj" />
+  </Folder>
+  <Folder Name="/modules/Elsa3/src/Activities/" />
+  <Folder Name="/modules/Elsa3/src/Activities/Design/" />
+  <Folder Name="/modules/Elsa3/src/Activities/Design/Import/">
+    <Project Path="modules/Elsa3/src/Activities/Design/Import/Elsa3.Activities.Design.Import/Elsa3.Activities.Design.Import.csproj" />
+    <Project Path="modules/Elsa3/src/Activities/Design/Import/Publishing/Elsa3.Activities.Design.Import.Publishing.csproj" />
+    <Project Path="modules/Elsa3/src/Activities/Design/Import/Reconciliation/Elsa3.Activities.Design.Import.Reconciliation.csproj" />
+  </Folder>
+  <Folder Name="/modules/Elsa3/src/Activities/Design/Import/Persistence/">
+    <Project Path="modules/Elsa3/src/Activities/Design/Import/Persistence/EntityFrameworkCore/Elsa3.Activities.Design.Import.Persistence.EntityFrameworkCore.csproj" />
+  </Folder>
+  <Folder Name="/modules/Elsa3/src/Migration/">
+    <Project Path="modules/Elsa3/src/Migration/Tooling/Elsa3.Migration.Tooling.csproj" />
+  </Folder>
+  <Folder Name="/modules/Elsa3/tests/" />
+  <Folder Name="/modules/Elsa3/tests/Activities/" />
+  <Folder Name="/modules/Elsa3/tests/Activities/Design/" />
+  <Folder Name="/modules/Elsa3/tests/Activities/Design/Import/" />
+  <Folder Name="/modules/Elsa3/tests/Activities/Design/Import/Integration/">
+    <Project Path="modules/Elsa3/tests/Activities/Design/Import/Integration/Tests/Elsa3.Activities.Design.Import.Integration.Tests.csproj" />
+  </Folder>
+  <Folder Name="/modules/Elsa3/tests/Activities/Design/Import/Persistence/" />
+  <Folder Name="/modules/Elsa3/tests/Activities/Design/Import/Persistence/EntityFrameworkCore/">
+    <Project Path="modules/Elsa3/tests/Activities/Design/Import/Persistence/EntityFrameworkCore/ProviderTests/Elsa3.Activities.Design.Import.Persistence.EntityFrameworkCore.ProviderTests.csproj" />
+    <Project Path="modules/Elsa3/tests/Activities/Design/Import/Persistence/EntityFrameworkCore/Tests/Elsa3.Activities.Design.Import.Persistence.EntityFrameworkCore.Tests.csproj" />
+  </Folder>
+  <Folder Name="/modules/Elsa3/tests/Mapping/">
+    <Project Path="modules/Elsa3/tests/Mapping/Tests/Elsa3.Mapping.Tests.csproj" />
+  </Folder>
+  <Folder Name="/modules/Elsa3/tests/Migration/">
+    <Project Path="modules/Elsa3/tests/Migration/Tests/Elsa3.Migration.Tests.csproj" />
+  </Folder>
+  <Folder Name="/modules/Elsa3/tests/Migration/Fixtures/">
+    <Project Path="modules/Elsa3/tests/Migration/Fixtures/AcmeFeature/Acme.Elsa3MigrationFixture.csproj" />
+  </Folder>
+  <Folder Name="/modules/Examples/" />
+  <Folder Name="/modules/Examples/src/" />
+  <Folder Name="/modules/Examples/src/Acme.Processing/">
+    <Project Path="modules/Examples/src/Acme.Processing/Core/Acme.Processing.Core.csproj" />
+    <Project Path="modules/Examples/src/Acme.Processing/Module/Acme.Processing.csproj" />
+  </Folder>
+  <Folder Name="/modules/Examples/tests/">
+    <Project Path="modules/Examples/tests/Acme.Processing.Tests/Acme.Processing.Tests.csproj" />
+  </Folder>
+  <Folder Name="/modules/ExtensionBuilder/" />
+  <Folder Name="/modules/ExtensionBuilder/src/">
+    <Project Path="modules/ExtensionBuilder/src/Api/Elsa.ExtensionBuilder.Api.csproj" />
+  </Folder>
+  <Folder Name="/modules/ExtensionBuilder/tests/" />
+  <Folder Name="/modules/ExtensionBuilder/tests/Api/">
+    <Project Path="modules/ExtensionBuilder/tests/Api/Tests/Elsa.ExtensionBuilder.Api.Tests.csproj" />
+  </Folder>
+  <Folder Name="/modules/Git/" />
+  <Folder Name="/modules/Git/src/">
+    <Project Path="modules/Git/src/Elsa.Git/Elsa.Git.csproj" />
+    <Project Path="modules/Git/src/Elsa.Workflows.Design.Reconciliation.Git/Elsa.Workflows.Design.Reconciliation.Git.csproj" />
+  </Folder>
+  <Folder Name="/modules/Http/" />
+  <Folder Name="/modules/Http/src/">
+    <Project Path="modules/Http/src/Core/Elsa.Http.Core.csproj" />
+    <Project Path="modules/Http/src/Elsa.Activities.Http/Elsa.Activities.Http.csproj" />
+    <Project Path="modules/Http/src/Elsa.Http/Elsa.Http.csproj" />
+    <Project Path="modules/Http/src/Elsa.Workflows.Runtime.Http/Elsa.Workflows.Runtime.Http.csproj" />
+  </Folder>
+  <Folder Name="/modules/Http/tests/">
+    <Project Path="modules/Http/tests/Tests/Elsa.Http.Tests.csproj" />
+  </Folder>
+  <Folder Name="/modules/Http/tests/Activities/">
+    <Project Path="modules/Http/tests/Activities/Tests/Elsa.Activities.Http.Tests.csproj" />
+  </Folder>
+  <Folder Name="/modules/Http/tests/Workflows/" />
+  <Folder Name="/modules/Http/tests/Workflows/Runtime/">
+    <Project Path="modules/Http/tests/Workflows/Runtime/Tests/Elsa.Workflows.Runtime.Http.Tests.csproj" />
+  </Folder>
+  <Folder Name="/modules/Identity/" />
+  <Folder Name="/modules/Identity/src/">
+    <Project Path="modules/Identity/src/Api/Elsa.Foundation.Identity.Api.csproj" />
+    <Project Path="modules/Identity/src/Oidc/Elsa.Foundation.Identity.Oidc.csproj" />
+  </Folder>
+  <Folder Name="/modules/Identity/src/AspNetCoreIdentity/">
+    <Project Path="modules/Identity/src/AspNetCoreIdentity/Elsa.Foundation.Identity.AspNetCoreIdentity/Elsa.Foundation.Identity.AspNetCoreIdentity.csproj" />
+    <Project Path="modules/Identity/src/AspNetCoreIdentity/EntityFrameworkCore/Elsa.Foundation.Identity.AspNetCoreIdentity.EntityFrameworkCore.csproj" />
+  </Folder>
+  <Folder Name="/modules/Identity/src/ExternalAuthentication/">
+    <Project Path="modules/Identity/src/ExternalAuthentication/Api/Elsa.Foundation.Identity.ExternalAuthentication.Api.csproj" />
+    <Project Path="modules/Identity/src/ExternalAuthentication/Core/Elsa.Foundation.Identity.ExternalAuthentication.Core.csproj" />
+    <Project Path="modules/Identity/src/ExternalAuthentication/Elsa.Foundation.Identity.ExternalAuthentication/Elsa.Foundation.Identity.ExternalAuthentication.csproj" />
+    <Project Path="modules/Identity/src/ExternalAuthentication/Oidc/Elsa.Foundation.Identity.ExternalAuthentication.Oidc.csproj" />
+  </Folder>
+  <Folder Name="/modules/Identity/src/ExternalAuthentication/Persistence/">
+    <Project Path="modules/Identity/src/ExternalAuthentication/Persistence/EntityFrameworkCore/Elsa.Foundation.Identity.ExternalAuthentication.Persistence.EntityFrameworkCore.csproj" />
+  </Folder>
+  <Folder Name="/modules/Identity/src/OpenIddict/">
+    <Project Path="modules/Identity/src/OpenIddict/Behavior/Elsa.Foundation.Identity.OpenIddict.Behavior.csproj" />
+    <Project Path="modules/Identity/src/OpenIddict/Elsa.Foundation.Identity.OpenIddict/Elsa.Foundation.Identity.OpenIddict.csproj" />
+    <Project Path="modules/Identity/src/OpenIddict/EntityFrameworkCore/Elsa.Foundation.Identity.OpenIddict.EntityFrameworkCore.csproj" />
+  </Folder>
+  <Folder Name="/modules/Identity/src/Persistence/">
+    <Project Path="modules/Identity/src/Persistence/EntityFrameworkCore/Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.csproj" />
+  </Folder>
+  <Folder Name="/modules/Identity/tests/">
+    <Project Path="modules/Identity/tests/Tests/Elsa.Foundation.Identity.Tests.csproj" />
+  </Folder>
+  <Folder Name="/modules/Identity/tests/AspNetCoreIdentity/" />
+  <Folder Name="/modules/Identity/tests/AspNetCoreIdentity/EntityFrameworkCore/">
+    <Project Path="modules/Identity/tests/AspNetCoreIdentity/EntityFrameworkCore/Tests/Elsa.Foundation.Identity.AspNetCoreIdentity.EntityFrameworkCore.Tests.csproj" />
+  </Folder>
+  <Folder Name="/modules/Identity/tests/Persistence/" />
+  <Folder Name="/modules/Identity/tests/Persistence/EntityFrameworkCore/">
+    <Project Path="modules/Identity/tests/Persistence/EntityFrameworkCore/ProviderTests/Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.ProviderTests.csproj" />
+    <Project Path="modules/Identity/tests/Persistence/EntityFrameworkCore/Tests/Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Tests.csproj" />
+  </Folder>
+  <Folder Name="/modules/Integrations/" />
+  <Folder Name="/modules/Integrations/src/">
+    <Project Path="modules/Integrations/src/Templates/Elsa.Integrations.Templates.csproj" />
+  </Folder>
+  <Folder Name="/modules/Integrations/src/Connectors/">
+    <Project Path="modules/Integrations/src/Connectors/Microsoft365/Elsa.Integrations.Connectors.Microsoft365.csproj" />
+    <Project Path="modules/Integrations/src/Connectors/OAuth2/Elsa.Integrations.Connectors.OAuth2.csproj" />
+    <Project Path="modules/Integrations/src/Connectors/Slack/Elsa.Integrations.Connectors.Slack.csproj" />
+  </Folder>
+  <Folder Name="/modules/Integrations/src/Sdk/">
+    <Project Path="modules/Integrations/src/Sdk/Elsa.Integrations.Sdk.Testing/Elsa.Integrations.Sdk.Testing.csproj" />
+    <Project Path="modules/Integrations/src/Sdk/Elsa.Integrations.Sdk/Elsa.Integrations.Sdk.csproj" />
+  </Folder>
+  <Folder Name="/modules/Integrations/tests/">
+    <Project Path="modules/Integrations/tests/Tests/Elsa.Integrations.Tests.csproj" />
+  </Folder>
+  <Folder Name="/modules/Integrations/tests/Connectors/" />
+  <Folder Name="/modules/Integrations/tests/Connectors/Microsoft365/">
+    <Project Path="modules/Integrations/tests/Connectors/Microsoft365/Tests/Elsa.Integrations.Connectors.Microsoft365.Tests.csproj" />
+  </Folder>
+  <Folder Name="/modules/Integrations/tests/Connectors/OAuth2/">
+    <Project Path="modules/Integrations/tests/Connectors/OAuth2/Tests/Elsa.Integrations.Connectors.OAuth2.Tests.csproj" />
+  </Folder>
+  <Folder Name="/modules/Integrations/tests/Connectors/Slack/">
+    <Project Path="modules/Integrations/tests/Connectors/Slack/Tests/Elsa.Integrations.Connectors.Slack.Tests.csproj" />
+  </Folder>
+  <Folder Name="/modules/Secrets/" />
+  <Folder Name="/modules/Secrets/src/">
+    <Project Path="modules/Secrets/src/Core/Elsa.Secrets.Core.csproj" />
+    <Project Path="modules/Secrets/src/Elsa.Secrets/Elsa.Secrets.csproj" />
+    <Project Path="modules/Secrets/src/Nuplane/Elsa.Secrets.Nuplane.csproj" />
+    <Project Path="modules/Secrets/src/Workflows/Elsa.Secrets.Workflows.csproj" />
+  </Folder>
+  <Folder Name="/modules/Secrets/src/Persistence/">
+    <Project Path="modules/Secrets/src/Persistence/EntityFrameworkCore/Elsa.Secrets.Persistence.EntityFrameworkCore.csproj" />
+  </Folder>
+  <Folder Name="/modules/Secrets/tests/">
+    <Project Path="modules/Secrets/tests/Tests/Elsa.Secrets.Tests.csproj" />
+  </Folder>
+  <Folder Name="/modules/Secrets/tests/Nuplane/">
+    <Project Path="modules/Secrets/tests/Nuplane/Tests/Elsa.Secrets.Nuplane.Tests.csproj" />
+  </Folder>
+  <Folder Name="/modules/Secrets/tests/Persistence/" />
+  <Folder Name="/modules/Secrets/tests/Persistence/EntityFrameworkCore/">
+    <Project Path="modules/Secrets/tests/Persistence/EntityFrameworkCore/Tests/Elsa.Secrets.Persistence.EntityFrameworkCore.Tests.csproj" />
+  </Folder>
+  <Folder Name="/modules/Secrets/tests/Persistence/EntityFrameworkCore/MySql/">
+    <Project Path="modules/Secrets/tests/Persistence/EntityFrameworkCore/MySql/Tests/Elsa.Secrets.Persistence.EntityFrameworkCore.MySql.Tests.csproj" />
+  </Folder>
+  <Folder Name="/modules/Secrets/tests/Persistence/EntityFrameworkCore/PostgreSql/">
+    <Project Path="modules/Secrets/tests/Persistence/EntityFrameworkCore/PostgreSql/PackageFeedProbe/Elsa.Secrets.Persistence.EntityFrameworkCore.PostgreSql.PackageFeedProbe.csproj" />
+    <Project Path="modules/Secrets/tests/Persistence/EntityFrameworkCore/PostgreSql/Tests/Elsa.Secrets.Persistence.EntityFrameworkCore.PostgreSql.Tests.csproj" />
+  </Folder>
+  <Folder Name="/modules/Secrets/tests/Persistence/EntityFrameworkCore/SqlServer/">
+    <Project Path="modules/Secrets/tests/Persistence/EntityFrameworkCore/SqlServer/Tests/Elsa.Secrets.Persistence.EntityFrameworkCore.SqlServer.Tests.csproj" />
+  </Folder>
+  <Folder Name="/modules/Secrets/tests/Workflows/">
+    <Project Path="modules/Secrets/tests/Workflows/Tests/Elsa.Secrets.Workflows.Tests.csproj" />
+  </Folder>
+  <Folder Name="/modules/UserTasks/" />
+  <Folder Name="/modules/UserTasks/src/">
+    <Project Path="modules/UserTasks/src/Elsa.UserTasks/Elsa.UserTasks.csproj" />
+  </Folder>
+  <Folder Name="/modules/AI/" />
+  <Folder Name="/modules/AI/src/">
+    <Project Path="modules/AI/src/Anthropic/Elsa.AI.Anthropic.csproj" />
+    <Project Path="modules/AI/src/Api/Elsa.AI.Api.csproj" />
+    <Project Path="modules/AI/src/Core/Elsa.AI.Core.csproj" />
+    <Project Path="modules/AI/src/Dashboard/Elsa.AI.Dashboard.csproj" />
+    <Project Path="modules/AI/src/Elsa.AI/Elsa.AI.csproj" />
+    <Project Path="modules/AI/src/GitHubCopilot/Elsa.AI.GitHubCopilot.csproj" />
+  </Folder>
+  <Folder Name="/modules/AI/src/Persistence/">
+    <Project Path="modules/AI/src/Persistence/EntityFrameworkCore/Elsa.AI.Persistence.EntityFrameworkCore.csproj" />
+  </Folder>
+  <Folder Name="/modules/AI/src/Workflows/">
+    <Project Path="modules/AI/src/Workflows/Elsa.AI.Workflows/Elsa.AI.Workflows.csproj" />
+    <Project Path="modules/AI/src/Workflows/Runtime/Elsa.AI.Workflows.Runtime.csproj" />
+  </Folder>
+  <Folder Name="/modules/AI/tests/">
+    <Project Path="modules/AI/tests/Tests/Elsa.AI.Tests.csproj" />
+  </Folder>
+  <Folder Name="/modules/AI/tests/Dashboard/">
+    <Project Path="modules/AI/tests/Dashboard/Tests/Elsa.AI.Dashboard.Tests.csproj" />
+  </Folder>
+  <Folder Name="/modules/AI/tests/Persistence/">
+    <Project Path="modules/AI/tests/Persistence/ProviderTests/Elsa.AI.Persistence.ProviderTests.csproj" />
+    <Project Path="modules/AI/tests/Persistence/Tests/Elsa.AI.Persistence.Tests.csproj" />
+  </Folder>
+  <Folder Name="/modules/AI/tests/Workflows/" />
+  <Folder Name="/modules/AI/tests/Workflows/Runtime/">
+    <Project Path="modules/AI/tests/Workflows/Runtime/Tests/Elsa.AI.Workflows.Runtime.Tests.csproj" />
+  </Folder>
+  <Folder Name="/modules/Workflows.Dashboard/" />
+  <Folder Name="/modules/Workflows.Dashboard/src/">
+    <Project Path="modules/Workflows.Dashboard/src/Retained/Elsa.Workflows.Dashboard.Retained.csproj" />
+  </Folder>
+  <Folder Name="/modules/Workflows.Dashboard/src/Persistence/">
+    <Project Path="modules/Workflows.Dashboard/src/Persistence/EntityFrameworkCore/Elsa.Workflows.Dashboard.Persistence.EntityFrameworkCore.csproj" />
+  </Folder>
+  <Folder Name="/modules/Workflows.Dashboard/tests/">
+    <Project Path="modules/Workflows.Dashboard/tests/Tests/Elsa.Workflows.Dashboard.Tests.csproj" />
+  </Folder>
+  <Folder Name="/modules/Workflows.Dashboard/tests/Persistence/" />
+  <Folder Name="/modules/Workflows.Dashboard/tests/Persistence/EntityFrameworkCore/">
+    <Project Path="modules/Workflows.Dashboard/tests/Persistence/EntityFrameworkCore/ProviderTests/Elsa.Workflows.Dashboard.Persistence.EntityFrameworkCore.ProviderTests.csproj" />
+    <Project Path="modules/Workflows.Dashboard/tests/Persistence/EntityFrameworkCore/Tests/Elsa.Workflows.Dashboard.Persistence.EntityFrameworkCore.Tests.csproj" />
+  </Folder>
+  <Folder Name="/modules/Workflows/" />
+  <Folder Name="/modules/Workflows/src/" />
+  <Folder Name="/modules/Workflows/src/Design/">
+    <Project Path="modules/Workflows/src/Design/Api/Elsa.Workflows.Design.Api.csproj" />
+    <Project Path="modules/Workflows/src/Design/CodeGeneration/Elsa.Workflows.Design.CodeGeneration.csproj" />
+    <Project Path="modules/Workflows/src/Design/Core/Elsa.Workflows.Design.Core.csproj" />
+    <Project Path="modules/Workflows/src/Design/JavaScript/Elsa.Workflows.Design.JavaScript.csproj" />
+  </Folder>
+  <Folder Name="/modules/Workflows/src/Design/Persistence/">
+    <Project Path="modules/Workflows/src/Design/Persistence/Core/Elsa.Workflows.Design.Persistence.Core.csproj" />
+    <Project Path="modules/Workflows/src/Design/Persistence/EntityFrameworkCore/Elsa.Workflows.Design.Persistence.EntityFrameworkCore.csproj" />
+  </Folder>
+  <Folder Name="/modules/Workflows/src/Design/Reconciliation/">
+    <Project Path="modules/Workflows/src/Design/Reconciliation/Elsa.Workflows.Design.Reconciliation/Elsa.Workflows.Design.Reconciliation.csproj" />
+    <Project Path="modules/Workflows/src/Design/Reconciliation/Json/Elsa.Workflows.Design.Reconciliation.Json.csproj" />
+  </Folder>
+  <Folder Name="/modules/Workflows/src/Design/Validations/">
+    <Project Path="modules/Workflows/src/Design/Validations/Core/Elsa.Workflows.Design.Validations.Core.csproj" />
+    <Project Path="modules/Workflows/src/Design/Validations/Elsa.Workflows.Design.Validations/Elsa.Workflows.Design.Validations.csproj" />
+  </Folder>
+  <Folder Name="/modules/Workflows/src/Publishing/">
+    <Project Path="modules/Workflows/src/Publishing/Api/Elsa.Workflows.Publishing.Api.csproj" />
+    <Project Path="modules/Workflows/src/Publishing/Core/Elsa.Workflows.Publishing.Core.csproj" />
+    <Project Path="modules/Workflows/src/Publishing/Elsa.Workflows.Publishing/Elsa.Workflows.Publishing.csproj" />
+  </Folder>
+  <Folder Name="/modules/Workflows/src/Publishing/Persistence/">
+    <Project Path="modules/Workflows/src/Publishing/Persistence/EntityFrameworkCore/Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.csproj" />
+  </Folder>
+  <Folder Name="/modules/Workflows/src/Runtime/">
+    <Project Path="modules/Workflows/src/Runtime/Hosting/Elsa.Workflows.Runtime.Hosting.csproj" />
+  </Folder>
+  <Folder Name="/modules/Workflows/src/Runtime/Api/">
+    <Project Path="modules/Workflows/src/Runtime/Api/Elsa.Workflows.Runtime.Api/Elsa.Workflows.Runtime.Api.csproj" />
+    <Project Path="modules/Workflows/src/Runtime/Api/StandaloneTriggers/Elsa.Workflows.Runtime.Api.StandaloneTriggers.csproj" />
+  </Folder>
+  <Folder Name="/modules/Workflows/tests/" />
+  <Folder Name="/modules/Workflows/tests/Design/">
+    <Project Path="modules/Workflows/tests/Design/Tests/Elsa.Workflows.Design.Tests.csproj" />
+  </Folder>
+  <Folder Name="/modules/Workflows/tests/Design/Api/">
+    <Project Path="modules/Workflows/tests/Design/Api/Tests/Elsa.Workflows.Design.Api.Tests.csproj" />
+  </Folder>
+  <Folder Name="/modules/Workflows/tests/Design/CodeGeneration/">
+    <Project Path="modules/Workflows/tests/Design/CodeGeneration/Tests/Elsa.Workflows.Design.CodeGeneration.Tests.csproj" />
+  </Folder>
+  <Folder Name="/modules/Workflows/tests/Design/Persistence/" />
+  <Folder Name="/modules/Workflows/tests/Design/Persistence/EntityFrameworkCore/">
+    <Project Path="modules/Workflows/tests/Design/Persistence/EntityFrameworkCore/ProviderTests/Elsa.Workflows.Design.Persistence.EntityFrameworkCore.ProviderTests.csproj" />
+    <Project Path="modules/Workflows/tests/Design/Persistence/EntityFrameworkCore/Tests/Elsa.Workflows.Design.Persistence.EntityFrameworkCore.Tests.csproj" />
+  </Folder>
+  <Folder Name="/modules/Workflows/tests/Publishing/">
+    <Project Path="modules/Workflows/tests/Publishing/Tests/Elsa.Workflows.Publishing.Tests.csproj" />
+  </Folder>
+  <Folder Name="/modules/Workflows/tests/Publishing/Api/">
+    <Project Path="modules/Workflows/tests/Publishing/Api/Tests/Elsa.Workflows.Publishing.Api.Tests.csproj" />
+  </Folder>
+  <Folder Name="/modules/Workflows/tests/Publishing/Persistence/" />
+  <Folder Name="/modules/Workflows/tests/Publishing/Persistence/EntityFrameworkCore/">
+    <Project Path="modules/Workflows/tests/Publishing/Persistence/EntityFrameworkCore/Tests/Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Tests.csproj" />
+  </Folder>
+  <Folder Name="/modules/Workflows/tests/Runtime/" />
+  <Folder Name="/modules/Workflows/tests/Runtime/Api/">
+    <Project Path="modules/Workflows/tests/Runtime/Api/Tests/Elsa.Workflows.Runtime.Api.Tests.csproj" />
+  </Folder>
+  <Folder Name="/samples/">
+    <Project Path="samples/HelloElsa/HelloElsa.csproj" />
   </Folder>
   <Folder Name="/solution/">
     <File Path=".gitignore" />
     <File Path="Directory.Packages.props" />
     <File Path="NuGet.config" />
   </Folder>
-  <Folder Name="/tools/" />
+  <Folder Name="/tests/">
+    <Project Path="tests/Testing/Elsa.Testing.csproj" />
+  </Folder>
+  <Folder Name="/tests/Architecture/">
+    <Project Path="tests/Architecture/Tests/Elsa.Architecture.Tests.csproj" />
+  </Folder>
+  <Folder Name="/tests/Architecture/Analyzers/">
+    <Project Path="tests/Architecture/Analyzers/Tests/Elsa.Architecture.Analyzers.Tests.csproj" />
+  </Folder>
+  <Folder Name="/tests/Architecture/Boundaries/">
+    <Project Path="tests/Architecture/Boundaries/Tests/Elsa.Architecture.Boundaries.Tests.csproj" />
+  </Folder>
+  <Folder Name="/tests/Architecture/Fixtures/">
+    <Project Path="tests/Architecture/Fixtures/JsonHostOptionsProbe/JsonHostOptionsProbe.csproj" />
+  </Folder>
+  <Folder Name="/tests/Versioning/" />
+  <Folder Name="/tests/Versioning/Calculator/">
+    <Project Path="tests/Versioning/Calculator/Tests/Elsa.Versioning.Calculator.Tests.csproj" />
+  </Folder>
+  <Folder Name="/tests/Versioning/Publisher/">
+    <Project Path="tests/Versioning/Publisher/Tests/Elsa.Versioning.Publisher.Tests.csproj" />
+  </Folder>
+  <Folder Name="/tools/">
+    <Project Path="tools/Analyzers/Elsa.Architecture.Analyzers.csproj" />
+    <Project Path="tools/endurance/Elsa.Endurance.csproj" />
+  </Folder>
   <Folder Name="/tools/ef/">
     <Project Path="tools/ef/Elsa.EntityFrameworkCore.Tooling/Elsa.EntityFrameworkCore.Tooling.csproj" />
   </Folder>
@@ -146,819 +931,15 @@
   </Folder>
   <Folder Name="/tools/studio/" />
   <Folder Name="/tools/studio/HostingReuse.Probe/">
-    <Project Path="tools/studio/HostingReuse.Probe/Fixtures/First/First.csproj" />
-    <Project Path="tools/studio/HostingReuse.Probe/Fixtures/Second/Second.csproj" />
     <Project Path="tools/studio/HostingReuse.Probe/Runner/HostingReuse.Probe.csproj" />
     <Project Path="tools/studio/HostingReuse.Probe/StorePruning/StorePruning.csproj" />
+  </Folder>
+  <Folder Name="/tools/studio/HostingReuse.Probe/Fixtures/">
+    <Project Path="tools/studio/HostingReuse.Probe/Fixtures/First/First.csproj" />
+    <Project Path="tools/studio/HostingReuse.Probe/Fixtures/Second/Second.csproj" />
   </Folder>
   <Folder Name="/tools/versioning/">
     <Project Path="tools/versioning/Elsa.Versioning.Calculator/Elsa.Versioning.Calculator.csproj" />
     <Project Path="tools/versioning/Elsa.Versioning.Publisher/Elsa.Versioning.Publisher.csproj" />
-  </Folder>
-  <Folder Name="/server/" />
-  <Folder Name="/server/apps/">
-    <Project Path="server/apps/Elsa.Foundation.Host/Elsa.Foundation.Host.csproj" />
-    <Project Path="server/apps/Elsa.Migration.Host/Elsa.Migration.Host.csproj" />
-    <Project Path="server/apps/Elsa.Workbench.Host/Elsa.Workbench.Host.csproj" />
-  </Folder>
-  <Folder Name="/essentials/" />
-  <Folder Name="/essentials/build/">
-    <Project Path="essentials/build/Analyzers/Elsa.Architecture.Analyzers.csproj" />
-  </Folder>
-  <Folder Name="/essentials/src/" />
-  <Folder Name="/essentials/src/ActorFoundation/">
-    <Project Path="essentials/src/ActorFoundation/Contracts/Elsa.ActorFoundation.Contracts.csproj" />
-    <Project Path="essentials/src/ActorFoundation/Hosting/Elsa.ActorFoundation.Hosting.csproj" />
-  </Folder>
-  <Folder Name="/essentials/src/ActorFoundation/BuiltIn/">
-    <Project Path="essentials/src/ActorFoundation/BuiltIn/Runtime/Elsa.ActorFoundation.BuiltIn.Runtime.csproj" />
-    <Project Path="essentials/src/ActorFoundation/BuiltIn/Hosting/Elsa.ActorFoundation.BuiltIn.Hosting.csproj" />
-    <Project Path="essentials/src/ActorFoundation/BuiltIn/Durable/Elsa.ActorFoundation.BuiltIn.Durable.csproj" />
-    <Project Path="essentials/src/ActorFoundation/BuiltIn/PostgreSql/Elsa.ActorFoundation.BuiltIn.PostgreSql.csproj" />
-    <Project Path="essentials/src/ActorFoundation/BuiltIn/Sqlite/Elsa.ActorFoundation.BuiltIn.Sqlite.csproj" />
-  </Folder>
-  <Folder Name="/essentials/src/ActorFoundation/BuiltIn/Store/">
-    <Project Path="essentials/src/ActorFoundation/BuiltIn/Store/EntityFrameworkCore/Elsa.ActorFoundation.BuiltIn.Store.EntityFrameworkCore.csproj" />
-  </Folder>
-  <Folder Name="/essentials/src/ActorFoundation/BuiltIn/Store/Schema/">
-    <Project Path="essentials/src/ActorFoundation/BuiltIn/Store/Schema/EntityFrameworkCore/Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.csproj" />
-  </Folder>
-  <Folder Name="/essentials/src/ActorFoundation/Model/">
-    <Project Path="essentials/src/ActorFoundation/Model/Contracts/Elsa.ActorFoundation.Model.Contracts.csproj" />
-  </Folder>
-  <Folder Name="/essentials/tests/ActorFoundation/">
-    <Project Path="essentials/tests/ActorFoundation/Simulation/Elsa.ActorFoundation.Simulation.csproj" />
-    <Project Path="essentials/tests/ActorFoundation/TestSupport/Elsa.ActorFoundation.TestSupport.csproj" />
-  </Folder>
-  <Folder Name="/essentials/tests/ActorFoundation/Native/">
-    <Project Path="essentials/tests/ActorFoundation/Native/Run/Elsa.ActorFoundation.Native.Run.csproj" />
-  </Folder>
-  <Folder Name="/essentials/tests/ActorFoundation/Legacy/">
-    <Project Path="essentials/tests/ActorFoundation/Legacy/Workflows/Elsa.ActorFoundation.Legacy.Workflows.csproj" />
-  </Folder>
-  <Folder Name="/essentials/tests/ActorFoundation/Runtime/">
-    <Project Path="essentials/tests/ActorFoundation/Runtime/Conformance/Elsa.ActorFoundation.Runtime.Conformance.csproj" />
-  </Folder>
-  <Folder Name="/essentials/tests/ActorFoundation/Store/">
-    <Project Path="essentials/tests/ActorFoundation/Store/InMemory/Elsa.ActorFoundation.Store.InMemory.csproj" />
-    <Project Path="essentials/tests/ActorFoundation/Store/Conformance/Elsa.ActorFoundation.Store.Conformance.csproj" />
-    <Project Path="essentials/tests/ActorFoundation/Store/ConformanceRun/Elsa.ActorFoundation.Store.ConformanceRun.csproj" />
-    <Project Path="essentials/tests/ActorFoundation/Store/EngineRun/Elsa.ActorFoundation.Store.EngineRun.csproj" />
-    <Project Path="essentials/tests/ActorFoundation/Store/EntityFramework/Elsa.ActorFoundation.Store.EntityFramework.csproj" />
-  </Folder>
-  <Folder Name="/essentials/tests/ActorFoundation/Store/Schema/">
-    <Project Path="essentials/tests/ActorFoundation/Store/Schema/Tests/Elsa.ActorFoundation.Store.Schema.Tests.csproj" />
-  </Folder>
-  <Folder Name="/essentials/src/Activities/">
-    <Project Path="essentials/src/Activities/Contracts/Elsa.Activities.Contracts.csproj" />
-    <Project Path="essentials/src/Activities/Compensation/Elsa.Activities.Compensation.csproj" />
-    <Project Path="essentials/src/Activities/ControlFlow/Elsa.Activities.ControlFlow.csproj" />
-    <Project Path="essentials/src/Activities/Flowchart/Elsa.Activities.Flowchart.csproj" />
-    <Project Path="essentials/src/Activities/Primitives/Elsa.Activities.Primitives.csproj" />
-    <Project Path="essentials/src/Activities/Scheduling/Elsa.Activities.Scheduling.csproj" />
-    <Project Path="essentials/src/Activities/Scripting/Elsa.Activities.Scripting.csproj" />
-    <Project Path="essentials/src/Activities/Sequence/Elsa.Activities.Sequence.csproj" />
-    <Project Path="essentials/src/Activities/Testing/Elsa.Activities.Testing.csproj" />
-  </Folder>
-  <Folder Name="/extensions/Bpmn/" />
-  <Folder Name="/extensions/Bpmn/src/">
-    <Project Path="extensions/Bpmn/src/Core/Elsa.Activities.Bpmn.Core.csproj" />
-    <Project Path="extensions/Bpmn/src/Design/Elsa.Activities.Bpmn.Design.csproj" />
-    <Project Path="extensions/Bpmn/src/Composite/Elsa.Activities.Bpmn.Composite.csproj" />
-    <Project Path="extensions/Bpmn/src/Interchange/Elsa.Activities.Bpmn.Interchange.csproj" />
-  </Folder>
-  <Folder Name="/essentials/src/Activities/Graph/">
-    <Project Path="essentials/src/Activities/Graph/Design/Elsa.Activities.Graph.Design.csproj" />
-    <Project Path="essentials/src/Activities/Graph/Runtime/Elsa.Activities.Graph.Runtime.csproj" />
-  </Folder>
-  <Folder Name="/essentials/src/Activities/DispatchWorkflow/">
-    <Project Path="essentials/src/Activities/DispatchWorkflow/Design/Elsa.Activities.DispatchWorkflow.Design.csproj" />
-    <Project Path="essentials/src/Activities/DispatchWorkflow/Runtime/Elsa.Activities.DispatchWorkflow.Runtime.csproj" />
-  </Folder>
-  <Folder Name="/essentials/src/Activities/Design/">
-    <Project Path="essentials/src/Activities/Design/Api/Elsa.Activities.Design.Api.csproj" />
-    <Project Path="essentials/src/Activities/Design/Core/Elsa.Activities.Design.Core.csproj" />
-  </Folder>
-  <Folder Name="/essentials/src/Activities/Design/Core/" />
-  <Folder Name="/essentials/src/Activities/Design/Persistence/">
-    <Project Path="essentials/src/Activities/Design/Persistence/Core/Elsa.Activities.Design.Persistence.Core.csproj" />
-    <Project Path="essentials/src/Activities/Design/Persistence/EntityFrameworkCore/Elsa.Activities.Design.Persistence.EntityFrameworkCore.csproj" />
-  </Folder>
-  <Folder Name="/essentials/src/Activities/Design/Reconciliation/">
-    <Project Path="essentials/src/Activities/Design/Reconciliation/Clr/Elsa.Activities.Design.Reconciliation.Clr.csproj" />
-    <Project Path="essentials/src/Activities/Design/Reconciliation/Elsa.Activities.Design.Reconciliation/Elsa.Activities.Design.Reconciliation.csproj" />
-    <Project Path="essentials/src/Activities/Design/Reconciliation/Json/Elsa.Activities.Design.Reconciliation.Json.csproj" />
-  </Folder>
-  <Folder Name="/essentials/src/Activities/Runtime/">
-    <Project Path="essentials/src/Activities/Runtime/Hosting/Elsa.Activities.Runtime.Hosting.csproj" />
-  </Folder>
-  <Folder Name="/essentials/src/Attention/">
-    <Project Path="essentials/src/Attention/Core/Elsa.Attention.Core.csproj" />
-  </Folder>
-  <Folder Name="/essentials/src/Api/">
-    <Project Path="essentials/src/Api/AspNetCore/Elsa.Api.AspNetCore.csproj" />
-  </Folder>
-  <Folder Name="/essentials/src/Api/Capabilities/">
-    <Project Path="essentials/src/Api/Capabilities/Core/Elsa.Api.Capabilities.Core.csproj" />
-    <Project Path="essentials/src/Api/Capabilities/Elsa.Api.Capabilities/Elsa.Api.Capabilities.csproj" />
-  </Folder>
-  <Folder Name="/essentials/src/Cluster/">
-    <Project Path="essentials/src/Cluster/Core/Elsa.Cluster.Core.csproj" />
-    <Project Path="essentials/src/Cluster/EntityFrameworkCore/Elsa.Cluster.EntityFrameworkCore.csproj" />
-    <Project Path="essentials/src/Cluster/InProcess/Elsa.Cluster.InProcess.csproj" />
-    <Project Path="essentials/src/Cluster/Readability/Elsa.Cluster.Readability.csproj" />
-  </Folder>
-  <Folder Name="/essentials/src/Cli/">
-    <Project Path="essentials/src/Cli/Elsa.Cli/Elsa.Cli.csproj" />
-    <Project Path="essentials/src/Cli/Worker/Elsa.Cli.Worker.csproj" />
-  </Folder>
-  <Folder Name="/extensions/Connections/" />
-  <Folder Name="/extensions/Connections/src/">
-    <Project Path="extensions/Connections/src/Core/Elsa.Connections.Core.csproj" />
-    <Project Path="extensions/Connections/src/Elsa.Connections/Elsa.Connections.csproj" />
-    <Project Path="extensions/Connections/src/Design/Elsa.Connections.Design.csproj" />
-    <Project Path="extensions/Connections/src/Workflows/Elsa.Connections.Workflows.csproj" />
-  </Folder>
-  <Folder Name="/extensions/Connections/src/Persistence/">
-    <Project Path="extensions/Connections/src/Persistence/EntityFrameworkCore/Elsa.Connections.Persistence.EntityFrameworkCore.csproj" />
-  </Folder>
-  <Folder Name="/extensions/Diagnostics/" />
-  <Folder Name="/extensions/Diagnostics/src/">
-    <Project Path="extensions/Diagnostics/src/Persistence/Elsa.Diagnostics.Persistence.csproj" />
-  </Folder>
-  <Folder Name="/extensions/ConsoleStream/" />
-  <Folder Name="/extensions/ConsoleStream/src/">
-    <Project Path="extensions/ConsoleStream/src/Elsa.Diagnostics.ConsoleLogStreaming/Elsa.Diagnostics.ConsoleLogStreaming.csproj" />
-  </Folder>
-  <Folder Name="/extensions/Diagnostics.OpenTelemetry/" />
-  <Folder Name="/extensions/Diagnostics.OpenTelemetry/src/">
-    <Project Path="extensions/Diagnostics.OpenTelemetry/src/Core/Elsa.Diagnostics.OpenTelemetry.Core.csproj" />
-    <Project Path="extensions/Diagnostics.OpenTelemetry/src/Elsa.Diagnostics.OpenTelemetry/Elsa.Diagnostics.OpenTelemetry.csproj" />
-  </Folder>
-  <Folder Name="/extensions/Diagnostics.OpenTelemetry/src/Persistence/">
-    <Project Path="extensions/Diagnostics.OpenTelemetry/src/Persistence/EntityFrameworkCore/Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.csproj" />
-  </Folder>
-  <Folder Name="/extensions/Diagnostics.StructuredLogs/" />
-  <Folder Name="/extensions/Diagnostics.StructuredLogs/src/">
-    <Project Path="extensions/Diagnostics.StructuredLogs/src/Core/Elsa.Diagnostics.StructuredLogs.Core.csproj" />
-    <Project Path="extensions/Diagnostics.StructuredLogs/src/Elsa.Diagnostics.StructuredLogs/Elsa.Diagnostics.StructuredLogs.csproj" />
-  </Folder>
-  <Folder Name="/extensions/Diagnostics.StructuredLogs/src/Persistence/">
-    <Project Path="extensions/Diagnostics.StructuredLogs/src/Persistence/EntityFrameworkCore/Elsa.Diagnostics.StructuredLogs.Persistence.EntityFrameworkCore.csproj" />
-  </Folder>
-  <Folder Name="/essentials/src/Events/">
-    <Project Path="essentials/src/Events/Core/Elsa.Events.Core.csproj" />
-    <Project Path="essentials/src/Events/Elsa.Events/Elsa.Events.csproj" />
-    <Project Path="essentials/src/Events/Strategies/Elsa.Events.Strategies.csproj" />
-  </Folder>
-  <Folder Name="/essentials/src/Events/Core/" />
-  <Folder Name="/essentials/src/Expressions/">
-    <Project Path="essentials/src/Expressions/Api/Elsa.Expressions.Api.csproj" />
-    <Project Path="essentials/src/Expressions/Core/Elsa.Expressions.Core.csproj" />
-    <Project Path="essentials/src/Expressions/Elsa.Expressions/Elsa.Expressions.csproj" />
-    <Project Path="essentials/src/Expressions/Liquid/Elsa.Expressions.Liquid.csproj" />
-  </Folder>
-  <Folder Name="/essentials/src/Expressions/Core/" />
-  <Folder Name="/essentials/src/Expressions/JavaScript/">
-    <Project Path="essentials/src/Expressions/JavaScript/Core/Elsa.Expressions.JavaScript.Core.csproj" />
-    <Project Path="essentials/src/Expressions/JavaScript/Elsa.Expressions.JavaScript/Elsa.Expressions.JavaScript.csproj" />
-    <Project Path="essentials/src/Expressions/JavaScript/Jint/Elsa.Expressions.JavaScript.Jint.csproj" />
-  </Folder>
-  <Folder Name="/essentials/src/Expressions/JavaScript/Rendering/">
-    <Project Path="essentials/src/Expressions/JavaScript/Rendering/Core/Elsa.Expressions.JavaScript.Rendering.Core.csproj" />
-    <Project Path="essentials/src/Expressions/JavaScript/Rendering/Elsa.Expressions.JavaScript.Rendering/Elsa.Expressions.JavaScript.Rendering.csproj" />
-  </Folder>
-  <Folder Name="/extensions/Git/" />
-  <Folder Name="/extensions/Git/src/">
-    <Project Path="extensions/Git/src/Elsa.Git/Elsa.Git.csproj" />
-  </Folder>
-  <Folder Name="/extensions/Git/src/Workflows/" />
-  <Folder Name="/extensions/Git/src/Workflows/Design/" />
-  <Folder Name="/extensions/Git/src/Workflows/Design/Reconciliation/">
-    <Project Path="extensions/Git/src/Workflows/Design/Reconciliation/Elsa.Workflows.Design.Reconciliation.Git.csproj" />
-  </Folder>
-  <Folder Name="/extensions/Hosting/" />
-  <Folder Name="/extensions/Hosting/src/">
-    <Project Path="extensions/Hosting/src/Elsa.Hosting/Elsa.Hosting.csproj" />
-  </Folder>
-  <Folder Name="/extensions/Hosting/tests/">
-    <Project Path="extensions/Hosting/tests/ProviderTests/Elsa.Hosting.ProviderTests.csproj" />
-    <Project Path="extensions/Hosting/tests/Tests/Elsa.Hosting.Tests.csproj" />
-  </Folder>
-  <Folder Name="/extensions/Http/src/Activities/">
-    <Project Path="extensions/Http/src/Activities/Elsa.Activities.Http.csproj" />
-  </Folder>
-  <Folder Name="/extensions/Http/src/Workflows/" />
-  <Folder Name="/extensions/Http/src/Workflows/Runtime/">
-    <Project Path="extensions/Http/src/Workflows/Runtime/Elsa.Workflows.Runtime.Http.csproj" />
-  </Folder>
-  <Folder Name="/extensions/Http/" />
-  <Folder Name="/extensions/Http/src/">
-    <Project Path="extensions/Http/src/Core/Elsa.Http.Core.csproj" />
-    <Project Path="extensions/Http/src/Elsa.Http/Elsa.Http.csproj" />
-  </Folder>
-  <Folder Name="/essentials/src/Foundation/">
-    <Project Path="essentials/src/Foundation/Hosting/Elsa.Foundation.Hosting.csproj" />
-  </Folder>
-  <Folder Name="/essentials/src/Foundation/DataProtection/">
-    <Project Path="essentials/src/Foundation/DataProtection/EntityFrameworkCore/Elsa.Foundation.DataProtection.EntityFrameworkCore.csproj" />
-  </Folder>
-  <Folder Name="/essentials/src/Foundation/Identity/">
-    <Project Path="essentials/src/Foundation/Identity/Core/Elsa.Foundation.Identity.Core.csproj" />
-    <Project Path="essentials/src/Foundation/Identity/Elsa.Foundation.Identity/Elsa.Foundation.Identity.csproj" />
-    <Project Path="essentials/src/Foundation/Identity/Api/Elsa.Foundation.Identity.Api.csproj" />
-    <Project Path="essentials/src/Foundation/Identity/Oidc/Elsa.Foundation.Identity.Oidc.csproj" />
-  </Folder>
-  <Folder Name="/extensions/Identity/" />
-  <Folder Name="/extensions/Identity/src/">
-    <Project Path="extensions/Identity/src/Api/Elsa.Foundation.Identity.ExternalAuthentication.Api.csproj" />
-    <Project Path="extensions/Identity/src/Core/Elsa.Foundation.Identity.ExternalAuthentication.Core.csproj" />
-    <Project Path="extensions/Identity/src/Elsa.Foundation.Identity.ExternalAuthentication/Elsa.Foundation.Identity.ExternalAuthentication.csproj" />
-    <Project Path="extensions/Identity/src/Oidc/Elsa.Foundation.Identity.ExternalAuthentication.Oidc.csproj" />
-  </Folder>
-  <Folder Name="/extensions/Identity/src/Persistence/">
-    <Project Path="extensions/Identity/src/Persistence/EntityFrameworkCore/Elsa.Foundation.Identity.ExternalAuthentication.Persistence.EntityFrameworkCore.csproj" />
-  </Folder>
-  <Folder Name="/essentials/src/Foundation/Identity/AspNetCoreIdentity/">
-    <Project Path="essentials/src/Foundation/Identity/AspNetCoreIdentity/Elsa.Foundation.Identity.AspNetCoreIdentity/Elsa.Foundation.Identity.AspNetCoreIdentity.csproj" />
-    <Project Path="essentials/src/Foundation/Identity/AspNetCoreIdentity/EntityFrameworkCore/Elsa.Foundation.Identity.AspNetCoreIdentity.EntityFrameworkCore.csproj" />
-  </Folder>
-  <Folder Name="/essentials/src/Foundation/Identity/OpenIddict/">
-    <Project Path="essentials/src/Foundation/Identity/OpenIddict/Behavior/Elsa.Foundation.Identity.OpenIddict.Behavior.csproj" />
-    <Project Path="essentials/src/Foundation/Identity/OpenIddict/Elsa.Foundation.Identity.OpenIddict/Elsa.Foundation.Identity.OpenIddict.csproj" />
-    <Project Path="essentials/src/Foundation/Identity/OpenIddict/EntityFrameworkCore/Elsa.Foundation.Identity.OpenIddict.EntityFrameworkCore.csproj" />
-  </Folder>
-  <Folder Name="/essentials/src/Foundation/Identity/Persistence/">
-    <Project Path="essentials/src/Foundation/Identity/Persistence/EntityFrameworkCore/Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.csproj" />
-  </Folder>
-  <Folder Name="/samples/">
-    <Project Path="samples/HelloElsa/HelloElsa.csproj" />
-  </Folder>
-  <Folder Name="/essentials/src/Locking/">
-    <Project Path="essentials/src/Locking/Core/Elsa.Locking.Core.csproj" />
-    <Project Path="essentials/src/Locking/Database/Elsa.Locking.Database.csproj" />
-    <Project Path="essentials/src/Locking/FileSystem/Elsa.Locking.FileSystem.csproj" />
-  </Folder>
-  <Folder Name="/essentials/src/Mediator/">
-    <Project Path="essentials/src/Mediator/Core/Elsa.Mediator.Core.csproj" />
-    <Project Path="essentials/src/Mediator/Elsa.Mediator/Elsa.Mediator.csproj" />
-  </Folder>
-  <Folder Name="/essentials/src/Modularity/">
-    <Project Path="essentials/src/Modularity/Api/Elsa.Modularity.Api.csproj" />
-    <Project Path="essentials/src/Modularity/Core/Elsa.Modularity.Core.csproj" />
-    <Project Path="essentials/src/Modularity/EntityFramework/Elsa.Modularity.EntityFramework.csproj" />
-    <Project Path="essentials/src/Modularity/Nuplane/Elsa.Modularity.Nuplane.csproj" />
-    <Project Path="essentials/src/Modularity/Planning/Elsa.Modularity.Planning.csproj" />
-  </Folder>
-  <Folder Name="/essentials/src/Persistence/">
-    <Project Path="essentials/src/Persistence/Core/Elsa.Persistence.Core.csproj" />
-    <Project Path="essentials/src/Persistence/EntityFramework/Elsa.Persistence.EntityFramework.csproj" />
-    <Project Path="essentials/src/Persistence/Schema/Elsa.Persistence.Schema.csproj" />
-  </Folder>
-  <Folder Name="/essentials/src/Pipelines/">
-    <Project Path="essentials/src/Pipelines/Core/Elsa.Pipelines.Core.csproj" />
-  </Folder>
-  <Folder Name="/essentials/src/Primitives/" />
-  <Folder Name="/essentials/src/Primitives/Hosting/">
-    <Project Path="essentials/src/Primitives/Hosting/Elsa.Primitives.Hosting.csproj" />
-  </Folder>
-  <Folder Name="/essentials/src/Primitives/Primitives/">
-    <Project Path="essentials/src/Primitives/Primitives/Elsa.Primitives.csproj" />
-  </Folder>
-  <Folder Name="/essentials/src/Serialization/">
-    <Project Path="essentials/src/Serialization/Core/Elsa.Serialization.Core.csproj" />
-    <Project Path="essentials/src/Serialization/Newtonsoft/Elsa.Serialization.Newtonsoft.csproj" />
-    <Project Path="essentials/src/Serialization/SystemText/Elsa.Serialization.SystemText.csproj" />
-  </Folder>
-  <Folder Name="/extensions/Attention/" />
-  <Folder Name="/extensions/Attention/src/">
-    <Project Path="extensions/Attention/src/Api/Elsa.Attention.Api.csproj" />
-  </Folder>
-  <Folder Name="/extensions/Tasks/" />
-  <Folder Name="/extensions/Tasks/src/">
-    <Project Path="extensions/Tasks/src/Elsa.Tasks/Elsa.Tasks.csproj" />
-  </Folder>
-  <Folder Name="/extensions/Secrets/" />
-  <Folder Name="/extensions/Secrets/src/">
-    <Project Path="extensions/Secrets/src/Core/Elsa.Secrets.Core.csproj" />
-    <Project Path="extensions/Secrets/src/Elsa.Secrets/Elsa.Secrets.csproj" />
-    <Project Path="extensions/Secrets/src/Nuplane/Elsa.Secrets.Nuplane.csproj" />
-    <Project Path="extensions/Secrets/src/Workflows/Elsa.Secrets.Workflows.csproj" />
-  </Folder>
-  <Folder Name="/extensions/Dashboard/" />
-  <Folder Name="/extensions/Dashboard/src/">
-    <Project Path="extensions/Dashboard/src/Core/Elsa.Studio.Dashboard.Core.csproj" />
-    <Project Path="extensions/Dashboard/src/Management/Elsa.Studio.Dashboard.Management.csproj" />
-    <Project Path="extensions/Dashboard/src/Api/Elsa.Studio.Dashboard.Api.csproj" />
-  </Folder>
-  <Folder Name="/extensions/Dashboard/src/Persistence/">
-    <Project Path="extensions/Dashboard/src/Persistence/EntityFrameworkCore/Elsa.Studio.Dashboard.Persistence.EntityFrameworkCore.csproj" />
-  </Folder>
-  <Folder Name="/essentials/src/Preferences/">
-    <Project Path="essentials/src/Preferences/Core/Elsa.Studio.Preferences.Core.csproj" />
-    <Project Path="essentials/src/Preferences/Api/Elsa.Studio.Preferences.Api.csproj" />
-  </Folder>
-  <Folder Name="/essentials/src/Preferences/Persistence/">
-    <Project Path="essentials/src/Preferences/Persistence/EntityFrameworkCore/Elsa.Studio.Preferences.Persistence.EntityFrameworkCore.csproj" />
-  </Folder>
-  <Folder Name="/extensions/Secrets/src/Persistence/">
-    <Project Path="extensions/Secrets/src/Persistence/EntityFrameworkCore/Elsa.Secrets.Persistence.EntityFrameworkCore.csproj" />
-  </Folder>
-  <Folder Name="/essentials/src/Tasks/">
-    <Project Path="essentials/src/Tasks/Core/Elsa.Tasks.Core.csproj" />
-    <Project Path="essentials/src/Tasks/Schedules/Elsa.Tasks.Schedules.csproj" />
-  </Folder>
-  <Folder Name="/essentials/src/Workflows/">
-  </Folder>
-  <Folder Name="/essentials/src/Workflows/Dashboard/">
-    <Project Path="essentials/src/Workflows/Dashboard/Retained/Elsa.Workflows.Dashboard.Retained.csproj" />
-  </Folder>
-  <Folder Name="/essentials/src/Workflows/Dashboard/Persistence/">
-    <Project Path="essentials/src/Workflows/Dashboard/Persistence/EntityFrameworkCore/Elsa.Workflows.Dashboard.Persistence.EntityFrameworkCore.csproj" />
-  </Folder>
-  <Folder Name="/essentials/src/Workflows/Design/">
-    <Project Path="essentials/src/Workflows/Design/Api/Elsa.Workflows.Design.Api.csproj" />
-    <Project Path="essentials/src/Workflows/Design/CodeGeneration/Elsa.Workflows.Design.CodeGeneration.csproj" />
-    <Project Path="essentials/src/Workflows/Design/Core/Elsa.Workflows.Design.Core.csproj" />
-    <Project Path="essentials/src/Workflows/Design/JavaScript/Elsa.Workflows.Design.JavaScript.csproj" />
-  </Folder>
-  <Folder Name="/essentials/src/Workflows/Design/Persistence/">
-    <Project Path="essentials/src/Workflows/Design/Persistence/Core/Elsa.Workflows.Design.Persistence.Core.csproj" />
-    <Project Path="essentials/src/Workflows/Design/Persistence/EntityFrameworkCore/Elsa.Workflows.Design.Persistence.EntityFrameworkCore.csproj" />
-  </Folder>
-  <Folder Name="/essentials/src/Workflows/Design/Reconciliation/">
-    <Project Path="essentials/src/Workflows/Design/Reconciliation/Elsa.Workflows.Design.Reconciliation/Elsa.Workflows.Design.Reconciliation.csproj" />
-    <Project Path="essentials/src/Workflows/Design/Reconciliation/Json/Elsa.Workflows.Design.Reconciliation.Json.csproj" />
-  </Folder>
-  <Folder Name="/essentials/src/Workflows/Design/Validations/">
-    <Project Path="essentials/src/Workflows/Design/Validations/Core/Elsa.Workflows.Design.Validations.Core.csproj" />
-    <Project Path="essentials/src/Workflows/Design/Validations/Elsa.Workflows.Design.Validations/Elsa.Workflows.Design.Validations.csproj" />
-  </Folder>
-  <Folder Name="/essentials/src/Workflows/Publishing/">
-    <Project Path="essentials/src/Workflows/Publishing/Api/Elsa.Workflows.Publishing.Api.csproj" />
-    <Project Path="essentials/src/Workflows/Publishing/Core/Elsa.Workflows.Publishing.Core.csproj" />
-    <Project Path="essentials/src/Workflows/Publishing/Elsa.Workflows.Publishing/Elsa.Workflows.Publishing.csproj" />
-  </Folder>
-  <Folder Name="/essentials/src/Workflows/Publishing/Persistence/">
-    <Project Path="essentials/src/Workflows/Publishing/Persistence/EntityFrameworkCore/Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.csproj" />
-  </Folder>
-  <Folder Name="/essentials/tests/Workflows/Publishing/Persistence/EntityFrameworkCore/">
-    <Project Path="essentials/tests/Workflows/Publishing/Persistence/EntityFrameworkCore/Tests/Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Tests.csproj" />
-  </Folder>
-  <Folder Name="/essentials/src/Workflows/Runtime/Inspection/">
-    <Project Path="essentials/src/Workflows/Runtime/Inspection/Core/Elsa.Workflows.Runtime.Inspection.Core.csproj" />
-  </Folder>
-  <Folder Name="/essentials/src/Workflows/Runtime/Native/">
-    <Project Path="essentials/src/Workflows/Runtime/Native/Model/Elsa.Workflows.Runtime.Native.Model.csproj" />
-    <Project Path="essentials/src/Workflows/Runtime/Native/Activities/Elsa.Workflows.Runtime.Native.Activities.csproj" />
-  </Folder>
-  <Folder Name="/essentials/src/Workflows/Runtime/">
-    <Project Path="essentials/src/Workflows/Runtime/WorkflowActor/Elsa.Workflows.Runtime.WorkflowActor.csproj" />
-    <Project Path="essentials/src/Workflows/Runtime/Graph/Elsa.Workflows.Runtime.Graph.csproj" />
-    <Project Path="essentials/src/Workflows/Runtime/Core/Elsa.Workflows.Runtime.Core.csproj" />
-    <Project Path="essentials/src/Workflows/Runtime/JavaScript/Elsa.Workflows.Runtime.JavaScript.csproj" />
-    <Project Path="essentials/src/Workflows/Runtime/KernelApi/Elsa.Workflows.Runtime.KernelApi.csproj" />
-    <Project Path="essentials/src/Workflows/Runtime/KernelHost/Elsa.Workflows.Runtime.KernelHost.csproj" />
-    <Project Path="essentials/src/Workflows/Runtime/KernelHosting/Elsa.Workflows.Runtime.KernelHosting.csproj" />
-    <Project Path="essentials/src/Workflows/Runtime/KernelInProcessHosting/Elsa.Workflows.Runtime.KernelInProcessHosting.csproj" />
-    <Project Path="essentials/src/Workflows/Runtime/PreparedSchedules/Elsa.Workflows.Runtime.PreparedSchedules.csproj" />
-    <Project Path="essentials/src/Workflows/Runtime/Publications/Elsa.Workflows.Runtime.Publications.csproj" />
-  </Folder>
-  <Folder Name="/essentials/src/Workflows/Runtime/Api/">
-    <Project Path="essentials/src/Workflows/Runtime/Api/Http/Elsa.Workflows.Runtime.Api.Http.csproj" />
-    <Project Path="essentials/src/Workflows/Runtime/Api/StandaloneTriggers/Elsa.Workflows.Runtime.Api.StandaloneTriggers.csproj" />
-  </Folder>
-  <Folder Name="/essentials/src/Workflows/Runtime/Persistence/">
-    <Project Path="essentials/src/Workflows/Runtime/Persistence/Elsa.Workflows.Runtime.Persistence/Elsa.Workflows.Runtime.Persistence.csproj" />
-  </Folder>
-  <Folder Name="/essentials/src/Workflows/Runtime/Persistence/Artifacts/">
-    <Project Path="essentials/src/Workflows/Runtime/Persistence/Artifacts/EntityFrameworkCore/Elsa.Workflows.Runtime.Persistence.Artifacts.EntityFrameworkCore.csproj" />
-  </Folder>
-  <Folder Name="/essentials/src/Workflows/Runtime/Persistence/Standalone/">
-    <Project Path="essentials/src/Workflows/Runtime/Persistence/Standalone/EntityFrameworkCore/Elsa.Workflows.Runtime.Persistence.Standalone.EntityFrameworkCore.csproj" />
-  </Folder>
-  <Folder Name="/essentials/src/Workflows/Runtime/Persistence/Schema/">
-    <Project Path="essentials/src/Workflows/Runtime/Persistence/Schema/EntityFrameworkCore/Elsa.Workflows.Runtime.Persistence.Schema.EntityFrameworkCore.csproj" />
-  </Folder>
-  <Folder Name="/essentials/tests/">
-    <Project Path="essentials/tests/Testing/Elsa.Testing.csproj" />
-  </Folder>
-  <Folder Name="/essentials/tests/Activities/">
-  </Folder>
-  <Folder Name="/essentials/tests/Activities/Behavioral/">
-    <Project Path="essentials/tests/Activities/Behavioral/Tests/Elsa.Activities.Behavioral.Tests.csproj" />
-  </Folder>
-  <Folder Name="/essentials/tests/Activities/Compensation/">
-    <Project Path="essentials/tests/Activities/Compensation/Tests/Elsa.Activities.Compensation.Tests.csproj" />
-  </Folder>
-  <Folder Name="/essentials/tests/Activities/ControlFlow/">
-    <Project Path="essentials/tests/Activities/ControlFlow/Tests/Elsa.Activities.ControlFlow.Tests.csproj" />
-  </Folder>
-  <Folder Name="/essentials/tests/Activities/DispatchWorkflow/">
-    <Project Path="essentials/tests/Activities/DispatchWorkflow/Tests/Elsa.Activities.DispatchWorkflow.Tests.csproj" />
-  </Folder>
-  <Folder Name="/extensions/Bpmn/tests/">
-    <Project Path="extensions/Bpmn/tests/Tests/Elsa.Activities.Bpmn.Tests.csproj" />
-  </Folder>
-  <Folder Name="/extensions/Bpmn/tests/Interchange/">
-    <Project Path="extensions/Bpmn/tests/Interchange/Tests/Elsa.Activities.Bpmn.Interchange.Tests.csproj" />
-  </Folder>
-  <Folder Name="/essentials/tests/Activities/Flowchart/">
-    <Project Path="essentials/tests/Activities/Flowchart/Tests/Elsa.Activities.Flowchart.Tests.csproj" />
-  </Folder>
-  <Folder Name="/essentials/tests/Activities/Graph/">
-    <Project Path="essentials/tests/Activities/Graph/Tests/Elsa.Activities.Graph.Tests.csproj" />
-  </Folder>
-  <Folder Name="/essentials/tests/Activities/Sequence/">
-    <Project Path="essentials/tests/Activities/Sequence/Tests/Elsa.Activities.Sequence.Tests.csproj" />
-  </Folder>
-  <Folder Name="/essentials/tests/Activities/Scheduling/">
-    <Project Path="essentials/tests/Activities/Scheduling/Tests/Elsa.Activities.Scheduling.Tests.csproj" />
-  </Folder>
-  <Folder Name="/extensions/Http/tests/Activities/">
-    <Project Path="extensions/Http/tests/Activities/Tests/Elsa.Activities.Http.Tests.csproj" />
-  </Folder>
-  <Folder Name="/essentials/tests/Activities/Scripting/">
-    <Project Path="essentials/tests/Activities/Scripting/Tests/Elsa.Activities.Scripting.Tests.csproj" />
-  </Folder>
-  <Folder Name="/essentials/tests/Activities/Design/">
-    <Project Path="essentials/tests/Activities/Design/Tests/Elsa.Activities.Design.Tests.csproj" />
-  </Folder>
-  <Folder Name="/essentials/tests/Activities/Contracts/">
-    <Project Path="essentials/tests/Activities/Contracts/Tests/Elsa.Activities.Contracts.Tests.csproj" />
-  </Folder>
-  <Folder Name="/essentials/tests/Activities/Design/Api/">
-    <Project Path="essentials/tests/Activities/Design/Api/Tests/Elsa.Activities.Design.Api.Tests.csproj" />
-  </Folder>
-  <Folder Name="/essentials/tests/Activities/Design/Persistence/" />
-  <Folder Name="/essentials/tests/Activities/Design/Persistence/EntityFrameworkCore/">
-    <Project Path="essentials/tests/Activities/Design/Persistence/EntityFrameworkCore/Tests/Elsa.Activities.Design.Persistence.EntityFrameworkCore.Tests.csproj" />
-    <Project Path="essentials/tests/Activities/Design/Persistence/EntityFrameworkCore/ProviderTests/Elsa.Activities.Design.Persistence.EntityFrameworkCore.ProviderTests.csproj" />
-  </Folder>
-  <Folder Name="/essentials/tests/Activities/Runtime/">
-    <Project Path="essentials/tests/Activities/Runtime/Tests/Elsa.Activities.Runtime.Tests.csproj" />
-  </Folder>
-  <Folder Name="/essentials/tests/Api/" />
-  <Folder Name="/essentials/tests/Api/Compatibility/">
-    <Project Path="essentials/tests/Api/Compatibility/Testing/Elsa.Api.Compatibility.Testing.csproj" />
-    <Project Path="essentials/tests/Api/Compatibility/Tests/Elsa.Api.Compatibility.Testing.Tests.csproj" />
-  </Folder>
-  <Folder Name="/essentials/tests/Api/Capabilities/">
-    <Project Path="essentials/tests/Api/Capabilities/Tests/Elsa.Api.Capabilities.Tests.csproj" />
-  </Folder>
-  <Folder Name="/essentials/tests/Architecture/">
-    <Project Path="essentials/tests/Architecture/Tests/Elsa.Architecture.Tests.csproj" />
-  </Folder>
-  <Folder Name="/essentials/tests/Architecture/Analyzers/">
-    <Project Path="essentials/tests/Architecture/Analyzers/Tests/Elsa.Architecture.Analyzers.Tests.csproj" />
-  </Folder>
-  <Folder Name="/essentials/tests/Architecture/ExtensionBoundary/">
-    <Project Path="essentials/tests/Architecture/ExtensionBoundary/Tests/Elsa.Architecture.ExtensionBoundary.Tests.csproj" />
-  </Folder>
-  <Folder Name="/essentials/tests/Architecture/Fixtures/">
-    <Project Path="essentials/tests/Architecture/Fixtures/JsonHostOptionsProbe/JsonHostOptionsProbe.csproj" />
-  </Folder>
-  <Folder Name="/essentials/tests/Cluster/">
-    <Project Path="essentials/tests/Cluster/Testing/Elsa.Cluster.Testing.csproj" />
-    <Project Path="essentials/tests/Cluster/Tests/Elsa.Cluster.Tests.csproj" />
-  </Folder>
-  <Folder Name="/essentials/tests/Cluster/EntityFrameworkCore/">
-    <Project Path="essentials/tests/Cluster/EntityFrameworkCore/ProviderTests/Elsa.Cluster.EntityFrameworkCore.ProviderTests.csproj" />
-    <Project Path="essentials/tests/Cluster/EntityFrameworkCore/Testing/Elsa.Cluster.EntityFrameworkCore.Testing.csproj" />
-    <Project Path="essentials/tests/Cluster/EntityFrameworkCore/Tests/Elsa.Cluster.EntityFrameworkCore.Tests.csproj" />
-  </Folder>
-  <Folder Name="/essentials/tests/Cluster/Fixtures/">
-    <Project Path="essentials/tests/Cluster/Fixtures/FeedModule/Elsa.Cluster.Fixtures.FeedModule.csproj" />
-    <Project Path="essentials/tests/Cluster/Fixtures/MigratingModule/Elsa.Cluster.Fixtures.MigratingModule.csproj" />
-  </Folder>
-  <Folder Name="/essentials/tests/Cluster/Readability/">
-    <Project Path="essentials/tests/Cluster/Readability/Tests/Elsa.Cluster.Readability.Tests.csproj" />
-  </Folder>
-  <Folder Name="/essentials/tests/Cli/">
-    <Project Path="essentials/tests/Cli/Tests/Elsa.Cli.Tests.csproj" />
-  </Folder>
-  <Folder Name="/extensions/Connections/tests/">
-    <Project Path="extensions/Connections/tests/Tests/Elsa.Connections.Tests.csproj" />
-  </Folder>
-  <Folder Name="/extensions/Connections/tests/Persistence/" />
-  <Folder Name="/extensions/Connections/tests/Persistence/EntityFrameworkCore/">
-    <Project Path="extensions/Connections/tests/Persistence/EntityFrameworkCore/Tests/Elsa.Connections.Persistence.EntityFrameworkCore.Tests.csproj" />
-    <Project Path="extensions/Connections/tests/Persistence/EntityFrameworkCore/ProviderTests/Elsa.Connections.Persistence.EntityFrameworkCore.ProviderTests.csproj" />
-    <Project Path="extensions/Connections/tests/Persistence/EntityFrameworkCore/RestartProbe/Elsa.Connections.Persistence.EntityFrameworkCore.RestartProbe.csproj" />
-  </Folder>
-  <Folder Name="/essentials/tests/Cli/Fixtures/">
-    <Project Path="essentials/tests/Cli/Fixtures/Collision/Acme.Widgets.Collision.csproj" />
-    <Project Path="essentials/tests/Cli/Fixtures/ClusterHost/Elsa.Cli.Fixtures.ClusterHost.csproj" />
-    <Project Path="essentials/tests/Cli/Fixtures/CollisionHost/Elsa.Cli.Fixtures.CollisionHost.csproj" />
-    <Project Path="essentials/tests/Cli/Fixtures/Host/Elsa.Cli.Fixtures.Host.csproj" />
-    <Project Path="essentials/tests/Cli/Fixtures/LegacyHost/Elsa.Cli.Fixtures.LegacyHost.csproj" />
-    <Project Path="essentials/tests/Cli/Fixtures/LegacyPersistence/Elsa.Cli.Fixtures.LegacyPersistence.csproj" />
-    <Project Path="essentials/tests/Cli/Fixtures/MinimalHost/Elsa.Cli.Fixtures.MinimalHost.csproj" />
-    <Project Path="essentials/tests/Cli/Fixtures/NuplaneCapabilityHost/Elsa.Cli.Fixtures.NuplaneCapabilityHost.csproj" />
-    <Project Path="essentials/tests/Cli/Fixtures/NuplaneHost/Elsa.Cli.Fixtures.NuplaneHost.csproj" />
-    <Project Path="essentials/tests/Cli/Fixtures/PartialContextHost/Elsa.Cli.Fixtures.PartialContextHost.csproj" />
-    <Project Path="essentials/tests/Cli/Fixtures/PartialContextPersistence/Elsa.Cli.Fixtures.PartialContextPersistence.csproj" />
-    <Project Path="essentials/tests/Cli/Fixtures/ResourceAwareLiveHost/Elsa.Cli.Fixtures.ResourceAwareLiveHost.csproj" />
-    <Project Path="essentials/tests/Cli/Fixtures/ShellsHost/Elsa.Cli.Fixtures.ShellsHost.csproj" />
-    <Project Path="essentials/tests/Cli/Fixtures/UnsupportedContextHost/Elsa.Cli.Fixtures.UnsupportedContextHost.csproj" />
-    <Project Path="essentials/tests/Cli/Fixtures/UnsupportedContextPersistence/Elsa.Cli.Fixtures.UnsupportedContextPersistence.csproj" />
-    <Project Path="essentials/tests/Cli/Fixtures/WorkerContextHost/Elsa.Cli.Fixtures.WorkerContextHost.csproj" />
-    <Project Path="essentials/tests/Cli/Fixtures/Widgets/Acme.Widgets.csproj" />
-  </Folder>
-  <Folder Name="/extensions/ConsoleStream/tests/">
-    <Project Path="extensions/ConsoleStream/tests/Tests/Elsa.Diagnostics.ConsoleLogStreaming.Tests.csproj" />
-  </Folder>
-  <Folder Name="/extensions/Diagnostics.OpenTelemetry/tests/">
-    <Project Path="extensions/Diagnostics.OpenTelemetry/tests/Tests/Elsa.Diagnostics.OpenTelemetry.Tests.csproj" />
-  </Folder>
-  <Folder Name="/extensions/Diagnostics.OpenTelemetry/tests/Persistence/" />
-  <Folder Name="/extensions/Diagnostics/tests/" />
-  <Folder Name="/extensions/Diagnostics/tests/Persistence/">
-    <Project Path="extensions/Diagnostics/tests/Persistence/Tests/Elsa.Diagnostics.Persistence.Tests.csproj" />
-  </Folder>
-  <Folder Name="/extensions/Diagnostics.OpenTelemetry/tests/Persistence/EntityFrameworkCore/">
-    <Project Path="extensions/Diagnostics.OpenTelemetry/tests/Persistence/EntityFrameworkCore/ProviderTests/Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.ProviderTests.csproj" />
-    <Project Path="extensions/Diagnostics.OpenTelemetry/tests/Persistence/EntityFrameworkCore/Tests/Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Tests.csproj" />
-  </Folder>
-  <Folder Name="/extensions/Diagnostics.StructuredLogs/tests/">
-    <Project Path="extensions/Diagnostics.StructuredLogs/tests/Tests/Elsa.Diagnostics.StructuredLogs.Tests.csproj" />
-  </Folder>
-  <Folder Name="/extensions/Diagnostics.StructuredLogs/tests/Persistence/" />
-  <Folder Name="/extensions/Diagnostics.StructuredLogs/tests/Persistence/EntityFrameworkCore/">
-    <Project Path="extensions/Diagnostics.StructuredLogs/tests/Persistence/EntityFrameworkCore/ProviderTests/Elsa.Diagnostics.StructuredLogs.Persistence.EntityFrameworkCore.ProviderTests.csproj" />
-    <Project Path="extensions/Diagnostics.StructuredLogs/tests/Persistence/EntityFrameworkCore/Tests/Elsa.Diagnostics.StructuredLogs.Persistence.EntityFrameworkCore.Tests.csproj" />
-  </Folder>
-  <Folder Name="/essentials/tests/Expressions/">
-    <Project Path="essentials/tests/Expressions/Testing/Elsa.Expressions.Testing.csproj" />
-    <Project Path="essentials/tests/Expressions/Tests/Elsa.Expressions.Tests.csproj" />
-  </Folder>
-  <Folder Name="/essentials/tests/Foundation/" />
-  <Folder Name="/essentials/tests/Foundation/DataProtection/" />
-  <Folder Name="/essentials/tests/Foundation/DataProtection/EntityFrameworkCore/">
-    <Project Path="essentials/tests/Foundation/DataProtection/EntityFrameworkCore/Tests/Elsa.Foundation.DataProtection.EntityFrameworkCore.Tests.csproj" />
-    <Project Path="essentials/tests/Foundation/DataProtection/EntityFrameworkCore/ProviderTests/Elsa.Foundation.DataProtection.EntityFrameworkCore.ProviderTests.csproj" />
-  </Folder>
-  <Folder Name="/essentials/tests/Foundation/Identity/">
-    <Project Path="essentials/tests/Foundation/Identity/Tests/Elsa.Foundation.Identity.Tests.csproj" />
-  </Folder>
-  <Folder Name="/essentials/tests/Attention/Core/">
-    <Project Path="essentials/tests/Attention/Core/Tests/Elsa.Attention.Core.Tests.csproj" />
-  </Folder>
-  <Folder Name="/essentials/tests/Attention/" />
-  <Folder Name="/essentials/tests/Foundation/Identity/AspNetCoreIdentity/" />
-  <Folder Name="/essentials/tests/Foundation/Identity/AspNetCoreIdentity/EntityFrameworkCore/">
-    <Project Path="essentials/tests/Foundation/Identity/AspNetCoreIdentity/EntityFrameworkCore/Tests/Elsa.Foundation.Identity.AspNetCoreIdentity.EntityFrameworkCore.Tests.csproj" />
-  </Folder>
-  <Folder Name="/essentials/tests/Foundation/Identity/Persistence/" />
-  <Folder Name="/essentials/tests/Foundation/Identity/Persistence/EntityFrameworkCore/">
-    <Project Path="essentials/tests/Foundation/Identity/Persistence/EntityFrameworkCore/Tests/Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Tests.csproj" />
-    <Project Path="essentials/tests/Foundation/Identity/Persistence/EntityFrameworkCore/ProviderTests/Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.ProviderTests.csproj" />
-  </Folder>
-  <Folder Name="/essentials/tests/Locking/">
-    <Project Path="essentials/tests/Locking/Tests/Elsa.Locking.Tests.csproj" />
-  </Folder>
-  <Folder Name="/essentials/tests/Locking/Database/">
-    <Project Path="essentials/tests/Locking/Database/ProviderTests/Elsa.Locking.Database.ProviderTests.csproj" />
-  </Folder>
-  <Folder Name="/essentials/tests/Modularity/">
-    <Project Path="essentials/tests/Modularity/Tests/Elsa.Modularity.Tests.csproj" />
-  </Folder>
-  <Folder Name="/essentials/tests/Modularity/EntityFramework/">
-    <Project Path="essentials/tests/Modularity/EntityFramework/Tests/Elsa.Modularity.EntityFramework.Tests.csproj" />
-  </Folder>
-  <Folder Name="/essentials/tests/Modularity/Planning/">
-    <Project Path="essentials/tests/Modularity/Planning/Tests/Elsa.Modularity.Planning.Tests.csproj" />
-  </Folder>
-  <Folder Name="/essentials/tests/Primitives/">
-    <Project Path="essentials/tests/Primitives/Tests/Elsa.Primitives.Tests.csproj" />
-  </Folder>
-  <Folder Name="/essentials/tests/Primitives/Hosting/">
-    <Project Path="essentials/tests/Primitives/Hosting/Tests/Elsa.Primitives.Hosting.Tests.csproj" />
-  </Folder>
-  <Folder Name="/essentials/tests/Persistence/" />
-  <Folder Name="/essentials/tests/Persistence/EntityFramework/">
-    <Project Path="essentials/tests/Persistence/EntityFramework/BindingDriftTests/Elsa.Persistence.EntityFramework.BindingDriftTests.csproj" />
-    <Project Path="essentials/tests/Persistence/EntityFramework/Tests/Elsa.Persistence.EntityFramework.Tests.csproj" />
-  </Folder>
-  <Folder Name="/essentials/tests/Persistence/EntityFrameworkCore/" />
-  <Folder Name="/essentials/tests/Persistence/EntityFrameworkCore/SharedResources/">
-    <Project Path="essentials/tests/Persistence/EntityFrameworkCore/SharedResources/Tests/Elsa.Persistence.EntityFrameworkCore.SharedResources.Tests.csproj" />
-  </Folder>
-  <Folder Name="/essentials/tests/Persistence/EntityFrameworkCore/CliAcceptance/">
-    <Project Path="essentials/tests/Persistence/EntityFrameworkCore/CliAcceptance/ProviderTests/Elsa.Persistence.EntityFrameworkCore.CliAcceptance.ProviderTests.csproj" />
-  </Folder>
-  <Folder Name="/essentials/tests/Persistence/EntityFrameworkCore/Migrations/">
-    <Project Path="essentials/tests/Persistence/EntityFrameworkCore/Migrations/ProviderTests/Elsa.Persistence.EntityFrameworkCore.Migrations.ProviderTests.csproj" />
-    <Project Path="essentials/tests/Persistence/EntityFrameworkCore/Migrations/Tests/Elsa.Persistence.EntityFrameworkCore.Migrations.Tests.csproj" />
-  </Folder>
-  <Folder Name="/essentials/tests/Persistence/EntityFrameworkCore/TransactionTopology/">
-    <Project Path="essentials/tests/Persistence/EntityFrameworkCore/TransactionTopology/Tests/Elsa.Persistence.EntityFrameworkCore.TransactionTopology.Tests.csproj" />
-  </Folder>
-  <Folder Name="/essentials/tests/Persistence/EntityFrameworkCore/MySql/">
-    <Project Path="essentials/tests/Persistence/EntityFrameworkCore/MySql/FeasibilityTests/Elsa.Persistence.EntityFrameworkCore.MySql.FeasibilityTests.csproj" />
-  </Folder>
-  <Folder Name="/extensions/Attention/tests/" />
-  <Folder Name="/extensions/Attention/tests/Api/">
-    <Project Path="extensions/Attention/tests/Api/Tests/Elsa.Attention.Api.Tests.csproj" />
-  </Folder>
-  <Folder Name="/extensions/Tasks/tests/" />
-  <Folder Name="/extensions/Tasks/tests/Execution/">
-    <Project Path="extensions/Tasks/tests/Execution/Tests/Elsa.Tasks.Execution.Tests.csproj" />
-  </Folder>
-  <Folder Name="/extensions/Secrets/tests/">
-    <Project Path="extensions/Secrets/tests/Tests/Elsa.Secrets.Tests.csproj" />
-  </Folder>
-  <Folder Name="/extensions/Secrets/tests/Nuplane/">
-    <Project Path="extensions/Secrets/tests/Nuplane/Tests/Elsa.Secrets.Nuplane.Tests.csproj" />
-  </Folder>
-  <Folder Name="/extensions/Secrets/tests/Persistence/EntityFrameworkCore/">
-    <Project Path="extensions/Secrets/tests/Persistence/EntityFrameworkCore/Tests/Elsa.Secrets.Persistence.EntityFrameworkCore.Tests.csproj" />
-  </Folder>
-  <Folder Name="/extensions/Secrets/tests/Persistence/EntityFrameworkCore/MySql/">
-    <Project Path="extensions/Secrets/tests/Persistence/EntityFrameworkCore/MySql/Tests/Elsa.Secrets.Persistence.EntityFrameworkCore.MySql.Tests.csproj" />
-  </Folder>
-  <Folder Name="/extensions/Secrets/tests/Persistence/EntityFrameworkCore/PostgreSql/">
-    <Project Path="extensions/Secrets/tests/Persistence/EntityFrameworkCore/PostgreSql/PackageFeedProbe/Elsa.Secrets.Persistence.EntityFrameworkCore.PostgreSql.PackageFeedProbe.csproj" />
-    <Project Path="extensions/Secrets/tests/Persistence/EntityFrameworkCore/PostgreSql/Tests/Elsa.Secrets.Persistence.EntityFrameworkCore.PostgreSql.Tests.csproj" />
-  </Folder>
-  <Folder Name="/extensions/Secrets/tests/Persistence/EntityFrameworkCore/SqlServer/">
-    <Project Path="extensions/Secrets/tests/Persistence/EntityFrameworkCore/SqlServer/Tests/Elsa.Secrets.Persistence.EntityFrameworkCore.SqlServer.Tests.csproj" />
-  </Folder>
-  <Folder Name="/extensions/Secrets/tests/Persistence/" />
-  <Folder Name="/extensions/Secrets/tests/Workflows/">
-    <Project Path="extensions/Secrets/tests/Workflows/Tests/Elsa.Secrets.Workflows.Tests.csproj" />
-  </Folder>
-  <Folder Name="/extensions/Dashboard/tests/">
-    <Project Path="extensions/Dashboard/tests/QueryTests/Elsa.Studio.Dashboard.QueryTests.csproj" />
-    <Project Path="extensions/Dashboard/tests/ResourceTests/Elsa.Studio.Dashboard.ResourceTests.csproj" />
-  </Folder>
-  <Folder Name="/extensions/Dashboard/tests/Persistence/">
-    <Project Path="extensions/Dashboard/tests/Persistence/ProviderTests/Elsa.Studio.Dashboard.Persistence.ProviderTests.csproj" />
-  </Folder>
-  <Folder Name="/essentials/tests/Preferences/">
-    <Project Path="essentials/tests/Preferences/Tests/Elsa.Studio.Preferences.Tests.csproj" />
-  </Folder>
-  <Folder Name="/essentials/tests/Preferences/Persistence/" />
-  <Folder Name="/essentials/tests/Preferences/Persistence/EntityFrameworkCore/">
-    <Project Path="essentials/tests/Preferences/Persistence/EntityFrameworkCore/ProviderTests/Elsa.Studio.Preferences.Persistence.EntityFrameworkCore.ProviderTests.csproj" />
-    <Project Path="essentials/tests/Preferences/Persistence/EntityFrameworkCore/Tests/Elsa.Studio.Preferences.Persistence.EntityFrameworkCore.Tests.csproj" />
-  </Folder>
-  <Folder Name="/essentials/tests/Serialization/">
-    <Project Path="essentials/tests/Serialization/Testing/Elsa.Serialization.Testing.csproj" />
-    <Project Path="essentials/tests/Serialization/Tests/Elsa.Serialization.Tests.csproj" />
-  </Folder>
-  <Folder Name="/essentials/tests/Tasks/">
-    <Project Path="essentials/tests/Tasks/Testing/Elsa.Tasks.Testing.csproj" />
-    <Project Path="essentials/tests/Tasks/Tests/Elsa.Tasks.Tests.csproj" />
-  </Folder>
-  <Folder Name="/essentials/tests/Workbench/">
-    <Project Path="essentials/tests/Workbench/Tests/Elsa.Workbench.Tests.csproj" />
-  </Folder>
-  <Folder Name="/essentials/tests/Workbench/Fixtures/">
-  </Folder>
-  <Folder Name="/essentials/tests/Workflows/" />
-  <Folder Name="/essentials/tests/Workflows/Design/">
-    <Project Path="essentials/tests/Workflows/Design/Tests/Elsa.Workflows.Design.Tests.csproj" />
-  </Folder>
-  <Folder Name="/essentials/tests/Workflows/Dashboard/">
-    <Project Path="essentials/tests/Workflows/Dashboard/Tests/Elsa.Workflows.Dashboard.Tests.csproj" />
-  </Folder>
-  <Folder Name="/essentials/tests/Workflows/Dashboard/Persistence/" />
-  <Folder Name="/essentials/tests/Workflows/Dashboard/Persistence/EntityFrameworkCore/">
-    <Project Path="essentials/tests/Workflows/Dashboard/Persistence/EntityFrameworkCore/Tests/Elsa.Workflows.Dashboard.Persistence.EntityFrameworkCore.Tests.csproj" />
-    <Project Path="essentials/tests/Workflows/Dashboard/Persistence/EntityFrameworkCore/ProviderTests/Elsa.Workflows.Dashboard.Persistence.EntityFrameworkCore.ProviderTests.csproj" />
-  </Folder>
-  <Folder Name="/essentials/tests/Workflows/Design/CodeGeneration/">
-    <Project Path="essentials/tests/Workflows/Design/CodeGeneration/Tests/Elsa.Workflows.Design.CodeGeneration.Tests.csproj" />
-  </Folder>
-  <Folder Name="/essentials/tests/Workflows/Design/Api/">
-    <Project Path="essentials/tests/Workflows/Design/Api/Tests/Elsa.Workflows.Design.Api.Tests.csproj" />
-  </Folder>
-  <Folder Name="/essentials/tests/Workflows/Design/Persistence/" />
-  <Folder Name="/essentials/tests/Workflows/Design/Persistence/EntityFrameworkCore/">
-    <Project Path="essentials/tests/Workflows/Design/Persistence/EntityFrameworkCore/ProviderTests/Elsa.Workflows.Design.Persistence.EntityFrameworkCore.ProviderTests.csproj" />
-    <Project Path="essentials/tests/Workflows/Design/Persistence/EntityFrameworkCore/Tests/Elsa.Workflows.Design.Persistence.EntityFrameworkCore.Tests.csproj" />
-  </Folder>
-  <Folder Name="/essentials/tests/Workflows/Publishing/">
-    <Project Path="essentials/tests/Workflows/Publishing/Tests/Elsa.Workflows.Publishing.Tests.csproj" />
-  </Folder>
-  <Folder Name="/essentials/tests/Workflows/Publishing/Api/">
-    <Project Path="essentials/tests/Workflows/Publishing/Api/Tests/Elsa.Workflows.Publishing.Api.Tests.csproj" />
-  </Folder>
-  <Folder Name="/essentials/tests/Workflows/Publishing/Persistence/" />
-  <Folder Name="/essentials/tests/Workflows/Runtime/Fixtures/" />
-  <Folder Name="/essentials/tests/Workflows/Runtime/Fixtures/StandaloneTriggerConsumer/">
-    <Project Path="essentials/tests/Workflows/Runtime/Fixtures/StandaloneTriggerConsumer/IndependentTriggers.Consumer.csproj" />
-  </Folder>
-  <Folder Name="/essentials/tests/Workflows/Runtime/Graph/">
-    <Project Path="essentials/tests/Workflows/Runtime/Graph/Tests/Elsa.Workflows.Runtime.Graph.Tests.csproj" />
-  </Folder>
-  <Folder Name="/essentials/tests/Workflows/Runtime/KernelHost/">
-    <Project Path="essentials/tests/Workflows/Runtime/KernelHost/TestSupport/Elsa.Workflows.Runtime.KernelHost.TestSupport.csproj" />
-    <Project Path="essentials/tests/Workflows/Runtime/KernelHost/Tests/Elsa.Workflows.Runtime.KernelHost.Tests.csproj" />
-  </Folder>
-  <Folder Name="/essentials/tests/Workflows/Runtime/Native/">
-    <Project Path="essentials/tests/Workflows/Runtime/Native/Legacy/Elsa.Workflows.Runtime.Native.Legacy.csproj" />
-  </Folder>
-  <Folder Name="/essentials/tests/Workflows/Runtime/Native/Migration/">
-    <Project Path="essentials/tests/Workflows/Runtime/Native/Migration/Run/Elsa.Workflows.Runtime.Native.Migration.Run.csproj" />
-    <Project Path="essentials/tests/Workflows/Runtime/Native/Migration/SelectionFixture/Elsa.Workflows.Runtime.Native.Migration.SelectionFixture.csproj" />
-    <Project Path="essentials/tests/Workflows/Runtime/Native/Migration/SqliteFixture/Elsa.Workflows.Runtime.Native.Migration.SqliteFixture.csproj" />
-  </Folder>
-  <Folder Name="/essentials/tests/Workflows/Runtime/Native/Scopes/">
-    <Project Path="essentials/tests/Workflows/Runtime/Native/Scopes/Run/Elsa.Workflows.Runtime.Native.Scopes.Run.csproj" />
-  </Folder>
-  <Folder Name="/essentials/tests/Workflows/Runtime/">
-    <Project Path="essentials/tests/Workflows/Runtime/Tests/Elsa.Workflows.Runtime.Tests.csproj" />
-  </Folder>
-  <Folder Name="/essentials/tests/Workflows/Runtime/Api/">
-    <Project Path="essentials/tests/Workflows/Runtime/Api/Tests/Elsa.Workflows.Runtime.Api.Tests.csproj" />
-  </Folder>
-  <Folder Name="/extensions/Http/tests/Workflows/" />
-  <Folder Name="/extensions/Http/tests/Workflows/Runtime/">
-    <Project Path="extensions/Http/tests/Workflows/Runtime/Tests/Elsa.Workflows.Runtime.Http.Tests.csproj" />
-  </Folder>
-  <Folder Name="/essentials/tests/Workflows/Runtime/Persistence/" />
-  <Folder Name="/essentials/tests/Workflows/Runtime/Persistence/EntityFrameworkCore/">
-    <Project Path="essentials/tests/Workflows/Runtime/Persistence/EntityFrameworkCore/Tests/Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Tests.csproj" />
-    <Project Path="essentials/tests/Workflows/Runtime/Persistence/EntityFrameworkCore/ProviderTests/Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.ProviderTests.csproj" />
-  </Folder>
-  <Folder Name="/essentials/tests/Workflows/Runtime/Scheduling/">
-    <Project Path="essentials/tests/Workflows/Runtime/Scheduling/Tests/Elsa.Workflows.Runtime.Scheduling.Tests.csproj" />
-  </Folder>
-  <Folder Name="/essentials/tests/Events/">
-    <Project Path="essentials/tests/Events/Tests/Elsa.Events.Tests.csproj" />
-  </Folder>
-  <Folder Name="/essentials/tests/Expressions/Api/">
-    <Project Path="essentials/tests/Expressions/Api/Tests/Elsa.Expressions.Api.Tests.csproj" />
-  </Folder>
-  <Folder Name="/essentials/tests/Expressions/JavaScript/" />
-  <Folder Name="/essentials/tests/Expressions/JavaScript/Jint/">
-    <Project Path="essentials/tests/Expressions/JavaScript/Jint/Tests/Elsa.Expressions.JavaScript.Jint.Tests.csproj" />
-  </Folder>
-  <Folder Name="/essentials/tests/Mediator/">
-    <Project Path="essentials/tests/Mediator/Tests/Elsa.Mediator.Tests.csproj" />
-  </Folder>
-  <Folder Name="/essentials/tests/Migration/" />
-  <Folder Name="/essentials/tests/Migration/Host/">
-    <Project Path="essentials/tests/Migration/Host/Tests/Elsa.Migration.Host.Tests.csproj" />
-  </Folder>
-  <Folder Name="/extensions/Http/tests/">
-    <Project Path="extensions/Http/tests/Tests/Elsa.Http.Tests.csproj" />
-  </Folder>
-  <Folder Name="/essentials/tests/Versioning/" />
-  <Folder Name="/essentials/tests/Versioning/Calculator/">
-    <Project Path="essentials/tests/Versioning/Calculator/Tests/Elsa.Versioning.Calculator.Tests.csproj" />
-  </Folder>
-  <Folder Name="/essentials/tests/Versioning/Publisher/">
-    <Project Path="essentials/tests/Versioning/Publisher/Tests/Elsa.Versioning.Publisher.Tests.csproj" />
-  </Folder>
-  <Folder Name="/extensions/Decisions/tests/Evaluation/">
-    <Project Path="extensions/Decisions/tests/Evaluation/Tests/Elsa.Decisions.Evaluation.Tests.csproj" />
-  </Folder>
-  <Folder Name="/extensions/Decisions/" />
-  <Folder Name="/extensions/Decisions/src/">
-    <Project Path="extensions/Decisions/src/Core/Elsa.Decisions.Core.csproj" />
-    <Project Path="extensions/Decisions/src/Elsa.Decisions/Elsa.Decisions.csproj" />
-    <Project Path="extensions/Decisions/src/Api/Elsa.Decisions.Api.csproj" />
-    <Project Path="extensions/Decisions/src/Design/Elsa.Decisions.Design.csproj" />
-    <Project Path="extensions/Decisions/src/Tooling/Elsa.Decisions.Tooling.csproj" />
-  </Folder>
-  <Folder Name="/extensions/Decisions/src/Workflows/">
-    <Project Path="extensions/Decisions/src/Workflows/Actor/Elsa.Decisions.Workflows.Actor.csproj" />
-  </Folder>
-  <Folder Name="/extensions/Decisions/tests/" />
-  <Folder Name="/extensions/Decisions/tests/Api/">
-    <Project Path="extensions/Decisions/tests/Api/Tests/Elsa.Decisions.Api.Tests.csproj" />
-  </Folder>
-  <Folder Name="/extensions/Decisions/tests/Design/">
-    <Project Path="extensions/Decisions/tests/Design/Tests/Elsa.Decisions.Design.Tests.csproj" />
-  </Folder>
-  <Folder Name="/extensions/Decisions/src/Persistence/">
-    <Project Path="extensions/Decisions/src/Persistence/Core/Elsa.Decisions.Persistence.Core.csproj" />
-    <Project Path="extensions/Decisions/src/Persistence/EntityFrameworkCore/Elsa.Decisions.Persistence.EntityFrameworkCore.csproj" />
-  </Folder>
-  <Folder Name="/extensions/Examples/" />
-  <Folder Name="/extensions/Examples/src/" />
-  <Folder Name="/extensions/Examples/src/Acme.Processing/">
-    <Project Path="extensions/Examples/src/Acme.Processing/Core/Acme.Processing.Core.csproj" />
-  </Folder>
-  <Folder Name="/extensions/Examples/src/Acme.Processing/Module/">
-    <Project Path="extensions/Examples/src/Acme.Processing/Module/Acme.Processing.csproj" />
-  </Folder>
-  <Folder Name="/extensions/Examples/tests/">
-    <Project Path="extensions/Examples/tests/Acme.Processing.Tests/Acme.Processing.Tests.csproj" />
-  </Folder>
-  <Folder Name="/essentials/tests/Foundation/Hosting/">
-    <Project Path="essentials/tests/Foundation/Hosting/Tests/Elsa.Foundation.Hosting.Tests.csproj" />
-  </Folder>
-  <Folder Name="/extensions/Dashboard/src/Workflows/">
-    <Project Path="extensions/Dashboard/src/Workflows/Queries/Elsa.Workflows.Dashboard.Queries.csproj" />
-  </Folder>
-  <Folder Name="/extensions/Dashboard/tests/Workflows/">
-    <Project Path="extensions/Dashboard/tests/Workflows/QueryTests/Elsa.Workflows.Dashboard.QueryTests.csproj" />
-  </Folder>
-  <Folder Name="/extensions/UserTasks/src/">
-    <Project Path="extensions/UserTasks/src/Elsa.UserTasks/Elsa.UserTasks.csproj" />
   </Folder>
 </Solution>

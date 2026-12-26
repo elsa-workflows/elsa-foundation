@@ -1,0 +1,41 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <Description>Adds Elsa to a .NET app with one AddElsa() call, and runs workflows written in C#.</Description>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <ElsaTrackPublicApi>true</ElsaTrackPublicApi>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="CShells" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../../../foundation/Tasks/src/Elsa.Tasks/Elsa.Tasks.csproj" />
+    <ProjectReference Include="../../../../modules/Activities/src/ControlFlow/Elsa.Activities.ControlFlow.csproj" />
+    <ProjectReference Include="../../../../modules/Activities/src/Design/Reconciliation/Clr/Elsa.Activities.Design.Reconciliation.Clr.csproj" />
+    <ProjectReference Include="../../../../modules/Activities/src/Flowchart/Elsa.Activities.Flowchart.csproj" />
+    <ProjectReference Include="../../../../modules/Activities/src/Primitives/Elsa.Activities.Primitives.csproj" />
+    <ProjectReference Include="../../../../modules/Activities/src/Scheduling/Elsa.Activities.Scheduling.csproj" />
+    <ProjectReference Include="../../../../modules/Activities/src/Sequence/Elsa.Activities.Sequence.csproj" />
+    <ProjectReference Include="../../../../foundation/Events/src/Elsa.Events/Elsa.Events.csproj" />
+    <ProjectReference Include="../../../../foundation/Expressions/src/Elsa.Expressions/Elsa.Expressions.csproj" />
+    <ProjectReference Include="../../../../foundation/Expressions/src/JavaScript/Jint/Elsa.Expressions.JavaScript.Jint.csproj" />
+    <ProjectReference Include="../../../../foundation/Expressions/src/JavaScript/Elsa.Expressions.JavaScript/Elsa.Expressions.JavaScript.csproj" />
+    <ProjectReference Include="../../../../foundation/Locking/src/Database/Elsa.Locking.Database.csproj" />
+    <ProjectReference Include="../../../../foundation/Locking/src/FileSystem/Elsa.Locking.FileSystem.csproj" />
+    <ProjectReference Include="../../../../foundation/Serialization/src/SystemText/Elsa.Serialization.SystemText.csproj" />
+    <ProjectReference Include="../../../../modules/Workflows/src/Design/Validations/Elsa.Workflows.Design.Validations/Elsa.Workflows.Design.Validations.csproj" />
+    <ProjectReference Include="../../../../modules/Workflows/src/Publishing/Elsa.Workflows.Publishing/Elsa.Workflows.Publishing.csproj" />
+    <ProjectReference Include="../../../../engine/src/Hosting/Elsa.Workflows.Engine.Hosting.csproj" />
+    <ProjectReference Include="../../../../engine/src/Runtime/PreparedSchedules/Elsa.Workflows.Runtime.PreparedSchedules.csproj" />
+    <ProjectReference Include="../../../../engine/src/Runtime/Persistence/Artifacts/EntityFrameworkCore/Elsa.Workflows.Runtime.Persistence.Artifacts.EntityFrameworkCore.csproj" />
+  </ItemGroup>
+  <!-- The package brings the generator that gives a workflow class a method per activity, such as WriteLine(...). -->
+  <ItemGroup>
+    <ProjectReference Include="../../../../modules/Workflows/src/Design/CodeGeneration/Elsa.Workflows.Design.CodeGeneration.csproj"
+                      ReferenceOutputAssembly="false" PrivateAssets="all" />
+    <None Include="../../../../modules/Workflows/src/Design/CodeGeneration/bin/$(Configuration)/netstandard2.0/Elsa.Workflows.Design.CodeGeneration.dll"
+          Pack="true" PackagePath="analyzers/dotnet/cs" Visible="false" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Update="README.md" Pack="true" PackagePath="/" />
+  </ItemGroup>
+</Project>
