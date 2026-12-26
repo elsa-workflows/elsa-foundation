@@ -183,7 +183,7 @@ public sealed partial class Worker : IScopeActivation, ITurnServices
     private readonly PassTurnSchedule _passTurns;
     private readonly BacklogSampling? _backlog;
     // The stored starts that landed commits began since a pass last told of them. Under _turnSync. It outlives a period of ownership: a start
-    // that began before a stand-down still began, and the next pass tells of it.
+    // whose commit landed has begun, also when the owner stands down right after, and the next pass tells of it.
     private int _startsBegun;
     private readonly Dictionary<string, string> _aliases = new(StringComparer.Ordinal);
     private readonly Dictionary<InboxKey, Delivery> _items = [];    // every message held, by id
@@ -3534,6 +3534,7 @@ public sealed partial class Worker : IScopeActivation, ITurnServices
                 }
                 Observe(result.Now);
                 _backlog?.Landed(batch, _options.Monotonic());
+                _startsBegun += units.Count(unit => unit.Consumed.Exists(item => item.Durable && item.Message.Kind == Kinds.Start));
             }
             if (result.InboxWrites.Count > 0) _options.WakeInboxes?.Invoke(result.InboxWrites);
             if (!LeaseUsable()) return Outcome.Lost; // a late acknowledgement cannot revive the old local deadline
@@ -3557,7 +3558,6 @@ public sealed partial class Worker : IScopeActivation, ITurnServices
                     item.Marked = true;
                     item.AwaitingJobMark = false;
                 }
-            _startsBegun += units.Count(unit => unit.Consumed.Exists(item => item.Durable && item.Message.Kind == Kinds.Start));
             var seqs = new Queue<long>(result.Seqs);
             var fenced = batch.Fenced.Select(f => f.Partition).ToHashSet();
             foreach (var unit in units)

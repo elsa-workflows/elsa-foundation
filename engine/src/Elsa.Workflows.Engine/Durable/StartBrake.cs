@@ -53,7 +53,7 @@ internal sealed class StartBrake(TimeProvider clock)
     private static readonly TimeSpan Off = TimeSpan.FromSeconds(2);         // and has caught up when the wait is down to this
     private static readonly TimeSpan Measured = TimeSpan.FromSeconds(1);    // how much work one measurement of the pace covers
     private static readonly TimeSpan Longest = TimeSpan.FromMilliseconds(int.MaxValue);     // the longest wait that the store can hold
-    private const int Fewest = 64;                                          // fewer waiting starts never make a host behind
+    private const int Fewest = 64;                                          // fewer waiting starts never put the brake on
     private const int Unknown = -1;                                         // the store may hold anything: before the first heartbeat, or after a write whose outcome nobody learned
     private static readonly Gauge<long> Wait = EngineMetrics.Meter.CreateGauge<long>("elsa.engine.starts.wait", "ms",
         "How long a new start would wait on this host before it begins.");
@@ -221,9 +221,11 @@ internal sealed class StartBrake(TimeProvider clock)
             }
             // A start waits for those before it at the host's pace, and at least for as long as an owner has been silent.
             var seconds = Math.Max(perSecond == 0 ? 0 : waiting / perSecond, silence.TotalSeconds);
-            wait = waiting < Fewest ? TimeSpan.Zero : seconds < Longest.TotalSeconds ? TimeSpan.FromSeconds(seconds) : Longest;
+            wait = seconds < Longest.TotalSeconds ? TimeSpan.FromSeconds(seconds) : Longest;
             was = _behindMs > 0;
-            behind = wait >= On || was && wait > Off;
+            // Few waiting starts are no backlog, however slow the host, so they never put the brake on. Once it is on, only a short wait
+            // takes it off: with the number as a second lower level, a slow host would go on and off with every start.
+            behind = waiting >= Fewest && wait >= On || was && wait > Off;
             Volatile.Write(ref _behindMs, behind ? (int)wait.TotalMilliseconds : 0);
         }
         EngineMetrics.Record(Wait, (long)wait.TotalMilliseconds);

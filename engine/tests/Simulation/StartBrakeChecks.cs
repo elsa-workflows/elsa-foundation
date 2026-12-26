@@ -73,6 +73,10 @@ internal static class StartBrakeChecks
         check(!slow.IsBehind, "63 waiting starts never make a host behind");
         slow.Counted("a", Left, 64);
         check(slow.IsBehind, "64 waiting starts can");
+        slow.Counted("a", Left, 3);
+        check(slow.IsBehind, "a slow host that is behind stays behind with fewer than 64 waiting, until the wait is short");
+        slow.Counted("a", Left, 2);
+        check(!slow.IsBehind, "and has caught up at the lower level");
     }
 
     private static void Silence(Action<bool, string> check)

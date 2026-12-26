@@ -91,7 +91,7 @@ its tenant-qualified id. Its virtual partition is read from the id inside layer 
 the contract itself names no partition, so layer 3 and the public API stay host-neutral. A start without a caller key
 has no target yet. Inline execution places it in a virtual partition the receiving node owns; placement picks one below
 the high-water mark, and admission refuses the start only when every one of the node's virtual partitions is above it.
-An inline Ephemeral start that writes no row passes the tenant rate check only.
+An inline Ephemeral start that writes no row passes the tenant rate check, and the start brake of the host that would run it.
 
 **The limits (proposed):**
 
@@ -233,7 +233,7 @@ partition that one of its owners holds, fewer for those an owner begins, and the
 heartbeat, which also knows what other hosts accepted. It measures its pace: the stored starts its owners begin per
 second of their own pass time. A pass counts only when starts waited for its owner, because without them the number
 shows how fast starts came. What waits, divided by the pace, is how long a new start would wait. The host is **behind** once that reaches
-5 seconds and has caught up at 2 seconds. Fewer than 64 waiting starts never make it behind. The age of the oldest
+5 seconds and has caught up at 2 seconds. Fewer than 64 waiting starts never put the brake on; once it is on, only the lower level takes it off. The age of the oldest
 waiting message was tried first and rejected: it shows an overload only after the queue has grown for that long.
 
 An owner tells the brake of its work when a pass ends, and a pass can take many seconds on a host whose callers leave
@@ -242,9 +242,10 @@ that starts wait for has not ended a pass for 5 seconds, counted from when the f
 This is the only rule that holds before a host has a pace.
 
 **What is refused.** Only a start that a caller outside the engine asks for. It is refused as `NodeBusy` with a
-`Retry-After` of one second. When every partition belongs to a host that is behind it is refused on arrival, without a
-call to the database, also when its caller waits for the workflow's answer. Otherwise it is refused once it has its
-partition, after the read that looks for an earlier start with the same id. It is not moved to another partition,
+`Retry-After` of one second. When every partition belongs to a host that is behind it is refused on arrival, before the
+engine calls its database, also when its caller waits for the workflow's answer. Otherwise it is refused once it has its
+partition, after the read that looks for an earlier start with the same id. A start that would run in the host's own
+memory is refused when that host is behind. It is not moved to another partition,
 because the hosts that keep up would then get every start. A caller that repeats a start which was accepted is refused
 on arrival the same way, and gets its first answer once there is room.
 
@@ -270,9 +271,18 @@ was refused: `arrival` or `placement`.
 after a process starts therefore gets in until an owner ends such a pass, or for 5 seconds when the pass takes longer,
 and the host then works through what it took. A quiet host keeps the pace it measured last. The two levels are fixed.
 Under lasting overload the queue settles between the levels, so each step of running work also waits 2 to 5 seconds.
-A host judges itself when something happens: a start that it stores, a pass that ends, a heartbeat. Requests to
-standalone HTTP triggers are not held back, because the runtime accepts them before the engine sees them; a brake at
-that door is not built.
+A host judges itself when something happens: a start that it stores, a pass that ends, a heartbeat.
+
+The measure is an estimate. The pace is starts begun per second of a whole pass, so a pass that mostly runs steps of
+other workflows lowers it, and the brake then comes on earlier than the host's real pace for starts would ask. Between
+two heartbeats the host keeps its own tally, which misses what it did not store itself: a child workflow's start and a
+start that another host accepted are subtracted when they begin but only added at the next count. The store's count at
+each heartbeat replaces the tally.
+
+Two doors are not covered. Requests to standalone HTTP triggers are not held back, because the runtime accepts them
+before the engine sees them. And the route that starts a published workflow reads its executable and applies the start
+policy before it reaches the engine, so a refused start costs those reads there. A brake at the runtime's doors is not
+built.
 
 **Measured** with the same flood, two alternating rounds against the build before (26 December 2026): at most 2,900
 messages wait instead of 26,900, the host finishes 291 runs a second while it refuses the rest (312 before), and the
