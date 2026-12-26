@@ -25,7 +25,7 @@ public sealed record StressOptions
 /// retries its adds until they answer. Then calm, settle, and check the end state, reading
 /// only through <see cref="IWorkerStore"/>.
 /// </summary>
-public static class Stress
+internal static class Stress
 {
     public static IExecutionModel[] Models() =>
         [new Counter(), new Parent(), new Child(), new Waiter(), new Sequence(), new Runner((_, _) => new ValueTask<object?>((object?)null)), new Fragile(() => { }), new OnEvent()];

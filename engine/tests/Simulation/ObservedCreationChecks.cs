@@ -2,7 +2,7 @@ using System.Runtime.CompilerServices;
 
 namespace Elsa.Workflows.Engine.Simulation;
 
-public sealed partial class World
+internal sealed partial class World
 {
     private ConditionalWeakTable<Reply, Request>? _creationRefusals;
     private Dictionary<CreationAddress, BirthWitness>? _births;

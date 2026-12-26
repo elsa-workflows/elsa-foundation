@@ -7,13 +7,13 @@ using Elsa.Workflows.Engine.Turns;
 namespace Elsa.Workflows.Engine.Durable;
 
 /// <summary>Where the worker released an emitted item relative to its own store operation. For test observation.</summary>
-public enum ReplyRelease { BeforeCommit, AfterCommit, WriteFree, EphemeralWriteFree }
+internal enum ReplyRelease { BeforeCommit, AfterCommit, WriteFree, EphemeralWriteFree }
 
 internal enum InlineRootDisposition { WriteFree, Committed, Refused, OwnershipLost }
 internal readonly record struct InlineRootResult(InlineRootDisposition Disposition, InstanceStatus? Status = null,
     Elsa.Workflows.Engine.Contracts.RefusalReason? RefusalReason = null);
 
-public sealed record WorkerOptions
+internal sealed record WorkerOptions
 {
     /// <summary>The owner's default of 12 November: 10 s. A takeover waits for it to run out, so failover takes about one lease.</summary>
     public TimeSpan Lease { get; init; } = Defaults.Lease;
@@ -142,7 +142,7 @@ public sealed record WorkerOptions
 /// decides when. Nothing here reads a clock but the one in <see cref="WorkerOptions.Monotonic"/>, starts a thread or
 /// picks at random.
 /// </summary>
-public sealed partial class Worker : IScopeActivation, ITurnServices
+internal sealed partial class Worker : IScopeActivation, ITurnServices
 {
     private readonly object _jobEntry = new();
     private readonly HashSet<CancellationTokenSource> _enteredJobs = [];
@@ -4079,7 +4079,7 @@ public sealed partial class Worker : IScopeActivation, ITurnServices
 /// own gate, which is per partition only while a worker owns one, as on a store without owned sets. A reset releases the
 /// gate, so a trial in a partition the worker dropped gates nothing it took back.
 /// </summary>
-public sealed class TrialGate
+internal sealed class TrialGate
 {
     // Each selection owns its ordered array. Published arrays are never modified.
     private sealed record Selection(Worker Owner, Delivery[] Tickets);

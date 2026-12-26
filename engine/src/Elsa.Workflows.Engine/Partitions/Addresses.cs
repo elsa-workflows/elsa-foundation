@@ -35,7 +35,7 @@ public readonly record struct InstanceRef(string Id)
 /// One enum for the three layers, at the lowest of them, so that every flaw keeps its bit and every seed its meaning.
 /// </summary>
 [Flags]
-public enum Flaw : long
+internal enum Flaw : long
 {
     None = 0,
     FenceWithoutEpoch = 1 << 0,

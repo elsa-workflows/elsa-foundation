@@ -21,7 +21,7 @@ internal sealed record ParkTimerRearm(Message Envelope, long? DoneSequence);
 internal sealed record ParkTimerOpen(IReadOnlyList<ParkTimerRecipe> Recipes, IReadOnlyList<ParkTimerRearm> Rearms,
     IReadOnlyList<InboxKey> Preserved, string? Dispositions, long Bytes);
 
-public sealed partial class InMemoryStore
+internal sealed partial class InMemoryStore
 {
     internal const int MaxRestoreWaits = 4096;
     internal const int MaxRestoreBytes = 24 * 1024 * 1024;

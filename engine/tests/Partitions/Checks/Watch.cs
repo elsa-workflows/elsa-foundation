@@ -7,7 +7,7 @@ namespace Elsa.Workflows.Engine.Partitions.Checks;
 /// stopped or was killed, a stop that did not give its scopes up, and giving up an old activation after taking the
 /// scope again. It counts the double activations a runtime allowed.
 /// </summary>
-public sealed class Watcher
+internal sealed class Watcher
 {
     private readonly object _lock = new();
     private readonly List<Watched> _all = [];

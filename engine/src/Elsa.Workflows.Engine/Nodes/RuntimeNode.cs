@@ -4,7 +4,7 @@ using System.Runtime.ExceptionServices;
 
 namespace Elsa.Workflows.Engine.Nodes;
 
-/// <summary>When the loop of a <see cref="RuntimeNode"/> does what.</summary>
+/// <summary>When the loops of a node of the built-in runtime do what.</summary>
 public sealed record LoopOptions
 {
     /// <summary>The clock (ms) the loop-error report window runs on; for witnesses. The node's own clock when null.</summary>
@@ -28,7 +28,7 @@ public sealed record LoopOptions
     /// <summary>Every held scope reads its inbox at least this often: the guarantee behind a lost wake hint.</summary>
     public TimeSpan PollInterval { get; init; } = TimeSpan.FromSeconds(1);
 
-    /// <summary>How long <see cref="RuntimeNode.DisposeAsync"/> lets the graceful stop drain before it becomes a kill, also
+    /// <summary>How long disposing the node lets the graceful stop drain before it becomes a kill, also
     /// when the stop was started by another caller.</summary>
     public TimeSpan DisposeDeadline { get; init; } = TimeSpan.FromSeconds(30);
 }
@@ -50,7 +50,7 @@ public sealed record LoopOptions
 /// stand-down it asks for runs at their next pass, which the heartbeat wakes the pass loop for.
 /// </para>
 /// </summary>
-public sealed class RuntimeNode : IActorRuntime, IAsyncDisposable
+internal sealed class RuntimeNode : IActorRuntime, IAsyncDisposable
 {
     private readonly PartitionRuntime _runtime;
     private readonly LoopOptions _options;

@@ -4,11 +4,18 @@
     <PackageReadmeFile>README.md</PackageReadmeFile>
   </PropertyGroup>
   <ItemGroup>
+    <InternalsVisibleTo Include="Elsa.Workflows.Engine.Hosting.Tests" />
     <InternalsVisibleTo Include="Elsa.Workflows.Engine.Model.Checks" />
+    <InternalsVisibleTo Include="Elsa.Workflows.Engine.Model.Migration.Checks" />
+    <InternalsVisibleTo Include="Elsa.Workflows.Engine.Model.Migration.SqliteFixture" />
+    <InternalsVisibleTo Include="Elsa.Workflows.Engine.Model.Scopes.Checks" />
+    <InternalsVisibleTo Include="Elsa.Workflows.Engine.Model.TestActivities" />
+    <InternalsVisibleTo Include="Elsa.Workflows.Engine.Partitions.Checks" />
     <InternalsVisibleTo Include="Elsa.Workflows.Engine.Persistence.Conformance" />
     <InternalsVisibleTo Include="Elsa.Workflows.Engine.Persistence.EntityFrameworkCore" />
     <InternalsVisibleTo Include="Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.Conformance" />
     <InternalsVisibleTo Include="Elsa.Workflows.Engine.Persistence.InMemory" />
+    <InternalsVisibleTo Include="Elsa.Workflows.Engine.Persistence.Schema.Tests" />
     <InternalsVisibleTo Include="Elsa.Workflows.Engine.Persistence.Server" />
     <InternalsVisibleTo Include="Elsa.Workflows.Engine.Persistence.Sqlite" />
     <InternalsVisibleTo Include="Elsa.Workflows.Engine.SampleActors" />

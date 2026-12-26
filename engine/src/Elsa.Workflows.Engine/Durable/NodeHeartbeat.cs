@@ -21,7 +21,7 @@ namespace Elsa.Workflows.Engine.Durable;
 /// Worker and a fixed host's alike. Without it such a Worker is never live again, and the gate withholds every heartbeat.
 /// </para>
 /// </summary>
-public sealed class NodeHeartbeat
+internal sealed class NodeHeartbeat
 {
     private readonly string _node;
     private readonly IWorkerStore _store;

@@ -370,21 +370,6 @@ Elsa.Workflows.Engine.Durable.CreationAddress.Equals(Elsa.Workflows.Engine.Durab
 Elsa.Workflows.Engine.Durable.CreationAddress.Id.get -> string!
 Elsa.Workflows.Engine.Durable.CreationAddress.Id.init -> void
 Elsa.Workflows.Engine.Durable.CreationProtocol
-Elsa.Workflows.Engine.Durable.CreationResult
-Elsa.Workflows.Engine.Durable.CreationResult.<Clone>$() -> Elsa.Workflows.Engine.Durable.CreationResult!
-Elsa.Workflows.Engine.Durable.CreationResult.Actor.get -> string!
-Elsa.Workflows.Engine.Durable.CreationResult.Actor.init -> void
-Elsa.Workflows.Engine.Durable.CreationResult.CreationResult(string! Actor, string! Result, long? Requested, long? Current) -> void
-Elsa.Workflows.Engine.Durable.CreationResult.Current.get -> long?
-Elsa.Workflows.Engine.Durable.CreationResult.Current.init -> void
-Elsa.Workflows.Engine.Durable.CreationResult.Deconstruct(out string! Actor, out string! Result, out long? Requested, out long? Current) -> void
-Elsa.Workflows.Engine.Durable.CreationResult.Equals(Elsa.Workflows.Engine.Durable.CreationResult? other) -> bool
-Elsa.Workflows.Engine.Durable.CreationResult.OwningOperation.get -> string?
-Elsa.Workflows.Engine.Durable.CreationResult.OwningOperation.init -> void
-Elsa.Workflows.Engine.Durable.CreationResult.Requested.get -> long?
-Elsa.Workflows.Engine.Durable.CreationResult.Requested.init -> void
-Elsa.Workflows.Engine.Durable.CreationResult.Result.get -> string!
-Elsa.Workflows.Engine.Durable.CreationResult.Result.init -> void
 Elsa.Workflows.Engine.Durable.CreationStart
 Elsa.Workflows.Engine.Durable.CreationStart.<Clone>$() -> Elsa.Workflows.Engine.Durable.CreationStart!
 Elsa.Workflows.Engine.Durable.CreationStart.CreationStart(long Generation, long Previous, string! Intent) -> void
@@ -396,54 +381,8 @@ Elsa.Workflows.Engine.Durable.CreationStart.Intent.get -> string!
 Elsa.Workflows.Engine.Durable.CreationStart.Intent.init -> void
 Elsa.Workflows.Engine.Durable.CreationStart.Previous.get -> long
 Elsa.Workflows.Engine.Durable.CreationStart.Previous.init -> void
-Elsa.Workflows.Engine.Durable.Delivery
-Elsa.Workflows.Engine.Durable.Delivery.Delivery(Elsa.Workflows.Engine.Durable.Message! message, long seq) -> void
-Elsa.Workflows.Engine.Durable.Delivery.IsDurableJobTicket.get -> bool
-Elsa.Workflows.Engine.Durable.Delivery.IsWorkerJobCompletion.get -> bool
-Elsa.Workflows.Engine.Durable.Delivery.Message.get -> Elsa.Workflows.Engine.Durable.Message!
-Elsa.Workflows.Engine.Durable.DurableHost
-Elsa.Workflows.Engine.Durable.DurableHost.ActivateAsync(int scope, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Workflows.Engine.Partitions.IScopeActivation?>
-Elsa.Workflows.Engine.Durable.DurableHost.CheckScopesAsync(int scopes, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
-Elsa.Workflows.Engine.Durable.DurableHost.DurableHost(System.Collections.Generic.IEnumerable<Elsa.Workflows.Engine.Durable.Worker!>! workers) -> void
-Elsa.Workflows.Engine.Durable.DurableHost.Heartbeat.get -> Elsa.Workflows.Engine.Durable.NodeHeartbeat?
-Elsa.Workflows.Engine.Durable.DurableHost.HeartbeatAsync(System.TimeSpan window, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Workflows.Engine.Partitions.ClusterView?>
-Elsa.Workflows.Engine.Durable.DurableHost.NodeLease.get -> System.TimeSpan?
-Elsa.Workflows.Engine.Durable.DurableHost.NodeWorker.get -> Elsa.Workflows.Engine.Durable.Worker?
-Elsa.Workflows.Engine.Durable.DurableHost.PassAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyCollection<int>!>
-Elsa.Workflows.Engine.Durable.DurableHost.PassCounts.get -> (long Calls, long Passes)
-Elsa.Workflows.Engine.Durable.DurableHost.RunNodeAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<System.TimeSpan?>
 Elsa.Workflows.Engine.Durable.DurableKeyJson
 Elsa.Workflows.Engine.Durable.DurableKeyJson.DurableKeyJson() -> void
-Elsa.Workflows.Engine.Durable.DurableTurn
-Elsa.Workflows.Engine.Durable.DurableTurn.Actor.get -> Elsa.Workflows.Engine.Partitions.InstanceRef
-Elsa.Workflows.Engine.Durable.DurableTurn.Add(Elsa.Workflows.Engine.Durable.Message! message) -> void
-Elsa.Workflows.Engine.Durable.DurableTurn.AddTerminalNotice(Elsa.Workflows.Engine.Durable.Message! message) -> void
-Elsa.Workflows.Engine.Durable.DurableTurn.Ambient.get -> object?
-Elsa.Workflows.Engine.Durable.DurableTurn.CanWaitInMemory(long until) -> bool
-Elsa.Workflows.Engine.Durable.DurableTurn.CancelJob(string! key) -> void
-Elsa.Workflows.Engine.Durable.DurableTurn.Clock.get -> Elsa.Workflows.Engine.Durable.ICommitClock!
-Elsa.Workflows.Engine.Durable.DurableTurn.DurableTurn(Elsa.Workflows.Engine.Durable.TurnInput! input) -> void
-Elsa.Workflows.Engine.Durable.DurableTurn.Emit(string! channel, object? item) -> void
-Elsa.Workflows.Engine.Durable.DurableTurn.Hold(Elsa.Workflows.Engine.Durable.Message! message) -> void
-Elsa.Workflows.Engine.Durable.DurableTurn.HoldNothing() -> void
-Elsa.Workflows.Engine.Durable.DurableTurn.Inbox.get -> System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Engine.Durable.Message!>!
-Elsa.Workflows.Engine.Durable.DurableTurn.Jobs() -> string?
-Elsa.Workflows.Engine.Durable.DurableTurn.Ordinal.get -> int
-Elsa.Workflows.Engine.Durable.DurableTurn.Outcome(Elsa.Workflows.Engine.Durable.InstanceStatus status) -> Elsa.Workflows.Engine.Durable.TurnOutcome!
-Elsa.Workflows.Engine.Durable.DurableTurn.Publish(string! key, string? payload, System.TimeSpan keep) -> string!
-Elsa.Workflows.Engine.Durable.DurableTurn.Recall(string! message) -> void
-Elsa.Workflows.Engine.Durable.DurableTurn.Redelivered(Elsa.Workflows.Engine.Durable.Message! message) -> bool
-Elsa.Workflows.Engine.Durable.DurableTurn.Reply(Elsa.Workflows.Engine.Durable.Message! request, string! channel, object? item) -> void
-Elsa.Workflows.Engine.Durable.DurableTurn.Revision.get -> long
-Elsa.Workflows.Engine.Durable.DurableTurn.Seal(Elsa.Workflows.Engine.Durable.TurnOutcome! unit, Elsa.Workflows.Engine.Durable.InstanceRow! row, object? state, string? journal) -> Elsa.Workflows.Engine.Durable.TurnOutcome!
-Elsa.Workflows.Engine.Durable.DurableTurn.Send(Elsa.Workflows.Engine.Partitions.InstanceRef target, string! kind, object? payload = null, Elsa.Workflows.Engine.Durable.SendOptions? options = null) -> string!
-Elsa.Workflows.Engine.Durable.DurableTurn.SentCount.get -> int
-Elsa.Workflows.Engine.Durable.DurableTurn.StartChild(Elsa.Workflows.Engine.Durable.StartSpec! spec, int destination) -> Elsa.Workflows.Engine.Partitions.InstanceRef
-Elsa.Workflows.Engine.Durable.DurableTurn.StartJob(string! key, object? arguments = null) -> void
-Elsa.Workflows.Engine.Durable.DurableTurn.Subscribe(string! key, string! wait, bool keep = false) -> void
-Elsa.Workflows.Engine.Durable.DurableTurn.SubscribedCount.get -> int
-Elsa.Workflows.Engine.Durable.DurableTurn.Unsubscribe(string! key, string! wait) -> void
-Elsa.Workflows.Engine.Durable.DurableTurn.WaitInMemory() -> void
 Elsa.Workflows.Engine.Durable.EventAcceptance
 Elsa.Workflows.Engine.Durable.EventAcceptance.<Clone>$() -> Elsa.Workflows.Engine.Durable.EventAcceptance!
 Elsa.Workflows.Engine.Durable.EventAcceptance.Added.get -> bool
@@ -482,7 +421,6 @@ Elsa.Workflows.Engine.Durable.EventRoute.Event.init -> void
 Elsa.Workflows.Engine.Durable.EventRoute.EventRoute(Elsa.Workflows.Engine.Durable.EventRow! Event, Elsa.Workflows.Engine.Durable.SubscriptionRow! Wait) -> void
 Elsa.Workflows.Engine.Durable.EventRoute.Wait.get -> Elsa.Workflows.Engine.Durable.SubscriptionRow!
 Elsa.Workflows.Engine.Durable.EventRoute.Wait.init -> void
-Elsa.Workflows.Engine.Durable.EventRouting
 Elsa.Workflows.Engine.Durable.EventRow
 Elsa.Workflows.Engine.Durable.EventRow.<Clone>$() -> Elsa.Workflows.Engine.Durable.EventRow!
 Elsa.Workflows.Engine.Durable.EventRow.Deconstruct(out string! Key, out string! Id, out string? Payload, out long KeepUntil) -> void
@@ -505,158 +443,9 @@ Elsa.Workflows.Engine.Durable.History
 Elsa.Workflows.Engine.Durable.History.Full = 0 -> Elsa.Workflows.Engine.Durable.History
 Elsa.Workflows.Engine.Durable.History.Minimal = 2 -> Elsa.Workflows.Engine.Durable.History
 Elsa.Workflows.Engine.Durable.History.State = 1 -> Elsa.Workflows.Engine.Durable.History
-Elsa.Workflows.Engine.Durable.IActorType
-Elsa.Workflows.Engine.Durable.IActorType.Command(Elsa.Workflows.Engine.Durable.TurnInput! input) -> Elsa.Workflows.Engine.Durable.TurnOutcome?
-Elsa.Workflows.Engine.Durable.IActorType.ExecuteJobAsync(string! model, Elsa.Workflows.Engine.Durable.IJob! job, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<object?>
-Elsa.Workflows.Engine.Durable.IActorType.Park(Elsa.Workflows.Engine.Durable.InstanceRow? row, string! actor, System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Engine.Durable.Delivery!>! taken, Elsa.Workflows.Engine.Durable.StartSpec? spec, string! error) -> Elsa.Workflows.Engine.Durable.TurnOutcome!
-Elsa.Workflows.Engine.Durable.IActorType.Park(Elsa.Workflows.Engine.Durable.InstanceRow? row, string! actor, System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Engine.Durable.Delivery!>! taken, Elsa.Workflows.Engine.Durable.StartSpec? spec, string! error, object? pending) -> Elsa.Workflows.Engine.Durable.TurnOutcome!
-Elsa.Workflows.Engine.Durable.IActorType.RevisitsHeld(string? model, Elsa.Workflows.Engine.Durable.InstanceRow! row, Elsa.Workflows.Engine.Durable.Delivery! delivery) -> bool
-Elsa.Workflows.Engine.Durable.IActorType.SelectsAlone(string? model, Elsa.Workflows.Engine.Durable.InstanceRow? row, Elsa.Workflows.Engine.Durable.Delivery! delivery) -> bool
-Elsa.Workflows.Engine.Durable.IActorType.SingleMessage(Elsa.Workflows.Engine.Durable.Message! message) -> bool
-Elsa.Workflows.Engine.Durable.IActorType.SingleMessage(string? model, Elsa.Workflows.Engine.Durable.InstanceRow? row, Elsa.Workflows.Engine.Durable.Delivery! delivery) -> bool
-Elsa.Workflows.Engine.Durable.IActorType.SupportsFoundationOperator(Elsa.Workflows.Engine.Durable.InstanceRow? row) -> bool
-Elsa.Workflows.Engine.Durable.IActorType.TurnAsync(Elsa.Workflows.Engine.Durable.TurnInput! input) -> System.Threading.Tasks.ValueTask<Elsa.Workflows.Engine.Durable.TurnOutcome!>
-Elsa.Workflows.Engine.Durable.IActorType.Withholds(Elsa.Workflows.Engine.Durable.InstanceRow! row, Elsa.Workflows.Engine.Durable.ITurnServices! services) -> bool
-Elsa.Workflows.Engine.Durable.IActorType.Write(Elsa.Workflows.Engine.Durable.InstanceRow! row, object? state, object? pending) -> Elsa.Workflows.Engine.Durable.TurnOutcome!
-Elsa.Workflows.Engine.Durable.ICommitClock
-Elsa.Workflows.Engine.Durable.ICommitClock.Available.get -> bool
-Elsa.Workflows.Engine.Durable.ICommitClock.Capture() -> string!
-Elsa.Workflows.Engine.Durable.ICommitClock.Release(string! reference) -> void
-Elsa.Workflows.Engine.Durable.ICommitClock.Require() -> void
-Elsa.Workflows.Engine.Durable.ICommitClock.Resolve(string! reference) -> long?
-Elsa.Workflows.Engine.Durable.ICommitClockObservation
-Elsa.Workflows.Engine.Durable.ICommitClockObservation.Available.get -> bool
-Elsa.Workflows.Engine.Durable.ICommitClockObservation.Resolve(string! reference) -> long?
-Elsa.Workflows.Engine.Durable.IJob
-Elsa.Workflows.Engine.Durable.IJob.Arguments.get -> string?
-Elsa.Workflows.Engine.Durable.IJob.AttemptId.get -> string?
-Elsa.Workflows.Engine.Durable.IJob.AttemptNumber.get -> int
-Elsa.Workflows.Engine.Durable.IJob.Creation.get -> long
-Elsa.Workflows.Engine.Durable.IJob.Deadline.get -> long?
-Elsa.Workflows.Engine.Durable.IJob.FailedAttempts.get -> int
-Elsa.Workflows.Engine.Durable.IJob.Instance.get -> Elsa.Workflows.Engine.Partitions.InstanceRef
-Elsa.Workflows.Engine.Durable.IJob.Key.get -> string!
 Elsa.Workflows.Engine.Durable.IJobHandlers
 Elsa.Workflows.Engine.Durable.IJobHandlers.CarriesWorkForItsStarter(string! actorType, string! typeData) -> bool
 Elsa.Workflows.Engine.Durable.IJobHandlers.FindAsync(Elsa.Workflows.Engine.Durable.WaitingJob! job, System.Threading.CancellationToken token) -> System.Threading.Tasks.ValueTask<Elsa.Workflows.Engine.Durable.JobHandler?>
-Elsa.Workflows.Engine.Durable.IKeyAdmission
-Elsa.Workflows.Engine.Durable.IKeyAdmission.AcceptAsync(Elsa.Workflows.Engine.Durable.KeyRequest! request, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Workflows.Engine.Durable.KeyDecision!>
-Elsa.Workflows.Engine.Durable.IReplyTransport
-Elsa.Workflows.Engine.Durable.IReplyTransport.Send(string! node, Elsa.Workflows.Engine.Durable.Reply! reply) -> void
-Elsa.Workflows.Engine.Durable.ITurnServices
-Elsa.Workflows.Engine.Durable.ITurnServices.Cancelling(Elsa.Workflows.Engine.Durable.InboxKey ticket) -> void
-Elsa.Workflows.Engine.Durable.ITurnServices.CommitClockAvailable.get -> bool
-Elsa.Workflows.Engine.Durable.ITurnServices.CreationIdentityAvailable.get -> bool
-Elsa.Workflows.Engine.Durable.ITurnServices.Has(Elsa.Workflows.Engine.Partitions.Flaw flaw) -> bool
-Elsa.Workflows.Engine.Durable.ITurnServices.Now.get -> long
-Elsa.Workflows.Engine.Durable.ITurnServices.Partitions.get -> int
-Elsa.Workflows.Engine.Durable.ITurnServices.ShortWait.get -> System.TimeSpan
-Elsa.Workflows.Engine.Durable.ITurnServices.SupportsCascadePages.get -> bool
-Elsa.Workflows.Engine.Durable.InMemoryStore
-Elsa.Workflows.Engine.Durable.InMemoryStore.AcceptAsync(Elsa.Workflows.Engine.Durable.KeyRequest! request, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Workflows.Engine.Durable.KeyDecision!>
-Elsa.Workflows.Engine.Durable.InMemoryStore.AddAsync(Elsa.Workflows.Engine.Durable.Message! message, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<bool>
-Elsa.Workflows.Engine.Durable.InMemoryStore.AddEventAsync(Elsa.Workflows.Engine.Durable.EventDelivery! delivery, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Workflows.Engine.Durable.EventAcceptance!>
-Elsa.Workflows.Engine.Durable.InMemoryStore.CommitAsync(Elsa.Workflows.Engine.Durable.CommitBatch! batch, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Workflows.Engine.Durable.Committed!>
-Elsa.Workflows.Engine.Durable.InMemoryStore.CommitClockAvailable.get -> bool
-Elsa.Workflows.Engine.Durable.InMemoryStore.CommitClockAvailable.set -> void
-Elsa.Workflows.Engine.Durable.InMemoryStore.CreationIdentityAvailable.get -> bool
-Elsa.Workflows.Engine.Durable.InMemoryStore.CreationIdentityAvailable.set -> void
-Elsa.Workflows.Engine.Durable.InMemoryStore.Deleted.get -> long[]!
-Elsa.Workflows.Engine.Durable.InMemoryStore.DeletedCheckpoint
-Elsa.Workflows.Engine.Durable.InMemoryStore.DeletedCheckpoint.<Clone>$() -> Elsa.Workflows.Engine.Durable.InMemoryStore.DeletedCheckpoint!
-Elsa.Workflows.Engine.Durable.InMemoryStore.DeletedCheckpoint.Deconstruct(out Elsa.Workflows.Engine.Durable.InstanceRow! Row, out System.Collections.Immutable.ImmutableArray<Elsa.Workflows.Engine.Durable.JournalRow!> Journal) -> void
-Elsa.Workflows.Engine.Durable.InMemoryStore.DeletedCheckpoint.DeletedCheckpoint(Elsa.Workflows.Engine.Durable.InstanceRow! Row, System.Collections.Immutable.ImmutableArray<Elsa.Workflows.Engine.Durable.JournalRow!> Journal) -> void
-Elsa.Workflows.Engine.Durable.InMemoryStore.DeletedCheckpoint.Equals(Elsa.Workflows.Engine.Durable.InMemoryStore.DeletedCheckpoint? other) -> bool
-Elsa.Workflows.Engine.Durable.InMemoryStore.DeletedCheckpoint.Journal.get -> System.Collections.Immutable.ImmutableArray<Elsa.Workflows.Engine.Durable.JournalRow!>
-Elsa.Workflows.Engine.Durable.InMemoryStore.DeletedCheckpoint.Journal.init -> void
-Elsa.Workflows.Engine.Durable.InMemoryStore.DeletedCheckpoint.Receipt.get -> Elsa.Workflows.Engine.Durable.JournalRow?
-Elsa.Workflows.Engine.Durable.InMemoryStore.DeletedCheckpoint.Receipt.init -> void
-Elsa.Workflows.Engine.Durable.InMemoryStore.DeletedCheckpoint.Row.get -> Elsa.Workflows.Engine.Durable.InstanceRow!
-Elsa.Workflows.Engine.Durable.InMemoryStore.DeletedCheckpoint.Row.init -> void
-Elsa.Workflows.Engine.Durable.InMemoryStore.EventRows.get -> System.Collections.Generic.Dictionary<(string! Key, string! Id), Elsa.Workflows.Engine.Durable.EventRow!>!
-Elsa.Workflows.Engine.Durable.InMemoryStore.FindEventsAsync(System.Collections.Generic.IReadOnlyCollection<string!>! keys, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Engine.Durable.EventRow!>!>
-Elsa.Workflows.Engine.Durable.InMemoryStore.FindSubscriptionsAsync(string! key, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Engine.Durable.SubscriptionRow!>!>
-Elsa.Workflows.Engine.Durable.InMemoryStore.FoundationClock.get -> System.Func<long>!
-Elsa.Workflows.Engine.Durable.InMemoryStore.Ghost.get -> System.Collections.Generic.List<string!>!
-Elsa.Workflows.Engine.Durable.InMemoryStore.HeartbeatAsync(string! node, System.TimeSpan window, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Workflows.Engine.Partitions.ClusterView!>
-Elsa.Workflows.Engine.Durable.InMemoryStore.InMemoryStore(int partitions, System.Func<long>! clock, Elsa.Workflows.Engine.Partitions.Flaw flaws = (Elsa.Workflows.Engine.Partitions.Flaw)0) -> void
-Elsa.Workflows.Engine.Durable.InMemoryStore.Instances.get -> System.Collections.Generic.Dictionary<string!, Elsa.Workflows.Engine.Durable.InstanceRow!>!
-Elsa.Workflows.Engine.Durable.InMemoryStore.Journal.get -> System.Collections.Generic.Dictionary<(int Partition, long Position), Elsa.Workflows.Engine.Durable.JournalRow!>!
-Elsa.Workflows.Engine.Durable.InMemoryStore.KeptMatchesAsync(System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Engine.Durable.SubscriptionRow!>! waits, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Engine.Durable.EventRoute!>!>
-Elsa.Workflows.Engine.Durable.InMemoryStore.Lifecycle.get -> Elsa.Workflows.Engine.Durable.InMemoryStore.LifecycleObservation?
-Elsa.Workflows.Engine.Durable.InMemoryStore.LifecycleObservation
-Elsa.Workflows.Engine.Durable.InMemoryStore.LifecycleObservation.AppliedCancellation.get -> System.Func<object?, System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Engine.Durable.Delivery!>!, Elsa.Workflows.Engine.Durable.Message?>?
-Elsa.Workflows.Engine.Durable.InMemoryStore.LifecycleObservation.AppliedCancellation.set -> void
-Elsa.Workflows.Engine.Durable.InMemoryStore.LifecycleObservation.Change
-Elsa.Workflows.Engine.Durable.InMemoryStore.LifecycleObservation.Change.<Clone>$() -> Elsa.Workflows.Engine.Durable.InMemoryStore.LifecycleObservation.Change!
-Elsa.Workflows.Engine.Durable.InMemoryStore.LifecycleObservation.Change.After.get -> Elsa.Workflows.Engine.Durable.InstanceRow?
-Elsa.Workflows.Engine.Durable.InMemoryStore.LifecycleObservation.Change.After.init -> void
-Elsa.Workflows.Engine.Durable.InMemoryStore.LifecycleObservation.Change.AppliedCancel.get -> bool
-Elsa.Workflows.Engine.Durable.InMemoryStore.LifecycleObservation.Change.AppliedCancel.init -> void
-Elsa.Workflows.Engine.Durable.InMemoryStore.LifecycleObservation.Change.Before.get -> Elsa.Workflows.Engine.Durable.InstanceRow?
-Elsa.Workflows.Engine.Durable.InMemoryStore.LifecycleObservation.Change.Before.init -> void
-Elsa.Workflows.Engine.Durable.InMemoryStore.LifecycleObservation.Change.Change(Elsa.Workflows.Engine.Durable.TurnCommit? Turn, Elsa.Workflows.Engine.Durable.InstanceRow? Before, Elsa.Workflows.Engine.Durable.InstanceRow? After, Elsa.Workflows.Engine.Durable.JournalRow? Receipt, Elsa.Workflows.Engine.Durable.Message? Input, bool AppliedCancel, System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Engine.Durable.Message!>? Refused) -> void
-Elsa.Workflows.Engine.Durable.InMemoryStore.LifecycleObservation.Change.Deconstruct(out Elsa.Workflows.Engine.Durable.TurnCommit? Turn, out Elsa.Workflows.Engine.Durable.InstanceRow? Before, out Elsa.Workflows.Engine.Durable.InstanceRow? After, out Elsa.Workflows.Engine.Durable.JournalRow? Receipt, out Elsa.Workflows.Engine.Durable.Message? Input, out bool AppliedCancel, out System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Engine.Durable.Message!>? Refused) -> void
-Elsa.Workflows.Engine.Durable.InMemoryStore.LifecycleObservation.Change.Equals(Elsa.Workflows.Engine.Durable.InMemoryStore.LifecycleObservation.Change? other) -> bool
-Elsa.Workflows.Engine.Durable.InMemoryStore.LifecycleObservation.Change.Input.get -> Elsa.Workflows.Engine.Durable.Message?
-Elsa.Workflows.Engine.Durable.InMemoryStore.LifecycleObservation.Change.Input.init -> void
-Elsa.Workflows.Engine.Durable.InMemoryStore.LifecycleObservation.Change.Receipt.get -> Elsa.Workflows.Engine.Durable.JournalRow?
-Elsa.Workflows.Engine.Durable.InMemoryStore.LifecycleObservation.Change.Receipt.init -> void
-Elsa.Workflows.Engine.Durable.InMemoryStore.LifecycleObservation.Change.Refused.get -> System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Engine.Durable.Message!>?
-Elsa.Workflows.Engine.Durable.InMemoryStore.LifecycleObservation.Change.Refused.init -> void
-Elsa.Workflows.Engine.Durable.InMemoryStore.LifecycleObservation.Change.Turn.get -> Elsa.Workflows.Engine.Durable.TurnCommit?
-Elsa.Workflows.Engine.Durable.InMemoryStore.LifecycleObservation.Change.Turn.init -> void
-Elsa.Workflows.Engine.Durable.InMemoryStore.LifecycleObservation.Drain() -> System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Engine.Durable.InMemoryStore.LifecycleObservation.Change!>!
-Elsa.Workflows.Engine.Durable.InMemoryStore.LifecycleObservation.Watch(string! actor) -> void
-Elsa.Workflows.Engine.Durable.InMemoryStore.LoadAsync(System.Collections.Generic.IReadOnlyCollection<string!>! ids, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Engine.Durable.InstanceRow!>!>
-Elsa.Workflows.Engine.Durable.InMemoryStore.Locking.get -> System.Action<int>?
-Elsa.Workflows.Engine.Durable.InMemoryStore.Locking.set -> void
-Elsa.Workflows.Engine.Durable.InMemoryStore.MessageRow
-Elsa.Workflows.Engine.Durable.InMemoryStore.MessageRow.Attempts -> int
-Elsa.Workflows.Engine.Durable.InMemoryStore.MessageRow.Done -> bool
-Elsa.Workflows.Engine.Durable.InMemoryStore.MessageRow.Held -> bool
-Elsa.Workflows.Engine.Durable.InMemoryStore.MessageRow.Message -> Elsa.Workflows.Engine.Durable.Message!
-Elsa.Workflows.Engine.Durable.InMemoryStore.MessageRow.MessageRow(Elsa.Workflows.Engine.Durable.Message! message, long seq, long seen) -> void
-Elsa.Workflows.Engine.Durable.InMemoryStore.MessageRow.Seen -> long
-Elsa.Workflows.Engine.Durable.InMemoryStore.MessageRow.Seq -> long
-Elsa.Workflows.Engine.Durable.InMemoryStore.MessageRow.Trial -> long
-Elsa.Workflows.Engine.Durable.InMemoryStore.Messages.get -> System.Collections.Generic.Dictionary<Elsa.Workflows.Engine.Durable.InboxKey, Elsa.Workflows.Engine.Durable.InMemoryStore.MessageRow!>!
-Elsa.Workflows.Engine.Durable.InMemoryStore.NodeHeartbeatAsync(string! node, System.TimeSpan lease, System.TimeSpan window, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Workflows.Engine.Durable.NodeBeat!>
-Elsa.Workflows.Engine.Durable.InMemoryStore.NodeRow
-Elsa.Workflows.Engine.Durable.InMemoryStore.NodeRow.LeaseUntil -> long
-Elsa.Workflows.Engine.Durable.InMemoryStore.NodeRow.NodeRow() -> void
-Elsa.Workflows.Engine.Durable.InMemoryStore.NodeRow.SeenAt -> long
-Elsa.Workflows.Engine.Durable.InMemoryStore.Nodes.get -> System.Collections.Generic.Dictionary<string!, Elsa.Workflows.Engine.Durable.InMemoryStore.NodeRow!>!
-Elsa.Workflows.Engine.Durable.InMemoryStore.ObserveLifecycles.init -> void
-Elsa.Workflows.Engine.Durable.InMemoryStore.OwnedSetsAvailable.get -> bool
-Elsa.Workflows.Engine.Durable.InMemoryStore.PartitionCountAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<int?>
-Elsa.Workflows.Engine.Durable.InMemoryStore.PartitionRow
-Elsa.Workflows.Engine.Durable.InMemoryStore.PartitionRow.Epoch -> long
-Elsa.Workflows.Engine.Durable.InMemoryStore.PartitionRow.Owner -> string?
-Elsa.Workflows.Engine.Durable.InMemoryStore.PartitionRow.PartitionRow() -> void
-Elsa.Workflows.Engine.Durable.InMemoryStore.PartitionRow.Position -> long
-Elsa.Workflows.Engine.Durable.InMemoryStore.Partitions.get -> Elsa.Workflows.Engine.Durable.InMemoryStore.PartitionRow![]!
-Elsa.Workflows.Engine.Durable.InMemoryStore.PhysicalRetirementAvailable.get -> bool
-Elsa.Workflows.Engine.Durable.InMemoryStore.PollAsync(System.Collections.Generic.IReadOnlyCollection<Elsa.Workflows.Engine.Durable.PartitionFence!>! owned, System.TimeSpan horizon, int limit, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Workflows.Engine.Durable.Polled!>
-Elsa.Workflows.Engine.Durable.InMemoryStore.PollAsync(int partition, long epoch, System.TimeSpan horizon, int limit, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Workflows.Engine.Durable.Polled!>
-Elsa.Workflows.Engine.Durable.InMemoryStore.PublishAsync(Elsa.Workflows.Engine.Durable.EventRow! event, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
-Elsa.Workflows.Engine.Durable.InMemoryStore.PublishedMatchesAsync(Elsa.Workflows.Engine.Durable.EventRow! published, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Engine.Durable.EventRoute!>!>
-Elsa.Workflows.Engine.Durable.InMemoryStore.ReadJournalAsync(int partition, long after, int take, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Engine.Durable.JournalRow!>!>
-Elsa.Workflows.Engine.Durable.InMemoryStore.Refuses.get -> System.Func<Elsa.Workflows.Engine.Durable.InstanceRow!, bool>?
-Elsa.Workflows.Engine.Durable.InMemoryStore.Refuses.set -> void
-Elsa.Workflows.Engine.Durable.InMemoryStore.ReleaseAsync(System.Collections.Generic.IReadOnlyCollection<Elsa.Workflows.Engine.Durable.PartitionFence!>! owned, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
-Elsa.Workflows.Engine.Durable.InMemoryStore.ReleaseAsync(int partition, long epoch, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
-Elsa.Workflows.Engine.Durable.InMemoryStore.RetakeAsync(int partition, string! node, long epoch, System.TimeSpan lease, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Workflows.Engine.Durable.Lease?>
-Elsa.Workflows.Engine.Durable.InMemoryStore.RetakeAsync(int partition, string! node, long epoch, System.TimeSpan lease, bool countDeaths, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Workflows.Engine.Durable.Lease?>
-Elsa.Workflows.Engine.Durable.InMemoryStore.SubscribeAsync(Elsa.Workflows.Engine.Durable.SubscriptionRow! subscription, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
-Elsa.Workflows.Engine.Durable.InMemoryStore.Subscriptions.get -> System.Collections.Generic.IReadOnlySet<Elsa.Workflows.Engine.Durable.SubscriptionRow!>!
-Elsa.Workflows.Engine.Durable.InMemoryStore.SupportsJobTrialClear.get -> bool
-Elsa.Workflows.Engine.Durable.InMemoryStore.SweepAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<int>
-Elsa.Workflows.Engine.Durable.InMemoryStore.TakeAsync(System.Collections.Generic.IReadOnlyCollection<int>! partitions, string! node, System.TimeSpan lease, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Workflows.Engine.Durable.OwnedLease!>
-Elsa.Workflows.Engine.Durable.InMemoryStore.TakeAsync(int partition, string! node, System.TimeSpan lease, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Workflows.Engine.Durable.Lease?>
-Elsa.Workflows.Engine.Durable.InMemoryStore.TakeRead.get -> System.Action<string!>?
-Elsa.Workflows.Engine.Durable.InMemoryStore.TakeRead.set -> void
-Elsa.Workflows.Engine.Durable.InMemoryStore.WatchDeletion(Elsa.Workflows.Engine.Durable.CreationAddress! address) -> System.Threading.Tasks.Task<Elsa.Workflows.Engine.Durable.InMemoryStore.DeletedCheckpoint!>!
 Elsa.Workflows.Engine.Durable.InboxKey
 Elsa.Workflows.Engine.Durable.InboxKey.Deconstruct(out string! Id, out long Scope, out string? Match) -> void
 Elsa.Workflows.Engine.Durable.InboxKey.Equals(Elsa.Workflows.Engine.Durable.InboxKey other) -> bool
@@ -818,40 +607,6 @@ Elsa.Workflows.Engine.Durable.JournalRow.Position.init -> void
 Elsa.Workflows.Engine.Durable.JournalRow.Revision.get -> long
 Elsa.Workflows.Engine.Durable.JournalRow.Revision.init -> void
 Elsa.Workflows.Engine.Durable.Json
-Elsa.Workflows.Engine.Durable.KeyDecision
-Elsa.Workflows.Engine.Durable.KeyDecision.<Clone>$() -> Elsa.Workflows.Engine.Durable.KeyDecision!
-Elsa.Workflows.Engine.Durable.KeyDecision.Deconstruct(out string! Outcome, out string? RunId, out long? KeepUntil) -> void
-Elsa.Workflows.Engine.Durable.KeyDecision.Equals(Elsa.Workflows.Engine.Durable.KeyDecision? other) -> bool
-Elsa.Workflows.Engine.Durable.KeyDecision.KeepUntil.get -> long?
-Elsa.Workflows.Engine.Durable.KeyDecision.KeepUntil.init -> void
-Elsa.Workflows.Engine.Durable.KeyDecision.KeyDecision(string! Outcome, string? RunId, long? KeepUntil) -> void
-Elsa.Workflows.Engine.Durable.KeyDecision.Outcome.get -> string!
-Elsa.Workflows.Engine.Durable.KeyDecision.Outcome.init -> void
-Elsa.Workflows.Engine.Durable.KeyDecision.RunId.get -> string?
-Elsa.Workflows.Engine.Durable.KeyDecision.RunId.init -> void
-Elsa.Workflows.Engine.Durable.KeyRequest
-Elsa.Workflows.Engine.Durable.KeyRequest.<Clone>$() -> Elsa.Workflows.Engine.Durable.KeyRequest!
-Elsa.Workflows.Engine.Durable.KeyRequest.Creates.get -> bool
-Elsa.Workflows.Engine.Durable.KeyRequest.Deconstruct(out string! Key, out string! Operation, out string! Kind, out string? Payload, out Elsa.Workflows.Engine.Durable.StartSpec? Start, out long KeepForMillis, out long? Due) -> void
-Elsa.Workflows.Engine.Durable.KeyRequest.Digest.get -> string!
-Elsa.Workflows.Engine.Durable.KeyRequest.Due.get -> long?
-Elsa.Workflows.Engine.Durable.KeyRequest.Due.init -> void
-Elsa.Workflows.Engine.Durable.KeyRequest.Equals(Elsa.Workflows.Engine.Durable.KeyRequest? other) -> bool
-Elsa.Workflows.Engine.Durable.KeyRequest.KeepForMillis.get -> long
-Elsa.Workflows.Engine.Durable.KeyRequest.KeepForMillis.init -> void
-Elsa.Workflows.Engine.Durable.KeyRequest.Key.get -> string!
-Elsa.Workflows.Engine.Durable.KeyRequest.Key.init -> void
-Elsa.Workflows.Engine.Durable.KeyRequest.KeyRequest(string! Key, string! Operation, string! Kind, string? Payload = null, Elsa.Workflows.Engine.Durable.StartSpec? Start = null, long KeepForMillis = 0, long? Due = null) -> void
-Elsa.Workflows.Engine.Durable.KeyRequest.Kind.get -> string!
-Elsa.Workflows.Engine.Durable.KeyRequest.Kind.init -> void
-Elsa.Workflows.Engine.Durable.KeyRequest.Operation.get -> string!
-Elsa.Workflows.Engine.Durable.KeyRequest.Operation.init -> void
-Elsa.Workflows.Engine.Durable.KeyRequest.Payload.get -> string?
-Elsa.Workflows.Engine.Durable.KeyRequest.Payload.init -> void
-Elsa.Workflows.Engine.Durable.KeyRequest.Start.get -> Elsa.Workflows.Engine.Durable.StartSpec?
-Elsa.Workflows.Engine.Durable.KeyRequest.Start.init -> void
-Elsa.Workflows.Engine.Durable.KeyRequest.Validate() -> void
-Elsa.Workflows.Engine.Durable.KeyRequest.WireId.get -> string!
 Elsa.Workflows.Engine.Durable.Kinds
 Elsa.Workflows.Engine.Durable.Lease
 Elsa.Workflows.Engine.Durable.Lease.<Clone>$() -> Elsa.Workflows.Engine.Durable.Lease!
@@ -910,12 +665,6 @@ Elsa.Workflows.Engine.Durable.NodeBeat.Now.get -> long
 Elsa.Workflows.Engine.Durable.NodeBeat.Now.init -> void
 Elsa.Workflows.Engine.Durable.NodeBeat.Owned.get -> System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Engine.Durable.OwnedEpoch!>!
 Elsa.Workflows.Engine.Durable.NodeBeat.Owned.init -> void
-Elsa.Workflows.Engine.Durable.NodeHeartbeat
-Elsa.Workflows.Engine.Durable.NodeHeartbeat.BeatAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Elsa.Workflows.Engine.Durable.NodeBeat?>!
-Elsa.Workflows.Engine.Durable.NodeHeartbeat.Missed.get -> int
-Elsa.Workflows.Engine.Durable.NodeHeartbeat.NodeHeartbeat(string! node, Elsa.Workflows.Engine.Durable.IWorkerStore! store, System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Engine.Durable.Worker!>! workers, System.TimeSpan lease, System.TimeSpan window) -> void
-Elsa.Workflows.Engine.Durable.NodeHeartbeat.Open.get -> bool
-Elsa.Workflows.Engine.Durable.NodeHeartbeat.Withheld.get -> int
 Elsa.Workflows.Engine.Durable.OwnedEpoch
 Elsa.Workflows.Engine.Durable.OwnedEpoch.<Clone>$() -> Elsa.Workflows.Engine.Durable.OwnedEpoch!
 Elsa.Workflows.Engine.Durable.OwnedEpoch.Deconstruct(out int Partition, out long Epoch) -> void
@@ -954,83 +703,7 @@ Elsa.Workflows.Engine.Durable.Polled.Messages.init -> void
 Elsa.Workflows.Engine.Durable.Polled.Now.get -> long
 Elsa.Workflows.Engine.Durable.Polled.Now.init -> void
 Elsa.Workflows.Engine.Durable.Polled.Polled(System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Engine.Durable.Stored!>! Messages, long Now) -> void
-Elsa.Workflows.Engine.Durable.Reply
-Elsa.Workflows.Engine.Durable.Reply.<Clone>$() -> Elsa.Workflows.Engine.Durable.Reply!
-Elsa.Workflows.Engine.Durable.Reply.Channel.get -> string?
-Elsa.Workflows.Engine.Durable.Reply.Channel.init -> void
-Elsa.Workflows.Engine.Durable.Reply.Deconstruct(out string! Request, out string! Key, out string? Channel, out object? Item, out Elsa.Workflows.Engine.Durable.InstanceStatus? Status, out string? Error) -> void
-Elsa.Workflows.Engine.Durable.Reply.Equals(Elsa.Workflows.Engine.Durable.Reply? other) -> bool
-Elsa.Workflows.Engine.Durable.Reply.Error.get -> string?
-Elsa.Workflows.Engine.Durable.Reply.Error.init -> void
-Elsa.Workflows.Engine.Durable.Reply.Item.get -> object?
-Elsa.Workflows.Engine.Durable.Reply.Item.init -> void
-Elsa.Workflows.Engine.Durable.Reply.Key.get -> string!
-Elsa.Workflows.Engine.Durable.Reply.Key.init -> void
-Elsa.Workflows.Engine.Durable.Reply.Reply(string! Request, string! Key, string? Channel, object? Item, Elsa.Workflows.Engine.Durable.InstanceStatus? Status = null, string? Error = null) -> void
-Elsa.Workflows.Engine.Durable.Reply.Request.get -> string!
-Elsa.Workflows.Engine.Durable.Reply.Request.init -> void
-Elsa.Workflows.Engine.Durable.Reply.Status.get -> Elsa.Workflows.Engine.Durable.InstanceStatus?
-Elsa.Workflows.Engine.Durable.Reply.Status.init -> void
-Elsa.Workflows.Engine.Durable.Reply.Tenant.get -> string?
-Elsa.Workflows.Engine.Durable.Reply.Tenant.init -> void
-Elsa.Workflows.Engine.Durable.ReplyRelease
-Elsa.Workflows.Engine.Durable.ReplyRelease.AfterCommit = 1 -> Elsa.Workflows.Engine.Durable.ReplyRelease
-Elsa.Workflows.Engine.Durable.ReplyRelease.BeforeCommit = 0 -> Elsa.Workflows.Engine.Durable.ReplyRelease
-Elsa.Workflows.Engine.Durable.ReplyRelease.EphemeralWriteFree = 3 -> Elsa.Workflows.Engine.Durable.ReplyRelease
-Elsa.Workflows.Engine.Durable.ReplyRelease.WriteFree = 2 -> Elsa.Workflows.Engine.Durable.ReplyRelease
 Elsa.Workflows.Engine.Durable.ReplyTo
-Elsa.Workflows.Engine.Durable.Request
-Elsa.Workflows.Engine.Durable.Request.AcceptedResponse.get -> Elsa.Workflows.Engine.Durable.Reply?
-Elsa.Workflows.Engine.Durable.Request.Answer.get -> object?
-Elsa.Workflows.Engine.Durable.Request.Deadline.get -> long
-Elsa.Workflows.Engine.Durable.Request.Done.get -> bool
-Elsa.Workflows.Engine.Durable.Request.Ends.get -> int
-Elsa.Workflows.Engine.Durable.Request.Error.get -> string?
-Elsa.Workflows.Engine.Durable.Request.Id.get -> string!
-Elsa.Workflows.Engine.Durable.Request.Registration.get -> string!
-Elsa.Workflows.Engine.Durable.Request.ReplyAddress(string! node, bool beforeCommit = false) -> string!
-Elsa.Workflows.Engine.Durable.Request.Request(string! id, long deadline) -> void
-Elsa.Workflows.Engine.Durable.Request.Responses.get -> int
-Elsa.Workflows.Engine.Durable.Request.Status.get -> Elsa.Workflows.Engine.Durable.InstanceStatus?
-Elsa.Workflows.Engine.Durable.RequestReply
-Elsa.Workflows.Engine.Durable.RequestReply.<Clone>$() -> Elsa.Workflows.Engine.Durable.RequestReply!
-Elsa.Workflows.Engine.Durable.RequestReply.Channel.get -> string!
-Elsa.Workflows.Engine.Durable.RequestReply.Channel.init -> void
-Elsa.Workflows.Engine.Durable.RequestReply.Deconstruct(out Elsa.Workflows.Engine.Durable.InboxKey Message, out string! To, out string! Channel, out object? Item) -> void
-Elsa.Workflows.Engine.Durable.RequestReply.Equals(Elsa.Workflows.Engine.Durable.RequestReply? other) -> bool
-Elsa.Workflows.Engine.Durable.RequestReply.Item.get -> object?
-Elsa.Workflows.Engine.Durable.RequestReply.Item.init -> void
-Elsa.Workflows.Engine.Durable.RequestReply.Message.get -> Elsa.Workflows.Engine.Durable.InboxKey
-Elsa.Workflows.Engine.Durable.RequestReply.Message.init -> void
-Elsa.Workflows.Engine.Durable.RequestReply.RequestReply(Elsa.Workflows.Engine.Durable.InboxKey Message, string! To, string! Channel, object? Item) -> void
-Elsa.Workflows.Engine.Durable.RequestReply.To.get -> string!
-Elsa.Workflows.Engine.Durable.RequestReply.To.init -> void
-Elsa.Workflows.Engine.Durable.Requests
-Elsa.Workflows.Engine.Durable.Requests.All.get -> System.Collections.Generic.IReadOnlyCollection<Elsa.Workflows.Engine.Durable.Request!>!
-Elsa.Workflows.Engine.Durable.Requests.Disconnect(Elsa.Workflows.Engine.Durable.Request! request) -> void
-Elsa.Workflows.Engine.Durable.Requests.Disconnect(string! id) -> void
-Elsa.Workflows.Engine.Durable.Requests.Expire(long now) -> void
-Elsa.Workflows.Engine.Durable.Requests.IsOpen(Elsa.Workflows.Engine.Durable.Request! request) -> bool
-Elsa.Workflows.Engine.Durable.Requests.Open(string! id, long deadline) -> Elsa.Workflows.Engine.Durable.Request!
-Elsa.Workflows.Engine.Durable.Requests.Receive(Elsa.Workflows.Engine.Durable.Reply! reply) -> void
-Elsa.Workflows.Engine.Durable.Requests.RejectedTenantReplies.get -> long
-Elsa.Workflows.Engine.Durable.Requests.Requests(Elsa.Workflows.Engine.Partitions.Flaw flaws = (Elsa.Workflows.Engine.Partitions.Flaw)0) -> void
-Elsa.Workflows.Engine.Durable.Requests.Requests(string! processIncarnation, Elsa.Workflows.Engine.Partitions.Flaw flaws = (Elsa.Workflows.Engine.Partitions.Flaw)0) -> void
-Elsa.Workflows.Engine.Durable.Requests.Timeout(Elsa.Workflows.Engine.Durable.Request! request) -> void
-Elsa.Workflows.Engine.Durable.Requests.TryReceive(Elsa.Workflows.Engine.Durable.Reply! reply) -> bool
-Elsa.Workflows.Engine.Durable.SendOptions
-Elsa.Workflows.Engine.Durable.SendOptions.<Clone>$() -> Elsa.Workflows.Engine.Durable.SendOptions!
-Elsa.Workflows.Engine.Durable.SendOptions.Deconstruct(out System.TimeSpan? Delay, out Elsa.Workflows.Engine.Durable.StartSpec? Start, out long? TargetCreation, out long? DueAt) -> void
-Elsa.Workflows.Engine.Durable.SendOptions.Delay.get -> System.TimeSpan?
-Elsa.Workflows.Engine.Durable.SendOptions.Delay.init -> void
-Elsa.Workflows.Engine.Durable.SendOptions.DueAt.get -> long?
-Elsa.Workflows.Engine.Durable.SendOptions.DueAt.init -> void
-Elsa.Workflows.Engine.Durable.SendOptions.Equals(Elsa.Workflows.Engine.Durable.SendOptions? other) -> bool
-Elsa.Workflows.Engine.Durable.SendOptions.SendOptions(System.TimeSpan? Delay = null, Elsa.Workflows.Engine.Durable.StartSpec? Start = null, long? TargetCreation = null, long? DueAt = null) -> void
-Elsa.Workflows.Engine.Durable.SendOptions.Start.get -> Elsa.Workflows.Engine.Durable.StartSpec?
-Elsa.Workflows.Engine.Durable.SendOptions.Start.init -> void
-Elsa.Workflows.Engine.Durable.SendOptions.TargetCreation.get -> long?
-Elsa.Workflows.Engine.Durable.SendOptions.TargetCreation.init -> void
 Elsa.Workflows.Engine.Durable.StartSpec
 Elsa.Workflows.Engine.Durable.StartSpec.<Clone>$() -> Elsa.Workflows.Engine.Durable.StartSpec!
 Elsa.Workflows.Engine.Durable.StartSpec.Creation.get -> Elsa.Workflows.Engine.Durable.CreationStart?
@@ -1095,8 +768,6 @@ Elsa.Workflows.Engine.Durable.SubscriptionRow.Start.init -> void
 Elsa.Workflows.Engine.Durable.SubscriptionRow.SubscriptionRow(string! Key, string! Instance, string! Wait, Elsa.Workflows.Engine.Durable.StartSpec? Start = null, long Creation = 0) -> void
 Elsa.Workflows.Engine.Durable.SubscriptionRow.Wait.get -> string!
 Elsa.Workflows.Engine.Durable.SubscriptionRow.Wait.init -> void
-Elsa.Workflows.Engine.Durable.TrialGate
-Elsa.Workflows.Engine.Durable.TrialGate.TrialGate() -> void
 Elsa.Workflows.Engine.Durable.TurnCommit
 Elsa.Workflows.Engine.Durable.TurnCommit.<Clone>$() -> Elsa.Workflows.Engine.Durable.TurnCommit!
 Elsa.Workflows.Engine.Durable.TurnCommit.Consumed.get -> System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Engine.Durable.InboxKey>!
@@ -1126,49 +797,6 @@ Elsa.Workflows.Engine.Durable.TurnCommit.Unsubscribe.get -> bool
 Elsa.Workflows.Engine.Durable.TurnCommit.Unsubscribe.init -> void
 Elsa.Workflows.Engine.Durable.TurnCommit.Unsubscribed.get -> System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Engine.Durable.SubscriptionRow!>!
 Elsa.Workflows.Engine.Durable.TurnCommit.Unsubscribed.init -> void
-Elsa.Workflows.Engine.Durable.TurnInput
-Elsa.Workflows.Engine.Durable.TurnInput.Actor.get -> string!
-Elsa.Workflows.Engine.Durable.TurnInput.Ambient.get -> object?
-Elsa.Workflows.Engine.Durable.TurnInput.CheckpointTime.get -> long
-Elsa.Workflows.Engine.Durable.TurnInput.Creation.get -> long
-Elsa.Workflows.Engine.Durable.TurnInput.From.get -> int
-Elsa.Workflows.Engine.Durable.TurnInput.Model.get -> string!
-Elsa.Workflows.Engine.Durable.TurnInput.Pending.get -> object?
-Elsa.Workflows.Engine.Durable.TurnInput.Previous.get -> Elsa.Workflows.Engine.Durable.InstanceRow?
-Elsa.Workflows.Engine.Durable.TurnInput.Row.get -> Elsa.Workflows.Engine.Durable.InstanceRow?
-Elsa.Workflows.Engine.Durable.TurnInput.Services.get -> Elsa.Workflows.Engine.Durable.ITurnServices!
-Elsa.Workflows.Engine.Durable.TurnInput.Spec.get -> Elsa.Workflows.Engine.Durable.StartSpec?
-Elsa.Workflows.Engine.Durable.TurnInput.Started(System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Engine.Durable.Message!>! inbox) -> void
-Elsa.Workflows.Engine.Durable.TurnInput.State.get -> object?
-Elsa.Workflows.Engine.Durable.TurnInput.Taken.get -> System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Engine.Durable.Delivery!>!
-Elsa.Workflows.Engine.Durable.TurnInput.Until.get -> long
-Elsa.Workflows.Engine.Durable.TurnInput.Unwritten.get -> bool
-Elsa.Workflows.Engine.Durable.TurnOutcome
-Elsa.Workflows.Engine.Durable.TurnOutcome.Cancelled -> System.Collections.Generic.List<Elsa.Workflows.Engine.Durable.InboxKey>!
-Elsa.Workflows.Engine.Durable.TurnOutcome.Consumed -> System.Collections.Generic.List<Elsa.Workflows.Engine.Durable.Delivery!>!
-Elsa.Workflows.Engine.Durable.TurnOutcome.Delete -> bool
-Elsa.Workflows.Engine.Durable.TurnOutcome.Emitted -> System.Collections.Generic.List<(string! Channel, object? Item)>!
-Elsa.Workflows.Engine.Durable.TurnOutcome.Expected -> long?
-Elsa.Workflows.Engine.Durable.TurnOutcome.Fresh -> System.Collections.Generic.HashSet<Elsa.Workflows.Engine.Durable.InboxKey>!
-Elsa.Workflows.Engine.Durable.TurnOutcome.Held -> System.Collections.Generic.List<Elsa.Workflows.Engine.Durable.Delivery!>!
-Elsa.Workflows.Engine.Durable.TurnOutcome.InMemory -> bool
-Elsa.Workflows.Engine.Durable.TurnOutcome.Instance.get -> string!
-Elsa.Workflows.Engine.Durable.TurnOutcome.Journal -> string?
-Elsa.Workflows.Engine.Durable.TurnOutcome.Pending -> object?
-Elsa.Workflows.Engine.Durable.TurnOutcome.Replied -> System.Collections.Generic.List<Elsa.Workflows.Engine.Durable.RequestReply!>!
-Elsa.Workflows.Engine.Durable.TurnOutcome.ReplyTo(Elsa.Workflows.Engine.Durable.Delivery! delivery, object? value) -> void
-Elsa.Workflows.Engine.Durable.TurnOutcome.Revision -> long
-Elsa.Workflows.Engine.Durable.TurnOutcome.Row -> Elsa.Workflows.Engine.Durable.InstanceRow?
-Elsa.Workflows.Engine.Durable.TurnOutcome.Sent -> System.Collections.Generic.List<Elsa.Workflows.Engine.Durable.Message!>!
-Elsa.Workflows.Engine.Durable.TurnOutcome.Spec -> Elsa.Workflows.Engine.Durable.StartSpec?
-Elsa.Workflows.Engine.Durable.TurnOutcome.State -> object?
-Elsa.Workflows.Engine.Durable.TurnOutcome.Status -> Elsa.Workflows.Engine.Durable.InstanceStatus?
-Elsa.Workflows.Engine.Durable.TurnOutcome.Subscribed -> System.Collections.Generic.List<Elsa.Workflows.Engine.Durable.SubscriptionRow!>!
-Elsa.Workflows.Engine.Durable.TurnOutcome.TurnOutcome(string! instance) -> void
-Elsa.Workflows.Engine.Durable.TurnOutcome.Unsubscribe -> bool
-Elsa.Workflows.Engine.Durable.TurnOutcome.Unsubscribed -> System.Collections.Generic.List<Elsa.Workflows.Engine.Durable.SubscriptionRow!>!
-Elsa.Workflows.Engine.Durable.TurnOutcome.Until -> long
-Elsa.Workflows.Engine.Durable.TurnOutcome.Volatile -> System.Collections.Generic.HashSet<Elsa.Workflows.Engine.Durable.InboxKey>!
 Elsa.Workflows.Engine.Durable.WaitingJob
 Elsa.Workflows.Engine.Durable.WaitingJob.<Clone>$() -> Elsa.Workflows.Engine.Durable.WaitingJob!
 Elsa.Workflows.Engine.Durable.WaitingJob.Actor.get -> Elsa.Workflows.Engine.Contracts.ActorRef
@@ -1190,181 +818,6 @@ Elsa.Workflows.Engine.Durable.WaitingJob.Tenant.init -> void
 Elsa.Workflows.Engine.Durable.WaitingJob.TypeData.get -> string!
 Elsa.Workflows.Engine.Durable.WaitingJob.TypeData.init -> void
 Elsa.Workflows.Engine.Durable.WaitingJob.WaitingJob(string! Tenant, string! ActorType, Elsa.Workflows.Engine.Contracts.ActorRef Actor, string! Key, string! TypeData, string? Arguments, long Deadline, string? ScheduleState = null) -> void
-Elsa.Workflows.Engine.Durable.Watchdog
-Elsa.Workflows.Engine.Durable.Watchdog.Check() -> int
-Elsa.Workflows.Engine.Durable.Watchdog.Closed.get -> long
-Elsa.Workflows.Engine.Durable.Watchdog.Ended.get -> long
-Elsa.Workflows.Engine.Durable.Watchdog.LeftBehind.get -> long
-Elsa.Workflows.Engine.Durable.Watchdog.RunAsync(System.Action<System.Exception!>! onError, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task!
-Elsa.Workflows.Engine.Durable.Watchdog.Watch(Elsa.Workflows.Engine.Durable.IWorkerStore! store) -> Elsa.Workflows.Engine.Durable.IWorkerStore!
-Elsa.Workflows.Engine.Durable.Watchdog.Watchdog(System.TimeSpan lease, System.Action<string!>! endProcess, System.Func<long>? monotonic = null) -> void
-Elsa.Workflows.Engine.Durable.WatchedStore
-Elsa.Workflows.Engine.Durable.WatchedStore.AddAsync(Elsa.Workflows.Engine.Durable.Message! message, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<bool>
-Elsa.Workflows.Engine.Durable.WatchedStore.AddEventAsync(Elsa.Workflows.Engine.Durable.EventDelivery! delivery, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Workflows.Engine.Durable.EventAcceptance!>
-Elsa.Workflows.Engine.Durable.WatchedStore.CommitAsync(Elsa.Workflows.Engine.Durable.CommitBatch! batch, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Workflows.Engine.Durable.Committed!>
-Elsa.Workflows.Engine.Durable.WatchedStore.CommitClockAvailable.get -> bool
-Elsa.Workflows.Engine.Durable.WatchedStore.CreationIdentityAvailable.get -> bool
-Elsa.Workflows.Engine.Durable.WatchedStore.FindEventsAsync(System.Collections.Generic.IReadOnlyCollection<string!>! keys, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Engine.Durable.EventRow!>!>
-Elsa.Workflows.Engine.Durable.WatchedStore.FindSubscriptionsAsync(string! key, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Engine.Durable.SubscriptionRow!>!>
-Elsa.Workflows.Engine.Durable.WatchedStore.FoundationClock.get -> System.Func<long>?
-Elsa.Workflows.Engine.Durable.WatchedStore.HasActorAliases.get -> bool
-Elsa.Workflows.Engine.Durable.WatchedStore.HeartbeatAsync(string! node, System.TimeSpan window, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Workflows.Engine.Partitions.ClusterView!>
-Elsa.Workflows.Engine.Durable.WatchedStore.KeptMatchesAsync(System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Engine.Durable.SubscriptionRow!>! waits, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Engine.Durable.EventRoute!>!>
-Elsa.Workflows.Engine.Durable.WatchedStore.LoadActorsAsync(System.Collections.Generic.IReadOnlyCollection<string!>! ids, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Engine.Durable.ActorLookup!>!>
-Elsa.Workflows.Engine.Durable.WatchedStore.LoadAsync(System.Collections.Generic.IReadOnlyCollection<string!>! ids, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Engine.Durable.InstanceRow!>!>
-Elsa.Workflows.Engine.Durable.WatchedStore.NodeHeartbeatAsync(string! node, System.TimeSpan lease, System.TimeSpan window, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Workflows.Engine.Durable.NodeBeat!>
-Elsa.Workflows.Engine.Durable.WatchedStore.OwnedSetsAvailable.get -> bool
-Elsa.Workflows.Engine.Durable.WatchedStore.PartitionCountAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<int?>
-Elsa.Workflows.Engine.Durable.WatchedStore.PhysicalRetirementAvailable.get -> bool
-Elsa.Workflows.Engine.Durable.WatchedStore.PollAsync(System.Collections.Generic.IReadOnlyCollection<Elsa.Workflows.Engine.Durable.PartitionFence!>! owned, System.TimeSpan horizon, int limit, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Workflows.Engine.Durable.Polled!>
-Elsa.Workflows.Engine.Durable.WatchedStore.PollAsync(int partition, long epoch, System.TimeSpan horizon, int limit, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Workflows.Engine.Durable.Polled!>
-Elsa.Workflows.Engine.Durable.WatchedStore.PublishAsync(Elsa.Workflows.Engine.Durable.EventRow! event, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
-Elsa.Workflows.Engine.Durable.WatchedStore.PublishedMatchesAsync(Elsa.Workflows.Engine.Durable.EventRow! published, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Engine.Durable.EventRoute!>!>
-Elsa.Workflows.Engine.Durable.WatchedStore.ReadJournalAsync(int partition, long after, int take, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Engine.Durable.JournalRow!>!>
-Elsa.Workflows.Engine.Durable.WatchedStore.ReleaseAsync(System.Collections.Generic.IReadOnlyCollection<Elsa.Workflows.Engine.Durable.PartitionFence!>! owned, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
-Elsa.Workflows.Engine.Durable.WatchedStore.ReleaseAsync(int partition, long epoch, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
-Elsa.Workflows.Engine.Durable.WatchedStore.RetakeAsync(int partition, string! node, long epoch, System.TimeSpan lease, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Workflows.Engine.Durable.Lease?>
-Elsa.Workflows.Engine.Durable.WatchedStore.RetakeAsync(int partition, string! node, long epoch, System.TimeSpan lease, bool countDeaths, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Workflows.Engine.Durable.Lease?>
-Elsa.Workflows.Engine.Durable.WatchedStore.SubscribeAsync(Elsa.Workflows.Engine.Durable.SubscriptionRow! subscription, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
-Elsa.Workflows.Engine.Durable.WatchedStore.SupportsJobTrialClear.get -> bool
-Elsa.Workflows.Engine.Durable.WatchedStore.SweepAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<int>
-Elsa.Workflows.Engine.Durable.WatchedStore.TakeAsync(System.Collections.Generic.IReadOnlyCollection<int>! partitions, string! node, System.TimeSpan lease, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Workflows.Engine.Durable.OwnedLease!>
-Elsa.Workflows.Engine.Durable.WatchedStore.TakeAsync(int partition, string! node, System.TimeSpan lease, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Workflows.Engine.Durable.Lease?>
-Elsa.Workflows.Engine.Durable.WatchedStore.WatchedStore(Elsa.Workflows.Engine.Durable.Watchdog! watchdog, Elsa.Workflows.Engine.Durable.IWorkerStore! inner) -> void
-Elsa.Workflows.Engine.Durable.Worker
-Elsa.Workflows.Engine.Durable.Worker.Active.get -> bool
-Elsa.Workflows.Engine.Durable.Worker.AnswerWaiting.get -> bool
-Elsa.Workflows.Engine.Durable.Worker.Assigned.get -> System.Collections.Generic.IReadOnlyList<int>!
-Elsa.Workflows.Engine.Durable.Worker.BeatAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
-Elsa.Workflows.Engine.Durable.Worker.BeforeHeartbeat() -> Elsa.Workflows.Engine.Durable.Worker.HeartbeatSent!
-Elsa.Workflows.Engine.Durable.Worker.Callers.get -> System.Collections.Generic.IEnumerable<string!>!
-Elsa.Workflows.Engine.Durable.Worker.CommitClockAvailable.get -> bool
-Elsa.Workflows.Engine.Durable.Worker.CreationIdentityAvailable.get -> bool
-Elsa.Workflows.Engine.Durable.Worker.DisposeAsync() -> System.Threading.Tasks.ValueTask
-Elsa.Workflows.Engine.Durable.Worker.Epoch.get -> long
-Elsa.Workflows.Engine.Durable.Worker.EpochOf(int partition) -> long
-Elsa.Workflows.Engine.Durable.Worker.Evicted.get -> long
-Elsa.Workflows.Engine.Durable.Worker.Fences.get -> System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Engine.Durable.PartitionFence!>!
-Elsa.Workflows.Engine.Durable.Worker.FlushAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
-Elsa.Workflows.Engine.Durable.Worker.Flushing.get -> bool
-Elsa.Workflows.Engine.Durable.Worker.Has(Elsa.Workflows.Engine.Partitions.Flaw flaw) -> bool
-Elsa.Workflows.Engine.Durable.Worker.HeartbeatAnswered(Elsa.Workflows.Engine.Durable.Worker.HeartbeatSent! sent, Elsa.Workflows.Engine.Durable.NodeBeat! answer, System.Func<int, bool>? sibling = null) -> void
-Elsa.Workflows.Engine.Durable.Worker.HeartbeatSent
-Elsa.Workflows.Engine.Durable.Worker.HeartbeatSent.<Clone>$() -> Elsa.Workflows.Engine.Durable.Worker.HeartbeatSent!
-Elsa.Workflows.Engine.Durable.Worker.HeartbeatSent.At.get -> long
-Elsa.Workflows.Engine.Durable.Worker.HeartbeatSent.At.init -> void
-Elsa.Workflows.Engine.Durable.Worker.HeartbeatSent.Deconstruct(out long At, out long Generation, out System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Engine.Durable.PartitionFence!>! Held, out long Takes, out bool Taking) -> void
-Elsa.Workflows.Engine.Durable.Worker.HeartbeatSent.Equals(Elsa.Workflows.Engine.Durable.Worker.HeartbeatSent? other) -> bool
-Elsa.Workflows.Engine.Durable.Worker.HeartbeatSent.Generation.get -> long
-Elsa.Workflows.Engine.Durable.Worker.HeartbeatSent.Generation.init -> void
-Elsa.Workflows.Engine.Durable.Worker.HeartbeatSent.HeartbeatSent(long At, long Generation, System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Engine.Durable.PartitionFence!>! Held, long Takes = 0, bool Taking = false) -> void
-Elsa.Workflows.Engine.Durable.Worker.HeartbeatSent.Held.get -> System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Engine.Durable.PartitionFence!>!
-Elsa.Workflows.Engine.Durable.Worker.HeartbeatSent.Held.init -> void
-Elsa.Workflows.Engine.Durable.Worker.HeartbeatSent.Takes.get -> long
-Elsa.Workflows.Engine.Durable.Worker.HeartbeatSent.Takes.init -> void
-Elsa.Workflows.Engine.Durable.Worker.HeartbeatSent.Taking.get -> bool
-Elsa.Workflows.Engine.Durable.Worker.HeartbeatSent.Taking.init -> void
-Elsa.Workflows.Engine.Durable.Worker.Holds(int partition) -> bool
-Elsa.Workflows.Engine.Durable.Worker.Idle.get -> int
-Elsa.Workflows.Engine.Durable.Worker.Instances.get -> System.Collections.Generic.IEnumerable<(string! Id, Elsa.Workflows.Engine.Durable.InstanceRow? Row, string? State, bool Busy)>!
-Elsa.Workflows.Engine.Durable.Worker.JobCompletion(string! instance, string! key, long creation = 0) -> System.Threading.Tasks.Task?
-Elsa.Workflows.Engine.Durable.Worker.JobResultReady(string! instance, string! key, long creation = 0) -> bool
-Elsa.Workflows.Engine.Durable.Worker.Live.get -> bool
-Elsa.Workflows.Engine.Durable.Worker.LoadAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
-Elsa.Workflows.Engine.Durable.Worker.Loading.get -> bool
-Elsa.Workflows.Engine.Durable.Worker.MeetAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
-Elsa.Workflows.Engine.Durable.Worker.Meeting.get -> bool
-Elsa.Workflows.Engine.Durable.Worker.Messages.get -> System.Collections.Generic.IEnumerable<(Elsa.Workflows.Engine.Durable.InboxKey Id, bool Durable, bool Taken, Elsa.Workflows.Engine.Partitions.InstanceRef Target)>!
-Elsa.Workflows.Engine.Durable.Worker.NeedsFlush.get -> bool
-Elsa.Workflows.Engine.Durable.Worker.NeedsLoad.get -> bool
-Elsa.Workflows.Engine.Durable.Worker.NeedsMeet.get -> bool
-Elsa.Workflows.Engine.Durable.Worker.Node.get -> string!
-Elsa.Workflows.Engine.Durable.Worker.Now.get -> long
-Elsa.Workflows.Engine.Durable.Worker.Owns.get -> bool
-Elsa.Workflows.Engine.Durable.Worker.Partition.get -> int
-Elsa.Workflows.Engine.Durable.Worker.Partitions.get -> int
-Elsa.Workflows.Engine.Durable.Worker.Pending.get -> System.Collections.Generic.IReadOnlyDictionary<int, long>!
-Elsa.Workflows.Engine.Durable.Worker.PollAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
-Elsa.Workflows.Engine.Durable.Worker.Polling.get -> bool
-Elsa.Workflows.Engine.Durable.Worker.Position.get -> long
-Elsa.Workflows.Engine.Durable.Worker.PositionOf(int partition) -> long
-Elsa.Workflows.Engine.Durable.Worker.Post(Elsa.Workflows.Engine.Durable.Message! message, bool fresh = false, object? ambient = null) -> bool
-Elsa.Workflows.Engine.Durable.Worker.Queued.get -> int
-Elsa.Workflows.Engine.Durable.Worker.Ready.get -> System.Collections.Generic.IEnumerable<string!>!
-Elsa.Workflows.Engine.Durable.Worker.Resident.get -> int
-Elsa.Workflows.Engine.Durable.Worker.RunAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<System.TimeSpan?>
-Elsa.Workflows.Engine.Durable.Worker.RunTurn(string! instance) -> void
-Elsa.Workflows.Engine.Durable.Worker.RunWithAgeAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Workflows.Engine.Partitions.ScopePass>
-Elsa.Workflows.Engine.Durable.Worker.Scope.get -> int
-Elsa.Workflows.Engine.Durable.Worker.ShortWait.get -> System.TimeSpan
-Elsa.Workflows.Engine.Durable.Worker.TakesOpen.get -> System.Func<bool>?
-Elsa.Workflows.Engine.Durable.Worker.TakesOpen.set -> void
-Elsa.Workflows.Engine.Durable.Worker.Taking.get -> bool
-Elsa.Workflows.Engine.Durable.Worker.Trial.get -> System.Collections.Generic.IEnumerable<string!>!
-Elsa.Workflows.Engine.Durable.Worker.Unwritten.get -> System.Collections.Generic.IEnumerable<string!>!
-Elsa.Workflows.Engine.Durable.Worker.WokenAsync(Elsa.Workflows.Engine.Partitions.InstanceRef? actor, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
-Elsa.Workflows.Engine.Durable.Worker.Worker(string! node, System.Collections.Generic.IReadOnlyCollection<int>! partitions, Elsa.Workflows.Engine.Durable.IWorkerStore! store, Elsa.Workflows.Engine.Durable.IActorType! type, Elsa.Workflows.Engine.Durable.WorkerOptions? options = null) -> void
-Elsa.Workflows.Engine.Durable.Worker.Worker(string! node, int partition, Elsa.Workflows.Engine.Durable.IWorkerStore! store, Elsa.Workflows.Engine.Durable.IActorType! type, Elsa.Workflows.Engine.Durable.WorkerOptions? options = null) -> void
-Elsa.Workflows.Engine.Durable.WorkerOptions
-Elsa.Workflows.Engine.Durable.WorkerOptions.<Clone>$() -> Elsa.Workflows.Engine.Durable.WorkerOptions!
-Elsa.Workflows.Engine.Durable.WorkerOptions.BeforeScheduledJobCheck.get -> System.Action?
-Elsa.Workflows.Engine.Durable.WorkerOptions.BeforeScheduledJobCheck.init -> void
-Elsa.Workflows.Engine.Durable.WorkerOptions.Equals(Elsa.Workflows.Engine.Durable.WorkerOptions? other) -> bool
-Elsa.Workflows.Engine.Durable.WorkerOptions.Flaws.get -> Elsa.Workflows.Engine.Partitions.Flaw
-Elsa.Workflows.Engine.Durable.WorkerOptions.Flaws.init -> void
-Elsa.Workflows.Engine.Durable.WorkerOptions.Gate.get -> Elsa.Workflows.Engine.Durable.TrialGate?
-Elsa.Workflows.Engine.Durable.WorkerOptions.Gate.init -> void
-Elsa.Workflows.Engine.Durable.WorkerOptions.Horizon.get -> System.TimeSpan
-Elsa.Workflows.Engine.Durable.WorkerOptions.Horizon.init -> void
-Elsa.Workflows.Engine.Durable.WorkerOptions.JobScheduler.get -> System.Threading.Tasks.TaskScheduler?
-Elsa.Workflows.Engine.Durable.WorkerOptions.JobScheduler.init -> void
-Elsa.Workflows.Engine.Durable.WorkerOptions.Lease.get -> System.TimeSpan
-Elsa.Workflows.Engine.Durable.WorkerOptions.Lease.init -> void
-Elsa.Workflows.Engine.Durable.WorkerOptions.Lifecycle.get -> Elsa.Workflows.Engine.Durable.InMemoryStore.LifecycleObservation?
-Elsa.Workflows.Engine.Durable.WorkerOptions.Lifecycle.init -> void
-Elsa.Workflows.Engine.Durable.WorkerOptions.MaxAttempts.get -> int
-Elsa.Workflows.Engine.Durable.WorkerOptions.MaxAttempts.init -> void
-Elsa.Workflows.Engine.Durable.WorkerOptions.MaxBatch.get -> int
-Elsa.Workflows.Engine.Durable.WorkerOptions.MaxBatch.init -> void
-Elsa.Workflows.Engine.Durable.WorkerOptions.MaxEndedInstances.get -> int
-Elsa.Workflows.Engine.Durable.WorkerOptions.MaxEndedInstances.init -> void
-Elsa.Workflows.Engine.Durable.WorkerOptions.MaxInstances.get -> int
-Elsa.Workflows.Engine.Durable.WorkerOptions.MaxInstances.init -> void
-Elsa.Workflows.Engine.Durable.WorkerOptions.Monotonic.get -> System.Func<long>!
-Elsa.Workflows.Engine.Durable.WorkerOptions.Monotonic.init -> void
-Elsa.Workflows.Engine.Durable.WorkerOptions.OnCreationRefused.get -> System.Action<string!, Elsa.Workflows.Engine.Durable.Reply!, Elsa.Workflows.Engine.Durable.Message!>?
-Elsa.Workflows.Engine.Durable.WorkerOptions.OnCreationRefused.init -> void
-Elsa.Workflows.Engine.Durable.WorkerOptions.OnEmittedReply.get -> System.Action<string!, Elsa.Workflows.Engine.Durable.Reply!, long, Elsa.Workflows.Engine.Durable.ReplyRelease>?
-Elsa.Workflows.Engine.Durable.WorkerOptions.OnEmittedReply.init -> void
-Elsa.Workflows.Engine.Durable.WorkerOptions.OnExpiredJob.get -> System.Action?
-Elsa.Workflows.Engine.Durable.WorkerOptions.OnExpiredJob.init -> void
-Elsa.Workflows.Engine.Durable.WorkerOptions.OnKeptInMemory.get -> System.Action<string!, long>?
-Elsa.Workflows.Engine.Durable.WorkerOptions.OnKeptInMemory.init -> void
-Elsa.Workflows.Engine.Durable.WorkerOptions.OnLeftMemory.get -> System.Action<string!, Elsa.Workflows.Engine.Durable.InstanceStatus?>?
-Elsa.Workflows.Engine.Durable.WorkerOptions.OnLeftMemory.init -> void
-Elsa.Workflows.Engine.Durable.WorkerOptions.OnObservedDelivery.get -> System.Action<Elsa.Workflows.Engine.Durable.Stored!>?
-Elsa.Workflows.Engine.Durable.WorkerOptions.OnObservedDelivery.init -> void
-Elsa.Workflows.Engine.Durable.WorkerOptions.OnPreparedCheckpoint.get -> System.Action<Elsa.Workflows.Engine.Durable.TurnCommit!, object?, Elsa.Workflows.Engine.Durable.Message?>?
-Elsa.Workflows.Engine.Durable.WorkerOptions.OnPreparedCheckpoint.init -> void
-Elsa.Workflows.Engine.Durable.WorkerOptions.OnTurn.get -> System.Action<Elsa.Workflows.Engine.Partitions.InstanceRef, System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Engine.Durable.Message!>!, long>?
-Elsa.Workflows.Engine.Durable.WorkerOptions.OnTurn.init -> void
-Elsa.Workflows.Engine.Durable.WorkerOptions.Partitions.get -> int
-Elsa.Workflows.Engine.Durable.WorkerOptions.Partitions.init -> void
-Elsa.Workflows.Engine.Durable.WorkerOptions.PassTurnBudget.get -> int
-Elsa.Workflows.Engine.Durable.WorkerOptions.PassTurnBudget.init -> void
-Elsa.Workflows.Engine.Durable.WorkerOptions.PollLimit.get -> int
-Elsa.Workflows.Engine.Durable.WorkerOptions.PollLimit.init -> void
-Elsa.Workflows.Engine.Durable.WorkerOptions.ShortWait.get -> System.TimeSpan
-Elsa.Workflows.Engine.Durable.WorkerOptions.ShortWait.init -> void
-Elsa.Workflows.Engine.Durable.WorkerOptions.TenantTurnWeights.get -> System.Collections.Generic.IReadOnlyDictionary<string!, int>?
-Elsa.Workflows.Engine.Durable.WorkerOptions.TenantTurnWeights.init -> void
-Elsa.Workflows.Engine.Durable.WorkerOptions.Transport.get -> Elsa.Workflows.Engine.Durable.IReplyTransport?
-Elsa.Workflows.Engine.Durable.WorkerOptions.Transport.init -> void
-Elsa.Workflows.Engine.Durable.WorkerOptions.TrialGroup.get -> int
-Elsa.Workflows.Engine.Durable.WorkerOptions.TrialGroup.init -> void
-Elsa.Workflows.Engine.Durable.WorkerOptions.WallClock.get -> System.Func<long>?
-Elsa.Workflows.Engine.Durable.WorkerOptions.WallClock.init -> void
-Elsa.Workflows.Engine.Durable.WorkerOptions.WorkerOptions() -> void
 Elsa.Workflows.Engine.Nodes.LoopOptions
 Elsa.Workflows.Engine.Nodes.LoopOptions.<Clone>$() -> Elsa.Workflows.Engine.Nodes.LoopOptions!
 Elsa.Workflows.Engine.Nodes.LoopOptions.BalanceEvery.get -> System.TimeSpan
@@ -1379,20 +832,6 @@ Elsa.Workflows.Engine.Nodes.LoopOptions.PollInterval.get -> System.TimeSpan
 Elsa.Workflows.Engine.Nodes.LoopOptions.PollInterval.init -> void
 Elsa.Workflows.Engine.Nodes.LoopOptions.Window.get -> System.TimeSpan
 Elsa.Workflows.Engine.Nodes.LoopOptions.Window.init -> void
-Elsa.Workflows.Engine.Nodes.RuntimeNode
-Elsa.Workflows.Engine.Nodes.RuntimeNode.DisposeAsync() -> System.Threading.Tasks.ValueTask
-Elsa.Workflows.Engine.Nodes.RuntimeNode.Errors.get -> long
-Elsa.Workflows.Engine.Nodes.RuntimeNode.Heartbeats.get -> (long Sent, long Renewed)
-Elsa.Workflows.Engine.Nodes.RuntimeNode.KillAsync() -> System.Threading.Tasks.ValueTask
-Elsa.Workflows.Engine.Nodes.RuntimeNode.LastError.get -> System.Exception?
-Elsa.Workflows.Engine.Nodes.RuntimeNode.Node.get -> string!
-Elsa.Workflows.Engine.Nodes.RuntimeNode.Runtime.get -> Elsa.Workflows.Engine.Partitions.PartitionRuntime!
-Elsa.Workflows.Engine.Nodes.RuntimeNode.RuntimeNode(string! node, Elsa.Workflows.Engine.Partitions.IMembership! membership, int partitions, Elsa.Workflows.Engine.Nodes.LoopOptions? options = null, Elsa.Workflows.Engine.Partitions.IWakeSignal? wake = null, System.Func<System.Threading.CancellationToken, System.Threading.Tasks.Task!>? beside = null, System.Func<System.Threading.CancellationToken, System.Threading.Tasks.Task!>? beforeRelease = null, System.Action<System.Exception!>? onFault = null) -> void
-Elsa.Workflows.Engine.Nodes.RuntimeNode.ScopeOf(Elsa.Workflows.Engine.Partitions.InstanceRef actor) -> int
-Elsa.Workflows.Engine.Nodes.RuntimeNode.StartAsync(Elsa.Workflows.Engine.Partitions.IScopeHost! host, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
-Elsa.Workflows.Engine.Nodes.RuntimeNode.StopAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
-Elsa.Workflows.Engine.Nodes.RuntimeNode.WakeAsync(Elsa.Workflows.Engine.Partitions.InstanceRef actor, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
-Elsa.Workflows.Engine.Partitions.Balancer
 Elsa.Workflows.Engine.Partitions.ClusterView
 Elsa.Workflows.Engine.Partitions.ClusterView.<Clone>$() -> Elsa.Workflows.Engine.Partitions.ClusterView!
 Elsa.Workflows.Engine.Partitions.ClusterView.ClusterView(int Nodes, System.Collections.Generic.IReadOnlyList<int>! Free, long Now, int Rank = 0) -> void
@@ -1406,107 +845,8 @@ Elsa.Workflows.Engine.Partitions.ClusterView.Now.get -> long
 Elsa.Workflows.Engine.Partitions.ClusterView.Now.init -> void
 Elsa.Workflows.Engine.Partitions.ClusterView.Rank.get -> int
 Elsa.Workflows.Engine.Partitions.ClusterView.Rank.init -> void
-Elsa.Workflows.Engine.Partitions.Defaults
-Elsa.Workflows.Engine.Partitions.Flaw
-Elsa.Workflows.Engine.Partitions.Flaw.BumpAllInherited = 131072 -> Elsa.Workflows.Engine.Partitions.Flaw
-Elsa.Workflows.Engine.Partitions.Flaw.CancelKnownChildren = 137438953472 -> Elsa.Workflows.Engine.Partitions.Flaw
-Elsa.Workflows.Engine.Partitions.Flaw.ChildIssuerPerWorker = 9007199254740992 -> Elsa.Workflows.Engine.Partitions.Flaw
-Elsa.Workflows.Engine.Partitions.Flaw.CommitDespiteFence = 4 -> Elsa.Workflows.Engine.Partitions.Flaw
-Elsa.Workflows.Engine.Partitions.Flaw.ContiguousOnlyBalancer = 562949953421312 -> Elsa.Workflows.Engine.Partitions.Flaw
-Elsa.Workflows.Engine.Partitions.Flaw.CorrelationForgets = 1048576 -> Elsa.Workflows.Engine.Partitions.Flaw
-Elsa.Workflows.Engine.Partitions.Flaw.DeleteLeavesJournal = 549755813888 -> Elsa.Workflows.Engine.Partitions.Flaw
-Elsa.Workflows.Engine.Partitions.Flaw.DeleteOutsideCommands = 2048 -> Elsa.Workflows.Engine.Partitions.Flaw
-Elsa.Workflows.Engine.Partitions.Flaw.DeleteWithoutCount = 128 -> Elsa.Workflows.Engine.Partitions.Flaw
-Elsa.Workflows.Engine.Partitions.Flaw.DeliverBeforeCommit = 16 -> Elsa.Workflows.Engine.Partitions.Flaw
-Elsa.Workflows.Engine.Partitions.Flaw.DeliverWhileSuspended = 134217728 -> Elsa.Workflows.Engine.Partitions.Flaw
-Elsa.Workflows.Engine.Partitions.Flaw.EmitBeforeCommit = 16777216 -> Elsa.Workflows.Engine.Partitions.Flaw
-Elsa.Workflows.Engine.Partitions.Flaw.EveryTakeCounts = 262144 -> Elsa.Workflows.Engine.Partitions.Flaw
-Elsa.Workflows.Engine.Partitions.Flaw.EvictBusy = 274877906944 -> Elsa.Workflows.Engine.Partitions.Flaw
-Elsa.Workflows.Engine.Partitions.Flaw.FenceSubset = 1125899906842624 -> Elsa.Workflows.Engine.Partitions.Flaw
-Elsa.Workflows.Engine.Partitions.Flaw.FenceWithoutEpoch = 1 -> Elsa.Workflows.Engine.Partitions.Flaw
-Elsa.Workflows.Engine.Partitions.Flaw.FenceWithoutPosition = 2 -> Elsa.Workflows.Engine.Partitions.Flaw
-Elsa.Workflows.Engine.Partitions.Flaw.ForgetShortWaits = 17592186044416 -> Elsa.Workflows.Engine.Partitions.Flaw
-Elsa.Workflows.Engine.Partitions.Flaw.GreedyBalancer = 2097152 -> Elsa.Workflows.Engine.Partitions.Flaw
-Elsa.Workflows.Engine.Partitions.Flaw.HandOverWhileBehind = 65536 -> Elsa.Workflows.Engine.Partitions.Flaw
-Elsa.Workflows.Engine.Partitions.Flaw.HeartbeatIgnoresAnswer = 144115188075855872 -> Elsa.Workflows.Engine.Partitions.Flaw
-Elsa.Workflows.Engine.Partitions.Flaw.HideDeliveryHistory = 281474976710656 -> Elsa.Workflows.Engine.Partitions.Flaw
-Elsa.Workflows.Engine.Partitions.Flaw.HoldKeepsTrial = 4294967296 -> Elsa.Workflows.Engine.Partitions.Flaw
-Elsa.Workflows.Engine.Partitions.Flaw.HoldLoses = 2147483648 -> Elsa.Workflows.Engine.Partitions.Flaw
-Elsa.Workflows.Engine.Partitions.Flaw.HoldRetainsJobTicket = -9223372036854775808 -> Elsa.Workflows.Engine.Partitions.Flaw
-Elsa.Workflows.Engine.Partitions.Flaw.IgnoreJobGeneration = 70368744177664 -> Elsa.Workflows.Engine.Partitions.Flaw
-Elsa.Workflows.Engine.Partitions.Flaw.IgnoreLeaseDeadline = 140737488355328 -> Elsa.Workflows.Engine.Partitions.Flaw
-Elsa.Workflows.Engine.Partitions.Flaw.JobPoisonAsError = 8796093022208 -> Elsa.Workflows.Engine.Partitions.Flaw
-Elsa.Workflows.Engine.Partitions.Flaw.KeepConsumedMessages = 64 -> Elsa.Workflows.Engine.Partitions.Flaw
-Elsa.Workflows.Engine.Partitions.Flaw.KeepExpiredCallers = 4398046511104 -> Elsa.Workflows.Engine.Partitions.Flaw
-Elsa.Workflows.Engine.Partitions.Flaw.KeepUnheldRows = 288230376151711744 -> Elsa.Workflows.Engine.Partitions.Flaw
-Elsa.Workflows.Engine.Partitions.Flaw.MeetWithoutTicket = 16384 -> Elsa.Workflows.Engine.Partitions.Flaw
-Elsa.Workflows.Engine.Partitions.Flaw.NoDeadline = 67108864 -> Elsa.Workflows.Engine.Partitions.Flaw
-Elsa.Workflows.Engine.Partitions.Flaw.NoResetAfterFailedCommit = 8 -> Elsa.Workflows.Engine.Partitions.Flaw
-Elsa.Workflows.Engine.Partitions.Flaw.NoShelf = 268435456 -> Elsa.Workflows.Engine.Partitions.Flaw
-Elsa.Workflows.Engine.Partitions.Flaw.NoWriteFirst = 35184372088832 -> Elsa.Workflows.Engine.Partitions.Flaw
-Elsa.Workflows.Engine.Partitions.Flaw.None = 0 -> Elsa.Workflows.Engine.Partitions.Flaw
-Elsa.Workflows.Engine.Partitions.Flaw.PlainReadEmptyFence = 72057594037927936 -> Elsa.Workflows.Engine.Partitions.Flaw
-Elsa.Workflows.Engine.Partitions.Flaw.PollRace = 32768 -> Elsa.Workflows.Engine.Partitions.Flaw
-Elsa.Workflows.Engine.Partitions.Flaw.PollWithoutSkip = 32 -> Elsa.Workflows.Engine.Partitions.Flaw
-Elsa.Workflows.Engine.Partitions.Flaw.RebindForgotten = 34359738368 -> Elsa.Workflows.Engine.Partitions.Flaw
-Elsa.Workflows.Engine.Partitions.Flaw.ReleaseDuringTake = 576460752303423488 -> Elsa.Workflows.Engine.Partitions.Flaw
-Elsa.Workflows.Engine.Partitions.Flaw.RenewRegardlessOfPasses = 1152921504606846976 -> Elsa.Workflows.Engine.Partitions.Flaw
-Elsa.Workflows.Engine.Partitions.Flaw.ReplyTwice = 33554432 -> Elsa.Workflows.Engine.Partitions.Flaw
-Elsa.Workflows.Engine.Partitions.Flaw.RunBeforeMark = 4096 -> Elsa.Workflows.Engine.Partitions.Flaw
-Elsa.Workflows.Engine.Partitions.Flaw.SeenAtNodeEpoch = 2251799813685248 -> Elsa.Workflows.Engine.Partitions.Flaw
-Elsa.Workflows.Engine.Partitions.Flaw.SkipUpgrade = 8589934592 -> Elsa.Workflows.Engine.Partitions.Flaw
-Elsa.Workflows.Engine.Partitions.Flaw.StableNodeName = 524288 -> Elsa.Workflows.Engine.Partitions.Flaw
-Elsa.Workflows.Engine.Partitions.Flaw.StartWithoutRead = 68719476736 -> Elsa.Workflows.Engine.Partitions.Flaw
-Elsa.Workflows.Engine.Partitions.Flaw.SuspectAcrossPartitions = 4503599627370496 -> Elsa.Workflows.Engine.Partitions.Flaw
-Elsa.Workflows.Engine.Partitions.Flaw.SuspendDuringTrial = 536870912 -> Elsa.Workflows.Engine.Partitions.Flaw
-Elsa.Workflows.Engine.Partitions.Flaw.TakeIgnoresNodeLease = 36028797018963968 -> Elsa.Workflows.Engine.Partitions.Flaw
-Elsa.Workflows.Engine.Partitions.Flaw.TakeRenewsWedgedHost = 2305843009213693952 -> Elsa.Workflows.Engine.Partitions.Flaw
-Elsa.Workflows.Engine.Partitions.Flaw.TerminateRootOnly = 1073741824 -> Elsa.Workflows.Engine.Partitions.Flaw
-Elsa.Workflows.Engine.Partitions.Flaw.TrialBeforeLoad = 2199023255552 -> Elsa.Workflows.Engine.Partitions.Flaw
-Elsa.Workflows.Engine.Partitions.Flaw.TrialPerPartition = 4194304 -> Elsa.Workflows.Engine.Partitions.Flaw
-Elsa.Workflows.Engine.Partitions.Flaw.TrialSparesOtherPartitions = 18014398509481984 -> Elsa.Workflows.Engine.Partitions.Flaw
-Elsa.Workflows.Engine.Partitions.Flaw.TurnNewerState = 17179869184 -> Elsa.Workflows.Engine.Partitions.Flaw
-Elsa.Workflows.Engine.Partitions.Flaw.UnboundedJobResult = 4611686018427387904 -> Elsa.Workflows.Engine.Partitions.Flaw
-Elsa.Workflows.Engine.Partitions.Flaw.VolatileJobTicket = 8192 -> Elsa.Workflows.Engine.Partitions.Flaw
-Elsa.Workflows.Engine.Partitions.Flaw.WallClockTimers = 1024 -> Elsa.Workflows.Engine.Partitions.Flaw
-Elsa.Workflows.Engine.Partitions.IActorRuntime
-Elsa.Workflows.Engine.Partitions.IActorRuntime.ScopeOf(Elsa.Workflows.Engine.Partitions.InstanceRef actor) -> int
-Elsa.Workflows.Engine.Partitions.IActorRuntime.StartAsync(Elsa.Workflows.Engine.Partitions.IScopeHost! host, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
-Elsa.Workflows.Engine.Partitions.IActorRuntime.StopAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
-Elsa.Workflows.Engine.Partitions.IActorRuntime.WakeAsync(Elsa.Workflows.Engine.Partitions.InstanceRef actor, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
 Elsa.Workflows.Engine.Partitions.IMembership
 Elsa.Workflows.Engine.Partitions.IMembership.HeartbeatAsync(string! node, System.TimeSpan window, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Workflows.Engine.Partitions.ClusterView!>
-Elsa.Workflows.Engine.Partitions.INodeLeaseHost
-Elsa.Workflows.Engine.Partitions.INodeLeaseHost.HeartbeatAsync(System.TimeSpan window, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Workflows.Engine.Partitions.ClusterView?>
-Elsa.Workflows.Engine.Partitions.INodeLeaseHost.NodeLease.get -> System.TimeSpan?
-Elsa.Workflows.Engine.Partitions.INodeLeaseHost.PassAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyCollection<int>!>
-Elsa.Workflows.Engine.Partitions.IScopeActivation
-Elsa.Workflows.Engine.Partitions.IScopeActivation.Active.get -> bool
-Elsa.Workflows.Engine.Partitions.IScopeActivation.RunAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<System.TimeSpan?>
-Elsa.Workflows.Engine.Partitions.IScopeActivation.RunWithAgeAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Workflows.Engine.Partitions.ScopePass>
-Elsa.Workflows.Engine.Partitions.IScopeActivation.Scope.get -> int
-Elsa.Workflows.Engine.Partitions.IScopeActivation.WokenAsync(Elsa.Workflows.Engine.Partitions.InstanceRef? actor, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
-Elsa.Workflows.Engine.Partitions.IScopeCount
-Elsa.Workflows.Engine.Partitions.IScopeCount.CheckScopesAsync(int scopes, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
-Elsa.Workflows.Engine.Partitions.IScopeHost
-Elsa.Workflows.Engine.Partitions.IScopeHost.ActivateAsync(int scope, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Workflows.Engine.Partitions.IScopeActivation?>
-Elsa.Workflows.Engine.Partitions.IScopeHost.AttachRuntime() -> Elsa.Workflows.Engine.Partitions.IScopeHostRun?
-Elsa.Workflows.Engine.Partitions.IScopeHostRun
-Elsa.Workflows.Engine.Partitions.IScopeHostRun.PrepareToStopAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
-Elsa.Workflows.Engine.Partitions.IScopeHostRun.Stopped() -> void
-Elsa.Workflows.Engine.Partitions.IScopeSetGain
-Elsa.Workflows.Engine.Partitions.IScopeSetGain.ActivateAsync(System.Collections.Generic.IReadOnlyList<int>! scopes, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Engine.Partitions.IScopeActivation!>!>
-Elsa.Workflows.Engine.Partitions.IScopeSetGain.SupportsSetGain.get -> bool
-Elsa.Workflows.Engine.Partitions.IScopeSetRelease
-Elsa.Workflows.Engine.Partitions.IScopeSetRelease.ReleaseAsync(System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Engine.Partitions.IScopeActivation!>! activations, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
-Elsa.Workflows.Engine.Partitions.IScopeSetRelease.SupportsSetRelease.get -> bool
-Elsa.Workflows.Engine.Partitions.IWakeSignal
-Elsa.Workflows.Engine.Partitions.IWakeSignal.Listen(System.Action<Elsa.Workflows.Engine.Partitions.InstanceRef>! woken) -> void
-Elsa.Workflows.Engine.Partitions.IWakeSignal.Send(Elsa.Workflows.Engine.Partitions.InstanceRef actor) -> void
-Elsa.Workflows.Engine.Partitions.InProcessWakeSignal
-Elsa.Workflows.Engine.Partitions.InProcessWakeSignal.InProcessWakeSignal() -> void
-Elsa.Workflows.Engine.Partitions.InProcessWakeSignal.Listen(System.Action<Elsa.Workflows.Engine.Partitions.InstanceRef>! woken) -> void
-Elsa.Workflows.Engine.Partitions.InProcessWakeSignal.Send(Elsa.Workflows.Engine.Partitions.InstanceRef actor) -> void
 Elsa.Workflows.Engine.Partitions.InstanceRef
 Elsa.Workflows.Engine.Partitions.InstanceRef.ChildAddress.get -> bool
 Elsa.Workflows.Engine.Partitions.InstanceRef.Deconstruct(out string! Id) -> void
@@ -1518,50 +858,6 @@ Elsa.Workflows.Engine.Partitions.InstanceRef.Id.init -> void
 Elsa.Workflows.Engine.Partitions.InstanceRef.InstanceRef() -> void
 Elsa.Workflows.Engine.Partitions.InstanceRef.InstanceRef(string! Id) -> void
 Elsa.Workflows.Engine.Partitions.InstanceRef.Partition.get -> int
-Elsa.Workflows.Engine.Partitions.PartitionRuntime
-Elsa.Workflows.Engine.Partitions.PartitionRuntime.ActivateAsync(int scope, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Elsa.Workflows.Engine.Partitions.IScopeActivation?>!
-Elsa.Workflows.Engine.Partitions.PartitionRuntime.Activating(int scope) -> bool
-Elsa.Workflows.Engine.Partitions.PartitionRuntime.Activation(int scope) -> Elsa.Workflows.Engine.Partitions.IScopeActivation?
-Elsa.Workflows.Engine.Partitions.PartitionRuntime.BalanceAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
-Elsa.Workflows.Engine.Partitions.PartitionRuntime.DeactivateAsync(int scope, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
-Elsa.Workflows.Engine.Partitions.PartitionRuntime.HeartbeatAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<bool>
-Elsa.Workflows.Engine.Partitions.PartitionRuntime.Node.get -> string!
-Elsa.Workflows.Engine.Partitions.PartitionRuntime.NodeLease.get -> System.TimeSpan?
-Elsa.Workflows.Engine.Partitions.PartitionRuntime.NodePassAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
-Elsa.Workflows.Engine.Partitions.PartitionRuntime.Owns(int scope) -> bool
-Elsa.Workflows.Engine.Partitions.PartitionRuntime.PartitionRuntime(string! node, Elsa.Workflows.Engine.Partitions.IMembership! membership, int partitions, System.TimeSpan window, Elsa.Workflows.Engine.Partitions.IWakeSignal? wake = null, Elsa.Workflows.Engine.Partitions.Flaw flaws = (Elsa.Workflows.Engine.Partitions.Flaw)0) -> void
-Elsa.Workflows.Engine.Partitions.PartitionRuntime.Partitions.get -> int
-Elsa.Workflows.Engine.Partitions.PartitionRuntime.PassAsync(int scope, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<System.TimeSpan?>
-Elsa.Workflows.Engine.Partitions.PartitionRuntime.PassWithAgeAsync(int scope, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Workflows.Engine.Partitions.ScopePass>
-Elsa.Workflows.Engine.Partitions.PartitionRuntime.ScopeOf(Elsa.Workflows.Engine.Partitions.InstanceRef actor) -> int
-Elsa.Workflows.Engine.Partitions.PartitionRuntime.StartAsync(Elsa.Workflows.Engine.Partitions.IScopeHost! host, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
-Elsa.Workflows.Engine.Partitions.PartitionRuntime.StopAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
-Elsa.Workflows.Engine.Partitions.PartitionRuntime.StopAsync(System.Threading.CancellationToken cancellationToken, System.Func<System.Threading.Tasks.Task!>? beforeRelease) -> System.Threading.Tasks.ValueTask
-Elsa.Workflows.Engine.Partitions.PartitionRuntime.Wake.get -> Elsa.Workflows.Engine.Partitions.IWakeSignal!
-Elsa.Workflows.Engine.Partitions.PartitionRuntime.WakeAsync(Elsa.Workflows.Engine.Partitions.InstanceRef actor, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
-Elsa.Workflows.Engine.Partitions.ScopeOwnershipLostException
-Elsa.Workflows.Engine.Partitions.ScopeOwnershipLostException.ScopeOwnershipLostException(string! message) -> void
-Elsa.Workflows.Engine.Partitions.ScopePass
-Elsa.Workflows.Engine.Partitions.ScopePass.Deconstruct(out System.TimeSpan? Delay, out System.TimeSpan? OldestWaitingAge) -> void
-Elsa.Workflows.Engine.Partitions.ScopePass.Delay.get -> System.TimeSpan?
-Elsa.Workflows.Engine.Partitions.ScopePass.Delay.init -> void
-Elsa.Workflows.Engine.Partitions.ScopePass.Equals(Elsa.Workflows.Engine.Partitions.ScopePass other) -> bool
-Elsa.Workflows.Engine.Partitions.ScopePass.OldestWaitingAge.get -> System.TimeSpan?
-Elsa.Workflows.Engine.Partitions.ScopePass.OldestWaitingAge.init -> void
-Elsa.Workflows.Engine.Partitions.ScopePass.ScopePass() -> void
-Elsa.Workflows.Engine.Partitions.ScopePass.ScopePass(System.TimeSpan? Delay, System.TimeSpan? OldestWaitingAge = null) -> void
-Elsa.Workflows.Engine.Partitions.VirtualPartitions
-Elsa.Workflows.Engine.Partitions.VpRange
-Elsa.Workflows.Engine.Partitions.VpRange.Contains(int vp) -> bool
-Elsa.Workflows.Engine.Partitions.VpRange.Count.get -> int
-Elsa.Workflows.Engine.Partitions.VpRange.Deconstruct(out int Lo, out int Hi) -> void
-Elsa.Workflows.Engine.Partitions.VpRange.Equals(Elsa.Workflows.Engine.Partitions.VpRange other) -> bool
-Elsa.Workflows.Engine.Partitions.VpRange.Hi.get -> int
-Elsa.Workflows.Engine.Partitions.VpRange.Hi.init -> void
-Elsa.Workflows.Engine.Partitions.VpRange.Lo.get -> int
-Elsa.Workflows.Engine.Partitions.VpRange.Lo.init -> void
-Elsa.Workflows.Engine.Partitions.VpRange.VpRange() -> void
-Elsa.Workflows.Engine.Partitions.VpRange.VpRange(int Lo, int Hi) -> void
 [ELSAEXP001]Elsa.Workflows.Engine.Actors.IEngineStore
 [ELSAEXP001]Elsa.Workflows.Engine.Actors.IEngineStore.BindAuthoredStandaloneEvents(Elsa.Workflows.Engine.Contracts.BoundScope! scope) -> Elsa.Workflows.Engine.Actors.IAuthoredStandaloneEventOutbox!
 [ELSAEXP001]Elsa.Workflows.Engine.Actors.IEngineStore.BindEventStarts(Elsa.Workflows.Engine.Contracts.BoundScope! scope) -> Elsa.Workflows.Engine.Actors.IEventStartAdmissions!
@@ -1631,16 +927,10 @@ const Elsa.Workflows.Engine.Durable.Kinds.Resume = "engine.resume" -> string!
 const Elsa.Workflows.Engine.Durable.Kinds.Start = "start" -> string!
 const Elsa.Workflows.Engine.Durable.Kinds.Suspend = "engine.suspend" -> string!
 const Elsa.Workflows.Engine.Durable.Kinds.Terminate = "engine.terminate" -> string!
-const Elsa.Workflows.Engine.Durable.Request.Response = "response" -> string!
 const Elsa.Workflows.Engine.Durable.StoredState.Data = "!engine-state/1:data:" -> string!
 const Elsa.Workflows.Engine.Durable.StoredState.Family = "!engine-state/" -> string!
 const Elsa.Workflows.Engine.Durable.StoredState.Identity = "!engine-state/2:identity-only" -> string!
 const Elsa.Workflows.Engine.Durable.StoredState.MetadataIdentity = "!engine-state/2:identity-metadata" -> string!
-const Elsa.Workflows.Engine.Partitions.Defaults.ServerPartitions = 1024 -> int
-const Elsa.Workflows.Engine.Partitions.Defaults.SqlitePartitions = 1024 -> int
-const Elsa.Workflows.Engine.Partitions.VirtualPartitions.Large = 4096 -> int
-const Elsa.Workflows.Engine.Partitions.VirtualPartitions.Provisional = 1024 -> int
-const Elsa.Workflows.Engine.Partitions.VirtualPartitions.Small = 1024 -> int
 override Elsa.Workflows.Engine.Actors.AuthoredStandaloneEvent.Equals(object? obj) -> bool
 override Elsa.Workflows.Engine.Actors.AuthoredStandaloneEvent.GetHashCode() -> int
 override Elsa.Workflows.Engine.Actors.AuthoredStandaloneEvent.ToString() -> string!
@@ -1694,9 +984,6 @@ override Elsa.Workflows.Engine.Durable.Committed.ToString() -> string!
 override Elsa.Workflows.Engine.Durable.CreationAddress.Equals(object? obj) -> bool
 override Elsa.Workflows.Engine.Durable.CreationAddress.GetHashCode() -> int
 override Elsa.Workflows.Engine.Durable.CreationAddress.ToString() -> string!
-override Elsa.Workflows.Engine.Durable.CreationResult.Equals(object? obj) -> bool
-override Elsa.Workflows.Engine.Durable.CreationResult.GetHashCode() -> int
-override Elsa.Workflows.Engine.Durable.CreationResult.ToString() -> string!
 override Elsa.Workflows.Engine.Durable.CreationStart.Equals(object? obj) -> bool
 override Elsa.Workflows.Engine.Durable.CreationStart.GetHashCode() -> int
 override Elsa.Workflows.Engine.Durable.CreationStart.ToString() -> string!
@@ -1716,12 +1003,6 @@ override Elsa.Workflows.Engine.Durable.EventRoute.ToString() -> string!
 override Elsa.Workflows.Engine.Durable.EventRow.Equals(object? obj) -> bool
 override Elsa.Workflows.Engine.Durable.EventRow.GetHashCode() -> int
 override Elsa.Workflows.Engine.Durable.EventRow.ToString() -> string!
-override Elsa.Workflows.Engine.Durable.InMemoryStore.DeletedCheckpoint.Equals(object? obj) -> bool
-override Elsa.Workflows.Engine.Durable.InMemoryStore.DeletedCheckpoint.GetHashCode() -> int
-override Elsa.Workflows.Engine.Durable.InMemoryStore.DeletedCheckpoint.ToString() -> string!
-override Elsa.Workflows.Engine.Durable.InMemoryStore.LifecycleObservation.Change.Equals(object? obj) -> bool
-override Elsa.Workflows.Engine.Durable.InMemoryStore.LifecycleObservation.Change.GetHashCode() -> int
-override Elsa.Workflows.Engine.Durable.InMemoryStore.LifecycleObservation.Change.ToString() -> string!
 override Elsa.Workflows.Engine.Durable.InboxKey.GetHashCode() -> int
 override Elsa.Workflows.Engine.Durable.InboxKey.ToString() -> string!
 override Elsa.Workflows.Engine.Durable.InstanceRow.Equals(object? obj) -> bool
@@ -1746,12 +1027,6 @@ override Elsa.Workflows.Engine.Durable.JobWorkerSettings.ToString() -> string!
 override Elsa.Workflows.Engine.Durable.JournalRow.Equals(object? obj) -> bool
 override Elsa.Workflows.Engine.Durable.JournalRow.GetHashCode() -> int
 override Elsa.Workflows.Engine.Durable.JournalRow.ToString() -> string!
-override Elsa.Workflows.Engine.Durable.KeyDecision.Equals(object? obj) -> bool
-override Elsa.Workflows.Engine.Durable.KeyDecision.GetHashCode() -> int
-override Elsa.Workflows.Engine.Durable.KeyDecision.ToString() -> string!
-override Elsa.Workflows.Engine.Durable.KeyRequest.Equals(object? obj) -> bool
-override Elsa.Workflows.Engine.Durable.KeyRequest.GetHashCode() -> int
-override Elsa.Workflows.Engine.Durable.KeyRequest.ToString() -> string!
 override Elsa.Workflows.Engine.Durable.Lease.Equals(object? obj) -> bool
 override Elsa.Workflows.Engine.Durable.Lease.GetHashCode() -> int
 override Elsa.Workflows.Engine.Durable.Lease.ToString() -> string!
@@ -1773,15 +1048,6 @@ override Elsa.Workflows.Engine.Durable.PartitionFence.ToString() -> string!
 override Elsa.Workflows.Engine.Durable.Polled.Equals(object? obj) -> bool
 override Elsa.Workflows.Engine.Durable.Polled.GetHashCode() -> int
 override Elsa.Workflows.Engine.Durable.Polled.ToString() -> string!
-override Elsa.Workflows.Engine.Durable.Reply.Equals(object? obj) -> bool
-override Elsa.Workflows.Engine.Durable.Reply.GetHashCode() -> int
-override Elsa.Workflows.Engine.Durable.Reply.ToString() -> string!
-override Elsa.Workflows.Engine.Durable.RequestReply.Equals(object? obj) -> bool
-override Elsa.Workflows.Engine.Durable.RequestReply.GetHashCode() -> int
-override Elsa.Workflows.Engine.Durable.RequestReply.ToString() -> string!
-override Elsa.Workflows.Engine.Durable.SendOptions.Equals(object? obj) -> bool
-override Elsa.Workflows.Engine.Durable.SendOptions.GetHashCode() -> int
-override Elsa.Workflows.Engine.Durable.SendOptions.ToString() -> string!
 override Elsa.Workflows.Engine.Durable.StartSpec.Equals(object? obj) -> bool
 override Elsa.Workflows.Engine.Durable.StartSpec.GetHashCode() -> int
 override Elsa.Workflows.Engine.Durable.StartSpec.ToString() -> string!
@@ -1797,12 +1063,6 @@ override Elsa.Workflows.Engine.Durable.TurnCommit.ToString() -> string!
 override Elsa.Workflows.Engine.Durable.WaitingJob.Equals(object? obj) -> bool
 override Elsa.Workflows.Engine.Durable.WaitingJob.GetHashCode() -> int
 override Elsa.Workflows.Engine.Durable.WaitingJob.ToString() -> string!
-override Elsa.Workflows.Engine.Durable.Worker.HeartbeatSent.Equals(object? obj) -> bool
-override Elsa.Workflows.Engine.Durable.Worker.HeartbeatSent.GetHashCode() -> int
-override Elsa.Workflows.Engine.Durable.Worker.HeartbeatSent.ToString() -> string!
-override Elsa.Workflows.Engine.Durable.WorkerOptions.Equals(object? obj) -> bool
-override Elsa.Workflows.Engine.Durable.WorkerOptions.GetHashCode() -> int
-override Elsa.Workflows.Engine.Durable.WorkerOptions.ToString() -> string!
 override Elsa.Workflows.Engine.Nodes.LoopOptions.Equals(object? obj) -> bool
 override Elsa.Workflows.Engine.Nodes.LoopOptions.GetHashCode() -> int
 override Elsa.Workflows.Engine.Nodes.LoopOptions.ToString() -> string!
@@ -1811,9 +1071,6 @@ override Elsa.Workflows.Engine.Partitions.ClusterView.GetHashCode() -> int
 override Elsa.Workflows.Engine.Partitions.ClusterView.ToString() -> string!
 override Elsa.Workflows.Engine.Partitions.InstanceRef.GetHashCode() -> int
 override Elsa.Workflows.Engine.Partitions.InstanceRef.ToString() -> string!
-override Elsa.Workflows.Engine.Partitions.ScopePass.GetHashCode() -> int
-override Elsa.Workflows.Engine.Partitions.VpRange.GetHashCode() -> int
-override Elsa.Workflows.Engine.Partitions.VpRange.ToString() -> string!
 static Elsa.Workflows.Engine.Actors.AuthoredStandaloneEvent.operator !=(Elsa.Workflows.Engine.Actors.AuthoredStandaloneEvent? left, Elsa.Workflows.Engine.Actors.AuthoredStandaloneEvent? right) -> bool
 static Elsa.Workflows.Engine.Actors.AuthoredStandaloneEvent.operator ==(Elsa.Workflows.Engine.Actors.AuthoredStandaloneEvent? left, Elsa.Workflows.Engine.Actors.AuthoredStandaloneEvent? right) -> bool
 static Elsa.Workflows.Engine.Actors.EngineOwnerSettings.operator !=(Elsa.Workflows.Engine.Actors.EngineOwnerSettings? left, Elsa.Workflows.Engine.Actors.EngineOwnerSettings? right) -> bool
@@ -1866,17 +1123,13 @@ static Elsa.Workflows.Engine.Durable.CreationProtocol.IsPhysicalAddress(string! 
 static Elsa.Workflows.Engine.Durable.CreationProtocol.Origin(string! actor, long creation) -> string!
 static Elsa.Workflows.Engine.Durable.CreationProtocol.Qualified(Elsa.Workflows.Engine.Durable.Message! message) -> bool
 static Elsa.Workflows.Engine.Durable.CreationProtocol.Qualified(Elsa.Workflows.Engine.Durable.SubscriptionRow! subscription) -> bool
-static Elsa.Workflows.Engine.Durable.CreationProtocol.Refuse(string! actor, Elsa.Workflows.Engine.Durable.InstanceRow? row, System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Engine.Durable.Delivery!>! taken, string! reason, string? owningOperation = null) -> Elsa.Workflows.Engine.Durable.TurnOutcome!
 static Elsa.Workflows.Engine.Durable.CreationProtocol.RejectUnsupported(Elsa.Workflows.Engine.Durable.CommitBatch! batch, bool physicalRetirement = false) -> void
 static Elsa.Workflows.Engine.Durable.CreationProtocol.RejectUnsupported(Elsa.Workflows.Engine.Durable.Message! message) -> void
 static Elsa.Workflows.Engine.Durable.CreationProtocol.RejectUnsupported(Elsa.Workflows.Engine.Durable.SubscriptionRow! subscription) -> void
 static Elsa.Workflows.Engine.Durable.CreationProtocol.Retire(Elsa.Workflows.Engine.Durable.InstanceRow! row) -> Elsa.Workflows.Engine.Durable.InstanceRow!
 static Elsa.Workflows.Engine.Durable.CreationProtocol.TerminalNoticeId(string! actor, long creation, long revision) -> string!
-static Elsa.Workflows.Engine.Durable.CreationResult.operator !=(Elsa.Workflows.Engine.Durable.CreationResult? left, Elsa.Workflows.Engine.Durable.CreationResult? right) -> bool
-static Elsa.Workflows.Engine.Durable.CreationResult.operator ==(Elsa.Workflows.Engine.Durable.CreationResult? left, Elsa.Workflows.Engine.Durable.CreationResult? right) -> bool
 static Elsa.Workflows.Engine.Durable.CreationStart.operator !=(Elsa.Workflows.Engine.Durable.CreationStart? left, Elsa.Workflows.Engine.Durable.CreationStart? right) -> bool
 static Elsa.Workflows.Engine.Durable.CreationStart.operator ==(Elsa.Workflows.Engine.Durable.CreationStart? left, Elsa.Workflows.Engine.Durable.CreationStart? right) -> bool
-static Elsa.Workflows.Engine.Durable.DurableHost.ForNode(string! node, Elsa.Workflows.Engine.Durable.IWorkerStore! store, Elsa.Workflows.Engine.Durable.IActorType! type, int partitions, Elsa.Workflows.Engine.Durable.WorkerOptions? options = null, bool placesPart = false) -> Elsa.Workflows.Engine.Durable.DurableHost!
 static Elsa.Workflows.Engine.Durable.DurableKeyJson.CodeUnits(string! value) -> byte[]!
 static Elsa.Workflows.Engine.Durable.DurableKeyJson.FromCodeUnits(byte[]! bytes) -> string!
 static Elsa.Workflows.Engine.Durable.DurableKeyJson.HasUnpairedSurrogate(string! value) -> bool
@@ -1892,17 +1145,8 @@ static Elsa.Workflows.Engine.Durable.EventMatch.operator !=(Elsa.Workflows.Engin
 static Elsa.Workflows.Engine.Durable.EventMatch.operator ==(Elsa.Workflows.Engine.Durable.EventMatch? left, Elsa.Workflows.Engine.Durable.EventMatch? right) -> bool
 static Elsa.Workflows.Engine.Durable.EventRoute.operator !=(Elsa.Workflows.Engine.Durable.EventRoute? left, Elsa.Workflows.Engine.Durable.EventRoute? right) -> bool
 static Elsa.Workflows.Engine.Durable.EventRoute.operator ==(Elsa.Workflows.Engine.Durable.EventRoute? left, Elsa.Workflows.Engine.Durable.EventRoute? right) -> bool
-static Elsa.Workflows.Engine.Durable.EventRouting.CatchUpAsync(Elsa.Workflows.Engine.Durable.IWorkerStore! store, Elsa.Workflows.Engine.Durable.SubscriptionRow! start, int partitions, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken), System.Action<Elsa.Workflows.Engine.Durable.EventRoute!, Elsa.Workflows.Engine.Durable.EventAcceptance!>? matched = null) -> System.Threading.Tasks.ValueTask
-static Elsa.Workflows.Engine.Durable.EventRouting.Delivered(Elsa.Workflows.Engine.Durable.Message! m) -> (string! Event, string! Wait)?
-static Elsa.Workflows.Engine.Durable.EventRouting.PublishAsync(Elsa.Workflows.Engine.Durable.IWorkerStore! store, Elsa.Workflows.Engine.Durable.EventRow! e, int partitions = 1, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken), System.Action<Elsa.Workflows.Engine.Durable.EventRoute!, Elsa.Workflows.Engine.Durable.EventAcceptance!>? matched = null) -> System.Threading.Tasks.ValueTask
-static Elsa.Workflows.Engine.Durable.EventRouting.Route(Elsa.Workflows.Engine.Durable.EventRow! e, Elsa.Workflows.Engine.Durable.SubscriptionRow! s, int partitions = 1, string? replyTo = null) -> Elsa.Workflows.Engine.Durable.EventDelivery!
-static Elsa.Workflows.Engine.Durable.EventRouting.SubscribeAsync(Elsa.Workflows.Engine.Durable.IWorkerStore! store, Elsa.Workflows.Engine.Durable.SubscriptionRow! start, int partitions, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken), System.Action<Elsa.Workflows.Engine.Durable.EventRoute!, Elsa.Workflows.Engine.Durable.EventAcceptance!>? matched = null) -> System.Threading.Tasks.ValueTask
 static Elsa.Workflows.Engine.Durable.EventRow.operator !=(Elsa.Workflows.Engine.Durable.EventRow? left, Elsa.Workflows.Engine.Durable.EventRow? right) -> bool
 static Elsa.Workflows.Engine.Durable.EventRow.operator ==(Elsa.Workflows.Engine.Durable.EventRow? left, Elsa.Workflows.Engine.Durable.EventRow? right) -> bool
-static Elsa.Workflows.Engine.Durable.InMemoryStore.DeletedCheckpoint.operator !=(Elsa.Workflows.Engine.Durable.InMemoryStore.DeletedCheckpoint? left, Elsa.Workflows.Engine.Durable.InMemoryStore.DeletedCheckpoint? right) -> bool
-static Elsa.Workflows.Engine.Durable.InMemoryStore.DeletedCheckpoint.operator ==(Elsa.Workflows.Engine.Durable.InMemoryStore.DeletedCheckpoint? left, Elsa.Workflows.Engine.Durable.InMemoryStore.DeletedCheckpoint? right) -> bool
-static Elsa.Workflows.Engine.Durable.InMemoryStore.LifecycleObservation.Change.operator !=(Elsa.Workflows.Engine.Durable.InMemoryStore.LifecycleObservation.Change? left, Elsa.Workflows.Engine.Durable.InMemoryStore.LifecycleObservation.Change? right) -> bool
-static Elsa.Workflows.Engine.Durable.InMemoryStore.LifecycleObservation.Change.operator ==(Elsa.Workflows.Engine.Durable.InMemoryStore.LifecycleObservation.Change? left, Elsa.Workflows.Engine.Durable.InMemoryStore.LifecycleObservation.Change? right) -> bool
 static Elsa.Workflows.Engine.Durable.InboxKey.Custom(string! actor, string! id) -> Elsa.Workflows.Engine.Durable.InboxKey
 static Elsa.Workflows.Engine.Durable.InboxKey.Issued(string! id) -> Elsa.Workflows.Engine.Durable.InboxKey
 static Elsa.Workflows.Engine.Durable.InboxKey.Ticket(string! actor, string! key, long creation = 0) -> Elsa.Workflows.Engine.Durable.InboxKey
@@ -1929,10 +1173,6 @@ static Elsa.Workflows.Engine.Durable.JournalRow.operator ==(Elsa.Workflows.Engin
 static Elsa.Workflows.Engine.Durable.Json.Read(string! json, System.Type! type) -> object!
 static Elsa.Workflows.Engine.Durable.Json.Read<T>(string! json) -> T
 static Elsa.Workflows.Engine.Durable.Json.Write(object? value) -> string!
-static Elsa.Workflows.Engine.Durable.KeyDecision.operator !=(Elsa.Workflows.Engine.Durable.KeyDecision? left, Elsa.Workflows.Engine.Durable.KeyDecision? right) -> bool
-static Elsa.Workflows.Engine.Durable.KeyDecision.operator ==(Elsa.Workflows.Engine.Durable.KeyDecision? left, Elsa.Workflows.Engine.Durable.KeyDecision? right) -> bool
-static Elsa.Workflows.Engine.Durable.KeyRequest.operator !=(Elsa.Workflows.Engine.Durable.KeyRequest? left, Elsa.Workflows.Engine.Durable.KeyRequest? right) -> bool
-static Elsa.Workflows.Engine.Durable.KeyRequest.operator ==(Elsa.Workflows.Engine.Durable.KeyRequest? left, Elsa.Workflows.Engine.Durable.KeyRequest? right) -> bool
 static Elsa.Workflows.Engine.Durable.Kinds.IsControl(string! kind) -> bool
 static Elsa.Workflows.Engine.Durable.Kinds.RequireApplicationSend(string! kind) -> void
 static Elsa.Workflows.Engine.Durable.Lease.operator !=(Elsa.Workflows.Engine.Durable.Lease? left, Elsa.Workflows.Engine.Durable.Lease? right) -> bool
@@ -1949,14 +1189,8 @@ static Elsa.Workflows.Engine.Durable.PartitionFence.operator !=(Elsa.Workflows.E
 static Elsa.Workflows.Engine.Durable.PartitionFence.operator ==(Elsa.Workflows.Engine.Durable.PartitionFence? left, Elsa.Workflows.Engine.Durable.PartitionFence? right) -> bool
 static Elsa.Workflows.Engine.Durable.Polled.operator !=(Elsa.Workflows.Engine.Durable.Polled? left, Elsa.Workflows.Engine.Durable.Polled? right) -> bool
 static Elsa.Workflows.Engine.Durable.Polled.operator ==(Elsa.Workflows.Engine.Durable.Polled? left, Elsa.Workflows.Engine.Durable.Polled? right) -> bool
-static Elsa.Workflows.Engine.Durable.Reply.operator !=(Elsa.Workflows.Engine.Durable.Reply? left, Elsa.Workflows.Engine.Durable.Reply? right) -> bool
-static Elsa.Workflows.Engine.Durable.Reply.operator ==(Elsa.Workflows.Engine.Durable.Reply? left, Elsa.Workflows.Engine.Durable.Reply? right) -> bool
 static Elsa.Workflows.Engine.Durable.ReplyTo.Of(string! node, string! request, long deadline, bool beforeCommit = false) -> string!
 static Elsa.Workflows.Engine.Durable.ReplyTo.Parse(string! address) -> (string! Node, string! Request, long Deadline, bool BeforeCommit)
-static Elsa.Workflows.Engine.Durable.RequestReply.operator !=(Elsa.Workflows.Engine.Durable.RequestReply? left, Elsa.Workflows.Engine.Durable.RequestReply? right) -> bool
-static Elsa.Workflows.Engine.Durable.RequestReply.operator ==(Elsa.Workflows.Engine.Durable.RequestReply? left, Elsa.Workflows.Engine.Durable.RequestReply? right) -> bool
-static Elsa.Workflows.Engine.Durable.SendOptions.operator !=(Elsa.Workflows.Engine.Durable.SendOptions? left, Elsa.Workflows.Engine.Durable.SendOptions? right) -> bool
-static Elsa.Workflows.Engine.Durable.SendOptions.operator ==(Elsa.Workflows.Engine.Durable.SendOptions? left, Elsa.Workflows.Engine.Durable.SendOptions? right) -> bool
 static Elsa.Workflows.Engine.Durable.StartSpec.operator !=(Elsa.Workflows.Engine.Durable.StartSpec? left, Elsa.Workflows.Engine.Durable.StartSpec? right) -> bool
 static Elsa.Workflows.Engine.Durable.StartSpec.operator ==(Elsa.Workflows.Engine.Durable.StartSpec? left, Elsa.Workflows.Engine.Durable.StartSpec? right) -> bool
 static Elsa.Workflows.Engine.Durable.StoreBatchRules.AddressPartition(string! id) -> int?
@@ -1976,16 +1210,8 @@ static Elsa.Workflows.Engine.Durable.TurnCommit.operator !=(Elsa.Workflows.Engin
 static Elsa.Workflows.Engine.Durable.TurnCommit.operator ==(Elsa.Workflows.Engine.Durable.TurnCommit? left, Elsa.Workflows.Engine.Durable.TurnCommit? right) -> bool
 static Elsa.Workflows.Engine.Durable.WaitingJob.operator !=(Elsa.Workflows.Engine.Durable.WaitingJob? left, Elsa.Workflows.Engine.Durable.WaitingJob? right) -> bool
 static Elsa.Workflows.Engine.Durable.WaitingJob.operator ==(Elsa.Workflows.Engine.Durable.WaitingJob? left, Elsa.Workflows.Engine.Durable.WaitingJob? right) -> bool
-static Elsa.Workflows.Engine.Durable.Worker.HeartbeatSent.operator !=(Elsa.Workflows.Engine.Durable.Worker.HeartbeatSent? left, Elsa.Workflows.Engine.Durable.Worker.HeartbeatSent? right) -> bool
-static Elsa.Workflows.Engine.Durable.Worker.HeartbeatSent.operator ==(Elsa.Workflows.Engine.Durable.Worker.HeartbeatSent? left, Elsa.Workflows.Engine.Durable.Worker.HeartbeatSent? right) -> bool
-static Elsa.Workflows.Engine.Durable.Worker.TicketId(string! instance, string! key, long creation = 0) -> string!
-static Elsa.Workflows.Engine.Durable.WorkerOptions.operator !=(Elsa.Workflows.Engine.Durable.WorkerOptions? left, Elsa.Workflows.Engine.Durable.WorkerOptions? right) -> bool
-static Elsa.Workflows.Engine.Durable.WorkerOptions.operator ==(Elsa.Workflows.Engine.Durable.WorkerOptions? left, Elsa.Workflows.Engine.Durable.WorkerOptions? right) -> bool
 static Elsa.Workflows.Engine.Nodes.LoopOptions.operator !=(Elsa.Workflows.Engine.Nodes.LoopOptions? left, Elsa.Workflows.Engine.Nodes.LoopOptions? right) -> bool
 static Elsa.Workflows.Engine.Nodes.LoopOptions.operator ==(Elsa.Workflows.Engine.Nodes.LoopOptions? left, Elsa.Workflows.Engine.Nodes.LoopOptions? right) -> bool
-static Elsa.Workflows.Engine.Nodes.RuntimeNode.Cadence(System.TimeSpan lease, Elsa.Workflows.Engine.Nodes.LoopOptions! options) -> System.TimeSpan
-static Elsa.Workflows.Engine.Nodes.RuntimeNode.ValidDisposeDeadline(System.TimeSpan deadline) -> System.TimeSpan
-static Elsa.Workflows.Engine.Partitions.Balancer.Plan(int partitions, Elsa.Workflows.Engine.Partitions.ClusterView! cluster, System.Collections.Generic.IReadOnlyCollection<int>! owned, System.Collections.Generic.IReadOnlyCollection<int>! activating, Elsa.Workflows.Engine.Partitions.Flaw flaws = (Elsa.Workflows.Engine.Partitions.Flaw)0) -> (System.Collections.Generic.IReadOnlyList<int>! Release, System.Collections.Generic.IReadOnlyList<int>! Take)
 static Elsa.Workflows.Engine.Partitions.ClusterView.operator !=(Elsa.Workflows.Engine.Partitions.ClusterView? left, Elsa.Workflows.Engine.Partitions.ClusterView? right) -> bool
 static Elsa.Workflows.Engine.Partitions.ClusterView.operator ==(Elsa.Workflows.Engine.Partitions.ClusterView? left, Elsa.Workflows.Engine.Partitions.ClusterView? right) -> bool
 static Elsa.Workflows.Engine.Partitions.InstanceRef.ForChild(int destination, int issuer, long epoch, long ordinal) -> Elsa.Workflows.Engine.Partitions.InstanceRef
@@ -1994,14 +1220,6 @@ static Elsa.Workflows.Engine.Partitions.InstanceRef.In(int partition, string! na
 static Elsa.Workflows.Engine.Partitions.InstanceRef.Spread(string! name, int partitions) -> int
 static Elsa.Workflows.Engine.Partitions.InstanceRef.operator !=(Elsa.Workflows.Engine.Partitions.InstanceRef left, Elsa.Workflows.Engine.Partitions.InstanceRef right) -> bool
 static Elsa.Workflows.Engine.Partitions.InstanceRef.operator ==(Elsa.Workflows.Engine.Partitions.InstanceRef left, Elsa.Workflows.Engine.Partitions.InstanceRef right) -> bool
-static Elsa.Workflows.Engine.Partitions.ScopePass.operator !=(Elsa.Workflows.Engine.Partitions.ScopePass left, Elsa.Workflows.Engine.Partitions.ScopePass right) -> bool
-static Elsa.Workflows.Engine.Partitions.ScopePass.operator ==(Elsa.Workflows.Engine.Partitions.ScopePass left, Elsa.Workflows.Engine.Partitions.ScopePass right) -> bool
-static Elsa.Workflows.Engine.Partitions.VirtualPartitions.FairRanges(int count, int nodes) -> System.Collections.Immutable.ImmutableArray<Elsa.Workflows.Engine.Partitions.VpRange>
-static Elsa.Workflows.Engine.Partitions.VirtualPartitions.Of(string! name, int count) -> int
-static Elsa.Workflows.Engine.Partitions.VpRange.operator !=(Elsa.Workflows.Engine.Partitions.VpRange left, Elsa.Workflows.Engine.Partitions.VpRange right) -> bool
-static Elsa.Workflows.Engine.Partitions.VpRange.operator ==(Elsa.Workflows.Engine.Partitions.VpRange left, Elsa.Workflows.Engine.Partitions.VpRange right) -> bool
-static readonly Elsa.Workflows.Engine.Nodes.RuntimeNode.DisposeGrace -> System.TimeSpan
-static readonly Elsa.Workflows.Engine.Partitions.Defaults.Lease -> System.TimeSpan
 virtual Elsa.Workflows.Engine.Actors.ProtectAndAdmitRootStartAsync.Invoke(Elsa.Workflows.Engine.Actors.PendingRootStart! start, System.Func<Elsa.Workflows.Engine.Actors.SharedStoreTransaction!, System.Threading.CancellationToken, System.Threading.Tasks.ValueTask<bool>>! admit, System.Threading.CancellationToken budget, System.Threading.CancellationToken caller) -> System.Threading.Tasks.ValueTask<bool>
 virtual Elsa.Workflows.Engine.Actors.ProtectChildBirthsAsync.Invoke(System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Engine.Actors.PendingChildBirth!>! births, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<Elsa.Workflows.Engine.Actors.ChildBirthProtectionOutcome>
 virtual Elsa.Workflows.Engine.Actors.ProtectInlineCommitAsync.Invoke(System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Engine.Actors.PendingRootStart!>! starts, System.Func<Elsa.Workflows.Engine.Actors.SharedStoreTransaction!, System.Threading.CancellationToken, System.Threading.Tasks.ValueTask<bool>>! write, System.Func<bool>! canCommit, System.Threading.CancellationToken token) -> System.Threading.Tasks.ValueTask<bool>
@@ -2014,6 +1232,3 @@ virtual Elsa.Workflows.Engine.Actors.ProtectRootStartAsync.Invoke(Elsa.Workflows
 ~override Elsa.Workflows.Engine.Durable.JobQueueState.Equals(object obj) -> bool
 ~override Elsa.Workflows.Engine.Durable.JobQueueState.ToString() -> string
 ~override Elsa.Workflows.Engine.Partitions.InstanceRef.Equals(object obj) -> bool
-~override Elsa.Workflows.Engine.Partitions.ScopePass.Equals(object obj) -> bool
-~override Elsa.Workflows.Engine.Partitions.ScopePass.ToString() -> string
-~override Elsa.Workflows.Engine.Partitions.VpRange.Equals(object obj) -> bool

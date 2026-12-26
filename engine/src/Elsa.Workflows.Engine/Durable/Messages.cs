@@ -37,7 +37,7 @@ public sealed record StartSpec(string Model, string Definition, string? Input = 
     internal bool RequiresInlineCommit => InlineCommitOperation is not null;
 }
 
-public sealed record SendOptions(TimeSpan? Delay = null, StartSpec? Start = null, long? TargetCreation = null, long? DueAt = null);
+internal sealed record SendOptions(TimeSpan? Delay = null, StartSpec? Start = null, long? TargetCreation = null, long? DueAt = null);
 
 /// <summary>The storage key scopes an opaque wire ID without modifying it. Positive scopes identify
 /// tickets by the exact split of the logical actor!key string, including when actor or key contains '!'.</summary>
@@ -235,7 +235,7 @@ public static class Kinds
 }
 
 /// <summary>A background job: it may execute more than once; its result changes state once.</summary>
-public interface IJob
+internal interface IJob
 {
     InstanceRef Instance { get; }
     long Creation => 0;

@@ -105,7 +105,7 @@ public sealed class InlineRootRequests(Contract.BoundScope scope, string actorTy
         get { lock (_gate) return _owners.Count(owner => owner.Worker.Owns); }
     }
 
-    /// <summary>How many instances the attached owners keep in memory, together. A diagnostic; see <see cref="Worker.Resident"/>.</summary>
+    /// <summary>How many instances the attached owners keep in memory, together. A diagnostic.</summary>
     public int ResidentActors
     {
         get { lock (_gate) return _owners.Sum(owner => owner.Worker.Resident); }

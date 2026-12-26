@@ -13,7 +13,7 @@ public sealed record HarnessSetup(int Partitions, RuntimeTiming Timing, double F
 /// otherwise. Each node works on its own <see cref="NodeStore"/> over a store that records every commit that landed, behind a
 /// <see cref="Watcher"/>. The suite reads the end state through the store, as the store suite does.
 /// </summary>
-public sealed class Harness : IAsyncDisposable
+internal sealed class Harness : IAsyncDisposable
 {
     private readonly ProvidedStore _provided;
     private readonly ConcurrentDictionary<string, NodeStore> _stores = new();

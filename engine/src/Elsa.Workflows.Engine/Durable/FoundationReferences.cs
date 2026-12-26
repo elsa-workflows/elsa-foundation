@@ -6,7 +6,7 @@ using Elsa.Workflows.Engine.Partitions;
 
 namespace Elsa.Workflows.Engine.Durable;
 
-public sealed partial class InMemoryStore
+internal sealed partial class InMemoryStore
 {
     private sealed record ReferenceBinding(string Tenant, string Reference, CreationAddress Address, InboxKey Creator, string Fingerprint);
     internal sealed record FoundationParkMark(long Revision, long At);

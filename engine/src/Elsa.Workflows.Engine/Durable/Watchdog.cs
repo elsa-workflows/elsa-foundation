@@ -17,7 +17,7 @@ namespace Elsa.Workflows.Engine.Durable;
 /// </list>
 /// The host wraps its store with <see cref="Watch"/> and runs <see cref="RunAsync(Action{Exception}, CancellationToken)"/> beside its loops.
 /// </summary>
-public sealed class Watchdog
+internal sealed class Watchdog
 {
     private readonly TimeSpan _lease;
     private readonly Action<string> _endProcess;
@@ -139,7 +139,7 @@ public sealed class Watchdog
 /// heartbeats. Every member of <see cref="IWorkerStore"/> is its own, so no default of the interface stands in for the
 /// inner store's (a reflection check in the runtime conformance's <c>WatchdogChecks</c>, run by <c>semantic</c>, holds it to that).
 /// </summary>
-public sealed class WatchedStore(Watchdog watchdog, IWorkerStore inner) : IWorkerStore, IFoundationSchedulingStore, IDueBacklogStore, IOwnerPollLookups
+internal sealed class WatchedStore(Watchdog watchdog, IWorkerStore inner) : IWorkerStore, IFoundationSchedulingStore, IDueBacklogStore, IOwnerPollLookups
 {
     public Func<long>? FoundationClock => inner.FoundationClock;
     string? IFoundationSchedulingStore.FoundationScheduleTenant(CreationAddress address) =>

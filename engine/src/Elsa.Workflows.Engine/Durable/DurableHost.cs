@@ -16,7 +16,7 @@ namespace Elsa.Workflows.Engine.Durable;
 /// and the simulation use it, and so does a node on a store without owned sets: one partition per worker.</item>
 /// </list>
 /// </summary>
-public sealed class DurableHost : IScopeHost, IScopeCount, INodeLeaseHost, IScopeSetRelease, IScopeSetGain
+internal sealed class DurableHost : IScopeHost, IScopeCount, INodeLeaseHost, IScopeSetRelease, IScopeSetGain
 {
     private NodeHeartbeat? _beat;       // The node's heartbeat over this host's Workers, made at the first heartbeat
     private (IWorkerStore Store, int Placed, bool Part)? _counted;     // a node's host (ForNode): what its start checks

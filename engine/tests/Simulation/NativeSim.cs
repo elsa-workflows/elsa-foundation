@@ -40,7 +40,7 @@ public sealed class NativeOracle
     public NativeOracle(int partitions) => Read = new long[partitions];
 }
 
-public sealed partial class World
+internal sealed partial class World
 {
     public readonly NativeOracle Native;
     public static long NativeReruns;        // External effects that ran again under the same committed attempt, over all runs

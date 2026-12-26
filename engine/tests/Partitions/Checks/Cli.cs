@@ -9,7 +9,7 @@ namespace Elsa.Workflows.Engine.Partitions.Checks;
 /// The <c>-broken</c> forms break the store's fence on purpose: the fence's cases and the stress test must then fail,
 /// which shows that the runtime really did activate a scope twice at once.
 /// </summary>
-public static class Cli
+internal static class Cli
 {
     public static async Task<int> RunAsync(IRuntimeProvider runtime, IStoreProvider store, string[] args)
     {

@@ -4,6 +4,11 @@
     <AssemblyName>Elsa.Workflows.Engine.Persistence.Conformance</AssemblyName>
   </PropertyGroup>
   <ItemGroup>
+    <InternalsVisibleTo Include="Elsa.Workflows.Engine.Partitions.Checks" />
+    <InternalsVisibleTo Include="Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.Conformance" />
+    <InternalsVisibleTo Include="Elsa.Workflows.Engine.Persistence.InMemory.Checks" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="../../TestSupport/Elsa.Workflows.Engine.TestSupport.csproj" />
     <Using Include="Elsa.Workflows.Engine.TestSupport" />
   </ItemGroup>

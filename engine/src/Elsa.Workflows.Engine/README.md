@@ -16,4 +16,9 @@ The workflow engine without a database.
 - `Partitions`: which node owns which runs, how a run is loaded, and the hints that wake a node.
 - `Nodes`: the schedule and lifetime of a node.
 
+What is public: the storage contract in `Actors` and `Durable` (`IEngineStoreProvider`, `IEngineStore`, `IWorkerStore`,
+experimental in 4.0), and the rows, messages, formats and errors that a store reads and writes. The worker, its turns,
+the hosts and the partition balancing are internal. The stores in this repository reach them through
+`InternalsVisibleTo`; a store written elsewhere cannot run the engine in 4.0.
+
 [What the engine's packages do](https://github.com/elsa-workflows/elsa-foundation/blob/main/engine/README.md)

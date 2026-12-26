@@ -4,7 +4,7 @@ using Durable = Elsa.Workflows.Engine.Durable;
 namespace Elsa.Workflows.Engine.Persistence.InMemory;
 
 /// <summary>Composes a public actor against a test's in-memory store.</summary>
-public sealed class InMemoryActorFixture(Elsa.Workflows.Engine.Durable.InMemoryStore store, string ingressNode, int pageSize,
+internal sealed class InMemoryActorFixture(Elsa.Workflows.Engine.Durable.InMemoryStore store, string ingressNode, int pageSize,
     Func<BoundScope, string, bool>? authorizeOperator = null)
 {
     public IIngress Ingress { get; } = new InMemoryIngress(store, new Elsa.Workflows.Engine.Durable.Requests(ingressNode), ingressNode, authorizeOperator);

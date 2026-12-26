@@ -5,7 +5,7 @@ namespace Elsa.Workflows.Engine.Persistence.InMemory;
 
 /// <summary>Lets a check run several actor types in one worker: dispatch by the stored model key, or by the start when
 /// the turn creates the row. Any other model goes to the fallback type.</summary>
-public sealed class ActorTypeRouter(IActorType fallback, IReadOnlyDictionary<string, IActorType> types) : IActorType
+internal sealed class ActorTypeRouter(IActorType fallback, IReadOnlyDictionary<string, IActorType> types) : IActorType
 {
     private IActorType For(string? model) => model is not null && types.TryGetValue(model, out var type) ? type : fallback;
 

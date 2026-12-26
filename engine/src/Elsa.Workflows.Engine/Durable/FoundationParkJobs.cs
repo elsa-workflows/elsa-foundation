@@ -9,7 +9,7 @@ internal sealed record ParkJobOpen(IReadOnlyList<ParkJobRecipe> Recipes, string?
     string? Restarts, IReadOnlyList<InboxKey> Pending, IReadOnlyList<InboxKey> Retained,
     IReadOnlyList<InboxKey> RecalledDeadlines, IReadOnlyList<ParkTimerRearm> DeadlineRearms, IReadOnlyList<Message> Writes, long Bytes);
 
-public sealed partial class InMemoryStore
+internal sealed partial class InMemoryStore
 {
     private const int JobDispositionEntryBytes = 40;
 
