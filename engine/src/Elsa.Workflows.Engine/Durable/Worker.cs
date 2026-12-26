@@ -137,8 +137,8 @@ public sealed record WorkerOptions
 /// turn did to one committer. Its <see cref="DurableHost"/> activates it for the runtime, which takes the fence; it is
 /// then the scope's <see cref="IScopeActivation"/>, and gives the scope up when disposed.
 /// It is a single-threaded state machine. A pass (<see cref="RunAsync"/>) is <see cref="PollAsync"/> when woken,
-/// <see cref="LoadAsync"/>, <see cref="MeetAsync"/>, <see cref="RunTurn"/> for every instance that is ready, and
-/// <see cref="FlushAsync(CancellationToken)"/>. The simulation calls those pieces one at a time, in any order, and
+/// <see cref="LoadAsync"/>, <see cref="MeetAsync"/>, <see cref="RunTurn"/> for the ready instances that fit its budget of
+/// turns and of time, and <see cref="FlushAsync(CancellationToken)"/>. The simulation calls those pieces one at a time, in any order, and
 /// decides when. Nothing here reads a clock but the one in <see cref="WorkerOptions.Monotonic"/>, starts a thread or
 /// picks at random.
 /// </summary>
@@ -547,7 +547,7 @@ public sealed partial class Worker : IScopeActivation, ITurnServices
 
     /// <summary>
     /// One pass, as the hosts drive a worker: read the inbox if woken, load, read kept events, run a budget of
-    /// ready turns in rotating order, and flush. Zero when the pass found work or received a job result. Otherwise,
+    /// ready turns in rotating order for a quarter of the lease at most, and flush. Zero when the pass found work or received a job result. Otherwise,
     /// return the next delay, capped at a third of the lease so the host can observe completed passes. Null means the scope is
     /// no longer held. A cancelled token stops before the next turn or flush and leaves pending work for a later pass.
     /// </summary>
@@ -665,10 +665,14 @@ public sealed partial class Worker : IScopeActivation, ITurnServices
         await MeetAsync(cancellationToken);
         if (cancellationToken.IsCancellationRequested) return Owns ? TimeSpan.Zero : null;
         var turns = RefreshPassTurns(cancellationToken);
+        // The host renews the lease only while passes complete within it, and the commit of these turns is still to come. So the
+        // turns of one pass get a share of the lease; those that are left stay ready for the next pass.
+        var turnsUntil = _options.Monotonic() + PassShare;
         for (var i = 0; i < turns && !cancellationToken.IsCancellationRequested; i++)
         {
             if (RotatePassTurn() is not { } id) break;
             RunTurn(id, cancellationToken);
+            if (_options.Monotonic() >= turnsUntil) break;
         }
         if (!cancellationToken.IsCancellationRequested)
         {
@@ -3299,11 +3303,17 @@ public sealed partial class Worker : IScopeActivation, ITurnServices
         if (generation == _generation) _flushing = false;
     }
 
+    /// <summary>
+    /// The milliseconds that the turns of a pass may take, and its commit: a quarter of the lease each. The pass has to
+    /// complete within the lease, and the other half is for its reads and for a turn or a commit that takes longer than its share.
+    /// </summary>
+    private long PassShare => (long)_options.Lease.TotalMilliseconds / 4;
+
     // A commit that outlasts the lease is lost, and one of the same size would be lost again. The lease also has to cover the rest of the pass,
-    // so a commit that takes a quarter of it is already too large. Marks alone cost little, so they do not show that the database can take more.
+    // so a commit that takes its share of it is already too large. Marks alone cost little, so they do not show that the database can take more.
     private void SizeNextFlush(int turns, int marks, long milliseconds, bool landed)
     {
-        if (milliseconds > _options.Lease.TotalMilliseconds / 4) _flushLimit = Math.Max(1, _flushLimit / 2);
+        if (milliseconds > PassShare) _flushLimit = Math.Max(1, _flushLimit / 2);
         else if (landed && turns > 0 && Math.Max(turns, marks) == _flushLimit) _flushLimit = Math.Min(_options.MaxBatch, _flushLimit * 2);
     }
 
