@@ -145,7 +145,7 @@ internal static class NodeLeaseChecks
         now = 23_400;
         watchdog.Check();                   // a third of a lease later: left behind, but the caller can't go on
         var waited = ended.Count == 0;
-        now = 26_800;
+        now = 83_400;
         watchdog.Check();
         var left = watchdog.LeftBehind;
         resume.Set();
@@ -172,7 +172,7 @@ internal static class NodeLeaseChecks
         watchdog.Check();                   // twice the lease: closed
         now = 23_400;
         watchdog.Check();                   // a third of a lease later: left behind, but the caller can't go on
-        now = 26_800;
+        now = 83_400;
         var failed = false;
         try { watchdog.Check(); }
         catch (InvalidOperationException) { failed = watchdog.Ended == 0; }

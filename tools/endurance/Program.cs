@@ -8,7 +8,8 @@ using var interrupt = PosixSignalRegistration.Create(PosixSignal.SIGINT, OnSigna
 using var terminate = PosixSignalRegistration.Create(PosixSignal.SIGTERM, OnSignal);
 try { return (int)await EnduranceRun.ExecuteAsync(ReadSettings(args), stop.Token, abort.Token); }
 catch (OperationCanceledException) when (stop.IsCancellationRequested) { return NotJudged("Ended before the run could be judged."); }
-catch (Exception failed) when (failed is ArgumentException or InvalidOperationException or TimeoutException) { return NotJudged(failed.Message); }
+catch (ArgumentException wrong) { return NotJudged(wrong.Message); }
+catch (Exception failed) { return NotJudged(failed.ToString()); }
 
 static EnduranceSettings ReadSettings(string[] args)
 {

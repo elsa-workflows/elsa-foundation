@@ -91,7 +91,7 @@ internal sealed class PostgresServer : IAsyncDisposable
     private static string ContainerName(int port) => $"elsa-endurance-{port}";
 
     private static string Connection(int port, string database, string application) =>
-        $"Host=127.0.0.1;Port={port};Username=postgres;Password={Password};Database={database};Application Name={application}";
+        $"Host=127.0.0.1;Port={port};Username=postgres;Password={Password};Database={database};Application Name={application};Tcp Keepalive=true;Tcp Keepalive Time=60;Tcp Keepalive Interval=10";
 
     private async Task WaitUntilReadyAsync(string database)
     {

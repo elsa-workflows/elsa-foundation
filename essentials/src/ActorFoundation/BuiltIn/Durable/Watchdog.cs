@@ -4,15 +4,16 @@ namespace Kernel.Durable;
 
 /// <summary>
 /// The host's watchdog (ownership-and-fencing, "Liveness follows the Worker's passes"). It guards the owner-path store calls: commit, take,
-/// poll, load and heartbeat. It takes three steps, a third of a lease apart, when a call has outlasted twice the lease:
+/// poll, load and heartbeat. When a call has outlasted twice the lease, it takes three steps:
 /// <list type="number">
 /// <item>It cancels the call. The store closes its connection, and the server rolls the transaction back.</item>
-/// <item>It leaves the call behind. A driver can fail to return from a cancellation: Npgsql waits without a limit for the answer to its
-/// cancel request while the server is silent. The caller gets <see cref="Failure.Unknown"/>, as for any lost answer, so it drops what it had
-/// in memory and must take its partitions again under a new epoch. A commit that was already on its way lands before that take, which then
-/// reads it, or changes nothing.</item>
-/// <item>It ends the process, through <c>endProcess</c>, because the caller did not go on: the call blocks its thread, and nothing can take
-/// that back. In the Embedded profile, where the host process is the application, that is the application's policy.</item>
+/// <item>A third of a lease later it leaves the call behind. A driver can fail to return from a cancellation: Npgsql waits without a limit
+/// for the answer to its cancel request while the server is silent. The caller gets <see cref="Failure.Unknown"/>, as for any lost answer,
+/// so it drops what it had in memory and must take its partitions again under a new epoch. A commit that was already on its way lands before
+/// that take, which then reads it, or changes nothing.</item>
+/// <item>Six leases later it ends the process, through <c>endProcess</c>, when the caller still did not go on: the call blocks its thread, and
+/// nothing can take that back. It is that patient because a busy host can be slow to go on, and other hosts have its partitions by now. In
+/// the Embedded profile, where the host process is the application, this step is the application's policy.</item>
 /// </list>
 /// The host wraps its store with <see cref="Watch"/> and runs <see cref="RunAsync(Action{Exception}, CancellationToken)"/> beside its loops.
 /// </summary>
@@ -87,27 +88,25 @@ public sealed class Watchdog
     public int Check()
     {
         var now = _monotonic();
-        var (twice, grace) = ((long)(_lease.TotalMilliseconds * 2), (long)(_lease.TotalMilliseconds / 3));
+        var lease = (long)_lease.TotalMilliseconds;
         List<Call> closing = [], blocking = [];
         lock (_calls)
             foreach (var call in _calls)
-                if (call.ClosedAt is null && now - call.Started >= twice)
+                if (call.ClosedAt is null && now - call.Started >= 2 * lease)
                 {
                     call.ClosedAt = now;
                     closing.Add(call);
                 }
-                else if (call.LeftAt is null && now - call.ClosedAt >= grace)
+                else if (call.LeftAt is null && now - call.ClosedAt >= lease / 3)
                 {
                     call.LeftAt = now;
                     call.Leave.SetResult();
                 }
-                else if (!call.Ended && now - call.LeftAt >= grace) blocking.Add(call);
+                else if (!call.Ended && now - call.LeftAt >= 6 * lease) blocking.Add(call);
         foreach (var call in closing)
         {
             Interlocked.Increment(ref _closed);
-            // On a thread of its own, because an abort can throw, or block for as long as the server is silent.
-            _ = Task.Factory.StartNew(() => { try { call.Close.Cancel(); } catch (Exception) { /* the next step covers it */ } },
-                CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
+            StoreCallCancellation.Start(call.Close);
         }
         if (blocking.Count > 0)
         {

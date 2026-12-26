@@ -13,11 +13,12 @@ namespace Kernel.EntityFramework;
 /// </summary>
 internal static class PostgresFormatHold
 {
+    /// <summary>How long a transaction of the engine may idle before PostgreSQL ends it.</summary>
+    internal static readonly long LongestIdleMilliseconds = (long)Defaults.Lease.TotalMilliseconds;
+
     // A host that loses power or its network can't tell PostgreSQL that its transaction is over. Without a limit the transaction keeps its
     // locks for as long as TCP takes to notice, which is hours, and the host that takes over waits for them. An owner that idles for a lease has
     // lost its partitions anyway.
-    internal static readonly long LongestIdleMilliseconds = (long)Defaults.Lease.TotalMilliseconds;
-
     private static readonly string LimitIdleTime = FormattableString.Invariant(
         $"pg_catalog.set_config('idle_in_transaction_session_timeout', '{LongestIdleMilliseconds}', true)");
 
