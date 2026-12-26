@@ -164,13 +164,14 @@ public sealed class InputOrderTests
         var slot = Recovering();
         var released = Row("a", seq: 9, seenAt: 1, releasedBy: Release);
         var arrived = Row("b", seq: 1, seenAt: 1);
+        var arrivedLater = Row("c", seq: 3, seenAt: 1);
         var jobCompletedHere = Row(Kinds.JobFinished, seq: 2, seenAt: 1);
         jobCompletedHere.CompletedOrder = 1;        // in inbox order a job that completed here is first
-        List<Delivery> inputs = [arrived, jobCompletedHere, released];
+        List<Delivery> inputs = [arrivedLater, released, arrived, jobCompletedHere];
 
         inputs.Sort((left, right) => InputOrder.CompareRecoveryInputs(left, right, slot));
 
-        Assert.Equal([released, jobCompletedHere, arrived], inputs);
+        Assert.Equal([released, jobCompletedHere, arrived, arrivedLater], inputs);
     }
 
     [Fact]
@@ -199,6 +200,12 @@ public sealed class InputOrderTests
         Assert.True(InputOrder.WithheldByDrain(Row("new", seq: 2, seenAt: 1), slot));
         Assert.True(InputOrder.WithheldByDrain(Row("old", seq: 3, seenAt: 1, releasedBy: Release with { Generation = 3 }), slot));
         Assert.False(InputOrder.WithheldByDrain(Row(Kinds.Terminate, seq: 4, seenAt: 1), slot));
+    }
+
+    [Fact]
+    public void A_job_ticket_that_the_recovery_released_does_not_wait_although_it_is_not_an_input()
+    {
+        Assert.False(InputOrder.WithheldByDrain(Row(Kinds.Job, seq: 1, seenAt: 1, releasedBy: Release), Recovering()));
     }
 
     [Fact]
