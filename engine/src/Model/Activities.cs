@@ -58,7 +58,7 @@ public sealed class GraphActivity : CompositeActivity, IExitBoundary
             else inputs[input.Name] = null;
         }
         var inputScope = context.CreateLexicalScope(inputs);
-        var variables = graph.Variables.ToDictionary(v => v.Name, v => v.Value is { } value ? context.EvaluateInScope(value, inputScope, closed: true) : null, StringComparer.Ordinal);
+        var variables = graph.Variables.ToDictionary(v => v.Name, v => v.Value is { } value ? context.EvaluateInScope(value, inputScope) : null, StringComparer.Ordinal);
         var scope = context.CreateLexicalScope(variables, inputScope);
         context.SetState(new GraphState(scope));
         context.ScheduleInScope(context.Children[0], scope);
@@ -140,7 +140,7 @@ public sealed class GraphActivity : CompositeActivity, IExitBoundary
             foreach (var output in graph.Outputs)
             {
                 if (output.Value is { } mapping)
-                    outputs[output.Name] = ReadBoundaryMember("output", output.Name, () => context.EvaluateInScope(mapping, state.Scope, closed: true));
+                    outputs[output.Name] = ReadBoundaryMember("output", output.Name, () => context.EvaluateInScope(mapping, state.Scope));
                 else if (state.Assigned?.TryGetValue(output.Name, out var assigned) == true) outputs[output.Name] = assigned?.DeepClone();
                 else if (output.Required)
                 {

@@ -1,8 +1,8 @@
 # Elsa Foundation architecture tour
 
-The published Essentials server runs Native and Flowchart workflows on the built-in Actor
-Foundation. The stock Workbench source configuration uses the same engine. The default switch
-(K13) is published, and K14 removes the earlier engine from the active source tree. See the
+The published Essentials server runs Native and Flowchart workflows on the workflow engine. The stock
+Workbench source configuration uses the same engine. The default switch (K13) is published, and K14
+removes the earlier engine from the active source tree. See the
 [K13 publication receipt](https://github.com/elsa-workflows/elsa-foundation/issues/4229#issuecomment-7231238178)
 and [program #4229](https://github.com/elsa-workflows/elsa-foundation/issues/4229).
 
@@ -40,7 +40,7 @@ flowchart LR
 Layers 1 and 2 are in the project `Elsa.Workflows.Engine`; the [engine overview](../engine/README.md) lists the others.
 Layer 3 uses the [engine contracts](../engine/src/Contracts/README.md)
 through the [workflow actor](../engine/src/Model/README.md).
-SQLite hosts use one process per file. PostgreSQL supplies database-backed ownership. The Actor
+SQLite hosts use one process per file. PostgreSQL supplies database-backed ownership. The engine
 store and the module stores for definitions, publications and identity have separate connections
 or paths. See the [Essentials deployment settings](../docker/profiles/essentials/README.md#workflow-execution).
 
@@ -57,8 +57,8 @@ domains connect, read [seams and bridges](seams.md).
 
 | Pattern | In one line | Example |
 |---|---|---|
-| **Feature inheritance** | A feature builds on another when the relationship is explicit and stable. | Actor workflow hosting depends on the retained Runtime API feature. |
-| **Replacement** | A consumer selects the implementation of a contract. | An Actor host selects SQLite or PostgreSQL for its store. |
+| **Feature inheritance** | A feature builds on another when the relationship is explicit and stable. | Engine workflow hosting depends on the retained Runtime API feature. |
+| **Replacement** | A consumer selects the implementation of a contract. | An engine host selects SQLite or PostgreSQL for its store. |
 | **Contribution** | Consumers add implementations that the owner aggregates. | Module authors contribute startup tasks to the shell's task registry. |
 | **Events** | One `IEvent` concept; the delivery strategy defines how it is delivered. | A domain publishes an event without knowing who listens. |
 | **Startup tasks** | Composition and registry population that happen at start-up. | Filling a registry from contributed descriptors when the shell starts. |

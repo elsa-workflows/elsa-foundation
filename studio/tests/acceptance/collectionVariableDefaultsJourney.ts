@@ -204,7 +204,7 @@ export async function collectionVariableDefaultsJourney(page: Page, info: TestIn
     };
     const instancePath = `/runtime/workflows/instances/${run.workflowExecutionId}`;
     await expect.poll(async () => {
-      // An accepted Actor execution can precede its first committed turn.
+      // An accepted engine execution can precede its first committed turn.
       const response = await page.request.get(`${base}${instancePath}`);
       if (response.status() === 404) return "NotRecordedYet";
       expect(response.status(), `GET ${instancePath}`).toBe(200);

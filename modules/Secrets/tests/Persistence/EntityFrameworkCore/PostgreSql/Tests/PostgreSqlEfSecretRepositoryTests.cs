@@ -8,7 +8,6 @@ using Elsa.Secrets.Persistence.EntityFrameworkCore;
 using Elsa.Secrets.Persistence.EntityFrameworkCore.Stores;
 using Elsa.Secrets.Persistence.EntityFrameworkCore.Tests.Support;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Migrations;
 using Npgsql;
@@ -94,16 +93,14 @@ public sealed class PostgreSqlEfSecretRepositoryTests(PostgresContainerFixture f
     /// <summary>
     /// The whole out-of-process operator path against a live PostgreSQL server (#1878): the real
     /// <c>dotnet elsa persistence</c> tool — a separate process, against a built host's output — applies this
-    /// module's compiled migrations, refuses to exit 0 while the projection reindex it declares is still
-    /// outstanding, runs that repair under <c>post-migrate</c>, and leaves a database a fresh runtime
-    /// <c>Validate</c> accepts. Before #1878 this drove <c>tools/ef/dual-migrate.sh</c>.
+    /// module's compiled migrations, and leaves a database that takes a secret and that both the tool and a fresh runtime
+    /// <c>Validate</c> accept.
     /// </summary>
     /// <remarks>
     /// The connection hygiene is the reason this stays a real subprocess against a real server rather than an
     /// in-process call: a driver, not this repository's code, is what would echo a credential back, and only a
     /// live connection produces one. Both transports the tool accepts are exercised — the value in the child's
-    /// environment, then the value on its stdin — and both streams are checked on the refusal as well as on the
-    /// success, because a refusal message is exactly where an echoed connection string would surface.
+    /// environment, then the value on its stdin — and both streams are checked before anything else about the run.
     /// </remarks>
     [SkippableFact]
     public async Task Real_operator_apply_then_fresh_runtime_validate_uses_the_postgres_artifact()
@@ -128,123 +125,31 @@ public sealed class PostgreSqlEfSecretRepositoryTests(PostgresContainerFixture f
         AssertNothingSensitiveWasWritten(installed, connectionString, "apply");
         Assert.True(installed.ExitCode == EfToolingExitCode.Success, installed.Describe());
 
-        byte[] originalToken;
         await using (var writer = CreateContext(connectionString))
         {
             Assert.Equal(writer.Database.GetMigrations(), await writer.Database.GetAppliedMigrationsAsync());
             Assert.True(await TableExistsAsync(writer, SecretsEfModule.TableName));
             Assert.True(await TableExistsAsync(writer, SecretsEfModule.HistoryTableName));
 
-            // A row whose lookup key an older .NET casing table wrote.
-            var secret = Secret("tenant-a", "legacy.postgres.projection", "value");
-            secret.TypeName = "\u019B";
-            var record = (SecretDocument.FromSecret(secret) with { TypeNameLookupKey = "\u019B" }).ToRecord();
-            writer.Secrets.Add(record);
-            await writer.SaveChangesAsync();
-            originalToken = record.ConcurrencyToken.ToArray();
+            Assert.True(await new EfSecretRepository(writer).TryAddAsync(Secret("tenant-a", "payments.api", "value")));
         }
 
-        var applied = PersistenceCliProcessRunner.Run(
-            "apply",
-            Provider,
-            connectionString,
-            ConnectionTransport.Environment);
-        AssertNothingSensitiveWasWritten(applied, connectionString, "apply");
-
-        // A refusal, not a failure to apply: the schema is current and the declared data repair did not
-        // run by itself. Exiting 0 here would tell an operator the database was ready when it is not.
-        Assert.Equal(EfToolingExitCode.NegativeResult, applied.ExitCode);
-        Assert.Contains("post-migration-required", applied.Error, StringComparison.Ordinal);
-        Assert.Contains(nameof(SecretsProjectionReindex), applied.Error, StringComparison.Ordinal);
-        Assert.Contains(
-            EfPostMigrationActions.CommandFor(PersistenceCliProcessRunner.Module, Provider),
-            applied.Error,
-            StringComparison.Ordinal);
-
-        await using (var afterApply = CreateContext(connectionString))
-        {
-            // The repair genuinely did not run: a row quietly reindexed by the audit would look exactly
-            // like a healthy apply from here on.
-            Assert.Equal("\u019B", (await afterApply.Secrets.AsNoTracking().SingleAsync()).TypeNameLookupKey);
-        }
-
-        var repaired = PersistenceCliProcessRunner.Run(
-            "post-migrate",
+        var validated = PersistenceCliProcessRunner.Run(
+            "validate",
             Provider,
             connectionString,
             ConnectionTransport.Stdin);
-        AssertNothingSensitiveWasWritten(repaired, connectionString, "post-migrate");
-
-        Assert.True(repaired.ExitCode == EfToolingExitCode.Success, repaired.Describe());
-        Assert.Contains(PersistenceCliProcessRunner.Module, repaired.Output, StringComparison.Ordinal);
-        Assert.Contains(nameof(SecretsProjectionReindex), repaired.Output, StringComparison.Ordinal);
-        // The count, not just the name: the action appears under DECLARED whether or not it ran, and
-        // "nothing required" on a database that still needs repairing is the report this must never give.
-        Assert.Contains("1 post-migration action(s) ran", repaired.Output, StringComparison.Ordinal);
+        AssertNothingSensitiveWasWritten(validated, connectionString, "validate");
+        Assert.True(validated.ExitCode == EfToolingExitCode.Success, validated.Describe());
 
         await using var context = CreateContext(connectionString);
         Assert.Equal(EfProviderNames.PostgreSql, context.Database.ProviderName);
         Assert.Same(typeof(SecretsPostgreSqlDbContext).Assembly, context.GetService<IMigrationsAssembly>().Assembly);
-        var row = await context.Secrets.AsNoTracking().SingleAsync();
-        Assert.Equal("\uA7DC", row.TypeNameLookupKey);
-        Assert.Equal("\uA7DC", SecretDocument.Parse(row.Payload).TypeNameLookupKey);
-        Assert.Equal(originalToken, row.ConcurrencyToken);
+        Assert.NotNull(await new EfSecretRepository(context).FindAsync("tenant-a", "payments.api"));
         await EfDatabaseMigrator.ApplyAsync(
             context,
             SecretsPostgreSqlDbContext.ExpectedProviderName,
             EfMigratePolicy.Validate);
-    }
-
-    [SkippableFact]
-    public async Task Projection_reindex_rejects_a_concurrent_postgres_writer_without_overwriting_it()
-    {
-        Skip.IfNot(fixture.IsAvailable, fixture.SkipReason ?? "Docker unavailable.");
-        var connectionString = await fixture.CreateIsolatedDatabaseAsync();
-        await using (var setup = CreateContext(connectionString))
-        {
-            await EfDatabaseMigrator.ApplyAsync(setup, SecretsPostgreSqlDbContext.ExpectedProviderName);
-            var legacySecret = Secret("tenant-a", "legacy.concurrent.projection", "value");
-            legacySecret.TypeName = "\u019B";
-            var current = SecretDocument.FromSecret(legacySecret);
-            setup.Secrets.Add((current with { TypeNameLookupKey = "\u019B" }).ToRecord());
-            await setup.SaveChangesAsync();
-        }
-
-        var concurrentWriter = new ConcurrentSecretWriterInterceptor(connectionString);
-        await using (var repair = CreateContext(connectionString, concurrentWriter))
-        {
-            await Assert.ThrowsAsync<DbUpdateConcurrencyException>(() =>
-                SecretsProjectionContract.ReindexAsync(repair));
-        }
-
-        await using var verify = CreateContext(connectionString);
-        var stored = await verify.Secrets.AsNoTracking().SingleAsync();
-        Assert.Equal("Concurrent writer", SecretDocument.Parse(stored.Payload).Secret.DisplayName);
-        Assert.Equal(concurrentWriter.ConcurrencyToken, stored.ConcurrencyToken);
-    }
-
-    [SkippableFact]
-    public async Task Projection_reindex_uses_translatable_keyset_pages_on_postgres()
-    {
-        Skip.IfNot(fixture.IsAvailable, fixture.SkipReason ?? "Docker unavailable.");
-        var connectionString = await fixture.CreateIsolatedDatabaseAsync();
-        await using var context = CreateContext(connectionString);
-        await EfDatabaseMigrator.ApplyAsync(context, SecretsPostgreSqlDbContext.ExpectedProviderName);
-
-        const string legacyRuntimeKey = "\u019B";
-        for (var index = 0; index < 101; index++)
-        {
-            var current = SecretDocument.FromSecret(Secret("tenant-a", $"keyset.{index:D3}", "value"));
-            context.Secrets.Add((current with { TypeNameLookupKey = legacyRuntimeKey }).ToRecord());
-        }
-
-        await context.SaveChangesAsync();
-        context.ChangeTracker.Clear();
-
-        Assert.Equal(101, await SecretsProjectionContract.ReindexAsync(context));
-        await SecretsProjectionContract.EnsureCurrentAsync(context);
-        var expectedTypeKey = SecretsSearchKeys.LookupKey(SecretTypeNames.Text);
-        Assert.Equal(101, await context.Secrets.CountAsync(record => record.TypeNameLookupKey == expectedTypeKey));
     }
 
     [SkippableFact]
@@ -259,16 +164,7 @@ public sealed class PostgreSqlEfSecretRepositoryTests(PostgresContainerFixture f
         await SecretNameReuseScenario.RunAsync(context, bypass);
     }
 
-    private static SecretsPostgreSqlDbContext CreateContext(
-        string connectionString,
-        params IInterceptor[] interceptors)
-    {
-        var builder = Options(connectionString);
-        if (interceptors.Length > 0)
-            builder.AddInterceptors(interceptors);
-
-        return new SecretsPostgreSqlDbContext(builder.Options);
-    }
+    private static SecretsPostgreSqlDbContext CreateContext(string connectionString) => new(Options(connectionString).Options);
 
     private static DbContextOptionsBuilder<SecretsPostgreSqlDbContext> Options(string connectionString) =>
         new DbContextOptionsBuilder<SecretsPostgreSqlDbContext>()
@@ -308,32 +204,6 @@ public sealed class PostgreSqlEfSecretRepositoryTests(PostgresContainerFixture f
     private static bool ContainsSensitiveConnectionData(string text, string connectionString, string? password) =>
         text.Contains(connectionString, StringComparison.Ordinal) ||
         (!string.IsNullOrEmpty(password) && text.Contains(password, StringComparison.Ordinal));
-
-    private sealed class ConcurrentSecretWriterInterceptor(string connectionString) : SaveChangesInterceptor
-    {
-        private bool hasRun;
-
-        public byte[]? ConcurrencyToken { get; private set; }
-
-        public override async ValueTask<InterceptionResult<int>> SavingChangesAsync(
-            DbContextEventData eventData,
-            InterceptionResult<int> result,
-            CancellationToken cancellationToken = default)
-        {
-            if (hasRun)
-                return result;
-
-            hasRun = true;
-            await using var writer = CreateContext(connectionString);
-            var record = await writer.Secrets.SingleAsync(cancellationToken);
-            var secret = SecretDocument.Parse(record.Payload).Secret;
-            secret.DisplayName = "Concurrent writer";
-            SecretDocument.FromSecret(secret).CopyProjectionsTo(record);
-            await writer.SaveChangesAsync(cancellationToken);
-            ConcurrencyToken = record.ConcurrencyToken.ToArray();
-            return result;
-        }
-    }
 
     private static Secret Secret(
         string tenantId,

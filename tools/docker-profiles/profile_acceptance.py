@@ -18,13 +18,13 @@ class ProfileRequestError(RuntimeError):
         self.status = status
 
 
-def actor_activity_completions(request_json, instance, execution_id, artifact_id, source_reference_id, version_id=None):
+def activity_completions(request_json, instance, execution_id, artifact_id, source_reference_id, version_id=None):
     expected = {"workflowExecutionId": execution_id, "artifactId": artifact_id,
                 "sourceReferenceId": source_reference_id}
     if version_id is not None:
         expected["definitionVersionId"] = version_id
     if any(instance.get(field) != value for field, value in expected.items()):
-        raise RuntimeError(f"Unexpected published executable or source for actor run: {instance}")
+        raise RuntimeError(f"Unexpected published executable or source for run: {instance}")
 
     path = f"/runtime/workflows/instances/{quote(execution_id, safe='')}/history"
     query = {"name": "ActivityCompleted", "limit": 100}
@@ -33,17 +33,17 @@ def actor_activity_completions(request_json, instance, execution_id, artifact_id
     while True:
         history = request_json(f"{path}?{urlencode(query)}")
         if history["coverage"]["policyId"] != "engine-activity-journal-v1":
-            raise RuntimeError(f"Expected canonical Actor History: {history}")
+            raise RuntimeError(f"Expected canonical engine History: {history}")
         completions.extend(item for item in history["items"]
                            if item["workflowExecutionId"] == execution_id and item["name"] == "ActivityCompleted"
                            and item["commitId"] and item["sequence"] > 0)
         cursor = history.get("nextContinuationToken")
         if cursor is None:
             if not history["scopeComplete"]:
-                raise RuntimeError(f"Actor History did not complete the retained scope: {history}")
+                raise RuntimeError(f"Engine History did not complete the retained scope: {history}")
             return completions
         if cursor in cursors:
-            raise RuntimeError(f"Actor History repeated a continuation for {execution_id}")
+            raise RuntimeError(f"Engine History repeated a continuation for {execution_id}")
         cursors.add(cursor)
         query["cursor"] = cursor
 
@@ -72,7 +72,7 @@ def execute(request_json, artifact_id, source_reference_id, version_id=None):
         if instance["status"] in ("Faulted", "Cancelled") or instance["incidentCount"]:
             raise RuntimeError(f"Workflow {execution_id} did not complete successfully: {details}")
         if instance["status"] in ("Completed", "Finished"):
-            completed = actor_activity_completions(
+            completed = activity_completions(
                 request_json, instance, execution_id, artifact_id, source_reference_id, version_id)
             nodes = sorted({item["executableNodeId"] for item in completed})
             return {"executionId": execution_id, "status": instance["status"], "executedNodes": nodes}

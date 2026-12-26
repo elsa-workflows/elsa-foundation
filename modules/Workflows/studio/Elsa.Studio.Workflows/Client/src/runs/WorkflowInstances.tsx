@@ -218,7 +218,7 @@ export function WorkflowInstanceDetailsWorkbench({ context, ai, assistant, expre
         }
         return { value: details, terminal: isTerminalExecution(details.instance.status) };
       } catch (error) {
-        // An accepted published Run can return 404 until the first Actor commit is visible.
+        // An accepted published Run can return 404 until the first engine commit is visible.
         if (!isHttpStatus(error, 404) || !pending || pending.confirmed || Date.now() >= pending.deadline) throw error;
         return { value: null, terminal: false };
       }

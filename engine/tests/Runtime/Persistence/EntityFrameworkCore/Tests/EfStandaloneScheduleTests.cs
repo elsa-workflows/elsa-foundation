@@ -59,8 +59,6 @@ public sealed class EfStandaloneScheduleTests
         await host.WriteAsync(1, StandaloneScheduleAction.Replace, generation: 1, next: Now.AddDays(-2));
         var schedule = (await host.Schedules.FindAsync(host.Id))!;
         Assert.Null(schedule.ArtifactId); Assert.Null(schedule.ExecutableNodeId); Assert.Null(schedule.StimulusType); Assert.Null(schedule.StimulusHash);
-        Assert.Equal(RuntimeOperationalStateEfModule.StandaloneScheduleSchemaVersion,
-            (await host.Context.RecurringTriggerSchedules.AsNoTracking().SingleAsync()).SchemaVersion);
         var claim = Assert.Single(await host.Schedules.ClaimDueAsync(new("pump", Now, TimeSpan.FromMinutes(1), 10)));
         await host.WriteAsync(2, StandaloneScheduleAction.Deactivate);
         Assert.False(await host.Schedules.SettleClaimAsync(claim, Now.AddMinutes(5)));

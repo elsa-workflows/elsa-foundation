@@ -337,7 +337,7 @@ public sealed class ImportedReusableVariableWriteTests
             }
             Assert.Contains(run.Activities, state =>
                 state.ActivityType == Elsa3ImportHost.Required(reusable, "activityTypeKey") && state.Status == ActivityExecutionStatus.Completed);
-            // The Actor timeline carries no outcome names. The body's decision reads the discounted total, so the one
+            // The engine timeline carries no outcome names. The body's decision reads the discounted total, so the one
             // Complete it reaches is the Approved one.
             var complete = Assert.Single(run.Activities, state => state.ActivityType == "Elsa.Complete");
             Assert.Equal(approved, complete.ExecutableNodeId);

@@ -1429,7 +1429,7 @@
           "Microsoft.EntityFrameworkCore.Relational": "[10.0.10, )"
         }
       },
-      "elsa.decisions.workflows.actor": {
+      "elsa.decisions.workflows": {
         "type": "Project",
         "dependencies": {
           "CShells.Abstractions": "[0.0.36, )",
@@ -2177,7 +2177,7 @@
           "Elsa.Decisions.Api": "[4.0.0-dev, )",
           "Elsa.Decisions.Design": "[4.0.0-dev, )",
           "Elsa.Decisions.Persistence.EntityFrameworkCore": "[4.0.0-dev, )",
-          "Elsa.Decisions.Workflows.Actor": "[4.0.0-dev, )",
+          "Elsa.Decisions.Workflows": "[4.0.0-dev, )",
           "Elsa.Diagnostics.ConsoleLogStreaming": "[4.0.0-dev, )",
           "Elsa.Diagnostics.OpenTelemetry": "[4.0.0-dev, )",
           "Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore": "[4.0.0-dev, )",

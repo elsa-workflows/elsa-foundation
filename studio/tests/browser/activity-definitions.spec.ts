@@ -1435,8 +1435,10 @@ test("Activity Definition Test Run separates Runtime rejection and reconciles am
   const details = dialog.locator("details.ad-test-run-details");
   await details.locator(":scope > summary").click();
   await expect(details.getByText("Rerun history (2)")).toBeVisible();
-  expect(state.testRunWrites).toBe(2);
-  expect(state.testRunReceiptLookups).toBeGreaterThanOrEqual(1);
+  // The server had no receipt, so Studio sent the same start again.
+  expect(state.testRunWrites).toBe(3);
+  expect(state.testRunReceiptLookups).toBe(1);
+  expect(state.testRunIdempotencyKeys[2]).toBe(state.testRunIdempotencyKeys[1]);
   expect(new Set(state.testRunIdempotencyKeys).size).toBe(2);
 });
 
@@ -2931,7 +2933,8 @@ async function mockActivityDefinitionAuthoring(page: Page) {
       inputs: Record<string, unknown>;
     };
     state.testRunWrites += 1;
-    state.testRunOrdinal += 1;
+    // The server starts one run per key.
+    if (!state.testRunIdempotencyKeys.includes(body.idempotencyKey)) state.testRunOrdinal += 1;
     state.lastTestRunRequest = body;
     state.testRunIdempotencyKeys.push(body.idempotencyKey);
     const status = state.testRunMode === "preparation-rejected" ? "ValidationRejected" : state.testRunMode === "dispatch-rejected" ? "DispatchRejected" : "DispatchAccepted";
@@ -2974,7 +2977,7 @@ async function mockActivityDefinitionAuthoring(page: Page) {
       return route.fulfill({
         status: 404,
         contentType: "application/problem+json",
-        body: JSON.stringify({ title: "Receipt not visible yet" })
+        body: JSON.stringify({ title: "Activity Test Run was not found" })
       });
     }
     await route.fulfill({

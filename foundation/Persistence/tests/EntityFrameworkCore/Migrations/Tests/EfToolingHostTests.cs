@@ -5,6 +5,7 @@ using Elsa.Events;
 using Elsa.Persistence.EntityFramework;
 using Elsa.Persistence.EntityFramework.Tooling;
 using Elsa.Secrets.Persistence.EntityFrameworkCore;
+using Elsa.Secrets.Persistence.EntityFrameworkCore.Entities;
 using Elsa.Workflows.Publishing;
 using Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
@@ -555,16 +556,7 @@ public sealed class EfToolingHostTests : IDisposable
         Assert.Equal("__EFMigrationsHistory_ElsaSecrets", module.GetProperty("historyTable").GetString());
         Assert.Equal("0", module.GetProperty("migrations").GetProperty("from").GetString());
         Assert.Empty(module.GetProperty("dependsOn").EnumerateArray());
-        // The declared action, not the empty array a build that could not describe one had to refuse.
-        var action = Assert.Single(module.GetProperty("postMigration").EnumerateArray());
-        Assert.Equal(["id", "kind", "requiredWhen", "audit", "run"], Keys(action));
-        Assert.Equal("SecretsProjectionReindex", action.GetProperty("id").GetString());
-        Assert.Equal("projection-reindex", action.GetProperty("kind").GetString());
-        Assert.Equal("legacy-projection-detected", action.GetProperty("requiredWhen").GetString());
-        Assert.Equal("SecretsProjectionContract.HasLegacyProjectionsAsync", action.GetProperty("audit").GetString());
-        Assert.Equal(
-            "dotnet elsa persistence post-migrate --modules Secrets --provider PostgreSql",
-            action.GetProperty("run").GetString());
+        Assert.Empty(module.GetProperty("postMigration").EnumerateArray());
 
         // The manifest's own hash is what a DBA and script-check compare, so it names the file it hashed.
         var sha = module.GetProperty("sha256").GetString();
@@ -922,6 +914,110 @@ public sealed class EfToolingHostTests : IDisposable
         AssertExit(EfToolingExitCode.ResolutionFailure, run);
         Assert.Equal("dependency-missing", run.Response.GetProperty("error").GetProperty("code").GetString());
         Assert.Equal(["'Acme.Gamma' depends on 'Acme.Missing', which is not in the selection."], Details(run.Response));
+    }
+
+    [Fact]
+    public async Task Script_describes_the_post_migration_action_a_module_declares()
+    {
+        var assembly = SyntheticEfModules.Build(
+            "Acme.Renaming.Modules",
+            new SyntheticModule("Acme.Renaming", "AcmeRenaming", PostgreSql: typeof(SecretsPostgreSqlDbContext), PostMigration: [typeof(RenameOldAction)]));
+        var output = Path.Join(root, "post-migration");
+        var request = ScriptRequest("PostgreSql", [], output) with
+        {
+            Selection = new() { Kind = "modules", Modules = ["Acme.Renaming"] },
+            Packages = [Package("Acme.Renaming.Modules")]
+        };
+
+        AssertExit(EfToolingExitCode.Success, await RunAsync(request, [assembly]));
+
+        using var manifest = JsonDocument.Parse(Artifact(output)["migration-plan.json"]);
+        var module = Assert.Single(manifest.RootElement.GetProperty("modules").EnumerateArray());
+        var action = Assert.Single(module.GetProperty("postMigration").EnumerateArray());
+        Assert.Equal(["id", "kind", "requiredWhen", "audit", "run"], Keys(action));
+        Assert.Equal("rename-old", action.GetProperty("id").GetString());
+        Assert.Equal("rename", action.GetProperty("kind").GetString());
+        Assert.Equal("old-name-found", action.GetProperty("requiredWhen").GetString());
+        Assert.Equal("RenameOldAction.AuditAsync", action.GetProperty("audit").GetString());
+        Assert.Equal(
+            "dotnet elsa persistence post-migrate --modules Acme.Renaming --provider PostgreSql",
+            action.GetProperty("run").GetString());
+    }
+
+    /// <summary>
+    /// The whole life of an action: a clean database needs none, <c>apply</c> and <c>validate</c> refuse a database that
+    /// needs it without touching a row, <c>post-migrate</c> runs it once, and both commands accept the database after that.
+    /// </summary>
+    [Fact]
+    public async Task A_required_post_migration_action_blocks_apply_and_validate_until_post_migrate_has_run_it()
+    {
+        // No first-party module declares an action, so this gives the Secrets module one.
+        var module = EfModuleCatalog.Find(Descriptors, "Secrets")! with { PostMigration = [typeof(RenameOldAction)] };
+        var connection = $"Data Source={Path.Join(root, "renaming.db")}";
+
+        Assert.Equal("pending-migrations", (await RefusedAsync("post-migrate")).Code);
+        await RunLiveAsync("apply");
+        Assert.Empty(await PostMigrateAsync());
+
+        await using (var context = Context())
+        {
+            context.Secrets.Add(new()
+            {
+                TenantId = "tenant-a", NormalizedName = "key", DisplayNameSearchKey = "OLD", SchemaVersion = SecretsEfModule.SchemaVersion
+            });
+            await context.SaveChangesAsync();
+        }
+
+        foreach (var command in new[] { "apply", "validate" })
+        {
+            var refusal = await RefusedAsync(command);
+            Assert.Equal(EfToolingExitCode.NegativeResult, refusal.ExitCode);
+            Assert.Equal("post-migration-required", refusal.Code);
+            var detail = Assert.Single(refusal.Details);
+            Assert.Contains("rename-old", detail, StringComparison.Ordinal);
+            Assert.Contains("dotnet elsa persistence post-migrate --modules Secrets --provider Sqlite", detail, StringComparison.Ordinal);
+            Assert.Equal("OLD", await DisplayNameAsync());
+        }
+
+        Assert.Equal(["rename-old"], await PostMigrateAsync());
+        Assert.Equal("NEW", await DisplayNameAsync());
+        await RunLiveAsync("apply");
+        await RunLiveAsync("validate");
+
+        Task<EfToolingResponse> RunLiveAsync(string command) =>
+            EfToolingHost.RunLiveModulesAsync([module], command, "Sqlite", null, connection, () => { }, new EfMigrateOptions(), CancellationToken.None);
+
+        Task<EfToolingRefusal> RefusedAsync(string command) => Assert.ThrowsAsync<EfToolingRefusal>(() => RunLiveAsync(command));
+
+        async Task<IReadOnlyList<string>> PostMigrateAsync()
+        {
+            var report = Assert.Single((await RunLiveAsync("post-migrate")).PostMigrate!.Modules);
+            Assert.Equal(["rename-old"], report.Declared);
+            return report.Ran;
+        }
+
+        SecretsSqliteDbContext Context() => new(new DbContextOptionsBuilder<SecretsSqliteDbContext>().UseSqlite(connection).Options);
+
+        async Task<string> DisplayNameAsync()
+        {
+            await using var context = Context();
+            return (await context.Secrets.AsNoTracking().SingleAsync()).DisplayNameSearchKey;
+        }
+    }
+
+    private sealed class RenameOldAction : IEfPostMigrationAction
+    {
+        public string Id => "rename-old";
+        public string Kind => "rename";
+        public string RequiredWhen => "old-name-found";
+        public string Audit => "RenameOldAction.AuditAsync";
+
+        public Task<bool> AuditAsync(DbContext context, CancellationToken cancellationToken = default) => Old(context).AnyAsync(cancellationToken);
+
+        public Task RunAsync(DbContext context, CancellationToken cancellationToken = default) =>
+            Old(context).ExecuteUpdateAsync(row => row.SetProperty(secret => secret.DisplayNameSearchKey, "NEW"), cancellationToken);
+
+        private static IQueryable<SecretRecord> Old(DbContext context) => context.Set<SecretRecord>().Where(secret => secret.DisplayNameSearchKey == "OLD");
     }
 
     /// <summary>

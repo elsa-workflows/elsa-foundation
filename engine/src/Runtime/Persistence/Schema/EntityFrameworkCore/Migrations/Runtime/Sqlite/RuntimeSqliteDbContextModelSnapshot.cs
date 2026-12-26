@@ -493,10 +493,8 @@ namespace Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Migrations.Runt
 
                     b.Property<string>("SchemaVersion")
                         .IsRequired()
-                        .ValueGeneratedOnAdd()
                         .HasMaxLength(16)
-                        .HasColumnType("TEXT")
-                        .HasDefaultValue("1.0.0");
+                        .HasColumnType("TEXT");
 
                     b.Property<string>("SourceFingerprint")
                         .IsRequired()
@@ -540,7 +538,7 @@ namespace Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Migrations.Runt
                         .IsConcurrencyToken()
                         .HasColumnType("INTEGER");
 
-                    b.Property<long?>("InsertionOrdinal")
+                    b.Property<long>("InsertionOrdinal")
                         .HasColumnType("INTEGER");
 
                     b.Property<string>("SchemaVersion")
@@ -568,18 +566,6 @@ namespace Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Migrations.Runt
 
                     b.HasIndex("ScopeHash", "TenantHash", "Current", "Applied", "InsertionOrdinal")
                         .HasDatabaseName("IX_EventPublication_ApplyScan");
-
-                    b.HasIndex("ScopeHash", "TenantHash", "Current", "SlotHash", "Revision")
-                        .HasDatabaseName("IX_EventPublication_Retain");
-
-                    b.HasIndex("ScopeHash", "TenantHash", "Current", "Applied", "SlotHash", "Revision")
-                        .HasDatabaseName("IX_EventPublication_Apply");
-
-                    b.HasIndex("ScopeHash", "TenantHash", "InsertionOrdinal", "Current", "SlotHash", "Revision")
-                        .HasDatabaseName("IX_EventPublication_RetainLegacy");
-
-                    b.HasIndex("ScopeHash", "TenantHash", "InsertionOrdinal", "Current", "Applied", "SlotHash", "Revision")
-                        .HasDatabaseName("IX_EventPublication_ApplyLegacy");
 
                     b.ToTable("elsa_runtime_event_publication", (string)null);
                 });
@@ -906,7 +892,7 @@ namespace Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Migrations.Runt
                     b.HasIndex("ScopeKeyHash", "TenantKeyHash", "Id")
                         .HasDatabaseName("IX_ScheduleControl_Tenant");
 
-                    b.HasIndex("ScopeKeyHash", "TenantKeyHash", "InsertionOrdinal", "Id")
+                    b.HasIndex("ScopeKeyHash", "TenantKeyHash", "InsertionOrdinal")
                         .HasDatabaseName("IX_ScheduleControl_Scan");
 
                     b.ToTable("elsa_runtime_schedule_control", (string)null);
@@ -919,10 +905,6 @@ namespace Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Migrations.Runt
                         .HasColumnType("TEXT");
 
                     b.Property<string>("TenantKeyHash")
-                        .HasMaxLength(64)
-                        .HasColumnType("TEXT");
-
-                    b.Property<string>("AfterId")
                         .HasMaxLength(64)
                         .HasColumnType("TEXT");
 
@@ -940,10 +922,8 @@ namespace Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Migrations.Runt
                     b.Property<string>("SchemaVersion")
                         .IsConcurrencyToken()
                         .IsRequired()
-                        .ValueGeneratedOnAdd()
                         .HasMaxLength(32)
-                        .HasColumnType("TEXT")
-                        .HasDefaultValue("1.0.0");
+                        .HasColumnType("TEXT");
 
                     b.Property<long?>("Through")
                         .HasColumnType("INTEGER");

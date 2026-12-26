@@ -141,32 +141,11 @@ public sealed class EfToolingFinalizationTests : IAsyncLifetime
         var declared = EfSchemaFamilyCatalog.Discover([typeof(SecretsDbContext).Assembly, typeof(RuntimeDbContext).Assembly]);
         Assert.Equal(declared.Select(family => family.Name).Order(StringComparer.Ordinal),
             families.Select(family => family.GetProperty("family").GetString()!).Order(StringComparer.Ordinal));
-        var authoredEventCohorts = families.Single(family => family.GetProperty("family").GetString() == "RuntimeAuthoredEventCohort");
-        Assert.Equal(["1.0.0"], authoredEventCohorts.GetProperty("readableVersions").EnumerateArray().Select(version => version.GetString()));
-        Assert.Equal(JsonValueKind.Null, authoredEventCohorts.GetProperty("finalizedVersion").ValueKind);
-        var eventPublications = families.Single(family => family.GetProperty("family").GetString() == "RuntimeEventPublication");
-        Assert.Equal(["1.0.0"], eventPublications.GetProperty("readableVersions").EnumerateArray().Select(version => version.GetString()));
-        Assert.Equal(JsonValueKind.Null, eventPublications.GetProperty("finalizedVersion").ValueKind);
-        var executablePins = families.Single(family => family.GetProperty("family").GetString() == "RuntimeExecutablePin");
-        Assert.Equal(["1.0.0"], executablePins.GetProperty("readableVersions").EnumerateArray().Select(version => version.GetString()));
-        Assert.Equal(JsonValueKind.Null, executablePins.GetProperty("finalizedVersion").ValueKind);
-        var scheduleControl = families.Single(family => family.GetProperty("family").GetString() == "RuntimeScheduleControl");
-        Assert.Equal(["1.0.0", "1.1.0"], scheduleControl.GetProperty("readableVersions").EnumerateArray().Select(version => version.GetString()));
-        Assert.Equal(JsonValueKind.Null, scheduleControl.GetProperty("finalizedVersion").ValueKind);
-        var scheduleOccurrence = families.Single(family => family.GetProperty("family").GetString() == "RuntimeScheduleOccurrence");
-        Assert.Equal(["1.0.0", "1.1.0", "1.2.0", "1.3.0"], scheduleOccurrence.GetProperty("readableVersions").EnumerateArray().Select(version => version.GetString()));
-        Assert.Equal(JsonValueKind.Null, scheduleOccurrence.GetProperty("finalizedVersion").ValueKind);
-        var tasks = families.Single(family => family.GetProperty("family").GetString() == "UserTasks");
-        Assert.Equal(["1.0.0"], tasks.GetProperty("readableVersions").EnumerateArray().Select(version => version.GetString()));
-        Assert.Equal(JsonValueKind.Null, tasks.GetProperty("finalizedVersion").ValueKind);
-        var standalone = families.Single(family => family.GetProperty("family").GetString() == "StandaloneTriggers");
-        Assert.Equal(JsonValueKind.Null, standalone.GetProperty("finalizedVersion").ValueKind);
-        Assert.Equal(["1.0.0", "1.1.0"], standalone.GetProperty("readableVersions").EnumerateArray().Select(version => version.GetString()));
-        var secrets = families.Single(family => family.GetProperty("family").GetString() == SecretsEfModule.SchemaFamily);
-        Assert.Single(secrets.GetProperty("holds").EnumerateArray());
-        var runtime = families.Single(family => family.GetProperty("family").GetString() == RuntimeArtifactEfModule.SchemaFamily);
-        Assert.Equal(JsonValueKind.Null, runtime.GetProperty("finalizedVersion").ValueKind);
-        Assert.Equal([RuntimeArtifactEfModule.SchemaVersion, RuntimeArtifactEfModule.ScopedPublicationSchemaVersion], runtime.GetProperty("readableVersions").EnumerateArray().Select(version => version.GetString()));
+        // Until 4.0 ships every family has one version, and the one with a hold is the only one with a record.
+        Assert.All(families, family => Assert.Single(family.GetProperty("readableVersions").EnumerateArray()));
+        var held = Assert.Single(families, family => family.GetProperty("finalizedVersion").ValueKind != JsonValueKind.Null);
+        Assert.Equal(SecretsEfModule.SchemaFamily, held.GetProperty("family").GetString());
+        Assert.Single(held.GetProperty("holds").EnumerateArray());
     }
 
     /// <summary>

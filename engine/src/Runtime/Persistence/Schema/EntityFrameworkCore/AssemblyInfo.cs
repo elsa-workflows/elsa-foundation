@@ -27,10 +27,10 @@ using Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities;
 // executables and executable activity templates, whose identity is their content hash, and the template hash claims,
 // keyed by that hash, which bind it to one template. The post-finalization backfill never rewrites them.
 [assembly: EfSchemaFamily(RuntimeActivationSlotEfModule.SchemaFamily, "Workflows.Runtime", RuntimeActivationSlotEfModule.SchemaVersion, Entities = [typeof(WorkflowActivationSlotEntity)])]
-[assembly: EfSchemaFamily(RuntimeArtifactEfModule.SchemaFamily, "Workflows.Runtime", RuntimeArtifactEfModule.ScopedPublicationSchemaVersion, Entities = [typeof(WorkflowExecutableEntity), typeof(WorkflowExecutableCoordinationEntity), typeof(WorkflowExecutableDependencyEntity), typeof(WorkflowExecutableRootWriteLeaseEntity), typeof(ExecutableActivityTemplateEntity), typeof(ExecutableActivityTemplateHashClaimEntity), typeof(WorkflowExecutableSourceReferenceEntity)], ContentAddressed = [typeof(WorkflowExecutableEntity), typeof(ExecutableActivityTemplateEntity), typeof(ExecutableActivityTemplateHashClaimEntity)], Upcasters = [typeof(RuntimeScopedPublicationV1Upcaster)])]
-[assembly: EfSchemaFamily(RuntimeOperationalStateEfModule.SchemaFamily, "Workflows.Runtime", RuntimeOperationalStateEfModule.StandaloneScheduleSchemaVersion, Entities = [typeof(RecurringTriggerScheduleEntity), typeof(RecurringTriggerScheduleProjectionStateEntity)], Upcasters = [typeof(RuntimeStandaloneScheduleV1Upcaster)])]
+[assembly: EfSchemaFamily(RuntimeArtifactEfModule.SchemaFamily, "Workflows.Runtime", RuntimeArtifactEfModule.SchemaVersion, Entities = [typeof(WorkflowExecutableEntity), typeof(WorkflowExecutableCoordinationEntity), typeof(WorkflowExecutableDependencyEntity), typeof(WorkflowExecutableRootWriteLeaseEntity), typeof(ExecutableActivityTemplateEntity), typeof(ExecutableActivityTemplateHashClaimEntity), typeof(WorkflowExecutableSourceReferenceEntity)], ContentAddressed = [typeof(WorkflowExecutableEntity), typeof(ExecutableActivityTemplateEntity), typeof(ExecutableActivityTemplateHashClaimEntity)])]
+[assembly: EfSchemaFamily(RuntimeOperationalStateEfModule.SchemaFamily, "Workflows.Runtime", RuntimeOperationalStateEfModule.SchemaVersion, Entities = [typeof(RecurringTriggerScheduleEntity), typeof(RecurringTriggerScheduleProjectionStateEntity)])]
 [assembly: EfSchemaFamily(RuntimePostCommitOutboxEfModule.SchemaFamily, "Workflows.Runtime", RuntimePostCommitOutboxEfModule.SchemaVersion, Entities = [typeof(RuntimePostCommitOutboxEntity)])]
-[assembly: EfSchemaFamily(RuntimeTriggerBindingEfModule.SchemaFamily, "Workflows.Runtime", RuntimeTriggerBindingEfModule.SemanticReservationsSchemaVersion, Entities = [typeof(WorkflowTriggerBindingEntity), typeof(WorkflowTriggerBindingProjectionStateEntity)], Upcasters = [typeof(IngressOwnershipV1Upcaster)])]
+[assembly: EfSchemaFamily(RuntimeTriggerBindingEfModule.SchemaFamily, "Workflows.Runtime", RuntimeTriggerBindingEfModule.SchemaVersion, Entities = [typeof(WorkflowTriggerBindingEntity), typeof(WorkflowTriggerBindingProjectionStateEntity)])]
 [assembly: EfSchemaFamily(RuntimeWorkflowTestScopeEfModule.SchemaFamily, "Workflows.Runtime", RuntimeWorkflowTestScopeEfModule.SchemaVersion, Entities = [typeof(WorkflowTestScopeEntity)])]
 
 // Content and integrity columns: see foundation/Persistence/src/EntityFramework/EXTENSION_POINTS.md, "Content and integrity columns".
@@ -55,21 +55,19 @@ using Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities;
 [assembly: EfSchemaContent(UserTasksEfModule.SchemaFamily, typeof(UserTaskEntity), nameof(UserTaskEntity.ContentJson))]
 [assembly: EfSchemaContent(UserTasksEfModule.SchemaFamily, typeof(UserTaskFormEntity), nameof(UserTaskFormEntity.ContentJson))]
 
-[assembly: EfSchemaFamily(StandaloneTriggersEfModule.SchemaFamily, "Workflows.Runtime", StandaloneTriggersEfModule.SemanticReservationsSchemaVersion,
-    Entities = [typeof(StandaloneTriggerEntity), typeof(TriggerSubscriptionEntity), typeof(TriggerMutationEntity), typeof(RuntimeIngressReservationEntity)], Upcasters = [typeof(IngressOwnershipV1Upcaster)])]
+[assembly: EfSchemaFamily(StandaloneTriggersEfModule.SchemaFamily, "Workflows.Runtime", StandaloneTriggersEfModule.SchemaVersion,
+    Entities = [typeof(StandaloneTriggerEntity), typeof(TriggerSubscriptionEntity), typeof(TriggerMutationEntity), typeof(RuntimeIngressReservationEntity)])]
 [assembly: EfSchemaContent(StandaloneTriggersEfModule.SchemaFamily, typeof(StandaloneTriggerEntity), nameof(StandaloneTriggerEntity.ContentJson))]
 [assembly: EfSchemaContent(StandaloneTriggersEfModule.SchemaFamily, typeof(TriggerSubscriptionEntity), nameof(TriggerSubscriptionEntity.ContentJson))]
 [assembly: EfSchemaContent(StandaloneTriggersEfModule.SchemaFamily, typeof(TriggerMutationEntity), nameof(TriggerMutationEntity.ContentJson))]
 [assembly: EfSchemaContent(StandaloneTriggersEfModule.SchemaFamily, typeof(RuntimeIngressReservationEntity), nameof(RuntimeIngressReservationEntity.ContentJson))]
 
 [assembly: EfSchemaFamily(RuntimeScheduleOccurrenceEfModule.SchemaFamily, "Workflows.Runtime", RuntimeScheduleOccurrenceEfModule.SchemaVersion,
-    Entities = [typeof(RuntimeScheduleOccurrenceEntity)],
-    Upcasters = [typeof(RuntimeScheduleOccurrenceV1Upcaster), typeof(RuntimeScheduleOccurrenceRetirementUpcaster), typeof(RuntimeScheduleOccurrenceRenewalUpcaster)])]
+    Entities = [typeof(RuntimeScheduleOccurrenceEntity)])]
 [assembly: EfSchemaContent(RuntimeScheduleOccurrenceEfModule.SchemaFamily, typeof(RuntimeScheduleOccurrenceEntity),
     nameof(RuntimeScheduleOccurrenceEntity.ContentJson))]
 [assembly: EfSchemaFamily(RuntimeScheduleControlEfModule.SchemaFamily, "Workflows.Runtime", RuntimeScheduleControlEfModule.SchemaVersion,
-    Entities = [typeof(RuntimeScheduleControlEntity), typeof(RuntimeScheduleControlScanEntity), typeof(RuntimeScheduleCutoverEntity)],
-    Upcasters = [typeof(RuntimeScheduleControlV1Upcaster)])]
+    Entities = [typeof(RuntimeScheduleControlEntity), typeof(RuntimeScheduleControlScanEntity), typeof(RuntimeScheduleCutoverEntity)])]
 [assembly: EfSchemaContent(RuntimeScheduleControlEfModule.SchemaFamily, typeof(RuntimeScheduleControlEntity),
     nameof(RuntimeScheduleControlEntity.ContentJson))]
 [assembly: EfSchemaFamily(RuntimeExecutablePinEfModule.SchemaFamily, "Workflows.Runtime", RuntimeExecutablePinEfModule.SchemaVersion,

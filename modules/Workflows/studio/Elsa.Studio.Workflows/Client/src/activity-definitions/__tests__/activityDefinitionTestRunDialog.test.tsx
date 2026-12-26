@@ -2,7 +2,7 @@ import React from "react";
 import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { StudioEndpointContext } from "@elsa-workflows/studio-sdk";
+import { StudioHttpError, type StudioEndpointContext } from "@elsa-workflows/studio-sdk";
 import { ActivityDefinitionTestRunDialog, type PreparedActivityTestRunRevision } from "../ActivityDefinitionTestRunDialog";
 import type { ActivityDefinitionDraftView } from "../activityDefinitionTypes";
 import { ApiCapabilityUnavailableError } from "../../shared/capabilities";
@@ -219,6 +219,36 @@ describe("ActivityDefinitionTestRunDialog", () => {
     expect(api.getActivityVersionTestRunByIdempotencyKey.mock.calls).toEqual([[context, version, request.idempotencyKey]]);
     expect(api.startActivityVersionTestRun).toHaveBeenCalledTimes(1);
     expect(document.body.textContent).toContain("This execution produced no declared output values.");
+    flushSync(() => root.unmount());
+  });
+
+  it("sends a published start that never arrived again with its own key", async () => {
+    api.startActivityVersionTestRun
+      .mockRejectedValueOnce(new TypeError("Failed to fetch"))
+      .mockResolvedValueOnce({ ...completedRun(), resultStatus: "Available", outputs: {}, outcome: "Done" });
+    api.getActivityExecutionInspection.mockResolvedValue(inspection([]));
+    api.getActivityVersionTestRunByIdempotencyKey.mockRejectedValue(new StudioHttpError(404, "No receipt"));
+    const { root } = mountPublishedRun();
+    await waitFor(() => expect(buttonByText("Run test")).toBeTruthy());
+    flushSync(() => buttonByText("Run test").click());
+    await waitFor(() => expect(resultStatus()).toBe("ResultAvailable"));
+    const [[, , lost], [, , repeated]] = api.startActivityVersionTestRun.mock.calls;
+    expect(repeated).toEqual(lost);
+    expect(document.body.querySelector(".ad-test-run-operation-error")).toBeNull();
+    expect(buttonByText("Close").disabled).toBe(false);
+    flushSync(() => root.unmount());
+  });
+
+  it("stops when the server failed and has no receipt", async () => {
+    api.startActivityVersionTestRun.mockRejectedValue(new StudioHttpError(500, "Server failure"));
+    api.getActivityVersionTestRunByIdempotencyKey.mockRejectedValue(new StudioHttpError(404, "No receipt"));
+    const { root } = mountPublishedRun();
+    await waitFor(() => expect(buttonByText("Run test")).toBeTruthy());
+    flushSync(() => buttonByText("Run test").click());
+    await waitFor(() => expect(document.body.textContent).toContain("has no record of it"));
+    expect(api.startActivityVersionTestRun).toHaveBeenCalledTimes(1);
+    expect(buttonByText("Close").disabled).toBe(false);
+    expect(buttonByText("Run test").disabled).toBe(false);
     flushSync(() => root.unmount());
   });
 

@@ -36,7 +36,7 @@ and needs no extra feature. Its `outcome` is one literal boundary outcome refere
 nearest enclosing reusable activity then completes with that outcome, whatever composites sit in between, and
 durably cancels the rest of its body. `ActivitiesGraphDesign` validates these nodes when a graph is published and
 rejects them in plain workflow definitions. Emitters such as importers and Studio write the node shape, rules and
-diagnostic codes in the [Complete activity contract](../../specs/237-graph-boundary-completion/contracts/complete-activity.md)
+diagnostic codes in the [Complete activity contract](complete-activity.md)
 (spec 237).
 
 Instead of literals, `computedOutcome` takes the outcome from an expression (spec 1248), for example the decision an

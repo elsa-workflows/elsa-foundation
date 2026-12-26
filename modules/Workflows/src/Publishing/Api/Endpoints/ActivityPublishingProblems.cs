@@ -73,7 +73,9 @@ internal static class ActivityPublishingProblems
     {
         ActivityErrorCodes.RequestInvalid => StatusCodes.Status400BadRequest,
         "activity.tenant.reference-denied" => StatusCodes.Status403Forbidden,
-        "activity.draft.not-found" => StatusCodes.Status404NotFound,
+        "activity.draft.not-found" or
+        "activity.version.not-found" or
+        "activity.test-run.not-found" => StatusCodes.Status404NotFound,
         "activity.definition.content-authority" or
         "activity.draft.stale-revision" or
         "activity.definition.stale-head" or
@@ -91,6 +93,8 @@ internal static class ActivityPublishingProblems
         ActivityErrorCodes.RequestInvalid => "Activity request is invalid",
         "activity.tenant.reference-denied" => "Activity reference is forbidden",
         "activity.draft.not-found" => "Activity draft was not found",
+        "activity.version.not-found" => "Activity version was not found",
+        "activity.test-run.not-found" => "Activity Test Run was not found",
         _ when errorCode.Contains("stale", StringComparison.Ordinal) || errorCode.Contains("conflict", StringComparison.Ordinal) =>
             "Activity operation conflict",
         _ => defaultTitle

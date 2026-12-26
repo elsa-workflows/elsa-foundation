@@ -38,7 +38,6 @@ public sealed class VersionStringSurfaceTests
         var version = new ActivityDefinitionVersion(AuthorVersion, definition.Id)
         {
             Definition = definition,
-            DescriptorType = "Acme.GreetDescriptor",
         };
 
         return (version, definition);

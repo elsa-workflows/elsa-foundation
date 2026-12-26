@@ -1,5 +1,15 @@
+using Elsa.Persistence.EntityFramework;
+using Elsa.Persistence.EntityFramework.Tests;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using Xunit;
+
+[assembly: EfModule(
+    RepairedDbContext.Module,
+    typeof(RepairedDbContext),
+    HistoryModule = "ElsaRepairedTests",
+    Sqlite = typeof(RepairedDbContext),
+    PostMigration = [typeof(RepairAction)])]
 
 namespace Elsa.Persistence.EntityFramework.Tests;
 
@@ -139,6 +149,27 @@ public sealed class EfPostMigrationActionsTests
         await EfPostMigrationActions.EnsureNotRequiredAsync(null!, Module, "Sqlite", []);
     }
 
+    [Theory]
+    [InlineData(EfMigratePolicy.AutoMigrate)]
+    [InlineData(EfMigratePolicy.Validate)]
+    public async Task A_host_does_not_start_until_the_action_its_module_declares_has_run(EfMigratePolicy policy)
+    {
+        await using var database = new TemporarySqliteDatabase("repaired");
+        await using var host = new ServiceCollection()
+            .AddDbContext<RepairedDbContext>(options => options.UseSqlite(database.ConnectionString))
+            .AddEfModuleMigrations<RepairedDbContext>("Sqlite")
+            .Configure<EfMigrateOptions>(options => options.Policy = policy)
+            .BuildServiceProvider();
+        var migrator = host.GetRequiredService<EfModuleMigrator<RepairedDbContext>>();
+
+        var refusal = await Assert.ThrowsAsync<EfPostMigrationRequiredException>(() => migrator.InitializeAsync());
+        Assert.Equal(["repair"], refusal.ActionIds);
+
+        await using (var scope = host.CreateAsyncScope())
+            await new RepairAction().RunAsync(scope.ServiceProvider.GetRequiredService<RepairedDbContext>());
+        await migrator.InitializeAsync();
+    }
+
     private abstract class CountingAction(bool required) : IEfPostMigrationAction
     {
         public int Audits { get; private set; }
@@ -235,4 +266,24 @@ public sealed class EfPostMigrationActionsTests
         public Task<bool> AuditAsync(DbContext context, CancellationToken cancellationToken = default) => Task.FromResult(false);
         public Task RunAsync(DbContext context, CancellationToken cancellationToken = default) => Task.CompletedTask;
     }
+}
+
+internal sealed class RepairedDbContext(DbContextOptions<RepairedDbContext> options) : DbContext(options)
+{
+    public const string Module = "Tests.Repaired";
+}
+
+/// <summary>Required until it has run, which it records in SQLite's own version number of the database.</summary>
+internal sealed class RepairAction : IEfPostMigrationAction
+{
+    public string Id => "repair";
+    public string Kind => "test";
+    public string RequiredWhen => "not-repaired";
+    public string Audit => "test";
+
+    public async Task<bool> AuditAsync(DbContext context, CancellationToken cancellationToken = default) =>
+        await context.Database.SqlQueryRaw<int>("SELECT user_version AS Value FROM pragma_user_version").SingleAsync(cancellationToken) == 0;
+
+    public Task RunAsync(DbContext context, CancellationToken cancellationToken = default) =>
+        context.Database.ExecuteSqlRawAsync("PRAGMA user_version = 1", cancellationToken);
 }

@@ -20,7 +20,7 @@ internal sealed class RuntimeScheduleControlEntityConfiguration : IEntityTypeCon
 
         builder.HasIndex(row => new { row.ScopeKeyHash, row.TenantKeyHash, row.Id }).HasDatabaseName("IX_ScheduleControl_Tenant");
         builder.HasIndex(row => new { row.ScopeKeyHash, row.OwnerSlotHash }).HasDatabaseName("IX_ScheduleControl_Owner");
-        builder.HasIndex(row => new { row.ScopeKeyHash, row.TenantKeyHash, row.InsertionOrdinal, row.Id })
+        builder.HasIndex(row => new { row.ScopeKeyHash, row.TenantKeyHash, row.InsertionOrdinal })
             .HasDatabaseName("IX_ScheduleControl_Scan");
     }
 }
@@ -33,9 +33,7 @@ internal sealed class RuntimeScheduleControlScanEntityConfiguration : IEntityTyp
         builder.HasKey(row => new { row.ScopeKeyHash, row.TenantKeyHash });
         builder.Property(row => row.ScopeKeyHash).HasMaxLength(64);
         builder.Property(row => row.TenantKeyHash).HasMaxLength(64);
-        builder.Property(row => row.AfterId).HasMaxLength(64);
-        builder.Property(row => row.SchemaVersion).HasMaxLength(32).IsRequired()
-            .HasDefaultValue(RuntimeScheduleControlEfModule.InitialSchemaVersion);
+        builder.Property(row => row.SchemaVersion).HasMaxLength(32).IsRequired();
         builder.Property(row => row.LastOrdinal).IsConcurrencyToken();
         builder.Property(row => row.Pass).IsConcurrencyToken();
         builder.Property(row => row.SchemaVersion).IsConcurrencyToken();

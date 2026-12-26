@@ -96,7 +96,6 @@ public sealed class ReadContractSurfaceTests
         Assert.Equal(typeof(string), properties[nameof(IActivityDefinitionVersion.ProviderSchemaVersion)].PropertyType);
         Assert.Equal(typeof(string), properties[nameof(IActivityDefinitionVersion.ConsumerKey)].PropertyType);
         Assert.Equal(typeof(string), properties[nameof(IActivityDefinitionVersion.ConsumerSchemaVersion)].PropertyType);
-        Assert.DoesNotContain("DescriptorType", properties.Keys);
 
         var descriptorPayload = typeof(IActivityDefinitionVersion).GetProperty(nameof(IActivityDefinitionVersion.DescriptorPayload));
         Assert.NotNull(descriptorPayload);

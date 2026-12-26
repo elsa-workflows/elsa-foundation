@@ -80,7 +80,7 @@ public sealed partial class EngineStandalonePreparedStartTests
                 var ingress = services.GetRequiredService<IRuntimeIngressDeliveryStore>();
                 Assert.True(ingress.SupportsAdmission);
                 var resource = services.GetRequiredService<ITriggerSourceResourceCommitStore>();
-                Assert.True(resource.SupportsActivatedType("event"));
+                Assert.True(resource.SupportsActivatedResources);
                 await WriteTriggerAsync(resource, activation, EventId, "event", new { eventName = EventId });
                 var accepted = await Source(services).AdmitAsync(signal, token);
                 sourceId = accepted.AdmissionId;
