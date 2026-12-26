@@ -3,9 +3,9 @@ import { ArrowRight, CircleAlert, LoaderCircle, Plus, Workflow } from "lucide-re
 import { evaluateBackendRequirements, hasEffectivePermission, isHomeWidgetFeatureEnabled, useAuthSession, type ElsaStudioModuleApi } from "@elsa-workflows/studio-sdk";
 import { StudioButton, StudioDialog, StudioDialogFooter } from "@elsa-workflows/studio-ui";
 import { loadRecentWorkflows, navigateStudioPath, type HomeWorkflowSummary } from "./homeData";
+import { useMayCreateWorkflows } from "./useMayCreateWorkflows";
 
 const designRead = "workflows/design:read";
-const designManage = "workflows/design:manage";
 const runtimeRead = "workflows/runtime:read";
 
 type DiscoveryState =
@@ -22,10 +22,10 @@ export function HomeTaskGroup({ api }: { api: ElsaStudioModuleApi }) {
     && evaluateBackendRequirements(api.backendSession,[{id:"elsa.api.workflow-design",contractVersion:"1"}]).state === "available";
   const authenticated = session.status === "authenticated";
   const canRead = !authenticated || hasEffectivePermission(session.permissions, designRead);
-  const canManage = !authenticated || hasEffectivePermission(session.permissions, designManage);
+  const canCreate = useMayCreateWorkflows();
   const canReadRuntime = (!authenticated || hasEffectivePermission(session.permissions, runtimeRead))
     && evaluateBackendRequirements(api.backendSession,[{id:"elsa.api.runtime",contractVersion:"1"}]).state === "available";
-  const accessLimited = authenticated && (!canRead || !canManage);
+  const accessLimited = authenticated && (!canRead || !canCreate);
   const authorityKey = useMemo(() => JSON.stringify([
     api.backend.baseUrl,
     api.runtime.hostId,
@@ -128,7 +128,7 @@ export function HomeTaskGroup({ api }: { api: ElsaStudioModuleApi }) {
         </div>
       </div>
       <div className="home-task-group-actions">
-        {canManage ? (
+        {canCreate ? (
           <a className="home-task-card home-task-card--primary" href={createHref} onClick={event => handleLinkClick(event, createHref)}>
             <span className="home-task-card-icon"><Plus size={19} aria-hidden="true" /></span>
             <span className="home-task-card-copy"><strong>New workflow</strong><span>Choose a starting point for your workflow.</span></span>
@@ -175,7 +175,7 @@ export function HomeTaskGroup({ api }: { api: ElsaStudioModuleApi }) {
             {activeDialog.discovery.kind === "loading" ? <p role="status"><LoaderCircle size={16} aria-hidden="true" /> Checking current workflow drafts…</p> : null}
             {activeDialog.discovery.kind === "empty" ? <div>
               <p>No workflows have a current draft to continue.</p>
-              {canManage
+              {canCreate
                 ? <a href={createHref} onClick={event => handleLinkClick(event, createHref, closeDialog)}>New workflow</a>
                 : <p role="note">Creating a workflow requires workflow design access.</p>}
               <a href={browseHref} onClick={event => handleLinkClick(event, browseHref, closeDialog)}>Browse workflows</a>

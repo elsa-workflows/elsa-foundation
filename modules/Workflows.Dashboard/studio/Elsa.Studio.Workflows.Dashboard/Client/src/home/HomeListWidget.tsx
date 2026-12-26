@@ -6,21 +6,22 @@ import { qualifyStudioBackendPath, type StudioDashboardWidgetBodyProps, type Stu
 import { StatusChip } from "@elsa-workflows/studio-ui";
 import type { HomeRunSummary, HomeWorkflowSummary } from "./homeData";
 import { navigateStudioPath, runStatusTone } from "./homeData";
+import { useMayCreateWorkflows } from "./useMayCreateWorkflows";
 
 const previewRows: Record<StudioDashboardWidgetSize, number> = { small: 3, medium: 4, wide: 6, full: 8 };
 
 // Compact, linked records give the author a route back to their work. Status has both an icon
 // and a caption; technical identities remain secondary and can wrap at any widget size.
 export function QuickActionsWidget({runtimeAvailable=true}:{runtimeAvailable?:boolean}) {
-
+  const mayCreate = useMayCreateWorkflows();
   return (
     <div className="home-actions">
       <ul className="home-quick-actions">
-        <li><HomeLink href="/workflows/definitions" className="home-action home-action--primary">
+        {mayCreate ? <li><HomeLink href="/workflows/definitions" className="home-action home-action--primary">
           <span className="home-action-icon"><Plus size={22} aria-hidden="true" /></span>
           <span className="home-action-copy"><strong>Create a workflow</strong><span>Build your next automation.</span></span>
           <ArrowRight size={18} aria-hidden="true" />
-        </HomeLink></li>
+        </HomeLink></li> : null}
         <li><HomeLink href="/workflows/definitions" className="home-action">
           <span className="home-action-icon"><Workflow size={22} aria-hidden="true" /></span>
           <span className="home-action-copy"><strong>Open the designer</strong><span>Pick up a workflow and keep building.</span></span>
@@ -33,9 +34,9 @@ export function QuickActionsWidget({runtimeAvailable=true}:{runtimeAvailable?:bo
 }
 
 export function RecentWorkflowsWidget({ snapshot, size }: StudioDashboardWidgetBodyProps<HomeWorkflowSummary[], unknown>) {
-
+  const mayCreate = useMayCreateWorkflows();
   const workflows = snapshot ?? [];
-  if (!workflows.length) return <HomeEmptyState icon={Workflow} title="No workflows yet" description="Your next automation starts with a workflow." action={{ href: "/workflows/definitions", label: "Create a workflow" }} />;
+  if (!workflows.length) return <HomeEmptyState icon={Workflow} title="No workflows yet" description="Your next automation starts with a workflow." action={mayCreate ? { href: "/workflows/definitions", label: "Create a workflow" } : undefined} />;
   return (
     <div className="home-records">
       <ul className="home-widget-list" aria-label="Recent workflows">
