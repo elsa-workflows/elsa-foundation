@@ -25315,11 +25315,6 @@
         },
         {
           "type": "internal",
-          "id": "Elsa.Mediator.Core",
-          "path": "foundation/Mediator/src/Core/Elsa.Mediator.Core.csproj"
-        },
-        {
-          "type": "internal",
           "id": "Elsa.Serialization.Core",
           "path": "foundation/Serialization/src/Core/Elsa.Serialization.Core.csproj"
         },
@@ -26778,11 +26773,6 @@
         },
         {
           "type": "internal",
-          "id": "Elsa.Mediator.Core",
-          "path": "foundation/Mediator/src/Core/Elsa.Mediator.Core.csproj"
-        },
-        {
-          "type": "internal",
           "id": "Elsa.Serialization.Testing",
           "path": "foundation/Serialization/tests/Testing/Elsa.Serialization.Testing.csproj"
         },
@@ -27131,11 +27121,6 @@
           "type": "internal",
           "id": "Elsa.Locking.Core",
           "path": "foundation/Locking/src/Core/Elsa.Locking.Core.csproj"
-        },
-        {
-          "type": "internal",
-          "id": "Elsa.Mediator",
-          "path": "foundation/Mediator/src/Elsa.Mediator/Elsa.Mediator.csproj"
         },
         {
           "type": "internal",
