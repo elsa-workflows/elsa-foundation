@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { untilNextUndoStep } from "../workflowEditor";
 
 test.setTimeout(60_000);
 const node = (page: Page, id = "collection-owner") => page.locator(`.react-flow__node[data-id="${id}"]`);
@@ -32,6 +33,7 @@ for (const host of ["workflow", "activity"]) test(`${host}: case wires follow re
 
   await selectCases(page);
   const first = cases(page).getByRole("textbox", { name: "Case 1 label", exact: true });
+  await untilNextUndoStep(page);
   await first.fill("Accepted"); await first.press("Enter");
   await expect(port(page, "Accepted")).toBeVisible();
   await expect(port(page, "Approved")).toHaveCount(0);

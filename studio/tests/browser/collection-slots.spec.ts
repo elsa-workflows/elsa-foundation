@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { untilNextUndoStep } from "../workflowEditor";
 
 test.setTimeout(60_000);
 
@@ -85,6 +86,7 @@ for (const host of ["activity", "workflow"]) for (const composition of ["sequenc
     await expect(page.locator(".wf-sequence-step")).toContainText("Write Line");
     await returnToCases(page);
 
+    await untilNextUndoStep(page);
     await first.fill("[$&]{match}東京"); await first.press("Enter");
     await page.getByRole("button", { name: "Undo", exact: true }).click();
     if (host === "workflow") await ownerNode(page).click();
