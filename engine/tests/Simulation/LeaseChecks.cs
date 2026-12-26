@@ -44,6 +44,7 @@ public static class LeaseChecks
         await ParkPageBoundsChecks.Run(Check);
         await ParkCoverageBudgetChecks.Run(Check);
         await ContractHeldRequestChecks.Run(Check, flaw);
+        await OwnershipLossChecks.Run(Check);
         await FoundationEventSendChecks.Run(Check);
         await FoundationEventSendChecks.CheckPagedPublication(Check);
         await FoundationEventSendChecks.SubscriptionLifecycle(Check);
