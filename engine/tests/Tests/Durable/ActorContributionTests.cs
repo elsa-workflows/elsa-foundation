@@ -107,16 +107,48 @@ public sealed class ActorContributionTests
         Assert.Throws<InvalidOperationException>(() => sink.Add(Omission));
     }
 
+    [Fact]
+    public async Task Inline_completion_can_return_while_an_add_is_waiting_for_the_source()
+    {
+        Contract.IActorContributionSink? sink = null;
+        var source = new HeldSource(() => { });
+        var actor = new Contributor(turn => sink = (Contract.IActorContributionSink)turn, new ValueTask(source, 0));
+        var adapter = new ActorAdapter(new Headers(), actor);
+        var worker = new Worker("owner", 0, new InMemoryStore(1, () => 1), adapter);
+        await using var active = await new DurableHost([worker]).ActivateAsync(0);
+        var invocation = adapter.TurnAsync(Input(worker, actor.Type));
+        Assert.NotNull(sink);
+
+        // Model a source whose status read must wait until its inline completion callback returns.
+        var reading = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var released = new ManualResetEventSlim();
+        source.Reading = () =>
+        {
+            reading.TrySetResult();
+            if (!released.Wait(TimeSpan.FromSeconds(5))) throw new TimeoutException("The completion callback waited for Add.");
+        };
+        var adding = Task.Run(() => Record.Exception(() => sink.Add(Omission)));
+        await reading.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        source.Completed = true;
+        try { source.Resume(); }
+        finally { released.Set(); }
+
+        Assert.IsType<InvalidOperationException>(await adding);
+        Assert.Null((await invocation).FoundationRecordedValues);
+    }
+
     private sealed class HeldSource(Action consuming) : IValueTaskSource
     {
         private Action? _resume;
         private bool _consumed;
         public bool Completed { get; set; }
+        public Action? Reading { get; set; }
         public void Resume() => _resume!();
 
         public ValueTaskSourceStatus GetStatus(short token)
         {
             Assert.False(_consumed);
+            Reading?.Invoke();
             return Completed ? ValueTaskSourceStatus.Succeeded : ValueTaskSourceStatus.Pending;
         }
 
@@ -138,7 +170,10 @@ public sealed class ActorContributionTests
     private sealed class HeldContinuation : SynchronizationContext
     {
         public TaskCompletionSource<Action> Next { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        public override void Post(SendOrPostCallback d, object? state) => Next.SetResult(() => d(state));
+        public override void Post(SendOrPostCallback d, object? state)
+        {
+            if (!Next.TrySetResult(() => d(state))) base.Post(d, state);
+        }
     }
 
     [Theory]

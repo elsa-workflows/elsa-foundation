@@ -19,26 +19,28 @@ internal sealed partial class ActorAdapter
         // source can already be complete while its continuation (including an AsTask proxy) is queued.
         private ValueTaskAwaiter? _invocation;
 
-        public Invocation Track(ValueTask invocation)
+        public async ValueTask InvokeAsync(Contract.IActorType actor)
         {
-            var awaiter = invocation.GetAwaiter();
-            lock (_gate) _invocation = awaiter;
-            return new(this, awaiter);
-        }
-
-        // GetResult may release a pooled source for reuse. Stop consulting it before consuming it once.
-        public readonly struct Invocation(ContributingTurn turn, ValueTaskAwaiter awaiter) : ICriticalNotifyCompletion
-        {
-            public Invocation GetAwaiter() => this;
-            public bool IsCompleted => awaiter.IsCompleted;
-            public void OnCompleted(Action continuation) => awaiter.OnCompleted(continuation);
-            public void UnsafeOnCompleted(Action continuation) => awaiter.UnsafeOnCompleted(continuation);
-
-            public void GetResult()
+            ValueTaskAwaiter operation;
+            try
             {
-                turn.Close();
-                awaiter.GetResult();
+                operation = actor.TurnAsync(this, CancellationToken.None).GetAwaiter();
+                lock (_gate) _invocation = operation;
+                if (!operation.IsCompleted)
+                {
+                    // A source may run the callback under its own lock while Add is reading its status.
+                    // Signal only. Never acquire the sink lock on that callback's stack.
+                    var ready = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                    operation.UnsafeOnCompleted(ready.SetResult);
+                    await ready.Task.ConfigureAwait(false);
+                }
             }
+            finally
+            {
+                // GetResult may release a pooled source for reuse. Stop consulting it before consuming it.
+                lock (_gate) _invocation = ValueTask.CompletedTask.GetAwaiter();
+            }
+            operation.GetResult();
         }
 
         public void Add<T>(T data) where T : notnull
@@ -51,11 +53,6 @@ internal sealed partial class ActorAdapter
                     throw new InvalidOperationException("This actor did not declare that contribution type.");
                 StageValue(value);
             }
-        }
-
-        public void Close()
-        {
-            lock (_gate) _invocation = ValueTask.CompletedTask.GetAwaiter();
         }
     }
 

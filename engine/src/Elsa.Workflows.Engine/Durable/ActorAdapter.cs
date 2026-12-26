@@ -418,18 +418,7 @@ internal sealed partial class ActorAdapter : Elsa.Workflows.Engine.Durable.IActo
             : new ActorTurn(this, input, header, ambient);
         input.Started(input.Taken.Skip(input.From).Select(delivery => delivery.Message).ToArray(), turn.Now);
         if (turn is ContributingTurn contributing)
-        {
-            try
-            {
-                await contributing.Track(handler.TurnAsync(turn, CancellationToken.None));
-            }
-            catch
-            {
-                // A synchronous throw can end the turn before there is an operation to await.
-                contributing.Close();
-                throw;
-            }
-        }
+            await contributing.InvokeAsync(handler);
         else
             await handler.TurnAsync(turn, CancellationToken.None);
 
