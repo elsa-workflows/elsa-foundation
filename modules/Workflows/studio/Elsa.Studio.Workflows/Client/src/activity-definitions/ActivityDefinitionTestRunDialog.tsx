@@ -119,7 +119,8 @@ export function ActivityDefinitionTestRunDialog({
   const [failedEditorKeys, setFailedEditorKeys] = useState<Set<string>>(() => new Set());
   const [currentRun, setCurrentRun] = useState<ActivityDraftTestRunView | null>(null);
   const [evidenceHistory, setEvidenceHistory] = useState<ActivityDraftTestRunView[]>([]);
-  const [unansweredStart, setUnansweredStart] = useState<TestRunStart | null>(null);
+  /** A start without a receipt yet. `failedOnServer`: the server did answer, with a failure, so sending it again won't help. */
+  const [unansweredStart, setUnansweredStart] = useState<(TestRunStart & { failedOnServer: boolean }) | null>(null);
   const [reconciledAfterAcceptance, setReconciledAfterAcceptance] = useState(false);
   const [operationError, setOperationError] = useState("");
   const blocksClose = dispatchPhase === "dispatching" ||
@@ -194,12 +195,11 @@ export function ActivityDefinitionTestRunDialog({
     });
   }, []);
 
-  const send = useCallback(async (start: TestRunStart) => {
-    const { idempotencyKey, inputs } = start;
+  const send = useCallback(async ({ idempotencyKey, revision, inputs }: TestRunStart) => {
     try {
       const view = sourceVersion
         ? await startActivityVersionTestRun(context, sourceVersion.versionId, { idempotencyKey, inputs })
-        : await startActivityDraftTestRun(context, draft.draftId, { expectedRevision: start.revision, idempotencyKey, inputs });
+        : await startActivityDraftTestRun(context, draft.draftId, { expectedRevision: revision, idempotencyKey, inputs });
       setUnansweredStart(null);
       setOperationError("");
       recordRun(view);
@@ -222,7 +222,7 @@ export function ActivityDefinitionTestRunDialog({
       }
       setDispatchPhase("reconciling");
       // A new object, so a start that got lost once more is looked up once more.
-      setUnansweredStart({ ...start });
+      setUnansweredStart({ idempotencyKey, inputs, revision, failedOnServer: error instanceof StudioHttpError });
       setOperationError("The dispatch response was ambiguous. Studio is reconciling the durable receipt with the same idempotency key; it will not create a duplicate run.");
       observeActivityDefinitions({ event: "test-run", surface: "editor", outcome: "reconciling" });
     }
@@ -242,12 +242,18 @@ export function ActivityDefinitionTestRunDialog({
         recordRun(view);
       } catch (error) {
         if (!active) return;
-        // Without a receipt the start never arrived, and waiting for one would never end.
-        const neverArrived = error instanceof StudioHttpError && error.status === 404;
-        if (!neverArrived) {
-          setOperationError("Runtime acknowledgement remains unavailable. Studio is reconciling the durable receipt without dispatching again.");
+        // Waiting for a receipt that the server doesn't have would never end.
+        const noReceipt = error instanceof StudioHttpError && error.status === 404;
+        if (noReceipt && unansweredStart.failedOnServer) {
+          setUnansweredStart(null);
+          setDispatchPhase("idle");
+          setOperationError("The server failed to start this Test Run and has no record of it. Try again, or check the server log.");
+          return;
         }
-        pollTimerRef.current = window.setTimeout(() => void (neverArrived ? send(unansweredStart) : reconcile()), 900);
+        if (!noReceipt) {
+          setOperationError("Runtime acknowledgement remains unavailable. Studio is reconciling the durable receipt.");
+        }
+        pollTimerRef.current = window.setTimeout(() => void (noReceipt ? send(unansweredStart) : reconcile()), 900);
       }
     };
     void reconcile();

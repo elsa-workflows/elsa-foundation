@@ -239,6 +239,19 @@ describe("ActivityDefinitionTestRunDialog", () => {
     flushSync(() => root.unmount());
   });
 
+  it("stops when the server failed and has no receipt", async () => {
+    api.startActivityVersionTestRun.mockRejectedValue(new StudioHttpError(500, "Server failure"));
+    api.getActivityVersionTestRunByIdempotencyKey.mockRejectedValue(new StudioHttpError(404, "No receipt"));
+    const { root } = mountPublishedRun();
+    await waitFor(() => expect(buttonByText("Run test")).toBeTruthy());
+    flushSync(() => buttonByText("Run test").click());
+    await waitFor(() => expect(document.body.textContent).toContain("has no record of it"));
+    expect(api.startActivityVersionTestRun).toHaveBeenCalledTimes(1);
+    expect(buttonByText("Close").disabled).toBe(false);
+    expect(buttonByText("Run test").disabled).toBe(false);
+    flushSync(() => root.unmount());
+  });
+
   it.each([
     ["Failed", "Failed", "This Test Run ended without a successful result."],
     ["Unavailable", "Unavailable", "The committed result could not be read."],
