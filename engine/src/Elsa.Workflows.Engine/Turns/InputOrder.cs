@@ -54,7 +54,8 @@ internal static class InputOrder
 
     /// <summary>
     /// Whether a message is one of the inputs that <see cref="RecoveryRelease"/> released. A recovering workflow takes
-    /// those first, in <see cref="RecoveryOrder"/>. Tickets of engine work (jobs, event reads) are released too but are not inputs.
+    /// those first, in <see cref="RecoveryOrder"/>. Tickets of engine work (jobs, event reads, publications) are released too but are
+    /// not inputs.
     /// </summary>
     public static bool CohortInput(Delivery item, Slot slot) => item.ReleasedBy is { } tag &&
         tag == RecoveryRelease(slot.CurrentRow) && !ParkRecoveryCredit.IsTicket(item.Message.Kind);

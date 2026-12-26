@@ -3622,15 +3622,13 @@ public sealed partial class Worker : IScopeActivation, ITurnServices
         return [.. touched.Where(Holds).Select(p => new PartitionFence(p, _held[p].Epoch, _held[p].Position))];
     }
 
-    /// <summary>A message held in memory and never written: one that needs no delete when it is cancelled.</summary>
+    /// <summary>The messages of one workflow that are held in memory and were never written, by id, each as it would be written.</summary>
     internal Dictionary<InboxKey, Message> CaptureVolatile(string actor)
     {
         lock (_turnSync)
             return _items.Values.Where(item => !item.Durable && item.Message.Target.Id == actor)
                 .ToDictionary(item => item.Message.InboxKey, item => item.Original ?? item.Message);
     }
-
-    private bool InMemoryOnly(InboxKey id) => TurnCommitBuilder.InMemoryOnly(id, _items);
 
     // A never-written parked instance has no durable jobs to resume. Retire its volatile tickets atomically with
     // the faulted row so a new owner does not launch fresh work for a run that was already parked.
@@ -3650,7 +3648,7 @@ public sealed partial class Worker : IScopeActivation, ITurnServices
             if (row.FoundationInlineBirth is not null && (ticket.Original ?? ticket.Message).Read<JobTicket>().Timer is { } timer)
             {
                 var deadline = InboxKey.Issued(timer);
-                if (InMemoryOnly(deadline)) Cancel(deadline);
+                if (_items.InMemoryOnly(deadline)) Cancel(deadline);
             }
         }
 
@@ -3708,7 +3706,7 @@ public sealed partial class Worker : IScopeActivation, ITurnServices
     /// <summary>Decision 4: an instance kept in memory ended there, and its turn leaves nothing that is a row.</summary>
     private bool EndsInMemory(TurnOutcome unit) =>
         unit.Slot is { Unwritten: true } && !unit.InMemory && unit.Row is null && unit.Journal is null && !unit.Delete
-        && !unit.Consumed.Exists(i => i.Durable) && unit.Sent.TrueForAll(m => unit.Volatile.Contains(m.InboxKey)) && unit.Cancelled.TrueForAll(InMemoryOnly);
+        && !unit.Consumed.Exists(i => i.Durable) && unit.Sent.TrueForAll(m => unit.Volatile.Contains(m.InboxKey)) && unit.Cancelled.TrueForAll(_items.InMemoryOnly);
 
     private void ForgetInMemory(string instance)
     {

@@ -7,7 +7,7 @@ namespace Elsa.Workflows.Engine.Commit;
 /// Turns what finished turns did (<see cref="TurnOutcome"/>) into what the store writes for them (<see cref="TurnCommit"/>).
 /// It decides, per turn, which input rows are deleted, which are kept and marked done, which held messages become
 /// rows, and what is left out because it lives in memory only. It holds no state and changes nothing it is given.
-/// It reads the Worker's live messages, so only the Worker's pass thread may call it, as it does once per commit.
+/// It reads the Worker's live messages, so only the Worker's owner thread may call it, as it does once per commit attempt.
 /// </summary>
 internal sealed class TurnCommitBuilder(IActorType type, Flaw flaws)
 {
@@ -23,7 +23,7 @@ internal sealed class TurnCommitBuilder(IActorType type, Flaw flaws)
         var turns = units.Select(unit => Build(unit, promotionOf, held)).ToList();
         if (turns.Exists(turn => turn.FoundationReleasedHolds is { Count: > 0 }))
         {
-            // A held message that another turn of this batch deletes or marks done is not released as well.
+            // A held message that a turn of this batch deletes or marks done is not released as well.
             var removed = turns.SelectMany(turn => turn.Consumed.Concat(turn.Done)).ToHashSet();
             for (var index = 0; index < turns.Count; index++)
                 if (turns[index] is { FoundationReleasedHolds: { Count: > 0 } released } turn)
@@ -43,7 +43,7 @@ internal sealed class TurnCommitBuilder(IActorType type, Flaw flaws)
         var consumed = durable.Where(i => !Retained(i)).Select(i => i.Message.InboxKey);
         var done = durable.Where(Retained).Select(i => i.Message.InboxKey);
         var settled = conversions?.Keys.Where(i => i.Durable).Select(i => i.Message.InboxKey) ?? [];
-        var cancelled = Has(Flaw.VolatileJobTicket) ? [] : unit.Cancelled.Where(id => !InMemoryOnly(id, held) && unit.FoundationSelfRecalls?.Contains(id) != true);
+        var cancelled = Has(Flaw.VolatileJobTicket) ? [] : unit.Cancelled.Where(id => !held.InMemoryOnly(id) && unit.FoundationSelfRecalls?.Contains(id) != true);
         var promotions = conversions?.Values.Select(result => result.InboxKey).ToHashSet();
         if (unit.Row?.FoundationInlineBirth is not null && unit.Held.Count > 0)
         {
@@ -136,8 +136,4 @@ internal sealed class TurnCommitBuilder(IActorType type, Flaw flaws)
     }
 
     private bool Has(Flaw flaw) => (flaws & flaw) != 0;
-
-    /// <summary>A message held in memory and never written: one that needs no delete when it is cancelled.</summary>
-    public static bool InMemoryOnly(InboxKey id, IReadOnlyDictionary<InboxKey, Delivery> held) =>
-        held.TryGetValue(id, out var item) && !item.Durable;
 }

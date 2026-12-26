@@ -19,6 +19,23 @@ public sealed class InputOrderTests
     }
 
     [Fact]
+    public void A_row_written_before_the_command_is_before_it_even_if_the_worker_saw_it_later()
+    {
+        var command = Row(Kinds.Suspend, seq: 2, seenAt: 10, seenOrder: 1);
+
+        Assert.True(InputOrder.BeforeRecoveryControl(Row("note", seq: 1, seenAt: 20, seenOrder: 2), command));
+    }
+
+    [Fact]
+    public void A_command_that_exists_in_memory_only_has_no_row_to_compare_so_what_the_worker_saw_first_is_first()
+    {
+        var command = InMemory(Kinds.Suspend, seenAt: 10, seenOrder: 5);
+
+        Assert.False(InputOrder.BeforeRecoveryControl(Row("note", seq: 1, seenAt: 10, seenOrder: 6), command));
+        Assert.True(InputOrder.BeforeRecoveryControl(Row("note", seq: 9, seenAt: 10, seenOrder: 4), command));
+    }
+
+    [Fact]
     public void A_timer_written_before_the_command_is_before_it_only_if_it_was_due_by_then()
     {
         var command = Row(Kinds.Suspend, seq: 2, seenAt: 10);
@@ -106,50 +123,81 @@ public sealed class InputOrderTests
     }
 
     [Fact]
-    public void Without_a_command_every_message_is_in_front_and_a_command_is_never_in_front_of_another()
+    public void Without_a_command_every_message_is_in_front()
+    {
+        Assert.True(InputOrder.BeforeRecoveryControl(Row("note", seq: 9, seenAt: 99), control: null));
+    }
+
+    [Fact]
+    public void A_command_is_never_in_front_of_another()
     {
         var suspend = Row(Kinds.Suspend, seq: 2, seenAt: 10);
         var terminate = Row(Kinds.Terminate, seq: 1, seenAt: 10);
 
-        Assert.True(InputOrder.BeforeRecoveryControl(Row("note", seq: 9, seenAt: 99), control: null));
         Assert.False(InputOrder.BeforeRecoveryControl(terminate, suspend));
     }
 
     [Fact]
-    public void The_inputs_a_recovery_released_come_first_in_the_order_of_their_rows()
+    public void The_release_of_an_open_recovery_is_named_by_its_run_and_the_number_of_its_park()
+    {
+        Assert.Equal(new ParkRelease(Creation: 2, Generation: 4), InputOrder.RecoveryRelease(Recovering().Row));
+    }
+
+    [Fact]
+    public void The_inputs_a_recovery_released_are_taken_in_the_order_of_their_rows()
     {
         var slot = Recovering();
-        var release = InputOrder.RecoveryRelease(slot.Row)!.Value;
-        var second = Row("b", seq: 7, seenAt: 1, releasedBy: release);
-        var first = Row("a", seq: 5, seenAt: 1, releasedBy: release);
-        var arrivedSince = Row("c", seq: 1, seenAt: 1);
-        var arrivedLater = Row("d", seq: 2, seenAt: 1);
-        List<Delivery> inputs = [arrivedLater, second, arrivedSince, first];
+        var first = Row("z", seq: 5, seenAt: 1, seenOrder: 3, releasedBy: Release);
+        var second = Row("a", seq: 7, seenAt: 1, seenOrder: 2, releasedBy: Release);
+        var jobCompletedHere = Row(Kinds.JobFinished, seq: 9, seenAt: 1, seenOrder: 1, releasedBy: Release);
+        jobCompletedHere.CompletedOrder = 1;        // in inbox order a job that completed here is first
+        List<Delivery> inputs = [jobCompletedHere, second, first];
 
         inputs.Sort((left, right) => InputOrder.CompareRecoveryInputs(left, right, slot));
 
-        Assert.Equal([first, second, arrivedSince, arrivedLater], inputs);
+        Assert.Equal([first, second, jobCompletedHere], inputs);
+    }
+
+    [Fact]
+    public void What_arrived_since_the_park_comes_after_the_released_inputs_in_inbox_order()
+    {
+        var slot = Recovering();
+        var released = Row("a", seq: 9, seenAt: 1, releasedBy: Release);
+        var arrived = Row("b", seq: 1, seenAt: 1);
+        var jobCompletedHere = Row(Kinds.JobFinished, seq: 2, seenAt: 1);
+        jobCompletedHere.CompletedOrder = 1;        // in inbox order a job that completed here is first
+        List<Delivery> inputs = [arrived, jobCompletedHere, released];
+
+        inputs.Sort((left, right) => InputOrder.CompareRecoveryInputs(left, right, slot));
+
+        Assert.Equal([released, jobCompletedHere, arrived], inputs);
+    }
+
+    [Fact]
+    public void A_message_that_another_park_released_is_not_an_input_of_this_recovery()
+    {
+        var earlierPark = Release with { Generation = 3 };
+
+        Assert.False(InputOrder.CohortInput(Row("old", seq: 1, seenAt: 1, releasedBy: earlierPark), Recovering()));
     }
 
     [Fact]
     public void A_job_ticket_the_recovery_released_is_engine_work_and_not_one_of_its_inputs()
     {
         var slot = Recovering();
-        var release = InputOrder.RecoveryRelease(slot.Row)!.Value;
 
-        Assert.True(InputOrder.CohortInput(Row("note", seq: 1, seenAt: 1, releasedBy: release), slot));
-        Assert.False(InputOrder.CohortInput(Row(Kinds.Job, seq: 2, seenAt: 1, releasedBy: release), slot));
+        Assert.True(InputOrder.CohortInput(Row("note", seq: 1, seenAt: 1, releasedBy: Release), slot));
+        Assert.False(InputOrder.CohortInput(Row(Kinds.Job, seq: 2, seenAt: 1, releasedBy: Release), slot));
     }
 
     [Fact]
     public void A_recovering_workflow_takes_only_the_released_inputs_and_commands()
     {
         var slot = Recovering();
-        var release = InputOrder.RecoveryRelease(slot.Row)!.Value;
 
-        Assert.False(InputOrder.WithheldByDrain(Row("a", seq: 1, seenAt: 1, releasedBy: release), slot));
+        Assert.False(InputOrder.WithheldByDrain(Row("a", seq: 1, seenAt: 1, releasedBy: Release), slot));
         Assert.True(InputOrder.WithheldByDrain(Row("new", seq: 2, seenAt: 1), slot));
-        Assert.True(InputOrder.WithheldByDrain(Row("old", seq: 3, seenAt: 1, releasedBy: release with { Generation = release.Generation - 1 }), slot));
+        Assert.True(InputOrder.WithheldByDrain(Row("old", seq: 3, seenAt: 1, releasedBy: Release with { Generation = 3 }), slot));
         Assert.False(InputOrder.WithheldByDrain(Row(Kinds.Terminate, seq: 4, seenAt: 1), slot));
     }
 
@@ -157,9 +205,8 @@ public sealed class InputOrderTests
     public void A_recovering_workflow_that_is_not_running_takes_commands_only()
     {
         var slot = Recovering(InstanceStatus.Faulted);
-        var release = InputOrder.RecoveryRelease(slot.Row)!.Value;
 
-        Assert.True(InputOrder.WithheldByDrain(Row("a", seq: 1, seenAt: 1, releasedBy: release), slot));
+        Assert.True(InputOrder.WithheldByDrain(Row("a", seq: 1, seenAt: 1, releasedBy: Release), slot));
         Assert.False(InputOrder.WithheldByDrain(Row(Kinds.Terminate, seq: 2, seenAt: 1), slot));
     }
 
@@ -178,24 +225,36 @@ public sealed class InputOrderTests
     }
 
     [Fact]
-    public void A_workflow_without_a_park_in_progress_withholds_nothing_and_has_no_released_inputs()
+    public void A_workflow_without_a_park_in_progress_withholds_nothing()
     {
         var slot = new Slot { Row = Stored(InstanceStatus.Running) with { ParkResolutionGeneration = 5 } };
-        var leftover = Row("a", seq: 1, seenAt: 1, releasedBy: new ParkRelease(Creation: 2, Generation: 4));
+
+        Assert.False(InputOrder.WithheldByDrain(Row("a", seq: 1, seenAt: 1, releasedBy: Release), slot));
+    }
+
+    [Fact]
+    public void A_workflow_without_a_park_in_progress_has_no_released_inputs()
+    {
+        var slot = new Slot { Row = Stored(InstanceStatus.Running) with { ParkResolutionGeneration = 5 } };
 
         Assert.Null(InputOrder.RecoveryRelease(slot.Row));
-        Assert.False(InputOrder.CohortInput(leftover, slot));
-        Assert.False(InputOrder.WithheldByDrain(leftover, slot));
+        Assert.False(InputOrder.CohortInput(Row("a", seq: 1, seenAt: 1, releasedBy: Release), slot));
     }
 
     [Fact]
     public void After_a_recovery_has_finished_its_remaining_inputs_are_still_the_released_ones()
     {
-        var release = new ParkRelease(Creation: 2, Generation: 4);
-        var slot = new Slot { Row = Stored(InstanceStatus.Running) with { ParkResolutionGeneration = 4, ParkCohort = release } };
+        var slot = new Slot { Row = Stored(InstanceStatus.Running) with { ParkResolutionGeneration = 4, ParkCohort = Release } };
 
-        Assert.Equal(release, InputOrder.RecoveryRelease(slot.Row));
-        Assert.True(InputOrder.CohortInput(Row("a", seq: 1, seenAt: 1, releasedBy: release), slot));
+        Assert.Equal(Release, InputOrder.RecoveryRelease(slot.Row));
+        Assert.True(InputOrder.CohortInput(Row("a", seq: 1, seenAt: 1, releasedBy: Release), slot));
+    }
+
+    [Fact]
+    public void After_a_recovery_has_finished_what_arrived_since_no_longer_waits()
+    {
+        var slot = new Slot { Row = Stored(InstanceStatus.Running) with { ParkResolutionGeneration = 4, ParkCohort = Release } };
+
         Assert.False(InputOrder.WithheldByDrain(Row("new", seq: 2, seenAt: 1), slot));
     }
 
@@ -207,6 +266,18 @@ public sealed class InputOrderTests
 
         Assert.False(InputOrder.WithheldByDrain(Row("new", seq: 1, seenAt: 1), slot));
     }
+
+    [Fact]
+    public void A_workflow_whose_row_is_only_the_record_of_an_ended_run_has_no_released_inputs()
+    {
+        var slot = Recovering();
+        slot.Row = slot.Row! with { Retired = true };
+
+        Assert.False(InputOrder.CohortInput(Row("a", seq: 1, seenAt: 1, releasedBy: Release), slot));
+    }
+
+    /// <summary>What the fourth park of a workflow's second run released, as <see cref="Recovering"/> has it.</summary>
+    private static readonly ParkRelease Release = new(Creation: 2, Generation: 4);
 
     /// <summary>A workflow in its second run that recovers from its fourth park.</summary>
     private static Slot Recovering(InstanceStatus status = InstanceStatus.Running) => new()
