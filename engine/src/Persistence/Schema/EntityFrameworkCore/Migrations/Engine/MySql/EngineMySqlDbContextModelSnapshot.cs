@@ -1016,6 +1016,16 @@ namespace Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.Migration
                         });
                 });
 
+            modelBuilder.Entity("Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.Entities.NameLockEntity", b =>
+                {
+                    b.Property<int>("Id")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("elsa_engine_name_lock", (string)null);
+                });
+
             modelBuilder.Entity("Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.Entities.NodeEntity", b =>
                 {
                     b.Property<string>("Id")
@@ -1023,10 +1033,6 @@ namespace Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.Migration
                         .HasColumnType("varchar(256)")
                         .UseCollation("utf8mb4_0900_bin")
                         .HasAnnotation("MySQL:Collation", "utf8mb4_0900_bin");
-
-                    b.Property<int>("LagMs")
-                        .HasColumnType("int")
-                        .HasDefaultValue(0);
 
                     b.Property<long>("LeaseUntil")
                         .HasColumnType("bigint")
@@ -1056,6 +1062,34 @@ namespace Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.Migration
                     b.HasKey("Id");
 
                     b.ToTable("elsa_engine_node", (string)null);
+                });
+
+            modelBuilder.Entity("Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.Entities.NodeSignalEntity", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint AUTO_INCREMENT");
+
+                    b.Property<string>("Node")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("varchar(256)")
+                        .UseCollation("utf8mb4_0900_bin")
+                        .HasAnnotation("MySQL:Collation", "utf8mb4_0900_bin");
+
+                    b.Property<int?>("Partition")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Reply")
+                        .HasColumnType("longtext")
+                        .UseCollation("utf8mb4_0900_bin")
+                        .HasAnnotation("MySQL:Collation", "utf8mb4_0900_bin");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex(new[] { "Node", "Id" }, "IX_elsa_engine_node_signal_Node");
+
+                    b.ToTable("elsa_engine_node_signal", (string)null);
                 });
 
             modelBuilder.Entity("Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.Entities.OperatorReceiptEntity", b =>

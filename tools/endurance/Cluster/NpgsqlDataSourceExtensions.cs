@@ -16,6 +16,7 @@ internal static class NpgsqlDataSourceExtensions
             while (await reader.ReadAsync(cancellationToken)) rows.Add(map(reader));
             return rows;
         }
-        catch (NpgsqlException) { return null; }
+        // Class 42 means that the query itself is wrong, such as a column that doesn't exist.
+        catch (NpgsqlException fault) when (fault is not PostgresException { SqlState: ['4', '2', ..] }) { return null; }
     }
 }

@@ -61,7 +61,7 @@ public sealed class OrdinalCollationProviderTests
         await using (var admin = new SqlConnection(new SqlConnectionStringBuilder(connectionString) { InitialCatalog = "master" }.ConnectionString))
         {
             await admin.OpenAsync();
-            await ExecuteAsync(admin, "CREATE DATABASE [elsa_ordinal_ci] COLLATE Latin1_General_CI_AS; " + ProviderDatabase.EngineSetting("[elsa_ordinal_ci]"));
+            await ExecuteAsync(admin, "CREATE DATABASE [elsa_ordinal_ci] COLLATE Latin1_General_CI_AS; " + ProviderDatabase.EngineSettings("[elsa_ordinal_ci]"));
         }
 
         await ModuleContextCatalog.InstallAllAsync("SqlServer", hostile);

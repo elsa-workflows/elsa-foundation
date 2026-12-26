@@ -44,6 +44,15 @@ public abstract class EngineDbContext(DbContextOptions options) : DbContext(opti
         foreach (var number in numbers) number.HasColumnType(columnType).Metadata.RemoveAnnotation(strategyAnnotation);
     }
 
+    /// <summary>Adds the table through which nodes reach each other, on a database that can't notify its clients.</summary>
+    protected static void AddNodeSignals(ModelBuilder modelBuilder, string numberType) => modelBuilder.Entity<NodeSignalEntity>(b =>
+    {
+        b.ToTable("elsa_engine_node_signal");
+        b.HasKey(x => x.Id);
+        b.Property(x => x.Id).HasColumnType(numberType);
+        b.HasIndex(x => new { x.Node, x.Id }, "IX_elsa_engine_node_signal_Node");
+    });
+
     protected static void RewriteCheckConstraints(IMutableEntityType entity, Func<string, string> rewrite)
     {
         foreach (var constraint in entity.GetCheckConstraints().ToArray())

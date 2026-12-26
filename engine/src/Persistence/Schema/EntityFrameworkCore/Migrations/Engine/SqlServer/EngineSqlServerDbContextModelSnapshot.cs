@@ -969,10 +969,6 @@ namespace Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.Migration
                         .HasColumnType("nvarchar(256)")
                         .UseCollation("Latin1_General_100_BIN2");
 
-                    b.Property<int>("LagMs")
-                        .HasColumnType("int")
-                        .HasDefaultValue(0);
-
                     b.Property<long>("LeaseUntil")
                         .HasColumnType("bigint")
                         .HasDefaultValue(0L);
@@ -1001,6 +997,32 @@ namespace Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.Migration
                     b.HasKey("Id");
 
                     b.ToTable("elsa_engine_node", (string)null);
+                });
+
+            modelBuilder.Entity("Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.Entities.NodeSignalEntity", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint IDENTITY");
+
+                    b.Property<string>("Node")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("nvarchar(256)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<int?>("Partition")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Reply")
+                        .HasColumnType("nvarchar(max)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex(new[] { "Node", "Id" }, "IX_elsa_engine_node_signal_Node");
+
+                    b.ToTable("elsa_engine_node_signal", (string)null);
                 });
 
             modelBuilder.Entity("Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.Entities.OperatorReceiptEntity", b =>

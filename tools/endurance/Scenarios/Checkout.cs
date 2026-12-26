@@ -10,7 +10,7 @@ internal sealed class Checkout : Scenario
     public override string Name => "checkout";
     public override double Share => 4;
 
-    public override Task PublishAsync(ElsaClient elsa, Uri effects) => elsa.PublishAsync(Name, new Workflow(effects));
+    public override Task PublishAsync(ElsaClient elsa, Uri effects, CancellationToken cancellationToken) => elsa.PublishAsync(Name, new Workflow(effects), cancellationToken);
 
     public override async Task DriveAsync(Order order, ElsaClient elsa, CancellationToken cancellationToken) =>
         order.Start = await elsa.CallAsync($"checkout/{order.Id}", new { }, cancellationToken);
