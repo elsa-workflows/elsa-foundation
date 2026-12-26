@@ -3,6 +3,7 @@ using Elsa.Activities.Design.Core.Models;
 using Elsa.Activities.Design.Persistence.Core.Stores;
 using Elsa.Primitives.Exceptions;
 using Elsa.Workflows.Design.Validations.Core.Models;
+using Elsa.Workflows.Publishing.Api;
 using Elsa.Workflows.Publishing.Api.Contracts;
 using Elsa.Workflows.Publishing.Api.Models;
 using Elsa.Workflows.Publishing.Api.Services;
@@ -171,10 +172,12 @@ public sealed class PublisherBridgeTests
     public void The_import_asks_for_the_permission_that_guards_publishing()
     {
         // The import duplicates the constant rather than reference Publishing; this pins the copy.
-        var permissions = typeof(Elsa3ImportActivitiesFeature).Assembly.GetType("Elsa3.Activities.Design.Import.Endpoints.Elsa3ImportPermissions", throwOnError: true)!;
-        var constant = permissions.GetField("PublishingManage", System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static)!;
+        Assert.Equal(
+            Permission(typeof(WorkflowsPublishingApiFeature), "Elsa.Workflows.Publishing.Api.Authorization.WorkflowPublishingPermissions", "Manage"),
+            Permission(typeof(Elsa3ImportActivitiesFeature), "Elsa3.Activities.Design.Import.Endpoints.Elsa3ImportPermissions", "PublishingManage"));
 
-        Assert.Equal("workflows/publishing:manage", constant.GetRawConstantValue());
+        static object? Permission(Type feature, string type, string name) =>
+            feature.Assembly.GetType(type, throwOnError: true)!.GetField(name)!.GetRawConstantValue();
     }
 
     [Fact]
