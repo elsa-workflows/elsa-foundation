@@ -357,15 +357,7 @@ public static partial class CoreMapsGenerator
             .Line("## Test Visibility")
             .Line()
             .Line($"- Source projects without a direct test-project reference: {untestedCount}")
-            .Line("- This is only a visibility signal; tests may cover behavior indirectly through higher-level projects.")
-            .Line()
-            .Line("## Spec 006 State")
-            .Line();
-
-        var spec006 = specs.FirstOrDefault(spec => spec.Id == "006-activity-construction-seam");
-        findings.Line(spec006 is not null
-            ? $"- `006-activity-construction-seam`: {spec006.TasksDone} tasks done, {spec006.TasksOpen} tasks open; notes: {spec006.Notes}."
-            : "- Spec 006 was not found.");
+            .Line("- This is only a visibility signal; tests may cover behavior indirectly through higher-level projects.");
 
         findings.Line()
             .Line("## Runtime/Design Reference Signal")

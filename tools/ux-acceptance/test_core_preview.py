@@ -63,7 +63,7 @@ class CorePreviewVerdictTests(unittest.TestCase):
 
 
 class CorePreviewCompositionTests(unittest.TestCase):
-    def test_postgresql_actor_store_uses_the_stock_host_and_a_separate_platform_store(self):
+    def test_postgresql_engine_store_uses_the_stock_host_and_a_separate_platform_store(self):
         connection = "Host=127.0.0.1;Port=1;Database=x"
         runtime = Path("owned") / "runtime.sqlite"
         env = acceptance.engine_environment(runtime, connection)

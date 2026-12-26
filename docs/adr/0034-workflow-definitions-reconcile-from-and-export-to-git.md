@@ -25,7 +25,7 @@ autosave). The reconciliation seam already exists and is empty:
 names "git" in its doc, the abstract
 [`WorkflowsDesignReconciliationFeature`](../../modules/Workflows/src/Design/Reconciliation/Elsa.Workflows.Design.Reconciliation/WorkflowsDesignReconciliationFeature.cs)
 is built to be extended by source-variant features, and
-[`specs/002`](../../specs/002-workflow-state-scope/spec.md) lists git as a trusted external source —
+[`specs/002`](https://github.com/elsa-workflows/elsa-foundation/blob/2e994579112fb01293ac4055591416990131a8bb/specs/002-workflow-state-scope/spec.md) lists git as a trusted external source —
 but no concrete git source exists yet, and the workflow reconciliation lifecycle is not wired into
 any shell today ([`shells.baseline.json`](../../hosts/src/Elsa.Workbench.Host/shells.baseline.json) enables
 `ActivitiesDesignReconciliation` only).
@@ -375,6 +375,6 @@ are three prerequisites (one already satisfied) and one behavior change:
 - Prerequisites: (1) `Elsa.Git` — ✅ done (commit `7275e0d8`); (2) deterministic shared
   payload serializer; (3) import-reconciler definition-metadata update path.
 - Cross-references: `IWorkflowReconciliationSource`; `WorkflowsDesignReconciliationFeature`;
-  [`specs/002` Model X / FR-016 / FR-016a](../../specs/002-workflow-state-scope/spec.md);
+  [`specs/002` Model X / FR-016 / FR-016a](https://github.com/elsa-workflows/elsa-foundation/blob/2e994579112fb01293ac4055591416990131a8bb/specs/002-workflow-state-scope/spec.md);
   `WorkflowDefinitionVersion`; glossary [Content authority / Retention authority](../glossary/elsa.md);
   Extension Builder ADRs EB-0001–EB-0019 (git identity, safety envelope, branch model, conflict handling).

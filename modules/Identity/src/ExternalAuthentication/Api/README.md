@@ -133,4 +133,4 @@ not enable Workbench or provide a Studio administration module.
 Controlled-provider HTTP regression source covers the composed contracts, including prior protected sessions
 with missing/stale link revisions. No build, test, provider, browser or database execution has qualified this
 prepared prefix. Current-source real-provider/deployment, package, composed Studio and independent visual
-acceptance remain required by [spec1212](../../../../../specs/1212-external-authentication/spec.md).
+acceptance remain required by [spec1212](https://github.com/elsa-workflows/elsa-foundation/blob/2e994579112fb01293ac4055591416990131a8bb/specs/1212-external-authentication/spec.md).

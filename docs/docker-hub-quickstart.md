@@ -79,7 +79,7 @@ docker run -d --name elsa-workbench \
   -e CShells__Shells__default__Features__FoundationIdentityAspNetCoreIdentity__AllowedReturnUrlOrigins__2=http://localhost:14000 \
   -e Elsa__DataProtection__EntityFrameworkCore__Enabled=true \
   -e "Elsa__DataProtection__EntityFrameworkCore__ConnectionString=Data Source=/app/data/data-protection.db" \
-  -e CShells__Shells__default__Features__WorkflowsRuntimeHosting__SqlitePath=/app/data/elsa-workbench-actors.db \
+  -e CShells__Shells__default__Features__WorkflowsRuntimeKernelHosting__SqlitePath=/app/data/elsa-workbench-actors.db \
   -e "ConnectionStrings__Elsa=Data Source=/app/data/elsa.db" \
   -v elsa-workbench-packages:/app/packages \
   -v elsa-data:/app/data \
@@ -113,8 +113,8 @@ The non-obvious settings:
   entries, matching `docker-compose.images.yml`.
 - `elsa-workbench-packages:/app/packages` is the Nuplane directory feed: drop `.nupkg`
   activity/extension packages into that volume to load them.
-- `elsa-data:/app/data` holds the Actor database, the shared Elsa platform database, and the
-  Data Protection key ring. Retaining the volume across container recreation keeps Actor state and
+- `elsa-data:/app/data` holds the engine database, the shared Elsa platform database, and the
+  Data Protection key ring. Retaining the volume across container recreation keeps engine state and
   its publication material together. Separately configured SQLite files outside `/app/data`,
   including diagnostics and Studio dashboards, are container-local. See
   [Data Protection keys](docker.md#data-protection-keys).
@@ -137,7 +137,7 @@ no `"Enabled": false` convention:
       "default": {
         "Name": "default",
         "Features": {
-          "ActivitiesHttp": {},                          // enabled, default config
+          "KernelActivitiesHttp": {},                    // enabled, default config
           "FastEndpoints": { "EndpointRoutePrefix": "" } // enabled, with settings
           // "WeatherForecastSample" absent => disabled
         }
@@ -156,8 +156,9 @@ and prune it:
 docker run --rm --entrypoint cat elsaworkflows/elsa-workbench:latest /app/shells.json > shells.json
 ```
 
-A Postgres-flavored curated example lives in the repo at
-[`docker/compose/elsa-workbench.shells.json`](../docker/compose/elsa-workbench.shells.json).
+A Postgres-flavored curated example that matches this image is
+[`elsa-workbench.shells.json` as of December 2026](https://github.com/elsa-workflows/elsa-foundation/blob/964c4c4e15/docker/compose/elsa-workbench.shells.json).
+The current file in the repo uses newer feature names and only fits an image built from source.
 
 > Keep the identity features (`FoundationIdentity*`) and `FastEndpoints` if you want to log in from
 > Studio; the seeded admin comes from `FoundationIdentityAspNetCoreIdentityEntityFrameworkCore`.

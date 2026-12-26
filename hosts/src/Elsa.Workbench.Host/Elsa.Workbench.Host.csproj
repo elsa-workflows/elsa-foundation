@@ -66,7 +66,7 @@
 		<Content Update="shells.Production.json">
 			<CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
 		</Content>
-		<Content Update="shells.Actor.Production.json">
+		<Content Update="shells.Engine.Production.json">
 			<CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
 		</Content>
 	</ItemGroup>
@@ -240,7 +240,7 @@
     <ProjectReference Include="../../../modules/Decisions/src/Elsa.Decisions/Elsa.Decisions.csproj" />
     <ProjectReference Include="../../../modules/Decisions/src/Design/Elsa.Decisions.Design.csproj" />
     <ProjectReference Include="../../../modules/Decisions/src/Api/Elsa.Decisions.Api.csproj" />
-    <ProjectReference Include="../../../modules/Decisions/src/Workflows/Actor/Elsa.Decisions.Workflows.Actor.csproj" />
+    <ProjectReference Include="../../../modules/Decisions/src/Workflows/Elsa.Decisions.Workflows.csproj" />
     <ProjectReference Include="../../../modules/Decisions/src/Persistence/EntityFrameworkCore/Elsa.Decisions.Persistence.EntityFrameworkCore.csproj" />
   </ItemGroup>
 </Project>

@@ -58,7 +58,7 @@
     <ProjectReference Include="../../../../modules/Http/src/Elsa.Workflows.Runtime.Http/Elsa.Workflows.Runtime.Http.csproj" />
     <ProjectReference Include="../../../../modules/Http/src/Elsa.Activities.Http/Elsa.Activities.Http.csproj" />
     <ProjectReference Include="../../../../modules/Connections/src/Workflows/Elsa.Connections.Workflows.csproj" />
-    <ProjectReference Include="../../../../modules/Decisions/src/Workflows/Actor/Elsa.Decisions.Workflows.Actor.csproj" />
+    <ProjectReference Include="../../../../modules/Decisions/src/Workflows/Elsa.Decisions.Workflows.csproj" />
     <ProjectReference Include="../../../../modules/Secrets/src/Elsa.Secrets/Elsa.Secrets.csproj" />
   </ItemGroup>
 </Project>

@@ -174,7 +174,7 @@ class CoreServerSmokeTests(unittest.TestCase):
         foundation.assert_called_once_with("sha256:image")
         run.assert_called_once_with(args)
         self.assertEqual(args.pinned_package_count, 7)
-        self.assertIn(smoke.CORE, smoke.ACTOR_PROFILES)
+        self.assertIn(smoke.CORE, smoke.ENGINE_PROFILES)
         self.assertEqual(args.expect_activity, [smoke.RUN_JAVASCRIPT])
         self.assertEqual(args.omit_activity, list(smoke.OPTIONAL_TRIGGER_ACTIVITIES.values()))
         self.assertEqual(args.omit_trigger, ["http", "cron", "timer"])
@@ -198,7 +198,7 @@ class CoreServerSmokeTests(unittest.TestCase):
         self.assertFalse(hasattr(smoke, "LEAN"))
         self.assertEqual(smoke.ESSENTIALS_PRESETS, ROOT / "docker/profiles/essentials/presets")
         self.assertEqual(sorted(path.name for path in smoke.ESSENTIALS_PRESETS.iterdir()), ["postgresql.env", "sqlite.env"])
-        self.assertEqual(smoke.ACTOR_PROFILES, {"essentials", "elsa3-import", "core"})
+        self.assertEqual(smoke.ENGINE_PROFILES, {"essentials", "elsa3-import", "core"})
         image = json.dumps({"Id": "sha256:image", "Config": {"Labels": {}}})
         for variant in ("essentials", "elsa3-import", "core"):
             with self.subTest(variant=variant), \

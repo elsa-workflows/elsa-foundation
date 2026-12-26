@@ -19,7 +19,7 @@ internal sealed class BoundHttpConnection(
     private readonly IReadOnlyList<IHttpRequestAuthenticator> _authenticators = authenticators.ToArray();
 
     internal async ValueTask ApplyAsync(HttpRequestMessage request, string name, string type, string tenantId,
-        IRuntimeSecretMask secretMask, string executionId, bool actorJob, CancellationToken cancellationToken)
+        IRuntimeSecretMask secretMask, string executionId, bool backgroundJob, CancellationToken cancellationToken)
     {
         await using var resolved = await resolver.ResolveAsync(new ConnectionResolveRequest
         {
@@ -41,7 +41,7 @@ internal sealed class BoundHttpConnection(
 
         var scheme = schemes.Find(resolved.AuthScheme)?.Descriptor;
         var originalDestination = request.RequestUri;
-        if (actorJob)
+        if (backgroundJob)
         {
             if (!string.Equals(resolved.TenantId, tenantId, StringComparison.Ordinal) ||
                 !string.Equals(resolved.Owner, ConnectionOwners.Tenant, StringComparison.OrdinalIgnoreCase) ||
@@ -50,9 +50,9 @@ internal sealed class BoundHttpConnection(
                     "The resolved HTTP Connection does not match the admitted tenant, owner and type.");
             if (scheme is null || scheme.HasRefreshableState)
                 throw new ConnectionUnavailableException(resolved.Name, ConnectionFaultCodes.Unavailable,
-                    "The Actor HTTP job requires a registered authentication scheme with no refreshable state.");
+                    "An HTTP request that runs as a background job requires a registered authentication scheme with no refreshable state.");
             if (request.Headers.Contains("Host"))
-                throw new InvalidOperationException("A bound Actor HTTP request cannot override its destination host.");
+                throw new InvalidOperationException("An HTTP request with a connection cannot override its destination host.");
             HttpConnectionCredentials.EnsureHostAllowed(request, resolved);
         }
         else if (scheme?.HasRefreshableState == true)
@@ -65,14 +65,14 @@ internal sealed class BoundHttpConnection(
         var queryBefore = QueryValues(request.RequestUri);
         await authenticator.ApplyAsync(request, masked, cancellationToken);
         TrackApplied(request, resolved, headersBefore, queryBefore);
-        if (actorJob)
+        if (backgroundJob)
         {
             if (request.Headers.Contains("Host") ||
                 request.RequestUri?.GetLeftPart(UriPartial.Authority) != originalDestination?.GetLeftPart(UriPartial.Authority))
                 throw new InvalidOperationException("The HTTP authenticator changed the bound request destination.");
             HttpConnectionCredentials.EnsureHostAllowed(request, resolved);
         }
-        RegisterAppliedValues(request, secretMask, executionId, resolved.Name, maskAuthorizationParameter: actorJob);
+        RegisterAppliedValues(request, secretMask, executionId, resolved.Name, maskAuthorizationParameter: backgroundJob);
     }
 
     // The redirect handler strips, and keeps to the connection's hosts, only what is recorded as applied. The built-in

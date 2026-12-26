@@ -485,5 +485,5 @@ full deployment overrides, callbacks, preview and guarded link/session administr
 admission to the canonical cookie/token pipeline; upstream role names grant no Elsa permissions automatically.
 The [owned qualification sources](../../tools/identity/ExternalAuthentication.Probe/README.md) cover controlled
 providers, Keycloak, composed studio/Workbench and separate-process stores. Their new split remains unrun.
-[Historical evidence](../../specs/1212-external-authentication/evidence.md) is attributed to its original source;
+[Historical evidence](https://github.com/elsa-workflows/elsa-foundation/blob/2e994579112fb01293ac4055591416990131a8bb/specs/1212-external-authentication/evidence.md) is attributed to its original source;
 it does not establish acceptance of these candidates or universal cross-site/deployment compatibility.

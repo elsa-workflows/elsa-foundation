@@ -2,7 +2,7 @@
 
 Owner project: `Elsa.AI`. Contract project: `Elsa.AI.Core`. Domain: `Elsa.AI`.
 
-This is the domain catalog for framework §2.22.1. The [root index](../../../../EXTENSION_POINTS.md) links here. Signatures and models live in [Core](../Core), one folder per subject; the [M1 contribution contract](../../../../specs/1018-weaver-module-contributions/contracts/contributions.md) records the accepted minimum supported by the [76ec independent package witness](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/specs/1174-weaver-package-witness/evidence/qualification-76ec58d00.json). [M1 final integration](https://github.com/elsa-workflows/elsa-foundation/issues/3438#issuecomment-6539679143) is verified Done on main `ab46bc22a`; the broader Program remains open.
+This is the domain catalog for framework §2.22.1. The [root index](../../../../EXTENSION_POINTS.md) links here. Signatures and models live in [Core](../Core), one folder per subject; the [M1 contribution contract](https://github.com/elsa-workflows/elsa-foundation/blob/2e994579112fb01293ac4055591416990131a8bb/specs/1018-weaver-module-contributions/contracts/contributions.md) records the accepted minimum supported by the [76ec independent package witness](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/specs/1174-weaver-package-witness/evidence/qualification-76ec58d00.json). [M1 final integration](https://github.com/elsa-workflows/elsa-foundation/issues/3438#issuecomment-6539679143) is verified Done on main `ab46bc22a`; the broader Program remains open.
 
 ## Composition and lifetimes
 
@@ -108,7 +108,7 @@ Across admissions the first error is returned, a 503 included. History admission
 - **Ownership:** validate/redact the browser's observation against the exact preparation and return a typed local working-state receipt. Completion admits evidence; it never executes the operation again. The module's private browser binding owns current selection/revision/generation, native application, validation, rendering and undo semantics.
 - **Known implementation:** `WorkflowSetDesignerPositionTool` (`Elsa.AI.Workflows`) *(cross-domain)*. See the [Workflow assistant catalog](../Workflows/Elsa.AI.Workflows/EXTENSION_POINTS.md) for its supported subset.
 
-The `Note*` examples refer to the private [source-composed journey fixture](../../../../tools/studio/Composition.Probe/fixtures/AssistantJourney.Backend.cs.in). The [preview migration](../../../../specs/1018-weaver-module-contributions/contracts/contributions.md#preview-migration) identifies removed exports and package/namespace changes.
+The `Note*` examples refer to the private [source-composed journey fixture](../../../../tools/studio/Composition.Probe/fixtures/AssistantJourney.Backend.cs.in). The [preview migration](https://github.com/elsa-workflows/elsa-foundation/blob/2e994579112fb01293ac4055591416990131a8bb/specs/1018-weaver-module-contributions/contracts/contributions.md#preview-migration) identifies removed exports and package/namespace changes.
 
 `Elsa.AI.Dashboard` contributes `DashboardAuthoringContextProvider` (`IAssistantContextProvider`), `DashboardAssistantCapabilityProvider` (`IAssistantCapabilityProvider`) and three authorized `IAssistantTool` implementations *(cross-domain)*. See its [owning catalog](../Dashboard/EXTENSION_POINTS.md) for stable IDs, scope and disclosure limits; it adds no model loop or aggregator.
 
@@ -137,7 +137,7 @@ All lifecycle retention and deduplication here are in memory. Restart/shell repl
 ## Session policy and owner-scoped audit (#3440, preview)
 
 These preview members are the #3440 contract, frozen after the normal composed Studio and complete
-package proofs passed. Pre-GA they may still change under ADR 0080. The [session policy contract](../../../../specs/1186-weaver-effects/contracts/session-policy.md)
+package proofs passed. Pre-GA they may still change under ADR 0080. The [session policy contract](https://github.com/elsa-workflows/elsa-foundation/blob/2e994579112fb01293ac4055591416990131a8bb/specs/1186-weaver-effects/contracts/session-policy.md)
 records the wire shape, refusal codes, lifecycle outcomes and constitution/SemVer classification;
 this section keeps only the extension rules.
 
@@ -178,7 +178,7 @@ never returns a record without an ownership association. A custom session servic
 
 ## Durable recovery (#3441, preview)
 
-The [recovery contract](../../../../specs/1189-weaver-recovery/contracts/recovery.md) (a candidate until its
+The [recovery contract](https://github.com/elsa-workflows/elsa-foundation/blob/2e994579112fb01293ac4055591416990131a8bb/specs/1189-weaver-recovery/contracts/recovery.md) (a candidate until its
 qualification) records the wire shape, refusal codes and SemVer classification; this section keeps the
 extension rules. Workflow-runtime agent continuation and its recovery stay with Program #2892 (leaf #2912) and
 Program #3519; this store owns only the durability of assistant foreground sessions, reviews and receipts, and adds no
@@ -337,7 +337,7 @@ source runs. Stop terminates waiting without requiring source cooperation; late 
 rejoin admission. These source boundaries do not shield unrelated Sequential event handlers.
 
 The [owning feature](https://github.com/elsa-workflows/elsa-foundation/issues/3439) records runtime
-qualification and the [scoped contract changes](../../../../specs/1176-weaver-turn-context/contracts/context-lifecycle.md).
+qualification and the [scoped contract changes](https://github.com/elsa-workflows/elsa-foundation/blob/2e994579112fb01293ac4055591416990131a8bb/specs/1176-weaver-turn-context/contracts/context-lifecycle.md).
 The shared API additions also introduce a deliberate pre-GA behavior change: an older contribution
 without disclosure support fails closed before another provider disclosure. Module authors must add
 the source hook and explicit result link, and custom session stores must retain journal provenance.

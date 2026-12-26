@@ -1,6 +1,6 @@
 # Workflow questions
 
-`WorkflowDashboardQueries` contributes the dataset `elsa.workflows.runs`, schema `runs-v1`, through the native Dashboard query contracts. It depends on the Studio Dashboard and retained Actor Runtime API. Design organization is optional; current-folder fields appear only when the owning Design read contracts are available. Runtime gains no Design dependency.
+`WorkflowDashboardQueries` contributes the dataset `elsa.workflows.runs`, schema `runs-v1`, through the native Dashboard query contracts. It depends on the Studio Dashboard and workflow Runtime API. Design organization is optional; current-folder fields appear only when the owning Design read contracts are available. Runtime gains no Design dependency.
 
 ## Permissions and source scope
 

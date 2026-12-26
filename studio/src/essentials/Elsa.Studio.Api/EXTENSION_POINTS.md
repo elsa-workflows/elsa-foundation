@@ -65,7 +65,7 @@ Studio API is the composition root for Studio.Core contracts. Frontend lifecycle
 - Register: guard `api.workflowDesigner.canvasEditors` before calling `.add(contribution)`; older hosts omit this registry and retain their existing editor. Discovery uses ordinary SDK registry ordering and backend/host policy without invoking the loader.
 - Compatibility: Workflows' `matchingCanvasEditors` filters a governed registry list by exact protocol ID/version, resource kind, structure kind and authored schema version. The SDK defines no implicit document protocol or compatibility downgrade.
 - Preference bridge: `StudioCanvasEditorPreferenceStore { load(): Promise<string | null>, save(editorId): Promise<void> }`. Workflows' `createCanvasEditorPreferences` uses the governed `workflow-authoring` namespace and scopes device recovery to user, tenant, Studio host and backend; preferences are separate from authored documents.
-- Known implementations: **pending** optional canvas implementation/package slices S10–S11 of [spec 1224](../../../../specs/1224-optional-bpmn-js-editor/delivery-slices.md). No canvas is registered by this prerequisite.
+- Known implementations: **pending** optional canvas implementation/package slices S10–S11 of [spec 1224](https://github.com/elsa-workflows/elsa-foundation/blob/2e994579112fb01293ac4055591416990131a8bb/specs/1224-optional-bpmn-js-editor/delivery-slices.md). No canvas is registered by this prerequisite.
 - Consumers: compatibility/preference helpers are present; actual Workflow and Activity Graph editor consumers are **pending** S13–S14. This seam does not activate either canvas or establish editor/runtime acceptance.
 
 ### Frontend route workspace options (SDK — Elsa.Studio.Hosting)
@@ -80,7 +80,7 @@ Studio API is the composition root for Studio.Core contracts. Frontend lifecycle
 - Kind: optional synchronous admission on `StudioActivityDefinitionImplementationEditorProps`.
 - Signature: existing `onChange(value): void` remains a notification, including async and concise callbacks. Optional `tryChange(value, expectedValue): boolean` returns literal `true` only after the parent admits the value against the exact baseline. A refusal leaves canonical state unchanged.
 - Register: the owning host supplies the optional callback through the existing activity implementation editor props. Controlled editors update their history only after `true` and do not also call `onChange`; a Promise or other return value is not a receipt.
-- Known implementation/consumer: host activation is **pending** S14 of [spec 1224](../../../../specs/1224-optional-bpmn-js-editor/delivery-slices.md). This prerequisite adds history/checkpoint support without activating the optional editor. Legacy hosts continue using `onChange` unchanged. Contract details: [SDK documentation](../Elsa.Studio.Hosting/Client/src/sdk/README.md#activity-implementation-admission).
+- Known implementation/consumer: host activation is **pending** S14 of [spec 1224](https://github.com/elsa-workflows/elsa-foundation/blob/2e994579112fb01293ac4055591416990131a8bb/specs/1224-optional-bpmn-js-editor/delivery-slices.md). This prerequisite adds history/checkpoint support without activating the optional editor. Legacy hosts continue using `onChange` unchanged. Contract details: [SDK documentation](../Elsa.Studio.Hosting/Client/src/sdk/README.md#activity-implementation-admission).
 
 ## Events
 

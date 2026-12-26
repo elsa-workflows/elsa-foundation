@@ -574,8 +574,8 @@ those contexts. Neither connection value, a connection hash, raw paths, configur
 nor underlying exception details may appear in exported evidence. Strict equality intentionally does not
 infer equivalence for differently formatted strings or separate migration credentials. Concrete
 context transport, redacted failures and compatibility gates are specified and reviewed under
-[specification 173](../../specs/173-shared-persistence/decisions/tooling-target-verification.md)
-and its [configuration-context contract](../../specs/173-shared-persistence/decisions/tooling-configuration-context.md).
+[specification 173](https://github.com/elsa-workflows/elsa-foundation/blob/2e994579112fb01293ac4055591416990131a8bb/specs/173-shared-persistence/decisions/tooling-target-verification.md)
+and its [configuration-context contract](https://github.com/elsa-workflows/elsa-foundation/blob/2e994579112fb01293ac4055591416990131a8bb/specs/173-shared-persistence/decisions/tooling-configuration-context.md).
 The specification contracts passed integrated design review on 2026-09-23; publication and implementation evidence remain pending. The legacy connection-input contract remains as
 stated above.
 

@@ -8,7 +8,7 @@ namespace Elsa.Workbench.Tests;
 public sealed class WorkbenchUserTaskArchiveTests
 {
     [Fact]
-    public async Task Earlier_actor_profile_reads_its_inbox_and_reopens_published_task_forms()
+    public async Task Earlier_engine_profile_reads_its_inbox_and_reopens_published_task_forms()
     {
         await using var host = await WorkbenchProcess.StartAsync(WorkbenchShell.Development with
         {
@@ -65,7 +65,7 @@ public sealed class WorkbenchUserTaskArchiveTests
     }
 
     [Fact]
-    public async Task Actor_host_without_the_task_composition_omits_its_inbox_and_addable_activity()
+    public async Task Engine_host_without_the_task_composition_omits_its_inbox_and_addable_activity()
     {
         await using var host = await WorkbenchProcess.StartAsync(WorkbenchShell.Development with
         {

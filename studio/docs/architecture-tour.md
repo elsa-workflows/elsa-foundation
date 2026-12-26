@@ -96,7 +96,7 @@ When authentication is disabled, the development/demo shell boots anonymously an
 
 Protection is endpoint-specific. The client authentication boundary prevents unauthenticated users from rendering the enabled shell, and host-control APIs enforce server-side policies. Static assets, `/studio-runtime.js`, the SPA fallback, and the active-shell manifest endpoints do not currently carry an explicit authorization policy. Backend and module endpoints must enforce their own authorization; hiding a route, navigation item, or control in the UI is never a security boundary.
 
-The provider-neutral, two-plane auth direction is recorded separately in the [authentication architecture ADR](../specs/002-auth-system/adr/0001-auth-architecture.md). That ADR describes the broader foundation strategy; the files linked above describe the protection currently implemented in this Studio host.
+The provider-neutral, two-plane auth direction is recorded separately in the [authentication architecture ADR](https://github.com/elsa-workflows/elsa-foundation/blob/2e994579112fb01293ac4055591416990131a8bb/studio/specs/002-auth-system/adr/0001-auth-architecture.md). That ADR describes the broader foundation strategy; the files linked above describe the protection currently implemented in this Studio host.
 
 ## Dashboard Slot and admission
 

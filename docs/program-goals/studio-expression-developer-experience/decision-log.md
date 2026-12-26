@@ -109,7 +109,7 @@ general availability.
 **Decision:** [#3010](https://github.com/elsa-workflows/elsa-foundation/pull/3010) has merged: JavaScript bindings
 accept strict statement bodies (explicit `return` and final completion values) as well as expressions, as
 [ADR 0083](../../adr/0083-javascript-binding-grammar-is-pinned-at-publish.md) records. The Elsa 3 converter specs
-[247](../../../specs/247-elsa3-js-host-functions/spec.md) and [262](https://github.com/elsa-workflows/elsa-foundation/blob/e9dc08bb677e5f2712e0d9cc97eef0f23f20eb37/specs/262-elsa3-undefined-strict/spec.md)
+[247](https://github.com/elsa-workflows/elsa-foundation/blob/2e994579112fb01293ac4055591416990131a8bb/specs/247-elsa3-js-host-functions/spec.md) and [262](https://github.com/elsa-workflows/elsa-foundation/blob/e9dc08bb677e5f2712e0d9cc97eef0f23f20eb37/specs/262-elsa3-undefined-strict/spec.md)
 are implemented. The program's JavaScript grammar, help and diagnostics follow that surface.
 
 **Rationale:** The editor must describe what the runtime executes. The earlier plan assumed expression-only
