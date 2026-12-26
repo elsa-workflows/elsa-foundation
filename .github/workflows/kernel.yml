@@ -4,7 +4,7 @@ name: Kernel
 #
 #   gate           Called by ci.yml for a pull request that changes the engine; `Build & test` waits for it. The
 #                  deterministic simulation at a small size, both mutation checks, the in-memory store conformance, the
-#                  graph engine corpus, and every check that a nightly job would otherwise be the first to run.
+#                  graph engine corpus, the shipped SQLite host and the list in engine-checks.json.
 #   nightly        The larger simulation sizes, the runtime and store conformance and the database engines. `alert` files
 #                  an issue per failing job.
 #   manual run     Either of the two.
