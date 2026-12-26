@@ -277,6 +277,30 @@ describe("workflow publication operations", () => {
     expect(fixture.saveDraft).toHaveBeenLastCalledWith(expect.objectContaining({ id: "draft-1" }), { lineage: ["captured-at-click"] });
   });
 
+  it.each(["direct", "reviewed"])("publishes the version that the draft equals, without saving or promoting the draft (%s)", async mode => {
+    const fixture = renderOperations({
+      exactVersionSupport: true,
+      versionPreflightOverrides: { resolvedVersion: "2.0.0", latestVersion: "2.0.0", existingVersionId: "version-2" }
+    });
+
+    if (mode === "direct") {
+      await fixture.current().preparePublication("publish");
+      await flushUpdates();
+    } else {
+      await prepare(fixture);
+      await publish(fixture);
+      expect(fixture.current().publicationReview).toMatchObject({ phase: "success", proposedVersion: "2.0.0", promotedVersionId: "version-2" });
+    }
+
+    expect(fixture.setError).toHaveBeenLastCalledWith("");
+    expect(fixture.saveDraft).not.toHaveBeenCalled();
+    expect(fixture.postJson.mock.calls.map(([url]) => url)).toEqual([
+      "/publishing/workflows/preflight",
+      "/design/workflows/drafts/draft-1/promotion-preflight",
+      "/publishing/workflows/version-2/publish"
+    ]);
+  });
+
   it("publishes the immutable authoritative review through save, promote, and token-bound publish", async () => {
     const source = draft();
     const fixture = renderOperations({ draft: source });

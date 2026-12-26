@@ -104,9 +104,14 @@ internal sealed class VersionManagementScenarios
         // Moving an activity is a change too.
         await workflow.SaveDraftAsync(Latest, 20);
         Assert.Equal("5.0.0", (await workflow.PromoteAsync()).Version);
+        // So is naming one.
+        await workflow.SaveDraftAsync(Latest, 20, "Letter to the customer");
+        var refusal = await Assert.ThrowsAnyAsync<Exception>(() => workflow.RestoreAsync(old));
+        Assert.Contains("changes that are not saved as a version", refusal.Message, StringComparison.Ordinal);
+        Assert.Equal("6.0.0", (await workflow.PromoteAsync()).Version);
         // Someone who asks for a version number gets that version.
-        Assert.Equal("5.1.0", (await workflow.PromoteAsync("5.1.0")).Version);
-        Assert.Equal(["1.0.0", "2.0.0", "3.0.0", "4.0.0", "5.0.0", "5.1.0"], await workflow.ListVersionsAsync());
+        Assert.Equal("6.1.0", (await workflow.PromoteAsync("6.1.0")).Version);
+        Assert.Equal(["1.0.0", "2.0.0", "3.0.0", "4.0.0", "5.0.0", "6.0.0", "6.1.0"], await workflow.ListVersionsAsync());
     }
 
     /// <summary>
@@ -222,6 +227,7 @@ internal sealed class VersionManagementScenarios
         var drafts = new EfWorkflowDefinitionDraftStore(context, serializer, _access);
         var (versions, layouts) = (Versions(context), new EfWorkflowDefinitionVersionLayoutStore(context, _access));
         var draft = (await drafts.FindByWorkflowDefinitionIdAsync(_definitionId))!;
+        var before = await ListVersionsAsync();
         var announced = await new PreflightEndpoint(drafts, versions, layouts, new NoValidations())
             .HandleAsync(new(draft.Id, requestedVersion), CancellationToken.None);
         var version = await new PromoteEndpoint(
@@ -230,6 +236,7 @@ internal sealed class VersionManagementScenarios
             new WorkflowVersionDetailsReader(versions, layouts),
             new NoCredentialLiterals()).HandleAsync(new($"promote-{Guid.NewGuid():N}", draft.Id, requestedVersion), CancellationToken.None);
         Assert.Equal(version.Version, announced.ResolvedVersion);
+        Assert.Equal(before.Contains(version.Version) ? version.Id : null, announced.ExistingVersionId);
         return (version.Id, version.Version);
     }
 
@@ -241,11 +248,12 @@ internal sealed class VersionManagementScenarios
             [new AllowsEveryone()]).HandleAsync(new(operationKey, versionId), CancellationToken.None);
     }
 
-    private async Task SaveDraftAsync(WorkflowDefinitionState state, double x)
+    private async Task SaveDraftAsync(WorkflowDefinitionState state, double x, string? displayName = null)
     {
         await using var context = _createContext();
         var draft = await new EfWorkflowDefinitionDraftStore(context, SerializationServices.PayloadSerializer(), _access).FindByWorkflowDefinitionIdAsync(_definitionId);
-        await UpdateDraft(context).Execute(new DesignOperationKey($"save-{Guid.NewGuid():N}"), new UpdateDraftRequest(draft!.Id, state, Layout(state, x)));
+        await UpdateDraft(context).Execute(new DesignOperationKey($"save-{Guid.NewGuid():N}"), new UpdateDraftRequest(draft!.Id, state, Layout(state, x),
+            [new(state.RootActivity!.NodeId, displayName)]));
     }
 
     private async Task<string> ReadDraftAsync()

@@ -19,11 +19,9 @@ public static class WorkflowVersionNumbering
             : "1.0.0";
 
     /// <summary>
-    /// Assesses the version-selection part of a draft promotion. The caller supplies the current
-    /// semantic identity lookup result so this pure policy remains reusable by both the read-only
-    /// preflight and the locked mutation path.
+    /// Assesses the number of a new version. <see cref="WorkflowPromotionAssessor"/> looks up whether its identity exists.
     /// </summary>
-    public static WorkflowPromotionVersionAssessment AssessPromotion(
+    internal static WorkflowPromotionVersionAssessment AssessPromotion(
         string? latestVersion,
         string? requestedVersion,
         bool versionIdentityExists)
@@ -97,7 +95,7 @@ public static class WorkflowVersionNumbering
     /// Rejected parseable exact requests still need this lookup so build-metadata-only aliases can
     /// be distinguished from ordinary equal/lower non-forward requests.
     /// </summary>
-    public static string? GetCandidateIdentitySortKey(WorkflowPromotionVersionAssessment assessment)
+    internal static string? GetCandidateIdentitySortKey(WorkflowPromotionVersionAssessment assessment)
     {
         var candidate = assessment.ResolvedVersion ?? assessment.RequestedVersion;
         return SemVer.TryParse(candidate, out var semVer) ? semVer.ToSortKey() : null;

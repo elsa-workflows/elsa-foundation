@@ -422,11 +422,12 @@ describe("publication channel UX", () => {
     const container = render(review({
       exactVersionSupported: true,
       versionPreflightSupported: true,
-      versionPreflight: { isReady: true, assignmentMode: "automatic", resolvedVersion: "2.0.0", latestVersion: "2.0.0", issues: [] }
+      versionPreflight: { isReady: true, assignmentMode: "automatic", resolvedVersion: "2.0.0", latestVersion: "2.0.0", existingVersionId: "version-2", issues: [] }
     }));
 
     expect(text(container)).toContain("Version 2.0.0 already matches your draft, so no new version is made.");
     expect(text(container)).not.toContain("Next version");
+    expect(text(container)).not.toContain("latest changes");
   });
 
   it("automatically requests authoritative review when the exact version changes", () => {

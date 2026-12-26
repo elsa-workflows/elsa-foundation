@@ -76,8 +76,7 @@ export function PublicationReviewDialog({
       && (versionSelection.mode === "automatic"
         || review.versionPreflight.requestedVersion === versionSelection.requestedVersion.trim()));
   const matchingVersionPreflight = versionEvidenceMatches ? review.versionPreflight : undefined;
-  // The server saves no new version when the draft equals the latest one.
-  const versionExists = Boolean(matchingVersionPreflight?.resolvedVersion && matchingVersionPreflight.resolvedVersion === matchingVersionPreflight.latestVersion);
+  const versionExists = Boolean(matchingVersionPreflight?.existingVersionId);
   const currentSelectionMatches = review.intent.action === intent.action
     && review.intent.slotName === intent.slotName
     && review.intent.expectedPublicationId === intent.expectedPublicationId
@@ -214,10 +213,10 @@ export function PublicationReviewDialog({
                       : occupancy.kind === "publication")
                       ? <>Update the published workflow{selectedChannel !== review.policy.defaultSlotName
                           ? <> in <strong>{selectedChannel}</strong></>
-                          : " with your latest changes"}.</>
+                          : versionExists ? null : " with your latest changes"}.</>
                       : selectedChannel && selectedChannel !== review.policy.defaultSlotName
-                      ? <>Publish your changes to <strong>{selectedChannel}</strong>.</>
-                      : "Make your latest changes available to run."}
+                      ? <>Publish {versionExists ? "this version" : "your changes"} to <strong>{selectedChannel}</strong>.</>
+                      : versionExists ? "Make this version available to run." : "Make your latest changes available to run."}
                   </p>}
             </div>
           </header>

@@ -50,6 +50,7 @@ public sealed class Endpoint(
             assessment.RequestedVersion,
             assessment.ResolvedVersion,
             assessment.LatestVersion,
+            assessment.ExistingVersionId,
             issues);
     }
 }

@@ -301,7 +301,9 @@ export function useWorkflowOperations({
     const canNotify = captureOperationFeedback();
     setOperation("publishing");
     setError("");
-    let promotedVersionId = publicationReview.promotedVersionId;
+    // A draft that equals a version is not saved again: Studio writes content of another author in its own way, so the
+    // saved draft would differ from the version.
+    let promotedVersionId = publicationReview.promotedVersionId ?? publicationReview.versionPreflight?.existingVersionId ?? undefined;
     let savedDraft = publicationReview.savedDraft;
     try {
       if (!promotedVersionId) {
