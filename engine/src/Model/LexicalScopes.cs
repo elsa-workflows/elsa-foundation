@@ -78,7 +78,6 @@ internal sealed partial class Burst
     internal string[] OwnedLexicalScopes(Frame owner) => (_s.LexicalScopes ?? []).Where(p => p.Value.Owner == owner.Id).Select(p => p.Key).ToArray();
     internal string CreateLexicalScope(Frame owner, IReadOnlyDictionary<string, JsonNode?> values, string? parent)
     {
-        if (!_s.Frames.ContainsKey(owner.Id)) throw new InvalidOperationException("Lexical scope owner is not live.");
         if (parent is not null) _ = LexicalScopes.Accessible(_s, owner.Id, parent);
         // Clone before allocating/mutating the checkpoint, including values with nested mutable JSON.
         var declared = values.ToDictionary(p => p.Key, p => p.Value?.DeepClone(), StringComparer.Ordinal);
@@ -132,9 +131,6 @@ internal sealed partial class Burst
                 return ($"s:{scope}/", LexicalScopes.Accessible(_s, frame.Parent!, scope).Values);
         return null;
     }
-
-    private IEnumerable<Dictionary<string, JsonNode?>> LexicalValues(string frame, string? scope, HashSet<string> seen) =>
-        LexicalEntries(frame, scope, seen).Select(entry => entry.Values);
 
     private IEnumerable<(string At, Dictionary<string, JsonNode?> Values)> LexicalEntries(string frame, string? scope, HashSet<string> seen)
     {

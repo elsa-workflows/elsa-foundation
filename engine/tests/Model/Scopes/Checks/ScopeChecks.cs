@@ -24,14 +24,16 @@ internal static class ScopeChecks
                 yield return ("a nested container writes to the variables around it" + where, () => NestedContainerWritesAround(mode, nested));
                 yield return ("a body sees nothing of the container around it" + where, () => BodySeesNothingAround(mode, nested));
                 yield return ("a faulted body takes only its own variables along" + where, () => FaultTakesOnlyItsOwn(mode, nested));
+                yield return ("a container that faults while a branch waits takes its variables along" + where, () => FaultTakesTheWaitingBranch(mode, nested));
+                yield return ("a container in a loop starts each pass from the declared values" + where, () => EachPassStartsFresh(mode, nested));
                 yield return ("a run that continues past its incidents keeps no scopes of what faulted" + where, () => IncidentKeepsNone(mode, nested));
                 yield return ("a cancelled body that waits takes its variables along" + where, () => WaitingLoserTakesItsOwn(mode, nested));
-                yield return ("a cancelled body that has not started takes its variables along" + where, () => ScheduledLoserTakesItsOwn(mode, nested));
                 yield return ("a cancelled run keeps no scopes" + where, () => EndedRunKeepsNone(mode, nested, NativeKinds.Cancel));
                 yield return ("a terminated run keeps no scopes" + where, () => EndedRunKeepsNone(mode, nested, Kinds.Terminate));
             }
             // Only Durable stores that a body is scheduled before the body starts.
             yield return ("a scheduled body survives a crash before it runs" + (nested ? " (in a flowchart)" : ""), () => ScheduledBodySurvivesACrash(nested));
+            yield return ("a cancelled body that has not started takes its variables along" + (nested ? " (in a flowchart)" : ""), () => ScheduledLoserTakesItsOwn(nested));
         }
     }
 
@@ -133,6 +135,31 @@ internal static class ScopeChecks
         run.CheckFinished(nested);
     }
 
+    private static void FaultTakesTheWaitingBranch(string mode, bool nested)
+    {
+        var faulting = Parallel("around", null, Node<Gate>("waits"), Sequence("faults", Node<Gate>("wait"), Node<ExpectedFault>("fault"))).Declaring(("total", 10));
+        var run = new ScopeRun(mode, nested, Parallel("pair", 1, Waiting("A"), faulting));
+        run.Drain();
+        Check(run.Owners() == "A around", "a branch did not start with its variables");
+        run.Open("wait");
+        Check(run.Status == InstanceStatus.Running && run.Owners() == "A", "the faulted container kept its variables, or took the other branch's along");
+        run.MoveAtRest();
+        run.Open("wait-A");
+        run.CheckFinished(nested);
+    }
+
+    private static void EachPassStartsFresh(string mode, bool nested)
+    {
+        var pass = Sequence("pass", Set("add", "count", Expr("count + 1")), Node<Gate>("wait"), Set("sum", "observed", Expr("observed + ' ' + count"))).Declaring(("count", 5));
+        var run = new ScopeRun(mode, nested, ForEach("loop", Literal(new[] { 1, 2 }), pass), ("observed", "passes:"));
+        run.Drain();
+        run.Open("wait");
+        run.MoveAtRest();
+        run.Open("wait");
+        Check(run.Variable("observed") == "passes: 6 6", "a pass did not start from the declared values");
+        run.CheckFinished(nested);
+    }
+
     private static void IncidentKeepsNone(string mode, bool nested)
     {
         // The body ends without the outcome that the activity needs, so the activity faults, and the loop around it ends faulted.
@@ -147,6 +174,7 @@ internal static class ScopeChecks
         run.MoveAtRest();
         run.Open("other");
         Check(run.Status == InstanceStatus.Finished, "the run did not finish");
+        run.CheckNoScopes();
     }
 
     private static void WaitingLoserTakesItsOwn(string mode, bool nested)
@@ -158,10 +186,12 @@ internal static class ScopeChecks
         run.CheckFinished(nested);
     }
 
-    private static void ScheduledLoserTakesItsOwn(string mode, bool nested)
+    private static void ScheduledLoserTakesItsOwn(bool nested)
     {
         // The activity schedules its body behind the second branch, which ends first and cancels it.
-        var run = new ScopeRun(mode, nested, Parallel("pair", 1, GraphActivity("A", Counting, Set("escape", "escaped", true)).Capture("ran", "counter"), Set("winner", "winner", true)), ("ran", null));
+        var run = new ScopeRun(Modes.Durable, nested, Parallel("pair", 1, GraphActivity("A", Counting, Set("escape", "escaped", true)).Capture("ran", "counter"), Set("winner", "winner", true)), ("ran", null));
+        run.Drain(stop: state => state.Agenda.Any(work => work.LexicalScope is not null));
+        Check(run.Owners() == "A" && run.Variable("winner") is null, "the activity had not scheduled its body when the other branch ended");
         run.Drain();
         Check(run.Variable("ran") is null && run.Variable("winner") == "true", "the cancelled body ran");
         run.CheckFinished(nested);
