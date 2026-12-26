@@ -10,7 +10,7 @@ The [walkthrough](https://github.com/elsa-workflows/elsa-foundation/blob/78ada52
 Use the [Elsa glossary](../glossary/elsa.md) and [framework glossary](../glossary/root.md) for canonical terms;
 this page is a reference for persisted records, their writers and their query paths.
 
-The physical inventory below comes from [EngineDb and EfStore](../../engine/src/Persistence/EntityFrameworkCore/EfStore.cs),
+The physical inventory below comes from [EngineDb and EfStore](../../engine/src/Persistence/EntityFrameworkCore/EfStore.cs) and the [row classes](../../engine/src/Persistence/EntityFrameworkCore/EngineEntities.cs),
 [SQL engine mappings](../../engine/src/Persistence/EntityFrameworkCore/Engines.cs) and
 [MongoStore](https://github.com/elsa-workflows/elsa-foundation/blob/28911f13c6831438b7e8bd54071bca4ead7a3fe9/prototypes/kernel-model/mongo/Kernel.Mongo/MongoStore.cs).
 The [store contract](../../engine/src/Elsa.Workflows.Engine/Durable/Store.cs) states the operations independently of either provider.

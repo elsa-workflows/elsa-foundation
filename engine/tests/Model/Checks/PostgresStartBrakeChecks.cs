@@ -28,12 +28,12 @@ internal static class PostgresStartBrakeChecks
         using var deadline = new CancellationTokenSource(TimeSpan.FromMinutes(2));
         var token = deadline.Token;
         var actor = new RootAdmissionPressureChecks.PressureActor();
-        var options = new DbContextOptionsBuilder<EngineDb>().UseNpgsql(
+        var options = new DbContextOptionsBuilder<EngineDb>().UseServer(
             Environment.GetEnvironmentVariable("ENGINE_PREVIEW_POSTGRES") ??
-            throw new InvalidOperationException("Use an empty dedicated PostgreSQL database.")).Options;
+            throw new InvalidOperationException("Use an empty dedicated database.")).Options;
         EngineDb Open() => PostgresPreviewHosting.CreateShippedContext(options, actor.Type);
         await using var db = Open();
-        Check(await ServerDatabase.IsEmptyAsync(db, token), "the PostgreSQL fixture is empty");
+        Check(await ServerDatabase.IsEmptyAsync(db, token), "the fixture is empty");
         await ProductStore.PrepareAsync(Open, token, Partitions);
 
         var tenant = ContractScopes.Bind("start-brake");

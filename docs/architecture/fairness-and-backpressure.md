@@ -265,8 +265,9 @@ it.
 
 **What an operator sees.** A warning when the host falls behind and an information line when it has caught up, the gauge
 `elsa.engine.starts.wait` (milliseconds) and the counter `elsa.engine.starts.braked`, whose `at` says where the start
-was refused: `arrival` or `placement`. The gauge is the estimate, also while few starts wait and the brake is off; the
-log lines and the counter say that the brake is on.
+was refused: `arrival` or `placement`. The gauge is the estimate, also while few starts wait and the brake is off. The
+log lines say that this host's brake is on; the counter also counts the starts that a host refuses for the partitions
+of another host that is behind.
 
 **Limits.** A host has no pace until one of its owners has worked for a second with starts waiting. The first flood
 after a process starts therefore gets in until an owner ends such a pass, or for 5 seconds when the pass takes longer,
@@ -286,13 +287,12 @@ before the engine sees them. And the route that starts a published workflow read
 policy before it reaches the engine, so a refused start costs those reads there. A brake at the runtime's doors is not
 built.
 
-**Measured** with the same flood, two alternating rounds against the build before (26 December 2026): at most 2,900
-messages wait instead of 26,900, the host finishes 291 runs a second while it refuses the rest (312 before), and the
-quiet run's first step waits 5 to 7 seconds in the middle and at most 14, instead of 38 and at most 71. A simple
-workflow on a host that keeps up costs the same as before. On a host that just started
-(`pg-tenant-start-load limited 30000`: 32 callers in the host's own process offer 30,000 starts as fast as they can) the
-host takes 4,722 starts and refuses the rest, where it took 26,991 before, and the quiet tenant's slowest start takes
-32 seconds instead of 157.
+**Measured** with the same flood (26 December 2026, two rounds on each build): at most 2,750 messages wait instead of
+26,900, the host finishes 262 to 302 runs a second while it refuses the rest (310 to 314 before), and the quiet run's
+first step waits 5 to 6 seconds in the middle and at most 13, instead of 38 and at most 71. A simple workflow on a host
+that keeps up costs the same as before. On a host that just started (`pg-tenant-start-load limited 30000`: 32 callers
+in the host's own process offer 30,000 starts as fast as they can) the host takes 9,229 starts and refuses the rest,
+where it took 26,991 before, and the quiet tenant's slowest start takes 52 seconds instead of 157.
 
 ## Fair scheduling within a pass
 
