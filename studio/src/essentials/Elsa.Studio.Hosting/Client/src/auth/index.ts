@@ -4,6 +4,7 @@ export { AnonymousAuthProvider, AuthProvider } from "./AuthProvider";
 export { useAuthSession } from "./useAuthSession";
 export { usePermissions } from "./usePermissions";
 export { hasEffectivePermission } from "./hasEffectivePermission";
+export { sessionMay, useMay } from "./useMay";
 export { useAuthCapabilities } from "./useAuthCapabilities";
 export { useAuthContext, useOptionalAuthContext } from "./AuthContext";
 export { anonymousAuthSession, authSessionEndedEvent, authSessionStartedEvent } from "./types";
