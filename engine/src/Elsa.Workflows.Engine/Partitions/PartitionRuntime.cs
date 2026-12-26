@@ -14,7 +14,7 @@ public static class Defaults
 
     /// <summary>
     /// Virtual partitions of SQLite: the same 1,024. It has one writer, so one node owns them all, as one set with one
-    /// poll per pass and a flush that fences the partitions it touches. A store without owned sets (<c>commit=ef</c>)
+    /// poll per pass and a flush that fences the partitions it touches. A store without owned sets
     /// gets a worker per partition, so a deployment that chooses it passes a smaller count.
     /// </summary>
     public const int SqlitePartitions = VirtualPartitions.Provisional;

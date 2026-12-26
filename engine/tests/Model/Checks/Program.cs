@@ -6,8 +6,6 @@ using Elsa.Workflows.Engine.Model.Checks;
 
 // Usage:
 //   dotnet ../../engine/tests/Model/Checks/bin/Release/net10.0/Elsa.Workflows.Engine.Model.Checks.dll smoke
-//   dotnet ../../engine/tests/Model/Checks/bin/Release/net10.0/Elsa.Workflows.Engine.Model.Checks.dll cost sqlite
-//   dotnet ../../engine/tests/Model/Checks/bin/Release/net10.0/Elsa.Workflows.Engine.Model.Checks.dll cost server "<connection string>"
 //   dotnet ../../engine/tests/Model/Checks/bin/Release/net10.0/Elsa.Workflows.Engine.Model.Checks.dll memory [runs]
 
 WriteLine.Out = null;
@@ -21,17 +19,17 @@ if (args is ["terminal-output-encoding", var outputProvider and ("sqlite" or "se
     return await TerminalOutputEncodingChecks.RunAsync(outputProvider == "server");
 if (args is ["workbench-http-waits", var waitsProvider and ("sqlite" or "postgres"), var waitsWorkbench])
 {
-    await Elsa.Workbench.Qualification.WorkbenchChecks.RunHttpWaitsAsync(waitsWorkbench, waitsProvider == "server");
+    await Elsa.Workbench.Qualification.WorkbenchChecks.RunHttpWaitsAsync(waitsWorkbench, waitsProvider == "postgres");
     return 0;
 }
 if (args is ["workbench-children", var childrenProvider and ("sqlite" or "postgres"), var childrenWorkbench])
 {
-    await Elsa.Workbench.Qualification.WorkbenchChecks.RunChildrenAsync(childrenWorkbench, childrenProvider == "server");
+    await Elsa.Workbench.Qualification.WorkbenchChecks.RunChildrenAsync(childrenWorkbench, childrenProvider == "postgres");
     return 0;
 }
 if (args is ["workbench-recorded-values", var recordingProvider and ("sqlite" or "postgres"), var recordingWorkbench])
 {
-    await Elsa.Workbench.Qualification.WorkbenchChecks.RunRecordedValuesAsync(recordingWorkbench, recordingProvider == "server");
+    await Elsa.Workbench.Qualification.WorkbenchChecks.RunRecordedValuesAsync(recordingWorkbench, recordingProvider == "postgres");
     return 0;
 }
 if (args is ["worker-index-startup", var indexProvider and ("server" or "sqlite")])

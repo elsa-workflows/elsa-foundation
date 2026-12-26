@@ -13,7 +13,7 @@ namespace Elsa.Workflows.Engine.Durable;
 /// batch. The node's passes, activations and give-ups run one at a time, so the set changes only between passes, and
 /// one pass serves every scope: a scope that another scope's pass served since its own last call gets that answer.</item>
 /// <item>Fixed (the constructor): one worker per scope, given up front and activated by its lowest partition. The models
-/// and the simulation use it, and so does a node on a store without owned sets (<c>commit=ef</c>: one partition per worker).</item>
+/// and the simulation use it, and so does a node on a store without owned sets: one partition per worker.</item>
 /// </list>
 /// </summary>
 public sealed class DurableHost : IScopeHost, IScopeCount, INodeLeaseHost, IScopeSetRelease, IScopeSetGain

@@ -10,7 +10,7 @@ public sealed partial class EfStore
 {
     /// <summary>
     /// MUTATION, for NL-9: the take reads the owners' node records as a subquery of its update, after it has locked
-    /// partition rows; under SQL Server's locking READ COMMITTED, and on MySQL, whose subquery in an update is a locking read.
+    /// partition rows. On MySQL that is a locking read.
     /// </summary>
     public bool NodeReadInUpdate { get; init; }
 

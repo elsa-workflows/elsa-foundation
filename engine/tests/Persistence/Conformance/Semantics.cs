@@ -17,7 +17,9 @@ public enum Needs
 {
     None = 0,
     Events = 1,
-    /// <summary>Ids of any UTF-16 text, also what a database can't store: a NUL or half of a surrogate pair.</summary>
+    /// <summary>
+    /// Ids of any UTF-16 text, also what some databases can't store or tell apart: a NUL, half of a surrogate pair, a space at the end.
+    /// </summary>
     AnyText = 2
 }
 
@@ -218,9 +220,9 @@ public static class Semantics
                 Context.That(matching.SetEquals([outside.InboxKey, ticket.InboxKey]), "maximum wire ID did not survive round trip in both scopes");
                 await c.Lands(() => c.Commit(0, lease.Epoch, 1, [Make.Turn("0/a", consumed: [outside.InboxKey, ticket.InboxKey])]));
                 Context.That(await c.S.AddAsync(outside), "maximum wire ID was not recalled");
-                try { await c.S.AddAsync(outside with { Id = id + "x" }); throw new ConformanceException("The store took a longer id."); }
-                catch (StoreException) { }
-                Context.Equal(id, (await c.All(0)).Single(m => m.Message.Target == outside.Target && m.Message.Id.StartsWith(id, StringComparison.Ordinal)).Message.Id, "a longer id is refused, not cut");
+                var longer = InboxKey.Ticket("0/a", id[4..] + "x");
+                await c.Refused(() => c.Commit(0, lease.Epoch, 1, [Make.Turn("0/a", sent: [Make.M(longer.Id, 0).WithInboxScope(longer.Scope)])]), "a longer id");
+                Context.Equal(id, (await c.All(0)).Single(m => m.Message.Id.StartsWith(id, StringComparison.Ordinal)).Message.Id, "a longer id is not cut");
             }
         }),
         new("inbox identity: opaque issued handles use ordinal comparison", Level.Required, async c =>

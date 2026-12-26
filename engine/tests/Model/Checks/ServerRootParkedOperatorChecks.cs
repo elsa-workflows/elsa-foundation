@@ -1203,9 +1203,10 @@ internal static class ServerRootParkedOperatorChecks
                     UPDATE "elsa_engine_message" SET "Due" = 0
                     WHERE "Target" IN ({older.Actor.Id}, {younger.Actor.Id}) AND "Kind" = {Kinds.Terminate} AND NOT "Done"
                     """);
-                await using (var write = OpenProgress())
+                await using (var db = OpenProgress())
+                await using (var write = EngineDialect.For(db).Open(db))
                 {
-                    write.Messages.AddRange(Enumerable.Range(1, 2048).Select(number => new MessageEntity
+                    write.AddRange(Enumerable.Range(1, 2048).Select(number => new StoredMessage
                     {
                         Id = "unrelated-" + number, Partition = partition, Target = older.Actor.Id, Kind = "ordinary", Due = due
                     }));

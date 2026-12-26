@@ -150,7 +150,7 @@ internal static class WorkerSetChecks
         await CountsAgree(check);
     }
 
-    // Review of #4816 (reviewer B): on a store without owned sets (commit=ef) the node's host gives each scope its own
+    // Review of #4816 (reviewer B): on a store without owned sets the node's host gives each scope its own
     // worker. Activate, give up and activate again all work, and only positional one-partition batches are sent.
     private static async Task NodeWithoutOwnedSets(Action<bool, string> check)
     {

@@ -11,7 +11,7 @@ Use the [Elsa glossary](../glossary/elsa.md) and [framework glossary](../glossar
 this page is a reference for persisted records, their writers and their query paths.
 
 The physical inventory below comes from [EngineDb and EfStore](../../engine/src/Persistence/EntityFrameworkCore/EfStore.cs) and the [row classes](../../engine/src/Persistence/EntityFrameworkCore/EngineEntities.cs),
-[SQL engine mappings](../../engine/src/Persistence/EntityFrameworkCore/Engines.cs) and
+[database dialects](../../engine/src/Persistence/EntityFrameworkCore/EngineDialect.cs) and
 [MongoStore](https://github.com/elsa-workflows/elsa-foundation/blob/28911f13c6831438b7e8bd54071bca4ead7a3fe9/prototypes/kernel-model/mongo/Kernel.Mongo/MongoStore.cs).
 The [store contract](../../engine/src/Elsa.Workflows.Engine/Durable/Store.cs) states the operations independently of either provider.
 The [in-memory store](../../engine/src/Elsa.Workflows.Engine/Durable/InMemoryStore.cs) is the executable reference,
@@ -36,7 +36,7 @@ for outside message insertion without writing the owner's partition document.
 Capitalization below is physical: `Messages` is an EF table; `messages` is a MongoDB collection.
 The EF tables are named `elsa_engine_` and a singular noun (#6906): `Partitions`, `Nodes`, `Instances`, `Subscriptions`, `Messages` and
 `Journal` below are `elsa_engine_partition`, `_node`, `_actor`, `_subscription`, `_message` and `_journal`, and their column `Instance` is
-`Actor`. Only the plain store that the tests use has `Events`.
+`Actor`.
 Column types follow each SQL provider's EF mappings; the lists below name columns, not a portable SQL DDL script.
 Logical creation headers, retired high-water marks, pending-start identity and `InstanceRow.CommitTimes` are not
 EF columns or MongoDB fields. Their capabilities remain in-memory only; unsupported physical writes are refused.
@@ -51,7 +51,7 @@ MongoDB `_id` is a scalar or an embedded key document as shown. Other listed fie
 | Instance checkpoint | `Instances`: `Id`, `Partition`, `Model`, `Definition`, `Status`, `State`, `Jobs`, `Revision`, `Parent`, `Fault`, `History`, `Suspended`, `Children`, `StateVersion`, `CustomHandles`. Key: `Id`. | `instances`: `_id` (instance), `partition`, `model`, `definition`, `status`, `state`, `jobs`, `revision`, `parent`, `fault`, `history`, `suspended`, `children`, `stateVersion`, `customHandles`. |
 | Durable inbox, including job and timer tickets | `Messages`: `Id`, `InboxScope`, `EventMatch`, `Seq`, `Partition`, `Target`, `Kind`, `Payload`, `Sender`, `Start`, `Due`, `Seen`, `Attempts`, `Trial`, `KeepUntil`, `Done`, `ReplyTo`. Key: `(Id, InboxScope)`. | `messages`: `_id: {id: wire, scope: Int64, match?: encodedMatch}`, plus `seq`, `partition`, `target`, `kind`, `payload`, `sender`, `start`, `due`, `seen`, `attempts`, `trial`, `keepUntil`, `done`, `replyTo`. An unpaired-surrogate issued wire uses binary `id`. |
 | Instance wait or start subscription | `Subscriptions`: `Key`, `Instance`, `Wait`, `Partition`, `Start`. Key: `(Key, Instance, Wait)`. | `subscriptions`: `_id: {k: key, i: instance, w: wait}`, plus `key`, `instance`, `wait`, `partition`, `start`. |
-| Kept published event | `Events`: `Key`, `Id`, `Payload`, `KeepUntil`. Key: `(Key, Id)`. | `events`: `_id: {k: key, id: id}`, plus `key`, `id`, `payload`, `keepUntil`. |
+| Kept published event | None: a host keeps events per tenant, in `elsa_engine_event_publication`. | `events`: `_id: {k: key, id: id}`, plus `key`, `id`, `payload`, `keepUntil`. |
 | Committed history | `Journal`: `Partition`, `Position`, `Instance`, `Revision`, `Entries`. Key: `(Partition, Position)`. | `journal`: `_id: {p: partition, n: position}`, plus `partition`, `position`, `instance`, `revision`, `entries`. |
 
 ### Allocators and serialization objects

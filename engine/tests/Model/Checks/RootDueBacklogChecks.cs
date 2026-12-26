@@ -1,6 +1,7 @@
 using Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
+using StoredMessage = Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.Entities.MessageEntity;
 
 namespace Elsa.Workflows.Engine.Model.Checks;
 
@@ -36,10 +37,13 @@ internal static class RootDueBacklogChecks
             else store.BindWorkerNode();
             IDueBacklogStore backlog = store;
             Check(backlog.MeasuresDueBacklog, "the owned root exposes due-backlog measurements");
-            MessageEntity[] rows = [Row(1, 0), Row(2, 0), Row(3, 0, due: long.MaxValue), Row(4, 0, done: true), Row(5, 1)];
+            StoredMessage[] rows = [Row(1, 0), Row(2, 0), Row(3, 0, due: long.MaxValue), Row(4, 0, done: true), Row(5, 1)];
             if (server) foreach (var row in rows) row.Seq = 0; // The server numbers them.
-            db.Messages.AddRange(rows);
-            await db.SaveChangesAsync(token);
+            await using (var write = EngineDialect.For(db).Open(db))
+            {
+                write.AddRange(rows);
+                await write.SaveChangesAsync(token);
+            }
             Check(await backlog.CountDueBacklogAsync(0, 1, token) == 1 &&
                 await backlog.CountDueBacklogAsync(0, 10, token) == 2 &&
                 await backlog.CountDueBacklogAsync(1, 10, token) == 1,
@@ -65,8 +69,7 @@ internal static class RootDueBacklogChecks
                 await backlog.ReadPublishedDueBacklogAsync(0, token) == 2,
                 "a stale sibling fence rolls back the other partition's write");
 
-            foreach (var row in db.Messages.Local.Where(row => row.Partition == 0 && row.Due == 0)) row.Done = true;
-            await db.SaveChangesAsync(token);
+            await db.Messages.Where(row => row.Partition == 0 && row.Due == 0).ExecuteUpdateAsync(set => set.SetProperty(row => row.Done, true), token);
             await store.ReleaseAsync(owned.Taken, token);
             var successor = await store.TakeAsync([0, 1], "next-sampler", lease, token);
             Check(successor.Taken.Count == 2 && successor.Taken[0].Epoch > owned.Taken[0].Epoch &&
@@ -86,8 +89,7 @@ internal static class RootDueBacklogChecks
                 await backlog.ReadPublishedDueBacklogAsync(1, token) == 1,
                 "partial relief leaves the other estimate intact");
 
-            db.Messages.Local.Single(row => row.Partition == 1).Done = true;
-            await db.SaveChangesAsync(token);
+            await db.Messages.Where(row => row.Partition == 1).ExecuteUpdateAsync(set => set.SetProperty(row => row.Done, true), token);
             var one = successor.Taken[1];
             var single = new CommitBatch(one.Partition, one.Epoch, one.Position, lease, false, [], [], [])
                 { DueBacklog = new Dictionary<int, int> { [one.Partition] = await backlog.CountDueBacklogAsync(one.Partition, 10, token) } };
@@ -98,7 +100,7 @@ internal static class RootDueBacklogChecks
         finally { directory.Delete(recursive: true); }
     }
 
-    private static MessageEntity Row(int sequence, int partition, long due = 0, bool done = false) => new()
+    private static StoredMessage Row(int sequence, int partition, long due = 0, bool done = false) => new()
     {
         Id = "depth-" + sequence, Seq = sequence, Partition = partition, Target = partition + "/depth", Kind = "depth",
         Due = due, Done = done

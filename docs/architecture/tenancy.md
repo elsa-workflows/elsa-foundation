@@ -141,7 +141,7 @@ value to a pinned column is an error, never a silent match. T15 makes this a sta
 
 **Every expression uses the pin.** A query-level `COLLATE` overrides a column's collation, so the pin holds only if
 every SQL expression that compares with, joins to, partitions by or hashes a pinned column uses the pinned collation
-and never `DATABASE_DEFAULT`. The rule covers the owned SQL and the EF path, table-valued inputs such as `OPENJSON`
+and never `DATABASE_DEFAULT`. The rule covers the store's own SQL and EF's, table-valued inputs such as `OPENJSON`
 and `JSON_TABLE` whose values meet a pinned column, and the routine parameters, local variables and procedure bodies
 of engine routines: each string parameter or variable that carries a pinned value declares the pinned collation. One
 prototype site breaks it today. It is evidence, unchanged here, and the engine build must not carry it over:
@@ -283,7 +283,7 @@ checked:
   target exists under another tenant is treated as a message to a missing target: dropped and journalled in the
   message's own tenant. A message with a start spec that names such an id is refused the same way. The target row is
   not touched and nothing about it is reported.
-- **At commit.** The owned commit SQL and the EF path write the tenant column with each row; the store conformance
+- **At commit.** The commit writes the tenant column with each row; the store conformance
   suite checks that no batch writes a row whose tenant differs from its instance's.
 
 MongoDB stores `tenant` as a top-level field and leads the same indexes with it; nothing here needs a relational

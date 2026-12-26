@@ -19,12 +19,8 @@ internal sealed class EfDatabase(EfProvider provider, EfStore store, Func<Engine
     internal EfStore Core => store;
     public override IWorkerStore Store { get; } = new ActorStore(store, open);
     public override Needs Lacks => Needs.Events | Needs.AnyText;
-    public override string? LargestInboxId => provider.Engine switch
-    {
-        "sqlserver" => "0/a!" + new string('界', 446),
-        "mysql" => "0/a!" + string.Concat(Enumerable.Repeat("🌐", 251)),
-        _ => null
-    };
+    // The column of a server takes 512 characters. SQLite has no limit.
+    public override string? LargestInboxId => provider.Engine == "sqlite" ? null : "0/a!" + new string('界', 508);
     public override string MissingConsumeOutcome => "not landed";
     public override IWorkerStore NewClient() => outside;
     public override ICostCounter? Counter => counter;
