@@ -235,19 +235,19 @@ public sealed partial class EngineStandalonePreparedStartTests
                     if (actorWaits)
                     {
                         using var charset = new StringContent(WaitBody, Encoding.Latin1, "text/plain");
-                        await AssertUnacceptedAsync("unsupported-encoding", charset);
+                        await AssertUnacceptedAsync("unsupported-encoding", charset, HttpStatusCode.BadRequest, "InvalidBody");
                         using var invalid = new ByteArrayContent([0xc3]);
                         invalid.Headers.ContentType = new("text/plain") { CharSet = "utf-8" };
-                        await AssertUnacceptedAsync("invalid-utf8", invalid);
+                        await AssertUnacceptedAsync("invalid-utf8", invalid, HttpStatusCode.BadRequest, "InvalidBody");
                         using var tooLarge = new StringContent(new string('x', 8 * 1024 * 1024), Encoding.UTF8, "text/plain");
-                        await AssertUnacceptedAsync("combined-envelope", tooLarge);
+                        await AssertUnacceptedAsync("combined-envelope", tooLarge, HttpStatusCode.ServiceUnavailable, "no-eligible-subscribers");
                     }
 
-                    async Task AssertUnacceptedAsync(string key, HttpContent content)
+                    async Task AssertUnacceptedAsync(string key, HttpContent content, HttpStatusCode status, string code)
                     {
                         using var rejected = await RequestAsync(client, heldPath, key, content: content);
-                        await ExpectStatusAsync(rejected, HttpStatusCode.ServiceUnavailable);
-                        Assert.Equal("no-eligible-subscribers",
+                        await ExpectStatusAsync(rejected, status);
+                        Assert.Equal(code,
                             (await rejected.Content.ReadFromJsonAsync<JsonElement>(cancellationToken: token)).GetProperty("code").GetString());
                         var id = RuntimeStandaloneIngressSource.BuildOutboxItemId(Persistence, Persistence.Value, HeldRoute, "Http", key);
                         Assert.Null(await ingress.FindDeliveryAsync(DeliveryScope, id, token));

@@ -62,16 +62,10 @@ internal sealed class StandaloneHttpTriggerMiddleware(IRouteTable routes,
                 throw new TriggerOperationException("conflict", "The HTTP route generation changed; retry against the current endpoint.");
             if (ingress is null || observations?.SupportsObservations != true || bodyParser is null || deliveryStore is null)
                 throw new TriggerOperationException("unavailable", "The protected HTTP admission and transport boundary is not installed.");
-            var utf8Body = true;
-            var read = await HttpEndpointRequestModelReader.ReadAsync(context, relativePath, match.RouteValues,
-                options.Value.MaxRequestBodyBytes,
-                ["Authorization", "Proxy-Authorization", "Cookie", "Set-Cookie", "X-Api-Key"],
-                valid => utf8Body = valid);
-            if (read.RejectedStatus == 413) { await ProblemAsync(context, 413, "BodyTooLarge", "The HTTP request exceeds the configured body limit."); return; }
+            var read = await StandaloneHttpRequestReader.ReadAsync(context, relativePath, match.RouteValues,
+                options.Value.MaxRequestBodyBytes);
+            if (read.RefusedStatus == 413) { await ProblemAsync(context, 413, "BodyTooLarge", "The HTTP request exceeds the configured body limit."); return; }
             if (read.Model is not { } request) { await ProblemAsync(context, 400, "InvalidBody", "Use a supported content type and valid request body."); return; }
-            // A standalone trigger delivers the parsed body only; a multipart upload has none, so it stays refused (spec 1247).
-            if (Microsoft.Net.Http.Headers.MediaTypeHeaderValue.TryParse(context.Request.ContentType, out var mediaType) &&
-                mediaType.MediaType.Equals("multipart/form-data", StringComparison.OrdinalIgnoreCase)) { await ProblemAsync(context, 400, "InvalidBody", "Use a supported content type and valid request body."); return; }
             var payload = request.Body is null ? JsonSerializer.SerializeToElement<object?>(null, options: Elsa.Serialization.Core.JsonBaseline.Options) : bodyParser.Parse(context.Request.ContentType, request.Body);
             if (payload is null) { await ProblemAsync(context, 400, "InvalidBody", "Use a supported content type and valid request body."); return; }
             var key = context.Request.Headers["Idempotency-Key"].ToString();
@@ -79,7 +73,7 @@ internal sealed class StandaloneHttpTriggerMiddleware(IRouteTable routes,
             if (key.Length > 128 || key.Any(char.IsControl)) { await ProblemAsync(context, 400, "InvalidIdempotencyKey", "The idempotency key is invalid."); return; }
             var metadata = JsonSerializer.SerializeToElement(new { method = request.Method, path = request.Path, query = request.Query,
                 routeValues = request.RouteData, contentType = context.Request.ContentType }, Json);
-            sourceContext.CaptureRequest(request, hash, relativePath, utf8Body);
+            sourceContext.CaptureRequest(request, hash, relativePath);
             acceptedSourceId = RuntimeStandaloneIngressSource.BuildOutboxItemId(owner.Scope.Persistence, owner.Scope.TenantId, owner.OwnerId,
                 StandaloneHttpTriggerSource.Descriptor.SourceFamily, key);
             accepted = await ingress.AdmitAsync(new(owner.OwnerId, key, StandaloneHttpTriggerSource.Descriptor.PayloadSchema, payload.Value, metadata), context.RequestAborted);

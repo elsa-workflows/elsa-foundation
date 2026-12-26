@@ -1333,9 +1333,9 @@ public sealed partial class EnginePublishedExecuteTests(ITestOutputHelper output
                 Task<(WorkflowTestScope Test, WorkflowExecutableSourceReference Source, WorkflowExecutionStartDispatchRequest Request)>
                     PrepareAsync(WorkflowExecutable executable) => PrepareEphemeralTestAsync(services, executable, httpStimulus: JsonSerializer.SerializeToElement(new
                     {
-                        Path = "/held/entry", Method = "POST", Body = (string?)null,
-                        Headers = new Dictionary<string, string[]>(), Query = new Dictionary<string, string[]>(), RouteData = new Dictionary<string, string>()
-                    }, Elsa.Serialization.Core.JsonBaseline.Options)); // The wire form the HTTP Test Run middleware writes (spec 1207).
+                        Path = "/held/entry", Method = "POST",
+                        Headers = new Dictionary<string, string>(), Query = new Dictionary<string, string>(), RouteValues = new Dictionary<string, string>()
+                    }, Elsa.Serialization.Core.JsonBaseline.Options)); // The message of an HTTP request, as the module writes it.
 
                 async Task RequireEndedAsync(WorkflowTestScope test, WorkflowExecutableSourceReference source)
                 {

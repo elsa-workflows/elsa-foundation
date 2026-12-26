@@ -1,30 +1,12 @@
 using System.Collections.ObjectModel;
 using System.Text.Json.Serialization;
-using Elsa.Primitives.Models;
-using Elsa.Serialization.Core;
 
 namespace Elsa.Activities.Http.Receiving;
 
-/// <summary>
-/// A description of an inbound HTTP request delivered to an <see cref="HttpEndpoint"/> trigger. It is
-/// the forward-compatible payload the endpoint's request middleware serializes as the start stimulus input.
-/// </summary>
+/// <summary>The inbound HTTP request as an <see cref="HttpEndpoint"/> shows it to the workflow.</summary>
 /// <remarks>
-/// <para>
-/// The middleware serializes this full model as the stimulus input, and the router's start path carries it on
-/// the dedicated stimulus-input channel — separate from workflow inputs by construction —
-/// so a workflow started by an <see cref="HttpEndpoint"/> trigger observes the live request
-/// body/headers/query through its trigger activity's Result. Resumed instances receive the same model as the
-/// resume input.
-/// </para>
-/// <para>
-/// <b>Parsed content is not on the wire.</b> The parsed body is <em>derived</em> at the
-/// <see cref="HttpEndpoint"/> activity from <see cref="Body"/> + the request <c>Content-Type</c> header
-/// through the deterministic <c>IHttpRequestBodyParser</c> seam, and surfaced only on the activity's
-/// <c>ParsedContent</c> output. It is deliberately NOT persisted here: carrying both the raw body and a
-/// re-encoded copy of it doubled the durable stimulus payload per run. The parser is deterministic, so the
-/// derived value is identical to what the middleware would have persisted.
-/// </para>
+/// The parsed body is not here: the endpoint's <c>ParsedContent</c> output holds it. A standalone trigger also stores this
+/// model with the requests it captures.
 /// </remarks>
 public sealed class HttpRequestModel
 {
@@ -36,8 +18,7 @@ public sealed class HttpRequestModel
         IDictionary<string, string[]> Query,
         string? Body,
         IDictionary<string, string>? RouteData = null,
-        IDictionary<string, string[]>? Form = null,
-        IReadOnlyList<WorkflowFile>? Files = null)
+        IDictionary<string, string[]>? Form = null)
         : this(
             Path,
             Method,
@@ -45,8 +26,7 @@ public sealed class HttpRequestModel
             Query.ToDictionary(item => item.Key, item => (IReadOnlyList<string>)item.Value, StringComparer.OrdinalIgnoreCase),
             Body,
             RouteData is null ? null : new Dictionary<string, string>(RouteData, StringComparer.OrdinalIgnoreCase),
-            Form?.ToDictionary(item => item.Key, item => (IReadOnlyList<string>)item.Value, StringComparer.Ordinal),
-            Files)
+            Form?.ToDictionary(item => item.Key, item => (IReadOnlyList<string>)item.Value, StringComparer.Ordinal))
     {
     }
 
@@ -59,9 +39,8 @@ public sealed class HttpRequestModel
         IReadOnlyDictionary<string, IReadOnlyList<string>>? Query,
         string? Body,
         IReadOnlyDictionary<string, string>? RouteData = null,
-        IReadOnlyDictionary<string, IReadOnlyList<string>>? Form = null,
-        IReadOnlyList<WorkflowFile>? Files = null)
-        : this(Path, Method, Headers, Query, Body, RouteData, Form, Files, StringComparer.OrdinalIgnoreCase)
+        IReadOnlyDictionary<string, IReadOnlyList<string>>? Form = null)
+        : this(Path, Method, Headers, Query, Body, RouteData, Form, StringComparer.OrdinalIgnoreCase)
     {
     }
 
@@ -73,7 +52,6 @@ public sealed class HttpRequestModel
         string? body,
         IReadOnlyDictionary<string, string>? routeData,
         IReadOnlyDictionary<string, IReadOnlyList<string>>? form,
-        IReadOnlyList<WorkflowFile>? files,
         StringComparer queryKeys)
     {
         Path = path;
@@ -82,10 +60,9 @@ public sealed class HttpRequestModel
         Query = SnapshotValues(query, queryKeys);
         Body = body;
         RouteData = Snapshot(routeData);
-        // Field names keep their case: a form field is data the author named, unlike a header. Both stay off the wire
-        // when empty, so a request without form content serializes exactly as before.
+        // Field names keep their case: a form field is data the author named, unlike a header. It stays
+        // off the wire when empty.
         Form = form is { Count: > 0 } ? SnapshotValues(form, StringComparer.Ordinal) : null;
-        Files = files is { Count: > 0 } ? Array.AsReadOnly(files.ToArray()) : null;
     }
 
     /// <summary>The endpoint-relative request path (below the configured base path), without leading/trailing slashes.</summary>
@@ -100,23 +77,15 @@ public sealed class HttpRequestModel
     /// <summary>The request query-string values, keyed by parameter name.</summary>
     public IReadOnlyDictionary<string, IReadOnlyList<string>> Query { get; }
 
-    /// <summary>The raw request body as a string, if any. Null for a multipart request, so the bytes of its files are stored once.</summary>
+    /// <summary>The raw request body as a string, if any. A multipart request shows its form fields as JSON.</summary>
     public string? Body { get; }
 
     /// <summary>Route parameters extracted from the matched route template, e.g. <c>{ id = "42" }</c> for <c>orders/{id}</c>; empty when the template has none.</summary>
     public IReadOnlyDictionary<string, string> RouteData { get; }
 
-    /// <summary>The form fields of a <c>multipart/form-data</c> or <c>application/x-www-form-urlencoded</c> request, keyed by field name (spec 1247); null when there are none.</summary>
+    /// <summary>The form fields of a <c>multipart/form-data</c> request, keyed by field name (spec 1247); null when there are none.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyDictionary<string, IReadOnlyList<string>>? Form { get; }
-
-    /// <summary>
-    /// The uploaded files on the way to the endpoint, in request order, each with its bytes inline; null when there are
-    /// none. The endpoint gives them as its <c>Files</c> result and leaves them off its <c>Request</c>, so their bytes are stored once; an author is therefore not offered this member (#6954).
-    /// </summary>
-    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    [JsonShapeIgnore]
-    public IReadOnlyList<WorkflowFile>? Files { get; }
 
     private static IReadOnlyDictionary<string, IReadOnlyList<string>> SnapshotValues(
         IReadOnlyDictionary<string, IReadOnlyList<string>>? source,

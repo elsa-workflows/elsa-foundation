@@ -24,13 +24,12 @@ import "./HttpTestRequestDialog.css";
 
 type HttpTestLoadFailure = "missing-literals" | "publish-required" | "error" | "";
 
+// Suggestions only: an HTTP Endpoint reads JSON, text and multipart form bodies and refuses any other with 415.
 const contentTypeSuggestions = [
   "application/json",
   "text/plain",
   "text/html",
-  "application/xml",
-  "application/x-www-form-urlencoded",
-  "application/octet-stream"
+  "text/xml"
 ];
 
 const exampleJson = `{
