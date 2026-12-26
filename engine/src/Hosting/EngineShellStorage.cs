@@ -19,8 +19,17 @@ namespace Elsa.Workflows.Engine.Hosting;
 /// <param name="tenantRequestsPerSecond">The host's limit on what one tenant starts and sends.</param>
 internal sealed class EngineShellStorage(BoundScope? publisherScope, int tenantRequestsPerSecond)
 {
+    private static readonly Dictionary<string, string> BuiltInNames = new()
+    {
+        ["sqlite"] = SqliteEngineStoreProvider.ProviderName,
+        ["postgresql"] = "PostgreSQL",
+        ["sqlserver"] = "SqlServer",
+        ["mysql"] = "MySQL"
+    };
+
     private IEngineStore? _store;
-    private string? _postgresConnectionString;
+    private string? _database;
+    private string? _connectionString;
     private string? _schema;
     private IEngineStore Store => _store ?? throw new InvalidOperationException("The shell has not selected an engine store yet.");
     private ITransactionSharingEngineStore SharingStore => Store as ITransactionSharingEngineStore ??
@@ -33,27 +42,33 @@ internal sealed class EngineShellStorage(BoundScope? publisherScope, int tenantR
     /// The storage of a shell. A built-in <paramref name="provider"/> is selected at once. Any other name is selected once every
     /// feature has registered its <see cref="IEngineStoreProvider"/> (<see cref="SelectRegistered"/>).
     /// </summary>
-    internal static EngineShellStorage Create(string? provider, string? sqlitePath, string? postgresConnectionString,
+    internal static EngineShellStorage Create(string? provider, string? sqlitePath, string? connectionString,
         int tenantRequestsPerSecond, BoundScope? publisherScope = null)
     {
         var storage = new EngineShellStorage(publisherScope, tenantRequestsPerSecond);
-        if (Names(provider, SqliteEngineStoreProvider.ProviderName))
+        if (BuiltIn(provider) is not { } database) return storage;
+        if (database == SqliteEngineStoreProvider.ProviderName)
         {
-            if (string.IsNullOrWhiteSpace(sqlitePath) || !string.IsNullOrWhiteSpace(postgresConnectionString))
-                throw new InvalidOperationException("Set SqlitePath to a dedicated local database file and leave PostgresConnectionString empty.");
-            storage.Select(new SqliteEngineStoreProvider(sqlitePath,
-                (connection, token) => EngineMigrations.ApplySqliteAsync(connection, storage.MigrateOptions, token)));
+            if (string.IsNullOrWhiteSpace(sqlitePath) || !string.IsNullOrWhiteSpace(connectionString))
+                throw new InvalidOperationException("Set SqlitePath to a dedicated local database file and leave ConnectionString empty.");
+            storage.Select(new SqliteEngineStoreProvider(sqlitePath, Migrate));
         }
-        else if (Names(provider, PostgresEngineStoreProvider.ProviderName))
+        else
         {
             if (!string.IsNullOrWhiteSpace(sqlitePath))
-                throw new InvalidOperationException("Leave SqlitePath empty for the PostgreSQL engine.");
-            storage._postgresConnectionString = postgresConnectionString;
-            storage.Select(new PostgresEngineStoreProvider((connection, token) =>
-                EngineMigrations.ApplyPostgreSqlAsync(connection, storage.MigrateOptions, storage._schema, token)));
+                throw new InvalidOperationException($"Leave SqlitePath empty for the {database} engine.");
+            (storage._database, storage._connectionString) = (database, connectionString);
+            storage.Select(new ServerEngineStoreProvider(database, Migrate));
         }
         return storage;
+
+        Task Migrate(string connection, CancellationToken token) =>
+            EngineMigrations.ApplyAsync(database, connection, storage.MigrateOptions, storage._schema, token);
     }
+
+    /// <summary>The name of the built-in store that <paramref name="provider"/> selects, by a name that every EF module accepts, or null.</summary>
+    private static string? BuiltIn(string? provider) =>
+        string.IsNullOrWhiteSpace(provider) ? null : BuiltInNames.GetValueOrDefault(EfRelationalProviderBinding.Normalize(provider));
 
     /// <summary>
     /// Selects the store provider that another feature registered under <paramref name="provider"/>, unless a built-in one is
@@ -65,16 +80,14 @@ internal sealed class EngineShellStorage(BoundScope? publisherScope, int tenantR
             .Select(descriptor => descriptor.ImplementationInstance as IEngineStoreProvider ??
                 throw new InvalidOperationException("Register an engine store provider as an instance, so that the shell can select it."))
             .ToArray();
-        if (registered.FirstOrDefault(candidate => Names(candidate.Name, SqliteEngineStoreProvider.ProviderName) ||
-                Names(candidate.Name, PostgresEngineStoreProvider.ProviderName)) is { } reserved)
+        if (registered.FirstOrDefault(candidate => BuiltIn(candidate.Name) is not null) is { } reserved)
             throw new InvalidOperationException($"The engine store provider name '{reserved.Name}' is built in. Register yours under another name.");
         if (registered.GroupBy(candidate => candidate.Name.Trim(), StringComparer.OrdinalIgnoreCase).FirstOrDefault(named => named.Count() > 1) is { } shared)
             throw new InvalidOperationException($"More than one engine store provider is named '{shared.Key}'.");
         if (IsSelected) return;
         Select(registered.SingleOrDefault(candidate => Names(provider, candidate.Name)) ?? throw new InvalidOperationException(
-            $"No engine store provider is named '{provider}'. Use one of: " + string.Join(", ",
-                registered.Select(candidate => candidate.Name).Prepend(PostgresEngineStoreProvider.ProviderName)
-                    .Prepend(SqliteEngineStoreProvider.ProviderName)) + "."));
+            $"No engine store provider is named '{provider}'. Use one of: " +
+                string.Join(", ", [.. BuiltInNames.Values, .. registered.Select(candidate => candidate.Name)]) + "."));
     }
 
     private static bool Names(string? setting, string provider) => string.Equals(setting?.Trim(), provider.Trim(), StringComparison.OrdinalIgnoreCase);
@@ -97,7 +110,7 @@ internal sealed class EngineShellStorage(BoundScope? publisherScope, int tenantR
     internal bool? AtomicFirstTurnSetting { get; set; }
     internal int? AtomicFirstTurnOwnersSetting { get; set; }
     /// <summary>Whether this engine store can write published starts and first turns on the Runtime store's transaction
-    /// when the two share one database and connection string (#6350): PostgreSQL today.</summary>
+    /// when the two share one database and connection string (#6350).</summary>
     internal bool SupportsAtomicAdmission => Store is ITransactionSharingEngineStore;
     /// <summary>Whether the engine uses the Runtime store's connection string, after <see cref="ResolveAtomicModeAsync"/>.</summary>
     internal bool SharesRuntimeConnection { get; private set; }
@@ -160,10 +173,10 @@ internal sealed class EngineShellStorage(BoundScope? publisherScope, int tenantR
             as Elsa.Workflows.Runtime.Core.Contracts.IAtomicPublishedExecutablePins;
         if (store.ConnectionString is null)
         {
-            _schema = EfSchema.Resolve(runtime.ServiceProvider, EngineEfModule.ModuleName, PostgresEngineStoreProvider.ProviderName, schema: null);
-            store.UseConnection(OwnConnectionString(runtime.ServiceProvider) ??
-                (pins?.SharedConnectionString is { Length: > 0 } runtimeConnection ? runtimeConnection : throw new InvalidOperationException(
-                    "Set PostgresConnectionString for the PostgreSQL engine, or put the Runtime store on PostgreSQL so the engine shares its connection.")));
+            _schema = EfSchema.Resolve(runtime.ServiceProvider, EngineEfModule.ModuleName, _database!, schema: null);
+            store.UseConnection(OwnConnectionString(runtime.ServiceProvider) ?? pins?.SharedConnectionString(_database!) ??
+                throw new InvalidOperationException($"Set ConnectionString for the {_database} engine, or put the Runtime store on {_database} " +
+                    "so the engine shares its connection."));
         }
         SharesRuntimeConnection = pins is not null && pins.CanShareTransaction(store.ConnectionString!);
         if (AtomicAdmissionSetting == true && !SharesRuntimeConnection)
@@ -187,9 +200,9 @@ internal sealed class EngineShellStorage(BoundScope? publisherScope, int tenantR
     }
 
     // Resolved as every EF module resolves its own, so a string that the Runtime store names too stays one string.
-    private string? OwnConnectionString(IServiceProvider services) => string.IsNullOrWhiteSpace(_postgresConnectionString) ? null
-        : EfConnectionDefaults.ResolveConnectionString(services, EngineEfModule.ModuleName, PostgresEngineStoreProvider.ProviderName,
-            _postgresConnectionString, connectionName: null);
+    private string? OwnConnectionString(IServiceProvider services) => string.IsNullOrWhiteSpace(_connectionString) ? null
+        : EfConnectionDefaults.ResolveConnectionString(services, EngineEfModule.ModuleName, _database!,
+            _connectionString, connectionName: null);
 
     /// <summary>
     /// The owners a host runs for the atomic first turn by default: four, whatever the core count. Measured on two-core

@@ -35,19 +35,18 @@ internal static class PostgresRootStateFamilyChecks
     {
         var connection = Environment.GetEnvironmentVariable("ENGINE_PREVIEW_POSTGRES")
             ?? throw new InvalidOperationException("Use an empty dedicated PostgreSQL database.");
-        var options = new DbContextOptionsBuilder<EngineDb>().UseNpgsql(connection).Options;
+        var options = new DbContextOptionsBuilder<EngineDb>().UseServer(connection).Options;
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(240));
         var ct = timeout.Token;
         EngineDb Open() => ProductStore.OpenPostgres(options);
         await using var db = Open();
-        Check(await PostgresFixtureDatabase.IsEmptyAsync(db, ct), "the state-family fixture uses an empty PostgreSQL database");
+        Check(await ServerDatabase.IsEmptyAsync(db, ct), "the state-family fixture uses an empty PostgreSQL database");
         await RunSetAsync(options, inBatch, ct);
         CheckBudget();
 
         // A real owner writes in its own schema, apart from the seeded rows.
-        await db.Database.ExecuteSqlRawAsync("CREATE SCHEMA " + JobsSchema, ct);
         var jobbed = new DbContextOptionsBuilder<EngineDb>()
-            .UseNpgsql(new NpgsqlConnectionStringBuilder(connection) { SearchPath = JobsSchema }.ConnectionString).Options;
+            .UseServer(ServerDatabase.Separate(connection, JobsSchema)).Options;
         await DriveJobWritersAsync(() => ProductStore.OpenPostgres(jobbed), inBatch, ct);
         return 0;
     }

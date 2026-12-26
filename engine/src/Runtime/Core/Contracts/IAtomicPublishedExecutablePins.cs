@@ -9,7 +9,7 @@ internal sealed record AtomicPublishedExecutableAuthority(string DefinitionId, s
 // The open transaction of a Runtime store, as an opaque handle: only a storage provider looks inside.
 internal sealed record RuntimeStoreTransaction(object ProviderTransaction);
 
-// A Runtime store whose engine the engine store can share (PostgreSQL today) admits the prepared root on its own physical
+// A Runtime store whose database the engine store can share admits the prepared root on its own physical
 // transaction (#6350).
 // The pins identify the admission: two calls with the same pins are attempts of the same admission, with the same write.
 // A pin row does not record which write it committed with, so the pins of one actor and issuance must only ever be
@@ -24,9 +24,9 @@ internal interface IAtomicPublishedExecutablePins
 {
     bool CanShareTransaction(string connectionString);
 
-    /// <summary>The Runtime store's connection string when the engine store can share its transactions, otherwise null. A
-    /// engine configured without a connection string of its own shares this one (#6350).</summary>
-    string? SharedConnectionString { get; }
+    /// <summary>The Runtime store's connection string when an engine store on <paramref name="provider"/> can share its transactions, otherwise
+    /// null. An engine configured without a connection string of its own shares this one (#6350).</summary>
+    string? SharedConnectionString(string provider);
 
     bool HasPhysicalPublicationAuthority(IWorkflowActivationAuthority slots, IWorkflowExecutableSourceReferenceStore sources);
 

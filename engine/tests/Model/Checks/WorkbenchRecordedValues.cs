@@ -1,3 +1,4 @@
+using Elsa.Workflows.Engine.Model.Checks;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
@@ -112,7 +113,7 @@ internal static partial class WorkbenchChecks
         {
             var options = new DbContextOptionsBuilder<EngineDb>();
             if (postgres)
-                return EngineDb.ForRoots(options.UseNpgsql(Environment.GetEnvironmentVariable("ENGINE_WORKBENCH_ACTOR_POSTGRES")).Options);
+                return EngineDb.ForRoots(options.UseServer(Environment.GetEnvironmentVariable("ENGINE_WORKBENCH_ACTOR_POSTGRES")).Options);
             options.UseSqlite(new SqliteConnectionStringBuilder { DataSource = sqlite, Pooling = false }.ToString());
             return EngineDb.ForRoots(options.Options);
         }

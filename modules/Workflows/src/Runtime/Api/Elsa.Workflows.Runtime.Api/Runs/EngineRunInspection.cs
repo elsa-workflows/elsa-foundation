@@ -3,6 +3,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using Elsa.Activities;
 using Elsa.Expressions.Core.Models;
+using Elsa.Persistence.Core;
 using Elsa.Primitives.Models;
 using Elsa.Workflows.Runtime.Core.Contracts;
 using Elsa.Workflows.Runtime.Core.Exceptions;
@@ -128,7 +129,7 @@ internal sealed class EngineRunInspection(EngineRuns runs, IRuntimeDurableValueS
             return default;
         }
         // The rest of the instance details remain available when a checkpoint read fails transiently.
-        catch (Exception error) when (RuntimeStorageFailures.IsTransient(error))
+        catch (Exception error) when (DatabaseFailures.IsTemporary(error))
         {
             cancellationToken.ThrowIfCancellationRequested();
             return default;

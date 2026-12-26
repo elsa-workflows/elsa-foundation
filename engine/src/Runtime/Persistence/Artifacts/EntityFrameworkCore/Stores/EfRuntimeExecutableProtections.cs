@@ -42,7 +42,7 @@ internal static class EfRuntimeExecutableProtections
 
     /// <summary>
     /// Whether the scope's row for <paramref name="artifactId"/> is open (neither superseded nor released), read in the
-    /// caller's transaction. With <paramref name="shareLock"/> (PostgreSQL) the row is share-locked through the commit, so
+    /// caller's transaction. With <paramref name="shareLock"/> the row is share-locked through the commit, so
     /// no switch or release changes it before then.
     /// </summary>
     internal static async ValueTask<bool> IsOpenAsync(RuntimeDbContext context, string scope, string artifactId, bool shareLock,

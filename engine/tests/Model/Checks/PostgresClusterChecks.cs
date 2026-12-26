@@ -27,7 +27,7 @@ internal static class PostgresClusterChecks
         if (partitions < 2 || partitions > 1024 || partitions % 2 != 0)
             throw new ArgumentOutOfRangeException(nameof(partitions), "Use an even partition count between 2 and 1024.");
         var connection = Environment.GetEnvironmentVariable("ENGINE_PREVIEW_POSTGRES") ?? throw new InvalidOperationException("Supply a fresh dedicated preview database.");
-        var options = new DbContextOptionsBuilder<EngineDb>().UseNpgsql(connection).Options;
+        var options = new DbContextOptionsBuilder<EngineDb>().UseServer(connection).Options;
         EngineDb Open() => ProductStore.OpenPostgres(options);
         var store = new EfStore(Open, postgres: true);
         var admission = new RootAdmission(Open, TimeSpan.FromHours(1));
@@ -78,6 +78,7 @@ internal static class PostgresClusterChecks
         await using var node = await StartNodeAsync();
         await Until(async () => await Count(Primary) == partitions && await Image(roots[^1]) is { Revision: 1 });
         await using (var db = Open())
+        if (db.Database.IsNpgsql())      // Only PostgreSQL shows which transaction wrote a row.
         {
             var born = roots.Select(r => r.Actor.Id).ToArray();
             var grouped = await db.Database.SqlQuery<bool>($"""

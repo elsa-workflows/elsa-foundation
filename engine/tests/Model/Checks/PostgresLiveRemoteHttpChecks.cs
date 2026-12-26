@@ -41,17 +41,11 @@ internal static class PostgresLiveRemoteHttpChecks
         var stop = timeout.Token;
         var connection = Environment.GetEnvironmentVariable("ENGINE_PREVIEW_POSTGRES")
             ?? throw new InvalidOperationException("Supply a fresh PostgreSQL database.");
-        var options = new DbContextOptionsBuilder<EngineDb>().UseNpgsql(connection).Options;
+        var options = new DbContextOptionsBuilder<EngineDb>().UseServer(connection).Options;
         EngineDb Open() => PostgresPreviewHosting.CreateShippedContext(options, LiveWorkflowActor.ActorType);
-        var ownerConnection = new NpgsqlConnectionStringBuilder(connection)
-        {
-            ApplicationName = "elsa-live-reply-owner",
-            MaxPoolSize = 1,
-            Timeout = 3
-        };
-        var ownerOptions = new DbContextOptionsBuilder<EngineDb>().UseNpgsql(ownerConnection.ConnectionString).Options;
+        var ownerOptions = new DbContextOptionsBuilder<EngineDb>().UseServer(ServerDatabase.WithOneConnection(connection)).Options;
         await using var db = Open();
-        Check(await PostgresFixtureDatabase.IsEmptyAsync(db, stop), "the PostgreSQL database is empty");
+        Check(await ServerDatabase.IsEmptyAsync(db, stop), "the PostgreSQL database is empty");
         var store = new EfStore(Open, postgres: true);
         await ProductStore.PrepareAsync(Open, stop);
 
@@ -141,7 +135,7 @@ internal static class PostgresLiveRemoteHttpChecks
 
         using (var narrowStop = CancellationTokenSource.CreateLinkedTokenSource(stop))
         {
-            var narrow = await PostgresReplyRelay.OpenAsync(OpenOwner, "single-connection-relay", _ => { }, onFault: null, stop);
+            var narrow = await ReplyRelay.OpenAsync(OpenOwner, "single-connection-relay", [], _ => { }, () => false, onFault: null, stop);
             var listening = narrow.RunAsync(narrowStop.Token);
             try
             {

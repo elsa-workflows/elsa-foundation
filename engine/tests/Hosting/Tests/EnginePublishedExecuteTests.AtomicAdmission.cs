@@ -1,12 +1,13 @@
 using Elsa.Workflows.Engine.Serving;
 using System.Data.Common;
-using Microsoft.EntityFrameworkCore.Diagnostics;
 using System.Net;
 using System.Net.Http.Json;
 using System.Security.Claims;
 using System.Text.Encodings.Web;
 using System.Text.Json;
 using CShells;
+using Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore;
+using Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.Entities;
 using Elsa.Workflows.Engine.Hosting;
 using Elsa.Workflows.Runtime.Hosting;
 using Elsa.Api.AspNetCore;
@@ -17,6 +18,7 @@ using Elsa.Expressions.JavaScript.Core.Contracts;
 using Elsa.Foundation.Identity.Authorization;
 using Elsa.Foundation.Identity.Core.Authorization;
 using Elsa.Foundation.Identity.Extensions;
+using Elsa.Persistence.Core.Extensions;
 using Elsa.Primitives.Models;
 using Elsa.Serialization.Core;
 using Elsa.Workflows.Publishing.Api.Authorization;
@@ -26,11 +28,11 @@ using Elsa.Workflows.Runtime.Api.Handlers;
 using Elsa.Workflows.Runtime.Api.Models;
 using Elsa.Workflows.Runtime.Api.Services;
 using Elsa.Workflows.Runtime.Core.Contracts;
-using Elsa.Persistence.Core.Extensions;
 using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Workflows.Runtime.Extensions;
 using Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore;
 using Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.DependencyInjection;
+using Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities;
 using Elsa.Workflows.Engine.Actors;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Builder;
@@ -39,6 +41,7 @@ using Microsoft.AspNetCore.Hosting.Server;
 using Microsoft.AspNetCore.Hosting.Server.Features;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -62,10 +65,11 @@ public sealed partial class EnginePublishedExecuteTests
         Assert.Contains("Atomic admission requires an engine store that supports it", refused.Message, StringComparison.Ordinal);
     }
 
+    [Trait("Database", "Server")]
     [SkippableFact]
-    public async Task PostgreSql_atomic_admission_refuses_to_start_on_separate_stores()
+    public async Task Atomic_admission_refuses_to_start_on_separate_stores()
     {
-        PostgresTestDatabase.RequireServer();
+        ServerTestDatabase.RequireServer();
         using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(60));
         await using var stores = await EngineTestStores.CreateAsync(postgres: true, deadline.Token);
         await using var app = await BuildAtomicHostAsync(stores.Foundation!, stores.Runtime, null, deadline.Token);
@@ -80,13 +84,14 @@ public sealed partial class EnginePublishedExecuteTests
         finally { await shell.StopAsync(CancellationToken.None); }
     }
 
+    [Trait("Database", "Server")]
     [SkippableFact]
-    public async Task PostgreSql_atomic_admission_commits_the_birth_under_the_protection_row_and_refuses_at_the_commit_edge()
+    public async Task Atomic_admission_commits_the_birth_under_the_protection_row_and_refuses_at_the_commit_edge()
     {
-        PostgresTestDatabase.RequireServer();
+        ServerTestDatabase.RequireServer();
         using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(90));
         var token = deadline.Token;
-        await using var database = await PostgresTestDatabase.CreateAsync("atomic_admission", token);
+        await using var database = await ServerTestDatabase.CreateAsync("atomic_admission", token);
         var shared = database.ConnectionString;
         var edge = new SlotLockEdge();
         await using var app = await BuildAtomicHostAsync(shared, shared, edge, token);
@@ -99,6 +104,7 @@ public sealed partial class EnginePublishedExecuteTests
         await using var publication = await scopes.CreateAsyncScopeAsync(Scope);
         var stores = publication.ServiceProvider;
         await stores.GetRequiredService<RuntimeDbContext>().Database.MigrateAsync(token);
+        await using var engine = ServerTestDatabase.OpenEngine(shared);
         var coordinator = stores.GetRequiredService<IWorkflowActivationCoordinator>();
         foreach (var executable in new[] { accepted, retracted })
         {
@@ -199,16 +205,15 @@ public sealed partial class EnginePublishedExecuteTests
                 return await http.SendAsync(request, token);
             }
 
-            async Task<AtomicRows> RowsAsync() => await stores.GetRequiredService<RuntimeDbContext>().Database.SqlQueryRaw<AtomicRows>("""
-                SELECT (SELECT count(*) FROM elsa_runtime_executable_pin) AS "Pins",
-                    (SELECT count(*) FROM "elsa_engine_root") AS "Births",
-                    (SELECT count(*) FROM "elsa_engine_prepared_start") AS "Prepared"
-                """).SingleAsync(token);
+            async Task<AtomicRows> RowsAsync() => new(
+                await stores.GetRequiredService<RuntimeDbContext>().Set<RuntimeExecutablePinEntity>().CountAsync(token),
+                await engine.Set<RootBirthEntity>().CountAsync(token),
+                await engine.Set<PreparedStartEntity>().CountAsync(token));
         }
         finally { await shell.StopAsync(CancellationToken.None); }
     }
 
-    private sealed record AtomicRows(long Pins, long Births, long Prepared);
+    private sealed record AtomicRows(int Pins, int Births, int Prepared);
 
     // A null foundation shares the Runtime store's connection; a null setting leaves it to the host's defaults (#6350).
     private static async Task<WebApplication> BuildAtomicHostAsync(string? foundation, string runtime, SlotLockEdge? edge, CancellationToken token,
@@ -236,9 +241,9 @@ public sealed partial class EnginePublishedExecuteTests
         builder.Services.AddSingleton<IPortableExpressionHandler>(new FixtureExpressions());
         builder.Services.AddSingleton(new WorkflowHttpEndpointSettings("/fixture/workflows", TimeSpan.FromSeconds(3), 4096,
             (context, _, _) => { context.Response.StatusCode = 504; return ValueTask.CompletedTask; }));
-        EngineRuntimeFixture.Add(builder.Services, "PostgreSql", runtime, cacheExecutables);
+        EngineRuntimeFixture.Add(builder.Services, ServerTestDatabase.Provider, runtime, cacheExecutables);
         if (edge is not null)
-            builder.Services.ConfigureDbContext<RuntimePostgreSqlDbContext>(options => options.AddInterceptors(edge, new CommitEdge(edge)));
+            EngineRuntimeFixture.Intercept(builder.Services, edge, new CommitEdge(edge, runtime));
         var retainedApi = new WorkflowsRuntimeApiFeature();
         retainedApi.ConfigureServices(builder.Services);
         var engine = new WorkflowsEngineFeature();
@@ -247,7 +252,7 @@ public sealed partial class EnginePublishedExecuteTests
         configureServices?.Invoke(builder.Services);
         var engineHosting = new WorkflowsRuntimeHostingFeature
         {
-            Provider = "PostgreSql", PostgresConnectionString = foundation, AtomicAdmission = atomicAdmission,
+            Provider = ServerTestDatabase.Provider, ConnectionString = foundation, AtomicAdmission = atomicAdmission,
             AtomicFirstTurn = firstTurn, AtomicFirstTurnOwners = owners, AtomicGroupCommit = groupCommit,
             AtomicGroupCommitInFlight = groupCommitInFlight
         };
@@ -295,14 +300,15 @@ public sealed partial class EnginePublishedExecuteTests
         {
             if (FailPinReads && command.CommandText.Contains("elsa_runtime_executable_pin AS", StringComparison.Ordinal))
                 throw new TimeoutException("Fixture: the pin store cannot be read.");
-            // Only the shared admission saves the search path before it calls the workflow engine write.
-            if (LoseNextAdmissionCommit && command.CommandText.Contains("current_setting('search_path')", StringComparison.Ordinal))
+            // Only the shared admission locks the slot it was started from.
+            var locksSlot = command.CommandText.Contains("activation_slot", StringComparison.Ordinal) &&
+                (command.CommandText.Contains("FOR SHARE", StringComparison.Ordinal) || command.CommandText.Contains("REPEATABLEREAD", StringComparison.Ordinal));
+            if (LoseNextAdmissionCommit && locksSlot)
             {
                 LoseNextAdmissionCommit = false;
                 Admission = command.Transaction;
             }
-            if (BeforeSlotLock is { } callback && command.CommandText.Contains("activation_slot", StringComparison.Ordinal) &&
-                command.CommandText.Contains("FOR SHARE", StringComparison.Ordinal))
+            if (BeforeSlotLock is { } callback && locksSlot)
             {
                 BeforeSlotLock = null;
                 // The retraction must not need a row the admission already locked. A wait here would be a deadlock.
@@ -336,19 +342,25 @@ public sealed partial class EnginePublishedExecuteTests
         }
     }
 
-    private sealed class CommitEdge(SlotLockEdge edge) : DbTransactionInterceptor
+    private sealed class CommitEdge(SlotLockEdge edge, string connection) : DbTransactionInterceptor
     {
         // LoseNextGroupCommit: the first transaction that inserted two or more births is a group commit (#6350).
         public override async ValueTask<InterceptionResult> TransactionCommittingAsync(DbTransaction transaction, TransactionEventData eventData,
             InterceptionResult result, CancellationToken cancellationToken = default)
         {
             if (!edge.LoseNextGroupCommit) return result;
-            await using var command = transaction.Connection!.CreateCommand();
-            command.Transaction = transaction;
-            command.CommandText = """
-                SELECT count(*) FROM public."elsa_engine_root" WHERE xmin = pg_catalog.xid(pg_catalog.pg_current_xact_id())
-                """;
-            if (Convert.ToInt64(await command.ExecuteScalarAsync(cancellationToken)) >= 2) edge.ArmGroupLoss(transaction);
+            var births = new List<string>();
+            await using (var command = transaction.Connection!.CreateCommand())
+            {
+                command.Transaction = transaction;
+                command.CommandText = "SELECT birth.* FROM elsa_engine_root birth";
+                await using var rows = await command.ExecuteReaderAsync(cancellationToken);
+                while (await rows.ReadAsync(cancellationToken)) births.Add((string)rows["Reference"]);
+            }
+            // What nobody else sees yet is this transaction's own.
+            await using var engine = ServerTestDatabase.OpenEngine(connection);
+            var committed = await engine.Set<RootBirthEntity>().Select(birth => birth.Reference).ToListAsync(cancellationToken);
+            if (births.Except(committed).Count() >= 2) edge.ArmGroupLoss(transaction);
             return result;
         }
 

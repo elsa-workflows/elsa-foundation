@@ -35,10 +35,10 @@ internal static class ShippedScheduleOwnerModeChecks
         var options = new DbContextOptionsBuilder<EngineDb>();
         if (postgres)
         {
-            options.UseNpgsql(Environment.GetEnvironmentVariable("ENGINE_PREVIEW_POSTGRES")
+            options.UseServer(Environment.GetEnvironmentVariable("ENGINE_PREVIEW_POSTGRES")
                 ?? throw new InvalidOperationException("Supply an empty dedicated PostgreSQL fixture."));
             await using (var db = Open())
-                Check(await PostgresFixtureDatabase.IsEmptyAsync(db, token), "the PostgreSQL fixture is empty");
+                Check(await ServerDatabase.IsEmptyAsync(db, token), "the PostgreSQL fixture is empty");
             await ProductStore.PrepareAsync(() => PostgresPreviewHosting.CreateShippedContext(options.Options, WorkflowActorType.ActorType), token, Defaults.ServerPartitions);
         }
         else

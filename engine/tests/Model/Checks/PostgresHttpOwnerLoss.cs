@@ -32,7 +32,7 @@ internal static class PostgresHttpOwnerLoss
         var options = DatabaseOptions();
         var open = OpenDatabase(options);
         await using var db = open();
-        Require(await PostgresFixtureDatabase.IsEmptyAsync(db, stop), "Use a fresh database for the owner-loss fixture.");
+        Require(await ServerDatabase.IsEmptyAsync(db, stop), "Use a fresh database for the owner-loss fixture.");
         var store = CreateStore(open, fence);
         var admission = new RootAdmission(open, TimeSpan.FromHours(1));
         await ProductStore.PrepareAsync(open, stop);
@@ -349,7 +349,7 @@ internal static class PostgresHttpOwnerLoss
     {
         var connection = Environment.GetEnvironmentVariable("ENGINE_PREVIEW_POSTGRES")
             ?? throw new InvalidOperationException("Supply a fresh PostgreSQL fixture database.");
-        return new DbContextOptionsBuilder<EngineDb>().UseNpgsql(connection).Options;
+        return new DbContextOptionsBuilder<EngineDb>().UseServer(connection).Options;
     }
 
     private static Func<EngineDb> OpenDatabase(DbContextOptions<EngineDb> options) =>
@@ -380,7 +380,7 @@ internal static class PostgresHttpOwnerLoss
 
     private static string OwnerNode(int pid) => $"http-owner-{pid}";
 
-    private sealed class ProcessLink(PostgresReplyRelay relay, Func<bool> committed, Action landed) : IReplyTransport
+    private sealed class ProcessLink(ReplyRelay relay, Func<bool> committed, Action landed) : IReplyTransport
     {
         public void Send(string node, Reply reply)
         {
@@ -391,15 +391,15 @@ internal static class PostgresHttpOwnerLoss
         }
     }
 
-    private sealed class LiveCarrier(PostgresReplyRelay relay, CancellationTokenSource lifetime, Task run, ConcurrentQueue<Exception> faults)
+    private sealed class LiveCarrier(ReplyRelay relay, CancellationTokenSource lifetime, Task run, ConcurrentQueue<Exception> faults)
         : IAsyncDisposable
     {
-        internal PostgresReplyRelay Relay => relay;
+        internal ReplyRelay Relay => relay;
 
         internal static async Task<LiveCarrier> OpenAsync(Func<EngineDb> open, string node, Action<Reply> receive, CancellationToken stop)
         {
             var faults = new ConcurrentQueue<Exception>();
-            var relay = await PostgresReplyRelay.OpenAsync(open, node, receive, faults.Enqueue, stop);
+            var relay = await ReplyRelay.OpenAsync(open, node, [], receive, () => true, faults.Enqueue, stop);
             var lifetime = CancellationTokenSource.CreateLinkedTokenSource(stop);
             var carrier = new LiveCarrier(relay, lifetime, relay.RunAsync(lifetime.Token), faults);
             try { await relay.ReadyAsync(stop); return carrier; }

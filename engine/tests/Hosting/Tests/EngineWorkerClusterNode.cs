@@ -36,7 +36,7 @@ namespace Elsa.Workflows.Engine.Hosting.Tests;
 
 /// <summary>
 /// One Elsa host of a cluster, in a process of its own: the engine shell with worker pickup on and the shipped Execute endpoint,
-/// over a PostgreSQL database that the Runtime store and the engine share. A test starts several and may kill or pause one.
+/// over a database server that the Runtime store and the engine share. A test starts several and may kill or pause one.
 /// A test of a single host can build it in its own process, and give it another store.
 /// </summary>
 internal static class EngineWorkerClusterNode
@@ -52,7 +52,7 @@ internal static class EngineWorkerClusterNode
     /// <param name="ServicePool">The pool that the host sets for the jobs of <see cref="CallService"/> and <see cref="RequestServiceCall"/>.</param>
     /// <param name="EngineDatabase">Where the engine is, when it does not share the Runtime store's database. A path for SQLite.</param>
     internal sealed record Settings(string Name, string Database, int HostCapacity = 2, int? Owners = null,
-        string Provider = "PostgreSql", string? EngineDatabase = null, int? JobAttempts = null, TimeSpan? ServiceRetryDelay = null,
+        string? Provider = null, string? EngineDatabase = null, int? JobAttempts = null, TimeSpan? ServiceRetryDelay = null,
         string[]? Pools = null, string? ServicePool = null);
 
     internal static async Task<int> RunAsync(string settings)
@@ -90,7 +90,7 @@ internal static class EngineWorkerClusterNode
         services.AddSingleton<IWellKnownTypeRegistry, EnginePublishedExecuteTests.FixtureTypes>();
         services.AddSingleton(new ShellSettings(new ShellId("default")));
         services.AddSingleton<IPortableExpressionEvaluator, NoExpressions>();
-        EngineRuntimeFixture.Add(services, settings.Provider, settings.Database);
+        EngineRuntimeFixture.Add(services, settings.Provider ?? ServerTestDatabase.Provider, settings.Database);
         var api = new WorkflowsRuntimeApiFeature();
         api.ConfigureServices(services);
         var engine = new WorkflowsEngineFeature();
@@ -110,9 +110,9 @@ internal static class EngineWorkerClusterNode
             client.DefaultRequestHeaders.Add(NodeHeader, settings.Name)));
         var hosting = new WorkflowsRuntimeHostingFeature
         {
-            Provider = settings.Provider,
+            Provider = settings.Provider ?? ServerTestDatabase.Provider,
             SqlitePath = settings.Provider == "Sqlite" ? settings.EngineDatabase : null,
-            PostgresConnectionString = settings.Provider == "Sqlite" ? null : settings.EngineDatabase,
+            ConnectionString = settings.Provider == "Sqlite" ? null : settings.EngineDatabase,
             JobsPerHost = settings.HostCapacity,
             JobAttempts = settings.JobAttempts,
             JobPools = settings.Pools,

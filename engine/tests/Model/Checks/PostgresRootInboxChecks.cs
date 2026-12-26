@@ -14,7 +14,7 @@ internal static class PostgresRootInboxChecks
     {
         var connection = Environment.GetEnvironmentVariable("ENGINE_PREVIEW_POSTGRES")
             ?? throw new InvalidOperationException("Use an empty dedicated PostgreSQL database.");
-        var options = new DbContextOptionsBuilder<EngineDb>().UseNpgsql(connection).Options;
+        var options = new DbContextOptionsBuilder<EngineDb>().UseServer(connection).Options;
         EngineDb Context(DbContextOptions<EngineDb> configuration) =>
             PostgresPreviewHosting.CreateShippedContext(configuration, new Probe().Type);
         EngineDb Open() => Context(options);
@@ -22,7 +22,7 @@ internal static class PostgresRootInboxChecks
         using var budget = new CancellationTokenSource(TimeSpan.FromMinutes(1));
         var stop = budget.Token;
         await using (var db = Open())
-            Check(await PostgresFixtureDatabase.IsEmptyAsync(db, stop), "the inbox fixture starts with a fresh database");
+            Check(await ServerDatabase.IsEmptyAsync(db, stop), "the inbox fixture starts with a fresh database");
         var store = Store();
         await ProductStore.PrepareAsync(Open, stop);
         var admission = new RootAdmission(Open, TimeSpan.FromHours(1));
@@ -130,22 +130,15 @@ internal static class PostgresRootInboxChecks
 
         await using (var db = Open())
         {
+            await db.Database.ExecuteSqlRawAsync("""ALTER TABLE "elsa_engine_actor" RENAME COLUMN "State" TO "UnavailableState" """, stop);
             try
             {
-                await db.Database.ExecuteSqlRawAsync("""ALTER TABLE "elsa_engine_actor" RENAME COLUMN "State" TO "UnavailableState" """, stop);
                 Check((await reopened.InboxAsync(blue, sibling, cancellationToken: stop)).Items is [{ Id: "sibling-input" }],
                     "a cold inbox read uses bounded metadata with the actor state column unavailable");
             }
             finally
             {
-                await Restore("""
-                    DO $restore$ BEGIN
-                        IF EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid = '"elsa_engine_actor"'::regclass
-                            AND attname = 'UnavailableState' AND NOT attisdropped) THEN
-                            ALTER TABLE "elsa_engine_actor" RENAME COLUMN "UnavailableState" TO "State";
-                        END IF;
-                    END $restore$;
-                    """);
+                await Restore("""ALTER TABLE "elsa_engine_actor" RENAME COLUMN "UnavailableState" TO "State" """);
             }
         }
 
@@ -159,25 +152,19 @@ internal static class PostgresRootInboxChecks
                     UPDATE "elsa_engine_store_version" SET "MessageProtocol" = {incompatible} WHERE "MessageProtocol" = {protocol}
                     """, stop) == 1, "the format fixture advances the expected message protocol");
                 await ExpectFormatRefusal("the existing reader refuses a changed format in the page statement");
-                await db.Database.ExecuteSqlRawAsync("""
-                    ALTER TABLE "elsa_engine_message" RENAME COLUMN "Kind" TO "OriginalKind";
-                    ALTER TABLE "elsa_engine_message" ADD COLUMN "Kind" integer NOT NULL DEFAULT 0;
-                    """, stop);
-                await ExpectFormatRefusal("the existing reader refuses the changed format after statement analysis fails");
+                await db.Database.ExecuteSqlRawAsync("""ALTER TABLE "elsa_engine_message" RENAME COLUMN "Kind" TO "OriginalKind" """, stop);
+                try
+                {
+                    await db.Database.ExecuteSqlRawAsync("""ALTER TABLE "elsa_engine_message" ADD COLUMN "Kind" integer NULL""", stop);
+                    await ExpectFormatRefusal("the existing reader refuses the changed format after statement analysis fails");
+                    await db.Database.ExecuteSqlRawAsync("""ALTER TABLE "elsa_engine_message" DROP COLUMN "Kind" """, stop);
+                }
+                finally { await Restore("""ALTER TABLE "elsa_engine_message" RENAME COLUMN "OriginalKind" TO "Kind" """); }
             }
             finally
             {
                 using var cleanup = new CancellationTokenSource(TimeSpan.FromSeconds(15));
                 await using var cleanupDb = Open();
-                await cleanupDb.Database.ExecuteSqlRawAsync("""
-                    DO $restore$ BEGIN
-                        IF EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid = '"elsa_engine_message"'::regclass
-                            AND attname = 'OriginalKind' AND NOT attisdropped) THEN
-                            ALTER TABLE "elsa_engine_message" DROP COLUMN IF EXISTS "Kind";
-                            ALTER TABLE "elsa_engine_message" RENAME COLUMN "OriginalKind" TO "Kind";
-                        END IF;
-                    END $restore$;
-                    """, cleanup.Token);
                 await cleanupDb.Database.ExecuteSqlInterpolatedAsync($"""
                     UPDATE "elsa_engine_store_version" SET "MessageProtocol" = {protocol} WHERE "MessageProtocol" = {incompatible}
                     """, cleanup.Token);

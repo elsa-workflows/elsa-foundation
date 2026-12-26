@@ -23,10 +23,10 @@ internal static class PostgresHeldDirectChecks
         var stop = deadline.Token;
         var connection = Environment.GetEnvironmentVariable("ENGINE_PREVIEW_POSTGRES")
             ?? throw new InvalidOperationException("Supply a fresh PostgreSQL fixture database.");
-        var options = new DbContextOptionsBuilder<EngineDb>().UseNpgsql(connection).Options;
+        var options = new DbContextOptionsBuilder<EngineDb>().UseServer(connection).Options;
         EngineDb Open() => ProductStore.OpenPostgres(options);
         await using var db = Open();
-        Check(await PostgresFixtureDatabase.IsEmptyAsync(db, stop), "The fixture needs a fresh database.");
+        Check(await ServerDatabase.IsEmptyAsync(db, stop), "The fixture needs a fresh database.");
         var store = Store();
         var admission = new RootAdmission(Open, TimeSpan.FromHours(1));
         await ProductStore.PrepareAsync(Open, stop);

@@ -10,7 +10,7 @@ internal static class PostgresTimedJobChecks
 {
     internal static async Task<int> RunAsync(bool inBatch, bool owned = true, bool trialWithdrawal = true)
     {
-        var options = new DbContextOptionsBuilder<EngineDb>().UseNpgsql(Environment.GetEnvironmentVariable("ENGINE_PREVIEW_POSTGRES")
+        var options = new DbContextOptionsBuilder<EngineDb>().UseServer(Environment.GetEnvironmentVariable("ENGINE_PREVIEW_POSTGRES")
             ?? throw new InvalidOperationException("Use a dedicated PostgreSQL database.")).Options;
         EngineDb open() => new(options);
         var store = new EfStore(open, postgres: true, fenceInBatch: inBatch) { CommitSql = owned ? CommitSql.Owned : CommitSql.EntityFramework };

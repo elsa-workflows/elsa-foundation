@@ -31,7 +31,7 @@ internal static class QualifiedParkedWorkerResultChecks
         {
             var path = directory is null ? null : Path.Combine(directory.FullName, "actor.db");
             var options = new DbContextOptionsBuilder<EngineDb>();
-            if (postgres) options.UseNpgsql(Environment.GetEnvironmentVariable("ENGINE_PREVIEW_POSTGRES")
+            if (postgres) options.UseServer(Environment.GetEnvironmentVariable("ENGINE_PREVIEW_POSTGRES")
                 ?? throw new InvalidOperationException("Set a fresh private PostgreSQL fixture database."));
             else options.UseSqlite(new SqliteConnectionStringBuilder { DataSource = path, Pooling = false }.ToString());
 
@@ -40,7 +40,7 @@ internal static class QualifiedParkedWorkerResultChecks
             var store = new EfStore(Open, postgres, inBatch) { CommitSql = CommitSql.Owned };
             await using (var db = Open())
             {
-                if (postgres) Check(await PostgresFixtureDatabase.IsEmptyAsync(db, token), "PostgreSQL starts empty");
+                if (postgres) Check(await ServerDatabase.IsEmptyAsync(db, token), "PostgreSQL starts empty");
                 await ProductStore.PrepareAsync(db, token);
             }
 

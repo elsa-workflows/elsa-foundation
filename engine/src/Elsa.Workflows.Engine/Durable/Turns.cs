@@ -167,6 +167,13 @@ public sealed class Delivery(Message message, long seq)
     internal Task? JobDriver;
 }
 
+internal static class HeldMessages
+{
+    /// <summary>Whether a message is held in memory and was never written: it has no row to delete when it is cancelled.</summary>
+    public static bool InMemoryOnly(this IReadOnlyDictionary<InboxKey, Delivery> held, InboxKey id) =>
+        held.TryGetValue(id, out var item) && !item.Durable;
+}
+
 /// <summary>What a turn is given: the actor, its committed row and live state, and the messages that are due, in order.</summary>
 public sealed class TurnInput
 {

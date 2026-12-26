@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore;
 using Elsa.Persistence.EntityFramework;
 using Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
@@ -6,6 +7,10 @@ using Elsa.Workflows.Engine.Persistence.Sqlite;
 using Elsa.Workflows.Engine.Nodes;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Metadata;
+using Microsoft.EntityFrameworkCore.Migrations;
+using Microsoft.EntityFrameworkCore.Migrations.Operations;
 using WorkflowActorType = Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor;
 
 namespace Elsa.Workflows.Engine.Model.Checks;
@@ -41,7 +46,7 @@ internal static class WorkerIndexStartupChecks
         var host = new RootPublicEventHost(actor.Type);
         var options = new DbContextOptionsBuilder<EngineDb>();
         if (postgres)
-            options.UseNpgsql(Environment.GetEnvironmentVariable("ENGINE_PREVIEW_POSTGRES") ??
+            options.UseServer(Environment.GetEnvironmentVariable("ENGINE_PREVIEW_POSTGRES") ??
                 throw new InvalidOperationException("Set ENGINE_PREVIEW_POSTGRES to a fresh database."));
         else
             options.UseSqlite(new SqliteConnectionStringBuilder { DataSource = path, Pooling = false }.ToString());
@@ -50,8 +55,8 @@ internal static class WorkerIndexStartupChecks
         var connection = db.Database.GetConnectionString()!;
         if (postgres)
         {
-            Check(await PostgresFixtureDatabase.IsEmptyAsync(db, token), "the check uses a fresh PostgreSQL database");
-            await EngineMigrations.ApplyPostgreSqlAsync(connection, new() { Policy = EfMigratePolicy.AutoMigrate }, cancellationToken: token);
+            Check(await ServerDatabase.IsEmptyAsync(db, token), "the check uses a fresh PostgreSQL database");
+            await ServerDatabase.MigrateAsync(connection, new() { Policy = EfMigratePolicy.AutoMigrate }, token);
         }
         else await ProductStore.MigrateSqliteAsync(connection, token);
 
@@ -64,11 +69,13 @@ internal static class WorkerIndexStartupChecks
         {
             await CheckAsync(index, damage, "a prepared store", PrepareAsync);
             await CheckAsync(index, damage, "a starting worker owner", StartOwnerAsync);
+            if (postgres) await CheckAsync(index, damage, "a host that only takes requests", () =>
+                PostgresPreviewHosting.OpenFoundationAsync(Open, actor.Type, PostgresPreviewHosting.CreateRequests(Open, Node, actor.Type), cancellationToken: token));
         }
-        if (postgres)
+        if (postgres && ServerDatabase.IsPostgreSql)
         {
             await db.Database.ExecuteSqlRawAsync("""ALTER INDEX "IX_elsa_engine_worker_assignment_Queued" SET (fillfactor = 70)""", token);
-            options.UseNpgsql(connection + ";Options=-c quote_all_identifiers=on");
+            options.UseServer(connection + ";Options=-c quote_all_identifiers=on");
         }
         await PrepareAsync();
         Check(await StartingRowsAsync() == prepared, "the restored indexes, also with another fill factor or quoted definitions, let the host open the store again with the same rows");
@@ -82,12 +89,12 @@ internal static class WorkerIndexStartupChecks
         {
             if (postgres)
             {
-                await EngineMigrations.ApplyPostgreSqlAsync(connection, Validate, cancellationToken: token);
+                await ServerDatabase.MigrateAsync(connection, Validate, token);
                 await PostgresPreviewHosting.PrepareStoreAsync(options.Options, actor.Type, null, token, partitions: 1);
             }
             else
                 await SqliteEmbeddedHosting.PrepareStoreAsync(path, actor.Type, publisherScope: null,
-                    (file, stop) => EngineMigrations.ApplySqliteAsync(file, Validate, stop), token);
+                    (file, stop) => EngineMigrations.ApplyAsync("Sqlite", file, Validate, cancellationToken: stop), token);
         }
 
         async Task StartOwnerAsync()
@@ -103,24 +110,27 @@ internal static class WorkerIndexStartupChecks
         async Task CheckAsync(string index, string damage, string store, Func<Task> open)
         {
             var name = "IX_elsa_engine_worker_assignment_" + index;
-            var definition = await (postgres
-                ? db.Database.SqlQuery<string>($"""SELECT indexdef AS "Value" FROM pg_catalog.pg_indexes WHERE indexname = {name}""")
-                : db.Database.SqlQuery<string>($"""SELECT sql AS "Value" FROM sqlite_schema WHERE name = {name}""")).SingleAsync(token);
+            await using var engine = EngineDialect.For(db).Open(db);
+            var installed = engine.GetService<IDesignTimeModel>().Model.GetRelationalModel().FindTable("elsa_engine_worker_assignment", null)!
+                .Indexes.Single(candidate => candidate.Name == name);
+            var definition = Sql(CreateIndexOperation.CreateFrom(installed));
+            var drop = Sql(new DropIndexOperation { Name = name, Table = installed.Table.Name });
             var changed = damage switch
             {
                 "missing" => "",
                 "nonunique" => definition.Replace("CREATE UNIQUE INDEX", "CREATE INDEX", StringComparison.Ordinal),
-                "descending" => definition.Replace("\"ReceiptUntil\")", "\"ReceiptUntil\" DESC)", StringComparison.Ordinal),
-                "collation" => definition.Replace("\"Actor\"", $"\"Actor\" COLLATE {(postgres ? "\"default\"" : "NOCASE")}", StringComparison.Ordinal),
-                "pattern" when postgres => definition.Replace("\"Actor\"", "\"Actor\" text_pattern_ops", StringComparison.Ordinal),
-                "pattern" => null, // SQLite has no operator classes.
+                "descending" => Regex.Replace(definition, @"(\WReceiptUntil\W)\)", "$1 DESC)"),
+                "collation" when !postgres => definition.Replace("\"Actor\"", "\"Actor\" COLLATE NOCASE", StringComparison.Ordinal),
+                "collation" when ServerDatabase.IsPostgreSql => definition.Replace("\"Actor\"", "\"Actor\" COLLATE \"default\"", StringComparison.Ordinal),
+                "pattern" when postgres && ServerDatabase.IsPostgreSql => definition.Replace("\"Actor\"", "\"Actor\" text_pattern_ops", StringComparison.Ordinal),
+                "collation" or "pattern" => null, // Only a column has a collation there, and only PostgreSQL has operator classes.
                 _ => throw new ArgumentOutOfRangeException(nameof(damage))
             };
             if (changed is null) return;
             Check(changed != definition, $"the {damage} case changes {index}");
 
             var before = await StartingRowsAsync();
-            await db.Database.ExecuteSqlRawAsync($"""DROP INDEX "{name}"; {changed}""", token);
+            await db.Database.ExecuteSqlRawAsync(drop + changed, token);
             try
             {
                 var refused = false;
@@ -130,13 +140,17 @@ internal static class WorkerIndexStartupChecks
                 Check(await StartingRowsAsync() == before && !await db.Partitions.AnyAsync(row => row.Owner != null || row.Epoch != 0, token),
                     "the refusal wrote no row and took no ownership");
             }
-            finally { await db.Database.ExecuteSqlRawAsync($"""DROP INDEX IF EXISTS "{name}"; {definition}""", token); }
+            finally { await db.Database.ExecuteSqlRawAsync((changed == "" ? "" : drop) + definition, token); }
+
+            string Sql(MigrationOperation operation) => engine.GetService<IMigrationsSqlGenerator>().Generate([operation]).Single().CommandText;
         }
 
-        Task<string> StartingRowsAsync() => db.Database.SqlQueryRaw<string>($"""
-            SELECT (SELECT count(*) FROM "elsa_engine_partition") || '/' ||
-                coalesce((SELECT {(postgres ? """encode("Key", 'hex')""" : """hex("Key")""")} FROM "elsa_engine_reference_issuer"), 'none') AS "Value"
-            """).SingleAsync(token);
+        async Task<string> StartingRowsAsync()
+        {
+            await using var engine = EngineDialect.For(db).Open(db);
+            var issuer = await StoreIssuer.FindAsync(engine, token);
+            return $"{await db.Partitions.CountAsync(token)}/{await db.Nodes.CountAsync(token)}/{(issuer is null ? "none" : Convert.ToHexString(issuer.Key))}";
+        }
     }
 
     private static void Escalate(string error) => throw new InvalidOperationException(error);

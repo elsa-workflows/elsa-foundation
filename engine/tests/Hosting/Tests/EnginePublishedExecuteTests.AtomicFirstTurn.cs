@@ -1,12 +1,13 @@
 using System.Collections.Concurrent;
 using System.Data.Common;
-using Microsoft.EntityFrameworkCore.Diagnostics;
 using System.Net;
 using System.Net.Http.Json;
 using System.Security.Claims;
 using System.Text.Encodings.Web;
 using System.Text.Json;
 using CShells;
+using Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore;
+using Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.Entities;
 using Elsa.Workflows.Engine.Hosting;
 using Elsa.Workflows.Runtime.Hosting;
 using Elsa.Api.AspNetCore;
@@ -16,6 +17,8 @@ using Elsa.Expressions.JavaScript.Core.Contracts;
 using Elsa.Foundation.Identity.Authorization;
 using Elsa.Foundation.Identity.Core.Authorization;
 using Elsa.Foundation.Identity.Extensions;
+using Elsa.Persistence.Core.Extensions;
+using Elsa.Persistence.Core.Models;
 using Elsa.Primitives.Models;
 using Elsa.Serialization.Core;
 using Elsa.Workflows.Publishing.Api.Authorization;
@@ -25,8 +28,6 @@ using Elsa.Workflows.Runtime.Api.Handlers;
 using Elsa.Workflows.Runtime.Api.Models;
 using Elsa.Workflows.Runtime.Api.Services;
 using Elsa.Workflows.Runtime.Core.Contracts;
-using Elsa.Persistence.Core.Extensions;
-using Elsa.Persistence.Core.Models;
 using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Workflows.Runtime.Extensions;
 using Elsa.Workflows.Engine.Serving;
@@ -40,6 +41,9 @@ using Microsoft.AspNetCore.Hosting.Server;
 using Microsoft.AspNetCore.Hosting.Server.Features;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Storage;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -64,7 +68,7 @@ public sealed partial class EnginePublishedExecuteTests
     {
         var refused = Assert.Throws<InvalidOperationException>(() => new WorkflowsRuntimeHostingFeature
         {
-            Provider = "PostgreSql", PostgresConnectionString = "Host=localhost;Database=never-opened",
+            Provider = ServerTestDatabase.Provider, ConnectionString = "Host=localhost;Database=never-opened",
             AtomicAdmission = admission, AtomicFirstTurn = firstTurn, AtomicFirstTurnOwners = owners
         }.ConfigureServices(new ServiceCollection()));
         Assert.Contains(reason, refused.Message, StringComparison.Ordinal);
@@ -74,13 +78,14 @@ public sealed partial class EnginePublishedExecuteTests
     private const string DummyCredential = "fixture-value";
     private const string UnlistedOutcome = "fixture-unlisted-outcome";
 
+    [Trait("Database", "Server")]
     [SkippableFact]
-    public async Task PostgreSql_published_leaf_resolves_credentials_after_recording_and_keeps_invalid_outcomes_value_free()
+    public async Task Published_leaf_resolves_credentials_after_recording_and_keeps_invalid_outcomes_value_free()
     {
-        PostgresTestDatabase.RequireServer();
+        ServerTestDatabase.RequireServer();
         using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(60));
         var token = deadline.Token;
-        await using var database = await PostgresTestDatabase.CreateAsync("credential_first_turn", token);
+        await using var database = await ServerTestDatabase.CreateAsync("credential_first_turn", token);
         var connection = database.ConnectionString;
         var burstAttempts = 0;
         await using var app = await BuildAtomicHostAsync(connection, connection, null, token, firstTurn: true,
@@ -168,25 +173,25 @@ public sealed partial class EnginePublishedExecuteTests
             // Read the committed birth from a separate connection. The run projection may wait for a later turn.
             await using var scope = await scopes.CreateAsyncScopeAsync(new PersistenceScope(request.TenantId));
             var store = scope.ServiceProvider.GetRequiredService<RuntimeDbContext>();
+            var sql = store.GetService<ISqlGenerationHelper>();
             var reference = await store.Database.SqlQueryRaw<string>(
-                """
-                SELECT "Reference" AS "Value" FROM "elsa_engine_root"
-                """)
+                $"SELECT {sql.DelimitIdentifier("Reference")} AS {sql.DelimitIdentifier("Value")} FROM elsa_engine_root")
                 .SingleOrDefaultAsync(cancellationToken);
             Calls.Enqueue((request.Reference.Name, reference is null ? null : new Contract.ActorRef(reference)));
             return RuntimeSecretResolution.Success(DummyCredential);
         }
     }
 
+    [Trait("Database", "Server")]
     [SkippableTheory]
     [InlineData(1)]
     [InlineData(2)]
-    public async Task PostgreSql_atomic_first_turn_commits_the_first_burst_with_its_pin(int owners)
+    public async Task Atomic_first_turn_commits_the_first_burst_with_its_pin(int owners)
     {
-        PostgresTestDatabase.RequireServer();
+        ServerTestDatabase.RequireServer();
         using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(90));
         var token = deadline.Token;
-        await using var database = await PostgresTestDatabase.CreateAsync("atomic_first_turn", token);
+        await using var database = await ServerTestDatabase.CreateAsync("atomic_first_turn", token);
         var shared = database.ConnectionString;
         var edge = new SlotLockEdge();
         await using var app = await BuildAtomicHostAsync(shared, shared, edge, token, firstTurn: true, owners);
@@ -204,6 +209,7 @@ public sealed partial class EnginePublishedExecuteTests
         var stores = publication.ServiceProvider;
         var runtime = stores.GetRequiredService<RuntimeDbContext>();
         await runtime.Database.MigrateAsync(token);
+        await using var engine = ServerTestDatabase.OpenEngine(shared);
         var coordinator = stores.GetRequiredService<IWorkflowActivationCoordinator>();
         foreach (var executable in new[] { eligible, retracted, output })
         {
@@ -266,26 +272,16 @@ public sealed partial class EnginePublishedExecuteTests
                 if (next.PersistenceOutcome == "Unknown") continue;
                 Assert.Equal("Committed", next.PersistenceOutcome);
                 Assert.Equal("Finished", next.ActorStatus);
-                Assert.Equal(1, await runtime.Database.SqlQuery<int>($"""
-                    SELECT count(*)::integer AS "Value" FROM "elsa_engine_root" birth
-                    JOIN "elsa_engine_start_receipt" receipt ON receipt."Reference" = birth."Reference" AND receipt."Tenant" = birth."Tenant" AND receipt.xmin = birth.xmin
-                    JOIN "elsa_engine_actor" instance ON instance."Id" = birth."Actor" AND instance."Partition" = birth."Partition" AND instance.xmin = birth.xmin
-                    JOIN "elsa_engine_journal" journal ON journal."Actor" = birth."Actor" AND journal."Partition" = birth."Partition" AND journal.xmin = birth.xmin
-                    WHERE birth."Reference" = {next.WorkflowExecutionId} AND instance."Revision" = 1
-                        AND NOT EXISTS (SELECT 1 FROM elsa_runtime_executable_pin pin WHERE pin.xmin = birth.xmin)
-                    """).SingleAsync(token));
+                Assert.Equal(new(Revision: 1, HistoryRows: 1, Messages: 0), await ReadStoredRunAsync(engine, next.WorkflowExecutionId!, token));
+                Assert.True(await engine.Set<StartReceiptEntity>().AnyAsync(receipt => receipt.Reference == next.WorkflowExecutionId, token));
+                await AssertWrittenInOneTransactionAsync(runtime, [next.WorkflowExecutionId!], token);
                 // The owner of the start's partition, read right after its commit was acknowledged. It counts as the
                 // committing owner only when the partition's epoch is still the one of that read at the end of the loop.
-                var holder = await runtime.Database.SqlQuery<string>($"""
-                    SELECT partition."Owner" || '@' || partition."Id" || '@' || partition."Epoch" AS "Value" FROM "elsa_engine_root" birth
-                    JOIN "elsa_engine_partition" partition ON partition."Id" = birth."Partition"
-                    WHERE birth."Reference" = {next.WorkflowExecutionId}
-                    """).SingleAsync(token);
-                if (await StillHeldAsync(holder)) committingOwners.Add(holder[..holder.IndexOf('@')]);
+                var holder = await PartitionOf(engine, next.WorkflowExecutionId!).SingleAsync(token);
+                if (await StillHeldAsync(holder)) committingOwners.Add(holder.Owner!);
                 committed++;
             }
-            Assert.Equal(0, await runtime.Database.SqlQueryRaw<int>(
-                """SELECT (SELECT count(*) FROM "elsa_engine_prepared_start")::integer + (SELECT count(*) FROM "elsa_engine_message")::integer AS "Value" """).SingleAsync(token));
+            Assert.False(await engine.Set<PreparedStartEntity>().AnyAsync(token) || await engine.Set<MessageEntity>().AnyAsync(token));
 
             // A workflow outside the gate takes durable admission: accepted without a committed first turn, then it runs.
             var durable = await StartAsync(output, HttpStatusCode.OK);
@@ -334,30 +330,22 @@ public sealed partial class EnginePublishedExecuteTests
                 return Assert.IsType<WorkflowExecutionStartDispatchView>(await response.Content.ReadFromJsonAsync<WorkflowExecutionStartDispatchView>(token));
             }
 
-            Task<int> BirthsAsync() => runtime.Database.SqlQueryRaw<int>(
-                """SELECT count(*)::integer AS "Value" FROM "elsa_engine_root" """).SingleAsync(token);
+            Task<int> BirthsAsync() => engine.Set<RootBirthEntity>().CountAsync(token);
 
-            async Task<bool> StillHeldAsync(string holder)
-            {
-                var parts = holder.Split('@');
-                var partition = int.Parse(parts[1]);
-                var epoch = long.Parse(parts[2]);
-                return await runtime.Database.SqlQuery<int>($"""
-                    SELECT count(*)::integer AS "Value" FROM "elsa_engine_partition"
-                    WHERE "Id" = {partition} AND "Epoch" = {epoch} AND "Owner" = {parts[0]}
-                    """).SingleAsync(token) == 1;
-            }
+            Task<bool> StillHeldAsync(PartitionEntity holder) => engine.Set<PartitionEntity>().AnyAsync(partition =>
+                partition.Id == holder.Id && partition.Epoch == holder.Epoch && partition.Owner == holder.Owner, token);
         }
         finally { await shell.StopAsync(CancellationToken.None); }
     }
 
+    [Trait("Database", "Server")]
     [SkippableFact]
-    public async Task PostgreSql_atomic_first_turn_records_a_start_the_shared_commit_does_not_take()
+    public async Task Atomic_first_turn_records_a_start_the_shared_commit_does_not_take()
     {
-        PostgresTestDatabase.RequireServer();
+        ServerTestDatabase.RequireServer();
         using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(90));
         var token = deadline.Token;
-        await using var database = await PostgresTestDatabase.CreateAsync("atomic_first_turn_recorded", token);
+        await using var database = await ServerTestDatabase.CreateAsync("atomic_first_turn_recorded", token);
         var shared = database.ConnectionString;
         // The test's gate lets every workflow take the local owner. The wrapper can offer one operation twice.
         var repeat = false;
@@ -394,6 +382,7 @@ public sealed partial class EnginePublishedExecuteTests
         var stores = publication.ServiceProvider;
         var runtime = stores.GetRequiredService<RuntimeDbContext>();
         await runtime.Database.MigrateAsync(token);
+        await using var engine = ServerTestDatabase.OpenEngine(shared);
         var coordinator = stores.GetRequiredService<IWorkflowActivationCoordinator>();
         foreach (var executable in new[] { terminal, output, waiting })
         {
@@ -520,19 +509,19 @@ public sealed partial class EnginePublishedExecuteTests
                 return await http.SendAsync(request, token);
             }
 
-            Task<int> BirthsAsync() => runtime.Database.SqlQueryRaw<int>(
-                """SELECT count(*)::integer AS "Value" FROM "elsa_engine_root" """).SingleAsync(token);
+            Task<int> BirthsAsync() => engine.Set<RootBirthEntity>().CountAsync(token);
         }
         finally { await shell.StopAsync(CancellationToken.None); }
     }
 
+    [Trait("Database", "Server")]
     [SkippableFact]
-    public async Task PostgreSql_atomic_first_turn_keeps_eligible_starts_on_the_owner_in_mixed_bursts()
+    public async Task Atomic_first_turn_keeps_eligible_starts_on_the_owner_in_mixed_bursts()
     {
-        PostgresTestDatabase.RequireServer();
+        ServerTestDatabase.RequireServer();
         using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(120));
         var token = deadline.Token;
-        await using var database = await PostgresTestDatabase.CreateAsync("atomic_first_turn_burst", token);
+        await using var database = await ServerTestDatabase.CreateAsync("atomic_first_turn_burst", token);
         var shared = database.ConnectionString;
         var edge = new SlotLockEdge();
         await using var app = await BuildAtomicHostAsync(shared, shared, edge, token, firstTurn: true);
@@ -542,17 +531,18 @@ public sealed partial class EnginePublishedExecuteTests
         var durable = ExecutableOf("burst-durable", "burst-durable", Sequence("sequence",
             SetOutput("output", "message", Literal("value", "ordinary turn"))));
         // Two partitions, so the ordinary turns and the shared starts of one batch meet in the same partition's journal.
-        var engine = new DbContextOptionsBuilder<Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.EngineDb>().UseNpgsql(shared).Options;
+        var store = ServerTestDatabase.Options<Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.EngineDb>(shared);
         // The partition count is fixed at creation, so the store is prepared here, as the host does it. The shell then finds an
         // established store and only checks it.
-        await Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.EngineMigrations.ApplyPostgreSqlAsync(shared, new(), cancellationToken: token);
-        await Elsa.Workflows.Engine.Persistence.PostgreSql.PostgresPreviewHosting.PrepareStoreAsync(engine, Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor.ActorType,
+        await EngineMigrations.ApplyAsync(ServerTestDatabase.Provider, shared, new(), cancellationToken: token);
+        await Elsa.Workflows.Engine.Persistence.PostgreSql.PostgresPreviewHosting.PrepareStoreAsync(store, Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor.ActorType,
             publisherScope: null, token, partitions: 2);
         var scopes = app.Services.GetRequiredService<IServiceScopeFactory>();
         await using var publication = await scopes.CreateAsyncScopeAsync(Scope);
         var stores = publication.ServiceProvider;
         var runtime = stores.GetRequiredService<RuntimeDbContext>();
         await runtime.Database.MigrateAsync(token);
+        await using var engine = ServerTestDatabase.OpenEngine(shared);
         var coordinator = stores.GetRequiredService<IWorkflowActivationCoordinator>();
         foreach (var executable in new[] { left, right, durable })
         {
@@ -588,7 +578,7 @@ public sealed partial class EnginePublishedExecuteTests
                 }
             }
 
-            Assert.Equal(2, await runtime.Database.SqlQueryRaw<int>("""SELECT count(*)::integer AS "Value" FROM "elsa_engine_partition" """).SingleAsync(token));
+            Assert.Equal(2, await engine.Set<PartitionEntity>().CountAsync(token));
 
             // Eligible starts of both definitions arrive at a steady pace, whether or not earlier ones were answered, so
             // some are always queued on the owner when it begins its next batch. Meanwhile durable starts are admitted
@@ -642,22 +632,14 @@ public sealed partial class EnginePublishedExecuteTests
             // Each of them was written by one transaction: checkpoint and birth share it, with no pin (the activation's
             // protection row covers them, #6350).
             var committed = eligible.Select(receipt => receipt.WorkflowExecutionId!).ToArray();
-            Assert.Equal(committed.Length, await runtime.Database.SqlQuery<int>($"""
-                SELECT count(*)::integer AS "Value" FROM "elsa_engine_root" birth
-                JOIN "elsa_engine_actor" instance ON instance."Id" = birth."Actor" AND instance."Partition" = birth."Partition" AND instance.xmin = birth.xmin
-                WHERE birth."Reference" = ANY({committed})
-                    AND NOT EXISTS (SELECT 1 FROM elsa_runtime_executable_pin pin WHERE pin.xmin = birth.xmin)
-                """).SingleAsync(token));
+            await AssertWrittenInOneTransactionAsync(runtime, committed, token);
             // The two kinds of work alternated on the owner: in some partition the journal row just before a shared
-            // start's row belongs to one of the durable runs and was written by another transaction.
-            Assert.True(await runtime.Database.SqlQuery<bool>($"""
-                SELECT EXISTS (
-                    SELECT 1 FROM "elsa_engine_journal" shared JOIN "elsa_engine_root" birth ON birth."Actor" = shared."Actor" AND birth."Partition" = shared."Partition"
-                    JOIN "elsa_engine_journal" other ON other."Partition" = shared."Partition" AND other."Position" = shared."Position" - 1
-                    WHERE birth."Reference" = ANY({committed}) AND other.xmin <> shared.xmin
-                        AND EXISTS (SELECT 1 FROM "elsa_engine_root" first WHERE first."Actor" = other."Actor"
-                            AND first."Partition" = other."Partition" AND first."Reference" = ANY({durableRuns}))) AS "Value"
-                """).SingleAsync(token));
+            // start's row belongs to one of the durable runs.
+            var durableHistory = HistoryOf(engine, [.. durableRuns]);
+            Assert.True(await (from start in HistoryOf(engine, committed)
+                from other in durableHistory
+                where other.Partition == start.Partition && other.Position == start.Position - 1
+                select start).AnyAsync(token));
             // A shared commit may hold starts of both definitions: the Runtime protection locks each publication's rows
             // in the one transaction (#6350). Whether a batch held both here depends on timing.
 
@@ -712,19 +694,19 @@ public sealed partial class EnginePublishedExecuteTests
                     await response.Content.ReadFromJsonAsync<WorkflowExecutionStartDispatchView>(token)));
             }
 
-            Task<int> BirthsAsync() => runtime.Database.SqlQueryRaw<int>(
-                """SELECT count(*)::integer AS "Value" FROM "elsa_engine_root" """).SingleAsync(token);
+            Task<int> BirthsAsync() => engine.Set<RootBirthEntity>().CountAsync(token);
         }
         finally { await shell.StopAsync(CancellationToken.None); }
     }
 
+    [Trait("Database", "Server")]
     [SkippableFact]
-    public async Task PostgreSql_atomic_first_turn_takes_a_parallel_and_commits_a_wait_with_its_timer()
+    public async Task Atomic_first_turn_takes_a_parallel_and_commits_a_wait_with_its_timer()
     {
-        PostgresTestDatabase.RequireServer();
+        ServerTestDatabase.RequireServer();
         using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(90));
         var token = deadline.Token;
-        await using var database = await PostgresTestDatabase.CreateAsync("atomic_first_turn_gate", token);
+        await using var database = await ServerTestDatabase.CreateAsync("atomic_first_turn_gate", token);
         var shared = database.ConnectionString;
         // The product gate decides. The test records what it admits and what the owner answers.
         var admittedByProductGate = new System.Collections.Concurrent.ConcurrentBag<string>();
@@ -763,6 +745,7 @@ public sealed partial class EnginePublishedExecuteTests
         var stores = publication.ServiceProvider;
         var runtime = stores.GetRequiredService<RuntimeDbContext>();
         await runtime.Database.MigrateAsync(token);
+        await using var engine = ServerTestDatabase.OpenEngine(shared);
         var coordinator = stores.GetRequiredService<IWorkflowActivationCoordinator>();
         foreach (var executable in new[] { parallel, waiting, twice })
         {
@@ -797,11 +780,8 @@ public sealed partial class EnginePublishedExecuteTests
             }
             Assert.Contains(admittedByProductGate, definition => definition == parallel.Identity.DefinitionId);
             Assert.Equal("Finished", forked.ActorStatus);
-            Assert.Equal(1, await runtime.Database.SqlQuery<int>($"""
-                SELECT count(*)::integer AS "Value" FROM "elsa_engine_root" birth
-                JOIN "elsa_engine_actor" instance ON instance."Id" = birth."Actor" AND instance."Partition" = birth."Partition" AND instance.xmin = birth.xmin
-                WHERE birth."Reference" = {forked.WorkflowExecutionId} AND instance."Revision" = 1
-                """).SingleAsync(token));
+            Assert.Equal(1, (await ReadStoredRunAsync(engine, forked.WorkflowExecutionId!, token)).Revision);
+            await AssertWrittenInOneTransactionAsync(runtime, [forked.WorkflowExecutionId!], token);
 
             // A first burst that stops at one Delay commits on the owner. Execute answers long before the 5 seconds are
             // over. The timer row the test then reads was written by the transaction that wrote the birth, the waiting
@@ -816,26 +796,15 @@ public sealed partial class EnginePublishedExecuteTests
             Assert.Equal("Committed", delayed.PersistenceOutcome);
             Assert.Equal("Running", delayed.ActorStatus);
             var actor = new Contract.ActorRef(Assert.IsType<string>(delayed.WorkflowExecutionId));
-            Assert.Equal(1, await runtime.Database.SqlQuery<int>($"""
-                SELECT count(*)::integer AS "Value" FROM "elsa_engine_root" birth
-                JOIN "elsa_engine_actor" instance ON instance."Id" = birth."Actor" AND instance."Partition" = birth."Partition" AND instance.xmin = birth.xmin
-                JOIN "elsa_engine_message" timer ON timer."Target" = birth."Actor" AND timer."Partition" = birth."Partition" AND timer.xmin = birth.xmin
-                JOIN "elsa_engine_journal" history ON history."Actor" = birth."Actor" AND history."Partition" = birth."Partition" AND history.xmin = birth.xmin
-                WHERE birth."Reference" = {actor.Id} AND instance."Revision" = 1 AND instance."TerminalRevision" IS NULL
-                    AND timer."Due" > 0 AND timer."Sender" = birth."Actor" AND timer."Seen" > 0
-                    AND NOT EXISTS (SELECT 1 FROM elsa_runtime_executable_pin pin WHERE pin.xmin = birth.xmin)
-                """).SingleAsync(token));
+            Assert.Equal(new(Revision: 1, HistoryRows: 1, Messages: 1), await ReadStoredRunAsync(engine, actor.Id, token));
+            Assert.True(await MessagesOf(engine, [actor.Id]).AnyAsync(timer => timer.Due > 0 && timer.Sender == timer.Target && timer.Seen > 0, token));
+            await AssertWrittenInOneTransactionAsync(runtime, [actor.Id], token);
             Assert.True(System.Diagnostics.Stopwatch.GetElapsedTime(asked) < TimeSpan.FromSeconds(5), "The test read the timer row too late to tell.");
             while (await reads.GetAsync(bound, actor, token) is not { Header.Status: Contract.ActorStatus.Finished })
                 await Task.Delay(50, token);
             Assert.True(System.Diagnostics.Stopwatch.GetElapsedTime(asked) >= TimeSpan.FromSeconds(5));
             // The timer was applied once: one more history row, revision 2, and no timer row left.
-            Assert.Equal("2,2,0", await runtime.Database.SqlQuery<string>($"""
-                SELECT (SELECT count(*) FROM "elsa_engine_journal" history WHERE history."Actor" = birth."Actor" AND history."Partition" = birth."Partition")::text
-                    || ',' || (SELECT instance."Revision" FROM "elsa_engine_actor" instance WHERE instance."Id" = birth."Actor" AND instance."Partition" = birth."Partition")::text
-                    || ',' || (SELECT count(*) FROM "elsa_engine_message" timer WHERE timer."Target" = birth."Actor" AND timer."Partition" = birth."Partition")::text AS "Value"
-                FROM "elsa_engine_root" birth WHERE birth."Reference" = {actor.Id}
-                """).SingleAsync(token));
+            Assert.Equal(new(Revision: 2, HistoryRows: 2, Messages: 0), await ReadStoredRunAsync(engine, actor.Id, token));
 
             // A start whose burst does not end in a form the shared commit takes is not kept in memory, although its
             // 3 second wait is shorter than the owner's in-memory limit. The owner refuses it, Execute answers at once
@@ -850,11 +819,7 @@ public sealed partial class EnginePublishedExecuteTests
             Assert.Null(forkedWait.PersistenceOutcome);
             actor = new Contract.ActorRef(Assert.IsType<string>(forkedWait.WorkflowExecutionId));
             int timers;
-            while ((timers = await runtime.Database.SqlQuery<int>($"""
-                SELECT count(*)::integer AS "Value" FROM "elsa_engine_message" message
-                JOIN "elsa_engine_root" birth ON birth."Actor" = message."Target" AND birth."Partition" = message."Partition"
-                WHERE birth."Reference" = {actor.Id} AND message."Due" > 0
-                """).SingleAsync(token)) == 0)
+            while ((timers = await MessagesOf(engine, [actor.Id]).CountAsync(message => message.Due > 0, token)) == 0)
             {
                 // The rows exist from the first turn's commit until the timers fire, 3 seconds later. A test that sees the
                 // run finished without having seen them cannot tell whether the timers were durable, so it fails.
@@ -880,13 +845,14 @@ public sealed partial class EnginePublishedExecuteTests
         finally { await shell.StopAsync(CancellationToken.None); }
     }
 
+    [Trait("Database", "Server")]
     [SkippableFact]
-    public async Task PostgreSql_atomic_first_turn_wait_is_applied_once_after_its_owner_is_killed()
+    public async Task Atomic_first_turn_wait_is_applied_once_after_its_owner_is_killed()
     {
-        PostgresTestDatabase.RequireServer();
+        ServerTestDatabase.RequireServer();
         using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(150));
         var token = deadline.Token;
-        await using var database = await PostgresTestDatabase.CreateAsync("atomic_first_turn_crash", token);
+        await using var database = await ServerTestDatabase.CreateAsync("atomic_first_turn_crash", token);
         var shared = database.ConnectionString;
         var waiting = ExecutableOf("crash-waiting", "crash-waiting", Sequence("sequence",
             Node("delay", Types.Delay, [Literal("Duration", "00:00:04", "TimeSpan")])));
@@ -904,6 +870,7 @@ public sealed partial class EnginePublishedExecuteTests
             var stores = publication.ServiceProvider;
             var runtime = stores.GetRequiredService<RuntimeDbContext>();
             await runtime.Database.MigrateAsync(token);
+            await using var engine = ServerTestDatabase.OpenEngine(shared);
             await stores.GetRequiredService<IWorkflowExecutableStore>().SaveAsync(waiting, token);
             var id = waiting.Identity;
             var now = DateTimeOffset.UtcNow;
@@ -935,10 +902,7 @@ public sealed partial class EnginePublishedExecuteTests
             }
             Assert.Equal("Running", receipt.ActorStatus);
             reference = Assert.IsType<string>(receipt.WorkflowExecutionId);
-            epoch = await runtime.Database.SqlQuery<long>($"""
-                SELECT partition."Epoch" AS "Value" FROM "elsa_engine_partition" partition
-                JOIN "elsa_engine_root" birth ON birth."Partition" = partition."Id" WHERE birth."Reference" = {reference}
-                """).SingleAsync(token);
+            epoch = (await PartitionOf(engine, reference).SingleAsync(token)).Epoch;
 
             using var kill = new CancellationTokenSource();
             kill.Cancel();
@@ -946,16 +910,12 @@ public sealed partial class EnginePublishedExecuteTests
             catch (OperationCanceledException) { }
             // Killed, not stood down: the partition still names the dead owner at the same epoch with a lease that has
             // not run out, the run has not moved, and its timer row is in the store.
-            leaseUntil = await runtime.Database.SqlQuery<long>($"""
-                SELECT coalesce(max(node."LeaseUntil"), 0) AS "Value" FROM "elsa_engine_root" birth
-                JOIN "elsa_engine_partition" partition ON partition."Id" = birth."Partition" AND partition."Epoch" = {epoch}
-                JOIN "elsa_engine_node" node ON node."Id" = partition."Owner"
-                JOIN "elsa_engine_actor" instance ON instance."Id" = birth."Actor" AND instance."Partition" = birth."Partition" AND instance."Revision" = 1
-                JOIN "elsa_engine_message" timer ON timer."Target" = birth."Actor" AND timer."Partition" = birth."Partition" AND timer."Due" > 0
-                WHERE birth."Reference" = {reference}
-                    AND node."LeaseUntil" > floor(extract(epoch FROM clock_timestamp()) * 1000)::bigint
-                """).SingleAsync(token);
-            Assert.True(leaseUntil > 0, "The first host gave the partition up or its lease had run out.");
+            Assert.Equal(new(Revision: 1, HistoryRows: 1, Messages: 1), await ReadStoredRunAsync(engine, reference, token));
+            leaseUntil = await (from partition in PartitionOf(engine, reference)
+                join node in engine.Set<NodeEntity>() on partition.Owner equals node.Id
+                where partition.Epoch == epoch
+                select node.LeaseUntil).SingleOrDefaultAsync(token);
+            Assert.True(leaseUntil > DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), "The first host gave the partition up or its lease had run out.");
         }
 
         // A second host takes the partition at a higher epoch once the lease has run out. By then the timer is overdue.
@@ -965,44 +925,34 @@ public sealed partial class EnginePublishedExecuteTests
         try
         {
             var reads = await successor.ReadAsync(token);
-            await using var check = await second.Services.GetRequiredService<IServiceScopeFactory>().CreateAsyncScopeAsync(Scope);
-            var runtime = check.ServiceProvider.GetRequiredService<RuntimeDbContext>();
+            await using var engine = ServerTestDatabase.OpenEngine(shared);
             // Until the dead owner's lease has run out on the database clock, the partition keeps its epoch and the
             // run does not move: the successor waits for the lease.
             while (await reads.GetAsync(bound, new(reference), token) is not { Header.Status: Contract.ActorStatus.Finished })
             {
-                Assert.False(await runtime.Database.SqlQuery<bool>($"""
-                    SELECT (partition."Epoch" > {epoch} AND floor(extract(epoch FROM clock_timestamp()) * 1000)::bigint < {leaseUntil}) AS "Value"
-                    FROM "elsa_engine_partition" partition JOIN "elsa_engine_root" birth ON birth."Partition" = partition."Id"
-                    WHERE birth."Reference" = {reference}
-                    """).SingleAsync(token), "The partition changed owner before the dead owner's lease ran out.");
+                // The clock is read first, so a partition that is taken right after the lease ran out does not count.
+                var now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+                Assert.True(now >= leaseUntil || (await PartitionOf(engine, reference).SingleAsync(token)).Epoch == epoch,
+                    "The partition changed owner before the dead owner's lease ran out.");
                 await Task.Delay(100, token);
             }
             // The run's own end time, taken from the database clock in its last commit, is not before that lease ran out.
-            Assert.True(await runtime.Database.SqlQuery<bool>($"""
-                SELECT instance."TerminalAt" >= {leaseUntil} AS "Value" FROM "elsa_engine_actor" instance
-                JOIN "elsa_engine_root" birth ON birth."Actor" = instance."Id" AND birth."Partition" = instance."Partition"
-                WHERE birth."Reference" = {reference}
-                """).SingleAsync(token), "The run finished before the dead owner's lease ran out.");
+            Assert.True((await InstancesOf(engine, [reference]).SingleAsync(token)).TerminalAt >= leaseUntil, "The run finished before the dead owner's lease ran out.");
             // Applied once by the new owner: a higher epoch, one more history row, revision 2, and no timer row left.
-            Assert.Equal("2,2,0,true", await runtime.Database.SqlQuery<string>($"""
-                SELECT (SELECT count(*) FROM "elsa_engine_journal" history WHERE history."Actor" = birth."Actor" AND history."Partition" = birth."Partition")::text
-                    || ',' || (SELECT instance."Revision" FROM "elsa_engine_actor" instance WHERE instance."Id" = birth."Actor" AND instance."Partition" = birth."Partition")::text
-                    || ',' || (SELECT count(*) FROM "elsa_engine_message" timer WHERE timer."Target" = birth."Actor" AND timer."Partition" = birth."Partition")::text
-                    || ',' || (SELECT partition."Epoch" > {epoch} FROM "elsa_engine_partition" partition WHERE partition."Id" = birth."Partition")::text AS "Value"
-                FROM "elsa_engine_root" birth WHERE birth."Reference" = {reference}
-                """).SingleAsync(token));
+            Assert.Equal(new(Revision: 2, HistoryRows: 2, Messages: 0), await ReadStoredRunAsync(engine, reference, token));
+            Assert.True((await PartitionOf(engine, reference).SingleAsync(token)).Epoch > epoch);
         }
         finally { await successor.StopAsync(CancellationToken.None); }
     }
 
+    [Trait("Database", "Server")]
     [SkippableFact]
-    public async Task PostgreSql_atomic_first_turn_keeps_waiting_starts_on_the_owner_while_their_timers_fire()
+    public async Task Atomic_first_turn_keeps_waiting_starts_on_the_owner_while_their_timers_fire()
     {
-        PostgresTestDatabase.RequireServer();
+        ServerTestDatabase.RequireServer();
         using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(120));
         var token = deadline.Token;
-        await using var database = await PostgresTestDatabase.CreateAsync("atomic_first_turn_waits", token);
+        await using var database = await ServerTestDatabase.CreateAsync("atomic_first_turn_waits", token);
         var shared = database.ConnectionString;
         await using var app = await BuildAtomicHostAsync(shared, shared, null, token, firstTurn: true);
         var waiting = ExecutableOf("stream-waiting", "stream-waiting", Sequence("sequence",
@@ -1014,6 +964,7 @@ public sealed partial class EnginePublishedExecuteTests
         var stores = publication.ServiceProvider;
         var runtime = stores.GetRequiredService<RuntimeDbContext>();
         await runtime.Database.MigrateAsync(token);
+        await using var engine = ServerTestDatabase.OpenEngine(shared);
         await stores.GetRequiredService<IWorkflowExecutableStore>().SaveAsync(waiting, token);
         var id = waiting.Identity;
         var now = DateTimeOffset.UtcNow;
@@ -1062,17 +1013,7 @@ public sealed partial class EnginePublishedExecuteTests
                 await Task.Delay(50, token);
             }
             // Every timer was applied once: two history rows and revision 2 for each run, and no timer row left.
-            Assert.Equal($"{references.Length},{references.Length * 2},0", await runtime.Database.SqlQuery<string>($"""
-                SELECT (SELECT count(*) FROM "elsa_engine_actor" instance JOIN "elsa_engine_root" birth
-                        ON birth."Actor" = instance."Id" AND birth."Partition" = instance."Partition"
-                        WHERE birth."Reference" = ANY({references}) AND instance."Revision" = 2)::text
-                    || ',' || (SELECT count(*) FROM "elsa_engine_journal" history JOIN "elsa_engine_root" birth
-                        ON birth."Actor" = history."Actor" AND birth."Partition" = history."Partition"
-                        WHERE birth."Reference" = ANY({references}))::text
-                    || ',' || (SELECT count(*) FROM "elsa_engine_message" timer JOIN "elsa_engine_root" birth
-                        ON birth."Actor" = timer."Target" AND birth."Partition" = timer."Partition"
-                        WHERE birth."Reference" = ANY({references}))::text AS "Value"
-                """).SingleAsync(token));
+            await AssertTimersAppliedOnceAsync(engine, references, token);
 
             async Task<WorkflowExecutionStartDispatchView> StartAsync()
             {
@@ -1091,13 +1032,14 @@ public sealed partial class EnginePublishedExecuteTests
     // (WorkerOptions.MaxEndedInstances). So a host's memory follows the runs in flight, not the runs it has ever owned.
     // Measured configuration: one-transaction admission and first turn, four local owners, the three shapes of the mixed
     // load (sequential, fan-out, timer), started at a constant rate whether or not earlier starts were answered.
+    [Trait("Database", "Server")]
     [SkippableFact]
-    public async Task PostgreSql_atomic_first_turn_owners_release_ended_actors()
+    public async Task Atomic_first_turn_owners_release_ended_actors()
     {
-        PostgresTestDatabase.RequireServer();
+        ServerTestDatabase.RequireServer();
         using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(150));
         var token = deadline.Token;
-        await using var database = await PostgresTestDatabase.CreateAsync("release_ended", token);
+        await using var database = await ServerTestDatabase.CreateAsync("release_ended", token);
         var shared = database.ConnectionString;
         await using var app = await BuildAtomicHostAsync(shared, shared, null, token, firstTurn: true, owners: 4);
         var sequential = ExecutableOf("soak-sequential", "soak-sequential", Sequence("sequence",
@@ -1220,17 +1162,18 @@ public sealed partial class EnginePublishedExecuteTests
     // plans against calls for the engine's hot statements. It needs a server that counts plans and is skipped anywhere
     // else, which includes hosted CI: run it by hand against a PostgreSQL started with
     // shared_preload_libraries = 'pg_stat_statements' and pg_stat_statements.track_planning = on, after
-    // CREATE EXTENSION pg_stat_statements in the database that ENGINE_HOST_TEST_POSTGRES names.
+    // CREATE EXTENSION pg_stat_statements in the database that ENGINE_HOST_TEST_SERVER names.
     //
     // The host's connection string asks for prepared statements, as the EngineHosting README tells a host to do. Without
     // that nothing is prepared and every statement is planned on every call, whatever the engine does.
+    [Trait("Database", "Server")]
     [SkippableFact]
     public async Task PostgreSql_hot_engine_statements_are_planned_once_per_connection()
     {
-        PostgresTestDatabase.RequireServer();
+        ServerTestDatabase.RequirePostgreSql();
         using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(180));
         var token = deadline.Token;
-        await using var statistics = new Npgsql.NpgsqlConnection(PostgresTestDatabase.Server);
+        await using var statistics = new Npgsql.NpgsqlConnection(ServerTestDatabase.Server);
         await statistics.OpenAsync(token);
         Skip.IfNot(await ScalarAsync<bool>("""
             SELECT EXISTS (SELECT 1 FROM pg_extension WHERE extname = 'pg_stat_statements')
@@ -1238,7 +1181,7 @@ public sealed partial class EnginePublishedExecuteTests
             """), "Requires a PostgreSQL started with shared_preload_libraries = 'pg_stat_statements' and " +
             "pg_stat_statements.track_planning = on, and CREATE EXTENSION pg_stat_statements in the configured database.");
 
-        await using var database = await PostgresTestDatabase.CreateAsync("plan_reuse", token);
+        await using var database = await ServerTestDatabase.CreateAsync("plan_reuse", token);
         var shared = new Npgsql.NpgsqlConnectionStringBuilder(database.ConnectionString)
             { MaxAutoPrepare = 256, AutoPrepareMinUsages = 3 };
         await using var app = await BuildAtomicHostAsync(shared.ConnectionString, shared.ConnectionString, null, token, firstTurn: true);

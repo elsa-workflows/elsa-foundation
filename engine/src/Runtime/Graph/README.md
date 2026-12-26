@@ -4,6 +4,8 @@ The engine behind the Flowchart activity. Token flow: execution paths with itera
 gateway kinds as policies, dead paths, and the dead-path join as the default (`FlowchartOptions.JoinPolicyKind`),
 with the reachability join kept beside it. No runtime or NuGet dependency.
 
+`FlowchartStructure` and the types in it are also what an author saves: their JSON names are part of the workflow file.
+
 One call is a pure step: `(graph, state, one callback) -> (state, schedules, continuation)`. The host builds a
 `FlowchartGraph` from the container's children and `FlowchartStructure`, calls `Start`, `OnChildCompleted` or
 `OnChildFaulted` with the stored state, and applies the returned `FlowchartStep`:

@@ -26,6 +26,9 @@ public abstract class UnusedExecutableProviderTests(RuntimeBookmarksProviderFixt
     [SkippableFact]
     public Task Cleanup_deletes_old_deliveries_and_event_receipts() => RunAsync(UnusedExecutableContract.DeletesOldDeliveriesAsync);
 
+    [SkippableFact]
+    public Task Cleanup_yields_to_a_retry_of_a_failed_delivery() => RunAsync(UnusedExecutableContract.YieldsToARetryAsync);
+
     private protected abstract RuntimeDbContext Open(params IInterceptor[] interceptors);
 
     private protected async Task RunAsync(Func<Func<IInterceptor[], RuntimeDbContext>, Task> check)
@@ -41,10 +44,6 @@ public sealed class UnusedExecutablePostgreSqlTests(RuntimeBookmarksPostgreSqlFi
 {
     private protected override RuntimeDbContext Open(params IInterceptor[] interceptors) => new RuntimePostgreSqlDbContext(
         new DbContextOptionsBuilder<RuntimePostgreSqlDbContext>().UseNpgsql(fixture.ConnectionString).AddInterceptors(interceptors).Options);
-
-    // SQL Server and MySQL do not deliver to standalone triggers yet (#7095).
-    [SkippableFact]
-    public Task Cleanup_yields_to_a_retry_of_a_failed_delivery() => RunAsync(UnusedExecutableContract.YieldsToARetryAsync);
 }
 
 [Collection(RuntimeBookmarksSqlServerFixture.CollectionName)]

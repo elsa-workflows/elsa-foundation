@@ -442,11 +442,22 @@ connections to `elsa.db` together fails with "unable to delete/modify user-funct
 checkout waits, not the connection's use, and the other providers do not carry the interceptor.
 The gate is removed once the fixed version is pinned (#2220); a test fails as soon as it is.
 
-## SQL Server isolation levels
+## SQL Server and MySQL commands
 
-Not an extension point. SQL Server keeps the isolation level of the last transaction on a pooled connection (dotnet/SqlClient#96), so after a
+Not an extension point. `EfRelationalProviderBinding` gives every SQL Server and MySQL context the `EfServerDriverInterceptor`. A cancelled
+command then ends at once with an `OperationCanceledException`, which neither driver does by itself. Rows are read synchronously once the
+server has answered, because the asynchronous reader of Microsoft.Data.SqlClient takes a time that grows with the square of a value's size
+(dotnet/SqlClient#593): 800 ms instead of 45 ms for 8 MB.
+
+## Session settings on pooled connections
+
+MySQL keeps a changed session setting on a pooled connection, also for the next store that gets it. Code that changes one inside another store's
+transaction calls `EfSessionResetInterceptor.ResetOnClose(connection, sql)`. The statement then runs when that store's context closes the
+connection, so after its transaction has ended.
+
+The interceptor does this by itself for one setting. SQL Server keeps the isolation level of the last transaction on a pooled connection (dotnet/SqlClient#96), so after a
 serializable transaction the next store would run its plain reads under SERIALIZABLE, and deadlock with writers. `EfRelationalProviderBinding`
-gives every SQL Server context an `EfSqlServerIsolationInterceptor`, which sets READ COMMITTED again before the connection returns to the pool.
+gives every SQL Server and MySQL context the interceptor, which on SQL Server sets READ COMMITTED again before the connection returns to the pool.
 It sees only transactions that EF starts, on connections that EF closes: one begun on the `DbConnection` itself, or a `TransactionScope`, keeps its level.
 
 ## Shared transactions

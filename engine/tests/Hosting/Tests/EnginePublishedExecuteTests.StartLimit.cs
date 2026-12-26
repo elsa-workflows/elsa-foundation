@@ -1,5 +1,8 @@
 using System.Diagnostics;
 using System.Net;
+using Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore;
+using Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.Entities;
+using Microsoft.EntityFrameworkCore;
 using Xunit;
 using static Elsa.Workflows.Engine.Hosting.TestSupport.Compiled;
 
@@ -10,12 +13,13 @@ public sealed partial class EnginePublishedExecuteTests
 {
     private const int StartsPerSecond = 5;
 
+    [Trait("Database", "Server")]
     [SkippableTheory]
     [InlineData(1)]
     [InlineData(2)]
-    public async Task PostgreSql_every_host_admits_its_full_start_rate_for_a_tenant(int hosts)
+    public async Task Every_host_admits_its_full_start_rate_for_a_tenant(int hosts)
     {
-        PostgresTestDatabase.RequireServer();
+        ServerTestDatabase.RequireServer();
         using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(120));
         var token = deadline.Token;
         // A text this long keeps the first start on durable admission. The second one runs its first turn on a local owner.
@@ -66,12 +70,16 @@ public sealed partial class EnginePublishedExecuteTests
     // last one joined. While partitions still move, a first turn can lose its owner, and an owner without one takes no start.
     private static async Task WaitUntilTheClusterHasSettledAsync(OneNodeHost host, int nodes, CancellationToken token)
     {
-        while (await host.ReadAsync($"""SELECT count(*)::text AS "Value" FROM "elsa_engine_node" """, token) != $"{nodes}") await Task.Delay(50, token);
-        var joined = long.Parse(await host.ReadAsync($"""SELECT max("SeenAt")::text AS "Value" FROM "elsa_engine_node" """, token));
-        while (await host.ReadAsync($"""
-            SELECT ((SELECT min("SeenAt") > {joined} FROM "elsa_engine_node") AND count(*) = {nodes} AND max(held) <= ceil(sum(held) / {nodes}))::text AS "Value"
-            FROM (SELECT count(*) AS held FROM "elsa_engine_partition" WHERE "Owner" IS NOT NULL GROUP BY "Owner") AS owners
-            """, token) != "true")
-            await Task.Delay(50, token);
+        while (await host.QueryAsync(engine => engine.Set<NodeEntity>().CountAsync(token)) != nodes) await Task.Delay(50, token);
+        var joined = await host.QueryAsync(engine => engine.Set<NodeEntity>().MaxAsync(node => node.SeenAt, token));
+        while (!await host.QueryAsync(HasSettledAsync)) await Task.Delay(50, token);
+
+        async Task<bool> HasSettledAsync(EngineDbContext engine)
+        {
+            var held = await engine.Set<PartitionEntity>().Where(partition => partition.Owner != null).GroupBy(partition => partition.Owner)
+                .Select(owned => owned.Count()).ToListAsync(token);
+            return held.Count == nodes && held.Max() <= Math.Ceiling((double)held.Sum() / nodes) &&
+                await engine.Set<NodeEntity>().AllAsync(node => node.SeenAt > joined, token);
+        }
     }
 }

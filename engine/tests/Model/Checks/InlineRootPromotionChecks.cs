@@ -24,7 +24,7 @@ internal static class InlineRootPromotionChecks
         {
             var options = new DbContextOptionsBuilder<EngineDb>();
             if (postgres)
-                options.UseNpgsql(Environment.GetEnvironmentVariable("ENGINE_PREVIEW_POSTGRES") ??
+                options.UseServer(Environment.GetEnvironmentVariable("ENGINE_PREVIEW_POSTGRES") ??
                     throw new InvalidOperationException("Supply a fresh PostgreSQL fixture."));
             else
                 options.UseSqlite(new SqliteConnectionStringBuilder
@@ -38,7 +38,7 @@ internal static class InlineRootPromotionChecks
             var store = new EfStore(Open, postgres, fenceInBatch) { CommitSql = CommitSql.Owned };
             await using (var db = Open())
             {
-                if (postgres) Check(await PostgresFixtureDatabase.IsEmptyAsync(db, token), "the promotion fixture uses an empty PostgreSQL database");
+                if (postgres) Check(await ServerDatabase.IsEmptyAsync(db, token), "the promotion fixture uses an empty PostgreSQL database");
                 await ProductStore.PrepareAsync(db, token);
             }
             var lease = TimeSpan.FromSeconds(10);
@@ -693,11 +693,11 @@ internal static class InlineRootPromotionChecks
                     var actor = parked!.Actor.Id;
                     await using var db = Open();
                     var kept = await db.Database.SqlQuery<bool>($"""
-                        SELECT (SELECT count(*) = 1 FROM "elsa_engine_message" WHERE "Target" = {actor})
+                        SELECT (SELECT count(*) FROM "elsa_engine_message" WHERE "Target" = {actor}) = 1
                             AND EXISTS (SELECT 1 FROM "elsa_engine_message" WHERE "Target" = {actor} AND "Done"
                                 AND "InboxScope" = {EfStore.RootSelfScope} AND "KeptBy" = {(short)ParkKeepReason.Arrived})
                             AND EXISTS (SELECT 1 FROM "elsa_engine_root" WHERE "Reference" = {queued.Reference.Id} AND "FirstRevision" = 2)
-                            AND (SELECT count(*) = 1 FROM "elsa_engine_journal" WHERE "Actor" = {actor} AND "Revision" = 2) AS "Value"
+                            AND (SELECT count(*) FROM "elsa_engine_journal" WHERE "Actor" = {actor} AND "Revision" = 2) = 1 AS "Value"
                         """).SingleAsync(token);
                     Check(kept && await physical.ReadRootSequencedJournalAsync(scope.Tenant, queued.Reference.Id, 0, null, 64, token) is
                             { RetainedFromSequence: 1 } history && history.Items.All(entry => entry.Revision == 2) &&

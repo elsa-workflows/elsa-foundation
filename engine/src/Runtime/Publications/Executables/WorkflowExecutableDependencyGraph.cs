@@ -8,14 +8,13 @@ namespace Elsa.Workflows.Runtime.Services.Executables;
 /// </summary>
 public sealed class WorkflowExecutableDependencyGraph(IWorkflowExecutableStore executableStore)
 {
-    /// <summary>Loads a fresh store snapshot and resolves the closure rooted at <paramref name="root"/>.</summary>
+    /// <summary>Loads and resolves the closure rooted at <paramref name="root"/>.</summary>
     public async ValueTask<IReadOnlyCollection<WorkflowExecutable>> LoadClosureAsync(
         WorkflowExecutableIdentity root,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(root);
-        var executables = await executableStore.ListAllAsync(cancellationToken);
-        return ResolveClosure([root], executables);
+        return ResolveClosure([root], await LoadExecutablesAsync([root.ArtifactId], cancellationToken));
     }
 
     internal async ValueTask<IReadOnlyCollection<RuntimeExecutionMaterial>> LoadMaterialClosureAsync(
@@ -23,24 +22,43 @@ public sealed class WorkflowExecutableDependencyGraph(IWorkflowExecutableStore e
     {
         if (!executableStore.SupportsModelMaterial)
             throw new NotSupportedException("The executable provider cannot expose physical model material.");
-        return ResolveMaterialClosure([root], await ListMaterialAsync(executableStore, cancellationToken));
+        return ResolveMaterialClosure([root], await LoadMaterialsAsync([root.ArtifactId], cancellationToken));
     }
 
-    internal static async ValueTask<IReadOnlyCollection<RuntimeExecutionMaterial>> ListMaterialAsync(
-        IWorkflowExecutableStore store, CancellationToken cancellationToken)
+    /// <summary>Loads the stored executables among <paramref name="artifactIds"/> and everything they depend on.</summary>
+    public ValueTask<IReadOnlyCollection<WorkflowExecutable>> LoadExecutablesAsync(
+        IEnumerable<string> artifactIds, CancellationToken cancellationToken = default) =>
+        LoadReachableAsync(artifactIds, executableStore.FindAsync,
+            executable => executable.Dependencies.Select(dependency => dependency.ArtifactId), cancellationToken);
+
+    /// <summary>Loads the stored materials among <paramref name="artifactIds"/> and everything they depend on.</summary>
+    public ValueTask<IReadOnlyCollection<RuntimeExecutionMaterial>> LoadMaterialsAsync(
+        IEnumerable<string> artifactIds, CancellationToken cancellationToken = default) =>
+        LoadReachableAsync(artifactIds, executableStore.FindMaterialAsync,
+            material => material.NativeWorkflow is { } native
+                ? native.Dependencies.Select(dependency => dependency.ArtifactId)
+                : material.Model!.Dependencies.Select(dependency => dependency.Executable.ArtifactId), cancellationToken);
+
+    // Follows the dependencies instead of listing the store: every start needs a closure, and listing would make each
+    // start read all published workflows. A missing artifact is left for the resolver to report.
+    private static async ValueTask<IReadOnlyCollection<T>> LoadReachableAsync<T>(
+        IEnumerable<string> artifactIds,
+        Func<string, CancellationToken, ValueTask<T?>> find,
+        Func<T, IEnumerable<string>> dependenciesOf,
+        CancellationToken cancellationToken) where T : class
     {
-        var result = new List<RuntimeExecutionMaterial>();
+        var loaded = new List<T>();
+        var pending = new Queue<string>(artifactIds);
         var seen = new HashSet<string>(StringComparer.Ordinal);
-        string? continuation = null;
-        do
+        while (pending.TryDequeue(out var artifactId))
         {
-            var page = await store.ListMaterialPageAsync(new(RuntimeStorePageRequest.MaximumLimit, continuation), cancellationToken);
-            result.AddRange(page.Items);
-            continuation = page.NextContinuationToken;
-            if (continuation is not null && !seen.Add(continuation))
-                throw new InvalidDataException("The runtime material provider repeated a paging continuation.");
-        } while (continuation is not null);
-        return result;
+            if (!seen.Add(artifactId) || await find(artifactId, cancellationToken) is not { } item)
+                continue;
+            loaded.Add(item);
+            foreach (var dependency in dependenciesOf(item))
+                pending.Enqueue(dependency);
+        }
+        return loaded;
     }
 
     /// <summary>Validates an artifact dependency closure over actual native/model material snapshots.</summary>

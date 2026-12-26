@@ -168,6 +168,21 @@ public sealed class WorkflowExecutableRootWriteLeaseManagerTests
     }
 
     [Fact]
+    public async Task ExecuteAsync_reads_only_the_root_and_what_it_depends_on()
+    {
+        var inner = new InMemoryWorkflowExecutableStore();
+        var child = Executable("artifact-a");
+        var root = Executable("artifact-z", child);
+        foreach (var executable in new[] { child, root, Executable("artifact-unrelated") })
+            await inner.SaveAsync(executable);
+        var store = new RecordingExecutableStore(inner);
+
+        await NewManager(store).ExecuteAsync(root.Identity, "writer", _ => ValueTask.CompletedTask);
+
+        Assert.Equal(["artifact-z", "artifact-a"], store.ReadArtifactIds);
+    }
+
+    [Fact]
     public async Task ExecuteAsync_ReleasesAlreadyAcquiredClosureLeasesWhenALaterArtifactCannotBeLeased()
     {
         var inner = new InMemoryWorkflowExecutableStore();
@@ -416,9 +431,8 @@ public sealed class WorkflowExecutableRootWriteLeaseManagerTests
     private sealed class ChangingRootStore(IWorkflowExecutableStore inner, Action change) : WorkflowExecutableStoreDecorator(inner)
     {
         private bool changed;
-        public override ValueTask<RuntimeStorePage<WorkflowExecutable>> ListPageAsync(RuntimeStorePageRequest request,
-            CancellationToken cancellationToken = default)
-        { if (!changed) { changed = true; change(); } return base.ListPageAsync(request, cancellationToken); }
+        public override ValueTask<WorkflowExecutable?> FindAsync(string artifactId, CancellationToken cancellationToken = default)
+        { if (!changed) { changed = true; change(); } return base.FindAsync(artifactId, cancellationToken); }
     }
 
     private sealed class PeriodicSetStore(IWorkflowExecutableStore inner, bool loseLast) : WorkflowExecutableStoreDecorator(inner)
@@ -703,6 +717,8 @@ public sealed class WorkflowExecutableRootWriteLeaseManagerTests
 
         public List<string> AcquiredArtifactIds { get; } = [];
 
+        public List<string> ReadArtifactIds { get; } = [];
+
         /// <summary>Makes every release throw, as a store whose database is unreachable would.</summary>
         public bool FailReleases { get; init; }
 
@@ -767,8 +783,11 @@ public sealed class WorkflowExecutableRootWriteLeaseManagerTests
         public ValueTask<bool> DeleteAsync(WorkflowExecutableDeletionGuard guard, DateTimeOffset now, CancellationToken cancellationToken = default) =>
             inner.DeleteAsync(guard, now, cancellationToken);
 
-        public ValueTask<WorkflowExecutable?> FindAsync(string artifactId, CancellationToken cancellationToken = default) =>
-            inner.FindAsync(artifactId, cancellationToken);
+        public ValueTask<WorkflowExecutable?> FindAsync(string artifactId, CancellationToken cancellationToken = default)
+        {
+            ReadArtifactIds.Add(artifactId);
+            return inner.FindAsync(artifactId, cancellationToken);
+        }
 
         public ValueTask<RuntimeStorePage<WorkflowExecutable>> ListPageAsync(
             RuntimeStorePageRequest request,

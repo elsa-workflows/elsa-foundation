@@ -3,7 +3,10 @@ using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Update;
+using Microsoft.EntityFrameworkCore.Storage;
 using Npgsql;
+using NodeSignalEntity = Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.Entities.NodeSignalEntity;
+using StoredNode = Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.Entities.NodeEntity;
 
 namespace Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 
@@ -162,8 +165,6 @@ public class EngineDb : DbContext
 
     protected override void OnModelCreating(ModelBuilder model)
     {
-        if (HoldsRoots && !Database.IsNpgsql() && !Database.IsSqlite())
-            throw new NotSupportedException("The store of a host needs PostgreSQL or SQLite.");
         model.Entity<StoreVersionEntity>(entity =>
         {
             entity.ToTable(StoreVersionEntity.Table);
@@ -208,7 +209,7 @@ public class EngineDb : DbContext
         {
             e.ToTable("elsa_engine_message");
             e.Property(m => m.JobGeneration).HasDefaultValue(0L).ValueGeneratedNever();
-            var exactIssued = Database.IsSqlServer() || Database.ProviderName == "MySql.EntityFrameworkCore";
+            var exactIssued = !HoldsRoots && (Database.IsSqlServer() || Database.ProviderName == "MySql.EntityFrameworkCore");
             var key = exactIssued ? e.HasKey(m => new { m.Id, m.InboxScope, m.IssuedWire }) : e.HasKey(m => new { m.Id, m.InboxScope });
             if (exactIssued)
             {
@@ -297,8 +298,19 @@ public sealed partial class EfStore(Func<EngineDb> create, bool postgres, bool? 
     public int KeyViolationsAsFence => _keyViolationsAsFence;
     private int _keyViolationsAsFence;
 
-    /// <summary>Set for SQL Server and MySQL (with postgres: true, as the database assigns seq there too); null for PostgreSQL and SQLite.</summary>
-    public Engine? Engine { get; init; }
+    /// <summary>
+    /// SQL Server and MySQL; null for PostgreSQL and SQLite. The store finds it itself, unless a test sets it.
+    /// </summary>
+    public Engine? Engine { get => field ?? _host.Value.Engine; init; }
+
+    private readonly Lazy<(bool HoldsRoots, Engine? Engine)> _host = new(() =>
+    {
+        using var db = create();
+        return (db.HoldsRoots, EngineDialect.For(db).Engine);
+    }, LazyThreadSafetyMode.PublicationOnly);
+
+    // The store of a host keeps every message key as text. The plain store has a column of its own for the keys that the engine issues.
+    private bool HasIssuedWire => Engine is SqlServerEngine or MySqlEngine && !_host.Value.HoldsRoots;
 
     internal const string RootClockMilliseconds = "floor(extract(epoch from clock_timestamp()) * 1000)::bigint";
     // Database time in milliseconds.
@@ -349,7 +361,7 @@ public sealed partial class EfStore(Func<EngineDb> create, bool postgres, bool? 
         await using var pinned = await BeginPinnedRootOperationAsync(db, cancellationToken);
         var now = Engine is not null ? await Engine.HeartbeatAsync(db, node, cancellationToken) : (await db.Database.SqlQueryRaw<long>(
             $"""INSERT INTO "elsa_engine_node" ("Id", "SeenAt", {NodeAdvertisement.Columns}) VALUES ({"{0}"}, {Now}, {NodeAdvertisement.Parameters}) ON CONFLICT ("Id") DO UPDATE SET "SeenAt" = excluded."SeenAt", {NodeAdvertisement.Update} RETURNING "SeenAt" AS "Value" """,
-            NodeAdvertisement.Arguments(node, messageProtocol: db.RequiredFormat.MessageProtocol)).ToListAsync(cancellationToken))[0];
+            NodeAdvertisement.Arguments(node, db.RequiredFormat.MessageProtocol)).ToListAsync(cancellationToken))[0];
         var membership = await MembershipAsync(db, now, window, cancellationToken);
         if (pinned is not null) await pinned.CommitAsync(cancellationToken);
         return membership;
@@ -384,12 +396,12 @@ public sealed partial class EfStore(Func<EngineDb> create, bool postgres, bool? 
     private async ValueTask<Committed> CommitAsync(CommitBatch batch, QualifiedRootCheckpoint? root, long sentAt, CancellationToken cancellationToken,
         PinnedCommit? pinned = null)
     {
-        if (postgres && Engine is null && (batch.Seen.Concat(batch.Trial).Concat(batch.ClearJobTrials)
+        if (postgres && (batch.Seen.Concat(batch.Trial).Concat(batch.ClearJobTrials)
             .Concat(batch.Turns.SelectMany(turn => turn.Consumed.Concat(turn.Done).Concat(turn.Held ?? [])))
             .Any(key => key.Match is null && (key.Scope is InboxKey.FoundationOccurrenceScope or RootSelfScope or RootTimedJobScope)) ||
             batch.Turns.Any(turn => turn.Sent.Any(message => message.InboxKey is { Match: null } key &&
                 (key.Scope == InboxKey.FoundationOccurrenceScope || root is null && (key.Scope is RootSelfScope or RootTimedJobScope))))))
-            throw new StoreException(Failure.Definite, "Qualified PostgreSQL inputs require their root checkpoint writer.");
+            throw new StoreException(Failure.Definite, "Qualified inputs require their root checkpoint writer.");
         if (batch.Turns.Any(turn => turn.FoundationRootPublications is not null))
             throw new StoreException(Failure.Definite, "Generated-root event publication requires its qualified writer.");
         if (root is null && batch.Turns.Any(turn => turn.FoundationRootJobCompletion is not null || turn.FoundationParkedJob is not null))
@@ -489,9 +501,12 @@ public sealed partial class EfStore(Func<EngineDb> create, bool postgres, bool? 
         return waits;
     }
 
+    private Task<IDbContextTransaction> BeginCommitAsync(EngineDb db, CancellationToken token) =>
+        Engine?.BeginAsync(db, token) ?? db.Database.BeginTransactionAsync(token);
+
     private async Task<Committed> CommitOnceAsync(CommitBatch batch, Dictionary<(string Key, string Instance, string Wait), bool> waits, bool careful, long sentAt, QualifiedRootCheckpoint? root, CancellationToken cancellationToken, PinnedCommit? pinned = null)
     {
-        // Root and pinned commits have no MySQL statements yet. One that commits a transaction opened elsewhere must cover it there.
+        // The commits of a host always have a root. Its watchdog cancels one that waits too long.
         if (Engine is not MySqlEngine || root is not null || pinned is not null) return await CommitOnceAsync(batch, waits, careful, sentAt, root, null, cancellationToken, pinned);
         // The commit-step deadline (PastCommitStep) and the caller's token, enforced on a call the driver does not return from.
         using var abort = new MySqlSessionAbort(batch.Lease - System.Diagnostics.Stopwatch.GetElapsedTime(sentAt), cancellationToken);
@@ -535,10 +550,10 @@ public sealed partial class EfStore(Func<EngineDb> create, bool postgres, bool? 
         RequireOrdinaryJournals(db, batch, root);
         db.Database.AutoSavepointsEnabled = false;      // SAVEPOINT and RELEASE were two more round trips per commit on PostgreSQL
         await using var cover = abort is null ? null : await abort.CoverAsync(db, cancellationToken);
-        await using var transaction = await (Engine?.BeginAsync(db, cancellationToken) ?? db.Database.BeginTransactionAsync(cancellationToken));
+        await using var transaction = await BeginCommitAsync(db, cancellationToken);
         if (abort is not null) await db.Database.ExecuteSqlRawAsync("SET " + MySqlSessionAbort.IdleLimit(batch.Lease), cancellationToken);
         await RequireSqliteOperationalFormatAsync(db, cancellationToken);
-        if (db.Database.IsNpgsql() && (db.HoldsRoots || root is not null)) await LockFormatForCommitAsync(db, cancellationToken);
+        if (!db.Database.IsSqlite() && (db.HoldsRoots || root is not null)) await LockFormatForCommitAsync(db, cancellationToken);
         var now = 0L;
         if (FenceInBatch)
         {
@@ -799,7 +814,7 @@ public sealed partial class EfStore(Func<EngineDb> create, bool postgres, bool? 
         public string Name { get; set; } = "";
     }
 
-    public bool HasActorAliases => Engine is MySqlEngine or SqlServerEngine;
+    public bool HasActorAliases => Engine is MySqlEngine or SqlServerEngine && !_host.Value.HoldsRoots;
 
     public async ValueTask<IReadOnlyList<ActorLookup>> LoadActorsAsync(IReadOnlyCollection<string> ids, CancellationToken cancellationToken = default)
     {
@@ -920,13 +935,15 @@ public sealed partial class EfStore(Func<EngineDb> create, bool postgres, bool? 
             Delete("elsa_engine_start_receipt", "Until"), Delete("elsa_engine_direct_receipt", "Until"), Delete("elsa_engine_operator_receipt", "Until"));
         return removed + await DeleteRetiredRowsAsync();
 
-        async Task<int> DeleteRetiredRowsAsync()
+        // A node that has gone never reads what others told it.
+        Task<int> DeleteRetiredRowsAsync() => StoreTransaction.RunAsync(create, async (store, ct) =>
         {
-            await using var store = await StoreTransaction.OpenAsync(create, cancellationToken);
-            var rows = await new RetiredRowSweep(store.Db, store.Engine).DeleteAsync(ExpiredRowSweep.Batch, cancellationToken);
-            await store.CommitAsync(cancellationToken);
+            var rows = await new RetiredRowSweep(store.Db, store.Engine).DeleteAsync(ExpiredRowSweep.Batch, ct);
+            if (store.Dialect.HasNodeSignals) rows += await store.Engine.Set<NodeSignalEntity>()
+                .Where(signal => !store.Engine.Set<StoredNode>().Any(node => node.Id == signal.Node && node.LeaseUntil > store.Now))
+                .ExecuteDeleteAsync(ct);
             return rows;
-        }
+        }, cancellationToken);
 
         async Task<int> DeleteAsync(params string[] statements)
         {
@@ -942,8 +959,8 @@ public sealed partial class EfStore(Func<EngineDb> create, bool postgres, bool? 
 
     private MessageEntity MailKey(InboxKey key, long seen = 0, long trial = 0)
     {
-        if (Engine is null) key = IssuedMailKey.ToTextKey(key);
-        var exact = Engine is SqlServerEngine or MySqlEngine && key.HasIssuedOrigin;
+        if (!HasIssuedWire) key = IssuedMailKey.ToTextKey(key);
+        var exact = HasIssuedWire && key.HasIssuedOrigin;
         return new() { Id = exact ? "" : key.Id, IssuedWire = exact ? IssuedMailKey.Encode(key.Id) : [],
             InboxScope = key.Scope, EventMatch = MatchBytes(key.Match), Seen = seen, Trial = trial };
     }

@@ -20,7 +20,7 @@ internal sealed class InboxPoll(StoreSnapshot snapshot, long until, int limit)
     /// </summary>
     internal Task<List<PolledMessage>> ReadAsync(int[] partitions, CancellationToken token)
     {
-        var page = snapshot.Dialect.CanLimitPerRow ? PageOfTargets(Offered, partitions) : Page(Offered, partitions);
+        var page = snapshot.Dialect.CanLimitPerRow ? PageOfTargets(partitions) : Page(partitions);
         return (
             from read in page
             from birth in snapshot.Engine.Set<RootBirthEntity>().Where(birth => birth.Actor == read.Target).DefaultIfEmpty()
@@ -28,8 +28,8 @@ internal sealed class InboxPoll(StoreSnapshot snapshot, long until, int limit)
             select new PolledMessage(read, birth)).AsNoTracking().ToListAsync(token);
     }
 
-    private IQueryable<StoredMessage> Page(IQueryable<StoredMessage> offered, int[] partitions) => (
-        from row in offered
+    private IQueryable<StoredMessage> Page(int[] partitions) => (
+        from row in Offered(snapshot.Engine.Set<StoredMessage>())
         join partition in Partitions on row.Partition equals partition.Id
         where partitions.Contains(row.Partition) && row.Seen < partition.Epoch && row.Due <= until
         orderby row.Seq
@@ -39,18 +39,22 @@ internal sealed class InboxPoll(StoreSnapshot snapshot, long until, int limit)
     /// The same page, without a look at every message that is due: it first finds enough workflows that have one, and then reads the first messages
     /// of those. It looks at the partitions from an arbitrary one on, because a backlog in one of them can supply all the workflows that it looks for.
     /// </summary>
-    private IQueryable<StoredMessage> PageOfTargets(IQueryable<StoredMessage> offered, int[] partitions)
+    private IQueryable<StoredMessage> PageOfTargets(int[] partitions)
     {
+        var byDue = Offered(snapshot.Dialect.MessagesByDue(snapshot.Engine));
+        var byTarget = Offered(snapshot.Dialect.MessagesByTarget(snapshot.Engine));
         var first = partitions[Random.Shared.Next(partitions.Length)];
         var owned = Partitions.Where(partition => partitions.Contains(partition.Id))
             .OrderBy(partition => partition.Id < first ? 1 : 0).ThenBy(partition => partition.Id).Take(partitions.Length);
+        // MySQL also applies the limit of a join to its ordered side before it joins, so it would skip the messages of later partitions.
+        var enough = Math.Max(limit, partitions.Length);
         // Messages without a delay and those with one each have their own order in the index, and neither waits for the other.
-        var sent = owned.SelectMany(partition => offered.Where(row => row.Partition == partition.Id && row.Seen < partition.Epoch && row.Due <= 0)
-            .OrderBy(row => row.Due).ThenBy(row => row.Seq).Take(limit), (partition, row) => new { partition.Id, partition.Epoch, row.Target }).Take(limit);
-        var delayed = owned.SelectMany(partition => offered.Where(row => row.Partition == partition.Id && row.Seen < partition.Epoch &&
+        var sent = owned.SelectMany(partition => byDue.Where(row => row.Partition == partition.Id && row.Seen < partition.Epoch && row.Due <= 0)
+            .OrderBy(row => row.Due).ThenBy(row => row.Seq).Take(limit), (partition, row) => new { partition.Id, partition.Epoch, row.Target }).Take(enough);
+        var delayed = owned.SelectMany(partition => byDue.Where(row => row.Partition == partition.Id && row.Seen < partition.Epoch &&
                 row.Due > 0 && row.Due <= until)
-            .OrderBy(row => row.Due).ThenBy(row => row.Seq).Take(limit), (partition, row) => new { partition.Id, partition.Epoch, row.Target }).Take(limit);
-        return sent.Concat(delayed).Distinct().SelectMany(target => offered.Where(row => row.Partition == target.Id && row.Target == target.Target &&
+            .OrderBy(row => row.Due).ThenBy(row => row.Seq).Take(limit), (partition, row) => new { partition.Id, partition.Epoch, row.Target }).Take(enough);
+        return sent.Concat(delayed).Distinct().SelectMany(target => byTarget.Where(row => row.Partition == target.Id && row.Target == target.Target &&
                 row.Seen < target.Epoch && row.Due <= until)
             .OrderBy(row => row.Seq).Take(limit))
             .OrderBy(row => row.Seq).Take(limit);
@@ -58,55 +62,51 @@ internal sealed class InboxPoll(StoreSnapshot snapshot, long until, int limit)
 
     private IQueryable<StoredPartition> Partitions => snapshot.Engine.Set<StoredPartition>();
 
-    /// <summary>Every pending message that a worker can handle once it is due.</summary>
-    private IQueryable<StoredMessage> Offered
+    /// <summary>The pending ones of <paramref name="messages"/> that a worker can handle once they are due.</summary>
+    private IQueryable<StoredMessage> Offered(IQueryable<StoredMessage> messages)
     {
-        get
-        {
-            var births = snapshot.Engine.Set<RootBirthEntity>();
-            var cascades = snapshot.Engine.Set<ChildCascadeEntity>();
-            var waits = snapshot.Engine.Set<StoredWait>();
-            var pending = Pending;
-            // What a workflow takes in order of arrival once it is due. The results of its jobs have no place in this order.
-            var due = pending.Where(other => (other.Row.InboxScope == InboxKey.FoundationOccurrenceScope || other.Row.InboxScope == RootSelfScope) &&
-                other.Row.Due <= snapshot.Now);
-            return (
-                from message in pending
-                let row = message.Row
-                from workflow in snapshot.Engine.Set<StoredActor>()
-                    .Where(workflow => workflow.Id == row.Target && workflow.Partition == row.Partition && workflow.Reference != null && !workflow.Retired)
-                    .DefaultIfEmpty()
-                let endsChild = message.IsEnd && row.Sender == workflow.Parent
-                let waitsForNothing = workflow.CustomHandles == null && !waits.Any(wait => wait.Actor == workflow.Id)
-                where
-                    // An event to publish, and the message that starts a workflow.
-                    row.InboxScope == RootPublicEventTicket.Scope && row.Kind == Kinds.Publish ||
-                    row.InboxScope == 0 && births.Any(birth => birth.Actor == row.Target && birth.Partition == row.Partition && birth.Creator == row.Id) ||
-                    workflow != null && (row.InboxScope == InboxKey.FoundationOccurrenceScope || row.InboxScope == RootSelfScope || row.InboxScope == RootTimedJobScope) &&
-                    // A workflow that ended tells its children first.
-                    (row.Start == RootChildCascadeWire || !cascades.Any(cascade => cascade.Reference == workflow.Reference)) &&
-                    // A parked workflow takes commands, and keeps what arrives without a caller that waits for an answer. Its family has to wait,
-                    // but its parent can end it unless it still waits for something.
-                    (workflow.ParkAt == null || message.IsCommand ||
-                        row.InboxScope != RootTimedJobScope && workflow.ParkClearing == null && row.ReplyTo == null &&
-                        (!message.IsFromFamily || endsChild && waitsForNothing)) &&
-                    (row.Start == RootChildCascadeWire || workflow.Suspended && endsChild ||
-                        // Nothing passes an earlier command.
-                        !due.Any(earlier => earlier.Row.Partition == row.Partition && earlier.Row.Target == row.Target && earlier.Row.Seq < row.Seq &&
-                            earlier.IsCommand) &&
-                        (message.IsCommand
-                            // On a parked workflow, a command also follows what the workflow still has to keep.
-                            ? row.Due <= snapshot.Now && (workflow.ParkAt == null || workflow.ParkClearing != null || !due.Any(earlier =>
-                                earlier.Row.Partition == row.Partition && earlier.Row.Target == row.Target && earlier.Row.Seq < row.Seq && earlier.Row.ReplyTo == null &&
-                                (!earlier.IsFromFamily || earlier.IsEnd && earlier.Row.Sender == workflow.Parent && waitsForNothing)))
-                            // A suspended workflow takes nothing but commands.
-                            : !workflow.Suspended || workflow.Status != (int)InstanceStatus.Running))
-                select row);
-        }
+        var births = snapshot.Engine.Set<RootBirthEntity>();
+        var cascades = snapshot.Engine.Set<ChildCascadeEntity>();
+        var waits = snapshot.Engine.Set<StoredWait>();
+        // What a workflow takes in order of arrival once it is due. The results of its jobs have no place in this order.
+        var due = Pending(snapshot.Dialect.MessagesByTarget(snapshot.Engine)).Where(other => other.Row.Due <= snapshot.Now &&
+            (other.Row.InboxScope == InboxKey.FoundationOccurrenceScope || other.Row.InboxScope == RootSelfScope));
+        return (
+            from message in Pending(messages)
+            let row = message.Row
+            from workflow in snapshot.Engine.Set<StoredActor>()
+                .Where(workflow => workflow.Id == row.Target && workflow.Partition == row.Partition && workflow.Reference != null && !workflow.Retired)
+                .DefaultIfEmpty()
+            let endsChild = message.IsEnd && row.Sender == workflow.Parent
+            let waitsForNothing = workflow.CustomHandles == null && !waits.Any(wait => wait.Actor == workflow.Id)
+            where
+                // An event to publish, and the message that starts a workflow.
+                row.InboxScope == RootPublicEventTicket.Scope && row.Kind == Kinds.Publish ||
+                row.InboxScope == 0 && births.Any(birth => birth.Actor == row.Target && birth.Partition == row.Partition && birth.Creator == row.Id) ||
+                workflow != null && (row.InboxScope == InboxKey.FoundationOccurrenceScope || row.InboxScope == RootSelfScope || row.InboxScope == RootTimedJobScope) &&
+                // A workflow that ended tells its children first.
+                (row.Start == RootChildCascadeWire || !cascades.Any(cascade => cascade.Reference == workflow.Reference)) &&
+                // A parked workflow takes commands, and keeps what arrives without a caller that waits for an answer. Its family has to wait,
+                // but its parent can end it unless it still waits for something.
+                (workflow.ParkAt == null || message.IsCommand ||
+                    row.InboxScope != RootTimedJobScope && workflow.ParkClearing == null && row.ReplyTo == null &&
+                    (!message.IsFromFamily || endsChild && waitsForNothing)) &&
+                (row.Start == RootChildCascadeWire || workflow.Suspended && endsChild ||
+                    // Nothing passes an earlier command.
+                    !due.Any(earlier => earlier.Row.Partition == row.Partition && earlier.Row.Target == row.Target && earlier.Row.Seq < row.Seq &&
+                        earlier.IsCommand) &&
+                    (message.IsCommand
+                        // On a parked workflow, a command also follows what the workflow still has to keep.
+                        ? row.Due <= snapshot.Now && (workflow.ParkAt == null || workflow.ParkClearing != null || !due.Any(earlier =>
+                            earlier.Row.Partition == row.Partition && earlier.Row.Target == row.Target && earlier.Row.Seq < row.Seq && earlier.Row.ReplyTo == null &&
+                            (!earlier.IsFromFamily || earlier.IsEnd && earlier.Row.Sender == workflow.Parent && waitsForNothing)))
+                        // A suspended workflow takes nothing but commands.
+                        : !workflow.Suspended || workflow.Status != (int)InstanceStatus.Running))
+            select row);
     }
 
     // A filtered index covers the commands, and needs this range to be recognized.
-    private IQueryable<PendingMessage> Pending => snapshot.Engine.Set<StoredMessage>().Where(row => !row.Done && row.EventMatch == null)
+    private static IQueryable<PendingMessage> Pending(IQueryable<StoredMessage> messages) => messages.Where(row => !row.Done && row.EventMatch == null)
         .Select(row => new PendingMessage
         {
             Row = row,

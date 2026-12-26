@@ -33,10 +33,11 @@ public sealed class EngineHttpEndpointAuthorizationTests
     [Fact]
     public Task Only_permitted_callers_start_and_resume_a_workflow_on_Sqlite() => CheckCallersAsync(postgres: false);
 
+    [Trait("Database", "Server")]
     [SkippableFact]
     public Task Only_permitted_callers_start_and_resume_a_workflow_on_PostgreSql()
     {
-        PostgresTestDatabase.RequireServer();
+        ServerTestDatabase.RequireServer();
         return CheckCallersAsync(postgres: true);
     }
 
@@ -122,7 +123,7 @@ public sealed class EngineHttpEndpointAuthorizationTests
             services.AddSingleton(new ShellSettings { Id = new ShellId("test") });
             EngineRuntimeFixture.Add(services, stores.Provider, stores.Runtime);
             new WorkflowsRuntimeHostingFeature
-                { Provider = stores.Provider, SqlitePath = stores.FoundationPath, PostgresConnectionString = stores.Foundation }.ConfigureServices(services);
+                { Provider = stores.Provider, SqlitePath = stores.FoundationPath, ConnectionString = stores.Foundation }.ConfigureServices(services);
             var engine = new WorkflowsEngineFeature();
             engine.ConfigureServices(services);
             new Elsa.Http.HttpFeature().ConfigureServices(services);

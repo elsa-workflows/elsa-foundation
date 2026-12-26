@@ -38,7 +38,7 @@ For the PostgreSQL preset, add both connection strings below. The engine connect
 | Environment variable | Database |
 | --- | --- |
 | `ConnectionStrings__Elsa` | PostgreSQL module database |
-| `CShells__Shells__default__Features__WorkflowsRuntimeHosting__PostgresConnectionString` | Dedicated PostgreSQL workflow engine database |
+| `CShells__Shells__default__Features__WorkflowsRuntimeHosting__ConnectionString` | Dedicated PostgreSQL workflow engine database |
 
 The preset names the provider once, as `Elsa__Persistence__EntityFramework__Provider`. A module you add uses that provider and
 `ConnectionStrings__Elsa` too, unless its feature has a `Provider` or a connection of its own. A feature that connects to another
@@ -93,7 +93,7 @@ To use a dedicated PostgreSQL database for workflow execution, set these feature
 | --- | --- |
 | `Provider` | `PostgreSQL` |
 | `SqlitePath` | Empty |
-| `PostgresConnectionString` | Connection string supplied through your deployment configuration |
+| `ConnectionString` | Connection string supplied through your deployment configuration |
 
 The default shell delivers standalone Event, HTTP, Timer and Cron through the prepared Runtime store and
 the same workflow engine execution host. Its installed publisher authority pins the configured tenant and

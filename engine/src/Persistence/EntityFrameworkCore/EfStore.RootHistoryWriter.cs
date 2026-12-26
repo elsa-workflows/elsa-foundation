@@ -134,13 +134,14 @@ public sealed partial class EfStore
     /// <paramref name="candidates"/> is a derived table <c>f</c> with "vPartition", "vPosition", "vSlot", "vActivity",
     /// "vObservation" and "vParent".
     /// </summary>
-    internal static string PlaybackRows(string candidates) => $"""
+    internal static string PlaybackRows(CommitDialect dialect, string candidates) => $"""
         INSERT INTO "{PlaybackName}" ("Partition", "Actor", "Activity", "Ordinal",
             "Sequence", "Revision", "CommitOrdinal", "Observation", "RecordedAt", "Parent")
         SELECT j."Partition", j."Actor", f."vActivity",
-            COALESCE((SELECT prior."Ordinal" FROM "{PlaybackName}" prior
+            COALESCE({dialect.Last($"""
+                prior."Ordinal" FROM "{PlaybackName}" prior
                 WHERE prior."Partition" = j."Partition" AND prior."Actor" = j."Actor" AND prior."Sequence" < j."FirstSequence"
-                ORDER BY prior."Sequence" DESC LIMIT 1), -1)
+                """, "prior.\"Sequence\"")}, -1)
                 + ROW_NUMBER() OVER (PARTITION BY j."Partition", j."Actor" ORDER BY f."vSlot"),
             j."FirstSequence" + f."vSlot", j."Revision", f."vSlot", f."vObservation", j."RecordedAt", f."vParent"
         FROM {candidates} JOIN "elsa_engine_journal" j ON j."Partition" = f."vPartition" AND j."Position" = f."vPosition"
@@ -162,9 +163,10 @@ public sealed partial class EfStore
     /// not reach a root gives one row in <see cref="UnknownScope"/>. Ordinals start at 1: the composite activity itself,
     /// which has no row, is the first of its scope.
     /// </summary>
-    internal static string PlaybackScopeRowsFromWriter(string candidates) => $"""
+    internal static string PlaybackScopeRowsFromWriter(CommitDialect dialect, string candidates) => dialect.InsertRecursive($"""
         INSERT INTO "{PlaybackScopesName}" ("Partition", "Actor", "Scope", "Sequence", "Ordinal")
-        WITH RECURSIVE ancestry ("Partition", "Actor", "FirstSequence", "Sequence", "Scope", "AncestorSequence", "Parent", "Depth") AS (
+        """, $"""
+        ancestry ("Partition", "Actor", "FirstSequence", "Sequence", "Scope", "AncestorSequence", "Parent", "Depth") AS (
             SELECT p."Partition", p."Actor", j."FirstSequence", p."Sequence", p."Activity", p."Sequence", p."Parent", 0
             FROM (SELECT DISTINCT f."vPartition", f."vPosition" FROM {candidates}) q
             JOIN "elsa_engine_journal" j ON j."Partition" = q."vPartition" AND j."Position" = q."vPosition"
@@ -183,14 +185,15 @@ public sealed partial class EfStore
             FROM ancestry a JOIN verified v ON v."Partition" = a."Partition" AND v."Actor" = a."Actor" AND v."Sequence" = a."Sequence"
             WHERE v."Known" = 1 AND a."Depth" > 0 OR v."Known" = 0 AND a."Depth" = 0
         )
+        """, $"""
         SELECT m."Partition", m."Actor", m."Scope", m."Sequence",
-            COALESCE((SELECT prior."Ordinal" FROM "{PlaybackScopesName}" prior
-                WHERE prior."Partition" = m."Partition" AND prior."Actor" = m."Actor" AND prior."Scope" = m."Scope"
-                    AND prior."Sequence" < m."FirstSequence"
-                ORDER BY prior."Sequence" DESC LIMIT 1), 0) +
+            COALESCE({dialect.Last($"""
+                prior."Ordinal" FROM "{PlaybackScopesName}" prior
+                WHERE prior."Partition" = m."Partition" AND prior."Actor" = m."Actor" AND prior."Scope" = m."Scope" AND prior."Sequence" < m."FirstSequence"
+                """, "prior.\"Sequence\"")}, 0) +
                 ROW_NUMBER() OVER (PARTITION BY m."Partition", m."Actor", m."Scope" ORDER BY m."Sequence")
         FROM member m
-        """;
+        """);
 
     /// <summary>
     /// Appends the journal rows of <paramref name="rows"/>, a derived table <c>r</c> with "vPartition", "vPosition",
@@ -198,14 +201,15 @@ public sealed partial class EfStore
     /// take the actor's next sequence numbers. A statement holds at most one row of an actor: a batch changes an actor once
     /// (StoreBatchRules).
     /// </summary>
-    internal static string JournalRows(string rows, string clock) => $"""
+    internal static string JournalRows(CommitDialect dialect, string rows) => $"""
         INSERT INTO "elsa_engine_journal" ("Partition", "Position", "Actor", "Revision", "Entries",
             "FirstSequence", "LastSequence", "EntryBytes", "RecordedAt")
-        SELECT a."vPartition", a."vPosition", a."vActor", a."vRevision", a."vEntries", a."Last" + 1, a."Last" + a."vCount", a."vBytes", {clock}
+        SELECT a."vPartition", a."vPosition", a."vActor", a."vRevision", a."vEntries", a."Last" + 1, a."Last" + a."vCount", a."vBytes", {dialect.Now}
         FROM (
-            SELECT r.*, coalesce((SELECT prior."LastSequence" FROM "elsa_engine_journal" prior
+            SELECT r.*, coalesce({dialect.Last("""
+                prior."LastSequence" FROM "elsa_engine_journal" prior
                 WHERE prior."Partition" = r."vPartition" AND prior."Actor" = r."vActor" AND prior."LastSequence" IS NOT NULL
-                ORDER BY prior."LastSequence" DESC LIMIT 1), 0) AS "Last"
+                """, "prior.\"LastSequence\"")}, 0) AS "Last"
             FROM {rows}
         ) a
         ORDER BY a."vPartition", a."vPosition"

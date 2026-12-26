@@ -34,6 +34,11 @@
       "medianMinutes": null
     },
     {
+      "project": "engine/tests/Tests/Elsa.Workflows.Engine.Tests.csproj",
+      "tier": "pr",
+      "medianMinutes": null
+    },
+    {
       "project": "engine/tests/Hosting/Tests/Elsa.Workflows.Engine.Hosting.Tests.csproj",
       "tier": "pr",
       "trait": "child-process",
@@ -773,6 +778,7 @@
           "modules/Secrets/tests/Tests/Elsa.Secrets.Tests.csproj",
           "foundation/Preferences/tests/Persistence/EntityFrameworkCore/Tests/Elsa.Studio.Preferences.Persistence.EntityFrameworkCore.Tests.csproj",
           "engine/tests/Runtime/Scheduling/Tests/Elsa.Workflows.Runtime.Scheduling.Tests.csproj",
+          "engine/tests/Tests/Elsa.Workflows.Engine.Tests.csproj",
           "foundation/Persistence/tests/EntityFramework/BindingDriftTests/Elsa.Persistence.EntityFramework.BindingDriftTests.csproj",
           "modules/Diagnostics.OpenTelemetry/tests/Tests/Elsa.Diagnostics.OpenTelemetry.Tests.csproj",
           "tests/Architecture/Boundaries/Tests/Elsa.Architecture.Boundaries.Tests.csproj",

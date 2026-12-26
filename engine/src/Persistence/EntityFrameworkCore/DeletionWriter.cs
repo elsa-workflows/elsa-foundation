@@ -113,8 +113,8 @@ internal sealed class DeletionWriter(EngineDb db, EngineDbContext engine, RootRe
     {
         // The answers go to exactly these callers, so the addresses can't change before they are cleared.
         var waiting = await EngineDialect.For(db).Hold<StoredMessage>(engine,
-            "\"Partition\" = {0} AND \"Target\" = {1} AND \"EventMatch\" IS NULL AND \"InboxScope\" = {2} AND NOT \"Done\" AND \"ReplyTo\" IS NOT NULL",
-            row.Partition, row.Id, InboxKey.FoundationOccurrenceScope).AsNoTracking().ToListAsync(token);
+            "\"Partition\" = {0} AND \"Target\" = {1} AND \"EventMatch\" IS NULL AND \"InboxScope\" = {2} AND \"Done\" = {3} AND \"ReplyTo\" IS NOT NULL",
+            row.Partition, row.Id, InboxKey.FoundationOccurrenceScope, false).AsNoTracking().ToListAsync(token);
         foreach (var message in waiting.OrderBy(message => message.Seq))
         {
             var stored = WorkflowInbox.ToEngine(message);

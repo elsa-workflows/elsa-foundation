@@ -34,10 +34,11 @@ public sealed class EngineShellManagedScheduleTests
     [Fact]
     public Task Sqlite_shell_reloads_and_fires_durable_schedules() => RunAsync(postgres: false);
 
+    [Trait("Database", "Server")]
     [SkippableFact]
     public Task PostgreSql_shell_reloads_and_fires_durable_schedules()
     {
-        PostgresTestDatabase.RequireServer();
+        ServerTestDatabase.RequireServer();
         return RunAsync(postgres: true);
     }
 
@@ -249,7 +250,7 @@ public sealed class EngineShellManagedScheduleTests
             if (rollback is not null)
             {
                 if (provider == "Sqlite") services.ConfigureDbContext<RuntimeSqliteDbContext>(options => options.AddInterceptors(rollback));
-                else services.ConfigureDbContext<RuntimePostgreSqlDbContext>(options => options.AddInterceptors(rollback));
+                else EngineRuntimeFixture.Intercept(services, rollback);
             }
             new WorkflowsRuntimeHostingFeature().ConfigureServices(services, storage);
             var engine = new WorkflowsEngineFeature();
@@ -298,22 +299,11 @@ public sealed class EngineShellManagedScheduleTests
             TransactionEventData eventData, InterceptionResult result, CancellationToken cancellationToken = default)
         {
             if (!_armed || Observed) return result;
-            await using var command = transaction.Connection!.CreateCommand();
-            command.Transaction = transaction;
-            command.CommandText = """
-                SELECT EXISTS (SELECT 1 FROM "elsa_runtime_schedule_control" WHERE CAST("ContentJson" AS TEXT) LIKE @artifact)
-                   AND EXISTS (SELECT 1 FROM "elsa_runtime_workflow_trigger_binding" WHERE "IsActive" AND "ArtifactId" = @encoded)
-                """;
-            var parameter = command.CreateParameter();
-            parameter.ParameterName = "artifact";
+            var runtime = (RuntimeDbContext)eventData.Context!;
             var encoded = EfRelationalIdentity.Encode(artifact);
-            parameter.Value = "%\"" + encoded + "\"%";
-            command.Parameters.Add(parameter);
-            var claim = command.CreateParameter();
-            claim.ParameterName = "encoded";
-            claim.Value = encoded;
-            command.Parameters.Add(claim);
-            if (!Convert.ToBoolean(await command.ExecuteScalarAsync(cancellationToken))) return result;
+            if (!await runtime.EngineScheduleControls.AnyAsync(control => control.ContentJson.Contains("\"" + encoded + "\""), cancellationToken) ||
+                !await runtime.WorkflowTriggerBindings.AnyAsync(claim => claim.IsActive && claim.ArtifactId == encoded, cancellationToken))
+                return result;
             Observed = true;
             throw new InvalidOperationException("The schedule control and active claim were staged together. Refuse this commit.");
         }

@@ -3,6 +3,8 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using Elsa.Activities;
+using Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore;
+using Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.Entities;
 using Elsa.Persistence.Core.Extensions;
 using Elsa.Workflows.Runtime.Api.Models;
 using Elsa.Workflows.Runtime.Core.Contracts;
@@ -29,7 +31,7 @@ public sealed partial class EnginePublishedExecuteTests
     {
         internal const long Ended = -1;
 
-        private readonly PostgresTestDatabase _database;
+        private readonly ServerTestDatabase _database;
         private readonly bool _atomicAdmission;
         private readonly int _owners;
         private readonly bool _ownsDatabase;
@@ -40,7 +42,7 @@ public sealed partial class EnginePublishedExecuteTests
         private AsyncServiceScope _stores;
         private HttpClient _http;
 
-        private OneNodeHost(PostgresTestDatabase database, WebApplication app, AsyncServiceScope stores, bool atomicAdmission, int owners, string artifact,
+        private OneNodeHost(ServerTestDatabase database, WebApplication app, AsyncServiceScope stores, bool atomicAdmission, int owners, string artifact,
             Action<IServiceCollection>? configureServices, Action<WorkflowsRuntimeHostingFeature>? configureHosting, bool ownsDatabase = true)
         {
             (_database, _app, _stores, _atomicAdmission, _owners, _artifact, _configureServices, _configureHosting, _ownsDatabase) =
@@ -48,18 +50,23 @@ public sealed partial class EnginePublishedExecuteTests
             _http = new HttpClient();
         }
 
-        private RuntimeDbContext Runtime => _stores.ServiceProvider.GetRequiredService<RuntimeDbContext>();
+        /// <summary>Reads the engine's tables.</summary>
+        internal async Task<T> QueryAsync<T>(Func<EngineDbContext, Task<T>> read)
+        {
+            await using var engine = ServerTestDatabase.OpenEngine(_database.ConnectionString);
+            return await read(engine);
+        }
 
         internal IServiceProvider Services => _app.Services;
 
         internal IWorkflowEvents Events => Services.GetRequiredService<IWorkflowEvents>();
 
         internal static async Task<OneNodeHost> StartAsync(string name, bool atomicAdmission, WorkflowExecutable[] executables,
-            CancellationToken token, int owners = 1, Func<RuntimeDbContext, Task>? prepareStore = null,
+            CancellationToken token, int owners = 1, Func<EngineDbContext, Task>? prepareStore = null,
             Action<IServiceCollection>? configureServices = null, Action<WorkflowsRuntimeHostingFeature>? configureHosting = null)
         {
-            PostgresTestDatabase.RequireServer();
-            var database = await PostgresTestDatabase.CreateAsync(name, token);
+            ServerTestDatabase.RequireServer();
+            var database = await ServerTestDatabase.CreateAsync(name, token);
             try
             {
                 return await StartAsync(database, atomicAdmission, executables, owners, prepareStore, configureServices, configureHosting, token);
@@ -71,8 +78,8 @@ public sealed partial class EnginePublishedExecuteTests
             }
         }
 
-        private static async Task<OneNodeHost> StartAsync(PostgresTestDatabase database, bool atomicAdmission, WorkflowExecutable[] executables,
-            int owners, Func<RuntimeDbContext, Task>? prepareStore, Action<IServiceCollection>? configureServices,
+        private static async Task<OneNodeHost> StartAsync(ServerTestDatabase database, bool atomicAdmission, WorkflowExecutable[] executables,
+            int owners, Func<EngineDbContext, Task>? prepareStore, Action<IServiceCollection>? configureServices,
             Action<WorkflowsRuntimeHostingFeature>? configureHosting, CancellationToken token)
         {
             var app = await BuildAsync(database, atomicAdmission, owners, configureHosting, configureServices, token);
@@ -92,7 +99,11 @@ public sealed partial class EnginePublishedExecuteTests
                 Assert.True(activated.Succeeded, activated.Diagnostic);
             }
 
-            if (prepareStore is not null) await prepareStore(services.GetRequiredService<RuntimeDbContext>());
+            if (prepareStore is not null)
+            {
+                await using var engine = ServerTestDatabase.OpenEngine(database.ConnectionString);
+                await prepareStore(engine);
+            }
 
             var host = new OneNodeHost(database, app, stores, atomicAdmission, owners, executables[^1].Identity.ArtifactId, configureServices, configureHosting);
             await host.ServeAsync(token);
@@ -119,7 +130,7 @@ public sealed partial class EnginePublishedExecuteTests
             await ServeAsync(token);
         }
 
-        private static Task<WebApplication> BuildAsync(PostgresTestDatabase database, bool atomicAdmission, int owners,
+        private static Task<WebApplication> BuildAsync(ServerTestDatabase database, bool atomicAdmission, int owners,
             Action<WorkflowsRuntimeHostingFeature>? configure, Action<IServiceCollection>? configureServices, CancellationToken token) =>
             BuildAtomicHostAsync(database.ConnectionString, database.ConnectionString, null, token, atomicAdmission: atomicAdmission,
                 firstTurn: owners > 1, owners: owners, configureHosting: configure, configureServices: configureServices);
@@ -129,7 +140,7 @@ public sealed partial class EnginePublishedExecuteTests
             await Services.GetRequiredService<EngineShellRuntime>().StartAsync(token);
             await _app.StartAsync(token);
             _http.BaseAddress = new(Assert.Single(Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses));
-            while (await Runtime.Database.SqlQuery<int>($"""SELECT count(*)::integer AS "Value" FROM "elsa_engine_partition" WHERE "Owner" IS NULL""").SingleAsync(token) != 0)
+            while (await QueryAsync(engine => engine.Set<PartitionEntity>().AnyAsync(partition => partition.Owner == null, token)))
                 await Task.Delay(50, token);
         }
 
@@ -172,9 +183,7 @@ public sealed partial class EnginePublishedExecuteTests
         }
 
         internal Task<bool> IsWaitingAsync(CancellationToken token) =>
-            Runtime.Database.SqlQuery<bool>($"""SELECT EXISTS (SELECT 1 FROM "elsa_engine_subscription") AS "Value" """).SingleAsync(token);
-
-        internal Task<string> ReadAsync(FormattableString sql, CancellationToken token) => Runtime.Database.SqlQuery<string>(sql).SingleAsync(token);
+            QueryAsync(engine => engine.Set<SubscriptionEntity>().AnyAsync(token));
 
         internal async Task WaitForEndAsync(string reference, CancellationToken token)
         {
@@ -182,16 +191,13 @@ public sealed partial class EnginePublishedExecuteTests
         }
 
         /// <summary>Null before the run's first turn and <see cref="Ended"/> after its last one.</summary>
-        internal Task<long?> ReadRevisionAsync(string reference, CancellationToken token) => Runtime.Database.SqlQuery<long?>($"""
-            SELECT (SELECT CASE WHEN instance."TerminalRevision" IS NULL THEN instance."Revision" ELSE -1 END
-                FROM "elsa_engine_actor" instance JOIN "elsa_engine_root" birth
-                    ON birth."Actor" = instance."Id" AND birth."Partition" = instance."Partition"
-                WHERE birth."Reference" = {reference}) AS "Value"
-            """).SingleAsync(token);
+        internal Task<long?> ReadRevisionAsync(string reference, CancellationToken token) =>
+            QueryAsync(engine => InstancesOf(engine, [reference])
+                .Select(instance => (long?)(instance.TerminalRevision == null ? instance.Revision : Ended)).SingleOrDefaultAsync(token));
 
         internal string ExecutePath => $"/runtime/workflows/executables/{_artifact}/execute";
 
-        internal PostgresTestDatabase Database => _database;
+        internal ServerTestDatabase Database => _database;
 
         internal async Task<HttpResponseMessage> SendAsync(HttpMethod method, string path, CancellationToken token, object? body = null)
         {

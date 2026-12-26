@@ -153,11 +153,11 @@ internal static partial class EngineAuthoredEventChecks
         var turns = new EventTurns();
         var local = new ReplyEventActor(turns, LocalReplyNode);
         var remote = new ReplyEventActor(turns, RemoteReplyNode);
-        var options = new DbContextOptionsBuilder<EngineDb>().UseNpgsql(Environment.GetEnvironmentVariable("ENGINE_PREVIEW_POSTGRES") ??
+        var options = new DbContextOptionsBuilder<EngineDb>().UseServer(Environment.GetEnvironmentVariable("ENGINE_PREVIEW_POSTGRES") ??
             throw new InvalidOperationException("Use an empty dedicated PostgreSQL database.")).Options;
         EngineDb Open() => PostgresPreviewHosting.CreateShippedContext(options, local.Type);
         await using var db = Open();
-        Check(await PostgresFixtureDatabase.IsEmptyAsync(db, token), "the remote Event witness uses a dedicated PostgreSQL store");
+        Check(await ServerDatabase.IsEmptyAsync(db, token), "the remote Event witness uses a dedicated PostgreSQL store");
         await ProductStore.PrepareAsync(Open, token, partitions: 2);
         var loops = new LoopOptions { BalanceEvery = TimeSpan.FromMilliseconds(100), PollInterval = TimeSpan.FromMilliseconds(25) };
         var localEdge = CreateEdge(LocalReplyNode, local.Type);

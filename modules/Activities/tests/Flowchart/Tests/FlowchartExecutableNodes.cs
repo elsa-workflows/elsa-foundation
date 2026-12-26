@@ -1,6 +1,6 @@
 using System.Text.Json;
-using Elsa.Activities.Flowchart.Models;
 using Elsa.Workflows.Runtime.Core.Models;
+using Elsa.Workflows.Runtime.Graph.Models;
 using FlowchartActivity = Elsa.Activities.Flowchart.Activities.Flowchart;
 
 namespace Elsa.Activities.Flowchart.Tests;

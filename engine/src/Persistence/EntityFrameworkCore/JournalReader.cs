@@ -14,8 +14,9 @@ internal sealed class JournalReader(StoreSnapshot snapshot, SnapshotWorkflow wor
     private const int MaxEntryBytes = 256 * 1024;
     private const int MaxPageBytes = 1024 * 1024;
 
+    // The index on the sequence of a workflow leaves out the rows without one.
     private IQueryable<JournalEntryEntity> Rows { get; } = snapshot.Engine.Set<JournalEntryEntity>()
-        .Where(row => row.Partition == workflow.Partition && row.Actor == workflow.Id);
+        .Where(row => row.Partition == workflow.Partition && row.Actor == workflow.Id && row.LastSequence != null);
 
     /// <summary>The commits from <paramref name="position"/>, that position included. It may belong to a commit of another workflow.</summary>
     internal async Task<RootJournalPage> ReadPageAsync(long position, int limit, CancellationToken token)

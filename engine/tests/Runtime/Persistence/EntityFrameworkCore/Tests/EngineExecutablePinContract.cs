@@ -77,6 +77,8 @@ internal static class EngineExecutablePinContract
         var selected = Artifact("selected", new WorkflowExecutableDependency(dependency.Identity.ArtifactId, dependency.Identity.ArtifactHash, ["root"]));
         var orphan = Artifact("orphan");
         foreach (var artifact in new[] { selected, dependency, orphan }) await material.SaveAsync(artifact);
+        var reachable = await new WorkflowExecutableDependencyGraph(material).LoadMaterialsAsync([selected.Identity.ArtifactId]);
+        Assert.Equal([selected.Identity, dependency.Identity], reachable.Select(item => item.Identity));
         var first = new RuntimeExecutablePin(tenant, tenant.Value, "actor-one", selected.Identity, "issued-one");
         var second = first with { ActorReference = "actor-two", Issuance = "issued-two" };
         await Assert.ThrowsAsync<InvalidOperationException>(() => pins.TryPinAsync([first with { Tenant = "other-tenant" }]).AsTask());
@@ -218,6 +220,8 @@ internal static class EngineExecutablePinContract
                     "replace-before-lease", now.AddMinutes(1), now, token));
                 Assert.True(await replacing.DeleteAsync(deletion, now, token));
                 await replacing.SaveAsync(replacement, token);
+                // The context that loaded the closure reads the new row, or its check after the lease would compare the old one with itself.
+                Assert.Equal(replacement.Identity, (await material.FindMaterialAsync(old.Identity.ArtifactId, token))?.Identity);
             });
             var manager = new WorkflowExecutableRootWriteLeaseManager(hook, Options.Create(new WorkflowExecutableGarbageCollectionOptions()), clock);
             var racedPins = new EfRuntimeExecutablePinStore(db, new Access(tenant), material, manager, clock);
@@ -247,8 +251,9 @@ internal static class EngineExecutablePinContract
         private int _ran;
 
         bool IWorkflowExecutableStore.SupportsModelMaterial => Inner.SupportsModelMaterial;
-        ValueTask<RuntimeStorePage<RuntimeExecutionMaterial>> IWorkflowExecutableStore.ListMaterialPageAsync(
-            RuntimeStorePageRequest request, CancellationToken cancellationToken) => Inner.ListMaterialPageAsync(request, cancellationToken);
+
+        ValueTask<RuntimeExecutionMaterial?> IWorkflowExecutableStore.FindMaterialAsync(string artifactId, CancellationToken cancellationToken) =>
+            Inner.FindMaterialAsync(artifactId, cancellationToken);
 
         public override async ValueTask<WorkflowExecutableRootWriteLease?> TryAcquireRootWriteLeaseAsync(string artifactId,
             string leaseId, DateTimeOffset expiresAt, DateTimeOffset now, CancellationToken cancellationToken = default)

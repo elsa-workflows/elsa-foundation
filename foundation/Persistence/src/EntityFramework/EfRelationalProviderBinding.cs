@@ -219,8 +219,11 @@ public static class EfRelationalProviderBinding
         // Microsoft.Data.Sqlite can lend one pooled connection to two opens that check out at once (#2209).
         if (engine == SqliteEngine)
             EfSqliteSerialOpenInterceptor.EnsureAdded(builder);
-        if (engine == SqlServerEngine)
-            EfSqlServerIsolationInterceptor.EnsureAdded(builder);
+        if (engine == SqlServerEngine || engine == MySqlEngine)
+        {
+            EfServerDriverInterceptor.EnsureAdded(builder);
+            EfSessionResetInterceptor.EnsureAdded(builder);
+        }
 
         if (schema is null)
             return;

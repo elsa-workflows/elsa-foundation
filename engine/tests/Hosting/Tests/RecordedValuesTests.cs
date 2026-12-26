@@ -28,7 +28,7 @@ public sealed class RecordedValuesTests : IAsyncLifetime
     public Task InitializeAsync()
     {
         _store = new SqliteEmbeddedFoundation(DatabasePath, "recorded-values", WorkflowActor.ActorType);
-        return _store.PrepareStoreAsync((connection, stop) => EngineMigrations.ApplySqliteAsync(connection, new(), stop), CancellationToken.None);
+        return _store.PrepareStoreAsync((connection, stop) => EngineMigrations.ApplyAsync("Sqlite", connection, new(), cancellationToken: stop), CancellationToken.None);
     }
 
     public Task DisposeAsync()

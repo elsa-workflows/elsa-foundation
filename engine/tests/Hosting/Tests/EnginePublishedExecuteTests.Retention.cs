@@ -1,5 +1,8 @@
 using System.Diagnostics;
+using Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore;
+using Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.Entities;
 using Elsa.Workflows.Engine.Hosting;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 using static Elsa.Workflows.Engine.Hosting.TestSupport.Compiled;
@@ -9,6 +12,7 @@ namespace Elsa.Workflows.Engine.Hosting.Tests;
 public sealed partial class EnginePublishedExecuteTests
 {
     // A sweep that deletes one page and then rests never catches up with a store that starts a hundred runs a second.
+    [Trait("Database", "Server")]
     [SkippableFact]
     public async Task PostgreSql_node_deletes_a_backlog_in_one_sweep_once_its_deletion_is_confirmed()
     {
@@ -29,8 +33,8 @@ public sealed partial class EnginePublishedExecuteTests
         await StartRunsAsync(runs - 200);
         await host.RestartAsync(hosting => (hosting.FinishedRetentionSeconds, hosting.RetentionConfirmation) = (1, quote.Confirmation), token);
         var started = Stopwatch.GetTimestamp();
-        string left;
-        while ((left = await host.ReadAsync($"""SELECT count(*)::text AS "Value" FROM "elsa_engine_actor_list" """, token)) != "0")
+        int left;
+        while ((left = await host.QueryAsync(engine => engine.Set<ActorListItemEntity>().CountAsync(token))) != 0)
         {
             Assert.True(Stopwatch.GetElapsedTime(started) < TimeSpan.FromSeconds(20), $"{left} of {runs} runs left after 20 seconds. Retention: {Retention()}.");
             await Task.Delay(50, token);
@@ -42,7 +46,7 @@ public sealed partial class EnginePublishedExecuteTests
         {
             await Parallel.ForAsync(0, count, new ParallelOptions { MaxDegreeOfParallelism = 16, CancellationToken = token },
                 async (_, stop) => await host.StartRunAsync(stop));
-            while (await host.ReadAsync($"""SELECT count(*)::text AS "Value" FROM "elsa_engine_actor_list" WHERE "EndedAt" IS NULL""", token) != "0")
+            while (await host.QueryAsync(engine => engine.Set<ActorListItemEntity>().AnyAsync(run => run.EndedAt == null, token)))
                 await Task.Delay(20, token);
             // The retention window.
             await Task.Delay(TimeSpan.FromSeconds(1), token);

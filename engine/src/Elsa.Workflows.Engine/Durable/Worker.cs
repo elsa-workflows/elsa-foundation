@@ -1,5 +1,7 @@
 using System.Collections.Concurrent;
+using Elsa.Workflows.Engine.Commit;
 using Elsa.Workflows.Engine.Partitions;
+using Elsa.Workflows.Engine.Turns;
 
 namespace Elsa.Workflows.Engine.Durable;
 
@@ -285,11 +287,13 @@ public sealed partial class Worker : IScopeActivation, ITurnServices
                 throw new NotSupportedException("This store cannot measure due backlog.");
             _backlog = new(depths, backlog);
         }
+        _turnCommits = new(type, _options.Flaws);
         _flushLimit = _options.MaxBatch;
         _gate = Has(Flaw.TrialPerPartition) ? new TrialGate() : _options.Gate ?? new TrialGate();
     }
 
     private readonly TrialGate _gate;
+    private readonly TurnCommitBuilder _turnCommits;
 
     // How many turns, and how many marks, the next flush commits at most. A lost lease does not reset it, because the retry must be smaller.
     private int _flushLimit;
@@ -1909,48 +1913,28 @@ public sealed partial class Worker : IScopeActivation, ITurnServices
     /// epoch, which moves the polls on, but it is neither on trial nor cleared to run. The next owner still suspects it.
     /// </summary>
     private bool Shelf(Delivery suspect) => !Has(Flaw.NoShelf) && _slots.TryGetValue(Canonical(suspect.Message.Target.Id), out var slot) &&
-        (WithheldByDrain(suspect, slot) || WaitsForCohortHead(suspect, slot) || Withheld(slot) && !CanSettleWhileWithheld(slot, suspect)) &&
+        (InputOrder.WithheldByDrain(suspect, slot) || WaitsForCohortHead(suspect, slot) || Withheld(slot) && !CanSettleWhileWithheld(slot, suspect)) &&
         CreationError(slot, suspect.Message) is null;
 
     private bool WaitsForCohortHead(Delivery item, Slot slot)
     {
-        var cohort = CohortInput(item, slot);
+        var cohort = InputOrder.CohortInput(item, slot);
         return (cohort || slot.CurrentRow?.ParkCohort is not null) && FirstUnheldRecoveryInput(slot) is { } head &&
-            (!cohort || RecoveryOrder(item) != head);
+            (!cohort || InputOrder.RecoveryOrder(item) != head);
     }
 
     // Exhausted input blocks new physical jobs and job trials. Ordinary predecessor suspects may
     // still be fenced so an earlier due timer cannot strand the pending Park.
     private bool PoisonPending(Slot slot) => Volatile.Read(ref slot.PoisonAt) <= Now;
 
-    private static ParkRelease? RecoveryRelease(InstanceRow? row) => row is { ParkRecovery: not null }
-        ? new ParkRelease(row.Creation, row.ParkResolutionGeneration) : row?.ParkCohort;
-
-    private static bool CohortInput(Delivery item, Slot slot) => item.ReleasedBy is { } tag &&
-        tag == RecoveryRelease(slot.CurrentRow) && !ParkRecoveryCredit.IsTicket(item.Message.Kind);
-
-    private static bool WithheldByDrain(Delivery item, Slot slot)
-    {
-        if (item.Message.IsControl || slot.CurrentRow is not { } row) return false;
-        if (row.ParkRecovery is not null)
-            return row.Status != InstanceStatus.Running || item.ReleasedBy != RecoveryRelease(row);
-        // Clearing pages own the kept rows. A pending release from an earlier Park settles after Complete.
-        return row.ParkDiscard is not null && EarlierParkRelease(item, row);
-    }
-
-    private static bool EarlierParkRelease(Delivery item, InstanceRow row) => item.ReleasedBy is { } prior &&
-        prior.Creation == row.Creation && prior.Generation < row.ParkResolutionGeneration;
-
     private ParkPageCursor? FirstUnheldRecoveryInput(Slot slot) =>
-        slot.CurrentRow is { } row && RecoveryRelease(row) is { } release && !Withheld(slot)
+        slot.CurrentRow is { } row && InputOrder.RecoveryRelease(row) is { } release && !Withheld(slot)
             ? _type.FirstUnheldRecoveryInput(row, release, key => _items.TryGetValue(key, out var input) && input.Held)
             : null;
 
-    private static ParkPageCursor RecoveryOrder(Delivery item) => new(item.Seq, item.Message.InboxKey);
-
     internal bool RecoveryHandedOff(InboxKey key) => _items.TryGetValue(key, out var item) && item.HeldHere;
 
-    private bool PoisonInput(Delivery item, Slot slot) => !item.Taken && !DiscardedAt(item, slot) && !WithheldByDrain(item, slot) &&
+    private bool PoisonInput(Delivery item, Slot slot) => !item.Taken && !DiscardedAt(item, slot) && !InputOrder.WithheldByDrain(item, slot) &&
         item.Attempts >= _options.MaxAttempts &&
         item.Message.Kind != Kinds.JobFinished && !item.Message.IsControl && CreationError(slot, item.Message) is null;
 
@@ -1960,19 +1944,8 @@ public sealed partial class Worker : IScopeActivation, ITurnServices
 
     // Called only by the owner: unlike physical admission this may inspect the ordered inbox.
     private bool PrecedesPoison(Delivery suspect, Slot slot, Delivery? control) => slot.Inbox
-        .Where(i => PoisonInput(i, slot) && !(i.Message.Due > Now) && BeforeRecoveryControl(i, control))
-        .All(i => CompareRecoveryInputs(suspect, i, slot) < 0);
-
-    private static int CompareRecoveryInputs(Delivery left, Delivery right, Slot slot)
-    {
-        var leftCohort = CohortInput(left, slot);
-        var rightCohort = CohortInput(right, slot);
-        if (leftCohort != rightCohort) return leftCohort ? -1 : 1;
-        return leftCohort ? RecoveryOrder(left).CompareTo(RecoveryOrder(right)) : left.InboxOrder.CompareTo(right.InboxOrder);
-    }
-
-    private static bool BeforeRecoveryControl(Delivery item, Delivery? control) =>
-        control is null || !item.Message.IsControl && BeforeCut(item, control);
+        .Where(i => PoisonInput(i, slot) && !(i.Message.Due > Now) && InputOrder.BeforeRecoveryControl(i, control))
+        .All(i => InputOrder.CompareRecoveryInputs(suspect, i, slot) < 0);
 
     /// <summary>
     /// An instance that cannot be given its messages now, as its actor type says (<see cref="IActorType.Withholds"/>).
@@ -1997,7 +1970,7 @@ public sealed partial class Worker : IScopeActivation, ITurnServices
     {
         if (TrialItems.Count > 0 || Blocked) return [];
         var suspects = _items.Values.Where(i => i.Durable && !i.Marked && !i.Taken && i.Suspect)
-            .OrderBy(i => i.ReleasedBy is not null && _slots.TryGetValue(Canonical(i.Message.Target.Id), out var slot) && CohortInput(i, slot) ? 0 : 1)
+            .OrderBy(i => i.ReleasedBy is not null && _slots.TryGetValue(Canonical(i.Message.Target.Id), out var slot) && InputOrder.CohortInput(i, slot) ? 0 : 1)
             .ThenBy(i => i.Message.DeliveryOrder(i.Seq)).ToList();
         if (CanWithdrawJobTrials && suspects.Exists(i => i.Ticket && i.Key is not null) && TerminatePrecedesJobRetry(Now))
             suspects.RemoveAll(i => i.Ticket && i.Key is not null);
@@ -2017,10 +1990,10 @@ public sealed partial class Worker : IScopeActivation, ITurnServices
             // Excluded suspects do not precede any candidate on this side of the boundary, even when
             // their store sequence sorts first. Within the eligible side, take only a prefix per target.
             if (!heads.TryGetValue(target, out var head)) heads[target] = head = FirstUnheldRecoveryInput(slot);
-            var cohort = CohortInput(suspect, slot);
-            if (WithheldByDrain(suspect, slot) || suspect.Message.Due > now ||
-                (head is { } first && (cohort ? RecoveryOrder(suspect) != first : slot.CurrentRow?.ParkCohort is not null)) ||
-                !cohort && !BeforeRecoveryControl(suspect, control)) continue;
+            var cohort = InputOrder.CohortInput(suspect, slot);
+            if (InputOrder.WithheldByDrain(suspect, slot) || suspect.Message.Due > now ||
+                (head is { } first && (cohort ? InputOrder.RecoveryOrder(suspect) != first : slot.CurrentRow?.ParkCohort is not null)) ||
+                !cohort && !InputOrder.BeforeRecoveryControl(suspect, control)) continue;
             // A raw job already converted to terminal/refusal cleanup needs a fence, not physical entry.
             if (skipped.Contains(target) || PoisonPending(slot) &&
                 (suspect.Message.Kind == Kinds.Job && suspect.Ticket || !PrecedesPoison(suspect, slot, control))) continue;
@@ -2042,29 +2015,6 @@ public sealed partial class Worker : IScopeActivation, ITurnServices
     /// its attempts if an earlier owner had it). The sketch's rule covers only rows an earlier owner had marked.
     /// </summary>
     private bool Awaits(Delivery item) => item.Durable && !item.Marked && (item.Suspect || !Has(Flaw.RunBeforeMark));
-
-    private static bool BeforeCut(Delivery item, Delivery control)
-    {
-        // This completion already reached a turn. Its replacement's insertion sequence cannot move it behind
-        // the cut. A held completion still needs an eligible stimulus, so a command can pass a lone Hold.
-        if (item.Message.FoundationHeldJobResult) return true;
-        var at = control.Message.Due ?? control.ObservedAt;
-        // A driver's result becomes input when it is ready. Its persisted row is the ticket for
-        // running the job; that row cannot prove the result existed before a command.
-        if (item.CompletedOrder != 0)
-            return item.CompletedAt < at || item.CompletedAt == at && item.CompletedOrder < control.ObservedOrder;
-        // An exhausted ticket's error is synthesized on poll. Its first observation is the
-        // available evidence that the error was ready, even when the ticket itself is much older.
-        var orderedRows = item.Original is null && item.Durable && control.Durable;
-        var earlier = orderedRows ? item.Seq < control.Seq : item.ObservedOrder < control.ObservedOrder;
-        // Durable sequence proves an earlier immediate input was accepted before the command. An earlier timer
-        // also precedes it once due, even when the first poll happens after both maturities.
-        if (orderedRows && earlier)
-            return item.Message.Due is not { } durableDue || durableDue <= at;
-        if (item.ObservedAt > at || (item.ObservedAt == at && !earlier)) return false;
-        if (item.Message.Due is not { } due) return true;
-        return due == at ? earlier : due < at;
-    }
 
     // During recovery, each mature command keeps its boundary until it leaves the inbox. A late wake can
     // discover several at once. Pick the earliest maturity, with same-source order for equal maturities.
@@ -2132,12 +2082,12 @@ public sealed partial class Worker : IScopeActivation, ITurnServices
             control = RecoveryBoundary(slot, now, recovering: true, skip: waitingDrain);
         }
         if (open && !onTrial && control is not null) return ReadyControl(control);
-        if (head is { } first && !slot.Inbox.Exists(item => RecoveryOrder(item) == first)) return ReadyControl(waitingDrain);
+        if (head is { } first && !slot.Inbox.Exists(item => InputOrder.RecoveryOrder(item) == first)) return ReadyControl(waitingDrain);
         var cohortFirst = slot.CurrentRow?.ParkCohort is not null && head is not null;
-        bool Eligible(Delivery item) => item != waitingDrain && !item.Ticket && !item.Taken && !(item.Message.Due > now) && !WithheldByDrain(item, slot) && (!cohortFirst || CohortInput(item, slot))
+        bool Eligible(Delivery item) => item != waitingDrain && !item.Ticket && !item.Taken && !(item.Message.Due > now) && !InputOrder.WithheldByDrain(item, slot) && (!cohortFirst || InputOrder.CohortInput(item, slot))
             && (!suspended || DiscardedAt(item, slot) || item.Message.IsControl || CanSettleWhileWithheld(slot, item) ||
                 CreationError(slot, item.Message) is not null);
-        bool InFront(Delivery item) => CohortInput(item, slot) || TrialItems.Contains(item) || BeforeRecoveryControl(item, control);
+        bool InFront(Delivery item) => InputOrder.CohortInput(item, slot) || TrialItems.Contains(item) || InputOrder.BeforeRecoveryControl(item, control);
 
         // Finish marking ordinary cohort members together. Unselected suspects obtain their own fenced
         // trial later; waiting for their mark while holding the process gate would deadlock.
@@ -2148,8 +2098,8 @@ public sealed partial class Worker : IScopeActivation, ITurnServices
         // inbox onto the current command's eligible inputs, keeping their ordinary actor order, then the
         // command itself. It must encounter an unmarked predecessor before it can reach that command.
         IEnumerable<Delivery> inputs = slot.Inbox.Where(i => Eligible(i) && InFront(i));
-        if (!suspended && RecoveryRelease(slot.CurrentRow) is not null)
-            inputs = inputs.OrderBy(item => item, Comparer<Delivery>.Create((left, right) => CompareRecoveryInputs(left, right, slot)));
+        if (!suspended && InputOrder.RecoveryRelease(slot.CurrentRow) is not null)
+            inputs = inputs.OrderBy(item => item, Comparer<Delivery>.Create((left, right) => InputOrder.CompareRecoveryInputs(left, right, slot)));
         if (control is not null && !onTrial && !cohortFirst) inputs = inputs.Append(control);
         var selectedOnly = false;
         foreach (var item in inputs)
@@ -2163,7 +2113,7 @@ public sealed partial class Worker : IScopeActivation, ITurnServices
                 continue;
             }
             if (Awaits(item)) break;
-            if (CohortInput(item, slot) && PoisonInput(item, slot))
+            if (InputOrder.CohortInput(item, slot) && PoisonInput(item, slot))
             {
                 // Resolve the prefix first. Only already-held predecessors can join the poison turn.
                 if (due.TrueForAll(predecessor => predecessor.Held)) due.Add(item);
@@ -2206,7 +2156,7 @@ public sealed partial class Worker : IScopeActivation, ITurnServices
     private long HeldCommandStimulus(Slot slot, Delivery held, long now) => slot.Inbox
         .Where(item => !item.Held && !item.Taken && !item.Ticket && !(item.Message.Due > now) &&
             item.ObservedOrder > held.HeldThrough && !Awaits(item) && !DiscardedAt(item, slot) &&
-            !WithheldByDrain(item, slot) && CreationError(slot, item.Message) is null)
+            !InputOrder.WithheldByDrain(item, slot) && CreationError(slot, item.Message) is null)
         .Select(item => item.ObservedOrder).DefaultIfEmpty().Max();
 
     // A qualified terminate also frees its ordinary predecessors to run. The dispatcher still selects them first.
@@ -2771,7 +2721,7 @@ public sealed partial class Worker : IScopeActivation, ITurnServices
             return; // the normal fenced dispatch consumes/refuses this stale target
         }
         // Callers finish their current collection operation before standing down, so a refused ticket is never stranded.
-        if (_releasing || !CanStartWork || WithheldByDrain(ticket, loadedSlot) || PoisonPending(loadedSlot) || Volatile.Read(ref loadedSlot.PendingJobRestrictions) != 0 || Withheld(loadedSlot) || ticket.Cancel is not null || ticket.Taken || ticket.AwaitingJobMark || Awaits(ticket) || _schedulerRetries.Contains(ticket)) return;
+        if (_releasing || !CanStartWork || InputOrder.WithheldByDrain(ticket, loadedSlot) || PoisonPending(loadedSlot) || Volatile.Read(ref loadedSlot.PendingJobRestrictions) != 0 || Withheld(loadedSlot) || ticket.Cancel is not null || ticket.Taken || ticket.AwaitingJobMark || Awaits(ticket) || _schedulerRetries.Contains(ticket)) return;
         if (CanWithdrawJobTrials && ticket.Again && TerminatePrecedesJobRetry(Now))
         {
             _jobsWaitingForTerminate = true;
@@ -3443,14 +3393,7 @@ public sealed partial class Worker : IScopeActivation, ITurnServices
             foreach (var key in unit.Promoted)
                 if (_items.TryGetValue(key, out var ticket) && ticket.Key is not null)
                     ticket.AwaitingJobMark = !handOver && !Has(Flaw.RunBeforeMark);
-        var turns = units.Select(PrepareCommit).ToList();
-        if (turns.Exists(turn => turn.FoundationReleasedHolds is { Count: > 0 }))
-        {
-            var removed = turns.SelectMany(turn => turn.Consumed.Concat(turn.Done)).ToHashSet();
-            for (var index = 0; index < turns.Count; index++)
-                if (turns[index] is { FoundationReleasedHolds: { Count: > 0 } released } turn)
-                    turns[index] = turn with { FoundationReleasedHolds = released.Where(id => !removed.Contains(id)).ToArray() };
-        }
+        var turns = _turnCommits.Build(units, PendingPromotion, _items);
         List<InboxKey> seen = [.. marks.Select(i => i.Message.InboxKey)], tried = [.. trial.Select(i => i.Message.InboxKey)];
         // A store without owned sets gets only today's positional batch, one partition per batch (a worker of several
         // partitions cannot take on it). With owned sets, one partition held is that same batch, and several are one
@@ -3660,109 +3603,6 @@ public sealed partial class Worker : IScopeActivation, ITurnServices
         lock (_turnSync) return _pendingInlineRoots.GetValueOrDefault(unit.Instance)?.Witness;
     }
 
-    private TurnCommit PrepareCommit(TurnOutcome unit)
-    {
-        var conversions = unit.HeldJobResults;
-        var kept = PrepareKeptInputs(unit);
-        var durable = unit.Consumed.Where(i => i.Durable);
-        bool Retained(Delivery item) => item.Message.KeepUntil is not null || kept?.ContainsKey(item.Message.InboxKey) == true ||
-            (unit.FoundationPublicationSequence is not null || item.Message.ParkCatchUp is { Starts: true }) && unit.FoundationCatchUpFailed is { } failed &&
-            failed.Attempts >= failed.Limit && failed.Key == item.Message.InboxKey;
-        var consumed = durable.Where(i => !Retained(i)).Select(i => i.Message.InboxKey);
-        var done = durable.Where(Retained).Select(i => i.Message.InboxKey);
-        var settled = conversions?.Keys.Where(i => i.Durable).Select(i => i.Message.InboxKey) ?? [];
-        var cancelled = Has(Flaw.VolatileJobTicket) ? [] : unit.Cancelled.Where(id => !InMemoryOnly(id) && unit.FoundationSelfRecalls?.Contains(id) != true);
-        var promotions = conversions?.Values.Select(result => result.InboxKey).ToHashSet();
-        if (unit.Row?.FoundationInlineBirth is not null && unit.Held.Count > 0)
-        {
-            promotions ??= [];
-            promotions.UnionWith(unit.Held.Where(i => !i.Durable && conversions?.ContainsKey(i) != true).Select(i => i.Message.InboxKey));
-        }
-        var releases = unit.Row is { } row && _type.SupportsFoundationOperator(row) && unit.Consumed is [var stimulus] &&
-            _type.RevisitsHeld(row.Model, row, stimulus)
-            ? unit.Slot!.Inbox.Where(i => i.Held && i.Durable && !i.Taken && i.InboxOrder < stimulus.InboxOrder).Select(i => i.Message.InboxKey).ToArray()
-            : null;
-        var promotion = PendingPromotion(unit);
-        var inlinePark = PrepareInlinePark(unit, promotion);
-        return new TurnCommit(unit.Instance, unit.Row, unit.Expected,
-            Has(Flaw.KeepConsumedMessages) ? [] : [.. consumed, .. settled, .. cancelled],
-            Has(Flaw.KeepConsumedMessages) ? [] : done.ToList(),
-            inlinePark is null ? unit.Sent.Where(m => !unit.Volatile.Contains(m.InboxKey)).ToList() : [],
-            unit.Subscribed, unit.Unsubscribed, unit.Journal, unit.Unsubscribe,
-            unit.Held.Where(i => i.Durable && conversions?.ContainsKey(i) != true).Select(i => i.Message.InboxKey).ToList(), unit.Delete)
-        {
-            Header = unit.Header,
-            RootCreator = promotion ?? (unit is { Expected: null, OpensPark: false } &&
-                unit.Consumed is [{ Durable: true, RootCreator: { } witness } source] && ReferenceEquals(source.Message, witness.Envelope)
-                ? witness : null),
-            FoundationInlinePark = inlinePark,
-            FoundationParkedJob = unit.FoundationParkedJob,
-            FoundationRootOperator = unit.Consumed is [var qualified] && qualified.Message.Operator is { } command &&
-                (command.RootHeldReply || unit.Row?.FoundationDispatchHeader is not null ||
-                    unit.Delete && command is { QualifiedTerminal: not null } or { RootThenDelete: true } or { RootParkMark: not null })
-                    ? qualified.Message : null,
-            FoundationRootRefusedInput = unit.FoundationRootRefusedInput,
-            FoundationRootJobCompletion = unit.Row?.FoundationDispatchHeader is not null &&
-                unit.Consumed is [{ IsWorkerJobCompletion: true, Original: { } original } completed] &&
-                (completed.JobDeadline is null || _type.RootTimedJobPublicationClock is not null)
-                    ? new((original with { }).AsEngineTicket(), (completed.Message with { }).AsEngineTicket(),
-                        completed.JobDeadline is null ? null : completed.CompletedAt) : null,
-            FoundationSelfRecalls = unit.FoundationSelfRecalls,
-            FoundationRootChildSends = unit.FoundationRootChildSends,
-            FoundationRootPublications = unit.FoundationRootPublications,
-            FoundationTerminalOutput = unit.FoundationTerminalOutput,
-            FoundationRecordedValues = unit.FoundationRecordedValues,
-            FoundationRetainedResponse = unit.FoundationRetainedResponse,
-            FoundationHeldPromotions = promotions,
-            FoundationReleasedHolds = releases,
-            OpensPark = unit.OpensPark,
-            FoundationKept = kept,
-            FoundationRootParkInputs = unit.Row?.FoundationDispatchHeader is not null && kept is { Count: > 0 }
-                ? unit.Consumed.Where(item => kept.ContainsKey(item.Message.InboxKey)).Select(item => item.Message).ToArray()
-                : null,
-            FoundationParkClear = unit.FoundationParkClear,
-            FoundationRecoveryPage = unit.FoundationRecoveryPage,
-            FoundationRetry = unit.FoundationRetry,
-            FoundationRecoveryTimers = unit.FoundationRecoveryTimers,
-            FoundationRootTimerRearms = unit.FoundationRootTimerRearms,
-            FoundationRecoveryJobs = unit.FoundationRecoveryJobs,
-            FoundationRecoverySubscriptions = unit.FoundationRecoverySubscriptions,
-            FoundationCatchUpStep = unit.FoundationCatchUpStep,
-            FoundationCatchUpBefore = unit.FoundationCatchUpBefore,
-            FoundationCatchUpExpected = unit.FoundationCatchUpExpected,
-            FoundationCatchUpFailed = unit.FoundationCatchUpFailed,
-            FoundationPublicationSequence = unit.FoundationPublicationSequence,
-            FoundationCascade = unit.FoundationCascade
-        };
-    }
-
-    private InlineParkWitness? PrepareInlinePark(TurnOutcome unit, RootCreatorWitness? promotion)
-    {
-        if (promotion is not InlineRootCreatorWitness creator || !unit.OpensPark || unit.Slot is not { } parked ||
-            unit.Consumed.Count == 0 || unit.Consumed.Exists(delivery => delivery.Durable || delivery.Original is not null)) return null;
-        if (parked.Row is null && unit.Consumed is [var initial] && unit.Sent.Count == 0 && ReferenceEquals(initial.Message, creator.Creator))
-            return new(null, [new(initial.Message, Failed: true)]);
-        if (!parked.Unwritten || parked.Row is null) return null;
-
-        var inputs = new List<(long Order, InlineParkInput Input)>();
-        inputs.AddRange(unit.Consumed.Select(delivery => (delivery.InboxOrder, new InlineParkInput(delivery.Message, Failed: true))));
-        foreach (var message in unit.Sent)
-        {
-            if (_items.GetValueOrDefault(message.InboxKey) is not { Durable: false, Original: null } delivery ||
-                !ReferenceEquals(delivery.Message, message)) return null;
-            inputs.Add((delivery.InboxOrder, new(message, Failed: false)));
-        }
-        return new(parked.Row, inputs.OrderBy(input => input.Order).Select(input => input.Input).ToArray());
-    }
-
-    private Dictionary<InboxKey, ParkKeepReason>? PrepareKeptInputs(TurnOutcome unit)
-    {
-        if (unit.FoundationKeep is not { } reason || unit.Row is not { } row || Has(Flaw.KeepConsumedMessages)) return null;
-        return unit.Consumed.Where(item => item.Durable && !item.DiscardedInput &&
-            item.Message.Target.Id == row.Id && item.Message.TargetCreation == row.Creation)
-            .ToDictionary(item => item.Message.InboxKey, _ => reason);
-    }
-
     /// <summary>
     /// The fences of an owned batch: the partitions of its turns, of what they consume, of its marks, and, when it hands
     /// over, of the held partitions it sends to (the store writes those rows seen at that partition's epoch). A beat, or
@@ -3782,15 +3622,13 @@ public sealed partial class Worker : IScopeActivation, ITurnServices
         return [.. touched.Where(Holds).Select(p => new PartitionFence(p, _held[p].Epoch, _held[p].Position))];
     }
 
-    /// <summary>A message held in memory and never written: one that needs no delete when it is cancelled.</summary>
+    /// <summary>The messages of one workflow that are held in memory and were never written, by id, each as it would be written.</summary>
     internal Dictionary<InboxKey, Message> CaptureVolatile(string actor)
     {
         lock (_turnSync)
             return _items.Values.Where(item => !item.Durable && item.Message.Target.Id == actor)
                 .ToDictionary(item => item.Message.InboxKey, item => item.Original ?? item.Message);
     }
-
-    private bool InMemoryOnly(InboxKey id) => _items.TryGetValue(id, out var held) && !held.Durable;
 
     // A never-written parked instance has no durable jobs to resume. Retire its volatile tickets atomically with
     // the faulted row so a new owner does not launch fresh work for a run that was already parked.
@@ -3810,7 +3648,7 @@ public sealed partial class Worker : IScopeActivation, ITurnServices
             if (row.FoundationInlineBirth is not null && (ticket.Original ?? ticket.Message).Read<JobTicket>().Timer is { } timer)
             {
                 var deadline = InboxKey.Issued(timer);
-                if (InMemoryOnly(deadline)) Cancel(deadline);
+                if (_items.InMemoryOnly(deadline)) Cancel(deadline);
             }
         }
 
@@ -3868,7 +3706,7 @@ public sealed partial class Worker : IScopeActivation, ITurnServices
     /// <summary>Decision 4: an instance kept in memory ended there, and its turn leaves nothing that is a row.</summary>
     private bool EndsInMemory(TurnOutcome unit) =>
         unit.Slot is { Unwritten: true } && !unit.InMemory && unit.Row is null && unit.Journal is null && !unit.Delete
-        && !unit.Consumed.Exists(i => i.Durable) && unit.Sent.TrueForAll(m => unit.Volatile.Contains(m.InboxKey)) && unit.Cancelled.TrueForAll(InMemoryOnly);
+        && !unit.Consumed.Exists(i => i.Durable) && unit.Sent.TrueForAll(m => unit.Volatile.Contains(m.InboxKey)) && unit.Cancelled.TrueForAll(_items.InMemoryOnly);
 
     private void ForgetInMemory(string instance)
     {
@@ -4121,7 +3959,7 @@ public sealed partial class Worker : IScopeActivation, ITurnServices
             // Complete is itself the stimulus to drop a previous Park's locally held release.
             if (committed.Row is { ParkDiscard: not null } clearing && unit.Row is { ParkDiscard: null })
                 foreach (var item in committed.Inbox)
-                    if (item.Held && EarlierParkRelease(item, clearing))
+                    if (item.Held && InputOrder.EarlierParkRelease(item, clearing))
                         (item.Held, item.HeldHere) = (false, false);
             if (unit.Row is not null)
             {

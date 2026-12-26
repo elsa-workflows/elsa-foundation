@@ -147,7 +147,7 @@ public sealed class ExplicitOutcomesEngineTests
         try
         {
             var foundation = new SqliteEmbeddedFoundation(Path.Combine(directory.FullName, "actor.db"), "outcomes", WorkflowActor.ActorType);
-            await foundation.PrepareStoreAsync((connection, stop) => EngineMigrations.ApplySqliteAsync(connection, new(), stop), token);
+            await foundation.PrepareStoreAsync((connection, stop) => EngineMigrations.ApplyAsync("Sqlite", connection, new(), cancellationToken: stop), token);
             await using var owner = foundation.CreateHostedService(new WorkflowActor([model]), reason => throw new InvalidOperationException(reason));
             await owner.StartAsync(token);
             var reads = foundation.CreateReads();

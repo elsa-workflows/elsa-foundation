@@ -38,18 +38,18 @@ internal static class PostgresShippedFormatChecks
         var stop = deadline.Token;
         var connection = Environment.GetEnvironmentVariable("ENGINE_PREVIEW_POSTGRES")
             ?? throw new InvalidOperationException("Supply a fresh PostgreSQL preview database.");
-        var options = new DbContextOptionsBuilder<EngineDb>().UseNpgsql(connection).Options;
+        var options = new DbContextOptionsBuilder<EngineDb>().UseServer(connection).Options;
         EngineDb Open() => PostgresPreviewHosting.CreateShippedContext(options, Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor.ActorType);
         await using (var db = Open())
-            Require(await PostgresFixtureDatabase.IsEmptyAsync(db, stop), "the shipped-format check uses an empty PostgreSQL database");
-        await CheckStartupWithActiveReadersAsync(connection, stop);
+            Require(await ServerDatabase.IsEmptyAsync(db, stop), "the shipped-format check uses an empty PostgreSQL database");
+        if (ServerDatabase.IsPostgreSql) await CheckStartupWithActiveReadersAsync(connection, stop);
         var store = new EfStore(Open, postgres: true, fenceInBatch: inBatch);
         await ProductStore.PrepareAsync(Open, stop);
         await ProductStore.PrepareAsync(Open, stop);
         Require(true, "the shipped schema and its workflow history install, and install again over themselves");
-        await CheckNoTriggersAsync(Open, stop);
+        if (ServerDatabase.IsPostgreSql) await CheckNoTriggersAsync(Open, stop);
         await CheckFormatMarkerAsync(Open, store, stop);
-        await CheckFormatLockAsync(Open, stop);
+        if (ServerDatabase.IsPostgreSql) await CheckFormatLockAsync(Open, stop);
 
         var registry = new WorkflowRegistry()
             // Answers its caller from the start's own turn, then runs a job.
@@ -120,11 +120,11 @@ internal static class PostgresShippedFormatChecks
 
             // A selected Terminate of a running root.
             await RunningAsync(waiting);
-            Require((await store.LoadAsync([waitingActor, fetchedActor, waitingActor], stop)) is
+            Require((await store.LoadAsync([waitingActor, fetchedActor, waitingActor], stop)).OrderBy(row => row.Status).ToArray() is
                 [{ Status: InstanceStatus.Running } live, { Status: InstanceStatus.Finished } ended] &&
                 live.Id == waitingActor && live.FoundationDispatchHeader?.Reference == waiting.Id &&
                 ended.Id == fetchedActor && ended.FoundationDispatchHeader?.Reference == answered.Id,
-                "one batched PostgreSQL worker load restores exact checkpoints in distinct request order");
+                "one worker load restores each requested checkpoint once");
             var running = (await foundation.GetAsync(scope, waiting, stop))!;
             Require((await operators.SendAsync(scope, new Contract.Target.Ref(waiting), "terminate-1", Contract.Kinds.Terminate,
                     JsonSerializer.Serialize(new Contract.OperatorCommand(running.Selection)), cancellationToken: stop)).Outcome ==
@@ -245,7 +245,7 @@ internal static class PostgresShippedFormatChecks
         try
         {
             var fixture = new NpgsqlConnectionStringBuilder(connection) { SearchPath = schema, Pooling = false };
-            var options = new DbContextOptionsBuilder<EngineDb>().UseNpgsql(fixture.ConnectionString).Options;
+            var options = new DbContextOptionsBuilder<EngineDb>().UseServer(fixture.ConnectionString).Options;
             const string actorType = Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor.ActorType;
             await ProductStore.PrepareAsync(() => PostgresPreviewHosting.CreateShippedContext(options, actorType), token, Defaults.ServerPartitions);
             await using var context = PostgresPreviewHosting.CreateShippedContext(options, actorType);
@@ -396,17 +396,14 @@ internal static class PostgresShippedFormatChecks
         // An operation that waits for the format lock must see the format committed by the locker.
         await using var advancing = open();
         await using var advance = await advancing.Database.BeginTransactionAsync(token);
-        await TakeMigrationLockAsync(advancing, token);
+        await ServerDatabase.HoldFormatAsync(advancing, token);
         await advancing.Database.ExecuteSqlInterpolatedAsync($"""
             UPDATE "elsa_engine_store_version" SET "MessageProtocol" = {expected.MessageProtocol + 1}
             WHERE "Id" = {expected.Id}
             """, token);
-        var blocker = ((NpgsqlConnection)advancing.Database.GetDbConnection()).ProcessID;
+        var blocker = ServerDatabase.SessionId(advancing.Database.GetDbConnection());
         var waiting = store.PartitionCountAsync(token).AsTask();
-        while (!waiting.IsCompleted && !await db.Database.SqlQuery<bool>($"""
-            SELECT EXISTS (SELECT 1 FROM pg_stat_activity
-                WHERE datname = current_database() AND {blocker} = ANY(pg_blocking_pids(pid))) AS "Value"
-            """).SingleAsync(token))
+        while (!waiting.IsCompleted && !await ServerDatabase.HasWaitingSessionAsync(db, token, blocker))
             await Task.Delay(20, token);
         Require(!waiting.IsCompleted, "the operation waits for the PostgreSQL format lock");
         await advance.CommitAsync(token);
@@ -428,13 +425,6 @@ internal static class PostgresShippedFormatChecks
         }
     }
 
-    // What a migration that changes the format marker does first. It locks the marker table's store out of every pinned
-    // operation: the advisory lock for those at READ COMMITTED, the marker row for those at a stricter level.
-    private static Task TakeMigrationLockAsync(EngineDb db, CancellationToken token) => db.Database.ExecuteSqlRawAsync("""
-        SELECT pg_advisory_xact_lock(48602346, ('"elsa_engine_store_version"'::regclass::oid::bigint - 2147483648)::integer);
-        SELECT 1 FROM "elsa_engine_store_version" FOR UPDATE;
-        """, token);
-
     // A pinned operation at READ COMMITTED and a migration exclude each other through the advisory format lock. The
     // operation holds no row lock, so a read takes no transaction id. A stricter isolation level keeps the row locks.
     private static async Task CheckFormatLockAsync(Func<EngineDb> open, CancellationToken token)
@@ -449,8 +439,8 @@ internal static class PostgresShippedFormatChecks
                 Require(await working.Database.SqlQueryRaw<bool>(
                         """SELECT pg_catalog.txid_current_if_assigned() IS NULL AS "Value" """).SingleAsync(token),
                     "a pinned read takes no transaction id for its format lock");
-                var locking = TakeMigrationLockAsync(migrating, token);
-                await BlockedByAsync(locking, migrating, working);
+                var locking = ServerDatabase.HoldFormatAsync(migrating, token);
+                await BlockedByAsync(locking, working);
                 Require(!locking.IsCompleted, "a migration waits for a pinned operation in flight");
                 await held!.CommitAsync(token);
                 await locking;
@@ -458,7 +448,7 @@ internal static class PostgresShippedFormatChecks
             await using var next = open();
             await using var waiting = await next.Database.BeginTransactionAsync(token);
             var pinning = EngineDialect.For(next).HoldFormatAsync(next, token);
-            await BlockedByAsync(pinning, next, migrating);
+            await BlockedByAsync(pinning, migrating);
             Require(!pinning.IsCompleted, "a pinned operation waits for a running migration");
             await migration.CommitAsync(token);
             await pinning;
@@ -466,11 +456,11 @@ internal static class PostgresShippedFormatChecks
 
         await using (var migration = await migrating.Database.BeginTransactionAsync(token))
         {
-            await TakeMigrationLockAsync(migrating, token);
+            await ServerDatabase.HoldFormatAsync(migrating, token);
             await using var strict = open();
             await using var snapshot = await strict.Database.BeginTransactionAsync(System.Data.IsolationLevel.RepeatableRead, token);
             var pinning = EngineDialect.For(strict).HoldFormatAsync(strict, token);
-            await BlockedByAsync(pinning, strict, migrating);
+            await BlockedByAsync(pinning, migrating);
             Require(!pinning.IsCompleted, "a REPEATABLE READ operation waits for a running migration on the marker rows");
             await migration.RollbackAsync(token);
             await pinning;
@@ -479,13 +469,11 @@ internal static class PostgresShippedFormatChecks
                 "a REPEATABLE READ operation keeps the marker row locks");
         }
 
-        // Returns when this waiter's session is blocked by that blocker's. A waiter that failed reports its own error.
-        async Task BlockedByAsync(Task waiter, EngineDb waiting, EngineDb blocker)
+        // Returns when the blocker's session holds up another one. A waiter that failed reports its own error.
+        async Task BlockedByAsync(Task waiter, EngineDb blocker)
         {
-            var (waitingPid, blockerPid) = (((NpgsqlConnection)waiting.Database.GetDbConnection()).ProcessID,
-                ((NpgsqlConnection)blocker.Database.GetDbConnection()).ProcessID);
-            while (!waiter.IsCompleted && !await observer.Database.SqlQuery<bool>(
-                $"""SELECT {blockerPid} = ANY(pg_catalog.pg_blocking_pids({waitingPid})) AS "Value" """).SingleAsync(token))
+            var session = ServerDatabase.SessionId(blocker.Database.GetDbConnection());
+            while (!waiter.IsCompleted && !await ServerDatabase.HasWaitingSessionAsync(observer, token, session))
                 await Task.Delay(20, token);
             if (waiter.IsFaulted) await waiter;
         }

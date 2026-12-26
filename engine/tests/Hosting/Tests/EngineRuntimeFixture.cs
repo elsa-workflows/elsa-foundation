@@ -4,6 +4,7 @@ using Elsa.Workflows.Runtime.Extensions;
 using Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore;
 using Elsa.Workflows.Runtime.Services.Executables;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 
@@ -26,5 +27,18 @@ internal static class EngineRuntimeFixture
         {
             Provider = provider, ConnectionString = connection, RecoveryContinuationSigningKey = signingKey
         }.ConfigureServices(services);
+    }
+
+    /// <summary>Lets <paramref name="interceptors"/> see the commands of the Runtime store on a database server.</summary>
+    internal static void Intercept(IServiceCollection services, params IInterceptor[] interceptors)
+    {
+        switch (ServerTestDatabase.Provider)
+        {
+            case "SqlServer": Add<RuntimeSqlServerDbContext>(); break;
+            case "MySql": Add<RuntimeMySqlDbContext>(); break;
+            default: Add<RuntimePostgreSqlDbContext>(); break;
+        }
+
+        void Add<TContext>() where TContext : DbContext => services.ConfigureDbContext<TContext>(options => options.AddInterceptors(interceptors));
     }
 }

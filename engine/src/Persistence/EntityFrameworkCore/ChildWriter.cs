@@ -28,7 +28,7 @@ internal sealed class ChildWriter(EngineDb db, EngineDbContext engine, string te
         await writer.SendAsync(effects.Inputs, token);
         if (effects.Cascade is { } cascade) writer.BeginCascade(cascade);
         if (effects.Notice is { } notice) await writer.NotifyParentAsync(notice, token);
-        await MessageWriter.SaveAsync(db, engine, writer._messages, token);
+        await EngineDialect.For(db).SaveMessagesAsync(engine, writer._messages, token);
         return true;
     }
 
@@ -48,7 +48,7 @@ internal sealed class ChildWriter(EngineDb db, EngineDbContext engine, string te
         if (cascade is null || reminder.Id != ChildCascadeKey(parent.Reference, cascade.Revision, cascade.Cursor)) return false;
         var writer = new ChildWriter(db, engine, parent.Tenant);
         await writer.EndNextPageAsync(parent, cascade, reference, handle, token);
-        await MessageWriter.SaveAsync(db, engine, writer._messages, token);
+        await EngineDialect.For(db).SaveMessagesAsync(engine, writer._messages, token);
         return true;
     }
 

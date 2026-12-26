@@ -29,7 +29,7 @@ internal static class NativeChildSettlementCancelChecks
     private const string StartsGate = "settle-cancel-starts-go";
     private const string ReleaseA = "settle-cancel-release-a";
     private const string ReleaseB = "settle-cancel-release-b";
-    private const string Refusal = "The PostgreSQL root owner cannot persist this batch without dropping effects.";
+    private const string Refusal = "The root owner cannot persist this batch without dropping effects.";
     private static int _signals;
     private static readonly string[] Markers =
         ["settle-cancel-residual-after", "settle-cancel-residual-downstream", "settle-cancel-all-after", "settle-cancel-timed-after", "settle-cancel-starts-after", "settle-cancel-job-result-after"];

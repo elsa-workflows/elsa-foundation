@@ -15,6 +15,10 @@ internal sealed class MySqlCommitDialect : CommitDialect
     public override string True => "1";
     public override string False => "0";
 
+    // The queries limit their own depth, and the limit of MySQL is lower.
+    public override string InsertRecursive(string insert, string queries, string select) =>
+        base.InsertRecursive(insert.Replace("INSERT INTO", "INSERT /*+ SET_VAR(cte_max_recursion_depth = 4294967295) */ INTO"), queries, select);
+
     /// <summary>
     /// JSON_TABLE: each column typed as the model column, bytes from hexadecimal. A JSON_TABLE text column has an implicit
     /// collation, which a key column of another collation refuses to compare with (1267); JSON_UNQUOTE(JSON_QUOTE(...))
@@ -48,13 +52,13 @@ internal sealed class MySqlCommitDialect : CommitDialect
         {
             var r = rows[0];
             var held = unfenced ? "1 = 1" : $"\"Epoch\" = {Epoch(c, r.Epoch)} AND \"Position\" = {Position(c, r.Position)}";
-            c.Statement($"""UPDATE "elsa_engine_partition" SET "Position" = {Position(c, r.NewPosition)} WHERE "Id" = {Id(c, r.Id)} AND ({held})""");
+            c.Statement($"""UPDATE "elsa_engine_partition" SET "Position" = {Position(c, r.NewPosition)}{Backlog(c, r)} WHERE "Id" = {Id(c, r.Id)} AND ({held})""");
         }
         else
         {
             // k rows: locked in ascending Id order first, then one UPDATE joined with the row set.
             LockRows(c, rows);
-            c.Statement($"""UPDATE {FenceSet(c, "f", rows, false)} STRAIGHT_JOIN "elsa_engine_partition" AS p ON p."Id" = f."vId" SET p."Position" = f."vNp" WHERE {(unfenced ? "1 = 1" : "p.\"Epoch\" = f.\"vEpoch\" AND p.\"Position\" = f.\"vPos\"")}""");
+            c.Statement($"""UPDATE {FenceSet(c, "f", rows)} STRAIGHT_JOIN "elsa_engine_partition" AS p ON p."Id" = f."vId" SET p."Position" = f."vNp"{Backlogs(rows, "p")} WHERE {(unfenced ? "1 = 1" : "p.\"Epoch\" = f.\"vEpoch\" AND p.\"Position\" = f.\"vPos\"")}""");
         }
         c.Statement($"""SELECT ROW_COUNT() AS "Matched", {Now} AS "Now" """, Expect.Fence, rows.Count);
     }

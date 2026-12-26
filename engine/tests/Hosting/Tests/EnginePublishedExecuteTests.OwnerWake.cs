@@ -30,6 +30,7 @@ public sealed partial class EnginePublishedExecuteTests
     // test that waited for the poll can pass.
     private static readonly TimeSpan PromptBound = TimeSpan.FromMilliseconds(250);
 
+    [Trait("Database", "Server")]
     [SkippableTheory]
     [InlineData(true)]
     [InlineData(false)]
@@ -75,6 +76,7 @@ public sealed partial class EnginePublishedExecuteTests
     // With four owners a publication and the run it reaches are usually in partitions of different owners.
     public enum WaitingRunStimulus { RequestEvent, PublishEvent, Cancel }
 
+    [Trait("Database", "Server")]
     [SkippableTheory]
     [InlineData(WaitingRunStimulus.RequestEvent)]
     [InlineData(WaitingRunStimulus.PublishEvent)]
