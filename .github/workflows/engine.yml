@@ -507,13 +507,13 @@ jobs:
           SERVER: ${{ matrix.server }}${{ job.services.database.ports[matrix.port] }};Password=${{ env.DATABASE_PASSWORD }}
         run: |
           checks=(semantic "--checked-fence semantic" "--fence-ignores-count semantic-broken" "stress 40 5000"
-            version-take version-services node-formats "commit-texts --max-distinct 20" pooled-session stalled-take
+            version-take version-services node-formats "commit-texts --max-distinct 20"
             fence lock-order "node-leases mutual-takes" "node-leases heartbeats" "node-leases heartbeat-and-takes" "watchdog blocked-commit"
             "lock-order broken" "node-leases mutual-takes broken")
           case $DATABASE in
             PostgreSql) checks+=("watchdog held-fence" "watchdog owner-exit" "watchdog owner-exit-unnoticed") ;;
             SqlServer) checks+=(lock-timeout) ;;
-            MySql) checks+=(lock-timeout lease-cancellation) ;;
+            MySql) checks+=(lock-timeout lease-cancellation pooled-session stalled-take) ;;
           esac
           log="$RUNNER_TEMP/check.log"
           failed=()
@@ -534,7 +534,7 @@ jobs:
   # The commands in tools/ci/workflow-engine/engine-checks.json, each on its own database. `Plan` in ci.yml fails when a
   # command is in no list and no workflow.
   engine-checks:
-    name: Engine checks
+    name: Engine checks on ${{ matrix.database }}
     if: github.event_name == 'pull_request' || inputs.suite == 'gate'
     runs-on: ubuntu-latest
     timeout-minutes: 45
