@@ -15,6 +15,7 @@ namespace Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 internal static class ExclusiveStarts
 {
     /// <summary>Makes other starts with the key wait until the transaction ends. The next one then sees what this one committed.</summary>
+    [CrossesPartitions(CrossPartitionWork.ExclusiveStart)]
     internal static Task LockAsync(StoreTransaction store, string tenant, string exclusiveKey, CancellationToken token) =>
         store.Dialect.LockKeysAsync(store.Db, [$"exclusive-start:{tenant}_{Digest(exclusiveKey)}"], token);
 

@@ -54,6 +54,7 @@ internal sealed class RetentionPolicyStore(EngineDb db, EngineDbContext engine, 
     /// Changes the policy at <paramref name="expectedRevision"/>. When that makes more workflows expire than <paramref name="automaticLimit"/>, it
     /// needs the <paramref name="confirmation"/> that the refusal hands out.
     /// </summary>
+    [CrossesPartitions(CrossPartitionWork.RetentionPolicy)]
     internal async Task<ActorRetentionPolicyChange> TryApplyAsync(long expectedRevision, ActorRetentionWindows proposed, long automaticLimit,
         string? confirmation, CancellationToken token)
     {

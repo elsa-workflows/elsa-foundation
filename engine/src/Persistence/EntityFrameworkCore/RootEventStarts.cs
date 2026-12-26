@@ -20,6 +20,7 @@ internal static partial class RootEventStarts
     private sealed record RegistrationRow(int Ordinal, string Node, string Key, string Authority);
 
     /// <summary>Replaces the event keys that start a slot, unless the slot already has this revision or a later one.</summary>
+    [CrossesPartitions(CrossPartitionWork.EventStartRegistration)]
     internal static async Task<EventRegistrationResult> ApplyAsync(StoreTransaction store, string tenant, string slot, long revision,
         IReadOnlyList<EventStartRegistration> registrations, CancellationToken token)
     {

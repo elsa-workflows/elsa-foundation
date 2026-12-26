@@ -61,20 +61,20 @@ public sealed class ServerScriptTests(TestServers servers)
     }
 
     [SkippableFact]
-    public async Task It_refuses_a_SQL_Server_database_without_read_committed_snapshot()
+    public async Task It_refuses_a_SQL_Server_database_without_the_settings_of_the_engine()
     {
         var database = await servers.CreateAsync("SqlServer");
-        await database.ExecuteAsync($"ALTER DATABASE [{database.Name}] SET READ_COMMITTED_SNAPSHOT OFF");
+        await database.ExecuteAsync($"ALTER DATABASE [{database.Name}] SET READ_COMMITTED_SNAPSHOT OFF; ALTER DATABASE [{database.Name}] SET ALLOW_SNAPSHOT_ISOLATION OFF");
         var script = await GeneratedScript.WriteAsync("SqlServer");
 
         var (exitCode, output) = await servers.RunScriptAsync(database, script);
 
         Assert.NotEqual(0, exitCode);
-        var command = $"ALTER DATABASE [{database.Name}] SET READ_COMMITTED_SNAPSHOT ON;";
-        Assert.Contains(command, output.ReplaceLineEndings(""), StringComparison.Ordinal);
+        var commands = $"ALTER DATABASE [{database.Name}] SET READ_COMMITTED_SNAPSHOT ON; ALTER DATABASE [{database.Name}] SET ALLOW_SNAPSHOT_ISOLATION ON;";
+        Assert.Contains(commands, output.ReplaceLineEndings(""), StringComparison.Ordinal);
         Assert.Empty(await database.DescribeAsync());
 
-        await database.ExecuteAsync(command);
+        await database.ExecuteAsync(commands);
         await SucceedsAsync(database, script);
     }
 

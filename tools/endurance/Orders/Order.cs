@@ -7,6 +7,7 @@ namespace Elsa.Endurance.Orders;
 internal sealed class Order(string id, int number, Scenario scenario)
 {
     private readonly List<Effect> _effects = [];
+    private bool _closed;
 
     public string Id => id;
     public int Number => number;
@@ -28,10 +29,12 @@ internal sealed class Order(string id, int number, Scenario scenario)
     public Effect? this[string step] => Effects.FirstOrDefault(effect => effect.Step == step);
 
     /// <summary>Records a request, and returns the same effect again when its key was seen before.</summary>
-    public Effect Receive(string step, string key, string content)
+    /// <returns>Null when the order is closed.</returns>
+    public Effect? Receive(string step, string key, string content)
     {
         lock (_effects)
         {
+            if (_closed) return null;
             if (_effects.Find(effect => effect.Key == key) is { } known)
             {
                 known.Deliveries++;
@@ -44,5 +47,12 @@ internal sealed class Order(string id, int number, Scenario scenario)
             _effects.Add(effect);
             return effect;
         }
+    }
+
+    /// <summary>Ends the order. From then on its effects don't change anymore.</summary>
+    public IReadOnlyList<Effect> Close()
+    {
+        lock (_effects) _closed = true;
+        return Effects;
     }
 }
