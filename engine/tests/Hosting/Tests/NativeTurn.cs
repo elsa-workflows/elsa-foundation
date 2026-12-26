@@ -191,6 +191,8 @@ internal sealed class NativeTurn : Models.ITurn
     public List<(string Key, string Wait)> Subscribed { get; } = [];
     public List<(string Key, string Wait)> Unsubscribed { get; } = [];
     public List<(string Key, string? Payload)> Published { get; } = [];
+    public List<Contract.ActorValueRecord> RecordedValues { get; } = [];
+    public void RecordValue(Contract.ActorValueRecord value) => RecordedValues.Add(value);
     public void Record(object entry) => Recorded.Add(JsonSerializer.SerializeToElement(entry));
     public void Rebind(string workflow) { }
     public bool TryReadInstanceName(out string? value)

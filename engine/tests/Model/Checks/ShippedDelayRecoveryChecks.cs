@@ -581,9 +581,10 @@ internal static class ShippedDelayRecoveryChecks
     private sealed record DelayWait(string Actor, string PhysicalKey, string Key, long Due, long Sequence);
     private sealed record PhysicalTimer(long Due, long Sequence, bool Done, short? KeptBy);
 
-    private sealed class ParkProbe(PublicActor actor, ConcurrentQueue<(Contract.ActorRef Actor, string Id, long Now)> timers) : Contract.IActorType
+    private sealed class ParkProbe(PublicActor actor, ConcurrentQueue<(Contract.ActorRef Actor, string Id, long Now)> timers) : Contract.IActorType, Contract.IActorContributions
     {
         public string Type => actor.Type;
+        public IReadOnlyList<Type> ContributionTypes => actor.ContributionTypes;
         public bool Withholds(Contract.ActorHeader header) => actor.Withholds(header);
         public ValueTask<object?> ExecuteJobAsync(Contract.IJob job, CancellationToken token) => actor.ExecuteJobAsync(job, token);
         public Contract.RestorePlan RestoreWaits(Contract.ActorHeader header, string state) => actor.RestoreWaits(header, state);

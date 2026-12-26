@@ -23,8 +23,18 @@ internal static class WorkflowActorChecks
         var start = WorkflowActor.Start(new WorkflowStart("probe", "initial", "\"input\""));
         var header = new ActorHeader(new("a297"), start.Type, "acme", ActorStatus.Running, null, null, null, start.TypeData,
             new Dictionary<string, string>());
+        var ordinary = new PlainTurn(header, null, [new("s", Kinds.Suspend)]) { Memory = "unchanged" };
+        var refused = false;
+        try { await actor.TurnAsync(ordinary, CancellationToken.None); }
+        catch (InvalidOperationException) { refused = true; }
+        Check(refused && Equals(ordinary.Memory, "unchanged") && ordinary.Header == header,
+            "a workflow requires the sink before even a command can change the turn");
+
         var turn = new RecordingTurn(header, null, [new("birth", Kinds.Start, start.Input)]);
         await actor.TurnAsync(turn, CancellationToken.None);
+        Check(actor.ContributionTypes is [var type] && type == typeof(ActorValueRecord) &&
+            turn.Contributions is [ActorValueRecord { Status: ActorRecordedValueStatus.Withheld, Key: "secret" }],
+            "the model records a value through the current workflow actor's declared sink");
         Check(turn.State == "\"input\"" && turn.Header.Labels.GetValueOrDefault("definition") == "rebound",
             "the workflow actor creates typed state and persists its rebound definition through the contract");
         Check(turn.Sent is { Target.Id: "a297", Payload: "[1,2]", DueAt: Now + 1 },
@@ -80,6 +90,7 @@ internal static class WorkflowActorChecks
         {
             if (turn.Inbox[0].Kind == Kinds.Start)
             {
+                turn.RecordValue(new(ActorRecordedValueKind.Input, "secret", "step", ActorRecordedValueStatus.Withheld, 0, null, null));
                 turn.Rebind("rebound");
                 turn.Send(turn.Instance.Ref, "timer", new[] { 1, 2 }, turn.Now + 1);
                 turn.StartJob("job", "job-args", TimeSpan.FromSeconds(2));
@@ -112,7 +123,14 @@ internal static class WorkflowActorChecks
         public long? Deadline => 100;
     }
 
-    private sealed class RecordingTurn(ActorHeader header, string? state, IReadOnlyList<Message> inbox) : IActorTurn
+    private sealed class RecordingTurn(ActorHeader header, string? state, IReadOnlyList<Message> inbox)
+        : PlainTurn(header, state, inbox), IActorContributionSink
+    {
+        public List<object> Contributions { get; } = [];
+        public void Add<T>(T data) where T : notnull => Contributions.Add(data);
+    }
+
+    private class PlainTurn(ActorHeader header, string? state, IReadOnlyList<Message> inbox) : IActorTurn
     {
         public ActorHeader Header { get; private set; } = header;
         public ActorStartSettings? StartSettings => null;

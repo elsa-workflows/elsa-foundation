@@ -1,4 +1,5 @@
 using System.Collections.Frozen;
+using System.Runtime.CompilerServices;
 using System.Text;
 using System.Text.Json.Nodes;
 using Elsa.Workflows.Engine.Partitions;
@@ -9,7 +10,53 @@ namespace Elsa.Workflows.Engine.Durable;
 
 internal sealed partial class ActorAdapter
 {
-    private sealed class ActorTurn : Contract.IActorTurn, Contract.IRetainedRootResponseTurn
+    private sealed class ContributingTurn(ActorAdapter owner, Durable.TurnInput input, Contract.ActorHeader header, object? ambient)
+        : ActorTurn(owner, input, header, ambient), Contract.IActorContributionSink
+    {
+        private readonly Lock _gate = new();
+
+        // Null during the synchronous part of TurnAsync. Observe the original operation because a
+        // source can already be complete while its continuation (including an AsTask proxy) is queued.
+        private ValueTaskAwaiter? _invocation;
+
+        public async ValueTask InvokeAsync(Contract.IActorType actor)
+        {
+            ValueTaskAwaiter operation;
+            try
+            {
+                operation = actor.TurnAsync(this, CancellationToken.None).GetAwaiter();
+                lock (_gate) _invocation = operation;
+                if (!operation.IsCompleted)
+                {
+                    // A source may run the callback under its own lock while Add is reading its status.
+                    // Signal only. Never acquire the sink lock on that callback's stack.
+                    var ready = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                    operation.UnsafeOnCompleted(ready.SetResult);
+                    await ready.Task.ConfigureAwait(false);
+                }
+            }
+            finally
+            {
+                // GetResult may release a pooled source for reuse. Stop consulting it before consuming it.
+                lock (_gate) _invocation = ValueTask.CompletedTask.GetAwaiter();
+            }
+            operation.GetResult();
+        }
+
+        public void Add<T>(T data) where T : notnull
+        {
+            lock (_gate)
+            {
+                if (_invocation is { IsCompleted: true }) throw new InvalidOperationException("The actor turn has ended.");
+                ArgumentNullException.ThrowIfNull(data);
+                if (typeof(T) != typeof(Contract.ActorValueRecord) || data is not Contract.ActorValueRecord value)
+                    throw new InvalidOperationException("This actor did not declare that contribution type.");
+                StageValue(value);
+            }
+        }
+    }
+
+    private class ActorTurn : Contract.IActorTurn, Contract.IRetainedRootResponseTurn
     {
         private readonly Elsa.Workflows.Engine.Durable.InMemoryStore? _inMemory;
         private readonly IRootDispatchHeaders? _roots;
@@ -37,17 +84,15 @@ internal sealed partial class ActorAdapter
         private bool _emitted;
         private bool _migrated;
 
-        public ActorTurn(Elsa.Workflows.Engine.Durable.InMemoryStore? store, IRootDispatchHeaders? roots, Elsa.Workflows.Engine.Durable.TurnInput input, Contract.ActorHeader header, object? ambient,
-            Elsa.Workflows.Engine.Durable.FoundationSelfIssuer? issueSelf, Func<string, string>? rootJobHandle, bool rootTimedJobs,
-            int terminalOutputLimit, string? primaryChildType)
+        public ActorTurn(ActorAdapter owner, Durable.TurnInput input, Contract.ActorHeader header, object? ambient)
         {
-            _inMemory = store;
-            _roots = roots;
-            _issueSelf = issueSelf;
-            _rootJobHandle = rootJobHandle;
-            _rootTimedJobs = rootTimedJobs;
-            _terminalOutputLimit = terminalOutputLimit;
-            _primaryChildType = primaryChildType;
+            _inMemory = owner.inMemory;
+            _roots = owner.roots;
+            _issueSelf = owner.issueSelf;
+            _rootJobHandle = owner.rootJobHandle;
+            _rootTimedJobs = owner.rootTimedJobSettlement;
+            _terminalOutputLimit = owner.rootTerminalOutputLimit;
+            _primaryChildType = owner.auxiliaryActor is null ? null : owner.actor.Type;
             _input = input;
             Now = input.Services.Now;
             _turn = new(input, foundation: true);
@@ -278,12 +323,12 @@ internal sealed partial class ActorAdapter
             _header = new(typeData, labels.ToFrozenDictionary(StringComparer.Ordinal));
         }
 
-        public void RecordValue(Contract.ActorValueRecord value)
+        protected void StageValue(Contract.ActorValueRecord value)
         {
             if (_roots is null)
                 throw new NotSupportedException("Recording values requires a retained actor.");
 
-            (_recordedValues ??= []).Add(value);
+            (_recordedValues ??= []).Add(value.Payload is null ? value : value with { Payload = [.. value.Payload] });
         }
 
         public Elsa.Workflows.Engine.Durable.TurnOutcome Seal()

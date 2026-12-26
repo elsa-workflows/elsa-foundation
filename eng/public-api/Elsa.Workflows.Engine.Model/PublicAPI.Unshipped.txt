@@ -1065,6 +1065,7 @@ Elsa.Workflows.Engine.Model.WorkflowActors.ScheduleStop.Revision.get -> long
 Elsa.Workflows.Engine.Model.WorkflowActors.ScheduleStop.Revision.init -> void
 Elsa.Workflows.Engine.Model.WorkflowActors.ScheduleStop.ScheduleStop(long Revision) -> void
 Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor
+Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor.ContributionTypes.get -> System.Collections.Generic.IReadOnlyList<System.Type!>!
 Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor.ExecuteJobAsync(Elsa.Workflows.Engine.Contracts.IJob! job, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<object?>
 Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor.ProtectsDeletion(Elsa.Workflows.Engine.Contracts.ActorHeader! header, string! state, long now) -> bool
 Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor.RestoreWaits(Elsa.Workflows.Engine.Contracts.ActorHeader! header, string! state) -> Elsa.Workflows.Engine.Contracts.RestorePlan!

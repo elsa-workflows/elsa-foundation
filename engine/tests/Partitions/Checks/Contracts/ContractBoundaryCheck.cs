@@ -32,6 +32,9 @@ internal static class ContractBoundaryCheck
         CheckScope(typeof(IIngress), faults);
         CheckScope(typeof(IActorReads), faults);
         CheckModelTenant(faults);
+        if (typeof(IActorTurn).GetMethod(nameof(ITurn.RecordValue)) is not null ||
+            typeof(ITurn).GetMethod(nameof(ITurn.RecordValue))?.IsAbstract != true)
+            faults.Add("Recording a value must be required on workflow turns and absent from ordinary actor turns");
         if (typeof(BoundScope).GetConstructors().Length != 0 || typeof(BoundScope).GetProperty(nameof(BoundScope.Tenant))?.CanWrite != false)
             faults.Add("BoundScope must have no public constructor or tenant setter");
         var issuers = foundation.GetCustomAttributes<InternalsVisibleToAttribute>().Select(a => a.AssemblyName).ToHashSet(StringComparer.Ordinal);

@@ -344,10 +344,11 @@ internal static class EngineHttpWaitChecks
         public void Send(string node, Reply reply) => requests.Receive(reply);
     }
 
-    private sealed class ParkProbe(PublicWorkflow model) : Contract.IActorType
+    private sealed class ParkProbe(PublicWorkflow model) : Contract.IActorType, Contract.IActorContributions
     {
         internal const string InvalidWait = "fixture-invalid-live-wait";
         public string Type => model.Type;
+        public IReadOnlyList<Type> ContributionTypes => model.ContributionTypes;
         public bool Withholds(Contract.ActorHeader header) => model.Withholds(header);
         public ValueTask<object?> ExecuteJobAsync(Contract.IJob job, CancellationToken token) => model.ExecuteJobAsync(job, token);
         public Contract.RestorePlan RestoreWaits(Contract.ActorHeader header, string state) => model.RestoreWaits(header, state);
