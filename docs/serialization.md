@@ -132,8 +132,8 @@ The Runtime EF persistence owner keeps a baseline-derived durability format inde
 code on the type or input member through `JsonConversionContract`.
 A carried `JsonElement` is written raw. Canonical bytes are used only for equality and hashes.
 
-Before Elsa 4's first stable release, the approved S-9 migration regenerates changed stored fixtures, migrations and
-stored executables in place. It adds no old-hash verifier, format upcaster, family bump or runtime compatibility check.
+Before Elsa 4's first stable release, the approved S-9 migration regenerates changed stored fixtures and stored
+executables in place. It adds no old-hash verifier, format upcaster, family bump or runtime compatibility check.
 From the first stable release, `JsonHashInput` and every hashed contract freeze; a change needs an explicit decision
 covering identity, versioning, migration and verification. Runtime wire fixtures freeze at that release too. This
 pre-stable rule applies beside the Distributed gate below, rather than claiming that today's fixtures are immutable.
@@ -206,9 +206,9 @@ bindings) must be able to evolve without silently breaking already-suspended wor
 
 ### How to change a persisted runtime state record
 
-The tables are [frozen for 4.0](../tools/ef/README.md#the-schema-is-frozen-for-40), and until 4.0 ships as a stable release every family stays at
-its baseline version. A change to the content of a column is still possible: update the payload expectation, and treat
-installations with the older content as reset-and-republish upgrades.
+The tables are [frozen for 4.0](../tools/ef/README.md#the-schema-is-frozen-for-40), and until 4.0 ships as a stable
+release every family stays at its baseline version. A change to the content of a column is still possible: update the
+payload expectation, and treat installations with the older content as reset-and-republish upgrades.
 
 From 4.0 on, a change to what a family stores is a new version of that family ([spec 180](https://github.com/elsa-workflows/elsa-foundation/blob/2e994579112fb01293ac4055591416990131a8bb/specs/180-schema-upcaster-chain/spec.md)):
 

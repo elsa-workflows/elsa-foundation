@@ -258,7 +258,8 @@ approximates virtual actors with the most ceremony.
   Workbench's own SQLite files included, must be recreated after a model change. At the 4.0 stable release
   each module's `Initial` is frozen as its baseline, later model changes add incremental migrations as
   Secrets already does, and a guard fails the build if a shipped migration is edited, renamed or deleted.
-  The freeze is part of shipping 4.0, not a follow-up to it; it is tracked as #1976.
+  The freeze is part of shipping 4.0, not a follow-up to it; it is tracked as #1976. *In force since 26 December 2026:
+  [the rule](../../tools/ef/README.md#the-schema-is-frozen-for-40).*
 
 ## Linked decisions
 

@@ -46,6 +46,10 @@ class SchemaFreezeTests(unittest.TestCase):
         head = {regenerated: migration().replace("20261226", "20270101"), SNAPSHOT: self.base[SNAPSHOT]}
         self.assertEqual([INITIAL, regenerated], self.changed(head))
 
+    def test_an_operation_beside_a_name_fails(self):
+        hidden = self.base[INITIAL].replace("using Elsa.Sample;", 'using Elsa.Sample; migrationBuilder.DropTable("Orders");')
+        self.assertEqual([INITIAL], self.changed({**self.base, INITIAL: hidden}))
+
     def test_a_moved_module_and_a_renamed_context_pass(self):
         renamed = {"namespace": "Elsa.Renamed", "context": "RenamedPostgreSqlDbContext"}
         self.assertEqual([], self.changed({INITIAL.replace("Sample", "Renamed"): migration(**renamed),

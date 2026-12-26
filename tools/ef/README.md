@@ -42,7 +42,9 @@ model no longer matches its migration. So a model change that needs another tabl
   `ci.yml` and regenerates the context on all four providers, `bash tools/ef/generate-module-migrations.sh
   'Secrets.*DbContext'`; the next one puts the check back. A regenerated `Initial` has a new id, so every database of
   an earlier build has to be created again.
-- The OpenIddict contexts of Identity are frozen too, but `ModuleMigrationTests` doesn't cover their models.
+- The OpenIddict contexts of Identity are frozen too. The generator doesn't know them: run `dotnet ef` with their own
+  design-time factories. `OpenIddictStoreEnginesTests` compares their models with their migrations, also after an update
+  of the OpenIddict packages.
 
 After the stable release a model change adds a migration with `--add`, which deletes nothing (#1976). The check and
 `ModuleMigrationTests` then have to accept a new migration, but still no change to one that has shipped.
