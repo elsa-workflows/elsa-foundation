@@ -856,7 +856,7 @@ test("workflow toolbar retains publication and draft status", async ({ page }, i
   await publish.click();
   await expect(versionHeading).toHaveText(`Version ${version} is active in default.`, { timeout: 30_000 });
   await confirmation.getByRole("button", { name: "Close", exact: true }).click();
-  await checkHeader();
+  await checkHeader("Published");
 
   await setAutosave(page, false);
   const views = editorViews(page);
