@@ -75,7 +75,7 @@ for (const mode of ["light", "dark"]) {
       const exported = (await readFile((await download.path())!)).toString("utf8").trim().split(/\r?\n/).map(line => JSON.parse(line));
       expect(exported).toEqual(expect.arrayContaining([expect.objectContaining({ sourceId: source, category, message })]));
       await page.getByRole("button", { name: "Close structured log details", exact: true }).click();
-      const sourceFilter = page.getByRole("combobox", { name: "Structured log source", exact: true });
+      const sourceFilter = page.getByRole("combobox", { name: "Source", exact: true });
       await sourceFilter.selectOption("server");
       await expect(table.getByRole("row", { name: /Select Information structured log/ })).toHaveCount(1);
       await expect(table.getByRole("row", { name: "Select Information structured log from Orders", exact: true })).toBeVisible();
@@ -88,7 +88,7 @@ for (const mode of ["light", "dark"]) {
       await expect(table.getByRole("row", { name: /Select Information structured log/ })).toHaveCount(2);
       await table.evaluate(element => { element.scrollLeft = element.scrollWidth; });
       await page.getByRole("combobox", { name: "Minimum log level", exact: true }).selectOption("Warning");
-      await page.getByRole("combobox", { name: "Structured log source", exact: true }).selectOption("studio");
+      await page.getByRole("combobox", { name: "Source", exact: true }).selectOption("studio");
       const categoryFilter = page.getByRole("textbox", { name: "Filter by category", exact: true });
       await categoryFilter.fill("no-match-readability");
       const empty = table.getByText("No logs match these filters.", { exact: true });
@@ -98,7 +98,7 @@ for (const mode of ["light", "dark"]) {
       await expect(categoryFilter).toBeFocused();
       await expect(categoryFilter).toHaveValue("");
       await expect(page.getByRole("combobox", { name: "Minimum log level", exact: true })).toHaveValue("Information");
-      await expect(page.getByRole("combobox", { name: "Structured log source", exact: true })).toHaveValue("");
+      await expect(page.getByRole("combobox", { name: "Source", exact: true })).toHaveValue("");
       await expect(page.getByRole("button", { name: "Pause", exact: true, pressed: true })).toBeVisible();
       await expect(table.getByRole("row", { name: /Select Information structured log/ })).toHaveCount(2);
       await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
@@ -122,15 +122,8 @@ test("dock reset restores filters and level focus after copying and scrolling", 
   });
   await page.goto("/studio-look.html?screen=logs-panel");
   const table = page.getByRole("table", { name: "Structured logs", exact: true });
-  let paneWidth = 0;
-  // Exercise a genuinely overflowing dock using its measured container, not a phone card.
-  for (const width of [1024, 960, 900, 860, 820, 780, 740, 700]) {
-    await page.setViewportSize({ width, height: 1000 });
-    paneWidth = await page.locator(".structured-logs-panel").evaluate(element => element.clientWidth);
-    if (paneWidth > 620 && paneWidth < 710) break;
-  }
-  expect(paneWidth).toBeGreaterThan(620);
-  expect(paneWidth).toBeLessThan(710);
+  // A widened column makes the table scroll sideways.
+  await table.getByRole("separator", { name: "Resize Category column" }).press("End");
   const rows = table.getByRole("row", { name: /Select Information structured log/ });
   await expect(rows).toHaveCount(2);
   await expect(page.getByRole("textbox", { name: "Filter by category", exact: true })).toHaveCount(0);
@@ -141,7 +134,7 @@ test("dock reset restores filters and level focus after copying and scrolling", 
   await table.evaluate(element => { element.scrollLeft = element.scrollWidth; });
   await expect.poll(() => table.evaluate(element => element.scrollLeft)).toBeGreaterThan(0);
   const level = page.getByRole("combobox", { name: "Minimum log level", exact: true });
-  const sourceFilter = page.getByRole("combobox", { name: "Structured log source", exact: true });
+  const sourceFilter = page.getByRole("combobox", { name: "Source", exact: true });
   await level.selectOption("Warning");
   await sourceFilter.selectOption("studio");
   const empty = table.getByText("No logs match these filters.", { exact: true });

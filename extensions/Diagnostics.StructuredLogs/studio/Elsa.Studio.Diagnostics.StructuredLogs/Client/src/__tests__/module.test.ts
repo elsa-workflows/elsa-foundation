@@ -153,7 +153,7 @@ describe("structured logs module", () => {
     const { container, unmount } = await renderPanel(StructuredLogsPage);
     const scenarios = [
       { label: "Minimum log level", value: "Warning", query: "minLevel=Warning" },
-      { label: "Structured log source", value: "server-1", query: "minLevel=Warning&source=server-1" },
+      { label: "Source", value: "server-1", query: "minLevel=Warning&source=server-1" },
       { label: "Filter by category", value: "Elsa.Workflows", query: "minLevel=Warning&category=Elsa.Workflows&source=server-1" }
     ];
     let expectedStreamCount = 1;
