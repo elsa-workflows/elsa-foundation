@@ -38,7 +38,8 @@ internal sealed class OrderChecks(OrderBook orders, IReadOnlyCollection<Scenario
     /// <summary>A run proves something only if most of the work was really done. The run calls this when all orders are closed.</summary>
     public void CheckAmountOfWork()
     {
-        foreach (var (scenario, result) in Results.Where(result => result.Value.Complete <= result.Value.NeverStarted))
+        // A start that may be refused is, if an earlier attempt got no clear answer, counted as one that never started.
+        foreach (var (scenario, result) in Results.Where(result => result.Value.Complete <= (result.Key.MayBeRefused ? 0 : result.Value.NeverStarted)))
             findings.Add("hardly any work", scenario.Name, $"{result.Complete} orders were completed, and {result.NeverStarted} never started.");
     }
 
@@ -50,7 +51,12 @@ internal sealed class OrderChecks(OrderBook orders, IReadOnlyCollection<Scenario
         if (order.Start is not null and not Answer.Refused && steps.All(step => effects.Any(effect => effect.Step == step)))
         {
             var completedAt = steps.Max(step => order[step]!.FirstSeen);
-            if (now - effects.Max(effect => effect.LastSeen) < settings.SlowAfter + order.Scenario.PlannedWait) return;
+            if (now - effects.Max(effect => effect.LastSeen) < settings.SlowAfter + order.Scenario.PlannedWait)
+            {
+                if (now - completedAt < settings.LostAfter + order.Scenario.PlannedWait) return;
+                findings.Add("repeats without end", order.Id, History(order, effects));
+            }
+
             result.Complete++;
             result.Durations.Add(completedAt - order.OpenedAt);
             CheckComplete(order, effects, steps);
@@ -63,7 +69,9 @@ internal sealed class OrderChecks(OrderBook orders, IReadOnlyCollection<Scenario
             CheckIncomplete(order, effects, result);
         }
 
-        result.RepeatedEffects += effects.Sum(effect => effect.Deliveries - 1);
+        var repeated = effects.Sum(effect => effect.Deliveries - 1);
+        if (repeated > 0 && settings.Faults == EnduranceSettings.NoFaults) findings.Add("repeated without a fault", order.Id, History(order, effects));
+        result.RepeatedEffects += repeated;
         orders.Close(order);
     }
 
@@ -87,6 +95,7 @@ internal sealed class OrderChecks(OrderBook orders, IReadOnlyCollection<Scenario
         {
             case Answer.Refused:
                 result.Refused++;
+                if (!order.Scenario.MayBeRefused) findings.Add("wrong refusal", order.Id, "Nothing excludes this start.");
                 if (effects.Count > 0) findings.Add("refused but started", order.Id, History(order, effects));
                 break;
             case Answer.Unknown when effects.Count == 0:
@@ -100,5 +109,5 @@ internal sealed class OrderChecks(OrderBook orders, IReadOnlyCollection<Scenario
     }
 
     private static string History(Order order, IReadOnlyList<Effect> effects) =>
-        $"Start at {order.OpenedAt:HH:mm:ss}: {order.Start?.ToString() ?? "no answer"}. Effects: {string.Join(", ", effects.Select(effect => $"{effect.Step} at {effect.FirstSeen:HH:mm:ss}"))}.";
+        $"Start at {order.OpenedAt:HH:mm:ss}: {order.Start?.ToString() ?? "no answer"}. Effects: {string.Join(", ", effects.Select(effect => $"{effect.Step} at {effect.FirstSeen:HH:mm:ss}{(effect.Deliveries > 1 ? $" ({effect.Deliveries} times)" : "")}"))}.";
 }

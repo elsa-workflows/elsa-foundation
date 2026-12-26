@@ -11,7 +11,8 @@ internal sealed class Heartbeat : Scenario
     private static readonly TimeSpan LongestSilence = TimeSpan.FromMinutes(2);
 
     private DateTimeOffset _publishedAt;
-    private DateTimeOffset _latest;
+    private DateTimeOffset _heardAt;
+    private DateTimeOffset _latestChecked;
     private int _count;
 
     public override string Name => "heartbeat";
@@ -19,7 +20,7 @@ internal sealed class Heartbeat : Scenario
 
     public override async Task PublishAsync(ElsaClient elsa, Uri effects)
     {
-        _publishedAt = DateTimeOffset.UtcNow;
+        _publishedAt = _heardAt = DateTimeOffset.UtcNow;
         await elsa.PublishAsync(Name, new Workflow(effects, Name));
     }
 
@@ -27,15 +28,17 @@ internal sealed class Heartbeat : Scenario
 
     public override IReadOnlyCollection<string> Steps(Order order) => ["beat"];
 
-    // An order stays open for longer than the longest silence, so one of the open orders shows that the timer is alive.
-    public override string? CheckProgress(IReadOnlyCollection<Order> open, DateTimeOffset now) =>
-        now - _publishedAt > LongestSilence && open.All(order => now - order.OpenedAt > LongestSilence) ? $"The timer was silent for {LongestSilence} at {now:HH:mm:ss}." : null;
+    public override string? CheckProgress(IReadOnlyCollection<Order> open, DateTimeOffset now)
+    {
+        _heardAt = open.Select(order => order.OpenedAt).Append(_heardAt).Max();
+        return now - _heardAt > LongestSilence ? $"The timer is silent since {_heardAt:HH:mm:ss}." : null;
+    }
 
     public override IEnumerable<string> Check(Order order)
     {
         _count++;
-        if (order.OpenedAt > _latest) _latest = order.OpenedAt;
-        var due = (int)((_latest - _publishedAt) / Interval) + 1;
+        if (order.OpenedAt > _latestChecked) _latestChecked = order.OpenedAt;
+        var due = (int)((_latestChecked - _publishedAt) / Interval) + 1;
         if (_count > due) yield return $"The timer started {_count} runs, but was due only {due} times.";
     }
 

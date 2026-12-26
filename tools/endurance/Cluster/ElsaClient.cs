@@ -55,7 +55,7 @@ internal sealed class ElsaClient(IReadOnlyList<ElsaHost> hosts) : IDisposable
     /// Starts a run through the API. The idempotency key makes it safe to ask again after an unclear answer, so this keeps asking
     /// until the cluster gives a clear one.
     /// </summary>
-    /// <returns>The answer, and the id of the run when it was accepted. Only a singleton that is already running is refused.</returns>
+    /// <returns>The answer, and the id of the run when it was accepted. A start is only refused because another run excludes it.</returns>
     public async Task<(Answer Answer, string? RunId)> StartAsync<TRequest>(PublishedWorkflow workflow, TRequest request, string idempotencyKey, CancellationToken cancellationToken)
     {
         // A refusal says nothing about an earlier request that got no clear answer: that one can still start a run.
@@ -137,6 +137,12 @@ internal sealed class ElsaClient(IReadOnlyList<ElsaHost> hosts) : IDisposable
         while (true)
         {
             var ready = hosts.Where(host => host.IsReady).ToArray();
+            if (ready.Length == 0)
+            {
+                await Task.Delay(TimeSpan.FromSeconds(1), cancellationToken);
+                continue;
+            }
+
             var host = ready[Random.Shared.Next(ready.Length)];
             try
             {

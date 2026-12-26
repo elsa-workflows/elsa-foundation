@@ -20,6 +20,9 @@ internal abstract class Scenario
     /// <summary>The waits that the workflow itself plans. An order can't be called stuck before they are over.</summary>
     public virtual TimeSpan PlannedWait => TimeSpan.Zero;
 
+    /// <summary>Whether Elsa may refuse a start, because another run excludes it.</summary>
+    public virtual bool MayBeRefused => false;
+
     public abstract Task PublishAsync(ElsaClient elsa, Uri effects);
 
     /// <summary>Gives one order to the cluster, and sets <see cref="Order.Start"/> once the answer is known.</summary>

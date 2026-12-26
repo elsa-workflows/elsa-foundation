@@ -3,6 +3,9 @@ namespace Elsa.Endurance;
 /// <summary>What a run does. Every property is an option on the command line, such as <c>--duration 01:00:00</c>.</summary>
 internal sealed record EnduranceSettings
 {
+    public const string AllFaults = "all";
+    public const string NoFaults = "none";
+
     /// <summary>The Essentials image to test, such as <c>elsaworkflows/elsa-essentials-host:4.0.0</c>.</summary>
     public required string Image { get; init; }
 
@@ -18,7 +21,7 @@ internal sealed record EnduranceSettings
     public double Rate { get; init; } = 10;
 
     /// <summary><c>all</c>, <c>none</c>, or the one to repeat as the event log names it, such as <c>postgres hangs</c>.</summary>
-    public string Faults { get; init; } = "all";
+    public string Faults { get; init; } = AllFaults;
 
     /// <summary>Decides which faults happen, when and to which host.</summary>
     public int Seed { get; init; } = Random.Shared.Next();

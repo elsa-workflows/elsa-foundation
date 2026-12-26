@@ -66,6 +66,9 @@ internal sealed class DatabaseLink : IDisposable
             if (_cut) return;
             await database.ConnectAsync(IPAddress.Loopback, _databasePort);
             await Task.WhenAny(PumpAsync(host, database), PumpAsync(database, host));
+
+            // A silent network doesn't tell one side that the other one closed the connection either.
+            await _flowing.Task;
         }
         catch (Exception broken) when (broken is SocketException or ObjectDisposedException) { }
         finally

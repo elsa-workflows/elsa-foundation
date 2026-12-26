@@ -24,14 +24,12 @@ internal sealed class EngineDatabase(PostgresServer postgres, Findings findings)
         UNION ALL SELECT 'waits', count(*) FROM elsa_engine_subscription
         """;
 
+    // One host can have several owners. Their names differ only in the number at the end.
     private const string WorkingHosts = """
-        SELECT count(*) FROM elsa_engine_node node
-        WHERE "LeaseUntil" > @now AND EXISTS (SELECT 1 FROM elsa_engine_partition part WHERE part."Owner" = node."Id")
+        SELECT count(DISTINCT regexp_replace(node."Id", '-local-\d+$', ''))
+        FROM elsa_engine_node node JOIN elsa_engine_partition part ON part."Owner" = node."Id"
+        WHERE node."LeaseUntil" > @now
         """;
-
-    private static readonly TimeSpan LongestAbsence = TimeSpan.FromMinutes(15);
-
-    private DateTimeOffset _allWorkedAt = DateTimeOffset.UtcNow;
 
     /// <summary>Waits until the run listens to an event, which is the moment from which it may not miss one.</summary>
     public async Task WaitForSubscriptionAsync(string runId, CancellationToken cancellationToken)
@@ -58,15 +56,7 @@ internal sealed class EngineDatabase(PostgresServer postgres, Findings findings)
         foreach (var (kind, count) in (leftovers ?? []).Where(leftover => leftover.Count > 0)) findings.Add("leftover", kind, $"{count} left after every order ended.");
     }
 
-    /// <summary>
-    /// Looks for a host that does not take part. Some host is down or cut off most of the time, but now and then all of them have to
-    /// own a share of the work at once.
-    /// </summary>
-    public async Task FindIdleHostsAsync(int hosts, CancellationToken cancellationToken)
-    {
-        var working = await postgres.Engine.ReadAsync(WorkingHosts, row => row.GetInt64(0), cancellationToken, ("now", DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()));
-        if (working is [var count] && count >= hosts) _allWorkedAt = DateTimeOffset.UtcNow;
-        if (DateTimeOffset.UtcNow - _allWorkedAt > LongestAbsence)
-            findings.Add("host takes no part", $"since {_allWorkedAt:yyyy-MM-dd HH:mm}", $"At no moment in {LongestAbsence} did all {hosts} hosts own work.");
-    }
+    /// <summary>Counts the hosts that own a share of the work at this moment.</summary>
+    public async Task<long> CountWorkingHostsAsync(CancellationToken cancellationToken) =>
+        await postgres.Engine.ReadAsync(WorkingHosts, row => row.GetInt64(0), cancellationToken, ("now", DateTimeOffset.UtcNow.ToUnixTimeMilliseconds())) is [var count] ? count : 0;
 }

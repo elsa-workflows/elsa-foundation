@@ -32,9 +32,9 @@ internal sealed class PostgresServer : IAsyncDisposable
     public static async Task<PostgresServer> StartAsync(string image, bool sharedDatabase)
     {
         var port = FreePort.Find();
-        await Command.RunAsync("docker", "run", "--detach", "--name", ContainerName(port), "--publish", $"127.0.0.1:{port}:5432",
+        await Command.RunAsync("docker", "run", "--detach", "--name", ContainerName(port), "--network", "host", "--env", $"PGPORT={port}",
             "--env", $"POSTGRES_PASSWORD={Password}", "--env", "POSTGRES_DB=elsa", "--shm-size", "256m",
-            image, "-c", "max_connections=400", "-c", "shared_buffers=512MB");
+            image, "-c", "listen_addresses=127.0.0.1", "-c", "max_connections=600", "-c", "shared_buffers=512MB");
         var server = new PostgresServer(port, sharedDatabase);
         try
         {

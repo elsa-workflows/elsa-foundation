@@ -8,6 +8,9 @@ namespace Elsa.Endurance.Checks;
 /// <summary>Measures what has to stay flat: the memory, threads, files and connections of each host, and the size of each table.</summary>
 internal sealed class ResourceMonitor(ElsaCluster cluster, PostgresServer postgres, OrderBook orders, EnduranceSettings settings, Findings findings) : IDisposable
 {
+    // Elsa keeps a small row of every deleted run in these tables for a week, so in a shorter run they only grow.
+    private static readonly string[] KeepRowsForAWeek = ["elsa_engine_actor", "elsa_runtime_kernel_schedule_occurrence"];
+
     private readonly StreamWriter _file = Create(Path.Combine(settings.Output, "resources.csv"));
 
     /// <summary>The measurements by name, such as <c>host-a memory (MB)</c>.</summary>
@@ -61,7 +64,7 @@ internal sealed class ResourceMonitor(ElsaCluster cluster, PostgresServer postgr
         var tables = await database.ReadAsync("""
             SELECT relname, pg_total_relation_size(relid) / 1024.0 / 1024.0 FROM pg_stat_user_tables
             """, row => (Name: row.GetString(0), Size: row.GetDouble(1)), cancellationToken);
-        foreach (var (name, size) in tables ?? []) Add($"{name} (MB)", size, slack: 20);
+        foreach (var (name, size) in tables ?? []) Add($"{name} (MB)", size, slack: KeepRowsForAWeek.Contains(name) ? double.PositiveInfinity : 20);
     }
 
     private void Add(string name, double value, double slack)

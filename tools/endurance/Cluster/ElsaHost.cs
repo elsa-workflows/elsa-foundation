@@ -8,6 +8,9 @@ internal sealed class ElsaHost : IAsyncDisposable
     // The exit code of a container that did not stop in time and was killed.
     private const int Killed = 137;
 
+    // With the settings that PostgreSQL comes with it takes up to two hours. The test needs the connections back earlier.
+    private static readonly TimeSpan SilentSessionsLast = TimeSpan.FromMinutes(10);
+
     private readonly EnduranceSettings _settings;
     private readonly HostConfiguration _configuration;
     private readonly PostgresServer _postgres;
@@ -28,13 +31,12 @@ internal sealed class ElsaHost : IAsyncDisposable
 
     public string Name { get; }
     public Uri Address { get; }
-    public DatabaseLink Database { get; }
+    public DatabaseLink Database { get; private set; }
 
     /// <summary>Whether a load balancer sends requests here. It notices a stopped host, but not one that hangs.</summary>
     public bool IsReady { get; private set; }
 
-    /// <summary>Whether the host ended although nobody asked it to.</summary>
-    public bool HasFailed => IsReady && _process!.HasExited;
+    public bool IsRunning => IsReady && !_process!.HasExited;
 
     /// <summary>
     /// Starts a new container, which has only its host id in common with the one before it, and waits until it can work. A host that doesn't reach
@@ -62,6 +64,19 @@ internal sealed class ElsaHost : IAsyncDisposable
         IsReady = false;
         await Command.RunAsync("docker", "rm", "--force", _container);
         await _process!.WaitForExitAsync();
+    }
+
+    /// <summary>
+    /// Ends the host and its network at once, as when the machine loses power. Nothing tells PostgreSQL, so it keeps the sessions of
+    /// the host, and what they have locked, until its own network gives up.
+    /// </summary>
+    public async Task LosePowerAsync()
+    {
+        var lost = Database;
+        lost.Freeze();
+        await KillAsync();
+        Database = new DatabaseLink(_postgres.Port);
+        _ = Task.Delay(SilentSessionsLast).ContinueWith(_ => lost.Dispose(), TaskScheduler.Default);
     }
 
     /// <summary>Asks the host to stop, as a deployment does.</summary>

@@ -12,6 +12,7 @@ internal sealed class Singleton : Scenario
     private PublishedWorkflow _workflow = null!;
 
     public override string Name => "singleton";
+    public override bool MayBeRefused => true;
     public override TimeSpan PlannedWait => TimeSpan.FromSeconds(3);
 
     public override async Task PublishAsync(ElsaClient elsa, Uri effects) => _workflow = await elsa.PublishAsync(Name, new Workflow(effects, PlannedWait));
