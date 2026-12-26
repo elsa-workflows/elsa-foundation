@@ -3,6 +3,7 @@ import { errors, expect, type Locator, type Page, type TestInfo } from "@playwri
 import { studioBackendLink } from "./studioBackendLink";
 import { runStatus } from "./runStatus";
 import { executeWorkflow } from "./executeWorkflow.mjs";
+import { chooseFieldAction, fieldMenu } from "../fieldMenu";
 import { expectSaved, openInspector, reviewPublication } from "../workflowEditor";
 
 type Capture = (page: Page, info: TestInfo, name: string) => Promise<void>;
@@ -105,7 +106,7 @@ export async function chooseDataJourney(page: Page, info: TestInfo, capture: Cap
     else await expect(chooser().getByRole("listbox")).not.toHaveAttribute("aria-busy", "true");
     await capture(page, info, name);
   }
-  const trigger = () => page.getByRole("button", { name: "Choose data for Text", exact: true });
+  const trigger = () => fieldMenu(page, "Text");
   const chooser = () => page.getByRole("dialog", { name: "Choose data for Text", exact: true });
   const option = (producer: string, output: string): Locator => {
     if (!enhanced) return chooser().getByRole("group", { name: producer, exact: true }).getByRole("option", { name: new RegExp(`^${output}`) });
@@ -150,7 +151,7 @@ export async function chooseDataJourney(page: Page, info: TestInfo, capture: Cap
   // Top-level Flowchart: the same choice, saved, reopened, published and run.
   const flow = await seed("flowchart", flowchart([["producer", "consumer"], ["consumer", "observed"]], [timer("producer"), observer, observed]));
   await openConsumer(flow.definition.id);
-  await trigger().click();
+  await chooseFieldAction(page, "Text", "Choose data…");
   await option("Timer", "Interval").click();
   await expect.poll(() => storedText(flow.draftId), { timeout: 30_000 }).toEqual(outputBinding("producer", "Result"));
   await openConsumer(flow.definition.id);
@@ -160,7 +161,7 @@ export async function chooseDataJourney(page: Page, info: TestInfo, capture: Cap
   // A producer on a Flowchart loop is listed with one shared reason and cannot be chosen.
   const loop = await seed("loop", flowchart([["producer", "consumer"], ["consumer", "producer"]]));
   await openConsumer(loop.definition.id);
-  await trigger().click();
+  await chooseFieldAction(page, "Text", "Choose data…");
   const loopGroup = chooser().getByRole("group", { name: enhanced ? "Activity outputs" : "Timer", exact: true });
   const blocked = loopGroup.getByRole("option");
   await expect(blocked).toHaveCount(2);
@@ -194,6 +195,8 @@ export async function chooseDataJourney(page: Page, info: TestInfo, capture: Cap
   const twice = await seed("keyboard", sequence([timer("producer"), timer("second"), observer]));
   await openConsumer(twice.definition.id);
   await trigger().focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("menuitem", { name: /^Choose data/ })).toBeFocused();
   await page.keyboard.press("Enter");
   // Nearest producer first; same-named producers are told apart by their node id.
   const second = enhanced ? chooser().getByRole("option").filter({ has: page.locator(".wf-data-chooser-option-label", { hasText: /^Timer ›/ }) }).filter({ hasText: "second" })
@@ -280,7 +283,7 @@ export async function activityDataCapabilityControl(page: Page, info: TestInfo, 
     support.line()
   ]));
   await support.open(capable);
-  await support.trigger().click();
+  await chooseFieldAction(page, "Text", "Choose data…");
   await expect(support.chooser().getByRole("option").first()).toBeFocused();
   if (enhanced) await expect(support.chooser().locator(".wf-data-members")).toBeVisible();
   else {
@@ -290,7 +293,7 @@ export async function activityDataCapabilityControl(page: Page, info: TestInfo, 
     await expect(support.chooser().getByRole("textbox", { name: "Member name", exact: true })).toHaveCount(0);
   }
   await capture(page, info, "capability-control");
-  await page.keyboard.press("Escape"); await expect(support.chooser()).toHaveCount(0); await expect(support.trigger()).toBeFocused();
+  await page.keyboard.press("Escape"); await expect(support.chooser()).toHaveCount(0); await expect(support.menu()).toBeFocused();
   expect(await support.stored(capable)).toBeNull();
   await support.assertComposition("Activity output…");
   const retained = await support.saved(capable);

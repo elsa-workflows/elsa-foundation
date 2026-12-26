@@ -7,6 +7,8 @@ import { ActivityOutputsPanel } from "../ActivityOutputsPanel";
 import { canonicalizeStateForWire } from "../../workflow-model/activityInputWire";
 import { InspectorPanel } from "../InspectorPanel";
 import type { ActivityNode, VisibleVariableView } from "../../workflow-model/workflowTypes";
+import { chooseFieldAction } from "../../__tests__/fieldMenu";
+import { fieldMenuTrigger } from "../FieldMenu";
 
 let active: { root: Root; container: HTMLElement } | null = null;
 
@@ -235,7 +237,7 @@ describe("ActivityOutputsPanel capture editor", () => {
 
   it("hides the conversion control until a variable is captured", () => {
     const container = render(panel(readLineNode, vi.fn()));
-    expect(container.querySelector(".wf-output-row .wf-conversion-toggle")).toBeNull();
+    expect(fieldMenuTrigger(container.querySelector(".wf-output-row"))).toBeNull();
   });
 
   it("shows the conversion control once a variable is captured and writes the chosen mode", async () => {
@@ -244,9 +246,7 @@ describe("ActivityOutputsPanel capture editor", () => {
     const node: ActivityNode = { ...readLineNode, Result: { target: { referenceKey: "line", declaringScopeId: "workflow" } } };
     const container = render(panel(node, onChange));
 
-    const toggle = container.querySelector<HTMLButtonElement>(".wf-output-row .wf-conversion-toggle")!;
-    expect(toggle).toBeTruthy();
-    click(toggle);
+    chooseFieldAction(container.querySelector(".wf-output-row")!, "Show conversion");
 
     const trigger = container.querySelector<HTMLButtonElement>(".wf-output-row .wf-conversion-control .wf-syntax-picker-trigger")!;
     expect(trigger).toBeTruthy();
@@ -269,7 +269,7 @@ describe("ActivityOutputsPanel capture editor", () => {
     const target = { referenceKey: "line", declaringScopeId: "workflow" };
     const container = render(panel({ ...readLineNode, Result: { target } }, onChange));
 
-    click(container.querySelector<HTMLButtonElement>(".wf-output-row .wf-sensitive-toggle")!);
+    chooseFieldAction(container.querySelector(".wf-output-row")!, "Mark as sensitive");
 
     expect(onChange).toHaveBeenCalledWith(expect.objectContaining({ Result: { target, argumentExtras: { isSensitive: true } } }));
   });

@@ -9,6 +9,7 @@ import { createActivityNode } from "../../workflow-model/workflowAdapter";
 import { readIntrinsicDescriptor } from "../../workflow-model/intrinsicActivities";
 import type { ActivityNode, VisibleVariableView } from "../../workflow-model/workflowTypes";
 import { setOutputActivity, setVariableActivity } from "../../__tests__/fixtures";
+import { chooseFieldAction } from "../../__tests__/fieldMenu";
 
 let active: { root: Root; container: HTMLElement } | null = null;
 
@@ -73,8 +74,7 @@ function renderInspector(activity: typeof setVariableActivity, node: ActivityNod
 
 function openValueConversion(container: HTMLElement) {
   const row = container.querySelector<HTMLElement>('[role="group"][aria-label="Value property"]')!;
-  const toggle = row.querySelector<HTMLButtonElement>(".wf-conversion-toggle")!;
-  flushSync(() => toggle.click());
+  chooseFieldAction(row, "Show conversion");
   return row;
 }
 

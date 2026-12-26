@@ -6,6 +6,7 @@ export * from "./RevealToggle";
 export * from "./AdvancedSection";
 export * from "./TechnicalDetails";
 export * from "./OverflowMenu";
+export * from "./ContextMenu";
 export * from "./ExpressionToggle";
 export * from "./PeerViewSwitch";
 export * from "./menuNavigation";

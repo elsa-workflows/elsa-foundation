@@ -1,5 +1,4 @@
-import { useId, type Ref } from "react";
-import { Link2 } from "lucide-react";
+import { useId } from "react";
 import type { StudioActivityInputDescriptor } from "@elsa-workflows/studio-sdk";
 import { readPortableExpressionDefinition, withLiteralValue, type PortableExpressionDefinitionValue, type WrappedActivityInputValue } from "../activity-properties/activityProperties";
 import type { WorkflowInput } from "../workflow-model/workflowTypes";
@@ -177,38 +176,10 @@ interface WorkflowInputArgumentBindingsProps {
   wrapped: WrappedActivityInputValue;
   disabled: boolean;
   expanded: boolean;
-  bindingsId: string;
   onChange(value: WrappedActivityInputValue): void;
   onDirectInputSelect?(input: WorkflowInput): void;
   onExpandedChange(expanded: boolean): void;
   onEscape(): void;
-}
-
-interface WorkflowInputArgumentBindingsToggleProps {
-  inputBindingTarget: "name" | "referenceKey";
-  count: number;
-  expanded: boolean;
-  controls: string;
-  onClick(): void;
-  buttonRef: Ref<HTMLButtonElement>;
-}
-
-export function WorkflowInputArgumentBindingsToggle({ inputBindingTarget, count, expanded, controls, onClick, buttonRef }: WorkflowInputArgumentBindingsToggleProps) {
-  const label = `${inputBindingTarget === "referenceKey" ? "Activity" : "Workflow"} input bindings`;
-  return (
-    <button
-      ref={buttonRef}
-      type="button"
-      className={`wf-input-bindings-toggle${expanded || count > 0 ? " authored" : ""}`}
-      aria-label={`${label}${count > 0 ? ` (${count})` : ""}`}
-      title={label}
-      aria-expanded={expanded}
-      aria-controls={controls}
-      onClick={onClick}
-    >
-      <Link2 size={13} />
-    </button>
-  );
 }
 
 export function WorkflowInputArgumentBindings({
@@ -221,7 +192,6 @@ export function WorkflowInputArgumentBindings({
   wrapped,
   disabled,
   expanded,
-  bindingsId,
   onChange,
   onDirectInputSelect,
   onExpandedChange,
@@ -239,7 +209,6 @@ export function WorkflowInputArgumentBindings({
 
   return (
     <div
-      id={bindingsId}
       className="wf-js-input-bindings wf-js-input-bindings-content"
       hidden={!expanded}
       onKeyDown={event => {

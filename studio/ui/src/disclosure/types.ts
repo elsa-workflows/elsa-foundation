@@ -41,6 +41,10 @@ export interface OverflowMenuAction {
   describedBy?: string;
   icon?: ReactNode;
   detail?: ReactNode;
+  /** What the action does, in one line below its label. A screen reader then leaves out `detail` and `value`. */
+  description?: ReactNode;
+  /** The keys that do the same without the menu, such as "Mod+C". "Mod" is Ctrl, or Command on a Mac. The menu only shows them. */
+  shortcut?: string;
   selection?: { type: "checkbox" | "radio"; checked: boolean };
   /** Toggle-style item rendered as `menuitemcheckbox`; unlike `selection`, activating it closes the menu. */
   checked?: boolean;

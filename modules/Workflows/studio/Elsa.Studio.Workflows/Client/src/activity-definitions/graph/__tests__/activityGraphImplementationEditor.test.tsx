@@ -23,6 +23,8 @@ import { activityDragDataType } from "../../../editor/constants";
 import { setDialogs } from "../../../shared/dialogs";
 import type { ActivityCatalogItem, ActivityNode } from "../../../workflow-model/workflowTypes";
 import { bpmnActivity, flowchartActivity, ifActivity, ifNode, whileActivity, whileNode, sequenceActivity, sequenceNode, setOutputActivity } from "../../../__tests__/fixtures";
+import { chooseFieldAction } from "../../../__tests__/fieldMenu";
+import { fieldMenuTrigger } from "../../../activity-properties/FieldMenu";
 
 vi.mock("../../activityDesignApi", () => ({
   useWorkflowActivities: () => ({
@@ -455,7 +457,7 @@ describe("ActivityGraphImplementationEditor shared designer", () => {
     });
   });
 
-  it("renders Activity Definition input bindings as a compact tool beside conversion", async () => {
+  it("renders Activity Definition input bindings when its field menu asks for them", async () => {
     expressionDescriptors = [{ type: "JavaScript", displayName: "JavaScript", editingMode: "text" }];
     catalogItems = [flowchartCatalogItem(), inputLeafCatalogItem()];
     const rendered = renderDesigner({
@@ -491,15 +493,10 @@ describe("ActivityGraphImplementationEditor shared designer", () => {
     click(rendered.container.querySelector("[data-graph-node-id='write-line-1']")!);
     await vi.waitFor(() => expect(rendered.container.querySelector(".wf-js-input-bindings")).not.toBeNull());
 
-    const bindingDisclosure = rendered.container.querySelector<HTMLButtonElement>(".studio-field-caption-actions .wf-input-bindings-toggle");
-    expect(bindingDisclosure?.getAttribute("aria-label")).toBe("Activity input bindings (1)");
-    expect(bindingDisclosure?.getAttribute("aria-expanded")).toBe("false");
-    expect(bindingDisclosure?.closest(".studio-field-caption-actions")?.querySelector(".wf-conversion-toggle")).not.toBeNull();
     const bindings = rendered.container.querySelector<HTMLElement>(".wf-js-input-bindings");
     expect(bindings?.hidden).toBe(true);
     expect(rendered.container.querySelector(".wf-js-input-binding-list")).toBeNull();
-    click(bindingDisclosure!);
-    expect(bindingDisclosure?.getAttribute("aria-expanded")).toBe("true");
+    chooseFieldAction(rendered.container, "Show activity input bindings");
     expect(bindings?.hidden).toBe(false);
     const addInputField = rendered.container.querySelector(".wf-js-input-binding-add");
     const boundInputs = rendered.container.querySelector(".wf-js-input-binding-list");
@@ -509,8 +506,8 @@ describe("ActivityGraphImplementationEditor shared designer", () => {
     const addInput = addInputField!.querySelector<HTMLSelectElement>("select")!;
     addInput.focus();
     flushSync(() => addInput.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })));
-    expect(bindingDisclosure?.getAttribute("aria-expanded")).toBe("false");
-    expect(document.activeElement).toBe(bindingDisclosure);
+    expect(bindings?.hidden).toBe(true);
+    expect(document.activeElement).toBe(fieldMenuTrigger(rendered.container));
   });
 
   it("binds a public graph input directly without JavaScript and confirms replacing authored values", async () => {
@@ -541,8 +538,7 @@ describe("ActivityGraphImplementationEditor shared designer", () => {
     });
 
     click(rendered.container.querySelector("[data-graph-node-id='write-line-1']")!);
-    const bindingDisclosure = rendered.container.querySelector<HTMLButtonElement>(".wf-input-bindings-toggle")!;
-    click(bindingDisclosure);
+    chooseFieldAction(rendered.container, "Show activity input bindings");
     const picker = rendered.container.querySelector<HTMLSelectElement>(".wf-js-input-binding-add select")!;
     change(picker, "customer-id");
     expect(rendered.container.querySelector('[role="alertdialog"]')?.textContent).toContain("replace the current value");
@@ -1172,8 +1168,9 @@ describe("ActivityGraphImplementationEditor declared output targets", () => {
     const expectedType = () => rendered.container.querySelector(".wf-conversion-expected-type")?.textContent ?? "";
     expect(picker().value).toBe("Sum");
     expect(picker().disabled).toBe(false);
-    const conversionToggle = rendered.container.querySelector<HTMLButtonElement>(".wf-conversion-toggle")!;
-    flushSync(() => conversionToggle.click());
+    // The value's editor loads on demand and replaces the row once.
+    await new Promise(resolve => setTimeout(resolve));
+    chooseFieldAction(rendered.container, "Show conversion");
     expect(expectedType()).toContain("Double");
     flushSync(() => rendered.root.render(<ActivityGraphImplementationEditor {...props} contract={{ contractSchemaVersion: "1", outcomes: [], outputs: [{ ...output, type: { alias: "Boolean", collectionKind: "Single" } }] }} />));
     expect(expectedType()).toContain("Boolean");

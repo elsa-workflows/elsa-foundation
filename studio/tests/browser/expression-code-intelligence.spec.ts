@@ -63,9 +63,10 @@ test("the activity inspector preserves a JavaScript session across compact, expa
   // With help dismissed, Escape now arms the documented Escape-then-Tab exit.
   await page.keyboard.press("Escape");
   await page.keyboard.press("Tab");
-  await expect(syntax).toBeFocused();
+  const expand = page.getByRole("button", { name: "Open expanded Path editor" });
+  await expect(expand).toBeFocused();
 
-  await page.getByRole("button", { name: "Open expanded Path editor" }).click();
+  await expand.click();
   const dialog = page.getByRole("dialog", { name: "Path" });
   await expect(dialog).toBeVisible();
   await expect(dialog.locator(".studio-code-editor-rich-expanded .cm-gutters")).toBeVisible();
@@ -158,13 +159,12 @@ for (const width of [390, 900]) {
       const feedbackBox = (await feedback.boundingBox())!;
       for (const control of [syntax, expand]) {
         const box = (await control.boundingBox())!;
-        if (control === syntax) expect(box.width).toBeLessThanOrEqual(40);
         expect(box.y).toBeGreaterThanOrEqual(editorBox.y);
         expect(box.y + box.height).toBeLessThanOrEqual(editorBox.y + editorBox.height + 1);
         expect(box.y + box.height).toBeLessThanOrEqual(feedbackBox.y);
       }
       const scrollerBox = (await page.locator(".studio-code-editor-rich-compact .cm-scroller").boundingBox())!;
-      expect(scrollerBox.x + scrollerBox.width).toBeLessThanOrEqual((await syntax.boundingBox())!.x);
+      expect(scrollerBox.x + scrollerBox.width).toBeLessThanOrEqual((await expand.boundingBox())!.x);
     }
   });
 }

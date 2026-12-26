@@ -1,10 +1,15 @@
 import React, { Children, cloneElement, createContext, forwardRef, isValidElement, useContext, useId } from "react";
 
-const FieldAdornments = createContext<{ trailing?: React.ReactNode; caption?: React.ReactNode } | null>(null);
+const FieldAdornments = createContext<{ trailing?: React.ReactNode; labelHidden?: boolean } | null>(null);
 
 /** Supplies host actions to the single shared field owned by an opaque scalar editor. */
-export function StudioFieldAdornmentProvider({ trailing, caption, children }: { trailing?: React.ReactNode; caption?: React.ReactNode; children: React.ReactNode }) {
-  return <FieldAdornments.Provider value={{ trailing, caption }}>{children}</FieldAdornments.Provider>;
+export function StudioFieldAdornmentProvider({ trailing, labelHidden, children }: {
+  trailing?: React.ReactNode;
+  /** The host shows the label itself. The field keeps it for assistive technology. */
+  labelHidden?: boolean;
+  children: React.ReactNode;
+}) {
+  return <FieldAdornments.Provider value={{ trailing, labelHidden }}>{children}</FieldAdornments.Provider>;
 }
 
 type ControlAttributes = {
@@ -42,10 +47,9 @@ export const StudioFormField = forwardRef<HTMLDivElement, FieldProps & {
   const descriptionId = hint || error ? `${id}-help` : undefined;
   return <FieldAdornments.Provider value={null}><div {...rest} ref={ref} className={`studio-field studio-form-field${className ? ` ${className}` : ""}`} data-invalid={Boolean(error)} data-disabled={Boolean(disabled)}>
     <fieldset className="studio-form-control" role="presentation">
-      <legend className="studio-form-legend">
+      <legend className="studio-form-legend" data-hidden={hostAdornments?.labelHidden}>
         <label id={labelId} htmlFor={id} className="studio-field-label">{label}</label>
         {meta ? <>{" "}<span className="studio-field-meta">{meta}</span></> : null}
-        {hostAdornments?.caption ? <span className="studio-field-caption-actions">{hostAdornments.caption}</span> : null}
       </legend>
       <div className="studio-form-body" data-leading={Boolean(leading)} data-trailing={Boolean(fieldTrailing)}>
         {leading ? <div className="studio-form-adornment">{leading}</div> : null}
@@ -109,8 +113,7 @@ export const StudioField = forwardRef<HTMLDivElement, Omit<FieldProps, "hint"> &
     return <FieldAdornments.Provider value={null}><div {...rest} ref={ref} className={`studio-field studio-choice-field${className ? ` ${className}` : ""}`}>
       <div className="studio-choice-control">
         {Children.map(children, child => containsControl(child, choice) ? decorateControl(child, choice, attributes) : null)}
-        <label id={labelId} htmlFor={id}>{label}</label>{meta}
-        {hostAdornments?.caption ? <span className="studio-field-caption-actions">{hostAdornments.caption}</span> : null}
+        <label id={labelId} htmlFor={id} data-hidden={hostAdornments?.labelHidden}>{label}</label>{meta}
         {fieldTrailing ? <div className="studio-form-adornment">{fieldTrailing}</div> : null}
       </div>
       {Children.map(children, child => containsControl(child, choice) ? null : child)}
@@ -145,9 +148,8 @@ export const StudioField = forwardRef<HTMLDivElement, Omit<FieldProps, "hint"> &
   }
   const descriptionId = description || error ? `${generatedId}-help` : undefined;
   return <FieldAdornments.Provider value={null}><div {...rest} ref={ref} className={`studio-field studio-field-group${className ? ` ${className}` : ""}`}>
-    {/* Named by the label alone, because the legend also holds the buttons of the caption. */}
     <fieldset className="studio-form-control" aria-labelledby={labelId ?? generatedId} aria-describedby={descriptionId}>
-      <legend className="studio-form-legend"><span id={labelId ?? generatedId} className="studio-field-label">{label}</span>{meta}{hostAdornments?.caption ? <span className="studio-field-caption-actions">{hostAdornments.caption}</span> : null}</legend>
+      <legend className="studio-form-legend" data-hidden={hostAdornments?.labelHidden}><span id={labelId ?? generatedId} className="studio-field-label">{label}</span>{meta}</legend>
       <div className="studio-form-body">
         <div className="studio-form-value"><div className="studio-form-group-content">{children}</div></div>
         {fieldTrailing ? <div className="studio-form-adornment">{fieldTrailing}</div> : null}

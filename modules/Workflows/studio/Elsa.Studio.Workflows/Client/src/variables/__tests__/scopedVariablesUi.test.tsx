@@ -7,6 +7,7 @@ import { ActivityPropertiesPanel } from "../../activity-properties/ActivityPrope
 import { VariablesEditor } from "../../editor/WorkflowPropertiesView";
 import { variableReferenceContribution } from "../variableReferenceContribution";
 import type { ActivityNode, VisibleVariableView } from "../../workflow-model/workflowTypes";
+import { chooseFieldAction } from "../../__tests__/fieldMenu";
 
 let active: { root: Root; container: HTMLElement } | null = null;
 
@@ -135,7 +136,7 @@ describe("variable picker", () => {
     const options = [...container.querySelectorAll<HTMLOptionElement>("optgroup option")];
     expect(options).toHaveLength(2);
     expect(options.every(option => !option.disabled)).toBe(true);
-    clickButton(container.querySelector<HTMLButtonElement>(".wf-conversion-toggle")!);
+    chooseFieldAction(container, "Show conversion");
     expect(container.querySelector(".wf-conversion-expected-type")?.textContent).toBe("Expected type: JSON?");
   });
 
