@@ -1024,12 +1024,12 @@ function LoadedActivityDefinitionDraftEditor({ agentWorkspace, context, initialD
         <PublicInterfaceEditor contractSection={view === "outputs" ? "outputs" : "outcomes"} {...implementationProps} propertyEditors={propertyEditors} graphAuthoringPanels={graphAuthoringPanels} />
       </WorkflowLazyBoundary>
     </section> : null}
-    {draft.draftId ? <details className="ad-interface-suggestions" open={suggestionsOpen} onToggle={event => setSuggestionsOpen(event.currentTarget.open)}>
+    {draft.draftId && !readOnly ? <details className="ad-interface-suggestions" open={suggestionsOpen} onToggle={event => setSuggestionsOpen(event.currentTarget.open)}>
       <summary>Suggestions from the designer</summary>
       {suggestionsOpen && activeView === view ? <ActivityDefinitionContractProposalReview
         context={context}
         draft={draft}
-        enabled={!readOnly && draftIsActive && !blocked}
+        enabled={draftIsActive && !blocked}
         onApplyingChange={setProposalApplying}
         onApplied={acceptAppliedProposal}
         onFocusDiagnostic={focusDiagnostic}

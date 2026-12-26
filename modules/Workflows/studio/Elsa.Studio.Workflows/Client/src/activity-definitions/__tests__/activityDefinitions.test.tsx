@@ -1100,7 +1100,6 @@ describe("Activity Definitions experience", () => {
   it.each([
     { label: "parallel active drafts", drafts: page([draft(), draft({ draftId: "draft-2" })]) },
     { label: "an incomplete draft page", drafts: page([{ ...draft(), actions: [{ action: "edit-draft", allowed: true }] }], { hasMore: true, continuation: "next" }) },
-    { label: "a draft without edit permission", drafts: page([draft()]) },
     { label: "an unreadable current head", drafts: page([]), versions: page([]), actions: [{ action: "create-draft", allowed: true }] },
     {
       label: "an omitted current head",
@@ -1122,6 +1121,15 @@ describe("Activity Definitions experience", () => {
     expect(new URLSearchParams(window.location.search).has("draft")).toBe(false);
     expect(rendered.container.querySelector("[role='dialog']")).toBeNull();
     expect(postJson).not.toHaveBeenCalled();
+    await rendered.unmount();
+  });
+
+  it("opens the only draft for someone who may not edit it", async () => {
+    const rendered = renderOverview({ drafts: page([draft()]) });
+    await waitFor(() => buttonByText(rendered.container, "Open draft"));
+    click(buttonByText(rendered.container, "Open draft"));
+    expect(new URLSearchParams(window.location.search).get("section")).toBe("editor");
+    expect(new URLSearchParams(window.location.search).get("draft")).toBe("draft-1");
     await rendered.unmount();
   });
 

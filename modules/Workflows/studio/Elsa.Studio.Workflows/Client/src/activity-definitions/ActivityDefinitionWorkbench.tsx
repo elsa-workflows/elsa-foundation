@@ -178,7 +178,7 @@ export function ActivityDefinitionWorkbench({ agentWorkspace = false, context, d
     }
     if (!overview || effectiveDraftPrivacyFailure || draftsQuery.error || draftsQuery.isFetching || !draftsQuery.data || draftsQuery.data.hasMore || draftsQuery.data.continuation) return;
     const activeDrafts = draftsQuery.data.items.filter(item => isActivityDefinitionEnumValue(item.draft.status, "Active"));
-    if (activeDrafts.length === 1 && isActionAllowed(activeDrafts[0].actions, "edit-draft")) {
+    if (activeDrafts.length === 1) {
       onNavigate({ definitionId, section: "editor", draftId: activeDrafts[0].draft.draftId, versionId: null }, true);
       return;
     }
@@ -223,16 +223,17 @@ export function ActivityDefinitionWorkbench({ agentWorkspace = false, context, d
   const confirmedDrafts = draftRequest.cursor === null && !effectiveDraftPrivacyFailure && !draftsQuery.error && !draftsQuery.isFetching && draftsQuery.data && !draftsQuery.data.hasMore && !draftsQuery.data.continuation
     ? draftsQuery.data.items : null;
   const activeDrafts = confirmedDrafts?.filter(item => isActivityDefinitionEnumValue(item.draft.status, "Active"));
-  const editableDraft = activeDrafts?.length === 1 && isActionAllowed(activeDrafts[0].actions, "edit-draft") ? activeDrafts[0] : null;
+  const onlyDraft = activeDrafts?.length === 1 ? activeDrafts[0] : null;
+  const canEditOnlyDraft = Boolean(onlyDraft && isActionAllowed(onlyDraft.actions, "edit-draft"));
   const head = !effectiveVersionPrivacyFailure && !versionsQuery.error && !versionsQuery.isFetching
     ? versionsQuery.data?.items.find(item => item.version.versionId === detail.definition.headVersionId) : undefined;
   const canStartFromHead = canCreateDraft && activeDrafts?.length === 0 && head && isActionAllowed(head.actions, "clone-draft");
-  const editLabel = editableDraft || canStartFromHead ? "Edit" : activeDrafts?.length === 0 && canCreateDraft && detail.definition.headVersionId === null ? "Create draft" : "Open drafts";
+  const editLabel = canEditOnlyDraft || canStartFromHead ? "Edit" : onlyDraft ? "Open draft" : activeDrafts?.length === 0 && canCreateDraft && detail.definition.headVersionId === null ? "Create draft" : "Open drafts";
   const openEditor = (draftId: string) => onNavigate({ definitionId, section: "editor", draftId, versionId: null });
   const openVersionEditor = (versionId: string) => onNavigate({ definitionId, section: "editor", draftId: null, versionId });
   const startEditing = () => {
     if (detailQuery.error) return;
-    if (editableDraft) { openEditor(editableDraft.draft.draftId); return; }
+    if (onlyDraft) { openEditor(onlyDraft.draft.draftId); return; }
     if (canStartFromHead && head) { openVersionEditor(head.version.versionId); return; }
     if (editLabel === "Create draft") setDraftDialogSource(null);
     else navigateSection("drafts");
@@ -257,7 +258,7 @@ export function ActivityDefinitionWorkbench({ agentWorkspace = false, context, d
         }
       }} actions={<>
         {designOwned ? <StudioButton type="button" variant="primary" disabled={Boolean(detailQuery.error) || (overview && draftsQuery.isPending)} onClick={startEditing}>
-          <Pencil size={16} aria-hidden />{editLabel}
+          {canCreateDraft ? <Pencil size={16} aria-hidden /> : null}{editLabel}
         </StudioButton> : null}
         {canFork ? <StudioButton type="button" onClick={() => setForkDialogOpen(true)}>Fork recommended version</StudioButton> : null}
       </>} />
@@ -333,7 +334,7 @@ function DraftsSection({ query, exactQuery, exactFailure, privacyFailure, select
   const editableDrafts = data && !data.hasMore && !data.continuation
     ? data.items.filter(item => isActivityDefinitionEnumValue(item.draft.status, "Active") && isActionAllowed(item.actions, "edit-draft"))
     : [];
-  return <div><div className="ad-section-heading-row"><SectionHeading icon={<GitBranch size={18} />} title="Drafts" description="Choose a draft to edit. Drafts with the same name have different IDs." />{editableDrafts.length === 1 ? <button type="button" onClick={() => onEdit(editableDrafts[0].draft.draftId)}>Open editor</button> : null}{canCreateDraft ? <StudioButton onClick={onCreate}>Create parallel draft</StudioButton> : null}</div>{publicationReviewRequested && !selectedDraftId && !privacyFailure && !query.error ? <p className="ad-inline-status" role="status">Select an active draft to review for publication.</p> : null}{!designOwned ? <div className="ad-unavailable-note" role="status"><strong>This source has no editable drafts</strong><span>Choose a published version to create your own editable copy.</span></div> : null}{selected ? <SelectedDraft item={query.error ? { ...selected, actions: [] } : selected} onEdit={() => onEdit(selected.draft.draftId)} showPublicationReview={publicationReviewRequested} onReviewPublication={() => onReviewPublication(selected.draft.draftId)} /> : <ExactSelectionState kind="draft" selected={Boolean(selectedDraftId)} query={exactQuery} failure={exactFailure} />}<ChildCollectionState query={query} privacyFailure={privacyFailure} empty="No authorized drafts are available for this definition." onRetry={onRetry} />{data?.items.length ? <div className="ad-child-list" role="group" aria-label="Activity Definition drafts">{data.items.map(item => <button key={item.draft.draftId} type="button" className={item.draft.draftId === selectedDraftId ? "is-selected" : ""} onClick={() => onSelect(item.draft.draftId)}><span><strong>{draftLabel(item)}</strong><small>Revision {item.draft.revision} · {item.draft.status}</small></span><span><strong>{item.draft.providerKey}</strong><small>{formatDate(item.draft.updatedAt)}</small></span></button>)}</div> : null}<CursorPager page={page} data={data} onPrevious={onPrevious} onNext={onNext} /></div>;
+  return <div><div className="ad-section-heading-row"><SectionHeading icon={<GitBranch size={18} />} title="Drafts" description="Choose a draft to open. Drafts with the same name have different IDs." />{editableDrafts.length === 1 ? <button type="button" onClick={() => onEdit(editableDrafts[0].draft.draftId)}>Open editor</button> : null}{canCreateDraft ? <StudioButton onClick={onCreate}>Create parallel draft</StudioButton> : null}</div>{publicationReviewRequested && !selectedDraftId && !privacyFailure && !query.error ? <p className="ad-inline-status" role="status">Select an active draft to review for publication.</p> : null}{!designOwned ? <div className="ad-unavailable-note" role="status"><strong>This source has no editable drafts</strong><span>Choose a published version to create your own editable copy.</span></div> : null}{selected ? <SelectedDraft item={query.error ? { ...selected, actions: [] } : selected} onEdit={() => onEdit(selected.draft.draftId)} showPublicationReview={publicationReviewRequested} onReviewPublication={() => onReviewPublication(selected.draft.draftId)} /> : <ExactSelectionState kind="draft" selected={Boolean(selectedDraftId)} query={exactQuery} failure={exactFailure} />}<ChildCollectionState query={query} privacyFailure={privacyFailure} empty="No authorized drafts are available for this definition." onRetry={onRetry} />{data?.items.length ? <div className="ad-child-list" role="group" aria-label="Activity Definition drafts">{data.items.map(item => <button key={item.draft.draftId} type="button" className={item.draft.draftId === selectedDraftId ? "is-selected" : ""} onClick={() => onSelect(item.draft.draftId)}><span><strong>{draftLabel(item)}</strong><small>Revision {item.draft.revision} · {item.draft.status}</small></span><span><strong>{item.draft.providerKey}</strong><small>{formatDate(item.draft.updatedAt)}</small></span></button>)}</div> : null}<CursorPager page={page} data={data} onPrevious={onPrevious} onNext={onNext} /></div>;
 }
 
 function VersionsSection({ context, query, exactQuery, exactFailure, privacyFailure, selectedVersionId, page, designOwned, onEditVersion, onManage, onPrevious, onNext, onRetry, onSelect, onPlanUpgrade }: { context: StudioEndpointContext; query: ReturnType<typeof useActivityDefinitionVersions>; exactQuery: ReturnType<typeof useActivityDefinitionVersion>; exactFailure: ReturnType<typeof classifyActivityDefinitionReadFailure> | null; privacyFailure: "unavailable" | "forbidden" | "not-found" | null; selectedVersionId: string | null; page: number; designOwned: boolean; onEditVersion(versionId: string): void; onManage(action: ActivityDefinitionVersionLifecycleAction, version: ActivityDefinitionVersionManagementView): void; onPrevious(): void; onNext(): void; onRetry(): void; onSelect(versionId: string | null): void; onPlanUpgrade(versionId: string): void }) {
@@ -393,13 +394,14 @@ function CursorPager({ page, data, onPrevious, onNext }: { page: number; data: {
 
 function SectionHeading({ icon, title, description }: { icon: ReactNode; title: string; description: string }) { return <header className="ad-section-heading"><span aria-hidden>{icon}</span><div><h2>{title}</h2><p>{description}</p></div></header>; }
 function SelectedDraft({ item, onEdit, showPublicationReview, onReviewPublication }: { item: ActivityDefinitionDraftManagementView; onEdit(): void; showPublicationReview: boolean; onReviewPublication(): void }) {
-  const canEdit = isActivityDefinitionEnumValue(item.draft.status, "Active") && isActionAllowed(item.actions, "edit-draft");
+  const active = isActivityDefinitionEnumValue(item.draft.status, "Active");
+  const canEdit = active && isActionAllowed(item.actions, "edit-draft");
   return <div className="ad-selected-record" aria-label="Selected exact draft">
     <strong>{draftLabel(item)}</strong>
     <span><code>{item.draft.draftId}</code> · revision {item.draft.revision} · {item.draft.providerKey}</span>
     {!canEdit ? <span className="ad-selected-record-note">This draft is read-only or editing is unavailable for this account.</span> : null}
     <div className="ad-header-actions">
-      {canEdit ? <button type="button" onClick={onEdit}>Open editor</button> : null}
+      {active ? <button type="button" onClick={onEdit}>{canEdit ? "Open editor" : "Open draft"}</button> : null}
       {showPublicationReview && canEdit ? <button type="button" onClick={onReviewPublication}>Review publication</button> : null}
     </div>
   </div>;

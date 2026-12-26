@@ -517,12 +517,12 @@ function resolveChildActivityName(child: ActivityNode, catalogByVersion?: Map<st
 }
 
 // Human-readable summary of what an embedded slot currently holds, honouring the slot's cardinality.
-// Single slots describe the one child (or invite the author to pick one when empty); many slots keep a
+// Single slots describe the one child; many slots keep a
 // pluralized count. Used by the inspector's embedded-slot chips.
 export function describeSlotContents(slot: ChildSlot, catalogByVersion?: Map<string, ActivityCatalogItem>): string {
   if (slot.cardinality === "single") {
     const child = slot.activities[0];
-    return child ? resolveChildActivityName(child, catalogByVersion) : "Empty — click to choose";
+    return child ? resolveChildActivityName(child, catalogByVersion) : "Empty";
   }
 
   const count = slot.activities.length;

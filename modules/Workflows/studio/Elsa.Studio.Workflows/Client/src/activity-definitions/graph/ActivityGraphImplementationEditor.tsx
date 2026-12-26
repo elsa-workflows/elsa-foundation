@@ -966,7 +966,7 @@ export function ActivityGraphImplementationEditor({
   });
   const inSequence = slot?.mode === "sequence";
   const inspectorMenu: OverflowMenuItem[] = [
-    ...(selected && inSequence ? [
+    ...(mayEdit && selected && inSequence ? [
       { id: "up", label: "Move up", icon: <ArrowUp size={15} />, disabled: readOnly || selectedIndex <= 0, onSelect: () => moveSelected(-1) },
       { id: "down", label: "Move down", icon: <ArrowDown size={15} />, disabled: readOnly || selectedIndex === activities.length - 1, onSelect: () => moveSelected(1) }
     ] : []),
@@ -975,7 +975,7 @@ export function ActivityGraphImplementationEditor({
         () => getNotifications().notify({ level: "success", title: "ID copied." }),
         () => getNotifications().notify({ level: "error", title: "The ID could not be copied." }));
     } },
-    { id: "delete", label: "Delete", icon: <Trash2 size={15} />, destructive: true, disabled: readOnly, onSelect: deleteSelected }
+    ...(mayEdit ? [{ id: "delete", label: "Delete", icon: <Trash2 size={15} />, destructive: true, disabled: readOnly, onSelect: deleteSelected }] : [])
   ];
   const inspector: StudioEditorTabbedPanel = selected || bpmnElement ? {
     title: "Inspector",
@@ -1121,7 +1121,7 @@ export function ActivityGraphImplementationEditor({
           }}
           onAutoLayout={interactions.canAutoLayout && !readOnly ? interactions.autoLayout : undefined}
           overlays={<>
-            {nodes.length === 0 && scopePath.length > 0 ? (
+            {readOnly ? null : nodes.length === 0 && scopePath.length > 0 ? (
               <SlotEmptyState
                 slotLabel={slot.label}
                 catalog={availableActivities}
@@ -1129,7 +1129,7 @@ export function ActivityGraphImplementationEditor({
                 onBrowseAll={interactions.openEmptyConnectMenu}
               />
             ) : nodes.length === 0 ? (
-              <button type="button" className="wf-empty-canvas-add" onClick={() => interactions.openEmptyConnectMenu()} disabled={readOnly}>
+              <button type="button" className="wf-empty-canvas-add" onClick={() => interactions.openEmptyConnectMenu()}>
                 <Plus size={15} /> Add activity
               </button>
             ) : null}
