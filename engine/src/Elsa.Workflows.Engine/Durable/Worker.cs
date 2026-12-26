@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using Elsa.Workflows.Engine.Commit;
+using Elsa.Workflows.Engine.Ownership;
 using Elsa.Workflows.Engine.Partitions;
 using Elsa.Workflows.Engine.Turns;
 
@@ -200,8 +201,6 @@ public sealed partial class Worker : IScopeActivation, ITurnServices
     private readonly Dictionary<InboxKey, int> _behind = [];    // own rows written while catching up, not yet polled, with their partition
     private readonly List<TurnOutcome> _queue = [];
     private long _generation, _anchor = long.MinValue, _local, _observed;
-    private long _safeUntil = long.MinValue;    // local monotonic deadline, measured from the send time of a successful take or heartbeat; none before the first
-    private long _expiredGeneration = -1; // monotonically latched by an off-turn callback; only the owner resets state
     private bool _aliasesChangedDuringLoad, _retryAliases;
     private long _aliasRead, _aliasBirths = 1, _birthComparison, _previousBirths;
     private bool _taking, _polling, _loading, _flushing, _meeting, _caughtUp, _releasing;
@@ -297,6 +296,7 @@ public sealed partial class Worker : IScopeActivation, ITurnServices
         }
         _turnCommits = new(type, _options.Flaws);
         _replies = new(_options, () => Now);
+        _leaseGuard = new(_options, () => Volatile.Read(ref _generation), () => Owns);
         _flushLimit = _options.MaxBatch;
         _gate = Has(Flaw.TrialPerPartition) ? new TrialGate() : _options.Gate ?? new TrialGate();
     }
@@ -304,6 +304,7 @@ public sealed partial class Worker : IScopeActivation, ITurnServices
     private readonly TrialGate _gate;
     private readonly TurnCommitBuilder _turnCommits;
     private readonly ReplySender _replies;
+    private readonly LeaseGuard _leaseGuard;
 
     // How many turns, and how many marks, the next flush commits at most. A lost lease does not reset it, because the retry must be smaller.
     private int _flushLimit;
@@ -707,57 +708,10 @@ public sealed partial class Worker : IScopeActivation, ITurnServices
         if (generation == _generation) _flushing = false;
     }
 
-    // A successful response can arrive arbitrarily late. The lease was renewed no earlier than when its request began;
-    // stop at that conservative local deadline, even if the actual database lease has more time. No read is needed.
-    private bool CanStartWork => CanStartGeneration(Volatile.Read(ref _generation));
-
-    private bool LeaseGenerationCurrent(long generation) =>
-        (Has(Flaw.IgnoreJobGeneration) || generation == Volatile.Read(ref _generation)) &&
-        (Has(Flaw.IgnoreLeaseDeadline) || Volatile.Read(ref _expiredGeneration) != generation);
-
-    private bool CanStartGeneration(long generation, bool? ownsAtAdmission = null)
-    {
-        if (!LeaseGenerationCurrent(generation) || !(ownsAtAdmission ?? Owns)) return false;
-        if (Has(Flaw.IgnoreLeaseDeadline)) return true;
-        var now = _options.Monotonic();
-        var deadline = Volatile.Read(ref _safeUntil);
-        // Clock callbacks and scheduler delays can overlap a reset and retake of this same Worker. Never combine
-        // an old generation with a deadline read from the replacement lease.
-        if (!LeaseGenerationCurrent(generation) || !(ownsAtAdmission ?? Owns)) return false;
-        if (now < deadline) return true;
-        // A delayed renewal acknowledgement must not revive a generation whose job was already discarded. Off-turn
-        // callbacks only latch a number; the worker's own loop performs Reset. Never overwrite a newer generation.
-        long seen;
-        do
-        {
-            seen = Volatile.Read(ref _expiredGeneration);
-            if (seen >= generation) break;
-        } while (Interlocked.CompareExchange(ref _expiredGeneration, generation, seen) != seen);
-        return false;
-    }
+    private bool CanStartWork => _leaseGuard.MayStartWork(Volatile.Read(ref _generation));
 
     internal IWorkerStore Store => _store;      // The host's heartbeat goes to the Workers' store
     internal TimeSpan Lease => _options.Lease;
-
-    /// <summary>
-    /// The node lease's guard (decisions, "The local lease guard"): one deadline, the latest send time plus the lease over
-    /// the successful heartbeats and takes whose reply arrived before their own send time plus the lease. A late reply
-    /// restarts nothing and never moves the deadline earlier. One sent after the deadline had passed extends nothing it
-    /// held: the guard expired, so the Worker stands down first and starts again (<paramref name="fresh"/>: a take into
-    /// empty memory, which starts new ownership).
-    /// </summary>
-    private void RenewGuard(long sent, bool fresh = false)
-    {
-        var until = sent + (long)_options.Lease.TotalMilliseconds;
-        if (_options.Monotonic() >= until) return;
-        if (!fresh && Owns && sent >= Volatile.Read(ref _safeUntil)) return;
-        long seen;
-        do
-        {
-            seen = Volatile.Read(ref _safeUntil);
-            if (seen >= until) return;
-        } while (Interlocked.CompareExchange(ref _safeUntil, until, seen) != seen);
-    }
 
     /// <summary>What the host records just before it sends the node's heartbeat, to judge its answer by.</summary>
     public sealed record HeartbeatSent(long At, long Generation, IReadOnlyList<PartitionFence> Held, long Takes = 0, bool Taking = false)
@@ -798,8 +752,8 @@ public sealed partial class Worker : IScopeActivation, ITurnServices
         lock (_turnSync)
         {
             if (sent.Generation != _generation && !Has(Flaw.ReleaseDuringTake)) return;
-            if (Owns && sent.At >= Volatile.Read(ref _safeUntil)) return;     // sent after the guard expired: the next pass stands down
-            RenewGuard(sent.At);
+            if (Owns && _leaseGuard.DeadlinePassedAt(sent.At)) return;     // sent after the guard expired: the next pass stands down
+            _leaseGuard.Renew(sent.At);
             Observe(answer.Now);
             // Recorded only when it may ask something of the pass: a partition pending, or held and listed apart. An answer
             // that matches what is held leaves nothing to do, and replaces an older record, whose rows it judged again.
@@ -917,18 +871,18 @@ public sealed partial class Worker : IScopeActivation, ITurnServices
                 {
                     var fresh = !Owns;
                     var received = _options.Monotonic();
-                    if (!TakeReplyInTime(started, received))
+                    if (!_leaseGuard.ReplyInTime(started, received))
                     {
                         _pending[partition] = lease.Epoch;
                         (_taking, _gaining) = (false, []);
                         continue;       // a later answer must confirm this new epoch before the partition can come back
                     }
                     if (fresh) Volatile.Write(ref _lastPass, received);
-                    if (!fresh) RenewGuard(started);       // before the partition joins: a retake sent past the deadline extends nothing
+                    if (!fresh) _leaseGuard.Renew(started);       // before the partition joins: a retake sent past the deadline extends nothing
                     _held[partition] = new(lease.Epoch, lease.Position);
                     _mine.Add((partition, lease.Epoch));
                     Observe(lease.Now);
-                    if (fresh) RenewGuard(started, fresh: true);
+                    if (fresh) _leaseGuard.Renew(started, fresh: true);
                     PublishQualifiedResultOwner(partition, lease.Epoch);
                     _caughtUp = false;      // F1: until a poll has read the partition's inbox, nothing is handed over in memory
                     (_woken, installed) = (true, true);
@@ -1059,9 +1013,6 @@ public sealed partial class Worker : IScopeActivation, ITurnServices
         if (lease is { Taken.Count: > 0 }) LeaseUsable();
     }
 
-    // A heartbeat may have renewed the node while another owner took these rows. Each take's reply has its own deadline.
-    private bool TakeReplyInTime(long started, long received) => received - started < (long)_options.Lease.TotalMilliseconds;
-
     private async ValueTask<OwnedLease?> TakeFencesAsync(IReadOnlyList<int> partitions, CancellationToken cancellationToken)
     {
         if (partitions.Count > 1) return await _store.TakeAsync(partitions, Node, _options.Lease, cancellationToken);
@@ -1157,7 +1108,7 @@ public sealed partial class Worker : IScopeActivation, ITurnServices
         {
             Reset();    // a take starts from empty memory
             var received = _options.Monotonic();
-            if (!TakeReplyInTime(started, received))
+            if (!_leaseGuard.ReplyInTime(started, received))
             {
                 foreach (var fence in lease.Taken) _pending[fence.Partition] = fence.Epoch;
                 return false;
@@ -1169,7 +1120,7 @@ public sealed partial class Worker : IScopeActivation, ITurnServices
                 _held[taken.Partition] = new(taken.Epoch, taken.Position);
                 _mine.Add((taken.Partition, taken.Epoch));
             }
-            RenewGuard(started, fresh: true);
+            _leaseGuard.Renew(started, fresh: true);
             foreach (var taken in lease.Taken) PublishQualifiedResultOwner(taken.Partition, taken.Epoch);
             return true;
         }
@@ -1317,7 +1268,7 @@ public sealed partial class Worker : IScopeActivation, ITurnServices
                 if (lease is not null)
                 {
                     var current = generation == _generation && !_releasing && !_retaking;
-                    var timely = TakeReplyInTime(started, _options.Monotonic());
+                    var timely = _leaseGuard.ReplyInTime(started, _options.Monotonic());
                     foreach (var fence in lease.Taken)
                     {
                         if (!current || _givenUp.Contains(fence.Partition)) returning.Add(fence);
@@ -1332,7 +1283,7 @@ public sealed partial class Worker : IScopeActivation, ITurnServices
                         }
                         else
                         {
-                            RenewGuard(started);
+                            _leaseGuard.Renew(started);
                             Observe(lease.Now);
                             foreach (var fence in installed)
                             {
@@ -1689,7 +1640,7 @@ public sealed partial class Worker : IScopeActivation, ITurnServices
     internal bool TryQueueInlineStart(Message creator)
     {
         var generation = Volatile.Read(ref _generation);
-        if (_releasing || !CanStartGeneration(generation) ||
+        if (_releasing || !_leaseGuard.MayStartWork(generation) ||
             creator.Start is not { } start || !_type.SupportsFoundationInlineStart(start.Model)) return false;
         _inlineStarts.Enqueue((generation, creator));
         return true;
@@ -1730,7 +1681,7 @@ public sealed partial class Worker : IScopeActivation, ITurnServices
             held is not null && (issuer is null || !held.IsOpen || held.Tenant != binding.Tenant || held.ReleaseBeforeCommit))
             return null;
         var generation = _generation;
-        if (_releasing || _handingOver.Contains(partition) || !CanStartGeneration(generation) ||
+        if (_releasing || _handingOver.Contains(partition) || !_leaseGuard.MayStartWork(generation) ||
             !_held.TryGetValue(partition, out var fence) || _pendingInlineRoots.Count >= _options.MaxBatch)
             return null;
 
@@ -1751,8 +1702,8 @@ public sealed partial class Worker : IScopeActivation, ITurnServices
         TimeSpan Remaining()
         {
             lock (_turnSync)
-                return _held.TryGetValue(partition, out var current) && current.Epoch == fence.Epoch && CanStartGeneration(generation)
-                    ? TimeSpan.FromMilliseconds(Math.Max(0, Volatile.Read(ref _safeUntil) - _options.Monotonic()))
+                return _held.TryGetValue(partition, out var current) && current.Epoch == fence.Epoch && _leaseGuard.MayStartWork(generation)
+                    ? TimeSpan.FromMilliseconds(_leaseGuard.MillisecondsLeft())
                     : TimeSpan.Zero;
         }
     }
@@ -2812,8 +2763,8 @@ public sealed partial class Worker : IScopeActivation, ITurnServices
 
     private bool JobMayRun(long generation)
     {
-        if (CanStartGeneration(generation)) return true;
-        if (generation == Volatile.Read(ref _generation) && Volatile.Read(ref _expiredGeneration) == generation)
+        if (_leaseGuard.MayStartWork(generation)) return true;
+        if (generation == Volatile.Read(ref _generation) && _leaseGuard.ExpiredIn(generation))
             _options.OnExpiredJob?.Invoke();
         return false;
     }
@@ -3176,13 +3127,9 @@ public sealed partial class Worker : IScopeActivation, ITurnServices
     {
         var limit = _options.ParkCatchUpTimeout ?? _options.Lease;
         if (Has(Flaw.IgnoreLeaseDeadline)) return limit;
-        var now = _options.Monotonic();
-        var until = Volatile.Read(ref _safeUntil);
-        if (until <= now) return null;
-
         // Reserve part of the existing ownership window for the fenced failure write.
         var reserve = Math.Clamp((long)_options.Lease.TotalMilliseconds / 8, 1, 1000);
-        var remaining = until - now - reserve;
+        var remaining = _leaseGuard.MillisecondsLeft() - reserve;
         return remaining > 0 ? TimeSpan.FromMilliseconds(Math.Min(limit.TotalMilliseconds, remaining)) : null;
     }
 

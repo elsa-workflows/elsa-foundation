@@ -41,14 +41,14 @@ public sealed partial class Worker
         lock (_workerResultsSync)
             if (_workerResultsClosed || _workerResultOwners is null || !_workerResultOwners.TryGetValue(partition, out owner))
                 return Task.FromResult(WorkerResultDisposition.Refused);
-        if (!CanStartGeneration(owner.Generation, ownsAtAdmission: true))
+        if (!_leaseGuard.MayStartWork(owner.Generation, ownsAtAdmission: true))
             return Task.FromResult(WorkerResultDisposition.Refused);
 
         TaskCompletionSource<WorkerResultDisposition> reply;
         lock (_workerResultsSync)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            if (_workerResultsClosed || _workerResults.Count >= _options.MaxBatch || !LeaseGenerationCurrent(owner.Generation) ||
+            if (_workerResultsClosed || _workerResults.Count >= _options.MaxBatch || !_leaseGuard.Current(owner.Generation) ||
                 _workerResultOwners is null || !_workerResultOwners.TryGetValue(partition, out var current) || current != owner)
                 return Task.FromResult(WorkerResultDisposition.Refused);
             reply = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -127,7 +127,7 @@ public sealed partial class Worker
 
         try
         {
-            if (cancellationToken.IsCancellationRequested || !CanStartGeneration(generation, ownsAtAdmission: true))
+            if (cancellationToken.IsCancellationRequested || !_leaseGuard.MayStartWork(generation, ownsAtAdmission: true))
             {
                 lock (_workerResultsSync) request.Reply.TrySetResult(WorkerResultDisposition.Refused);
                 return false;
