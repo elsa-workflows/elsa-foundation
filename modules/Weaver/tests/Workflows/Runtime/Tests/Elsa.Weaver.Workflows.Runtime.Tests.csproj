@@ -24,8 +24,8 @@
     <ProjectReference Include="..\..\..\..\src\Core\Elsa.Weaver.Core.csproj" />
     <ProjectReference Include="..\..\..\..\src\Workflows\Runtime\Elsa.Weaver.Workflows.Runtime.csproj" />
     <ProjectReference Include="..\..\..\..\..\..\foundation\Events\src\Elsa.Events\Elsa.Events.csproj" />
-    <ProjectReference Include="..\..\..\..\..\..\engine\src\ActorFoundation\Hosting\Elsa.ActorFoundation.Hosting.csproj" />
-    <ProjectReference Include="..\..\..\..\..\Workflows\src\Runtime\KernelApi\Elsa.Workflows.Runtime.KernelApi.csproj" />
+    <ProjectReference Include="../../../../../../engine/src/Hosting/Elsa.Workflows.Engine.Hosting.csproj" />
+    <ProjectReference Include="../../../../../Workflows/src/Runtime/Api/Elsa.Workflows.Runtime.Api/Elsa.Workflows.Runtime.Api.csproj" />
     <ProjectReference Include="..\..\..\..\..\..\engine\src\Runtime\Publications\Elsa.Workflows.Runtime.Publications.csproj" />
   </ItemGroup>
 

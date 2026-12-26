@@ -17,7 +17,7 @@ using Elsa.Workflows.Runtime.Core.Constants;
 using Elsa.Workflows.Runtime.Core.Background;
 using Elsa.Workflows.Runtime.Core.Exceptions;
 using Elsa.Workflows.Publishing.Core.Models;
-using Contracts = Elsa.Activities;
+using Activities = Elsa.Activities;
 
 namespace Elsa.Workflows.Publishing.Services;
 
@@ -40,7 +40,7 @@ public sealed class ExecutableNodeCompiler(
         new(activityStructureService, wellKnownTypeRegistry, compiler, outputCaptureCompiler,
             conversionPlanResolver, scriptVariableReadResolver, scriptOutcomeAnalyzer) { _workflowOutputTypes = _workflowOutputTypes, InstalledRegistry = InstalledRegistry };
 
-    internal Contracts.IActivityRegistry? InstalledRegistry { get; set; }
+    internal Activities.IActivityRegistry? InstalledRegistry { get; set; }
 
     /// <summary>
     /// The scoped-variable visibility of one compilation, iteration scopes included, kept per tree projection so the
@@ -202,7 +202,7 @@ public sealed class ExecutableNodeCompiler(
         if (activity.ExecutionPlacement == ActivityExecutionPlacement.Background || registered?.Background is not null)
             EnsureBackgroundEligible(new BackgroundEligibilitySubject(activity.NodeId)
             {
-                HasStructure = structure is not null || registered is { Kind: Contracts.ActivityKind.Composite },
+                HasStructure = structure is not null || registered is { Kind: Activities.ActivityKind.Composite },
                 HasChildren = childSlots.Count > 0,
                 Contract = activityContract,
                 InputBindings = inputBindings
@@ -239,7 +239,7 @@ public sealed class ExecutableNodeCompiler(
             executionPlacement: activity.ExecutionPlacement);
     }
 
-    private static void RequirePinnedBindingInputs(Contracts.ActivityRegistration? registration, string version, string node,
+    private static void RequirePinnedBindingInputs(Activities.ActivityRegistration? registration, string version, string node,
         IEnumerable<string> pinnedInputs)
     {
         if (registration is null ||
@@ -732,7 +732,7 @@ public sealed class ExecutableNodeCompiler(
         _ => []
     };
 
-    private static Contracts.ActivityDescriptor? ReadRegistryDescriptor(ActivityDefinitionVersion version, RuntimeActivityDescriptor descriptor, string typeKey)
+    private static Activities.ActivityDescriptor? ReadRegistryDescriptor(ActivityDefinitionVersion version, RuntimeActivityDescriptor descriptor, string typeKey)
     {
         var registered = RegistryActivityDescriptorReader.Read(descriptor);
         return registered is null || registered.Type == typeKey && registered.Version == version.Version
@@ -755,7 +755,7 @@ public sealed class ExecutableNodeCompiler(
         ActivityNode activity,
         ActivityDefinitionVersion activityVersion,
         IReadOnlyCollection<InputDefinition> inputDefinitions,
-        Contracts.ActivityDescriptor? registered,
+        Activities.ActivityDescriptor? registered,
         ExecutableActivityStructure? structure,
         IReadOnlyDictionary<string, RuntimeInputBinding>? inputBindings = null,
         ActivityChildOutcomeProjection? outcomeProjection = null,
@@ -768,7 +768,7 @@ public sealed class ExecutableNodeCompiler(
         // Without a typed result, an activity completes with an outcome only.
         var resultReference = registered.Result is { } result
             ? RegistryType(result.Type, result.CollectionKind, result.Element)
-            : TypeReferenceFactory.FromClrType(typeof(Contracts.ActivityUnit), TypeAliasConvention.CanonicalAlias);
+            : TypeReferenceFactory.FromClrType(typeof(Activities.ActivityUnit), TypeAliasConvention.CanonicalAlias);
         var inputStates = activity.Inputs.ToDictionary(input => input.ReferenceKey, StringComparer.Ordinal);
         var inputs = inputDefinitions.Select(input =>
         {
@@ -841,7 +841,7 @@ public sealed class ExecutableNodeCompiler(
         return new Elsa.Workflows.Runtime.Core.Models.ActivityContract(
             registered.Type,
             contractVersion ?? activityVersion.Version,
-            Contracts.ActivityRegistry.CatalogConsumer,
+            Activities.ActivityRegistry.CatalogConsumer,
             activityVersion.DescriptorPayload,
             inputs,
             new ActivityResultContract(
@@ -851,7 +851,7 @@ public sealed class ExecutableNodeCompiler(
                 projections,
                 ValueRepresentationDefaults.Infer(ValueTypeDescriptor.FromTypeReference(resultReference))),
             outcomes,
-            new ActivityActivationRequirement(Contracts.ActivityRegistry.CatalogConsumer, registered.Type),
+            new ActivityActivationRequirement(Activities.ActivityRegistry.CatalogConsumer, registered.Type),
             registered.SideEffects,
             supportsBackgroundExecution: registered.Background is not null,
             accessesUndeclaredVariables: registered.ScriptInput is not null,
@@ -893,7 +893,7 @@ public sealed class ExecutableNodeCompiler(
     /// (ADR 0045 §6; spec 1208 FR-010, FR-011). The same rules drive Studio's ports.
     /// </summary>
     private static IReadOnlyCollection<string> ResolveOutcomes(
-        Contracts.ActivityDescriptor registered,
+        Activities.ActivityDescriptor registered,
         ExecutableActivityStructure? structure,
         IReadOnlyDictionary<string, RuntimeInputBinding>? inputBindings)
     {

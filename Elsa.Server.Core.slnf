@@ -57,7 +57,7 @@
       "modules/Workflows/src/Publishing/Core/Elsa.Workflows.Publishing.Core.csproj",
       "modules/Workflows/src/Publishing/Elsa.Workflows.Publishing/Elsa.Workflows.Publishing.csproj",
       "modules/Workflows/src/Publishing/Persistence/EntityFrameworkCore/Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.csproj",
-      "modules/Workflows/src/Runtime/Api/Http/Elsa.Workflows.Runtime.Api.Http.csproj",
+      "modules/Workflows/src/Runtime/Api/Elsa.Workflows.Runtime.Api/Elsa.Workflows.Runtime.Api.csproj",
       "modules/Workflows/src/Runtime/Api/StandaloneTriggers/Elsa.Workflows.Runtime.Api.StandaloneTriggers.csproj",
       "engine/src/Runtime/Core/Elsa.Workflows.Runtime.Core.csproj",
       "engine/src/Runtime/Graph/Elsa.Workflows.Runtime.Graph.csproj",

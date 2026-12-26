@@ -17,7 +17,7 @@ using Elsa.Workflows.Runtime.Core.Background;
 using Elsa.Workflows.Runtime.Core.Constants;
 using Elsa.Workflows.Runtime.Core.Contracts;
 using Elsa.Workflows.Publishing.Core.Models;
-using Contracts = Elsa.Activities;
+using Activities = Elsa.Activities;
 
 namespace Elsa.Workflows.Publishing.Services;
 
@@ -866,7 +866,7 @@ public sealed class ActivityTemplatePlacer(
         var missing = frame.Publication.Contract.Inputs.Where(input => !supplied.ContainsKey(input.ReferenceKey)).ToArray();
         if (missing.Length == 0) return supplied;
         var completed = new Dictionary<string, RuntimeInputBinding>(supplied, StringComparer.Ordinal);
-        if (templateRoot.Descriptor.ConsumerKey == Contracts.ActivityRegistry.CatalogConsumer)
+        if (templateRoot.Descriptor.ConsumerKey == Activities.ActivityRegistry.CatalogConsumer)
         {
             var pinned = templateRoot.ActivityContract
                 ?? throw new InvalidOperationException("A class-backed template root requires its pinned input contract.");

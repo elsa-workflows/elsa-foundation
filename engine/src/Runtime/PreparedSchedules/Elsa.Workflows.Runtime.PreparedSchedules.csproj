@@ -16,7 +16,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <InternalsVisibleTo Include="Elsa.Workflows.Runtime.KernelHost.Tests" />
+    <InternalsVisibleTo Include="Elsa.Workflows.Engine.Hosting.Tests" />
     <InternalsVisibleTo Include="Elsa.Workflows.Runtime.Scheduling.Tests" />
   </ItemGroup>
 

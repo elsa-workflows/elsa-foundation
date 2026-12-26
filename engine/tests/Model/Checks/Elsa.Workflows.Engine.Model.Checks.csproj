@@ -1,0 +1,38 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>Elsa.Workflows.Engine.Model.Checks</RootNamespace>
+    <AssemblyName>Elsa.Workflows.Engine.Model.Checks</AssemblyName>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <NoWarn>$(NoWarn);EF1002</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../../src/Hosting/Elsa.Workflows.Engine.Hosting.csproj" />
+    <Using Include="Elsa.Workflows.Engine.Hosting" />
+  </ItemGroup>
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <Compile Include="../../Simulation/Models.cs" Link="Models.cs" />
+    <Compile Include="../../Simulation/NativeTerminalFixture.cs" Link="NativeTerminalFixture.cs" />
+    <Compile Include="../../Persistence/EntityFrameworkCore/Conformance/RelationalTimedJobChecks.cs" Link="RelationalTimedJobChecks.cs" />
+    <ProjectReference Include="../Migration/SqliteFixture/Elsa.Workflows.Engine.Model.Migration.SqliteFixture.csproj" />
+    <ProjectReference Include="../Migration/SelectionFixture/Elsa.Workflows.Engine.Model.Migration.SelectionFixture.csproj" />
+    <ProjectReference Include="../TestActivities/Elsa.Workflows.Engine.Model.TestActivities.csproj" />
+    <ProjectReference Include="../../../src/Elsa.Workflows.Engine/Elsa.Workflows.Engine.csproj" />
+    <ProjectReference Include="../../../src/Persistence/PostgreSql/Elsa.Workflows.Engine.Persistence.PostgreSql.csproj" />
+    <ProjectReference Include="../../../src/Persistence/Sqlite/Elsa.Workflows.Engine.Persistence.Sqlite.csproj" />
+    <ProjectReference Include="../../Persistence/InMemory/Elsa.Workflows.Engine.Persistence.InMemory.csproj" />
+    <ProjectReference Include="../../TestSupport/Elsa.Workflows.Engine.TestSupport.csproj" />
+    <ProjectReference Include="../../../src/Model/Elsa.Workflows.Engine.Model.csproj" />
+    <ProjectReference Include="../../../src/Serving/Elsa.Workflows.Engine.Serving.csproj" />
+    <ProjectReference Include="../../Hosting/TestSupport/Elsa.Workflows.Engine.Hosting.TestSupport.csproj" />
+    <ProjectReference Include="../../../../modules/Workflows/src/Runtime/Hosting/Elsa.Workflows.Runtime.Hosting.csproj" />
+    <ProjectReference Include="../../../src/Persistence/EntityFrameworkCore/Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <Using Include="Elsa.Workflows.Engine.Hosting.TestSupport" />
+    <Using Include="Elsa.Workflows.Engine.Partitions" />
+    <Using Include="Elsa.Workflows.Engine.Durable" />
+    <Using Include="Elsa.Workflows.Engine.SampleActors" />
+  </ItemGroup>
+</Project>

@@ -1,5 +1,6 @@
 using Elsa.Hosting;
-using Elsa.Workflows.Runtime.KernelHosting;
+using Elsa.Workflows.Engine.Hosting;
+using Elsa.Workflows.Runtime.Hosting;
 using System.Collections.Concurrent;
 using System.Reflection;
 using System.Reflection.Emit;
@@ -567,11 +568,11 @@ public sealed class FeatureCompositionTests
             services.AddSingleton<INuplaneAdminOperations, NoPackageFeed>();
             // The kernel's shell feature serves on the state a kernel host shares with its shells, by instance, as the
             // Workbench's Core Preview does with publications on.
-            services.AddSingleton(new Elsa.Workflows.Runtime.KernelHost.KernelServing());
-            services.AddSingleton<Elsa.Workflows.Runtime.KernelHost.IScheduleActors>(
-                new Elsa.Workflows.Runtime.KernelHost.UnavailableScheduleActors("The composition test runs no schedule actor."));
+            services.AddSingleton(new Elsa.Workflows.Engine.Serving.KernelServing());
+            services.AddSingleton<Elsa.Workflows.Engine.Serving.IScheduleActors>(
+                new Elsa.Workflows.Engine.Serving.UnavailableScheduleActors("The composition test runs no schedule actor."));
             // The kernel's run list reads the runs the host's foundation holds; the composition test opens none.
-            services.AddSingleton(new Elsa.Workflows.Runtime.KernelHost.KernelRuns(Elsa.ActorFoundation.Hosting.EmbeddedTenant.Bind("default"),
+            services.AddSingleton(new Elsa.Workflows.Engine.Serving.KernelRuns(Elsa.Workflows.Engine.Hosting.EmbeddedTenant.Bind("default"),
                 _ => throw new NotSupportedException("The composition test reads no kernel run.")));
         }
 

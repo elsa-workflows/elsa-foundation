@@ -14,5 +14,7 @@
     <ProjectReference Include="../../../../../foundation/Tasks/src/Core/Elsa.Tasks.Core.csproj" />
     <InternalsVisibleTo Include="Elsa.Agent.Tests" />
   </ItemGroup>
-  <ItemGroup><None Update="nuplane.json" Pack="true" PackagePath="/" /></ItemGroup>
+  <ItemGroup>
+    <None Update="nuplane.json" Pack="true" PackagePath="/" />
+  </ItemGroup>
 </Project>

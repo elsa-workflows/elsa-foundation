@@ -1,6 +1,6 @@
-using Kernel.Graph.Models;
+using Elsa.Workflows.Runtime.Graph.Models;
 
-namespace Kernel.Graph.Internal;
+namespace Elsa.Workflows.Runtime.Graph.Internal;
 
 /// <summary>
 /// The single home for immutable <see cref="FlowchartExecutionState"/> mutations that append or update

@@ -2,7 +2,7 @@
 
 This short exercise changes a disposable checkout, proves the change with a focused test, then observes it in a running workflow. It is a learning exercise, not a product feature or a real contribution PR. Start with the [backend source quickstart](backend-source-quickstart.md) and use a fresh disposable checkout to contain its SQLite data and temporary edits.
 
-From the repository root, open `engine/tests/Runtime/KernelHost/Tests/WriteLineBoundInputExecutionTests.cs`. In `WriteLine_writes_its_text`, change only the captured-output assertion to:
+From the repository root, open `engine/tests/Hosting/Tests/WriteLineBoundInputExecutionTests.cs`. In `WriteLine_writes_its_text`, change only the captured-output assertion to:
 
 ```csharp
 Assert.Equal("Onboarding: Hello World!", output.Trim());
@@ -11,7 +11,7 @@ Assert.Equal("Onboarding: Hello World!", output.Trim());
 Keep the activity input at `Hello World!` and run the focused test in locked mode:
 
 ```bash
-dotnet test engine/tests/Runtime/KernelHost/Tests/Elsa.Workflows.Runtime.KernelHost.Tests.csproj --filter FullyQualifiedName~WriteLine_writes_its_text -p:RestoreLockedMode=true
+dotnet test engine/tests/Hosting/Tests/Elsa.Workflows.Engine.Hosting.Tests.csproj --filter FullyQualifiedName~WriteLine_writes_its_text -p:RestoreLockedMode=true
 ```
 
 It should fail because the activity still writes `Hello World!`. Now, in `modules/Activities/src/Primitives/Activities/WriteLine.cs`, change:

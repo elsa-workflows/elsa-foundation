@@ -1,7 +1,7 @@
-using Kernel.Graph.Contracts;
-using Kernel.Graph.Models;
+using Elsa.Workflows.Runtime.Graph.Contracts;
+using Elsa.Workflows.Runtime.Graph.Models;
 
-namespace Kernel.Graph.Internal;
+namespace Elsa.Workflows.Runtime.Graph.Internal;
 
 public sealed class FlowchartPolicyContext(
     FlowchartPolicyTrigger trigger,

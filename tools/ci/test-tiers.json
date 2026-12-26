@@ -34,7 +34,7 @@
       "medianMinutes": null
     },
     {
-      "project": "engine/tests/Runtime/KernelHost/Tests/Elsa.Workflows.Runtime.KernelHost.Tests.csproj",
+      "project": "engine/tests/Hosting/Tests/Elsa.Workflows.Engine.Hosting.Tests.csproj",
       "tier": "pr",
       "trait": "child-process",
       "medianMinutes": null
@@ -172,7 +172,7 @@
       "medianMinutes": 5.2
     },
     {
-      "project": "engine/tests/ActorFoundation/Store/Schema/Tests/Elsa.ActorFoundation.Store.Schema.Tests.csproj",
+      "project": "engine/tests/Persistence/Schema/Tests/Elsa.Workflows.Engine.Persistence.Schema.Tests.csproj",
       "tier": "integration",
       "trait": "testcontainers",
       "medianMinutes": null
@@ -838,7 +838,7 @@
           "modules/Bpmn/tests/Tests/Elsa.Activities.Bpmn.Tests.csproj",
           "modules/Workflows/tests/Design/Persistence/EntityFrameworkCore/Tests/Elsa.Workflows.Design.Persistence.EntityFrameworkCore.Tests.csproj",
           "engine/tests/Runtime/Graph/Tests/Elsa.Workflows.Runtime.Graph.Tests.csproj",
-          "engine/tests/Runtime/KernelHost/Tests/Elsa.Workflows.Runtime.KernelHost.Tests.csproj",
+          "engine/tests/Hosting/Tests/Elsa.Workflows.Engine.Hosting.Tests.csproj",
           "engine/tests/Runtime/Tests/Elsa.Workflows.Runtime.Tests.csproj",
           "tests/Versioning/Calculator/Tests/Elsa.Versioning.Calculator.Tests.csproj",
           "modules/Workflows/tests/Design/Api/Tests/Elsa.Workflows.Design.Api.Tests.csproj",
@@ -962,7 +962,7 @@
     },
     {
       "suite": "actor-foundation-schema",
-      "project": "engine/tests/ActorFoundation/Store/Schema/Tests/Elsa.ActorFoundation.Store.Schema.Tests.csproj",
+      "project": "engine/tests/Persistence/Schema/Tests/Elsa.Workflows.Engine.Persistence.Schema.Tests.csproj",
       "require": "ELSA_ACTOR_FOUNDATION_REQUIRE_DATABASES"
     },
     {

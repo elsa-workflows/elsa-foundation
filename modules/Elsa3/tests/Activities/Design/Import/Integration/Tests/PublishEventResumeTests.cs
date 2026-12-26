@@ -1,6 +1,6 @@
 using System.Net;
 using Elsa.Workflows.Runtime.Core.Models;
-using Elsa.Workflows.Runtime.KernelHost;
+using Elsa.Workflows.Engine.Serving;
 using Elsa3.Activities.Design.Import.Integration.Tests.Support;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;

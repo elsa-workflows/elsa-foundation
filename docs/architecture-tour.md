@@ -37,9 +37,9 @@ flowchart LR
 | 2. Durable actors | Stores the inbox and commits each turn's state, recorded effects and journal under the ownership fence. |
 | 3. Elsa workflow actor and execution model | Interprets a published Native or Flowchart workflow, evaluates activities and waits, and produces workflow outcomes and History events. |
 
-Layers 1 and 2 form the [built-in Actor Foundation](../engine/src/ActorFoundation/README.md).
-Layer 3 uses the [foundation contracts](../engine/src/ActorFoundation/Contracts/README.md)
-through the [workflow actor](../engine/src/Runtime/WorkflowActor/README.md).
+Layers 1 and 2 are in the project `Elsa.Workflows.Engine`; the [engine overview](../engine/README.md) lists the others.
+Layer 3 uses the [engine contracts](../engine/src/Contracts/README.md)
+through the [workflow actor](../engine/src/Model/README.md).
 SQLite hosts use one process per file. PostgreSQL supplies database-backed ownership. The Actor
 store and the module stores for definitions, publications and identity have separate connections
 or paths. See the [Essentials deployment settings](../docker/profiles/essentials/README.md#workflow-execution).

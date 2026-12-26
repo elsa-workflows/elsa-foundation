@@ -1,8 +1,8 @@
-using Kernel.Graph.Exceptions;
-using Kernel.Graph.Models;
-using static Kernel.Graph.Internal.FlowchartStateMutator;
+using Elsa.Workflows.Runtime.Graph.Exceptions;
+using Elsa.Workflows.Runtime.Graph.Models;
+using static Elsa.Workflows.Runtime.Graph.Internal.FlowchartStateMutator;
 
-namespace Kernel.Graph.Internal;
+namespace Elsa.Workflows.Runtime.Graph.Internal;
 
 /// <summary>
 /// Execution-scope resolution and scope-scoped path cancellation for the Flowchart engine: race-continuation

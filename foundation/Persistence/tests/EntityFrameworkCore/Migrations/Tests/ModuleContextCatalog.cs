@@ -2,7 +2,7 @@ using Elsa.Weaver.Persistence.EntityFrameworkCore;
 using Elsa.Agent.Persistence.EntityFrameworkCore;
 using System.Reflection;
 using Elsa.Activities.Design.Persistence.EntityFrameworkCore;
-using Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore;
+using Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore;
 using Elsa.Cluster.EntityFrameworkCore;
 using Elsa.Connections.Persistence.EntityFrameworkCore;
 using Elsa.Decisions.Persistence.EntityFrameworkCore;

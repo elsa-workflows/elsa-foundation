@@ -1,7 +1,7 @@
-using Kernel.Graph.Exceptions;
-using Kernel.Graph.Models;
+using Elsa.Workflows.Runtime.Graph.Exceptions;
+using Elsa.Workflows.Runtime.Graph.Models;
 
-namespace Kernel.Graph.Internal;
+namespace Elsa.Workflows.Runtime.Graph.Internal;
 
 public sealed class FlowchartGraph
 {

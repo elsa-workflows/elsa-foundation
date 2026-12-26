@@ -3,7 +3,7 @@ using Elsa.Activities.Design.Core.Contracts;
 using Elsa.Activities.Design.Core.Options;
 using Elsa.Activities.Design.Core.Services;
 using Elsa.Workbench.Composition;
-using Elsa.Workflows.Runtime.KernelHost;
+using Elsa.Workflows.Engine.Serving;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;

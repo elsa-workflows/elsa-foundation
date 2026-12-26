@@ -1,4 +1,4 @@
-namespace Kernel.Graph.Internal.Policies;
+namespace Elsa.Workflows.Runtime.Graph.Internal.Policies;
 
 public static class FlowchartPolicyKinds
 {

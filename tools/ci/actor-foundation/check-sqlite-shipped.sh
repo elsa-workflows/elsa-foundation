@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
-runner=${1:?Pass the path to Kernel.Native.Run.dll}
+runner=${1:?Pass the path to Elsa.Workflows.Engine.Model.Checks.dll}
 
 dotnet "$runner" sqlite-shipped-install
 dotnet "$runner" sqlite-root-ingress

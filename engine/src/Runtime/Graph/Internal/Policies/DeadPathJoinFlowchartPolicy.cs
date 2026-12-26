@@ -1,7 +1,7 @@
-using Kernel.Graph.Contracts;
-using Kernel.Graph.Models;
+using Elsa.Workflows.Runtime.Graph.Contracts;
+using Elsa.Workflows.Runtime.Graph.Models;
 
-namespace Kernel.Graph.Internal.Policies;
+namespace Elsa.Workflows.Runtime.Graph.Internal.Policies;
 
 /// <summary>
 /// The dead-path join semantics: a target waits until <b>every</b> inbound connection has an arrival for its

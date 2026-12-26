@@ -1,6 +1,6 @@
 using Elsa.UserTasks.Durability;
 using Elsa.Workflows.Runtime.Core.UserTasks;
-using Contracts = Elsa.Activities;
+using Activities = Elsa.Activities;
 
 namespace Elsa.UserTasks;
 
@@ -16,7 +16,7 @@ internal static class UserTaskWork
     internal static readonly DurableOperation<UserTaskSignal, UserTaskResponse?> Settle =
         new("user-task.settle", JobTimeout, UserTaskJournalProtocol.IsTemporarilyUnavailable);
 
-    internal static readonly Contracts.JobType<UserTaskSignal, Contracts.ActivityUnit> Close = new("user-task.close");
+    internal static readonly Activities.JobType<UserTaskSignal, Activities.ActivityUnit> Close = new("user-task.close");
 
     internal static readonly DurableBookmark<UserTaskCreation, UserTaskSignal, UserTaskResponse> Bookmark =
         new(Open, Settle, Close, TimeSpan.FromSeconds(5), JobTimeout,
@@ -28,22 +28,22 @@ internal static class UserTaskWork
         "t" + Elsa.Serialization.Core.JsonHashInput.Hash(new[] { Prefix, runId, effectKey })[1..];
 }
 
-internal sealed class OpenUserTaskHandler(ModuleUserTaskRuntime runtime) : Contracts.IJobHandler<UserTaskCreation, OperationResult<bool>>
+internal sealed class OpenUserTaskHandler(ModuleUserTaskRuntime runtime) : Activities.IJobHandler<UserTaskCreation, OperationResult<bool>>
 {
-    public ValueTask<OperationResult<bool>> RunAsync(UserTaskCreation request, Contracts.JobContext context, CancellationToken token) =>
+    public ValueTask<OperationResult<bool>> RunAsync(UserTaskCreation request, Activities.JobContext context, CancellationToken token) =>
         UserTaskWork.Open.RunAsync(() => runtime.OpenAsync(context, request, token), token);
 }
 
 internal sealed class SettleUserTaskHandler(ModuleUserTaskRuntime runtime)
-    : Contracts.IJobHandler<UserTaskSignal, OperationResult<UserTaskResponse?>>
+    : Activities.IJobHandler<UserTaskSignal, OperationResult<UserTaskResponse?>>
 {
-    public ValueTask<OperationResult<UserTaskResponse?>> RunAsync(UserTaskSignal signal, Contracts.JobContext context, CancellationToken token) =>
+    public ValueTask<OperationResult<UserTaskResponse?>> RunAsync(UserTaskSignal signal, Activities.JobContext context, CancellationToken token) =>
         UserTaskWork.Settle.RunAsync(() => runtime.SettleAsync(context, signal, token), token);
 }
 
-internal sealed class CloseUserTaskHandler(ModuleUserTaskRuntime runtime) : Contracts.IJobHandler<UserTaskSignal, Contracts.ActivityUnit>
+internal sealed class CloseUserTaskHandler(ModuleUserTaskRuntime runtime) : Activities.IJobHandler<UserTaskSignal, Activities.ActivityUnit>
 {
-    public async ValueTask<Contracts.ActivityUnit> RunAsync(UserTaskSignal signal, Contracts.JobContext context, CancellationToken token)
+    public async ValueTask<Activities.ActivityUnit> RunAsync(UserTaskSignal signal, Activities.JobContext context, CancellationToken token)
     {
         await runtime.CloseAsync(context.RunId, signal.TaskId, token);
         return default;

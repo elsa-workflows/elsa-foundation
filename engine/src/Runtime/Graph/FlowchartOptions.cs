@@ -1,7 +1,7 @@
-using Kernel.Graph.Contracts;
-using Kernel.Graph.Internal.Policies;
+using Elsa.Workflows.Runtime.Graph.Contracts;
+using Elsa.Workflows.Runtime.Graph.Internal.Policies;
 
-namespace Kernel.Graph;
+namespace Elsa.Workflows.Runtime.Graph;
 
 /// <summary>
 /// Host-level Flowchart engine settings.

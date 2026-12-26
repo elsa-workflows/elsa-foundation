@@ -1,4 +1,4 @@
-using Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore;
+using Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore;
 using CShells.Configuration;
 using Elsa.Api.Capabilities;
 using Elsa.Events;
@@ -649,7 +649,7 @@ public sealed class EfToolingHostTests : IDisposable
     [InlineData("""{"version":1,"command":"list","connection":"Host=db;Password=hunter2"}""", EfToolingExitCode.Refusal, "invalid-request")]
     [InlineData("""{"version":1,"command":"plan","provider":"Nope","selection":{"kind":"all"}}""", EfToolingExitCode.Refusal, "unknown-provider")]
     [InlineData("""{"version":1,"command":"plan","provider":"PostgreSql","selection":{"kind":"every"}}""", EfToolingExitCode.Refusal, "invalid-request")]
-    [InlineData("""{"version":1,"command":"plan","provider":"PostgreSql","selection":{"kind":"modules","modules":["Nope"]}}""", EfToolingExitCode.ResolutionFailure, "unknown-module")]
+    [InlineData("""{"version":1,"command":"plan","provider":"PostgreSql","selection":{"kind":"modules", "modules":["Nope"]}}""", EfToolingExitCode.ResolutionFailure, "unknown-module")]
     [InlineData("""not json""", EfToolingExitCode.Refusal, "invalid-request")]
     public async Task A_request_this_build_does_not_understand_is_refused_rather_than_answered(string request, int exitCode, string code)
     {

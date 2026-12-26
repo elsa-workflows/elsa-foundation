@@ -21,5 +21,7 @@
     <PackageReference Include="ValenceWorks.MinimalEndpoints" />
   </ItemGroup>
 
-  <ItemGroup><ProjectReference Include="../../../../foundation/Api/src/Capabilities/Elsa.Api.Capabilities/Elsa.Api.Capabilities.csproj" /></ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../../../foundation/Api/src/Capabilities/Elsa.Api.Capabilities/Elsa.Api.Capabilities.csproj" />
+  </ItemGroup>
 </Project>

@@ -1,7 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Elsa.Workflows.Runtime.Core.Models;
-using Contracts = Elsa.Activities;
+using Activities = Elsa.Activities;
 
 namespace Elsa.Workflows.Publishing.Services;
 
@@ -16,15 +16,15 @@ internal static class RegistryActivityDescriptorReader
     };
 
     /// <summary>The pinned descriptor, or null when another consumer owns the payload.</summary>
-    public static Contracts.ActivityDescriptor? Read(RuntimeActivityDescriptor descriptor)
+    public static Activities.ActivityDescriptor? Read(RuntimeActivityDescriptor descriptor)
     {
-        if (descriptor.ConsumerKey != Contracts.ActivityRegistry.CatalogConsumer)
+        if (descriptor.ConsumerKey != Activities.ActivityRegistry.CatalogConsumer)
             return null;
 
         try
         {
             return descriptor.SchemaVersion == RuntimeActivityDescriptor.InitialSchemaVersion &&
-                descriptor.Payload.Deserialize<Contracts.ActivityDescriptor>(Options) is
+                descriptor.Payload.Deserialize<Activities.ActivityDescriptor>(Options) is
                     { Type: not null, Version: not null, Inputs: not null, Outputs: not null, Outcomes: not null } registered &&
                 (registered.Result is not null || registered.Outputs.Count == 0)
                     ? registered

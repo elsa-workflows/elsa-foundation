@@ -1,8 +1,8 @@
-using Kernel.Graph.Internal;
-using Kernel.Graph.Models;
+using Elsa.Workflows.Runtime.Graph.Internal;
+using Elsa.Workflows.Runtime.Graph.Models;
 using Xunit;
 
-namespace Kernel.Graph.Tests;
+namespace Elsa.Workflows.Runtime.Graph.Tests;
 
 /// <summary>
 /// Routing-index guardrail. The routing index that <see cref="FlowchartGraph"/> builds must route exactly as a linear

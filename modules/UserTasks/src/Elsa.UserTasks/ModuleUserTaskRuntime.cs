@@ -4,12 +4,12 @@ using Elsa.Persistence.Core.Models;
 using Elsa.Workflows.Runtime.Core.UserTasks;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
-using Contracts = Elsa.Activities;
+using Activities = Elsa.Activities;
 
 namespace Elsa.UserTasks;
 
 internal sealed class ModuleUserTaskRuntime(IServiceScopeFactory scopes, PersistenceScope persistence,
-    Contracts.IWorkflowWaits waits, Contracts.IWorkflowEvents events, TimeProvider clock, ILogger<ModuleUserTaskRuntime> logger)
+    Activities.IWorkflowWaits waits, Activities.IWorkflowEvents events, TimeProvider clock, ILogger<ModuleUserTaskRuntime> logger)
     : IActorUserTaskRuntime
 {
     private const int PageSize = 25;
@@ -28,15 +28,15 @@ internal sealed class ModuleUserTaskRuntime(IServiceScopeFactory scopes, Persist
         recipient.FrameId == task.InvocationId && recipient.FrameId == task.Id &&
         !string.IsNullOrWhiteSpace(recipient.WaitId) && task.OperationKey == task.Id;
 
-    internal async ValueTask<bool> OpenAsync(Contracts.JobContext context, UserTaskCreation request, CancellationToken token)
+    internal async ValueTask<bool> OpenAsync(Activities.JobContext context, UserTaskCreation request, CancellationToken token)
     {
         if (context.WaitId is not { Length: > 0 } waitId || context.RunId != request.WorkflowExecutionId ||
             context.ActivityId != request.ExecutableNodeId || request.OperationKey != request.InvocationId)
             return false;
         var opening = await waits.FindAsync(context.RunId, waitId, token);
-        if (opening.State == Contracts.WaitState.Parked)
+        if (opening.State == Activities.WaitState.Parked)
             throw new UserTaskException("unavailable", "The owning workflow is parked. Its task remains pending recovery.");
-        if (opening.State != Contracts.WaitState.Opening) return false;
+        if (opening.State != Activities.WaitState.Opening) return false;
 
         var tenantId = persistence.Value;
         var creation = request with
@@ -73,7 +73,7 @@ internal sealed class ModuleUserTaskRuntime(IServiceScopeFactory scopes, Persist
         return await journal.FindAsync(tenantId, task.Id, token) is { } opened && Matches(opened, context);
     }
 
-    internal async ValueTask<UserTaskResponse?> SettleAsync(Contracts.JobContext context, UserTaskSignal signal, CancellationToken token)
+    internal async ValueTask<UserTaskResponse?> SettleAsync(Activities.JobContext context, UserTaskSignal signal, CancellationToken token)
     {
         if (context.WaitId is not { Length: > 0 }) return null;
         await using var scope = await scopes.CreateAsyncScopeAsync(persistence);
@@ -86,9 +86,9 @@ internal sealed class ModuleUserTaskRuntime(IServiceScopeFactory scopes, Persist
         // Its module acknowledgement may already have cleared that receipt before this work runs.
         if (task.Status == UserTaskStatus.Completed) return response;
         var proof = await waits.FindAsync(context.RunId, context.WaitId, token);
-        if (proof.State == Contracts.WaitState.Parked)
+        if (proof.State == Activities.WaitState.Parked)
             throw new UserTaskException("unavailable", "The owning workflow is parked. Its task remains pending recovery.");
-        return proof is { State: Contracts.WaitState.Resumed } && proof.EventId == signal.CompletionId ? response : null;
+        return proof is { State: Activities.WaitState.Resumed } && proof.EventId == signal.CompletionId ? response : null;
     }
 
     internal async ValueTask CloseAsync(string runId, string taskId, CancellationToken token)
@@ -175,7 +175,7 @@ internal sealed class ModuleUserTaskRuntime(IServiceScopeFactory scopes, Persist
     private static bool NeedsWork(UserTaskRecord task) =>
         task.Status is not (UserTaskStatus.Completed or UserTaskStatus.Cancelled) || task is { Status: UserTaskStatus.Completed, ActorAcknowledged: false };
 
-    private bool Matches(UserTaskRecord task, Contracts.JobContext context) => Owns(task) &&
+    private bool Matches(UserTaskRecord task, Activities.JobContext context) => Owns(task) &&
         task.WorkflowExecutionId == context.RunId && task.ExecutableNodeId == context.ActivityId &&
         task.ActorRecipient!.WaitId == context.WaitId;
 

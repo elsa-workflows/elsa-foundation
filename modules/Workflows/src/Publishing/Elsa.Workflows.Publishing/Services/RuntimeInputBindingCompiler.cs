@@ -1,6 +1,6 @@
 using JsonValueConversion = Elsa.Serialization.Core.JsonConversionContract;
 using System.Reflection;
-using Contracts = Elsa.Activities;
+using Activities = Elsa.Activities;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Elsa.Activities.Design.Core.Models;
@@ -36,7 +36,7 @@ public sealed class RuntimeInputBindingCompiler(
     ValueConversionPlanResolver? conversionPlanResolver = null,
     IRuntimeDurableValueStorageDriverRegistry? storageDrivers = null) : IActivityTemplateInputBindingCompiler
 {
-    internal Contracts.IActivityRegistry? InstalledRegistry { get; set; }
+    internal Activities.IActivityRegistry? InstalledRegistry { get; set; }
 
     private readonly WorkflowValuePolicies _valuePolicies = WorkflowValuePolicies.Off;
     private bool DefersTemplateNullPolicy { get; init; }
@@ -120,12 +120,12 @@ public sealed class RuntimeInputBindingCompiler(
         requiresEncryption: true);
 
     private readonly ValueConversionPlanResolver resolvedConversionPlanResolver = conversionPlanResolver ?? new(wellKnownTypeRegistry: wellKnownTypeRegistry);
-    private Contracts.ActivityRegistration? ConversionRegistration { get; init; }
+    private Activities.ActivityRegistration? ConversionRegistration { get; init; }
     private Elsa.Expressions.Core.Contracts.IExecutionWarningSink? ConversionWarnings { get; init; }
     private string? ConversionNodeId { get; init; }
 
     internal RuntimeInputBindingCompiler WithConversionBoundary(Elsa.Expressions.Core.Contracts.IExecutionWarningSink? warnings,
-        string nodeId, Contracts.ActivityRegistration? registration = null) =>
+        string nodeId, Activities.ActivityRegistration? registration = null) =>
         new(wellKnownTypeRegistry, resolvedConversionPlanResolver, _valuePolicies, storageDrivers)
         {
             DefersTemplateNullPolicy = DefersTemplateNullPolicy,
@@ -137,7 +137,7 @@ public sealed class RuntimeInputBindingCompiler(
 
     // The compatible class that will hydrate the occurrence owns its member conversion, whatever version the template pins.
     internal RuntimeInputBindingCompiler ForPlacedOccurrence(ExecutableNode root, string nodeId) =>
-        root.Descriptor.ConsumerKey == Contracts.ActivityRegistry.CatalogConsumer &&
+        root.Descriptor.ConsumerKey == Activities.ActivityRegistry.CatalogConsumer &&
         InstalledRegistry?.Find(root.ActivityType, root.ActivityTypeVersion) is { ImplementationType: not null } registration
             ? WithConversionBoundary(warnings: null, nodeId, registration)
             : this;
@@ -434,7 +434,7 @@ public sealed class RuntimeInputBindingCompiler(
         IsConnectionTyped(type.Alias);
 
     private static bool IsConnectionTyped(string? alias) =>
-        string.Equals(alias, typeof(Contracts.ConnectionReference).FullName, StringComparison.Ordinal);
+        string.Equals(alias, typeof(Activities.ConnectionReference).FullName, StringComparison.Ordinal);
 
     public RuntimeInputBinding Compile(string nodeId, InputDefinition inputDefinition, ArgumentState state)
     {
@@ -856,7 +856,7 @@ public sealed class RuntimeInputBindingCompiler(
                 $"Activity node '{nodeId}' input '{inputDefinition.ReferenceKey}' requires connection type '{requiredType}' but the binding names '{members.Type}'.");
         }
 
-        var reference = new Contracts.ConnectionReference(members.Name, members.Type ?? requiredType);
+        var reference = new Activities.ConnectionReference(members.Name, members.Type ?? requiredType);
         var targetType = ToValueTypeDescriptor(inputDefinition);
         var literal = JsonValueConversion.SerializeToElement(reference);
         return new RuntimeInputBinding(

@@ -18,10 +18,10 @@ traces one request from `Program.cs` to a durable checkpoint.
   immutable versions, plus the activity catalog and validations. Nothing here runs a workflow.
 - **Publishing** (`modules/Workflows/src/Publishing`): compiles a definition version into a content-addressed
   `WorkflowExecutable` and saves it through `IWorkflowExecutableStore`. This is the only bridge from Design to Runtime.
-- **Runtime** executes published workflows. [Actor Foundation](engine/src/ActorFoundation) owns durable messages,
-  jobs, and checkpoint commits. [KernelHosting](modules/Workflows/src/Runtime/KernelHosting) binds the selected
-  provider to the [Native execution model](engine/src/Runtime/Native) and Flowchart. Runtime contracts live
-  in [Core](engine/src/Runtime/Core), and [KernelApi](modules/Workflows/src/Runtime/KernelApi) serves
+- **Runtime** executes published workflows. The [engine](engine/README.md) keeps every run as a durable actor, with its own
+  messages, jobs and commits, and holds the [rules of a workflow turn](engine/src/Model/README.md). Runtime contracts live
+  in [Core](engine/src/Runtime/Core). [Runtime.Hosting](modules/Workflows/src/Runtime/Hosting) connects the engine to a web
+  shell, and [Runtime.Api](modules/Workflows/src/Runtime/Api/Elsa.Workflows.Runtime.Api) serves
   execution and inspection. Runtime must not depend on Design.
 
 Activity implementations (`HttpEndpoint`, `Sequence`, `Flowchart`, ...) live under `modules/Activities/src/<Name>`

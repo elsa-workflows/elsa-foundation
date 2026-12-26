@@ -1,4 +1,4 @@
-using Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore;
+using Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore;
 using Elsa.Weaver.Persistence.EntityFrameworkCore;
 using Elsa.Agent.Persistence.EntityFrameworkCore;
 using System.Reflection;
@@ -170,7 +170,7 @@ public sealed class EfModuleDescriptorTests
     private static readonly (Assembly Assembly, string ProjectDirectory)[] ModuleProjectDirectories =
     [
         (typeof(ActivitiesDesignDbContext).Assembly, "modules/Activities/src/Design/Persistence/EntityFrameworkCore"),
-        (typeof(ActorFoundationDbContext).Assembly, "engine/src/ActorFoundation/BuiltIn/Store/Schema/EntityFrameworkCore"),
+        (typeof(ActorFoundationDbContext).Assembly, "engine/src/Persistence/Schema/EntityFrameworkCore"),
         (typeof(WeaverDbContext).Assembly, "modules/Weaver/src/Persistence/EntityFrameworkCore"),
         (typeof(ClusterMembershipDbContext).Assembly, "foundation/Cluster/src/EntityFrameworkCore"),
         (typeof(ConnectionsDbContext).Assembly, "modules/Connections/src/Persistence/EntityFrameworkCore"),

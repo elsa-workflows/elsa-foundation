@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The runtime conformance suite: the kernel's invariants and a stress test, run against the built-in actor runtime (layer 1). -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>Elsa.Workflows.Engine.Partitions.Checks</RootNamespace>
+    <AssemblyName>Elsa.Workflows.Engine.Partitions.Checks</AssemblyName>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <ServerGarbageCollection>true</ServerGarbageCollection>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../Persistence/Conformance/Elsa.Workflows.Engine.Persistence.Conformance.csproj" />
+    <ProjectReference Include="../../../src/Elsa.Workflows.Engine/Elsa.Workflows.Engine.csproj" />
+    <ProjectReference Include="../../../src/Model/Elsa.Workflows.Engine.Model.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <Using Include="Elsa.Workflows.Engine.Partitions" />
+    <Using Include="Elsa.Workflows.Engine.Durable" />
+    <Using Include="Elsa.Workflows.Engine.SampleActors" />
+    <Using Include="Elsa.Workflows.Engine.Persistence.Conformance" />
+  </ItemGroup>
+</Project>

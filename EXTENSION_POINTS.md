@@ -182,10 +182,10 @@ not automatic constitution violations.
 | Workflows publishing core — authority and projection contracts | [`modules/Workflows/src/Publishing/Core/EXTENSION_POINTS.md`](modules/Workflows/src/Publishing/Core/EXTENSION_POINTS.md) |
 | User Tasks (forms, work ownership, history and recovery) | [User Tasks](docs/user-tasks.md) |
 | Workflows runtime contracts (publication, execution, and storage boundaries) | [Runtime Core contracts](engine/src/Runtime/Core/Contracts/) |
-| Runtime History (Actor-backed reads and retained run activity evidence) | [Runtime API catalog](modules/Workflows/src/Runtime/KernelApi/EXTENSION_POINTS.md) |
+| Runtime History (Actor-backed reads and retained run activity evidence) | [Runtime API catalog](modules/Workflows/src/Runtime/Api/Elsa.Workflows.Runtime.Api/Runs/EXTENSION_POINTS.md) |
 | Workflows runtime — HTTP endpoint behaviour | [`modules/Http/src/Elsa.Workflows.Runtime.Http/EXTENSION_POINTS.md`](modules/Http/src/Elsa.Workflows.Runtime.Http/EXTENSION_POINTS.md) |
-| Workflows runtime — kernel host (publications on the clean-slate kernel: coordinator, trigger extractor, schedule actors, shell feature; in-process hosting's secret mask and connection admission) | [`engine/src/Runtime/KernelHost/EXTENSION_POINTS.md`](engine/src/Runtime/KernelHost/EXTENSION_POINTS.md) |
-| Workflows runtime — kernel API (execution, test runs, executable inspection and retained run details) | [`modules/Workflows/src/Runtime/KernelApi/EXTENSION_POINTS.md`](modules/Workflows/src/Runtime/KernelApi/EXTENSION_POINTS.md) |
+| Workflows runtime — kernel host (publications on the clean-slate kernel: coordinator, trigger extractor, schedule actors, shell feature; in-process hosting's secret mask and connection admission) | [`engine/src/Serving/EXTENSION_POINTS.md`](engine/src/Serving/EXTENSION_POINTS.md) |
+| Workflows runtime — kernel API (execution, test runs, executable inspection and retained run details) | [`modules/Workflows/src/Runtime/Api/Elsa.Workflows.Runtime.Api/Runs/EXTENSION_POINTS.md`](modules/Workflows/src/Runtime/Api/Elsa.Workflows.Runtime.Api/Runs/EXTENSION_POINTS.md) |
 | Workflows runtime — actor wait and recovery lifecycle | [Durable resumption](docs/runtime-durable-resumption.md) |
 
 ### Decisions

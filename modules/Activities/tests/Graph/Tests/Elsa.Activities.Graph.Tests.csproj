@@ -21,7 +21,7 @@
     <ProjectReference Include="..\..\..\..\..\foundation\Serialization\src\SystemText\Elsa.Serialization.SystemText.csproj" />
     <ProjectReference Include="..\..\..\..\Workflows\src\Publishing\Core\Elsa.Workflows.Publishing.Core.csproj" />
     <ProjectReference Include="..\..\..\..\..\engine\src\Runtime\Publications\Elsa.Workflows.Runtime.Publications.csproj" />
-    <ProjectReference Include="..\..\..\..\Workflows\src\Runtime\Api\Http\Elsa.Workflows.Runtime.Api.Http.csproj" />
+    <ProjectReference Include="../../../../Workflows/src/Runtime/Api/Elsa.Workflows.Runtime.Api/Elsa.Workflows.Runtime.Api.csproj" />
     <ProjectReference Include="..\..\..\src\Testing\Elsa.Activities.Testing.csproj" Aliases="ActivityKit" />
   </ItemGroup>
 

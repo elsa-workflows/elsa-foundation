@@ -1,0 +1,193 @@
+using System.Diagnostics.CodeAnalysis;
+using Elsa.Workflows.Engine.Actors;
+using Microsoft.EntityFrameworkCore;
+
+namespace Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
+
+public sealed partial class EfStore
+{
+    // S5a (#4229): a composed Park set refuses an operator command on a parked root with a journalled reason. The command
+    // settles at the next revision and nothing else of the root, its Park or its inbox changes. S5b: a Terminate that names
+    // the Park is refused only for a stale Park ("selection") or one larger than a page ("page"); otherwise it ends the root.
+    // S5b-3b: a Delete that names the Park is refused for the same reasons.
+    private async Task<PreparedRoot?> PrepareRootParkedRefusalAsync(WorkerRoot root, TurnCommit turn, CancellationToken token)
+    {
+        var command = turn.FoundationRootOperator!;
+        // A clearing's own control is never refused: consuming it would strand the clearing, so its refusal fails closed.
+        // S5b-3b: a Delete is also refused at its Open for a protected root or one whose protection cannot be read. At the
+        // last page of its clearing, an unreadable answer keeps the page and either schedules a retry or stops the clearing.
+        var facts = command.Operator?.RootParkFacts;
+        var retries = command is { Kind: Kinds.Delete, Operator: { RootParkClear: true, RootParkMark: not null, RootParkWindow: >= 0 } }
+            && facts is { Page.Fits: true } && facts.Clearing == command.Id && facts.Mark == command.Operator.RootParkMark;
+        var refusedCount = retries ? facts!.ProtectionRefusals : (long?)null;
+        var stopClearing = retries && facts!.StopsForUnreadableProtection;
+        var stoppedEntry = stopClearing ? FoundationRootParkFacts.ProtectionStopped(command.Id, facts!.Cleared) : null;
+        string[] reasons = command.Operator?.RootParkMark is null ? ["parked"]
+            : command is { Kind: Kinds.Terminate, Operator: { RootParkFacts: not null, RootParkClear: false } } ? ["selection", "outstanding", "clearing"]
+            : command is { Kind: Kinds.Delete, Operator: { RootParkFacts: not null, RootParkClear: false } }
+                ? ["selection", "outstanding", "clearing", "protected", "unavailable"]
+            : retries && !stopClearing ? ["unavailable"] : [];
+        // The refusal keeps the Suspended flag: a Park on a suspended root keeps it, as the in-memory reference does.
+        if (turn.Row is not { Status: InstanceStatus.Faulted, Retired: false, FoundationDispatchHeader: { Terminal: null } header } row ||
+            turn.Expected is not { } expected || turn.Done is not [var key] || key != command.InboxKey || !root.Owns(key) ||
+            !OperatorEnvelope.IsOccurrence(key) || command.Target.Id != root.Actor || command.TargetCreation != 1 ||
+            (command.ReplyTo is not null) != (command.Operator?.RootHeldReply == true) ||
+            command.Kind is not (Kinds.Suspend or Kinds.Resume or Kinds.Terminate or Kinds.Delete) ||
+            !(stopClearing ? turn.Journal == stoppedEntry :
+                reasons.Any(reason => turn.Journal == Json.Write(new { Outcome = "refused", Operation = command.Id, Reason = reason }))) ||
+            turn != new TurnCommit(root.Actor, row, expected, turn.Consumed, turn.Done, turn.Sent, turn.Subscribed, turn.Unsubscribed,
+                turn.Journal, Held: turn.Held)
+                { FoundationRootOperator = command } || turn.Consumed.Count + turn.Sent.Count + turn.Subscribed.Count +
+                turn.Unsubscribed.Count != 0 || turn.Held is { Count: > 0 })
+            throw RootShape();
+
+        var current = await ReadFirstRootAsync(root.Tenant, root.Reference, token);
+        if (current is not { Status: InstanceStatus.Faulted, TerminalRevision: null } || current.Revision != expected ||
+            retries && facts!.Revision != expected) return null;
+        // The owner's row may carry the fault text the Park opened with; the refusal writes neither it nor anything but the revision.
+        if (row != WorkerRow(root, current) with { Revision = checked(expected + 1), Fault = row.Fault, FoundationDispatchHeader = header } ||
+            header.Tenant != root.Tenant || header.Reference != root.Reference)
+            throw RootShape();
+        return new(new TurnCommit(root.Actor, null, null, [], [], [], [], [], turn.Journal),
+            new RootParkedRefusal(root, expected, WithoutParkFacts(command), refusedCount, RootSelfIssuer));
+    }
+
+    private async Task<PreparedRoot?> PrepareRecoveredParkRefusalAsync(WorkerRoot root, TurnCommit turn, Message command, CancellationToken token)
+    {
+        await using var db = create();
+        if (turn.Row is not { Status: InstanceStatus.Running, FoundationDispatchHeader: { Terminal: null } header } row ||
+            turn.Expected is not { } expected || turn.Done is not [var key] || key != command.InboxKey || !root.Owns(key) ||
+            !OperatorEnvelope.IsOccurrence(key) || command.Target.Id != root.Actor || command.TargetCreation != 1 ||
+            turn.Journal != Json.Write(new { Outcome = "refused", Operation = command.Id, Reason = "selection" }) ||
+            turn.Consumed.Count + turn.Sent.Count + turn.Subscribed.Count + turn.Unsubscribed.Count != 0 ||
+            turn.Held is { Count: > 0 } || turn != new TurnCommit(root.Actor, row, expected, turn.Consumed, turn.Done, turn.Sent, turn.Subscribed, turn.Unsubscribed,
+                turn.Journal, Held: turn.Held)
+                { FoundationRootOperator = command })
+            throw RootShape();
+
+        var current = await ReadFirstRootAsync(root.Tenant, root.Reference, token);
+        if (current is not { Status: InstanceStatus.Running, ParkAt: null, TerminalRevision: null, TerminalAt: null } || current.Revision != expected)
+            return null;
+        if (row != WorkerRow(root, current) with { Revision = checked(expected + 1), FoundationDispatchHeader = header } ||
+            header.Tenant != root.Tenant || header.Reference != root.Reference)
+            throw RootShape();
+        return new(new TurnCommit(root.Actor, null, null, [], [], [], [], [], turn.Journal),
+            new RecoveredParkRefusal(root, expected, WithoutParkFacts(command), current.Suspended,
+                AuthoredWithholding(root, current), RootSelfIssuer));
+    }
+
+    /// <summary>Refuses a command that names a park which a recovery has ended since. Only the revision changes.</summary>
+    internal sealed record RecoveredParkRefusal(WorkerRoot Root, long Expected, Message Command, bool Suspended, bool WithheldInputs,
+        FoundationSelfIssuer? Issue) : QualifiedRootCheckpoint(checked(Expected + 1))
+    {
+        internal override Task<bool> BindCheckpointAsync(KernelDb db, CancellationToken token) => CommandRefusalWriter.TrySaveAsync(db, this, token);
+    }
+
+    // S5b-3b: the backoff before a Delete's last page runs again after its protection could not be read: one second,
+    // doubling with each earlier refusal of that page, at most thirty seconds.
+    internal static long ParkRetryDelay(long refusals) => Math.Min(1_000L << (int)Math.Min(refusals, 5), 30_000L);
+
+    // The polled envelope carries the Park facts read with it; the stored row does not.
+    [return: NotNullIfNotNull(nameof(message))]
+    private static Message? WithoutParkFacts(Message? message) => message?.Operator is { RootParkFacts: not null } command
+        ? message with { Operator = command with { RootParkFacts = null } } : message;
+
+    // S5b: a Terminate that names the parked root's Park, and whose kept rows fit one page, ends the root in one fenced commit.
+    // S5b-2: a larger Park opens a clearing ("clearing" entry) that clears the first page; each control clears the next page
+    // (no entry), and the page that leaves nothing kept ends the root ("terminated" with the total). S5b-3b: a Delete that
+    // names the Park clears it the same way; its end retires the root (retirement), or, for a protected row, keeps it Faulted
+    // and suspended as it was, under a new terminal mark ("protected", "discarded").
+    private async Task<PreparedRoot?> PrepareRootParkedTerminateAsync(WorkerRoot root, TurnCommit turn, CancellationToken token)
+    {
+        var command = turn.FoundationRootOperator!;
+        var parentTerminate = IsRootChildTerminate(command);
+        var settled = parentTerminate ? turn.Consumed : turn.Done;
+        if (turn.Row is not { Retired: false, FoundationDispatchHeader: { Terminal: null } header } row ||
+            turn.Expected is not { } expected || settled is not [var key] || key != command.InboxKey || !root.Owns(key) ||
+            turn.Consumed.Count + turn.Done.Count != 1 ||
+            !OperatorEnvelope.IsOccurrence(key) && !parentTerminate || command.Target.Id != root.Actor || command.TargetCreation != 1 ||
+            command is not { Kind: Kinds.Terminate or Kinds.Delete, Operator: { RootParkMark: { } mark, RootParkWindow: >= 0, RootParkFacts: { } facts } } ||
+            (command.ReplyTo is not null) != command.Operator.RootHeldReply || facts.Mark != mark ||
+            (facts.Outstanding || (command.Kind == Kinds.Delete || command.Operator.RootThenDelete) && facts.Residue) && !command.Operator.RootParkClear ||
+            facts.Clearing != (command.Operator.RootParkClear ? command.Id : null) || command.Operator.RootParkClear && command.ReplyTo is not null)
+            throw RootShape();
+        var ends = facts.Page.Fits;
+        var discards = ends && command.Kind == Kinds.Delete;
+        // A Terminate-then-delete reaches this end only when the row is protected: it is terminated and kept. So does a Delete,
+        // whose protected end discards the Park.
+        var total = facts.Cleared + facts.Page.Rows;
+        var journal = discards ? Json.Write(new { Outcome = "protected", Disposition = "discarded", Operation = command.Id, Cleared = total })
+            : ends ? command.Operator.RootThenDelete
+                ? Json.Write(new { Outcome = "protected", Disposition = "terminated", Operation = command.Id, Cleared = total })
+                : Json.Write(new { Outcome = "terminated", Operation = command.Id, Cleared = total })
+            : command.Operator.RootParkClear ? null : Json.Write(new { Outcome = "clearing", Operation = command.Id, Cleared = facts.Page.Rows });
+        // A one-page Delete checked protection at its Open, so only a clearing's last page discards.
+        if (row is not { Status: InstanceStatus.Cancelled or InstanceStatus.Faulted } || (row.Status == InstanceStatus.Cancelled) != (ends && !discards) ||
+            discards && !command.Operator.RootParkClear ||
+            ends && !discards && row.Suspended || turn.Journal != journal ||
+            turn != new TurnCommit(root.Actor, row, expected, turn.Consumed, turn.Done, turn.Sent, turn.Subscribed, turn.Unsubscribed,
+                turn.Journal, Unsubscribe: ends, Held: turn.Held)
+                { FoundationRootOperator = command, FoundationRootChildSends = turn.FoundationRootChildSends, FoundationCascade = turn.FoundationCascade } ||
+            turn.Sent.Count + turn.Subscribed.Count + turn.Unsubscribed.Count != 0 || turn.Held is { Count: > 0 })
+            throw RootShape();
+        var current = await ReadFirstRootAsync(root.Tenant, root.Reference, token);
+        if (current is not { Status: InstanceStatus.Faulted, TerminalRevision: null } || current.Revision != expected || facts.Revision != expected)
+            return null;
+        if (parentTerminate && (current.Parent is null || current.Parent != command.Sender || command.SenderCreation != 1)) return null;
+        var sends = turn.FoundationRootChildSends;
+        var attached = !discards && current.Parent is not null && command.Kind == Kinds.Terminate;
+        var endsAttached = attached && ends;
+        RootChildEffects? effects = null;
+        if (endsAttached)
+        {
+            if (sends?.LastOrDefault() != FoundationChildNotice.Create(row, null, final: true)) throw RootShape();
+            effects = PrepareRootChildEffects(root, row, sends!) ?? throw RootShape();
+        }
+        else if (sends is not null) throw RootShape();
+        if (endsAttached && (current.Children is not null || current.Jobs is not null))
+        {
+            if (turn.FoundationCascade is not { Input: null } cascade ||
+                !JobRegistry.Read(current.Jobs).SequenceEqual(cascade.Entries.Jobs)) throw RootShape();
+            var pagesJobs = !cascade.Entries.Jobs.IsEmpty;
+            if (!cascade.Entries.Children.IsEmpty)
+                effects = WithPendingChildCascade(root, row, current, cascade, effects, pagesJobs);
+            else if (current.Children is not null) throw RootShape();
+            if (pagesJobs)
+                effects = WithPagedRootJobs(root, row, cascade.Entries, effects);
+        }
+        else if (turn.FoundationCascade is not null) throw RootShape();
+        if (row != WorkerRow(root, current) with
+            {
+                Status = row.Status, Suspended = ends && !discards ? false : current.Suspended, Revision = checked(expected + 1), Fault = row.Fault,
+                FoundationDispatchHeader = header, Children = endsAttached ? null : current.Children,
+                Jobs = endsAttached ? null : current.Jobs
+            } || header.Tenant != root.Tenant || header.Reference != root.Reference || header.Header.TypeData != current.TypeData ||
+            header.Header.Labels.Count != current.Labels.Count ||
+            current.Labels.Any(pair => !header.Header.Labels.TryGetValue(pair.Key, out var value) || pair.Value != value))
+            throw RootShape();
+        return new(new TurnCommit(root.Actor, null, null, [], [], [], [], [], turn.Journal),
+            new RootParkedTerminate(root, expected, WithoutParkFacts(command), facts.Page.Rows, ends, effects, RootSelfIssuer));
+    }
+
+    /// <summary>
+    /// Refuses a command on a parked workflow. A deletion whose last step could not read whether something protects the workflow
+    /// (<paramref name="ProtectionRefusals"/>) tries again later, or gives up after the last attempt.
+    /// </summary>
+    internal sealed record RootParkedRefusal(WorkerRoot Root, long Expected, Message Command, long? ProtectionRefusals, FoundationSelfIssuer? Issue)
+        : QualifiedRootCheckpoint(checked(Expected + 1))
+    {
+        internal bool Stops => ProtectionRefusals >= FoundationRootParkFacts.MaxProtectionRefusals - 1;
+
+        internal override Task<bool> BindCheckpointAsync(KernelDb db, CancellationToken token) => CommandRefusalWriter.TrySaveAsync(db, this, token);
+    }
+
+    /// <summary>
+    /// Clears what a parked workflow keeps, and ends the workflow when that is all of it (<paramref name="Ends"/>). Otherwise it clears the first
+    /// <paramref name="Page"/> messages, and the next command clears more.
+    /// </summary>
+    internal sealed record RootParkedTerminate(WorkerRoot Root, long Expected, Message Command, int Page, bool Ends, RootChildEffects? ChildEffects,
+        FoundationSelfIssuer? SelfIssuer) : QualifiedRootCheckpoint(checked(Expected + 1))
+    {
+        internal override Task<bool> BindCheckpointAsync(KernelDb db, CancellationToken token) => ParkEndWriter.TrySaveAsync(db, this, token);
+    }
+}

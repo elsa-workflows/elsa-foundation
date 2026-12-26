@@ -2,12 +2,12 @@ using System.Text.Json;
 using Elsa.Activities.Flowchart.Models;
 using Elsa.Workflows.Runtime.Core.Contracts;
 using Elsa.Workflows.Runtime.Core.Models;
-using Kernel.Graph.Internal;
-using Kernel.Graph.Internal.Policies;
+using Elsa.Workflows.Runtime.Graph.Internal;
+using Elsa.Workflows.Runtime.Graph.Internal.Policies;
 using Microsoft.Extensions.DependencyInjection;
 using FlowchartActivity = Elsa.Activities.Flowchart.Activities.Flowchart;
-using Graph = Kernel.Graph.Models;
-using GraphException = Kernel.Graph.Exceptions.FlowchartExecutionException;
+using Graph = Elsa.Workflows.Runtime.Graph.Models;
+using GraphException = Elsa.Workflows.Runtime.Graph.Exceptions.FlowchartExecutionException;
 
 namespace Elsa.Activities.Flowchart.Internal;
 
@@ -57,7 +57,7 @@ public sealed class FlowchartStartEntryProvider(
         }
 
         // Owning modules declare the independent roots that participate in static loop classification.
-        var graphChildren = children.Select(child => new Kernel.Graph.FlowchartNode(child.ExecutableNodeId,
+        var graphChildren = children.Select(child => new Elsa.Workflows.Runtime.Graph.FlowchartNode(child.ExecutableNodeId,
             !targets.Contains(child.ExecutableNodeId) && _independentEntries.Contains(child.ActivityType))).ToArray();
         var structure = new Graph.FlowchartStructure(connections, start, policies);
         var graph = Validated(composite, graphChildren, structure);
@@ -67,7 +67,7 @@ public sealed class FlowchartStartEntryProvider(
     }
 
     // The engine refuses such a graph when a run reaches it. Publication tells the author before that.
-    private static FlowchartGraph Validated(ExecutableNode composite, IReadOnlyList<Kernel.Graph.FlowchartNode> children, Graph.FlowchartStructure structure)
+    private static FlowchartGraph Validated(ExecutableNode composite, IReadOnlyList<Elsa.Workflows.Runtime.Graph.FlowchartNode> children, Graph.FlowchartStructure structure)
     {
         try
         {
@@ -91,7 +91,7 @@ public sealed class FlowchartStartEntryProvider(
         try
         {
             var source = Read(composite) ?? new FlowchartStructure();
-            var graph = FlowchartGraph.From([.. children.Select(child => new Kernel.Graph.FlowchartNode(child.ExecutableNodeId))],
+            var graph = FlowchartGraph.From([.. children.Select(child => new Elsa.Workflows.Runtime.Graph.FlowchartNode(child.ExecutableNodeId))],
                 new(Connections(source), source.StartNodeId));
             var entry = graph.SelectTriggerStartChild(triggerNodeId);
             return entry is null ? null : children.Single(child => child.ExecutableNodeId == entry.NodeId);

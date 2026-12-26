@@ -1,7 +1,7 @@
-using Kernel.Graph.Exceptions;
-using Kernel.Graph.Models;
+using Elsa.Workflows.Runtime.Graph.Exceptions;
+using Elsa.Workflows.Runtime.Graph.Models;
 
-namespace Kernel.Graph.Internal;
+namespace Elsa.Workflows.Runtime.Graph.Internal;
 
 /// <summary>
 /// Creates the initial <see cref="FlowchartExecutionState"/> and owns the #382 prune-on-save behavior. The host holds

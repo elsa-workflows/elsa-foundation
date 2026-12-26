@@ -1,6 +1,6 @@
 using System.Text.Json;
 using CShells.Lifecycle;
-using Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore;
+using Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore;
 using Elsa.Persistence.EntityFramework;
 using Elsa.Persistence.EntityFramework.SchemaFinalization;
 using Elsa.Persistence.EntityFramework.Tests;

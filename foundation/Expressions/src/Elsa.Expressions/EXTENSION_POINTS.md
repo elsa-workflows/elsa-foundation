@@ -42,7 +42,7 @@ Shipped implementations are `PortableJavaScriptExpressionHandler` and
 
 - **Kind:** a host-side lookup passed with one `ExpressionEvaluationRequest`, not a registered service (spec 1222
   FR-008). An evaluator reads computed and opaque variable reads through it; the host records each read.
-- **Implementation:** `KernelVariableReads` (`Elsa.Workflows.Runtime.KernelInProcessHosting`): the candidates of an
+- **Implementation:** `KernelVariableReads` (`Elsa.Workflows.Engine.Hosting`): the candidates of an
   expression publish marked with a `VariableReadFallback`, served from the variables visible to the node. It records no
   read, since the kernel keeps no input read set.
 - **Consumers:** the Jint evaluator's `variables` root, `getVariable` and, in a script body, `setVariable`, and the

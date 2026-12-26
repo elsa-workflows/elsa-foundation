@@ -294,7 +294,6 @@ public sealed partial class ArchitectureGuardTests
             "Elsa.Activities.Runtime",
             "Elsa.Activities.Testing",
             "Elsa.Workflows.Runtime",
-            "Elsa.Workflows.Runtime.Api",
             "Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore",
             "Elsa.Workflows.Runtime.Resumption",
             "Elsa.Workflows.Runtime.Scheduling",
@@ -329,12 +328,15 @@ public sealed partial class ArchitectureGuardTests
         string[] kernelProjects =
         [
             "Elsa.Workflows.Runtime.Core",
-            "Elsa.Workflows.Runtime.Native.Activities",
-            "Elsa.Workflows.Runtime.Native.Model",
-            "Elsa.Workflows.Runtime.KernelHost",
-            "Elsa.Workflows.Runtime.KernelApi",
-            "Elsa.Workflows.Runtime.KernelHosting",
-            "Elsa.Workflows.Runtime.KernelInProcessHosting"
+            "Elsa.Workflows.Engine",
+            "Elsa.Workflows.Engine.Contracts",
+            "Elsa.Workflows.Engine.Hosting",
+            "Elsa.Workflows.Engine.Model",
+            "Elsa.Workflows.Engine.Persistence.EntityFrameworkCore",
+            "Elsa.Workflows.Engine.Persistence.PostgreSql",
+            "Elsa.Workflows.Engine.Persistence.Sqlite",
+            "Elsa.Workflows.Engine.Serving",
+            "Elsa.Workflows.Runtime.Api"
         ];
         var violations = kernelProjects.Select(name => projects[name])
             .SelectMany(root => ReachableProjects(root).Prepend(root)

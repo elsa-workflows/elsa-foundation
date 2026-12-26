@@ -43,9 +43,10 @@ using Elsa.Workflows.Publishing;
 using Elsa.Workflows.Publishing.Api;
 using Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore;
 using Elsa.Workflows.Runtime.Api.Handlers;
-using Elsa.Workflows.Runtime.KernelApi;
-using Elsa.Workflows.Runtime.KernelHosting;
-using Elsa.Workflows.Runtime.KernelHost;
+using Elsa.Workflows.Runtime.Api;
+using Elsa.Workflows.Engine.Hosting;
+using Elsa.Workflows.Runtime.Hosting;
+using Elsa.Workflows.Engine.Serving;
 using Elsa.Persistence.Core.Contracts;
 using Elsa.Workflows.Runtime.Core.Contracts;
 using Elsa.Persistence.Core.Models;
@@ -57,8 +58,8 @@ using Elsa3.Activities.Design.Import.Models;
 using Elsa3.Activities.Design.Import.Persistence.EntityFrameworkCore;
 using Elsa3.Activities.Design.Import.Publishing;
 using Elsa3.Mapping;
-using Kernel.Foundation.Contracts;
-using Kernel.WorkflowActor;
+using Elsa.Workflows.Engine.Contracts;
+using Elsa.Workflows.Engine.Model.WorkflowActors;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
@@ -320,7 +321,7 @@ public sealed class Elsa3ImportHost : IAsyncDisposable
                     typeof(WorkflowsPublishingFeature).Assembly,
                     typeof(WorkflowsPublishingApiFeature).Assembly,
                     typeof(PublishingEntityFrameworkCoreFeature).Assembly,
-                    typeof(Elsa.Workflows.Runtime.KernelHost.WorkflowsRuntimeKernelFeature).Assembly,
+                    typeof(Elsa.Workflows.Engine.Serving.WorkflowsRuntimeKernelFeature).Assembly,
                     typeof(WorkflowsRuntimeKernelRetainedApiFeature).Assembly,
                     typeof(WorkflowsRuntimeKernelHostingFeature).Assembly,
                     typeof(RuntimeArtifactsEntityFrameworkCoreFeature).Assembly,

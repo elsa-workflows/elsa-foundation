@@ -1,0 +1,39 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>Elsa.Workflows.Engine.Persistence.EntityFrameworkCore</RootNamespace>
+    <AssemblyName>Elsa.Workflows.Engine.Persistence.EntityFrameworkCore</AssemblyName>
+    <PackageId>Elsa.Workflows.Engine.Persistence.EntityFrameworkCore</PackageId>
+    <Description>The stores of the Elsa workflow engine in EF Core, for every database.</Description>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <NoWarn>$(NoWarn);EF1002</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Data.SqlClient" />
+    <PackageReference Include="Microsoft.Data.Sqlite.Core" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Sqlite" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.SqlServer" />
+    <PackageReference Include="MySql.EntityFrameworkCore" />
+    <PackageReference Include="Npgsql" />
+    <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" />
+    <!-- Direct references, so projects that use this package inherit these version floors. -->
+    <PackageReference Include="SQLitePCLRaw.bundle_e_sqlite3" />
+    <PackageReference Include="System.Security.Cryptography.Pkcs" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../Elsa.Workflows.Engine/Elsa.Workflows.Engine.csproj" />
+    <ProjectReference Include="../../Contracts/Elsa.Workflows.Engine.Contracts.csproj" />
+    <ProjectReference Include="../Schema/EntityFrameworkCore/Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Elsa.Workflows.Engine.Persistence.Schema.Tests" />
+    <InternalsVisibleTo Include="Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.Conformance" />
+    <InternalsVisibleTo Include="Elsa.Workflows.Engine.Persistence.PostgreSql" />
+    <InternalsVisibleTo Include="Elsa.Workflows.Engine.Persistence.Sqlite" />
+    <InternalsVisibleTo Include="Elsa.Workflows.Engine.Model.Checks" />
+    <Using Include="Elsa.Workflows.Engine.Partitions" />
+    <Using Include="Elsa.Workflows.Engine.Durable" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Update="README.md" Pack="true" PackagePath="/" />
+  </ItemGroup>
+</Project>

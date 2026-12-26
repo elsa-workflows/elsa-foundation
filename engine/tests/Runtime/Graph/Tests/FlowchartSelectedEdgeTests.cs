@@ -1,11 +1,11 @@
-using Kernel.Graph.Contracts;
-using Kernel.Graph.Internal;
-using Kernel.Graph.Internal.Policies;
-using Kernel.Graph.Models;
+using Elsa.Workflows.Runtime.Graph.Contracts;
+using Elsa.Workflows.Runtime.Graph.Internal;
+using Elsa.Workflows.Runtime.Graph.Internal.Policies;
+using Elsa.Workflows.Runtime.Graph.Models;
 using Xunit;
-using static Kernel.Graph.Tests.GraphHarness;
+using static Elsa.Workflows.Runtime.Graph.Tests.GraphHarness;
 
-namespace Kernel.Graph.Tests;
+namespace Elsa.Workflows.Runtime.Graph.Tests;
 
 public sealed class FlowchartSelectedEdgeTests
 {

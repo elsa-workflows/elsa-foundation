@@ -15,5 +15,7 @@
     <ProjectReference Include="../../../../../foundation/Persistence/src/EntityFramework/Elsa.Persistence.EntityFramework.csproj" />
     <InternalsVisibleTo Include="Elsa.Connections.Persistence.EntityFrameworkCore.Tests" />
   </ItemGroup>
-  <ItemGroup><None Update="nuplane.json" Pack="true" PackagePath="/" /></ItemGroup>
+  <ItemGroup>
+    <None Update="nuplane.json" Pack="true" PackagePath="/" />
+  </ItemGroup>
 </Project>

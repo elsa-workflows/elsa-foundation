@@ -198,7 +198,7 @@
     project that implements or hosts a store says so in its project file, so nothing starts to depend on the contract
     unnoticed.
   -->
-  <PropertyGroup Condition="$([System.Text.RegularExpressions.Regex]::IsMatch('$(_ElsaProjectDirectoryFromRoot)', '^essentials/(src|tests)/ActorFoundation/'))">
+  <PropertyGroup Condition="$([System.Text.RegularExpressions.Regex]::IsMatch('$(_ElsaProjectDirectoryFromRoot)', '^engine/(src|tests)/(?!Activities/|Runtime/)'))">
     <NoWarn>$(NoWarn);ELSAEXP001</NoWarn>
   </PropertyGroup>
 

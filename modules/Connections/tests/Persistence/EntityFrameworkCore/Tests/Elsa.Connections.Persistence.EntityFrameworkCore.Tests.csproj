@@ -16,5 +16,7 @@
   <ItemGroup>
     <Compile Include="../../../Tests/ConnectionRepositoryContractTests.cs" Link="ConnectionRepositoryContractTests.cs" />
   </ItemGroup>
-  <ItemGroup><FrameworkReference Include="Microsoft.AspNetCore.App" /></ItemGroup>
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
 </Project>

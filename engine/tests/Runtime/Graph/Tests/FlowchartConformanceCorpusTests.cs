@@ -1,11 +1,11 @@
-using Kernel.Graph.Exceptions;
-using Kernel.Graph.Internal;
-using Kernel.Graph.Internal.Policies;
-using Kernel.Graph.Models;
+using Elsa.Workflows.Runtime.Graph.Exceptions;
+using Elsa.Workflows.Runtime.Graph.Internal;
+using Elsa.Workflows.Runtime.Graph.Internal.Policies;
+using Elsa.Workflows.Runtime.Graph.Models;
 using Xunit;
-using static Kernel.Graph.Tests.GraphHarness;
+using static Elsa.Workflows.Runtime.Graph.Tests.GraphHarness;
 
-namespace Kernel.Graph.Tests;
+namespace Elsa.Workflows.Runtime.Graph.Tests;
 
 /// <summary>
 /// The join conformance corpus. Every scenario asserts the order children ran in and the terminal status, under both

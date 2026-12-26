@@ -11,7 +11,7 @@ using Elsa.Primitives.Models;
 using Elsa.Serialization.Core;
 using Elsa.Workflows.Publishing;
 using Elsa.Workflows.Publishing.Services;
-using Elsa.Workflows.Runtime.KernelHost;
+using Elsa.Workflows.Engine.Serving;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 

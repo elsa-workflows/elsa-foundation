@@ -1,4 +1,4 @@
-namespace Kernel.Graph.Exceptions;
+namespace Elsa.Workflows.Runtime.Graph.Exceptions;
 
 public sealed class FlowchartExecutionException : Exception
 {

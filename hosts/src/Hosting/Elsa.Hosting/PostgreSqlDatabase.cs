@@ -1,6 +1,6 @@
 using CShells.Configuration;
 using Elsa.Locking.Database;
-using Elsa.Workflows.Runtime.KernelHosting;
+using Elsa.Workflows.Engine.Hosting;
 using Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore;
 
 namespace Elsa.Hosting;

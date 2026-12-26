@@ -78,7 +78,7 @@ sequenceDiagram
     Kernel->>Host: serve: registry, routes, schedules
 ```
 
-1. **Map, first.** `NativeExecutableMapper` turns the `WorkflowExecutable` into a `Kernel.Native.Workflow`. It runs
+1. **Map, first.** `NativeExecutableMapper` turns the `WorkflowExecutable` into a `Elsa.Workflows.Engine.Model.Workflow`. It runs
    before the coordinator mints a reference or takes a lease, so a refusal leaves nothing to discard. A refusal fails
    the activation at a new step with the code `activity-unsupported` or `binding-unsupported`, and the node and input in
    its diagnostic. The publish answers with it and the slot does not move. This is the K10 case "publishing a
@@ -440,7 +440,7 @@ section lists what is applied.
 
 The mapper, the coordinator and the kernel trigger extractor read `Elsa.Workflows.Runtime.Core` models, the executable and the
 activation commands, which layer 3 does not reference. So they live in a host-side project,
-`Elsa.Workflows.Runtime.KernelHost`, which references those contracts, the Native model and WorkflowActor.
+`Elsa.Workflows.Engine.Serving`, which references those contracts, the Native model and WorkflowActor.
 The original Workbench Core Preview shared the kernel registry between the root host and the default shell.
 Current Workbench uses the shell-owned Actor runtime and serving registry. See the
 [workflow execution architecture](../how-a-workflow-executes.md).

@@ -26,13 +26,13 @@ Elsa.Tasks
 Elsa.Workflows.Design.Api
 Elsa.Workflows.Design.Persistence.EntityFrameworkCore
 Elsa.Workflows.Design.Validations
+Elsa.Workflows.Engine.Serving
 Elsa.Workflows.Publishing
 Elsa.Workflows.Publishing.Api
 Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore
+Elsa.Workflows.Runtime.Api
 Elsa.Workflows.Runtime.Api.StandaloneTriggers
-Elsa.Workflows.Runtime.KernelApi
-Elsa.Workflows.Runtime.KernelHost
-Elsa.Workflows.Runtime.KernelHosting
+Elsa.Workflows.Runtime.Hosting
 Elsa.Workflows.Runtime.Persistence.Artifacts.EntityFrameworkCore
 Elsa.Workflows.Runtime.Persistence.Standalone.EntityFrameworkCore
 Elsa.Workflows.Runtime.PreparedSchedules

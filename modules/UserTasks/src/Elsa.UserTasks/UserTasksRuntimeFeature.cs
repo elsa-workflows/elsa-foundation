@@ -7,7 +7,7 @@ using Elsa.Workflows.Runtime.Core.Contracts;
 using Elsa.Workflows.Runtime.Core.UserTasks;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
-using Contracts = Elsa.Activities;
+using Activities = Elsa.Activities;
 
 namespace Elsa.UserTasks;
 
@@ -21,16 +21,16 @@ public sealed class UserTasksRuntimeFeature : IShellFeature
 {
     public void ConfigureServices(IServiceCollection services)
     {
-        Contracts.ActivityServiceCollectionExtensions.AddActivityKeys(services, UserTaskWork.Prefix, tracksResumption: true);
-        Contracts.ActivityServiceCollectionExtensions.AddActivity<CreateUserTask>(services, options => options.UsesKeys(UserTaskWork.Prefix));
+        Activities.ActivityServiceCollectionExtensions.AddActivityKeys(services, UserTaskWork.Prefix, tracksResumption: true);
+        Activities.ActivityServiceCollectionExtensions.AddActivity<CreateUserTask>(services, options => options.UsesKeys(UserTaskWork.Prefix));
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IActivityInputSourceConstraintProvider, UserTaskInputConstraint>());
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IRegisteredActivityInputValidator, UserTaskInputConstraint>());
         services.TryAddSingleton<TimeProvider>(TimeProvider.System);
         services.AddSingleton<ModuleUserTaskRuntime>();
         services.AddSingleton<IActorUserTaskRuntime>(services => services.GetRequiredService<ModuleUserTaskRuntime>());
-        Contracts.JobServiceCollectionExtensions.AddJob<UserTaskCreation, OperationResult<bool>, OpenUserTaskHandler>(services, UserTaskWork.Open.Job);
-        Contracts.JobServiceCollectionExtensions.AddJob<UserTaskSignal, OperationResult<UserTaskResponse?>, SettleUserTaskHandler>(services, UserTaskWork.Settle.Job);
-        Contracts.JobServiceCollectionExtensions.AddJob<UserTaskSignal, Contracts.ActivityUnit, CloseUserTaskHandler>(services, UserTaskWork.Close);
+        Activities.JobServiceCollectionExtensions.AddJob<UserTaskCreation, OperationResult<bool>, OpenUserTaskHandler>(services, UserTaskWork.Open.Job);
+        Activities.JobServiceCollectionExtensions.AddJob<UserTaskSignal, OperationResult<UserTaskResponse?>, SettleUserTaskHandler>(services, UserTaskWork.Settle.Job);
+        Activities.JobServiceCollectionExtensions.AddJob<UserTaskSignal, Activities.ActivityUnit, CloseUserTaskHandler>(services, UserTaskWork.Close);
         services.AddSingleton<UserTaskRelay>();
         services.AddShellInitializer<StartUserTasks>(LifecyclePhase.Start, order: 110);
         services.AddShellTerminator<StopUserTasks>(LifecyclePhase.Start, order: 110);

@@ -1,0 +1,163 @@
+using Elsa.Workflows.Engine.Durable;
+using Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
+using Elsa.Workflows.Engine.Actors;
+using Contract = Elsa.Workflows.Engine.Contracts;
+
+namespace Elsa.Workflows.Engine.Persistence.PostgreSql;
+
+/// <summary>
+/// The Foundation's ingress and reads on a PostgreSQL Core Preview store: durable starts of the configured actor type,
+/// ordinary sends to exact root references, and the reads of those roots. With <see cref="PostgresDirectRequests"/>, on a
+/// store with held replies, a request starts a root or sends to one and holds its caller until the owner answers.
+/// </summary>
+public sealed class PostgresPreviewFoundation : Contract.IIngress, Contract.IActorReads, Contract.IActorTerminalOutputReads,
+    Contract.IActorSequencedJournalReads, Contract.IActorPlaybackReads,
+    Contract.IActorRetentionPolicies, Contract.IActorParkInboxReads, Contract.IActorRecordedValues, ICommittedRootStateReads,
+    Contract.IActorCommittedStateReads, Contract.IActorCommittedRetirementReads
+{
+    private readonly RootAdmission admission;
+    private readonly RootReads reads;
+    private readonly Func<Contract.BoundScope, string, bool>? authorizeOperator;
+    private readonly Func<Contract.BoundScope, Contract.ActorRef, string, bool>? authorizeExactOperator;
+    private readonly PostgresDirectRequests? directRequests;
+    private readonly PostgresRootIngress ingress;
+    private readonly string actorType;
+
+    /// <summary>The held requests of this Foundation, and the transport its owner answers through: null without held replies.</summary>
+    public PostgresDirectRequests? Requests => directRequests;
+
+    internal PostgresPreviewFoundation(RootAdmission admission, RootReads reads, string actorType,
+        Func<Contract.BoundScope, string, bool>? authorizeOperator = null, PostgresDirectRequests? directRequests = null,
+        Func<Contract.BoundScope, Contract.ActorRef, string, bool>? authorizeExactOperator = null)
+    {
+        (this.admission, this.reads, this.authorizeOperator, this.directRequests) = (admission, reads, authorizeOperator, directRequests);
+        this.authorizeExactOperator = authorizeExactOperator;
+        this.actorType = actorType;
+        ingress = new(admission, actorType,
+            (scope, actor) => authorizeExactOperator?.Invoke(scope, actor, Contract.Kinds.Terminate) == true,
+            (scope, actor) => authorizeExactOperator?.Invoke(scope, actor, Contract.Kinds.Delete) == true,
+            authorizeRecover: (scope, actor) => authorizeExactOperator?.Invoke(scope, actor, Contract.Kinds.Recover) == true);
+    }
+
+    public async ValueTask<Contract.Admission> SendAsync(Contract.BoundScope scope, Contract.Target target, string id, string kind,
+        string? payload = null, Contract.AddOptions? options = null, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(scope);
+        ArgumentNullException.ThrowIfNull(target);
+        ArgumentNullException.ThrowIfNull(id);
+        ArgumentNullException.ThrowIfNull(kind);
+        if ((kind is Contract.Kinds.Suspend or Contract.Kinds.Resume || kind == Contract.Kinds.Terminate && payload is null) &&
+            target is not Contract.Target.Event)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (target is not Contract.Target.Ref exact || payload is not null || !FoundationMetadataLimits.IsOutsideMessageId(id) ||
+                !FoundationRootCreator.IsGeneratedReference(exact.Actor.Id) ||
+                (authorizeExactOperator?.Invoke(scope, exact.Actor, kind) ?? authorizeOperator?.Invoke(scope, kind)) != true)
+                return new(Contract.AdmissionOutcome.Refused);
+            try
+            {
+                // Suspend and Resume take no selection. A Terminate without one is refused.
+                return (await admission.OperateAsync(new(scope.Tenant, exact.Actor.Id, id, kind, Selection: null)
+                {
+                    Due = options?.DueAt, KeepFor = options?.KeepFor, ExactTarget = authorizeExactOperator is not null
+                }, cancellationToken))!;
+            }
+            catch (RootAdmissionRefused refusal) { return refusal.Admission; }
+        }
+        return await ingress.SendAsync(scope, target, id, kind, payload, options, cancellationToken);
+    }
+
+    ValueTask<Contract.ActorRetentionPolicy> Contract.IActorRetentionPolicies.ReadRetentionPolicyAsync(
+        Contract.BoundScope scope, CancellationToken cancellationToken) =>
+        reads.ReadRetentionPolicyAsync(scope, actorType, cancellationToken);
+
+    ValueTask<Contract.ActorRetentionPolicyChange> Contract.IActorRetentionPolicies.TryApplyRetentionPolicyAsync(
+        Contract.BoundScope scope, long expectedRevision, Contract.ActorRetentionWindows proposed, long automaticNewlyEligibleLimit,
+        string? confirmation, CancellationToken cancellationToken) =>
+        reads.TryApplyRetentionPolicyAsync(scope, actorType, expectedRevision, proposed, automaticNewlyEligibleLimit, confirmation, cancellationToken);
+
+    ValueTask<Contract.ActorRetentionPage> Contract.IActorRetentionPolicies.DeleteExpiredAsync(Contract.BoundScope scope,
+        Contract.IActorType actor, int limit, Contract.ActorRetentionCursor? from, CancellationToken cancellationToken) =>
+        reads.DeleteExpiredAsync(scope, actorType, actor, limit, from, cancellationToken);
+
+    ValueTask<IReadOnlyList<Contract.ActorRecordedValue>> Contract.IActorRecordedValues.ListRecordedValuesAsync(Contract.BoundScope scope,
+        Contract.ActorRef actor, string activityExecution, CancellationToken token) =>
+        reads.ListRecordedValuesAsync(scope, actor, activityExecution, token);
+
+    ValueTask<Contract.ActorRecordedValuePayload?> Contract.IActorRecordedValues.ReadRecordedValueAsync(Contract.BoundScope scope,
+        Contract.ActorRef actor, string activityExecution, long revision, int ordinal, string subject, string correlation, CancellationToken token) =>
+        reads.ReadRecordedValueAsync(scope, actor, activityExecution, revision, ordinal, subject, correlation, token);
+
+    ValueTask<bool> Contract.IActorRecordedValues.EraseRecordedValueAsync(Contract.BoundScope scope, Contract.ActorRef actor,
+        string activityExecution, long revision, int ordinal, CancellationToken token) =>
+        reads.EraseRecordedValueAsync(scope, actor, activityExecution, revision, ordinal, token);
+
+    ValueTask<int> Contract.IActorRecordedValues.ExpireRecordedValuesAsync(Contract.BoundScope scope, CancellationToken token) =>
+        reads.ExpireRecordedValuesAsync(scope, token);
+
+    ValueTask<Contract.ActorTerminalOutput?> Contract.IActorTerminalOutputReads.ReadTerminalOutputAsync(Contract.BoundScope scope, Contract.ActorRef actor,
+        long endedAt, bool includeValues, CancellationToken cancellationToken) =>
+        reads.ReadTerminalOutputAsync(scope, actor, endedAt, includeValues, cancellationToken);
+
+    ValueTask<bool> Contract.IActorParkInboxReads.CanRetryParkDeliveryAsync(Contract.BoundScope scope, Contract.ActorRef actor,
+        string selection, CancellationToken cancellationToken) => reads.CanRetryParkDeliveryAsync(scope, actor, selection, cancellationToken);
+
+    ValueTask<Contract.Page<Contract.ParkInboxEntry>?> Contract.IActorParkInboxReads.ReadParkInboxAsync(
+        Contract.BoundScope scope, Contract.ActorRef actor, string selection, Contract.PageToken? from,
+        CancellationToken cancellationToken) => reads.ReadParkInboxAsync(scope, actor, selection, from, cancellationToken);
+
+    ValueTask<Contract.ActorPlaybackPage?> Contract.IActorPlaybackReads.ReadPlaybackAsync(Contract.BoundScope scope, Contract.ActorRef actor,
+        Contract.ActorPlaybackQuery query, CancellationToken cancellationToken) => reads.ReadPlaybackAsync(scope, actor, query, cancellationToken);
+
+    ValueTask<Contract.ActorSequencedJournalPage?> Contract.IActorSequencedJournalReads.ReadSequencedJournalAsync(
+        Contract.BoundScope scope, Contract.ActorRef actor, long afterSequence, long? upperSequence, int limit,
+        CancellationToken cancellationToken) => reads.ReadSequencedJournalAsync(scope, actor, afterSequence, upperSequence, limit, cancellationToken);
+
+    public ValueTask<Contract.ActorView?> GetAsync(Contract.BoundScope scope, Contract.ActorRef actor,
+        CancellationToken cancellationToken = default) => reads.GetAsync(scope, actor, cancellationToken);
+
+    ValueTask<bool> Contract.IActorCommittedRetirementReads.HasCommittedRetirementAsync(Contract.BoundScope scope,
+        Contract.ActorRef actor, CancellationToken cancellationToken) => reads.HasCommittedRetirementAsync(scope, actor, cancellationToken);
+
+    ValueTask<Contract.CommittedActorCheckpoint?> Contract.IActorCommittedStateReads.ReadCommittedStateAsync(Contract.BoundScope scope,
+        Contract.ActorRef actor, CancellationToken cancellationToken) => reads.ReadInspectedStateAsync(scope, actor, cancellationToken);
+
+    ValueTask<(string TypeData, string? State, Contract.ActorStatus Status)?> ICommittedRootStateReads.ReadCommittedStateAsync(
+        Contract.BoundScope scope, Contract.ActorRef actor, CancellationToken cancellationToken) =>
+        reads.ReadCommittedStateAsync(scope, actor, cancellationToken);
+
+    public ValueTask<Contract.Page<Contract.JournalEntry>> TailAsync(Contract.BoundScope scope, Contract.ActorRef actor,
+        Contract.PageToken? from = null, CancellationToken cancellationToken = default) =>
+        reads.TailAsync(scope, actor, from, cancellationToken);
+
+    public ValueTask<Contract.Reply> RequestAsync(Contract.BoundScope scope, Contract.Target target, string id, string kind,
+        string? payload, Contract.AddOptions? add, Contract.RequestOptions request, CancellationToken cancellationToken = default)
+    {
+        if (directRequests is null || target is not (Contract.Target.Ref or Contract.Target.Start or Contract.Target.Event))
+            throw new NotSupportedException("This preview holds requests only with a reply-capable store and its direct requests.");
+        // Classify operator commands only when addressed to an exact reference.
+        if (target is not Contract.Target.Ref exact || authorizeExactOperator is null || !Contract.Kinds.IsCommand(kind))
+            return directRequests.RequestAsync(scope, target, id, kind, payload, add, request, cancellationToken);
+
+        ArgumentNullException.ThrowIfNull(scope);
+        ArgumentNullException.ThrowIfNull(request);
+        cancellationToken.ThrowIfCancellationRequested();
+        if (request.Inline || request.ReleaseBeforeCommit || request.Ambient is not null)
+            return ValueTask.FromResult(new Contract.Reply(null, null, Error: "invalid operator request"));
+        if (add?.DueAt is not null)
+            return ValueTask.FromResult(new Contract.Reply(null, null, Error: "requests cannot set a due time"));
+        if (kind == Contract.Kinds.Recover || !ingress.Authorizes(scope, exact.Actor, kind))
+            return ValueTask.FromResult(new Contract.Reply(null, null, Error: "missing"));
+
+        return directRequests.RequestOperatorAsync(scope, exact.Actor, id, add, request,
+            (caller, token) => ingress.AdmitHeldOperatorAsync(scope, exact.Actor, id, kind, payload, add, caller, token), cancellationToken);
+    }
+
+    public ValueTask<Contract.Page<Contract.ActorView>> ListAsync(Contract.BoundScope scope, Contract.ActorQuery query,
+        Contract.PageToken? from = null, CancellationToken cancellationToken = default) =>
+        reads.ListAsync(scope, query, from, cancellationToken);
+
+    public ValueTask<Contract.Page<Contract.DeliveryView>> InboxAsync(Contract.BoundScope scope, Contract.ActorRef actor,
+        Contract.PageToken? from = null, CancellationToken cancellationToken = default) =>
+        reads.InboxAsync(scope, actor, from, cancellationToken);
+}

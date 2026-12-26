@@ -6,9 +6,9 @@ namespace Elsa.Architecture.Tests;
 /// </summary>
 /// <remarks>
 /// <para>
-/// A domain is named after its folder: a module, a part of <c>modules/Workflows</c> or a part of the engine. Folders with
-/// the same name are one domain, so production code and its tests map to the same key, and so do <c>engine/src/Runtime</c>
-/// and the endpoints and hosting of that runtime in <c>modules/Workflows/src/Runtime</c>.
+/// A domain is named after its folder: a module or a part of <c>modules/Workflows</c>. Folders with
+/// the same name are one domain, so production code and its tests map to the same key. The engine is one domain, together
+/// with its endpoints and web hosting in <c>modules/Workflows/src/Runtime</c>. Its activity contracts belong to the activities.
 /// </para>
 /// <para>
 /// The command line and the Elsa 3 migration command share internals with their tests, so they have a domain. The other
@@ -27,7 +27,8 @@ internal static class ElsaDomains
 
         return segments switch
         {
-            ["engine", "src" or "tests", var area, _, ..] => area,
+            ["engine", "src" or "tests", "Activities", _, ..] => "Activities",
+            ["engine", "src" or "tests", _, _, ..] => "Runtime",
             ["modules", "Workflows", "src" or "tests", var area, _, ..] => area,
             ["foundation" or "modules", var name, "src" or "tests", _, ..] => name,
             ["hosts", "src" or "tests", "Cli", _, ..] => "Cli",

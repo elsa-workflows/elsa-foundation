@@ -1,4 +1,5 @@
-using Elsa.Workflows.Runtime.KernelHosting;
+using Elsa.Workflows.Engine.Hosting;
+using Elsa.Workflows.Runtime.Hosting;
 
 namespace Elsa.Workbench.Composition;
 

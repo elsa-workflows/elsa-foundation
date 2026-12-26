@@ -1,4 +1,4 @@
-namespace Kernel.Graph.Contracts;
+namespace Elsa.Workflows.Runtime.Graph.Contracts;
 
 public interface IFlowchartPolicyRegistry
 {

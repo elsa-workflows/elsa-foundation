@@ -8,7 +8,7 @@
     <PackageReference Include="Microsoft.EntityFrameworkCore.Relational" />
     <InternalsVisibleTo Include="Elsa.Workflows.Runtime.Persistence.Standalone.EntityFrameworkCore" />
     <InternalsVisibleTo Include="Elsa.Workflows.Runtime.Persistence.Artifacts.EntityFrameworkCore" />
-    <InternalsVisibleTo Include="Elsa.Workflows.Runtime.KernelHost.Tests" />
+    <InternalsVisibleTo Include="Elsa.Workflows.Engine.Hosting.Tests" />
     <InternalsVisibleTo Include="Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Tests" />
     <InternalsVisibleTo Include="Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.ProviderTests" />
     <ProjectReference Include="../../../Core/Elsa.Workflows.Runtime.Core.csproj" />

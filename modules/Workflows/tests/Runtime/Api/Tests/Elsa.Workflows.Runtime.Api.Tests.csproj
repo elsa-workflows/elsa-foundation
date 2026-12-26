@@ -18,7 +18,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="../../../../src/Runtime/Api/Http/Elsa.Workflows.Runtime.Api.Http.csproj" />
+    <ProjectReference Include="../../../../src/Runtime/Api/Elsa.Workflows.Runtime.Api/Elsa.Workflows.Runtime.Api.csproj" />
     <ProjectReference Include="../../../../src/Runtime/Api/StandaloneTriggers/Elsa.Workflows.Runtime.Api.StandaloneTriggers.csproj" />
     <ProjectReference Include="../../../../../../engine/src/Runtime/Publications/Elsa.Workflows.Runtime.Publications.csproj" />
     <ProjectReference Include="../../../../../Http/src/Elsa.Workflows.Runtime.Http/Elsa.Workflows.Runtime.Http.csproj" />

@@ -1,6 +1,6 @@
 using System.Text.Json.Serialization;
 
-namespace Kernel.Graph.Models;
+namespace Elsa.Workflows.Runtime.Graph.Models;
 
 public sealed record FlowchartConnectionMetadata
 {

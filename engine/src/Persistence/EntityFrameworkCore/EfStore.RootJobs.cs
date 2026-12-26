@@ -1,0 +1,112 @@
+using System.Globalization;
+using System.Security.Cryptography;
+using Microsoft.EntityFrameworkCore;
+
+namespace Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
+
+public sealed partial class EfStore
+{
+    internal sealed record RootJobState(string? Jobs, long? NextGeneration);
+
+    internal const long RootTimedJobScope = -7;
+    internal Func<string, string>? RootJobHandle { get; private set; }
+
+    private static string? JobActor(InboxKey key)
+    {
+        if (!key.HasIssuedOrigin || key.Scope <= 0 || key.Match is not null || !key.Id.StartsWith('c')) return null;
+        var split = key.Id.IndexOf('_');
+        if (split < 2 || !int.TryParse(key.Id.AsSpan(1, split - 1), NumberStyles.None, CultureInfo.InvariantCulture, out var length) ||
+            length <= 0 || length > key.Id.Length - split - 1) return null;
+        var actor = key.Id.Substring(split + 1, length);
+        var origin = CreationProtocol.Origin(actor, 1);
+        return key.Scope == origin.Length + 1 && key.Id.StartsWith(origin + "!", StringComparison.Ordinal) ? actor : null;
+    }
+
+    internal static string StoredJobId(InboxKey key) =>
+        Convert.ToHexString(SHA256.HashData(IssuedMailKey.Encode(key.Id)));
+
+    internal static Message DecodeRootJob(MessageEntity row)
+    {
+        if (row.Kind != Kinds.Job || row.Payload is null || row.EventMatch is not null || row.Start is not null ||
+            row.Sender != row.Target || row.Due != 0 || row.KeepUntil is not null || row.ReplyTo is not null ||
+            row.JobGeneration is < 0 or long.MaxValue || Json.Read<JobTicket>(row.Payload) is not { Key.Length: > 0 } ticket)
+            throw RootShape();
+        var key = InboxKey.Ticket(row.Target, ticket.Key, 1, row.JobGeneration);
+        var message = (new Message(key.Id, new InstanceRef(row.Target), row.Kind, row.Payload, row.Sender,
+            TargetCreation: 1, SenderCreation: 1) { JobGeneration = row.JobGeneration }).WithInboxScope(key.Scope);
+        return row.Id == StoredJobId(key) && RootJobTicket.Read(message, row.Target, ticket.Model, timed: true) is not null ? message : throw RootShape();
+    }
+
+    private Message[] EncodeRootFirstSends(WorkerRoot root, InstanceRow row, TurnCommit turn, bool promotingInline = false)
+    {
+        RequireRootTimedIssuance(turn, row);
+        // A volatile Native run has already used its earlier job generations. Keep that history
+        // even though the first stored checkpoint has no physical predecessor.
+        var generation = promotingInline
+            ? (row.NextJobGeneration ?? throw RootShape()) - turn.Sent.Count(message => message.Kind == Kinds.Job)
+            : 0;
+        if (generation < 0) throw RootShape();
+        ValidateRootJobChange(null, row, turn.Sent, turn.FoundationRootJobCompletion, generation);
+        return EncodeRootSends(root, row, turn.Sent, promotingInline);
+    }
+
+    private Message[] EncodeRootSends(WorkerRoot root, InstanceRow row, IReadOnlyList<Message> sends, bool promotingInline = false)
+    {
+        if (RootSelfIssuer is null) return EncodeRootTimedSends(sends);
+
+        var timed = EncodeRootTimedSends(sends.Where(RootJobTicket.IsTimedSend).ToArray());
+        var nextTimed = 0;
+        return sends.Select(message => RootJobTicket.IsTimedSend(message)
+            ? timed[nextTimed++]
+            : EncodeSelf(message, null)).ToArray();
+
+        Message EncodeSelf(Message message, int? fallbackOrdinal)
+        {
+            var revision = promotingInline ? FoundationSelfSend.AuthoredRevision(message) ?? throw RootShape() : row.Revision;
+            if (revision < 1 || revision > row.Revision) throw RootShape();
+            return EncodeRootSelf(root.Actor, revision, FoundationSelfSend.AuthoredOrdinal(message) ?? fallbackOrdinal ?? throw RootShape(), message);
+        }
+    }
+
+    private Message[] EncodeRootTimedSends(IReadOnlyList<Message> sends)
+    {
+        var encoded = new Message[sends.Count];
+        for (var index = 0; index < sends.Count; index++)
+        {
+            var message = sends[index];
+            // The deadline envelope uses the generation from its paired ticket.
+            var pairedDeadline = message.Kind == Kinds.JobDeadline && index + 1 < sends.Count && sends[index + 1].Kind == Kinds.Job;
+            encoded[index] = EncodeRootTimedJob(message, pairedDeadline ? sends[index + 1].JobGeneration : message.JobGeneration);
+        }
+        return encoded;
+    }
+
+    private static Message EncodeRootTimedJob(Message message, long generation) =>
+        (new Message(StoredJobId(message.InboxKey), message.Target, message.Kind, message.Payload, message.Sender, Due: message.Due)
+            { JobGeneration = generation }).WithInboxScope(RootTimedJobScope).AsKernelTicket();
+
+    private void ValidateRootJobChange(RootImage? before, InstanceRow row, IReadOnlyList<Message> sends,
+        RootJobCompletion? completion, long initialGeneration = 0)
+    {
+        var previous = JobRegistry.Read(before?.Jobs);
+        var current = JobRegistry.Read(row.Jobs);
+        var generation = before?.NextJobGeneration ?? initialGeneration;
+        var started = sends.Where(message => message.Kind == Kinds.Job).ToArray();
+        if (completion is not null) throw RootShape();
+        if (started.Length != 0)
+        {
+            if (row.Status != InstanceStatus.Running) throw RootShape();
+            foreach (var message in started)
+            {
+                // A staged job withdrawn before this commit can leave a gap before a surviving ticket.
+                if (message.JobGeneration < generation ||
+                    RootJobTicket.Read(message, row.Id, row.Model, true) is not { } ticket ||
+                    previous.Any(job => job.Key == ticket.Key)) throw RootShape();
+                previous.Add(new(ticket.Key, message.JobGeneration));
+                generation = checked(message.JobGeneration + 1);
+            }
+        }
+        if (!current.SequenceEqual(previous) || row.NextJobGeneration != generation ||
+            row.Status == InstanceStatus.Finished && current.Count != 0) throw RootShape();
+    }
+}

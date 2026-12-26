@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Legacy workflow actor and execution-model contract used by the kernel's test fixtures. -->
+  <PropertyGroup>
+    <RootNamespace>Elsa.Workflows.Engine.SampleActors</RootNamespace>
+    <AssemblyName>Elsa.Workflows.Engine.SampleActors</AssemblyName>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/Elsa.Workflows.Engine/Elsa.Workflows.Engine.csproj" />
+    <ProjectReference Include="../../src/Contracts/Elsa.Workflows.Engine.Contracts.csproj" />
+  </ItemGroup>
+</Project>

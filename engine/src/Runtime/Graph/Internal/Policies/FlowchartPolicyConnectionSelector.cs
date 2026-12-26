@@ -1,8 +1,8 @@
-using Kernel.Graph.Exceptions;
-using Kernel.Graph.Contracts;
-using Kernel.Graph.Models;
+using Elsa.Workflows.Runtime.Graph.Exceptions;
+using Elsa.Workflows.Runtime.Graph.Contracts;
+using Elsa.Workflows.Runtime.Graph.Models;
 
-namespace Kernel.Graph.Internal.Policies;
+namespace Elsa.Workflows.Runtime.Graph.Internal.Policies;
 
 internal static class FlowchartPolicyConnectionSelector
 {

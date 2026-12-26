@@ -22,7 +22,7 @@ import threading
 import time
 
 ROOT = Path(__file__).resolve().parents[2]
-STORE_VERSIONS = ROOT / 'engine/src/ActorFoundation/BuiltIn/Store/EntityFrameworkCore/EfStore.Versions.cs'
+STORE_VERSIONS = ROOT / 'engine/src/Persistence/EntityFrameworkCore/EfStore.Versions.cs'
 
 # Share the acceptance runner's process ownership, readiness, clean-environment and copy guards.
 _spec = importlib.util.spec_from_file_location('current_acceptance_runner', ROOT / 'tools/ux-acceptance/run.py')
@@ -62,8 +62,8 @@ KERNEL_HOSTING_FEATURE = 'CShells__Shells__default__Features__WorkflowsRuntimeKe
 MARKER_QUERY = ('SELECT "Id", "StoreSchema", "MessageProtocol", "JournalCodec" '
                 'FROM "elsa_engine_store_version" WHERE "Id" IN (1, 2) ORDER BY "Id"')
 KERNEL_PACKAGES = (
-    'Elsa.ActorFoundation.Contracts', 'Elsa.ActorFoundation.BuiltIn.Store.EntityFrameworkCore',
-    'Elsa.Workflows.Runtime.KernelApi', 'Elsa.Workflows.Runtime.KernelHost', 'Elsa.Workflows.Runtime.KernelHosting',
+    'Elsa.Workflows.Engine.Contracts', 'Elsa.Workflows.Engine.Persistence.EntityFrameworkCore',
+    'Elsa.Workflows.Runtime.Api', 'Elsa.Workflows.Engine.Serving', 'Elsa.Workflows.Runtime.Hosting',
 )
 
 

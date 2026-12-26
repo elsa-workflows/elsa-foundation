@@ -1,10 +1,10 @@
 using System.Text.Json;
-using Kernel.Graph.Contracts;
-using Kernel.Graph.Exceptions;
-using Kernel.Graph.Internal;
-using Kernel.Graph.Models;
+using Elsa.Workflows.Runtime.Graph.Contracts;
+using Elsa.Workflows.Runtime.Graph.Exceptions;
+using Elsa.Workflows.Runtime.Graph.Internal;
+using Elsa.Workflows.Runtime.Graph.Models;
 
-namespace Kernel.Graph.Tests;
+namespace Elsa.Workflows.Runtime.Graph.Tests;
 
 /// <summary>
 /// The host of the graph engine in these tests: one container with leaf children (probes with a fixed outcome, or leaves that fault); scheduled children

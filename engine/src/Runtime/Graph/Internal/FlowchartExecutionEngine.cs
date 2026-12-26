@@ -1,11 +1,11 @@
-using Kernel.Graph.Contracts;
-using Kernel.Graph.Exceptions;
-using Kernel.Graph.Models;
-using static Kernel.Graph.Internal.FlowchartScheduler;
-using static Kernel.Graph.Internal.FlowchartScopeResolver;
-using static Kernel.Graph.Internal.FlowchartStateMutator;
+using Elsa.Workflows.Runtime.Graph.Contracts;
+using Elsa.Workflows.Runtime.Graph.Exceptions;
+using Elsa.Workflows.Runtime.Graph.Models;
+using static Elsa.Workflows.Runtime.Graph.Internal.FlowchartScheduler;
+using static Elsa.Workflows.Runtime.Graph.Internal.FlowchartScopeResolver;
+using static Elsa.Workflows.Runtime.Graph.Internal.FlowchartStateMutator;
 
-namespace Kernel.Graph.Internal;
+namespace Elsa.Workflows.Runtime.Graph.Internal;
 
 /// <summary>
 /// Orchestrates Flowchart composite execution across its three entry points (<see cref="Start"/>,

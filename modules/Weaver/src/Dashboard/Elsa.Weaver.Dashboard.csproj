@@ -12,5 +12,7 @@
     <ProjectReference Include="../Core/Elsa.Weaver.Core.csproj" />
     <ProjectReference Include="../Elsa.Weaver/Elsa.Weaver.csproj" />
   </ItemGroup>
-  <ItemGroup><InternalsVisibleTo Include="Elsa.Weaver.Dashboard.Tests" /></ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Elsa.Weaver.Dashboard.Tests" />
+  </ItemGroup>
 </Project>

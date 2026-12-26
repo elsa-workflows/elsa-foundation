@@ -107,7 +107,7 @@ registers no mutating run tool.
 ## Owning contracts
 
 [`IWorkflowExecutableInspection`](../../../../../engine/src/Runtime/Core/Contracts/IWorkflowExecutableInspection.cs) and [`IWorkflowRunInspection`](../../../../../engine/src/Runtime/Core/Contracts/IWorkflowRunInspection.cs)
-are the only Runtime reads. The [retained Runtime API registration](../../../../Workflows/src/Runtime/KernelApi/WorkflowsRuntimeKernelRetainedApiFeature.cs)
+are the only Runtime reads. The [retained Runtime API registration](../../../../Workflows/src/Runtime/Api/Elsa.Workflows.Runtime.Api/Runs/WorkflowsRuntimeKernelRetainedApiFeature.cs)
 uses the same executable inspector as `GET runtime/workflows/executables/{artifactId}` and uses the Actor-backed run and
 activity readers for Run inspection.
 

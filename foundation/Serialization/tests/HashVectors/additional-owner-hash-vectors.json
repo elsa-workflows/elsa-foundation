@@ -6982,8 +6982,8 @@
   },
   {
     "name": "kernel-source-stamp/base",
-    "assembly": "Elsa.Workflows.Runtime.KernelHost",
-    "type": "Elsa.Workflows.Runtime.KernelHost.KernelSourceStamp",
+    "assembly": "Elsa.Workflows.Engine.Serving",
+    "type": "Elsa.Workflows.Engine.Serving.KernelSourceStamp",
     "method": "Digest",
     "arguments": [
       {
@@ -7017,8 +7017,8 @@
   },
   {
     "name": "kernel-source-stamp/tenant",
-    "assembly": "Elsa.Workflows.Runtime.KernelHost",
-    "type": "Elsa.Workflows.Runtime.KernelHost.KernelSourceStamp",
+    "assembly": "Elsa.Workflows.Engine.Serving",
+    "type": "Elsa.Workflows.Engine.Serving.KernelSourceStamp",
     "method": "Digest",
     "arguments": [
       {
@@ -7052,8 +7052,8 @@
   },
   {
     "name": "kernel-source-stamp/published",
-    "assembly": "Elsa.Workflows.Runtime.KernelHost",
-    "type": "Elsa.Workflows.Runtime.KernelHost.KernelSourceStamp",
+    "assembly": "Elsa.Workflows.Engine.Serving",
+    "type": "Elsa.Workflows.Engine.Serving.KernelSourceStamp",
     "method": "Digest",
     "arguments": [
       {
@@ -7087,8 +7087,8 @@
   },
   {
     "name": "kernel-source-stamp/activation",
-    "assembly": "Elsa.Workflows.Runtime.KernelHost",
-    "type": "Elsa.Workflows.Runtime.KernelHost.KernelSourceStamp",
+    "assembly": "Elsa.Workflows.Engine.Serving",
+    "type": "Elsa.Workflows.Engine.Serving.KernelSourceStamp",
     "method": "Digest",
     "arguments": [
       {

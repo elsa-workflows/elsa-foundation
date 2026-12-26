@@ -1,5 +1,5 @@
-using Elsa.Workflows.Runtime.KernelHosting;
-using Kernel.Native;
+using Elsa.Workflows.Engine.Hosting;
+using Elsa.Workflows.Engine.Model;
 using Xunit;
 
 namespace Elsa.Modularity.Tests.CorePreview;

@@ -125,7 +125,7 @@ public sealed class JsonModuleReflectionTests
         return result;
     }
 
-    // The module a resolver's assembly belongs to: its name up to the Api segment (Elsa.Workflows.Runtime.Api.Http is
+    // The module a resolver's assembly belongs to: its name up to the Api segment (Elsa.Workflows.Runtime.Api is
     // Elsa.Workflows.Runtime's).
     private static string ModuleOf(string assembly) => assembly[..assembly.LastIndexOf(".Api", StringComparison.Ordinal)];
 

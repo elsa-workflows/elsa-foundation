@@ -77,8 +77,7 @@ public sealed record MigrationPlan(
 
     private static PlanConfigurationContext ReadContextPlan(JsonElement plan)
     {
-        Fields(plan, "schemaVersion", "provider", "engine", "efCoreVersion", "schema", "idempotent",
-            "ordering", "host", "configurationContext", "modules");
+        Fields(plan, "schemaVersion", "provider", "engine", "efCoreVersion", "schema", "idempotent", "ordering", "host", "configurationContext", "modules");
         if (Required(plan, "provider") is not ("Sqlite" or "SqlServer" or "PostgreSql" or "MySql") ||
             string.IsNullOrWhiteSpace(Required(plan, "efCoreVersion")) ||
             !NullableString(plan, "schema") ||

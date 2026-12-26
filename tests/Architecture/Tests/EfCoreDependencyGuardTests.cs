@@ -109,24 +109,24 @@ public sealed class EfCoreDependencyGuardTests
     private static readonly IReadOnlyDictionary<string, string[]> BuiltInActorFoundationEfClosures =
         new Dictionary<string, string[]>(StringComparer.Ordinal)
         {
-            ["engine/src/ActorFoundation/BuiltIn/Store/EntityFrameworkCore/Elsa.ActorFoundation.BuiltIn.Store.EntityFrameworkCore.csproj"] =
+            ["engine/src/Persistence/EntityFrameworkCore/Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.csproj"] =
                 BuiltInActorFoundationEfPackages,
             // ADR 0102: the EF model and migrations of the same tables. The provider is bound at run time.
-            ["engine/src/ActorFoundation/BuiltIn/Store/Schema/EntityFrameworkCore/Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.csproj"] =
+            ["engine/src/Persistence/Schema/EntityFrameworkCore/Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.csproj"] =
             [
                 "Microsoft.EntityFrameworkCore",
                 "Microsoft.EntityFrameworkCore.Abstractions",
                 "Microsoft.EntityFrameworkCore.Analyzers",
                 "Microsoft.EntityFrameworkCore.Relational"
             ],
-            ["engine/src/ActorFoundation/BuiltIn/PostgreSql/Elsa.ActorFoundation.BuiltIn.PostgreSql.csproj"] =
+            ["engine/src/Persistence/PostgreSql/Elsa.Workflows.Engine.Persistence.PostgreSql.csproj"] =
                 BuiltInActorFoundationEfPackages,
-            ["engine/src/ActorFoundation/BuiltIn/Sqlite/Elsa.ActorFoundation.BuiltIn.Sqlite.csproj"] =
+            ["engine/src/Persistence/Sqlite/Elsa.Workflows.Engine.Persistence.Sqlite.csproj"] =
                 BuiltInActorFoundationEfPackages,
-            ["modules/Workflows/src/Runtime/KernelHosting/Elsa.Workflows.Runtime.KernelHosting.csproj"] =
+            ["modules/Workflows/src/Runtime/Hosting/Elsa.Workflows.Runtime.Hosting.csproj"] =
                 BuiltInActorFoundationEfPackages,
             // #6591 extracts the existing provider selection into in-process hosting. The compatibility web host still uses it.
-            ["engine/src/Runtime/KernelInProcessHosting/Elsa.Workflows.Runtime.KernelInProcessHosting.csproj"] =
+            ["engine/src/Hosting/Elsa.Workflows.Engine.Hosting.csproj"] =
                 BuiltInActorFoundationEfPackages,
             // #6544: AddElsa() chooses the database for an app that embeds Elsa.
             ["hosts/src/Hosting/Elsa.Hosting/Elsa.Hosting.csproj"] =

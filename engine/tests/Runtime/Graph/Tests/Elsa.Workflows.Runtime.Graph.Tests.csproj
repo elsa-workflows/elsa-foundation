@@ -1,8 +1,8 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <IsTestProject>true</IsTestProject>
-    <AssemblyName>Kernel.Graph.Tests</AssemblyName>
-    <RootNamespace>Kernel.Graph.Tests</RootNamespace>
+    <AssemblyName>Elsa.Workflows.Runtime.Graph.Tests</AssemblyName>
+    <RootNamespace>Elsa.Workflows.Runtime.Graph.Tests</RootNamespace>
     <InvariantGlobalization>true</InvariantGlobalization>
   </PropertyGroup>
   <ItemGroup>

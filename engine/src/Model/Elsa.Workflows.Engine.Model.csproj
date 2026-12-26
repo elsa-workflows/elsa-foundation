@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <Description>The rules of a workflow turn, for structured workflows and flowcharts, without I/O.</Description>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <KernelContractOnly>true</KernelContractOnly>
+  </PropertyGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Elsa.Workflows.Engine.Hosting" />
+    <InternalsVisibleTo Include="Elsa.Workflows.Engine.Hosting.TestSupport" />
+    <InternalsVisibleTo Include="Elsa.Workflows.Engine.Hosting.Tests" />
+    <InternalsVisibleTo Include="Elsa.Workflows.Engine.Model.Migration.Checks" />
+    <InternalsVisibleTo Include="Elsa.Workflows.Engine.Model.Migration.SelectionFixture" />
+    <InternalsVisibleTo Include="Elsa.Workflows.Engine.Model.Migration.SqliteFixture" />
+    <InternalsVisibleTo Include="Elsa.Workflows.Engine.Model.Scopes.Checks" />
+    <InternalsVisibleTo Include="Elsa.Workflows.Engine.Model.TestActivities" />
+    <InternalsVisibleTo Include="Elsa.Workflows.Engine.Serving" />
+    <InternalsVisibleTo Include="Elsa.Workflows.Runtime.Api" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Contracts/Elsa.Workflows.Engine.Contracts.csproj" />
+    <ProjectReference Include="../Runtime/Graph/Elsa.Workflows.Runtime.Graph.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Update="README.md" Pack="true" PackagePath="/" />
+  </ItemGroup>
+  <Import Project="../../../tools/architecture/check-kernel-model-references.targets" />
+</Project>

@@ -1,6 +1,6 @@
-using Kernel.Graph.Models;
+using Elsa.Workflows.Runtime.Graph.Models;
 
-namespace Kernel.Graph.Internal;
+namespace Elsa.Workflows.Runtime.Graph.Internal;
 
 /// <summary>
 /// The live routes of one completion. Two selected outcomes may lead to one target (spec 1208 Q4): the arrivals meet at

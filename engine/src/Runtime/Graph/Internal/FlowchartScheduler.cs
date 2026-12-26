@@ -1,6 +1,6 @@
-using Kernel.Graph.Models;
+using Elsa.Workflows.Runtime.Graph.Models;
 
-namespace Kernel.Graph.Internal;
+namespace Elsa.Workflows.Runtime.Graph.Internal;
 
 /// <summary>
 /// The single home for scheduling a Flowchart child activity. This is the one place that both mutates the

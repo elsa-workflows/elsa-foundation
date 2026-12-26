@@ -1,6 +1,6 @@
 using CShells.Configuration;
 using Elsa.Locking.FileSystem;
-using Elsa.Workflows.Runtime.KernelHosting;
+using Elsa.Workflows.Engine.Hosting;
 using Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore;
 using Microsoft.Data.Sqlite;
 

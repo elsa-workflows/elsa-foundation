@@ -3371,7 +3371,7 @@
       "ownerKind": "Module",
       "responses": [
         {
-          "bodyType": "Elsa.Workflows.Runtime.KernelApi.KernelActivationStrategies\u002BListing",
+          "bodyType": "Elsa.Workflows.Runtime.Api.KernelActivationStrategies\u002BListing",
           "contentTypes": [
             "application/json"
           ],
@@ -3556,7 +3556,7 @@
       "ownerKind": "Module",
       "responses": [
         {
-          "bodyType": "System.Collections.Generic.IReadOnlyCollection\u00601[[Elsa.Workflows.Runtime.Api.Models.WorkflowInstanceSummaryView, Elsa.Workflows.Runtime.Api.Http, Version=4.0.0.0, Culture=neutral, PublicKeyToken=null]]",
+          "bodyType": "System.Collections.Generic.IReadOnlyCollection\u00601[[Elsa.Workflows.Runtime.Api.Models.WorkflowInstanceSummaryView, Elsa.Workflows.Runtime.Api, Version=4.0.0.0, Culture=neutral, PublicKeyToken=null]]",
           "contentTypes": [
             "application/json"
           ],
@@ -3805,7 +3805,7 @@
       "ownerKind": "Module",
       "responses": [
         {
-          "bodyType": "Elsa.Workflows.Runtime.KernelApi.KernelRunCancellation\u002BCancellationView",
+          "bodyType": "Elsa.Workflows.Runtime.Api.KernelRunCancellation\u002BCancellationView",
           "contentTypes": [
             "application/json"
           ],
@@ -3970,7 +3970,7 @@
       "ownerKind": "Module",
       "responses": [
         {
-          "bodyType": "Elsa.Workflows.Runtime.KernelApi.KernelParkInspection\u002BParkEvidence",
+          "bodyType": "Elsa.Workflows.Runtime.Api.KernelParkInspection\u002BParkEvidence",
           "contentTypes": [
             "application/json"
           ],
@@ -4004,7 +4004,7 @@
       "ownerKind": "Module",
       "responses": [
         {
-          "bodyType": "Elsa.Workflows.Runtime.KernelApi.KernelParkRecovery\u002BRecoveryView",
+          "bodyType": "Elsa.Workflows.Runtime.Api.KernelParkRecovery\u002BRecoveryView",
           "contentTypes": [
             "application/json"
           ],
@@ -4060,7 +4060,7 @@
       "ownerKind": "Module",
       "responses": [
         {
-          "bodyType": "Elsa.Workflows.Runtime.KernelApi.KernelPersistenceMode\u002BHostDefault",
+          "bodyType": "Elsa.Workflows.Runtime.Api.KernelPersistenceMode\u002BHostDefault",
           "contentTypes": [
             "application/json"
           ],

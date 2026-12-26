@@ -1,8 +1,8 @@
 using System.Text.Json;
-using Kernel.Graph.Models;
+using Elsa.Workflows.Runtime.Graph.Models;
 using Xunit;
 
-namespace Kernel.Graph.Tests;
+namespace Elsa.Workflows.Runtime.Graph.Tests;
 
 /// <summary>
 /// Wire-safety lock for the persisted <see cref="FlowchartExecutionState"/> blob (#382 / W32).

@@ -13,14 +13,19 @@ on:
     branches:
       - main
     paths:
-      - 'engine/src/ActorFoundation/**'
-      - 'engine/tests/ActorFoundation/**'
+      - 'engine/src/Contracts/**'
+      - 'engine/src/Elsa.Workflows.Engine/**'
+      - 'engine/src/Hosting/**'
+      - 'engine/src/Model/**'
+      - 'engine/src/Persistence/**'
       - 'engine/src/Runtime/Graph/**'
-      - 'engine/src/Runtime/Native/**'
-      - 'engine/src/Runtime/WorkflowActor/**'
       - 'engine/tests/Runtime/Graph/**'
-      - 'engine/tests/Runtime/Native/**'
-      - 'engine/tests/Runtime/WorkflowActor/**'
+      - 'engine/tests/Model/**'
+      - 'engine/tests/Partitions/**'
+      - 'engine/tests/Persistence/**'
+      - 'engine/tests/SampleActors/**'
+      - 'engine/tests/Simulation/**'
+      - 'engine/tests/TestSupport/**'
       - 'tools/Analyzers/**'
       - Directory.Build.props
       - Directory.Build.targets
@@ -77,7 +82,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ~/.nuget/packages
-          key: ${{ runner.os }}-engine-nuget-${{ hashFiles('engine/tests/ActorFoundation/Simulation/packages.lock.json', 'engine/tests/ActorFoundation/Store/ConformanceRun/packages.lock.json', 'engine/tests/ActorFoundation/Runtime/Conformance/packages.lock.json', 'engine/tests/Runtime/Graph/Tests/packages.lock.json', 'engine/tests/Runtime/Native/Scopes/Run/packages.lock.json', 'engine/tests/Runtime/Native/Migration/Run/packages.lock.json') }}
+          key: ${{ runner.os }}-engine-nuget-${{ hashFiles('engine/tests/Simulation/packages.lock.json', 'engine/tests/Persistence/InMemory.Checks/packages.lock.json', 'engine/tests/Partitions/Checks/packages.lock.json', 'engine/tests/Runtime/Graph/Tests/packages.lock.json', 'engine/tests/Model/Scopes/Checks/packages.lock.json', 'engine/tests/Model/Migration/Checks/packages.lock.json') }}
           restore-keys: |
             ${{ runner.os }}-engine-nuget-
 
@@ -85,7 +90,7 @@ jobs:
       # restores against its committed packages.lock.json in locked mode, then builds without restoring again.
       - name: Build
         run: |
-          for p in engine/tests/ActorFoundation/Simulation engine/tests/Runtime/Native/Scopes/Run engine/tests/Runtime/Native/Migration/Run engine/tests/ActorFoundation/Store/ConformanceRun engine/tests/ActorFoundation/Runtime/Conformance engine/tests/Runtime/Graph/Tests; do
+          for p in engine/tests/Simulation engine/tests/Model/Scopes/Checks engine/tests/Model/Migration/Checks engine/tests/Persistence/InMemory.Checks engine/tests/Partitions/Checks engine/tests/Runtime/Graph/Tests; do
             dotnet restore "$p" --locked-mode
             dotnet build "$p" -c Release --no-restore
           done
@@ -94,11 +99,11 @@ jobs:
       # count-4096 job runs the integrated runtime suite at 4,096.
       - name: Simulation, kernel and native, plus the lease witness
         run: |
-          SIM="dotnet engine/tests/ActorFoundation/Simulation/$BIN/Kernel.Sim.dll"
+          SIM="dotnet engine/tests/Simulation/$BIN/Elsa.Workflows.Engine.Simulation.dll"
           $SIM --seeds 10000
           $SIM --native --seeds 10000
           $SIM --lease-check
-          MIGRATION="dotnet engine/tests/Runtime/Native/Migration/Run/$BIN/Elsa.Workflows.Runtime.Native.Migration.Run.dll"
+          MIGRATION="dotnet engine/tests/Model/Migration/Checks/$BIN/Elsa.Workflows.Engine.Model.Migration.Checks.dll"
           # The migration witnesses take a second or two each, and nothing else runs them.
           for mode in --native-migration-validation --native-migration-apply --migration-plan-actor --migration-plan-runner --migration-plan-reads --migration-plan-dispatch; do
             $MIGRATION "$mode"
@@ -112,11 +117,11 @@ jobs:
           code=0; out=$($SIM --placement-check --flaw ContiguousOnlyBalancer) || code=$?
           if [ "$code" -ne 1 ] || ! grep -Eq '^placement: [0-9]+ check\(s\) FAILED$' <<<"$out"; then echo "--placement-check did not catch ContiguousOnlyBalancer (exit $code)"; exit 1; fi
           # The value scopes of composites. Without an argument it runs everything.
-          dotnet "engine/tests/Runtime/Native/Scopes/Run/$BIN/Kernel.Native.Scopes.Run.dll"
+          dotnet "engine/tests/Model/Scopes/Checks/$BIN/Elsa.Workflows.Engine.Model.Scopes.Checks.dll"
 
       - name: Public contract workloads
         run: |
-          SIM="dotnet engine/tests/ActorFoundation/Simulation/$BIN/Kernel.Sim.dll"
+          SIM="dotnet engine/tests/Simulation/$BIN/Elsa.Workflows.Engine.Simulation.dll"
           $SIM --contract --seeds 100
           $SIM --contract-native --seeds 100
           $SIM --contract-actors --seeds 100 --actions 100
@@ -165,7 +170,7 @@ jobs:
       # of a flush still fenced.
       - name: Store conformance, in memory
         run: |
-          STC="dotnet engine/tests/ActorFoundation/Store/ConformanceRun/$BIN/Kernel.Store.Conformance.Run.dll"
+          STC="dotnet engine/tests/Persistence/InMemory.Checks/$BIN/Elsa.Workflows.Engine.Persistence.InMemory.Checks.dll"
           $STC semantic
           $STC semantic-flaw FenceSubset "the K1 witness" "the held flush landed"
           # The node lease's store cases, each failing on its own check under its mutation.
@@ -175,7 +180,7 @@ jobs:
 
       # `semantic` runs the loop-yield, fixed-host and watchdog checks first; the filter keeps two cases.
       - name: Runtime checks and placement
-        run: dotnet engine/tests/ActorFoundation/Runtime/Conformance/$BIN/Kernel.Runtime.Conformance.dll semantic placement
+        run: dotnet engine/tests/Partitions/Checks/$BIN/Elsa.Workflows.Engine.Partitions.Checks.dll semantic placement
 
       - name: Graph engine corpus
         run: dotnet test engine/tests/Runtime/Graph/Tests -c Release --no-build
@@ -208,15 +213,15 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: ~/.nuget/packages
-          key: ${{ runner.os }}-engine-nuget-${{ hashFiles('engine/tests/ActorFoundation/Simulation/packages.lock.json', 'engine/tests/ActorFoundation/Store/ConformanceRun/packages.lock.json', 'engine/tests/ActorFoundation/Runtime/Conformance/packages.lock.json', 'engine/tests/Runtime/Graph/Tests/packages.lock.json', 'engine/tests/Runtime/Native/Scopes/Run/packages.lock.json', 'engine/tests/Runtime/Native/Migration/Run/packages.lock.json') }}
+          key: ${{ runner.os }}-engine-nuget-${{ hashFiles('engine/tests/Simulation/packages.lock.json', 'engine/tests/Persistence/InMemory.Checks/packages.lock.json', 'engine/tests/Partitions/Checks/packages.lock.json', 'engine/tests/Runtime/Graph/Tests/packages.lock.json', 'engine/tests/Model/Scopes/Checks/packages.lock.json', 'engine/tests/Model/Migration/Checks/packages.lock.json') }}
           restore-keys: |
             ${{ runner.os }}-engine-nuget-
 
-      # This leg runs Kernel.Sim alone, so it builds that project alone.
+      # This leg runs Elsa.Workflows.Engine.Simulation alone, so it builds that project alone.
       - name: Build
         run: |
-          dotnet restore engine/tests/ActorFoundation/Simulation --locked-mode
-          dotnet build engine/tests/ActorFoundation/Simulation -c Release --no-restore
+          dotnet restore engine/tests/Simulation --locked-mode
+          dotnet build engine/tests/Simulation -c Release --no-restore
 
       # Both checks break the model on purpose, one flaw at a time. The kernel check runs at the nightly's
       # 20,000 seeds: NoWriteFirst is first caught at seed 3208, a seed that has drifted before, so a smaller size would sit too close to it. The native check runs 12,000 seeds:
@@ -226,10 +231,10 @@ jobs:
       - name: Mutation checks
         run: |
           python3 tools/ci/mutation_gate.py --allow-uncaught FenceWithoutPosition,DeleteWithoutCount --expect-total 46 -- \
-            dotnet engine/tests/ActorFoundation/Simulation/$BIN/Kernel.Sim.dll --mutations --seeds 20000
+            dotnet engine/tests/Simulation/$BIN/Elsa.Workflows.Engine.Simulation.dll --mutations --seeds 20000
           python3 tools/ci/mutation_gate.py --expect-total 14 -- \
-            dotnet engine/tests/ActorFoundation/Simulation/$BIN/Kernel.Sim.dll --native-mutations --seeds 12000
-          python3 tools/ci/mutation_gate.py --expect-total 7 -- dotnet engine/tests/ActorFoundation/Simulation/$BIN/Kernel.Sim.dll --node-lease-mutations
+            dotnet engine/tests/Simulation/$BIN/Elsa.Workflows.Engine.Simulation.dll --native-mutations --seeds 12000
+          python3 tools/ci/mutation_gate.py --expect-total 7 -- dotnet engine/tests/Simulation/$BIN/Elsa.Workflows.Engine.Simulation.dll --node-lease-mutations
 
   engine-gate-sqlite:
     name: Engine gate, SQLite
@@ -254,17 +259,17 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: ~/.nuget/packages
-          key: ${{ runner.os }}-engine-nuget-${{ hashFiles('engine/tests/ActorFoundation/Native/Run/packages.lock.json') }}
+          key: ${{ runner.os }}-engine-nuget-${{ hashFiles('engine/tests/Model/Checks/packages.lock.json') }}
           restore-keys: |
             ${{ runner.os }}-engine-nuget-
 
       - name: Build
         run: |
-          dotnet restore engine/tests/ActorFoundation/Native/Run --locked-mode
-          dotnet build engine/tests/ActorFoundation/Native/Run -c Release --no-restore
+          dotnet restore engine/tests/Model/Checks --locked-mode
+          dotnet build engine/tests/Model/Checks -c Release --no-restore
 
       - name: SQLite shipped foundation
-        run: bash tools/ci/actor-foundation/check-sqlite-shipped.sh "engine/tests/ActorFoundation/Native/Run/$BIN/Kernel.Native.Run.dll"
+        run: bash tools/ci/actor-foundation/check-sqlite-shipped.sh "engine/tests/Model/Checks/$BIN/Elsa.Workflows.Engine.Model.Checks.dll"
 
   engine-nightly:
     name: Engine nightly
@@ -300,13 +305,13 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ~/.nuget/packages
-          key: ${{ runner.os }}-engine-nuget-${{ hashFiles('engine/tests/ActorFoundation/Simulation/packages.lock.json', 'engine/tests/ActorFoundation/Store/EntityFramework/packages.lock.json', 'engine/tests/ActorFoundation/Store/ConformanceRun/packages.lock.json', 'engine/tests/ActorFoundation/Runtime/Conformance/packages.lock.json', 'engine/tests/ActorFoundation/Native/Run/packages.lock.json', 'engine/tests/Runtime/Graph/Tests/packages.lock.json', 'engine/tests/Runtime/Native/Scopes/Run/packages.lock.json', 'engine/tests/Runtime/Native/Migration/Run/packages.lock.json') }}
+          key: ${{ runner.os }}-engine-nuget-${{ hashFiles('engine/tests/Simulation/packages.lock.json', 'engine/tests/Persistence/EntityFrameworkCore/Conformance/packages.lock.json', 'engine/tests/Persistence/InMemory.Checks/packages.lock.json', 'engine/tests/Partitions/Checks/packages.lock.json', 'engine/tests/Model/Checks/packages.lock.json', 'engine/tests/Runtime/Graph/Tests/packages.lock.json', 'engine/tests/Model/Scopes/Checks/packages.lock.json', 'engine/tests/Model/Migration/Checks/packages.lock.json') }}
           restore-keys: |
             ${{ runner.os }}-engine-nuget-
 
       - name: Build
         run: |
-          for p in engine/tests/ActorFoundation/Simulation engine/tests/ActorFoundation/Native/Run engine/tests/Runtime/Native/Scopes/Run engine/tests/Runtime/Native/Migration/Run engine/tests/ActorFoundation/Store/EntityFramework engine/tests/ActorFoundation/Store/ConformanceRun engine/tests/ActorFoundation/Runtime/Conformance engine/tests/Runtime/Graph/Tests; do
+          for p in engine/tests/Simulation engine/tests/Model/Checks engine/tests/Model/Scopes/Checks engine/tests/Model/Migration/Checks engine/tests/Persistence/EntityFrameworkCore/Conformance engine/tests/Persistence/InMemory.Checks engine/tests/Partitions/Checks engine/tests/Runtime/Graph/Tests; do
             dotnet restore "$p" --locked-mode
             dotnet build "$p" -c Release --no-restore
           done
@@ -314,7 +319,7 @@ jobs:
       # The sizes a refactor of the engine is checked at.
       - name: Simulation, full sizes
         run: |
-          SIM="dotnet engine/tests/ActorFoundation/Simulation/$BIN/Kernel.Sim.dll"
+          SIM="dotnet engine/tests/Simulation/$BIN/Elsa.Workflows.Engine.Simulation.dll"
           $SIM --seeds 200000
           $SIM --seeds 20000 --actions 1000
           $SIM --native --seeds 200000
@@ -339,27 +344,27 @@ jobs:
           code=0; out=$($SIM --placement-check --flaw ContiguousOnlyBalancer) || code=$?
           if [ "$code" -ne 1 ] || ! grep -Eq '^placement: [0-9]+ check\(s\) FAILED$' <<<"$out"; then echo "--placement-check did not catch ContiguousOnlyBalancer (exit $code)"; exit 1; fi
           # The value scopes of composites. Without an argument it runs everything.
-          dotnet "engine/tests/Runtime/Native/Scopes/Run/$BIN/Kernel.Native.Scopes.Run.dll"
+          dotnet "engine/tests/Model/Scopes/Checks/$BIN/Elsa.Workflows.Engine.Model.Scopes.Checks.dll"
 
       - name: Mutation checks, full size
         run: |
           python3 tools/ci/mutation_gate.py --allow-uncaught FenceWithoutPosition,DeleteWithoutCount --expect-total 46 -- \
-            dotnet engine/tests/ActorFoundation/Simulation/$BIN/Kernel.Sim.dll --mutations --seeds 20000
+            dotnet engine/tests/Simulation/$BIN/Elsa.Workflows.Engine.Simulation.dll --mutations --seeds 20000
           python3 tools/ci/mutation_gate.py --expect-total 14 -- \
-            dotnet engine/tests/ActorFoundation/Simulation/$BIN/Kernel.Sim.dll --native-mutations --seeds 20000
-          python3 tools/ci/mutation_gate.py --expect-total 7 -- dotnet engine/tests/ActorFoundation/Simulation/$BIN/Kernel.Sim.dll --node-lease-mutations
+            dotnet engine/tests/Simulation/$BIN/Elsa.Workflows.Engine.Simulation.dll --native-mutations --seeds 20000
+          python3 tools/ci/mutation_gate.py --expect-total 7 -- dotnet engine/tests/Simulation/$BIN/Elsa.Workflows.Engine.Simulation.dll --node-lease-mutations
 
       - name: Store conformance, in memory and EF on SQLite in both fence modes
         run: |
-          dotnet engine/tests/ActorFoundation/Store/ConformanceRun/$BIN/Kernel.Store.Conformance.Run.dll semantic
-          EFC="dotnet engine/tests/ActorFoundation/Store/EntityFramework/$BIN/Kernel.Ef.Conformance.dll"
+          dotnet engine/tests/Persistence/InMemory.Checks/$BIN/Elsa.Workflows.Engine.Persistence.InMemory.Checks.dll semantic
+          EFC="dotnet engine/tests/Persistence/EntityFrameworkCore/Conformance/$BIN/Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.Conformance.dll"
           $EFC sqlite --checked-fence semantic
           $EFC sqlite --fence-in-batch semantic
           $EFC commit-group
 
       - name: Runtime conformance, built-in runtime
         run: |
-          RTC="dotnet engine/tests/ActorFoundation/Runtime/Conformance/$BIN/Kernel.Runtime.Conformance.dll"
+          RTC="dotnet engine/tests/Partitions/Checks/$BIN/Elsa.Workflows.Engine.Partitions.Checks.dll"
           $RTC semantic
           $RTC semantic --partitions 1024
           $RTC stress 20 2000
@@ -367,14 +372,14 @@ jobs:
       # The -broken forms break the store's fence on purpose; the runner decides whether the runtime failed as it must.
       - name: Fence broken on purpose
         run: |
-          RTC="dotnet engine/tests/ActorFoundation/Runtime/Conformance/$BIN/Kernel.Runtime.Conformance.dll"
+          RTC="dotnet engine/tests/Partitions/Checks/$BIN/Elsa.Workflows.Engine.Partitions.Checks.dll"
           $RTC semantic-broken
           $RTC stress-broken 10 1000
 
       # K5 (#4229): graceful stop, tenancy case T12 among it.
       - name: K5, graceful stop
         run: |
-          SIM="dotnet engine/tests/ActorFoundation/Simulation/$BIN/Kernel.Sim.dll"
+          SIM="dotnet engine/tests/Simulation/$BIN/Elsa.Workflows.Engine.Simulation.dll"
           $SIM --host-job-drain-check
           $SIM --host-drain-check
           $SIM --host-t12-check
@@ -386,7 +391,7 @@ jobs:
           PG_PORT: ${{ job.services.postgres.ports[5432] }}
           PG_ID: ${{ job.services.postgres.id }}
         run: |
-          NAT=(dotnet "engine/tests/ActorFoundation/Native/Run/$BIN/Kernel.Native.Run.dll")
+          NAT=(dotnet "engine/tests/Model/Checks/$BIN/Elsa.Workflows.Engine.Model.Checks.dll")
           failed=()
           for run in "pg-preview-host-lifetime" "pg-runtime-cluster 4 wake" "pg-runtime-cluster 1024 wake" "pg-wake-sender" "pg-root-poll-plan"; do
             db="k5_${run//[- ]/_}"
@@ -407,19 +412,19 @@ jobs:
         env:
           KERNEL_HOST_TEST_POSTGRES: Host=localhost;Port=${{ job.services.postgres.ports[5432] }};Username=postgres;Password=${{ env.PG_PASSWORD }};Database=postgres
         run: |
-          tests=engine/tests/Runtime/KernelHost/Tests
+          tests=engine/tests/Hosting/Tests
           dotnet restore "$tests" --locked-mode
           dotnet test "$tests" -c Release --no-restore --filter 'FullyQualifiedName~KernelWorkerClusterTests'
 
       - name: Native model, smoke and cost
         run: |
-          NAT="dotnet engine/tests/ActorFoundation/Native/Run/$BIN/Kernel.Native.Run.dll"
+          NAT="dotnet engine/tests/Model/Checks/$BIN/Elsa.Workflows.Engine.Model.Checks.dll"
           $NAT smoke
           $NAT kernel-http-waits
           $NAT cost sqlite
           $NAT sqlite-prepared-starts in-batch
           $NAT kernel-event-starts sqlite in-batch
-          bash tools/ci/actor-foundation/check-sqlite-shipped.sh "engine/tests/ActorFoundation/Native/Run/$BIN/Kernel.Native.Run.dll"
+          bash tools/ci/actor-foundation/check-sqlite-shipped.sh "engine/tests/Model/Checks/$BIN/Elsa.Workflows.Engine.Model.Checks.dll"
 
       - name: Graph engine corpus
         run: dotnet test engine/tests/Runtime/Graph/Tests -c Release --no-build
@@ -450,20 +455,20 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ~/.nuget/packages
-          key: ${{ runner.os }}-engine-nuget-${{ hashFiles('engine/tests/ActorFoundation/Simulation/packages.lock.json', 'engine/tests/ActorFoundation/Runtime/Conformance/packages.lock.json') }}
+          key: ${{ runner.os }}-engine-nuget-${{ hashFiles('engine/tests/Simulation/packages.lock.json', 'engine/tests/Partitions/Checks/packages.lock.json') }}
           restore-keys: |
             ${{ runner.os }}-engine-nuget-
 
       - name: Build
         run: |
-          for p in engine/tests/ActorFoundation/Simulation engine/tests/ActorFoundation/Runtime/Conformance; do
+          for p in engine/tests/Simulation engine/tests/Partitions/Checks; do
             dotnet restore "$p" --locked-mode
             dotnet build "$p" -c Release --no-restore
           done
 
       - name: Simulation at 4,096, kernel and native
         run: |
-          SIM="dotnet engine/tests/ActorFoundation/Simulation/$BIN/Kernel.Sim.dll"
+          SIM="dotnet engine/tests/Simulation/$BIN/Elsa.Workflows.Engine.Simulation.dll"
           $SIM --seeds 20000 --count 4096
           $SIM --native --seeds 20000 --count 4096
           $SIM --contract --seeds 1000 --count 4096
@@ -480,7 +485,7 @@ jobs:
           if [ "$code" -ne 1 ] || ! grep -Fq "the job did not retry with a fresh physical attempt" <<<"$out"; then printf 'Unexpected job-trial control (exit %s): %s\n' "$code" "$out"; exit 1; fi
 
       - name: Runtime conformance at 4,096, built-in runtime
-        run: dotnet engine/tests/ActorFoundation/Runtime/Conformance/$BIN/Kernel.Runtime.Conformance.dll semantic --partitions 4096
+        run: dotnet engine/tests/Partitions/Checks/$BIN/Elsa.Workflows.Engine.Partitions.Checks.dll semantic --partitions 4096
 
   kernel-node-leases:
     name: Engine nightly, locks between sessions
@@ -536,14 +541,14 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ~/.nuget/packages
-          key: ${{ runner.os }}-engine-nuget-${{ hashFiles('engine/tests/ActorFoundation/Store/EngineRun/packages.lock.json') }}
+          key: ${{ runner.os }}-engine-nuget-${{ hashFiles('engine/tests/Persistence/EntityFrameworkCore/Checks/packages.lock.json') }}
           restore-keys: |
             ${{ runner.os }}-engine-nuget-
 
       - name: Build
         run: |
-          dotnet restore engine/tests/ActorFoundation/Store/EngineRun --locked-mode
-          dotnet build engine/tests/ActorFoundation/Store/EngineRun -c Release --no-restore
+          dotnet restore engine/tests/Persistence/EntityFrameworkCore/Checks --locked-mode
+          dotnet build engine/tests/Persistence/EntityFrameworkCore/Checks -c Release --no-restore
 
       # Every run goes ahead; the step fails at the end if any run's exit code was not 0.
       - name: Fences, node leases, lock timeouts and the watchdog
@@ -552,7 +557,7 @@ jobs:
           MSSQL_PORT: ${{ job.services.mssql.ports[1433] }}
           MYSQL_PORT: ${{ job.services.mysql.ports[3306] }}
         run: |
-          CHECK=(dotnet "engine/tests/ActorFoundation/Store/EngineRun/$BIN/Kernel.Ef.Run.dll")
+          CHECK=(dotnet "engine/tests/Persistence/EntityFrameworkCore/Checks/$BIN/Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.Checks.dll")
           PG="Host=localhost;Port=$PG_PORT;Username=postgres;Password=$PG_PASSWORD;Database=engine"
           MS="Server=localhost,$MSSQL_PORT;User Id=sa;Password=$MSSQL_PASSWORD;TrustServerCertificate=True;Database=engine"
           MY="server=127.0.0.1;port=$MYSQL_PORT;database=engine;SslMode=Required"
@@ -634,15 +639,15 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ~/.nuget/packages
-          key: ${{ runner.os }}-engine-nuget-${{ hashFiles('engine/tests/ActorFoundation/Native/Run/packages.lock.json', 'engine/tests/ActorFoundation/Simulation/packages.lock.json') }}
+          key: ${{ runner.os }}-engine-nuget-${{ hashFiles('engine/tests/Model/Checks/packages.lock.json', 'engine/tests/Simulation/packages.lock.json') }}
           restore-keys: |
             ${{ runner.os }}-engine-nuget-
 
       - name: Build
         run: |
-          for project in Native/Run Simulation; do
-            dotnet restore "engine/tests/ActorFoundation/$project" --locked-mode
-            dotnet build "engine/tests/ActorFoundation/$project" -c Release --no-restore
+          for project in Model/Checks Simulation; do
+            dotnet restore "engine/tests/$project" --locked-mode
+            dotnet build "engine/tests/$project" -c Release --no-restore
           done
 
       - name: Run the checks that no other job names
@@ -688,14 +693,14 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ~/.nuget/packages
-          key: ${{ runner.os }}-engine-nuget-${{ hashFiles('engine/tests/ActorFoundation/Native/Run/packages.lock.json') }}
+          key: ${{ runner.os }}-engine-nuget-${{ hashFiles('engine/tests/Model/Checks/packages.lock.json') }}
           restore-keys: |
             ${{ runner.os }}-engine-nuget-
 
       - name: Build
         run: |
-          dotnet restore engine/tests/ActorFoundation/Native/Run --locked-mode
-          dotnet build engine/tests/ActorFoundation/Native/Run -c Release --no-restore
+          dotnet restore engine/tests/Model/Checks --locked-mode
+          dotnet build engine/tests/Model/Checks -c Release --no-restore
 
       # Each run on its own new database, under both fences; a failed run fails the step at the end.
       - name: Root state, history, Park and tenant rules
@@ -714,7 +719,7 @@ jobs:
               echo "::group::${arguments[*]}"
               docker exec "$PG_ID" psql -U postgres -qc "CREATE DATABASE ${db:0:60}"
               export KERNEL_PREVIEW_POSTGRES="Host=localhost;Port=$PG_PORT;Username=postgres;Password=$PG_PASSWORD;Database=${db:0:60};SSL Mode=Disable;GSS Encryption Mode=Disable"
-              if ! dotnet "engine/tests/ActorFoundation/Native/Run/$BIN/Kernel.Native.Run.dll" "${arguments[@]}"; then
+              if ! dotnet "engine/tests/Model/Checks/$BIN/Elsa.Workflows.Engine.Model.Checks.dll" "${arguments[@]}"; then
                 echo "::error::Run failed: ${arguments[*]}"
                 failed+=("${arguments[*]}")
               fi
@@ -742,7 +747,7 @@ jobs:
             docker exec "$PG_ID" psql -U postgres -qc "CREATE DATABASE ${db:0:60}"
             export KERNEL_PREVIEW_POSTGRES="Host=localhost;Port=$PG_PORT;Username=postgres;Password=$PG_PASSWORD;Database=${db:0:60};SSL Mode=Disable;GSS Encryption Mode=Disable"
             read -ra arguments <<<"$run"
-            if ! dotnet "engine/tests/ActorFoundation/Native/Run/$BIN/Kernel.Native.Run.dll" "${arguments[@]}"; then
+            if ! dotnet "engine/tests/Model/Checks/$BIN/Elsa.Workflows.Engine.Model.Checks.dll" "${arguments[@]}"; then
               echo "::error::Shipped format run failed: $run"
               failed+=("$run")
             fi
@@ -784,7 +789,7 @@ jobs:
                     if [ -n "$scenario" ]; then arguments+=("$scenario"); fi
                     ;;
                 esac
-                if ! dotnet "engine/tests/ActorFoundation/Native/Run/$BIN/Kernel.Native.Run.dll" "${arguments[@]}"; then
+                if ! dotnet "engine/tests/Model/Checks/$BIN/Elsa.Workflows.Engine.Model.Checks.dll" "${arguments[@]}"; then
                   echo "::error::Qualified $check failed: $fence ${scenario}"
                   failed+=("$check/$fence${scenario:+/$scenario}")
                 fi
@@ -825,13 +830,13 @@ jobs:
       - uses: actions/cache@v4
         with:
           path: ~/.nuget/packages
-          key: ${{ runner.os }}-engine-nuget-${{ hashFiles('engine/tests/ActorFoundation/Store/EntityFramework/packages.lock.json', 'engine/tests/ActorFoundation/Store/EngineRun/packages.lock.json') }}
+          key: ${{ runner.os }}-engine-nuget-${{ hashFiles('engine/tests/Persistence/EntityFrameworkCore/Conformance/packages.lock.json', 'engine/tests/Persistence/EntityFrameworkCore/Checks/packages.lock.json') }}
           restore-keys: |
             ${{ runner.os }}-engine-nuget-
       - name: Build provider runners
         id: build
         run: |
-          for project in engine/tests/ActorFoundation/Store/EntityFramework engine/tests/ActorFoundation/Store/EngineRun; do
+          for project in engine/tests/Persistence/EntityFrameworkCore/Conformance engine/tests/Persistence/EntityFrameworkCore/Checks; do
             dotnet restore "$project" --locked-mode
             dotnet build "$project" -c Release --no-restore
           done
@@ -845,7 +850,7 @@ jobs:
           for writer in ef owned; do
             for fence in checked-fence fence-in-batch; do
               for run in semantic stalled-commit pooled-session; do
-                dotnet "engine/tests/ActorFoundation/Store/EntityFramework/$BIN/Kernel.Ef.Conformance.dll" mysql "$server" "$run" "--$writer-commit" "--$fence" || failed=1
+                dotnet "engine/tests/Persistence/EntityFrameworkCore/Conformance/$BIN/Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.Conformance.dll" mysql "$server" "$run" "--$writer-commit" "--$fence" || failed=1
               done
             done
           done
@@ -860,7 +865,7 @@ jobs:
           failed=0
           for fence in checked batch; do
             log="$RUNNER_TEMP/kernel-mysql-stress-$fence.log"
-            dotnet "engine/tests/ActorFoundation/Store/EngineRun/$BIN/Kernel.Ef.Run.dll" stress mysql "$db" commit=owned "fence=$fence" seconds=40 messages=5000 | tee "$log" || failed=1
+            dotnet "engine/tests/Persistence/EntityFrameworkCore/Checks/$BIN/Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.Checks.dll" stress mysql "$db" commit=owned "fence=$fence" seconds=40 messages=5000 | tee "$log" || failed=1
             if ! grep -Eq '^SUMMARY .*\| kills [1-9][0-9]* \|' "$log"; then
               echo "::error::No worker sessions were disconnected under fence=$fence"
               failed=1
@@ -921,7 +926,7 @@ jobs:
             dotnet test "$2" -c Release -p:RestoreLockedMode=true --filter "$3" --logger "trx;LogFileName=$trx" -- xUnit.ParallelizeTestCollections=false || failed=1
             grep -qE '<Counters [^>]*passed="[1-9]' "$trx" || { echo "::error::No test passed in $2"; failed=1; }
           }
-          run_tests host engine/tests/Runtime/KernelHost/Tests 'FullyQualifiedName~.Postgre'
+          run_tests host engine/tests/Hosting/Tests 'FullyQualifiedName~.Postgre'
           run_tests workbench hosts/tests/Workbench/Tests 'FullyQualifiedName~postgresql_compose_profile'
           exit $failed
 

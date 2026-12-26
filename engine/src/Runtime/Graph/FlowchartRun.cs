@@ -1,6 +1,6 @@
-using Kernel.Graph.Models;
+using Elsa.Workflows.Runtime.Graph.Models;
 
-namespace Kernel.Graph;
+namespace Elsa.Workflows.Runtime.Graph;
 
 // The host (the Flowchart activity, a test harness) passes in what the engine reads and gets back what it decided: a
 // pure step, (graph, state, one callback) -> (state, schedules, continuation). Nothing in this library knows a kernel,

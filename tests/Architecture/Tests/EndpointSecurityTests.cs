@@ -15,7 +15,7 @@ using Elsa.Workflows.Design.Api;
 using Elsa.Workflows.Design.Api.Authorization;
 using Elsa.Workflows.Publishing.Api;
 using Elsa.Workflows.Publishing.Api.Authorization;
-using Elsa.Workflows.Runtime.KernelApi;
+using Elsa.Workflows.Runtime.Api;
 using Elsa3.Activities.Design.Import;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Builder;

@@ -10,7 +10,8 @@ using Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore;
 using Elsa.Secrets.Persistence.EntityFrameworkCore;
 using Elsa.Workbench;
 using Elsa.Workflows.Design.Reconciliation.Git;
-using Elsa.Workflows.Runtime.KernelHosting;
+using Elsa.Workflows.Engine.Hosting;
+using Elsa.Workflows.Runtime.Hosting;
 using Xunit;
 
 namespace Elsa.Modularity.Tests;

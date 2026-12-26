@@ -1,8 +1,8 @@
-using Kernel.Graph.Models;
+using Elsa.Workflows.Runtime.Graph.Models;
 using Xunit;
-using static Kernel.Graph.Tests.GraphHarness;
+using static Elsa.Workflows.Runtime.Graph.Tests.GraphHarness;
 
-namespace Kernel.Graph.Tests;
+namespace Elsa.Workflows.Runtime.Graph.Tests;
 
 /// <summary>
 /// The determinism byte-lock of the dead-path join: a loop iteration, a named-outcome decision and a fork with an

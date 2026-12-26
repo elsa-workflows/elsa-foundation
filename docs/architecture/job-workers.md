@@ -31,7 +31,7 @@ This table includes terms from the November candidate design alongside the curre
 ## What is built
 
 Every host runs background jobs, for all workflows of the cluster
-([JobWorkers.cs](../../engine/src/ActorFoundation/BuiltIn/Durable/JobWorkers.cs)):
+([JobWorkers.cs](../../engine/src/Elsa.Workflows.Engine/Durable/JobWorkers.cs)):
 
 1. The workflow's owner saves the job with the turn that starts it, as a ticket and as a waiting row in
    `elsa_engine_worker_assignment`.
@@ -65,7 +65,7 @@ cancelled or its lease is lost.
 
 While the queue is full, workflows wait before they start another background activity. The queue is full when a host has
 always found more work for 2 seconds and at least four jobs wait for each one that runs
-([JobQueueWatch.cs](../../engine/src/ActorFoundation/BuiltIn/Durable/JobQueueWatch.cs)). A paused workflow looks again
+([JobQueueWatch.cs](../../engine/src/Elsa.Workflows.Engine/Durable/JobQueueWatch.cs)). A paused workflow looks again
 after 1, 2, 4 and so on up to 30 seconds. The wait is part of its saved state, and other branches go on. A job that a
 module requests with `Wait.ForJob` is not paused. Nor is a workflow with a [memory-only](../migration/elsa3-storage-drivers.md#elsa-4s-memory-only-storage)
 variable, input or output: the value would start over during the pause.
@@ -151,7 +151,7 @@ Cancelling the workflow also cancels a job that waits for its next attempt. When
 activity, the job is not stopped: its attempts go on, and the result is dropped.
 
 The host logs every retry. An attempt that is lost with its host is not a failure and does not count towards the limit
-([KernelJobs.cs](../../engine/src/Runtime/KernelInProcessHosting/KernelJobs.cs)).
+([KernelJobs.cs](../../engine/src/Hosting/KernelJobs.cs)).
 
 ### Worker pools
 
@@ -181,7 +181,7 @@ failure or because its host died. Without settings, every host and every job is 
 - **A pool is not a permission.** It decides where a job runs, not what it may do.
 
 Names have 1 to 64 letters, digits, dashes and underscores, and are not case-sensitive
-([JobSettings.cs](../../engine/src/Runtime/KernelInProcessHosting/JobSettings.cs)).
+([JobSettings.cs](../../engine/src/Hosting/JobSettings.cs)).
 
 ### Another scheduler
 
@@ -217,7 +217,7 @@ its lease, watches the time limit and the cancellation, and saves the result. So
 A failure of the job itself never reaches the scheduler: Elsa [retries it](#a-job-that-fails) or gives it to the workflow. Turn
 the scheduler's own retries on only for calls that fail. `JobsPerHost` still limits the jobs that run in one host, and a call waits
 for a free slot. The jobs of schedules always run in the host that takes them, in the same slots
-([JobWorkers.cs](../../engine/src/ActorFoundation/BuiltIn/Durable/JobWorkers.cs)).
+([JobWorkers.cs](../../engine/src/Elsa.Workflows.Engine/Durable/JobWorkers.cs)).
 
 - **The runner belongs to a shell.** The dispatcher and `IJobRunner` are services of one shell. When the scheduler lives outside it,
   or serves several shells, pass the shell's name on with the job, and take `IJobRunner` from the services of that shell.
@@ -227,22 +227,22 @@ for a free slot. The jobs of schedules always run in the host that takes them, i
 ### The parts
 
 - **Background jobs inside an instance.** `StartJob` writes a ticket (`Kinds.Job` in
-  [Messages.cs](../../engine/src/ActorFoundation/BuiltIn/Durable/Messages.cs); `JobTicket(Model, Key, Arguments)` in
-  [Worker.cs](../../engine/src/ActorFoundation/BuiltIn/Durable/Worker.cs)). The worker calls the actor type's
+  [Messages.cs](../../engine/src/Elsa.Workflows.Engine/Durable/Messages.cs); `JobTicket(Model, Key, Arguments)` in
+  [Worker.cs](../../engine/src/Elsa.Workflows.Engine/Durable/Worker.cs)). The worker calls the actor type's
   `ExecuteJobAsync` outside the turn with a `JobContext(Instance, Key, Arguments, Creation)`
-  ([WorkerJobExecution.cs](../../engine/src/ActorFoundation/BuiltIn/Durable/WorkerJobExecution.cs)). The outcome comes
+  ([WorkerJobExecution.cs](../../engine/src/Elsa.Workflows.Engine/Durable/WorkerJobExecution.cs)). The outcome comes
   back as `job-finished` with a result or an error. A result is handled ahead of other messages, and a cancelled job's
   result is never applied (invariant 12). In the simulation and in test formats without waiting rows, the owner runs the
   job itself (`Worker.DriveJob`).
 - **Job poison (decision 9).** Tickets are tried like messages. A ticket past the attempt threshold parks its instance
   (`Worker.cs`, the `MaxAttempts` check before `_type.Park`). The older rule, an error result with the instance going on
   (FINDINGS section 7), survives only as the mutation `Flaw.JobPoisonAsError`
-  ([Addresses.cs](../../engine/src/ActorFoundation/BuiltIn/Runtime/Addresses.cs)), which the simulation must catch.
-- **The effect key.** `EffectKey.For` in [EffectKey.cs](../../engine/tests/ActorFoundation/Legacy/Workflows/EffectKey.cs)
+  ([Addresses.cs](../../engine/src/Elsa.Workflows.Engine/Partitions/Addresses.cs)), which the simulation must catch.
+- **The effect key.** `EffectKey.For` in [EffectKey.cs](../../engine/tests/SampleActors/EffectKey.cs)
   (layer 3), checked by the simulation's N7 ([NATIVE.md](https://github.com/elsa-workflows/elsa-foundation/blob/28911f13c6831438b7e8bd54071bca4ead7a3fe9/prototypes/kernel-model/NATIVE.md), section 6) and
   described in [ownership and fencing](ownership-and-fencing.md#side-effects).
 - **Reply addresses.** `Requests` and `IReplyTransport` in
-  [Replies.cs](../../engine/src/ActorFoundation/BuiltIn/Durable/Replies.cs): a request waits for a reply that an
+  [Replies.cs](../../engine/src/Elsa.Workflows.Engine/Durable/Replies.cs): a request waits for a reply that an
   instance emits, released by default after the commit of the turn that wrote it, up to its deadline.
 - **The local lease guard** ([LEASE.md](https://github.com/elsa-workflows/elsa-foundation/blob/28911f13c6831438b7e8bd54071bca4ead7a3fe9/prototypes/kernel-model/LEASE.md)): an owner starts no new turn or job
   body after its conservative local lease deadline.
@@ -304,8 +304,8 @@ Every commit rewrites an actor's whole row, so the queue shard is only cheap if 
 written it does not, and this page claims no bound for it:
 
 1. **Children on the queue row.** A job actor started with `Start` is a kernel child: its id lands in the queue's
-   `InstanceRow.Children` ([Store.cs](../../engine/src/ActorFoundation/BuiltIn/Durable/Store.cs),
-   `ChildRegistry` in [WorkflowInstance.cs](../../engine/tests/ActorFoundation/Legacy/Workflows/WorkflowInstance.cs)),
+   `InstanceRow.Children` ([Store.cs](../../engine/src/Elsa.Workflows.Engine/Durable/Store.cs),
+   `ChildRegistry` in [WorkflowInstance.cs](../../engine/tests/SampleActors/WorkflowInstance.cs)),
    which the queue rewrites at every commit. Job actors need a start that places them in the queue's partition
    without registering them as children; the turn contract has none today.
 2. **Ready jobs as held inbox rows.** Selecting matching `job.ready` messages and leaving the rest means holding them in

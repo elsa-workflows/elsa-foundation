@@ -1,7 +1,7 @@
 using System.Reflection;
 using System.Runtime.CompilerServices;
 using Elsa.Workflows.Runtime.Core.Models;
-using Elsa.Workflows.Runtime.KernelHosting;
+using Elsa.Workflows.Engine.Hosting;
 using Xunit;
 
 namespace Elsa.Architecture.Tests;

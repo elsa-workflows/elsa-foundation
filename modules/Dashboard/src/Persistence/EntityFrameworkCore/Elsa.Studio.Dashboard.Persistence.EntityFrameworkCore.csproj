@@ -12,5 +12,7 @@
     <ProjectReference Include="../../Core/Elsa.Studio.Dashboard.Core.csproj" />
     <ProjectReference Include="../../../../../foundation/Persistence/src/EntityFramework/Elsa.Persistence.EntityFramework.csproj" />
   </ItemGroup>
-  <ItemGroup><None Update="nuplane.json" Pack="true" PackagePath="/" /></ItemGroup>
+  <ItemGroup>
+    <None Update="nuplane.json" Pack="true" PackagePath="/" />
+  </ItemGroup>
 </Project>

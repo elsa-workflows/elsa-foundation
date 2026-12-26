@@ -444,7 +444,7 @@ def generate():
         layout=None,activationId='activation',slotId='slot',layoutSidecar=None,authoredInputs=None,tenantId=None,activityPresentation=None)
     for label,change in [('base',{}),('tenant',dict(tenantId='tenant-é')),('published',dict(publishedAt='2026-12-24T09:00:00+00:00')),('activation',dict(activationId='other'))]:
         reference=source|change
-        add('kernel-source-stamp/' + label,'Elsa.Workflows.Runtime.KernelHost','Elsa.Workflows.Runtime.KernelHost.KernelSourceStamp','Digest',[dict(json=reference)],
+        add('kernel-source-stamp/' + label,'Elsa.Workflows.Engine.Serving','Elsa.Workflows.Engine.Serving.KernelSourceStamp','Digest',[dict(json=reference)],
             reference|dict(scope='Published',layout=[],layoutSidecar=dict(boundarySegments=[]),authoredInputs=[],activityPresentation=[]))
     # The identity of a user task must stay the same when its step is delivered again after an upgrade.
     for label,effect in [('base','effect-1'),('effect','effect-2')]:

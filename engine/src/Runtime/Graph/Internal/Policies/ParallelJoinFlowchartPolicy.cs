@@ -1,4 +1,4 @@
-namespace Kernel.Graph.Internal.Policies;
+namespace Elsa.Workflows.Runtime.Graph.Internal.Policies;
 
 /// <summary>
 /// Parallel join: fires once every inbound branch has arrived (the engine's implicit-join accounting), then

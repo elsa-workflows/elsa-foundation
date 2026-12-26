@@ -3,7 +3,7 @@
     <IsTestProject>true</IsTestProject>
   </PropertyGroup>
   <ItemGroup>
-    <ProjectReference Include="..\..\..\..\..\..\engine\src\ActorFoundation\BuiltIn\Store\Schema\EntityFrameworkCore\Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.csproj" />
+    <ProjectReference Include="..\..\..\..\..\..\engine\src\Persistence\Schema\EntityFrameworkCore\Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.csproj" />
     <ProjectReference Include="../../../../../../modules/Weaver/src/Persistence/EntityFrameworkCore/Elsa.Weaver.Persistence.EntityFrameworkCore.csproj" />
     <ProjectReference Include="../../../../../../modules/Agent/src/Persistence/EntityFrameworkCore/Elsa.Agent.Persistence.EntityFrameworkCore.csproj" />
     <ProjectReference Include="../../../../../../modules/Decisions/src/Persistence/EntityFrameworkCore/Elsa.Decisions.Persistence.EntityFrameworkCore.csproj" />

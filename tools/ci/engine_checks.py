@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Run the engine checks that no other job names, and prove that no check is left out.
 
-An engine check is a command of engine/tests/ActorFoundation/Native/Run/Program.cs, or of
-engine/tests/ActorFoundation/Simulation/Program.cs, which runs the engine in memory with a simulated clock. A command
+An engine check is a command of engine/tests/Model/Checks/Program.cs, or of
+engine/tests/Simulation/Program.cs, which runs the engine in memory with a simulated clock. A command
 that nothing runs rots without anyone noticing, so each one has to be in kernel.yml or nightly.yml, in a script under
 tools/ci, or in tools/ci/actor-foundation/engine-checks.json. The proof goes by the name of the command, not by its
 arguments:
@@ -11,7 +11,7 @@ arguments:
               {word} stands for the rest of the output line that an earlier process started with that word, and
               {directory} for a directory that the processes share.
   simulation  Command lines of the simulation.
-  scripts     Scripts beside Native/Run/Program.cs. They build the project themselves, so they run one at a time.
+  scripts     Scripts beside Model/Checks/Program.cs. They build the project themselves, so they run one at a time.
   notRun      Commands that nothing runs, each with the reason.
 
 Usage:
@@ -35,11 +35,11 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-PROJECT = Path("engine/tests/ActorFoundation/Native/Run")
+PROJECT = Path("engine/tests/Model/Checks")
 LIST = Path("tools/ci/actor-foundation/engine-checks.json")
-RUNNER = PROJECT / "bin/Release/net10.0/Kernel.Native.Run.dll"
-SIMULATION = Path("engine/tests/ActorFoundation/Simulation")
-SIMULATOR = SIMULATION / "bin/Release/net10.0/Kernel.Sim.dll"
+RUNNER = PROJECT / "bin/Release/net10.0/Elsa.Workflows.Engine.Model.Checks.dll"
+SIMULATION = Path("engine/tests/Simulation")
+SIMULATOR = SIMULATION / "bin/Release/net10.0/Elsa.Workflows.Engine.Simulation.dll"
 TIMEOUT_SECONDS = 1200
 
 

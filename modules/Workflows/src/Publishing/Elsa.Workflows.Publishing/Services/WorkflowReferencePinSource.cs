@@ -4,14 +4,14 @@ using Elsa.Workflows.Publishing.Core.Models;
 using Elsa.Workflows.Runtime.Core.Contracts;
 using Elsa.Workflows.Runtime.Core.Exceptions;
 using Elsa.Workflows.Runtime.Core.Models;
-using Contracts = Elsa.Activities;
+using Activities = Elsa.Activities;
 
 namespace Elsa.Workflows.Publishing.Services;
 
 /// <summary>Pins literal workflow-reference inputs through the same dependency graph as other published children.</summary>
 internal sealed class WorkflowReferencePinSource(
     IWorkflowExecutableSourceReferenceReader references, IWorkflowExecutableStore executables, TimeProvider time,
-    Contracts.IActivityRegistry? activities = null) : IExecutableCompilationSource
+    Activities.IActivityRegistry? activities = null) : IExecutableCompilationSource
 {
     private static readonly JsonSerializerOptions Json = new(Elsa.Serialization.Core.JsonBaseline.Options);
 

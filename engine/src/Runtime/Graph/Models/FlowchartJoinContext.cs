@@ -1,4 +1,4 @@
-namespace Kernel.Graph.Models;
+namespace Elsa.Workflows.Runtime.Graph.Models;
 
 /// <summary>
 /// Everything a join decision is allowed to look at: the execution state, the target's inbound connections,

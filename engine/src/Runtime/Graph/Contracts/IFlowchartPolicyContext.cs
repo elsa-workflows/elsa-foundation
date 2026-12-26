@@ -1,6 +1,6 @@
-using Kernel.Graph.Models;
+using Elsa.Workflows.Runtime.Graph.Models;
 
-namespace Kernel.Graph.Contracts;
+namespace Elsa.Workflows.Runtime.Graph.Contracts;
 
 public interface IFlowchartPolicyContext
 {

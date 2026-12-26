@@ -7,8 +7,8 @@ using Elsa.Expressions.Core.Models;
 using Elsa.Expressions.JavaScript;
 using Elsa.Expressions.JavaScript.Jint;
 using Elsa.Expressions.Liquid;
-using Elsa.Workflows.Runtime.KernelHosting;
-using Kernel.Native;
+using Elsa.Workflows.Engine.Hosting;
+using Elsa.Workflows.Engine.Model;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 

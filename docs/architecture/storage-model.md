@@ -10,11 +10,11 @@ The [walkthrough](https://github.com/elsa-workflows/elsa-foundation/blob/78ada52
 Use the [Elsa glossary](../glossary/elsa.md) and [framework glossary](../glossary/root.md) for canonical terms;
 this page is a reference for persisted records, their writers and their query paths.
 
-The physical inventory below comes from [KernelDb and EfStore](../../engine/src/ActorFoundation/BuiltIn/Store/EntityFrameworkCore/EfStore.cs),
-[SQL engine mappings](../../engine/src/ActorFoundation/BuiltIn/Store/EntityFrameworkCore/Engines.cs) and
+The physical inventory below comes from [KernelDb and EfStore](../../engine/src/Persistence/EntityFrameworkCore/EfStore.cs),
+[SQL engine mappings](../../engine/src/Persistence/EntityFrameworkCore/Engines.cs) and
 [MongoStore](https://github.com/elsa-workflows/elsa-foundation/blob/28911f13c6831438b7e8bd54071bca4ead7a3fe9/prototypes/kernel-model/mongo/Kernel.Mongo/MongoStore.cs).
-The [store contract](../../engine/src/ActorFoundation/BuiltIn/Durable/Store.cs) states the operations independently of either provider.
-The [in-memory store](../../engine/src/ActorFoundation/BuiltIn/Durable/InMemoryStore.cs) is the executable reference,
+The [store contract](../../engine/src/Elsa.Workflows.Engine/Durable/Store.cs) states the operations independently of either provider.
+The [in-memory store](../../engine/src/Elsa.Workflows.Engine/Durable/InMemoryStore.cs) is the executable reference,
 not another physical schema.
 
 ## Providers
@@ -68,7 +68,7 @@ The store makes the address of a started actor in C#, from a new unique identifi
 `InboxScope`, a negative number computed from the SHA-256 of the exact match. Two inserts of one match claim the same primary key,
 so the second changes nothing and reads the stored match. No lock is needed. The initializers create fresh schemas; they do not migrate an old
 database's message primary key, backfill scoped identity or qualify old/new reader coexistence.
-Source: [EventInsert](../../engine/src/ActorFoundation/BuiltIn/Store/EntityFrameworkCore/EventInsert.cs) and the provider initializers.
+Source: [EventInsert](../../engine/src/Persistence/EntityFrameworkCore/EventInsert.cs) and the provider initializers.
 
 ### Inbox identity and public names
 
@@ -108,10 +108,10 @@ SQL row mutations also check the expected match, so a reused physical scope cann
 Child addresses are bounded issuer identities containing destination partition, issuer partition, fenced epoch
 and checked ordinal. They do not recursively concatenate their parent's address. Event starts use a provider
 sequence/counter. The associated creator message handle still has the provider's own key-width limit.
-See [Messages](../../engine/src/ActorFoundation/BuiltIn/Durable/Messages.cs),
-[IssuedMailKey](../../engine/src/ActorFoundation/BuiltIn/Store/EntityFrameworkCore/IssuedMailKey.cs),
-[DurableKeyJson](../../engine/src/ActorFoundation/BuiltIn/Durable/DurableKeyJson.cs) and
-[ChildIssuer](../../engine/src/ActorFoundation/BuiltIn/Durable/ChildIssuer.cs).
+See [Messages](../../engine/src/Elsa.Workflows.Engine/Durable/Messages.cs),
+[IssuedMailKey](../../engine/src/Persistence/EntityFrameworkCore/IssuedMailKey.cs),
+[DurableKeyJson](../../engine/src/Elsa.Workflows.Engine/Durable/DurableKeyJson.cs) and
+[ChildIssuer](../../engine/src/Elsa.Workflows.Engine/Durable/ChildIssuer.cs).
 
 ### References name their partition
 
@@ -152,7 +152,7 @@ row's `ReleasedBy` marker and uses `seq` only to order its pages
 SQL Server/MySQL/PostgreSQL assign message sequence values through engine generation; SQLite assigns them explicitly.
 A sequence value and a journal position have different allocation rules.
 
-The [checkpoint contract](../../engine/src/ActorFoundation/BuiltIn/Durable/Store.cs) deliberately keeps workflow
+The [checkpoint contract](../../engine/src/Elsa.Workflows.Engine/Durable/Store.cs) deliberately keeps workflow
 fields and durable-layer fields in one instance row. There is no separate physical record per activity or variable
 in these providers. The kernel does not search inside model state.
 The separate [values-by-reference witness](https://github.com/elsa-workflows/elsa-foundation/blob/28911f13c6831438b7e8bd54071bca4ead7a3fe9/prototypes/kernel-model/models/Values/VALUES.md) does not add a values table or
@@ -166,10 +166,10 @@ recover's `ParkRecord` always fits ([observability](observability.md#recover)).
 
 The [shared commit-clock probe](https://github.com/elsa-workflows/elsa-foundation/blob/28911f13c6831438b7e8bd54071bca4ead7a3fe9/prototypes/kernel-model/models/Clock.Run/README.md) is the canonical account
 of the optional API and its qualification limits. The logical
-[instance row](../../engine/src/ActorFoundation/BuiltIn/Durable/Store.cs) now has nullable `CommitTimes`, separate
+[instance row](../../engine/src/Elsa.Workflows.Engine/Durable/Store.cs) now has nullable `CommitTimes`, separate
 from opaque `State`: a serialized map of reference strings to nullable 64-bit epoch milliseconds. New requests
 carry null until stamped; retained committed facts carry their immutable timestamp. The implementation is in
-[CommitClock.cs](../../engine/src/ActorFoundation/BuiltIn/Durable/CommitClock.cs).
+[CommitClock.cs](../../engine/src/Elsa.Workflows.Engine/Durable/CommitClock.cs).
 
 `IKernelStore.CommitClockAvailable` defaults to false. The in-memory prototype advertises support and stamps new
 facts in the same synchronous atomic apply as the checkpoint; it returns that authoritative time in `Committed.Now`,
@@ -290,8 +290,8 @@ Its aggregate first returns the primary's time through the partition document, t
 SQL returns database time through a left join, including the empty-inbox result.
 There is no poll predicate on `KeepUntil`, target status, suspension, job state, attempts or trial.
 
-After the poll, the [owner loop](../../engine/src/ActorFoundation/BuiltIn/Durable/Worker.cs) and
-[workflow actor](../../engine/tests/ActorFoundation/Legacy/Workflows/WorkflowInstance.cs) do the remaining work:
+After the poll, the [owner loop](../../engine/src/Elsa.Workflows.Engine/Durable/Worker.cs) and
+[workflow actor](../../engine/tests/SampleActors/WorkflowInstance.cs) do the remaining work:
 
 - Deliver future timers only when due, even if they entered memory inside the horizon.
 - Hold suspended instances' ordinary messages while allowing their control commands through.

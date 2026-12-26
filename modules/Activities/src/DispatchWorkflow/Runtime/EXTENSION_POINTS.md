@@ -2,7 +2,7 @@
 
 The package exposes no replaceable service. Its two activities are registered by the
 [Design feature](../Design/DispatchWorkflowDesignFeature.cs), and the
-[workflow kernel host](../../../../../engine/src/Runtime/KernelHost/EXTENSION_POINTS.md) owns the child runs.
+[workflow kernel host](../../../../../engine/src/Serving/EXTENSION_POINTS.md) owns the child runs.
 
 `BulkDispatchWorkflows` (spec 1242) is a composite with the single child slots `BulkDispatchWorkflows.Dispatch`,
 `.ChildCompleted` and `.ChildFaulted`, the `Done` outcome, and the per-pass variables `currentItem` and `currentIndex`.

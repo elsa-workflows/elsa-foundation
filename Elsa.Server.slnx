@@ -1,45 +1,32 @@
 <Solution>
   <Folder Name="/engine/" />
-  <Folder Name="/engine/src/" />
+  <Folder Name="/engine/src/">
+    <Project Path="engine/src/Contracts/Elsa.Workflows.Engine.Contracts.csproj" />
+    <Project Path="engine/src/Elsa.Workflows.Engine/Elsa.Workflows.Engine.csproj" />
+    <Project Path="engine/src/Hosting/Elsa.Workflows.Engine.Hosting.csproj" />
+    <Project Path="engine/src/Model/Elsa.Workflows.Engine.Model.csproj" />
+    <Project Path="engine/src/Serving/Elsa.Workflows.Engine.Serving.csproj" />
+  </Folder>
   <Folder Name="/engine/src/Activities/">
     <Project Path="engine/src/Activities/Contracts/Elsa.Activities.Contracts.csproj" />
   </Folder>
-  <Folder Name="/engine/src/ActorFoundation/">
-    <Project Path="engine/src/ActorFoundation/Contracts/Elsa.ActorFoundation.Contracts.csproj" />
-    <Project Path="engine/src/ActorFoundation/Hosting/Elsa.ActorFoundation.Hosting.csproj" />
+  <Folder Name="/engine/src/Persistence/">
+    <Project Path="engine/src/Persistence/EntityFrameworkCore/Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.csproj" />
+    <Project Path="engine/src/Persistence/PostgreSql/Elsa.Workflows.Engine.Persistence.PostgreSql.csproj" />
+    <Project Path="engine/src/Persistence/Sqlite/Elsa.Workflows.Engine.Persistence.Sqlite.csproj" />
   </Folder>
-  <Folder Name="/engine/src/ActorFoundation/BuiltIn/">
-    <Project Path="engine/src/ActorFoundation/BuiltIn/Durable/Elsa.ActorFoundation.BuiltIn.Durable.csproj" />
-    <Project Path="engine/src/ActorFoundation/BuiltIn/Hosting/Elsa.ActorFoundation.BuiltIn.Hosting.csproj" />
-    <Project Path="engine/src/ActorFoundation/BuiltIn/PostgreSql/Elsa.ActorFoundation.BuiltIn.PostgreSql.csproj" />
-    <Project Path="engine/src/ActorFoundation/BuiltIn/Runtime/Elsa.ActorFoundation.BuiltIn.Runtime.csproj" />
-    <Project Path="engine/src/ActorFoundation/BuiltIn/Sqlite/Elsa.ActorFoundation.BuiltIn.Sqlite.csproj" />
-  </Folder>
-  <Folder Name="/engine/src/ActorFoundation/BuiltIn/Store/">
-    <Project Path="engine/src/ActorFoundation/BuiltIn/Store/EntityFrameworkCore/Elsa.ActorFoundation.BuiltIn.Store.EntityFrameworkCore.csproj" />
-  </Folder>
-  <Folder Name="/engine/src/ActorFoundation/BuiltIn/Store/Schema/">
-    <Project Path="engine/src/ActorFoundation/BuiltIn/Store/Schema/EntityFrameworkCore/Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.csproj" />
-  </Folder>
-  <Folder Name="/engine/src/ActorFoundation/Model/">
-    <Project Path="engine/src/ActorFoundation/Model/Contracts/Elsa.ActorFoundation.Model.Contracts.csproj" />
+  <Folder Name="/engine/src/Persistence/Schema/">
+    <Project Path="engine/src/Persistence/Schema/EntityFrameworkCore/Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.csproj" />
   </Folder>
   <Folder Name="/engine/src/Runtime/">
     <Project Path="engine/src/Runtime/Core/Elsa.Workflows.Runtime.Core.csproj" />
     <Project Path="engine/src/Runtime/Graph/Elsa.Workflows.Runtime.Graph.csproj" />
     <Project Path="engine/src/Runtime/JavaScript/Elsa.Workflows.Runtime.JavaScript.csproj" />
-    <Project Path="engine/src/Runtime/KernelHost/Elsa.Workflows.Runtime.KernelHost.csproj" />
-    <Project Path="engine/src/Runtime/KernelInProcessHosting/Elsa.Workflows.Runtime.KernelInProcessHosting.csproj" />
     <Project Path="engine/src/Runtime/PreparedSchedules/Elsa.Workflows.Runtime.PreparedSchedules.csproj" />
     <Project Path="engine/src/Runtime/Publications/Elsa.Workflows.Runtime.Publications.csproj" />
-    <Project Path="engine/src/Runtime/WorkflowActor/Elsa.Workflows.Runtime.WorkflowActor.csproj" />
   </Folder>
   <Folder Name="/engine/src/Runtime/Inspection/">
     <Project Path="engine/src/Runtime/Inspection/Core/Elsa.Workflows.Runtime.Inspection.Core.csproj" />
-  </Folder>
-  <Folder Name="/engine/src/Runtime/Native/">
-    <Project Path="engine/src/Runtime/Native/Activities/Elsa.Workflows.Runtime.Native.Activities.csproj" />
-    <Project Path="engine/src/Runtime/Native/Model/Elsa.Workflows.Runtime.Native.Model.csproj" />
   </Folder>
   <Folder Name="/engine/src/Runtime/Persistence/">
     <Project Path="engine/src/Runtime/Persistence/Elsa.Workflows.Runtime.Persistence/Elsa.Workflows.Runtime.Persistence.csproj" />
@@ -53,33 +40,45 @@
   <Folder Name="/engine/src/Runtime/Persistence/Standalone/">
     <Project Path="engine/src/Runtime/Persistence/Standalone/EntityFrameworkCore/Elsa.Workflows.Runtime.Persistence.Standalone.EntityFrameworkCore.csproj" />
   </Folder>
-  <Folder Name="/engine/tests/" />
+  <Folder Name="/engine/tests/">
+    <Project Path="engine/tests/SampleActors/Elsa.Workflows.Engine.SampleActors.csproj" />
+    <Project Path="engine/tests/Simulation/Elsa.Workflows.Engine.Simulation.csproj" />
+    <Project Path="engine/tests/TestSupport/Elsa.Workflows.Engine.TestSupport.csproj" />
+  </Folder>
   <Folder Name="/engine/tests/Activities/" />
   <Folder Name="/engine/tests/Activities/Contracts/">
     <Project Path="engine/tests/Activities/Contracts/Tests/Elsa.Activities.Contracts.Tests.csproj" />
   </Folder>
-  <Folder Name="/engine/tests/ActorFoundation/">
-    <Project Path="engine/tests/ActorFoundation/Simulation/Elsa.ActorFoundation.Simulation.csproj" />
-    <Project Path="engine/tests/ActorFoundation/TestSupport/Elsa.ActorFoundation.TestSupport.csproj" />
+  <Folder Name="/engine/tests/Hosting/">
+    <Project Path="engine/tests/Hosting/TestSupport/Elsa.Workflows.Engine.Hosting.TestSupport.csproj" />
+    <Project Path="engine/tests/Hosting/Tests/Elsa.Workflows.Engine.Hosting.Tests.csproj" />
   </Folder>
-  <Folder Name="/engine/tests/ActorFoundation/Legacy/">
-    <Project Path="engine/tests/ActorFoundation/Legacy/Workflows/Elsa.ActorFoundation.Legacy.Workflows.csproj" />
+  <Folder Name="/engine/tests/Model/">
+    <Project Path="engine/tests/Model/Checks/Elsa.Workflows.Engine.Model.Checks.csproj" />
+    <Project Path="engine/tests/Model/TestActivities/Elsa.Workflows.Engine.Model.TestActivities.csproj" />
   </Folder>
-  <Folder Name="/engine/tests/ActorFoundation/Native/">
-    <Project Path="engine/tests/ActorFoundation/Native/Run/Elsa.ActorFoundation.Native.Run.csproj" />
+  <Folder Name="/engine/tests/Model/Migration/">
+    <Project Path="engine/tests/Model/Migration/Checks/Elsa.Workflows.Engine.Model.Migration.Checks.csproj" />
+    <Project Path="engine/tests/Model/Migration/SelectionFixture/Elsa.Workflows.Engine.Model.Migration.SelectionFixture.csproj" />
+    <Project Path="engine/tests/Model/Migration/SqliteFixture/Elsa.Workflows.Engine.Model.Migration.SqliteFixture.csproj" />
   </Folder>
-  <Folder Name="/engine/tests/ActorFoundation/Runtime/">
-    <Project Path="engine/tests/ActorFoundation/Runtime/Conformance/Elsa.ActorFoundation.Runtime.Conformance.csproj" />
+  <Folder Name="/engine/tests/Model/Scopes/">
+    <Project Path="engine/tests/Model/Scopes/Checks/Elsa.Workflows.Engine.Model.Scopes.Checks.csproj" />
   </Folder>
-  <Folder Name="/engine/tests/ActorFoundation/Store/">
-    <Project Path="engine/tests/ActorFoundation/Store/Conformance/Elsa.ActorFoundation.Store.Conformance.csproj" />
-    <Project Path="engine/tests/ActorFoundation/Store/ConformanceRun/Elsa.ActorFoundation.Store.ConformanceRun.csproj" />
-    <Project Path="engine/tests/ActorFoundation/Store/EngineRun/Elsa.ActorFoundation.Store.EngineRun.csproj" />
-    <Project Path="engine/tests/ActorFoundation/Store/EntityFramework/Elsa.ActorFoundation.Store.EntityFramework.csproj" />
-    <Project Path="engine/tests/ActorFoundation/Store/InMemory/Elsa.ActorFoundation.Store.InMemory.csproj" />
+  <Folder Name="/engine/tests/Partitions/">
+    <Project Path="engine/tests/Partitions/Checks/Elsa.Workflows.Engine.Partitions.Checks.csproj" />
   </Folder>
-  <Folder Name="/engine/tests/ActorFoundation/Store/Schema/">
-    <Project Path="engine/tests/ActorFoundation/Store/Schema/Tests/Elsa.ActorFoundation.Store.Schema.Tests.csproj" />
+  <Folder Name="/engine/tests/Persistence/">
+    <Project Path="engine/tests/Persistence/Conformance/Elsa.Workflows.Engine.Persistence.Conformance.csproj" />
+    <Project Path="engine/tests/Persistence/InMemory.Checks/Elsa.Workflows.Engine.Persistence.InMemory.Checks.csproj" />
+    <Project Path="engine/tests/Persistence/InMemory/Elsa.Workflows.Engine.Persistence.InMemory.csproj" />
+  </Folder>
+  <Folder Name="/engine/tests/Persistence/EntityFrameworkCore/">
+    <Project Path="engine/tests/Persistence/EntityFrameworkCore/Checks/Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.Checks.csproj" />
+    <Project Path="engine/tests/Persistence/EntityFrameworkCore/Conformance/Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.Conformance.csproj" />
+  </Folder>
+  <Folder Name="/engine/tests/Persistence/Schema/">
+    <Project Path="engine/tests/Persistence/Schema/Tests/Elsa.Workflows.Engine.Persistence.Schema.Tests.csproj" />
   </Folder>
   <Folder Name="/engine/tests/Runtime/">
     <Project Path="engine/tests/Runtime/Tests/Elsa.Workflows.Runtime.Tests.csproj" />
@@ -89,21 +88,6 @@
   </Folder>
   <Folder Name="/engine/tests/Runtime/Graph/">
     <Project Path="engine/tests/Runtime/Graph/Tests/Elsa.Workflows.Runtime.Graph.Tests.csproj" />
-  </Folder>
-  <Folder Name="/engine/tests/Runtime/KernelHost/">
-    <Project Path="engine/tests/Runtime/KernelHost/TestSupport/Elsa.Workflows.Runtime.KernelHost.TestSupport.csproj" />
-    <Project Path="engine/tests/Runtime/KernelHost/Tests/Elsa.Workflows.Runtime.KernelHost.Tests.csproj" />
-  </Folder>
-  <Folder Name="/engine/tests/Runtime/Native/">
-    <Project Path="engine/tests/Runtime/Native/Legacy/Elsa.Workflows.Runtime.Native.Legacy.csproj" />
-  </Folder>
-  <Folder Name="/engine/tests/Runtime/Native/Migration/">
-    <Project Path="engine/tests/Runtime/Native/Migration/Run/Elsa.Workflows.Runtime.Native.Migration.Run.csproj" />
-    <Project Path="engine/tests/Runtime/Native/Migration/SelectionFixture/Elsa.Workflows.Runtime.Native.Migration.SelectionFixture.csproj" />
-    <Project Path="engine/tests/Runtime/Native/Migration/SqliteFixture/Elsa.Workflows.Runtime.Native.Migration.SqliteFixture.csproj" />
-  </Folder>
-  <Folder Name="/engine/tests/Runtime/Native/Scopes/">
-    <Project Path="engine/tests/Runtime/Native/Scopes/Run/Elsa.Workflows.Runtime.Native.Scopes.Run.csproj" />
   </Folder>
   <Folder Name="/engine/tests/Runtime/Persistence/" />
   <Folder Name="/engine/tests/Runtime/Persistence/EntityFrameworkCore/">
@@ -863,11 +847,10 @@
     <Project Path="modules/Workflows/src/Publishing/Persistence/EntityFrameworkCore/Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.csproj" />
   </Folder>
   <Folder Name="/modules/Workflows/src/Runtime/">
-    <Project Path="modules/Workflows/src/Runtime/KernelApi/Elsa.Workflows.Runtime.KernelApi.csproj" />
-    <Project Path="modules/Workflows/src/Runtime/KernelHosting/Elsa.Workflows.Runtime.KernelHosting.csproj" />
+    <Project Path="modules/Workflows/src/Runtime/Hosting/Elsa.Workflows.Runtime.Hosting.csproj" />
   </Folder>
   <Folder Name="/modules/Workflows/src/Runtime/Api/">
-    <Project Path="modules/Workflows/src/Runtime/Api/Http/Elsa.Workflows.Runtime.Api.Http.csproj" />
+    <Project Path="modules/Workflows/src/Runtime/Api/Elsa.Workflows.Runtime.Api/Elsa.Workflows.Runtime.Api.csproj" />
     <Project Path="modules/Workflows/src/Runtime/Api/StandaloneTriggers/Elsa.Workflows.Runtime.Api.StandaloneTriggers.csproj" />
   </Folder>
   <Folder Name="/modules/Workflows/tests/" />

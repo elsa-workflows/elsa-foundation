@@ -1,10 +1,10 @@
-using Kernel.Graph.Contracts;
-using Kernel.Graph.Internal;
-using Kernel.Graph.Internal.Policies;
-using Kernel.Graph.Models;
+using Elsa.Workflows.Runtime.Graph.Contracts;
+using Elsa.Workflows.Runtime.Graph.Internal;
+using Elsa.Workflows.Runtime.Graph.Internal.Policies;
+using Elsa.Workflows.Runtime.Graph.Models;
 using Xunit;
 
-namespace Kernel.Graph.Tests;
+namespace Elsa.Workflows.Runtime.Graph.Tests;
 
 public sealed class FlowchartScopeAnswerTests
 {

@@ -1,7 +1,7 @@
-using Kernel.Graph.Contracts;
-using Kernel.Graph.Models;
+using Elsa.Workflows.Runtime.Graph.Contracts;
+using Elsa.Workflows.Runtime.Graph.Models;
 
-namespace Kernel.Graph.Internal.Policies;
+namespace Elsa.Workflows.Runtime.Graph.Internal.Policies;
 
 /// <summary>
 /// The historical join semantics: wait while some live child in the same execution scope can still reach an

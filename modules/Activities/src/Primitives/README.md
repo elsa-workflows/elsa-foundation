@@ -48,5 +48,5 @@ single-Test-Run paths share the event payload contract but remain distinct from
 `PublishEvent`'s broadcast behavior. See the Runtime [trigger driver](../../../../engine/src/Runtime/Core/Contracts/ITestRunTriggerDriver.cs)
 and [wait driver](../../../../engine/src/Runtime/Core/Contracts/ITestRunWaitDriver.cs) contracts.
 
-The [Actor Flowchart event tests](../../../../engine/tests/Runtime/KernelHost/Tests/KernelInstalledEventStartsTests.cs)
+The [Actor Flowchart event tests](../../../../engine/tests/Hosting/Tests/KernelInstalledEventStartsTests.cs)
 cover event entry through Flowchart.

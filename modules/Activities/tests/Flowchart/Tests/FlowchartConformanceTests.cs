@@ -4,7 +4,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using Elsa.Activities.Flowchart.Models;
 using Elsa.Workflows.Runtime.Core.Contracts;
-using Kernel.Graph.Internal.Policies;
+using Elsa.Workflows.Runtime.Graph.Internal.Policies;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 using Contract = global::Elsa.Activities;
@@ -59,7 +59,7 @@ public sealed class FlowchartConformanceTests
             var path = Assert.Single(paths, value => value!["executionPathId"]!.GetValue<string>() == tag[0])!.AsObject();
             var original = path.DeepClone();
             var position = paths.IndexOf(path);
-            path["status"] = (int)Kernel.Graph.Models.ExecutionPathStatus.Canceled;
+            path["status"] = (int)Elsa.Workflows.Runtime.Graph.Models.ExecutionPathStatus.Canceled;
             Assert.Null(Create().PrepareRetry(JsonSerializer.SerializeToElement(stored), first));
             paths[position] = original;
             paths.Add(original.DeepClone());

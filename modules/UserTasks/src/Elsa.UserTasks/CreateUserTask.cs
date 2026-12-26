@@ -2,38 +2,38 @@ using System.Text.Json;
 using Elsa.Serialization.Core;
 using Elsa.Workflows.Runtime.Core.UserTasks;
 
-using Contracts = Elsa.Activities;
+using Activities = Elsa.Activities;
 
 namespace Elsa.UserTasks;
 
 /// <summary>Creates durable human work and waits for its accepted response through one exact invocation-local wait.</summary>
-[Contracts.Activity(CreateUserTask.ActivityType, Icon = "ClipboardCheck")]
-[Contracts.Version("2.0.2")]
-[Contracts.ActivityValueOutcomes(nameof(Actions), SelectsOnEveryCompletion = true)]
-[Contracts.RefusesSecretBinding(nameof(Title), Contracts.SecretBindingRefusalReason.PersistedByActivity)]
-[Contracts.RefusesSecretBinding(nameof(Description), Contracts.SecretBindingRefusalReason.PersistedByActivity)]
-[Contracts.RefusesSecretBinding(nameof(AssigneeId), Contracts.SecretBindingRefusalReason.PersistedByActivity)]
-[Contracts.RefusesSecretBinding(nameof(GroupId), Contracts.SecretBindingRefusalReason.PersistedByActivity)]
-[Contracts.RefusesSecretBinding(nameof(Actions), Contracts.SecretBindingRefusalReason.FixedAtPublish)]
-[Contracts.RefusesSecretBinding(nameof(OptionalFormActions), Contracts.SecretBindingRefusalReason.PersistedByActivity)]
-[Contracts.RefusesSecretBinding(nameof(FormId), Contracts.SecretBindingRefusalReason.PersistedByActivity)]
-[Contracts.RefusesSecretBinding(nameof(FormVersion), Contracts.SecretBindingRefusalReason.PersistedByActivity)]
-[Contracts.RefusesSecretBinding(nameof(Prefill), Contracts.SecretBindingRefusalReason.PersistedByActivity)]
-public sealed class CreateUserTask : Contracts.StatefulActivity<UserTaskActivityResult, UserTaskWait, JsonElement?>
+[Activities.Activity(CreateUserTask.ActivityType, Icon = "ClipboardCheck")]
+[Activities.Version("2.0.2")]
+[Activities.ActivityValueOutcomes(nameof(Actions), SelectsOnEveryCompletion = true)]
+[Activities.RefusesSecretBinding(nameof(Title), Activities.SecretBindingRefusalReason.PersistedByActivity)]
+[Activities.RefusesSecretBinding(nameof(Description), Activities.SecretBindingRefusalReason.PersistedByActivity)]
+[Activities.RefusesSecretBinding(nameof(AssigneeId), Activities.SecretBindingRefusalReason.PersistedByActivity)]
+[Activities.RefusesSecretBinding(nameof(GroupId), Activities.SecretBindingRefusalReason.PersistedByActivity)]
+[Activities.RefusesSecretBinding(nameof(Actions), Activities.SecretBindingRefusalReason.FixedAtPublish)]
+[Activities.RefusesSecretBinding(nameof(OptionalFormActions), Activities.SecretBindingRefusalReason.PersistedByActivity)]
+[Activities.RefusesSecretBinding(nameof(FormId), Activities.SecretBindingRefusalReason.PersistedByActivity)]
+[Activities.RefusesSecretBinding(nameof(FormVersion), Activities.SecretBindingRefusalReason.PersistedByActivity)]
+[Activities.RefusesSecretBinding(nameof(Prefill), Activities.SecretBindingRefusalReason.PersistedByActivity)]
+public sealed class CreateUserTask : Activities.StatefulActivity<UserTaskActivityResult, UserTaskWait, JsonElement?>
 {
     public const string ActivityType = "Elsa.CreateUserTask";
 
-    [Contracts.ActivityInput(DefaultValue = "User task", DefaultSyntax = "Literal")] public string Title { get; set; } = "User task";
-    [Contracts.ActivityInput] public string? Description { get; set; }
-    [Contracts.ActivityInput(UIHint = "user-task-user")] public string? AssigneeId { get; set; }
-    [Contracts.ActivityInput(UIHint = "user-task-group")] public string? GroupId { get; set; }
-    [Contracts.ActivityInput(UIHint = "user-task-actions", DefaultValue = "[\"Approve\",\"Reject\"]", DefaultSyntax = "Object")] public ICollection<string> Actions { get; set; } = ["Approve", "Reject"];
-    [Contracts.ActivityInput(DefaultValue = "[]", DefaultSyntax = "Object")] public ICollection<string> OptionalFormActions { get; set; } = [];
-    [Contracts.ActivityInput(UIHint = "user-task-form")] public string? FormId { get; set; }
-    [Contracts.ActivityInput(UIHint = "user-task-form-version")] public string? FormVersion { get; set; }
-    [Contracts.ActivityInput(DefaultValue = "{}", DefaultSyntax = "Object")] public JsonElement Prefill { get; set; } = JsonSerializer.SerializeToElement(new { }, JsonBaseline.Options);
+    [Activities.ActivityInput(DefaultValue = "User task", DefaultSyntax = "Literal")] public string Title { get; set; } = "User task";
+    [Activities.ActivityInput] public string? Description { get; set; }
+    [Activities.ActivityInput(UIHint = "user-task-user")] public string? AssigneeId { get; set; }
+    [Activities.ActivityInput(UIHint = "user-task-group")] public string? GroupId { get; set; }
+    [Activities.ActivityInput(UIHint = "user-task-actions", DefaultValue = "[\"Approve\",\"Reject\"]", DefaultSyntax = "Object")] public ICollection<string> Actions { get; set; } = ["Approve", "Reject"];
+    [Activities.ActivityInput(DefaultValue = "[]", DefaultSyntax = "Object")] public ICollection<string> OptionalFormActions { get; set; } = [];
+    [Activities.ActivityInput(UIHint = "user-task-form")] public string? FormId { get; set; }
+    [Activities.ActivityInput(UIHint = "user-task-form-version")] public string? FormVersion { get; set; }
+    [Activities.ActivityInput(DefaultValue = "{}", DefaultSyntax = "Object")] public JsonElement Prefill { get; set; } = JsonSerializer.SerializeToElement(new { }, JsonBaseline.Options);
 
-    protected override ValueTask<Contracts.ActivityTransition> ExecuteAsync(Contracts.ActivityExecutionContext context, JsonElement? start)
+    protected override ValueTask<Activities.ActivityTransition> ExecuteAsync(Activities.ActivityExecutionContext context, JsonElement? start)
     {
         if (Prefill.ValueKind != JsonValueKind.Object)
             return new(Fault("user-task.prefill-invalid", "Task prefill must be an object."));
@@ -44,7 +44,7 @@ public sealed class CreateUserTask : Contracts.StatefulActivity<UserTaskActivity
         return new(Suspend(new(identity, request), UserTaskWork.Bookmark.Open(request)));
     }
 
-    protected override ValueTask<Contracts.ActivityTransition> ResumeAsync(Contracts.ActivityExecutionContext context,
+    protected override ValueTask<Activities.ActivityTransition> ResumeAsync(Activities.ActivityExecutionContext context,
         UserTaskWait state, JsonElement? payload) =>
         new(UserTaskWork.Bookmark.Resume(
             new(state.TaskId, state.Request, state.Opened, state.CompletionId, state.Retry), payload,
@@ -53,7 +53,7 @@ public sealed class CreateUserTask : Contracts.StatefulActivity<UserTaskActivity
             static () => Fault("user-task.open-refused", "The task could not be opened."),
             static () => Fault("user-task.response-invalid", "The accepted task response does not belong to this wait.")));
 
-    protected override ValueTask<Contracts.ActivityTransition?> OnCancelled(Contracts.ActivityExecutionContext context,
+    protected override ValueTask<Activities.ActivityTransition?> OnCancelled(Activities.ActivityExecutionContext context,
         UserTaskWait state) => new(UserTaskWork.Bookmark.Cancel(state.TaskId));
 }
 

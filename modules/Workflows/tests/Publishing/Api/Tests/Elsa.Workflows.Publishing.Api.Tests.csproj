@@ -56,8 +56,8 @@
     <ProjectReference Include="..\..\..\..\src\Design\Persistence\Core\Elsa.Workflows.Design.Persistence.Core.csproj" />
     <ProjectReference Include="..\..\..\..\..\..\engine\src\Runtime\Core\Elsa.Workflows.Runtime.Core.csproj" />
     <ProjectReference Include="../../../../../../engine/src/Runtime/Publications/Elsa.Workflows.Runtime.Publications.csproj" />
-    <ProjectReference Include="../../../../src/Runtime/Api/Http/Elsa.Workflows.Runtime.Api.Http.csproj" />
-    <ProjectReference Include="../../../../src/Runtime/KernelHosting/Elsa.Workflows.Runtime.KernelHosting.csproj" />
+    <ProjectReference Include="../../../../src/Runtime/Api/Elsa.Workflows.Runtime.Api/Elsa.Workflows.Runtime.Api.csproj" />
+    <ProjectReference Include="../../../../src/Runtime/Hosting/Elsa.Workflows.Runtime.Hosting.csproj" />
     <ProjectReference Include="..\..\..\..\..\Activities\src\Sequence\Elsa.Activities.Sequence.csproj" />
     <ProjectReference Include="..\..\..\..\..\Activities\src\Flowchart\Elsa.Activities.Flowchart.csproj" />
     <ProjectReference Include="..\..\..\..\..\Activities\src\ControlFlow\Elsa.Activities.ControlFlow.csproj" />

@@ -24,7 +24,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\..\modules\Activities\src\Design\Persistence\EntityFrameworkCore\Elsa.Activities.Design.Persistence.EntityFrameworkCore.csproj" />
-    <ProjectReference Include="..\..\..\engine\src\ActorFoundation\BuiltIn\Store\Schema\EntityFrameworkCore\Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore.csproj" />
+    <ProjectReference Include="..\..\..\engine\src\Persistence\Schema\EntityFrameworkCore\Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.csproj" />
     <ProjectReference Include="..\..\..\foundation\Cluster\src\EntityFrameworkCore\Elsa.Cluster.EntityFrameworkCore.csproj" />
     <ProjectReference Include="..\..\..\modules\Connections\src\Persistence\EntityFrameworkCore\Elsa.Connections.Persistence.EntityFrameworkCore.csproj" />
     <ProjectReference Include="..\..\..\modules\Elsa3\src\Activities\Design\Import\Persistence\EntityFrameworkCore\Elsa3.Activities.Design.Import.Persistence.EntityFrameworkCore.csproj" />

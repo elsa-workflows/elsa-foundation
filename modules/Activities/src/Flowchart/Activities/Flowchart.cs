@@ -5,12 +5,12 @@ using System.Text.Json.Serialization;
 using Elsa.Primitives.Models;
 using Elsa.Serialization.Core;
 using Elsa.Workflows.Runtime.Core.Constants;
-using Kernel.Graph;
-using Kernel.Graph.Exceptions;
-using Kernel.Graph.Internal;
-using Kernel.Graph.Internal.Policies;
-using Kernel.Graph.Models;
-using Engine = Kernel.Graph.Internal.FlowchartExecutionEngine;
+using Elsa.Workflows.Runtime.Graph;
+using Elsa.Workflows.Runtime.Graph.Exceptions;
+using Elsa.Workflows.Runtime.Graph.Internal;
+using Elsa.Workflows.Runtime.Graph.Internal.Policies;
+using Elsa.Workflows.Runtime.Graph.Models;
+using Engine = Elsa.Workflows.Runtime.Graph.Internal.FlowchartExecutionEngine;
 
 namespace Elsa.Activities.Flowchart.Activities;
 

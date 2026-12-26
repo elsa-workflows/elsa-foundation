@@ -65,9 +65,8 @@
     <ProjectReference Include="..\..\..\..\..\..\..\Workflows\src\Publishing\Persistence\EntityFrameworkCore\Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.csproj" />
     <ProjectReference Include="../../../../../../../../foundation/Cluster/src/Readability/Elsa.Cluster.Readability.csproj" />
     <ProjectReference Include="../../../../../../../Activities/src/Runtime/Hosting/Elsa.Activities.Runtime.Hosting.csproj" />
-    <ProjectReference Include="../../../../../../../Workflows/src/Runtime/Api/Http/Elsa.Workflows.Runtime.Api.Http.csproj" />
-    <ProjectReference Include="../../../../../../../Workflows/src/Runtime/KernelApi/Elsa.Workflows.Runtime.KernelApi.csproj" />
-    <ProjectReference Include="../../../../../../../Workflows/src/Runtime/KernelHosting/Elsa.Workflows.Runtime.KernelHosting.csproj" />
+    <ProjectReference Include="../../../../../../../Workflows/src/Runtime/Api/Elsa.Workflows.Runtime.Api/Elsa.Workflows.Runtime.Api.csproj" />
+    <ProjectReference Include="../../../../../../../Workflows/src/Runtime/Hosting/Elsa.Workflows.Runtime.Hosting.csproj" />
     <ProjectReference Include="../../../../../../../../engine/src/Runtime/PreparedSchedules/Elsa.Workflows.Runtime.PreparedSchedules.csproj" />
     <ProjectReference Include="../../../../../../../../engine/src/Runtime/Persistence/Artifacts/EntityFrameworkCore/Elsa.Workflows.Runtime.Persistence.Artifacts.EntityFrameworkCore.csproj" />
   </ItemGroup>

@@ -1,7 +1,7 @@
-using Kernel.Graph.Contracts;
-using Kernel.Graph.Models;
+using Elsa.Workflows.Runtime.Graph.Contracts;
+using Elsa.Workflows.Runtime.Graph.Models;
 
-namespace Kernel.Graph.Internal.Policies;
+namespace Elsa.Workflows.Runtime.Graph.Internal.Policies;
 
 /// <summary>
 /// Base for the built-in policies whose only decision is "schedule every outbound connection whose source

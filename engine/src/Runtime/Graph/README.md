@@ -1,4 +1,4 @@
-# Kernel.Graph: the graph engine
+# Elsa.Workflows.Runtime.Graph: the graph engine
 
 The engine behind the Flowchart activity. Token flow: execution paths with iteration keys, arrivals at joins, BPMN's
 gateway kinds as policies, dead paths, and the dead-path join as the default (`FlowchartOptions.JoinPolicyKind`),

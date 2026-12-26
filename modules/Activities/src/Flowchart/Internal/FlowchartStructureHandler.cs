@@ -5,7 +5,7 @@ using Elsa.Activities.Flowchart.Models;
 using Elsa.Expressions.Core.Models;
 using Elsa.Workflows.Design.Core.Contracts;
 using Elsa.Workflows.Design.Core.Models;
-using Kernel.Graph.Internal.Policies;
+using Elsa.Workflows.Runtime.Graph.Internal.Policies;
 using FlowchartActivity = Elsa.Activities.Flowchart.Activities.Flowchart;
 
 namespace Elsa.Activities.Flowchart.Internal;
