@@ -2,8 +2,10 @@ using System.Text.RegularExpressions;
 using Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.Entities;
 using Elsa.Persistence.EntityFramework;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Metadata;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
+using Microsoft.EntityFrameworkCore.Storage;
 
 namespace Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore;
 
@@ -18,7 +20,7 @@ public sealed class EngineSqlServerDbContext(DbContextOptions<EngineSqlServerDbC
     /// only its owner changes the settings.
     /// </summary>
     internal const string SettingRefusalSql = """
-        SELECT CONCAT('The workflow engine needs a setting that is off in this database. Turn it on while nothing else uses the database:',
+        SELECT CONCAT('The workflow engine needs settings that are off in this database. Turn them on while nothing else uses the database:',
             IIF(is_read_committed_snapshot_on = 0, CONCAT(' ALTER DATABASE ', QUOTENAME(name), ' SET READ_COMMITTED_SNAPSHOT ON;'), ''),
             IIF(snapshot_isolation_state <> 1, CONCAT(' ALTER DATABASE ', QUOTENAME(name), ' SET ALLOW_SNAPSHOT_ISOLATION ON;'), '')) AS [Value]
         FROM sys.databases WHERE database_id = DB_ID() AND (is_read_committed_snapshot_on = 0 OR snapshot_isolation_state <> 1)
@@ -26,9 +28,18 @@ public sealed class EngineSqlServerDbContext(DbContextOptions<EngineSqlServerDbC
 
     string? IEfMigrationPrecondition.GetScriptSql() => EngineScriptPrecondition.SqlServer(this);
 
-    Task<string?> IEfMigrationPrecondition.GetRefusalAsync(CancellationToken cancellationToken) => EngineStorePrecondition.GetRefusalAsync(this,
-        $"SELECT CAST(IIF(OBJECT_ID(N'{EngineStorePrecondition.Table(this, EngineStorePrecondition.MarkerTable)}') IS NULL, 0, 1) AS bit) AS [Value]",
-        cancellationToken, SettingRefusalSql);
+    async Task<string?> IEfMigrationPrecondition.GetRefusalAsync(CancellationToken cancellationToken)
+    {
+        if (await this.GetService<IRelationalDatabaseCreator>().ExistsAsync(cancellationToken))
+            return await EngineStorePrecondition.GetRefusalAsync(this,
+                $"SELECT CAST(IIF(OBJECT_ID(N'{EngineStorePrecondition.Table(this, EngineStorePrecondition.MarkerTable)}') IS NULL, 0, 1) AS bit) AS [Value]",
+                cancellationToken, SettingRefusalSql);
+
+        // EF would create it with only one of the settings, and the next start would refuse it.
+        var database = this.GetService<ISqlGenerationHelper>().DelimitIdentifier(Database.GetDbConnection().Database);
+        return "The workflow engine can't find this database, or its user can't open it. To create it: " +
+            $"CREATE DATABASE {database}; ALTER DATABASE {database} SET READ_COMMITTED_SNAPSHOT ON; ALTER DATABASE {database} SET ALLOW_SNAPSHOT_ISOLATION ON;";
+    }
 
     protected override void ConfigureProvider(ModelBuilder modelBuilder)
     {

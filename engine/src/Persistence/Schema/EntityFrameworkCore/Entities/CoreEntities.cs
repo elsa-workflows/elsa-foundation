@@ -35,7 +35,8 @@ internal sealed class NodeEntity
 
 /// <summary>
 /// What one node tells another, on a database that can't notify its clients: that a partition has new messages, or the answer to a caller that
-/// waits. The other node deletes it when it reads it. It is a hint, so nothing is lost when a node never reads it.
+/// waits. The other node deletes it when it reads it, and those for a node that is gone are deleted with that node's row. It is a hint, so
+/// nothing is lost when a node never reads it.
 /// </summary>
 internal sealed class NodeSignalEntity
 {
