@@ -68,10 +68,10 @@ public sealed partial class EfStore(Func<EngineDb> create) : IWorkerStore, IDueB
     public bool PhysicalRetirementAvailable => true;
 
     /// <summary>MUTATION, for the stress test only: the fence statement loses its epoch and position conditions.</summary>
-    public bool Unfenced { get; init; }
+    internal bool Unfenced { get; init; }
 
     /// <summary>MUTATION: a definite error is reported as definite even when the fence did not match.</summary>
-    public bool DefiniteBeatsFence { get; init; }
+    internal bool DefiniteBeatsFence { get; init; }
 
     /// <summary>How often the store turned a key violation into "the fence matched nothing". For the stress test's report.</summary>
     public int KeyViolationsAsFence => _keyViolationsAsFence;

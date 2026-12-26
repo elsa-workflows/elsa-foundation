@@ -10,7 +10,7 @@ namespace Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 public sealed partial class EfStore
 {
     /// <summary>MUTATION, for NL-9: the take holds the other owners' node records that it reads until it ends.</summary>
-    public bool HoldsNodeRead { get; init; }
+    internal bool HoldsNodeRead { get; init; }
 
     private delegate Task<List<EngineDialect.TakenPartition>> Take(EngineDb db, MySqlSessionAbort? abort, CancellationToken token);
 

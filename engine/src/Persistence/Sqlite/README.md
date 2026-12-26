@@ -6,6 +6,4 @@ The database lives on a local filesystem with one process per file. Use the data
 
 Every hosting connection runs WAL with `synchronous = FULL`, so an acknowledged commit survives power loss. The store refuses a connection below FULL.
 
-This composition uses the owned writer in either fence mode.
-
 The store takes self-sends, actor-owned Delay timers, attached or detached child starts, and sequenced workflow history.

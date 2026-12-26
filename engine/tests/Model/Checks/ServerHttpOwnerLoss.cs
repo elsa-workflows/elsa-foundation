@@ -90,6 +90,9 @@ internal static class ServerHttpOwnerLoss
         Require(replyRoute.Node == Receiver,
             "The enrolled input must address the original HTTP receiver.");
 
+        // The original owner renews its lease once more before it pauses, so the standby must have started by then.
+        await using var standby = OwnerProcess.Start("resume", actor, heldEvent);
+        await standby.ExpectAsync("waiting", stop);
         await original.SendAsync($"approve {pending.InboxKey.Id}", stop);
         await original.ExpectAsync(after ? "landed" : "prepared", stop);
         Require(!response.IsCompleted, "The caller must still be waiting when the original owner pauses.");
@@ -104,8 +107,6 @@ internal static class ServerHttpOwnerLoss
                 (await PendingAsync()).SequenceEqual([pending]) && suffixAtLoss.Items.Count == 0,
                 "The original owner must still have the unchanged checkpoint and exact unconsumed input.");
 
-        await using var standby = OwnerProcess.Start("resume", actor, heldEvent);
-        await standby.ExpectAsync("waiting", stop);
         var lease = await ReadLeaseAsync();
         Require(lease.Owner == OwnerNode(original.Id) && lease.Epoch == firstEpoch && lease.Until > lease.Now,
             "The standby process must be refused while the original owner's lease is live.");
@@ -300,6 +301,7 @@ internal static class ServerHttpOwnerLoss
                 if (command == "birth") revision = 1;
                 else if (command.StartsWith("approve ", StringComparison.Ordinal))
                 {
+                    await host.HeartbeatAsync(Lease, stop);
                     approvalId = command["approve ".Length..];
                     revision = 2;
                 }

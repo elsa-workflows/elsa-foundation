@@ -14,10 +14,10 @@ namespace Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 public sealed partial class EfStore
 {
     /// <summary>MUTATION, for the fence pins: the owned fence does not compare its matched rows with the rows it fenced.</summary>
-    public bool FenceIgnoresCount { get; init; }
+    internal bool FenceIgnoresCount { get; init; }
 
     /// <summary>MUTATION, for the lock-order case: the k fence rows are locked in the batch's own order, not in ascending partition id.</summary>
-    public bool UnorderedFenceLocks { get; init; }
+    internal bool UnorderedFenceLocks { get; init; }
 
     /// <summary>The store's own refusal of a mark, consume or done outside an owned batch's fenced set, after the transaction rolled back.</summary>
     private sealed class OutsideFencedSet(string message) : Exception(message);

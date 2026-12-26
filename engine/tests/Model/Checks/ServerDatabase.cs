@@ -41,6 +41,7 @@ internal static class ServerDatabase
     };
 
     internal static bool IsPostgreSql => Name == "PostgreSql";
+    internal static bool IsMySql => Name == "MySql";
 
     internal static DbContextOptionsBuilder<TContext> UseServer<TContext>(this DbContextOptionsBuilder<TContext> options, string connection)
         where TContext : DbContext

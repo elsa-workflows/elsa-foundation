@@ -24,7 +24,8 @@ internal static class WorkerIndexStartupChecks
     private static readonly (string Index, string Damage)[] Cases =
     [
         ("OriginSlot", "missing"), ("PendingResult", "missing"), ("Queued", "missing"), ("ReceiptDue", "missing"),
-        ("OriginSlot", "nonunique"), ("ReceiptDue", "descending"), ("Queued", "collation"), ("PendingResult", "pattern")
+        ("OriginSlot", "nonunique"), ("ReceiptDue", "descending"), ("Queued", "collation"), ("PendingResult", "pattern"),
+        ("OriginSlot", "prefix")
     ];
 
     internal static async Task<int> RunAsync(bool server)
@@ -75,8 +76,10 @@ internal static class WorkerIndexStartupChecks
             await db.Database.ExecuteSqlRawAsync("""ALTER INDEX "IX_elsa_engine_worker_assignment_Queued" SET (fillfactor = 70)""", token);
             options.UseServer(connection + ";Options=-c quote_all_identifiers=on");
         }
+        if (server && ServerDatabase.IsMySql)
+            await db.Database.ExecuteSqlRawAsync("CREATE INDEX `Operator` ON `elsa_engine_worker_assignment` ((`Slot` + 1))", token);
         await PrepareAsync();
-        Check(await StartingRowsAsync() == prepared, "the restored indexes, also with another fill factor or quoted definitions, let the host open the store again with the same rows");
+        Check(await StartingRowsAsync() == prepared, "the restored indexes, also with another fill factor, quoted definitions or an index of the operator, let the host open the store again with the same rows");
 
         EngineDb Open() => new(options.Options, host);
 
@@ -119,7 +122,8 @@ internal static class WorkerIndexStartupChecks
                 "collation" when !server => definition.Replace("\"Actor\"", "\"Actor\" COLLATE NOCASE", StringComparison.Ordinal),
                 "collation" when ServerDatabase.IsPostgreSql => definition.Replace("\"Actor\"", "\"Actor\" COLLATE \"default\"", StringComparison.Ordinal),
                 "pattern" when server && ServerDatabase.IsPostgreSql => definition.Replace("\"Actor\"", "\"Actor\" text_pattern_ops", StringComparison.Ordinal),
-                "collation" or "pattern" => null, // Only a column has a collation there, and only PostgreSQL has operator classes.
+                "prefix" when server && ServerDatabase.IsMySql => definition.Replace("`Tenant`", "`Tenant`(1)", StringComparison.Ordinal),
+                "collation" or "pattern" or "prefix" => null, // Elsewhere only a column has a collation, and an index has no operator classes or prefixes.
                 _ => throw new ArgumentOutOfRangeException(nameof(damage))
             };
             if (changed is null) return;

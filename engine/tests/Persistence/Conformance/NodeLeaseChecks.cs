@@ -26,12 +26,6 @@ internal static class NodeLeaseChecks
         new("node lease NL-8: after a lost release or retake, the heartbeat lists the row at its epoch, and a release or retake at that epoch settles it", Level.Required, LostRelease, 6),
     ];
 
-    /// <summary>The EF reference path fences one partition per commit, so a flush over several skips there.</summary>
-    private static void RequireOwnedSets(Context c)
-    {
-        if (!c.S.OwnedSetsAvailable) throw new SkipException("the case's flush fences several partitions, which needs OwnedSetsAvailable");
-    }
-
     /// <summary>A set take, then one flush per partition putting its message t{n} on trial at the take's epoch.</summary>
     private static async Task<OwnedLease> TakeOnTrial(Context c, string node, int[] set, TimeSpan lease)
     {
@@ -124,7 +118,6 @@ internal static class NodeLeaseChecks
 
     private static async Task PausedOwner(Context c)
     {
-        RequireOwnedSets(c);
         int[] set = [1, 2, 3];
         foreach (var n in set)
         {
@@ -225,13 +218,11 @@ internal static class NodeLeaseChecks
                     Context.That((await c.Row(n, id))! is { Seen: 0, Trial: 0 }, $"{id} is marked {when}");
         }
 
-        // A store that fences one partition per commit (the EF reference path) sends the batch over 2 alone.
-        int[] sent = c.S.OwnedSetsAvailable ? [1, 2] : [2];
-        var first = Marks(sent);
+        var first = Marks(1, 2);
         await Task.Delay(PastShort);
         Context.Equal("2", Ids(await c.S.TakeAsync([2], "q", Context.Long)), "q's take of 2");
         Context.Equal("not landed", await c.Refused(() => c.S.CommitAsync(first).AsTask(), "p's batch of marks"), "outcome of p's batch of marks");
-        await Unmarked("after p's refused batch", sent);
+        await Unmarked("after p's refused batch", 1, 2);
 
         if (c.S is not InMemoryStore store) return;
         Lease? q4 = null;
