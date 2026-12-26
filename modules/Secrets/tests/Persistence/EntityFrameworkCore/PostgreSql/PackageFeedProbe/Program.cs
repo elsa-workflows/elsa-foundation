@@ -33,8 +33,6 @@ internal static class Program
     private const string ModuleAssemblyName = "Elsa.Secrets.Persistence.EntityFrameworkCore";
     private const string ContextTypeName = ModuleAssemblyName + ".SecretsDbContext";
     private const string ExpectedProvider = "Npgsql.EntityFrameworkCore.PostgreSQL";
-    private const string InitialMigration = "20260910210216_Initial";
-    private const string WidenLookupKeysMigration = "20260911011058_WidenLookupKeys";
 
     public static async Task<int> Main()
     {
@@ -177,8 +175,8 @@ internal static class Program
             if (pending.Length != 0)
                 throw new InvalidOperationException($"Secrets EF had pending migrations: {string.Join(",", pending)}.");
 
-            var applied = (await context.Database.GetAppliedMigrationsAsync()).ToHashSet(StringComparer.Ordinal);
-            if (!applied.Contains(InitialMigration) || !applied.Contains(WidenLookupKeysMigration))
+            var applied = (await context.Database.GetAppliedMigrationsAsync()).ToArray();
+            if (applied.Length == 0 || !applied.SequenceEqual(context.Database.GetMigrations()))
                 throw new InvalidOperationException("The expected PostgreSQL Secrets EF migrations were not applied.");
 
             var repository = services.GetRequiredService<ISecretRepository>();

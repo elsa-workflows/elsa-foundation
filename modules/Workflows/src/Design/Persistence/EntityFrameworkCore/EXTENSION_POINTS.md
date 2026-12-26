@@ -106,5 +106,4 @@ which every provider admits more than once (SQL Server through the index's `Oper
 A keyed create first rereads by its key: the same fingerprint returns the existing row and writes nothing, another
 fingerprint is a `WorkflowLibraryConflictException`. A concurrent create under the same key loses the unique index and
 returns the winner's row after the same reread. The store writer's `DesignOperationKey` stays a fresh server key, so the
-`designOperation` ledger plays no part in this recovery. The `WorkflowLibraryOperationKeys` migration adds the columns
-and indexes for SQLite, SQL Server, PostgreSQL and MySQL.
+`designOperation` ledger plays no part in this recovery.

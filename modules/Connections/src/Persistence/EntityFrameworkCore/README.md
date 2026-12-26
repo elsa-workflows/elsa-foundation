@@ -93,7 +93,5 @@ normal and locked caches, and compares consumed package/DLL bytes with the retai
 Four processes write/read both the default module model and an unrelated consumer-owned context.
 The report covers metadata persistence; it does not qualify live models or credential storage.
 
-For pre-GA Initial regeneration, the canonical module-migrations script removes old migration types
-before building its tooling. Temporarily remove their `.Migrations.Connections.` entries from
-`PublicAPI.Unshipped.txt` while those types are absent, run the scoped generator, then restore the
-entries and run the normal build/API checks over the regenerated types. Do not disable the API gate.
+Regenerate the `Initial` migrations with
+`bash tools/ef/generate-module-migrations.sh 'Connections.*DbContext'`.
