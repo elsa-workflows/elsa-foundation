@@ -313,7 +313,7 @@ export function WorkflowEditor({
 
   // Draft persistence (serialised save queue + debounced autosave) and the definition data load both live
   // in dedicated hooks; `markSaved`/`reload` let the loader seed the save baseline and reload after promote.
-  const { persistedDraft, holdForReview, reviewHeld, saveDraft, flushPendingSave, hasUnsavedEdits, saveState, saving, autosaveEnabled, setAutosaveEnabled, setAutosavePaused, markSaved } = useWorkflowPersistence({ context, documentAdapter, draft: editableDraft, autosaveEnabledByDefault, editDraft: editableDoc.editDraft, onSaveReconciled: acceptSavedDraft, lineageHold });
+  const { persistedDraft, holdForReview, reviewHeld, saveDraft, flushPendingSave, isSaved, hasUnsavedEdits, saveState, saving, autosaveEnabled, setAutosaveEnabled, setAutosavePaused, markSaved, markUnsaved } = useWorkflowPersistence({ context, documentAdapter, draft: editableDraft, autosaveEnabledByDefault, editDraft: editableDoc.editDraft, onSaveReconciled: acceptSavedDraft, lineageHold });
   const {
     details,
     setDetails,
@@ -467,7 +467,7 @@ export function WorkflowEditor({
     }
   });
   const versionActions = useVersionActions({
-    context, enabled: !documentAdapter, busy, draftId: draft?.id, flushPendingSave, hasUnsavedEdits, reload, setAutosavePaused, setOperation, setError
+    context, enabled: !documentAdapter, busy, draftId: draft?.id, flushPendingSave, isSaved, hasUnsavedEdits, markUnsaved, reload, setAutosavePaused, setOperation, setError
   });
   const publishedRun = useExecutableWorkflowRun({
     context,

@@ -2221,9 +2221,14 @@
   padding: 20px;
 }
 
-.wf-version-draft-note {
-  margin: 0 0 var(--studio-space-4);
+.wf-version-draft-note,
+.wf-version-note {
+  margin: 0;
   color: var(--studio-text-muted);
+}
+
+.wf-version-draft-note {
+  margin-block-end: var(--studio-space-4);
 }
 
 .wf-version-detail {

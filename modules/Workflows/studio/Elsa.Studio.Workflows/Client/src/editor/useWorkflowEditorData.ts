@@ -154,7 +154,7 @@ export function useWorkflowEditorData({ context, definitionId, documentAdapter, 
     ]);
   }, [context, definitionId, reloadPublicationStatus, rememberDraftEqualToLive]);
 
-  const reload = useCallback(async (options?: { shouldLoadDraft(): boolean }) => {
+  const reload = useCallback(async (options?: { shouldLoadDraft(stored: WorkflowDraft | null): boolean }) => {
     setError("");
     if (!documentAdapter) void reloadPublicationStatus();
     const [nextDetails, nextCatalog, nextRecommendedDefinitions] = await Promise.all([
@@ -174,7 +174,7 @@ export function useWorkflowEditorData({ context, definitionId, documentAdapter, 
     rememberDraftEqualToLive(nextDetails);
     // Publication can finish while the author continues editing. Check after the requests settle,
     // immediately before replacing the live draft and its undo/persistence baselines.
-    if (!options || options.shouldLoadDraft()) {
+    if (!options || options.shouldLoadDraft(nextDraft)) {
       markSaved(nextDraft);
       resetHistory(nextDraft);
       loadDraft(nextDraft);

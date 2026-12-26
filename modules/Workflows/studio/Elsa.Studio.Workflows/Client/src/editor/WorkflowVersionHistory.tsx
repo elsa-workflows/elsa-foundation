@@ -9,7 +9,6 @@ import { countSteps, type ActivityCatalogLookup } from "../workflow-model/workfl
 import { formatDate } from "../shared/workflowFormatting";
 import { dispatchAiAction } from "../shared/editorListHelpers";
 import type { WorkflowVersionActions } from "./useVersionActions";
-import { KeepFocusWhenRemoved } from "../shared/KeepFocusWhenRemoved";
 import { useWorkflowInspectionContext } from "../runs/useWorkflowInspectionContext";
 
 /** The Workflows module's assistant state for the version history: where a selected version's context goes, and its prompt. */
@@ -44,6 +43,9 @@ export function WorkflowVersionHistory({ definitionId, versions, latestVersionId
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string>();
   const requestGeneration = useRef(0);
+  const detailRef = useRef<HTMLDivElement>(null);
+  // Below the list on a phone, the details would open out of view.
+  useEffect(() => { if (snapshot) detailRef.current?.scrollIntoView?.({ block: "nearest" }); }, [snapshot]);
   const selected = versions.find(version => version.id === selectedId) ?? null;
   useEffect(() => () => { requestGeneration.current++; }, []);
   useWorkflowInspectionContext({
@@ -56,6 +58,10 @@ export function WorkflowVersionHistory({ definitionId, versions, latestVersionId
     dispatchAiAction(assistant.ai, assistant.explainAction, {
       definitionId, versionId: selected.id, version: selected.version, attached: Boolean(assistant.controller?.inspection)
     });
+  };
+  const remove = async (version: WorkflowVersionSummary) => {
+    // The focused button goes away with the version.
+    if (await actions?.remove(version)) document.querySelector<HTMLElement>(".wf-versions-view .studio-version-history-entry")?.focus();
   };
   const selectVersion = (id: string) => {
     const version = versions.find(item => item.id === id);
@@ -80,7 +86,8 @@ export function WorkflowVersionHistory({ definitionId, versions, latestVersionId
     {publishedVersionIds.includes(versionId) ? <StatusChip tone="success">Published</StatusChip> : null}
     {versionId === latestId ? <StatusChip tone="neutral">Latest</StatusChip> : null}
   </span>;
-  const detail = snapshot && selected ? <div className="wf-version-detail">
+  const published = selected !== null && publishedVersionIds.includes(selected.id);
+  const detail = snapshot && selected ? <div className="wf-version-detail" ref={detailRef}>
     <header>
       <h4>Version {snapshot.version}</h4>
       {statusOf(selected.id)}
@@ -88,14 +95,11 @@ export function WorkflowVersionHistory({ definitionId, versions, latestVersionId
         {assistant?.explainAction ? <StudioButton size="sm" onClick={explain}><Sparkles size={14} aria-hidden="true" /> Explain</StudioButton> : null}
         {actions && selected.id !== latestId ? <>
           <StudioButton size="sm" aria-disabled={actions.busy} onClick={() => { if (!actions.busy) actions.restore(selected); }}><RotateCcw size={14} aria-hidden="true" /> Restore this version</StudioButton>
-          {publishedVersionIds.includes(selected.id) ? null : <>
-            <KeepFocusWhenRemoved owns={focused => focused.closest(".wf-version-actions") !== null}
-              fallback={() => document.querySelector<HTMLElement>(".wf-versions-view .studio-version-history-entry")} />
-            <StudioButton size="sm" aria-disabled={actions.busy} onClick={() => { if (!actions.busy) actions.remove(selected); }}><Trash2 size={14} aria-hidden="true" /> Delete version</StudioButton>
-          </>}
+          {published ? null : <StudioButton size="sm" aria-disabled={actions.busy} onClick={() => { if (!actions.busy) void remove(selected); }}><Trash2 size={14} aria-hidden="true" /> Delete version</StudioButton>}
         </> : null}
       </div>
     </header>
+    {actions && (published || selected.id === latestId) ? <p className="wf-version-note">{published ? "A published" : "The latest"} version can't be deleted.</p> : null}
     <dl>
       <div><dt>Saved</dt><dd>{formatDate(selected.createdAt)}</dd></div>
       <div><dt>Name</dt><dd>{snapshot.definition.name}</dd></div>

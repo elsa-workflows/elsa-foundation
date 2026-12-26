@@ -59,9 +59,10 @@ export async function workflowVersionsJourney(page: Page, info: TestInfo, captur
   await expect(history.getByRole("heading", { name: `Version ${second.version}`, exact: true })).toBeVisible();
   await expect(restore, "The latest version is what a restore would give").toHaveCount(0);
   await expect(remove).toHaveCount(0);
+  await expect(history.getByText("A published version can't be deleted.", { exact: true })).toBeVisible();
 
   await entry(first.version).click();
-  await expect(restore).toBeVisible();
+  await expect(restore, "The actions open in view, also below the list on a phone").toBeInViewport();
   await capture(page, info, "versions-old-version");
   await restore.click();
   const question = page.getByRole("alertdialog", { name: "Your draft has changes that are not in a version", exact: true });

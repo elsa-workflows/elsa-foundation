@@ -512,7 +512,8 @@ html[data-theme-appearance="high-contrast"] .studio-status-chip { border-color: 
 .studio-version-history-entry-subtitle { color: var(--studio-text-muted); font-size: var(--studio-label-size); overflow-wrap: anywhere; }
 .studio-version-history-entry-status { display: inline-flex; flex: none; margin-inline-start: auto; flex-wrap: wrap; align-self: start; gap: var(--studio-space-2); }
 
-.studio-version-history-preview { padding: var(--studio-space-3) 0; }
+/* Beside a long list, the details stay in view. */
+.studio-version-history-preview { position: sticky; inset-block-start: 0; padding: var(--studio-space-3) 0; }
 
 .studio-version-history-preview > :first-child { margin-block-start: 0; }
 .studio-version-history-preview > :last-child { margin-block-end: 0; }
@@ -525,6 +526,7 @@ html[data-theme-appearance="high-contrast"] .studio-status-chip { border-color: 
 
 @media (max-width: 720px) {
   .studio-version-history { grid-template-columns: minmax(0, 1fr); }
+  .studio-version-history-preview { position: static; }
 }
 
 .studio-search {
