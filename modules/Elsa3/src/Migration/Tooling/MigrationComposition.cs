@@ -296,7 +296,10 @@ internal sealed class MigrationComposition : IAsyncDisposable
             overrides[$"{featuresPath}:{Locking}:LocksFolderPath"] = Path.Combine(folders.Root, "locks");
         // The engine keeps its runs in a SQLite file of its own; the run's is in the run folder and goes with it.
         if (listed.Contains(EngineHosting))
+        {
+            overrides[$"{featuresPath}:{EngineHosting}:ConnectionString"] = "";
             overrides[$"{featuresPath}:{EngineHosting}:SqlitePath"] = Path.Combine(folders.Root, "elsa-engine.db");
+        }
         // Converter settings, so they go to the CLI's own Elsa3Mapping feature in this run's layer only.
         if (sourceTimeZone is not null)
         {
