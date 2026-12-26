@@ -26,10 +26,10 @@ public sealed partial class EfStore
             throw new StoreFormatException("The SQLite root issuer and partition count differ from this install. Recreate or migrate the database.");
     }
 
-    private sealed record SqliteOperationalStamp(bool SafeConnection, int? StoreSchema,
+    private sealed record SqliteHead(bool SafeConnection, int? StoreSchema,
         int? MessageProtocol, int? JournalCodec, long Now, byte[]? Key, int? PartitionCount);
 
-    private static readonly string SqliteOperationalStampSql = FormattableString.Invariant($"""
+    private static readonly string SqliteHeadSql = FormattableString.Invariant($"""
         SELECT ({SqliteConnectionPolicy}) AS "SafeConnection",
             version."StoreSchema", version."MessageProtocol", version."JournalCodec",
             {SqliteCommitDialect.MillisecondClock} AS "Now", issuer."Key", issuer."PartitionCount"
@@ -48,22 +48,22 @@ public sealed partial class EfStore
         await db.Database.OpenConnectionAsync(token);
         try
         {
-            SqliteOperationalStamp stamp;
+            SqliteHead head;
             try
             {
-                stamp = await db.Database.SqlQueryRaw<SqliteOperationalStamp>(SqliteOperationalStampSql).SingleAsync(token);
+                head = await db.Database.SqlQueryRaw<SqliteHead>(SqliteHeadSql).SingleAsync(token);
             }
-            catch (SqliteException error) when (error.SqliteErrorCode == 1 &&
-                error.Message.Contains("no such table: main." + StoreVersionEntity.Table, StringComparison.Ordinal))
+            catch (SqliteException error) when (error.SqliteErrorCode == 1 && error.Message.Contains("no such table: main.", StringComparison.Ordinal))
             {
-                // Preserve the connection-policy refusal even on an invalid database without a marker table.
+                // A store of another format can lack a table. Report the connection or the format rather than the table.
                 await RequireSqliteInstallConnectionAsync(db, token);
-                throw new StoreFormatException("The kernel store version marker table is missing.", error);
+                await RequireStoreVersionsAsync(db, token);
+                throw new StoreFormatException("The kernel store schema is unreadable.", error);
             }
 
-            if (!stamp.SafeConnection) throw new StoreFormatException(SqliteConnectionRefusal);
-            RequireSnapshotFormat(db, stamp.StoreSchema, stamp.MessageProtocol, stamp.JournalCodec);
-            return new(stamp.Now, stamp.Key is null ? null : new(stamp.Key, stamp.PartitionCount!.Value));
+            if (!head.SafeConnection) throw new StoreFormatException(SqliteConnectionRefusal);
+            RequireSnapshotFormat(db, head.StoreSchema, head.MessageProtocol, head.JournalCodec);
+            return new(head.Now, head.Key is null ? null : new(head.Key, head.PartitionCount!.Value));
         }
         finally { await db.Database.CloseConnectionAsync(); }
     }

@@ -64,6 +64,11 @@ internal static class SqliteShippedInstallChecks
             ];
             foreach (var (name, run) in operations)
                 await RefusedAsync<StoreFormatException>(() => run(ordinary), $"the plain SQLite store refuses {name} on the shipped file");
+            var plain = new DbContextOptionsBuilder<KernelDb>().UseSqlite($"Data Source={Path.Combine(folder.FullName, "plain.db")};Pooling=False").Options;
+            await new EfStore(() => new KernelDb(plain), postgres: false).CreateAsync(2);
+            await using (var shipped = KernelDb.ForRoots(plain))
+                await RefusedAsync<StoreFormatException>(() => EfStore.ReadSqliteHeadAsync(shipped, token),
+                    "the shipped SQLite store refuses a file of the plain store, which has no issuer table");
             var versions = db.StoreVersions.Where(row => row.Id == StoreVersionEntity.MarkerId);
 
             Task VerifyOperationalFormatAsync() => EfStore.ReadSqliteHeadAsync(db, token);

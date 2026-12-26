@@ -155,7 +155,7 @@ public sealed partial class EfStore
         if (actorIds.Count + references.Count == 0) return new(scope.FixedPartition, []);
         var ids = actorIds.ToArray();
         var refs = references.ToArray();
-        // A workflow's birth never changes, so this needs no snapshot. The commit that follows refuses a store of another format.
+        // A stored birth never changes, so this needs no snapshot. The commit that follows refuses a store of another format.
         await using var own = pinnedDb is null ? create() : null;
         var db = pinnedDb ?? own!;
         await using var engine = EngineDialect.For(db).Open(db);
