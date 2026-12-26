@@ -8,7 +8,6 @@ import type {
   ActivityOutputContract
 } from "../activityDefinitionTypes";
 
-export type ActivityContractMemberKind = "input" | "output" | "outcome";
 export type ActivityDefaultMode = "none" | "literal" | "expression";
 
 export function authorableContractTypes(capabilities: ActivityAuthoringCapabilities | undefined) {

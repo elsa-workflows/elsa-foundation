@@ -281,33 +281,6 @@
   letter-spacing: var(--wf-label-tracking, 0);
 }
 
-.wf-page-context {
-  display: grid;
-  min-width: 0;
-  justify-items: end;
-  gap: 2px;
-  margin-left: auto;
-}
-
-.wf-page-context span {
-  color: var(--wf-muted-text);
-  font-size: var(--studio-label-size);
-  font-weight: var(--studio-title-weight, 700);
-  letter-spacing: var(--wf-label-tracking, 0);
-  text-transform: var(--wf-label-transform, none);
-}
-
-.wf-page-context code {
-  max-width: min(52vw, 32rem);
-  overflow: hidden;
-  color: var(--wf-text);
-  font-family: var(--studio-font-mono);
-  font-size: var(--studio-body-size);
-  font-weight: 600;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
 .wf-editor-actions {
   display: flex;
   align-items: center;
@@ -407,55 +380,6 @@
   font: inherit;
   font-size: var(--studio-body-size);
   padding: 0 28px 0 10px;
-}
-
-.wf-segmented {
-  display: inline-flex;
-  overflow: hidden;
-  border: 1px solid var(--wf-border);
-  border-radius: var(--wf-radius);
-  background: var(--wf-panel);
-}
-
-.wf-segmented button {
-  min-height: 32px;
-  border: 0;
-  border-right: 1px solid var(--wf-border);
-  border-radius: 0;
-  background: transparent;
-}
-
-.wf-segmented button:last-child {
-  border-right: 0;
-}
-
-.wf-segmented button.active {
-  background: var(--wf-accent-soft);
-  color: var(--wf-accent);
-  font-weight: var(--studio-title-weight, 700);
-}
-
-.wf-search {
-  display: flex;
-  width: min(420px, 100%);
-  align-items: center;
-  gap: 8px;
-  border: 1px solid var(--wf-border);
-  border-radius: var(--wf-radius);
-  background: var(--wf-panel-muted);
-  color: var(--wf-muted-text);
-  padding: 0 10px;
-}
-
-.wf-search input {
-  width: 100%;
-  height: 32px;
-  border: 0;
-  background: transparent;
-  color: var(--wf-text);
-  font: inherit;
-  font-size: var(--studio-body-size);
-  outline: none;
 }
 
 .wf-bpmn-notice { margin: 14px 18px; }
@@ -578,26 +502,6 @@
   padding: 8px 10px;
 }
 
-.wf-filter-chip {
-  display: inline-flex;
-  min-height: 30px;
-  align-items: center;
-  border: 1px solid var(--wf-border);
-  border-radius: var(--wf-radius);
-  background: var(--wf-panel-muted);
-  color: var(--wf-muted-text);
-  font-size: var(--studio-label-size);
-  padding: 0 9px;
-}
-
-.wf-instance-workbench {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(300px, 34%);
-  gap: 14px;
-  align-items: start;
-  margin: 14px 18px;
-}
-
 .studio-button.wf-run-inspect {
   display: grid;
   width: fit-content;
@@ -662,12 +566,6 @@
   gap: 10px;
   border-bottom: 1px solid var(--wf-border);
   padding: 12px;
-}
-
-.wf-instance-tabs {
-  flex: 0 0 auto;
-  border-bottom: 1px solid var(--wf-border);
-  padding: 6px 8px;
 }
 
 .wf-instance-tab-content {
@@ -1016,12 +914,6 @@
   word-break: break-word;
 }
 
-.wf-instance-activity-list {
-  display: grid;
-  gap: 8px;
-}
-
-.wf-instance-activity,
 .wf-instance-incident {
   display: grid;
   border: 1px solid var(--wf-border);
@@ -1032,29 +924,14 @@
   text-align: left;
 }
 
-.wf-instance-activity[data-selected="true"],
 .wf-instance-incident[data-selected="true"] {
   border-color: color-mix(in srgb, var(--studio-accent) 52%, var(--studio-border));
   box-shadow: inset 3px 0 0 var(--studio-accent);
 }
 
-.wf-instance-activity {
-  gap: 4px;
-  cursor: pointer;
-  padding: 9px;
-}
-
-.wf-instance-activity:hover {
-  border-color: color-mix(in srgb, var(--wf-accent) 52%, var(--wf-border));
-}
-
 .wf-instance-incident:hover,
 .wf-instance-incident:focus-within {
   border-color: color-mix(in srgb, var(--studio-accent) 52%, var(--studio-border));
-}
-
-.wf-instance-activity {
-  grid-template-columns: minmax(0, 1fr) auto;
 }
 
 .wf-instance-incident {
@@ -1123,8 +1000,7 @@
 .wf-instance-incident-actions button:focus-visible,
 .wf-run-incident-action:focus-visible,
 .wf-instance-incident-actions .wf-copy-button:focus-visible,
-.wf-incident-details-actions .wf-copy-button:focus-visible,
-.wf-incident-details-close:focus-visible {
+.wf-incident-details-actions .wf-copy-button:focus-visible {
   outline: 2px solid var(--studio-focus);
   outline-offset: 2px;
 }
@@ -1233,19 +1109,6 @@
   font-size: var(--studio-body-size);
   line-height: 1.4;
   overflow-wrap: anywhere;
-}
-
-.wf-instance-activity strong,
-.wf-instance-activity small {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.wf-instance-activity small,
-.wf-instance-activity time {
-  color: var(--wf-muted-text);
-  font-size: var(--studio-label-size);
 }
 
 .wf-instance-incident-status,
@@ -1511,58 +1374,6 @@
   outline-offset: 2px;
 }
 
-.wf-source-cell {
-  display: grid;
-  min-width: 0;
-  gap: 3px;
-}
-
-.wf-cell-line {
-  display: flex;
-  min-width: 0;
-  align-items: center;
-  gap: 6px;
-}
-
-.wf-cell-line strong,
-.wf-cell-line small,
-.wf-cell-line code,
-.wf-version-cell > span {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.wf-cell-line small {
-  margin-top: 0;
-}
-
-.wf-cell-line code {
-  color: var(--wf-text);
-  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
-  font-size: var(--studio-label-size);
-}
-
-.wf-cell-line-muted code,
-.wf-cell-line-muted small {
-  color: var(--wf-muted-text);
-}
-
-.wf-source-kind {
-  overflow: hidden;
-  color: var(--wf-text);
-  font-weight: var(--studio-title-weight, 700);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.wf-source-cell small {
-  color: var(--wf-muted-text);
-  font-size: var(--studio-label-size);
-  margin-top: 0;
-}
-
 .wf-copy-button {
   display: inline-flex;
   width: 22px;
@@ -1826,8 +1637,7 @@
   padding: 0 14px;
 }
 
-.wf-chip,
-.wf-status {
+.wf-chip {
   display: inline-flex;
   align-items: center;
   gap: 5px;
@@ -1837,11 +1647,6 @@
   font-size: var(--studio-label-size);
   font-weight: var(--studio-title-weight, 700);
   padding: 3px 8px;
-}
-
-.wf-status {
-  background: var(--wf-success-soft);
-  color: var(--studio-success-fg);
 }
 
 .wf-editor-body {
@@ -4575,8 +4380,7 @@ button.wf-reference-select {
   color: var(--wf-text);
 }
 
-.wf-ai-action,
-.wf-ai-inline-action {
+.wf-ai-action {
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -4605,12 +4409,6 @@ button.wf-reference-select {
   background: var(--wf-accent-soft);
   color: var(--wf-accent);
   outline: none;
-}
-
-.wf-ai-inline-action {
-  justify-self: center;
-  margin-top: 10px;
-  padding: 7px 10px;
 }
 
 .wf-ai-suggest {
@@ -4675,9 +4473,6 @@ button.wf-reference-select {
 }
 
 @media (max-width: 900px) {
-  .wf-instance-workbench {
-    grid-template-columns: 1fr;
-  }
 
   .wf-editor-body {
     grid-template-columns:
@@ -4769,89 +4564,6 @@ button.wf-reference-select {
   height: 16px;
   margin: 12px;
 }
-
-/* Rich empty state — icon tile + title + description + optional action. */
-.wf-empty-state {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  text-align: center;
-  gap: 4px;
-  margin: 24px 18px;
-  padding: 40px 24px;
-  border: 1px solid var(--wf-border);
-  border-radius: var(--wf-radius-md);
-  background: var(--wf-panel);
-}
-
-.wf-empty-state-icon {
-  display: grid;
-  place-items: center;
-  width: 48px;
-  height: 48px;
-  margin-bottom: 8px;
-  border-radius: var(--wf-radius-md);
-  background:
-    linear-gradient(color-mix(in srgb, var(--wf-muted-text) 12%, transparent) 0 0),
-    var(--wf-panel);
-  color: var(--wf-muted-text);
-}
-
-.wf-empty-state h3 {
-  margin: 0;
-  color: var(--wf-text);
-  font-size: var(--wf-text-base);
-  font-weight: 600;
-}
-
-.wf-empty-state p {
-  max-width: 42ch;
-  margin: 0;
-  color: var(--wf-muted-text);
-  font-size: var(--wf-text-sm);
-  line-height: 1.5;
-}
-
-.wf-empty-state .wf-empty-state-action {
-  margin-top: 12px;
-}
-
-/* Error card — destructive icon + title + explanation (replaces bare text alerts). */
-.wf-error-card {
-  display: flex;
-  align-items: flex-start;
-  gap: 10px;
-  margin: 14px 18px;
-  padding: 14px 16px;
-  border: 1px solid color-mix(in srgb, var(--wf-danger) 32%, var(--wf-border));
-  border-radius: var(--wf-radius-md);
-  background: var(--wf-danger-soft);
-}
-
-.wf-error-card svg {
-  flex: 0 0 auto;
-  margin-top: 1px;
-  color: var(--studio-danger-fg);
-}
-
-.wf-error-card-body {
-  display: grid;
-  gap: 2px;
-  min-width: 0;
-}
-
-.wf-error-card-body strong {
-  color: var(--wf-text);
-  font-size: var(--wf-text-base);
-  font-weight: 600;
-}
-
-.wf-error-card-body span {
-  color: var(--wf-muted-text);
-  font-size: var(--wf-text-sm);
-  line-height: 1.5;
-}
-
 
 /* Respect users who prefer reduced motion. Scoped to the module so it stays a
    good host citizen rather than imposing a global !important reset. */
