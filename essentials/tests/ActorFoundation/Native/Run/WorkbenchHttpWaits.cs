@@ -340,8 +340,8 @@ internal static partial class WorkbenchChecks
         using var firstPage = JsonDocument.Parse(await timeline.Content.ReadAsStringAsync(token));
         var activities = firstPage.RootElement.GetProperty("items").EnumerateArray().Select(row => row.GetProperty("execution")).ToArray();
         var ids = activities.Select(activity => activity.GetProperty("activityExecutionId").GetString()!).ToHashSet(StringComparer.Ordinal);
-        var child = activities.FirstOrDefault(activity => activity.GetProperty("provenance")
-            .TryGetProperty("parentActivityExecutionId", out var parent) && parent.GetString() is { } id && ids.Contains(id));
+        var child = activities.FirstOrDefault(activity =>
+            activity.TryGetProperty("parentActivityExecutionId", out var parent) && parent.GetString() is { } id && ids.Contains(id));
         Require(activities.Length == ids.Count && activities.Length > 1 && child.ValueKind != JsonValueKind.Undefined &&
                 firstPage.RootElement.GetProperty("totalCount").GetInt64() == activities.Length &&
                 activities.Select(activity => activity.GetProperty("executionSequence").GetInt64()).SequenceEqual(
@@ -368,7 +368,7 @@ internal static partial class WorkbenchChecks
         using var priorPage = JsonDocument.Parse(await prior.Content.ReadAsStringAsync(token));
         Require(priorPage.RootElement.GetProperty("totalCount").GetInt64() == activities.Length &&
                 priorPage.RootElement.GetProperty("items").EnumerateArray().Single().GetProperty("execution")
-                    .GetProperty("activityExecutionId").GetString() == child.GetProperty("provenance").GetProperty("parentActivityExecutionId").GetString(),
+                    .GetProperty("activityExecutionId").GetString() == child.GetProperty("parentActivityExecutionId").GetString(),
             "the standard activity continuation returns the prior execution in the committed timeline");
 
         using var inspection = await session.GetAsync($"{route}/activity-executions/{encodedChild}", token);

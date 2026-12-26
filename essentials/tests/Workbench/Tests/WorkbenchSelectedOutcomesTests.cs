@@ -92,7 +92,7 @@ public sealed class WorkbenchSelectedOutcomesTests
             Assert.Equal("Completed", (string?)matched["status"]);
             Assert.Equal(expected, matched["outcomeNames"]!.AsArray().Select(item => (string)item!));
             var id = (string)matched["activityExecutionId"]!;
-            Assert.Single(rows, row => (string?)row["provenance"]?["parentActivityExecutionId"] == id);
+            Assert.Single(rows, row => (string?)row["parentActivityExecutionId"] == id);
             var detail = await session.GetFromJsonAsync<JsonNode>($"{activities}/{Uri.EscapeDataString(id)}", token);
             Assert.Equal(expected, detail!["outcomeNames"]!.AsArray().Select(item => (string)item!));
             var history = await session.GetFromJsonAsync<JsonNode>($"{run}/history?name=ActivityCompleted&limit=100", token);
