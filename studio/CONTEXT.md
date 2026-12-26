@@ -21,11 +21,11 @@ The host or module responsible for defining a Slot's identity, accepted contribu
 _Avoid_: Slot provider, parent module
 
 **Host Policy**:
-Studio-wide rules that decide whether Contributions, Weaver Tools, Slots, and Resource Target mutations are available for the current user, tenant, feature state, module state, and risk boundary.
+Studio-wide rules that decide whether Contributions, Assistant Tools, Slots, and Resource Target mutations are available for the current user, tenant, feature state, module state, and risk boundary.
 _Avoid_: Slot Owner rules, module policy
 
 **Module Policy**:
-Module-owned rules that decide how a module's Slots, Contributions, Weaver Tools, and Resource Targets may be used before Host Policy is applied.
+Module-owned rules that decide how a module's Slots, Contributions, Assistant Tools, and Resource Targets may be used before Host Policy is applied.
 _Avoid_: Host policy
 
 **Contribution**:
@@ -177,11 +177,11 @@ The design-time document for one Expression Type applied to one activity propert
 _Avoid_: Property-name document, source file
 
 **Expression Module**:
-The module that owns one Expression Type's support: its editors, metadata, validation diagnostics, Weaver Tools and help, as [Studio ADR 0002](docs/adr/0002-keep-expression-specific-support-in-expression-modules.md) decides. The Workflows module may disclose an expression's type and content, but interpretation, semantic diagnostics and expression edits belong to the Expression Module; without its Weaver Tools they are unavailable.
+The module that owns one Expression Type's support: its editors, metadata, validation diagnostics, Assistant Tools and help, as [Studio ADR 0002](docs/adr/0002-keep-expression-specific-support-in-expression-modules.md) decides. The Workflows module may disclose an expression's type and content, but interpretation, semantic diagnostics and expression edits belong to the Expression Module; without its Assistant Tools they are unavailable.
 _Avoid_: Workflows module when referring to expression-specific behavior, expression language
 
 **JavaScript Expression Module**:
-A module that owns JavaScript expression support in Studio, including editor Contributions, expression metadata, validation diagnostics, Weaver Tools, and JavaScript-specific help.
+A module that owns JavaScript expression support in Studio, including editor Contributions, expression metadata, validation diagnostics, Assistant Tools, and JavaScript-specific help.
 _Avoid_: Workflows module when referring to JavaScript-specific behavior
 
 **Diagnostics Slot**:
@@ -200,64 +200,64 @@ _Avoid_: Snapshot diagnostics contribution
 Module management state that describes whether a Studio module was discovered, accepted, activated, disabled, or rejected. Module Load Status is administration state, not a Diagnostics Contribution.
 _Avoid_: Diagnostics signal, observability widget
 
-**Weaver**:
-The user-facing assistant experience in Studio.
+**Assistant**:
+The AI assistant in Studio. Its packages and namespaces are named `Elsa.AI`.
 _Avoid_: Agent when addressing users
 
-**Weaver Provider**:
-A backend-provided Weaver capability source or profile that can answer, stream, propose, apply, or report supported operations according to policy.
+**Assistant Provider**:
+A backend-provided assistant capability source or profile that can answer, stream, propose, apply, or report supported operations according to policy.
 _Avoid_: Agent when shown as a user-facing choice
 
 **Agent**:
 An internal compatibility term used by backend contracts, provider-neutral profiles, capabilities, and module contribution registries.
-_Avoid_: Assistant when referring to user-facing Weaver
+_Avoid_: Agent when referring to the Assistant
 
 **Operation Batch**:
-A structured set of changes to a working state, a workflow draft or a Reusable Workflow Template, proposed by Weaver for review and applied locally to that working state as one Undo step. Saving the result remains the user's explicit action.
+A structured set of changes to a working state, a workflow draft or a Reusable Workflow Template, proposed by the assistant for review and applied locally to that working state as one Undo step. Saving the result remains the user's explicit action.
 _Avoid_: Execution, save, publish
 
 **Context Kind**:
-A module-owned, versioned description of one kind of Studio context that Weaver may read, such as `workflow.definition` for the active draft. Each Context Kind declares its own bounds and the revision identity it is attributed to. Resource content, such as a workflow's names, descriptions and expression text, is untrusted data, kept distinct from installed-module guidance, which a module contributes as its own kind (for example `workflow.guidance`).
+A module-owned, versioned description of one kind of Studio context that the assistant may read, such as `workflow.definition` for the active draft. Each Context Kind declares its own bounds and the revision identity it is attributed to. Resource content, such as a workflow's names, descriptions and expression text, is untrusted data, kept distinct from installed-module guidance, which a module contributes as its own kind (for example `workflow.guidance`).
 _Avoid_: Attachment type, prompt context
 
-**Weaver Tool**:
-A module-contributed capability that Weaver can invoke to inspect, propose, or mutate Studio-managed resources according to the user's goal, available skills, permissions, and policy.
+**Assistant Tool**:
+A module-contributed capability that the assistant can invoke to inspect, propose, or mutate Studio-managed resources according to the user's goal, available skills, permissions, and policy.
 _Avoid_: Button, UI action, provider capability
 
 **Tool Contract**:
-The metadata and schemas that define how Weaver may invoke a Weaver Tool, including input shape, Resource Target shape, Tool Result shape, risk, permissions, availability, and supported invocation modes.
+The metadata and schemas that define how the assistant may invoke an Assistant Tool, including input shape, Resource Target shape, Tool Result shape, risk, permissions, availability, and supported invocation modes.
 _Avoid_: UI action contract, provider contract
 
 **Tool Invocation**:
-One call to a Weaver Tool within a Weaver session.
+One call to an Assistant Tool within an assistant session.
 _Avoid_: Proposal, chat message
 
 **Invocation Mode**:
-The allowed way Weaver may use a Weaver Tool, such as read-only inspection, direct mutation, proposal creation, or privileged mutation.
+The allowed way the assistant may use an Assistant Tool, such as read-only inspection, direct mutation, proposal creation, or privileged mutation.
 _Avoid_: Tool kind when referring to the invocation policy
 
 **Tool Slot**:
-A Slot whose Contributions are Weaver Tools.
+A Slot whose Contributions are Assistant Tools.
 _Avoid_: Separate tool registry, action list
 
 **Read-only Tool**:
-A Weaver Tool that inspects or explains state without mutating Studio-managed resources.
+An Assistant Tool that inspects or explains state without mutating Studio-managed resources.
 _Avoid_: Safe tool when the meaning is specifically non-mutating
 
 **Direct Tool**:
-A Weaver Tool that can mutate a Resource Target immediately when user intent, tool permission, module policy, host policy, and risk all allow it.
+An Assistant Tool that can mutate a Resource Target immediately when user intent, tool permission, module policy, host policy, and risk all allow it.
 _Avoid_: Proposal Tool
 
 **Proposal Tool**:
-A Weaver Tool that returns a Proposal for review before a mutation can occur.
+An Assistant Tool that returns a Proposal for review before a mutation can occur.
 _Avoid_: Direct Tool
 
 **Privileged Tool**:
-A Weaver Tool that requires stronger approval or policy controls because it can perform high-impact, sensitive, or administrative mutations.
+An Assistant Tool that requires stronger approval or policy controls because it can perform high-impact, sensitive, or administrative mutations.
 _Avoid_: Direct Tool
 
 **Tool Result**:
-The structured output produced by a Weaver Tool invocation.
+The structured output produced by an Assistant Tool invocation.
 _Avoid_: Chat response, component
 
 **Result Renderer**:
@@ -265,7 +265,7 @@ A module-contributed UI Contribution that renders a Tool Result or Proposal payl
 _Avoid_: Review shell, proposal component
 
 **Review Shell**:
-The host-owned Weaver UI frame for reviewing a Proposal or mutating Tool Result, including target identity, risk labels, approval or apply controls, denial controls, audit status, errors, loading states, and disabled reasons.
+The host-owned Assistant UI frame for reviewing a Proposal or mutating Tool Result, including target identity, risk labels, approval or apply controls, denial controls, audit status, errors, loading states, and disabled reasons.
 _Avoid_: Result Renderer
 
 **Proposal**:
@@ -277,7 +277,7 @@ The Resource Target-specific rules for what Apply does, including whether it upd
 _Avoid_: Save semantics when the mutation is not a save
 
 **Resource Target**:
-The Studio-managed resource a Weaver Tool, Tool Result, or Proposal refers to, such as a workflow draft, workflow definition, agent definition, extension, feature, package feed, diagnostic setting, or module-owned resource.
+The Studio-managed resource an Assistant Tool, Tool Result, or Proposal refers to, such as a workflow draft, workflow definition, agent definition, extension, feature, package feed, diagnostic setting, or module-owned resource.
 _Avoid_: Workflow when the target can be any Studio-managed resource
 
 **Appearance**:
@@ -300,8 +300,8 @@ _Avoid_: Workflow draft when referring to the specific edited value
 To commit a reviewed Proposal or allowed Direct Tool result to its Resource Target according to that target's mutation semantics.
 _Avoid_: Execute, accept
 
-**Interactive Weaver Apply**:
-A foreground Weaver action where the user applies a reviewed Proposal or allowed Direct Tool result from the current UI context, such as applying an Operation Batch to the active workflow draft in the workflow designer.
+**Interactive Assistant Apply**:
+A foreground assistant action where the user applies a reviewed Proposal or allowed Direct Tool result from the current UI context, such as applying an Operation Batch to the active workflow draft in the workflow designer.
 _Avoid_: Background mutation, autonomous execution
 
 **Dispatch**:
@@ -342,7 +342,7 @@ The level of runtime value evidence requested or allowed for workflow diagnostic
 _Avoid_: Capture mode, log level
 
 **Run Kind**:
-The category of workflow run shown in runtime views, such as Test Run, Published Run, Background Weaver Run, or Unknown.
+The category of workflow run shown in runtime views, such as Test Run, Published Run, Background Assistant Run, or Unknown.
 _Avoid_: Status
 
 **Run**:
@@ -353,8 +353,8 @@ _Avoid_: Workflow Instance in navigation and general UI labels
 A Run dispatched from an Executable rather than directly from a draft.
 _Avoid_: Test Run
 
-**Background Weaver Run**:
-A Run dispatched by an Autonomous Weaver Session according to the user's goal, available Weaver Tools, and policy.
+**Background Assistant Run**:
+A Run dispatched by an Autonomous Assistant Session according to the user's goal, available Assistant Tools, and policy.
 _Avoid_: Test Run, published run
 
 **Workflow Instance**:
@@ -395,16 +395,16 @@ _Avoid_: Explain, executable editor, preview
 To perform workflow runtime behavior after dispatch, including running the root activity and its child activities according to workflow semantics.
 _Avoid_: Apply, save
 
-**Autonomous Weaver Session**:
-A goal-driven Weaver session that can run outside the current foreground interaction and may spawn child sessions or background work according to the user's goal, available tools, available skills, and policy.
+**Autonomous Assistant Session**:
+A goal-driven assistant session that can run outside the current foreground interaction and may spawn child sessions or background work according to the user's goal, available tools, available skills, and policy.
 _Avoid_: Interactive apply, chat message
 
-**Child Weaver Session**:
-A Weaver session spawned under an Autonomous Weaver Session to perform part of the parent goal. Child session activity is shown under the parent goal, and user prompts or approvals roll up through the parent session.
+**Child Assistant Session**:
+An assistant session spawned under an Autonomous Assistant Session to perform part of the parent goal. Child session activity is shown under the parent goal, and user prompts or approvals roll up through the parent session.
 _Avoid_: Separate user conversation
 
-**Weaver Session Indicator**:
-A persistent Studio UI signal for active or background Weaver sessions, including their count, goal label, state, pending proposals, pending artifacts, and a way to open session details.
+**Assistant Session Indicator**:
+A persistent Studio UI signal for active or background assistant sessions, including their count, goal label, state, pending proposals, pending artifacts, and a way to open session details.
 _Avoid_: Notification, toast, chat message
 
 **Secret**:

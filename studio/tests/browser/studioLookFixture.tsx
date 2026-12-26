@@ -8,8 +8,8 @@ import { getStudioNavigation } from "../../src/essentials/Elsa.Studio.Hosting/Cl
 import { UserMenu } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/components/UserMenu";
 import { AuthContext } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/auth/AuthContext";
 import { SettingsRoute } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/settings/SettingsRoute";
-import { WorkflowInstancesPage } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/pages";
-import { StructuredLogsPage, StructuredLogsPanel, register as registerLogs } from "../../../extensions/Diagnostics.StructuredLogs/studio/Elsa.Studio.Diagnostics.StructuredLogs/Client/src/module";
+import { WorkflowInstancesPage } from "../../../modules/Workflows/studio/Elsa.Studio.Workflows/Client/src/pages";
+import { StructuredLogsPage, StructuredLogsPanel, register as registerLogs } from "../../../modules/Diagnostics.StructuredLogs/studio/Elsa.Studio.Diagnostics.StructuredLogs/Client/src/module";
 import { ActivityDuplicateEditorFixture } from "./activityDuplicateEditorFixture";
 import { WorkflowTemplatesFixture } from "./workflowTemplatesFixture";
 import { WorkflowLibraryFixture } from "./workflowLibraryFixture";

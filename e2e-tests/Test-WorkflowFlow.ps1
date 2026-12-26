@@ -5,7 +5,7 @@
     Simplest end-to-end backend flow. Builds a one-node WriteLine workflow, runs it, and prints
     the resulting instance (status + activity executions). Pass ServerOutputPath to verify the exact
     WriteLine output from an owned host. Requires the server running from source:
-        dotnet run --project server/apps/Elsa.Workbench.Host/Elsa.Workbench.Host.csproj --launch-profile http
+        dotnet run --project hosts/src/Elsa.Workbench.Host/Elsa.Workbench.Host.csproj --launch-profile http
 .EXAMPLE
     pwsh ./e2e-tests/Test-WorkflowFlow.ps1
     pwsh ./e2e-tests/Test-WorkflowFlow.ps1 -Message "Hi there"

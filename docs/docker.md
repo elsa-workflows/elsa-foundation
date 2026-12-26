@@ -10,11 +10,11 @@ For a server composed from NuGet packages, see [Foundation server image profiles
 
 | File | What it is |
 |---|---|
-| `server/apps/Elsa.Workbench.Host/Dockerfile` | The image: multi-stage, `net10.0`, non-root, port 8080 |
+| `hosts/src/Elsa.Workbench.Host/Dockerfile` | The image: multi-stage, `net10.0`, non-root, port 8080 |
 | `docker/compose/docker-compose.yml` | The reference stack |
 | `docker/compose/elsa-workbench.shells.json` | The curated demo composition the stack mounts |
 
-The repo default `server/apps/Elsa.Workbench.Host/shells.json` (SQLite) is intentionally left untouched; the compose stack mounts its own `shells.json` instead.
+The repo default `hosts/src/Elsa.Workbench.Host/shells.json` (SQLite) is intentionally left untouched; the compose stack mounts its own `shells.json` instead.
 
 ## Run the reference stack
 
@@ -75,7 +75,7 @@ Studio wiring (see `docker-compose.yml`):
   [Environment variables](#environment-variables)).
 - **`/` returns 500 with `FeatureNotFoundException: WorkflowsRuntimeResumption`** — a mounted shell
   requests a feature that no longer exists. Remove it from the shell.
-  The stock Actor shell uses `WorkflowsRuntimeKernelHosting` and `WorkflowsRuntimeKernelRetainedApi`.
+  The stock Actor shell uses `WorkflowsRuntimeHosting` and `WorkflowsRuntimeApi`.
 - **`Npgsql … Failed to connect to 127.0.0.1:5432`** — the feature fell back to its default
   connection string, meaning `ConnectionString` did not bind. Ensure it is a **top-level** property
   on the feature section (not nested under `Options`).
@@ -90,11 +90,11 @@ The build context **must be the repository root** — the project references spa
 tree and the build needs repo-root `Directory.Packages.props`, the `.slnx`, and a NuGet config.
 
 ```bash
-docker build -f server/apps/Elsa.Workbench.Host/Dockerfile -t elsa-workbench:local .
+docker build -f hosts/src/Elsa.Workbench.Host/Dockerfile -t elsa-workbench:local .
 docker run --rm -p 13000:8080 \
   -v elsa-workbench-data:/app/data \
   -e Elsa__Persistence__EntityFramework__Migrate__Policy=AutoMigrate \
-  -e CShells__Shells__default__Features__WorkflowsRuntimeKernelHosting__SqlitePath=/app/data/elsa-workbench-actors.db \
+  -e CShells__Shells__default__Features__WorkflowsRuntimeHosting__SqlitePath=/app/data/elsa-workbench-actors.db \
   -e "ConnectionStrings__Elsa=Data Source=/app/data/elsa.db" \
   -e Elsa__DataProtection__EntityFrameworkCore__Enabled=true \
   -e "Elsa__DataProtection__EntityFrameworkCore__ConnectionString=Data Source=/app/data/data-protection.db" \
@@ -135,7 +135,7 @@ base64-encoded:
 ```bash
 dotnet run --project tools/versioning/Elsa.Versioning.Publisher -- \
   plan --ref refs/heads/main --commit HEAD --output /tmp/elsa-versions
-docker build -f server/apps/Elsa.Workbench.Host/Dockerfile -t elsa-workbench:local \
+docker build -f hosts/src/Elsa.Workbench.Host/Dockerfile -t elsa-workbench:local \
   --build-arg ELSA_PACKAGE_VERSIONS="$(gzip -9n < /tmp/elsa-versions/package-versions.props | base64 | tr -d '\n')" .
 ```
 
@@ -179,12 +179,12 @@ recovery signing key. Standard .NET double-underscore (`__`) environment keys ov
 | `Cors__AllowedOrigins__0`, `__1`, … | Browser origins allowed by the `ElsaStudio` CORS policy. The Studio container's **published host origin** must be listed. | `http://localhost:14000` |
 | `CShells__Shells__default__Features__FoundationIdentityAspNetCoreIdentity__AllowedReturnUrlOrigins__0`, `__1`, … | Origins the development login provider may redirect back to after sign-in. Add the Studio origin when Studio is hosted separately from the backend. | `http://localhost:14000` |
 | `CShells__Shells__default__Features__WorkflowsRuntimeArtifactsEntityFrameworkCorePersistence__RecoveryContinuationSigningKey` | HMAC key for retained Runtime recovery continuations. It must have at least 32 UTF-8 bytes and be identical on every node. The stock default shell requires it in Production. | `elsa-docker-demo-recovery-continuation-key` |
-| `CShells__Shells__default__Features__WorkflowsRuntimeKernelHosting__SqlitePath` | Dedicated Actor SQLite database file. Put it on a persistent volume in containers running the SQLite composition. | `/app/data/elsa-workbench-actors.db` in the image stack |
-| `CShells__Shells__default__Features__WorkflowsRuntimeKernelHosting__PostgresConnectionString` | Dedicated Actor Foundation database connection in the PostgreSQL composition. | `Host=postgres;Port=5432;Database=elsa_actors;Username=elsa;Password=elsa` in the source stack |
+| `CShells__Shells__default__Features__WorkflowsRuntimeHosting__SqlitePath` | Dedicated Actor SQLite database file. Put it on a persistent volume in containers running the SQLite composition. | `/app/data/elsa-workbench-actors.db` in the image stack |
+| `CShells__Shells__default__Features__WorkflowsRuntimeHosting__PostgresConnectionString` | Dedicated workflow engine database connection in the PostgreSQL composition. | `Host=postgres;Port=5432;Database=elsa_engine;Username=elsa;Password=elsa` in the source stack |
 | `CShells__Shells__default__Features__Secrets__EncryptionKey` | Key the Secrets module encrypts stored secret values with. `shells.Production.json` blanks the development value committed in `shells.json`, so a Production container must supply it. Without it the shell still activates, but an encrypted secret cannot be stored. Use the same value on every node, and read [Secrets master-key rotation](secrets-key-rotation.md) before changing it. | `elsa-docker-demo-secrets-encryption-key` |
 | `CShells__Shells__default__Features__FoundationIdentityAspNetCoreIdentityEntityFrameworkCore__SeedAdminPassword` | Password for the `admin` account that `shells.Production.json` seeds. The overlay blanks it, and a seed username without a password fails default shell activation (`/health/ready` returns `503 shell_activation_failed`). | `Password123!` |
 | `CShells__Shells__default__Features__FoundationIdentityOpenIddict__SigningKey` | Base64 PKCS#8 RSA private key that signs access tokens; whitespace in the value is ignored. The overlay turns off OpenIddict development mode, so without a usable key the default shell fails activation (`/health/ready` returns `503 shell_activation_failed`). See [identity configuration](reference/identity-configuration.md#foundationidentityopeniddict). | a demo key committed in the compose files |
-| `Elsa__Persistence__EntityFramework__Provider` | The database engine of every module that stores data, a module added later included: `Sqlite`, `SqlServer`, `PostgreSql` or `MySql`. A feature that names its own `Provider` takes precedence, and one with a `ConnectionString` for another engine must name it. A module Workbench loads from a package feed always needs its own `Provider`. Two features keep a setting of their own: `WorkflowsRuntimeKernelHosting`, the workflow engine, and `FoundationIdentityOpenIddict`, the token store. | *(unset, `Sqlite`)* in the image stack, `PostgreSql` in the source stack's shell file |
+| `Elsa__Persistence__EntityFramework__Provider` | The database engine of every module that stores data, a module added later included: `Sqlite`, `SqlServer`, `PostgreSql` or `MySql`. A feature that names its own `Provider` takes precedence, and one with a `ConnectionString` for another engine must name it. A module Workbench loads from a package feed always needs its own `Provider`. Two features keep a setting of their own: `WorkflowsRuntimeHosting`, the workflow engine, and `FoundationIdentityOpenIddict`, the token store. | *(unset, `Sqlite`)* in the image stack, `PostgreSql` in the source stack's shell file |
 | `ConnectionStrings__Elsa` | The relational connection every EF module falls back to. On SQLite, OpenTelemetry and the Elsa 3 import lane keep files of their own; they first look for `ConnectionStrings__ElsaOpenTelemetry` and `ConnectionStrings__ElsaElsa3Import` on every engine. A feature that names its own `ConnectionString` takes precedence. | `Data Source=/app/data/elsa.db` in the image stack, `Host=postgres;Port=5432;Database=elsa;Username=elsa;Password=elsa` in the source stack |
 | `Elsa__Persistence__EntityFramework__Schema` | Optional database schema for every EF module's tables and history tables, for a deployment that shares a database with an application owning the default schema. Applied on SQL Server and PostgreSQL, ignored on SQLite, **refused on MySQL** — see below. | *(unset: the provider's own default)* |
 | `Elsa__DataProtection__EntityFrameworkCore__Enabled` | Keep the Data Protection key ring — what the sign-in cookie and the antiforgery tokens are protected with — in the platform database, so it survives the container and is shared by every container on that database. Uses the host's provider and `ConnectionStrings__Elsa` unless `…__Provider`, `…__ConnectionString` or `…__ConnectionName` names another. See [Data Protection keys](#data-protection-keys). | `true` |
@@ -252,7 +252,7 @@ database relies on after restart. It also keeps the identity store. Files with t
 strings outside `/app/data`, such as diagnostics and Studio dashboards, are container-local.
 
 ```yaml
-CShells__Shells__default__Features__WorkflowsRuntimeKernelHosting__SqlitePath: /app/data/elsa-workbench-actors.db
+CShells__Shells__default__Features__WorkflowsRuntimeHosting__SqlitePath: /app/data/elsa-workbench-actors.db
 ConnectionStrings__Elsa: "Data Source=/app/data/elsa.db"
 Elsa__DataProtection__EntityFrameworkCore__Enabled: "true"
 Elsa__DataProtection__EntityFrameworkCore__ConnectionString: "Data Source=/app/data/data-protection.db"
@@ -312,10 +312,10 @@ DataProtection.Keys --provider Sqlite --connection-env ELSA_EF_CONNECTION` again
   to start against a database that is behind rather than changing it.
 
 - Workflows design, activities design, publishing and retained Runtime metadata use EF modules in
-  the platform database. The Actor Foundation owns the separate `elsa_actors` database, which the
-  source Compose stack creates before Workbench starts. Its EF module, `ActorFoundation`, creates the tables under the
+  the platform database. The workflow engine owns the separate `elsa_engine` database, which the
+  source Compose stack creates before Workbench starts. Its EF module, `Engine`, creates the tables under the
   same migration policy and in the same configured schema as every other module. Apply its migrations with
-  `--modules ActorFoundation`, its own connection and the same `--schema`, if any; `--all` and `--from-host` leave it out and say so.
+  `--modules Engine`, its own connection and the same `--schema`, if any; `--all` and `--from-host` leave it out and say so.
 
 - The stock Actor Production overlay clears the development recovery continuation signing key.
   Supply `WorkflowsRuntimeArtifactsEntityFrameworkCorePersistence.RecoveryContinuationSigningKey`

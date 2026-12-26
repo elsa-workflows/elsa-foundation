@@ -15,7 +15,7 @@ elsa3-migration workflows inventory <export> --out converted
 ```
 
 `converted/report.html` lists what to fix, and `converted/migrated/` holds what the image loads. The
-[tool's page](../../../extensions/Elsa3/src/Migration/Tooling/README.md) explains the options and the exit codes.
+[tool's page](../../../modules/Elsa3/src/Migration/Tooling/README.md) explains the options and the exit codes.
 
 A converted workflow names each activity as `<type>@<version>`, and runs on any image of that major version that has
 the activity in that version or a later one. A workflow that needs an activity the image lacks is loaded but not
@@ -50,5 +50,5 @@ mount the folder at `/app/migrated`.
 To check the deployment before you load your own workflows, mount the [sample folder](example-migrated). It publishes the
 workflow `wfdef-migrated-files-example`, which writes `Hello from the mounted Elsa 4 catalog`.
 
-File formats: [activities](../../../essentials/src/Activities/Design/Reconciliation/Json/README.md) and
-[workflows](../../../essentials/src/Workflows/Design/Reconciliation/Json/README.md).
+File formats: [activities](../../../modules/Activities/src/Design/Reconciliation/Json/README.md) and
+[workflows](../../../modules/Workflows/src/Design/Reconciliation/Json/README.md).

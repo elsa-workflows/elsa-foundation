@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="../../src/Contracts/Elsa.Workflows.Engine.Contracts.csproj" />
+    <ProjectReference Include="../../src/Elsa.Workflows.Engine/Elsa.Workflows.Engine.csproj" />
+  </ItemGroup>
+</Project>

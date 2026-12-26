@@ -67,11 +67,11 @@ export async function namedBlocksJourney(page: Page, info: TestInfo, capture: Ca
     const result = await api<{ instance: { status: string }; activities: Record<string, unknown>[]; outputs: Record<string, { value: unknown; isRedacted: boolean }> }>(`/runtime/workflows/instances/${started.workflowExecutionId}`);
     const executions = await api<{ items: { execution: { activityExecutionId: string; executableNodeId: string; authoredActivityId: string; activityType: string; status: string; startedAt?: string | null } }[] }>(`/runtime/workflows/instances/${started.workflowExecutionId}/activity-executions`);
     expect(result.instance.status).toBe("Completed");
-    // A step inside a reusable activity call reports the call's template root as its authored id, and the kernel host
+    // A step inside a reusable activity call reports the call's template root as its authored id, and the engine host
     // serves no layout to name the exact step (#6704). Those steps are marked as inside the call and checked by type.
     const activities = executions.items.map(({ execution }) => ({ ...execution, fixtureNodeId: execution.authoredActivityId,
       insideCall: execution.authoredActivityId === "root" && execution.executableNodeId !== "root" }));
-    // The kernel host keeps no activity input values (#5647). The fixture steps read literals, so their completed
+    // The engine host keeps no activity input values (#5647). The fixture steps read literals, so their completed
     // executions in each placement are the evidence. The declared expression result is computed, so a Set Output
     // hands it to the workflow output Observed and the run reads it there.
     let observed: { value: unknown; isRedacted: boolean } | undefined;

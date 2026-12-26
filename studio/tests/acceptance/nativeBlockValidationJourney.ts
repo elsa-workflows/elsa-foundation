@@ -1,6 +1,6 @@
 import { expect, type Page, type TestInfo } from "@playwright/test";
 import { chooseBlockCommand } from "./blockCommands";
-import type { ActivityDefinitionDraftView } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/activity-definitions/activityDefinitionTypes";
+import type { ActivityDefinitionDraftView } from "../../../modules/Workflows/studio/Elsa.Studio.Workflows/Client/src/activity-definitions/activityDefinitionTypes";
 
 type Capture = (page: Page, info: TestInfo, name: string) => Promise<void>;
 

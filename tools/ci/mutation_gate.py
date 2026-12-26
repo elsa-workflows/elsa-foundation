@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Run a mutation check of the engine and compare its verdict with the documented one.
 
-`Kernel.Sim --mutations` and `--native-mutations` exit with the number of mutations they did not catch. Two kernel
+`Elsa.Workflows.Engine.Simulation --mutations` and `--native-mutations` exit with the number of mutations they did not catch. Two engine
 mutations, FenceWithoutPosition and DeleteWithoutCount, are documented as caught only together with the rule that covers
-them (essentials/tests/ActorFoundation/README.md), so a plain exit code of 2 is the expected result, not a failure. This
+them (engine/tests/README.md), so a plain exit code of 2 is the expected result, not a failure. This
 wrapper runs the command, prints its output and passes only when every mutation that is not caught is on the allowed
 list, at least one mutation was caught, and the exit code equals the number of uncaught mutations. With --expect-total N
 it also passes only when the run printed exactly N verdict lines (caught plus not caught), so a mutation that is dropped

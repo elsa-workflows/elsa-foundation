@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <EmbeddedResource Include="Catalogs/foundation-selection-catalog.json"
+                      LogicalName="Elsa.Modularity.Planning.Catalogs.foundation-selection-catalog.json" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../../../Serialization/src/Core/Elsa.Serialization.Core.csproj" />
+  </ItemGroup>
+</Project>

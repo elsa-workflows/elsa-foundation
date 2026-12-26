@@ -994,7 +994,7 @@ test("complete typed variable members in JavaScript", async ({ page }, info) => 
 test("complete typed collection items in JavaScript", async ({ page }, info) => {
   await typedCollectionCompletionJourney(page, info, capture, cleanup => { ownedCleanups.get(page)!.push(cleanup); });
 });
-test("hide installed activities the kernel host cannot run", async ({ page }, info) => {
+test("hide installed activities the engine host cannot run", async ({ page }, info) => {
   await hiddenInstalledActivityJourney(page, info, capture, cleanup => { ownedCleanups.get(page)!.push(cleanup); });
 });
 if (process.env.UX_ACTIVITY_DATA_COMPOSITION === "minimal") {

@@ -5,10 +5,10 @@ import { ShellFrame } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/
 import { getStudioNavigation } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/navigation/studioNavigation";
 import { HomePage } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/home/HomePage";
 import { homeLayoutLocalStoragePrefix } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/home/homeLayout";
-import { HomeTaskGroup } from "../../../extensions/Workflows.Dashboard/studio/Elsa.Studio.Workflows.Dashboard/Client/src/home/HomeTaskGroup";
+import { HomeTaskGroup } from "../../../modules/Workflows.Dashboard/studio/Elsa.Studio.Workflows.Dashboard/Client/src/home/HomeTaskGroup";
 import type { StudioNavigationContribution } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/sdk";
 import "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/styles.css";
-import "../../../extensions/Workflows.Dashboard/studio/Elsa.Studio.Workflows.Dashboard/Client/src/home/home.css";
+import "../../../modules/Workflows.Dashboard/studio/Elsa.Studio.Workflows.Dashboard/Client/src/home/home.css";
 import { isAppearanceMode, setAppearanceMode } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/appearance";
 
 const searchParams = new URLSearchParams(window.location.search);

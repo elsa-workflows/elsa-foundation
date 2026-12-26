@@ -325,15 +325,15 @@ reason and `--actor` (`github.actor`). It joins the `publish-state` concurrency 
 
 ## Tests
 
-`essentials/tests/Versioning/Calculator/Tests` builds synthetic histories in throwaway repositories — moves, renames,
+`tests/Versioning/Calculator/Tests` builds synthetic histories in throwaway repositories — moves, renames,
 deletions, re-adds, reverts, a rewritten `main`, partial publishes, pins reached only transitively, force-advances —
 and runs in CI's fast test job, as do the label and pack-properties tests beside them.
-`essentials/tests/Architecture/Tests/PackageVersionBuildCheckTests.cs` and `PackageVersioningPackTests.cs` prove the MSBuild
+`tests/Architecture/Tests/PackageVersionBuildCheckTests.cs` and `PackageVersioningPackTests.cs` prove the MSBuild
 side against real builds and packs, and `PinnedTransitivePackTests.cs` that pack writes exactly the pinned-transitive
 packages restore lists; `NuGetLockFileTests.cs` beside them holds the dependency map, which reads them from the committed
 lock files, to that list.
 
-`essentials/tests/Versioning/Publisher/Tests` runs the publisher's plan and publish over the same synthetic histories,
+`tests/Versioning/Publisher/Tests` runs the publisher's plan and publish over the same synthetic histories,
 with a bare repository as the remote holding `publish-state` and an in-memory feed that answers 201, 409 with the
 same fingerprint and 409 with another: the dry run, the bootstrap and each of its refusals, one changed module publishing
 alone, a crash between push and write-back recovered by the next run, a collision failing without overwriting, the

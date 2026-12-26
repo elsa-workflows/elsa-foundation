@@ -9,12 +9,12 @@ type Execution = { activityExecutionId: string; authoredActivityId: string; stat
 const cleanupRequestTimeout = 15_000;
 
 /**
- * The variable lifecycle in Studio (#4735, spec 1221 "On a kernel host") on the real composed host, with no fixture
+ * The variable lifecycle in Studio (#4735, spec 1221 "On an engine host") on the real composed host, with no fixture
  * responses. A step reads `count` and waits on an event while another branch writes `count`; the event's payload then
  * writes `count` on that stale read: a lost-update warning (Default) and a refusal (Fault). The journey inspects both in
  * the run view, with the value `count` ends up with. The lost-update mode is not authored in the designer: the Fault run
  * sets it on the node through the design API, as an engineer would.
- * The kernel keeps no write history and no overwritten value, so the write history, the commit journal, the comparison
+ * The engine keeps no write history and no overwritten value, so the write history, the commit journal, the comparison
  * of runs and the run's lost-update count are not shown here until #6826 brings them. Recording a run's variable changes
  * (#7225) is a separate choice that these workflows do not make.
  */

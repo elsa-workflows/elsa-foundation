@@ -46,6 +46,7 @@ services:
       # Demo key for paging retained Runtime metadata. Supply your own for any other deployment.
       CShells__Shells__default__Features__WorkflowsRuntimeArtifactsEntityFrameworkCorePersistence__RecoveryContinuationSigningKey: elsa-docker-demo-recovery-continuation-key
       # Keep Actor state beside the publication material and Runtime pins it needs after a restart.
+      # Images published after December 2026 call this feature WorkflowsRuntimeHosting.
       CShells__Shells__default__Features__WorkflowsRuntimeKernelHosting__SqlitePath: /app/data/elsa-workbench-actors.db
       ConnectionStrings__Elsa: "Data Source=/app/data/elsa.db"
       # Key the Secrets module encrypts stored secret values with. The image's shells.Production.json blanks the

@@ -1,8 +1,8 @@
 # Workflow execution
 
-Essentials runs published Native and Flowchart workflows on the built-in Actor Foundation.
+Essentials runs published Native and Flowchart workflows on the workflow engine.
 This became the default in preview `4.0.0-preview.3013`. The stock Workbench source configuration
-also uses Actor Foundation. Check which host and version you are running if you started with the
+also uses the workflow engine. Check which host and version you are running if you started with the
 [historical quickstart image pair](quickstart.md). See the
 [default switch release receipt](https://github.com/elsa-workflows/elsa-foundation/issues/4229#issuecomment-7231238178).
 

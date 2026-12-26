@@ -1522,91 +1522,91 @@ export interface StudioExpressionEditorContribution extends StudioBackendAwareCo
   sourceRenderer?: StudioExpressionSourceRenderer;
 }
 
-export type StudioWeaverMode = "explain" | "build" | "troubleshoot" | "operate" | "administer";
-export type StudioWeaverSensitivity = "public" | "internal" | "sensitive" | "secret-redacted";
-export type StudioWeaverCapabilityKind = "answer" | "context" | "prompt-starter" | "proposal" | "action";
-export type StudioWeaverRisk = "read-only" | "review-required" | "destructive" | "admin";
-export type StudioWeaverToolInvocationMode = "read-only" | "direct" | "proposal" | "privileged";
-export type StudioWeaverToolAvailabilityStatus = "available" | "disabled" | "policy-denied" | "unavailable";
+export type StudioAssistantMode = "explain" | "build" | "troubleshoot" | "operate" | "administer";
+export type StudioAssistantSensitivity = "public" | "internal" | "sensitive" | "secret-redacted";
+export type StudioAssistantCapabilityKind = "answer" | "context" | "prompt-starter" | "proposal" | "action";
+export type StudioAssistantRisk = "read-only" | "review-required" | "destructive" | "admin";
+export type StudioAssistantToolInvocationMode = "read-only" | "direct" | "proposal" | "privileged";
+export type StudioAssistantToolAvailabilityStatus = "available" | "disabled" | "policy-denied" | "unavailable";
 
-export interface StudioWeaverSurface {
+export interface StudioAssistantSurface {
   route: string;
   resourceType?: string;
   resourceId?: string;
   selection?: unknown;
 }
 
-export interface StudioWeaverContextRequest {
-  surface: StudioWeaverSurface;
-  mode?: StudioWeaverMode;
+export interface StudioAssistantContextRequest {
+  surface: StudioAssistantSurface;
+  mode?: StudioAssistantMode;
   sessionId?: string;
   signal?: AbortSignal;
 }
 
 /** Backend payload enums retain camelCase wire spelling; presentation may normalize labels. */
-export type StudioWeaverContextOrigin = "clientSnapshot" | "resourceData" | "authoritativeRead" | "installedGuidance";
-export type StudioWeaverExecutionLocation = "server" | "clientWorkingState";
-export type StudioWeaverEffectScope = "clientWorkingState" | "serverPersisted";
-export type StudioWeaverPreparedRisk = "readOnly" | "reviewRequired" | "destructive" | "admin";
-export type StudioWeaverClientOutcome = "applied" | "refused" | "uncertain";
+export type StudioAssistantContextOrigin = "clientSnapshot" | "resourceData" | "authoritativeRead" | "installedGuidance";
+export type StudioAssistantExecutionLocation = "server" | "clientWorkingState";
+export type StudioAssistantEffectScope = "clientWorkingState" | "serverPersisted";
+export type StudioAssistantPreparedRisk = "readOnly" | "reviewRequired" | "destructive" | "admin";
+export type StudioAssistantClientOutcome = "applied" | "refused" | "uncertain";
 
 /** Module-defined data is opaque to the shell and provider transports. */
-export interface StudioWeaverPayload<TData = unknown> {
+export interface StudioAssistantPayload<TData = unknown> {
   typeId: string;
   schemaVersion: string;
   data: TData;
 }
 
 /** Identifies an originating registry and module/editor lifetime; it grants no authority. */
-export interface StudioWeaverClientBinding {
+export interface StudioAssistantClientBinding {
   clientId: string;
   generationId: string;
 }
 
-export interface StudioWeaverContextAttachment {
+export interface StudioAssistantContextAttachment {
   id: string;
   source: string;
   sourceId?: string;
   label: string;
   contentType: string;
-  sensitivity: StudioWeaverSensitivity;
+  sensitivity: StudioAssistantSensitivity;
   scope: string;
   content?: unknown;
   summary?: string;
   references?: Record<string, string>;
   moduleId?: string;
   schemaVersion?: string;
-  target?: StudioWeaverResourceTarget | null;
+  target?: StudioAssistantResourceTarget | null;
   /** Caller values are input to installed backend admission, never self-asserted trust. */
-  origin?: StudioWeaverContextOrigin;
-  client?: StudioWeaverClientBinding | null;
-  weaverScopes?: string[];
+  origin?: StudioAssistantContextOrigin;
+  client?: StudioAssistantClientBinding | null;
+  assistantScopes?: string[];
 }
 
-export interface StudioWeaverContributionDiagnostic {
+export interface StudioAssistantContributionDiagnostic {
   contributorId: string;
   code: string;
   message: string;
   required: boolean;
 }
 
-export interface StudioWeaverContextCollection {
-  attachments: StudioWeaverContextAttachment[];
-  diagnostics: StudioWeaverContributionDiagnostic[];
+export interface StudioAssistantContextCollection {
+  attachments: StudioAssistantContextAttachment[];
+  diagnostics: StudioAssistantContributionDiagnostic[];
 }
 
-export interface StudioWeaverContextProviderContribution extends StudioBackendAwareContribution {
+export interface StudioAssistantContextProviderContribution extends StudioBackendAwareContribution {
   id: string;
   moduleId?: string;
   displayName: string;
   order?: number;
   surfaces: string[];
-  sensitivity: StudioWeaverSensitivity;
+  sensitivity: StudioAssistantSensitivity;
   required?: boolean;
-  collect(context: StudioWeaverContextRequest): Promise<StudioWeaverContextCollection | StudioWeaverContextAttachment[]>;
+  collect(context: StudioAssistantContextRequest): Promise<StudioAssistantContextCollection | StudioAssistantContextAttachment[]>;
 }
 
-export interface StudioWeaverPromptStarterContribution extends StudioBackendAwareContribution {
+export interface StudioAssistantPromptStarterContribution extends StudioBackendAwareContribution {
   id: string;
   moduleId?: string;
   label: string;
@@ -1616,43 +1616,43 @@ export interface StudioWeaverPromptStarterContribution extends StudioBackendAwar
   requiredCapabilities?: string[];
 }
 
-export interface StudioWeaverCapabilityContribution extends StudioBackendAwareContribution {
+export interface StudioAssistantCapabilityContribution extends StudioBackendAwareContribution {
   id: string;
   moduleId?: string;
   displayName: string;
   description: string;
-  kind: StudioWeaverCapabilityKind;
-  risk: StudioWeaverRisk;
+  kind: StudioAssistantCapabilityKind;
+  risk: StudioAssistantRisk;
   surfaces: string[];
   requiredPermissions?: string[];
 }
 
-export interface StudioWeaverActionContribution extends StudioBackendAwareContribution {
+export interface StudioAssistantActionContribution extends StudioBackendAwareContribution {
   id: string;
   capabilityId: string;
   displayName: string;
   description: string;
-  risk: Exclude<StudioWeaverRisk, "read-only">;
+  risk: Exclude<StudioAssistantRisk, "read-only">;
   surfaces: string[];
   proposalSchema: unknown;
 }
 
-export interface StudioWeaverToolAvailability {
-  status: StudioWeaverToolAvailabilityStatus;
+export interface StudioAssistantToolAvailability {
+  status: StudioAssistantToolAvailabilityStatus;
   reason?: string;
 }
 
-export interface StudioWeaverToolSlotContribution extends StudioBackendAwareContribution {
+export interface StudioAssistantToolSlotContribution extends StudioBackendAwareContribution {
   id: string;
   moduleId?: string;
   displayName: string;
   description?: string;
   order?: number;
   surfaces: string[];
-  invocationModes?: StudioWeaverToolInvocationMode[];
+  invocationModes?: StudioAssistantToolInvocationMode[];
 }
 
-export interface StudioWeaverToolContractContribution extends StudioBackendAwareContribution {
+export interface StudioAssistantToolContractContribution extends StudioBackendAwareContribution {
   id: string;
   slotId: string;
   moduleId?: string;
@@ -1663,25 +1663,25 @@ export interface StudioWeaverToolContractContribution extends StudioBackendAware
   inputSchema: unknown;
   resourceTargetSchema: unknown;
   resultSchema: unknown;
-  risk: StudioWeaverRisk;
+  risk: StudioAssistantRisk;
   requiredPermissions?: string[];
-  availability?: StudioWeaverToolAvailability;
-  invocationModes: StudioWeaverToolInvocationMode[];
+  availability?: StudioAssistantToolAvailability;
+  invocationModes: StudioAssistantToolInvocationMode[];
   resultRendererIds?: string[];
   contractVersion?: string;
-  executionLocation?: StudioWeaverExecutionLocation;
+  executionLocation?: StudioAssistantExecutionLocation;
   /** Invoked only for a matching backend-prepared, explicitly reviewed client request. */
-  executeClient?(invocation: StudioWeaverPreparedInvocation, signal?: AbortSignal): Promise<StudioWeaverClientExecutionResult>;
+  executeClient?(invocation: StudioAssistantPreparedInvocation, signal?: AbortSignal): Promise<StudioAssistantClientExecutionResult>;
   /**
    * Preview (#3441): the owning module's report, before anything is dispatched, of whether the invocation's exact
    * unsaved target (for example its editor and working generation) still exists in this page. Anything other than
    * `available`, or a failure to answer, refuses the operation with zero effect and the module's reason; nothing is
    * reconstructed. A module that omits it is dispatched as before, and its `executeClient` may still refuse.
    */
-  clientTargetAvailability?(invocation: StudioWeaverPreparedInvocation, signal?: AbortSignal): StudioWeaverToolAvailability | Promise<StudioWeaverToolAvailability>;
+  clientTargetAvailability?(invocation: StudioAssistantPreparedInvocation, signal?: AbortSignal): StudioAssistantToolAvailability | Promise<StudioAssistantToolAvailability>;
 }
 
-export interface StudioWeaverResourceTarget {
+export interface StudioAssistantResourceTarget {
   moduleId: string;
   resourceType: string;
   resourceId: string | null;
@@ -1692,7 +1692,7 @@ export interface StudioWeaverResourceTarget {
 }
 
 /** Frozen server preparation; callback code must not replace target, arguments or approval digest. */
-export interface StudioWeaverPreparedInvocation {
+export interface StudioAssistantPreparedInvocation {
   invocationId: string;
   sessionId: string;
   turnId: string;
@@ -1702,57 +1702,57 @@ export interface StudioWeaverPreparedInvocation {
   moduleId: string;
   actorId: string;
   tenantId: string;
-  target: StudioWeaverResourceTarget | null;
+  target: StudioAssistantResourceTarget | null;
   arguments: unknown;
   approvalDigest: string;
-  risk: StudioWeaverPreparedRisk;
-  preview: StudioWeaverPayload;
-  executionLocation: StudioWeaverExecutionLocation;
+  risk: StudioAssistantPreparedRisk;
+  preview: StudioAssistantPayload;
+  executionLocation: StudioAssistantExecutionLocation;
   requiresApproval: boolean;
-  client: StudioWeaverClientBinding | null;
+  client: StudioAssistantClientBinding | null;
   expiresAt: string;
 }
 
 /** Observed module outcome. Returning from a dispatch call alone does not prove application. */
-export interface StudioWeaverClientExecutionResult {
-  outcome: StudioWeaverClientOutcome;
+export interface StudioAssistantClientExecutionResult {
+  outcome: StudioAssistantClientOutcome;
   summary: string;
-  after?: StudioWeaverResourceTarget | null;
-  result?: StudioWeaverPayload | null;
+  after?: StudioAssistantResourceTarget | null;
+  result?: StudioAssistantPayload | null;
 }
 
-export interface StudioWeaverClientAcknowledgement extends StudioWeaverClientExecutionResult {
-  client: StudioWeaverClientBinding;
+export interface StudioAssistantClientAcknowledgement extends StudioAssistantClientExecutionResult {
+  client: StudioAssistantClientBinding;
   approvalDigest: string;
 }
 
-export interface StudioWeaverEffectReceipt {
+export interface StudioAssistantEffectReceipt {
   invocationId: string;
-  before: StudioWeaverResourceTarget;
-  after: StudioWeaverResourceTarget;
-  scope: StudioWeaverEffectScope;
-  evidence: StudioWeaverPayload;
+  before: StudioAssistantResourceTarget;
+  after: StudioAssistantResourceTarget;
+  scope: StudioAssistantEffectScope;
+  evidence: StudioAssistantPayload;
 }
 
-export interface StudioWeaverToolResult {
+export interface StudioAssistantToolResult {
   toolCallId: string;
   toolName: string;
   succeeded: boolean;
   content: string;
-  payload?: StudioWeaverPayload | null;
-  receipt?: StudioWeaverEffectReceipt | null;
+  payload?: StudioAssistantPayload | null;
+  receipt?: StudioAssistantEffectReceipt | null;
 }
 
-export interface StudioWeaverResultRendererProps {
+export interface StudioAssistantResultRendererProps {
   proposal: unknown;
-  resourceTarget?: StudioWeaverResourceTarget;
+  resourceTarget?: StudioAssistantResourceTarget;
   result: unknown;
   resultType?: string;
-  preparedInvocation?: StudioWeaverPreparedInvocation;
-  toolResult?: StudioWeaverToolResult;
+  preparedInvocation?: StudioAssistantPreparedInvocation;
+  toolResult?: StudioAssistantToolResult;
 }
 
-export interface StudioWeaverResultRendererContribution extends StudioBackendAwareContribution {
+export interface StudioAssistantResultRendererContribution extends StudioBackendAwareContribution {
   id: string;
   /** The contributing module. Unless `resourceModuleIds` is set, it is also the resource module whose results this presents. */
   moduleId?: string;
@@ -1766,8 +1766,8 @@ export interface StudioWeaverResultRendererContribution extends StudioBackendAwa
   resourceTypes?: string[];
   resultTypes?: string[];
   schemaVersions?: string[];
-  component: ComponentType<StudioWeaverResultRendererProps>;
-  supports?(props: StudioWeaverResultRendererProps): boolean;
+  component: ComponentType<StudioAssistantResultRendererProps>;
+  supports?(props: StudioAssistantResultRendererProps): boolean;
 }
 
 /**
@@ -1775,7 +1775,7 @@ export interface StudioWeaverResultRendererContribution extends StudioBackendAwa
  * action only that module can perform (for example a designer-history Undo of a change it applied). The host renders
  * every matching control after the renderer; a control renders nothing when it has nothing to offer.
  */
-export interface StudioWeaverResultControlContribution extends StudioBackendAwareContribution {
+export interface StudioAssistantResultControlContribution extends StudioBackendAwareContribution {
   id: string;
   moduleId?: string;
   displayName: string;
@@ -1784,7 +1784,7 @@ export interface StudioWeaverResultControlContribution extends StudioBackendAwar
   resourceModuleIds?: string[];
   resultTypes: string[];
   schemaVersions?: string[];
-  component: ComponentType<StudioWeaverResultRendererProps>;
+  component: ComponentType<StudioAssistantResultRendererProps>;
 }
 
 /** Whether a renderer or control presents results of a resource module, by `resourceModuleIds` when set, else `moduleId`. */
@@ -1793,20 +1793,20 @@ export function presentsResourceModule(contribution: { moduleId?: string; resour
   return !contribution.moduleId || contribution.moduleId === resourceModuleId;
 }
 
-export interface StudioWeaverRegistry extends StudioWeaverPromptDispatcher {
+export interface StudioAssistantRegistry extends StudioAssistantPromptDispatcher {
   /** Stable per registry instance; modules pair it with a private editor generation. */
   readonly clientId: string;
-  readonly promptActions: StudioContributionRegistry<StudioWeaverPromptActionContribution>;
+  readonly promptActions: StudioContributionRegistry<StudioAssistantPromptActionContribution>;
   readonly providerAvailability: StudioAiProviderAvailability;
-  readonly contextProviders: StudioContributionRegistry<StudioWeaverContextProviderContribution>;
-  readonly promptStarters: StudioContributionRegistry<StudioWeaverPromptStarterContribution>;
-  readonly capabilities: StudioContributionRegistry<StudioWeaverCapabilityContribution>;
-  readonly actions: StudioContributionRegistry<StudioWeaverActionContribution>;
-  readonly toolSlots: StudioContributionRegistry<StudioWeaverToolSlotContribution>;
-  readonly toolContracts: StudioContributionRegistry<StudioWeaverToolContractContribution>;
-  readonly resultRenderers: StudioContributionRegistry<StudioWeaverResultRendererContribution>;
+  readonly contextProviders: StudioContributionRegistry<StudioAssistantContextProviderContribution>;
+  readonly promptStarters: StudioContributionRegistry<StudioAssistantPromptStarterContribution>;
+  readonly capabilities: StudioContributionRegistry<StudioAssistantCapabilityContribution>;
+  readonly actions: StudioContributionRegistry<StudioAssistantActionContribution>;
+  readonly toolSlots: StudioContributionRegistry<StudioAssistantToolSlotContribution>;
+  readonly toolContracts: StudioContributionRegistry<StudioAssistantToolContractContribution>;
+  readonly resultRenderers: StudioContributionRegistry<StudioAssistantResultRendererContribution>;
   /** Optional, additive: hosts that predate result controls omit it, so contributors guard its use. */
-  readonly resultControls?: StudioContributionRegistry<StudioWeaverResultControlContribution>;
+  readonly resultControls?: StudioContributionRegistry<StudioAssistantResultControlContribution>;
 }
 
 export type StudioAiPromptMode = "enqueue" | "steer";
@@ -1816,11 +1816,11 @@ export type StudioAiToolDangerLevel = "low" | "medium" | "high" | "critical";
 export type StudioAiTenantBehavior = "tenant-scoped" | "host-scoped" | "cross-tenant-denied";
 export type StudioAiProposalStatus = "draft" | "validated" | "blocked" | "approved" | "rejected" | "applied" | "expired";
 
-export interface StudioWeaverPromptRequest {
+export interface StudioAssistantPromptRequest {
   message: string;
   agent?: string | null;
   mode?: StudioAiPromptMode;
-  attachments?: StudioWeaverContextAttachment[];
+  attachments?: StudioAssistantContextAttachment[];
   source?: {
     moduleId?: string;
     actionId?: string;
@@ -1834,16 +1834,16 @@ export interface StudioWeaverPromptRequest {
 }
 
 /** The completed outcome of a prompt dispatched with a {@link StudioAiPromptRequest.requestId}. */
-export interface StudioWeaverPromptResult {
+export interface StudioAssistantPromptResult {
   requestId: string;
   status: "completed" | "cancelled" | "failed";
   /** The assistant's final message text (empty for cancelled/failed turns). */
   text: string;
-  /** True when the originating Weaver session is in an autonomous mode (Autopilot), so callers may apply without asking. */
+  /** True when the originating assistant session is in an autonomous mode (Autopilot), so callers may apply without asking. */
   autoApply?: boolean;
 }
 
-export interface StudioWeaverPromptActionContribution<TContext = unknown> extends StudioBackendAwareContribution {
+export interface StudioAssistantPromptActionContribution<TContext = unknown> extends StudioBackendAwareContribution {
   id: string;
   label: string;
   description?: string;
@@ -1851,13 +1851,13 @@ export interface StudioWeaverPromptActionContribution<TContext = unknown> extend
   order?: number;
   placement: StudioAiPromptPlacement;
   contextKind: string;
-  createPrompt(context: TContext): StudioWeaverPromptRequest | null;
+  createPrompt(context: TContext): StudioAssistantPromptRequest | null;
 }
 
-/** Compatibility names for callers migrating to the canonical Weaver dispatcher. */
-export type StudioAiPromptRequest = StudioWeaverPromptRequest;
-export type StudioAiPromptResult = StudioWeaverPromptResult;
-export type StudioAiPromptActionContribution<TContext = unknown> = StudioWeaverPromptActionContribution<TContext>;
+/** Compatibility names for callers migrating to the canonical assistant dispatcher. */
+export type StudioAiPromptRequest = StudioAssistantPromptRequest;
+export type StudioAiPromptResult = StudioAssistantPromptResult;
+export type StudioAiPromptActionContribution<TContext = unknown> = StudioAssistantPromptActionContribution<TContext>;
 
 export type StudioDialogTone = "default" | "danger";
 export type StudioDialogKind = "confirm" | "prompt" | "alert";
@@ -1932,15 +1932,15 @@ export const studioSlotIds = {
   workflowTestStimulusEditors: "workflow.test-stimulus.editors",
   incidentRootCauseProviders: "workflow.incident.root-cause-providers",
   settingEditors: "studio.setting-editors",
-  weaverContextProviders: "studio.weaver.context-providers",
-  weaverPromptStarters: "studio.weaver.prompt-starters",
-  weaverPromptActions: "studio.weaver.prompt-actions",
-  weaverCapabilities: "studio.weaver.capabilities",
-  weaverActions: "studio.weaver.actions",
-  weaverToolSlots: "studio.weaver.tool-slots",
-  weaverToolContracts: "studio.weaver.tool-contracts",
-  weaverResultRenderers: "studio.weaver.result-renderers",
-  weaverResultControls: "studio.weaver.result-controls",
+  assistantContextProviders: "studio.assistant.context-providers",
+  assistantPromptStarters: "studio.assistant.prompt-starters",
+  assistantPromptActions: "studio.assistant.prompt-actions",
+  assistantCapabilities: "studio.assistant.capabilities",
+  assistantActions: "studio.assistant.actions",
+  assistantToolSlots: "studio.assistant.tool-slots",
+  assistantToolContracts: "studio.assistant.tool-contracts",
+  assistantResultRenderers: "studio.assistant.result-renderers",
+  assistantResultControls: "studio.assistant.result-controls",
   workflowDesignerNodeRenderers: "workflow.designer.node-renderers",
   workflowDesignerToolboxItems: "workflow.designer.toolbox-items",
   workflowDesignerPanels: "workflow.designer.panels",
@@ -2032,15 +2032,15 @@ export const studioSlots = {
   workflowTestStimulusEditors: defineStudioSlot({ id: studioSlotIds.workflowTestStimulusEditors, kind: "workflow-test-stimulus-editor", title: "Workflow Test Run stimulus editors", owner: hostSlotOwner() }),
   incidentRootCauseProviders: defineStudioSlot({ id: studioSlotIds.incidentRootCauseProviders, kind: "incident-root-cause-provider", title: "Incident root cause providers", owner: hostSlotOwner() }),
   settingEditors: defineStudioSlot({ id: studioSlotIds.settingEditors, kind: "setting-editor", title: "Setting editors", owner: hostSlotOwner() }),
-  weaverContextProviders: defineStudioSlot({ id: studioSlotIds.weaverContextProviders, kind: "weaver-context-provider", title: "Weaver context providers", owner: hostSlotOwner() }),
-  weaverPromptStarters: defineStudioSlot({ id: studioSlotIds.weaverPromptStarters, kind: "weaver-prompt-starter", title: "Weaver prompt starters", owner: hostSlotOwner() }),
-  weaverPromptActions: defineStudioSlot({ id: studioSlotIds.weaverPromptActions, kind: "weaver-prompt-action", title: "Weaver prompt actions", owner: hostSlotOwner() }),
-  weaverCapabilities: defineStudioSlot({ id: studioSlotIds.weaverCapabilities, kind: "weaver-capability", title: "Weaver capabilities", owner: hostSlotOwner() }),
-  weaverActions: defineStudioSlot({ id: studioSlotIds.weaverActions, kind: "weaver-action", title: "Weaver actions", owner: hostSlotOwner() }),
-  weaverToolSlots: defineStudioSlot({ id: studioSlotIds.weaverToolSlots, kind: "weaver-tool-slot", title: "Weaver tool slots", owner: hostSlotOwner() }),
-  weaverToolContracts: defineStudioSlot({ id: studioSlotIds.weaverToolContracts, kind: "weaver-tool-contract", title: "Weaver tool contracts", owner: hostSlotOwner() }),
-  weaverResultRenderers: defineStudioSlot({ id: studioSlotIds.weaverResultRenderers, kind: "weaver-result-renderer", title: "Weaver result renderers", owner: hostSlotOwner() }),
-  weaverResultControls: defineStudioSlot({ id: studioSlotIds.weaverResultControls, kind: "weaver-result-control", title: "Weaver result controls", owner: hostSlotOwner() }),
+  assistantContextProviders: defineStudioSlot({ id: studioSlotIds.assistantContextProviders, kind: "assistant-context-provider", title: "Assistant context providers", owner: hostSlotOwner() }),
+  assistantPromptStarters: defineStudioSlot({ id: studioSlotIds.assistantPromptStarters, kind: "assistant-prompt-starter", title: "Assistant prompt starters", owner: hostSlotOwner() }),
+  assistantPromptActions: defineStudioSlot({ id: studioSlotIds.assistantPromptActions, kind: "assistant-prompt-action", title: "Assistant prompt actions", owner: hostSlotOwner() }),
+  assistantCapabilities: defineStudioSlot({ id: studioSlotIds.assistantCapabilities, kind: "assistant-capability", title: "Assistant capabilities", owner: hostSlotOwner() }),
+  assistantActions: defineStudioSlot({ id: studioSlotIds.assistantActions, kind: "assistant-action", title: "Assistant actions", owner: hostSlotOwner() }),
+  assistantToolSlots: defineStudioSlot({ id: studioSlotIds.assistantToolSlots, kind: "assistant-tool-slot", title: "Assistant tool slots", owner: hostSlotOwner() }),
+  assistantToolContracts: defineStudioSlot({ id: studioSlotIds.assistantToolContracts, kind: "assistant-tool-contract", title: "Assistant tool contracts", owner: hostSlotOwner() }),
+  assistantResultRenderers: defineStudioSlot({ id: studioSlotIds.assistantResultRenderers, kind: "assistant-result-renderer", title: "Assistant result renderers", owner: hostSlotOwner() }),
+  assistantResultControls: defineStudioSlot({ id: studioSlotIds.assistantResultControls, kind: "assistant-result-control", title: "Assistant result controls", owner: hostSlotOwner() }),
   workflowDesignerNodeRenderers: defineStudioSlot({ id: studioSlotIds.workflowDesignerNodeRenderers, kind: "workflow-designer-node-renderer", title: "Workflow designer node renderers", owner: hostSlotOwner() }),
   workflowDesignerToolboxItems: defineStudioSlot({ id: studioSlotIds.workflowDesignerToolboxItems, kind: "workflow-designer-toolbox-item", title: "Workflow designer toolbox items", owner: hostSlotOwner() }),
   workflowDesignerPanels: defineStudioSlot({ id: studioSlotIds.workflowDesignerPanels, kind: "workflow-designer-panel", title: "Workflow designer panels", owner: hostSlotOwner() }),
@@ -2060,20 +2060,20 @@ export interface StudioDashboardWidgetRegistry extends Omit<StudioContributionRe
   add<TSnapshot = unknown, TSettings = unknown>(contribution: StudioDashboardWidgetContribution<TSnapshot, TSettings>): void;
 }
 
-export interface StudioWeaverPromptDispatcher {
-  dispatchPrompt(request: StudioWeaverPromptRequest): void;
-  onPrompt(listener: (request: StudioWeaverPromptRequest) => void): () => void;
+export interface StudioAssistantPromptDispatcher {
+  dispatchPrompt(request: StudioAssistantPromptRequest): void;
+  onPrompt(listener: (request: StudioAssistantPromptRequest) => void): () => void;
   /** Publishes the completed outcome of a correlated prompt back to interested callers. */
-  publishPromptResult(result: StudioWeaverPromptResult): void;
+  publishPromptResult(result: StudioAssistantPromptResult): void;
   /** Subscribes to correlated prompt results. Returns an unsubscribe function. */
-  onPromptResult(listener: (result: StudioWeaverPromptResult) => void): () => void;
+  onPromptResult(listener: (result: StudioAssistantPromptResult) => void): () => void;
 }
 
-export type StudioAiPromptDispatcher = StudioWeaverPromptDispatcher;
+export type StudioAiPromptDispatcher = StudioAssistantPromptDispatcher;
 
 /**
- * Observable availability of the AI provider backing Weaver surfaces. The host reports the latest state
- * (from the Weaver bootstrap's provider status); modules subscribe to gate provider-dependent affordances
+ * Observable availability of the AI provider backing assistant surfaces. The host reports the latest state
+ * (from the assistant bootstrap's provider status); modules subscribe to gate provider-dependent affordances
  * — e.g. disabling an AI-only action with an explanatory tooltip when the provider is not configured.
  * Defaults to available so affordances stay enabled until the host reports otherwise.
  */
@@ -2085,8 +2085,8 @@ export interface StudioAiProviderAvailability {
   subscribe(listener: (available: boolean) => void): () => void;
 }
 
-/** Compatibility facade: contribution registration is exclusively on api.weaver. */
-export type StudioAiContributionApi = StudioWeaverPromptDispatcher;
+/** Compatibility facade: contribution registration is exclusively on api.assistant. */
+export type StudioAiContributionApi = StudioAssistantPromptDispatcher;
 
 export interface ElsaStudioHostContext extends StudioEndpointContext {
   hostVersion: string;
@@ -2423,7 +2423,7 @@ export interface ElsaStudioModuleApi {
   /** Optional on older hosts. Modules register tailored root cause messages for specific incident types. */
   readonly incidentRootCauseProviders?: StudioContributionRegistry<StudioIncidentRootCauseProviderContribution>;
   readonly settingEditors: StudioContributionRegistry<StudioSettingEditorContribution>;
-  readonly weaver: StudioWeaverRegistry;
+  readonly assistant: StudioAssistantRegistry;
   readonly workflowDesigner: {
     readonly nodeRenderers: StudioContributionRegistry<unknown>;
     readonly toolboxItems: StudioContributionRegistry<unknown>;
@@ -2486,8 +2486,8 @@ export function createDashboardWidgetRegistry(options: Pick<CreateStudioContribu
 
 /** Shared prompt transport while contribution producers migrate from the legacy AI facade. */
 export function createAiContributionApi(): StudioAiContributionApi {
-  const listeners = new Set<(request: StudioWeaverPromptRequest) => void>();
-  const results = new Set<(result: StudioWeaverPromptResult) => void>();
+  const listeners = new Set<(request: StudioAssistantPromptRequest) => void>();
+  const results = new Set<(result: StudioAssistantPromptResult) => void>();
   return {
     dispatchPrompt(request) { for (const listener of listeners) listener(request); },
     onPrompt(listener) { listeners.add(listener); return () => listeners.delete(listener); },
@@ -2496,7 +2496,7 @@ export function createAiContributionApi(): StudioAiContributionApi {
   };
 }
 
-export function createWeaverRegistry(options: Pick<CreateStudioContributionRegistryOptions<unknown>, "hostPolicy"> = {}): StudioWeaverRegistry {
+export function createAssistantRegistry(options: Pick<CreateStudioContributionRegistryOptions<unknown>, "hostPolicy"> = {}): StudioAssistantRegistry {
   const prompts = createAiContributionApi();
   const listeners = new Set<(available: boolean) => void>();
   let available = true;
@@ -2508,15 +2508,15 @@ export function createWeaverRegistry(options: Pick<CreateStudioContributionRegis
       set(value) { if (value !== available) { available = value; for (const listener of listeners) listener(value); } },
       subscribe(listener) { listeners.add(listener); listener(available); return () => listeners.delete(listener); }
     },
-    contextProviders: createContributionRegistry<StudioWeaverContextProviderContribution>({ ...options, slot: studioSlots.weaverContextProviders }),
-    promptActions: createContributionRegistry<StudioWeaverPromptActionContribution>({ ...options, slot: studioSlots.weaverPromptActions }),
-    promptStarters: createContributionRegistry<StudioWeaverPromptStarterContribution>({ ...options, slot: studioSlots.weaverPromptStarters }),
-    capabilities: createContributionRegistry<StudioWeaverCapabilityContribution>({ ...options, slot: studioSlots.weaverCapabilities }),
-    actions: createContributionRegistry<StudioWeaverActionContribution>({ ...options, slot: studioSlots.weaverActions }),
-    toolSlots: createContributionRegistry<StudioWeaverToolSlotContribution>({ ...options, slot: studioSlots.weaverToolSlots }),
-    toolContracts: createContributionRegistry<StudioWeaverToolContractContribution>({ ...options, slot: studioSlots.weaverToolContracts }),
-    resultRenderers: createContributionRegistry<StudioWeaverResultRendererContribution>({ ...options, slot: studioSlots.weaverResultRenderers }),
-    resultControls: createContributionRegistry<StudioWeaverResultControlContribution>({ ...options, slot: studioSlots.weaverResultControls })
+    contextProviders: createContributionRegistry<StudioAssistantContextProviderContribution>({ ...options, slot: studioSlots.assistantContextProviders }),
+    promptActions: createContributionRegistry<StudioAssistantPromptActionContribution>({ ...options, slot: studioSlots.assistantPromptActions }),
+    promptStarters: createContributionRegistry<StudioAssistantPromptStarterContribution>({ ...options, slot: studioSlots.assistantPromptStarters }),
+    capabilities: createContributionRegistry<StudioAssistantCapabilityContribution>({ ...options, slot: studioSlots.assistantCapabilities }),
+    actions: createContributionRegistry<StudioAssistantActionContribution>({ ...options, slot: studioSlots.assistantActions }),
+    toolSlots: createContributionRegistry<StudioAssistantToolSlotContribution>({ ...options, slot: studioSlots.assistantToolSlots }),
+    toolContracts: createContributionRegistry<StudioAssistantToolContractContribution>({ ...options, slot: studioSlots.assistantToolContracts }),
+    resultRenderers: createContributionRegistry<StudioAssistantResultRendererContribution>({ ...options, slot: studioSlots.assistantResultRenderers }),
+    resultControls: createContributionRegistry<StudioAssistantResultControlContribution>({ ...options, slot: studioSlots.assistantResultControls })
   };
 }
 

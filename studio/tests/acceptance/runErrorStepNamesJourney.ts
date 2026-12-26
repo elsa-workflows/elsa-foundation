@@ -57,7 +57,7 @@ export async function runErrorStepNamesJourney(page: Page, info: TestInfo, captu
   });
   definitions.push(created.definition.id);
 
-  // The form a refusal at publication uses: 'Name' (id). The kernel's stored message has the id alone.
+  // The form a refusal at publication uses: 'Name' (id). The engine's stored message has the id alone.
   const escaped = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   const named = (message: string | undefined, executableNodeId: string) => {
     expect(message, "The incident message names the step as authored, beside its node id").toMatch(

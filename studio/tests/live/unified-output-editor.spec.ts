@@ -1,8 +1,8 @@
 import { expect, test, type Page, type TestInfo } from "@playwright/test";
 import { writeFileSync } from "node:fs";
 import { signIn } from "./support/journey";
-import type { ActivityDefinitionDraftView, ActivityOutputContract } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/activity-definitions/activityDefinitionTypes";
-import type { ActivityNode } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/workflow-model/workflowTypes";
+import type { ActivityDefinitionDraftView, ActivityOutputContract } from "../../../modules/Workflows/studio/Elsa.Studio.Workflows/Client/src/activity-definitions/activityDefinitionTypes";
+import type { ActivityNode } from "../../../modules/Workflows/studio/Elsa.Studio.Workflows/Client/src/workflow-model/workflowTypes";
 import { activityEditorViews, expectSaved, openContractMember, openIssues } from "../workflowEditor";
 
 test.skip(process.env.OUTPUT_EDITOR_VALIDATION !== "owned", "Requires an explicitly owned separate validation store.");

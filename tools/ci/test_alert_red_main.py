@@ -40,7 +40,7 @@ class AlertRedMainTests(unittest.TestCase):
 
     def test_every_nightly_job_reaches_an_alert(self):
         """A job that runs on the schedule is needed by its workflow's alert, directly or through another job."""
-        for name in ('ci', 'nightly', 'kernel'):
+        for name in ('ci', 'nightly', 'engine'):
             jobs = dict(re.findall(r'^  ([a-z][\w-]*):\n((?:(?:    .*)?\n)*)', (ROOT / f'.github/workflows/{name}.yml')
                                    .read_text().split('\njobs:\n', 1)[1], re.M))
             needs = {job: re.findall(r'[\w-]+', (re.search(r'^    needs: (.*)$', body, re.M) or ['', ''])[1])

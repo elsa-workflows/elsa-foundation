@@ -9,7 +9,7 @@ import type {
   ElsaStudioModuleApi,
   StudioModulesResponse,
   StudioNavigationContribution,
-  StudioWeaverPromptRequest,
+  StudioAssistantPromptRequest,
   StudioFeatureAreaContribution,
   StudioContributionAvailability,
   AuthProviderManager,
@@ -54,10 +54,10 @@ import {
 import { isNavigationItemActive, resolveActiveNavigationItem } from "./navigation/active";
 import { ShellFrame, phoneQuery } from "./shell/ShellFrame";
 import { useMediaQuery } from "./useMediaQuery";
-import { WeaverSurface } from "./weaver";
+import { AssistantSurface } from "./assistant";
 import "./styles.css";
-import { WeaverLauncher, createWeaverClient, type WeaverSessionIndicatorSession } from "./weaver";
-import "./weaver/weaver.css";
+import { AssistantLauncher, createAssistantClient, type AssistantSessionIndicatorSession } from "./assistant";
+import "./assistant/assistant.css";
 import { HostAuthContext } from "./auth/HostAuthContext";
 import { useWorkspaceTabs } from "./workspace/useWorkspaceTabs";
 import { WorkspaceNotice } from "./workspace/WorkspaceNotice";
@@ -90,18 +90,18 @@ function AppContent({ authManager,backendSession,connections,modules,manifest }:
   const [assistantOpen, setAssistantOpen] = useState(false);
   const [toastDurationPreference, setToastDurationPreference] = useState<ToastDurationPreference>(() => readToastDurationPreference());
   useNotificationScope(backendSession, notificationController, notificationStorage);
-  const [weaverSessions, setWeaverSessions] = useState<WeaverSessionIndicatorSession[]>([]);
-  const [incomingPrompt, setIncomingPrompt] = useState<(StudioWeaverPromptRequest & { id: string }) | null>(null);
-  const incomingPromptRef = useRef<(StudioWeaverPromptRequest & { id: string }) | null>(null);
+  const [assistantSessions, setAssistantSessions] = useState<AssistantSessionIndicatorSession[]>([]);
+  const [incomingPrompt, setIncomingPrompt] = useState<(StudioAssistantPromptRequest & { id: string }) | null>(null);
+  const incomingPromptRef = useRef<(StudioAssistantPromptRequest & { id: string }) | null>(null);
   const contentRef = useRef<HTMLElement>(null);
   const workspaceBaseId = useId();
   const runtimeConfig = getStudioRuntimeConfig();
   const shellBaseUrl = window.location.origin;
   const backendBaseUrl = backendSession.profile.baseUrl;
-  // Cross-surface prompt dispatch (e.g. an "Explain this workflow" action) opens the Weaver dock and forwards the prompt.
+  // Cross-surface prompt dispatch (e.g. an "Explain this workflow" action) opens the assistant dock and forwards the prompt.
   useEffect(() => {
     if (!api) return;
-    const unsubscribe = api.weaver.onPrompt(prompt => {
+    const unsubscribe = api.assistant.onPrompt(prompt => {
       const pending = incomingPromptRef.current;
       // React may batch synchronous dispatches before the dock consumes either. Explicitly
       // settle the displaced intent; this transport slot is not a durable prompt queue.
@@ -109,14 +109,14 @@ function AppContent({ authManager,backendSession,connections,modules,manifest }:
       incomingPromptRef.current = incoming;
       setAssistantOpen(true);
       setIncomingPrompt(incoming);
-      if (pending?.requestId && pending.requestId !== prompt.requestId) api.weaver.publishPromptResult({ requestId: pending.requestId, status: "cancelled", text: "" });
+      if (pending?.requestId && pending.requestId !== prompt.requestId) api.assistant.publishPromptResult({ requestId: pending.requestId, status: "cancelled", text: "" });
     });
     return () => {
       unsubscribe();
       const pending = incomingPromptRef.current;
       incomingPromptRef.current = null;
       setIncomingPrompt(null);
-      if (pending?.requestId) api.weaver.publishPromptResult({ requestId: pending.requestId, status: "cancelled", text: "" });
+      if (pending?.requestId) api.assistant.publishPromptResult({ requestId: pending.requestId, status: "cancelled", text: "" });
     };
   }, [api]);
 
@@ -132,22 +132,22 @@ function AppContent({ authManager,backendSession,connections,modules,manifest }:
     saveToastDurationPreference(preference);
   };
 
-  // Probe the Weaver provider once so provider-gated affordances (e.g. the workflow "Risks" action) can be
-  // disabled before the user opens the Weaver dock. "unavailable"/"disabled" mean the provider can deliver
-  // nothing; a failed probe is treated the same. The Weaver dock refreshes this on its own bootstrap.
+  // Probe the assistant provider once so provider-gated affordances (e.g. the workflow "Risks" action) can be
+  // disabled before the user opens the assistant dock. "unavailable"/"disabled" mean the provider can deliver
+  // nothing; a failed probe is treated the same. The assistant dock refreshes this on its own bootstrap.
   useEffect(() => {
     if (!api) return;
     let disposed = false;
-    if (evaluateBackendRequirements(api.backendSession,[{id:"elsa.api.weaver",contractVersion:"1"}]).state !== "available") {
-      api.weaver.providerAvailability.set(false);
+    if (evaluateBackendRequirements(api.backendSession,[{id:"elsa.api.assistant",contractVersion:"1"}]).state !== "available") {
+      api.assistant.providerAvailability.set(false);
       return;
     }
-    void createWeaverClient(api.backend).bootstrap()
+    void createAssistantClient(api.backend).bootstrap()
       .then(result => {
-        if (!disposed) api.weaver.providerAvailability.set(result.enabled && result.providerStatus !== "unavailable" && result.providerStatus !== "disabled");
+        if (!disposed) api.assistant.providerAvailability.set(result.enabled && result.providerStatus !== "unavailable" && result.providerStatus !== "disabled");
       })
       .catch(() => {
-        if (!disposed) api.weaver.providerAvailability.set(false);
+        if (!disposed) api.assistant.providerAvailability.set(false);
       });
     return () => { disposed = true; };
   }, [api]);
@@ -418,7 +418,7 @@ function AppContent({ authManager,backendSession,connections,modules,manifest }:
         onNavigate={navigateTo}
         backendAction={<ShellContributions api={api} modules={modules} placement="connection" navigate={navigateTo}/>}
         enabledFeatures={enabledFeatures}
-        assistantAction={evaluateBackendRequirements(backendSession,[{id:"elsa.api.weaver",contractVersion:"1"}]).state === "available" ? <WeaverLauncher open={assistantOpen} sessions={weaverSessions} onClick={() => setAssistantOpen(current => !current)} /> : null}
+        assistantAction={evaluateBackendRequirements(backendSession,[{id:"elsa.api.assistant",contractVersion:"1"}]).state === "available" ? <AssistantLauncher open={assistantOpen} sessions={assistantSessions} onClick={() => setAssistantOpen(current => !current)} /> : null}
         notificationAction={<NotificationCenter navigate={navigateTo} toastDurationPreference={toastDurationPreference} onToastDurationPreferenceChange={updateToastDurationPreference} />}
         accountAction={<UserMenu />}
         contentRef={contentRef}
@@ -468,7 +468,7 @@ function AppContent({ authManager,backendSession,connections,modules,manifest }:
         />
       </ShellFrame>
       {assistantOpen ? (
-        <WeaverSurface key={registryGeneration} api={api!} surface={{ route: path }} variant="dock" onClose={() => setAssistantOpen(false)} onSessionIndicatorChange={setWeaverSessions} incomingPrompt={incomingPrompt} onPromptConsumed={consumeIncomingPrompt} />
+        <AssistantSurface key={registryGeneration} api={api!} surface={{ route: path }} variant="dock" onClose={() => setAssistantOpen(false)} onSessionIndicatorChange={setAssistantSessions} incomingPrompt={incomingPrompt} onPromptConsumed={consumeIncomingPrompt} />
       ) : null}
     </>
   );

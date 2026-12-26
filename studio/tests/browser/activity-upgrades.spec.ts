@@ -3,7 +3,7 @@ import type {
   ActivityUpgradeApplyReceipt,
   ActivityUpgradeApplyResult,
   ActivityUpgradePlan
-} from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/activity-upgrades/activityUpgradeTypes";
+} from "../../../modules/Workflows/studio/Elsa.Studio.Workflows/Client/src/activity-upgrades/activityUpgradeTypes";
 
 const upgrades = "/workflows/activity-definitions/upgrades";
 

@@ -200,7 +200,7 @@ to another part, such as a folder or view, starts with an empty list. The page i
 Without the hook, keep the last good items while a refresh fails: the page then reports the error above them.
 Clear the items when the user lost access to them: `useStudioListError` tells for a React Query result, and forgets what was loaded before.
 Apply a successful action to the local items before refreshing, so that a failed refresh can't show the old state. Omit `create` when the user may not create.
-The [Weather sample](../../extensions/Samples.WeatherForecast/studio/Elsa.Studio.Samples.WeatherForecast/Client/src/module.tsx)
+The [Weather sample](../../modules/Samples.WeatherForecast/studio/Elsa.Studio.Samples.WeatherForecast/Client/src/module.tsx)
 is the smallest complete module, and Connections adds search, creation and details.
 
 The page has no sorting yet.
@@ -253,7 +253,7 @@ A section that lists entries, such as package feeds, shows them in a `StudioSect
 Saving keeps the user on the page. After a successful save, let `onSave` confirm it with `api.notifications.notify`.
 On a page with `save`, when a value prevents the save, pass that field's `error` to its `StudioField`: the page then moves the focus to the first such field.
 The breadcrumb leads back to the list. Call `useStudioUnsavedChanges({ dirty, saving, dialogs, subject })`
-of the SDK in the page: every way out, the breadcrumb included, then asks before it discards changes. The [secret page](../../extensions/Secrets/studio/Elsa.Studio.Secrets/Client/src/SecretEditorPage.tsx)
+of the SDK in the page: every way out, the breadcrumb included, then asks before it discards changes. The [secret page](../../modules/Secrets/studio/Elsa.Studio.Secrets/Client/src/SecretEditorPage.tsx)
 shows the parts together.
 
 ## An editor page
@@ -308,7 +308,7 @@ opens the tab and then kept, also when the user selects something else: give it 
 tab's `count` shows how many items it has, also when there are none. `subject` puts the name of the selection at the top of the panel,
 `menu` holds the less used actions on it, and `notice` shows what matters on every tab. Leave the
 `palette` out when the item can't be changed. The
-[task form editor](../../extensions/UserTasks/studio/Elsa.Studio.UserTasks/Client/src/FormDesigner.tsx) shows the parts together.
+[task form editor](../../modules/UserTasks/studio/Elsa.Studio.UserTasks/Client/src/FormDesigner.tsx) shows the parts together.
 
 ## Page parts
 
@@ -544,4 +544,4 @@ It supplies configuration authoring only. The normal backend preview/apply flow 
 
 Without one matching editor, or if an editor throws, Studio uses the backend's generic configuration fields and
 preserves saved values. The registry is optional so modules also work with older hosts. Use the public SDK and
-shared UI components; see the existing [configuration form](../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/triggers/ConfigurationForm.tsx).
+shared UI components; see the existing [configuration form](../../modules/Workflows/studio/Elsa.Studio.Workflows/Client/src/triggers/ConfigurationForm.tsx).

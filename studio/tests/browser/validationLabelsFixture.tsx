@@ -1,21 +1,21 @@
 import React, { useState } from "react";
 import { createEndpointContext } from "@elsa-workflows/studio-sdk";
 import { StudioEditorPage } from "@elsa-workflows/studio-ui";
-import { useTestRunObservation } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/test-runs/useTestRunObservation";
-import { TestRunPanel } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/test-runs/TestRunPanel";
+import { useTestRunObservation } from "../../../modules/Workflows/studio/Elsa.Studio.Workflows/Client/src/test-runs/useTestRunObservation";
+import { TestRunPanel } from "../../../modules/Workflows/studio/Elsa.Studio.Workflows/Client/src/test-runs/TestRunPanel";
 import {
   createValidationActivityLabels,
   humanizeValidationErrors
-} from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/validation/validationActivityLabels";
-import { toEditorIssues } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/validation/validationIssues";
-import { flowchartStructureKind } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/workflow-model/flowchartStartNode";
+} from "../../../modules/Workflows/studio/Elsa.Studio.Workflows/Client/src/validation/validationActivityLabels";
+import { toEditorIssues } from "../../../modules/Workflows/studio/Elsa.Studio.Workflows/Client/src/validation/validationIssues";
+import { flowchartStructureKind } from "../../../modules/Workflows/studio/Elsa.Studio.Workflows/Client/src/workflow-model/flowchartStartNode";
 import type {
   ActivityCatalogItem,
   ActivityNode,
   ValidationError,
   WorkflowDraft,
   WorkflowTestRunView
-} from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/workflow-model/workflowTypes";
+} from "../../../modules/Workflows/studio/Elsa.Studio.Workflows/Client/src/workflow-model/workflowTypes";
 
 const writeLine: ActivityCatalogItem = {
   activityVersionId: "write-line-v1",

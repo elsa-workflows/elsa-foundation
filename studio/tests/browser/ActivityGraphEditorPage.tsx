@@ -1,11 +1,11 @@
 import React, { Suspense, lazy, useMemo, useRef, useState } from "react";
 import type { StudioActivityDefinitionImplementationEditorProps } from "@elsa-workflows/studio-sdk";
 import { StudioEditorPage, type StudioEditorPageProps, type StudioEditorView } from "@elsa-workflows/studio-ui";
-import { ActivityImplementationHostContext, type ActivityImplementationView } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/activity-definitions/activityImplementationHost";
-import { useSnapshotHistory } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/editor/useSnapshotHistory";
-import "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/editor/editorFrame.css";
+import { ActivityImplementationHostContext, type ActivityImplementationView } from "../../../modules/Workflows/studio/Elsa.Studio.Workflows/Client/src/activity-definitions/activityImplementationHost";
+import { useSnapshotHistory } from "../../../modules/Workflows/studio/Elsa.Studio.Workflows/Client/src/editor/useSnapshotHistory";
+import "../../../modules/Workflows/studio/Elsa.Studio.Workflows/Client/src/editor/editorFrame.css";
 
-const ActivityGraphImplementationEditor = lazy(() => import("../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/activity-definitions/graph/ActivityGraphImplementationEditor").then(module => ({ default: module.ActivityGraphImplementationEditor })));
+const ActivityGraphImplementationEditor = lazy(() => import("../../../modules/Workflows/studio/Elsa.Studio.Workflows/Client/src/activity-definitions/graph/ActivityGraphImplementationEditor").then(module => ({ default: module.ActivityGraphImplementationEditor })));
 
 /** The graph editor on an editor page, as the editor of reusable activities shows it, without the requests around a draft. */
 export function ActivityGraphEditorPage({ editor, views = [], ...page }: Pick<StudioEditorPageProps, "notice" | "secondaryAction" | "menu"> & {

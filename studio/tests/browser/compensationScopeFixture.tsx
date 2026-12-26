@@ -1,13 +1,13 @@
 import { useState } from "react";
 import type { Node } from "@xyflow/react";
-import { CompensationScopeDesigner } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/compensation/CompensationScopeDesigner";
+import { CompensationScopeDesigner } from "../../../modules/Workflows/studio/Elsa.Studio.Workflows/Client/src/compensation/CompensationScopeDesigner";
 import {
   compensationScopeStructureKind,
   readCompensationSteps,
   withCompensationSteps
-} from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/compensation/compensationScope";
-import type { WorkflowNodeData } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/workflow-model/workflowAdapter";
-import type { ActivityNode } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/workflow-model/workflowTypes";
+} from "../../../modules/Workflows/studio/Elsa.Studio.Workflows/Client/src/compensation/compensationScope";
+import type { WorkflowNodeData } from "../../../modules/Workflows/studio/Elsa.Studio.Workflows/Client/src/workflow-model/workflowAdapter";
+import type { ActivityNode } from "../../../modules/Workflows/studio/Elsa.Studio.Workflows/Client/src/workflow-model/workflowTypes";
 
 // Two reservations with handlers, then a confirmation that has none.
 const labels: Record<string, string> = {

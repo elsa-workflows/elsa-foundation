@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import type { ActivityNode } from "../../../extensions/Workflows/studio/Elsa.Studio.Workflows/Client/src/workflow-model/workflowTypes";
+import type { ActivityNode } from "../../../modules/Workflows/studio/Elsa.Studio.Workflows/Client/src/workflow-model/workflowTypes";
 
 for (const placement of ["root", "nested"] as const) {
   test(`Activity Definition opens the Sequence designer assigned to While.Body (${placement})`, async ({ page }, testInfo) => {

@@ -3,9 +3,9 @@ import { createNotificationController, createEndpointContext } from "@elsa-workf
 import { dialogs } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/dialogs";
 import { DialogHost } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/feedback/DialogHost";
 import { ToastHost } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/feedback/ToastHost";
-import { ConnectionsPage } from "../../../extensions/Connections/studio/Elsa.Studio.Connections/Client/src/ConnectionsPage";
+import { ConnectionsPage } from "../../../modules/Connections/studio/Elsa.Studio.Connections/Client/src/ConnectionsPage";
 import "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/styles.css";
-import "../../../extensions/Connections/studio/Elsa.Studio.Connections/Client/src/styles.css";
+import "../../../modules/Connections/studio/Elsa.Studio.Connections/Client/src/styles.css";
 
 const notifications = createNotificationController();
 const context = createEndpointContext(new URLSearchParams(window.location.search).get("backend") || window.location.origin);

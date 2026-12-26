@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>Elsa.Workflows.Engine.Simulation</RootNamespace>
+    <AssemblyName>Elsa.Workflows.Engine.Simulation</AssemblyName>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <ServerGarbageCollection>true</ServerGarbageCollection>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../TestSupport/Elsa.Workflows.Engine.TestSupport.csproj" />
+    <Using Include="Elsa.Workflows.Engine.TestSupport" />
+  </ItemGroup>
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <Compile Include="../Model/Checks/DirectApprovalWorkflow.cs" Link="DirectApprovalWorkflow.cs" />
+    <ProjectReference Include="../SampleActors/Elsa.Workflows.Engine.SampleActors.csproj" />
+    <ProjectReference Include="../Persistence/InMemory/Elsa.Workflows.Engine.Persistence.InMemory.csproj" />
+    <ProjectReference Include="../Model/TestActivities/Elsa.Workflows.Engine.Model.TestActivities.csproj" />
+    <ProjectReference Include="../../src/Model/Elsa.Workflows.Engine.Model.csproj" />
+    <ProjectReference Include="../../src/Elsa.Workflows.Engine/Elsa.Workflows.Engine.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <Using Include="Elsa.Workflows.Engine.Partitions" />
+    <Using Include="Elsa.Workflows.Engine.Durable" />
+    <Using Include="Elsa.Workflows.Engine.SampleActors" />
+  </ItemGroup>
+</Project>

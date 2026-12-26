@@ -126,7 +126,7 @@ export async function scopedExpressionReferencesJourney(page: Page, info: TestIn
     version: preflight.minimumVersion, reviewToken: preflight.reviewToken, idempotencyKey: crypto.randomUUID()
   });
 
-  // The kernel host keeps no activity input values (#5647): the consumer is Observe Text, and a Set Output after it hands
+  // The engine host keeps no activity input values (#5647): the consumer is Observe Text, and a Set Output after it hands
   // what it received to the workflow output Observed, which the run reads back.
   const line = await s.observer();
   const wrongText = "`Sum: ${args.Variable1}`";

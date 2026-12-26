@@ -1,6 +1,6 @@
 import {
   createEndpointContext,
-  createWeaverRegistry,
+  createAssistantRegistry,
   createContributionRegistry,
   createDashboardWidgetRegistry,
   registerActivityIcons,
@@ -58,8 +58,8 @@ export function createStudioRegistry(
   const featureAreas = createFeatureAreaRegistry(navigation, routes);
   const dashboardWidgets = createDashboardWidgetRegistry({hostPolicy});
   // One dispatcher/availability instance serves both names during producer migration.
-  const weaverRegistry = createWeaverRegistry({hostPolicy});
-  const ai = { dispatchPrompt: weaverRegistry.dispatchPrompt, onPrompt: weaverRegistry.onPrompt, publishPromptResult: weaverRegistry.publishPromptResult, onPromptResult: weaverRegistry.onPromptResult };
+  const assistantRegistry = createAssistantRegistry({hostPolicy});
+  const ai = { dispatchPrompt: assistantRegistry.dispatchPrompt, onPrompt: assistantRegistry.onPrompt, publishPromptResult: assistantRegistry.publishPromptResult, onPromptResult: assistantRegistry.onPromptResult };
 
   return {
     host: hostContext,
@@ -91,7 +91,7 @@ export function createStudioRegistry(
     workflowTestStimulusEditors: createContributionRegistry<RegistryItem<NonNullable<ElsaStudioModuleApi["workflowTestStimulusEditors"]>>>({ slot: studioSlots.workflowTestStimulusEditors,hostPolicy }),
     incidentRootCauseProviders: createContributionRegistry<RegistryItem<NonNullable<ElsaStudioModuleApi["incidentRootCauseProviders"]>>>({ slot: studioSlots.incidentRootCauseProviders,hostPolicy }),
     settingEditors: createContributionRegistry<RegistryItem<NonNullable<ElsaStudioModuleApi["settingEditors"]>>>({ slot: studioSlots.settingEditors,hostPolicy }),
-    weaver: weaverRegistry,
+    assistant: assistantRegistry,
     workflowDesigner: {
       nodeRenderers: createContributionRegistry({ slot: studioSlots.workflowDesignerNodeRenderers,hostPolicy }),
       toolboxItems: createContributionRegistry({ slot: studioSlots.workflowDesignerToolboxItems,hostPolicy }),

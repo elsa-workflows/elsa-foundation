@@ -1,0 +1,39 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><TargetFramework>net10.0</TargetFramework><IsTestProject>true</IsTestProject></PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Sqlite" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="xunit" />
+    <PackageReference Include="xunit.runner.visualstudio" PrivateAssets="all" />
+    <PackageReference Include="coverlet.collector" PrivateAssets="all" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\..\..\src\Design\Api\Elsa.Workflows.Design.Api.csproj" />
+    <ProjectReference Include="..\..\..\..\..\src\Design\Persistence\EntityFrameworkCore\Elsa.Workflows.Design.Persistence.EntityFrameworkCore.csproj" />
+    <ProjectReference Include="..\..\..\..\..\..\..\tests\Testing\Elsa.Testing.csproj" />
+    <ProjectReference Include="..\..\..\..\..\src\Publishing\Elsa.Workflows.Publishing\Elsa.Workflows.Publishing.csproj" />
+    <ProjectReference Include="..\..\..\..\..\..\..\foundation\Tasks\src\Core\Elsa.Tasks.Core.csproj" />
+    <ProjectReference Include="../../../../../../../foundation/Serialization/tests/Testing/Elsa.Serialization.Testing.csproj" />
+    <ProjectReference Include="..\..\..\..\..\..\..\foundation\Modularity\src\EntityFramework\Elsa.Modularity.EntityFramework.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- Fails any unordered Skip or Take (EF warning 10102) in this suite. -->
+    <Compile Include="..\..\..\..\..\..\..\foundation\Persistence\tests\EntityFramework\Tests\UnorderedRowLimitGuard.cs" Link="UnorderedRowLimitGuard.cs" />
+    <Compile Include="..\..\..\..\..\..\..\foundation\Persistence\tests\EntityFramework\Tests\TemporarySqliteDatabase.cs" Link="TemporarySqliteDatabase.cs" />
+    <!-- Arranges and asserts a newer-schema row that must report skew, not corruption. -->
+    <Compile Include="..\..\..\..\..\..\..\foundation\Persistence\tests\EntityFramework\Tests\EfSchemaVersionSkewTestSupport.cs" Link="EfSchemaVersionSkewTestSupport.cs" />
+    <!-- Injects provider failures, such as a deadlock wrapped by SQL Server's execution strategy. -->
+    <Compile Include="..\..\..\..\..\..\..\foundation\Persistence\tests\EntityFramework\Tests\ProviderFailures.cs" Link="ProviderFailures.cs" />
+    <!-- Excludes the finalization tables every module maps from own-table assertions. -->
+    <Compile Include="..\..\..\..\..\..\..\foundation\Persistence\tests\EntityFramework\Tests\EfSchemaFinalizationTestFilter.cs" Link="EfSchemaFinalizationTestFilter.cs" />
+    <!-- Updates and deletes rows whose LastModifiedAt is the concurrency token, shared with the native provider tests. -->
+    <Compile Include="..\..\..\Tests\Infrastructure\ConcurrencyTokenScenarios.cs" Link="ConcurrencyTokenScenarios.cs" />
+    <Compile Include="..\..\..\Tests\Infrastructure\VersionManagementScenarios.cs" Link="VersionManagementScenarios.cs" />
+    <Compile Include="..\..\..\Tests\Infrastructure\InMemoryDistributedLockProvider.cs" Link="InMemoryDistributedLockProvider.cs" />
+  </ItemGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="../../../../../../../foundation/Serialization/tests/HashVectors/workflow-library-binding-hash-vectors.json" LogicalName="S9WorkflowLibraryBindingVectors.json" />
+    <EmbeddedResource Include="../../../../../../../foundation/Serialization/tests/HashVectors/design-operation-hash-vectors.json" LogicalName="S9DesignOperationVectors.json" />
+    <EmbeddedResource Include="../../../../../../../foundation/Serialization/tests/HashVectors/nested-binding-hash-vectors.json" LogicalName="S9NestedBindingVectors.json" />
+  </ItemGroup>
+</Project>

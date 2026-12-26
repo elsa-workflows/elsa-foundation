@@ -1,7 +1,7 @@
 # How a workflow executes
 
 This walkthrough follows a published Native or Flowchart workflow from a Runtime API request to
-a committed activity in History. It covers the built-in Actor Foundation in Essentials
+a committed activity in History. It covers the workflow engine in Essentials
 and the stock Workbench source configuration. See the
 [published K13 default switch](https://github.com/elsa-workflows/elsa-foundation/issues/4229#issuecomment-7231238178).
 
@@ -30,9 +30,9 @@ even after a later publication changes the slot.
 A caller with workflow execution permission posts to
 `/runtime/workflows/executables/{artifactId}/execute`. The retained Runtime route selects the live
 publication in the shell's tenant, validates the workflow inputs and applies the start policy.
-It rechecks the publication before asking Actor Foundation to admit the start.
+It rechecks the publication before asking the workflow engine to admit the start.
 
-For a durable start, Actor Foundation records the initial message and its execution identity.
+For a durable start, the workflow engine records the initial message and its execution identity.
 The returned execution ID identifies that run. The admission result and the eventual workflow
 outcome are separate. Read the instance to learn whether the run is still active or has ended.
 
@@ -62,7 +62,7 @@ A client that may retry a start, for example after a timeout or a `429`, sends a
   included, so send the same body on every attempt. A retry after the workflow was republished is
   also refused with `409`, either as this conflict or as a stale publication. Read the first run by
   listing instances when that happens.
-- **Retention.** A key is remembered for the Actor Foundation receipt window, one hour by default.
+- **Retention.** A key is remembered for the workflow engine receipt window, one hour by default.
   After that window, the same key starts a new run.
 - **While the first attempt is in flight.** The attempts race for one receipt, and exactly one of
   them admits the run; every other attempt answers `Duplicate` with that run. An attempt can also
@@ -94,7 +94,7 @@ The owner reads the actor's committed state and eligible inbox messages. The Els
 invokes the Native execution model, which evaluates structured activities or Flowchart nodes.
 Depending on the model state, it can finish an activity, follow an edge, or record a wait.
 
-Actor Foundation commits the turn under the current ownership fence. The commit records the new
+The workflow engine commits the turn under the current ownership fence. The commit records the new
 state, consumed inbox messages, follow-up effects and journal entries together. A stale owner
 cannot commit a turn. Eligible messages and due work drive later turns, including after a restart.
 See the [ownership and fencing design](architecture/ownership-and-fencing.md).
@@ -120,7 +120,7 @@ records this path.
 
 | Host configuration | Workflow execution storage |
 | --- | --- |
-| Essentials SQLite and local Workbench | Embedded Actor Foundation with one process per database file. Persist the Actor and platform database files together when replacing a container. |
+| Essentials SQLite and local Workbench | Embedded workflow engine with one process per database file. Persist the Actor and platform database files together when replacing a container. |
 | Essentials PostgreSQL and Workbench Compose from source | A dedicated PostgreSQL Actor database, with separate module storage for definitions, publication material and identity. |
 
 Use the [Essentials workflow execution settings](../docker/profiles/essentials/README.md#workflow-execution)
@@ -132,12 +132,12 @@ cover both providers.
 
 | Part | Source |
 | --- | --- |
-| Shell selection, provider and ownership wiring | [In-process Actor hosting](../essentials/src/Workflows/Runtime/KernelInProcessHosting/WorkflowsRuntimeKernelInProcessHostingFeature.cs), [web composition](../essentials/src/Workflows/Runtime/KernelHosting/WorkflowsRuntimeKernelHostingFeature.cs) |
-| Runtime routes | [`WorkflowsRuntimeKernelRetainedApiFeature`](../essentials/src/Workflows/Runtime/KernelApi/WorkflowsRuntimeKernelRetainedApiFeature.cs) |
-| Published start and exact source selection | [`KernelPublishedRunDispatcher`](../essentials/src/Workflows/Runtime/KernelInProcessHosting/KernelPublishedRunDispatcher.cs) |
-| Elsa workflow turn | [Workflow actor](../essentials/src/Workflows/Runtime/WorkflowActor/README.md) and [Native model](../essentials/src/Workflows/Runtime/Native/Model/README.md) |
-| Ownership and durable commits | [Built-in Actor Foundation packages](../essentials/src/ActorFoundation/README.md) |
-| Retained History | [`KernelRuntimeHistoryReader`](../essentials/src/Workflows/Runtime/KernelApi/KernelRuntimeHistoryReader.cs) |
+| Shell selection, provider and ownership wiring | [In-process Actor hosting](../engine/src/Hosting/WorkflowsEngineHostingFeature.cs), [web composition](../modules/Workflows/src/Runtime/Hosting/WorkflowsRuntimeHostingFeature.cs) |
+| Runtime routes | [`WorkflowsRuntimeApiFeature`](../modules/Workflows/src/Runtime/Api/Elsa.Workflows.Runtime.Api/Runs/WorkflowsRuntimeApiFeature.cs) |
+| Published start and exact source selection | [`EnginePublishedRunDispatcher`](../engine/src/Hosting/EnginePublishedRunDispatcher.cs) |
+| Elsa workflow turn | [Engine model](../engine/src/Model/README.md) |
+| Ownership and durable commits | [Engine overview](../engine/README.md) |
+| Retained History | [`EngineRuntimeHistoryReader`](../modules/Workflows/src/Runtime/Api/Elsa.Workflows.Runtime.Api/Runs/EngineRuntimeHistoryReader.cs) |
 
 For workloads kept on the earlier runtime, see the
 [pinned Full compatibility deployment record](https://github.com/elsa-workflows/elsa-foundation/issues/4229#issuecomment-7232199720)

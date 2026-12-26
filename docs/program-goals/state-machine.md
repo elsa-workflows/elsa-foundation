@@ -4,7 +4,7 @@
 - **Area:** Generic StateMachine authoring, runtime integration and Studio inspection in Foundation.
 - **Steward:** Sipke.
 - **Product decisions:** [#3815](https://github.com/elsa-workflows/elsa-foundation/issues/3815#accepted-owner-decisions-4-november-2026) (OD1 to OD49).
-- **Kernel design:** [StateMachine on the kernel](../architecture/statemachine-on-the-kernel.md).
+- **Kernel design:** [StateMachine on the kernel](../architecture/statemachine-on-the-engine.md).
 - **Open work:** #3821 (execution), #3822 (hierarchy), #3823 (parallel), #3824 (Studio).
 
 ## Purpose and scope

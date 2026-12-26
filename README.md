@@ -6,10 +6,12 @@
 
 The repository contains the Elsa backend, Studio and extensions:
 
-- `essentials/`: built-in backend libraries, tests and build analyzers.
-- `server/apps/`: deployable backend hosts.
+- `foundation/<name>/`: what every module builds on, such as persistence, identity and expressions.
+- `engine/`: the workflow engine.
+- `modules/<name>/`: one folder per capability, with its backend, Studio screens and tests.
+- `hosts/`: the applications that put them together.
 - `studio/`: the Studio shell, shared UI, tests and frontend tooling.
-- `extensions/<capability>/`: optional backend implementations, tests and Studio components where present.
+- `tests/`: tests of the whole repository.
 
 Open `Elsa.Server.slnx` for the Server and backend extensions, or `studio/Elsa.Studio.slnx` for Studio.
 
@@ -41,8 +43,8 @@ Modules should stay opt-in. A shell composes only the capabilities it needs, and
 
 ## Start here
 
-- [Embed Elsa in a .NET app](extensions/Hosting/src/Elsa.Hosting/README.md), with the [HelloElsa sample](samples/HelloElsa)
-- The process entry point is [`server/apps/Elsa.Workbench.Host/Program.cs`](server/apps/Elsa.Workbench.Host/Program.cs); which features it composes is decided by [`server/apps/Elsa.Workbench.Host/shells.json`](server/apps/Elsa.Workbench.Host/shells.json).
+- [Embed Elsa in a .NET app](hosts/src/Hosting/Elsa.Hosting/README.md), with the [HelloElsa sample](samples/HelloElsa)
+- The process entry point is [`hosts/src/Elsa.Workbench.Host/Program.cs`](hosts/src/Elsa.Workbench.Host/Program.cs); which features it composes is decided by [`hosts/src/Elsa.Workbench.Host/shells.json`](hosts/src/Elsa.Workbench.Host/shells.json).
 - Use `Elsa.Workbench.Host` for local development. Deployment [Docker profiles](docker/profiles/README.md) derive from `Elsa.Foundation.Host`.
 - Follow [a workflow from API request to commit](docs/how-a-workflow-executes.md). If a run seems stuck, [compare the tests for activity waits, workflow suspension, and faults](docs/contributing/validation-matrix.md#where-can-i-find-a-focused-test).
 - [AGENTS.md](AGENTS.md) is the provider-neutral entrypoint for AI agents and engineers.
@@ -79,18 +81,18 @@ Management-client APIs are owned by their Elsa domains and can be composed direc
 `Elsa.Workbench` is a reference composition, not the implementation home of a server-wide management facade.
 
 The canonical areas are Workflow Design, Activity Design, Expressions, Publishing, Runtime, and
-[API Capabilities](essentials/src/Api/Capabilities/Elsa.Api.Capabilities/README.md). An authenticated client loads one shell-relative
+[API Capabilities](foundation/Api/src/Capabilities/Elsa.Api.Capabilities/README.md). An authenticated client loads one shell-relative
 `GET /capabilities` document, then follows the advertised domain links. Omitted domain features advertise no
 capability and expose no routes; endpoint-level action permissions remain authoritative.
 
-The [OpenAPI contract](essentials/tests/Architecture/Tests/Baselines/management-api.openapi.yaml) is the reference.
+The [OpenAPI contract](tests/Architecture/Tests/Baselines/management-api.openapi.yaml) is the reference.
 
 Workbench supports BPMN authoring and XML interchange. Elsa 4.0 cannot run BPMN processes: a workflow that contains one
 is refused when it is published ([ADR 0099](docs/adr/0099-clean-slate-execution-kernel.md)).
 
-Optional [managed external sign-in](extensions/Identity/src/Api/README.md)
+Optional [managed external sign-in](modules/Identity/src/ExternalAuthentication/Api/README.md)
 adds OIDC connections, explicit deployment overrides, prospective preview and guarded link/session administration.
-The [Studio module](extensions/Identity/studio/Elsa.Studio.Identity.ExternalAuthentication/README.md) consumes its
+The [Studio module](modules/Identity/studio/Elsa.Studio.Identity.ExternalAuthentication/README.md) consumes its
 capability and public SDK. Integrator provisioning policies assign existing saved Elsa roles to new users;
 subsequent sign-ins use those saved assignments.
 

@@ -61,5 +61,5 @@ policies in converted definitions; setting it false keeps native Elsa 4 rules. F
 binding yields null with the option enabled and `VF-UNDEF-001` with it disabled. The converter no longer rewrites
 expressions with `?? null`. The conversion report identifies the recorded choice.
 
-See the [converter guide](../../extensions/Elsa3/src/Mapping/README.md) and
+See the [converter guide](../../modules/Elsa3/src/Mapping/README.md) and
 [migration readiness](elsa3-migration-readiness.md) for unsupported declarations and built-in activity differences.

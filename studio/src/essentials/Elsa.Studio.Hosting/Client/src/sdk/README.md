@@ -39,19 +39,19 @@ Known host-owned Slot IDs:
 - `studio.setting-editors`
 - `studio.diagnostics`
 - `studio.diagnostics.widgets`
-- `studio.weaver.context-providers`
-- `studio.weaver.prompt-starters`
-- `studio.weaver.prompt-actions`
-- `studio.weaver.capabilities`
-- `studio.weaver.actions`
-- `studio.weaver.tool-slots`
-- `studio.weaver.tool-contracts`
-- `studio.weaver.result-renderers`
-- `studio.weaver.result-controls`
+- `studio.assistant.context-providers`
+- `studio.assistant.prompt-starters`
+- `studio.assistant.prompt-actions`
+- `studio.assistant.capabilities`
+- `studio.assistant.actions`
+- `studio.assistant.tool-slots`
+- `studio.assistant.tool-contracts`
+- `studio.assistant.result-renderers`
+- `studio.assistant.result-controls`
 
 A result renderer may present another module's results: set `resourceModuleIds` to the resource modules it presents,
 and the host matches the result's resource module against them instead of the renderer's own `moduleId` (unset keeps the
-previous match). A result control (`api.weaver.resultControls`) is the resource-owning module's interactive control for
+previous match). A result control (`api.assistant.resultControls`) is the resource-owning module's interactive control for
 a result type, such as a designer-history Undo of a change it applied; the host renders every matching control after
 the renderer, so a renderer from another package never needs the owning module's internals.
 
@@ -258,14 +258,14 @@ driver ID, and modes. This lets a module own both initial trigger data and later
 logical delivery without adding a workflow-activity switch to Studio. The host
 keeps retry IDs stable when a delivery response is uncertain.
 
-## Weaver Contributions
+## Assistant Contributions
 
-Studio modules can enrich Weaver through `api.weaver` without calling an external
-AI provider from the browser. Weaver is the visible assistant name and the
-name of the SDK surface (`api.weaver`, `StudioWeaver*`, `createWeaverRegistry`,
-`studioSlots.weaver*`) and of the wire names (`weaverScopes`,
-`workflows.weaver.*` ids). The prompt request's `agent` property is the one
-place that says agent: it asks for a named agent other than Weaver. Provider
+Studio modules can enrich the assistant through `api.assistant` without calling an external
+AI provider from the browser. Assistant is the name that users see and the
+name of the SDK surface (`api.assistant`, `StudioAssistant*`, `createAssistantRegistry`,
+`studioSlots.assistant*`) and of the wire names (`assistantScopes`,
+`workflows.assistant.*` ids). The prompt request's `agent` property is the one
+place that says agent: it asks for a named agent other than the assistant. Provider
 access, policy, redaction, approvals, execution, and audit stay in the
 Elsa.Server backend.
 
@@ -276,7 +276,7 @@ Register only declarative, scoped contributions:
 - `capabilities` describe what the module can help with, including risk and
   permission metadata.
 - `actions` describe reviewable proposal shapes for mutating work.
-- `toolSlots` group resource-aware Weaver tools by surface and invocation mode.
+- `toolSlots` group resource-aware assistant tools by surface and invocation mode.
 - `toolContracts` declare input, target, result, risk, permissions,
   availability, invocation modes, and renderer expectations.
 - `resultRenderers` render module-specific tool results inside the host-owned
@@ -290,10 +290,10 @@ Use stable IDs, set `moduleId` when the contribution belongs to a module, scope
 to every authenticated user. Mutating capabilities should use `review-required`,
 `destructive`, or `admin` risk and must be executed through backend proposals.
 
-## Weaver module participation (candidate)
+## Assistant module participation (candidate)
 
 Register context, prompt actions, capabilities, tool contracts, result renderers and, where the host offers them,
-result controls through `api.weaver`. A renderer contributed by one package for another module's results declares that
+result controls through `api.assistant`. A renderer contributed by one package for another module's results declares that
 module in `resourceModuleIds`; a control that only the resource-owning module can perform, such as a designer-history
 Undo of a change it applied, is that module's result control, so neither package needs the other's internals. `api.ai` remains a prompt-dispatch compatibility alias; its old contribution
 registries and `studio.ai.*` Slots have been removed. The SDK package re-exports the canonical

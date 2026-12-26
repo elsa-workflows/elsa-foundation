@@ -66,8 +66,8 @@ export async function blockPromotionJourney(page: Page, info: TestInfo, capture:
       }
       proof[`run-${started.workflowExecutionId}`] = instance ?? seen;
     }
-    // A step inside a reusable activity call reports the call's template root as its authored id, and the kernel host
-    // serves no layout to name it (#6704). Its parents lead to the call that ran it. The kernel host keeps no activity
+    // A step inside a reusable activity call reports the call's template root as its authored id, and the engine host
+    // serves no layout to name it (#6704). Its parents lead to the call that ran it. The engine host keeps no activity
     // input values (#5647), so the text each call passed to its body is not read back here.
     type Execution = { activityExecutionId: string; executableNodeId: string; authoredActivityId: string; activityType: string; status: string; parentActivityExecutionId: string | null };
     const executions = (await api<{ items: { execution: Execution }[] }>(`/runtime/workflows/instances/${started.workflowExecutionId}/activity-executions`)).items.map(item => item.execution);

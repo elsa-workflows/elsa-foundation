@@ -12,21 +12,29 @@ public static class ProjectGraphContractTests
 
     private static readonly (string Path, string Part)[] Cases =
     [
-        ("essentials/src/Workflows/Elsa.Workflows.csproj", Production),
-        ("essentials/tests/A/B/X.csproj", Test),
-        ("server/apps/Elsa.Workbench.Host/Elsa.Workbench.Host.csproj", Production),
-        ("extensions/A/src/X.csproj", Production),
-        ("extensions/A/src/Sub/X.csproj", Production),
-        ("extensions/A/tests/Sub/X.csproj", Test),
-        ("extensions/A/src/tests/X.csproj", Test),
-        ("extensions/A/studio/X.csproj", Outside),
-        ("extensions/A/studio/src/X.csproj", Outside),
-        ("extensions/A/studio/tests/X.csproj", Outside),
-        ("extensions/A/templates/src/X.csproj", Outside),
-        ("extensions/A/X.csproj", Outside),
+        ("foundation/A/src/X.csproj", Production),
+        ("foundation/A/tests/B/X.csproj", Test),
+        ("engine/src/A/X.csproj", Production),
+        ("engine/tests/A/X.csproj", Test),
+        ("modules/A/src/X.csproj", Production),
+        ("modules/A/src/Sub/X.csproj", Production),
+        ("modules/A/tests/Sub/X.csproj", Test),
+        ("modules/A/src/tests/X.csproj", Test),
+        ("hosts/src/A/X.csproj", Production),
+        ("hosts/tests/A/X.csproj", Test),
+        ("tests/Architecture/Tests/X.csproj", Test),
+        ("modules/A/studio/X.csproj", Outside),
+        ("modules/A/studio/src/X.csproj", Outside),
+        ("modules/A/studio/tests/X.csproj", Outside),
+        ("modules/A/templates/src/X.csproj", Outside),
+        ("modules/A/X.csproj", Outside),
         ("studio/src/X.csproj", Outside),
         ("tools/x/X.csproj", Outside),
         // The layouts of older commits, which the versioning calculator reads.
+        ("essentials/src/A/X.csproj", Production),
+        ("extensions/A/src/X.csproj", Production),
+        ("extensions/A/studio/src/X.csproj", Outside),
+        ("server/apps/A/X.csproj", Production),
         ("server/essentials/src/A/X.csproj", Production),
         ("server/essentials/tests/A/X.csproj", Test),
         ("apps/A/X.csproj", Production),
@@ -41,7 +49,7 @@ public static class ProjectGraphContractTests
             .ToArray();
         if (wrong.Length > 0)
             throw new InvalidOperationException($"RepoLayout disagrees with the repository layout: {string.Join("; ", wrong)}.");
-        if (RepoLayout.IsProjectPath("essentials/src/Workflows/README.md"))
+        if (RepoLayout.IsProjectPath("modules/Workflows/src/README.md"))
             throw new InvalidOperationException("RepoLayout.IsProjectPath takes a file that is not a project.");
 
         Console.WriteLine($"Project discovery contract passed: {Cases.Length} path cases.");

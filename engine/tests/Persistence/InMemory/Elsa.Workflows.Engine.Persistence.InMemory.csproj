@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <AssemblyName>Elsa.Workflows.Engine.Persistence.InMemory</AssemblyName>
+    <RootNamespace>Elsa.Workflows.Engine.Persistence.InMemory</RootNamespace>
+    <InvariantGlobalization>true</InvariantGlobalization>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../../src/Elsa.Workflows.Engine/Elsa.Workflows.Engine.csproj" />
+    <ProjectReference Include="../../../src/Contracts/Elsa.Workflows.Engine.Contracts.csproj" />
+    <InternalsVisibleTo Include="Elsa.Workflows.Engine.Model.Checks" />
+    <InternalsVisibleTo Include="Elsa.Workflows.Engine.Simulation" />
+  </ItemGroup>
+</Project>
