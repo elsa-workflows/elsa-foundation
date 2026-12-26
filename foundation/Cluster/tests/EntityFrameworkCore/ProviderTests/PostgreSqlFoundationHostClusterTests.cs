@@ -80,12 +80,10 @@ public sealed class PostgreSqlFoundationHostClusterTests(FoundationHostFeed feed
         foreach (var path in mapped)
             output.WriteLine($"Mapped: {path}");
 
-        // One copy each of the driver, EF Core and the EF persistence package. The engine assembly is the exception: Nuplane
-        // injects the engine package the ef-provider selection names into the module's graph, so a second copy of it is
-        // mapped beside the host's, and the module binds the host's by name. That the two
-        // hosts finalize and serve with it is what shows the second copy does no harm.
+        // One copy each of the driver, its EF engine, EF Core and the EF persistence package, although Nuplane acquires the
+        // engine package that the ef-provider selection names.
         Assert.All(
-            new[] { "Npgsql.dll", "Microsoft.EntityFrameworkCore.dll", "Microsoft.EntityFrameworkCore.Relational.dll", "Elsa.Persistence.EntityFramework.dll" },
+            new[] { "Npgsql.dll", "Npgsql.EntityFrameworkCore.PostgreSQL.dll", "Microsoft.EntityFrameworkCore.dll", "Microsoft.EntityFrameworkCore.Relational.dll", "Elsa.Persistence.EntityFramework.dll" },
             name => Assert.Single(mapped, path => Path.GetFileName(path) == name));
 
         Assert.Contains(Fixture, active, StringComparer.OrdinalIgnoreCase);

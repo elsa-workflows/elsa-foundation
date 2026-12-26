@@ -87,17 +87,17 @@ longer describes the host. Features still arrive from feeds: no EF module, EF fe
   `Elsa.Persistence.EntityFramework`, whose `EfModuleCatalog.Discover` matches `[EfModule]` by attribute type, so on a
   host that now carries its own copy, a module bound to a private one would be invisible to `dotnet elsa persistence`. A
   second EF Core would also bring a second engine closure into the process. The host therefore lists those assemblies
-  under `Nuplane:Loading:SharedAssemblies`, and declares EF Core, Abstractions and Relational under
+  under `Nuplane:Loading:SharedAssemblies`, and declares EF Core, Abstractions, Relational and the engines under
   `Nuplane:HostProvidedPackages` in every build (their versions are real in a source build too) and
   `Elsa.Persistence.EntityFramework` in a build with computed versions, the source build exempting it as it exempts
   every Elsa share. What keeps it to one copy today is that Nuplane never acquires a declared or `deps.json`-satisfied
   dependency, so a module's package graph holds none of them and resolves each from the host; a module that needs a
   newer EF Core is refused at reconciliation (`host-version-unsatisfied`) instead.
-- **What is not shared: the engines.** No module references one. `EfRelationalProviderBinding` binds it by name through
-  the host's `Elsa.Persistence.EntityFramework`, so it binds the host's. The `ef-provider` capability still has to be
-  selected, because Nuplane refuses a module that declares it while nothing selects it. The package the selection
-  injects is acquired as a root; for SQLite it carries no assembly, and for the other three its assembly is loaded into
-  the module's graph unused, its dependencies being the host's.
+- **The engines are shared too.** `EfRelationalProviderBinding` binds an engine by name through the host's
+  `Elsa.Persistence.EntityFramework`, so it binds the host's, and the workflow engine's packages reference the engines
+  directly, so they must see the same copy. The `ef-provider` capability still has to be selected, because Nuplane
+  refuses a module that declares it while nothing selects it. The package the selection injects is acquired as a root;
+  for SQLite it carries no assembly, so there is nothing to share, and for the other three its copy is skipped.
 - **Where Nuplane enforces it.** Since Nuplane `0.0.11-preview.94`
   ([#2150](https://github.com/elsa-workflows/elsa-foundation/issues/2150)) a share entry is honoured inside a
   host-integrated package graph too: a package's own copy of a shared assembly is skipped, whether it arrived as a
