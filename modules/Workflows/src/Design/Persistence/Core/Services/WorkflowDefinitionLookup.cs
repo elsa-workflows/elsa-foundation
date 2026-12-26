@@ -39,6 +39,6 @@ public sealed class WorkflowDefinitionLookup(IWorkflowDefinitionVersionStore ver
     public async Task<IEnumerable<WorkflowDefinitionVersionSummary>> ListVersions(string definitionId, CancellationToken cancellationToken = default)
     {
         var versions = await versionStore.ListByDefinitionAsync(definitionId, cancellationToken);
-        return versions.Select(e => new WorkflowDefinitionVersionSummary(e.Id, e.Version, e.CreatedAt));
+        return versions.Select(version => version.ToSummary());
     }
 }

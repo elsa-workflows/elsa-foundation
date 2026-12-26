@@ -183,7 +183,7 @@ public sealed partial class EfWorkflowDesignPersistenceTests
         await services.GetRequiredService<IAddWorkflowDefinitionCommand>().Execute(new("create"), new WorkflowDefinition { Id = "one", Name = "One" },
             new WorkflowDefinitionDraft { Id = "draft-one", WorkflowDefinitionId = "one", State = WorkflowDefinitionState.Empty with { Outputs = [new("total", "Total", new("Decimal"), null, "Total", null, false)] } }, [], []);
         var versionId = await services.GetRequiredService<IPromoteDraftToVersionCommand>().Execute(new("promote"), "draft-one", "1.0.0",
-            WorkflowDraftStateHash.Compute((await db.Drafts.AsNoTracking().SingleAsync()).StateSource));
+            WorkflowDraftStateHash.Compute((await db.Drafts.AsNoTracking().SingleAsync()).StateSource), restoredFromVersion: null);
         var clonedDraftId = await services.GetRequiredService<ICloneDraftFromVersionCommand>().Execute(new("clone"), versionId);
         var library = services.GetRequiredService<IWorkflowLibraryStore>();
 

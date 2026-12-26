@@ -43,10 +43,12 @@ public interface IPromoteDraftToVersionCommand
     /// writing anything, <see cref="WorkflowDraftChangedException"/> when the draft no longer has that content, and
     /// <see cref="DraftHasValidationErrorsException"/> when the Draft has unresolved validation errors.
     /// </summary>
+    /// <param name="restoredFromVersion">The number of the version that the Draft restores, which a new Version records.</param>
     Task<string> Execute(
         DesignOperationKey operationKey,
         string draftId,
         string? requestedVersion,
         string expectedStateHash,
+        string? restoredFromVersion,
         CancellationToken cancellationToken = default);
 }

@@ -449,7 +449,7 @@ public sealed class EfDeleteWorkflowDefinitionPermanentlyCommand(WorkflowsDesign
 
 public sealed class EfPromoteDraftToVersionCommand(WorkflowsDesignDbContext db, IPersistenceAccessContextAccessor access, IDesignAtomicWriter atomic, IPayloadSerializer serializer, IIdentityGenerator identities, IWorkflowDefinitionVersionStore versionStore, IWorkflowDefinitionVersionLayoutStore versionLayoutStore, IDistributedLockProvider? lockProvider = null, IInlineEventPublisher? inlineEvents = null) : EfDesignCommand(db, access, atomic), IPromoteDraftToVersionCommand
 {
-    public async Task<string> Execute(DesignOperationKey key, string draftId, string? requestedVersion, string expectedStateHash, CancellationToken ct = default)
+    public async Task<string> Execute(DesignOperationKey key, string draftId, string? requestedVersion, string expectedStateHash, string? restoredFromVersion, CancellationToken ct = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(expectedStateHash);
         Serializer = serializer;
@@ -467,7 +467,8 @@ public sealed class EfPromoteDraftToVersionCommand(WorkflowsDesignDbContext db, 
                 new PromoteDraftRequestMaterial(
                     draftId,
                     normalizedRequestedVersion is null ? "automatic" : "exact",
-                    normalizedRequestedVersion),
+                    normalizedRequestedVersion,
+                    restoredFromVersion),
                 [DesignPersistenceUnitNames.Versions, DesignPersistenceUnitNames.VersionLayouts],
                 async (_, token) =>
                 {
@@ -508,6 +509,7 @@ public sealed class EfPromoteDraftToVersionCommand(WorkflowsDesignDbContext db, 
                         Id = identities.Generate(),
                         TenantId = draft.TenantId,
                         SourceDraftId = draft.Id,
+                        RestoredFromVersion = restoredFromVersion,
                         StateSource = draft.StateSource,
                         State = draft.State,
                         CreatedAt = Now,
@@ -728,7 +730,8 @@ internal sealed record PermanentDeleteRequestMaterial(string DefinitionId);
 internal sealed record PromoteDraftRequestMaterial(
     string DraftId,
     string AssignmentMode,
-    string? RequestedVersion);
+    string? RequestedVersion,
+    string? RestoredFromVersion);
 
 internal sealed record SubmitWorkflowDefinitionRequestMaterial(
     string Name,

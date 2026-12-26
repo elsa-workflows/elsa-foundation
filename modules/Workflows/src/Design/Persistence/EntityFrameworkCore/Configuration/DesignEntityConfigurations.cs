@@ -92,6 +92,7 @@ internal static class DesignEntityConfigurations
         b.Property(x => x.SemVerSortKey).Metadata.SetAfterSaveBehavior(Microsoft.EntityFrameworkCore.Metadata.PropertySaveBehavior.Throw);
         b.Property(x => x.DefinitionId).Metadata.SetAfterSaveBehavior(Microsoft.EntityFrameworkCore.Metadata.PropertySaveBehavior.Throw);
         b.Property(x => x.SourceDraftId).Metadata.SetAfterSaveBehavior(Microsoft.EntityFrameworkCore.Metadata.PropertySaveBehavior.Throw);
+        b.Property(x => x.RestoredFromVersion).HasMaxLength(128).Metadata.SetAfterSaveBehavior(PropertySaveBehavior.Throw);
         b.Property(x => x.SourceCreatedAt).Metadata.SetAfterSaveBehavior(Microsoft.EntityFrameworkCore.Metadata.PropertySaveBehavior.Throw);
         b.Property(x => x.StateSource).Metadata.SetAfterSaveBehavior(Microsoft.EntityFrameworkCore.Metadata.PropertySaveBehavior.Throw);
         b.HasIndex(Stores.EfDesignSupport.ScopeKeyProperty, nameof(WorkflowDefinitionVersion.DefinitionIdLookupHash), nameof(WorkflowDefinitionVersion.SemVerSortKey))

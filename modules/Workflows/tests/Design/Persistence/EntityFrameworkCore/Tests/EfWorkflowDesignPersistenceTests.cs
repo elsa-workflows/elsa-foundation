@@ -1584,7 +1584,7 @@ public sealed partial class EfWorkflowDesignPersistenceTests
         await new EfAddWorkflowDefinitionCommand(db, accessor, writer, serializer, identities).Execute(new DesignOperationKey("add"), definition, draft, [new DesignMetadataRecord("root", 3, 4)], [new ActivityPresentationRecord("root", "Root", "Description")]);
         var versionStore = new EfWorkflowDefinitionVersionStore(db, serializer, new EfWorkflowDefinitionStore(db, accessor), accessor);
         var versionId = await new EfPromoteDraftToVersionCommand(db, accessor, writer, serializer, identities, versionStore, new EfWorkflowDefinitionVersionLayoutStore(db, accessor), new TestLockProvider())
-            .Execute(new DesignOperationKey("promote"), draft.Id, "1.0.0", await StoredDraftHashAsync(db, draft.Id));
+            .Execute(new DesignOperationKey("promote"), draft.Id, "1.0.0", await StoredDraftHashAsync(db, draft.Id), restoredFromVersion: null);
         var layout = await new EfWorkflowDefinitionVersionLayoutStore(db, accessor).FindByVersionIdAsync(versionId);
         Assert.NotNull(layout); Assert.Single(layout!.Records);
         Assert.Single(layout.ActivityPresentation);
@@ -1651,7 +1651,7 @@ public sealed partial class EfWorkflowDesignPersistenceTests
         var stateHash = await StoredDraftHashAsync(db, draft.Id);
 
         var conflict = await Assert.ThrowsAsync<WorkflowDefinitionVersionConflictException>(() =>
-            command.Execute(new DesignOperationKey("promote-conflict"), draft.Id, "1.0.0+build.7", stateHash));
+            command.Execute(new DesignOperationKey("promote-conflict"), draft.Id, "1.0.0+build.7", stateHash, restoredFromVersion: null));
 
         Assert.Equal("1.0.0+build.7", conflict.Version);
         Assert.Equal(
@@ -1672,10 +1672,10 @@ public sealed partial class EfWorkflowDesignPersistenceTests
         var versionStore = new EfWorkflowDefinitionVersionStore(db, serializer, new EfWorkflowDefinitionStore(db, accessor), accessor);
         var command = new EfPromoteDraftToVersionCommand(db, accessor, writer, serializer, identities, versionStore, new EfWorkflowDefinitionVersionLayoutStore(db, accessor), new TestLockProvider());
         var stateHash = await StoredDraftHashAsync(db, draft.Id);
-        await command.Execute(new DesignOperationKey("promote"), draft.Id, "1.0.0", stateHash);
+        await command.Execute(new DesignOperationKey("promote"), draft.Id, "1.0.0", stateHash, restoredFromVersion: null);
 
         await Assert.ThrowsAsync<WorkflowPromotionOperationConflictException>(() =>
-            command.Execute(new DesignOperationKey("promote"), draft.Id, "2.0.0", stateHash));
+            command.Execute(new DesignOperationKey("promote"), draft.Id, "2.0.0", stateHash, restoredFromVersion: null));
     }
 
     [Fact]
@@ -1824,7 +1824,7 @@ public sealed partial class EfWorkflowDesignPersistenceTests
         public Task<string> StoredHashAsync() => StoredDraftHashAsync(Db, DraftId);
 
         public Task<string> PromoteAsync(string operationKey, string expectedStateHash) =>
-            _command.Execute(new DesignOperationKey(operationKey), DraftId, requestedVersion: null, expectedStateHash);
+            _command.Execute(new DesignOperationKey(operationKey), DraftId, requestedVersion: null, expectedStateHash, restoredFromVersion: null);
 
         /// <summary>Stores other content into the draft, as a concurrent draft save would.</summary>
         public Task ChangeDraftAsync() =>
@@ -2178,12 +2178,13 @@ public sealed partial class EfWorkflowDesignPersistenceTests
 
         var versionStore = new EfWorkflowDefinitionVersionStore(db, serializer, new EfWorkflowDefinitionStore(db, accessor), accessor);
         await new EfPromoteDraftToVersionCommand(db, accessor, writer, serializer, identities, versionStore, new EfWorkflowDefinitionVersionLayoutStore(db, accessor), new TestLockProvider())
-            .Execute(new DesignOperationKey("parity-promote"), draft.Id, "1.0.0", await StoredDraftHashAsync(db, draft.Id));
+            .Execute(new DesignOperationKey("parity-promote"), draft.Id, "1.0.0", await StoredDraftHashAsync(db, draft.Id), restoredFromVersion: null);
         var expectedPromotionJson = JsonSerializer.Serialize(new
         {
             draftId = draft.Id,
             assignmentMode = "exact",
-            requestedVersion = "1.0.0"
+            requestedVersion = "1.0.0",
+            restoredFromVersion = (string?)null
         }, json);
         var promotionMarker = await db.Operations.SingleAsync(x => x.OperationKey == "parity-promote");
         Assert.Equal(PortableFingerprint("workflow.draft.promote.v1", expectedPromotionJson), promotionMarker.RequestFingerprint);
@@ -2570,7 +2571,7 @@ public sealed partial class EfWorkflowDesignPersistenceTests
             null!, access, writer, new TestSerializer(), new TestIdentity(), null!, null!, new TestLockProvider());
 
         var exception = await Assert.ThrowsAsync<WorkflowDefinitionVersionConflictException>(() => command.Execute(
-            new DesignOperationKey("promotion-unique-race"), "draft-1", "1.0.0", UnreadStateHash));
+            new DesignOperationKey("promotion-unique-race"), "draft-1", "1.0.0", UnreadStateHash, restoredFromVersion: null));
 
         Assert.Equal("draft-1", exception.DefinitionId);
     }
@@ -2589,7 +2590,7 @@ public sealed partial class EfWorkflowDesignPersistenceTests
             null!, access, new ThrowingAtomicWriter(providerFailure), new TestSerializer(), new TestIdentity(), null!, null!, new TestLockProvider());
 
         var exception = await Assert.ThrowsAsync<DesignPersistenceException>(() => command.Execute(
-            new DesignOperationKey("promotion-generated-id-race"), "draft-1", "1.0.0", UnreadStateHash));
+            new DesignOperationKey("promotion-generated-id-race"), "draft-1", "1.0.0", UnreadStateHash, restoredFromVersion: null));
 
         Assert.Same(providerFailure, exception);
     }
@@ -2627,7 +2628,7 @@ public sealed partial class EfWorkflowDesignPersistenceTests
             null!, access, new ThrowingAtomicWriter(providerFailure), new TestSerializer(), new TestIdentity(), null!, null!, new TestLockProvider());
 
         var exception = await Assert.ThrowsAsync<DesignPersistenceException>(() => command.Execute(
-            new DesignOperationKey("promotion-provider-failure"), "draft-1", "1.0.0", UnreadStateHash));
+            new DesignOperationKey("promotion-provider-failure"), "draft-1", "1.0.0", UnreadStateHash, restoredFromVersion: null));
 
         Assert.Same(providerFailure, exception);
     }

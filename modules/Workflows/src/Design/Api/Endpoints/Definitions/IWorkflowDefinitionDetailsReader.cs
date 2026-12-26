@@ -100,7 +100,7 @@ public sealed class WorkflowDefinitionDetailsReader(
                     draft,
                     metadata?.Layout ?? [],
                     metadata?.ActivityPresentation ?? []),
-            versions.Select(e => new WorkflowDefinitionVersionSummary(e.Id, e.Version, e.CreatedAt))
+            versions.Select(version => version.ToSummary())
         );
         // Recorded last, once every check above has passed, for the built-in authorizer's next decision in this
         // request. With a library store the Read permission and organization checks ran through the request's
