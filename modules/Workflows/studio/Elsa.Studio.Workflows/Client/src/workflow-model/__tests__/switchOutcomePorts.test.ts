@@ -87,6 +87,15 @@ describe("structured Switch outcome ports", () => {
     const renamed = change(root, items(node).map((item, i) => i === 0 ? { ...item, match: "Approved" } : item));
     expect(wires(renamed).map(wire => wire.source.port).sort()).toEqual(["Approved", "Default", "Done"]);
   });
+  it.each([["missing", {}], ["null", { port: null }], ["blank", { port: " " }]])("treats a wire with a %s port as Done", (_, port) => {
+    const blank = subject([""]), root = graph(blank);
+    wires(root)[0].source = { nodeId: "switch", ...port } as { nodeId: string; port: string };
+    expect(flowchartEdges(root)[0].sourceHandle).toBe("Done");
+    const renamed = change(root, items(blank).map(item => ({ ...item, match: "Approved" })));
+    expect(wires(renamed).map(wire => [wire.id, wire.source.port])).toEqual([["case-wire", "Approved"], ["default-wire", "Default"]]);
+    expect(hasSwitchCaseOutgoingConnections(root, blank, 0)).toBe(true);
+    expect(wires(change(root, [])).map(wire => wire.id)).toEqual(["default-wire"]);
+  });
   it("leaves a BPMN flow without a condition alone when a blank case is renamed", () => {
     const blank = subject([""]), next = subject(["Accepted"]);
     const scope = createActivityNode(bpmnActivity, "process");
