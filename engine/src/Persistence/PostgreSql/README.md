@@ -33,7 +33,7 @@ Node composition and Generic Host lifetime for the workflow engine on PostgreSQL
   history. Timer and Cron start triggers require a schedule-actor host.
 
 The shipped store's tables come from the EF migrations of the `Engine` module, and its marker holds one format
-number, `StoreFormat.Shipped`. A host refuses a store with another number, with pending migrations, or with
+number, `StoreFormat.Current`. A host refuses a store with another number, with pending migrations, or with
 a missing or altered [worker index](../../../../docs/adr/0102-the-engine-uses-standard-ef-persistence-behind-one-storage-contract.md#worker-indexes).
 
 ## PostgreSQL operations
@@ -45,7 +45,7 @@ An owner can disappear without a word: its machine loses power, or its network d
 holds partition rows, and the next owner waits for them. The store has PostgreSQL end a transaction that idles for a lease
 (`idle_in_transaction_session_timeout`, set for the transaction only). That does not cover a transaction that is waiting for a lock
 at that moment. Turn on `client_connection_check_interval`, so that PostgreSQL notices a lost socket during a query too. The nightly check
-[`watchdog postgres stage=owner-exit`](../../../tests/Persistence/EntityFrameworkCore/Checks/ProviderWatchdog.cs) shows the difference.
+[`watchdog owner-exit`](../../../tests/Persistence/EntityFrameworkCore/Conformance/WatchdogChecks.cs) shows the difference.
 Its other sessions stay until TCP keepalive ends them, after two hours by default. They count towards `max_connections`, and a session
 lock that one of them holds stays taken. Lower `tcp_keepalives_idle` for a cluster.
 

@@ -73,7 +73,7 @@ internal static partial class EngineAuthoredEventChecks
                 var standaloneSend = await standalone.SendAsync(scope, new Contract.Target.Event("standalone"), "standalone-event",
                     "ignored", cancellationToken: token);
                 Check(standaloneSend is { Outcome: Contract.AdmissionOutcome.Accepted, Publication.EventId: "standalone-event" },
-                    "standalone PostgreSQL ingress supports public Event publication with the exact installed binding");
+                    "standalone ingress supports public Event publication with the exact installed binding");
 
                 async Task InstallAsync(string actorType)
                 {

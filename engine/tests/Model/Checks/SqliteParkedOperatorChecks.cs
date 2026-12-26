@@ -23,7 +23,7 @@ internal static partial class SqliteHostLifetimeChecks
             var requests = SqliteEmbeddedHosting.CreateRequests(file, "park-control-node", ParkKind);
             var ingress = await SqliteEmbeddedHosting.OpenFoundationWithOperatorsAsync(file, ParkKind,
                 (_, _, kind) => kind is Contract.Kinds.Terminate or Contract.Kinds.Delete, requests: requests, cancellationToken: token);
-            var store = new EfStore(() => OpenDb(file), postgres: false, fenceInBatch);
+            var store = new EfStore(() => OpenDb(file), fenceInBatch);
             await using var db = OpenDb(file);
             var plain = await AdmitAsync("plain", "throw-at-start");
             var delete = await AdmitAsync("delete", "plain");
@@ -88,9 +88,9 @@ internal static partial class SqliteHostLifetimeChecks
             while (!await db.Messages.AnyAsync(row => row.Target == largeDeleteActor && row.Kind == Kinds.Delete && !row.Done, token))
                 await Task.Delay(25, token);
             var observation = new QueryPlanObservation("octet_length(");
-            var probe = new EfStore(() => OpenDb(file, observation), postgres: false, fenceInBatch) { CommitSql = CommitSql.Owned };
+            var probe = new EfStore(() => OpenDb(file, observation), fenceInBatch);
             await probe.PrepareOwnerAsync(token);
-            probe.BindSqliteWorkerNode();
+            probe.BindWorkerNode();
             var probeFence = (await probe.TakeAsync(0, "park-page-plan", Defaults.Lease, token))!;
             var polled = await probe.PollAsync(0, probeFence.Epoch, TimeSpan.Zero, 20, token);
             Require(polled.Messages.Any(item => item.Message is { Id: "large-delete", Operator.RootParkFacts: { Page: { Rows: 2, Fits: false } } }) &&

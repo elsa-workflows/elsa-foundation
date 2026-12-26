@@ -37,18 +37,17 @@ internal static class WorkerReceiptCleanupChecks
             var probe = new HeldCleanup();
             var options = new DbContextOptionsBuilder<EngineDb>().AddInterceptors(probe.Commands, probe);
             if (postgres)
-                options.UseServer(Environment.GetEnvironmentVariable("ENGINE_PREVIEW_POSTGRES") ??
-                    throw new InvalidOperationException("Set a fresh private PostgreSQL database."));
+                options.UseServer(ServerDatabase.Connection);
             else
                 options.UseSqlite(new SqliteConnectionStringBuilder { DataSource = path!, Pooling = false }.ToString());
             var eventHost = new RootPublicEventHost(Kind);
-            EngineDb Open() => EngineDb.ForRoots(options.Options, eventHost);
-            var store = new EfStore(Open, postgres, inBatch) { CommitSql = CommitSql.Owned };
+            EngineDb Open() => new EngineDb(options.Options, eventHost);
+            var store = new EfStore(Open, inBatch);
             IWorkerJobStore jobs = store.WorkerJobs;
 
             await using (var db = Open())
             {
-                if (postgres) Check(await ServerDatabase.IsEmptyAsync(db, token), "PostgreSQL starts empty");
+                if (postgres) Check(await ServerDatabase.IsEmptyAsync(db, token), "the database starts empty");
                 await ProductStore.PrepareAsync(db, token);
 
                 await SeedReceiptsAsync(db, Tenant, "due", Due, 65, token);
@@ -73,7 +72,7 @@ internal static class WorkerReceiptCleanupChecks
 
             await store.PrepareOwnerAsync(token);
             var actor = new ProbeActor();
-            var roots = postgres ? store.BindWorkerNode(actor.Withholds) : store.BindSqliteWorkerNode(actor.Withholds);
+            var roots = store.BindWorkerNode(actor.Withholds);
             var adapter = new ActorAdapter(store.WorkerHeaders(roots), actor, store.RootSelfIssuer,
                 rootJobHandle: store.RootJobHandle, rootTimedJobClock: store.ReadRootTimedJobPublicationTimeAsync);
             var workerOptions = new WorkerOptions { Partitions = 1, Lease = TimeSpan.FromSeconds(40) };

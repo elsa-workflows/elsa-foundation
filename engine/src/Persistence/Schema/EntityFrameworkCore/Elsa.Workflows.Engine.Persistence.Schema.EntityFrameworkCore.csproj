@@ -4,6 +4,7 @@
   </PropertyGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="Elsa.Workflows.Engine.Persistence.Schema.Tests" />
+    <InternalsVisibleTo Include="Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.Conformance" />
     <InternalsVisibleTo Include="Elsa.Workflows.Engine.Hosting.Tests" />
     <InternalsVisibleTo Include="Elsa.Workflows.Engine.Persistence.EntityFrameworkCore" />
     <InternalsVisibleTo Include="Elsa.Workflows.Engine.Model.Checks" />

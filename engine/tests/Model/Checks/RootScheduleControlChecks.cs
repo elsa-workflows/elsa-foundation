@@ -41,10 +41,9 @@ internal static class RootScheduleControlChecks
         var sqlite = path is null ? null : new SqliteEmbeddedFoundation(path, node, Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor.ActorType);
         if (postgres)
         {
-            options.UseServer(Environment.GetEnvironmentVariable("ENGINE_PREVIEW_POSTGRES")
-                ?? throw new InvalidOperationException("Use a dedicated empty PostgreSQL qualification database."));
+            options.UseServer(ServerDatabase.Connection);
             await using var db = Open();
-            Require(await ServerDatabase.IsEmptyAsync(db, token), "the PostgreSQL qualification database is empty");
+            Require(await ServerDatabase.IsEmptyAsync(db, token), "the qualification database is empty");
             await ProductStore.PrepareAsync(Open, token, partitions: 2);
         }
         else
@@ -154,7 +153,7 @@ internal static class RootScheduleControlChecks
 
         EngineDb Open() => postgres
             ? PostgresPreviewHosting.CreateShippedContext(options.Options, Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor.ActorType)
-            : EngineDb.ForRoots(options.Options);
+            : new EngineDb(options.Options);
 
         async Task<bool> StoppedAsync()
         {

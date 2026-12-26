@@ -27,7 +27,7 @@ permissions:
 
 jobs:
   # The gate's four legs run side by side: these checks, the mutation sweep, the shipped SQLite host, and
-  # `engine-checks`, which the nightly run shares.
+  # `engine-checks`, which the nightly run repeats on every database server.
   engine-gate-checks:
     name: Engine gate, checks
     if: github.event_name == 'pull_request' || inputs.suite == 'gate'
@@ -250,7 +250,7 @@ jobs:
       DOTNET_CLI_TELEMETRY_OPTOUT: 'true'
       # Output folder of the check projects.
       BIN: bin/Release/net10.0
-      # Throwaway value for the job-scoped database service (the K5 PostgreSQL step).
+      # Throwaway value for the job-scoped database service (the cluster tests).
       PG_PASSWORD: engine
     services:
       postgres:
@@ -323,12 +323,15 @@ jobs:
             dotnet engine/tests/Simulation/$BIN/Elsa.Workflows.Engine.Simulation.dll --native-mutations --seeds 20000
           python3 tools/ci/mutation_gate.py --expect-total 7 -- dotnet engine/tests/Simulation/$BIN/Elsa.Workflows.Engine.Simulation.dll --node-lease-mutations
 
-      - name: Store conformance, in memory and EF on SQLite in both fence modes
+      - name: Store conformance, in memory and EF on SQLite
         run: |
           dotnet engine/tests/Persistence/InMemory.Checks/$BIN/Elsa.Workflows.Engine.Persistence.InMemory.Checks.dll semantic
           EFC="dotnet engine/tests/Persistence/EntityFrameworkCore/Conformance/$BIN/Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.Conformance.dll"
           $EFC sqlite --checked-fence semantic
-          $EFC sqlite --fence-in-batch semantic
+          $EFC sqlite semantic
+          $EFC sqlite --fence-ignores-count semantic-broken
+          $EFC sqlite stress 10 800
+          for check in version-take version-services node-formats commit-texts; do $EFC sqlite "$check"; done
           $EFC commit-group
 
       - name: Runtime conformance, built-in runtime
@@ -353,29 +356,6 @@ jobs:
           $SIM --host-drain-check
           $SIM --host-t12-check
 
-      # K5 on PostgreSQL: the hosted preview's lifetime, and two runtime processes with the wake signal at 4 and 1,024
-      # partitions. Each run gets its own new database; a failed run fails the step at the end.
-      - name: K5, PostgreSQL host lifetime and runtime cluster
-        env:
-          PG_PORT: ${{ job.services.postgres.ports[5432] }}
-          PG_ID: ${{ job.services.postgres.id }}
-        run: |
-          NAT=(dotnet "engine/tests/Model/Checks/$BIN/Elsa.Workflows.Engine.Model.Checks.dll")
-          failed=()
-          for run in "pg-preview-host-lifetime" "pg-runtime-cluster 4 wake" "pg-runtime-cluster 1024 wake" "pg-wake-sender" "pg-root-poll-plan"; do
-            db="k5_${run//[- ]/_}"
-            echo "::group::$run"
-            docker exec "$PG_ID" psql -U postgres -qc "CREATE DATABASE $db"
-            export ENGINE_PREVIEW_POSTGRES="Host=localhost;Port=$PG_PORT;Username=postgres;Password=$PG_PASSWORD;Database=$db;SSL Mode=Disable;GSS Encryption Mode=Disable"
-            read -ra arguments <<<"$run"
-            if ! "${NAT[@]}" "${arguments[@]}"; then
-              echo "::error::K5 PostgreSQL run failed: $run"
-              failed+=("$run")
-            fi
-            echo "::endgroup::"
-          done
-          if [ ${#failed[@]} -ne 0 ]; then printf 'failed: %s\n' "${failed[@]}"; exit 1; fi
-
       # Several host processes share the background jobs of one PostgreSQL database: spread, lost connection, kill, restart (#6993).
       - name: Background jobs in a cluster
         env:
@@ -385,14 +365,11 @@ jobs:
           dotnet restore "$tests" --locked-mode
           dotnet test "$tests" -c Release --no-restore --filter 'FullyQualifiedName~EngineWorkerClusterTests'
 
-      - name: Native model, smoke and cost
+      - name: Native model and smoke
         run: |
           NAT="dotnet engine/tests/Model/Checks/$BIN/Elsa.Workflows.Engine.Model.Checks.dll"
           $NAT smoke
           $NAT engine-http-waits
-          $NAT cost sqlite
-          $NAT sqlite-prepared-starts in-batch
-          $NAT engine-event-starts sqlite in-batch
           bash tools/ci/workflow-engine/check-sqlite-shipped.sh "engine/tests/Model/Checks/$BIN/Elsa.Workflows.Engine.Model.Checks.dll"
 
       - name: Graph engine corpus
@@ -456,47 +433,50 @@ jobs:
       - name: Runtime conformance at 4,096, built-in runtime
         run: dotnet engine/tests/Partitions/Checks/$BIN/Elsa.Workflows.Engine.Partitions.Checks.dll semantic --partitions 4096
 
-  engine-node-leases:
-    name: Engine nightly, locks between sessions
+  # One check at a time: they watch the locks, deadlocks and sessions of the whole server.
+  engine-store:
+    name: Engine nightly, store on ${{ matrix.database }}
     if: github.event_name == 'schedule' || inputs.suite == 'nightly'
     runs-on: ubuntu-latest
-    timeout-minutes: 30
-    env:
+    timeout-minutes: 45
+    # The jobs below that need a database server share these three settings.
+    strategy: &every-server
+      fail-fast: false
+      matrix:
+        include:
+          - &postgresql
+            database: PostgreSql
+            image: postgres:17
+            port: 5432
+            options: --tmpfs /var/lib/postgresql/data --health-cmd "pg_isready -U postgres"
+            server: Host=127.0.0.1;Username=postgres;Port=
+          - database: SqlServer
+            image: mcr.microsoft.com/mssql/server:2022-CU18-ubuntu-22.04
+            port: 1433
+            options: --health-cmd "/opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -P $MSSQL_SA_PASSWORD -Q 'SELECT 1'"
+            server: User Id=sa;TrustServerCertificate=True;Server=127.0.0.1,
+          - database: MySql
+            image: mysql:8.4
+            port: 3306
+            options: --tmpfs /var/lib/mysql --health-cmd "mysqladmin ping -h 127.0.0.1 --silent"
+            server: Server=127.0.0.1;User Id=root;Port=
+    env: &server-environment
       DOTNET_NOLOGO: 'true'
       DOTNET_CLI_TELEMETRY_OPTOUT: 'true'
       BIN: bin/Release/net10.0
-      # Throwaway values for the three job-scoped database services.
-      PG_PASSWORD: engine
-      MSSQL_PASSWORD: Engine_Model1
-      MYSQL_PASSWORD: engine
-    # Throwaway containers on tmpfs, with a free host port chosen for each service.
-    services:
-      postgres:
-        image: postgres:17
+      # Throwaway value for the job-scoped database service.
+      DATABASE_PASSWORD: Engine-1-password
+    services: &database-server
+      database:
+        image: ${{ matrix.image }}
+        # Each image reads its own variables.
         env:
-          POSTGRES_PASSWORD: ${{ env.PG_PASSWORD }}
-        ports: ['5432']
-        options: >-
-          --tmpfs /var/lib/postgresql/data
-          --health-cmd "pg_isready -U postgres" --health-interval 2s --health-timeout 5s --health-retries 30
-      mssql:
-        image: mcr.microsoft.com/mssql/server:2022-CU18-ubuntu-22.04
-        env:
+          POSTGRES_PASSWORD: ${{ env.DATABASE_PASSWORD }}
+          MYSQL_ROOT_PASSWORD: ${{ env.DATABASE_PASSWORD }}
+          MSSQL_SA_PASSWORD: ${{ env.DATABASE_PASSWORD }}
           ACCEPT_EULA: 'Y'
-          MSSQL_SA_PASSWORD: ${{ env.MSSQL_PASSWORD }}
-        ports: ['1433']
-        options: >-
-          --user root --tmpfs /var/opt/mssql
-          --health-cmd "SQLCMDPASSWORD=$MSSQL_SA_PASSWORD /opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -Q 'SELECT 1' -b -o /dev/null"
-          --health-interval 5s --health-timeout 5s --health-retries 30 --health-start-period 10s
-      mysql:
-        image: mysql:8.4
-        env:
-          MYSQL_ROOT_PASSWORD: ${{ env.MYSQL_PASSWORD }}
-        ports: ['3306']
-        options: >-
-          --tmpfs /var/lib/mysql
-          --health-cmd "MYSQL_PWD=$MYSQL_ROOT_PASSWORD mysqladmin ping -h 127.0.0.1 -uroot --silent" --health-interval 2s --health-timeout 5s --health-retries 30
+        ports: ['${{ matrix.port }}']
+        options: ${{ matrix.options }} --health-interval 2s --health-timeout 5s --health-retries 60
     steps:
       - uses: actions/checkout@v4
         with:
@@ -510,91 +490,60 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ~/.nuget/packages
-          key: ${{ runner.os }}-engine-nuget-${{ hashFiles('engine/tests/Persistence/EntityFrameworkCore/Checks/packages.lock.json') }}
+          key: ${{ runner.os }}-engine-nuget-${{ hashFiles('engine/tests/Persistence/EntityFrameworkCore/Conformance/packages.lock.json') }}
           restore-keys: |
             ${{ runner.os }}-engine-nuget-
 
       - name: Build
         run: |
-          dotnet restore engine/tests/Persistence/EntityFrameworkCore/Checks --locked-mode
-          dotnet build engine/tests/Persistence/EntityFrameworkCore/Checks -c Release --no-restore
+          dotnet restore engine/tests/Persistence/EntityFrameworkCore/Conformance --locked-mode
+          dotnet build engine/tests/Persistence/EntityFrameworkCore/Conformance -c Release --no-restore
 
-      # Every run goes ahead; the step fails at the end if any run's exit code was not 0.
-      - name: Fences, node leases, lock timeouts and the watchdog
+      # Every check runs; the step fails at the end if one of them failed.
+      - name: Store conformance, locks, lost connections and stress
+        shell: bash # with pipefail
         env:
-          PG_PORT: ${{ job.services.postgres.ports[5432] }}
-          MSSQL_PORT: ${{ job.services.mssql.ports[1433] }}
-          MYSQL_PORT: ${{ job.services.mysql.ports[3306] }}
+          DATABASE: ${{ matrix.database }}
+          SERVER: ${{ matrix.server }}${{ job.services.database.ports[matrix.port] }};Password=${{ env.DATABASE_PASSWORD }}
         run: |
-          CHECK=(dotnet "engine/tests/Persistence/EntityFrameworkCore/Checks/$BIN/Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.Checks.dll")
-          PG="Host=localhost;Port=$PG_PORT;Username=postgres;Password=$PG_PASSWORD;Database=engine"
-          MS="Server=localhost,$MSSQL_PORT;User Id=sa;Password=$MSSQL_PASSWORD;TrustServerCertificate=True;Database=engine"
-          MY="server=127.0.0.1;port=$MYSQL_PORT;database=engine;SslMode=Required"
+          checks=(semantic "--checked-fence semantic" "--fence-ignores-count semantic-broken" "stress 40 5000"
+            version-take version-services node-formats "commit-texts --max-distinct 20" pooled-session stalled-take
+            fence lock-order "node-leases mutual-takes" "node-leases heartbeats" "node-leases heartbeat-and-takes" "watchdog blocked-commit"
+            "lock-order broken" "node-leases mutual-takes broken")
+          case $DATABASE in
+            PostgreSql) checks+=("watchdog held-fence" "watchdog owner-exit" "watchdog owner-exit-unnoticed") ;;
+            SqlServer) checks+=(lock-timeout) ;;
+            MySql) checks+=(lock-timeout lease-cancellation) ;;
+          esac
+          log="$RUNNER_TEMP/check.log"
           failed=()
-          run() {
-            local check=$1 engine=$2 connection=$3
-            shift 3
-            local label="$check $engine $*"
-            echo "::group::$label"
-            if ! "${CHECK[@]}" "$check" "$engine" "$connection" "$@"; then
-              echo "::error::Failed: $label"
-              failed+=("$label")
+          for check in "${checks[@]}"; do
+            echo "::group::$check"
+            read -ra arguments <<<"$check"
+            if ! dotnet "engine/tests/Persistence/EntityFrameworkCore/Conformance/$BIN/Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.Conformance.dll" "${DATABASE,,}" "$SERVER" "${arguments[@]}" | tee "$log"; then
+              echo "::error::Failed: $check"
+              failed+=("$check")
+            elif [[ $check == stress* ]] && ! grep -Eq '[1-9][0-9]* connections killed' "$log"; then
+              echo "::error::The stress test lost no connection."
+              failed+=("$check")
             fi
             echo "::endgroup::"
-          }
-          # The store as built: no deadlock, every case, every engine.
-          for c in heartbeat mutual heartbeats; do
-            run nodelease postgres "$PG" case=$c expect=none
-            run nodelease sqlserver "$MS" case=$c expect=none
-            run nodelease sqlserver "$MS" case=$c rcsi=0 expect=none
-            run nodelease mysql "$MY" case=$c expect=none
           done
-          # The negatives that deadlock on SQL Server.
-          run nodelease sqlserver "$MS" case=heartbeat rcsi=0 mutation=subquery expect=deadlock
-          run nodelease sqlserver "$MS" case=mutual rcsi=0 mutation=subquery expect=deadlock
-          run nodelease sqlserver "$MS" case=mutual mutation=rr expect=deadlock
-          run nodelease sqlserver "$MS" case=mutual rcsi=0 mutation=rr expect=deadlock
-          run nodelease sqlserver "$MS" case=heartbeats rcsi=0 mutation=membership expect=deadlock
-          # The other engines: hold both owners' node records and force the mutual take.
-          run nodelease mysql "$MY" case=mutual mutation=rr-subquery expect=deadlock
-          run nodelease postgres "$PG" case=mutual mutation=share expect=deadlock
-          # A stale row refuses the whole fence, and overlapping commits queue instead of deadlocking.
-          for check in fence lockorder watchdog; do
-            run $check postgres "$PG" disposable=1
-            run $check sqlserver "$MS" disposable=1
-            run $check mysql "$MY" disposable=1
-          done
-          # The worker already holds the partition row: a cancelled commit frees it, and so does a killed process, but only
-          # when PostgreSQL checks for a lost connection.
-          run watchdog postgres "$PG" disposable=1 stage=owned-fence
-          run watchdog postgres "$PG" disposable=1 stage=owner-exit
-          run watchdog postgres "$PG" disposable=1 stage=owner-exit disconnect-check=off
-          run lockorder postgres "$PG" unordered=1
-          run locktimeout sqlserver "$MS"
-          run locktimeout mysql "$MY"
           if [ ${#failed[@]} -ne 0 ]; then printf 'failed: %s\n' "${failed[@]}"; exit 1; fi
 
   # The commands in tools/ci/workflow-engine/engine-checks.json, each on its own database. `Plan` in ci.yml fails when a
   # command is in no list and no workflow.
   engine-checks:
     name: Engine checks
+    if: github.event_name == 'pull_request' || inputs.suite == 'gate'
     runs-on: ubuntu-latest
     timeout-minutes: 45
-    env:
-      DOTNET_NOLOGO: 'true'
-      DOTNET_CLI_TELEMETRY_OPTOUT: 'true'
-      # Throwaway value for the job-scoped database service.
-      PG_PASSWORD: engine
-    services:
-      postgres:
-        image: postgres:17
-        env:
-          POSTGRES_PASSWORD: ${{ env.PG_PASSWORD }}
-        ports: ['5432']
-        options: >-
-          --tmpfs /var/lib/postgresql/data
-          --health-cmd "pg_isready -U postgres" --health-interval 2s --health-timeout 5s --health-retries 30
-    steps:
+    strategy:
+      matrix:
+        include: [*postgresql]
+    env: *server-environment
+    services: *database-server
+    steps: &engine-check-steps
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
@@ -620,267 +569,29 @@ jobs:
 
       - name: Run the checks that no other job names
         env:
-          PGHOST: 127.0.0.1
-          PGPORT: ${{ job.services.postgres.ports[5432] }}
-          PGUSER: postgres
-          PGPASSWORD: ${{ env.PG_PASSWORD }}
-        run: python3 tools/ci/engine_checks.py run
+          ENGINE_PREVIEW_DATABASE: ${{ matrix.database }}
+          ENGINE_PREVIEW_POSTGRES: ${{ matrix.server }}${{ job.services.database.ports[matrix.port] }};Password=${{ env.DATABASE_PASSWORD }}
+          NIGHTLY: ${{ (github.event_name == 'schedule' || inputs.suite == 'nightly') && '--nightly' || '' }}
+        run: python3 tools/ci/engine_checks.py run $NIGHTLY
 
-  # The workflow history chain runs birth, then restart and tenant in separate processes, on the store hosts use. One
-  # empty database per fence.
-  engine-postgres-history:
-    name: Engine nightly, PostgreSQL workflow history
+  engine-server-checks:
+    name: Engine nightly, checks on ${{ matrix.database }}
     if: github.event_name == 'schedule' || inputs.suite == 'nightly'
     runs-on: ubuntu-latest
-    timeout-minutes: 30
-    env:
-      DOTNET_NOLOGO: 'true'
-      DOTNET_CLI_TELEMETRY_OPTOUT: 'true'
-      BIN: bin/Release/net10.0
-      # Throwaway value for the job-scoped database service.
-      PG_PASSWORD: engine
-    services:
-      postgres:
-        image: postgres:17
-        env:
-          POSTGRES_PASSWORD: ${{ env.PG_PASSWORD }}
-        ports: ['5432']
-        options: >-
-          --tmpfs /var/lib/postgresql/data
-          --health-cmd "pg_isready -U postgres" --health-interval 2s --health-timeout 5s --health-retries 30
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-
-      - uses: actions/setup-dotnet@v4
-        with:
-          global-json-file: global.json
-
-      - name: Cache NuGet packages
-        uses: actions/cache@v4
-        with:
-          path: ~/.nuget/packages
-          key: ${{ runner.os }}-engine-nuget-${{ hashFiles('engine/tests/Model/Checks/packages.lock.json') }}
-          restore-keys: |
-            ${{ runner.os }}-engine-nuget-
-
-      - name: Build
-        run: |
-          dotnet restore engine/tests/Model/Checks --locked-mode
-          dotnet build engine/tests/Model/Checks -c Release --no-restore
-
-      # Each run on its own new database, under both fences; a failed run fails the step at the end.
-      - name: Root state, history, Park and tenant rules
-        if: ${{ !cancelled() }}
-        env:
-          PG_PORT: ${{ job.services.postgres.ports[5432] }}
-          PG_ID: ${{ job.services.postgres.id }}
-        run: |
-          failed=()
-          for check in "pg-root-state-family owned FENCE" "pg-shipped-history FENCE" "pg-root-park owned FENCE arrivals" "pg-root-park owned FENCE recovery" \
-              "pg-root-parked-operators owned FENCE" "tenant-run-rules postgres FENCE" "pg-root-retention owned FENCE" \
-              "pg-root-retirement owned FENCE" "pg-root-timer owned FENCE" "pg-discover-roots birth 0 FENCE"; do
-            for fence in checked in-batch; do
-              read -ra arguments <<<"${check/FENCE/$fence}"
-              db="root_$(tr -c 'a-z0-9\n' '_' <<<"${arguments[*]}")"
-              echo "::group::${arguments[*]}"
-              docker exec "$PG_ID" psql -U postgres -qc "CREATE DATABASE ${db:0:60}"
-              export ENGINE_PREVIEW_POSTGRES="Host=localhost;Port=$PG_PORT;Username=postgres;Password=$PG_PASSWORD;Database=${db:0:60};SSL Mode=Disable;GSS Encryption Mode=Disable"
-              if ! dotnet "engine/tests/Model/Checks/$BIN/Elsa.Workflows.Engine.Model.Checks.dll" "${arguments[@]}"; then
-                echo "::error::Run failed: ${arguments[*]}"
-                failed+=("${arguments[*]}")
-              fi
-              echo "::endgroup::"
-            done
-          done
-          if [ ${#failed[@]} -ne 0 ]; then printf 'failed: %s\n' "${failed[@]}"; exit 1; fi
-
-      # S7: the shipped format hosted as a host runs it.
-      # S9: the shipped HTTP wait runs under both fences, with one owner-transfer case for the held response.
-      - name: Shipped format
-        if: ${{ !cancelled() }}
-        env:
-          PG_PORT: ${{ job.services.postgres.ports[5432] }}
-          PG_ID: ${{ job.services.postgres.id }}
-        run: |
-          failed=()
-          for run in "pg-shipped-format" "shipped-child-workflows postgres in-batch" "shipped-delay-recovery postgres checked" "shipped-delay-recovery postgres in-batch" \
-              "engine-http-waits postgres checked" "engine-http-waits postgres in-batch" "pg-http-event-owner-loss in-batch" \
-              "playback-observations postgres" "long-history-reads postgres" "playback-writer-parity postgres" "terminal-output-encoding postgres" \
-              "pg-root-worker atomic-admission" "root-managed-schedules postgres in-batch" "root-auxiliary-owner postgres in-batch" \
-              "pg-protected-held-start" "pg-held-operator owned in-batch" "pg-preview-host-watchdog" "engine-event-starts postgres in-batch" "worker-index-startup postgres"; do
-            db="shipped_$(tr -c 'a-z0-9' '_' <<<"$run")"
-            echo "::group::$run"
-            docker exec "$PG_ID" psql -U postgres -qc "CREATE DATABASE ${db:0:60}"
-            export ENGINE_PREVIEW_POSTGRES="Host=localhost;Port=$PG_PORT;Username=postgres;Password=$PG_PASSWORD;Database=${db:0:60};SSL Mode=Disable;GSS Encryption Mode=Disable"
-            read -ra arguments <<<"$run"
-            if ! dotnet "engine/tests/Model/Checks/$BIN/Elsa.Workflows.Engine.Model.Checks.dll" "${arguments[@]}"; then
-              echo "::error::Shipped format run failed: $run"
-              failed+=("$run")
-            fi
-            echo "::endgroup::"
-          done
-          if [ ${#failed[@]} -ne 0 ]; then printf 'failed: %s\n' "${failed[@]}"; exit 1; fi
-
-
-      - name: Qualified worker assignments
-        if: ${{ !cancelled() }}
-        env:
-          PG_PORT: ${{ job.services.postgres.ports[5432] }}
-          PG_ID: ${{ job.services.postgres.id }}
-        run: |
-          failed=()
-          for check in worker-assignment-admission worker-result-owner-intake worker-result-bound-wake \
-              worker-grant-renewal worker-completion-staging worker-discovery-boundaries worker-receipt-cleanup \
-              qualified-parked-worker-result qualified-job-cascade migrated-worker-pair; do
-            for fence in checked in-batch; do
-              case "$check" in
-                worker-result-bound-wake) scenarios=(normal kill-queued kill-before kill-after dispose-held-turn contended-admission) ;;
-                worker-discovery-boundaries) scenarios=("" sparse) ;;
-                qualified-parked-worker-result) scenarios=(timely staged renewal broken-result) ;;
-                qualified-job-cascade) scenarios=(authored-boundary operator-retained attached-park attached-park-result) ;;
-                *) scenarios=("") ;;
-              esac
-              for scenario in "${scenarios[@]}"; do
-                db="qualified_${check//-/_}_${fence//-/_}${scenario:+_${scenario//-/_}}"
-                echo "::group::$check $fence ${scenario}"
-                docker exec "$PG_ID" psql -U postgres -qc "CREATE DATABASE $db"
-                export ENGINE_PREVIEW_POSTGRES="Host=localhost;Port=$PG_PORT;Username=postgres;Password=$PG_PASSWORD;Database=$db;SSL Mode=Disable;GSS Encryption Mode=Disable"
-                case "$check/$scenario" in
-                  qualified-job-cascade/authored-boundary) arguments=("$check" 1000 1 authored normal "$fence") ;;
-                  qualified-job-cascade/operator-retained) arguments=("$check" 1001 1 operator retained "$fence") ;;
-                  qualified-job-cascade/attached-park) arguments=("$check" 1001 1 operator park-attached "$fence") ;;
-                  qualified-job-cascade/attached-park-result) arguments=("$check" 1001 1 operator park-attached-result "$fence") ;;
-                  *)
-                    arguments=("$check" postgres "$fence")
-                    if [ -n "$scenario" ]; then arguments+=("$scenario"); fi
-                    ;;
-                esac
-                if ! dotnet "engine/tests/Model/Checks/$BIN/Elsa.Workflows.Engine.Model.Checks.dll" "${arguments[@]}"; then
-                  echo "::error::Qualified $check failed: $fence ${scenario}"
-                  failed+=("$check/$fence${scenario:+/$scenario}")
-                fi
-                echo "::endgroup::"
-              done
-            done
-          done
-          if [ ${#failed[@]} -ne 0 ]; then printf 'failed: %s\n' "${failed[@]}"; exit 1; fi
-
-  engine-mysql:
-    name: Engine nightly, MySQL provider
-    if: github.event_name == 'schedule' || inputs.suite == 'nightly'
-    runs-on: ubuntu-latest
-    timeout-minutes: 45
-    env:
-      BIN: bin/Release/net10.0
-      # EngineRun uses this test credential to disconnect only its MySQL worker sessions.
-      MYSQL_PASSWORD: engine
-    defaults:
-      run:
-        shell: bash
-    services:
-      mysql:
-        image: mysql:8.4
-        env:
-          MYSQL_ROOT_PASSWORD: ${{ env.MYSQL_PASSWORD }}
-        ports: ['3306']
-        options: >-
-          --tmpfs /var/lib/mysql
-          --health-cmd "mysqladmin ping -h 127.0.0.1 --silent" --health-interval 2s --health-timeout 5s --health-retries 30
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - uses: actions/setup-dotnet@v4
-        with:
-          global-json-file: global.json
-      - uses: actions/cache@v4
-        with:
-          path: ~/.nuget/packages
-          key: ${{ runner.os }}-engine-nuget-${{ hashFiles('engine/tests/Persistence/EntityFrameworkCore/Conformance/packages.lock.json', 'engine/tests/Persistence/EntityFrameworkCore/Checks/packages.lock.json') }}
-          restore-keys: |
-            ${{ runner.os }}-engine-nuget-
-      - name: Build provider runners
-        id: build
-        run: |
-          for project in engine/tests/Persistence/EntityFrameworkCore/Conformance engine/tests/Persistence/EntityFrameworkCore/Checks; do
-            dotnet restore "$project" --locked-mode
-            dotnet build "$project" -c Release --no-restore
-          done
-
-      - name: MySQL store conformance
-        env:
-          MYSQL_PORT: ${{ job.services.mysql.ports['3306'] }}
-        run: |
-          server="server=127.0.0.1;port=$MYSQL_PORT;uid=root;pwd=$MYSQL_PASSWORD;SslMode=Required"
-          failed=0
-          for writer in ef owned; do
-            for fence in checked-fence fence-in-batch; do
-              for run in semantic stalled-commit pooled-session; do
-                dotnet "engine/tests/Persistence/EntityFrameworkCore/Conformance/$BIN/Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.Conformance.dll" mysql "$server" "$run" "--$writer-commit" "--$fence" || failed=1
-              done
-            done
-          done
-          exit "$failed"
-
-      - name: MySQL owned commit under connection loss
-        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
-        env:
-          MYSQL_PORT: ${{ job.services.mysql.ports['3306'] }}
-        run: |
-          db="server=127.0.0.1;port=$MYSQL_PORT;database=engine_stress;SslMode=Required"
-          failed=0
-          for fence in checked batch; do
-            log="$RUNNER_TEMP/engine-mysql-stress-$fence.log"
-            dotnet "engine/tests/Persistence/EntityFrameworkCore/Checks/$BIN/Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.Checks.dll" stress mysql "$db" commit=owned "fence=$fence" seconds=40 messages=5000 | tee "$log" || failed=1
-            if ! grep -Eq '^SUMMARY .*\| kills [1-9][0-9]* \|' "$log"; then
-              echo "::error::No worker sessions were disconnected under fence=$fence"
-              failed=1
-            fi
-          done
-          exit "$failed"
+    timeout-minutes: 90
+    strategy: *every-server
+    env: *server-environment
+    services: *database-server
+    steps: *engine-check-steps
 
   engine-host:
     name: Engine nightly, host tests on ${{ matrix.database }}
     if: github.event_name == 'schedule' || inputs.suite == 'nightly'
     runs-on: ubuntu-latest
     timeout-minutes: 60
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - database: PostgreSql
-            image: postgres:17
-            port: 5432
-            options: --tmpfs /var/lib/postgresql/data --health-cmd "pg_isready -U postgres"
-            server: Host=127.0.0.1;Username=postgres;Port=
-          - database: SqlServer
-            image: mcr.microsoft.com/mssql/server:2022-CU18-ubuntu-22.04
-            port: 1433
-            options: --health-cmd "/opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -P $MSSQL_SA_PASSWORD -Q 'SELECT 1'"
-            server: User Id=sa;TrustServerCertificate=True;Server=127.0.0.1,
-          - database: MySql
-            image: mysql:8.4
-            port: 3306
-            options: --tmpfs /var/lib/mysql --health-cmd "mysqladmin ping -h 127.0.0.1 --silent"
-            server: Server=127.0.0.1;User Id=root;Port=
-    env:
-      DOTNET_NOLOGO: 'true'
-      DOTNET_CLI_TELEMETRY_OPTOUT: 'true'
-      # Throwaway value for the job-scoped database service.
-      DATABASE_PASSWORD: Engine-host-1
-    services:
-      database:
-        image: ${{ matrix.image }}
-        # Each image reads its own variables.
-        env:
-          POSTGRES_PASSWORD: ${{ env.DATABASE_PASSWORD }}
-          MYSQL_ROOT_PASSWORD: ${{ env.DATABASE_PASSWORD }}
-          MSSQL_SA_PASSWORD: ${{ env.DATABASE_PASSWORD }}
-          ACCEPT_EULA: 'Y'
-        ports: ['${{ matrix.port }}']
-        options: ${{ matrix.options }} --health-interval 2s --health-timeout 5s --health-retries 60
+    strategy: *every-server
+    env: *server-environment
+    services: *database-server
     steps:
       - uses: actions/checkout@v4
         with:
@@ -924,7 +635,7 @@ jobs:
 
   alert:
     name: Alert on a red main
-    needs: [engine-nightly, engine-nightly-4096, engine-node-leases, engine-checks, engine-postgres-history, engine-mysql, engine-host]
+    needs: [engine-nightly, engine-nightly-4096, engine-store, engine-server-checks, engine-host]
     if: ${{ failure() && !cancelled() && github.event_name == 'schedule' }}
     permissions:
       contents: read

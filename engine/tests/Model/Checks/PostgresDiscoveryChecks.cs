@@ -12,16 +12,16 @@ internal static class PostgresDiscoveryChecks
 {
     private sealed record Sample(string Tenant, Contract.ActorRef Reference, InstanceRef Actor);
 
-    internal static async Task<int> RunAsync(int partition, bool birth, bool? inBatch = null)
+    internal static async Task<int> RunAsync(int partition, bool birth, bool inBatch = true)
     {
         var limit = TimeSpan.FromSeconds(60);
         using var timeout = new CancellationTokenSource(limit);
         var stop = timeout.Token;
-        var connection = Environment.GetEnvironmentVariable("ENGINE_PREVIEW_POSTGRES") ?? throw new InvalidOperationException("Supply a dedicated preview database.");
+        var connection = ServerDatabase.Connection;
         var meter = new Counting();
         var options = new DbContextOptionsBuilder<EngineDb>().UseServer(connection).AddInterceptors(meter).Options;
         EngineDb Open() => ProductStore.OpenPostgres(options);
-        var store = new EfStore(Open, postgres: true, fenceInBatch: inBatch) { CommitSql = CommitSql.Owned };
+        var store = new EfStore(Open, fenceInBatch: inBatch);
         var admission = new RootAdmission(Open, TimeSpan.FromHours(1));
         if (birth)
         {
@@ -35,11 +35,10 @@ internal static class PostgresDiscoveryChecks
         var prepared = await PostgresNativeRootOwner.PrepareAsync(store, "discover-" + Environment.ProcessId, partition, registry, 1, stop,
             (actor, inputs, _) => turns.Add((actor.Id, inputs.Single().Id)), lease: limit);
         await using var owner = await prepared.TryActivateAsync(stop) ?? throw new InvalidOperationException("Partition already owned.");
-        Check(!store.SupportsJobTrialClear, "discovery retains the qualified writer capabilities");
         Sample? future = null;
         if (birth)
         {
-            await store.AddAsync(new Message("unrelated-input", InstanceRef.In(partition, "unregistered"), "work"), stop);
+            await new ActorStore(store, Open).AddAsync(new Message("unrelated-input", InstanceRef.In(partition, "unregistered"), "work"), stop);
             await Pass();
             Check(turns.Count == 0, "an activated partition without admitted roots runs no turns");
             // A direct input may be accepted before the durable root is first materialized.

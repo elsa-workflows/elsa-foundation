@@ -12,7 +12,7 @@ using static Elsa.Workflows.Engine.TestSupport.NativeTerminalFixture;
 
 namespace Elsa.Workflows.Engine.Model.Checks;
 
-/// <summary>The retention sweep on PostgreSQL: windows, protection, and runs that other connections use at the same time.</summary>
+/// <summary>The retention sweep on a database server: windows, protection, and runs that other connections use at the same time.</summary>
 internal static class PostgresRootRetentionChecks
 {
     private const string Done = "done";
@@ -20,12 +20,11 @@ internal static class PostgresRootRetentionChecks
 
     internal static async Task<int> RunAsync(bool inBatch)
     {
-        var connection = Environment.GetEnvironmentVariable("ENGINE_PREVIEW_POSTGRES")
-            ?? throw new InvalidOperationException("Use an empty dedicated PostgreSQL database.");
+        var connection = ServerDatabase.Connection;
         var beforeLock = new BeforeLock();
         var options = new DbContextOptionsBuilder<EngineDb>().UseServer(connection).AddInterceptors(beforeLock).Options;
         EngineDb Open() => ProductStore.OpenPostgres(options);
-        EfStore Store() => new(Open, postgres: true, fenceInBatch: inBatch) { CommitSql = CommitSql.Owned };
+        EfStore Store() => new(Open, fenceInBatch: inBatch);
         using var deadline = new CancellationTokenSource(TimeSpan.FromMinutes(1));
         var stop = deadline.Token;
         await using (var db = Open())

@@ -21,8 +21,7 @@ internal static class PostgresHeldDirectChecks
     {
         using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(40));
         var stop = deadline.Token;
-        var connection = Environment.GetEnvironmentVariable("ENGINE_PREVIEW_POSTGRES")
-            ?? throw new InvalidOperationException("Supply a fresh PostgreSQL fixture database.");
+        var connection = ServerDatabase.Connection;
         var options = new DbContextOptionsBuilder<EngineDb>().UseServer(connection).Options;
         EngineDb Open() => ProductStore.OpenPostgres(options);
         await using var db = Open();
@@ -54,20 +53,6 @@ internal static class PostgresHeldDirectChecks
             Check(waiting.Revision == 1 && waiting.Status == InstanceStatus.Running && history.Items.All(e => e.Revision == 1),
                 "The first owner's checkpoint must be waiting for approval.");
             bookmark = history.Next ?? throw new InvalidOperationException("Expected a public journal bookmark before approval.");
-            var ordinary = new EfStore(() => new EngineDb(options), postgres: true);
-            try
-            {
-                await ordinary.TakeAsync(0, "ordinary", Defaults.Lease, stop);
-                throw new InvalidOperationException("The ordinary owner must refuse the held-reply protocol marker.");
-            }
-            catch (StoreFormatException) { }
-            try
-            {
-                await ordinary.ReadFirstRootAsync(Tenant, actor.Id, stop);
-                throw new InvalidOperationException("The ordinary point reader must refuse the held-reply checkpoint family.");
-            }
-            catch (StoreException error) when (error.Failure == Failure.Definite) { }
-
             var signal = Gate.Open("approve", "Ada");
             var now = await DatabaseNow();
             request = requests.OpenBound(Operation, now + (afterDeadline ? 4_000 : 30_000), Tenant, null);
@@ -91,13 +76,6 @@ internal static class PostgresHeldDirectChecks
             Check((await api.InboxAsync(scope, actor, cancellationToken: stop)).Items is
                 [{ Id: Operation, Kind: NativeKinds.Resume, State: Contract.DeliveryState.Pending, Sender: null }]
                 && !answer.IsCompleted, "Inspecting the pending input must leave its held reply registration untouched.");
-            var oldAdmission = new RootAdmission(() => new EngineDb(options), TimeSpan.FromHours(1));
-            try
-            {
-                await oldAdmission.ReadPendingDirectAsync(Tenant, actor.Id, stop);
-                throw new InvalidOperationException("The ordinary reader must refuse the pending held-reply envelope.");
-            }
-            catch (StoreException error) when (error.Failure == Failure.Definite) { }
         }
 
         var successorStore = Store();
@@ -151,7 +129,7 @@ internal static class PostgresHeldDirectChecks
             (await api.TailAsync(scope, actor, bookmark, stop)).Items.SequenceEqual(suffix.Items),
             "The replay must add no reply or journal revision.");
         requests.Disconnect(replay);
-        Console.WriteLine($"ok PostgreSQL held direct request {(inBatch ? "in-batch" : "checked")}: epochs {oldEpoch}->{successor.Fences.Single().Epoch}, revision 2, {(afterDeadline ? "timeout at receiver" : "one response")}, replay Duplicate.");
+        Console.WriteLine($"ok held direct request {(inBatch ? "in-batch" : "checked")}: epochs {oldEpoch}->{successor.Fences.Single().Epoch}, revision 2, {(afterDeadline ? "timeout at receiver" : "one response")}, replay Duplicate.");
         return 0;
 
         Task<long> DatabaseNow() => db.Database.SqlQueryRaw<long>("""
@@ -165,7 +143,7 @@ internal static class PostgresHeldDirectChecks
                 await cold.Messages.AsNoTracking().AnyAsync(row => row.Id == pending.InboxKey.Id && row.Done && row.ReplyTo == null, stop);
         }
 
-        EfStore Store() => new(Open, postgres: true, fenceInBatch: inBatch) { CommitSql = CommitSql.Owned };
+        EfStore Store() => new(Open, fenceInBatch: inBatch);
 
         Task<Worker> Take(EfStore source, string node, Action<TurnCommit, object?, Message?>? prepare = null) =>
             TakeAsync(source, node, registry, transport, stop, prepare);

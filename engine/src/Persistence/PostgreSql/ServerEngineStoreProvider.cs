@@ -44,7 +44,7 @@ public sealed class ServerEngineStoreProvider(string name, Func<string, Cancella
             ConnectionString = connectionString;
             var options = new DbContextOptionsBuilder<EngineDb>();
             // On MySQL the engine changes the idle limit of its sessions, so they can't come from the application's pool.
-            var ownPool = EfRelationalProviderBinding.Normalize(_provider) == "mysql" ? MySqlSessionLimits.OwnPool(connectionString) : connectionString;
+            var ownPool = EfRelationalProviderBinding.Normalize(_provider) == "mysql" ? MySqlDialect.OwnPool(connectionString) : connectionString;
             EfRelationalProviderBinding.Use(options, _provider, ownPool, EngineEfModule.HistoryTableName);
             _options = options.Options;
         }

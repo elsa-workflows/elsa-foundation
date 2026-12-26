@@ -82,7 +82,6 @@ public sealed partial class EfStore
         IReadOnlyDictionary<string, string> labels, string journal, RootJobState jobState, InstanceStatus status = InstanceStatus.Running, long terminalGrowth = 0,
         string? creatorFault = null, long revision = 1)
     {
-        RequireQualifiedRootWriter();
         if (revision < 1 || creator.Start is not { Creation: { Generation: 1, Previous: 0 } } start ||
             creator.TargetCreation != 1 || creator.Kind != Kinds.Start || creator.Target.Partition != fence.Partition ||
             creator.InboxKey != new InboxKey("root:" + creator.Target.Id) || creator.Payload != start.Input ||

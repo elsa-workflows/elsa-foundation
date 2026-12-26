@@ -25,13 +25,12 @@ internal static class PostgresHeldStartChecks
     {
         using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(120));
         var stop = deadline.Token;
-        var connection = Environment.GetEnvironmentVariable("ENGINE_PREVIEW_POSTGRES")
-            ?? throw new InvalidOperationException("Supply a fresh PostgreSQL preview database.");
+        var connection = ServerDatabase.Connection;
         var options = new DbContextOptionsBuilder<EngineDb>().UseServer(connection).Options;
         EngineDb Open() => ProductStore.OpenPostgres(options);
         await using (var db = Open())
-            Require(await ServerDatabase.IsEmptyAsync(db, stop), "the held-start check uses an empty PostgreSQL database");
-        var store = new EfStore(Open, postgres: true);
+            Require(await ServerDatabase.IsEmptyAsync(db, stop), "the held-start check uses an empty database");
+        var store = new EfStore(Open);
         await ProductStore.PrepareAsync(Open, stop);
 
         var registry = new WorkflowRegistry()
@@ -119,7 +118,7 @@ internal static class PostgresHeldStartChecks
                         .WaitAsync(ProtectedStartRules.OneWayBudget + TimeSpan.FromSeconds(4), stop) is
                         { Outcome: Contract.AdmissionOutcome.Refused, Reason: Contract.RefusalReason.NodeBusy, RetryAfter: { }, Actor: null } &&
                         offers.Count == 2,
-                    "the one-way budget cancels a contended PostgreSQL preparation lock before any protection call");
+                    "the one-way budget cancels a contended preparation lock before any protection call");
             }
             await CheckOwnerWakesAsync(Open, actor.Type, edge, starts, scope, spec, stop);
             offers.Clear();
@@ -254,7 +253,7 @@ internal static class PostgresHeldStartChecks
         }
         if (oneWayOffer is not null)
             Require(await PostgresPreviewHosting.Proofs(Open, scope).HasStartedAsync(oneWayOffer.Actor, oneWayOffer.Issuance, stop),
-                "a fresh PostgreSQL connection can prove the same retired birth after the owner stops");
+                "a fresh connection can prove the same retired birth after the owner stops");
         return 0;
 
         async Task<int> PreparedCountAsync()
@@ -341,12 +340,11 @@ internal static class PostgresHeldStartChecks
     {
         using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(300));
         var stop = deadline.Token;
-        var connection = Environment.GetEnvironmentVariable("ENGINE_PREVIEW_POSTGRES")
-            ?? throw new InvalidOperationException("Supply a fresh PostgreSQL preview database.");
+        var connection = ServerDatabase.Connection;
         var options = new DbContextOptionsBuilder<EngineDb>().UseServer(connection).Options;
         EngineDb Open() => ProductStore.OpenPostgres(options);
         await using (var db = Open())
-            Require(await ServerDatabase.IsEmptyAsync(db, stop), "the reply-order check uses an empty PostgreSQL database");
+            Require(await ServerDatabase.IsEmptyAsync(db, stop), "the reply-order check uses an empty database");
         await ProductStore.PrepareAsync(Open, stop);
         var clock = new RootAdmission(Open, TimeSpan.FromHours(1));
         var foundation = await PostgresPreviewHosting.OpenFoundationAsync(Open, Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor.ActorType,

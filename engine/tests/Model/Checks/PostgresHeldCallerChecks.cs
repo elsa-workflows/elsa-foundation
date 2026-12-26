@@ -22,13 +22,12 @@ internal static class PostgresHeldCallerChecks
     {
         using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(180));
         var stop = deadline.Token;
-        var connection = Environment.GetEnvironmentVariable("ENGINE_PREVIEW_POSTGRES")
-            ?? throw new InvalidOperationException("Supply a fresh PostgreSQL preview database.");
+        var connection = ServerDatabase.Connection;
         var options = new DbContextOptionsBuilder<EngineDb>().UseServer(connection).Options;
         EngineDb Open() => PostgresPreviewHosting.CreateShippedContext(options, Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor.ActorType);
         await using (var db = Open())
-            Require(await ServerDatabase.IsEmptyAsync(db, stop), "the held-caller check uses an empty PostgreSQL database");
-        var store = new EfStore(Open, postgres: true);
+            Require(await ServerDatabase.IsEmptyAsync(db, stop), "the held-caller check uses an empty database");
+        var store = new EfStore(Open);
         await ProductStore.PrepareAsync(Open, stop);
 
         var registry = new WorkflowRegistry()

@@ -26,10 +26,10 @@ internal static class PostgresClusterChecks
         var stop = timeout.Token;
         if (partitions < 2 || partitions > 1024 || partitions % 2 != 0)
             throw new ArgumentOutOfRangeException(nameof(partitions), "Use an even partition count between 2 and 1024.");
-        var connection = Environment.GetEnvironmentVariable("ENGINE_PREVIEW_POSTGRES") ?? throw new InvalidOperationException("Supply a fresh dedicated preview database.");
+        var connection = ServerDatabase.Connection;
         var options = new DbContextOptionsBuilder<EngineDb>().UseServer(connection).Options;
         EngineDb Open() => ProductStore.OpenPostgres(options);
-        var store = new EfStore(Open, postgres: true);
+        var store = new EfStore(Open);
         var admission = new RootAdmission(Open, TimeSpan.FromHours(1));
         if (!peer)
         {
@@ -85,7 +85,7 @@ internal static class PostgresClusterChecks
                 SELECT EXISTS (SELECT 1 FROM "elsa_engine_journal" WHERE "Revision" = 1 AND "Actor" = ANY({born}) GROUP BY xmin::text
                     HAVING COUNT(DISTINCT "Partition") >= 2) AS "Value"
                 """).SingleAsync(stop);
-            Check(grouped, "one fenced PostgreSQL transaction checkpointed generated roots on distinct partitions");
+            Check(grouped, "one fenced transaction checkpointed generated roots on distinct partitions");
         }
 
         var info = new ProcessStartInfo("dotnet") { RedirectStandardInput = true, UseShellExecute = false };
@@ -156,7 +156,7 @@ internal static class PostgresClusterChecks
             await PostgresMultiRootClient.CallSecondaryAsync(stop, "missing", target.Ref.Id);
             await node.StopAsync(stop);
             Healthy(node);
-            Console.WriteLine($"ok PostgreSQL public Cluster: {partitions} partitions, processes {Environment.ProcessId} and {child.Id}, target {target.Actor.Partition}, epochs {beforeApproval.Epoch}->{afterDeparture.Epoch}, shared journal transaction, 3 revisions.");
+            Console.WriteLine($"ok public Cluster: {partitions} partitions, processes {Environment.ProcessId} and {child.Id}, target {target.Actor.Partition}, epochs {beforeApproval.Epoch}->{afterDeparture.Epoch}, shared journal transaction, 3 revisions.");
             return 0;
         }
         finally
@@ -256,7 +256,7 @@ internal static class PostgresClusterChecks
             Check(journal is [1L, ..] && journal[^1] == finished.Revision && journal.SequenceEqual(journal.Distinct().Order()) && positions.SequenceEqual(Enumerable.Range(1, positions.Count).Select(i => (long)i)) &&
                 !await final.Messages.AnyAsync(m => m.Target == target.Actor.Id && m.InboxScope == EfStore.RootSelfScope, stop),
                 "the partition journal is gapless through the last revision and no private message is left");
-            Console.WriteLine($"ok PostgreSQL Durable Flowchart Cluster: {partitions} partitions, processes {Environment.ProcessId} and {peerProcess.Id}, partition {target.Actor.Partition}, peer epoch {before.Epoch}, successor epoch {after.Epoch}, original continuation applied once, revisions 1/2/3/6/7/8, one join.");
+            Console.WriteLine($"ok Durable Flowchart Cluster: {partitions} partitions, processes {Environment.ProcessId} and {peerProcess.Id}, partition {target.Actor.Partition}, peer epoch {before.Epoch}, successor epoch {after.Epoch}, original continuation applied once, revisions 1/2/3/6/7/8, one join.");
         }
 
         async Task Start(Models.WorkflowStart? spec = null)

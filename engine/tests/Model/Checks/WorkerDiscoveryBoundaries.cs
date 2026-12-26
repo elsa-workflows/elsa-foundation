@@ -21,15 +21,14 @@ internal static class WorkerDiscoveryBoundaries
         using var budget = new CancellationTokenSource(TimeSpan.FromSeconds(55));
         var token = budget.Token;
         var probe = new ScopeProbe(sparseSweep);
-        var binding = Environment.GetEnvironmentVariable("ENGINE_PREVIEW_POSTGRES") ??
-            throw new InvalidOperationException("Set a fresh private PostgreSQL database.");
+        var binding = ServerDatabase.Connection;
         var dbOptions = new DbContextOptionsBuilder<EngineDb>().UseServer(binding).AddInterceptors(probe).Options;
         var eventHost = new RootPublicEventHost(Kind);
-        EngineDb Open() => EngineDb.ForRoots(dbOptions, eventHost);
-        var store = new EfStore(Open, postgres: true, fenceInBatch: inBatch) { CommitSql = CommitSql.Owned };
+        EngineDb Open() => new EngineDb(dbOptions, eventHost);
+        var store = new EfStore(Open, fenceInBatch: inBatch);
         await using (var db = Open())
         {
-            Check(await ServerDatabase.IsEmptyAsync(db, token), "fresh PostgreSQL store");
+            Check(await ServerDatabase.IsEmptyAsync(db, token), "fresh store");
             await ProductStore.PrepareAsync(db, token, partitions);
         }
         await store.PrepareOwnerAsync(token);

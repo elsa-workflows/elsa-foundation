@@ -88,13 +88,12 @@ internal static partial class PlaybackChecks
         var actor = new PlaybackObservationProbe();
         var sqlite = postgres ? null : Path.Combine(Path.GetTempPath(), $"playback-parity-{Guid.NewGuid():N}.db");
         var options = postgres
-            ? new DbContextOptionsBuilder<EngineDb>().UseServer(Environment.GetEnvironmentVariable("ENGINE_PREVIEW_POSTGRES") ??
-                throw new InvalidOperationException("Supply an empty dedicated PostgreSQL fixture.")).Options
+            ? new DbContextOptionsBuilder<EngineDb>().UseServer(ServerDatabase.Connection).Options
             : new DbContextOptionsBuilder<EngineDb>().UseSqlite(new SqliteConnectionStringBuilder
                 { DataSource = sqlite, Pooling = false }.ConnectionString).Options;
         EngineDb Open() => postgres
             ? PostgresPreviewHosting.CreateShippedContext(options, actor.Type)
-            : EngineDb.ForRoots(options);
+            : new EngineDb(options);
         try
         {
             SqliteEmbeddedFoundation? sqliteHost = null;
@@ -168,7 +167,7 @@ internal static partial class PlaybackChecks
                 "a reopened reader still refuses malformed and unsupported observations above the frozen prefix");
 
             async Task<ActorPlaybackPage?> ReadPlaybackAsync(long? upper = null) =>
-                await new EfStore(Open, postgres)
+                await new EfStore(Open)
                     .ReadRootPlaybackAsync(scope.Tenant, probe.Id, new(100, null, null, null, upper), token);
 
             async Task VerifyDiagnosticPlaybackAsync()

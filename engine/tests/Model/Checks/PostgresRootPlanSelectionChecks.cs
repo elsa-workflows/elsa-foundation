@@ -19,11 +19,10 @@ internal static class PostgresRootPlanSelectionChecks
 
     internal static async Task<int> RunAsync(bool inBatch)
     {
-        var connection = Environment.GetEnvironmentVariable("ENGINE_PREVIEW_POSTGRES")
-            ?? throw new InvalidOperationException("Use an empty dedicated PostgreSQL database.");
+        var connection = ServerDatabase.Connection;
         var options = new DbContextOptionsBuilder<EngineDb>().UseServer(connection).Options;
         EngineDb Open() => ProductStore.OpenPostgres(options);
-        EfStore Store() => new(Open, postgres: true, fenceInBatch: inBatch) { CommitSql = CommitSql.Owned };
+        EfStore Store() => new(Open, fenceInBatch: inBatch);
         using var deadline = new CancellationTokenSource(TimeSpan.FromMinutes(1));
         var stop = deadline.Token;
         await using (var db = Open())
@@ -64,7 +63,7 @@ internal static class PostgresRootPlanSelectionChecks
         var ephemeralRefused = false;
         try { await runtime.StartAsync(blue, "ephemeral", NativeExecutionModel.Start(Source, Modes.Ephemeral), cancellationToken: stop); }
         catch (NotSupportedException) { ephemeralRefused = true; }
-        Check(ephemeralRefused, "the PostgreSQL timer profile refuses an ephemeral workflow start");
+        Check(ephemeralRefused, "the timer profile refuses an ephemeral workflow start");
         var clock = (await reads.GetAsync(blue, eligible, stop))!.AsOf;
         var future = await ingress.SendAsync(blue, new Contract.Target.Start(PublicActor.Start(NativeSource(complete: false))),
             "unborn-source", Contract.Kinds.Start, options: new(clock + 120_000), cancellationToken: stop);

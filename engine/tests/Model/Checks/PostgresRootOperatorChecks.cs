@@ -16,11 +16,10 @@ internal static class PostgresRootOperatorChecks
 
     internal static async Task<int> RunAsync(string[]? previous, bool inBatch = false, bool resume = false)
     {
-        var connection = Environment.GetEnvironmentVariable("ENGINE_PREVIEW_POSTGRES")
-            ?? throw new InvalidOperationException("Use a fresh dedicated PostgreSQL database.");
+        var connection = ServerDatabase.Connection;
         var options = new DbContextOptionsBuilder<EngineDb>().UseServer(connection).Options;
         EngineDb Open() => ProductStore.OpenPostgres(options);
-        EfStore NewStore() => new(Open, postgres: true, fenceInBatch: inBatch) { CommitSql = CommitSql.Owned };
+        EfStore NewStore() => new(Open, fenceInBatch: inBatch);
         var store = NewStore();
         var admission = new RootAdmission(Open, TimeSpan.FromHours(1));
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(60));
@@ -187,7 +186,7 @@ internal static class PostgresRootOperatorChecks
             Check(await db.Database.SqlQuery<bool>($"""
                 SELECT EXISTS (SELECT 1 FROM "elsa_engine_operator_receipt" r JOIN "elsa_engine_message" m ON m.xmin = r.xmin
                     WHERE r."Tenant" = 'blue' AND r."Operation" = {operation} AND r."Reference" = {refs[0].Id} AND m."Id" = {first!.InboxKey.Id}) AS "Value"
-                """).SingleAsync(ct), "the receipt and exact command were inserted by one PostgreSQL transaction");
+                """).SingleAsync(ct), "the receipt and exact command were inserted by one transaction");
         }
         await using (var db = Open())
         {

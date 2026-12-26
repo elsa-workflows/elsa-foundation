@@ -6,8 +6,7 @@ namespace Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 public sealed partial class EfStore
 {
     internal static Task RequireSqliteOperationalFormatAsync(EngineDb db, CancellationToken token) =>
-        !db.Database.IsSqlite() ? Task.CompletedTask
-        : db.HoldsRoots ? ReadSqliteHeadAsync(db, token) : RequireStoreVersionsAsync(db, token);
+        db.Database.IsSqlite() ? ReadSqliteHeadAsync(db, token) : Task.CompletedTask;
 
     private sealed record SqliteDefinition(string Type, string Name, string Table, string Sql);
 
@@ -62,7 +61,7 @@ public sealed partial class EfStore
             }
 
             if (!head.SafeConnection) throw new StoreFormatException(SqliteConnectionRefusal);
-            RequireSnapshotFormat(db, head.StoreSchema, head.MessageProtocol, head.JournalCodec);
+            RequireFormat(head.StoreSchema, head.MessageProtocol, head.JournalCodec);
             return new(head.Now, head.Key is null ? null : new(head.Key, head.PartitionCount!.Value));
         }
         finally { await db.Database.CloseConnectionAsync(); }

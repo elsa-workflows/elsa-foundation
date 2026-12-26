@@ -26,7 +26,7 @@ public static partial class PostgresPreviewHosting
         if (pressure is null)
             pressure = await EfStore.OpenStandalonePostgresPressureAsync(create, cancellationToken);
         else
-            await new EfStore(create, postgres: true) { AdmissionPressure = pressure }.PrimeAdmissionPressureAsync(cancellationToken);
+            await new EfStore(create) { AdmissionPressure = pressure }.PrimeAdmissionPressureAsync(cancellationToken);
         return new RootSchedules(store, scheduleActorType, pressure).BindOccurrences(tenant, workflowType);
     }
 }

@@ -20,8 +20,7 @@ internal static class RootSelfTimedParkChecks
         {
             var options = new DbContextOptionsBuilder<EngineDb>();
             if (postgres)
-                options.UseServer(Environment.GetEnvironmentVariable("ENGINE_PREVIEW_POSTGRES")
-                    ?? throw new InvalidOperationException("Use a dedicated PostgreSQL qualification database."));
+                options.UseServer(ServerDatabase.Connection);
             else
                 options.UseSqlite(new SqliteConnectionStringBuilder
                 {
@@ -29,9 +28,8 @@ internal static class RootSelfTimedParkChecks
                 }.ConnectionString);
 
             var eventHost = new RootPublicEventHost(Probe.ActorType);
-            EngineDb Open() => postgres ? EngineDb.ForRoots(options.Options, eventHost)
-                : EngineDb.ForRoots(options.Options, publicEventHost: eventHost);
-            var store = new EfStore(Open, postgres, fenceInBatch) { CommitSql = CommitSql.Owned };
+            EngineDb Open() => new EngineDb(options.Options, eventHost);
+            var store = new EfStore(Open, fenceInBatch);
             await using var db = Open();
             var scope = EmbeddedTenant.Bind("mixed-park");
             var pg = new RootAdmission(Open, TimeSpan.FromMinutes(1));
@@ -41,7 +39,7 @@ internal static class RootSelfTimedParkChecks
 
             await store.PrepareOwnerAsync(token);
             var probe = new Probe(rearm);
-            var roots = postgres ? store.BindWorkerNode(probe.Withholds) : store.BindSqliteWorkerNode(probe.Withholds);
+            var roots = store.BindWorkerNode(probe.Withholds);
             var adapter = new ActorAdapter(new EfStore.RootHeaders(roots), probe, store.RootSelfIssuer,
                 rootJobHandle: store.RootJobHandle, rootTimedJobClock: store.ReadRootTimedJobPublicationTimeAsync);
             var reads = postgres ? await ProductStore.OpenReadsAsync(store, Open, token)

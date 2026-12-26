@@ -19,13 +19,12 @@ internal static class PostgresChildWorkflowChecks
         const string node = "child-workflow-check";
         const string creatorFaultChild = "creator-fault-child";
         var options = new DbContextOptionsBuilder<EngineDb>().UseServer(
-            Environment.GetEnvironmentVariable("ENGINE_PREVIEW_POSTGRES") ??
-            throw new InvalidOperationException("Supply an empty dedicated PostgreSQL fixture.")).Options;
+            ServerDatabase.Connection).Options;
         EngineDb Open() => PostgresPreviewHosting.CreateShippedContext(options, Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor.ActorType);
         await using (var empty = Open())
             Check(await ServerDatabase.IsEmptyAsync(empty, token), "the fixture is empty");
 
-        var store = new EfStore(Open, postgres: true);
+        var store = new EfStore(Open);
         await ProductStore.PrepareAsync(Open, token, Defaults.ServerPartitions);
 
         var aliases = new WorkflowRegistry()
@@ -88,9 +87,9 @@ internal static class PostgresChildWorkflowChecks
             "point and list reads expose the tenant-bound exact parent reference");
         var parentPlans = new ParentReferenceReadChecks.Observation(postgres: true);
         var plannedOptions = new DbContextOptionsBuilder<EngineDb>().UseServer(
-            Environment.GetEnvironmentVariable("ENGINE_PREVIEW_POSTGRES")!).AddInterceptors(parentPlans).Options;
+            ServerDatabase.Connection).AddInterceptors(parentPlans).Options;
         var parentProbe = new EfStore(() => PostgresPreviewHosting.CreateShippedContext(plannedOptions,
-            Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor.ActorType), postgres: true);
+            Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor.ActorType));
         await ParentReferenceReadChecks.VerifyAsync(postgres: true, parentProbe, parentPlans, scope.Tenant, childReference.Id,
             reference.Id, Check, token);
         Check(await foundation.GetAsync(ContractScopes.Bind("other-tenant"), childReference, token) is null,
@@ -273,7 +272,7 @@ internal static class PostgresChildWorkflowChecks
             {
                 StartNode = fenceInBatch is null ? null : (onFault, stop) =>
                     PostgresPreviewHosting.StartAsync(Open, name, actor, Escalate, loop, stop, onFault,
-                        (IReplyTransport?)requests, fenceInBatch, protectChildBirths: protection is null ? null : protection.ProtectAsync,
+                        (IReplyTransport?)requests, fenceInBatch.Value, protectChildBirths: protection is null ? null : protection.ProtectAsync,
                         jobWorkers: CheckJobWorkers.For(scope.Tenant, actor))
             }.WithJobs(scope.Tenant, actor);
 

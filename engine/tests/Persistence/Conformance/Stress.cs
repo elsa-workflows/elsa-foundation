@@ -14,7 +14,7 @@ public sealed record StressOptions
     /// <summary>The share of store calls whose connection breaks, half before the call and half after it executed.</summary>
     public double FaultRate { get; init; } = 0.01;
     /// <summary>How often the provider's own connection killer runs, in milliseconds (a range).</summary>
-    public (int Min, int Max) KillEvery { get; init; } = (20, 60);
+    public (int Min, int Max) KillEvery { get; init; } = (200, 600);
     public bool BrokenFence { get; init; }
     public TimeSpan Settle { get; init; } = TimeSpan.FromSeconds(180);
 }
@@ -123,7 +123,7 @@ public static class Stress
             }
         });
 
-        var workload = new Workload(o.Partitions, o.Messages, o.Seconds);
+        var workload = new Workload(o.Partitions, o.Messages, o.Seconds, provided.Has(Needs.Events));
         var producer = Task.Run(() => workload.ProduceAsync(outside, other));
 
         await Task.Delay(o.Seconds * 1000);

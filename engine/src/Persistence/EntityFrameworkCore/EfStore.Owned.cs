@@ -1,28 +1,18 @@
 using System.Data.Common;
-using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.EntityFrameworkCore.Diagnostics;
-using Microsoft.EntityFrameworkCore.Infrastructure;
-using Microsoft.EntityFrameworkCore.Metadata;
 using Microsoft.EntityFrameworkCore.Storage;
 using StoredMessage = Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.Entities.MessageEntity;
 
 namespace Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 
 /// <summary>
-/// The owned commit: the whole commit edge as the store's own statements, in one command per
-/// round trip, through EF's connection and transaction. EF keeps the schema, the migrations and the cold paths. The
-/// semantics are <see cref="EfStore.CommitOnceAsync"/>'s: the fence first (checked as its own round trip, or the first
-/// statement of the batch), then every row of the batch with its affected-row count checked, then the set-based
-/// deletes; subscriptions are idempotent statements, so there is nothing to retry. Rows of one kind
-/// are written as one multi-row statement (inserts of instances, journal rows and messages; deletes and marks of
-/// messages by key), so a flush of n instances is a handful of statements, not 3n.
+/// The commit: the store's own statements in one command per round trip, through EF's connection and transaction. The fence
+/// comes first, then every row of the batch with its count checked, then the set-based deletes. Subscriptions are idempotent
+/// statements, so there is nothing to retry. Rows of one kind are written as one statement, so a batch of n workflows is a
+/// handful of statements, not 3n.
 /// </summary>
 public sealed partial class EfStore
 {
-    /// <summary>Which code writes the commit; null takes the engine's default: owned where the engine has a dialect.</summary>
-    public CommitSql? CommitSql { get; init; }
-
     /// <summary>MUTATION, for the fence pins: the owned fence does not compare its matched rows with the rows it fenced.</summary>
     public bool FenceIgnoresCount { get; init; }
 
@@ -32,22 +22,6 @@ public sealed partial class EfStore
     /// <summary>The store's own refusal of a mark, consume or done outside an owned batch's fenced set, after the transaction rolled back.</summary>
     private sealed class OutsideFencedSet(string message) : Exception(message);
 
-    private CommitDialect? Dialect => field ??= ValuesRowsFor(PgCommitDialect.For(Engine, postgres));
-
-    /// <summary>For measurement: row sets of up to this many rows are a VALUES list, larger ones JSON (CommitDialect.ValuesRows); null: the engine's default.</summary>
-    internal int? ValuesRows { get; init; }
-
-    private CommitDialect ValuesRowsFor(CommitDialect dialect)
-    {
-        if (ValuesRows is { } rows) dialect.ValuesRows = rows;
-        return dialect;
-    }
-
-    /// <summary>True when this store writes its commits with its own SQL rather than EF's SaveChanges.</summary>
-    public bool OwnedCommit => (CommitSql ?? (Dialect is null ? Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.CommitSql.EntityFramework : Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.CommitSql.Owned)) == Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.CommitSql.Owned;
-
-    private CommitDialect RequireDialect() => Dialect ?? throw new NotSupportedException("This engine has no owned commit dialect yet; use CommitSql.EntityFramework.");
-
     // The commit's own transaction, opened and pinned before the batch was prepared, so the preparation reads and the
     // commit share one pinned transaction.
     // Release ends the transaction if it is still open and gives its connection back. A commit that fails or does not
@@ -55,26 +29,24 @@ public sealed partial class EfStore
     private sealed record PinnedCommit(DbTransaction Transaction, Func<ValueTask> Release);
 
     [CrossesPartitions(CrossPartitionWork.EventWait)]
-    private async Task<Committed> CommitOwnedAsync(CommitBatch batch, Dictionary<(string Key, string Instance, string Wait), bool> waits, long sentAt, QualifiedRootCheckpoint? root, CancellationToken cancellationToken, DbTransaction? borrowed = null,
-        PinnedCommit? pinned = null, MySqlSessionAbort? abort = null)
+    private async Task<Committed> CommitOwnedAsync(CommitBatch batch, Dictionary<(string Key, string Instance, string Wait), bool> waits, long sentAt,
+        QualifiedRootCheckpoint? root, CancellationToken cancellationToken, DbTransaction? borrowed = null, PinnedCommit? pinned = null)
     {
-        var dialect = RequireDialect();
-        await using var lifetime = new MySqlSessionAbort.Context(create(), abort);
-        var db = lifetime.Database;
+        var dialect = Database.Commit;
+        await using var db = create();
         // Borrowed: another store owns the transaction and commits it. Pinned: this store opened and pinned it for the
         // batch's preparation reads, and this commit continues in it and commits it.
         var joined = borrowed ?? pinned?.Transaction;
         if (joined is not null)
             db.Database.SetDbConnection(joined.Connection ?? throw new InvalidOperationException("The shared transaction has no connection."));
         if (root is not null) await CheckRootBeforeWriteAsync(root, db, cancellationToken);
-        RequireOrdinaryJournals(db, batch, root);
+        RequireOrdinaryJournals(batch, root);
         db.Database.AutoSavepointsEnabled = false;
-        await using var cover = abort is null ? null : await abort.CoverAsync(db, cancellationToken);
         await using var transaction = joined is null
-            ? await BeginCommitAsync(db, cancellationToken)
+            ? await Database.BeginAsync(db, readOnly: false, cancellationToken)
             : await db.Database.UseTransactionAsync(joined, cancellationToken)
                 ?? throw new InvalidOperationException("The actor store could not join the shared transaction.");
-        if (borrowed is not null) EngineDialect.For(db).Borrow(db.Database.GetDbConnection());
+        if (borrowed is not null) Database.Borrow(db.Database.GetDbConnection());
         await RequireSqliteOperationalFormatAsync(db, cancellationToken);
         long? checkedMarkTime = null;
         if (root is PostgresMarkPreparation marks)
@@ -89,19 +61,19 @@ public sealed partial class EfStore
             }
             catch (Exception error) { throw new RootMarkPreparationFailure(error); }
         }
-        else if (pinned is null && !db.Database.IsSqlite() && (db.HoldsRoots || root is not null))
+        else if (pinned is null && Database.IsServer)
             await LockFormatForCommitAsync(db, cancellationToken, sharedInline: borrowed is not null);
         var publications = (root as RootCheckpoints)?.Publications;
-        var keeping = db.HoldsRoots && root is RootCheckpoints
+        var keeping = root is RootCheckpoints
             ? batch.Turns.Where(turn => !turn.Unsubscribe).SelectMany(turn => turn.Subscribed)
                 .DistinctBy(wait => (wait.Key, wait.Instance, wait.Wait))
                 .Where(wait => wait.FoundationKeepsEvents && waits[(wait.Key, wait.Instance, wait.Wait)]).ToArray()
             : [];
-        if (postgres && db.HoldsRoots && (waits.Count != 0 || publications is { Count: > 0 }))
+        if (waits.Count != 0 || publications is { Count: > 0 })
         {
             var keys = waits.Keys.Select(wait => wait.Key);
             if (publications is { Count: > 0 }) keys = keys.Concat(publications.Select(publication => publication.Event.Key));
-            await EngineDialect.For(db).LockKeysAsync(db, keys.Distinct(StringComparer.Ordinal).ToArray(), cancellationToken);
+            await Database.LockKeysAsync(db, keys.Distinct(StringComparer.Ordinal).ToArray(), cancellationToken);
         }
         IReadOnlyList<SubscriptionRow> newKeeping = keeping.Length == 0 ? [] :
             await RootPublicEventLiveWaits.NewAsync(db, keeping, cancellationToken);
@@ -109,7 +81,6 @@ public sealed partial class EfStore
             await eventCheckpoint.PrepareAsync(db, cancellationToken);
         var commands = new List<OwnedCommand>();
         var c = new OwnedCommand(dialect, db.Model) { HasFence = checkedMarkTime is null };
-        if (abort is not null) c.Statement("SET " + MySqlSessionAbort.IdleLimit(batch.Lease));       // in the fence's own round trip
         // The fence is the first write (the partition rows are locked first, k of them in ascending partition id).
         // The checked mode sends other writes after the fence holds. The in-batch mode sends them with the fence.
         var fences = Fenced(batch);
@@ -125,26 +96,19 @@ public sealed partial class EfStore
             $""" AND t."Partition" IN ({dialect.PartitionSet(c, [.. epochs.Keys.Order()])})""") : "";
         string MarkEpoch() => c.Shared("epoch", () => epochs.Count == 1 ? c.P<MessageEntity>("Seen", batch.Epoch)
             : dialect.EpochOfPartition(c, [.. epochs]));
-        int Home(string instance) => owned ? StoreBatchRules.AddressPartition(instance) ?? batch.Partition : batch.Partition;
         if (!FenceInBatch && c.HasFence) { commands.Add(c); c = new OwnedCommand(dialect, db.Model); }
 
-        var exact = HasIssuedWire;
-        var rows = new RowGroups(dialect, db.Model, exact)
-        {
-            KeepsTenantRuns = KeepsTenantRuns(db)
-        };
+        var rows = new RowGroups(dialect, db.Model);
 
         // Every row goes to its group (RowGroups: the order, and one statement over one row set per group), written to the
         // command when the batch is gathered.
-        // The key of a message row as MailKey spells it for this engine; a key with an event match is in a set of its own.
+        // A key with an event match is in a set of its own.
         var marked = false;
         void Keyed(RowGroups.Kind kind, InboxKey id, bool inSet = true)
         {
-            var key = MailKey(id);
             marked |= inSet && owned;
-            object?[] k = exact ? [key.Id, key.InboxScope, key.IssuedWire] : [key.Id, key.InboxScope];
-            if (key.EventMatch is null) rows.Add(kind, k);
-            else rows.AddMatched(kind, [.. k, key.EventMatch]);
+            if (id.Match is null) rows.Add(kind, id.Id, id.Scope);
+            else rows.AddMatched(kind, id.Id, id.Scope, MatchBytes(id.Match));
         }
 
         foreach (var turn in batch.Turns)
@@ -154,42 +118,35 @@ public sealed partial class EfStore
                 rows.Add(RowGroups.Kind.InstanceDelete, turn.Instance, turn.Expected!.Value);
             if (turn.Row is { } row)
             {
-                var alias = turn.Instance != row.Id ? turn.Instance : null;     // a provider-equal spelling: both must name the stored row (AliasUpdateGuard)
                 object?[] values = [row.Id, home, row.Model, row.Definition, row.Status, StoredState.Encode(row), row.Jobs, row.CustomHandles, row.Revision,
                     row.Parent, row.Fault, row.History, row.Suspended, row.Children, row.StateVersion, turn.Expected is null ? false : row.Retired, row.NextJobGeneration];
-                if (turn.Expected is not { } expected)
-                {
-                    rows.Add(RowGroups.Kind.InstanceInsert, values);
-                    if (alias is not null) rows.Add(RowGroups.Kind.AliasCheck, row.Id, alias);
-                }
-                else rows.Add(RowGroups.Kind.InstanceUpdate, [.. values, alias, expected]);
+                if (turn.Expected is not { } expected) rows.Add(RowGroups.Kind.InstanceInsert, values);
+                else rows.Add(RowGroups.Kind.InstanceUpdate, [.. values, expected]);
             }
             foreach (var key in turn.Consumed) Keyed(RowGroups.Kind.MessageConsume, key);
             foreach (var key in turn.Done) Keyed(RowGroups.Kind.MessageDone, key);
             foreach (var key in turn.Held ?? []) Keyed(RowGroups.Kind.MessageHeld, key, inSet: false);      // its turn ran: no longer on trial
             foreach (var message in turn.Sent)
             {
-                var m = ToEntity(message, batch.HandsOver(message) && epochs.TryGetValue(message.Target.Partition, out var mine) ? mine : 0, 0);
+                var m = ToEntity(message, batch.HandsOver(message) && epochs.TryGetValue(message.Target.Partition, out var mine) ? mine : 0);
                 rows.Add(RowGroups.Kind.MessageInsert, [m.InboxScope, m.Id, m.Partition, m.Target, m.Kind, m.Payload, m.Sender, m.Start, m.Due, m.Seen, 0, 0L,
-                    m.KeepUntil, false, m.ReplyTo, m.JobGeneration, m.EventMatch, .. exact ? [m.IssuedWire] : Array.Empty<object?>()]);
+                    m.KeepUntil, false, m.ReplyTo, m.JobGeneration, m.EventMatch]);
             }
             if (turn.Journal is not null)
             {
                 var position = ++next[home];
                 if (root?.WritesJournal(turn.Instance) != true)
                     rows.Add(RowGroups.Kind.JournalInsert, home, position, turn.Instance, turn.Delete ? -1 : root?.RevisionFor(turn.Instance) ?? turn.Row?.Revision ?? 0, turn.Journal,
-                        rows.KeepsTenantRuns ? SequencedJournalEntryCount(turn.Journal) : 0L, JournalBytes(turn.Journal));
+                        SequencedJournalEntryCount(turn.Journal), JournalBytes(turn.Journal));
             }
             // The set-based deletes of a terminate and a delete, written last (nothing before the fence held).
             if (turn.Unsubscribe) rows.Add(RowGroups.Kind.UnsubscribeAll, turn.Instance);
             if (turn.Delete) rows.Add(RowGroups.Kind.JournalDelete, home, turn.Instance);
         }
         // A wait that is there stays one wait; removing one that is not there changes nothing. Written once each, however often named.
-        // Grouped, or in batch order where two spellings may name one row (CommitDialect.Waits).
-        var inOrder = dialect.Waits == WaitOrder.Loop || dialect.Waits == WaitOrder.InOrderWhenMixed && waits.Values.Distinct().Count() > 1;
         foreach (var ((key, instance, wait), there) in waits)
-            if (inOrder) rows.Add(RowGroups.Kind.Wait, there, key, instance, wait, Home(instance));
-            else rows.Add(there ? RowGroups.Kind.Subscribe : RowGroups.Kind.Unsubscribe, key, instance, wait, Home(instance));
+            rows.Add(there ? RowGroups.Kind.Subscribe : RowGroups.Kind.Unsubscribe, key, instance, wait,
+                owned ? StoreBatchRules.AddressPartition(instance) ?? batch.Partition : batch.Partition);
         foreach (var key in batch.Seen) Keyed(RowGroups.Kind.MessageSeen, key);
         foreach (var key in batch.Trial) Keyed(RowGroups.Kind.MessageTrial, key);
         rows.Flush(c, Bound, MarkEpoch);
@@ -212,17 +169,15 @@ public sealed partial class EfStore
             seqs.AddRange(result.Seqs);
         }
         db.FencedAt = now;
-        if (batch.ClearJobTrials.Count != 0 && !await ClearJobTrialsAsync(db, batch, cancellationToken))
-            return new Committed(false, 0, []);
         if (root is not null && !await root.BindCheckpointAsync(db, cancellationToken)) return new Committed(false, 0, []);
-        if (db.HoldsRoots && !await BindWorkerJobChangesAsync(db, root, batch.Turns, cancellationToken))
+        if (!await BindWorkerJobChangesAsync(db, root, batch.Turns, cancellationToken))
             return new Committed(false, 0, []);
         if (newKeeping.Count != 0)
             await RootPublicEventLiveWaits.CaptureAsync(db, newKeeping, now, cancellationToken);
         if (publications is { Count: > 0 })
         {
             var bridgeTenant = await RootAuthoredStandaloneEvents.ReadTenantAsync(db, cancellationToken);
-            await using var engine = EngineDialect.For(db).Open(db);
+            await using var engine = Database.Open(db);
             var tickets = new List<StoredMessage>(publications.Count);
             var authorities = FoundationMetadataLimits.MaxTurnSends;
             long authorityBytes = FoundationMetadataLimits.MessageContentBytes;
@@ -237,9 +192,9 @@ public sealed partial class EfStore
                 if (publication.Root.Tenant == bridgeTenant) RootAuthoredStandaloneEvents.Capture(engine, publication.Root, ticket);
             }
             db.InboxWrites.UnionWith(tickets.Select(ticket => ticket.Partition));
-            await EngineDialect.For(db).SaveMessagesAsync(engine, tickets, cancellationToken);
+            await Database.SaveMessagesAsync(engine, tickets, cancellationToken);
         }
-        if (PastCommitStep(sentAt, batch) || abort?.TryCommit(batch.Lease) == false) return new Committed(false, 0, []);      // disposing the transaction rolls it back, or the caller that pinned it does
+        if (PastCommitStep(sentAt, batch)) return new Committed(false, 0, []);      // disposing the transaction rolls it back, or the caller that pinned it does
         if (borrowed is null) await transaction.CommitAsync(cancellationToken);
         return new Committed(true, now, seqs)
         {
@@ -264,19 +219,12 @@ public sealed partial class EfStore
     /// <summary>After a refused owned batch: whether one of its bound keys names a message row outside the fenced partitions (rows never change partition).</summary>
     private async Task<bool> OutsideAsync(EngineDb db, CommitBatch batch, IEnumerable<int> fenced, CancellationToken cancellationToken)
     {
-        var exact = HasIssuedWire;
-        var keys = batch.Seen.Concat(batch.Trial).Concat(batch.Turns.SelectMany(t => t.Consumed.Concat(t.Done))).Select(k => MailKey(k)).ToList();
+        var keys = batch.Seen.Concat(batch.Trial).Concat(batch.Turns.SelectMany(t => t.Consumed.Concat(t.Done))).ToList();
         foreach (var chunk in keys.Chunk(300))
         {
-            var (match, values) = (new List<string>(), new List<object>());
-            foreach (var key in chunk)
-            {
-                var at = values.Count;
-                match.Add(exact ? $$"""("Id" = {{{at}}} AND "InboxScope" = {{{at + 1}}} AND "IssuedWire" = {{{at + 2}}})""" : $$"""("Id" = {{{at}}} AND "InboxScope" = {{{at + 1}}})""");
-                values.AddRange(exact ? [key.Id, key.InboxScope, key.IssuedWire] : [key.Id, key.InboxScope]);
-            }
-            var sql = Q($"""SELECT {(Engine is SqlServerEngine ? "COUNT_BIG(*)" : "COUNT(*)")} AS "Value" FROM "elsa_engine_message" WHERE "Partition" NOT IN ({string.Join(", ", fenced)}) AND ({string.Join(" OR ", match)})""");
-            if ((await db.Database.SqlQueryRaw<long>(sql, [.. values]).ToListAsync(cancellationToken))[0] > 0) return true;
+            var match = string.Join(" OR ", chunk.Select((_, at) => $$"""("Id" = {{{2 * at}}} AND "InboxScope" = {{{2 * at + 1}}})"""));
+            var outside = Database.Sql($"""SELECT "Partition" AS "Value" FROM "elsa_engine_message" WHERE "Partition" NOT IN ({string.Join(", ", fenced)}) AND ({match})""");
+            if ((await db.Database.SqlQueryRaw<int>(outside, [.. chunk.SelectMany(key => new object[] { key.Id, key.Scope })]).ToListAsync(cancellationToken)).Count > 0) return true;
         }
         return false;
     }
@@ -321,85 +269,29 @@ public sealed partial class EfStore
 
     // ---- the set operations over an owned set of virtual partitions, each one statement --------------
 
-    /// <summary>Owned sets need the owned commit, which fences k rows; EF's SaveChanges path fences one partition per commit.</summary>
-    public bool OwnedSetsAvailable => OwnedCommit;
+    public bool OwnedSetsAvailable => true;
 
-    private sealed class SetRow
-    {
-        public int Id { get; set; }
-        public string? Owner { get; set; }
-        public long Epoch { get; set; }
-        public long Position { get; set; }
-        public long Now { get; set; }
-        public bool Died { get; set; }
-    }
-
-    private const string Pid = "\"elsa_engine_partition\".\"Id\"";
     private static string List(IEnumerable<int> ids) => string.Join(", ", ids);
-    private static string EpochOf(IEnumerable<PartitionFence> fences, string column) =>
-        $"CASE {column} {string.Join(" ", fences.Select(f => FormattableString.Invariant($"WHEN {f.Partition} THEN {f.Epoch}")))} END";
-
-    /// <summary>
-    /// PostgreSQL: a locking read in ascending id that the statement's update joins, so the k rows are locked in ascending
-    /// partition id (LockRows above Sort); a plain UPDATE over an id list may visit them in heap order. SQL Server and MySQL
-    /// read an IN list over the clustered key in ascending order; SQLite has one writer.
-    /// </summary>
-    private static string Locked(string ids) => $"""WITH l AS (SELECT "Id" FROM "elsa_engine_partition" WHERE "Id" IN ({ids}) ORDER BY "Id" FOR UPDATE) """;
 
     /// <summary>A take of a set: one statement, each row decided as the one-partition take decides it; the death count as that take's.</summary>
     public async ValueTask<OwnedLease> TakeAsync(IReadOnlyCollection<int> partitions, string node, TimeSpan lease, CancellationToken cancellationToken = default)
     {
-        await using var caller = ProtectMySqlCaller(cancellationToken);
-        using var abort = EndTakeAfter(lease, caller?.Token ?? cancellationToken);
-        try { return await TakeSetAsync(partitions, node, lease, abort, caller?.Token ?? cancellationToken); }
-        catch (Exception error) when (caller is { CallerCancelled: true })
-        {
-            throw await caller.CallerExceptionAsync(error);
-        }
-        catch (Exception e) when (abort is { Aborted: true } && e is not StoreException) { throw EndedTake(abort, e); }
-        catch (Exception e) when (TransientTake(e) is { } transient) { throw transient; }
-    }
-
-    private async ValueTask<OwnedLease> TakeSetAsync(IReadOnlyCollection<int> partitions, string node, TimeSpan lease, MySqlSessionAbort? abort, CancellationToken cancellationToken)
-    {
         if (partitions.Count == 0) return new([], 0);
-        var ids = List(partitions.Distinct().Order());
-        await using var lifetime = new MySqlSessionAbort.Context(create(), abort);
-        var db = lifetime.Database;
-        await using var cover = abort is null ? null : await abort.CoverAsync(db, cancellationToken);
-        var begun = await BeginNodeTakeAsync(db, lease, cancellationToken);
-        await using var transaction = begun.Transaction;
-        await using var reset = begun.Reset;       // disposed before the transaction, on its open connection
-        // The node lease: the owners' node records read first, then this node's own written, then the rows below.
-        var expired = await ReadAndRenewAsync(db, NodeReadInUpdate ? null : ids, node, lease, abort, cancellationToken);
-        var take = """ "Owner" = {0}, "Epoch" = "Epoch" + 1""";
-        var free = NodeReadInUpdate ? $"""("Owner" IS NULL OR "Owner" = {"{0}"} OR NOT EXISTS (SELECT 1 FROM "elsa_engine_node" n WHERE n."Id" = "elsa_engine_partition"."Owner" AND n."LeaseUntil" >= {Now}))"""     // MUTATION
-            : $"""("Owner" IS NULL OR "Owner" = {"{0}"}{(expired.Count == 0 ? "" : $" OR \"Owner\" IN ({string.Join(", ", expired.Select((_, i) => $"{{{i + 1}}}"))})")})""";
-        object[] parameters = [node, .. expired];
-        var died = """("Owner" IS NOT NULL AND "Owner" <> {0})""";
-        var sql = Engine switch
+        var taken = await TakeInTransactionAsync(lease, cancellationToken, async (db, abort, token) =>
         {
-            SqlServerEngine => $"""UPDATE "elsa_engine_partition" SET "Died" = CASE WHEN {died} THEN 1 ELSE 0 END,{take} OUTPUT inserted."Id", inserted."Owner", inserted."Epoch", inserted."Position", {Now} AS "Now", inserted."Died" WHERE "Id" IN ({ids}) AND {free}""",
-            // No RETURNING: every row of the set this node owns after the update was taken by it, in this transaction.
-            MySqlEngine => Q($"""UPDATE "elsa_engine_partition" SET "Died" = {died},{take} WHERE "Id" IN ({ids}) AND {free}; SELECT "Id", "Owner", "Epoch", "Position", {Now} AS "Now", "Died" FROM "elsa_engine_partition" WHERE "Id" IN ({ids}) AND "Owner" = {"{0}"}"""),
-            _ when postgres => $"""{Locked(ids)}UPDATE "elsa_engine_partition" SET "Died" = {died},{take} FROM l WHERE {Pid} = l."Id" AND {free} RETURNING {Pid}, "Owner", "Epoch", "Position", {Now} AS "Now", "Died" """,
-            _ => $"""UPDATE "elsa_engine_partition" SET "Died" = {died},{take} WHERE "Id" IN ({ids}) AND {free} RETURNING "Id", "Owner", "Epoch", "Position", {Now} AS "Now", "Died" """,
-        };
-        var rows = await db.Database.SqlQueryRaw<SetRow>(sql, parameters).ToListAsync(cancellationToken);
-        // Taken from another owner, so its lease had expired: one more attempt for what it had on trial in that partition.
-        var dead = rows.Where(row => row.Died).ToArray();
-        if (dead.Length > 0)
-        {
-            // A restored SQLite host can take the full set at once. Use pairs to stay within the expression depth limit.
-            var trials = db.Database.IsSqlite()
-                ? $"""("Partition", "Trial") IN (VALUES {string.Join(", ", dead.Select(row => FormattableString.Invariant($"({row.Id}, {row.Epoch - 1})")))})"""
-                : string.Join(" OR ", dead.Select(row => FormattableString.Invariant($"""("Partition" = {row.Id} AND "Trial" = {row.Epoch - 1})""")));
-            await db.Database.ExecuteSqlRawAsync(Q($"""UPDATE "elsa_engine_message" SET "Attempts" = "Attempts" + 1 WHERE "Done" = {False} AND ({trials})"""),
-                cancellationToken);
-        }
-        if (abort?.TryCommit(lease) == false) throw new OperationCanceledException("The take outlasted the lease before COMMIT.");
-        await transaction.CommitAsync(cancellationToken);
-        return new([.. rows.OrderBy(r => r.Id).Select(r => new PartitionFence(r.Id, r.Epoch, r.Position))], rows.Count > 0 ? rows.Min(r => r.Now) : 0);
+            var ids = List(partitions.Distinct().Order());
+            // The node lease: the owners' node records read first, then this node's own written, then the rows below.
+            var expired = await ReadAndRenewAsync(db, NodeReadInUpdate ? null : ids, node, lease, abort, token);
+            var free = NodeReadInUpdate ? $"""NOT EXISTS (SELECT 1 FROM "elsa_engine_node" n WHERE n."Id" = "elsa_engine_partition"."Owner" AND n."LeaseUntil" >= {Database.Clock})"""     // MUTATION
+                : expired.Count == 0 ? "1 = 0" : $"\"Owner\" IN ({string.Join(", ", expired.Select((_, i) => $"{{{i + 1}}}"))})";
+            // MySQL assigns from left to right, so the old owner is read before it is replaced.
+            var rows = await TakePartitionsAsync(db, ids, $$""" "Died" = {{Database.HadOtherOwner}}, "Owner" = {0}, "Epoch" = "Epoch" + 1""",
+                $$"""("Owner" IS NULL OR "Owner" = {0} OR {{free}})""", [node, .. expired], token);
+            // Taken from another owner, so its lease had expired.
+            await CountDeathsAsync(db, rows.Where(row => row.Died), token);
+            return rows;
+        });
+        return new([.. taken.OrderBy(row => row.Id).Select(row => new PartitionFence(row.Id, row.Epoch, row.Position))], taken.Count > 0 ? taken.Min(row => row.Now) : 0);
     }
 
     /// <summary>
@@ -407,301 +299,47 @@ public sealed partial class EfStore
     /// owner and epoch that bumps the epoch, renews the lease and keeps the position. No death: no attempt is counted.
     /// </summary>
     public ValueTask<Lease?> RetakeAsync(int partition, string node, long epoch, TimeSpan lease, CancellationToken cancellationToken = default) =>
-        RetakeInTransactionAsync(partition, node, epoch, lease, countDeaths: false, cancellationToken);
+        RetakeAsync(partition, node, epoch, lease, countDeaths: false, cancellationToken);
 
-    /// <summary>The retake, counting a death on the previous epoch's unfinished trial messages when asked (#4837, a pending partition).</summary>
-    public ValueTask<Lease?> RetakeAsync(int partition, string node, long epoch, TimeSpan lease, bool countDeaths, CancellationToken cancellationToken = default) =>
-        RetakeInTransactionAsync(partition, node, epoch, lease, countDeaths, cancellationToken);
+    /// <summary>
+    /// The retake in one transaction: under the node lease the taker's record is written first, also when the retake is
+    /// refused; with <paramref name="countDeaths"/> (#4837, a pending partition) a successful retake adds one attempt to
+    /// every unfinished message on trial at the previous epoch, as a take from an expired owner does.
+    /// </summary>
+    public async ValueTask<Lease?> RetakeAsync(int partition, string node, long epoch, TimeSpan lease, bool countDeaths, CancellationToken cancellationToken = default)
+    {
+        var taken = await TakeInTransactionAsync(lease, cancellationToken, async (db, abort, token) =>
+        {
+            await ReadAndRenewAsync(db, null, node, lease, abort, token);
+            var rows = await TakePartitionsAsync(db, List([partition]), """ "Epoch" = "Epoch" + 1""", """ "Owner" = {0} AND "Epoch" = {1}""", [node, epoch], token);
+            if (countDeaths) await CountDeathsAsync(db, rows, token);
+            return rows;
+        });
+        return taken is [var row] ? new Lease(row.Epoch, row.Position, row.Now) : null;
+    }
+
+    private Task<List<EngineDialect.TakenPartition>> TakePartitionsAsync(EngineDb db, string ids, string set, string where, object[] values, CancellationToken token) =>
+        db.Database.SqlQueryRaw<EngineDialect.TakenPartition>(Database.Sql(Database.TakePartitions(ids, set, where)), values).ToListAsync(token);
+
+    /// <summary>One more attempt for every unfinished message that the last owner of <paramref name="taken"/> had on trial.</summary>
+    private async Task CountDeathsAsync(EngineDb db, IEnumerable<EngineDialect.TakenPartition> taken, CancellationToken token)
+    {
+        var trials = taken.Select(row => (row.Id, row.Epoch - 1)).ToArray();
+        if (trials.Length == 0) return;
+        await db.Database.ExecuteSqlRawAsync(Database.Sql($"""
+            UPDATE "elsa_engine_message" SET "Attempts" = "Attempts" + 1
+            WHERE "Done" = {Database.Commit.False} AND ({Database.IsOneOf("\"Partition\"", "\"Trial\"", trials)})
+            """), token);
+    }
 
     /// <summary>A release of a set: one statement frees each row still at its epoch; the kept rows are not written.</summary>
     public async ValueTask ReleaseAsync(IReadOnlyCollection<PartitionFence> owned, CancellationToken cancellationToken = default)
     {
         if (owned.Count == 0) return;
-        var ids = List(owned.Select(f => f.Partition).Distinct().Order());
-        // SQLite caps the depth of an OR chain at 1,000. A VALUES set retains the fence pairs at the default 1,024 scopes.
-        if (!postgres && Engine is null)
-        {
-            var pairs = string.Join(", ", owned.Select(f => FormattableString.Invariant($"({f.Partition}, {f.Epoch})")));
-            await using var sqlite = create();
-            await RequireSqliteOperationalFormatAsync(sqlite, cancellationToken);
-            await sqlite.Database.ExecuteSqlRawAsync($"""UPDATE "elsa_engine_partition" SET "Owner" = NULL WHERE ("Id", "Epoch") IN (VALUES {pairs})""", cancellationToken);
-            return;
-        }
-        var mine = string.Join(" OR ", owned.Select(f => FormattableString.Invariant($"""({Pid} = {f.Partition} AND "Epoch" = {f.Epoch})""")));
         await using var db = create();
         await using var pinned = await BeginPinnedRootOperationAsync(db, cancellationToken);
-        await db.Database.ExecuteSqlRawAsync(postgres && Engine is null
-            ? $"""{Locked(ids)}UPDATE "elsa_engine_partition" SET "Owner" = NULL FROM l WHERE {Pid} = l."Id" AND ({mine})"""
-            : Q($"""UPDATE "elsa_engine_partition" SET "Owner" = NULL WHERE "Id" IN ({ids}) AND ({mine})"""), cancellationToken);
+        await db.Database.ExecuteSqlRawAsync(Database.Sql(Database.UpdatePartitions(List(owned.Select(fence => fence.Partition).Distinct().Order()),
+            """ "Owner" = NULL""", Database.IsOneOf("\"elsa_engine_partition\".\"Id\"", "\"Epoch\"", owned.Select(fence => (fence.Partition, fence.Epoch))))), cancellationToken);
         if (pinned is not null) await pinned.CommitAsync(cancellationToken);
     }
-}
-
-/// <summary>
-/// The rows a commit has gathered, written when flushed in a fixed order (<see cref="Kind"/>: per table deletes, then
-/// updates, then inserts, as EF's SaveChanges ordered them; Instances, then Messages, Journal and Subscriptions). The rows
-/// of one kind are one statement over one row set (<see cref="CommitDialect.Set"/>), checked to affect as many rows as the
-/// set has where the statement has a count, or, up to the dialect's small-set threshold, plain statements (<see cref="Plain"/>).
-/// So a flush of n new instances is three statements, not 3n, the order of turns in the batch does not change the
-/// statements, and above the threshold the text does not depend on how many rows each kind has.
-/// </summary>
-internal sealed class RowGroups(CommitDialect dialect, IModel model, bool exact)
-{
-    /// <summary>
-    /// Whether the store holds tenants' runs. Only their checkpoint writer changes them (EfStore.KeepsTenantRuns), and their journal rows get
-    /// sequence numbers and Playback rows (EfStore.RootHistoryWriter.cs).
-    /// </summary>
-    public bool KeepsTenantRuns { get; init; }
-
-    /// <summary>The journal insert, up to its column list.</summary>
-    public const string Journal = """INSERT INTO "elsa_engine_journal" ("Partition", "Position", "Actor", "Revision", "Entries")""";
-
-    /// <summary>The order statements are written in.</summary>
-    public enum Kind { InstanceDelete, InstanceUpdate, InstanceInsert, AliasCheck, MessageConsume, MessageDone, MessageHeld, MessageSeen, MessageTrial, MessageInsert, JournalInsert, Subscribe, Unsubscribe, Wait, UnsubscribeAll, JournalDelete }
-
-    private static readonly string[] InstanceColumns = ["Id", "Partition", "Model", "Definition", "Status", "State", "Jobs", "CustomHandles", "Revision", "Parent", "Fault", "History", "Suspended", "Children", "StateVersion", "Retired", "NextJobGeneration"];
-    private static readonly string[] MessageColumns = ["InboxScope", "Id", "Partition", "Target", "Kind", "Payload", "Sender", "Start", "Due", "Seen", "Attempts", "Trial", "KeepUntil", "Done", "ReplyTo", "JobGeneration", "EventMatch"];
-
-    // Matched: keys of event deliveries (EventMatch is not null), a set of their own, so each set's predicate is fixed.
-    private readonly SortedDictionary<(Kind Kind, bool Matched), List<object?[]>> _rows = [];
-
-    private List<object?[]> Of(Kind kind, bool matched) => _rows.TryGetValue((kind, matched), out var rows) ? rows : _rows[(kind, matched)] = [];
-
-    /// <summary>A row of <paramref name="kind"/>, its values in the order of the kind's columns.</summary>
-    public void Add(Kind kind, params object?[] row) => Of(kind, false).Add(row);
-
-    /// <summary>A key of a delete or mark of a message that is an event delivery: its EventMatch is the last value.</summary>
-    public void AddMatched(Kind kind, params object?[] row) => Of(kind, true).Add(row);
-
-    private SetColumn C<TEntity>(string column, string? name = null) =>
-        new(name ?? column, model.FindEntityType(typeof(TEntity))!.FindProperty(column)!);
-
-    private SetColumn[] Of<TEntity>(IEnumerable<string> columns) => [.. columns.Select(column => C<TEntity>(column))];
-
-    private static string Names(IEnumerable<SetColumn> columns) => string.Join(", ", columns.Select(c => $"\"{c.Name}\""));
-    private static string Refs(IEnumerable<SetColumn> columns) => string.Join(", ", columns.Select(c => c.Ref("s")));
-
-    /// <summary>
-    /// The stored row an update may replace, as part of its WHERE: a retired run stays retired, only an ended run retires and
-    /// it keeps its status, and a live run's job counter never moves backwards. A refused row is a count that does not match.
-    /// <see cref="EfStore.Replaces"/> is the same rule for a commit that EF writes.
-    /// </summary>
-    private string Allowed(string stored, string retired, string status, string counter) =>
-        $"""{stored}"Retired" <> {dialect.True}{NoTenant(stored)} AND ({retired} = {dialect.True} AND {stored}"Status" <> {(int)InstanceStatus.Running} AND {stored}"Status" = {status} OR {retired} <> {dialect.True} AND ({stored}"NextJobGeneration" IS NULL OR {stored}"NextJobGeneration" <= {counter}))""";
-
-    private string NoTenant(string stored) => KeepsTenantRuns ? $""" AND {stored}"Reference" IS NULL""" : "";
-
-    /// <summary>Writes everything gathered to <paramref name="c"/>; <paramref name="bound"/> and <paramref name="epoch"/> are an owned set's bound and a mark's epoch.</summary>
-    public void Flush(OwnedCommand c, Func<string> bound, Func<string> epoch)
-    {
-        foreach (var ((kind, matched), rows) in _rows)
-        {
-            if (Plain(c, kind, matched, rows, bound, epoch)) continue;
-            string Source(SetColumn[] columns) => dialect.Set(c, "s", columns, rows);
-            // An insert's rows: up to the dialect's VALUES rows a plain VALUES list of exactly the rows, which a database plans
-            // and runs for less than a SELECT from a derived table; above it a SELECT from the row set. In send order either way;
-            // extra is the store-assigned seq of a row's place (SQLite).
-            string InsertRows(SetColumn[] columns, bool ordered, Func<string, string?>? extra = null) => rows.Count <= dialect.ValuesRows
-                ? "VALUES " + string.Join(", ", rows.Select((row, r) => "(" + string.Join(", ", columns.Select((column, i) => c.P(column.Column, row[i])))
-                    + (extra is null ? "" : ", " + extra((r + 1).ToString(System.Globalization.CultureInfo.InvariantCulture))) + ")"))
-                : $"SELECT {Refs(columns)}{(extra is null ? "" : ", " + extra("s.\"ord\""))} FROM {Source(columns)}{(ordered ? " ORDER BY s.\"ord\"" : "")}";
-            switch (kind)
-            {
-                case Kind.InstanceDelete:
-                    dialect.Checked(c, dialect.DeleteJoin("elsa_engine_actor", Source([C<InstanceEntity>("Id"), C<InstanceEntity>("Revision")]),
-                        $"""t."Id" = s."vId" AND t."Revision" = s."vRevision"{NoTenant("t.")} """), rows.Count);
-                    break;
-                case Kind.InstanceUpdate:
-                {
-                    var columns = Of<InstanceEntity>(InstanceColumns);
-                    var source = Source([.. columns, C<InstanceEntity>("Id", "Actor"), C<InstanceEntity>("Revision", "Expected")]);
-                    dialect.Checked(c, dialect.UpdateJoin("elsa_engine_actor", [.. columns.Skip(1).Select(column => (column.Name, column.Ref("s")))], source,
-                        $"""t."Id" = s."vId" AND (s."vActor" IS NULL OR t."Id" = s."vActor") AND t."Revision" = s."vExpected" AND {Allowed("t.", "s.\"vRetired\"", "s.\"vStatus\"", "s.\"vNextJobGeneration\"")}"""), rows.Count);
-                    break;
-                }
-                case Kind.InstanceInsert:
-                {
-                    var columns = Of<InstanceEntity>(InstanceColumns);
-                    dialect.Checked(c, $"""INSERT INTO "elsa_engine_actor" ({Names(columns)}) {InsertRows(columns, ordered: false)}""", rows.Count);
-                    break;
-                }
-                case Kind.AliasCheck:
-                    dialect.AliasCheck(c, Source([C<InstanceEntity>("Id", "Row"), C<InstanceEntity>("Id", "Actor")]), rows.Count);
-                    break;
-                case Kind.MessageInsert:
-                {
-                    var columns = Of<MessageEntity>(exact ? [.. MessageColumns, "IssuedWire"] : MessageColumns);
-                    var seq = dialect.Seq("s.\"ord\"") is not null;
-                    var keys = Of<MessageEntity>(exact ? ["Id", "InboxScope", "IssuedWire"] : ["Id", "InboxScope"]);
-                    var at = keys.Select(key => Array.FindIndex(columns, column => column.Name == key.Name)).ToArray();
-                    dialect.InsertMessages(c, Names(columns) + (seq ? ", \"Seq\"" : ""), InsertRows(columns, ordered: true, seq ? dialect.Seq : null),
-                        () => dialect.Set(c, "s", keys, [.. rows.Select(row => at.Select(i => row[i]).ToArray())]), Key("t"), rows.Count);
-                    break;
-                }
-                case Kind.JournalInsert:
-                {
-                    var columns = Of<JournalEntity>(["Partition", "Position", "Actor", "Revision", "Entries"]);
-                    if (!KeepsTenantRuns)
-                    {
-                        // In send order: a journal row of an actor follows its earlier ones.
-                        dialect.Checked(c, $"{Journal} {InsertRows(columns, ordered: true)}", rows.Count);
-                        break;
-                    }
-                    SetColumn[] sequenced = [.. columns, C<JournalEntity>("Revision", "Count"), C<JournalEntity>("Revision", "Bytes")];
-                    dialect.Checked(c, EfStore.JournalRows(dialect, dialect.Set(c, "r", sequenced, rows)), rows.Count);
-                    WritePlayback(c, rows);
-                    break;
-                }
-                case Kind.Subscribe:
-                    dialect.Free(c, dialect.SubscribeIfAbsent(Source(Of<SubscriptionEntity>(["Key", "Actor", "Wait", "Partition"]))));
-                    break;
-                case Kind.Unsubscribe:
-                    dialect.Free(c, dialect.DeleteJoin("elsa_engine_subscription", Source(Of<SubscriptionEntity>(["Key", "Actor", "Wait", "Partition"])),
-                        """t."Key" = s."vKey" AND t."Actor" = s."vActor" AND t."Wait" = s."vWait" AND t."Partition" = s."vPartition" """));
-                    break;
-                case Kind.Wait:
-                {
-                    // Waits in batch order (CommitDialect.Waits): a server-side loop, or one statement per wait.
-                    var columns = Of<SubscriptionEntity>(["Key", "Actor", "Wait", "Partition"]);
-                    if (dialect.Waits == WaitOrder.Loop) dialect.WaitLoop(c, [C<MessageEntity>("Done", "There"), .. columns], rows);
-                    else
-                        foreach (var row in rows)
-                        {
-                            var one = dialect.Set(c, "s", columns, [row[1..]]);
-                            dialect.Free(c, (bool)row[0]! ? dialect.SubscribeIfAbsent(one) : dialect.DeleteJoin("elsa_engine_subscription", one,
-                                """t."Key" = s."vKey" AND t."Actor" = s."vActor" AND t."Wait" = s."vWait" AND t."Partition" = s."vPartition" """));
-                        }
-                    break;
-                }
-                case Kind.UnsubscribeAll:
-                    dialect.Free(c, dialect.DeleteJoin("elsa_engine_subscription", Source([C<SubscriptionEntity>("Actor")]), """t."Actor" = s."vActor" """));
-                    break;
-                case Kind.JournalDelete:
-                    dialect.Free(c, dialect.DeleteJoin("elsa_engine_journal", Source([C<JournalEntity>("Partition"), C<JournalEntity>("Actor")]),
-                        """t."Partition" = s."vPartition" AND t."Actor" = s."vActor" AND t."Revision" > 0"""));
-                    break;
-                default:
-                {
-                    // A delete or mark of messages by key: not done, and an event delivery's match where the key has one.
-                    var keys = Of<MessageEntity>(exact ? ["Id", "InboxScope", "IssuedWire"] : ["Id", "InboxScope"]);
-                    var source = Source(matched ? [.. keys, C<MessageEntity>("EventMatch")] : keys);
-                    var on = $"{Key("t")} AND t.\"Done\" = {dialect.False} AND " + (matched ? """t."EventMatch" = s."vEventMatch" """ : """t."EventMatch" IS NULL""")
-                        + (kind == Kind.MessageHeld ? "" : bound());
-                    dialect.Checked(c, kind switch
-                    {
-                        Kind.MessageConsume => dialect.DeleteJoin("elsa_engine_message", source, on),
-                        Kind.MessageDone => dialect.UpdateJoin("elsa_engine_message", [("Done", dialect.True)], source, on),
-                        Kind.MessageHeld => dialect.UpdateJoin("elsa_engine_message", [("Trial", "0")], source, on),
-                        Kind.MessageSeen => dialect.UpdateJoin("elsa_engine_message", [("Seen", epoch())], source, on),
-                        _ => dialect.UpdateJoin("elsa_engine_message", [("Seen", epoch()), ("Trial", epoch())], source, on),
-                    }, rows.Count);
-                    break;
-                }
-            }
-        }
-        _rows.Clear();
-    }
-
-    /// <summary>
-    /// Up to the dialect's VALUES rows (<see cref="CommitDialect.ValuesRows"/>), a kind's rows are written as plain statements
-    /// over parameters, as before row sets: one per row where a row is checked on its own (an instance update or delete) and
-    /// the waits in batch order; otherwise one statement with a list of exactly the rows (inserts, message keys, subscribes
-    /// and deletes of waits, journal deletes). PostgreSQL and MySQL parse, plan and run these for less than a
-    /// join with a derived table; their text depends on the row count only up to the threshold. False: write a row set.
-    /// </summary>
-    private bool Plain(OwnedCommand c, Kind kind, bool matched, List<object?[]> rows, Func<string> bound, Func<string> epoch)
-    {
-        if (!dialect.PlainSmallSets || rows.Count > dialect.ValuesRows) return false;
-        string P(SetColumn column, object? value) => c.P(column.Column, value);
-        string Tuple(SetColumn[] columns, object?[] row, int from = 0) => "(" + string.Join(", ", columns.Select((column, i) => P(column, row[from + i]))) + ")";
-        var waitColumns = Of<SubscriptionEntity>(["Key", "Actor", "Wait", "Partition"]);
-        string Subscribe(IEnumerable<object?[]> waits, int from) => dialect.SubscribeRows(string.Join(", ", waits.Select(row => Tuple(waitColumns, row, from))));
-        string Unsubscribe(IEnumerable<object?[]> waits, int from) =>
-            $"""DELETE FROM "elsa_engine_subscription" WHERE ("Key", "Actor", "Wait", "Partition") IN {dialect.TupleList(waits.Select(row => Tuple(waitColumns, row, from)))}""";
-        switch (kind)
-        {
-            case Kind.InstanceDelete:
-                foreach (var row in rows)
-                    dialect.Checked(c, $"""DELETE FROM "elsa_engine_actor" WHERE "Id" = {P(C<InstanceEntity>("Id"), row[0])} AND "Revision" = {P(C<InstanceEntity>("Revision"), row[1])}{NoTenant("")}""", 1);
-                return true;
-            case Kind.InstanceUpdate:
-            {
-                var columns = Of<InstanceEntity>(InstanceColumns);
-                foreach (var row in rows)
-                {
-                    var set = string.Join(", ", columns.Skip(1).Select((column, i) => $"\"{column.Name}\" = {P(column, row[i + 1])}"));
-                    var alias = P(columns[0], row[columns.Length]);       // a provider-equal spelling (AliasUpdateGuard), or null; one text either way
-                    var actor = $" AND ({alias} IS NULL OR \"Id\" = {alias})";
-                    string Value(string name) { var i = Array.IndexOf(InstanceColumns, name); return P(columns[i], row[i]); }
-                    dialect.Checked(c, $"""UPDATE "elsa_engine_actor" SET {set} WHERE "Id" = {P(columns[0], row[0])}{actor} AND "Revision" = {P(C<InstanceEntity>("Revision"), row[columns.Length + 1])} AND {Allowed("", Value("Retired"), Value("Status"), Value("NextJobGeneration"))}""", 1);
-                }
-                return true;
-            }
-            case Kind.InstanceInsert or Kind.MessageInsert or Kind.JournalInsert or Kind.AliasCheck:
-                return false;       // the insert's VALUES list (InsertRows) or the alias check's set
-            case Kind.Subscribe:
-                dialect.Free(c, Subscribe(rows, 0));
-                return true;
-            case Kind.Unsubscribe:
-                dialect.Free(c, Unsubscribe(rows, 0));
-                return true;
-            case Kind.Wait:
-                if (dialect.Waits == WaitOrder.Loop) return false;
-                foreach (var row in rows) dialect.Free(c, (bool)row[0]! ? Subscribe([row], 1) : Unsubscribe([row], 1));
-                return true;
-            case Kind.UnsubscribeAll:
-                dialect.Free(c, $"""DELETE FROM "elsa_engine_subscription" WHERE "Actor" IN ({string.Join(", ", rows.Select(row => P(C<SubscriptionEntity>("Actor"), row[0])))})""");
-                return true;
-            case Kind.JournalDelete:
-            {
-                SetColumn[] columns = [C<JournalEntity>("Partition"), C<JournalEntity>("Actor")];
-                dialect.Free(c, $"""DELETE FROM "elsa_engine_journal" WHERE ("Partition", "Actor") IN {dialect.TupleList(rows.Select(row => Tuple(columns, row)))} AND "Revision" > 0""");
-                return true;
-            }
-            default:
-            {
-                // A delete or mark of messages by key, as in RowGroups' set form: not done, the event delivery's match or none.
-                var keys = Of<MessageEntity>(exact ? ["Id", "InboxScope", "IssuedWire"] : ["Id", "InboxScope"]);
-                var where = kind == Kind.MessageHeld ? "" : bound();
-                string Action() => kind switch
-                {
-                    Kind.MessageConsume => "DELETE FROM \"elsa_engine_message\" AS t",
-                    Kind.MessageDone => $"UPDATE \"elsa_engine_message\" AS t SET \"Done\" = {dialect.True}",
-                    Kind.MessageHeld => "UPDATE \"elsa_engine_message\" AS t SET \"Trial\" = 0",
-                    Kind.MessageSeen => $"UPDATE \"elsa_engine_message\" AS t SET \"Seen\" = {epoch()}",
-                    _ => $"UPDATE \"elsa_engine_message\" AS t SET \"Seen\" = {epoch()}, \"Trial\" = {epoch()}",
-                };
-                // One statement for the kind's keys, checked to touch as many rows as it names, as the row set is: a key named
-                // twice falls short of its count. An event delivery's key carries its match in the tuple.
-                SetColumn[] tuple = matched ? [.. keys, C<MessageEntity>("EventMatch")] : keys;
-                dialect.Checked(c, $"""{Action()} WHERE t."Done" = {dialect.False}{(matched ? "" : " AND t.\"EventMatch\" IS NULL")} AND ({string.Join(", ", tuple.Select(key => $"t.\"{key.Name}\""))}) IN {dialect.TupleList(rows.Select(row => Tuple(tuple, row)))}{where}""", rows.Count);
-                return true;
-            }
-        }
-    }
-
-    /// <summary>The Playback rows of the journal rows just appended, classified in the host (EfStore.RootHistoryWriter.cs).</summary>
-    private void WritePlayback(OwnedCommand c, List<object?[]> journal)
-    {
-        var classified = journal.Select(row => EfStore.ClassifyPlayback((int)row[0]!, (long)row[1]!, (string)row[4]!)).ToArray();
-        var candidates = classified.SelectMany(row => row.Candidates).ToArray();
-        if (candidates.Length != 0)
-        {
-            SetColumn[] columns = [C<JournalEntity>("Partition"), C<JournalEntity>("Position"), C<JournalEntity>("Partition", "Slot"),
-                C<JournalEntity>("Actor", "Activity"), C<JournalEntity>("Entries", "Observation"), C<JournalEntity>("Actor", "Parent")];
-            object?[][] values = [.. candidates.Select(row => new object?[] { row.Partition, row.Position, row.Slot, row.Activity, row.Observation, row.Parent })];
-            var source = dialect.Set(c, "f", columns, values);
-            dialect.Free(c, EfStore.PlaybackRows(dialect, source));
-            dialect.Free(c, EfStore.PlaybackScopeRowsFromWriter(dialect, source));
-        }
-        var invalid = classified.Where(row => row.Invalid is not null).Select(row => row.Invalid!).ToArray();
-        if (invalid.Length != 0)
-            dialect.Free(c, EfStore.PlaybackInvalidMarks(dialect.Set(c, "i",
-                [C<JournalEntity>("Partition"), C<JournalEntity>("Position"), C<JournalEntity>("Partition", "Slot")],
-                [.. invalid.Select(row => new object?[] { row.Partition, row.Position, row.Slot })])));
-    }
-
-    /// <summary>A message row <paramref name="alias"/> matched with its set row s by key.</summary>
-    private string Key(string alias) => $"{alias}.\"Id\" = s.\"vId\" AND {alias}.\"InboxScope\" = s.\"vInboxScope\""
-        + (exact ? $" AND {alias}.\"IssuedWire\" = s.\"vIssuedWire\"" : "");
 }

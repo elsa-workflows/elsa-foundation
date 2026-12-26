@@ -50,7 +50,7 @@ and its stores have no tenant column. Two pieces this design reuses are built:
 
 - **Store-wide ordinary deduplication** under scope zero, and separate identity domains for issued sends, job tickets,
   child creators and event matches ([storage model](storage-model.md#inbox-identity-and-public-names),
-  `Messages.cs`, `IssuedMailKey.cs`).
+  `Messages.cs`).
 - **Hashed keyed requests:** `KeyRequest.WireId` is `key/` plus SHA-256 over the exact key and operation
   (`src/Kernel.Durable/KeyAdmission.cs`), a memory-only ingress experiment.
 

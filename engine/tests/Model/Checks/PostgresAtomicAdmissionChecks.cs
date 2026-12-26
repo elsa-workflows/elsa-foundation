@@ -22,8 +22,7 @@ internal static class PostgresAtomicAdmissionChecks
     {
         using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(90));
         var stop = limit.Token;
-        var connection = Environment.GetEnvironmentVariable("ENGINE_PREVIEW_POSTGRES")
-            ?? throw new InvalidOperationException("Supply a fresh PostgreSQL preview database.");
+        var connection = ServerDatabase.Connection;
         var options = new DbContextOptionsBuilder<EngineDb>().UseServer(connection).Options;
         EngineDb Open() => PostgresPreviewHosting.CreateShippedContext(options, PublicActor.ActorType);
         await using var db = Open();

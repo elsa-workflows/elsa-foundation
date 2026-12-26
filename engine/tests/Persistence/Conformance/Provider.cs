@@ -27,9 +27,11 @@ public abstract class ProvidedStore : IAsyncDisposable
     /// <summary>The store the workers use. Its connections are the ones <see cref="KillAsync"/> breaks.</summary>
     public abstract IWorkerStore Store { get; }
 
-    public virtual bool CaseEquivalentTopic => false;
-    public virtual bool ProbeUnpairedTopicUnits => Store is InMemoryStore;
-    public virtual bool LargeEventKey => false;
+    /// <summary>What the store can't do for the suite's actors. The store of a host keeps events per tenant, and these actors have none.</summary>
+    public virtual Needs Lacks => Needs.None;
+    public bool Has(Needs needs) => (Lacks & needs) == 0;
+
+    /// <summary>The longest id of a message that the store takes, or null when it has no limit that the suite should reach.</summary>
     public virtual string? LargestInboxId => null;
 
     /// <summary>

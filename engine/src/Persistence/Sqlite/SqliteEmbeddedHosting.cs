@@ -42,7 +42,7 @@ public static partial class SqliteEmbeddedHosting
         // Create a missing file without opening SQLite or changing an existing store before acquiring the host lock.
         using (new FileStream(path, FileMode.OpenOrCreate, FileAccess.Write, FileShare.ReadWrite)) { }
         using var file = await AcquireRuntimeFileAsync(path, requests: null, cancellationToken);
-        await using var db = EngineDb.ForRoots(file.Options, publicEventHost);
+        await using var db = new EngineDb(file.Options, publicEventHost);
         await migrate(db.Database.GetConnectionString()!, cancellationToken);
         await EfStore.PrepareMigratedStoreAsync(db, partitions: 1, cancellationToken);
         await UseWalAsync(db, cancellationToken);
@@ -83,15 +83,15 @@ public static partial class SqliteEmbeddedHosting
         {
             requests?.RequireBinding(file.Path, actor.Type, node);
             var eventHost = requests is null ? new RootPublicEventHost(actor.Type) : requests.PublicEventHost;
-            EngineDb Open() => EngineDb.ForRoots(file.Options, eventHost);
+            EngineDb Open() => new EngineDb(file.Options, eventHost);
 
             if (jobWorkers is not null) workerResults ??= new();
             var partitions = await new RootAdmission(Open, TimeSpan.Zero).VerifyOwnerAsync(auxiliaryActor?.Type, cancellationToken);
             await using (var db = Open()) await UseWalAsync(db, cancellationToken);
 
             var pressure = requests?.Pressure;
-            var store = new EfStore(Open, postgres: false, fenceInBatch: fenceInBatch)
-                { CommitSql = CommitSql.Owned, AdmissionPressure = pressure, ProtectChildBirths = protectChildBirths, SharesWorkerJobOrigin = jobWorkers?.CarriesWorkForItsStarter };
+            var store = new EfStore(Open, fenceInBatch: fenceInBatch)
+                { AdmissionPressure = pressure, ProtectChildBirths = protectChildBirths, SharesWorkerJobOrigin = jobWorkers?.CarriesWorkForItsStarter };
             await store.PrepareOwnerAsync(cancellationToken);
             if (inlineStarts is not null) await inlineStarts.PrepareAsync(store, cancellationToken);
             var watchdog = new Watchdog(Defaults.Lease, endProcess);
@@ -109,7 +109,7 @@ public static partial class SqliteEmbeddedHosting
                 Backlog = pressure?.Backlog
             };
             var adapter = new ActorAdapter(
-                store.WorkerHeaders(store.BindSqliteWorkerNode(ActorAdapter.RootWithholding(actor, auxiliaryActor))), actor, store.RootSelfIssuer,
+                store.WorkerHeaders(store.BindWorkerNode(ActorAdapter.RootWithholding(actor, auxiliaryActor))), actor, store.RootSelfIssuer,
                 rootJobHandle: store.RootJobHandle, rootTimedJobClock: store.ReadRootTimedJobPublicationTimeAsync, rootHeldReplies: true,
                 rootTerminalOutputLimit: EfStore.RootContentBytes, auxiliaryActor: auxiliaryActor,
                 local: requests is null ? null : (requests.Pending, node));

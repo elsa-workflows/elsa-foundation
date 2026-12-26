@@ -28,12 +28,11 @@ internal static class RetainedRootResponseChecks
         var loop = new LoopOptions { PollInterval = TimeSpan.FromMilliseconds(20) };
         if (postgres)
         {
-            var connection = Environment.GetEnvironmentVariable("ENGINE_PREVIEW_POSTGRES")
-                ?? throw new InvalidOperationException("Supply a dedicated PostgreSQL qualification database.");
+            var connection = ServerDatabase.Connection;
             var options = new DbContextOptionsBuilder<EngineDb>().UseServer(connection).Options;
             EngineDb Open() => PostgresPreviewHosting.CreateShippedContext(options, ActorType);
             await using (var db = Open())
-                Require(await ServerDatabase.IsEmptyAsync(db, token), "the dedicated PostgreSQL database is empty");
+                Require(await ServerDatabase.IsEmptyAsync(db, token), "the dedicated database is empty");
             await ProductStore.PrepareAsync(Open, token);
 
             var requests = PostgresPreviewHosting.CreateRequests(Open, Node, ActorType, protectRootStart: Allow);

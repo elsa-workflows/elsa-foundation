@@ -20,7 +20,7 @@ public sealed partial class EfStore
             RootTurnWriter.TrySaveAsync(db, this, cancellationToken);
     }
 
-    internal static Message DecodeRootInput(EngineDb db, MessageEntity row, string reference, FoundationSelfIssuer? issue, bool timed = false) =>
+    internal static Message DecodeRootInput(MessageEntity row, string reference, FoundationSelfIssuer? issue, bool timed = false) =>
         row.InboxScope switch
         {
             RootTimedJobScope => timed ? DecodeRootTimedRow(row) : throw RootShape(),
@@ -33,8 +33,7 @@ public sealed partial class EfStore
                 DecodeChildCascadeControl(row, reference),
             _ => OperatorEnvelope.IsOccurrence(new(row.Id, row.InboxScope))
                 ? OperatorRows.Decode(row, reference)
-                : DirectRows.Decode(row, reference, true, true, true,
-                    authoredEvents: true, publicEvents: true)
+                : DirectRows.Decode(row, reference)
         };
 
     private PreparedRoot PrepareRootTurn(string tenant, string reference, RootImage current,
@@ -43,7 +42,6 @@ public sealed partial class EfStore
         RootJobState? jobState = null, RootJobCompletion? jobCompletion = null, bool timedJob = false,
         bool operatorTermination = false, long terminalGrowth = 0, bool withheldInputs = false)
     {
-        RequireQualifiedRootWriter();
         if (current is not { Revision: >= 1, Status: InstanceStatus.Running, Actor.Creation: 1 } ||
             new InstanceRef(current.Actor.Id).Partition != fence.Partition ||
             // An operator's command has one outcome: a Terminate ends the root Cancelled, a Suspend or Resume leaves it Running.

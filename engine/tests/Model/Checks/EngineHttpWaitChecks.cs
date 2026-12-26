@@ -230,8 +230,7 @@ internal static class EngineHttpWaitChecks
         if (provider == "postgres")
         {
             var race = new PostgresEventRace();
-            var options = new DbContextOptionsBuilder<EngineDb>().UseServer(Environment.GetEnvironmentVariable("ENGINE_PREVIEW_POSTGRES") ??
-                throw new InvalidOperationException("Use an empty dedicated PostgreSQL database.")).AddInterceptors(race).Options;
+            var options = new DbContextOptionsBuilder<EngineDb>().UseServer(ServerDatabase.Connection).AddInterceptors(race).Options;
             EngineDb Open() => PostgresPreviewHosting.CreateShippedContext(options, PublicWorkflow.ActorType);
             race.IsBlockingAsync = async (pid, ct) =>
             {
@@ -239,8 +238,8 @@ internal static class EngineHttpWaitChecks
                 return await ServerDatabase.HasWaitingSessionAsync(db, ct, pid);
             };
             await using var database = Open();
-            Require(await ServerDatabase.IsEmptyAsync(database, token), "the PostgreSQL event fixture uses a dedicated empty database");
-            var cold = new EfStore(Open, postgres: true);
+            Require(await ServerDatabase.IsEmptyAsync(database, token), "the event fixture uses a dedicated empty database");
+            var cold = new EfStore(Open);
             await ProductStore.PrepareAsync(Open, token);
             var requests = PostgresPreviewHosting.CreateRequests(Open, node, model.Type);
             var foundation = await PostgresPreviewHosting.OpenFoundationWithOperatorsAsync(Open, model.Type, Authorize,
@@ -260,7 +259,7 @@ internal static class EngineHttpWaitChecks
             var ingress = await foundation.OpenIngressWithOperatorsAsync(Authorize, token);
             var options = new DbContextOptionsBuilder<EngineDb>().UseSqlite(new Microsoft.Data.Sqlite.SqliteConnectionStringBuilder
                 { DataSource = path, Pooling = false }.ConnectionString).Options;
-            EngineDb Open() => EngineDb.ForRoots(options);
+            EngineDb Open() => new EngineDb(options);
             return new(owner, ingress, foundation.CreateReads(), foundation.ReadClockAsync, ct => EventCountAsync(Open, ct), () => true);
         }
 

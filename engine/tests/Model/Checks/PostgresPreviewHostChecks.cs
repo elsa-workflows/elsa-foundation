@@ -13,8 +13,7 @@ internal static class PostgresPreviewHostChecks
         // The watchdog waits more than eight leases before it asks to end the process.
         using var deadline = new CancellationTokenSource(Defaults.Lease * 15);
         var stop = deadline.Token;
-        var connection = Environment.GetEnvironmentVariable("ENGINE_PREVIEW_POSTGRES")
-            ?? throw new InvalidOperationException("Use a dedicated PostgreSQL fixture database.");
+        var connection = ServerDatabase.Connection;
         var actor = new ProbeActor("external actor");
         foreach (var (name, type, timing, parameter) in new (string, ProbeActor, LoopOptions?, string)[]
         {
@@ -45,10 +44,10 @@ internal static class PostgresPreviewHostChecks
         await using (var db = Open(data))
         {
             if (!await ServerDatabase.IsEmptyAsync(db, stop))
-                throw new InvalidOperationException("The watchdog fixture requires an empty PostgreSQL database.");
+                throw new InvalidOperationException("The watchdog fixture requires an empty database.");
             await ProductStore.PrepareAsync(db, stop);
         }
-        var store = new EfStore(() => Open(data), postgres: true);
+        var store = new EfStore(() => Open(data));
         var ingress = new PostgresRootIngress(new(() => Open(data), TimeSpan.FromHours(1)), actor.Type);
         var reads = await ProductStore.OpenReadsAsync(store, () => Open(data), stop);
         var scope = EmbeddedTenant.Bind("preview-host");

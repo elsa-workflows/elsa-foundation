@@ -74,14 +74,13 @@ internal static class PostgresRootParkedOperatorChecks
 
     internal static async Task<int> RunAsync(bool inBatch, string? only = null)
     {
-        var connection = Environment.GetEnvironmentVariable("ENGINE_PREVIEW_POSTGRES")
-            ?? throw new InvalidOperationException("Use an empty dedicated PostgreSQL database.");
+        var connection = ServerDatabase.Connection;
         var options = new DbContextOptionsBuilder<EngineDb>().UseServer(connection).Options;
         EngineDb Open() => OpenStore(options);
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(240));
         var stop = timeout.Token;
         await using var db = Open();
-        Check(await ServerDatabase.IsEmptyAsync(db, stop), "the parked-operator fixture uses an empty PostgreSQL database");
+        Check(await ServerDatabase.IsEmptyAsync(db, stop), "the parked-operator fixture uses an empty database");
         // The ingress turns the owner's refusal into the caller's error; a held caller of a parked root reads "parked".
         Check(PostgresRootIngress.RefusalError("Parked") == "parked" && PostgresRootIngress.RefusalError("Protected") == "protected" &&
                 PostgresRootIngress.RefusalError("ParkOutstanding") == "park outstanding" &&
@@ -548,7 +547,7 @@ internal static class PostgresRootParkedOperatorChecks
                     item.Message.Target.Id == withheldActor && item.Message.Id == "earlier-withheld"))
                 {
                     Check(sample.Messages.All(item => item.Message.Id != operation),
-                        "the PostgreSQL poll withholds a selected command before the database due time");
+                        "the poll withholds a selected command before the database due time");
                     observedEarlyPoll = true;
                 }
                 if (sample.Messages.Any(item => item.Message.Id == compoundOperation))
@@ -632,7 +631,7 @@ internal static class PostgresRootParkedOperatorChecks
             while (await api.GetAsync(tenant, root, token) is not { Header.Status: Contract.ActorStatus.Cancelled })
                 await Task.Delay(25, token);
             Check(await set.ImageAsync(root) is { Revision: 2, Suspended: false, TerminalRevision: 2 } && !actor.Saw(root, "ordinary"),
-                "the normal PostgreSQL host wires authored withholding into the worker and commits the selected Terminate");
+                "the normal host wires authored withholding into the worker and commits the selected Terminate");
             await host.StopAsync(token);
         }
 
@@ -797,7 +796,7 @@ internal static class PostgresRootParkedOperatorChecks
             actor = (await set.ImageAsync(root)).Actor.Id;
             set.Probe.LiveJobPlans.Add(root.Id);
             if (publishFirst) set.Probe.LiveJobResult = new string('r', ParkRecoveryCredit.LimitBytes + 1);
-            Check(await set.SendAsync(root, "issue-live-job", "issue-live-job"), "the staged PostgreSQL root admits a timed job before Park");
+            Check(await set.SendAsync(root, "issue-live-job", "issue-live-job"), "the staged root admits a timed job before Park");
             var issued = await set.DriveAsync(root, row => row is { Revision: 2, Status: InstanceStatus.Running });
             await set.PassUntilAsync(() => set.Probe.JobEntered.Task.IsCompleted);
             Check(await set.SendAsync(root, "fault-while-live", "fail"),
@@ -853,7 +852,7 @@ internal static class PostgresRootParkedOperatorChecks
                     // The second writer holds the same lease and position, read before the Park commits, and wants the same row.
                     var contenderOptions = new DbContextOptionsBuilder<EngineDb>().UseServer(settings).Options;
                     EngineDb OpenContender() => OpenStore(contenderOptions);
-                    var contender = new EfStore(OpenContender, postgres: true, fenceInBatch: inBatch) { CommitSql = CommitSql.Owned };
+                    var contender = new EfStore(OpenContender, fenceInBatch: inBatch);
                     PartitionEntity fence;
                     await using (var read = OpenContender()) fence = await read.Partitions.AsNoTracking().SingleAsync(stop);
                     var deadline = RootJobTicket.Deadline(actor, Probe.LiveJob, 0, 1).InboxKey;
@@ -1280,7 +1279,7 @@ internal static class PostgresRootParkedOperatorChecks
                 outcomes[0] == unavailable && outcomes[2..^1].SequenceEqual(Enumerable.Repeat(unavailable, FoundationRootParkFacts.MaxProtectionRefusals - 1)) &&
                 outcomes[^1] == stopEntry &&
                 rows.Count(row => row.KeptBy is not null) == 1 && rows.All(row => row.Done) && ReferenceEquals(owner, set.Owner) && !set.StoodDown,
-                "the PostgreSQL ceiling counts only the current Open and leaves its last page and Park on the same owner");
+                "the ceiling counts only the current Open and leaves its last page and Park on the same owner");
             set.Answered(operation, "started");
             set.Probe.Unreadable.Remove(root.Id);
             Check(await set.OperateAsync(root, "delete-after-ceiling", Contract.Kinds.Delete, selection),
@@ -1662,7 +1661,7 @@ internal static class PostgresRootParkedOperatorChecks
                 "the protected root is terminated and kept: Cancelled with its terminal mark, journalled as protected");
             Check(await set.TailAsync(kept) is { JournalHeadRevision: { } head, JournalCancellation: { } cancellation } &&
                     head == keptEnd.Revision && cancellation.Revision == keptEnd.TerminalRevision && cancellation.At == keptEnd.TerminalAt,
-                "the public PostgreSQL journal exposes the exact retained terminal mark in its committed snapshot");
+                "the public journal exposes the exact retained terminal mark in its committed snapshot");
             set.Answered("td-kept", "terminated and kept");
             set.Probe.Protects.Remove(kept.Id);
             Check(await set.OperateAsync(kept, "td-kept-delete", Contract.Kinds.Delete, await set.SelectionAsync(kept)),
@@ -2269,7 +2268,7 @@ internal static class PostgresRootParkedOperatorChecks
                 .UseServer(ServerDatabase.Separate(connection, JobsSchema)).Options;
             EngineDb OpenJobs() => OpenStore(jobsOptions);
             await ProductStore.PrepareAsync(OpenJobs, stop);
-            var store = new EfStore(OpenJobs, postgres: true);
+            var store = new EfStore(OpenJobs);
             var jobsAdmission = new RootAdmission(OpenJobs, TimeSpan.FromHours(1));
             var jobsIngress = new PostgresRootIngress(jobsAdmission, Probe.Type);
             var root = (await jobsIngress.SendAsync(tenant, new Contract.Target.Start(new(Probe.Type, "{}")), "jobs-root", Contract.Kinds.Start,
@@ -2335,7 +2334,7 @@ internal static class PostgresRootParkedOperatorChecks
         internal Dictionary<Contract.ActorRef, string> Selections { get; } = [];
         private readonly Dictionary<Contract.ActorRef, EfStore.RootImage> _running = [];
 
-        private EfStore Store() => new(open, postgres: true, fenceInBatch: inBatch) { CommitSql = CommitSql.Owned };
+        private EfStore Store() => new(open, fenceInBatch: inBatch);
 
         internal Task<RootReads> OpenReadsAsync() => ProductStore.OpenReadsAsync(Cold, open, stop);
 
@@ -2772,7 +2771,7 @@ internal static class PostgresRootParkedOperatorChecks
             return result;
         }
 
-        private EngineDb Open() => EngineDb.ForRoots(new DbContextOptionsBuilder<EngineDb>().UseServer(connection).Options);
+        private EngineDb Open() => new EngineDb(new DbContextOptionsBuilder<EngineDb>().UseServer(connection).Options);
     }
 
     private sealed class Probe : Contract.IActorType

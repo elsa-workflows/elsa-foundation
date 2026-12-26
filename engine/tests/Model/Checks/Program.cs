@@ -115,7 +115,7 @@ if (args is ["pg-root-operators", "admit"])
     return await PostgresRootOperatorChecks.RunAsync(null);
 if (args is ["pg-root-operators", var defaultOperatorPhase and ("read" or "resume"), var operatorA, var operatorB, var operatorC])
     return await PostgresRootOperatorChecks.RunAsync([operatorA, operatorB, operatorC], resume: defaultOperatorPhase == "resume");
-if (args is ["pg-root-operators", "owned", var operatorFence and ("in-batch" or "checked"), .. var operatorArgs])
+if (args is ["pg-root-operators", var operatorFence and ("in-batch" or "checked"), .. var operatorArgs])
 {
     if (operatorArgs is ["admit"]) return await PostgresRootOperatorChecks.RunAsync(null, operatorFence == "in-batch");
     if (operatorArgs is [var operatorPhase and ("read" or "resume"), var a, var b, var c])
@@ -140,7 +140,7 @@ if (args is ["pg-k12-ownership", .. var k12Args])
 if (args is ["sqlite-shipped-install"]) return await SqliteShippedInstallChecks.RunAsync();
 if (args is ["sqlite-root-terminal-envelope", var sqliteTerminalFence and ("checked" or "in-batch")])
     return await ShippedNativeTerminalEnvelopeChecks.RunAsync(postgres: false, inBatch: sqliteTerminalFence == "in-batch");
-if (args is ["pg-root-terminal-envelope", "owned", var pgTerminalFence and ("checked" or "in-batch")])
+if (args is ["pg-root-terminal-envelope", var pgTerminalFence and ("checked" or "in-batch")])
     return await ShippedNativeTerminalEnvelopeChecks.RunAsync(postgres: true, inBatch: pgTerminalFence == "in-batch");
 if (args is ["sqlite-root-ingress"]) return await SqliteRootIngressChecks.RunAsync();
 if (args is ["root-self-timed-union", var unionProvider and ("postgres" or "sqlite"), var unionFence and ("checked" or "in-batch")])
@@ -283,7 +283,7 @@ if (args is ["pg-discover-roots", var discoveryPhase and ("birth" or "restart"),
         return await PostgresDiscoveryChecks.RunAsync(selectedPartition, discoveryPhase == "birth", discoveryFence == "in-batch");
 }
 if (args is ["pg-multi-root-secondary", .. var clientArgs]) return await PostgresMultiRootClient.SecondaryAsync(clientArgs);
-if (args is ["pg-multi-root", "owned", var fence and ("in-batch" or "checked"), .. var phaseArgs])
+if (args is ["pg-multi-root", var fence and ("in-batch" or "checked"), .. var phaseArgs])
 {
     if (phaseArgs is ["birth"]) return await PostgresMultiRootChecks.RunAsync([], fence == "in-batch");
     if (phaseArgs is ["restart", var a, var b]) return await PostgresMultiRootChecks.RunAsync([a, b], fence == "in-batch");
@@ -301,11 +301,6 @@ if (args is ["shipped-foreach-budget", var forEachProvider and ("postgres" or "s
     var forEachSize] && int.TryParse(forEachSize, out var forEachCount) && forEachCount is 100 or 1_000)
     return await ShippedWriteBudget.RunAsync(forEachProvider == "postgres", inBatch: true, requireBudget: false,
         forEach: new(forEachMode == "balanced" ? Modes.Balanced : Modes.Durable, forEachCount));
-if (args is ["pg-timed-job-worker", var jobFence and ("checked" or "in-batch")])
-    return await PostgresTimedJobChecks.RunAsync(jobFence == "in-batch");
-if (args is ["pg-timed-job-worker", var jobWriter and ("owned" or "ef"), var physicalJobFence and ("checked" or "in-batch"), .. var physicalJobOptions] &&
-    (physicalJobOptions is [] or ["without-trial-withdrawal"]))
-    return await PostgresTimedJobChecks.RunAsync(physicalJobFence == "in-batch", jobWriter == "owned", physicalJobOptions.Length == 0);
 if (args is ["pg-wake-sender"]) return await PostgresWakeSenderChecks.RunAsync();
 if (args is [var runtimeCluster and ("pg-runtime-cluster" or "pg-runtime-cluster-member"), .. var clusterOptions])
 {
@@ -322,32 +317,32 @@ if (args is [var runtimeCluster and ("pg-runtime-cluster" or "pg-runtime-cluster
         ? await PostgresRuntimeCluster.RunAsync(partitions, wake)
         : await PostgresRuntimeCluster.MemberAsync(partitions, wake);
 }
-if (args is ["pg-root-list", "owned", var listFence and ("checked" or "in-batch"), .. var listArgs])
+if (args is ["pg-root-list", var listFence and ("checked" or "in-batch"), .. var listArgs])
 {
     if (listArgs is ["birth"]) return await PostgresRootListChecks.RunAsync(listFence == "in-batch", null);
     if (listArgs is ["restart", var token]) return await PostgresRootListChecks.RunAsync(listFence == "in-batch", new(token));
 }
-if (args is ["pg-root-inbox", "owned", var inboxFence and ("in-batch" or "checked")])
+if (args is ["pg-root-inbox", var inboxFence and ("in-batch" or "checked")])
     return await PostgresRootInboxChecks.RunAsync(inboxFence == "in-batch");
-if (args is ["pg-held-operator", "owned", var heldOperatorFence and ("in-batch" or "checked")])
+if (args is ["pg-held-operator", var heldOperatorFence and ("in-batch" or "checked")])
     return await PostgresHeldOperatorChecks.RunAsync(heldOperatorFence == "in-batch");
-if (args is ["pg-root-park", "owned", var parkFence and ("checked" or "in-batch"), var parkPhase and ("arrivals" or "recovery")])
+if (args is ["pg-root-park", var parkFence and ("checked" or "in-batch"), var parkPhase and ("arrivals" or "recovery")])
     return await PostgresRootParkOpeningChecks.RunAsync(parkFence == "in-batch", recovery: parkPhase == "recovery");
 if (args is ["pg-shipped-history", var shippedHistoryFence and ("checked" or "in-batch")])
     return await PostgresShippedHistoryChecks.RunAsync(shippedHistoryFence == "in-batch");
-if (args is ["pg-root-parked-operators", "owned", var parkedFence and ("checked" or "in-batch"), .. var parkedPart] && parkedPart.Length <= 1)
+if (args is ["pg-root-parked-operators", var parkedFence and ("checked" or "in-batch"), .. var parkedPart] && parkedPart.Length <= 1)
     return await PostgresRootParkedOperatorChecks.RunAsync(parkedFence == "in-batch", parkedPart is [var part] ? part : null);
-if (args is ["pg-root-state-family", "owned", var familyFence and ("checked" or "in-batch")])
+if (args is ["pg-root-state-family", var familyFence and ("checked" or "in-batch")])
     return await PostgresRootStateFamilyChecks.RunAsync(familyFence == "in-batch");
-if (args is ["pg-root-retention", "owned", var policyFence and ("in-batch" or "checked")])
+if (args is ["pg-root-retention", var policyFence and ("in-batch" or "checked")])
     return await PostgresRootRetentionChecks.RunAsync(policyFence == "in-batch");
-if (args is ["pg-root-plan-selection", "owned", var planFence and ("in-batch" or "checked")])
+if (args is ["pg-root-plan-selection", var planFence and ("in-batch" or "checked")])
     return await PostgresRootPlanSelectionChecks.RunAsync(planFence == "in-batch");
-if (args is ["pg-root-then-delete", "owned", var thenFence and ("in-batch" or "checked")])
+if (args is ["pg-root-then-delete", var thenFence and ("in-batch" or "checked")])
     return await PostgresRootThenDeleteChecks.RunAsync(thenFence == "in-batch");
-if (args is ["pg-root-retirement", "owned", var retirementFence and ("in-batch" or "checked")])
+if (args is ["pg-root-retirement", var retirementFence and ("in-batch" or "checked")])
     return await PostgresRootRetirementChecks.RunAsync(retirementFence == "in-batch");
-if (args is ["pg-root-terminate", "owned", var terminateFence and ("in-batch" or "checked"), .. var terminateMode] && terminateMode is ([] or ["without-model"]))
+if (args is ["pg-root-terminate", var terminateFence and ("in-batch" or "checked"), .. var terminateMode] && terminateMode is ([] or ["without-model"]))
     return await PostgresRootTerminateChecks.RunAsync(terminateFence == "in-batch", withoutModel: terminateMode is ["without-model"]);
 if (args is ["pg-root-worker", "atomic-admission"]) return await PostgresAtomicAdmissionChecks.RunAsync();
 if (args is ["deadlines"]) return await Deadlines.RunAsync();
@@ -356,7 +351,7 @@ if (args is ["variants", var variantMode]) return await VariantChecks.RunAsync(v
 if (args is ["replay-variants"]) return await ReplayVariantChecks.RunAsync();
 if (args is ["join-variants", var joinMode]) return await JoinVariantChecks.RunAsync(joinMode);
 if (args is ["join-replay-variants"]) return await JoinReplayVariantChecks.RunAsync();
-if (args is [var timerPreview and ("pg-delay-preview" or "pg-durable-delay-preview" or "pg-delay-recall-preview"), "owned", var timerFence and ("checked" or "in-batch"), .. var timerArgs])
+if (args is [var timerPreview and ("pg-delay-preview" or "pg-durable-delay-preview" or "pg-delay-recall-preview"), var timerFence and ("checked" or "in-batch"), .. var timerArgs])
 {
     var persistence = timerPreview == "pg-durable-delay-preview" ? Modes.Durable : Modes.Balanced;
     var recall = timerPreview == "pg-delay-recall-preview";
@@ -367,9 +362,9 @@ if (args is [var timerPreview and ("pg-delay-preview" or "pg-durable-delay-previ
     Console.Error.WriteLine("Use birth or restart <actor> <positive previous epoch> <due> <handle> <cursor>.");
     return 2;
 }
-if (args is ["pg-root-timer", "owned", var selfFence and ("checked" or "in-batch")])
+if (args is ["pg-root-timer", var selfFence and ("checked" or "in-batch")])
     return await PostgresRootSelfChecks.RunAsync(selfFence == "in-batch");
-if (args is ["pg-root-self-set", "owned", var setFence and ("checked" or "in-batch")])
+if (args is ["pg-root-self-set", var setFence and ("checked" or "in-batch")])
     return await PostgresSelfSetChecks.RunAsync(setFence == "in-batch");
 if (args is ["park"]) return await ParkChecks.RunAsync();
 if (args is ["expr", var text, .. var vars])
@@ -378,22 +373,10 @@ if (args is ["expr", var text, .. var vars])
     Console.WriteLine(Elsa.Workflows.Engine.Model.Expression.Evaluate(text, scope)?.ToJsonString() ?? "null");
     return 0;
 }
-if (args is ["cost", "sqlite"])
-{
-    var file = Path.Combine(Path.GetTempPath(), $"engine-native-{Guid.NewGuid():N}.db");
-    var failures = 0;
-    foreach (var inBatch in new[] { false, true }) failures += await Cost.RunAsync(false, $"Data Source={file}", inBatch);
-    File.Delete(file);
-    return failures;
-}
-if (args is ["cost", "postgres", var connection])
-{
-    var failures = 0;
-    foreach (var inBatch in new[] { false, true }) failures += await Cost.RunAsync(true, connection, inBatch);
-    return failures;
-}
+if (args is ["create-database", var newDatabase]) { ServerDatabase.Create(newDatabase); return 0; }
+if (args is ["drop-database", var oldDatabase]) { ServerDatabase.Drop(oldDatabase); return 0; }
 if (args is ["memory", ..]) return await Memory.RunAsync(args.Length > 1 ? int.Parse(args[1]) : 2000);
-Console.Error.WriteLine("smoke | variants <mode> | replay-variants | join-variants <mode> | join-replay-variants | cost sqlite | cost postgres <connection> | " +
+Console.Error.WriteLine("smoke | variants <mode> | replay-variants | join-variants <mode> | join-replay-variants | " +
     "shipped-write-budget <sqlite|postgres> <checked|in-batch> [--require-budget] | root-sequenced-journal <sqlite|postgres> <checked|in-batch> | " +
     "shipped-foreach-budget <sqlite|postgres> <balanced|durable> <100|1000> | " +
     "playback-writer-parity <sqlite|postgres> | " +
@@ -402,164 +385,6 @@ Console.Error.WriteLine("smoke | variants <mode> | replay-variants | join-varian
     "workbench-recorded-values <sqlite|postgres> <executable> | " +
     "memory [runs] | pg-runtime-cluster [partitions] [wake] | pg-wake-sender");
 return 2;
-
-internal static class Cost
-{
-    public static async Task<int> RunAsync(bool postgres, string connection, bool fenceInBatch)
-    {
-        var counter = new Counting();
-        var builder = new DbContextOptionsBuilder<EngineDb>();
-        if (postgres) builder.UseServer(connection);
-        else builder.UseSqlite(connection);
-        var options = builder.AddInterceptors(counter, counter.Transactions).Options;
-        EngineDb Create() => new(options);
-        await using (var db = Create()) await db.Database.EnsureDeletedAsync();
-        var ef = new EfStore(Create, postgres, fenceInBatch);
-        await ef.CreateAsync(2);
-        var store = new Sizing(ef);
-        var registry = Reference.Registry();
-        var network = new Network();
-        // A cost run counts the work, not the lease's upkeep: with an hour's lease no pass renews it inside a row, however slow the engine.
-        var owner = new Owner("A", 0, store, registry, network, lease: TimeSpan.FromHours(1));
-        var other = new Owner("B", 1, store, registry, network, lease: TimeSpan.FromHours(1));
-        await owner.StartAsync();
-        await other.StartAsync();
-        var failures = 0;
-        var n = 0;
-        var keep = HostClock.Now + 3_600_000;
-
-        Console.WriteLine($"\n{(postgres ? "PostgreSQL" : "SQLite")}, fence {(fenceInBatch ? "in the SaveChanges batch" : "as its own checked statement")}");
-        Console.WriteLine("| Run | Mode | Commands | Commits | Round trips | State bytes per commit (max) | Check |");
-        Console.WriteLine("|---|---|---:|---:|---:|---:|---|");
-        async Task Row(string name, string mode, Func<Task<bool>> body)
-        {
-            // Renew the leases outside the cost measurement.
-            var lease = TimeSpan.FromHours(1);
-            await new NodeHeartbeat(owner.Worker.Node, ef, [owner.Worker], lease, lease).BeatAsync();
-            await new NodeHeartbeat(other.Worker.Node, ef, [other.Worker], lease, lease).BeatAsync();
-            counter.Reset();
-            store.Reset();
-            var trace = Environment.GetEnvironmentVariable("NATIVE_TRACE") is { Length: > 0 } t && $"{name}, {mode}".StartsWith(t, StringComparison.Ordinal);
-            counter.Trace = trace ? [] : null;
-            var ok = await body();
-            if (counter.Trace is { } lines) Console.WriteLine("    " + string.Join("\n    ", lines));
-            // PostgreSQL: Npgsql sends BEGIN with the first command, so a round trip is a command or a COMMIT/ROLLBACK.
-            // SQLite: no wire; BEGIN, each command and COMMIT are each one call into the engine.
-            var trips = counter.Commands + counter.Transactions.Ended + (postgres ? 0 : counter.Transactions.Begun);
-            var bytes = store.Rows == 0 ? "-" : $"{store.StateBytes / store.Rows} ({store.MaxStateBytes})";
-            Console.WriteLine($"| {name} | {mode} | {counter.Commands} | {store.Commits} | {trips} | {bytes} | {(ok ? "ok" : "FAILED")} |");
-            if (!ok) failures++;
-        }
-
-        InstanceRef Next(string name) => InstanceRef.In(0, $"{name}-{++n}");
-        bool Finished(Owner o, InstanceRef id) => o.Status(id.Id) == InstanceStatus.Finished;
-
-        foreach (var mode in new[] { Modes.Ephemeral, Modes.Balanced, Modes.Durable })
-            foreach (var lines in new[] { 5, 10, 20, 40 })
-                await Row($"writeline-sequence, {lines}", mode, async () =>
-                {
-                    var id = Next("wl");
-                    owner.Worker.Post(new Message($"{id}#start", id, Kinds.Start, Start: NativeModel.Spec($"writeline-sequence-{lines}", mode)), fresh: true);
-                    await owner.PumpAsync();
-                    return mode == Modes.Ephemeral ? owner.Status(id.Id) is null : Finished(owner, id);
-                });
-
-        foreach (var mode in new[] { Modes.Ephemeral, Modes.Balanced, Modes.Durable })
-        {
-            // Today's resume is a direct dispatch to the execution; the nearest here is an outside message to the instance.
-            await Row("fork-join-resume, start and a direct resume", mode, async () =>
-            {
-                var id = Next("fj");
-                owner.Worker.Post(new Message($"{id}#start", id, Kinds.Start, Start: NativeModel.Spec("fork-join-resume", mode, Wf.Object(("event", $"ev-{id}")))), fresh: true);
-                await owner.PumpAsync();
-                await store.AddAsync(new Message($"{id}#resume", id, NativeKinds.Resume, Json.Write(new ResumeStimulus($"ev-{id}")), KeepUntil: keep));
-                await owner.PumpAsync(poll: true);
-                return Finished(owner, id);
-            });
-            await Row("fork-join-resume, start and a published event", mode, async () =>
-            {
-                var id = Next("fj");
-                owner.Worker.Post(new Message($"{id}#start", id, Kinds.Start, Start: NativeModel.Spec("fork-join-resume", mode, Wf.Object(("event", $"ev-{id}")))), fresh: true);
-                await owner.PumpAsync();
-                await EventRouting.PublishAsync(store, new EventRow($"event:ev-{id}", $"e-{id}", null, keep));
-                await owner.PumpAsync(poll: true);
-                return Finished(owner, id);
-            });
-            await Row("fork-join, three event branches, three direct resumes", mode, async () =>
-            {
-                var id = Next("fj3");
-                owner.Worker.Post(new Message($"{id}#start", id, Kinds.Start, Start: NativeModel.Spec("fork-join-3-events", mode, Wf.Object(("event", $"ev-{id}")))), fresh: true);
-                await owner.PumpAsync();
-                for (var i = 1; i <= 3; i++)
-                    await store.AddAsync(new Message($"{id}#resume{i}", id, NativeKinds.Resume, Json.Write(new ResumeStimulus($"ev-{id}-{i}")), KeepUntil: keep));
-                await owner.PumpAsync(poll: true);
-                return Finished(owner, id);
-            });
-        }
-
-        foreach (var mode in new[] { Modes.Ephemeral, Modes.Balanced, Modes.Durable })
-            await Row("flowchart, three event branches and an All join, three direct resumes", mode, async () =>
-            {
-                var id = Next("fc3");
-                owner.Worker.Post(new Message($"{id}#start", id, Kinds.Start, Start: NativeModel.Spec("flowchart-3-events", mode, Wf.Object(("event", $"ev-{id}")))), fresh: true);
-                await owner.PumpAsync();
-                for (var i = 1; i <= 3; i++)
-                    await store.AddAsync(new Message($"{id}#resume{i}", id, NativeKinds.Resume, Json.Write(new ResumeStimulus($"ev-{id}-{i}")), KeepUntil: keep));
-                await owner.PumpAsync(poll: true);
-                return Finished(owner, id);
-            });
-
-        foreach (var mode in new[] { Modes.Ephemeral, Modes.Balanced, Modes.Durable })
-            await Row("http-reference (case 1)", mode, async () =>
-            {
-                var response = await owner.Http.SendAsync(new HttpRequest("POST", Reference.HttpPath, Wf.Object(("firstName", "Ada"), ("lastName", "Lovelace"))), owner.Worker, mode, () => owner.PumpAsync());
-                return response.StatusCode == 200 && response.Body?.GetValue<string>() == "Ada Lovelace";
-            });
-
-        await Row("respond, then continue (case 2)", Modes.Balanced, async () =>
-        {
-            string? id = null;
-            network.OnAnswer = reply => id = reply.Key[..reply.Key.IndexOf('#')];
-            var response = await owner.Http.SendAsync(new HttpRequest("POST", "orders/respond-continue", Wf.Object(("id", 7))), owner.Worker, Modes.Balanced, () => owner.PumpAsync(until: () => id is not null));
-            await owner.PumpAsync(until: () => owner.Status(id!) == InstanceStatus.Finished);
-            network.OnAnswer = null;
-            return response.Body?.GetValue<string>() == "accepted 7" && owner.State(id!)!.Variables["output"]?.GetValue<string>() == "shipped 7";
-        });
-        foreach (var (path, what) in new[] { ("quotes", "a background job"), ("slow", "a 20 ms Delay") })
-            foreach (var mode in new[] { Modes.Ephemeral, Modes.Balanced })
-                await Row($"{what} before the response (case 3)", mode, async () =>
-                {
-                    var released = false;
-                    network.OnAnswer = _ => released = true;
-                    var response = await owner.Http.SendAsync(new HttpRequest("POST", path), owner.Worker, mode, () => owner.PumpAsync(until: () => released));
-                    network.OnAnswer = null;
-                    return response.StatusCode == 200;
-                });
-        await Row("resume at an HttpEndpoint, one node: both requests (case 4)", Modes.Balanced, async () =>
-        {
-            var order = 1000 + ++n;
-            var first = await owner.Http.SendAsync(new HttpRequest("POST", "orders", Wf.Object(("id", order))), owner.Worker, Modes.Balanced, () => owner.PumpAsync());
-            var second = await owner.Http.SendAsync(new HttpRequest("POST", $"orders/{order}/approve", Wf.Object(("by", "sam"))), owner.Worker, Modes.Balanced, () => owner.PumpAsync(poll: true));
-            return first.StatusCode == 200 && second.Body?.GetValue<string>() == $"approved {order} by sam";
-        });
-        await Row("resume at an HttpEndpoint, second request on another node (case 4)", Modes.Balanced, async () =>
-        {
-            var order = 1000 + ++n;
-            var first = await owner.Http.SendAsync(new HttpRequest("POST", "orders", Wf.Object(("id", order))), owner.Worker, Modes.Balanced, () => owner.PumpAsync());
-            var second = await other.Http.SendAsync(new HttpRequest("POST", $"orders/{order}/approve", Wf.Object(("by", "kim"))), other.Worker, Modes.Balanced, async () =>
-            {
-                await owner.PumpAsync(poll: true);
-                await other.PumpAsync();
-            });
-            return first.StatusCode == 200 && second.Body?.GetValue<string>() == $"approved {order} by kim";
-        });
-
-        await using var check = Create();
-        var left = await check.Messages.CountAsync(m => !m.Done);
-        Console.WriteLine($"check: {await check.Instances.CountAsync()} instances, {left} messages left, {await check.Subscriptions.CountAsync()} subscriptions left");
-        return failures + (left == 0 ? 0 : 1);
-    }
-}
 
 /// <summary>The model's own work, in memory: no database, one worker, the in-memory store.</summary>
 internal static class Memory

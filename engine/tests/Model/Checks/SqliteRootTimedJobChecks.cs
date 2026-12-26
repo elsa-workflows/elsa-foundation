@@ -29,7 +29,7 @@ internal static partial class SqliteHostLifetimeChecks
             var scope = EmbeddedTenant.Bind(TimedJobKind);
             var ingress = await SqliteEmbeddedHosting.OpenFoundationAsync(path, TimedJobKind, cancellationToken: token);
             var actor = new TimedJobActor();
-            var store = new EfStore(() => OpenDb(path), postgres: false, fenceInBatch);
+            var store = new EfStore(() => OpenDb(path), fenceInBatch);
             await using var db = OpenDb(path);
 
             await using var service = SqliteNode.Over(path, "sqlite-timed-node", actor,
@@ -124,7 +124,7 @@ internal static partial class SqliteHostLifetimeChecks
         var registry = new Elsa.Workflows.Engine.Model.WorkflowRegistry()
             .Add(Workflow("time-limit", Elsa.Workflows.Engine.Model.TestWf.Job<WaitsForItsLimit>("job", 2_000, "TimedOut")));
         var actor = new NativeActor([new Elsa.Workflows.Engine.Model.NativeExecutionModel(registry, new Elsa.Workflows.Engine.Model.NativeOptions())]);
-        var store = new EfStore(() => OpenDb(path), postgres: false, fenceInBatch);
+        var store = new EfStore(() => OpenDb(path), fenceInBatch);
         await using var service = SqliteNode.Over(path, "native-time-limit", actor,
             reason => throw new InvalidOperationException(reason), Loops, fenceInBatch).WithJobs(scope.Tenant, actor);
         await service.StartAsync(token);

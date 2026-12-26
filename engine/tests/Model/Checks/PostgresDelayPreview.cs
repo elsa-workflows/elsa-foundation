@@ -18,11 +18,10 @@ internal static class PostgresDelayPreview
     {
         if (restart is { Epoch: <= 0 })
             throw new ArgumentOutOfRangeException(nameof(restart), "Restart requires a positive prior epoch.");
-        var connection = Environment.GetEnvironmentVariable("ENGINE_PREVIEW_POSTGRES")
-            ?? throw new InvalidOperationException("Use a fresh dedicated PostgreSQL database.");
+        var connection = ServerDatabase.Connection;
         var options = new DbContextOptionsBuilder<EngineDb>().UseServer(connection).Options;
         EngineDb Open() => ProductStore.OpenPostgres(options);
-        var store = new EfStore(Open, postgres: true, fenceInBatch: inBatch) { CommitSql = CommitSql.Owned };
+        var store = new EfStore(Open, fenceInBatch: inBatch);
         var admission = new RootAdmission(Open, TimeSpan.FromHours(1));
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(60));
         var stop = timeout.Token;
@@ -71,7 +70,7 @@ internal static class PostgresDelayPreview
                 SELECT EXISTS (SELECT 1 FROM "elsa_engine_message" m JOIN "elsa_engine_actor" i ON m."Target" = i."Id" AND m.xmin = i.xmin
                    WHERE m."Id" = {key} AND m."InboxScope" = {EfStore.RootSelfScope} AND m."Due" = {due} AND NOT m."Done"
                      AND i."Id" = {image.Actor.Id} AND i."Revision" = {image.Revision}) AS "Value"
-                """).SingleAsync(stop), "the timer and its waiting checkpoint must share a PostgreSQL transaction");
+                """).SingleAsync(stop), "the timer and its waiting checkpoint must share a transaction");
             if (recall)
             {
                 var pending = await SendNoticeAsync(reference, due);

@@ -72,7 +72,7 @@ public static partial class SqliteEmbeddedHosting
         async Task ReadPressureAsync(CancellationToken token)
         {
             using var lease = AcquireFile(path);
-            var store = new EfStore(() => EngineDb.ForRoots(lease.Options), postgres: false)
+            var store = new EfStore(() => new EngineDb(lease.Options))
                 { AdmissionPressure = pressure };
             await store.PrimeAdmissionPressureAsync(token);
         }
@@ -80,7 +80,7 @@ public static partial class SqliteEmbeddedHosting
 
     private static RootAdmission CreateAdmission(FileLease file, TimeSpan window, RootAdmissionPressure? pressure,
         RootPublicEventHost? publicEventHost = null) =>
-        new(() => EngineDb.ForRoots(file.Options, publicEventHost), window, pressure);
+        new(() => new EngineDb(file.Options, publicEventHost), window, pressure);
 
     private sealed class Ingress(string path, string actorType, TimeSpan window, SqliteDirectRequests? requests, RootAdmissionPressure? pressure,
         RootPublicEventHost? eventHost, Func<Contract.BoundScope, Contract.ActorRef, string, bool>? authorizeOperator) : Contract.IIngress

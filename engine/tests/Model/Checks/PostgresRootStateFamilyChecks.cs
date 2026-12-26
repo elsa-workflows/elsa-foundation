@@ -33,14 +33,13 @@ internal static class PostgresRootStateFamilyChecks
 
     internal static async Task<int> RunAsync(bool inBatch)
     {
-        var connection = Environment.GetEnvironmentVariable("ENGINE_PREVIEW_POSTGRES")
-            ?? throw new InvalidOperationException("Use an empty dedicated PostgreSQL database.");
+        var connection = ServerDatabase.Connection;
         var options = new DbContextOptionsBuilder<EngineDb>().UseServer(connection).Options;
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(240));
         var ct = timeout.Token;
         EngineDb Open() => ProductStore.OpenPostgres(options);
         await using var db = Open();
-        Check(await ServerDatabase.IsEmptyAsync(db, ct), "the state-family fixture uses an empty PostgreSQL database");
+        Check(await ServerDatabase.IsEmptyAsync(db, ct), "the state-family fixture uses an empty database");
         await RunSetAsync(options, inBatch, ct);
         CheckBudget();
 
@@ -54,7 +53,7 @@ internal static class PostgresRootStateFamilyChecks
     private static async Task RunSetAsync(DbContextOptions<EngineDb> options, bool inBatch, CancellationToken ct)
     {
         EngineDb Open() => ProductStore.OpenPostgres(options);
-        var store = new EfStore(Open, postgres: true, fenceInBatch: inBatch) { CommitSql = CommitSql.Owned };
+        var store = new EfStore(Open, fenceInBatch: inBatch);
         await using var db = Open();
         await ProductStore.PrepareAsync(Open, ct);
         var admission = new RootAdmission(Open, TimeSpan.FromHours(1));
@@ -123,7 +122,6 @@ internal static class PostgresRootStateFamilyChecks
         Check(DirectRows.Inspect(rows[0].Start, held.Reference, rows[0].Id, rows[0].Kind, rows[0].Due, true).Id == "approve" &&
             OperatorRows.Inspect(rows[1].Start, held.Reference, rows[1].Id, rows[1].Kind, rows[1].Due, true).Id == "stop",
             $"inspection reads both held headers");
-        Refused(() => DirectRows.Decode(rows[0], held.Reference, replies: false), $"a profile without direct replies refuses the held request");
     }
 
     // Timed jobs written by the store's own first-root bind and root turn. One workflow issues its job
@@ -133,7 +131,7 @@ internal static class PostgresRootStateFamilyChecks
     // budget, so the worker's prepared-checkpoint hook pads the issuing checkpoint after the adapter and before the store.
     private static async Task DriveJobWritersAsync(Func<EngineDb> open, bool inBatch, CancellationToken ct)
     {
-        var store = new EfStore(open, postgres: true, fenceInBatch: inBatch) { CommitSql = CommitSql.Owned };
+        var store = new EfStore(open, fenceInBatch: inBatch);
         await ProductStore.PrepareAsync(open, ct);
         var admission = new RootAdmission(open, TimeSpan.FromHours(1));
         var scope = EmbeddedTenant.Bind(Tenant);

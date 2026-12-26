@@ -108,8 +108,7 @@ def shipped_markers():
     def constant(name):
         return number(rf'^[ \t]*(?:(?:private|internal|public|protected)[ \t]+)?const int {name}\s*=\s*([0-9]+)\s*;')
 
-    protocol = number(r'\bStoreFormat Shipped\s*\{\s*get;\s*\}\s*=\s*Plain with\s*\{\s*MessageProtocol\s*=\s*(\d+)\s*\}\s*;')
-    return [(1, constant('StoreSchemaVersion'), protocol, constant('JournalCodecVersion'))]
+    return [(1, constant('StoreSchemaVersion'), constant('MessageProtocolVersion'), constant('JournalCodecVersion'))]
 
 
 def sqlite_markers(path):

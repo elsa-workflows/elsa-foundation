@@ -42,7 +42,7 @@ public sealed class MySqlIdleTimeTests(TestServers servers)
     {
         var connectionString = await CreateAsync();
         await EngineMigrations.ApplyAsync("MySql", connectionString, new());
-        var options = StoreOptions.For("MySql", MySqlSessionLimits.OwnPool(connectionString));
+        var options = StoreOptions.For("MySql", MySqlDialect.OwnPool(connectionString));
         EngineDb Create() => PostgresPreviewHosting.CreateShippedContext(options, "workflow");
         await using (var db = Create()) await EfStore.PrepareMigratedStoreAsync(db, partitions: 1, default);
         var host = new DbContextOptionsBuilder();

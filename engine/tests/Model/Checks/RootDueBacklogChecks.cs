@@ -16,8 +16,7 @@ internal static class RootDueBacklogChecks
         {
             var builder = new DbContextOptionsBuilder<EngineDb>();
             if (postgres)
-                builder.UseServer(Environment.GetEnvironmentVariable("ENGINE_PREVIEW_POSTGRES")
-                    ?? throw new InvalidOperationException("Use an empty dedicated PostgreSQL database."));
+                builder.UseServer(ServerDatabase.Connection);
             else
             {
                 builder.UseSqlite(new SqliteConnectionStringBuilder
@@ -27,15 +26,15 @@ internal static class RootDueBacklogChecks
             }
 
             RootPublicEventHost host = new("backlog");
-            EngineDb Open() => EngineDb.ForRoots(builder.Options, host);
+            EngineDb Open() => new EngineDb(builder.Options, host);
             await using var db = Open();
-            var store = new EfStore(Open, postgres, inBatch) { CommitSql = CommitSql.Owned };
-            if (postgres) Check(await ServerDatabase.IsEmptyAsync(db, token), "the PostgreSQL fixture is empty");
+            var store = new EfStore(Open, inBatch);
+            if (postgres) Check(await ServerDatabase.IsEmptyAsync(db, token), "the fixture is empty");
             await ProductStore.PrepareAsync(db, token, partitions: 2);
 
             await store.PrepareOwnerAsync(token);
             if (postgres) store.BindWorkerNode();
-            else store.BindSqliteWorkerNode();
+            else store.BindWorkerNode();
             IDueBacklogStore backlog = store;
             Check(backlog.MeasuresDueBacklog, "the owned root exposes due-backlog measurements");
             MessageEntity[] rows = [Row(1, 0), Row(2, 0), Row(3, 0, due: long.MaxValue), Row(4, 0, done: true), Row(5, 1)];

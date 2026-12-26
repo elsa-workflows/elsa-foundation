@@ -4,7 +4,7 @@ using PublicActor = Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor;
 
 namespace Elsa.Workflows.Engine.Model.Checks;
 
-/// <summary>The owner of one partition of a PostgreSQL store, which runs its native workflows.</summary>
+/// <summary>The owner of one partition of a store, which runs its native workflows.</summary>
 internal sealed class PostgresNativeRootOwner
 {
     private readonly DurableHost _host;

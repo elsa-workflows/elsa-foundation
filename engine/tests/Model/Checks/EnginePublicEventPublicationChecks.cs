@@ -270,8 +270,7 @@ internal static partial class EngineAuthoredEventChecks
             };
             try
             {
-                _ = DirectRows.Decode(row, reference, replies: true, liveEventWaits: true,
-                    authoredEvents: true, publicEvents: true);
+                _ = DirectRows.Decode(row, reference);
                 throw new InvalidOperationException("A null stored direct header was accepted.");
             }
             catch (StoreException error) when (error.Failure == Failure.Definite &&

@@ -19,7 +19,7 @@ internal static class AdmissionReads
     internal static async Task<IReadOnlyList<Message>> ReadPendingDirectAsync(this RootAdmission admission, string tenant, string reference,
         CancellationToken token) =>
         [.. (await ReadPendingAsync(admission, tenant, reference, token)).Where(row => !IsOperator(row))
-            .Select(row => DirectRows.Decode(row, reference, replies: true, liveEventWaits: true, scheduleControls: true, authoredEvents: true, publicEvents: true))];
+            .Select(row => DirectRows.Decode(row, reference))];
 
     /// <summary>The first operator command that waits for a workflow and may run now, or null.</summary>
     internal static async Task<Message?> ReadDueRootOperatorAsync(this RootAdmission admission, string tenant, string reference, CancellationToken token)

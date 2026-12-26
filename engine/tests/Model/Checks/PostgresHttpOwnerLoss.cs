@@ -173,7 +173,7 @@ internal static class PostgresHttpOwnerLoss
         await standby.ExpectExitAsync(stop);
         if (http is not null && timely) await CheckReceiverResetAsync(http.Serving);
         carrier.RequireHealthy();
-        Console.WriteLine($"ok PostgreSQL HTTP {(heldEvent ? "event " : "")}owner loss {fence} {loss}: processes {original.Id}->{standby.Id}, epochs {firstEpoch}->{secondEpoch}, HTTP {(timely ? 202 : (int)timeoutStatus)}, one approval revision.");
+        Console.WriteLine($"ok HTTP {(heldEvent ? "event " : "")}owner loss {fence} {loss}: processes {original.Id}->{standby.Id}, epochs {firstEpoch}->{secondEpoch}, HTTP {(timely ? 202 : (int)timeoutStatus)}, one approval revision.");
         return 0;
 
         async Task<(HttpResponseMessage Response, long CompletedAt)> ObserveResponseAsync()
@@ -244,7 +244,7 @@ internal static class PostgresHttpOwnerLoss
             Require(await store.ReadFirstRootAsync(Tenant, local.Id, stop) is { Revision: 1, Status: InstanceStatus.Running } &&
                 (await admission.ReadPendingDirectAsync(Tenant, local.Id, stop)).SequenceEqual([pending]),
                 "The local reset must leave the checkpoint and exact durable event unchanged.");
-            Console.WriteLine($"ok PostgreSQL HTTP event receiver-local reset {fence}: HTTP 503, durable event remains pending.");
+            Console.WriteLine($"ok HTTP event receiver-local reset {fence}: HTTP 503, durable event remains pending.");
         }
 
         async Task<EfStore.RootImage> ImageAsync() => await store.ReadFirstRootAsync(Tenant, actor.Id, stop)
@@ -347,8 +347,7 @@ internal static class PostgresHttpOwnerLoss
 
     private static DbContextOptions<EngineDb> DatabaseOptions()
     {
-        var connection = Environment.GetEnvironmentVariable("ENGINE_PREVIEW_POSTGRES")
-            ?? throw new InvalidOperationException("Supply a fresh PostgreSQL fixture database.");
+        var connection = ServerDatabase.Connection;
         return new DbContextOptionsBuilder<EngineDb>().UseServer(connection).Options;
     }
 
@@ -376,7 +375,7 @@ internal static class PostgresHttpOwnerLoss
     }
 
     private static EfStore CreateStore(Func<EngineDb> open, string fence) =>
-        new(open, postgres: true, fenceInBatch: fence == "in-batch") { CommitSql = CommitSql.Owned };
+        new(open, fenceInBatch: fence == "in-batch");
 
     private static string OwnerNode(int pid) => $"http-owner-{pid}";
 

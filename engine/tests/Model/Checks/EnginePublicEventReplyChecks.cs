@@ -153,11 +153,10 @@ internal static partial class EngineAuthoredEventChecks
         var turns = new EventTurns();
         var local = new ReplyEventActor(turns, LocalReplyNode);
         var remote = new ReplyEventActor(turns, RemoteReplyNode);
-        var options = new DbContextOptionsBuilder<EngineDb>().UseServer(Environment.GetEnvironmentVariable("ENGINE_PREVIEW_POSTGRES") ??
-            throw new InvalidOperationException("Use an empty dedicated PostgreSQL database.")).Options;
+        var options = new DbContextOptionsBuilder<EngineDb>().UseServer(ServerDatabase.Connection).Options;
         EngineDb Open() => PostgresPreviewHosting.CreateShippedContext(options, local.Type);
         await using var db = Open();
-        Check(await ServerDatabase.IsEmptyAsync(db, token), "the remote Event witness uses a dedicated PostgreSQL store");
+        Check(await ServerDatabase.IsEmptyAsync(db, token), "the remote Event witness uses a dedicated store");
         await ProductStore.PrepareAsync(Open, token, partitions: 2);
         var loops = new LoopOptions { BalanceEvery = TimeSpan.FromMilliseconds(100), PollInterval = TimeSpan.FromMilliseconds(25) };
         var localEdge = CreateEdge(LocalReplyNode, local.Type);
@@ -181,7 +180,7 @@ internal static partial class EngineAuthoredEventChecks
             if (turns.Observed.ContainsKey(("start", name, LocalReplyNode))) candidates.TryAdd(LocalReplyNode, actor);
             if (turns.Observed.ContainsKey(("start", name, RemoteReplyNode))) candidates.TryAdd(RemoteReplyNode, actor);
         }
-        Check(candidates.Count == 2, "both PostgreSQL owners run an admitted candidate");
+        Check(candidates.Count == 2, "both owners run an admitted candidate");
         foreach (var actor in candidates.Values)
         {
             var armed = await ingress.SendAsync(scope, new Contract.Target.Ref(actor), "arm", "arm", null, cancellationToken: token);

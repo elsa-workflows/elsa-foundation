@@ -113,9 +113,9 @@ internal static partial class WorkbenchChecks
         {
             var options = new DbContextOptionsBuilder<EngineDb>();
             if (postgres)
-                return EngineDb.ForRoots(options.UseServer(Environment.GetEnvironmentVariable("ENGINE_WORKBENCH_ACTOR_POSTGRES")).Options);
+                return new EngineDb(options.UseServer(Environment.GetEnvironmentVariable("ENGINE_WORKBENCH_ACTOR_POSTGRES")).Options);
             options.UseSqlite(new SqliteConnectionStringBuilder { DataSource = sqlite, Pooling = false }.ToString());
-            return EngineDb.ForRoots(options.Options);
+            return new EngineDb(options.Options);
         }
 
         async Task<long> CountAsync()

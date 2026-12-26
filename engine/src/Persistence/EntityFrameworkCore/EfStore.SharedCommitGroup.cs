@@ -45,8 +45,7 @@ public sealed partial class EfStore
             Commands = [.. group.SelectMany(step => step.Checkpoints.Commands)],
             Revisions = group.SelectMany(step => step.Checkpoints.Revisions).ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.Ordinal)
         };
-        StoreBatchRules.Validate(batch, deferUpdateAliases: true, deferInsertAliases: HasActorAliases, ownedSets: OwnedSetsAvailable,
-            supportsJobTrialClear: SupportsJobTrialClear, supportsDueBacklog: SupportsDueBacklog);
+        StoreBatchRules.Validate(batch, ownedSets: OwnedSetsAvailable, supportsDueBacklog: SupportsDueBacklog);
         var sentAt = group.Min(step => step.SentAt);
         var waits = Waits(batch);
         var offers = group.SelectMany(step => step.Starts).Select(start => start.SharedStart!).ToArray();

@@ -7,13 +7,12 @@ internal static class PostgresSelfSetChecks
 {
     internal static async Task<int> RunAsync(bool inBatch)
     {
-        var connection = Environment.GetEnvironmentVariable("ENGINE_PREVIEW_POSTGRES")
-            ?? throw new InvalidOperationException("Supply a fresh dedicated database.");
+        var connection = ServerDatabase.Connection;
         var options = new DbContextOptionsBuilder<EngineDb>().UseServer(connection).Options;
         EngineDb Open() => ProductStore.OpenPostgres(options);
         using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(1));
         var stop = timeout.Token;
-        var store = new EfStore(Open, postgres: true, fenceInBatch: inBatch) { CommitSql = CommitSql.Owned };
+        var store = new EfStore(Open, fenceInBatch: inBatch);
         await ProductStore.PrepareAsync(Open, stop, 2);
         var ingress = new RootAdmission(Open, TimeSpan.FromHours(1));
         await store.PrepareOwnerAsync(stop);

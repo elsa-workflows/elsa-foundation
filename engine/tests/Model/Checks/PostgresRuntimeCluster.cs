@@ -23,13 +23,14 @@ internal static class PostgresRuntimeCluster
         {
             if (!await ServerDatabase.IsEmptyAsync(db, token))
             {
-                Console.Error.WriteLine("Choose an empty PostgreSQL database dedicated to this fixture.");
+                Console.Error.WriteLine("Choose an empty database dedicated to this fixture.");
                 return 2;
             }
         }
 
-        var ingress = new EfStore(factory, postgres: true);
-        await ingress.CreateAsync(partitions);
+        var store = new EfStore(factory);
+        var ingress = new ActorStore(store, factory);
+        await ProductStore.PrepareAsync(factory, token, partitions);
         var a = new Member(factory, partitions, wake);
         await using var first = a.Node;
         await a.StartAsync(token);
@@ -55,7 +56,7 @@ internal static class PostgresRuntimeCluster
             Check(a.Releases.ToArray() is [var released] && released.SequenceEqual(moved.Select(p => p.Id)),
                 "the first runtime gave up all and only the moved partitions in one set call");
             Check(moved.Select(p => p.Transaction).Distinct(StringComparer.Ordinal).Count() == 1,
-                "one PostgreSQL transaction took the successor's entire set");
+                "one transaction took the successor's entire set");
             Console.WriteLine($"second PID {second.Id} joined: {partitions / 2} partitions each, one set give-up and one take transaction; target {target.Id} at epoch {target.Epoch}");
             if (wake)
             {
@@ -80,7 +81,7 @@ internal static class PostgresRuntimeCluster
             if (wake) await first.WakeAsync(actor, token);
             var atSecondWait = await WaitForState(2, InstanceStatus.Running);
             Check(atSecondWait.Variables["first"]!.GetValue<string>() == "Ada", "first approval survived the second wait");
-            var beforeLeave = await ingress.ReadJournalOfAsync(target.Id, actor.Id, 0, token);
+            var beforeLeave = await store.ReadJournalOfAsync(target.Id, actor.Id, 0, token);
             Check(beforeLeave.Select(x => x.Revision).SequenceEqual([1L, 2L]), "journal records the first two revisions");
             Console.WriteLine("revision 2 on the second runtime: Ada recorded, waiting for Grace");
 
@@ -97,7 +98,7 @@ internal static class PostgresRuntimeCluster
             await Publish("second", "approval-2", "Grace");
             var finished = await WaitForState(3, InstanceStatus.Finished);
             if (wake) Console.WriteLine("Grace finished by polling with no second-approval hint");
-            var journal = await ingress.ReadJournalOfAsync(target.Id, actor.Id, 0, token);
+            var journal = await store.ReadJournalOfAsync(target.Id, actor.Id, 0, token);
             Check(finished.Variables["first"]!.GetValue<string>() == "Ada" && finished.Variables["second"]!.GetValue<string>() == "Grace",
                 "the final Native checkpoint contains both approvals");
             Check(journal.Take(2).SequenceEqual(beforeLeave) && journal.Select(x => x.Revision).SequenceEqual([1L, 2L, 3L]) &&
@@ -110,7 +111,7 @@ internal static class PostgresRuntimeCluster
             return 0;
 
             async Task Publish(string stage, string id, string approver) =>
-                await EventRouting.PublishAsync(ingress, new EventRow("event:" + stage, id, Json.Write(approver), long.MaxValue), partitions, token);
+                await ingress.AddAsync(new Message(id, actor, NativeKinds.Resume, Json.Write(new ResumeStimulus(stage, approver))), token);
 
             async Task<NativeState> WaitForState(long revision, InstanceStatus status)
             {
@@ -170,7 +171,7 @@ internal static class PostgresRuntimeCluster
         {
             var partition = new InstanceRef(turns[0]).Partition;
             Check(member.Hints.ToArray().SequenceEqual([partition, partition]), "the remote listener received two hints for its partition");
-            Console.WriteLine($"second runtime received two PostgreSQL wake hints for partition {partition}");
+            Console.WriteLine($"second runtime received two wake hints for partition {partition}");
             Check(member.Forwarded.ToArray().SequenceEqual([(partition, partition), (partition, partition)]),
                 "the active scope forwarded both matching hints to its durable worker");
             Console.WriteLine($"both hints reached the durable worker through activation {partition}");
@@ -179,13 +180,12 @@ internal static class PostgresRuntimeCluster
         return 0;
     }
 
-    private static string Connection() => Environment.GetEnvironmentVariable("ENGINE_PREVIEW_POSTGRES") ??
-        throw new InvalidOperationException("Set ENGINE_PREVIEW_POSTGRES to a dedicated empty database.");
+    private static string Connection() => ServerDatabase.Connection;
 
     private static Func<EngineDb> Database()
     {
         var options = new DbContextOptionsBuilder<EngineDb>().UseServer(Connection()).Options;
-        return () => new EngineDb(options);
+        return () => new EngineDb(options, publicEventHost: new("workflow"));
     }
 
     private static string NodeName(int pid) => $"cluster-fixture-{pid}";
@@ -201,7 +201,7 @@ internal static class PostgresRuntimeCluster
 
         internal Member(Func<EngineDb> factory, int partitions, bool wake)
         {
-            var store = new EfStore(factory, postgres: true);
+            var store = new ActorStore(new EfStore(factory), factory);
             var workflow = Wf.Workflow(Definition, TestWf.Sequence("root", TestWf.Event("hear1", "first"), Wf.Set("record1", "first", Binding.Result("hear1", "Payload")),
                 TestWf.Event("hear2", "second"), Wf.Set("record2", "second", Binding.Result("hear2", "Payload"))));
             var actors = new WorkflowInstance([new NativeModel(new WorkflowRegistry().Add(workflow))]);

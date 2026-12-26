@@ -13,13 +13,13 @@ namespace Elsa.Workflows.Engine.Persistence.PostgreSql;
 public static partial class PostgresPreviewHosting
 {
     /// <summary>Opens the PostgreSQL store that the EF migrations of the workflow engine create, for reads and requests.</summary>
-    public static EngineDb CreateShippedContext(DbContextOptions<EngineDb> options) => EngineDb.ForRoots(options);
+    public static EngineDb CreateShippedContext(DbContextOptions<EngineDb> options) => new EngineDb(options);
 
     /// <summary>
     /// Opens the store for the configured primary actor. Workflows of <paramref name="publisherScope"/> can also publish events on their own.
     /// </summary>
     public static EngineDb CreateShippedContext(DbContextOptions<EngineDb> options, string actorType, Contract.BoundScope? publisherScope = null) =>
-        EngineDb.ForRoots(options, CreateEventHost(actorType, publisherScope));
+        new EngineDb(options, CreateEventHost(actorType, publisherScope));
 
     private static RootPublicEventHost CreateEventHost(string actorType, Contract.BoundScope? publisherScope)
     {
@@ -86,7 +86,7 @@ public static partial class PostgresPreviewHosting
         await new RootAdmission(create, window).VerifyAsync(cancellationToken, new(actorType));
         var pressure = requests?.Pressure ?? await EfStore.OpenStandalonePostgresPressureAsync(create, cancellationToken);
         var admission = new RootAdmission(create, window, pressure: pressure, wake: requests?.Wake);
-        var store = new EfStore(create, postgres: true);
+        var store = new EfStore(create);
         return new PostgresPreviewFoundation(admission, new(store, await admission.OpenJournalCursorAsync(cancellationToken), pageSize),
             actorType, directRequests: requests, authorizeExactOperator: authorizeOperator);
     }
@@ -113,7 +113,7 @@ public static partial class PostgresPreviewHosting
         if (db.PublicEventHost is { } host && !host.MatchesEventAuthority(new(actorType)))
             throw new ArgumentException("Held requests must match the public Event host actor type.");
         var admission = new RootAdmission(create, window, pressure: pressure, wake: new OwnerWake());
-        return new PostgresDirectRequests(admission, new EfStore(create, postgres: true), node, actorType, protectRootStart)
+        return new PostgresDirectRequests(admission, new EfStore(create), node, actorType, protectRootStart)
         {
             DeduplicationWindow = window,
             LocalNodes = localNodes ?? []
@@ -142,7 +142,7 @@ public static partial class PostgresPreviewHosting
     // The node with the transport its owner answers held callers through (a check may observe it on the way).
     internal static async Task<RuntimeNode> StartAsync(Func<EngineDb> create, string node, Contract.IActorType actor,
         Action<string> endProcess, LoopOptions? options, CancellationToken cancellationToken,
-        Action<Exception>? onFault, IReplyTransport? replies, bool? fenceInBatch = null,
+        Action<Exception>? onFault, IReplyTransport? replies, bool fenceInBatch = true,
         Contract.IActorType? auxiliaryActor = null,
         ProtectChildBirthsAsync? protectChildBirths = null, InlineRootRequests? inlineStarts = null, PostgresDirectRequests? localRequests = null,
         QualifiedWorkerResults? workerResults = null, JobWorkers? jobWorkers = null)
@@ -180,7 +180,7 @@ public static partial class PostgresPreviewHosting
         }
 
         var pressure = requestEdge?.Pressure;
-        var store = new EfStore(create, postgres: true, fenceInBatch: fenceInBatch)
+        var store = new EfStore(create, fenceInBatch: fenceInBatch)
             { AdmissionPressure = pressure, ProtectChildBirths = protectChildBirths, SharesWorkerJobOrigin = jobWorkers?.CarriesWorkForItsStarter };
         await store.PrepareOwnerAsync(cancellationToken);
         if (inlineStarts is not null) await inlineStarts.PrepareAsync(store, cancellationToken);

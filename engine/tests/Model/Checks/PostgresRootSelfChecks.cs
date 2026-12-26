@@ -11,12 +11,11 @@ internal static class PostgresRootSelfChecks
 {
     internal static async Task<int> RunAsync(bool inBatch)
     {
-        var connection = Environment.GetEnvironmentVariable("ENGINE_PREVIEW_POSTGRES")
-            ?? throw new InvalidOperationException("Use a dedicated PostgreSQL preview database.");
+        var connection = ServerDatabase.Connection;
         var clock = new DeadlineClock();
         var options = new DbContextOptionsBuilder<EngineDb>().UseServer(connection).AddInterceptors(clock).Options;
         EngineDb Open() => ProductStore.OpenPostgres(options);
-        EfStore Client() => new(Open, postgres: true, fenceInBatch: inBatch) { CommitSql = CommitSql.Owned };
+        EfStore Client() => new(Open, fenceInBatch: inBatch);
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(60));
         var stop = timeout.Token;
         var bare = Client();
@@ -24,11 +23,6 @@ internal static class PostgresRootSelfChecks
         var ingress = new RootAdmission(Open, TimeSpan.FromHours(1));
         const string tenant = "issued-content";
         await ProductStore.PrepareAsync(Open, stop);
-        EngineDb Ordinary() => new(options);
-        var directOnly = new EfStore(Ordinary, postgres: true);
-        await RequireFormatRefusal(() => directOnly.PartitionCountAsync(stop).AsTask());
-        await RequireFormatRefusal(() => directOnly.TakeAsync(0, "old-reader", TimeSpan.FromMinutes(1), stop).AsTask());
-        await RequireFormatRefusal(() => new RootAdmission(Ordinary, TimeSpan.Zero).OpenJournalCursorAsync(stop));
         var reference = (await ingress.AdmitAsync(tenant, "birth", new("native", "wait"), cancellationToken: stop)).Reference;
         var creator = (await ingress.ReadPendingCreatorAsync(tenant, reference, stop))!;
         var actor = creator.Target.Id;
@@ -36,9 +30,8 @@ internal static class PostgresRootSelfChecks
         var lease = (await bare.TakeAsync(0, "check", window, stop))!;
         await bare.NodeHeartbeatAsync("check", window, window, stop);
         await using (var db = Open())
-            Check((await db.Nodes.SingleAsync(n => n.Id == "check", stop)).ReadableMessageProtocol == StoreFormat.Shipped.MessageProtocol.ToString(System.Globalization.CultureInfo.InvariantCulture) &&
-                !await db.Nodes.AnyAsync(n => n.Id == "old-reader", stop),
-                "only the configured reader holds ownership and advertises its protocol");
+            Check((await db.Nodes.SingleAsync(n => n.Id == "check", stop)).ReadableMessageProtocol == StoreFormat.Current.MessageProtocol.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                "the owner advertises its protocol");
         await scoped.PrepareOwnerAsync(stop);
         scoped.BindWorkerNode();
         Check((await scoped.CommitAsync(new(0, lease.Epoch, lease.Position, window, false,
@@ -230,13 +223,6 @@ internal static class PostgresRootSelfChecks
                 command.CommandText = ServerDatabase.StopClock(command.CommandText, At);
             return new(result);
         }
-    }
-
-    private static async Task RequireFormatRefusal(Func<Task> check, string? reason = null)
-    {
-        try { await check(); }
-        catch (StoreFormatException error) when (reason is null || error.Message.Contains(reason, StringComparison.Ordinal)) { return; }
-        throw new InvalidOperationException("The ordinary reader accepted the continuation database.");
     }
 
     private static void Check(bool condition, string name)

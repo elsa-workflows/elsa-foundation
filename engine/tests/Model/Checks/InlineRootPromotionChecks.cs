@@ -24,21 +24,19 @@ internal static class InlineRootPromotionChecks
         {
             var options = new DbContextOptionsBuilder<EngineDb>();
             if (postgres)
-                options.UseServer(Environment.GetEnvironmentVariable("ENGINE_PREVIEW_POSTGRES") ??
-                    throw new InvalidOperationException("Supply a fresh PostgreSQL fixture."));
+                options.UseServer(ServerDatabase.Connection);
             else
                 options.UseSqlite(new SqliteConnectionStringBuilder
                 {
                     DataSource = Path.Combine(directory!.FullName, "inline-promotion.db"), Pooling = false
                 }.ToString());
             RootPublicEventHost host = new(WorkflowActorType.ActorType);
-            EngineDb Open() => postgres ? EngineDb.ForRoots(options.Options, host)
-                : EngineDb.ForRoots(options.Options, publicEventHost: host);
+            EngineDb Open() => new EngineDb(options.Options, host);
 
-            var store = new EfStore(Open, postgres, fenceInBatch) { CommitSql = CommitSql.Owned };
+            var store = new EfStore(Open, fenceInBatch);
             await using (var db = Open())
             {
-                if (postgres) Check(await ServerDatabase.IsEmptyAsync(db, token), "the promotion fixture uses an empty PostgreSQL database");
+                if (postgres) Check(await ServerDatabase.IsEmptyAsync(db, token), "the promotion fixture uses an empty database");
                 await ProductStore.PrepareAsync(db, token);
             }
             var lease = TimeSpan.FromSeconds(10);
@@ -217,8 +215,8 @@ internal static class InlineRootPromotionChecks
                 var rateClock = new RootAdmissionPressureChecks.RateClock();
                 var pressure = new RootAdmissionPressure(new(2, 1, TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(1)),
                     ordinaryCapacity: 1, operatorCapacity: 1, ordinaryRate: new(1, 1), operatorRate: new(1, 1), rateClock);
-                var physical = new EfStore(Open, postgres, fenceInBatch)
-                    { CommitSql = CommitSql.Owned, ProtectChildBirths = ProtectChildrenAsync, AdmissionPressure = pressure };
+                var physical = new EfStore(Open, fenceInBatch)
+                    { ProtectChildBirths = ProtectChildrenAsync, AdmissionPressure = pressure };
                 var checkingPressure = false;
                 var protectionCalls = 0;
                 var protectorOffers = new HashSet<string>(StringComparer.Ordinal);
@@ -272,8 +270,7 @@ internal static class InlineRootPromotionChecks
                     }
                 };
                 await physical.PrepareOwnerAsync(token);
-                var firstRoots = postgres ? physical.BindWorkerNode(ActorAdapter.RootWithholding(actor, null))
-                    : physical.BindSqliteWorkerNode(ActorAdapter.RootWithholding(actor, null));
+                var firstRoots = physical.BindWorkerNode(ActorAdapter.RootWithholding(actor, null));
                 var ownerAdapter = new ActorAdapter(physical.WorkerHeaders(firstRoots), actor, physical.RootSelfIssuer, physical.RootJobHandle,
                     rootTimedJobClock: physical.ReadRootTimedJobPublicationTimeAsync, rootTerminalOutputLimit: 1_024);
                 await using var owner = Worker.ForNode("inline-promoting-owner", physical, ownerAdapter, ownerOptions);
@@ -434,14 +431,13 @@ internal static class InlineRootPromotionChecks
                     requests.Close();
                     await owner.ReleaseAsync(token);
 
-                    var cold = new EfStore(Open, postgres, fenceInBatch) { CommitSql = CommitSql.Owned };
+                    var cold = new EfStore(Open, fenceInBatch);
                     var coldModel = new NativeExecutionModel(new WorkflowRegistry().Add(workflow).Add(longTimer).Add(earlyTimers)
                         .Add(parent).Add(selectedChild).Add(parkWorkflow).Add(initialParkWorkflow).Add(orderedParkWorkflow),
                         new NativeOptions { UseStructuralJournal = true });
                     var coldActor = new WorkflowActorType([coldModel]);
                     await cold.PrepareOwnerAsync(token);
-                    var roots = postgres ? cold.BindWorkerNode(ActorAdapter.RootWithholding(coldActor, null))
-                        : cold.BindSqliteWorkerNode(ActorAdapter.RootWithholding(coldActor, null));
+                    var roots = cold.BindWorkerNode(ActorAdapter.RootWithholding(coldActor, null));
                     var adapter = new ActorAdapter(cold.WorkerHeaders(roots), coldActor, cold.RootSelfIssuer, cold.RootJobHandle,
                         rootTimedJobClock: cold.ReadRootTimedJobPublicationTimeAsync, rootTerminalOutputLimit: 1_024);
                     var observed = 0;
@@ -1097,7 +1093,7 @@ internal static class InlineRootPromotionChecks
                     { Header = header });
             }
 
-            // The presence read of an executable: the PostgreSQL host's, or the shared read inside a SQLite transaction.
+            // The presence read of an executable: the host's, or the shared read inside a SQLite transaction.
             async Task<bool?> PresentAsync(string executable)
             {
                 if (postgres) return await Elsa.Workflows.Engine.Persistence.PostgreSql.PostgresPreviewHosting.Proofs(Open, scope).HasLiveExecutableAsync(executable, token);

@@ -29,8 +29,7 @@ internal static class PostgresStartBrakeChecks
         var token = deadline.Token;
         var actor = new RootAdmissionPressureChecks.PressureActor();
         var options = new DbContextOptionsBuilder<EngineDb>().UseServer(
-            Environment.GetEnvironmentVariable("ENGINE_PREVIEW_POSTGRES") ??
-            throw new InvalidOperationException("Use an empty dedicated database.")).Options;
+            ServerDatabase.Connection).Options;
         EngineDb Open() => PostgresPreviewHosting.CreateShippedContext(options, actor.Type);
         await using var db = Open();
         Check(await ServerDatabase.IsEmptyAsync(db, token), "the fixture is empty");
@@ -119,7 +118,7 @@ internal static class PostgresStartBrakeChecks
         Check(taken == 20, "and it takes every start again");
 
         await db.Nodes.Where(row => row.Id == near.Node).ExecuteUpdateAsync(set => set.SetProperty(row => row.LagMs, 7_000), token);
-        var restarted = new EfStore(Open, postgres: true) { AdmissionPressure = RootAdmissionPressure.CreateDefault() };
+        var restarted = new EfStore(Open) { AdmissionPressure = RootAdmissionPressure.CreateDefault() };
         await restarted.NodeHeartbeatAsync(near.Node, Lease, Lease, token);
         Check(await LagAsync(near.Node) == 0, "a new process under an owner's name clears what the old one left in the store");
         return 0;
@@ -130,7 +129,7 @@ internal static class PostgresStartBrakeChecks
             var pressure = RootAdmissionPressure.CreateDefault(timeProvider: clock);
             var requests = PostgresPreviewHosting.CreateRequests(open, node, actor.Type, deduplicationWindow: null, pressure, protect);
             var ingress = await PostgresPreviewHosting.OpenFoundationAsync(open, actor.Type, requests, cancellationToken: token);
-            return new(node, pressure, new EfStore(open, postgres: true) { AdmissionPressure = pressure }, ingress, requests);
+            return new(node, pressure, new EfStore(open) { AdmissionPressure = pressure }, ingress, requests);
         }
 
         // Offers new starts to a host, and tells how many it took and how many its brake refused.

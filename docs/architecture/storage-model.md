@@ -49,7 +49,7 @@ MongoDB `_id` is a scalar or an embedded key document as shown. Other listed fie
 | Outside inbox order-key allocation | No table: engine-generated `Messages.Seq`, or SQLite's allocation under its write transaction. | `clocks`: `_id` (target partition), `clock`. |
 | Runtime membership and the node lease | `Nodes`: `Id` (process name, unique per process start), `SeenAt`. Key: `Id`. Node lease amendment (19 November): `LeaseUntil` added. | `nodes`: `_id` (process name), `seenAt`, `leaseUntil`. |
 | Instance checkpoint | `Instances`: `Id`, `Partition`, `Model`, `Definition`, `Status`, `State`, `Jobs`, `Revision`, `Parent`, `Fault`, `History`, `Suspended`, `Children`, `StateVersion`, `CustomHandles`. Key: `Id`. | `instances`: `_id` (instance), `partition`, `model`, `definition`, `status`, `state`, `jobs`, `revision`, `parent`, `fault`, `history`, `suspended`, `children`, `stateVersion`, `customHandles`. |
-| Durable inbox, including job and timer tickets | `Messages`: `Id`, `InboxScope`, `EventMatch`, `Seq`, `Partition`, `Target`, `Kind`, `Payload`, `Sender`, `Start`, `Due`, `Seen`, `Attempts`, `Trial`, `KeepUntil`, `Done`, `ReplyTo`; SQL Server/MySQL also map `IssuedWire`. Key: `(Id, InboxScope)` on PostgreSQL/SQLite, `(Id, InboxScope, IssuedWire)` on SQL Server/MySQL. | `messages`: `_id: {id: wire, scope: Int64, match?: encodedMatch}`, plus `seq`, `partition`, `target`, `kind`, `payload`, `sender`, `start`, `due`, `seen`, `attempts`, `trial`, `keepUntil`, `done`, `replyTo`. An unpaired-surrogate issued wire uses binary `id`. |
+| Durable inbox, including job and timer tickets | `Messages`: `Id`, `InboxScope`, `EventMatch`, `Seq`, `Partition`, `Target`, `Kind`, `Payload`, `Sender`, `Start`, `Due`, `Seen`, `Attempts`, `Trial`, `KeepUntil`, `Done`, `ReplyTo`. Key: `(Id, InboxScope)`. | `messages`: `_id: {id: wire, scope: Int64, match?: encodedMatch}`, plus `seq`, `partition`, `target`, `kind`, `payload`, `sender`, `start`, `due`, `seen`, `attempts`, `trial`, `keepUntil`, `done`, `replyTo`. An unpaired-surrogate issued wire uses binary `id`. |
 | Instance wait or start subscription | `Subscriptions`: `Key`, `Instance`, `Wait`, `Partition`, `Start`. Key: `(Key, Instance, Wait)`. | `subscriptions`: `_id: {k: key, i: instance, w: wait}`, plus `key`, `instance`, `wait`, `partition`, `start`. |
 | Kept published event | `Events`: `Key`, `Id`, `Payload`, `KeepUntil`. Key: `(Key, Id)`. | `events`: `_id: {k: key, id: id}`, plus `key`, `id`, `payload`, `keepUntil`. |
 | Committed history | `Journal`: `Partition`, `Position`, `Instance`, `Revision`, `Entries`. Key: `(Partition, Position)`. | `journal`: `_id: {p: partition, n: position}`, plus `partition`, `position`, `instance`, `revision`, `entries`. |
@@ -65,11 +65,8 @@ acceptance receipt: a repeat returns its original target. These objects support 
 | SQL Server | `elsa_engine_node_signal`: what a node must look at, for want of PostgreSQL's `NOTIFY`. The inbox primary key is nonclustered. |
 | MySQL | `elsa_engine_node_signal`, and `elsa_engine_name_lock`: a row to lock for a name that has no row yet. |
 
-The store makes the address of a started actor in C#, from a new unique identifier. Matches with one wire ID differ in
-`InboxScope`, a negative number computed from the SHA-256 of the exact match. Two inserts of one match claim the same primary key,
-so the second changes nothing and reads the stored match. No lock is needed. The initializers create fresh schemas; they do not migrate an old
-database's message primary key, backfill scoped identity or qualify old/new reader coexistence.
-Source: [EventInsert](../../engine/src/Persistence/EntityFrameworkCore/EventInsert.cs) and the provider initializers.
+The store makes the address of a started actor in C#, from a new unique identifier. The id of an event delivery is a digest of the
+event and the wait, so two deliveries of one match claim the same primary key and the second changes nothing. No lock is needed.
 
 ### Inbox identity and public names
 
@@ -91,15 +88,12 @@ match is a 64-character SHA-256 digest of the stored event's qualified key and i
 and a digest of the event id, instance, creation and wait, so a delivery's key has a fixed size whatever its names;
 the components travel in the delivery's payload ([observability](observability.md#resolving-a-park-a-bounded-drain)).
 The publisher and catch-up paths select canonical persisted events and subscriptions using provider equality;
-they do not build identity or payload from a retried caller's replacement values. SQL insertion assigns a negative
-scope within the wire ID and compares exact `EventMatch` bytes. MongoDB keeps the match in its composite `_id`.
-SQL row mutations also check the expected match, so a reused physical scope cannot silently mutate another tuple.
+they do not build identity or payload from a retried caller's replacement values. MongoDB keeps the match in its composite `_id`.
 
 | Boundary | Representation and limit |
 |---|---|
 | Public actor names | Canonical spelling comes from the stored row. SQL Server/MySQL resolve equality with the database, including its configured case, accent and padding behavior; other providers use ordinal equality. A missing equivalent batch uses its first requested spelling. |
-| Private issued IDs on SQL Server/MySQL | Raw big-endian UTF-16 in `IssuedWire`, with empty text `Id`; ordinary/event IDs retain native text. Declared binary limits are 900/1,020 bytes respectively; ordinary IDs retain 450 UTF-16 units on SQL Server and 255 Unicode scalar values on MySQL. This is not an unbounded-key guarantee. |
-| Private issued IDs on PostgreSQL/SQLite | NUL or unpaired UTF-16 units use reversible binary/base64 encoding with a distinct scope. Representable issued IDs retain text. No ordinary caller prefix is reserved by this encoding. |
+| Private issued IDs | Kept as text. Generated references make them up, so every database can hold them. |
 | Opaque keys in JSON | `DurableKeyJson` preserves unsupported UTF-16 units and escapes tagged property names. It applies to annotated framework keys and registries, not every application state field. |
 | Event match and delivery id (proposed) | `Match` is 64 ASCII hex characters and an event delivery's `Id` 67, on every provider (128 and 134 bytes in SQL Server's UTF-16), computed from the persisted event and subscription rows. Both include the event row's publication `Incarnation`, a 16-byte random value the engine generates on every provider before the row's insert, unique and never reused, so a later publication of the same key and event id never shares a delivery key or a `Match` with an earlier one (sixth review R6-B2, [observability](observability.md#resolving-a-park-a-bounded-drain)). Today's JSON match measured 24,787 bytes for four names at 1,024 bytes each ([observability](observability.md#resolving-a-park-a-bounded-drain)). |
 | Publish ticket (proposed) | A turn's publish ticket carries the event in the delivery header's framing: a versioned, length-prefixed header (the qualified key, the generated event id, `~` and the ticket's issued id, at most `N` + 130 bytes at the origin limit (seventh review R7-M1), and the keep window) and a presence flag, then the payload bytes verbatim, with no JSON re-encoding, so the ticket is at most `C` plus the payload limit, under the row cap; its first match step inserts the event row and rewrites the ticket without the payload. An outside publish's ticket (id `pub:` and a 64-digit SHA-256 of `(Q(t, key), id, incarnation)`, 68 ASCII bytes on every provider) carries the header, with the event row's incarnation, and no payload, since the publish's own transaction writes the event row. Every publish ticket also carries the match step's subscription cursor. Today's ticket is the JSON of an `EventRow`, whose escaping measured 99,729,457 bytes for a 16,621,568-byte event of `<` (fifth review R5-M1, [observability](observability.md#resolving-a-park-a-bounded-drain)). |
@@ -110,7 +104,6 @@ Child addresses are bounded issuer identities containing destination partition, 
 and checked ordinal. They do not recursively concatenate their parent's address. Event starts use a provider
 sequence/counter. The associated creator message handle still has the provider's own key-width limit.
 See [Messages](../../engine/src/Elsa.Workflows.Engine/Durable/Messages.cs),
-[IssuedMailKey](../../engine/src/Persistence/EntityFrameworkCore/IssuedMailKey.cs),
 [DurableKeyJson](../../engine/src/Elsa.Workflows.Engine/Durable/DurableKeyJson.cs) and
 [ChildIssuer](../../engine/src/Elsa.Workflows.Engine/Durable/ChildIssuer.cs).
 

@@ -30,13 +30,13 @@ internal static partial class SqliteHostLifetimeChecks
             var reads = SqliteEmbeddedHosting.CreateFoundationReads(file, pageSize: 1);
             var ingress = await SqliteEmbeddedHosting.OpenFoundationWithOperatorsAsync(file, ActorReadsKind,
                 (_, _, kind) => kind == Contract.Kinds.Delete, cancellationToken: token);
-            var reader = new EfStore(() => OpenDb(file), postgres: false, fenceInBatch);
+            var reader = new EfStore(() => OpenDb(file), fenceInBatch);
             var first = await AdmitAsync(tenant, "first", "nul");
             var escaped = await AdmitAsync(tenant, "escaped", "escaped");
             var parked = await AdmitAsync(tenant, "parked", "park");
             var hidden = await AdmitAsync(other, "hidden", "nul");
             await reader.PrepareOwnerAsync(token);
-            reader.BindSqliteWorkerNode();
+            reader.BindWorkerNode();
             var pending = await CheckCreatorRollbackAsync(file, tenant.Tenant, first, fenceInBatch, token);
             Require((await reader.LoadAsync([pending, pending], token)).Count == 0,
                 "the batched SQLite load recognizes an admitted birth before its first checkpoint");
@@ -168,9 +168,9 @@ internal static partial class SqliteHostLifetimeChecks
         var creator = CreatorRows.Decode(admitted);
         var start = creator.Start!;
         var drift = new CreatorRouteDrift(admitted.Target);
-        var store = new EfStore(() => OpenDb(file, drift), postgres: false, fenceInBatch);
+        var store = new EfStore(() => OpenDb(file, drift), fenceInBatch);
         await store.PrepareOwnerAsync(token);
-        store.BindSqliteWorkerNode();
+        store.BindWorkerNode();
 
         var leaseTime = TimeSpan.FromSeconds(10);
         var lease = await store.TakeAsync(admitted.Partition, "creator-bind-probe", leaseTime, token)

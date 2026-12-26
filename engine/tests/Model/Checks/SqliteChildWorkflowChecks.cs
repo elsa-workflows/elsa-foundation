@@ -21,8 +21,8 @@ internal static class SqliteChildWorkflowChecks
         var path = Path.Combine(folder.FullName, "engine.db");
         var connection = new SqliteConnectionStringBuilder { DataSource = path, Pooling = false };
         var options = new DbContextOptionsBuilder<EngineDb>().UseSqlite(connection.ToString()).Options;
-        EngineDb Open() => EngineDb.ForRoots(options);
-        var store = new EfStore(Open, postgres: false, fenceInBatch: fenceInBatch);
+        EngineDb Open() => new EngineDb(options);
+        var store = new EfStore(Open, fenceInBatch: fenceInBatch);
         var tenant = EmbeddedTenant.Bind("workflow-children");
         var protection = protectBirths ? new ChildBirthProtectionChecks(Open, tenant) : null;
         const string creatorFaultChild = "creator-fault-child";
@@ -258,7 +258,7 @@ internal static class SqliteChildWorkflowChecks
             }
             var parentPlans = new ParentReferenceReadChecks.Observation(postgres: false);
             var plannedOptions = new DbContextOptionsBuilder<EngineDb>().UseSqlite(connection.ToString()).AddInterceptors(parentPlans).Options;
-            var parentProbe = new EfStore(() => EngineDb.ForRoots(plannedOptions), postgres: false, fenceInBatch: fenceInBatch);
+            var parentProbe = new EfStore(() => new EngineDb(plannedOptions), fenceInBatch: fenceInBatch);
             await ParentReferenceReadChecks.VerifyAsync(postgres: false, parentProbe, parentPlans, tenant.Tenant, heldChild.Id,
                 endedParent.Id, Check, token);
             await successor.StopAsync(token);

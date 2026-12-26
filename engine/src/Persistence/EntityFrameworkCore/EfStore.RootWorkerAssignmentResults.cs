@@ -31,7 +31,6 @@ public sealed partial class EfStore
     internal async Task<QualifiedWorkerResult> CommitQualifiedWorkerJobResultAsync(WorkerJobGrant grant, JobFinished? outcome,
         PartitionFence fence, TimeSpan ownerLease, TimeSpan receiptRetention, CancellationToken token)
     {
-        RequireQualifiedRootWriter();
         if (fence.Partition != grant.Job.Partition || outcome is not null && !WorkerJobs.IsOutcomeOf(grant, outcome))
             return new(WorkerResultDisposition.Refused);
         var settlement = new WorkerResultCheckpoint(grant, outcome, receiptRetention);

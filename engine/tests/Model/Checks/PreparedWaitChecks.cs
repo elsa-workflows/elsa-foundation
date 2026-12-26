@@ -39,11 +39,10 @@ internal static class PreparedWaitChecks
         var token = deadline.Token;
         if (postgres)
         {
-            var connection = Environment.GetEnvironmentVariable("ENGINE_PREVIEW_POSTGRES")
-                ?? throw new InvalidOperationException("Supply a dedicated PostgreSQL qualification database.");
+            var connection = ServerDatabase.Connection;
             var options = new DbContextOptionsBuilder<EngineDb>().UseServer(connection).Options;
             EngineDb Open() => PostgresPreviewHosting.CreateShippedContext(options, ActorType);
-            await using (var db = Open()) Require(await ServerDatabase.IsEmptyAsync(db, token), "dedicated PostgreSQL is empty");
+            await using (var db = Open()) Require(await ServerDatabase.IsEmptyAsync(db, token), "dedicated is empty");
             await ProductStore.PrepareAsync(Open, token);
             var requests = PostgresPreviewHosting.CreateRequests(Open, Node, ActorType, TimeSpan.FromMilliseconds(150), protectRootStart: Allow);
             var peer = PostgresPreviewHosting.CreateRequests(Open, Node + "-peer", ActorType, TimeSpan.FromMilliseconds(150), protectRootStart: Allow);
@@ -73,7 +72,7 @@ internal static class PreparedWaitChecks
                 {
                     DataSource = path, Pooling = false, DefaultTimeout = 8
                 }.ToString()).Options;
-                EngineDb Open() => EngineDb.ForRoots(options);
+                EngineDb Open() => new EngineDb(options);
                 await foundation.InstallAsync(token);
                 await using (var hosted = foundation.CreateHostedService(actor, Refused, loop, fenceInBatch,
                     auxiliaryActor: new Elsa.Workflows.Engine.Model.WorkflowActors.ScheduleActor()))

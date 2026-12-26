@@ -63,12 +63,10 @@ internal static class MigratedWorkerPairChecks
         var host = new RootPublicEventHost(Kind);
         if (provider == "postgres")
         {
-            options.UseServer(Environment.GetEnvironmentVariable("ENGINE_PREVIEW_POSTGRES") ??
-                throw new InvalidOperationException("Set ENGINE_PREVIEW_POSTGRES to a fresh database."));
-            return () => EngineDb.ForRoots(options.Options, host);
+            options.UseServer(ServerDatabase.Connection);
         }
-        options.UseSqlite(new SqliteConnectionStringBuilder { DataSource = path, Pooling = false }.ToString());
-        return () => EngineDb.ForRoots(options.Options, publicEventHost: host);
+        else options.UseSqlite(new SqliteConnectionStringBuilder { DataSource = path, Pooling = false }.ToString());
+        return () => new EngineDb(options.Options, host);
     }
 
     private static async Task<(Contract.ActorRef Reference, AssignmentRow[] Receipts)> RunOwnerAsync(
@@ -81,7 +79,7 @@ internal static class MigratedWorkerPairChecks
         {
             if (postgres)
             {
-                Check(await ServerDatabase.IsEmptyAsync(db, token), "the pair uses a fresh PostgreSQL database");
+                Check(await ServerDatabase.IsEmptyAsync(db, token), "the pair uses a fresh database");
                 await ProductStore.PrepareAsync(db, token);
             }
             else await ProductStore.InstallSqliteAsync(path, Kind, token);

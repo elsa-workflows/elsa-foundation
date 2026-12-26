@@ -32,8 +32,8 @@ internal static class ShippedNativeTerminalEnvelopeChecks
                 : await OpenSqliteAsync(Path.Combine(directory!.FullName, "engine.db"), scope, token);
             await using var database = open();
             var marker = await database.StoreVersions.SingleAsync(row => row.Id == StoreVersionEntity.MarkerId, token);
-            Check(marker.Format == StoreFormat.Shipped, "the installed store has the shipped root format");
-            var cold = new EfStore(open, postgres);
+            Check(marker.Format == StoreFormat.Current, "the installed store has the shipped root format");
+            var cold = new EfStore(open);
             var runtime = new WorkflowRuntime(ingress, reads);
             var registry = new WorkflowRegistry().Add(Wf.Workflow(Definition, TestWf.Parallel("root", null,
                 TestWf.Node<Gate>("idle"))));
@@ -123,9 +123,9 @@ internal static class ShippedNativeTerminalEnvelopeChecks
 
             async Task<Worker> OwnAsync(string name, PublicActor actor)
             {
-                var store = new EfStore(open, postgres, inBatch) { CommitSql = CommitSql.Owned };
+                var store = new EfStore(open, inBatch);
                 await store.PrepareOwnerAsync(token);
-                var roots = postgres ? store.BindWorkerNode(actor.Withholds) : store.BindSqliteWorkerNode(actor.Withholds);
+                var roots = store.BindWorkerNode(actor.Withholds);
                 var adapter = new ActorAdapter(new EfStore.RootHeaders(roots), actor, rootJobHandle: store.RootJobHandle,
                     rootTimedJobClock: store.ReadRootTimedJobPublicationTimeAsync, rootHeldReplies: true);
                 var observed = DispatchProxy.Create<IWorkerStore, PostgresRootParkOpeningChecks.ObservedCommit>();
@@ -174,13 +174,12 @@ internal static class ShippedNativeTerminalEnvelopeChecks
 
     private static async Task<(Func<EngineDb>, Contract.IIngress, Contract.IActorReads)> OpenPostgresAsync(Contract.BoundScope scope, CancellationToken token)
     {
-        var connection = Environment.GetEnvironmentVariable("ENGINE_PREVIEW_POSTGRES")
-            ?? throw new InvalidOperationException("Use an empty dedicated PostgreSQL database.");
+        var connection = ServerDatabase.Connection;
         var options = new DbContextOptionsBuilder<EngineDb>().UseServer(connection).Options;
         EngineDb Open() => PostgresPreviewHosting.CreateShippedContext(options, PublicActor.ActorType);
         await using var database = Open();
-        Check(await ServerDatabase.IsEmptyAsync(database, token), "the fixture uses an empty PostgreSQL database");
-        var store = new EfStore(Open, postgres: true);
+        Check(await ServerDatabase.IsEmptyAsync(database, token), "the fixture uses an empty database");
+        var store = new EfStore(Open);
         await ProductStore.PrepareAsync(Open, token);
         var foundation = await PostgresPreviewHosting.OpenFoundationWithOperatorsAsync(Open, PublicActor.ActorType,
             (caller, _, kind) => ReferenceEquals(caller, scope) && kind == Contract.Kinds.Terminate, cancellationToken: token);
@@ -192,7 +191,7 @@ internal static class ShippedNativeTerminalEnvelopeChecks
         await ProductStore.InstallSqliteAsync(path, PublicActor.ActorType, token);
         var connection = new SqliteConnectionStringBuilder { DataSource = path, Pooling = false }.ToString();
         var options = new DbContextOptionsBuilder<EngineDb>().UseSqlite(connection).Options;
-        EngineDb Open() => EngineDb.ForRoots(options);
+        EngineDb Open() => new EngineDb(options);
         var ingress = await SqliteEmbeddedHosting.OpenFoundationWithOperatorsAsync(path, PublicActor.ActorType,
             (caller, _, kind) => ReferenceEquals(caller, scope) && kind == Contract.Kinds.Terminate, cancellationToken: token);
         return (Open, ingress, SqliteEmbeddedHosting.CreateFoundationReads(path));

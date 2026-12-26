@@ -78,8 +78,7 @@ internal static class PostgresRootPollPlanChecks
 
     internal static async Task<int> RunAsync()
     {
-        var connection = Environment.GetEnvironmentVariable("ENGINE_PREVIEW_POSTGRES")
-            ?? throw new InvalidOperationException("Use an empty dedicated PostgreSQL database.");
+        var connection = ServerDatabase.Connection;
         var plans = new PollPlans();
         var options = new DbContextOptionsBuilder<EngineDb>().UseServer(connection).AddInterceptors(plans).Options;
         EngineDb Open() => PostgresPreviewHosting.CreateShippedContext(options, PublicActor.ActorType);
@@ -88,14 +87,14 @@ internal static class PostgresRootPollPlanChecks
         await using var db = Open();
         Check(await ServerDatabase.IsEmptyAsync(db, stop), "the poll plan fixture uses an empty PostgreSQL database");
 
-        var store = new EfStore(Open, postgres: true, fenceInBatch: true) { CommitSql = CommitSql.Owned };
+        var store = new EfStore(Open, fenceInBatch: true);
         await ProductStore.PrepareAsync(Open, stop, Partitions);
         await store.PrepareOwnerAsync(stop);
         store.BindWorkerNode();
         var owned = await store.TakeAsync(Enumerable.Range(0, Partitions).ToArray(), "poll-plan", Defaults.Lease, stop);
         Check(owned.Taken.Count == Partitions, "one owner takes every partition, so its poll is the owned-set form");
         // A store with no roots bound polls the owned set in the plain row form.
-        var unbound = new EfStore(Open, postgres: true, fenceInBatch: true) { CommitSql = CommitSql.Owned };
+        var unbound = new EfStore(Open, fenceInBatch: true);
         Check((await unbound.PollAsync(owned.Taken, TimeSpan.FromSeconds(10), 500, stop)).Messages.Count == 0,
             "a store with no roots bound polls the owned set");
         var threshold = double.Parse(await db.Database.SqlQueryRaw<string>("SELECT current_setting('jit_above_cost') AS \"Value\"").SingleAsync(stop),
@@ -180,7 +179,7 @@ internal static class PostgresRootPollPlanChecks
             var wideOptions = new DbContextOptionsBuilder<EngineDb>()
                 .UseServer(ServerDatabase.Separate(connection, "wide_owner")).AddInterceptors(idle).Options;
             EngineDb OpenWide() => PostgresPreviewHosting.CreateShippedContext(wideOptions, PublicActor.ActorType);
-            var owner = new EfStore(OpenWide, postgres: true, fenceInBatch: true) { CommitSql = CommitSql.Owned };
+            var owner = new EfStore(OpenWide, fenceInBatch: true);
             await ProductStore.PrepareAsync(OpenWide, stop, count);
             await owner.PrepareOwnerAsync(stop);
             owner.BindWorkerNode();

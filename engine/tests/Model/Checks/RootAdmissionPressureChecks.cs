@@ -27,20 +27,18 @@ internal static class RootAdmissionPressureChecks
         {
             var options = new DbContextOptionsBuilder<EngineDb>();
             if (postgres)
-                options.UseServer(Environment.GetEnvironmentVariable("ENGINE_PREVIEW_POSTGRES")
-                    ?? throw new InvalidOperationException("Use an empty dedicated PostgreSQL database."));
+                options.UseServer(ServerDatabase.Connection);
             else
                 options.UseSqlite(new SqliteConnectionStringBuilder { DataSource = path, Pooling = false }.ToString());
 
             var actor = new PressureActor();
             var eventHost = new RootPublicEventHost(actor.Type);
-            EngineDb Open() => postgres ? EngineDb.ForRoots(options.Options, eventHost)
-                : EngineDb.ForRoots(options.Options, publicEventHost: eventHost);
-            var store = new EfStore(Open, postgres);
+            EngineDb Open() => new EngineDb(options.Options, eventHost);
+            var store = new EfStore(Open);
             await using var db = Open();
             if (postgres)
             {
-                Check(await ServerDatabase.IsEmptyAsync(db, token), "the PostgreSQL fixture is empty");
+                Check(await ServerDatabase.IsEmptyAsync(db, token), "the fixture is empty");
                 await ProductStore.PrepareAsync(Open, token);
             }
             else
@@ -118,7 +116,7 @@ internal static class RootAdmissionPressureChecks
                 var first = CallAsync(target, "stalled-send", "work");
                 await CheckConcurrentBusyAsync(target, "busy-held-send", "work", first);
                 await blockerWrite.RollbackAsync(token);
-                Check(await first is { RefusalReason: Contract.RefusalReason.InboxFull }, "the first PostgreSQL caller observes pressure after its checkpoint is free");
+                Check(await first is { RefusalReason: Contract.RefusalReason.InboxFull }, "the first caller observes pressure after its checkpoint is free");
             }
             else
             {
@@ -176,11 +174,11 @@ internal static class RootAdmissionPressureChecks
                 var standalonePostgres = await PostgresPreviewHosting.OpenFoundationAsync(OpenWithOwnedConnection, actor.Type, cancellationToken: token);
                 Check(await standalonePostgres.SendAsync(scope, Start("serve"), "cold-single-connection-start", Contract.Kinds.Start, cancellationToken: token) is
                         { Reason: Contract.RefusalReason.InboxFull, RetryAfter: not null },
-                    "PostgreSQL ingress applies shared pressure using one pooled connection");
+                    "ingress applies shared pressure using one pooled connection");
 
                 EngineDb OpenWithOwnedConnection()
                 {
-                    var context = EngineDb.ForRoots(singleOptions);
+                    var context = new EngineDb(singleOptions);
                     try
                     {
                         context.Database.OpenConnection();

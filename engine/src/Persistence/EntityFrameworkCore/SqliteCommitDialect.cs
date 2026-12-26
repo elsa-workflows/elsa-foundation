@@ -10,6 +10,8 @@ internal sealed class SqliteCommitDialect() : ReturningDialect(SqliteCommitDiale
 {
     internal const string MillisecondClock = "CAST((julianday('now') - 2440587.5) * 86400000 AS INTEGER)";
 
+    public override int ValuesRows => 1;
+
     /// <summary>Row ord of a message insert takes max(Seq) + ord: SQLite evaluates the uncorrelated subquery once per statement.</summary>
     public override string? Seq(string ordinal) => $"""(SELECT COALESCE(MAX("Seq"), 0) FROM "elsa_engine_message") + {ordinal}""";
 

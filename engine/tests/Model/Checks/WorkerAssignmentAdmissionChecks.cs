@@ -40,25 +40,23 @@ internal static class WorkerAssignmentAdmissionChecks
         try
         {
             var options = new DbContextOptionsBuilder<EngineDb>();
-            if (postgres) options.UseServer(Environment.GetEnvironmentVariable("ENGINE_PREVIEW_POSTGRES") ??
-                throw new InvalidOperationException("Set a fresh private PostgreSQL fixture database."));
+            if (postgres) options.UseServer(ServerDatabase.Connection);
             else options.UseSqlite(new SqliteConnectionStringBuilder { DataSource = Path.Combine(directory!.FullName, "assignments.db") }.ToString());
             var txProbe = new BeginProbe();
             var observe = new TransactionProbe(txProbe);
             options.AddInterceptors(observe, txProbe);
             var eventHost = new RootPublicEventHost(Kind);
-            EngineDb Open() => EngineDb.ForRoots(options.Options, eventHost);
+            EngineDb Open() => new EngineDb(options.Options, eventHost);
             var actor = new FixtureActor(stagedCompletion);
             var partitions = hostMode is null ? 1 : 2;
-            EfStore Store() => new(Open, postgres, fenceInBatch)
+            EfStore Store() => new(Open, fenceInBatch)
             {
-                CommitSql = CommitSql.Owned,
                 SharesWorkerJobOrigin = (type, data) => type == Kind && data == "carrier"
             };
             var store = Store();
             await using (var db = Open())
             {
-                if (postgres) Check(await ServerDatabase.IsEmptyAsync(db, token), "PostgreSQL starts empty");
+                if (postgres) Check(await ServerDatabase.IsEmptyAsync(db, token), "the database starts empty");
                 await ProductStore.PrepareAsync(db, token, partitions);
             }
             var ingress = new RootAdmission(Open, TimeSpan.FromMinutes(1));
@@ -938,7 +936,7 @@ internal static class WorkerAssignmentAdmissionChecks
                 async Task<EfStore.OwnerBinding> BindCallbackStoreAsync(EfStore backing)
                 {
                     await backing.PrepareOwnerAsync(token);
-                    return postgres ? backing.BindWorkerNode(actor.Withholds) : backing.BindSqliteWorkerNode(actor.Withholds);
+                    return backing.BindWorkerNode(actor.Withholds);
                 }
 
                 async Task<JobFinished?> ExecuteAsync(Grant grant) =>
@@ -2183,7 +2181,7 @@ internal static class WorkerAssignmentAdmissionChecks
                         while (!await ServerDatabase.HasWaitingSessionAsync(observeLock, token))
                             await Task.Delay(20, token);
                     }
-                    Check(!pending.IsCompleted, postgres ? "the competing operation waits on the PostgreSQL row lock" :
+                    Check(!pending.IsCompleted, postgres ? "the competing operation waits on the row lock" :
                         "the SQLite writer has requested its transaction while another holds it");
                     return pending;
                 }
@@ -2505,7 +2503,7 @@ internal static class WorkerAssignmentAdmissionChecks
                             await Task.Delay(10, timeout.Token);
                     }
                     Check(!contender.IsCompleted && !challenger.IsCompleted, postgres ?
-                        "PostgreSQL second assignment update is waiting on a database lock before first release" :
+                        "second assignment update is waiting on a database lock before first release" :
                         "SQLite second assignment requests its transaction before first release");
                     var visible = (await ReadAssignmentsAsync()).Where(job => job.OriginActor == jobs[0].OriginActor).ToArray();
                     Check(!contender.IsCompleted && visible.Count(job => job.Slot is not null) == 1,
@@ -2553,7 +2551,7 @@ internal static class WorkerAssignmentAdmissionChecks
                 TimeSpan? lease = null)
             {
                 await backing.PrepareOwnerAsync(token);
-                var roots = postgres ? backing.BindWorkerNode(actor.Withholds) : backing.BindSqliteWorkerNode(actor.Withholds);
+                var roots = backing.BindWorkerNode(actor.Withholds);
                 var adapter = new ActorAdapter(backing.WorkerHeaders(roots), actor, backing.RootSelfIssuer,
                     rootJobHandle: backing.RootJobHandle, rootTimedJobClock: backing.ReadRootTimedJobPublicationTimeAsync);
                 var settings = new WorkerOptions { Lease = lease ?? TimeSpan.FromSeconds(35), PassTurnBudget = 1, AfterTimedJobCutoff = afterCutoff };

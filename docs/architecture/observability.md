@@ -944,10 +944,10 @@ Park decision.
   and never from the store: SQL Server's 450 UTF-16 units and MySQL's 255 scalar values
   ([storage model](storage-model.md#inbox-identity-and-public-names)), and PostgreSQL's B-tree entry limit of about
   2,704 bytes on each indexed key ([tenancy](tenancy.md#names-one-namespace-per-tenant)), and PostgreSQL's refusal
-  of NUL in text (SQLSTATE 22021, `Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.Conformance` Program.cs), so on PostgreSQL admission refuses a NUL in
+  of NUL in text (SQLSTATE 22021, `EfDatabase.cs` of `Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.Conformance`), so on PostgreSQL admission refuses a NUL in
   `Kind`, `Sender`, an ordinary `Id` and `Match` (issued ids take the reversible binary path). On every provider,
   admission refuses an unpaired UTF-16 unit in an ordinary text field (`Kind`, `Sender`, an ordinary `Id`, `Match`):
-  only issued ids have the reversible encoding (`IssuedMailKey.cs`), and a UTF-8 text column on PostgreSQL, MySQL or
+  only issued ids have the reversible encoding, and a UTF-8 text column on PostgreSQL, MySQL or
   MongoDB would make the client throw or replace the unit with U+FFFD, merging two keys. **Where names enter
   (a proposed admission rule).** These refusals apply at the ingress of every caller- or model-chosen name that later
   becomes a `Sender`, part of a `Match` or a stored actor id: a caller key and an actor id (at a start or an outside
@@ -960,8 +960,8 @@ Park decision.
   in its maximum stored form: a generation or revision counts as 20 digits, an ordinal as 10,
   and a notice or ticket suffix at its fixed width, so a later restart's generation suffix, or any other suffix a
   engine-composed row adds, can never grow an admitted name past a provider limit. Today's fixtures above `N` become refusal
-  fixtures (S-6): SQL Server's `LargestInboxId`, `"0/a!"` with 446 × `界` (1,342 bytes, `Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.Conformance`
-  Program.cs). Keyed starts are not exempt. Release 1's caller-key actor id is `{vp}/Q(t, key)`
+  fixtures (S-6): SQL Server's `LargestInboxId`, `"0/a!"` with 446 × `界` (1,342 bytes, `EfDatabase.cs` of
+  `Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.Conformance`). Keyed starts are not exempt. Release 1's caller-key actor id is `{vp}/Q(t, key)`
   ([tenancy](tenancy.md#names-one-namespace-per-tenant)), the same id across every creation of the key, so the
   caller's key is part of a stored actor id and meets `N` and the unit refusals above. The keys of `UnicodeKeys.cs`
   (Recreate.Run, lines 10–12) therefore become S-6 refusal fixtures: the 4,096-unit random key (units 0–65535, above

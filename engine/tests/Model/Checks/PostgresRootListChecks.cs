@@ -22,11 +22,10 @@ internal static class PostgresRootListChecks
 
     internal static async Task<int> RunAsync(bool inBatch, PageToken? saved)
     {
-        var connection = Environment.GetEnvironmentVariable("ENGINE_PREVIEW_POSTGRES")
-            ?? throw new InvalidOperationException("Use a fresh dedicated PostgreSQL database.");
+        var connection = ServerDatabase.Connection;
         var options = new DbContextOptionsBuilder<EngineDb>().UseServer(connection).Options;
         EngineDb Open() => ProductStore.OpenPostgres(options);
-        var store = new EfStore(Open, postgres: true, fenceInBatch: inBatch) { CommitSql = CommitSql.Owned };
+        var store = new EfStore(Open, fenceInBatch: inBatch);
         var admission = new RootAdmission(Open, TimeSpan.FromHours(1));
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(60));
         var ct = timeout.Token;
@@ -37,7 +36,7 @@ internal static class PostgresRootListChecks
         if (saved is null)
         {
             var empty = await ServerDatabase.IsEmptyAsync(db, ct);
-            Check(empty, "Use an empty PostgreSQL database dedicated to the actor-list fixture.");
+            Check(empty, "Use an empty database dedicated to the actor-list fixture.");
             await ProductStore.PrepareAsync(Open, ct);
         }
         var reads = new RootReads(store, await admission.OpenJournalCursorAsync(ct), 2);
@@ -122,7 +121,7 @@ internal static class PostgresRootListChecks
         await Send(blue, unusual, "odd-labels", "unused");
         var image = (await store.ReadFirstRootAsync(blue.Tenant, unusual.Id, ct))!;
         var input = (await admission.ReadPendingDirectAsync(blue.Tenant, unusual.Id, ct)).Single();
-        var writer = new EfStore(Open, postgres: true, fenceInBatch: inBatch) { CommitSql = CommitSql.Owned };
+        var writer = new EfStore(Open, fenceInBatch: inBatch);
         await writer.PrepareOwnerAsync(ct);
         writer.BindWorkerNode();
         await writer.HeartbeatAsync("list-metadata", Defaults.Lease, ct);
@@ -138,7 +137,7 @@ internal static class PostgresRootListChecks
         };
         Check((await writer.CommitAsync(new(0, ownerFence.Epoch, ownerFence.Position, Defaults.Lease, false,
             [new(current.Id, relabelled, current.Revision, [], [input.InboxKey], [], [], [], null) { Header = change }], [], []), ct)).Landed,
-            "the fenced writer accepts ordinal labels outside PostgreSQL text");
+            "the fenced writer accepts ordinal labels that PostgreSQL text cannot hold");
         Check(await db.Database.SqlQuery<bool>($"""
             SELECT "DefinitionKey" IS NULL AND "CorrelationKey" IS NULL AS "Value" FROM "elsa_engine_actor_list"
             WHERE "Tenant" = {blue.Tenant} AND "Reference" = {unusual.Id}

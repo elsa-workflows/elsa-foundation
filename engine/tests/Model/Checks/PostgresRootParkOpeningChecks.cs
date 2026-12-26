@@ -57,17 +57,15 @@ internal static class PostgresRootParkOpeningChecks
         const string fault = "deliberate actor failure";
         const string original = "{\"before\":true}";
         const string payload = "{\"retain\":\"this input\"}";
-        var connection = Environment.GetEnvironmentVariable("ENGINE_PREVIEW_POSTGRES")
-            ?? throw new InvalidOperationException("Use an empty dedicated PostgreSQL database.");
+        var connection = ServerDatabase.Connection;
         var recoveryQuote = new RecoveryQuoteObservation();
         var options = new DbContextOptionsBuilder<EngineDb>().UseServer(connection).AddInterceptors(recoveryQuote).Options;
         EngineDb Open() => PostgresPreviewHosting.CreateShippedContext(options, Probe.ActorType);
-        EfStore Store() => new(Open, postgres: true, fenceInBatch: inBatch)
-            { CommitSql = CommitSql.Owned };
+        EfStore Store() => new(Open, fenceInBatch: inBatch) ;
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(60));
         var stop = timeout.Token;
         await using (var db = Open())
-            Check(await ServerDatabase.IsEmptyAsync(db, stop), "the Park fixture uses an empty PostgreSQL database");
+            Check(await ServerDatabase.IsEmptyAsync(db, stop), "the Park fixture uses an empty database");
         var store = Store();
         await ProductStore.PrepareAsync(Open, stop);
         var admission = new RootAdmission(Open, TimeSpan.FromHours(1));
@@ -423,7 +421,7 @@ internal static class PostgresRootParkOpeningChecks
             await using (var pager = await Own("recover-page"))
                 await Drive(pager, row => row is { Revision: 5 });
             Check(!ServerDatabase.IsPostgreSql || recoveryQuote.Quoted == InMemoryStore.ParkPageLimit + 1 && recoveryQuote.ArrivalsUseKeptIndex,
-                $"the PostgreSQL row-limit refusal skips 8192 earlier pending rows through the actor-and-reason index " +
+                $"the row-limit refusal skips 8192 earlier pending rows through the actor-and-reason index " +
                 $"(quoted {recoveryQuote.Quoted}, kept index {recoveryQuote.ArrivalsUseKeptIndex})");
             Check((await store.ReadJournalOfAsync(0, before.Actor.Id, 0, stop))[^1] is { Revision: 5, Entries: """{"Outcome":"refused","Operation":"recover-page","Reason":"page"}""" } &&
                 (await store.ReadFirstRootAsync(tenant.Tenant, actor.Id, stop)) is { Status: InstanceStatus.Faulted, Fault: fault, State: original } &&

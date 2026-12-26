@@ -42,8 +42,7 @@ internal sealed class PostgresNetworkOwnershipChecks(string connection, Guid run
 
     internal static async Task<int> RunAsync(Guid run, string scenario, string role, bool local)
     {
-        var connection = Environment.GetEnvironmentVariable("ENGINE_PREVIEW_POSTGRES")
-            ?? throw new InvalidOperationException("Supply a fresh dedicated PostgreSQL database in ENGINE_PREVIEW_POSTGRES.");
+        var connection = ServerDatabase.Connection;
         using var deadline = new CancellationTokenSource(TimeSpan.FromMinutes(3));
         var check = new PostgresNetworkOwnershipChecks(connection, run, scenario, local, deadline.Token);
         if (role == "survivor") await check.RunSurvivorAsync();
@@ -51,7 +50,7 @@ internal sealed class PostgresNetworkOwnershipChecks(string connection, Guid run
         return 0;
     }
 
-    private EngineDb Open() => EngineDb.ForRoots(_options);
+    private EngineDb Open() => new EngineDb(_options);
 
     private async Task RunSurvivorAsync()
     {
@@ -63,9 +62,9 @@ internal sealed class PostgresNetworkOwnershipChecks(string connection, Guid run
             Require(await ServerDatabase.IsEmptyAsync(empty, stop), "Choose a fresh empty database dedicated to this run.");
         await ProductStore.PrepareAsync(() => PostgresPreviewHosting.CreateShippedContext(_options, Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor.ActorType), stop, Defaults.ServerPartitions);
         await using (var install = Open()) await install.Database.ExecuteSqlRawAsync(SetupSql, stop);
-        var store = new EfStore(Open, postgres: true);
+        var store = new EfStore(Open);
         await using var anchor = await OpenAnchorAsync(Survivor);
-        Log("bounds", new { run, scenario, local, partitions = Partitions, profile = StoreFormat.Shipped.MessageProtocol,
+        Log("bounds", new { run, scenario, local, partitions = Partitions, profile = StoreFormat.Current.MessageProtocol,
             model = NativeExecutionModel.ModelKey, postgres = anchor.PostgreSqlVersion.ToString(), fenceInBatch = store.FenceInBatch,
             leaseMs = LeaseMs, roundMs = RoundMs, crashMs = CrashBoundMs, wedgeMs = WedgeBoundMs,
             observationMs = ObservationAllowanceMs });
@@ -211,7 +210,7 @@ internal sealed class PostgresNetworkOwnershipChecks(string connection, Guid run
             "The owner role does not match the declared topology and binaries.");
         var wedge = !revived && scenario == "wedge" ? new CommitWedge(this) : null;
         var ownerOptions = wedge is null ? _options : new DbContextOptionsBuilder<EngineDb>(_options).AddInterceptors(wedge).Options;
-        EngineDb OpenOwner() => EngineDb.ForRoots(ownerOptions);
+        EngineDb OpenOwner() => new EngineDb(ownerOptions);
         var requests = PostgresPreviewHosting.CreateRequests(OpenOwner, Victim, Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor.ActorType);
         await using var owner = await StartOwnerAsync(OpenOwner, Victim, requests, UnexpectedWatchdog, stop);
         await WriteSignalAsync(revived ? "victim-revived" : "victim-started", Encode(identity));

@@ -10,7 +10,7 @@ public sealed partial class EfStore
 {
     private async ValueTask<Committed> CommitRootPublicationAsync(CommitBatch batch, long sentAt, CancellationToken token)
     {
-        if (_owner is null || !OwnedCommit || batch.Fenced is not [var fence])
+        if (_owner is null || batch.Fenced is not [var fence])
             throw PublicationShape();
 
         StoreBatchRules.Validate(batch, ownedSets: OwnedSetsAvailable, supportsFoundationParkResolution: true,

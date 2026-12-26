@@ -47,15 +47,14 @@ internal static class LongHistoryReadChecks
             var builder = new DbContextOptionsBuilder<EngineDb>().AddInterceptors(work);
             var file = Path.Combine(folder.FullName, "engine.db");
             var options = postgres
-                ? builder.UseServer(Environment.GetEnvironmentVariable("ENGINE_PREVIEW_POSTGRES") ??
-                    throw new InvalidOperationException("Use an empty dedicated PostgreSQL database.")).Options
+                ? builder.UseServer(ServerDatabase.Connection).Options
                 : builder.UseSqlite(new SqliteConnectionStringBuilder { DataSource = file, Pooling = false }.ConnectionString).Options;
-            EngineDb Open() => postgres ? PostgresPreviewHosting.CreateShippedContext(options, "workflow") : EngineDb.ForRoots(options);
+            EngineDb Open() => postgres ? PostgresPreviewHosting.CreateShippedContext(options, "workflow") : new EngineDb(options);
             if (postgres) await ProductStore.PrepareAsync(Open, token);
             else await new SqliteEmbeddedFoundation(file, "long-history", "workflow").InstallAsync(token);
             await using (var db = Open()) await WriteAsync(db, postgres, token);
 
-            await CheckAsync(new EfStore(Open, postgres), work, !postgres ? 5_000 : ServerDatabase.IsPostgreSql ? 100 : 150, token);
+            await CheckAsync(new EfStore(Open), work, !postgres ? 5_000 : ServerDatabase.IsPostgreSql ? 100 : 150, token);
             return 0;
         }
         finally { folder.Delete(recursive: true); }

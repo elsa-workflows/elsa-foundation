@@ -25,16 +25,15 @@ internal static class PostgresRootTerminateChecks
         const string definition = "before-upgraded-turn";
         const string instantDefinition = "instant\\u0000\0";
         const int payloadLength = 16_405_000;
-        var connection = Environment.GetEnvironmentVariable("ENGINE_PREVIEW_POSTGRES")
-            ?? throw new InvalidOperationException("Use an empty dedicated PostgreSQL database.");
+        var connection = ServerDatabase.Connection;
         var options = new DbContextOptionsBuilder<EngineDb>().UseServer(connection).Options;
         EngineDb Open() => ProductStore.OpenPostgres(options);
-        EfStore Store() => new(Open, postgres: true, fenceInBatch: inBatch) { CommitSql = CommitSql.Owned };
+        EfStore Store() => new(Open, fenceInBatch: inBatch);
         using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(1));
         var stop = timeout.Token;
         await using var contenders = new AdmissionSchedule(stop);
         await using (var db = Open())
-            Check(await ServerDatabase.IsEmptyAsync(db, stop), "the qualification uses an empty PostgreSQL database");
+            Check(await ServerDatabase.IsEmptyAsync(db, stop), "the qualification uses an empty database");
         var cold = Store();
         await ProductStore.PrepareAsync(Open, stop);
         var admission = new RootAdmission(Open, TimeSpan.FromHours(1));
@@ -277,7 +276,7 @@ internal static class PostgresRootTerminateChecks
             var expandedState = JsonSerializer.Serialize(upgraded, native.StateType);
             Check(reader.UpgradedOnTerminate && expandedState.Length > 16 * 1024 * 1024 - 24 * 1024 &&
                 expandedState.AsSpan().IndexOfAnyExceptInRange((char)1, (char)127) < 0,
-                "the actual upgraded terminal state alone exceeds PostgreSQL's encoded content budget");
+                "the actual upgraded terminal state alone exceeds the encoded content budget");
             var probe = Store();
             await using var probeOwner = await Own("size-probe", upgradedActor, probe);
             var fence = ((Worker)probeOwner).Fences.Single();
@@ -306,7 +305,7 @@ internal static class PostgresRootTerminateChecks
             catch (StoreException error) when (error is
                 { Failure: Failure.Definite, Message: "The workflow's state exceeds its storage budget." })
             {
-                Console.WriteLine("ok PostgreSQL definitely refuses the expanded terminal write");
+                Console.WriteLine("ok the database definitely refuses the expanded terminal write");
             }
             var checkpoint = (await cold.ReadFirstRootAsync(tenant.Tenant, actor.Id, stop))!;
             await using var db = Open();

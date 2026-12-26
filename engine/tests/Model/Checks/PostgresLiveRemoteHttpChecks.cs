@@ -39,14 +39,13 @@ internal static class PostgresLiveRemoteHttpChecks
 
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(45));
         var stop = timeout.Token;
-        var connection = Environment.GetEnvironmentVariable("ENGINE_PREVIEW_POSTGRES")
-            ?? throw new InvalidOperationException("Supply a fresh PostgreSQL database.");
+        var connection = ServerDatabase.Connection;
         var options = new DbContextOptionsBuilder<EngineDb>().UseServer(connection).Options;
         EngineDb Open() => PostgresPreviewHosting.CreateShippedContext(options, LiveWorkflowActor.ActorType);
         var ownerOptions = new DbContextOptionsBuilder<EngineDb>().UseServer(ServerDatabase.WithOneConnection(connection)).Options;
         await using var db = Open();
-        Check(await ServerDatabase.IsEmptyAsync(db, stop), "the PostgreSQL database is empty");
-        var store = new EfStore(Open, postgres: true);
+        Check(await ServerDatabase.IsEmptyAsync(db, stop), "the database is empty");
+        var store = new EfStore(Open);
         await ProductStore.PrepareAsync(Open, stop);
 
         const string owner = "a-workflow-owner";
@@ -169,7 +168,7 @@ internal static class PostgresLiveRemoteHttpChecks
 
         EngineDb OpenOwner()
         {
-            var context = EngineDb.ForRoots(ownerOptions);
+            var context = new EngineDb(ownerOptions);
             try
             {
                 context.Database.OpenConnection();

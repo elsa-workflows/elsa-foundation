@@ -13,7 +13,7 @@ internal sealed class StoreVersionEntity
     internal const string Table = "elsa_engine_store_version";
     internal const int MarkerId = 1;
     internal const int StoreSchemaVersion = 3;
-    internal const int MessageProtocolVersion = 2;
+    internal const int MessageProtocolVersion = 160;
     internal const int JournalCodecVersion = 1;
 
     public int Id { get; set; }
@@ -26,12 +26,9 @@ internal sealed class StoreVersionEntity
 
 internal readonly record struct StoreFormat(int StoreSchema, int MessageProtocol, int JournalCodec)
 {
-    /// <summary>The plain store, which the contract checks and simulations use.</summary>
-    internal static StoreFormat Plain { get; } = new(StoreVersionEntity.StoreSchemaVersion,
+    /// <summary>The format that this build reads and writes, and that the EF migrations create.</summary>
+    internal static StoreFormat Current { get; } = new(StoreVersionEntity.StoreSchemaVersion,
         StoreVersionEntity.MessageProtocolVersion, StoreVersionEntity.JournalCodecVersion);
-
-    /// <summary>The store of a host, which the EF migrations create.</summary>
-    internal static StoreFormat Shipped { get; } = Plain with { MessageProtocol = 160 };
 
     public override string ToString() =>
         $"schema={StoreSchema}, message protocol={MessageProtocol}, journal codec={JournalCodec}";
@@ -47,14 +44,6 @@ internal static class RootState
         status is InstanceStatus.Finished or InstanceStatus.Cancelled or InstanceStatus.Faulted;
 }
 
-// EF caches one model per key, and a context type has two stores.
-internal sealed class EngineModelCacheKeyFactory : IModelCacheKeyFactory
-{
-    public object Create(DbContext context, bool designTime) => context is EngineDb db
-        ? (context.GetType(), db.HoldsRoots, designTime)
-        : (context.GetType(), designTime);
-}
-
 // The same parameters are part of every relational node upsert. A readable family currently has one
 // version, represented in invariant decimal. Additional versions use ascending comma-separated values.
 internal static class NodeAdvertisement
@@ -63,69 +52,36 @@ internal static class NodeAdvertisement
     internal const string Parameters = "{1}, {2}, {3}";
     internal const string Update = "\"ReadableStoreSchema\" = {1}, \"ReadableMessageProtocol\" = {2}, \"ReadableJournalCodec\" = {3}";
 
-    private static readonly string Schema = StoreVersionEntity.StoreSchemaVersion.ToString(System.Globalization.CultureInfo.InvariantCulture);
-    private static readonly string Codec = StoreVersionEntity.JournalCodecVersion.ToString(System.Globalization.CultureInfo.InvariantCulture);
+    internal static object[] Arguments(string node) => [node, .. Current];
 
-    internal static object[] Arguments(string node, int messageProtocol, long? lease = null)
-    {
-        var protocol = messageProtocol.ToString(System.Globalization.CultureInfo.InvariantCulture);
-        return lease is { } ms ? [node, Schema, protocol, Codec, ms] : [node, Schema, protocol, Codec];
-    }
+    private static readonly object[] Current = [Text(StoreFormat.Current.StoreSchema), Text(StoreFormat.Current.MessageProtocol), Text(StoreFormat.Current.JournalCodec)];
+
+    private static string Text(int version) => version.ToString(System.Globalization.CultureInfo.InvariantCulture);
 }
 
 public sealed partial class EfStore
 {
-    internal static async Task RequireStoreVersionsAsync(EngineDb db, CancellationToken cancellationToken) =>
-        RequireFormat(db, await ReadStoreFormatAsync(db, locked: false, cancellationToken));
-
-    internal static async Task LockCompatibleStoreFormatAsync(EngineDb db, CancellationToken cancellationToken)
+    internal static async Task RequireStoreVersionsAsync(EngineDb db, CancellationToken cancellationToken)
     {
-        var stored = await ReadStoreFormatAsync(db, locked: true, cancellationToken);
-        // The locked read can wait for a migration. Read the row again after the lock on the same transaction.
-        if (db.HoldsRoots && db.Database.IsNpgsql()) stored = await ReadStoreFormatAsync(db, locked: false, cancellationToken);
-        RequireFormat(db, stored);
-    }
-
-    private static void RequireFormat(EngineDb db, StoreFormat stored) =>
-        RequireSnapshotFormat(db, stored.StoreSchema, stored.MessageProtocol, stored.JournalCodec);
-
-    internal static void RequireSnapshotFormat(EngineDb db, int? schema, int? protocol, int? codec)
-    {
-        if (schema is null || protocol is null || codec is null)
-            throw new StoreFormatException("The engine store version marker is missing.");
-        var stored = new StoreFormat(schema.Value, protocol.Value, codec.Value);
-        if (stored != db.RequiredFormat)
-            throw new StoreFormatException($"Unsupported engine store versions. Stored {stored}. This build reads {db.RequiredFormat}.");
-    }
-
-    private static async Task<StoreFormat> ReadStoreFormatAsync(EngineDb db, bool locked, CancellationToken cancellationToken)
-    {
-        List<StoreVersionEntity> rows;
+        StoreVersionEntity? stored;
         try
         {
-            var sql = locked ? LockedFormatSql(db) : null;
-            rows = sql is null
-                ? await db.StoreVersions.AsNoTracking().Where(row => row.Id == StoreVersionEntity.MarkerId).ToListAsync(cancellationToken)
-                : await db.StoreVersions.FromSqlRaw(sql, StoreVersionEntity.MarkerId).AsNoTracking()
-                    .ToListAsync(cancellationToken);
+            stored = await db.StoreVersions.AsNoTracking().SingleOrDefaultAsync(row => row.Id == StoreVersionEntity.MarkerId, cancellationToken);
         }
         catch (Exception error) when (MissingVersionTable(error))
         {
             throw new StoreFormatException("The engine store version marker table is missing.", error);
         }
-
-        var stored = rows.SingleOrDefault(row => row.Id == StoreVersionEntity.MarkerId)
-            ?? throw new StoreFormatException("The engine store version marker is missing.");
-        return stored.Format;
+        RequireFormat(stored?.StoreSchema, stored?.MessageProtocol, stored?.JournalCodec);
     }
 
-    // SQLite holds its writer transaction, so it locks no row.
-    private static string? LockedFormatSql(EngineDb db)
+    internal static void RequireFormat(int? schema, int? protocol, int? codec)
     {
-        if (db.Database.IsSqlite()) return null;
-        if (db.Database.IsSqlServer()) return """SELECT * FROM "elsa_engine_store_version" WITH (HOLDLOCK, ROWLOCK) WHERE "Id" = {0}""";
-        const string sql = """SELECT * FROM "elsa_engine_store_version" WHERE "Id" = {0} FOR SHARE""";
-        return db.Database.IsNpgsql() ? sql : sql.Replace('"', '`');
+        if (schema is null || protocol is null || codec is null)
+            throw new StoreFormatException("The engine store version marker is missing.");
+        var stored = new StoreFormat(schema.Value, protocol.Value, codec.Value);
+        if (stored != StoreFormat.Current)
+            throw new StoreFormatException($"Unsupported engine store versions. Stored {stored}. This build reads {StoreFormat.Current}.");
     }
 
     internal static bool MissingVersionTable(Exception error) => error switch

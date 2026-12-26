@@ -15,7 +15,7 @@ internal static class ProductStore
 {
     private static readonly EfMigrateOptions Migrate = new() { Policy = EfMigratePolicy.AutoMigrate };
 
-    /// <summary>The store a PostgreSQL host opens for workflow runs.</summary>
+    /// <summary>The store that a host opens for workflow runs.</summary>
     internal static EngineDb OpenPostgres(DbContextOptions<EngineDb> options) =>
         PostgresPreviewHosting.CreateShippedContext(options, Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor.ActorType);
 
@@ -70,11 +70,11 @@ internal static class ProductStore
         await PrepareAsync(db, token, partitions);
     }
 
-    /// <summary>Public reads of an installed PostgreSQL store.</summary>
+    /// <summary>Public reads of an installed store.</summary>
     internal static async Task<RootReads> OpenReadsAsync(EfStore store, Func<EngineDb> open, CancellationToken token, int pageSize = 64) =>
         new(store, await new RootAdmission(open, TimeSpan.Zero).OpenJournalCursorAsync(token), pageSize);
 
-    /// <summary>Public ingress of an installed PostgreSQL store whose caller may use the authorized operator commands.</summary>
+    /// <summary>Public ingress of an installed store whose caller may use the authorized operator commands.</summary>
     internal static PostgresRootIngress OpenIngress(Func<EngineDb> open, string actorType, Func<Contract.BoundScope, Contract.ActorRef, bool> authorizeTerminate,
         Func<Contract.BoundScope, Contract.ActorRef, bool>? authorizeDelete = null, (Requests Requests, string Node, Func<long> Clock)? heldOperators = null) =>
         new(new(open, TimeSpan.FromHours(1)), actorType, authorizeTerminate, authorizeDelete, heldOperators);

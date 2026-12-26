@@ -7,9 +7,9 @@ namespace Elsa.Workflows.Engine.Persistence.Conformance;
 /// The stress test's outside world and its end state, apart from whatever drives the workers: an outside producer that
 /// retries its adds until they answer, and the check of the end state, reading only through
 /// <see cref="IWorkerStore"/>. The store suite's <see cref="Stress"/> drives the workers by hand; the runtime suite
-/// drives them through a runtime.
+/// drives them through a runtime. Without <paramref name="events"/> no instance waits for an event or is started by one.
 /// </summary>
-public sealed class Workload(int partitions, int messages, int seconds)
+public sealed class Workload(int partitions, int messages, int seconds, bool events)
 {
     private readonly ConcurrentDictionary<string, List<string>> _sent = new();
     private readonly List<string> _parents = [], _waiters = [];
@@ -61,7 +61,7 @@ public sealed class Workload(int partitions, int messages, int seconds)
                     parents.Add(InstanceRef.In(p, "par" + n).Id);
                     await Add(new Message("x" + n, InstanceRef.In(p, "par" + n), Kinds.Start, Start: new StartSpec("parent", "p", Json.Write(new ParentInput(random.Next(1, 4), random.Next(300))))), n);
                     break;
-                case 7:
+                case 7 when events:
                     waiters.Add(InstanceRef.In(p, "w" + n).Id);
                     await Add(new Message("x" + n, InstanceRef.In(p, "w" + n), Kinds.Start, Start: new StartSpec("waiter", "w", Json.Write(new List<string> { "k" + n }))), n);
                     // The event may be published before or after the subscription commits: the two must still meet.
@@ -84,7 +84,7 @@ public sealed class Workload(int partitions, int messages, int seconds)
                         await Add(new Message("x" + n + ".d", life, Kinds.Delete), n);
                     }
                     break;
-                case 11:
+                case 11 when events:
                     // An instance started by an event, the subscription registered before or after the publish.
                     var start = new SubscriptionRow("on" + n, "", "s", OnEvent.Spec("o"));
                     var e = new EventRow("on" + n, "f" + n, "f" + n, keep);

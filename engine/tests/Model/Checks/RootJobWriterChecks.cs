@@ -25,17 +25,16 @@ internal static class RootJobWriterChecks
         {
             var options = new DbContextOptionsBuilder<EngineDb>();
             if (postgres)
-                options.UseServer(Environment.GetEnvironmentVariable("ENGINE_PREVIEW_POSTGRES")
-                    ?? throw new InvalidOperationException("Use an empty PostgreSQL database."));
+                options.UseServer(ServerDatabase.Connection);
             else
                 options.UseSqlite(new SqliteConnectionStringBuilder
                 {
                     DataSource = Path.Combine(directory.FullName, "jobs.db")
                 }.ConnectionString);
-            EngineDb Open() => EngineDb.ForRoots(options.Options, new(JobStarter.ActorType));
+            EngineDb Open() => new EngineDb(options.Options, new(JobStarter.ActorType));
             await ProductStore.PrepareAsync(Open, token);
 
-            var store = new EfStore(Open, postgres, fenceInBatch) { CommitSql = CommitSql.Owned };
+            var store = new EfStore(Open, fenceInBatch);
             var admission = new RootAdmission(Open, TimeSpan.Zero);
             var spec = new StartSpec(JobStarter.ActorType, "root");
             var reference = (await admission.AdmitAsync(Tenant, "root", spec, cancellationToken: token)).Reference;
@@ -55,7 +54,7 @@ internal static class RootJobWriterChecks
 
             await store.PrepareOwnerAsync(token);
             var actor = new JobStarter();
-            var scope = postgres ? store.BindWorkerNode(actor.Withholds) : store.BindSqliteWorkerNode(actor.Withholds);
+            var scope = store.BindWorkerNode(actor.Withholds);
             await using var worker = new Worker("owner", 0, transport, ProductStore.Adapter(store, scope, actor),
                 new WorkerOptions { Lease = TimeSpan.FromMinutes(1), PassTurnBudget = 1 });
             Check(await new DurableHost([worker]).ActivateAsync(0, token) == worker, "the worker owns the partition");

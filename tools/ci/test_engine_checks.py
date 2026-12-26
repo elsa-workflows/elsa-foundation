@@ -11,7 +11,7 @@ if (args is [var cluster and ("pg-cluster" or "pg-cluster-member"), .. var optio
 
 class EngineChecksTests(unittest.TestCase):
     def problems(self, runs=(), not_run=(), elsewhere=''):
-        checks = {'runs': list(runs), 'simulation': [], 'notRun': dict.fromkeys(not_run, 'reason')}
+        checks = {'server': list(runs), 'nightly': [], 'once': [], 'simulation': [], 'notRun': dict.fromkeys(not_run, 'reason')}
         return engine_checks.problems(engine_checks.commands_of(PROGRAM), checks, elsewhere)
 
     def test_only_the_first_argument_is_a_command(self):
@@ -34,6 +34,10 @@ class EngineChecksTests(unittest.TestCase):
     def test_a_stale_entry_is_named(self):
         found = self.problems(['cost sqlite', 'gone'], ['pg-park', 'pg-cluster', 'pg-cluster-member'])
         self.assertEqual(['gone: no Program.cs has such a command.'], found)
+
+    def test_a_word_with_alternatives_makes_one_check_of_each(self):
+        self.assertEqual([['park checked a'], ['park checked b'], ['park in-batch a'], ['park in-batch b'], ['birth x', 'restart x']],
+                         engine_checks.checks_of(['park checked|in-batch a|b', ['birth x', 'restart x']]))
 
     def test_a_later_process_gets_what_an_earlier_one_printed(self):
         self.assertEqual('restart a b in /tmp/x', engine_checks.fill_in(

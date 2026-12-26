@@ -32,15 +32,14 @@ internal static partial class PlaybackChecks
         {
         var sqlite = postgres ? null : Path.Combine(folder.FullName, "engine.db");
         var options = postgres
-            ? new DbContextOptionsBuilder<EngineDb>().UseServer(Environment.GetEnvironmentVariable("ENGINE_PREVIEW_POSTGRES") ??
-                throw new InvalidOperationException("Supply an empty dedicated PostgreSQL fixture.")).Options
+            ? new DbContextOptionsBuilder<EngineDb>().UseServer(ServerDatabase.Connection).Options
             : new DbContextOptionsBuilder<EngineDb>().UseSqlite(new SqliteConnectionStringBuilder
                 { DataSource = sqlite, Pooling = false }.ConnectionString).Options;
         EngineDb OpenWith(DbContextOptions<EngineDb> with) => postgres
             ? PostgresPreviewHosting.CreateShippedContext(with, actor.Type)
-            : EngineDb.ForRoots(with);
+            : new EngineDb(with);
         EngineDb Open() => OpenWith(options);
-        var reads = new EfStore(Open, postgres);
+        var reads = new EfStore(Open);
         var query = new ActorPlaybackQuery(2, 0, null, null);
         var sqliteHost = sqlite is null ? null : new SqliteEmbeddedFoundation(sqlite, node, actor.Type);
         if (sqliteHost is not null) await sqliteHost.InstallAsync(token);

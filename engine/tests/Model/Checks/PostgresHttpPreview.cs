@@ -34,13 +34,12 @@ internal static class PostgresHttpPreview
         var observedDeadline = new TaskCompletionSource<(long Earliest, long Latest)>(TaskCreationOptions.RunContinuationsAsynchronously);
         var disconnected = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         using var clientStop = CancellationTokenSource.CreateLinkedTokenSource(stop);
-        var connection = Environment.GetEnvironmentVariable("ENGINE_PREVIEW_POSTGRES")
-            ?? throw new InvalidOperationException("Supply a fresh PostgreSQL preview database.");
+        var connection = ServerDatabase.Connection;
         var options = new DbContextOptionsBuilder<EngineDb>().UseServer(connection).Options;
         EngineDb Open() => ProductStore.OpenPostgres(options);
         await using var db = Open();
         Require(await ServerDatabase.IsEmptyAsync(db, stop), "The HTTP preview needs a fresh database.");
-        EfStore Store() => new(Open, postgres: true, fenceInBatch: inBatch) { CommitSql = CommitSql.Owned };
+        EfStore Store() => new(Open, fenceInBatch: inBatch);
         var store = Store();
         var admission = new RootAdmission(Open, TimeSpan.FromHours(1));
         await ProductStore.PrepareAsync(Open, stop);
@@ -175,7 +174,7 @@ internal static class PostgresHttpPreview
         Require(replayStatus is { Error: "timeout", Status: Contract.ActorStatus.Finished },
             "The public contract must include the finished status when a duplicate times out.");
         var outcome = disconnect ? "disconnected" : late ? "504" : "202 approved";
-        Console.WriteLine($"ok PostgreSQL HTTP {(inBatch ? "in-batch" : "checked")} {schedule}: epoch {firstEpoch}->{epoch}, one revision, HTTP {outcome}, replay 504, other tenant 404.");
+        Console.WriteLine($"ok HTTP {(inBatch ? "in-batch" : "checked")} {schedule}: epoch {firstEpoch}->{epoch}, one revision, HTTP {outcome}, replay 504, other tenant 404.");
         return 0;
 
         Task<HttpResponseMessage> PostAsync(string path, string approver, int ms, CancellationToken? clientToken = null) =>
@@ -202,7 +201,7 @@ internal static class PostgresHttpPreview
             var blocked = PostAsync("/approval", "Ada", 1_500);
             while (!await ServerDatabase.HasWaitingSessionAsync(db, stop))
             {
-                Require(!blocked.IsCompleted, "The request must reach PostgreSQL and wait for the held row.");
+                Require(!blocked.IsCompleted, "The request must reach the database and wait for the held row.");
                 await Task.Delay(15, stop);
             }
 
@@ -211,7 +210,7 @@ internal static class PostgresHttpPreview
                 "The HTTP deadline must return 504 while admission is still blocked by the held row.");
             await gate.RollbackAsync(stop);
             Require((await PendingAsync()).Count == 0, "Releasing the row must not admit the expired request.");
-            Console.WriteLine("Admission returned 504 while PostgreSQL still held the actor row.");
+            Console.WriteLine("Admission returned 504 while another transaction still held the actor row.");
         }
 
         async Task<bool> ResponseHasCommittedAsync()
@@ -292,7 +291,7 @@ internal static class PostgresHttpPreview
             if (delayedSample)
             {
                 Require(samples > 1, "The preview must discard the delayed startup observation.");
-                Console.WriteLine("Discarded a delayed PostgreSQL startup clock observation.");
+                Console.WriteLine("Discarded a delayed startup clock observation.");
             }
             return (databaseTime, clockObservedAt);
         }

@@ -18,11 +18,11 @@ using Contract = Elsa.Workflows.Engine.Contracts;
 
 namespace Elsa.Workflows.Engine.Model.Checks;
 
-// S7 (#4229): the PostgreSQL store as a host creates and serves it: the EF migrations, a Foundation with held requests and
+// S7 (#4229): the store as a host creates and serves it: the EF migrations, a Foundation with held requests and
 // a PostgresPreviewHostedService answering through them. A held start is answered from its own turn and then runs a job; a timed job passes its deadline; a selected
 // Terminate and Delete reach the roots, with workflow history beside them.
 // A Terminate of a root whose timed job runs settles the job in its terminal commit, and a Delete retires it after.
-// Deferred to the next slice, since the PostgreSQL root dispatch refuses both on every format today: output written after a
+// Deferred to the next slice, since the root dispatch refuses both on every format today: output written after a
 // job turn (it reaches only a caller whose delivery the turn consumed), and a Native workflow that ends Faulted (a root
 // commits only Running, Finished, a timed-job timeout or a termination). Not carried yet: child Dispatch (the root
 // dispatch refuses a child start) and self-sends and timers (Delay), which do not compose with timed jobs yet.
@@ -36,14 +36,13 @@ internal static class PostgresShippedFormatChecks
     {
         using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(180));
         var stop = deadline.Token;
-        var connection = Environment.GetEnvironmentVariable("ENGINE_PREVIEW_POSTGRES")
-            ?? throw new InvalidOperationException("Supply a fresh PostgreSQL preview database.");
+        var connection = ServerDatabase.Connection;
         var options = new DbContextOptionsBuilder<EngineDb>().UseServer(connection).Options;
         EngineDb Open() => PostgresPreviewHosting.CreateShippedContext(options, Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor.ActorType);
         await using (var db = Open())
-            Require(await ServerDatabase.IsEmptyAsync(db, stop), "the shipped-format check uses an empty PostgreSQL database");
+            Require(await ServerDatabase.IsEmptyAsync(db, stop), "the shipped-format check uses an empty database");
         if (ServerDatabase.IsPostgreSql) await CheckStartupWithActiveReadersAsync(connection, stop);
-        var store = new EfStore(Open, postgres: true, fenceInBatch: inBatch);
+        var store = new EfStore(Open, fenceInBatch: inBatch);
         await ProductStore.PrepareAsync(Open, stop);
         await ProductStore.PrepareAsync(Open, stop);
         Require(true, "the shipped schema and its workflow history install, and install again over themselves");
@@ -78,9 +77,9 @@ internal static class PostgresShippedFormatChecks
         var waiting = await StartAsync("waits", "waits-1");
         var waitingActor = (await clock.ResolveAsync(scope.Tenant, waiting.Id, stop))!.Id;
         Require((await store.LoadAsync([waitingActor, waitingActor], stop)).Count == 0,
-            "a batched PostgreSQL worker load recognizes a pending life without a checkpoint");
+            "a batched worker load recognizes a pending life without a checkpoint");
         Require((await store.LoadAsync([waitingActor, InstanceRef.In(0, "unadmitted").Id], stop)).Count == 0,
-            "a batched PostgreSQL worker load reads an actor without a birth as absent");
+            "a batched worker load reads an actor without a birth as absent");
         var neighbor = await StartAsync("waits", "seen-neighbor");
         var neighborActor = (await clock.ResolveAsync(scope.Tenant, neighbor.Id, stop))!.Id;
         await CheckCreatorWitnessRollbackAsync(Open, store, scope.Tenant, waiting.Id, waitingActor, stop);
@@ -145,7 +144,7 @@ internal static class PostgresShippedFormatChecks
             Require(!await HasStoredDataAsync(answered) && await foundation.GetAsync(scope, answered, stop) is null,
                 "the node retires the deleted root, and its list row and history go with it");
             Require((await store.LoadAsync([fetchedActor], stop)).Count == 0,
-                "a retired PostgreSQL life retains its birth but has no worker checkpoint");
+                "a retired life retains its birth but has no worker checkpoint");
 
             Require(!escalated.Task.IsCompleted && service.LastError is null, "the node ran on the shipped format without a fault");
         }
@@ -363,7 +362,7 @@ internal static class PostgresShippedFormatChecks
             SELECT p.proname::text FROM pg_catalog.pg_proc p
             WHERE p.pronamespace = pg_catalog.current_schema()::regnamespace AND p.prorettype = 'trigger'::regtype
             """).ToListAsync(token);
-        Require(installed.Count == 0, $"the shipped PostgreSQL store has no triggers and no trigger functions ({string.Join(", ", installed)})");
+        Require(installed.Count == 0, $"the shipped store has no triggers and no trigger functions ({string.Join(", ", installed)})");
     }
 
     private static async Task CheckFormatMarkerAsync(Func<EngineDb> open, EfStore store, CancellationToken token)
@@ -371,14 +370,14 @@ internal static class PostgresShippedFormatChecks
         await using var db = open();
         var expected = await db.StoreVersions.AsNoTracking().SingleAsync(token);
         var marker = db.StoreVersions.Where(row => row.Id == expected.Id);
-        Require(await marker.ExecuteDeleteAsync(token) == 1, "a new PostgreSQL store has one format marker");
-        await RequireMarkerRefusedAsync(db, "PostgreSQL refuses a store without its format marker", token);
+        Require(await marker.ExecuteDeleteAsync(token) == 1, "a new store has one format marker");
+        await RequireMarkerRefusedAsync(db, "the host refuses a store without its format marker", token);
         db.StoreVersions.Add(expected);
         await db.SaveChangesAsync(token);
         await marker.ExecuteUpdateAsync(row => row.SetProperty(x => x.MessageProtocol, expected.MessageProtocol + 1), token);
         try
         {
-            await RequireMarkerRefusedAsync(db, "PostgreSQL refuses a store of another format", token);
+            await RequireMarkerRefusedAsync(db, "the host refuses a store of another format", token);
             await RefusesFormatAsync(() => store.PartitionCountAsync(token).AsTask());
             await RefusesFormatAsync(() => store.ReadRootActorAsync("tenant", "missing", token));
             await RefusesFormatAsync(() => store.ReadRootActorListAsync("tenant", new(), default, 1, token));
@@ -405,7 +404,7 @@ internal static class PostgresShippedFormatChecks
         var waiting = store.PartitionCountAsync(token).AsTask();
         while (!waiting.IsCompleted && !await ServerDatabase.HasWaitingSessionAsync(db, token, blocker))
             await Task.Delay(20, token);
-        Require(!waiting.IsCompleted, "the operation waits for the PostgreSQL format lock");
+        Require(!waiting.IsCompleted, "the operation waits for the format lock");
         await advance.CommitAsync(token);
         try
         {
@@ -498,7 +497,7 @@ internal static class PostgresShippedFormatChecks
         var admitted = projected.Poll.Messages.Single(item => item.Message.Target.Id == actor);
         var creator = admitted.Message;
         Require(admitted.RootCreator is { } witness && ReferenceEquals(witness.Envelope, creator),
-            "the PostgreSQL poll issues a witness for its exact admitted creator");
+            "the poll issues a witness for its exact admitted creator");
 
         var start = creator.Start!;
         var header = new FoundationHeaderChange(start.Definition, new Dictionary<string, string>());
@@ -539,7 +538,7 @@ internal static class PostgresShippedFormatChecks
             ?? throw new InvalidOperationException("The trial fixture could not take its partition.");
         InboxKey trial = new("root:" + actor), seen = new("root:" + neighbor);
         var batch = new CommitBatch(partition, lease.Epoch, lease.Position, span, false, [], [seen], [trial]);
-        Require((await store.CommitAsync(batch, token)).Landed, "the exact PostgreSQL owner durably marks one trial and its seen neighbor");
+        Require((await store.CommitAsync(batch, token)).Landed, "the exact owner durably marks one trial and its seen neighbor");
         await using var db = open();
         var marked = await ReadMarksAsync();
         Require(marked[actor].Trial == lease.Epoch && marked[actor].Seen == lease.Epoch && marked[actor].Attempts == 0 &&
@@ -553,7 +552,7 @@ internal static class PostgresShippedFormatChecks
         var successor = await store.TakeAsync(partition, "trial-mark-successor", span, token)
             ?? throw new InvalidOperationException("The trial fixture could not replace the expired owner.");
         Require(!(await store.CommitAsync(batch with { Seen = [], Trial = [seen] }, token)).Landed,
-            "a stale PostgreSQL owner cannot put its neighbor on trial");
+            "a stale owner cannot put its neighbor on trial");
         var replaced = await ReadMarksAsync();
         Require(successor.Epoch > lease.Epoch && replaced[actor].Attempts == 1 &&
             replaced[neighbor].Trial == 0 && replaced[neighbor].Attempts == 0,

@@ -48,10 +48,7 @@ public sealed class MessageEntity
 {
     public long JobGeneration { get; set; }
     public long InboxScope { get; set; }
-    public byte[] IssuedWire { get; set; } = [];
     public byte[]? EventMatch { get; set; }
-    // Only used while preparing this commit. EF maps public properties by convention.
-    internal int SendOrdinal { get; set; }
     public string Id { get; set; } = "";
     public long Seq { get; set; }
     public int Partition { get; set; }
@@ -75,15 +72,6 @@ public sealed class SubscriptionEntity
     public string Actor { get; set; } = "";
     public string Wait { get; set; } = "";
     public int Partition { get; set; }
-    public string? Start { get; set; }      // the plain store only: the spec of the instance an event creates
-}
-
-public sealed class EventEntity
-{
-    public string Key { get; set; } = "";
-    public string Id { get; set; } = "";
-    public string? Payload { get; set; }
-    public long KeepUntil { get; set; }
 }
 
 public sealed class JournalEntity

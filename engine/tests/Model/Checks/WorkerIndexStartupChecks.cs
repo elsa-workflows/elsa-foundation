@@ -46,8 +46,7 @@ internal static class WorkerIndexStartupChecks
         var host = new RootPublicEventHost(actor.Type);
         var options = new DbContextOptionsBuilder<EngineDb>();
         if (postgres)
-            options.UseServer(Environment.GetEnvironmentVariable("ENGINE_PREVIEW_POSTGRES") ??
-                throw new InvalidOperationException("Set ENGINE_PREVIEW_POSTGRES to a fresh database."));
+            options.UseServer(ServerDatabase.Connection);
         else
             options.UseSqlite(new SqliteConnectionStringBuilder { DataSource = path, Pooling = false }.ToString());
 
@@ -55,7 +54,7 @@ internal static class WorkerIndexStartupChecks
         var connection = db.Database.GetConnectionString()!;
         if (postgres)
         {
-            Check(await ServerDatabase.IsEmptyAsync(db, token), "the check uses a fresh PostgreSQL database");
+            Check(await ServerDatabase.IsEmptyAsync(db, token), "the check uses a fresh database");
             await ServerDatabase.MigrateAsync(connection, new() { Policy = EfMigratePolicy.AutoMigrate }, token);
         }
         else await ProductStore.MigrateSqliteAsync(connection, token);
@@ -80,9 +79,7 @@ internal static class WorkerIndexStartupChecks
         await PrepareAsync();
         Check(await StartingRowsAsync() == prepared, "the restored indexes, also with another fill factor or quoted definitions, let the host open the store again with the same rows");
 
-        EngineDb Open() => postgres
-            ? EngineDb.ForRoots(options.Options, host)
-            : EngineDb.ForRoots(options.Options, publicEventHost: host);
+        EngineDb Open() => new(options.Options, host);
 
         // The host validates the migration history first, so a refusal here is about the index alone.
         async Task PrepareAsync()

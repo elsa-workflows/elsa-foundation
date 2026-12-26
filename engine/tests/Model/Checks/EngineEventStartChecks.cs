@@ -122,7 +122,7 @@ internal static partial class EngineAuthoredEventChecks
                 var full = await pressureRelay.AdmitAsync(selectedNew.Id, Compose, UnexpectedProtect, token);
                 Check(full is { Outcome: Contract.AdmissionOutcome.Refused, Reason: Contract.RefusalReason.InboxFull, RetryAfter: not null } &&
                     (await pressureRelay.ListAsync(null, token)).Contains(selectedNew),
-                    "the PostgreSQL Event relay observes owner pressure and retains the exact pending target");
+                    "the Event relay observes owner pressure and retains the exact pending target");
                 pressure.Refresh(keys.ToDictionary(partition => partition, _ => 0));
             }
             Check((await events.Start(other, selectedOld.Id, Unexpected, UnexpectedProtect, token)).Reason == Contract.RefusalReason.TargetMismatch,

@@ -24,7 +24,7 @@ internal static class SqliteRootIngressChecks
         {
             DataSource = path, Pooling = false
         }.ToString()).Options;
-        EngineDb Open() => EngineDb.ForRoots(options, publicEventHost: new(ActorType));
+        EngineDb Open() => new EngineDb(options, publicEventHost: new(ActorType));
         var scope = EmbeddedTenant.Bind(Tenant);
 
         try

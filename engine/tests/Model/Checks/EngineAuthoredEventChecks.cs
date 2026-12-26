@@ -208,7 +208,7 @@ internal static partial class EngineAuthoredEventChecks
             await sqlite.InstallAsync(token);
             var options = new DbContextOptionsBuilder<EngineDb>().UseSqlite(new SqliteConnectionStringBuilder
                 { DataSource = path, Pooling = false }.ConnectionString).Options;
-            EngineDb Open() => EngineDb.ForRoots(options);
+            EngineDb Open() => new EngineDb(options);
             var bounded = authorizeOperator is not null && deduplicationWindow is { } window
                 ? SqliteEmbeddedHosting.CreateRequests(path, node, model.Type, window, protectRootStart: protectsStarts ? Protect : null)
                 : null;
@@ -231,13 +231,12 @@ internal static partial class EngineAuthoredEventChecks
             }
         }
 
-        var pg = new DbContextOptionsBuilder<EngineDb>().UseServer(Environment.GetEnvironmentVariable("ENGINE_PREVIEW_POSTGRES") ??
-            throw new InvalidOperationException("Use an empty dedicated PostgreSQL database.")).Options;
+        var pg = new DbContextOptionsBuilder<EngineDb>().UseServer(ServerDatabase.Connection).Options;
         EngineDb OpenPostgres() => PostgresPreviewHosting.CreateShippedContext(pg, model.Type);
         if (!attachExisting)
         {
             await using var database = OpenPostgres();
-            Check(await ServerDatabase.IsEmptyAsync(database, token), "the PostgreSQL fixture uses a dedicated empty database");
+            Check(await ServerDatabase.IsEmptyAsync(database, token), "the fixture uses a dedicated empty database");
             await ProductStore.PrepareAsync(OpenPostgres, token);
         }
         var requests = protectsStarts

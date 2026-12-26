@@ -18,15 +18,14 @@ internal static class PostgresPreviewLifetimeChecks
     {
         using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(150));
         var token = deadline.Token;
-        var connection = Environment.GetEnvironmentVariable("ENGINE_PREVIEW_POSTGRES")
-            ?? throw new InvalidOperationException("Use a dedicated PostgreSQL fixture database.");
+        var connection = ServerDatabase.Connection;
         var options = new DbContextOptionsBuilder<EngineDb>().UseServer(connection).Options;
         EngineDb Open() => PostgresPreviewHosting.CreateShippedContext(options, WaitingActor.Name);
         PostgresDirectRequests Requests(string node) => PostgresPreviewHosting.CreateRequests(Open, node, WaitingActor.Name);
         await using var observer = Open();
         if (!await ServerDatabase.IsEmptyAsync(observer, token))
-            throw new InvalidOperationException("The host lifetime fixture requires an empty PostgreSQL database.");
-        var store = new EfStore(Open, postgres: true);
+            throw new InvalidOperationException("The host lifetime fixture requires an empty database.");
+        var store = new EfStore(Open);
         await ProductStore.PrepareAsync(observer, token);
         var scope = EmbeddedTenant.Bind("host-lifetime");
         var ingress = new PostgresRootIngress(new(Open, TimeSpan.FromHours(1)), WaitingActor.Name);

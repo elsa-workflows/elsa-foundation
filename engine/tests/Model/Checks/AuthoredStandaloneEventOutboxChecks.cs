@@ -30,15 +30,14 @@ internal static class AuthoredStandaloneEventOutboxChecks
         var publisher = relayEnabled ? Scope : null;
         if (postgres)
         {
-            var connection = Environment.GetEnvironmentVariable("ENGINE_PREVIEW_POSTGRES")
-                ?? throw new InvalidOperationException("Supply a dedicated PostgreSQL qualification database.");
+            var connection = ServerDatabase.Connection;
             var options = new DbContextOptionsBuilder<EngineDb>().UseServer(connection).Options;
             EngineDb OpenFor(Contract.BoundScope? scope) =>
                 PostgresPreviewHosting.CreateShippedContext(options, actor.Type, scope);
             EngineDb Open() => OpenFor(publisher);
             Task Install(Contract.BoundScope? scope) => ProductStore.PrepareAsync(() => OpenFor(scope), token);
             await using (var db = Open())
-                Require(await ServerDatabase.IsEmptyAsync(db, token), "the dedicated PostgreSQL database is empty");
+                Require(await ServerDatabase.IsEmptyAsync(db, token), "the dedicated database is empty");
             await Install(publisher);
 
             var requests = PostgresPreviewHosting.CreateRequests(Open, Node, actor.Type, protectRootStart: Allow);
@@ -53,7 +52,7 @@ internal static class AuthoredStandaloneEventOutboxChecks
                 await CheckAsync(hosted, foundation, foundation, Bind, token, relayEnabled);
             var wrong = relayEnabled ? null : Scope;
             await RequireRefusalAsync(() => PostgresPreviewHosting.OpenFoundationAsync(() => OpenFor(wrong), actor.Type,
-                cancellationToken: token), "the PostgreSQL ingress refuses another relay mode");
+                cancellationToken: token), "the ingress refuses another relay mode");
             await using var installed = Open();
             await CheckOptionalAuthorityAsync(installed, publisher, Install, Bind, token);
         }

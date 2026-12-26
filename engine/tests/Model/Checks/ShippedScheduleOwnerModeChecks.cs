@@ -35,10 +35,9 @@ internal static class ShippedScheduleOwnerModeChecks
         var options = new DbContextOptionsBuilder<EngineDb>();
         if (postgres)
         {
-            options.UseServer(Environment.GetEnvironmentVariable("ENGINE_PREVIEW_POSTGRES")
-                ?? throw new InvalidOperationException("Supply an empty dedicated PostgreSQL fixture."));
+            options.UseServer(ServerDatabase.Connection);
             await using (var db = Open())
-                Check(await ServerDatabase.IsEmptyAsync(db, token), "the PostgreSQL fixture is empty");
+                Check(await ServerDatabase.IsEmptyAsync(db, token), "the fixture is empty");
             await ProductStore.PrepareAsync(() => PostgresPreviewHosting.CreateShippedContext(options.Options, WorkflowActorType.ActorType), token, Defaults.ServerPartitions);
         }
         else
@@ -109,7 +108,7 @@ internal static class ShippedScheduleOwnerModeChecks
             Check(modes == 0 && await CountControlsAsync() == scheduled, "a missing owner mode refuses either owner even after reinstall");
         }
 
-        EngineDb Open() => EngineDb.ForRoots(options.Options);
+        EngineDb Open() => new EngineDb(options.Options);
 
         async Task<IAsyncDisposable> StartOwnerAsync(string ownerNode, bool wantsManaged)
         {

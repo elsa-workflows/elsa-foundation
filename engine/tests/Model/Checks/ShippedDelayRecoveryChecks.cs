@@ -50,19 +50,18 @@ internal static class ShippedDelayRecoveryChecks
             var path = Path.Combine(directory?.FullName ?? "", "delays.db");
             var options = new DbContextOptionsBuilder<EngineDb>();
             if (postgres)
-                options.UseServer(Environment.GetEnvironmentVariable("ENGINE_PREVIEW_POSTGRES") ??
-                    throw new InvalidOperationException("Use an empty dedicated PostgreSQL database."));
+                options.UseServer(ServerDatabase.Connection);
             else options.UseSqlite(new SqliteConnectionStringBuilder { DataSource = path }.ConnectionString);
             EngineDb Open() => OpenWith(options.Options);
             EngineDb OpenWith(DbContextOptions<EngineDb> configuration) => postgres
                 ? PostgresPreviewHosting.CreateShippedContext(configuration, PublicActor.ActorType)
-                : EngineDb.ForRoots(configuration);
+                : new EngineDb(configuration);
 
-            var cold = new EfStore(Open, postgres);
+            var cold = new EfStore(Open);
             if (postgres)
             {
                 await using var database = Open();
-                Check(await ServerDatabase.IsEmptyAsync(database, token), "the fixture uses an empty PostgreSQL database");
+                Check(await ServerDatabase.IsEmptyAsync(database, token), "the fixture uses an empty database");
                 await ProductStore.PrepareAsync(Open, token);
             }
             else await ProductStore.InstallSqliteAsync(path, PublicActor.ActorType, token);
@@ -126,7 +125,7 @@ internal static class ShippedDelayRecoveryChecks
             };
             await using var db = Open();
             var marker = await db.StoreVersions.AsNoTracking().SingleAsync(row => row.Id == StoreVersionEntity.MarkerId, token);
-            Check(marker.Format == StoreFormat.Shipped, "the journey verifies its exact store marker");
+            Check(marker.Format == StoreFormat.Current, "the journey verifies its exact store marker");
             var sequencedPrefixes = new Dictionary<Contract.ActorRef, Contract.ActorSequencedJournalPage>();
             Contract.ActorRef nativeRoot, flowRoot;
             Contract.Page<Contract.JournalEntry> nativePrefix, flowPrefix;
@@ -454,7 +453,7 @@ internal static class ShippedDelayRecoveryChecks
                     is { Outcome: Contract.AdmissionOutcome.Accepted },
                     "the provider queues the selected Terminate before an immediate self-send");
 
-                var keeper = new EfStore(Open, postgres, fenceInBatch: inBatch) { CommitSql = CommitSql.Owned };
+                var keeper = new EfStore(Open, fenceInBatch: inBatch);
                 await keeper.PrepareOwnerAsync(token);
                 var issuer = keeper.RootSelfIssuer!;
                 // Place a legitimately issued immediate send behind the command while no owner is polling.
@@ -477,7 +476,7 @@ internal static class ShippedDelayRecoveryChecks
                         """, token);
 
                 var actor = new PublicActor([new NativeExecutionModel(serving.Registry, new FixtureNativeOptions { RunRegisteredLeaf = TestActivity.RunAsync })]);
-                var roots = postgres ? keeper.BindWorkerNode(actor.Withholds) : keeper.BindSqliteWorkerNode(actor.Withholds);
+                var roots = keeper.BindWorkerNode(actor.Withholds);
                 var adapter = new ActorAdapter(new EfStore.RootHeaders(roots), actor, issuer, rootJobHandle: keeper.RootJobHandle,
                     rootTimedJobClock: keeper.ReadRootTimedJobPublicationTimeAsync, rootHeldReplies: true);
                 var observed = System.Reflection.DispatchProxy.Create<IWorkerStore, PostgresRootParkOpeningChecks.ObservedCommit>();

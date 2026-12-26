@@ -14,7 +14,7 @@ internal static class PostgresMultiRootChecks
     {
         var birth = references.Length == 0;
         var open = Database();
-        var store = new EfStore(open, postgres: true, fenceInBatch: inBatch) { CommitSql = CommitSql.Owned };
+        var store = new EfStore(open, fenceInBatch: inBatch);
         var ingress = new RootAdmission(open, TimeSpan.FromHours(1));
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(60));
         var stop = timeout.Token;
@@ -34,7 +34,6 @@ internal static class PostgresMultiRootChecks
         var turns = new List<string>();
         var prepared = await PostgresNativeRootOwner.PrepareAsync(store, "multi-" + Environment.ProcessId,
             0, registry, 2, stop, (actor, _, _) => turns.Add(actor.Id));
-        Check(!store.SupportsJobTrialClear, "a PostgreSQL owner of workflows does not accept grouped job trial clearing");
         await using var owner = await prepared.TryActivateAsync(stop) ?? throw new InvalidOperationException("Occupied partition.");
         if (birth)
         {
@@ -87,7 +86,7 @@ internal static class PostgresMultiRootChecks
                 SELECT xmin::text AS "Value" FROM "elsa_engine_journal"
                 WHERE ("Actor" = {left} AND "Revision" = {a}) OR ("Actor" = {right} AND "Revision" = {b})
                 """).ToListAsync(stop);
-            Check(transactions.Count == 2 && transactions[0] == transactions[1], "both journal revisions land in the same PostgreSQL transaction");
+            Check(transactions.Count == 2 && transactions[0] == transactions[1], "both journal revisions land in the same transaction");
         }
         async Task Drive(long a, long b, bool together = false)
         {

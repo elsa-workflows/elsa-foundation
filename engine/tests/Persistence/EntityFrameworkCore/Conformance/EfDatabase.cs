@@ -1,0 +1,86 @@
+using Elsa.Workflows.Engine.Persistence.Conformance;
+using Microsoft.Data.SqlClient;
+using Microsoft.Data.Sqlite;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
+using MySql.Data.MySqlClient;
+using Npgsql;
+
+namespace Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.Conformance;
+
+/// <summary>The database of one case, with the store in it and what the checks need to hold, watch and break its sessions.</summary>
+internal sealed class EfDatabase(EfProvider provider, EfStore store, Func<EngineDb> open, ActorStore outside, string worker, string admin, string? file, Counting? counter) : ProvidedStore
+{
+    internal EngineDb CreateContext() => provider.Factory(admin)();
+    internal string Admin => admin;
+    internal string Worker => worker;
+    internal DatabaseSessions Sessions { get; } = new(provider.Engine, provider.Factory(admin));
+    /// <summary>The store itself. <see cref="Store"/> is the one that also takes the messages of the suite's actors.</summary>
+    internal EfStore Core => store;
+    public override IWorkerStore Store { get; } = new ActorStore(store, open);
+    public override Needs Lacks => Needs.Events | Needs.AnyText;
+    public override string? LargestInboxId => provider.Engine switch
+    {
+        "sqlserver" => "0/a!" + new string('界', 446),
+        "mysql" => "0/a!" + string.Concat(Enumerable.Repeat("🌐", 251)),
+        _ => null
+    };
+    public override string MissingConsumeOutcome => "not landed";
+    public override IWorkerStore NewClient() => outside;
+    public override ICostCounter? Counter => counter;
+    internal Func<EngineDb> CreateAdmin(params IInterceptor[] interceptors) => provider.Factory(admin, interceptors);
+    internal Func<EngineDb> CreateWorker(params IInterceptor[] interceptors) => provider.Factory(worker, interceptors);
+
+    // PostgreSQL refuses a NUL in text (22021), every time. SQLite, SQL Server and MySQL store any string the
+    // instance row can hold: no refused row (the case is skipped).
+    public override InstanceRow? Refused(InstanceRow row) => provider.Engine == "postgresql" ? row with { State = "\u0000" + row.State } : null;
+
+    /// <summary>A partition row whose owner has no node record, for the missing-record case.</summary>
+    public override Func<string, Task>? DeleteNodeRecord => async node =>
+    {
+        await using var db = CreateContext();
+        await db.Nodes.Where(row => row.Id == node).ExecuteDeleteAsync();
+    };
+
+    public override Task<Committed> StartPartitionContenderAsync(CommitBatch batch)
+    {
+        if (file is null) return base.StartPartitionContenderAsync(batch);
+
+        // SQLite can block synchronously and has no independent lock-wait view. Bound the busy timeout
+        // and keep the holder open until the contender reports the actual transient failure.
+        var connection = new SqliteConnectionStringBuilder(admin) { DefaultTimeout = 1 }.ToString();
+        var contender = provider.Store(provider.Factory(connection), store.Unfenced);
+        return Task.Run(async () => await contender.CommitAsync(batch));
+    }
+
+    public override async Task<bool> ObservePartitionContentionAsync(Task attempt)
+    {
+        if (file is null) return await Sessions.WaitAsync(1, attempt);
+        await Task.WhenAny(attempt).WaitAsync(TimeSpan.FromSeconds(10));
+        return false;
+    }
+
+    public override async Task<IAsyncDisposable?> HoldPartitionAsync(int partition) => await Sessions.HoldAsync(provider.Engine switch
+    {
+        "sqlserver" => $"""SELECT 1 FROM "elsa_engine_partition" WITH (UPDLOCK, ROWLOCK) WHERE "Id" = {partition}""",
+        "sqlite" => $"""UPDATE "elsa_engine_partition" SET "Owner" = "Owner" WHERE "Id" = {partition}""",
+        _ => $"""SELECT 1 FROM "elsa_engine_partition" WHERE "Id" = {partition} FOR UPDATE"""
+    });
+
+    public override Task<int> KillAsync(Random random) => file is null ? Sessions.KillWorkerAsync() : Task.FromResult(0);
+
+    public override async ValueTask DisposeAsync()
+    {
+        switch (provider.Engine)
+        {
+            case "sqlite":
+                try { File.Delete(file!); } catch (IOException) { }
+                return;
+            case "postgresql": NpgsqlConnection.ClearAllPools(); break;
+            case "sqlserver": SqlConnection.ClearAllPools(); break;
+            case "mysql": MySqlConnection.ClearAllPools(); break;
+        }
+        await using var db = provider.Factory(admin)();
+        await db.Database.EnsureDeletedAsync();
+    }
+}

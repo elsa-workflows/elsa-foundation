@@ -24,16 +24,15 @@ internal static class PostgresShippedHistoryChecks
 
     internal static async Task<int> RunAsync(bool inBatch)
     {
-        var connection = Environment.GetEnvironmentVariable("ENGINE_PREVIEW_POSTGRES")
-            ?? throw new InvalidOperationException("Use an empty dedicated PostgreSQL database.");
+        var connection = ServerDatabase.Connection;
         var options = new DbContextOptionsBuilder<EngineDb>().UseServer(connection).Options;
         EngineDb OpenFor(DbContextOptions<EngineDb> configured) => ProductStore.OpenPostgres(configured);
         EngineDb Open() => OpenFor(options);
-        EfStore Store() => new(Open, postgres: true, fenceInBatch: inBatch) { CommitSql = CommitSql.Owned };
+        EfStore Store() => new(Open, fenceInBatch: inBatch);
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(120));
         var stop = timeout.Token;
         await using var db = Open();
-        Check(await ServerDatabase.IsEmptyAsync(db, stop), "the history fixture uses an empty PostgreSQL database");
+        Check(await ServerDatabase.IsEmptyAsync(db, stop), "the history fixture uses an empty database");
 
         var cold = Store();
         var admission = new RootAdmission(Open, TimeSpan.FromHours(1));

@@ -29,8 +29,7 @@ internal static class RootScheduleLineageChecks
             var options = new DbContextOptionsBuilder<EngineDb>();
             var barrier = new PostgresSettlementBarrier();
             if (postgres)
-                options.UseServer(Environment.GetEnvironmentVariable("ENGINE_PREVIEW_POSTGRES")
-                    ?? throw new InvalidOperationException("Use a dedicated empty PostgreSQL qualification database."))
+                options.UseServer(ServerDatabase.Connection)
                     .AddInterceptors(barrier);
             else
                 options.UseSqlite(new SqliteConnectionStringBuilder
@@ -41,10 +40,10 @@ internal static class RootScheduleLineageChecks
             const string workflow = "workflow";
             EngineDb Open() => postgres
                 ? PostgresPreviewHosting.CreateShippedContext(options.Options, workflow)
-                : EngineDb.ForRoots(options.Options, publicEventHost: new(workflow));
+                : new EngineDb(options.Options, publicEventHost: new(workflow));
             await using var db = Open();
             if (postgres)
-                Require(await ServerDatabase.IsEmptyAsync(db, token), "the PostgreSQL qualification database is empty");
+                Require(await ServerDatabase.IsEmptyAsync(db, token), "the qualification database is empty");
             await ProductStore.PrepareAsync(db, token, partitions: postgres ? 2 : 1);
             await ProductStore.BindScheduleOwnerAsync(Open, ScheduleActor.ActorType, token);
             var foundation = postgres ? null
@@ -105,7 +104,7 @@ internal static class RootScheduleLineageChecks
                     ScheduleActor.ActorType, shared, token);
                 throw new InvalidOperationException("The relay accepted another database factory's held requests.");
             }
-            catch (ArgumentException) { Console.WriteLine("ok the PostgreSQL relay enforces the shared request binding"); }
+            catch (ArgumentException) { Console.WriteLine("ok the relay enforces the shared request binding"); }
 
             var pressure = RootAdmissionPressure.CreateDefault().Backlog.HighWater + 1;
             await db.Database.ExecuteSqlInterpolatedAsync($"""
@@ -117,7 +116,7 @@ internal static class RootScheduleLineageChecks
                     ScheduleActor.ActorType, cancellationToken: token);
                 var denied = await throttled.AdmitAsync(Wire(occurrence), new(pinned.Model, pinned.Definition, pinned.Input), token);
                 Require(denied is { Outcome: Contract.AdmissionOutcome.Refused, Reason: Contract.RefusalReason.InboxFull, RetryAfter: not null },
-                    "a PostgreSQL relay without shared requests still honors the persisted partition backlog");
+                    "a relay without shared requests still honors the persisted partition backlog");
             }
             finally
             {
@@ -185,7 +184,7 @@ internal static class RootScheduleLineageChecks
         Require(retiredReplay is { Outcome: Contract.AdmissionOutcome.Duplicate } && retiredReplay.Actor == nextActor &&
             await db.Messages.CountAsync(token) == messageCount, "the retired birth replays without recreating its inbox");
         await db.Database.ExecuteSqlRawAsync("""UPDATE "elsa_engine_actor" SET "KeepUntil" = 1 WHERE "Retired" """, token);
-        await new EfStore(open, postgres, fenceInBatch).SweepAsync(token);
+        await new EfStore(open, fenceInBatch).SweepAsync(token);
         Require(!await db.Database.SqlQuery<bool>($"""
                 SELECT EXISTS (SELECT 1 FROM "elsa_engine_root" WHERE "Reference" = {nextActor.Id}) AS "Value"
                 """).SingleAsync(token) && await RetiredAsync(nextOccurrence, nextActor.Id),
@@ -238,9 +237,9 @@ internal static class RootScheduleLineageChecks
     {
         const string node = "schedule-retirement";
         var actor = new LifecycleActor(type, reference);
-        var store = new EfStore(open, postgres, fenceInBatch) { CommitSql = CommitSql.Owned };
+        var store = new EfStore(open, fenceInBatch);
         await store.PrepareOwnerAsync(token);
-        var roots = postgres ? store.BindWorkerNode(actor.Withholds) : store.BindSqliteWorkerNode(actor.Withholds);
+        var roots = store.BindWorkerNode(actor.Withholds);
         var adapter = new ActorAdapter(store.WorkerHeaders(roots), actor, store.RootSelfIssuer,
             rootJobHandle: store.RootJobHandle, rootTimedJobClock: store.ReadRootTimedJobPublicationTimeAsync, rootHeldReplies: true);
         Contract.IIngress ingress;

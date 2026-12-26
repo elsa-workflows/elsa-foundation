@@ -45,8 +45,7 @@ internal static class ShippedWriteBudget
         Wire? wire = null;
         if (postgres)
         {
-            var connection = Environment.GetEnvironmentVariable("ENGINE_PREVIEW_POSTGRES") ??
-                throw new InvalidOperationException("Set ENGINE_PREVIEW_POSTGRES to a fresh disposable PostgreSQL database.");
+            var connection = ServerDatabase.Connection;
             var settings = new NpgsqlConnectionStringBuilder(connection);
             if (settings.Host != "127.0.0.1" || settings.SslMode != SslMode.Disable ||
                 settings.GssEncryptionMode == GssEncryptionMode.Require)
@@ -71,10 +70,10 @@ internal static class ShippedWriteBudget
         IDisposable? sqliteFile = null;
         DbContextOptions<EngineDb>? hostedOptions = null;
         EngineDb At(DbContextOptions<EngineDb> settings) => postgres ? PostgresPreviewHosting.CreateShippedContext(settings, PublicActor.ActorType)
-            : EngineDb.ForRoots(settings);
+            : new EngineDb(settings);
         EngineDb Open() => At(hostedOptions ?? options.Options);
         EngineDb Observe() => At(observerOptions.Options);
-        var observer = new EfStore(Observe, postgres);
+        var observer = new EfStore(Observe);
         var previousOutput = WriteLine.Out;
         try
         {
@@ -103,14 +102,14 @@ internal static class ShippedWriteBudget
             await using (var db = Observe())
             {
                 var marker = await db.StoreVersions.AsNoTracking().SingleAsync(row => row.Id == StoreVersionEntity.MarkerId, token);
-                Check(marker.Format == StoreFormat.Shipped,
+                Check(marker.Format == StoreFormat.Current,
                     "The fixture must run the shipped profile with its pressure capability.");
                 Console.WriteLine($"{(postgres ? "PostgreSQL" : "SQLite")} shipped {marker.Format}, owned SQL, " +
                     $"{(inBatch ? "in-batch" : "checked")} fence, one warm partition.");
             }
 
-            var store = new EfStore(Open, postgres, inBatch) { CommitSql = CommitSql.Owned, AdmissionPressure = pressure };
-            Check(store.OwnedCommit && store.FenceInBatch == inBatch && pressure is not null, "The measurement must use the requested owned writer.");
+            var store = new EfStore(Open, inBatch) { AdmissionPressure = pressure };
+            Check(store.FenceInBatch == inBatch && pressure is not null, "The measurement must use the requested fence.");
             await store.PrepareOwnerAsync(token);
             var items = forEach?.Items();
             var definition = items is null ? Reference.WriteLines(Lines) : Wf.Workflow("for-each-budget",
@@ -120,7 +119,7 @@ internal static class ShippedWriteBudget
             var model = new NativeExecutionModel(new WorkflowRegistry().Add(definition),
                 new NativeOptions { SelfSends = true, UseStructuralJournal = true });
             var actor = new PublicActor([model]);
-            var roots = postgres ? store.BindWorkerNode(actor.Withholds) : store.BindSqliteWorkerNode(actor.Withholds);
+            var roots = store.BindWorkerNode(actor.Withholds);
             var adapter = new ActorAdapter(store.WorkerHeaders(roots), actor, store.RootSelfIssuer, rootJobHandle: store.RootJobHandle,
                 rootTimedJobClock: store.ReadRootTimedJobPublicationTimeAsync, rootHeldReplies: true);
             var lease = TimeSpan.FromMinutes(forEach is null ? 2 : 10);

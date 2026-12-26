@@ -14,8 +14,7 @@ internal static class PostgresMultiRootClient
 
     internal static Func<EngineDb> Database()
     {
-        var connection = Environment.GetEnvironmentVariable("ENGINE_PREVIEW_POSTGRES")
-            ?? throw new InvalidOperationException("Use a dedicated PostgreSQL preview database.");
+        var connection = ServerDatabase.Connection;
         var options = new DbContextOptionsBuilder<EngineDb>().UseServer(connection).Options;
         return () => ProductStore.OpenPostgres(options);
     }
@@ -55,7 +54,7 @@ internal static class PostgresMultiRootClient
     {
         var scope = EmbeddedTenant.Bind(Secondary);
         var open = Database();
-        var store = new EfStore(open, postgres: true);
+        var store = new EfStore(open);
         var ingress = new RootAdmission(open, TimeSpan.FromHours(1));
         using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(30));
         var token = limit.Token;

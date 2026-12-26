@@ -222,7 +222,7 @@ smaller and so make this less likely. A per-tenant share of a virtual partition'
 
 ## A bound on the wait of a start
 
-**Built, for hosts on PostgreSQL and on SQLite.** The ingress threshold bounds a partition at 10,000 messages, far more than a host begins
+**Built.** The ingress threshold bounds a partition at 10,000 messages, far more than a host begins
 in a minute. A tenant whose rate is above what its host finishes therefore fills the durable inbox, and every start and
 every step of running work waits behind it: 530 expression starts a second against a host that finishes 335 made a quiet
 run's first step wait 11 to 66 seconds (4 cores shared with PostgreSQL, 26 December 2026). The start brake (`StartBrake`)

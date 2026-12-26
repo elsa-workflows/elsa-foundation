@@ -12,15 +12,14 @@ and the rest every night.
 | `Partitions/Checks` | Which node owns a run: ownership, heartbeats, the watchdog and a stress test |
 | `Persistence/Conformance` | The rules every store must follow, as cases and a stress test |
 | `Persistence/InMemory.Checks` | Those rules on the in-memory store |
-| `Persistence/EntityFrameworkCore/Conformance` | Those rules on PostgreSQL, SQL Server, MySQL and SQLite |
-| `Persistence/EntityFrameworkCore/Checks` | Locking, deadlocks and lost connections between several sessions on a real database |
+| `Persistence/EntityFrameworkCore/Conformance` | Those rules on PostgreSQL, SQL Server, MySQL and SQLite, and locking, deadlocks and lost connections between several sessions |
 | `Model/Checks` | Workflows, HTTP, jobs and schedules on the shipped hosts |
 
 ## Run one
 
 ```bash
 dotnet run -c Release --project engine/tests/Persistence/InMemory.Checks -- semantic
-dotnet run -c Release --project engine/tests/Persistence/EntityFrameworkCore/Conformance -- postgres "$CONNECTION" semantic
+dotnet run -c Release --project engine/tests/Persistence/EntityFrameworkCore/Conformance -- postgresql "$CONNECTION" semantic
 ```
 
 Use a disposable database server: the checks drop and create databases. The list of `Model/Checks` commands is in

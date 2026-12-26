@@ -25,8 +25,7 @@ internal static class PostgresTenantStartLoadChecks
         var token = deadline.Token;
         var actor = new FirstTurnActor();
         var options = new DbContextOptionsBuilder<EngineDb>().UseServer(
-            Environment.GetEnvironmentVariable("ENGINE_PREVIEW_POSTGRES") ??
-            throw new InvalidOperationException("Supply an empty dedicated PostgreSQL fixture.")).Options;
+            ServerDatabase.Connection).Options;
         EngineDb Open() => PostgresPreviewHosting.CreateShippedContext(options, actor.Type);
         await using (var empty = Open())
             Require(await ServerDatabase.IsEmptyAsync(empty, token), "The fixture database must start empty.");
@@ -43,7 +42,7 @@ internal static class PostgresTenantStartLoadChecks
         await using var observer = Open();
         var marker = await observer.StoreVersions.SingleAsync(row => row.Id == StoreVersionEntity.MarkerId, token);
         var partitionCount = await observer.Partitions.CountAsync(token);
-        Require(marker.Format == StoreFormat.Shipped && partitionCount > 0,
+        Require(marker.Format == StoreFormat.Current && partitionCount > 0,
             "Expected the shipped pressure profile and installed partitions.");
         while (await observer.Partitions.CountAsync(row => row.Owner == Node, token) != partitionCount)
             await Task.Delay(100, token);
@@ -113,7 +112,7 @@ internal static class PostgresTenantStartLoadChecks
             await Task.Delay(1_000, token);
         }
 
-        var store = new EfStore(Open, postgres: true);
+        var store = new EfStore(Open);
         var latency = new List<double>(quietClock.Count);
         foreach (var (reference, requestedAt) in quietClock)
         {

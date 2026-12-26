@@ -44,9 +44,9 @@ internal static partial class SqliteHostLifetimeChecks
             var ingress = await SqliteEmbeddedHosting.OpenFoundationAsync(path, LifetimeKind, cancellationToken: token);
             var slow = await AdmitStartAsync(ingress, scope, "slow", token);
             var sibling = await AdmitStartAsync(ingress, scope, "sibling", token);
-            var store = new EfStore(() => OpenDb(path), postgres: false, fenceInBatch);
+            var store = new EfStore(() => OpenDb(path), fenceInBatch);
             await store.PrepareOwnerAsync(token);
-            store.BindSqliteWorkerNode();
+            store.BindWorkerNode();
             var fence = (await store.TakeAsync([0], "reader", Defaults.Lease, token)).Taken.Single();
             var polled = await store.PollAsync([fence], TimeSpan.Zero, 8, token);
             Require(polled.Messages.Count == 2 && polled.Messages.All(message => message.Message.FoundationRootBinding is not null),
@@ -224,9 +224,9 @@ internal static partial class SqliteHostLifetimeChecks
             await AdmitStartAsync(ingress, scope, $"wide-{++rootCount}", token);
         } while (await db.Messages.Select(message => message.Partition).Distinct().CountAsync(token) < 2);
 
-        var store = new EfStore(() => OpenDb(path), postgres: false, fenceInBatch);
+        var store = new EfStore(() => OpenDb(path), fenceInBatch);
         await store.PrepareOwnerAsync(token);
-        store.BindSqliteWorkerNode();
+        store.BindWorkerNode();
         var take = await store.TakeAsync(Enumerable.Range(0, partitions).ToArray(), "wide-worker", Defaults.Lease, token);
         var fences = take.Taken.Select(lease => new PartitionFence(lease.Partition, lease.Epoch, lease.Position)).ToArray();
         Require(fences.Length == partitions, "the shipped SQLite writer acquires all 1,024 partitions");
@@ -265,9 +265,9 @@ internal static partial class SqliteHostLifetimeChecks
         await InstallAsync(path, LifetimeKind, token);
         var ingress = await SqliteEmbeddedHosting.OpenFoundationAsync(path, LifetimeKind, cancellationToken: token);
         var root = await AdmitStartAsync(ingress, scope, "rollback", token);
-        var store = new EfStore(() => OpenDb(path), postgres: false, fenceInBatch);
+        var store = new EfStore(() => OpenDb(path), fenceInBatch);
         await store.PrepareOwnerAsync(token);
-        store.BindSqliteWorkerNode();
+        store.BindWorkerNode();
         var lease = (await store.TakeAsync(0, "rollback", Defaults.Lease, token))!;
         var polled = await store.PollAsync(0, lease.Epoch, TimeSpan.Zero, 2, token);
         var creator = polled.Messages.Single().Message;
@@ -342,7 +342,7 @@ internal static partial class SqliteHostLifetimeChecks
             "the deadline fixture resolves the admitted Foundation creator");
         var root = admission.Actor!.Value;
         var before = await FenceAsync(path, token);
-        var store = new EfStore(() => OpenDb(path), postgres: false, fenceInBatch);
+        var store = new EfStore(() => OpenDb(path), fenceInBatch);
         Require(await store.ReadFirstRootAsync(scope.Tenant, root.Id, token) is null,
             "the creator is still pending before the deadline or takeover attempt");
         await service.StartAsync(token);
@@ -500,7 +500,7 @@ internal static partial class SqliteHostLifetimeChecks
             DataSource = path, Pooling = false
         }.ToString());
         if (interceptor is not null) builder.AddInterceptors(interceptor);
-        return EngineDb.ForRoots(builder.Options, publicEventHost);
+        return new EngineDb(builder.Options, publicEventHost);
     }
 
     private static async Task<Contract.ActorRef> AdmitStartAsync(Contract.IIngress ingress, Contract.BoundScope scope, string id,
