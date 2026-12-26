@@ -61,7 +61,9 @@ Permissions are named `{resource}:{verb}`, as in Elsa 3.9 (`identity/users:manag
 trailing `*` grants a whole subtree (`workflows/*:read`). At startup the host logs one warning for each role grant that
 matches no registered permission, naming the role and the grant; such a grant authorizes nothing. See
 [Elsa 3.9 to Elsa 4 permission mapping](elsa3-permission-mapping.md) for the rules and the Elsa 3.9 names.
-- **The sign-in cookie relaxes to `SameAsRequest`** so a plain-HTTP `localhost` host can establish a session.
+- **The sign-in cookie relaxes to `SameAsRequest`** so a plain-HTTP `localhost` host can establish a session. The
+  `AllowCrossSiteCookies` option switches it to `SameSite=None; Secure` for cross-site browser clients and requires
+  HTTPS; enabling it intentionally disables cookie sign-in over the HTTP development profile.
 
 ## Configuration surface (production)
 
@@ -73,6 +75,7 @@ etc.). Secrets should come from a secret store, not source control.
 | Setting | Meaning | Production requirement |
 |---|---|---|
 | `IsDevelopmentOrDemo` | Enables development/demo seeding and the relaxed local cookie posture. | **`false`.** |
+| `AllowCrossSiteCookies` | Sets the sign-in cookie to `SameSite=None` and `SecurePolicy=Always` for cross-site browser clients. Defaults to `false`; the HTTPS Workbench/Studio development pair opts in. | Enable only when the browser client requires cross-site cookies; HTTPS is mandatory. |
 | `SeedAdminUserName` | Username of an administrator to provision at startup. | Optional. Requires `SeedAdminPassword`. |
 | `SeedAdminPassword` | Password for the seeded administrator. | **Supply via a secret** (user-secrets / environment variable), never committed. |
 | `SeedAdminEmail` | Email for the seeded administrator. | Optional; defaults to `<username>@elsa.local`. |
