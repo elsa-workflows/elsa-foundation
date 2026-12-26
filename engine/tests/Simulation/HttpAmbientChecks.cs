@@ -6,7 +6,7 @@ namespace Elsa.Workflows.Engine.Simulation;
 internal sealed record HttpStarter(string Ambient, int Actor, long Epoch);
 internal sealed record HttpAmbientTrace(HttpStarter? Starter, int Observations);
 
-public sealed partial class World
+internal sealed partial class World
 {
     private ConditionalWeakTable<Message, HttpStarter>? _postedHttpStarts;
     private ConditionalWeakTable<HttpState, HttpAmbientTrace>? _stateAmbients;

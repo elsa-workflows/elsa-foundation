@@ -8,6 +8,8 @@
     <ProjectReference Include="../../../src/Elsa.Workflows.Engine/Elsa.Workflows.Engine.csproj" />
     <ProjectReference Include="../../../src/Contracts/Elsa.Workflows.Engine.Contracts.csproj" />
     <InternalsVisibleTo Include="Elsa.Workflows.Engine.Model.Checks" />
+    <InternalsVisibleTo Include="Elsa.Workflows.Engine.Model.Migration.Checks" />
+    <InternalsVisibleTo Include="Elsa.Workflows.Engine.Model.Migration.SqliteFixture" />
     <InternalsVisibleTo Include="Elsa.Workflows.Engine.Simulation" />
   </ItemGroup>
 </Project>

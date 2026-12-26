@@ -1,14 +1,14 @@
 namespace Elsa.Workflows.Engine.Durable;
 
 /// <summary>Observation of existing actor commit facts; no opt-in, capture or release.</summary>
-public interface ICommitClockObservation
+internal interface ICommitClockObservation
 {
     bool Available { get; }
     long? Resolve(string reference);
 }
 
 /// <summary>Generic facts about this actor's commits; resolving never creates or restamps one.</summary>
-public interface ICommitClock
+internal interface ICommitClock
 {
     bool Available { get; }
     void Require();

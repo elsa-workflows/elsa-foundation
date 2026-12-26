@@ -5,7 +5,7 @@ namespace Elsa.Workflows.Engine.Simulation;
 /// Placement is a pure function of the name and the count; fair ranges cover and never overlap; a rebalance moves the
 /// fewest virtual partitions; the hash spreads names evenly enough at both counts.
 /// </summary>
-public static class PlacementChecks
+internal static class PlacementChecks
 {
     public static int Run(Flaw flaws = Flaw.None)
     {

@@ -15,7 +15,7 @@ public sealed class CorrelationState
     public List<Kept> Events { get; set; } = [];
 }
 
-public sealed class Correlation(bool forgets = false) : Model<CorrelationState>
+internal sealed class Correlation(bool forgets = false) : Model<CorrelationState>
 {
     public static readonly StartSpec Spec = new("correlation", "key");
     public override string Key => "correlation";
@@ -62,7 +62,7 @@ public sealed class Correlation(bool forgets = false) : Model<CorrelationState>
 }
 
 /// <summary>The waiter again, waiting through correlation instances instead of the subscription table.</summary>
-public sealed class CWaiter(int partitions) : Model<WaiterState>
+internal sealed class CWaiter(int partitions) : Model<WaiterState>
 {
     public override string Key => "cwaiter";
     public override object CreateState(StartSpec start) => new WaiterState { Keys = Json.Read<List<string>>(start.Input!) };

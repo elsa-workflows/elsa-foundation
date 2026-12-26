@@ -5,6 +5,14 @@
     <AssemblyName>Elsa.Workflows.Engine.SampleActors</AssemblyName>
   </PropertyGroup>
   <ItemGroup>
+    <InternalsVisibleTo Include="Elsa.Workflows.Engine.Model.Checks" />
+    <InternalsVisibleTo Include="Elsa.Workflows.Engine.Model.TestActivities" />
+    <InternalsVisibleTo Include="Elsa.Workflows.Engine.Partitions.Checks" />
+    <InternalsVisibleTo Include="Elsa.Workflows.Engine.Persistence.Conformance" />
+    <InternalsVisibleTo Include="Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.Conformance" />
+    <InternalsVisibleTo Include="Elsa.Workflows.Engine.Simulation" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="../../src/Elsa.Workflows.Engine/Elsa.Workflows.Engine.csproj" />
     <ProjectReference Include="../../src/Contracts/Elsa.Workflows.Engine.Contracts.csproj" />
   </ItemGroup>

@@ -620,7 +620,7 @@ public sealed record EventMatch(
     public static EventMatch Decode(string text) => Json.Read<EventMatch>(text);
 }
 
-public static class EventRouting
+internal static class EventRouting
 {
     internal static EventMatch? MatchFor(Message message)
     {

@@ -9,7 +9,7 @@ namespace Elsa.Workflows.Engine.Durable;
 /// updates are honoured, keys are create-only. It also keeps <see cref="Ghost"/>: things a correct engine never does,
 /// seen from the one place that sees every write.
 /// </summary>
-public sealed partial class InMemoryStore(int partitions, Func<long> clock, Flaw flaws = Flaw.None) : IWorkerStore, IFoundationSchedulingStore, IDueBacklogStore
+internal sealed partial class InMemoryStore(int partitions, Func<long> clock, Flaw flaws = Flaw.None) : IWorkerStore, IFoundationSchedulingStore, IDueBacklogStore
 {
     private readonly StringComparer _foundationEventEquality = StringComparer.Ordinal;
 

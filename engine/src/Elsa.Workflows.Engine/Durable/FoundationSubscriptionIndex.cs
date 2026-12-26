@@ -9,7 +9,7 @@ internal readonly record struct SubscriptionPosition(string Instance, string Wai
     }
 }
 
-public sealed partial class InMemoryStore
+internal sealed partial class InMemoryStore
 {
     private readonly Dictionary<string, Dictionary<string, SortedList<SubscriptionPosition, SubscriptionRow>>> _foundationWaits =
         new(StringComparer.Ordinal);

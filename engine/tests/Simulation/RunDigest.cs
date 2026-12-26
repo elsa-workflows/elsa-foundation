@@ -12,7 +12,7 @@ namespace Elsa.Workflows.Engine.Simulation;
 /// whatever its workers did.
 /// </summary>
 /// <param name="trace">Receives every line that goes into the digest, so that two runs can be compared line by line.</param>
-public sealed class RunDigest(TextWriter? trace = null)
+internal sealed class RunDigest(TextWriter? trace = null)
 {
     private readonly IncrementalHash _hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
 

@@ -2,7 +2,7 @@ using Elsa.Workflows.Engine.Partitions;
 
 namespace Elsa.Workflows.Engine.Durable;
 
-public sealed partial class InMemoryStore
+internal sealed partial class InMemoryStore
 {
     internal sealed record FoundationStartReceipt(string Reference, bool Duplicate);
     private sealed record CreatedRoot(string Reference, long DeduplicateUntil);

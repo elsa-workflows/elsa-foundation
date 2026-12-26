@@ -7,7 +7,7 @@ namespace Elsa.Workflows.Engine.Partitions.Checks;
 /// workers, their store and their hosts) and reaches the runtime only through the seam: the runtime activates scopes
 /// through the <see cref="IScopeHost"/> it is given for each node, and runs their passes.
 /// </summary>
-public interface IRuntimeProvider
+internal interface IRuntimeProvider
 {
     string Name { get; }
 
@@ -35,12 +35,12 @@ public enum Placement
 }
 
 /// <summary>What a node gets from layer 2: the host it activates scopes through, and the membership that the built-in runtime counts nodes with. A runtime with a membership of its own ignores the second.</summary>
-public sealed record NodeServices(IScopeHost Host, IMembership Membership);
+internal sealed record NodeServices(IScopeHost Host, IMembership Membership);
 
 /// <param name="Partitions">The scopes: every one of them must be held by some node while one is alive.</param>
 /// <param name="Timing">Layer 2's lease, and how often a held scope must read its inbox at the latest.</param>
 /// <param name="Node">Layer 2 for a node, by the node's name. The runtime calls it once per node start, with a name it never used before (finding F9).</param>
-public sealed record RuntimeEnvironment(int Partitions, RuntimeTiming Timing, Func<string, NodeServices> Node);
+internal sealed record RuntimeEnvironment(int Partitions, RuntimeTiming Timing, Func<string, NodeServices> Node);
 
 /// <param name="Lease">Layer 2's lease. A runtime should try a declined activation again well within it.</param>
 /// <param name="PollInterval">Every held scope is woken at least this often (<see cref="IScopeActivation.WokenAsync"/> with null).</param>
@@ -81,7 +81,7 @@ public interface IRuntimeNode
 }
 
 /// <summary>The reference: the built-in runtime, one <see cref="RuntimeNode"/> per node, on one wake signal per side.</summary>
-public sealed class BuiltInProvider : IRuntimeProvider
+internal sealed class BuiltInProvider : IRuntimeProvider
 {
     public string Name => "built-in";
     public bool OneWorkerPerNode => true;

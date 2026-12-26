@@ -11,7 +11,7 @@ namespace Elsa.Workflows.Engine.Partitions.Checks;
 /// partition polls over the partitions), its commits with turns and the partitions those spanned, and every store call
 /// (each partition poll, and the built-in runtime's balancing heartbeats, among them).
 /// </summary>
-public static class RuntimeCost
+internal static class RuntimeCost
 {
     public static async Task<int> RunAsync(IRuntimeProvider runtime, IStoreProvider store, int partitions, int seconds, int tokens, TextWriter? output = null)
     {

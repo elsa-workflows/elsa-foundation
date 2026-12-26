@@ -8,7 +8,7 @@ namespace Elsa.Workflows.Engine.Partitions;
 /// Each virtual partition has its own fence row, epoch, position and journal, and a node owns a set of them, which may
 /// be scattered: a rebalance moves as few as possible.
 /// </summary>
-public static class VirtualPartitions
+internal static class VirtualPartitions
 {
     /// <summary>The two counts the simulation runs at.</summary>
     public const int Small = 1024, Large = 4096;
@@ -39,7 +39,7 @@ public static class VirtualPartitions
 }
 
 /// <summary>A closed-open range of virtual partitions <c>[Lo, Hi)</c>.</summary>
-public readonly record struct VpRange(int Lo, int Hi)
+internal readonly record struct VpRange(int Lo, int Hi)
 {
     public int Count => Hi - Lo;
     public bool Contains(int vp) => vp >= Lo && vp < Hi;

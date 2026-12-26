@@ -172,7 +172,7 @@ public sealed class RuntimeExecutionSliceDependencyTests
             typeof(WorkflowsRuntimeHostingFeature).Assembly,
             typeof(Elsa.Workflows.Runtime.Scheduling.WorkflowsRuntimePreparedStandaloneRecurringTriggersFeature).Assembly,
             typeof(Elsa.Workflows.Runtime.ActivationChannels.WorkflowsActivationChannelsFeature).Assembly,
-            typeof(Elsa.Workflows.Engine.Durable.WorkerOptions).Assembly,
+            typeof(Elsa.Workflows.Engine.Durable.StoreException).Assembly,
             typeof(Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.EfStore).Assembly,
             typeof(Elsa.Workflows.Engine.Persistence.Sqlite.SqliteEmbeddedFoundation).Assembly,
             typeof(Elsa.Workflows.Engine.Persistence.Server.ServerFoundation).Assembly,

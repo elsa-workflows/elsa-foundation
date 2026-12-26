@@ -6,7 +6,7 @@ using Microsoft.EntityFrameworkCore.Diagnostics;
 namespace Elsa.Workflows.Engine.Model.Checks;
 
 /// <summary>One node's owner of one partition, with the native model; its live output goes over the network's transport.</summary>
-public sealed class Owner
+internal sealed class Owner
 {
     private readonly ConcurrentDictionary<string, JsonNode?> _faults = new(StringComparer.Ordinal);
 

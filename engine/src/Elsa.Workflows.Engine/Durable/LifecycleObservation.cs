@@ -3,7 +3,7 @@ using Elsa.Workflows.Engine.Partitions;
 
 namespace Elsa.Workflows.Engine.Durable;
 
-public sealed partial class InMemoryStore
+internal sealed partial class InMemoryStore
 {
     public bool ObserveLifecycles { init { if (value) Lifecycle = new(_gate); } }
     public LifecycleObservation? Lifecycle { get; private set; }

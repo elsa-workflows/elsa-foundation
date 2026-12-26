@@ -6,7 +6,7 @@ namespace Elsa.Workflows.Engine.Partitions;
 /// <see cref="ScopeOf"/> is the actor's partition. The runtime gives no guarantee about messages or state: layer 2
 /// does not trust it, and its fence catches a second activation of a scope that a runtime briefly allows.
 /// </summary>
-public interface IActorRuntime
+internal interface IActorRuntime
 {
     int ScopeOf(InstanceRef actor);
     ValueTask StartAsync(IScopeHost host, CancellationToken cancellationToken = default);
@@ -20,7 +20,7 @@ public interface IActorRuntime
 /// Implemented by layer 2: activating a scope takes its fence, or declines. A new activation starts from empty memory,
 /// so the runtime wakes it (<see cref="IScopeActivation.WokenAsync"/> with null) before its first pass.
 /// </summary>
-public interface IScopeHost
+internal interface IScopeHost
 {
     ValueTask<IScopeActivation?> ActivateAsync(int scope, CancellationToken cancellationToken = default);
 
@@ -36,10 +36,10 @@ public interface IScopeHost
 /// its off-turn work has ended. The runtime still releases what it holds, completes the run and then reports this. Any
 /// other fault leaves the run abandoned, for its leases to expire.
 /// </summary>
-public sealed class ScopeOwnershipLostException(string message) : InvalidOperationException(message);
+internal sealed class ScopeOwnershipLostException(string message) : InvalidOperationException(message);
 
 /// <summary>The attachment returned to one runtime run. Only that run can finish shutdown and free the host to be attached again.</summary>
-public interface IScopeHostRun
+internal interface IScopeHostRun
 {
     /// <summary>After the last pass, end admitted off-turn work before the runtime gives up its scopes.
     /// Cancellation abandons the wait and a release already issued may still finish. A
@@ -52,14 +52,14 @@ public interface IScopeHostRun
 }
 
 /// <summary>A host that can take several requested scopes together. It returns an activation only for scopes it holds.</summary>
-public interface IScopeSetGain
+internal interface IScopeSetGain
 {
     bool SupportsSetGain { get; }
     ValueTask<IReadOnlyList<IScopeActivation>> ActivateAsync(IReadOnlyList<int> scopes, CancellationToken cancellationToken = default);
 }
 
 /// <summary>A host whose worker can drain and give up several of its active scopes together.</summary>
-public interface IScopeSetRelease
+internal interface IScopeSetRelease
 {
     bool SupportsSetRelease { get; }
 
@@ -72,7 +72,7 @@ public interface IScopeSetRelease
 /// and its store's partitions agree. The count is fixed when the database is created; a runtime or a worker at another
 /// count would place work on partitions with no row, or leave some unserved. A mismatch refuses the start.
 /// </summary>
-public interface IScopeCount
+internal interface IScopeCount
 {
     ValueTask CheckScopesAsync(int scopes, CancellationToken cancellationToken = default);
 }
@@ -81,7 +81,7 @@ public interface IScopeCount
 /// One scope while layer 2 holds its fence. The runtime calls <see cref="RunAsync"/> one pass at a time and never on two
 /// nodes at once as far as it knows; disposing gives the scope up.
 /// </summary>
-public interface IScopeActivation : IAsyncDisposable
+internal interface IScopeActivation : IAsyncDisposable
 {
     int Scope { get; }
 
@@ -110,7 +110,7 @@ public interface IScopeActivation : IAsyncDisposable
 }
 
 /// <summary>A scope's next delay and an optional scheduling hint. A null delay means ownership was lost.</summary>
-public readonly record struct ScopePass(TimeSpan? Delay, TimeSpan? OldestWaitingAge = null);
+internal readonly record struct ScopePass(TimeSpan? Delay, TimeSpan? OldestWaitingAge = null);
 
 /// <summary>
 /// A host whose node keeps one lease for every scope it holds (ownership-and-fencing, "The node's heartbeat" and
@@ -118,7 +118,7 @@ public readonly record struct ScopePass(TimeSpan? Delay, TimeSpan? OldestWaiting
 /// times per lease and at most half the membership window apart, apart from its balancing rounds; the host's pass gate
 /// decides whether it renews. The runtime also runs the passes no active scope gives, and adopts what they take back.
 /// </summary>
-public interface INodeLeaseHost
+internal interface INodeLeaseHost
 {
     /// <summary>The node's lease; null while the store keeps a lease per partition, which the passes renew.</summary>
     TimeSpan? NodeLease { get; }
@@ -142,14 +142,14 @@ public interface INodeLeaseHost
 /// Hints between nodes, over the runtime's transport: "there may be work for this actor". Pluggable; the built-in
 /// runtime's is <see cref="InProcessWakeSignal"/>. Not durable and not needed for correctness.
 /// </summary>
-public interface IWakeSignal
+internal interface IWakeSignal
 {
     void Send(InstanceRef actor);
     void Listen(Action<InstanceRef> woken);
 }
 
 /// <summary>The wake signal of one process: a call to every listener, at once, on the sender's thread.</summary>
-public sealed class InProcessWakeSignal : IWakeSignal
+internal sealed class InProcessWakeSignal : IWakeSignal
 {
     private readonly List<Action<InstanceRef>> _listeners = [];
 
@@ -169,7 +169,7 @@ public sealed class InProcessWakeSignal : IWakeSignal
 /// <summary>
 /// What a heartbeat sees: how many nodes were heard from within the window, and which partitions nobody holds.
 /// <paramref name="Rank"/> is this node's place among them in name order, where the membership knows it (0 otherwise);
-/// only the <see cref="Flaw.ContiguousOnlyBalancer"/> mutation reads it.
+/// only a test mutation of the balancer reads it.
 /// </summary>
 public sealed record ClusterView(int Nodes, IReadOnlyList<int> Free, long Now, int Rank = 0);
 

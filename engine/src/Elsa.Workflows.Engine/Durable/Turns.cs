@@ -7,7 +7,7 @@ namespace Elsa.Workflows.Engine.Durable;
 /// The seam between layers 2 and 3: what a kind of durable actor does with its messages. The durable layer delivers,
 /// commits and recovers; the actor type decides what a turn means. Layer 3's workflow instance is one; a worker serves one.
 /// </summary>
-public interface IActorType
+internal interface IActorType
 {
     /// <summary>Whether this implementation enforces the public operator protocol for this row.</summary>
     bool SupportsFoundationOperator(InstanceRow? row) => false;
@@ -78,7 +78,7 @@ public interface IActorType
 }
 
 /// <summary>What the durable layer lends a turn.</summary>
-public interface ITurnServices
+internal interface ITurnServices
 {
     /// <summary>Database time as far as this owner knows.</summary>
     long Now { get; }
@@ -99,7 +99,7 @@ public interface ITurnServices
 }
 
 /// <summary>A message as the durable layer holds it in memory. An actor type reads the message; the rest is layer 2's.</summary>
-public sealed class Delivery(Message message, long seq)
+internal sealed class Delivery(Message message, long seq)
 {
     public Message Message { get; internal set; } = message;
     internal RootCreatorWitness? RootCreator { get; init; }
@@ -175,7 +175,7 @@ internal static class HeldMessages
 }
 
 /// <summary>What a turn is given: the actor, its committed row and live state, and the messages that are due, in order.</summary>
-public sealed class TurnInput
+internal sealed class TurnInput
 {
     private readonly Worker _worker;
     private readonly ITurnServices _services;
@@ -245,7 +245,7 @@ public sealed class TurnInput
 }
 
 /// <summary>What a turn did, for the committer: the row, what it consumed and held, sent, subscribed, cancelled.</summary>
-public sealed class TurnOutcome(string instance)
+internal sealed class TurnOutcome(string instance)
 {
     internal Slot? Slot;
     internal bool RestrictsJobEntry;
@@ -331,7 +331,7 @@ public sealed class TurnOutcome(string instance)
 internal sealed record ActorMemory(object? Value);
 
 /// <summary>A reply to one consumed request, after commit; it does not subscribe a workflow observer.</summary>
-public sealed record RequestReply(InboxKey Message, string To, string Channel, object? Item)
+internal sealed record RequestReply(InboxKey Message, string To, string Channel, object? Item)
 {
     internal bool FromFoundation { get; init; }
     internal string? Tenant { get; init; }
@@ -343,7 +343,7 @@ public sealed record RequestReply(InboxKey Message, string To, string Channel, o
 /// The durable half of one turn: what it sends, holds, recalls, subscribes, publishes and emits, and the background jobs
 /// it starts and cancels. An actor type collects a turn with it; nothing leaves it before the commit.
 /// </summary>
-public sealed class DurableTurn
+internal sealed class DurableTurn
 {
     private readonly TurnInput _input;
     private readonly List<Message> _sent = [];

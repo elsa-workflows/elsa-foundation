@@ -6,7 +6,7 @@ namespace Elsa.Workflows.Engine.Persistence.Conformance;
 /// What a storage provider plugs into the conformance suite. The suite reads and writes only through
 /// <see cref="IWorkerStore"/>; everything here is the part it cannot do in a provider-neutral way.
 /// </summary>
-public interface IStoreProvider
+internal interface IStoreProvider
 {
     string Name { get; }
 
@@ -20,7 +20,7 @@ public interface IStoreProvider
 /// <param name="BrokenFence">MUTATION: the commit ignores epoch and position. The stress test must fail with it.</param>
 /// <param name="Counting">The provider should count what goes on the wire, for <see cref="ProvidedStore.Counter"/>.</param>
 /// <param name="Flaws">A defect switched on in a store that has it, for a mutation's witness (the in-memory store's; others ignore it).</param>
-public sealed record StoreSetup(bool BrokenFence = false, bool Counting = false, Flaw Flaws = Flaw.None);
+internal sealed record StoreSetup(bool BrokenFence = false, bool Counting = false, Flaw Flaws = Flaw.None);
 
 public abstract class ProvidedStore : IAsyncDisposable
 {
@@ -108,7 +108,7 @@ public interface ICostCounter
 public sealed record CostReading(int RoundTrips, int Commits, string Detail);
 
 /// <summary>The reference: <see cref="InMemoryStore"/> on a real clock.</summary>
-public sealed class InMemoryProvider : IStoreProvider
+internal sealed class InMemoryProvider : IStoreProvider
 {
     private static readonly long Origin = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
     private static readonly Stopwatch Watch = Stopwatch.StartNew();

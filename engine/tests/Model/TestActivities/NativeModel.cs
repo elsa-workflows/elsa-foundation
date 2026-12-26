@@ -6,7 +6,7 @@ namespace Elsa.Workflows.Engine.Model;
 /// <summary>External effect observed by the original prototype runner.</summary>
 public sealed record OutboundSending(InstanceInfo Instance, string Frame, string Node, string IterationPath, int Attempt, string EffectKey, OutboundEffect Effect);
 
-public sealed class NativeOptions : NativeExecutionOptions
+internal sealed class NativeOptions : NativeExecutionOptions
 {
     public NativeOptions()
     {
@@ -34,7 +34,7 @@ public sealed class NativeOptions : NativeExecutionOptions
     public Action<InstanceRef, JsonNode?>? OnFaulted { get; init; }
 }
 
-public sealed class NativeModel(WorkflowRegistry registry, NativeOptions? options = null) : IExecutionModel, IModelMetadata
+internal sealed class NativeModel(WorkflowRegistry registry, NativeOptions? options = null) : IExecutionModel, IModelMetadata
 {
     public const string ModelKey = NativeExecutionModel.ModelKey;
     public string Key => ModelKey;

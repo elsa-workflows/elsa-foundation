@@ -25,7 +25,7 @@ internal static class ParkDrainMetrics
     }
 }
 
-public sealed partial class InMemoryStore
+internal sealed partial class InMemoryStore
 {
     ParkDrainSample? IFoundationSchedulingStore.SampleParkDrains(string node, IReadOnlyList<PartitionFence> owned, Func<InboxKey, bool> handedOffHere)
     {
