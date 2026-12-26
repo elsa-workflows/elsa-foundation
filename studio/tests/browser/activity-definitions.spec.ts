@@ -1885,7 +1885,7 @@ test("reusable activity Run Overview stays readable with keyboard disclosures at
   const overview = runDetails.locator(".wf-activity-overview");
   await expect(overview).toContainText("Published browser activity");
   await expect(overview).toContainText("Completed");
-  await expect(runDetails).toContainText("No runtime outcomes were recorded for this execution.");
+  await expect(runDetails.locator("dl[aria-busy]")).toHaveAttribute("aria-busy", "false");
   await expect(runDetails.locator('[aria-label="Activity incidents"]')).toHaveCount(0);
   const overviewPanel = runDetails.locator(".wf-activity-inspection-tab-panel:not([hidden])");
   await overviewPanel.evaluate(panel => {
@@ -1966,7 +1966,7 @@ test("published recommendation is placed exactly, dispatched once, and inspected
     await expect(runDetails.getByRole("heading", { name: tab, exact: true })).toBeVisible();
   }
   await evidenceTabs.getByRole("tab", { name: "Overview", exact: true }).click();
-  await expect(runDetails.getByRole("heading", { name: "Outcomes", exact: true })).toBeVisible();
+  await expect(runDetails.getByText("Duration", { exact: true })).toBeVisible();
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   expect(overflow).toBeLessThanOrEqual(0);
 });

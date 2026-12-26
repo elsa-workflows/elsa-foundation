@@ -91,10 +91,8 @@ async function waitFor(assertion: () => void) {
   throw lastError;
 }
 
-function metadataValue(container: ParentNode, label: string) {
-  return [...container.querySelectorAll<HTMLElement>(".wf-activity-meta-item")]
-    .find(item => item.querySelector("dt")?.textContent === label)
-    ?.querySelector(".wf-activity-meta-value")?.textContent;
+function fact(container: ParentNode, label: string) {
+  return [...container.querySelectorAll("dt")].find(term => term.textContent === label)?.nextElementSibling;
 }
 
 function openInputTechnicalDetails(container: ParentNode, name: string) {
@@ -259,34 +257,14 @@ describe("WorkflowActivityExecutionDetails", () => {
     expect(panels.map(panel => panel.hidden)).toEqual([true, true, true, false]);
   });
 
-  it("uses projected incident counts and falls back only to available legacy IDs", () => {
-    vi.mocked(getActivityExecutionInspection).mockResolvedValue(inspection([]));
-    const container = render(<WorkflowActivityExecutionDetails context={context} activity={activity} activityCatalog={catalog} />);
-    const cases: Array<[Partial<ActivityExecutionStateSummary>, string]> = [
-      [{ incidentCount: 1, incidentIds: undefined }, "1"],
-      [{ incidentCount: 0, incidentIds: ["stale-id"] }, "0"],
-      [{ incidentCount: null, incidentIds: ["stale-id"] }, "Unavailable"],
-      [{ incidentCount: undefined, incidentIds: ["legacy-1", "legacy-2"] }, "2"],
-      [{ incidentCount: undefined, incidentIds: undefined }, "Unavailable"]
-    ];
-
-    for (const [summary, expected] of cases) {
-      rerender(<WorkflowActivityExecutionDetails context={context} activity={{ ...activity, ...summary }} activityCatalog={catalog} />);
-      expect(metadataValue(container, "Incidents")).toBe(expected);
-    }
-  });
-
-  it("does not repeat a known-zero incident count as an empty evidence section", async () => {
+  it("leaves out incidents and outcomes when the activity recorded none", async () => {
     vi.mocked(getActivityExecutionInspection).mockResolvedValue(inspection([]));
 
     const container = render(<WorkflowActivityExecutionDetails context={context} activity={activity} activityCatalog={catalog} />);
 
-    await waitFor(() => expect(container.textContent).toContain("No runtime outcomes were recorded for this execution."));
-    expect(metadataValue(container, "Incidents")).toBe("0");
+    await waitFor(() => expect(fact(container, "Started")?.closest("dl")?.getAttribute("aria-busy")).toBe("false"));
     expect(container.querySelector('[aria-label="Activity incidents"]')).toBeNull();
-    expect(container.querySelector(".wf-activity-outcomes")?.getAttribute("data-state")).toBe("empty");
-    expect(container.querySelector(".wf-activity-outcome-status")?.textContent).toBe("No runtime outcomes were recorded for this execution.");
-    expect(container.querySelector(".wf-activity-outcome-state")).toBeNull();
+    expect(container.textContent).not.toMatch(/Outcome|Incident/);
   });
 
   it("keeps unavailable incident details distinct from a recorded zero", async () => {
@@ -296,7 +274,6 @@ describe("WorkflowActivityExecutionDetails", () => {
     const container = render(<WorkflowActivityExecutionDetails context={context} activity={{ ...activity, incidentCount: null, incidentIds: undefined }} activityCatalog={catalog} />);
 
     await waitFor(() => expect(container.textContent).toContain("Incident details are unavailable for this execution."));
-    expect(metadataValue(container, "Incidents")).toBe("Unavailable");
   });
 
   it("shows incident evidence when incidents were recorded", async () => {
@@ -306,7 +283,6 @@ describe("WorkflowActivityExecutionDetails", () => {
 
     await waitFor(() => expect(container.textContent).toContain("Input failed to evaluate."));
     expect(container.querySelector('[aria-label="Activity incidents"]')).not.toBeNull();
-    expect(metadataValue(container, "Incidents")).toBe("1");
   });
 
   it("uses frozen source-reference wording before the live catalog fallback", async () => {
@@ -373,17 +349,18 @@ describe("WorkflowActivityExecutionDetails", () => {
 
     const container = render(<WorkflowActivityExecutionDetails context={context} activity={activity} activityCatalog={catalog} />);
 
-    await waitFor(() => expect(container.textContent).toContain("Approved"));
-    const outcomes = [...container.querySelectorAll<HTMLElement>(".wf-instance-section")]
-      .find(section => section.querySelector("h4")?.textContent?.includes("Outcomes"));
-    expect(outcomes?.querySelectorAll("[role=listitem]")).toHaveLength(2);
-    expect(outcomes?.getAttribute("data-state")).toBe("recorded");
-    expect(outcomes?.querySelector(".wf-activity-outcome-state")).toBeNull();
-    expect(outcomes?.querySelector(".wf-runtime-evidence-count")).toBeNull();
-    expect(outcomes?.textContent).toContain("Completed");
+    await waitFor(() => expect(fact(container, "Outcomes")?.textContent).toBe("Approved, Completed"));
   });
 
-  it("shows output capture provenance once per group and keeps outcomes compact", async () => {
+  it("says that the record is unavailable when it cannot be read", async () => {
+    vi.mocked(getActivityExecutionInspection).mockRejectedValue(new Error("The server is offline."));
+
+    const container = render(<WorkflowActivityExecutionDetails context={context} activity={activity} activityCatalog={catalog} />);
+
+    await waitFor(() => expect(container.querySelector("[role=tabpanel]")?.textContent).toContain("Couldn't load this activity's details.The server is offline."));
+  });
+
+  it("shows output capture provenance once per group", async () => {
     vi.mocked(getActivityExecutionInspection).mockResolvedValue(inspection([
       valueEvidence({
         evidenceId: "output-1",
@@ -407,19 +384,6 @@ describe("WorkflowActivityExecutionDetails", () => {
       .find(section => section.querySelector("h4")?.textContent?.includes("Outputs"));
     expect((outputs?.textContent?.match(/Payload/g) ?? [])).toHaveLength(1);
     expect(outputs?.querySelectorAll("[role=listitem]")).toHaveLength(2);
-
-    const outcomes = [...container.querySelectorAll<HTMLElement>(".wf-instance-section")]
-      .find(section => section.querySelector("h4")?.textContent?.includes("Outcomes"));
-    expect([...(outcomes?.querySelectorAll<HTMLElement>("[role=listitem]") ?? [])]
-      .map(item => item.textContent?.trim())).toEqual(["Approved", "Completed"]);
-  });
-
-  it("explains when runtime inspection recorded no outcomes", async () => {
-    vi.mocked(getActivityExecutionInspection).mockResolvedValue(inspection([]));
-
-    const container = render(<WorkflowActivityExecutionDetails context={context} activity={activity} activityCatalog={catalog} />);
-
-    await waitFor(() => expect(container.textContent).toContain("No runtime outcomes were recorded for this execution."));
   });
 
   it("requires a fresh explicit action for sensitive evidence after a selection change with slash-containing IDs", async () => {
@@ -833,7 +797,7 @@ describe("WorkflowActivityExecutionDetails", () => {
     );
 
     expect(container.querySelector(".wf-activity-overview-heading h4")?.textContent).toBe("HttpEndpoint");
-    expect(container.querySelector(".wf-activity-overview-type > span")?.textContent).toBe(`HttpEndpoint v${activity.activityTypeVersion}`);
+    expect(container.querySelector(".wf-activity-overview-type")?.textContent).toBe(`HttpEndpoint v${activity.activityTypeVersion}`);
   });
 
   it("keeps authored source hidden when source access is denied while run data remains visible", async () => {
@@ -1080,37 +1044,21 @@ describe("WorkflowActivityExecutionDetails", () => {
     expect(recorded.textContent).not.toContain("A published workflow records step values only when");
   });
 
-  it("prioritizes an activity summary and copies every metadata value", async () => {
+  it("keeps technical identifiers in closed details, where they can be copied", async () => {
     vi.mocked(getActivityExecutionInspection).mockResolvedValue(inspection([]));
     const writeText = vi.fn<(value: string) => Promise<void>>().mockResolvedValue(undefined);
     installClipboard(writeText);
 
     const container = render(<WorkflowActivityExecutionDetails context={context} activity={activity} activityCatalog={catalog} />);
-    const overview = container.querySelector<HTMLElement>(".wf-activity-overview")!;
-    const overviewTab = container.querySelector<HTMLButtonElement>('[role="tablist"][aria-label="Activity execution details"] [aria-selected="true"]')!;
-    const overviewPanel = document.getElementById(overviewTab.getAttribute("aria-controls")!)!;
 
-    expect(overview.querySelector("h4")?.textContent).toBe("Write Line");
-    expect(overviewPanel.querySelectorAll(".wf-activity-summary-grid .wf-activity-meta-item")).toHaveLength(3);
-    const executionDetails = container.querySelector<HTMLElement>(".wf-activity-execution-details")!;
-    expect(executionDetails.hasAttribute("open")).toBe(false);
-    expect(executionDetails.querySelector("summary small")?.textContent).toBe("4 values");
-    expect(executionDetails.querySelectorAll(".wf-activity-meta-item")).toHaveLength(4);
-    expect(metadataValue(container, "Activity type")).toBe(`${activity.activityType}@${activity.activityTypeVersion}`);
-    expect(container.querySelectorAll(".wf-copy-button")).toHaveLength(9);
+    expect(container.querySelector(".wf-activity-overview h4")?.textContent).toBe("Write Line");
+    const executionDetails = container.querySelector<HTMLDetailsElement>(".wf-activity-execution-details")!;
+    expect(executionDetails.open).toBe(false);
+    const copyButtons = [...container.querySelectorAll<HTMLButtonElement>("button[aria-label^='Copy']")];
+    expect(copyButtons.map(button => button.closest("details"))).toEqual([executionDetails, executionDetails, executionDetails]);
 
-    const executionIdCopy = container.querySelector<HTMLButtonElement>("[aria-label='Copy activity execution ID']")!;
-    writeText.mockRejectedValueOnce(new Error("Clipboard unavailable"));
-    executionIdCopy.click();
-    await waitFor(() => expect(container.querySelector(".wf-copy-status")?.textContent).toContain("Could not copy activity execution ID."));
-    expect(notifications.notify).not.toHaveBeenCalled();
-    executionIdCopy.click();
-
-    await waitFor(() => {
-      expect(writeText).toHaveBeenCalledWith("ae-1");
-      expect(notifications.notify).toHaveBeenCalledWith({ level: "success", title: "Copied activity execution ID." });
-      expect(overview.querySelector(".wf-copy-status")).toBeNull();
-    });
+    copyButtons.forEach(button => button.click());
+    await waitFor(() => expect(writeText.mock.calls.flat()).toEqual(["ae-1", "write-line", "Elsa.WriteLine@1.0.0"]));
   });
 });
 

@@ -3201,7 +3201,6 @@ describe("workflows module", () => {
     await click(disclosure.querySelector("summary"));
     expect(disclosure.open).toBe(true);
     expect(disclosure.textContent).toContain("Activity Execution IDactivity-execution-1");
-    expect(overview!.querySelector(".wf-activity-summary-grid")?.textContent).toContain("IncidentsUnavailable");
     await click(buttonByText(container, "Diagram"));
     expect(buttonByLabel(container, "Collapse run details panel")).toBeTruthy();
     expect(buttonByLabel(container, "Maximize run details panel")).toBeTruthy();

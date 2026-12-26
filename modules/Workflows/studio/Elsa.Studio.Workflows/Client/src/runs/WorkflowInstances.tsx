@@ -1521,7 +1521,7 @@ export function WorkflowInstanceDetailsWorkbench({ context, ai, assistant, expre
         <StudioTabs tabs={runViewTabs} activeTab={historyLocation.view} ariaLabel="Run workspace views" compact onSelect={selectRunView} />
       </div> : null}
       {state === "ready" && data && playbackOpen ? <ActivityPlaybackControls playback={playback}
-        scopeLabel={historyLocation.filters.activityExecutionId ? `Selected execution${historyLocation.filters.includeDescendants ? " and descendants" : " only"}` : "Entire run"}
+        scopeLabel={historyLocation.filters.activityExecutionId ? `Selected execution${historyLocation.filters.includeDescendants ? " and descendants" : " only"}` : undefined}
         labelFor={labelForPlayback} /> : null}
       {awaitingAcceptedRun ? (
         <StudioResultState

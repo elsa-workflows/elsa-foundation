@@ -58,9 +58,7 @@ describe("run workbench responsive layout styles", () => {
     const overview = ruleBody(activityInspectionStyles, ".wf-instance-section.wf-activity-overview");
     const heading = ruleBody(activityInspectionStyles, ".wf-activity-overview-heading");
 
-    expect(overview).toMatch(/border:\s*0;/);
     expect(overview).toMatch(/border-bottom:\s*1px solid var\(--studio-border\);/);
-    expect(overview).toMatch(/border-radius:\s*0;/);
     expect(heading).not.toMatch(/border-bottom:/);
     expect(activityInspectionStyles.indexOf(".wf-activity-inspection-tab-panel--flush"))
       .toBeGreaterThan(activityInspectionStyles.indexOf(".wf-activity-inspection-tab-panel {"));
