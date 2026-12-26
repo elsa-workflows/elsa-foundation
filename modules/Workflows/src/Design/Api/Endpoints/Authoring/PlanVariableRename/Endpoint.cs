@@ -20,7 +20,7 @@ namespace Elsa.Workflows.Design.Api.Endpoints.Authoring.PlanVariableRename;
 /// </summary>
 [Post("scoped-variables/rename-plan")]
 [RequirePermission(WorkflowDesignPermissions.Read)]
-public sealed class Endpoint(IScriptVariableRenamePlanner planner, IActivityDefinitionLookup? catalog = null)
+internal sealed class Endpoint(IScriptVariableRenamePlanner planner, IActivityDefinitionLookup? catalog = null)
     : ApiEndpoint<PlanVariableRenameRequest, ScriptVariableRenamePlan>
 {
     public override void Configure(ApiEndpointOptions options)

@@ -1,11 +1,10 @@
 using Elsa.Api.AspNetCore;
 using Elsa.Foundation.Identity.Authorization;
-using Elsa.Mediator.Core.Contracts;
-using Elsa.Workflows.Design.Persistence.Core.Models;
 using Elsa.Workflows.Design.Api.Authorization;
 using Elsa.Workflows.Design.Api.Models;
 using Elsa.Workflows.Design.Api.Projections;
 using Elsa.Workflows.Design.Persistence.Core.Contracts;
+using Elsa.Workflows.Design.Persistence.Core.Models;
 using Elsa.Workflows.Design.Persistence.Core.Stores;
 using Elsa.Workflows.Design.Validations.Core;
 using Elsa.Workflows.Design.Validations.Core.Contracts;
@@ -15,7 +14,7 @@ namespace Elsa.Workflows.Design.Api.Endpoints.Definitions.Submit;
 
 [Post("definitions/submit")]
 [RequirePermission(WorkflowDesignPermissions.Manage)]
-public sealed class Endpoint(
+internal sealed class Endpoint(
     ISubmitWorkflowDefinitionCommand submitCommand,
     IWorkflowDefinitionVersionStore versionStore,
     ICredentialLiteralValidator credentialLiterals) : ApiEndpoint<SubmitDefinition, SubmittedWorkflowDefinitionView>

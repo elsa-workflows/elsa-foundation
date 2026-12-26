@@ -9,7 +9,7 @@ namespace Elsa.Workflows.Design.Api.Endpoints.Authoring.HoverExpressionTooling;
 
 [Post("expression-tooling/hover")]
 [RequirePermission(WorkflowDesignPermissions.Read)]
-public sealed class Endpoint : ApiEndpoint<ExpressionToolingHoverRequest, ExpressionToolingOperationResponse<ExpressionHover>>
+internal sealed class Endpoint : ApiEndpoint<ExpressionToolingHoverRequest, ExpressionToolingOperationResponse<ExpressionHover>>
 {
     public override void Configure(ApiEndpointOptions options)
     {

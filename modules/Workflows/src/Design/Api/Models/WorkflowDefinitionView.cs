@@ -3,7 +3,7 @@ using Elsa.Workflows.Design.Persistence.Core.Models;
 
 namespace Elsa.Workflows.Design.Api.Models;
 
-public sealed record WorkflowDefinitionView(
+internal sealed record WorkflowDefinitionView(
     string Id,
     string Name,
     string? Description,
@@ -36,4 +36,4 @@ public sealed record WorkflowDefinitionView(
     bool? Favorite = null
 );
 
-public sealed record WorkflowDefinitionListView(IReadOnlyCollection<WorkflowDefinitionView> Items);
+internal sealed record WorkflowDefinitionListView(IReadOnlyCollection<WorkflowDefinitionView> Items);

@@ -1,20 +1,19 @@
 using Elsa.Api.AspNetCore;
 using Elsa.Foundation.Identity.Authorization;
-using Elsa.Mediator.Core.Contracts;
-using Elsa.Workflows.Design.Persistence.Core.Models;
+using Elsa.Primitives.Exceptions;
 using Elsa.Workflows.Design.Api.Authorization;
 using Elsa.Workflows.Design.Api.Models;
 using Elsa.Workflows.Design.Api.Projections;
+using Elsa.Workflows.Design.Api.Services;
 using Elsa.Workflows.Design.Core.Contracts;
 using Elsa.Workflows.Design.Core.Models;
 using Elsa.Workflows.Design.Persistence.Core.Contracts;
 using Elsa.Workflows.Design.Persistence.Core.Entities;
+using Elsa.Workflows.Design.Persistence.Core.Models;
+using Elsa.Workflows.Design.Persistence.Core.Stores;
 using Elsa.Workflows.Design.Validations.Core;
 using Elsa.Workflows.Design.Validations.Core.Contracts;
 using MinimalEndpoints;
-using Elsa.Workflows.Design.Api.Services;
-using Elsa.Workflows.Design.Persistence.Core.Stores;
-using Elsa.Primitives.Exceptions;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -22,7 +21,7 @@ namespace Elsa.Workflows.Design.Api.Endpoints.Definitions.Add;
 
 [Post("definitions")]
 [RequirePermission(WorkflowDesignPermissions.Manage)]
-public sealed class Endpoint(
+internal sealed class Endpoint(
     IWorkflowDefinitionFactory definitionFactory,
     IWorkflowDefinitionDraftFactory draftFactory,
     IAddWorkflowDefinitionCommand addCommand,

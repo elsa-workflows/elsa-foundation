@@ -3,8 +3,9 @@ using Elsa.Workflows.Design.Api;
 using Elsa.Workflows.Design.Core.Contracts;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Xunit;
 
-namespace Elsa.AI.Tests;
+namespace Elsa.Workflows.Design.Api.Tests.Unit;
 
 /// <summary>Startup inspects the current shell's metadata, even when shell registrations were copied.</summary>
 public sealed class WorkflowAuthorityRegistrationTests

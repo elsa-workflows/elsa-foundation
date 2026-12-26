@@ -2,7 +2,7 @@ namespace Elsa.Workflows.Design.Api.Models;
 
 /// <summary>Authoritative for the observed state, but advisory and non-reserving for a later promotion.</summary>
 /// <param name="ExistingVersionId">The version that the draft equals. A promotion returns it and saves nothing. Null when it makes a new version.</param>
-public sealed record PromotionPreflightAssessmentView(
+internal sealed record PromotionPreflightAssessmentView(
     bool IsReady,
     string AssignmentMode,
     string? RequestedVersion,
@@ -11,4 +11,4 @@ public sealed record PromotionPreflightAssessmentView(
     string? ExistingVersionId,
     IReadOnlyCollection<PromotionPreflightIssueView> Issues);
 
-public sealed record PromotionPreflightIssueView(string Code, string Message, string? Path = null);
+internal sealed record PromotionPreflightIssueView(string Code, string Message, string? Path = null);

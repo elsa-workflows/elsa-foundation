@@ -10,7 +10,7 @@ namespace Elsa.Workflows.Design.Api.Endpoints.Authoring.ResolveActivityDataConte
 
 [Post("activity-data/context")]
 [RequirePermission(WorkflowDesignPermissions.Read)]
-public sealed class Endpoint : ApiEndpoint<ActivityDataContextRequest, ActivityDataContextResponse>
+internal sealed class Endpoint : ApiEndpoint<ActivityDataContextRequest, ActivityDataContextResponse>
 {
     public override void Configure(ApiEndpointOptions options)
     {

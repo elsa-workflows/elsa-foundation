@@ -2,7 +2,7 @@ using Elsa.Foundation.Identity.Core.Authorization;
 
 namespace Elsa.Workflows.Design.Api.Authorization;
 
-public sealed class WorkflowDesignPermissionContributor : IPermissionContributor
+internal sealed class WorkflowDesignPermissionContributor : IPermissionContributor
 {
     public string OwnerId => "Elsa.Workflows.Design.Api";
 

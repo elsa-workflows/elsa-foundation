@@ -13,7 +13,7 @@ namespace Elsa.Workflows.Design.Api.Endpoints.Templates.Delete;
 
 [Post("templates/{templateId}/delete")]
 [RequirePermission(WorkflowDesignPermissions.Manage)]
-public sealed class Endpoint(IWorkflowTemplateStore? store = null) : ApiEndpoint<DeleteWorkflowTemplate, bool>
+internal sealed class Endpoint(IWorkflowTemplateStore? store = null) : ApiEndpoint<DeleteWorkflowTemplate, bool>
 {
     public override void Configure(ApiEndpointOptions options) { options.Operation = "WorkflowTemplatesDelete"; options.Accepts = ["application/json"]; }
     public override async Task<bool> HandleAsync(DeleteWorkflowTemplate request, CancellationToken cancellationToken)

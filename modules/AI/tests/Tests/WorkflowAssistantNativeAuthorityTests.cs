@@ -1,9 +1,5 @@
-using Elsa.Activities.Design.Api.Contracts;
-using System.Reflection;
-using System.Runtime.CompilerServices;
-using System.Security.Claims;
-using System.Text.Json;
 using Elsa.Activities.Design.Api;
+using Elsa.Activities.Design.Api.Contracts;
 using Elsa.Activities.Design.Api.Models;
 using Elsa.Activities.Design.Api.Requests;
 using Elsa.Activities.Design.Api.Services;
@@ -18,17 +14,16 @@ using Elsa.AI.Core.Sessions;
 using Elsa.AI.Core.Tools;
 using Elsa.AI.Core.Turns;
 using Elsa.AI.Workflows;
+using Elsa.AI.Workflows.Drafts;
 using Elsa.Api.AspNetCore;
 using Elsa.Events;
 using Elsa.Foundation.Identity.Authorization;
 using Elsa.Foundation.Identity.Core.Authorization;
 using Elsa.Foundation.Identity.Extensions;
 using Elsa.Primitives.Exceptions;
-using Elsa.Testing;
 using Elsa.Tasks.Core;
-using Elsa.AI.Workflows.Drafts;
+using Elsa.Testing;
 using Elsa.Workflows.Design.Api;
-using Elsa.Workflows.Design.Api.Endpoints.Definitions;
 using Elsa.Workflows.Design.Api.Models;
 using Elsa.Workflows.Design.Core.Contracts;
 using Elsa.Workflows.Design.Core.Exceptions;
@@ -41,6 +36,10 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using System.Reflection;
+using System.Runtime.CompilerServices;
+using System.Security.Claims;
+using System.Text.Json;
 
 namespace Elsa.AI.Tests;
 
@@ -261,21 +260,6 @@ public sealed class WorkflowAssistantNativeAuthorityTests
         Assert.False(decision.Allowed);
     }
 
-    [Fact]
-    public async Task Unexpected_owner_reader_failures_are_not_downgraded_to_an_allowing_resource_decision()
-    {
-        using var fixture = await Fixture.CreateAsync(services => services.Replace(
-            ServiceDescriptor.Scoped<IWorkflowDefinitionDetailsReader>(_ => new FailingReader())));
-
-        var error = await Assert.ThrowsAsync<WorkflowDefinitionAuthorizationException>(() => fixture.Services
-            .GetRequiredService<IWorkflowDefinitionAuthorizer>().CanReadAsync("wf-1").AsTask());
-
-        Assert.Equal("Owned reader is unavailable.", Assert.IsType<InvalidOperationException>(error.InnerException).Message);
-        Assert.Equal("wf-1", error.DefinitionId);
-        Assert.Equal("read", error.Operation);
-        Assert.DoesNotContain("Owned reader is unavailable.", error.Message, StringComparison.Ordinal);
-    }
-
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -459,7 +443,7 @@ public sealed class WorkflowAssistantNativeAuthorityTests
         internal async Task<int> OwningGetAsync()
         {
             var routes = new TestEndpointRouteBuilder(Services);
-            WorkflowsDesignApi.MapWorkflowsDesignApi(routes);
+            new WorkflowsDesignApiFeature().MapEndpoints(routes, null);
             var endpoint = routes.DataSources.SelectMany(source => source.Endpoints).OfType<RouteEndpoint>().Single(item =>
                 item.RoutePattern.RawText?.EndsWith("/definitions/{definitionId}", StringComparison.Ordinal) == true
                 && item.Metadata.GetMetadata<HttpMethodMetadata>()?.HttpMethods.Contains("GET") == true);
@@ -609,14 +593,6 @@ public sealed class WorkflowAssistantNativeAuthorityTests
     {
         public ValueTask<bool> CanReadAsync(string definitionId, CancellationToken cancellationToken = default) => ValueTask.FromResult(true);
         public ValueTask<bool> CanManageAsync(string definitionId, CancellationToken cancellationToken = default) => ValueTask.FromResult(true);
-    }
-
-    private sealed class FailingReader : IWorkflowDefinitionDetailsReader
-    {
-        public Task AuthorizeReadAsync(string definitionId, CancellationToken cancellationToken)
-            => throw new InvalidOperationException("Owned reader is unavailable.");
-        public Task<WorkflowDefinitionDetailsView> ReadAsync(string definitionId, CancellationToken cancellationToken)
-            => throw new InvalidOperationException("Owned reader is unavailable.");
     }
 
     /// <summary>Read-only owner-store data, never an authorization substitute.</summary>

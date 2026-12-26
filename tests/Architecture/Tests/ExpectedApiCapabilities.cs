@@ -41,4 +41,21 @@ internal static class ExpectedApiCapabilities
             new("activity-upgrade-plan-refresh", "design/activities/upgrade-plans/{planId}/refresh", true)
         ],
         "ActivitiesDesignApi");
+
+    public static ApiCapabilityDeclaration WorkflowDesign { get; } = new(
+        "elsa.api.workflow-design",
+        1,
+        [
+            new("workflow-definitions", "design/workflows/definitions"),
+            new("workflow-definition-submit-schema", "design/workflows/definitions/submit/schema"),
+            new("activity-structures", "design/workflows/structures"),
+            new("workflow-drafts", "design/workflows/drafts/{draftId}", true),
+            new("workflow-draft-candidate-validation", "design/workflows/drafts/{draftId}/candidate-validation", true),
+            new("workflow-draft-validations", "design/workflows/drafts/{draftId}/validations", true),
+            new("workflow-draft-promote-version-preflight", "design/workflows/drafts/{draftId}/promotion-preflight", true),
+            new("workflow-draft-promote-exact-version", "design/workflows/drafts/{draftId}/promote", true),
+            new("workflow-versions", "design/workflows/versions/{versionId}", true),
+            new("workflow-version-restore", "design/workflows/versions/{versionId}/restore", true)
+        ],
+        "WorkflowsDesignApi");
 }

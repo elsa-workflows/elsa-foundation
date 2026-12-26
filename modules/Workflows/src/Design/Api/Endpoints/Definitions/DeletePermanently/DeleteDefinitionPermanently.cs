@@ -1,7 +1,6 @@
-using System.Text.Json;
-using Elsa.Mediator.Core.Contracts;
 using Elsa.Workflows.Design.Api.Models;
+using System.Text.Json;
 
 namespace Elsa.Workflows.Design.Api.Endpoints.Definitions.DeletePermanently;
 
-public sealed record DeleteDefinitionPermanently(string? OperationKey, string DefinitionId) : ICommand;
+internal sealed record DeleteDefinitionPermanently(string? OperationKey, string DefinitionId);

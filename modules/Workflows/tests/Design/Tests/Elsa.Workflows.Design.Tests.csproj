@@ -28,7 +28,6 @@
     <ProjectReference Include="..\..\..\..\..\foundation\Expressions\src\JavaScript\Rendering\Elsa.Expressions.JavaScript.Rendering\Elsa.Expressions.JavaScript.Rendering.csproj" />
     <ProjectReference Include="..\..\..\..\..\foundation\Events\src\Core\Elsa.Events.Core.csproj" />
     <ProjectReference Include="..\..\..\..\..\foundation\Events\src\Elsa.Events\Elsa.Events.csproj" />
-    <ProjectReference Include="..\..\..\..\..\foundation\Mediator\src\Elsa.Mediator\Elsa.Mediator.csproj" />
     <ProjectReference Include="..\..\..\..\..\foundation\Serialization\src\SystemText\Elsa.Serialization.SystemText.csproj" />
     <ProjectReference Include="..\..\..\..\..\foundation\Primitives\src\Primitives\Elsa.Primitives.csproj" />
     <ProjectReference Include="..\..\..\..\..\foundation\Primitives\src\Hosting\Elsa.Primitives.Hosting.csproj" />

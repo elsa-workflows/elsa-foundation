@@ -9,7 +9,7 @@ namespace Elsa.Workflows.Design.Api.Endpoints.Authoring.ValidateExpressionToolin
 
 [Post("expression-tooling/validate")]
 [RequirePermission(WorkflowDesignPermissions.Read)]
-public sealed class Endpoint : ApiEndpoint<ExpressionToolingSourceRequest, ExpressionToolingOperationResponse<ExpressionDiagnosticSet>>
+internal sealed class Endpoint : ApiEndpoint<ExpressionToolingSourceRequest, ExpressionToolingOperationResponse<ExpressionDiagnosticSet>>
 {
     public override void Configure(ApiEndpointOptions options)
     {
