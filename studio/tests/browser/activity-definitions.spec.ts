@@ -674,7 +674,7 @@ test("Activity Definitions restores each collection origin through real browser 
   });
 
   await page.setViewportSize({ width: 1280, height: 800 });
-  await page.goto("/?mode=activity-definitions");
+  await page.goto("/workflows/activity-definitions?mode=activity-definitions");
   const search = page.getByRole("searchbox", { name: "Search" });
   await search.fill("first-origin");
   await expect.poll(() => requests.some(request => request.search === "first-origin" && request.limit === "25")).toBe(true);
