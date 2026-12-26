@@ -91,9 +91,6 @@ Existing [connection-guard #1902](https://github.com/elsa-workflows/elsa-foundat
 - [Workbench-owned startup context boundary](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/runtime-composition/workbench-startup-context.md)
 - [Retained startup lane proof](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/runtime-composition/workbench-retained-startup-lane.md)
 - [File-deployed activation specification](../../specs/177-file-deployed-activation/spec.md)
-- [Feature dependency map](../maps/feature-dependency-map.md)
-- [Feature map](../maps/feature-map.md)
-- [Package map](../maps/package-map.md)
 - [Skills catalog](../skills/catalog.md)
 - [Unfinished work](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/unfinished-work.md)
 

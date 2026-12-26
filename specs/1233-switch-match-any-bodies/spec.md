@@ -4,7 +4,7 @@
 
 **Created**: 2026-11-22
 
-**Status**: Implemented; amended 2026-12-10 for a kernel host (#6726, see "On a kernel host")
+**Status**: Implemented — amended 2026-12-10 for a kernel host (#6726, see "On a kernel host")
 
 The approved capability is implemented in the same PR under the coordinator's explicit delivery instruction. Exact-head validation, independent review and evidence are recorded on PR #5410; final initiative integration and coordinator merge gates remain separate.
 
@@ -12,7 +12,7 @@ The approved capability is implemented in the same PR under the coordinator's ex
 
 ## Scope and dependencies
 
-This work supplies S-12's case-body behavior under the existing [explicit outcome contract](../1208-explicit-outcomes/spec.md), especially FR-028 and FR-031. It applies [ADR 0045](../../docs/adr/0045-workflow-value-flow-uses-role-owned-bindings-and-immutable-invocation-records.md), the existing child lifecycle and [variable conflict rules](../../docs/adr/0092-variable-reads-and-writes-share-one-versioned-lifecycle.md). It adds no join mode: outgoing Flowchart paths retain their existing default join.
+This work supplies S-12's case-body behavior under the existing [explicit outcome contract](https://github.com/elsa-workflows/elsa-foundation/blob/7fd539281749f1c1c4626710a82bf053ab805d26/specs/1208-explicit-outcomes/spec.md), especially FR-028 and FR-031. It applies [ADR 0045](../../docs/adr/0045-workflow-value-flow-uses-role-owned-bindings-and-immutable-invocation-records.md), the existing child lifecycle and [variable conflict rules](../../docs/adr/0092-variable-reads-and-writes-share-one-versioned-lifecycle.md). It adds no join mode: outgoing Flowchart paths retain their existing default join.
 
 The implementation enables both native and imported workflows. Runtime needs only the published executable. Step writes to workflow outputs, correlation ID and instance name remain separate work. This spec changes neither expression permissions nor the import boundary.
 
