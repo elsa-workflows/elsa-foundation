@@ -1,12 +1,12 @@
-using System.Text.Json;
 using Elsa.Activities.Design.Core.Models;
 using Elsa.Primitives.Models;
 using Elsa.Workflows.Design.Api.Services;
 using Elsa.Workflows.Design.Core.Contracts;
 using Elsa.Workflows.Design.Core.Models;
+using System.Text.Json;
 using Xunit;
 
-namespace Elsa.Modularity.Tests;
+namespace Elsa.Workflows.Design.Api.Tests.Unit;
 
 public sealed class ActivityInputOptionsProviderResolverTests
 {

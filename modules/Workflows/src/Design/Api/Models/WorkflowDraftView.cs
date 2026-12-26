@@ -4,7 +4,7 @@ using Elsa.Workflows.Design.Api.Services;
 
 namespace Elsa.Workflows.Design.Api.Models;
 
-public sealed record WorkflowDraftView(
+internal sealed record WorkflowDraftView(
     string Id,
     string DefinitionId,
     string? SourceVersionId,

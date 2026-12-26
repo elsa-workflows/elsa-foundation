@@ -1,8 +1,8 @@
-using Elsa.Api.Capabilities.Authorization;
 using Elsa.Activities.Bpmn.Interchange;
 using Elsa.Activities.Design.Api;
 using Elsa.Api.AspNetCore;
 using Elsa.Api.Capabilities;
+using Elsa.Api.Capabilities.Authorization;
 using Elsa.Api.Compatibility.Testing.Manifests;
 using Elsa.Api.Compatibility.Testing.Security;
 using Elsa.Connections;
@@ -11,7 +11,6 @@ using Elsa.Expressions.Api;
 using Elsa.Foundation.Identity.Authorization;
 using Elsa.Foundation.Identity.Core.Authorization;
 using Elsa.Workflows.Design.Api;
-using Elsa.Workflows.Design.Api.Authorization;
 using Elsa.Workflows.Publishing.Api;
 using Elsa.Workflows.Publishing.Api.Authorization;
 using Elsa.Workflows.Runtime.Api;
@@ -38,7 +37,7 @@ public sealed class EndpointSecurityTests
     // already loaded, and a using directive alone does not load one, so the anchors force the load.
     private static readonly Assembly[] PermissionDeclaringAssemblies =
     [
-        typeof(Elsa.Workflows.Design.Api.Authorization.WorkflowDesignPermissions).Assembly,
+        typeof(Elsa.Workflows.Design.Api.WorkflowsDesignApiFeature).Assembly,
         typeof(ActivitiesDesignApiFeature).Assembly,
         typeof(Elsa.Expressions.Api.ExpressionsApiFeature).Assembly,
         typeof(Elsa.Workflows.Publishing.Api.Authorization.WorkflowPublishingPermissions).Assembly,
@@ -246,9 +245,7 @@ public sealed class EndpointSecurityTests
     [Fact]
     public void Connections_minimal_api_lists_under_workflow_design_read_or_connections_manage_and_administers_under_its_own_rights()
     {
-        // Connections does not reference the Workflow Design API, so it names that domain's read permission itself.
-        // This compares against the owner's declaration, which keeps the mirrored name honest.
-        string[] listing = [WorkflowDesignPermissions.Read, ConnectionsPermissions.Manage];
+        string[] listing = ["workflows/design:read", ConnectionsPermissions.Manage];
         var expected = new Dictionary<string, string[]>(StringComparer.Ordinal)
         {
             ["GET /connections"] = listing,

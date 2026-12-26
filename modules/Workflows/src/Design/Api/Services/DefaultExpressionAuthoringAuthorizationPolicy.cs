@@ -6,7 +6,7 @@ namespace Elsa.Workflows.Design.Api.Services;
 /// Default host policy for permission-protected authoring endpoints. The claims revision is also
 /// the policy fingerprint unless a host replaces this service with an external policy revision.
 /// </summary>
-public sealed class DefaultExpressionAuthoringAuthorizationPolicy : IExpressionAuthoringAuthorizationPolicy
+internal sealed class DefaultExpressionAuthoringAuthorizationPolicy : IExpressionAuthoringAuthorizationPolicy
 {
     public ValueTask<ExpressionAuthoringAuthorization> AuthorizeAsync(
         ExpressionAuthoringAuthorization caller,

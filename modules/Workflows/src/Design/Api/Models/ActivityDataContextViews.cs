@@ -3,7 +3,7 @@ using Elsa.Workflows.Design.Validations.Core.Models;
 namespace Elsa.Workflows.Design.Api.Models;
 
 /// <summary>A location in an acknowledged draft, optionally analyzed against its unsaved canonical working snapshot.</summary>
-public sealed record ActivityDataContextRequest(
+internal sealed record ActivityDataContextRequest(
     string ContractVersion,
     string DefinitionId,
     string DraftId,
@@ -17,7 +17,7 @@ public sealed record ActivityDataContextRequest(
     ActivityDataSelectionQuery? Query = null);
 
 /// <summary>Metadata only. Refused or stale responses carry no analysis or candidate content.</summary>
-public sealed record ActivityDataContextResponse(
+internal sealed record ActivityDataContextResponse(
     string ContractVersion,
     string State,
     string Code,

@@ -28,12 +28,12 @@ using Elsa.Studio.Preferences.Core;
 using Elsa.Workflows.Design.Api;
 using Elsa.Workflows.Design.Core.Contracts;
 using Elsa.Workflows.Design.Core.Services;
+using Elsa.Workflows.Engine.Contracts;
+using Elsa.Workflows.Engine.Hosting;
+using Elsa.Workflows.Engine.Serving;
 using Elsa.Workflows.Publishing.Api;
 using Elsa.Workflows.Publishing.Core.Models;
 using Elsa.Workflows.Runtime.Api;
-using Elsa.Workflows.Engine.Serving;
-using Elsa.Workflows.Engine.Hosting;
-using Elsa.Workflows.Engine.Contracts;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
@@ -520,7 +520,7 @@ public sealed class DomainManagementApiCompositionTests
             // Every first-party management owner is now an explicit Minimal API mapper.
             ApiCapabilitiesApi.MapApiCapabilitiesApi(app);
             new ActivitiesDesignApiFeature().MapEndpoints(app, app.Environment);
-            WorkflowsDesignApi.MapWorkflowsDesignApi(app);
+            new WorkflowsDesignApiFeature().MapEndpoints(app, app.Environment);
             WorkflowsPublishingApi.MapWorkflowsPublishingApi(app);
             runtimeApi.MapEndpoints(app, app.Environment);
             StructuredLogsApi.MapStructuredLogsApi(app);

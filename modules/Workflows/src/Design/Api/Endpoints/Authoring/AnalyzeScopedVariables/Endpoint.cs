@@ -15,7 +15,7 @@ namespace Elsa.Workflows.Design.Api.Endpoints.Authoring.AnalyzeScopedVariables;
 
 [Post("scoped-variables/analyze")]
 [RequirePermission(WorkflowDesignPermissions.Read)]
-public sealed class Endpoint(
+internal sealed class Endpoint(
     ScopedVariableAuthoringContract authoring,
     IActivityStructureService structures,
     IScriptBodyWriteAnalyzer? scriptWrites = null,

@@ -20,7 +20,7 @@ namespace Elsa.Workflows.Design.Api.Endpoints.Drafts.Promote;
 /// </summary>
 [Post("drafts/{draftId}/promote")]
 [RequirePermission(WorkflowDesignPermissions.Manage)]
-public sealed class Endpoint(
+internal sealed class Endpoint(
     IWorkflowDefinitionDraftStore draftStore,
     IPromoteDraftToVersionCommand promoteCommand,
     IWorkflowVersionDetailsReader versionReader,

@@ -9,7 +9,7 @@ namespace Elsa.Workflows.Design.Api.Endpoints.Authoring.SearchExpressionToolingS
 
 [Post("expression-tooling/symbols")]
 [RequirePermission(WorkflowDesignPermissions.Read)]
-public sealed class Endpoint : ApiEndpoint<ExpressionToolingContextRequest, ExpressionToolingOperationResponse<ExpressionToolingItems>>
+internal sealed class Endpoint : ApiEndpoint<ExpressionToolingContextRequest, ExpressionToolingOperationResponse<ExpressionToolingItems>>
 {
     public override void Configure(ApiEndpointOptions options)
     {

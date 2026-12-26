@@ -11,7 +11,7 @@ namespace Elsa.Workflows.Design.Api.Endpoints.Drafts.Get;
 
 [Get("drafts/{draftId}")]
 [RequirePermission(WorkflowDesignPermissions.Read)]
-public sealed class Endpoint(IWorkflowDefinitionDraftStore draftStore) : ApiEndpoint<GetDraft, WorkflowDraftView>
+internal sealed class Endpoint(IWorkflowDefinitionDraftStore draftStore) : ApiEndpoint<GetDraft, WorkflowDraftView>
 {
     public override void Configure(ApiEndpointOptions options)
     {

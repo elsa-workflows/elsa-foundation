@@ -1,6 +1,5 @@
 using Elsa.Api.AspNetCore;
 using Elsa.Foundation.Identity.Authorization;
-using Elsa.Mediator.Core.Contracts;
 using Elsa.Workflows.Design.Api.Authorization;
 using Elsa.Workflows.Design.Api.Endpoints.Definitions.Submit;
 using Elsa.Workflows.Design.Api.Models;
@@ -12,7 +11,7 @@ namespace Elsa.Workflows.Design.Api.Endpoints.Definitions.SubmitSchema;
 
 [Get("definitions/submit/schema")]
 [RequirePermission(WorkflowDesignPermissions.Read)]
-public sealed class Endpoint : ApiEndpoint<GetWorkflowDefinitionSubmitSchema, WorkflowDefinitionSubmitSchemaView>
+internal sealed class Endpoint : ApiEndpoint<GetWorkflowDefinitionSubmitSchema, WorkflowDefinitionSubmitSchemaView>
 {
     public override void Configure(ApiEndpointOptions options) =>
         options.Operation = "DefinitionsSubmitSchema";

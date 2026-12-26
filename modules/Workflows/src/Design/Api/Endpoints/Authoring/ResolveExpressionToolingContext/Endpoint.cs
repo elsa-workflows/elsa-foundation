@@ -9,7 +9,7 @@ namespace Elsa.Workflows.Design.Api.Endpoints.Authoring.ResolveExpressionTooling
 
 [Post("expression-tooling/context")]
 [RequirePermission(WorkflowDesignPermissions.Read)]
-public sealed class Endpoint : ApiEndpoint<ExpressionToolingContextRequest, ExpressionToolingContextResponse>
+internal sealed class Endpoint : ApiEndpoint<ExpressionToolingContextRequest, ExpressionToolingContextResponse>
 {
     public override void Configure(ApiEndpointOptions options)
     {

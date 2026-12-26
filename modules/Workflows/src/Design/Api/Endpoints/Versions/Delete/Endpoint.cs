@@ -11,7 +11,7 @@ namespace Elsa.Workflows.Design.Api.Endpoints.Versions.Delete;
 
 [Delete("versions/{versionId}")]
 [RequirePermission(WorkflowDesignPermissions.Manage)]
-public sealed class Endpoint(
+internal sealed class Endpoint(
     IWorkflowDefinitionVersionStore versionStore,
     IDeleteWorkflowDefinitionVersionCommand deleteCommand,
     IEnumerable<IWorkflowDefinitionAuthorizer> authorizers) : ApiEndpoint<DeleteVersion>

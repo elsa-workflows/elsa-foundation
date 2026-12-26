@@ -1,13 +1,12 @@
-using System.Runtime.CompilerServices;
 using CShells;
 using CShells.Configuration;
 using CShells.DependencyInjection;
 using CShells.Features;
 using CShells.Lifecycle;
 using Elsa.Activities.Design.Api;
-using Elsa.Api.Capabilities.Models;
-using Elsa.Api.Capabilities.Contracts;
 using Elsa.Api.Capabilities;
+using Elsa.Api.Capabilities.Contracts;
+using Elsa.Api.Capabilities.Models;
 using Elsa.Expressions;
 using Elsa.Expressions.Api;
 using Elsa.Expressions.Core.Contracts;
@@ -15,14 +14,10 @@ using Elsa.Expressions.Core.Models;
 using Elsa.Expressions.JavaScript;
 using Elsa.Expressions.Liquid;
 using Elsa.Workflows.Design.Api;
-using Elsa.Workflows.Design.Api.Capabilities;
-using Elsa.Workflows.Design.Core.Contracts;
-using Elsa.Workflows.Design.Core.Models;
-using Elsa.Workflows.Design.Core.Services;
 using Elsa.Workflows.Publishing.Api;
 using Elsa.Workflows.Publishing.Api.Capabilities;
-using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
 namespace Elsa.Architecture.Tests;
@@ -37,7 +32,7 @@ public sealed class DomainApiCapabilityRegistrationTests
         { typeof(Elsa.Attention.Api.AttentionApiFeature), new("elsa.api.attention",1,[new("attention-items","_elsa/attention/items")],"AttentionApi") },
         { typeof(Elsa.AI.Api.AssistantApiFeature), new("elsa.api.assistant",1,[new("assistant-bootstrap","_elsa/assistant/bootstrap"),new("assistant-sessions","_elsa/assistant/sessions")],"AssistantApi") },
         { typeof(Elsa.Diagnostics.OpenTelemetry.OpenTelemetryFeature), new("elsa.api.open-telemetry",1,[new("telemetry-resources","diagnostics/opentelemetry/resources/search")],"DiagnosticsOpenTelemetry") },
-        { typeof(WorkflowsDesignApiFeature), WorkflowDesignApiCapabilities.StaticDeclaration },
+        { typeof(WorkflowsDesignApiFeature), ExpectedApiCapabilities.WorkflowDesign },
         { typeof(ActivitiesDesignApiFeature), ExpectedApiCapabilities.ActivityDesign },
         // The expressions declaration is internal to its API, so its wire values are stated here.
         {
@@ -122,72 +117,6 @@ public sealed class DomainApiCapabilityRegistrationTests
         Assert.Equal(["custom/logs","custom/sources","custom/stream"],declaration.Links.Select(link => link.Href).Order(StringComparer.Ordinal));
     }
 
-    [Fact]
-    public async Task Workflow_design_operational_source_contributes_only_composed_authoring_links()
-    {
-        var unavailable = await new WorkflowDesignOperationalCapabilitySource().GetCapabilitiesAsync();
-        var scopedVariables = (ScopedVariableAuthoringContract)RuntimeHelpers.GetUninitializedObject(typeof(ScopedVariableAuthoringContract));
-        var scopedOnly = await new WorkflowDesignOperationalCapabilitySource(scopedVariables).GetCapabilitiesAsync();
-        var complete = await new WorkflowDesignOperationalCapabilitySource(
-            scopedVariables,
-            [new StubInputOptionsProvider()]).GetCapabilitiesAsync();
-
-        Assert.Empty(unavailable);
-        Assert.Equal(["scoped-variable-analysis"], Assert.Single(scopedOnly).Links.Select(link => link.Rel));
-        Assert.Equal(
-            ["activity-input-options", "scoped-variable-analysis"],
-            Assert.Single(complete).Links.Select(link => link.Rel).Order(StringComparer.Ordinal));
-    }
-
-    [Fact]
-    public async Task Workflow_design_operational_source_advertises_the_rename_plan_only_when_a_planner_is_composed()
-    {
-        var planner = new StubRenamePlanner();
-
-        var declaration = Assert.Single(await new WorkflowDesignOperationalCapabilitySource(renamePlanner: planner).GetCapabilitiesAsync());
-
-        var link = Assert.Single(declaration.Links);
-        Assert.Equal("scoped-variable-rename-plan", link.Rel);
-        Assert.Equal("design/workflows/scoped-variables/rename-plan", link.Href);
-    }
-
-    private sealed class StubRenamePlanner : Elsa.Workflows.Design.Core.Contracts.IScriptVariableRenamePlanner
-    {
-        public ValueTask<Elsa.Workflows.Design.Core.Models.ScriptVariableRenamePlan> PlanAsync(
-            Elsa.Workflows.Design.Core.Models.WorkflowDefinitionState state, string scopeId, string referenceKey, string newName,
-            Func<Elsa.Workflows.Design.Core.Models.ActivityNode, CancellationToken, ValueTask<string?>>? scriptInputKeyOf = null,
-            CancellationToken cancellationToken = default) => throw new NotSupportedException();
-    }
-
-    [Fact]
-    public async Task Workflow_design_operational_source_advertises_expression_tooling_only_when_context_and_provider_are_composed()
-    {
-        var context = (IExpressionAuthoringContextService)RuntimeHelpers.GetUninitializedObject(typeof(ExpressionAuthoringContextService));
-        var provider = new StubExpressionToolingProvider();
-        var resolver = new StubExpressionToolingProviderResolver(provider);
-
-        Assert.DoesNotContain(
-            await new WorkflowDesignOperationalCapabilitySource(expressionTooling: context).GetCapabilitiesAsync(),
-            declaration => declaration.CapabilityId == "expressions.tooling.v1");
-        Assert.DoesNotContain(
-            await new WorkflowDesignOperationalCapabilitySource(expressionToolingProviders: [provider]).GetCapabilitiesAsync(),
-            declaration => declaration.CapabilityId == "expressions.tooling.v1");
-        Assert.DoesNotContain(
-            await new WorkflowDesignOperationalCapabilitySource(
-                expressionTooling: context,
-                expressionToolingProviders: [provider]).GetCapabilitiesAsync(),
-            declaration => declaration.CapabilityId == "expressions.tooling.v1");
-
-        var tooling = Assert.Single((await new WorkflowDesignOperationalCapabilitySource(
-            expressionTooling: context,
-            expressionToolingProviders: [provider],
-            expressionToolingResolver: resolver).GetCapabilitiesAsync()).Where(declaration => declaration.CapabilityId == "expressions.tooling.v1"));
-
-        Assert.Equal(
-            ["expression-tooling-completions", "expression-tooling-context", "expression-tooling-descriptors", "expression-tooling-hover", "expression-tooling-symbols", "expression-tooling-validate"],
-            tooling.Links.Select(link => link.Rel).Order(StringComparer.Ordinal));
-    }
-
     public static TheoryData<string[]> ExpressionLanguageCompositions => new()
     {
         Array.Empty<string>(),
@@ -219,58 +148,5 @@ public sealed class DomainApiCapabilityRegistrationTests
             else
                 Assert.Null(resolver.Find(language));
         }
-
-        // The expression-tooling capability is advertised only when at least one language provider is composed.
-        var context = (IExpressionAuthoringContextService)RuntimeHelpers.GetUninitializedObject(typeof(ExpressionAuthoringContextService));
-        var capabilities = await new WorkflowDesignOperationalCapabilitySource(
-            expressionTooling: context,
-            expressionToolingProviders: toolingProviders,
-            expressionToolingResolver: resolver).GetCapabilitiesAsync();
-
-        Assert.Equal(languages.Length > 0, capabilities.Any(declaration => declaration.CapabilityId == "expressions.tooling.v1"));
     }
-
-    [Fact]
-    public void Workflow_design_capabilities_advertise_optional_promotion_version_operations()
-    {
-        var links = WorkflowDesignApiCapabilities.StaticDeclaration.Links;
-
-        Assert.Contains(links, link => link is
-        {
-            Rel: "workflow-draft-promote-version-preflight",
-            Href: "design/workflows/drafts/{draftId}/promotion-preflight",
-            Templated: true
-        });
-        Assert.Contains(links, link => link is
-        {
-            Rel: "workflow-draft-promote-exact-version",
-            Href: "design/workflows/drafts/{draftId}/promote",
-            Templated: true
-        });
-    }
-
-    private sealed class StubInputOptionsProvider : IActivityInputOptionsProvider
-    {
-        public string Key => "test";
-        public ValueTask<IReadOnlyList<ActivityInputOption>> GetOptionsAsync(ActivityInputOptionsContext context, CancellationToken cancellationToken = default) =>
-            ValueTask.FromResult<IReadOnlyList<ActivityInputOption>>([]);
-    }
-
-    private sealed class StubExpressionToolingProvider : IExpressionToolingProvider
-    {
-        public string ExpressionType => "Test";
-        public ExpressionToolingContractVersion SupportedVersion => ExpressionToolingContractVersion.V1;
-        public ValueTask<ExpressionToolingOutcome<ExpressionToolingCapabilities>> GetCapabilitiesAsync(ExpressionToolingRequestScope scope, CancellationToken cancellationToken) => throw new NotSupportedException();
-        public ValueTask<ExpressionToolingOutcome<ExpressionToolingItems>> GetCompletionsAsync(ExpressionCompletionRequest request, CancellationToken cancellationToken) => throw new NotSupportedException();
-        public ValueTask<ExpressionToolingOutcome<ExpressionHover>> GetHoverAsync(ExpressionHoverRequest request, CancellationToken cancellationToken) => throw new NotSupportedException();
-        public ValueTask<ExpressionToolingOutcome<ExpressionDiagnosticSet>> ValidateAsync(ExpressionValidationRequest request, CancellationToken cancellationToken) => throw new NotSupportedException();
-    }
-
-    private sealed class StubExpressionToolingProviderResolver(IExpressionToolingProvider provider) : IExpressionToolingProviderResolver
-    {
-        public IExpressionToolingProvider? Find(string expressionType) =>
-            StringComparer.Ordinal.Equals(expressionType, provider.ExpressionType) ? provider : null;
-    }
-
-
 }

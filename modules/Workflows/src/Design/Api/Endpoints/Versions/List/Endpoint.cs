@@ -9,7 +9,7 @@ namespace Elsa.Workflows.Design.Api.Endpoints.Versions.List;
 
 [Get("definitions/{definitionId}/versions")]
 [RequirePermission(WorkflowDesignPermissions.Read)]
-public sealed class Endpoint(IWorkflowDefinitionVersionStore store)
+internal sealed class Endpoint(IWorkflowDefinitionVersionStore store)
     : ApiEndpoint<ListDefinitionVersions, IEnumerable<WorkflowDefinitionVersionSummary>>
 {
     public override void Configure(ApiEndpointOptions options)

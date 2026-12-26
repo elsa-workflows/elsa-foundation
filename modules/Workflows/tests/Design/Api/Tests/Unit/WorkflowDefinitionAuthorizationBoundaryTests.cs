@@ -1,4 +1,3 @@
-using System.Security.Claims;
 using Elsa.Foundation.Identity.Authorization;
 using Elsa.Foundation.Identity.Core.Authorization;
 using Elsa.Foundation.Identity.Extensions;
@@ -13,8 +12,10 @@ using Elsa.Workflows.Design.Persistence.Core.Stores;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using System.Security.Claims;
+using Xunit;
 
-namespace Elsa.AI.Tests;
+namespace Elsa.Workflows.Design.Api.Tests.Unit;
 
 public sealed class WorkflowDefinitionAuthorizationBoundaryTests
 {

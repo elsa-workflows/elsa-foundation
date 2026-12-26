@@ -1,8 +1,8 @@
-using System.Runtime.Loader;
 using Elsa.Activities.Design.Api;
 using Elsa.Foundation.Identity.Core.Authorization;
 using Elsa.Workflows.Runtime.Api.Services;
 using Microsoft.CodeAnalysis;
+using System.Runtime.Loader;
 using Xunit;
 
 namespace Elsa.Architecture.Tests;
@@ -71,7 +71,7 @@ public sealed class PermissionAuthorizationBoundaryTests
 
         // Permission keys count as permission values because a permission contributor adds them to the catalog.
         Assert.True(scan.ContributedPermissionKeys.Count >= 40, $"Only {scan.ContributedPermissionKeys.Count} contributed permission keys were found.");
-        Assert.Contains(Elsa.Workflows.Design.Api.Authorization.WorkflowDesignPermissions.Read, scan.ContributedPermissionKeys);
+        Assert.Contains("workflows/design:read", scan.ContributedPermissionKeys);
         Assert.Contains(DefaultIdentityPermissionKeys.IdentityUsersRead, scan.ContributedPermissionKeys);
         Assert.Contains(Elsa.Secrets.Core.SecretsPermissions.Read, scan.ContributedPermissionKeys);
         Assert.Contains(Elsa.Connections.Core.ConnectionsPermissions.Manage, scan.ContributedPermissionKeys);

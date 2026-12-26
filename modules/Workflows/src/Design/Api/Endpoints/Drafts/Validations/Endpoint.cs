@@ -18,7 +18,7 @@ namespace Elsa.Workflows.Design.Api.Endpoints.Drafts.Validations;
 /// </summary>
 [Get("drafts/{draftId}/validations")]
 [RequirePermission(WorkflowDesignPermissions.Read)]
-public sealed class Endpoint(
+internal sealed class Endpoint(
     IWorkflowDefinitionDraftStore draftStore,
     IInlineEventPublisher inlineEventPublisher) : ApiEndpoint<GetDraftValidations, DraftValidationsView>
 {

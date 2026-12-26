@@ -1,14 +1,13 @@
 using CShells.AspNetCore.Features;
 using CShells.Features;
-using Elsa.Api.Capabilities.Extensions;
-using Elsa.Events.Core.Extensions;
-using Elsa.Foundation.Identity.Extensions;
 using Elsa.Api.AspNetCore;
-using Elsa.Mediator.Core.Extensions;
+using Elsa.Api.Capabilities.Extensions;
+using Elsa.Foundation.Identity.Extensions;
 using Elsa.Specifications.PackageManifest.Generator.Hints;
 using Elsa.Tasks.Core;
 using Elsa.Workflows.Design.Api.Authorization;
 using Elsa.Workflows.Design.Api.Capabilities;
+using Elsa.Workflows.Design.Api.Endpoints;
 using Elsa.Workflows.Design.Api.Services;
 using Elsa.Workflows.Design.Core.Contracts;
 using Elsa.Workflows.Design.Core.Extensions;
@@ -19,8 +18,6 @@ using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
-
-using Elsa.Workflows.Design.Api.Endpoints;
 using MinimalEndpoints;
 
 namespace Elsa.Workflows.Design.Api;
@@ -47,7 +44,6 @@ public class WorkflowsDesignApiFeature : IWebShellFeature
     {
         services.AddSingleton(new WorkflowOrganizationOptions(WorkflowOrganizationEnabled));
         services.AddElsaEndpoints();
-        var assembly = GetType().Assembly;
 
         // Endpoint failure translation and error-shape writing, keyed by the owner so a host
         // composing several modules keeps each module's own error shapes: an unkeyed writer would
@@ -58,9 +54,6 @@ public class WorkflowsDesignApiFeature : IWebShellFeature
         // Coded failures (the authorization-unavailable 503) render ahead of translation with an additive errorCode.
         services.TryAddKeyedSingleton<IEndpointFaultRenderer, WorkflowDesignFaultRenderer>(WorkflowsDesignApi.OwnerId);
 
-        services.AddEventHandlersFrom(assembly);
-        services.AddCommandHandlersFrom(assembly);
-        services.AddRequestHandlersFrom(assembly);
         // These services back the authoring API, which registers them itself rather than relying on the validation feature.
         services.AddScopedVariableAuthoring();
         // Null-object so MinimalEndpoints GetRequiredService does not fail on a design-only host.

@@ -17,19 +17,17 @@ namespace Elsa.Workflows.Design.Api.Endpoints.Definitions;
 /// and version summaries.
 /// </summary>
 /// <remarks>
-/// Shared by the Get endpoint and the mutations that return the updated details view. It replaces
-/// the internal <c>GetDefinition</c> mediator round-trip those handlers used, so the read
-/// composition exists once without any dispatch indirection.
+/// Shared by the Get endpoint and the mutations that return the updated details view.
 /// </remarks>
-public interface IWorkflowDefinitionDetailsReader
+internal interface IWorkflowDefinitionDetailsReader
 {
-    /// <summary>Checks that a mutation may return its details before committing. Existing
-    /// readers can use the complete read; the default reader checks only organization metadata.</summary>
-    Task AuthorizeReadAsync(string definitionId, CancellationToken cancellationToken) => ReadAsync(definitionId, cancellationToken);
+    /// <summary>Checks that a mutation may return its details before committing. Reads only organization metadata.</summary>
+    Task AuthorizeReadAsync(string definitionId, CancellationToken cancellationToken);
+
     Task<WorkflowDefinitionDetailsView> ReadAsync(string definitionId, CancellationToken cancellationToken);
 }
 
-public sealed class WorkflowDefinitionDetailsReader(
+internal sealed class WorkflowDefinitionDetailsReader(
     IWorkflowDefinitionVersionStore versionStore,
     IWorkflowDefinitionStore definitionStore,
     IWorkflowDefinitionDraftStore draftStore,

@@ -2,7 +2,7 @@ using Elsa.Workflows.Design.Core.Contracts;
 
 namespace Elsa.Workflows.Design.Api.Services;
 
-public sealed class ActivityInputOptionsProviderResolver : IActivityInputOptionsProviderResolver
+internal sealed class ActivityInputOptionsProviderResolver : IActivityInputOptionsProviderResolver
 {
     private readonly IReadOnlyDictionary<string, IActivityInputOptionsProvider> _providers;
 

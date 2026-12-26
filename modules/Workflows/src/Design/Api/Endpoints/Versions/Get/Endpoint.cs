@@ -10,7 +10,7 @@ namespace Elsa.Workflows.Design.Api.Endpoints.Versions.Get;
 
 [Get("versions/{versionId}")]
 [RequirePermission(WorkflowDesignPermissions.Read)]
-public sealed class Endpoint(IWorkflowVersionDetailsReader reader, IEnumerable<IWorkflowDefinitionAuthorizer> authorizers) : ApiEndpoint<GetVersion, WorkflowDefinitionVersionDetailsView>
+internal sealed class Endpoint(IWorkflowVersionDetailsReader reader, IEnumerable<IWorkflowDefinitionAuthorizer> authorizers) : ApiEndpoint<GetVersion, WorkflowDefinitionVersionDetailsView>
 {
     public override void Configure(ApiEndpointOptions options)
     {

@@ -27,7 +27,6 @@
     <ProjectReference Include="..\..\..\..\src\Design\Persistence\Core\Elsa.Workflows.Design.Persistence.Core.csproj" />
     <!-- The credential-literal admission the state-writing endpoints take (spec 188). -->
     <ProjectReference Include="..\..\..\..\src\Design\Validations\Elsa.Workflows.Design.Validations\Elsa.Workflows.Design.Validations.csproj" />
-    <ProjectReference Include="..\..\..\..\..\..\foundation\Mediator\src\Core\Elsa.Mediator.Core.csproj" />
     <ProjectReference Include="..\..\..\..\..\..\foundation\Api\tests\Compatibility\Testing\Elsa.Api.Compatibility.Testing.csproj" />
     <ProjectReference Include="..\..\..\..\..\..\foundation\Serialization\tests\Testing\Elsa.Serialization.Testing.csproj" />
     <ProjectReference Include="..\..\..\..\..\..\tests\Testing\Elsa.Testing.csproj" />

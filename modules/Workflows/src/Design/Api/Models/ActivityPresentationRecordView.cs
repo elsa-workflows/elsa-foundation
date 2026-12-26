@@ -3,7 +3,7 @@ using Elsa.Workflows.Design.Core.Models;
 
 namespace Elsa.Workflows.Design.Api.Models;
 
-public sealed record ActivityPresentationRecordView(
+internal sealed record ActivityPresentationRecordView(
     string NodeId,
     string? DisplayName = null,
     string? Description = null)

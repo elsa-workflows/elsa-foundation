@@ -120,12 +120,6 @@
       "elsa.locking.core": {
         "type": "Project"
       },
-      "elsa.mediator.core": {
-        "type": "Project",
-        "dependencies": {
-          "Elsa.Pipelines.Core": "[4.0.0-dev, )"
-        }
-      },
       "elsa.persistence.core": {
         "type": "Project"
       },

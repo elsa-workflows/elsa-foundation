@@ -12,9 +12,8 @@ using AuthorizationHost = Elsa.Workflows.Design.Api.Tests.WorkflowsDesignApiCont
 namespace Elsa.Workflows.Design.Api.Tests;
 
 /// <summary>
-/// The credential-literal rule over HTTP, at every Design API route that writes workflow state (Definitions/Update has no route; it
-/// is a mediator command, proven by direct call in <c>CredentialLiteralStorageTests</c>). A literal on a credential input
-/// is answered with 400 and the contract's problem body: <c>errors</c> keyed by <c>{nodeId}/inputs/{referenceKey}</c>,
+/// The credential-literal rule over HTTP, at every Design API route that writes workflow state. A literal on a credential input is
+/// answered with 400 and the contract's problem body: <c>errors</c> keyed by <c>{nodeId}/inputs/{referenceKey}</c>,
 /// each message starting with the rule id, and the value nowhere; the route's command never runs. A secret reference and
 /// a literal on a sensitive input that is not a credential reach the command. A promotion whose draft changed after
 /// admission answers 409, and so does one the promotion command's in-lock validation gate refuses, with the gate's

@@ -1,10 +1,12 @@
 using Elsa.Expressions.Core.Models;
-using Elsa.Workflows.Design.Api.Models;
-using Elsa.Workflows.Design.Core.Models;
-using Elsa.Workflows.Design.Persistence.Core.Models;
-using System.Text.Json;
-using System.Text.Json.Serialization;
-using System.Text.Json.Serialization.Metadata;
+using Elsa.Workflows.Design.Api.Endpoints.Definitions.Add;
+using Elsa.Workflows.Design.Api.Endpoints.Definitions.DeletePermanently;
+using Elsa.Workflows.Design.Api.Endpoints.Definitions.Get;
+using Elsa.Workflows.Design.Api.Endpoints.Definitions.List;
+using Elsa.Workflows.Design.Api.Endpoints.Definitions.Restore;
+using Elsa.Workflows.Design.Api.Endpoints.Definitions.SoftDelete;
+using Elsa.Workflows.Design.Api.Endpoints.Definitions.Submit;
+using Elsa.Workflows.Design.Api.Endpoints.Definitions.UpdateMetadata;
 using Elsa.Workflows.Design.Api.Endpoints.Drafts.Discard;
 using Elsa.Workflows.Design.Api.Endpoints.Drafts.Get;
 using Elsa.Workflows.Design.Api.Endpoints.Drafts.Promote;
@@ -16,15 +18,12 @@ using Elsa.Workflows.Design.Api.Endpoints.Versions.Delete;
 using Elsa.Workflows.Design.Api.Endpoints.Versions.Get;
 using Elsa.Workflows.Design.Api.Endpoints.Versions.List;
 using Elsa.Workflows.Design.Api.Endpoints.Versions.Restore;
-using Elsa.Workflows.Design.Api.Endpoints.Definitions.Add;
-using Elsa.Workflows.Design.Api.Endpoints.Definitions.DeletePermanently;
-using Elsa.Workflows.Design.Api.Endpoints.Definitions.Get;
-using Elsa.Workflows.Design.Api.Endpoints.Definitions.List;
-using Elsa.Workflows.Design.Api.Endpoints.Definitions.Restore;
-using Elsa.Workflows.Design.Api.Endpoints.Definitions.SoftDelete;
-using Elsa.Workflows.Design.Api.Endpoints.Definitions.Submit;
-using Elsa.Workflows.Design.Api.Endpoints.Definitions.Update;
-using Elsa.Workflows.Design.Api.Endpoints.Definitions.UpdateMetadata;
+using Elsa.Workflows.Design.Api.Models;
+using Elsa.Workflows.Design.Core.Models;
+using Elsa.Workflows.Design.Persistence.Core.Models;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using System.Text.Json.Serialization.Metadata;
 
 namespace Elsa.Workflows.Design.Api;
 
@@ -102,7 +101,6 @@ internal static class WorkflowsDesignJsonOptions
 [JsonSerializable(typeof(RestoreDefinition))]
 [JsonSerializable(typeof(SoftDeleteDefinition))]
 [JsonSerializable(typeof(SubmitDefinition))]
-[JsonSerializable(typeof(UpdateDefinition))]
 [JsonSerializable(typeof(UpdateDefinitionMetadata))]
 [JsonSerializable(typeof(ListDefinitions))]
 [JsonSerializable(typeof(GetDefinition))]
