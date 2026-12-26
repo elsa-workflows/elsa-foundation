@@ -33,16 +33,21 @@ export function historyCompactInstant(value?: string | null) {
 }
 export function historyZone() { return resolveStudioTimeZone(); }
 
-export function historyCoverageLabel(coverage: RuntimeHistoryCoverage, scopeComplete = true) {
-  const base = coverage.state === "unsupported" ? "This host does not support durable history." : "Partial recorded history.";
-  return scopeComplete ? base : `${base} This execution scope is incomplete.`;
+function historyCoverageLabel(coverage: RuntimeHistoryCoverage, scopeComplete: boolean) {
+  return [
+    coverage.state === "unsupported" ? "This host does not support durable history."
+      : coverage.state === "partial" ? "Partial recorded history." : null,
+    scopeComplete ? null : "This execution scope is incomplete."
+  ].filter(Boolean).join(" ");
 }
 
+/** Says what is missing from the recorded history, and renders nothing when nothing is. */
 export function HistoryCoverage({ coverage, scopeComplete = true, scopeLimitation, readAt, variant = "banner" }: {
   coverage: RuntimeHistoryCoverage; scopeComplete?: boolean; scopeLimitation?: string | null; readAt: string;
   variant?: "banner" | "disclosure";
 }) {
   useStudioTimeZone();
+  if (coverage.state === "complete" && scopeComplete) return null;
   const label = historyCoverageLabel(coverage, scopeComplete);
   const limitations = [...new Set([coverage.limitation, scopeLimitation])].filter(Boolean);
   const facts = <dl className="wf-history-facts">

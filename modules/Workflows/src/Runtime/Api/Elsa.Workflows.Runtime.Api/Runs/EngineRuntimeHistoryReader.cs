@@ -164,10 +164,15 @@ internal sealed class EngineRuntimeHistoryReader(EngineRunReader runs, EngineRun
             scopeLimitation is null, scopeLimitation, readAt);
     }
 
-    // A complete raw sequence alone cannot establish that structural recording was enabled from the run's start.
-    private static RuntimeHistoryCoverageView Coverage(ActorSequencedJournalPage snapshot) =>
-        new("partial", VocabularyLimitation, EngineHistoryJournal.Policy, 1, EngineHistoryJournal.SupportedKinds,
-            snapshot.RetainedFromSequence, snapshot.UpperSequence, Math.Max(0, snapshot.RetainedFromSequence - 1));
+    private static RuntimeHistoryCoverageView Coverage(ActorSequencedJournalPage snapshot)
+    {
+        var purgedThrough = Math.Max(0, snapshot.RetainedFromSequence - 1);
+        (string state, string? limitation) = purgedThrough > 0
+            ? ("partial", "The start of this run's history was removed.")
+            : ("complete", null);
+        return new(state, limitation, EngineHistoryJournal.Policy, 1, EngineHistoryJournal.SupportedKinds,
+            snapshot.RetainedFromSequence, snapshot.UpperSequence, purgedThrough);
+    }
 
     private async ValueTask<EngineRunReader.Run?> AuthorizedRunAsync(string runId, CancellationToken cancellationToken)
     {

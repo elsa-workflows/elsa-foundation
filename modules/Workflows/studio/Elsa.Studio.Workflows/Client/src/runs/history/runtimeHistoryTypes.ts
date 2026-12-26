@@ -1,5 +1,5 @@
 export interface RuntimeHistoryCoverage {
-  state: "partial" | "unsupported" | "invalid";
+  state: "complete" | "partial" | "unsupported" | "invalid";
   limitation?: string | null;
   policyId?: string | null;
   policyVersion?: number | null;
