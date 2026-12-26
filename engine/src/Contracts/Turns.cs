@@ -42,6 +42,20 @@ public interface IActorType
     bool ProtectsDeletion(ActorHeader header, string state, long now);
 }
 
+/// <summary>Implemented by an actor type that requires a contribution sink on each of its turns.</summary>
+public interface IActorContributions
+{
+    /// <summary>The distinct data types the actor may contribute, checked when the actor is registered.</summary>
+    IReadOnlyList<Type> ContributionTypes { get; }
+}
+
+/// <summary>Stages data in the current actor turn. Available only for actors that declare contributions.</summary>
+public interface IActorContributionSink
+{
+    /// <summary>Supply data of the exact declared type before the actor returns from this invocation.</summary>
+    void Add<T>(T data) where T : notnull;
+}
+
 /// <summary>A durable lifecycle entry an actor can record while handling the corresponding command.</summary>
 public enum ActorLifecycle { Migrated }
 
@@ -84,8 +98,6 @@ public interface IActorTurn
     string Publish(string key, string? payload, TimeSpan keepFor);
     /// <summary>Records activity detail at Full history and an ActorLifecycle entry at every history level.</summary>
     void Record(object entry);
-    /// <summary>Records a value that commits with this turn and expires apart from the journal.</summary>
-    void RecordValue(ActorValueRecord value) { }
     void End(ActorStatus status, object? output = null);
     /// <summary>Ends the actor with bounded metadata carried only on its parent's terminal notice.</summary>
     void EndWithChildNotice(ActorStatus status, object? output, string noticeMetadata) => End(status, output);

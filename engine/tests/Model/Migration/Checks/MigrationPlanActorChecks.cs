@@ -390,9 +390,10 @@ internal static class MigrationPlanActorChecks
         }
     }
 
-    private sealed class ParkPlanActor(PublicWorkflow actor) : Contract.IActorType
+    private sealed class ParkPlanActor(PublicWorkflow actor) : Contract.IActorType, Contract.IActorContributions
     {
         public string Type => actor.Type;
+        public IReadOnlyList<Type> ContributionTypes => actor.ContributionTypes;
         internal bool FailDeadline { get; set; }
         internal int DeadlineTurns { get; private set; }
 

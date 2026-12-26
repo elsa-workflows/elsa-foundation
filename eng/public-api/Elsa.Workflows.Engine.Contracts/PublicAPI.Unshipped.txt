@@ -427,6 +427,10 @@ Elsa.Workflows.Engine.Contracts.IActorCommittedRetirementReads
 Elsa.Workflows.Engine.Contracts.IActorCommittedRetirementReads.HasCommittedRetirementAsync(Elsa.Workflows.Engine.Contracts.BoundScope! scope, Elsa.Workflows.Engine.Contracts.ActorRef actor, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<bool>
 Elsa.Workflows.Engine.Contracts.IActorCommittedStateReads
 Elsa.Workflows.Engine.Contracts.IActorCommittedStateReads.ReadCommittedStateAsync(Elsa.Workflows.Engine.Contracts.BoundScope! scope, Elsa.Workflows.Engine.Contracts.ActorRef actor, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Workflows.Engine.Contracts.CommittedActorCheckpoint?>
+Elsa.Workflows.Engine.Contracts.IActorContributionSink
+Elsa.Workflows.Engine.Contracts.IActorContributionSink.Add<T>(T data) -> void
+Elsa.Workflows.Engine.Contracts.IActorContributions
+Elsa.Workflows.Engine.Contracts.IActorContributions.ContributionTypes.get -> System.Collections.Generic.IReadOnlyList<System.Type!>!
 Elsa.Workflows.Engine.Contracts.IActorParkInboxReads
 Elsa.Workflows.Engine.Contracts.IActorParkInboxReads.CanRetryParkDeliveryAsync(Elsa.Workflows.Engine.Contracts.BoundScope! scope, Elsa.Workflows.Engine.Contracts.ActorRef actor, string! selection, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<bool>
 Elsa.Workflows.Engine.Contracts.IActorParkInboxReads.ReadParkInboxAsync(Elsa.Workflows.Engine.Contracts.BoundScope! scope, Elsa.Workflows.Engine.Contracts.ActorRef actor, string! selection, Elsa.Workflows.Engine.Contracts.PageToken? from = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Workflows.Engine.Contracts.Page<Elsa.Workflows.Engine.Contracts.ParkInboxEntry!>?>
@@ -469,7 +473,6 @@ Elsa.Workflows.Engine.Contracts.IActorTurn.Publish(string! key, string? payload,
 Elsa.Workflows.Engine.Contracts.IActorTurn.Recall(string! id) -> void
 Elsa.Workflows.Engine.Contracts.IActorTurn.Record(object! entry) -> void
 Elsa.Workflows.Engine.Contracts.IActorTurn.RecordOutput(object! output) -> void
-Elsa.Workflows.Engine.Contracts.IActorTurn.RecordValue(Elsa.Workflows.Engine.Contracts.ActorValueRecord! value) -> void
 Elsa.Workflows.Engine.Contracts.IActorTurn.Reply(Elsa.Workflows.Engine.Contracts.Message! message, string! channel, object? item) -> void
 Elsa.Workflows.Engine.Contracts.IActorTurn.Send(Elsa.Workflows.Engine.Contracts.ActorRef target, string! kind, string? payload = null, long? dueAt = null) -> string!
 Elsa.Workflows.Engine.Contracts.IActorTurn.SetHeader(string! typeData, System.Collections.Generic.IReadOnlyDictionary<string!, string!>! labels) -> void

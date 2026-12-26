@@ -34,7 +34,7 @@ internal sealed partial class ActorAdapter : Elsa.Workflows.Engine.Durable.IActo
         (Elsa.Workflows.Engine.Durable.Requests Requests, string Node)? local = null)
     {
         inMemory = store;
-        this.actor = actor;
+        this.actor = ValidateContributions(actor);
         this.local = local;
     }
 
@@ -45,8 +45,17 @@ internal sealed partial class ActorAdapter : Elsa.Workflows.Engine.Durable.IActo
         Contract.IActorType? auxiliaryActor = null, (Elsa.Workflows.Engine.Durable.Requests Requests, string Node)? local = null) =>
         (this.roots, this.actor, this.issueSelf, this.rootJobHandle, this.rootTimedJobClock, this.rootHeldReplies,
             this.rootTerminalOutputLimit, this.auxiliaryActor, this.local) =
-            (roots, actor, issueSelf, rootJobHandle, rootTimedJobClock, rootHeldReplies,
-                rootTerminalOutputLimit, auxiliaryActor, local);
+            (roots, ValidateContributions(actor), issueSelf, rootJobHandle, rootTimedJobClock, rootHeldReplies,
+                rootTerminalOutputLimit, auxiliaryActor is null ? null : ValidateContributions(auxiliaryActor), local);
+
+    // Recorded values are the only contribution the existing turn outcome can carry.
+    private static Contract.IActorType ValidateContributions(Contract.IActorType actor)
+    {
+        if (actor is Contract.IActorContributions declaration &&
+            (declaration.ContributionTypes is not [var type] || type != typeof(Contract.ActorValueRecord)))
+            throw new NotSupportedException($"Actor '{actor.Type}' must declare exactly one supported recorded value type.");
+        return actor;
+    }
 
     internal static void RequireAuxiliaryActor(Contract.IActorType primary, Contract.IActorType auxiliary)
     {
@@ -402,13 +411,20 @@ internal sealed partial class ActorAdapter : Elsa.Workflows.Engine.Durable.IActo
             : input.Row is { } running ? RootHeader(running) : RootStartHeader(input);
         var delivery = input.Taken[input.From];
         var ambient = TurnAmbient(input, header, delivery);
-        var turn = new ActorTurn(inMemory, roots, input, header, ambient, issueSelf, rootJobHandle,
-            rootTimedJobSettlement, rootTerminalOutputLimit,
-            auxiliaryActor is null ? null : actor.Type);
-        input.Started(input.Taken.Skip(input.From).Select(delivery => delivery.Message).ToArray(), turn.Now);
         var handler = roots is null ? actor : RootActor(header.Type)
             ?? throw new InvalidOperationException("The root actor type is not registered on this owner.");
-        await handler.TurnAsync(turn, CancellationToken.None);
+        ActorTurn turn = handler is Contract.IActorContributions
+            ? new ContributingTurn(this, input, header, ambient)
+            : new ActorTurn(this, input, header, ambient);
+        input.Started(input.Taken.Skip(input.From).Select(delivery => delivery.Message).ToArray(), turn.Now);
+        try
+        {
+            await handler.TurnAsync(turn, CancellationToken.None);
+        }
+        finally
+        {
+            if (turn is ContributingTurn contributing) contributing.Close();
+        }
         var thenDelete = delivery.Message.Operator?.DeleteTarget is not null;
         if (thenDelete) turn.EnsureTerminated();
         var outcome = turn.Seal();

@@ -413,7 +413,7 @@ internal static class ServerChildWorkflowChecks
         Check(children is [(int)InstanceStatus.Cancelled], "a child gets the message that its parent sends in the turn that starts it");
     }
 
-    internal sealed class ChildFixtureActor(Contract.IActorType workflow, string? parkOnStart = null) : Contract.IActorType
+    internal sealed class ChildFixtureActor(Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor workflow, string? parkOnStart = null) : Contract.IActorType, Contract.IActorContributions
     {
         internal const string ArmFault = "arm-child-fault";
         internal const string Fault = "fault-child";
@@ -422,6 +422,7 @@ internal static class ServerChildWorkflowChecks
         internal const string TerminateChild = "terminate-child";
         internal const string Finish = "finish-parent";
         public string Type => workflow.Type;
+        public IReadOnlyList<Type> ContributionTypes => workflow.ContributionTypes;
         public bool Withholds(Contract.ActorHeader header) => workflow.Withholds(header);
         public Contract.RestorePlan RestoreWaits(Contract.ActorHeader header, string state) => workflow.RestoreWaits(header, state);
         public bool ProtectsDeletion(Contract.ActorHeader header, string state, long now) => workflow.ProtectsDeletion(header, state, now);
