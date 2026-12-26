@@ -1,8 +1,8 @@
-using Microsoft.EntityFrameworkCore.Migrations;
+﻿using Microsoft.EntityFrameworkCore.Migrations;
 
 #nullable disable
 
-namespace Elsa.Studio.Dashboard.Persistence.EntityFrameworkCore.Migrations.DashboardResources.Sqlite
+namespace Elsa.Studio.Dashboard.Persistence.EntityFrameworkCore.Migrations.DashboardResources.SqlServer
 {
     /// <inheritdoc />
     public partial class Initial : Migration
@@ -14,9 +14,9 @@ namespace Elsa.Studio.Dashboard.Persistence.EntityFrameworkCore.Migrations.Dashb
                 name: "__ElsaDatabaseIdentity_ElsaStudioDashboard",
                 columns: table => new
                 {
-                    Id = table.Column<int>(type: "INTEGER", nullable: false),
-                    DatabaseIdentity = table.Column<string>(type: "TEXT", maxLength: 64, nullable: false),
-                    SchemaVersion = table.Column<string>(type: "TEXT", maxLength: 32, nullable: false)
+                    Id = table.Column<int>(type: "int", nullable: false),
+                    DatabaseIdentity = table.Column<string>(type: "nvarchar(64)", maxLength: 64, nullable: false),
+                    SchemaVersion = table.Column<string>(type: "nvarchar(32)", maxLength: 32, nullable: false)
                 },
                 constraints: table =>
                 {
@@ -27,16 +27,16 @@ namespace Elsa.Studio.Dashboard.Persistence.EntityFrameworkCore.Migrations.Dashb
                 name: "__ElsaSchemaFinalization_ElsaStudioDashboard",
                 columns: table => new
                 {
-                    Family = table.Column<string>(type: "TEXT", maxLength: 128, nullable: false),
-                    SchemaVersion = table.Column<string>(type: "TEXT", maxLength: 32, nullable: false),
-                    DatabaseIdentity = table.Column<string>(type: "TEXT", maxLength: 64, nullable: false),
-                    Revision = table.Column<long>(type: "INTEGER", nullable: false),
-                    FinalizedVersion = table.Column<string>(type: "TEXT", maxLength: 32, nullable: false),
-                    IntentJson = table.Column<string>(type: "TEXT", nullable: true),
-                    HoldsJson = table.Column<string>(type: "TEXT", nullable: false),
-                    HistoryJson = table.Column<string>(type: "TEXT", nullable: false),
-                    FinishJson = table.Column<string>(type: "TEXT", nullable: true),
-                    FinishHistoryJson = table.Column<string>(type: "TEXT", nullable: false)
+                    Family = table.Column<string>(type: "nvarchar(128)", maxLength: 128, nullable: false),
+                    SchemaVersion = table.Column<string>(type: "nvarchar(32)", maxLength: 32, nullable: false),
+                    DatabaseIdentity = table.Column<string>(type: "nvarchar(64)", maxLength: 64, nullable: false),
+                    Revision = table.Column<long>(type: "bigint", nullable: false),
+                    FinalizedVersion = table.Column<string>(type: "nvarchar(32)", maxLength: 32, nullable: false),
+                    IntentJson = table.Column<string>(type: "nvarchar(max)", nullable: true),
+                    HoldsJson = table.Column<string>(type: "nvarchar(max)", nullable: false),
+                    HistoryJson = table.Column<string>(type: "nvarchar(max)", nullable: false),
+                    FinishJson = table.Column<string>(type: "nvarchar(max)", nullable: true),
+                    FinishHistoryJson = table.Column<string>(type: "nvarchar(max)", nullable: false)
                 },
                 constraints: table =>
                 {
@@ -47,10 +47,10 @@ namespace Elsa.Studio.Dashboard.Persistence.EntityFrameworkCore.Migrations.Dashb
                 name: "elsa_studio_dashboard_operations",
                 columns: table => new
                 {
-                    Id = table.Column<string>(type: "TEXT", maxLength: 64, nullable: false),
-                    ResourceKey = table.Column<string>(type: "TEXT", maxLength: 64, nullable: false),
-                    Fingerprint = table.Column<string>(type: "TEXT", maxLength: 64, nullable: false),
-                    SchemaVersion = table.Column<string>(type: "TEXT", maxLength: 32, nullable: false)
+                    Id = table.Column<string>(type: "nvarchar(64)", maxLength: 64, nullable: false),
+                    ResourceKey = table.Column<string>(type: "nvarchar(64)", maxLength: 64, nullable: false),
+                    Fingerprint = table.Column<string>(type: "nvarchar(64)", maxLength: 64, nullable: false),
+                    SchemaVersion = table.Column<string>(type: "nvarchar(32)", maxLength: 32, nullable: false)
                 },
                 constraints: table =>
                 {
@@ -61,14 +61,14 @@ namespace Elsa.Studio.Dashboard.Persistence.EntityFrameworkCore.Migrations.Dashb
                 name: "elsa_studio_dashboard_resources",
                 columns: table => new
                 {
-                    Id = table.Column<string>(type: "TEXT", maxLength: 64, nullable: false),
-                    ScopeId = table.Column<string>(type: "TEXT", maxLength: 64, nullable: false),
-                    OwnerKey = table.Column<string>(type: "TEXT", maxLength: 64, nullable: false),
-                    Kind = table.Column<string>(type: "TEXT", maxLength: 16, nullable: false),
-                    Revision = table.Column<string>(type: "TEXT", maxLength: 64, nullable: false),
-                    SchemaVersion = table.Column<string>(type: "TEXT", maxLength: 32, nullable: false),
-                    DocumentJson = table.Column<string>(type: "TEXT", nullable: false),
-                    Deleted = table.Column<bool>(type: "INTEGER", nullable: false)
+                    Id = table.Column<string>(type: "nvarchar(64)", maxLength: 64, nullable: false),
+                    ScopeId = table.Column<string>(type: "nvarchar(64)", maxLength: 64, nullable: false),
+                    OwnerKey = table.Column<string>(type: "nvarchar(64)", maxLength: 64, nullable: false),
+                    Kind = table.Column<string>(type: "nvarchar(16)", maxLength: 16, nullable: false),
+                    Revision = table.Column<string>(type: "nvarchar(64)", maxLength: 64, nullable: false),
+                    SchemaVersion = table.Column<string>(type: "nvarchar(32)", maxLength: 32, nullable: false),
+                    DocumentJson = table.Column<string>(type: "nvarchar(max)", nullable: false),
+                    Deleted = table.Column<bool>(type: "bit", nullable: false)
                 },
                 constraints: table =>
                 {
@@ -79,9 +79,9 @@ namespace Elsa.Studio.Dashboard.Persistence.EntityFrameworkCore.Migrations.Dashb
                 name: "elsa_studio_dashboard_scopes",
                 columns: table => new
                 {
-                    Id = table.Column<string>(type: "TEXT", maxLength: 64, nullable: false),
-                    Revision = table.Column<string>(type: "TEXT", maxLength: 64, nullable: false),
-                    SchemaVersion = table.Column<string>(type: "TEXT", maxLength: 32, nullable: false)
+                    Id = table.Column<string>(type: "nvarchar(64)", maxLength: 64, nullable: false),
+                    Revision = table.Column<string>(type: "nvarchar(64)", maxLength: 64, nullable: false),
+                    SchemaVersion = table.Column<string>(type: "nvarchar(32)", maxLength: 32, nullable: false)
                 },
                 constraints: table =>
                 {
@@ -99,6 +99,11 @@ namespace Elsa.Studio.Dashboard.Persistence.EntityFrameworkCore.Migrations.Dashb
                 column: "SchemaVersion");
 
             migrationBuilder.CreateIndex(
+                name: "IX_elsa_studio_dashboard_operations_SchemaVersion",
+                table: "elsa_studio_dashboard_operations",
+                column: "SchemaVersion");
+
+            migrationBuilder.CreateIndex(
                 name: "IX_elsa_studio_dashboard_resources_SchemaVersion",
                 table: "elsa_studio_dashboard_resources",
                 column: "SchemaVersion");
@@ -112,11 +117,6 @@ namespace Elsa.Studio.Dashboard.Persistence.EntityFrameworkCore.Migrations.Dashb
                 name: "IX_elsa_studio_dashboard_resources_ScopeId_OwnerKey_Kind_Deleted",
                 table: "elsa_studio_dashboard_resources",
                 columns: new[] { "ScopeId", "OwnerKey", "Kind", "Deleted" });
-
-            migrationBuilder.CreateIndex(
-                name: "IX_elsa_studio_dashboard_operations_SchemaVersion",
-                table: "elsa_studio_dashboard_operations",
-                column: "SchemaVersion");
 
             migrationBuilder.CreateIndex(
                 name: "IX_elsa_studio_dashboard_scopes_SchemaVersion",

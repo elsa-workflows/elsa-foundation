@@ -2,7 +2,7 @@
 
 #nullable disable
 
-namespace Elsa.AI.Persistence.EntityFrameworkCore.Migrations.AI.PostgreSql
+namespace Elsa.AI.Persistence.EntityFrameworkCore.Migrations.Assistant.MySql
 {
     /// <inheritdoc />
     public partial class Initial : Migration
@@ -10,125 +10,134 @@ namespace Elsa.AI.Persistence.EntityFrameworkCore.Migrations.AI.PostgreSql
         /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)
         {
+            migrationBuilder.AlterDatabase()
+                .Annotation("MySQL:Charset", "utf8mb4");
+
             migrationBuilder.CreateTable(
                 name: "__ElsaDatabaseIdentity_ElsaAI",
                 columns: table => new
                 {
-                    Id = table.Column<int>(type: "integer", nullable: false),
-                    DatabaseIdentity = table.Column<string>(type: "character varying(64)", maxLength: 64, nullable: false),
-                    SchemaVersion = table.Column<string>(type: "character varying(32)", maxLength: 32, nullable: false, collation: "C")
+                    Id = table.Column<int>(type: "int", nullable: false),
+                    DatabaseIdentity = table.Column<string>(type: "varchar(64)", maxLength: 64, nullable: false),
+                    SchemaVersion = table.Column<string>(type: "varchar(32)", maxLength: 32, nullable: false, collation: "utf8mb4_0900_bin")
                 },
                 constraints: table =>
                 {
                     table.PrimaryKey("PK___ElsaDatabaseIdentity_ElsaAI", x => x.Id);
-                });
+                })
+                .Annotation("MySQL:Charset", "utf8mb4");
 
             migrationBuilder.CreateTable(
                 name: "__ElsaSchemaFinalization_ElsaAI",
                 columns: table => new
                 {
-                    Family = table.Column<string>(type: "character varying(128)", maxLength: 128, nullable: false, collation: "C"),
-                    SchemaVersion = table.Column<string>(type: "character varying(32)", maxLength: 32, nullable: false, collation: "C"),
-                    DatabaseIdentity = table.Column<string>(type: "character varying(64)", maxLength: 64, nullable: false),
+                    Family = table.Column<string>(type: "varchar(128)", maxLength: 128, nullable: false, collation: "utf8mb4_0900_bin"),
+                    SchemaVersion = table.Column<string>(type: "varchar(32)", maxLength: 32, nullable: false, collation: "utf8mb4_0900_bin"),
+                    DatabaseIdentity = table.Column<string>(type: "varchar(64)", maxLength: 64, nullable: false),
                     Revision = table.Column<long>(type: "bigint", nullable: false),
-                    FinalizedVersion = table.Column<string>(type: "character varying(32)", maxLength: 32, nullable: false),
-                    IntentJson = table.Column<string>(type: "text", nullable: true),
-                    HoldsJson = table.Column<string>(type: "text", nullable: false),
-                    HistoryJson = table.Column<string>(type: "text", nullable: false),
-                    FinishJson = table.Column<string>(type: "text", nullable: true),
-                    FinishHistoryJson = table.Column<string>(type: "text", nullable: false)
+                    FinalizedVersion = table.Column<string>(type: "varchar(32)", maxLength: 32, nullable: false),
+                    IntentJson = table.Column<string>(type: "longtext", nullable: true),
+                    HoldsJson = table.Column<string>(type: "longtext", nullable: false),
+                    HistoryJson = table.Column<string>(type: "longtext", nullable: false),
+                    FinishJson = table.Column<string>(type: "longtext", nullable: true),
+                    FinishHistoryJson = table.Column<string>(type: "longtext", nullable: false)
                 },
                 constraints: table =>
                 {
                     table.PrimaryKey("PK___ElsaSchemaFinalization_ElsaAI", x => x.Family);
-                });
+                })
+                .Annotation("MySQL:Charset", "utf8mb4");
 
             migrationBuilder.CreateTable(
                 name: "elsa_ai_audit",
                 columns: table => new
                 {
                     Sequence = table.Column<long>(type: "bigint", nullable: false),
-                    EventId = table.Column<string>(type: "character varying(128)", maxLength: 128, nullable: false),
-                    Kind = table.Column<int>(type: "integer", nullable: false),
-                    SessionId = table.Column<string>(type: "character varying(128)", maxLength: 128, nullable: true, collation: "C"),
-                    ActorId = table.Column<string>(type: "character varying(256)", maxLength: 256, nullable: true, collation: "C"),
+                    EventId = table.Column<string>(type: "varchar(128)", maxLength: 128, nullable: false),
+                    Kind = table.Column<int>(type: "int", nullable: false),
+                    SessionId = table.Column<string>(type: "varchar(128)", maxLength: 128, nullable: true, collation: "utf8mb4_0900_bin"),
+                    ActorId = table.Column<string>(type: "varchar(256)", maxLength: 256, nullable: true, collation: "utf8mb4_0900_bin"),
                     CreatedAtUtcTicks = table.Column<long>(type: "bigint", nullable: false),
-                    SchemaVersion = table.Column<string>(type: "character varying(32)", maxLength: 32, nullable: false, collation: "C"),
-                    Payload = table.Column<string>(type: "text", nullable: false)
+                    SchemaVersion = table.Column<string>(type: "varchar(32)", maxLength: 32, nullable: false, collation: "utf8mb4_0900_bin"),
+                    Payload = table.Column<string>(type: "longtext", nullable: false)
                 },
                 constraints: table =>
                 {
                     table.PrimaryKey("PK_elsa_ai_audit", x => x.Sequence);
-                });
+                })
+                .Annotation("MySQL:Charset", "utf8mb4");
 
             migrationBuilder.CreateTable(
                 name: "elsa_ai_audit_owners",
                 columns: table => new
                 {
-                    SessionId = table.Column<string>(type: "character varying(128)", maxLength: 128, nullable: false, collation: "C"),
-                    ActorId = table.Column<string>(type: "character varying(256)", maxLength: 256, nullable: false, collation: "C"),
-                    TenantId = table.Column<string>(type: "character varying(256)", maxLength: 256, nullable: false, collation: "C"),
-                    SchemaVersion = table.Column<string>(type: "character varying(32)", maxLength: 32, nullable: false, collation: "C")
+                    SessionId = table.Column<string>(type: "varchar(128)", maxLength: 128, nullable: false, collation: "utf8mb4_0900_bin"),
+                    ActorId = table.Column<string>(type: "varchar(256)", maxLength: 256, nullable: false, collation: "utf8mb4_0900_bin"),
+                    TenantId = table.Column<string>(type: "varchar(256)", maxLength: 256, nullable: false, collation: "utf8mb4_0900_bin"),
+                    SchemaVersion = table.Column<string>(type: "varchar(32)", maxLength: 32, nullable: false, collation: "utf8mb4_0900_bin")
                 },
                 constraints: table =>
                 {
                     table.PrimaryKey("PK_elsa_ai_audit_owners", x => x.SessionId);
-                });
+                })
+                .Annotation("MySQL:Charset", "utf8mb4");
 
             migrationBuilder.CreateTable(
                 name: "elsa_ai_audit_sequence",
                 columns: table => new
                 {
-                    Id = table.Column<int>(type: "integer", nullable: false),
+                    Id = table.Column<int>(type: "int", nullable: false),
                     Last = table.Column<long>(type: "bigint", nullable: false),
-                    SchemaVersion = table.Column<string>(type: "character varying(32)", maxLength: 32, nullable: false, collation: "C")
+                    SchemaVersion = table.Column<string>(type: "varchar(32)", maxLength: 32, nullable: false, collation: "utf8mb4_0900_bin")
                 },
                 constraints: table =>
                 {
                     table.PrimaryKey("PK_elsa_ai_audit_sequence", x => x.Id);
-                });
+                })
+                .Annotation("MySQL:Charset", "utf8mb4");
 
             migrationBuilder.CreateTable(
                 name: "elsa_ai_sessions",
                 columns: table => new
                 {
-                    SessionId = table.Column<string>(type: "character varying(128)", maxLength: 128, nullable: false, collation: "C"),
-                    TenantId = table.Column<string>(type: "character varying(256)", maxLength: 256, nullable: false, collation: "C"),
-                    ActorId = table.Column<string>(type: "character varying(256)", maxLength: 256, nullable: false, collation: "C"),
-                    Workspace = table.Column<string>(type: "character varying(256)", maxLength: 256, nullable: true, collation: "C"),
-                    Title = table.Column<string>(type: "text", nullable: true),
-                    Status = table.Column<int>(type: "integer", nullable: false),
+                    SessionId = table.Column<string>(type: "varchar(128)", maxLength: 128, nullable: false, collation: "utf8mb4_0900_bin"),
+                    TenantId = table.Column<string>(type: "varchar(256)", maxLength: 256, nullable: false, collation: "utf8mb4_0900_bin"),
+                    ActorId = table.Column<string>(type: "varchar(256)", maxLength: 256, nullable: false, collation: "utf8mb4_0900_bin"),
+                    Workspace = table.Column<string>(type: "varchar(256)", maxLength: 256, nullable: true, collation: "utf8mb4_0900_bin"),
+                    Title = table.Column<string>(type: "longtext", nullable: true),
+                    Status = table.Column<int>(type: "int", nullable: false),
                     UpdatedAtUtcTicks = table.Column<long>(type: "bigint", nullable: false),
                     ExpiresAtUtcTicks = table.Column<long>(type: "bigint", nullable: true),
                     PolicyRevision = table.Column<long>(type: "bigint", nullable: true),
-                    ContinuedFrom = table.Column<string>(type: "character varying(128)", maxLength: 128, nullable: true),
-                    LimitReached = table.Column<string>(type: "character varying(32)", maxLength: 32, nullable: true),
-                    OwnerToken = table.Column<string>(type: "character varying(128)", maxLength: 128, nullable: false, collation: "C"),
+                    ContinuedFrom = table.Column<string>(type: "varchar(128)", maxLength: 128, nullable: true),
+                    LimitReached = table.Column<string>(type: "varchar(32)", maxLength: 32, nullable: true),
+                    OwnerToken = table.Column<string>(type: "varchar(128)", maxLength: 128, nullable: false, collation: "utf8mb4_0900_bin"),
                     Fence = table.Column<long>(type: "bigint", nullable: false),
                     LeaseExpiresAtUtcTicks = table.Column<long>(type: "bigint", nullable: true),
                     Version = table.Column<long>(type: "bigint", nullable: false),
                     NextSequence = table.Column<long>(type: "bigint", nullable: false),
-                    SchemaVersion = table.Column<string>(type: "character varying(32)", maxLength: 32, nullable: false, collation: "C"),
-                    Payload = table.Column<string>(type: "text", nullable: false),
-                    PausedTurnPayload = table.Column<string>(type: "text", nullable: true),
-                    PendingAuditsPayload = table.Column<string>(type: "text", nullable: true)
+                    SchemaVersion = table.Column<string>(type: "varchar(32)", maxLength: 32, nullable: false, collation: "utf8mb4_0900_bin"),
+                    Payload = table.Column<string>(type: "longtext", nullable: false),
+                    PausedTurnPayload = table.Column<string>(type: "longtext", nullable: true),
+                    PendingAuditsPayload = table.Column<string>(type: "longtext", nullable: true)
                 },
                 constraints: table =>
                 {
                     table.PrimaryKey("PK_elsa_ai_sessions", x => x.SessionId);
-                });
+                })
+                .Annotation("MySQL:Charset", "utf8mb4");
 
             migrationBuilder.CreateTable(
                 name: "elsa_ai_call_keys",
                 columns: table => new
                 {
-                    SessionId = table.Column<string>(type: "character varying(128)", maxLength: 128, nullable: false, collation: "C"),
-                    Kind = table.Column<string>(type: "character varying(32)", maxLength: 32, nullable: false, collation: "C"),
-                    KeyHash = table.Column<string>(type: "character varying(64)", maxLength: 64, nullable: false, collation: "C"),
-                    Key = table.Column<string>(type: "text", nullable: false),
-                    Value = table.Column<string>(type: "text", nullable: false),
+                    SessionId = table.Column<string>(type: "varchar(128)", maxLength: 128, nullable: false, collation: "utf8mb4_0900_bin"),
+                    Kind = table.Column<string>(type: "varchar(32)", maxLength: 32, nullable: false, collation: "utf8mb4_0900_bin"),
+                    KeyHash = table.Column<string>(type: "varchar(64)", maxLength: 64, nullable: false, collation: "utf8mb4_0900_bin"),
+                    Key = table.Column<string>(type: "longtext", nullable: false),
+                    Value = table.Column<string>(type: "longtext", nullable: false),
                     Sequence = table.Column<long>(type: "bigint", nullable: false),
-                    SchemaVersion = table.Column<string>(type: "character varying(32)", maxLength: 32, nullable: false, collation: "C")
+                    SchemaVersion = table.Column<string>(type: "varchar(32)", maxLength: 32, nullable: false, collation: "utf8mb4_0900_bin")
                 },
                 constraints: table =>
                 {
@@ -139,17 +148,18 @@ namespace Elsa.AI.Persistence.EntityFrameworkCore.Migrations.AI.PostgreSql
                         principalTable: "elsa_ai_sessions",
                         principalColumn: "SessionId",
                         onDelete: ReferentialAction.Restrict);
-                });
+                })
+                .Annotation("MySQL:Charset", "utf8mb4");
 
             migrationBuilder.CreateTable(
                 name: "elsa_ai_context",
                 columns: table => new
                 {
-                    SessionId = table.Column<string>(type: "character varying(128)", maxLength: 128, nullable: false, collation: "C"),
-                    AttachmentKey = table.Column<string>(type: "character varying(64)", maxLength: 64, nullable: false, collation: "C"),
+                    SessionId = table.Column<string>(type: "varchar(128)", maxLength: 128, nullable: false, collation: "utf8mb4_0900_bin"),
+                    AttachmentKey = table.Column<string>(type: "varchar(64)", maxLength: 64, nullable: false, collation: "utf8mb4_0900_bin"),
                     Sequence = table.Column<long>(type: "bigint", nullable: false),
-                    SchemaVersion = table.Column<string>(type: "character varying(32)", maxLength: 32, nullable: false, collation: "C"),
-                    Payload = table.Column<string>(type: "text", nullable: false)
+                    SchemaVersion = table.Column<string>(type: "varchar(32)", maxLength: 32, nullable: false, collation: "utf8mb4_0900_bin"),
+                    Payload = table.Column<string>(type: "longtext", nullable: false)
                 },
                 constraints: table =>
                 {
@@ -160,18 +170,19 @@ namespace Elsa.AI.Persistence.EntityFrameworkCore.Migrations.AI.PostgreSql
                         principalTable: "elsa_ai_sessions",
                         principalColumn: "SessionId",
                         onDelete: ReferentialAction.Restrict);
-                });
+                })
+                .Annotation("MySQL:Charset", "utf8mb4");
 
             migrationBuilder.CreateTable(
                 name: "elsa_ai_disclosure_snapshots",
                 columns: table => new
                 {
-                    SessionId = table.Column<string>(type: "character varying(128)", maxLength: 128, nullable: false, collation: "C"),
-                    Digest = table.Column<string>(type: "character varying(64)", maxLength: 64, nullable: false, collation: "C"),
+                    SessionId = table.Column<string>(type: "varchar(128)", maxLength: 128, nullable: false, collation: "utf8mb4_0900_bin"),
+                    Digest = table.Column<string>(type: "varchar(64)", maxLength: 64, nullable: false, collation: "utf8mb4_0900_bin"),
                     Sequence = table.Column<long>(type: "bigint", nullable: false),
                     Size = table.Column<long>(type: "bigint", nullable: false),
-                    SchemaVersion = table.Column<string>(type: "character varying(32)", maxLength: 32, nullable: false, collation: "C"),
-                    Canonical = table.Column<string>(type: "text", nullable: false)
+                    SchemaVersion = table.Column<string>(type: "varchar(32)", maxLength: 32, nullable: false, collation: "utf8mb4_0900_bin"),
+                    Canonical = table.Column<string>(type: "longtext", nullable: false)
                 },
                 constraints: table =>
                 {
@@ -182,20 +193,21 @@ namespace Elsa.AI.Persistence.EntityFrameworkCore.Migrations.AI.PostgreSql
                         principalTable: "elsa_ai_sessions",
                         principalColumn: "SessionId",
                         onDelete: ReferentialAction.Restrict);
-                });
+                })
+                .Annotation("MySQL:Charset", "utf8mb4");
 
             migrationBuilder.CreateTable(
                 name: "elsa_ai_messages",
                 columns: table => new
                 {
-                    SessionId = table.Column<string>(type: "character varying(128)", maxLength: 128, nullable: false, collation: "C"),
-                    MessageId = table.Column<string>(type: "character varying(128)", maxLength: 128, nullable: false, collation: "C"),
+                    SessionId = table.Column<string>(type: "varchar(128)", maxLength: 128, nullable: false, collation: "utf8mb4_0900_bin"),
+                    MessageId = table.Column<string>(type: "varchar(128)", maxLength: 128, nullable: false, collation: "utf8mb4_0900_bin"),
                     Sequence = table.Column<long>(type: "bigint", nullable: false),
-                    Role = table.Column<int>(type: "integer", nullable: false),
-                    Status = table.Column<int>(type: "integer", nullable: false),
-                    StatusReason = table.Column<string>(type: "character varying(32)", maxLength: 32, nullable: true),
-                    SchemaVersion = table.Column<string>(type: "character varying(32)", maxLength: 32, nullable: false, collation: "C"),
-                    Payload = table.Column<string>(type: "text", nullable: false)
+                    Role = table.Column<int>(type: "int", nullable: false),
+                    Status = table.Column<int>(type: "int", nullable: false),
+                    StatusReason = table.Column<string>(type: "varchar(32)", maxLength: 32, nullable: true),
+                    SchemaVersion = table.Column<string>(type: "varchar(32)", maxLength: 32, nullable: false, collation: "utf8mb4_0900_bin"),
+                    Payload = table.Column<string>(type: "longtext", nullable: false)
                 },
                 constraints: table =>
                 {
@@ -206,20 +218,21 @@ namespace Elsa.AI.Persistence.EntityFrameworkCore.Migrations.AI.PostgreSql
                         principalTable: "elsa_ai_sessions",
                         principalColumn: "SessionId",
                         onDelete: ReferentialAction.Restrict);
-                });
+                })
+                .Annotation("MySQL:Charset", "utf8mb4");
 
             migrationBuilder.CreateTable(
                 name: "elsa_ai_proposals",
                 columns: table => new
                 {
-                    ProposalId = table.Column<string>(type: "character varying(128)", maxLength: 128, nullable: false, collation: "C"),
-                    SessionId = table.Column<string>(type: "character varying(128)", maxLength: 128, nullable: false, collation: "C"),
+                    ProposalId = table.Column<string>(type: "varchar(128)", maxLength: 128, nullable: false, collation: "utf8mb4_0900_bin"),
+                    SessionId = table.Column<string>(type: "varchar(128)", maxLength: 128, nullable: false, collation: "utf8mb4_0900_bin"),
                     Sequence = table.Column<long>(type: "bigint", nullable: false),
-                    Status = table.Column<int>(type: "integer", nullable: false),
+                    Status = table.Column<int>(type: "int", nullable: false),
                     ExpiresAtUtcTicks = table.Column<long>(type: "bigint", nullable: true),
                     Version = table.Column<long>(type: "bigint", nullable: false),
-                    SchemaVersion = table.Column<string>(type: "character varying(32)", maxLength: 32, nullable: false, collation: "C"),
-                    Payload = table.Column<string>(type: "text", nullable: false)
+                    SchemaVersion = table.Column<string>(type: "varchar(32)", maxLength: 32, nullable: false, collation: "utf8mb4_0900_bin"),
+                    Payload = table.Column<string>(type: "longtext", nullable: false)
                 },
                 constraints: table =>
                 {
@@ -230,7 +243,8 @@ namespace Elsa.AI.Persistence.EntityFrameworkCore.Migrations.AI.PostgreSql
                         principalTable: "elsa_ai_sessions",
                         principalColumn: "SessionId",
                         onDelete: ReferentialAction.Restrict);
-                });
+                })
+                .Annotation("MySQL:Charset", "utf8mb4");
 
             migrationBuilder.CreateIndex(
                 name: "IX___ElsaDatabaseIdentity_ElsaAI_SchemaVersion",
@@ -303,7 +317,7 @@ namespace Elsa.AI.Persistence.EntityFrameworkCore.Migrations.AI.PostgreSql
                 column: "SchemaVersion");
 
             migrationBuilder.CreateIndex(
-                name: "IX_elsa_ai_sessions_TenantId_ActorId_UpdatedAtUtcTicks_Session~",
+                name: "IX_elsa_ai_sessions_TenantId_ActorId_UpdatedAtUtcTicks_SessionId",
                 table: "elsa_ai_sessions",
                 columns: new[] { "TenantId", "ActorId", "UpdatedAtUtcTicks", "SessionId" });
         }

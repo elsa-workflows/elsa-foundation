@@ -168,8 +168,7 @@ project any more: #1878 retired it, and this module's design-time factories live
 `tools/ef/Elsa.EntityFrameworkCore.Tooling` startup project with every other module's.
 
 The repository pins `dotnet-ef` in `.config/dotnet-tools.json`; run `dotnet tool restore` from
-the repository root. An executable `.tools/dotnet-ef` is an explicit override for an operator
-checkout, while a stale global `dotnet-ef` is never preferred over the repository manifest.
+the repository root.
 
 After a model change, regenerate the module's one `Initial` on all four providers:
 

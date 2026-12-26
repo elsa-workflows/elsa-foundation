@@ -8,6 +8,9 @@ import tempfile
 import unittest
 
 
+PROVIDERS = ("Sqlite", "SqlServer", "PostgreSql", "MySql")
+
+
 class MigrationGeneratorTests(unittest.TestCase):
     def setUp(self):
         self.directory = tempfile.TemporaryDirectory(prefix="elsa-migration-generator-")
@@ -29,7 +32,7 @@ class MigrationGeneratorTests(unittest.TestCase):
             base = self.root / directory
             base.mkdir(parents=True)
             (base / (assembly + ".csproj")).write_text("<Project />")
-            for provider in ("Sqlite", "SqlServer", "PostgreSql", "MySql"):
+            for provider in PROVIDERS:
                 migrations = base / "Migrations" / module / provider
                 migrations.mkdir(parents=True)
                 for name, content in ((module + provider + "DbContextModelSnapshot.cs", "snapshot"),
@@ -58,6 +61,15 @@ if [[ "${1:-}" == "run" ]]; then
 fi
 ''')
         dotnet.chmod(0o755)
+        factories = scripts / "Elsa.EntityFrameworkCore.Tooling/ModuleDesignTimeFactories.cs"
+        factories.parent.mkdir()
+        factories.write_text("".join(f"ModuleDesignTimeFactory<Elsa.{module}{provider}DbContext>\n"
+                                     for module in self.owners for provider in PROVIDERS))
+        # A context that the tooling cannot regenerate.
+        unlisted = self.root / "modules/Other/src/Persistence/EntityFrameworkCore/Migrations/Other/Sqlite/OtherSqliteDbContextModelSnapshot.cs"
+        unlisted.parent.mkdir(parents=True)
+        unlisted.write_text("snapshot")
+        self.originals[unlisted] = "snapshot"
         self.log = self.root / "calls.txt"
         self.environment = {**os.environ, "PATH": str(shim) + os.pathsep + os.environ["PATH"],
                             "ELSA_GENERATOR_RUNTIME_OWNER": self.owners["Runtime"][1],
@@ -84,11 +96,12 @@ fi
         self.assertFalse(any(path.exists() for path in runtime))
         self.assert_preserved([path for path in self.originals if path not in runtime])
 
-    def test_regeneration_without_a_filter_replaces_every_set(self):
+    def test_regeneration_without_a_filter_replaces_every_set_the_tooling_lists(self):
         result = self.run_generator()
         self.assertEqual(0, result.returncode, result.stdout + result.stderr)
         self.assertEqual(8, len(self.additions()))
-        self.assertFalse(any(path.exists() for path in self.originals))
+        kept = [path for path in self.originals if path.exists()]
+        self.assertEqual(["OtherSqliteDbContextModelSnapshot.cs"], [path.name for path in kept])
 
     def test_an_added_migration_targets_only_the_matching_contexts_and_deletes_nothing(self):
         result = self.run_generator("--add", "NextAddition", "WorkflowsDesign.*DbContext")

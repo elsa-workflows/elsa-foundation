@@ -2,7 +2,7 @@
 
 #nullable disable
 
-namespace Elsa.AI.Persistence.EntityFrameworkCore.Migrations.AI.Sqlite
+namespace Elsa.AI.Persistence.EntityFrameworkCore.Migrations.Assistant.SqlServer
 {
     /// <inheritdoc />
     public partial class Initial : Migration
@@ -14,9 +14,9 @@ namespace Elsa.AI.Persistence.EntityFrameworkCore.Migrations.AI.Sqlite
                 name: "__ElsaDatabaseIdentity_ElsaAI",
                 columns: table => new
                 {
-                    Id = table.Column<int>(type: "INTEGER", nullable: false),
-                    DatabaseIdentity = table.Column<string>(type: "TEXT", maxLength: 64, nullable: false),
-                    SchemaVersion = table.Column<string>(type: "TEXT", maxLength: 32, nullable: false)
+                    Id = table.Column<int>(type: "int", nullable: false),
+                    DatabaseIdentity = table.Column<string>(type: "nvarchar(64)", maxLength: 64, nullable: false),
+                    SchemaVersion = table.Column<string>(type: "nvarchar(32)", maxLength: 32, nullable: false, collation: "Latin1_General_100_BIN2")
                 },
                 constraints: table =>
                 {
@@ -27,16 +27,16 @@ namespace Elsa.AI.Persistence.EntityFrameworkCore.Migrations.AI.Sqlite
                 name: "__ElsaSchemaFinalization_ElsaAI",
                 columns: table => new
                 {
-                    Family = table.Column<string>(type: "TEXT", maxLength: 128, nullable: false),
-                    SchemaVersion = table.Column<string>(type: "TEXT", maxLength: 32, nullable: false),
-                    DatabaseIdentity = table.Column<string>(type: "TEXT", maxLength: 64, nullable: false),
-                    Revision = table.Column<long>(type: "INTEGER", nullable: false),
-                    FinalizedVersion = table.Column<string>(type: "TEXT", maxLength: 32, nullable: false),
-                    IntentJson = table.Column<string>(type: "TEXT", nullable: true),
-                    HoldsJson = table.Column<string>(type: "TEXT", nullable: false),
-                    HistoryJson = table.Column<string>(type: "TEXT", nullable: false),
-                    FinishJson = table.Column<string>(type: "TEXT", nullable: true),
-                    FinishHistoryJson = table.Column<string>(type: "TEXT", nullable: false)
+                    Family = table.Column<string>(type: "nvarchar(128)", maxLength: 128, nullable: false, collation: "Latin1_General_100_BIN2"),
+                    SchemaVersion = table.Column<string>(type: "nvarchar(32)", maxLength: 32, nullable: false, collation: "Latin1_General_100_BIN2"),
+                    DatabaseIdentity = table.Column<string>(type: "nvarchar(64)", maxLength: 64, nullable: false),
+                    Revision = table.Column<long>(type: "bigint", nullable: false),
+                    FinalizedVersion = table.Column<string>(type: "nvarchar(32)", maxLength: 32, nullable: false),
+                    IntentJson = table.Column<string>(type: "nvarchar(max)", nullable: true),
+                    HoldsJson = table.Column<string>(type: "nvarchar(max)", nullable: false),
+                    HistoryJson = table.Column<string>(type: "nvarchar(max)", nullable: false),
+                    FinishJson = table.Column<string>(type: "nvarchar(max)", nullable: true),
+                    FinishHistoryJson = table.Column<string>(type: "nvarchar(max)", nullable: false)
                 },
                 constraints: table =>
                 {
@@ -47,14 +47,14 @@ namespace Elsa.AI.Persistence.EntityFrameworkCore.Migrations.AI.Sqlite
                 name: "elsa_ai_audit",
                 columns: table => new
                 {
-                    Sequence = table.Column<long>(type: "INTEGER", nullable: false),
-                    EventId = table.Column<string>(type: "TEXT", maxLength: 128, nullable: false),
-                    Kind = table.Column<int>(type: "INTEGER", nullable: false),
-                    SessionId = table.Column<string>(type: "TEXT", maxLength: 128, nullable: true),
-                    ActorId = table.Column<string>(type: "TEXT", maxLength: 256, nullable: true),
-                    CreatedAtUtcTicks = table.Column<long>(type: "INTEGER", nullable: false),
-                    SchemaVersion = table.Column<string>(type: "TEXT", maxLength: 32, nullable: false),
-                    Payload = table.Column<string>(type: "TEXT", nullable: false)
+                    Sequence = table.Column<long>(type: "bigint", nullable: false),
+                    EventId = table.Column<string>(type: "nvarchar(128)", maxLength: 128, nullable: false),
+                    Kind = table.Column<int>(type: "int", nullable: false),
+                    SessionId = table.Column<string>(type: "nvarchar(128)", maxLength: 128, nullable: true, collation: "Latin1_General_100_BIN2"),
+                    ActorId = table.Column<string>(type: "nvarchar(256)", maxLength: 256, nullable: true, collation: "Latin1_General_100_BIN2"),
+                    CreatedAtUtcTicks = table.Column<long>(type: "bigint", nullable: false),
+                    SchemaVersion = table.Column<string>(type: "nvarchar(32)", maxLength: 32, nullable: false, collation: "Latin1_General_100_BIN2"),
+                    Payload = table.Column<string>(type: "nvarchar(max)", nullable: false)
                 },
                 constraints: table =>
                 {
@@ -65,10 +65,10 @@ namespace Elsa.AI.Persistence.EntityFrameworkCore.Migrations.AI.Sqlite
                 name: "elsa_ai_audit_owners",
                 columns: table => new
                 {
-                    SessionId = table.Column<string>(type: "TEXT", maxLength: 128, nullable: false),
-                    ActorId = table.Column<string>(type: "TEXT", maxLength: 256, nullable: false),
-                    TenantId = table.Column<string>(type: "TEXT", maxLength: 256, nullable: false),
-                    SchemaVersion = table.Column<string>(type: "TEXT", maxLength: 32, nullable: false)
+                    SessionId = table.Column<string>(type: "nvarchar(128)", maxLength: 128, nullable: false, collation: "Latin1_General_100_BIN2"),
+                    ActorId = table.Column<string>(type: "nvarchar(256)", maxLength: 256, nullable: false, collation: "Latin1_General_100_BIN2"),
+                    TenantId = table.Column<string>(type: "nvarchar(256)", maxLength: 256, nullable: false, collation: "Latin1_General_100_BIN2"),
+                    SchemaVersion = table.Column<string>(type: "nvarchar(32)", maxLength: 32, nullable: false, collation: "Latin1_General_100_BIN2")
                 },
                 constraints: table =>
                 {
@@ -79,9 +79,9 @@ namespace Elsa.AI.Persistence.EntityFrameworkCore.Migrations.AI.Sqlite
                 name: "elsa_ai_audit_sequence",
                 columns: table => new
                 {
-                    Id = table.Column<int>(type: "INTEGER", nullable: false),
-                    Last = table.Column<long>(type: "INTEGER", nullable: false),
-                    SchemaVersion = table.Column<string>(type: "TEXT", maxLength: 32, nullable: false)
+                    Id = table.Column<int>(type: "int", nullable: false),
+                    Last = table.Column<long>(type: "bigint", nullable: false),
+                    SchemaVersion = table.Column<string>(type: "nvarchar(32)", maxLength: 32, nullable: false, collation: "Latin1_General_100_BIN2")
                 },
                 constraints: table =>
                 {
@@ -92,26 +92,26 @@ namespace Elsa.AI.Persistence.EntityFrameworkCore.Migrations.AI.Sqlite
                 name: "elsa_ai_sessions",
                 columns: table => new
                 {
-                    SessionId = table.Column<string>(type: "TEXT", maxLength: 128, nullable: false),
-                    TenantId = table.Column<string>(type: "TEXT", maxLength: 256, nullable: false),
-                    ActorId = table.Column<string>(type: "TEXT", maxLength: 256, nullable: false),
-                    Workspace = table.Column<string>(type: "TEXT", maxLength: 256, nullable: true),
-                    Title = table.Column<string>(type: "TEXT", nullable: true),
-                    Status = table.Column<int>(type: "INTEGER", nullable: false),
-                    UpdatedAtUtcTicks = table.Column<long>(type: "INTEGER", nullable: false),
-                    ExpiresAtUtcTicks = table.Column<long>(type: "INTEGER", nullable: true),
-                    PolicyRevision = table.Column<long>(type: "INTEGER", nullable: true),
-                    ContinuedFrom = table.Column<string>(type: "TEXT", maxLength: 128, nullable: true),
-                    LimitReached = table.Column<string>(type: "TEXT", maxLength: 32, nullable: true),
-                    OwnerToken = table.Column<string>(type: "TEXT", maxLength: 128, nullable: false),
-                    Fence = table.Column<long>(type: "INTEGER", nullable: false),
-                    LeaseExpiresAtUtcTicks = table.Column<long>(type: "INTEGER", nullable: true),
-                    Version = table.Column<long>(type: "INTEGER", nullable: false),
-                    NextSequence = table.Column<long>(type: "INTEGER", nullable: false),
-                    SchemaVersion = table.Column<string>(type: "TEXT", maxLength: 32, nullable: false),
-                    Payload = table.Column<string>(type: "TEXT", nullable: false),
-                    PausedTurnPayload = table.Column<string>(type: "TEXT", nullable: true),
-                    PendingAuditsPayload = table.Column<string>(type: "TEXT", nullable: true)
+                    SessionId = table.Column<string>(type: "nvarchar(128)", maxLength: 128, nullable: false, collation: "Latin1_General_100_BIN2"),
+                    TenantId = table.Column<string>(type: "nvarchar(256)", maxLength: 256, nullable: false, collation: "Latin1_General_100_BIN2"),
+                    ActorId = table.Column<string>(type: "nvarchar(256)", maxLength: 256, nullable: false, collation: "Latin1_General_100_BIN2"),
+                    Workspace = table.Column<string>(type: "nvarchar(256)", maxLength: 256, nullable: true, collation: "Latin1_General_100_BIN2"),
+                    Title = table.Column<string>(type: "nvarchar(max)", nullable: true),
+                    Status = table.Column<int>(type: "int", nullable: false),
+                    UpdatedAtUtcTicks = table.Column<long>(type: "bigint", nullable: false),
+                    ExpiresAtUtcTicks = table.Column<long>(type: "bigint", nullable: true),
+                    PolicyRevision = table.Column<long>(type: "bigint", nullable: true),
+                    ContinuedFrom = table.Column<string>(type: "nvarchar(128)", maxLength: 128, nullable: true),
+                    LimitReached = table.Column<string>(type: "nvarchar(32)", maxLength: 32, nullable: true),
+                    OwnerToken = table.Column<string>(type: "nvarchar(128)", maxLength: 128, nullable: false, collation: "Latin1_General_100_BIN2"),
+                    Fence = table.Column<long>(type: "bigint", nullable: false),
+                    LeaseExpiresAtUtcTicks = table.Column<long>(type: "bigint", nullable: true),
+                    Version = table.Column<long>(type: "bigint", nullable: false),
+                    NextSequence = table.Column<long>(type: "bigint", nullable: false),
+                    SchemaVersion = table.Column<string>(type: "nvarchar(32)", maxLength: 32, nullable: false, collation: "Latin1_General_100_BIN2"),
+                    Payload = table.Column<string>(type: "nvarchar(max)", nullable: false),
+                    PausedTurnPayload = table.Column<string>(type: "nvarchar(max)", nullable: true),
+                    PendingAuditsPayload = table.Column<string>(type: "nvarchar(max)", nullable: true)
                 },
                 constraints: table =>
                 {
@@ -122,13 +122,13 @@ namespace Elsa.AI.Persistence.EntityFrameworkCore.Migrations.AI.Sqlite
                 name: "elsa_ai_call_keys",
                 columns: table => new
                 {
-                    SessionId = table.Column<string>(type: "TEXT", maxLength: 128, nullable: false),
-                    Kind = table.Column<string>(type: "TEXT", maxLength: 32, nullable: false),
-                    KeyHash = table.Column<string>(type: "TEXT", maxLength: 64, nullable: false),
-                    Key = table.Column<string>(type: "TEXT", nullable: false),
-                    Value = table.Column<string>(type: "TEXT", nullable: false),
-                    Sequence = table.Column<long>(type: "INTEGER", nullable: false),
-                    SchemaVersion = table.Column<string>(type: "TEXT", maxLength: 32, nullable: false)
+                    SessionId = table.Column<string>(type: "nvarchar(128)", maxLength: 128, nullable: false, collation: "Latin1_General_100_BIN2"),
+                    Kind = table.Column<string>(type: "nvarchar(32)", maxLength: 32, nullable: false, collation: "Latin1_General_100_BIN2"),
+                    KeyHash = table.Column<string>(type: "nvarchar(64)", maxLength: 64, nullable: false, collation: "Latin1_General_100_BIN2"),
+                    Key = table.Column<string>(type: "nvarchar(max)", nullable: false),
+                    Value = table.Column<string>(type: "nvarchar(max)", nullable: false),
+                    Sequence = table.Column<long>(type: "bigint", nullable: false),
+                    SchemaVersion = table.Column<string>(type: "nvarchar(32)", maxLength: 32, nullable: false, collation: "Latin1_General_100_BIN2")
                 },
                 constraints: table =>
                 {
@@ -145,11 +145,11 @@ namespace Elsa.AI.Persistence.EntityFrameworkCore.Migrations.AI.Sqlite
                 name: "elsa_ai_context",
                 columns: table => new
                 {
-                    SessionId = table.Column<string>(type: "TEXT", maxLength: 128, nullable: false),
-                    AttachmentKey = table.Column<string>(type: "TEXT", maxLength: 64, nullable: false),
-                    Sequence = table.Column<long>(type: "INTEGER", nullable: false),
-                    SchemaVersion = table.Column<string>(type: "TEXT", maxLength: 32, nullable: false),
-                    Payload = table.Column<string>(type: "TEXT", nullable: false)
+                    SessionId = table.Column<string>(type: "nvarchar(128)", maxLength: 128, nullable: false, collation: "Latin1_General_100_BIN2"),
+                    AttachmentKey = table.Column<string>(type: "nvarchar(64)", maxLength: 64, nullable: false, collation: "Latin1_General_100_BIN2"),
+                    Sequence = table.Column<long>(type: "bigint", nullable: false),
+                    SchemaVersion = table.Column<string>(type: "nvarchar(32)", maxLength: 32, nullable: false, collation: "Latin1_General_100_BIN2"),
+                    Payload = table.Column<string>(type: "nvarchar(max)", nullable: false)
                 },
                 constraints: table =>
                 {
@@ -166,12 +166,12 @@ namespace Elsa.AI.Persistence.EntityFrameworkCore.Migrations.AI.Sqlite
                 name: "elsa_ai_disclosure_snapshots",
                 columns: table => new
                 {
-                    SessionId = table.Column<string>(type: "TEXT", maxLength: 128, nullable: false),
-                    Digest = table.Column<string>(type: "TEXT", maxLength: 64, nullable: false),
-                    Sequence = table.Column<long>(type: "INTEGER", nullable: false),
-                    Size = table.Column<long>(type: "INTEGER", nullable: false),
-                    SchemaVersion = table.Column<string>(type: "TEXT", maxLength: 32, nullable: false),
-                    Canonical = table.Column<string>(type: "TEXT", nullable: false)
+                    SessionId = table.Column<string>(type: "nvarchar(128)", maxLength: 128, nullable: false, collation: "Latin1_General_100_BIN2"),
+                    Digest = table.Column<string>(type: "nvarchar(64)", maxLength: 64, nullable: false, collation: "Latin1_General_100_BIN2"),
+                    Sequence = table.Column<long>(type: "bigint", nullable: false),
+                    Size = table.Column<long>(type: "bigint", nullable: false),
+                    SchemaVersion = table.Column<string>(type: "nvarchar(32)", maxLength: 32, nullable: false, collation: "Latin1_General_100_BIN2"),
+                    Canonical = table.Column<string>(type: "nvarchar(max)", nullable: false)
                 },
                 constraints: table =>
                 {
@@ -188,14 +188,14 @@ namespace Elsa.AI.Persistence.EntityFrameworkCore.Migrations.AI.Sqlite
                 name: "elsa_ai_messages",
                 columns: table => new
                 {
-                    SessionId = table.Column<string>(type: "TEXT", maxLength: 128, nullable: false),
-                    MessageId = table.Column<string>(type: "TEXT", maxLength: 128, nullable: false),
-                    Sequence = table.Column<long>(type: "INTEGER", nullable: false),
-                    Role = table.Column<int>(type: "INTEGER", nullable: false),
-                    Status = table.Column<int>(type: "INTEGER", nullable: false),
-                    StatusReason = table.Column<string>(type: "TEXT", maxLength: 32, nullable: true),
-                    SchemaVersion = table.Column<string>(type: "TEXT", maxLength: 32, nullable: false),
-                    Payload = table.Column<string>(type: "TEXT", nullable: false)
+                    SessionId = table.Column<string>(type: "nvarchar(128)", maxLength: 128, nullable: false, collation: "Latin1_General_100_BIN2"),
+                    MessageId = table.Column<string>(type: "nvarchar(128)", maxLength: 128, nullable: false, collation: "Latin1_General_100_BIN2"),
+                    Sequence = table.Column<long>(type: "bigint", nullable: false),
+                    Role = table.Column<int>(type: "int", nullable: false),
+                    Status = table.Column<int>(type: "int", nullable: false),
+                    StatusReason = table.Column<string>(type: "nvarchar(32)", maxLength: 32, nullable: true),
+                    SchemaVersion = table.Column<string>(type: "nvarchar(32)", maxLength: 32, nullable: false, collation: "Latin1_General_100_BIN2"),
+                    Payload = table.Column<string>(type: "nvarchar(max)", nullable: false)
                 },
                 constraints: table =>
                 {
@@ -212,14 +212,14 @@ namespace Elsa.AI.Persistence.EntityFrameworkCore.Migrations.AI.Sqlite
                 name: "elsa_ai_proposals",
                 columns: table => new
                 {
-                    ProposalId = table.Column<string>(type: "TEXT", maxLength: 128, nullable: false),
-                    SessionId = table.Column<string>(type: "TEXT", maxLength: 128, nullable: false),
-                    Sequence = table.Column<long>(type: "INTEGER", nullable: false),
-                    Status = table.Column<int>(type: "INTEGER", nullable: false),
-                    ExpiresAtUtcTicks = table.Column<long>(type: "INTEGER", nullable: true),
-                    Version = table.Column<long>(type: "INTEGER", nullable: false),
-                    SchemaVersion = table.Column<string>(type: "TEXT", maxLength: 32, nullable: false),
-                    Payload = table.Column<string>(type: "TEXT", nullable: false)
+                    ProposalId = table.Column<string>(type: "nvarchar(128)", maxLength: 128, nullable: false, collation: "Latin1_General_100_BIN2"),
+                    SessionId = table.Column<string>(type: "nvarchar(128)", maxLength: 128, nullable: false, collation: "Latin1_General_100_BIN2"),
+                    Sequence = table.Column<long>(type: "bigint", nullable: false),
+                    Status = table.Column<int>(type: "int", nullable: false),
+                    ExpiresAtUtcTicks = table.Column<long>(type: "bigint", nullable: true),
+                    Version = table.Column<long>(type: "bigint", nullable: false),
+                    SchemaVersion = table.Column<string>(type: "nvarchar(32)", maxLength: 32, nullable: false, collation: "Latin1_General_100_BIN2"),
+                    Payload = table.Column<string>(type: "nvarchar(max)", nullable: false)
                 },
                 constraints: table =>
                 {

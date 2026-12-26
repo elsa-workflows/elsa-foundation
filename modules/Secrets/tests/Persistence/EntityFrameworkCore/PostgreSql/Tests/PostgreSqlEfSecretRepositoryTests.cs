@@ -270,7 +270,6 @@ public sealed class PostgreSqlEfSecretRepositoryTests(PostgresContainerFixture f
         return new SecretsPostgreSqlDbContext(builder.Options);
     }
 
-    /// <summary>A context with the model builds from before the schema-version stamp had, to write rows the way they did.</summary>
     private static DbContextOptionsBuilder<SecretsPostgreSqlDbContext> Options(string connectionString) =>
         new DbContextOptionsBuilder<SecretsPostgreSqlDbContext>()
             .UseNpgsql(connectionString, npgsql => npgsql

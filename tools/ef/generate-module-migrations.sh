@@ -32,6 +32,7 @@ fi
 filter="${1:-.*}"
 [[ "$filter" != --* && $# -le 1 ]] || usage
 tooling="tools/ef/Elsa.EntityFrameworkCore.Tooling/Elsa.EntityFrameworkCore.Tooling.csproj"
+factories="tools/ef/Elsa.EntityFrameworkCore.Tooling/ModuleDesignTimeFactories.cs"
 configuration="${ELSA_EF_CONFIGURATION:-Release}"
 module_roots=(engine/src foundation/*/src modules/*/src)
 
@@ -63,10 +64,11 @@ quietly() {
 }
 
 # Old migrations can stop the tooling from building, so find the matching sets by snapshot name
-# and delete them before the first build.
+# and delete them before the first build. A context without a design-time factory can't be regenerated, so it stays.
 if [[ "$mode" == "regenerate" ]]; then
   while IFS= read -r snapshot; do
-    if [[ "$(basename "$snapshot" ModelSnapshot.cs)" =~ ^($filter)$ ]]; then rm -rf "$(dirname "$snapshot")"; fi
+    context="$(basename "$snapshot" ModelSnapshot.cs)"
+    if [[ "$context" =~ ^($filter)$ ]] && grep -q "\.$context>" "$factories"; then rm -rf "$(dirname "$snapshot")"; fi
   done < <(find "${module_roots[@]}" -name '*ModelSnapshot.cs' -path '*/EntityFrameworkCore/Migrations/*' -not -path '*/obj/*')
 fi
 

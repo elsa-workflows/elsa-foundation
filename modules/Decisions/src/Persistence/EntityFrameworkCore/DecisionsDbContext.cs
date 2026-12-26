@@ -4,7 +4,7 @@ using Microsoft.EntityFrameworkCore;
 namespace Elsa.Decisions.Persistence.EntityFrameworkCore;
 
 /// <summary>Optional Decisions-owned context. Applications can install the model in their own context.</summary>
-internal abstract class DecisionsDbContext : DbContext
+public abstract class DecisionsDbContext : DbContext
 {
     protected DecisionsDbContext(DbContextOptions options) : base(options) { }
     protected override void OnModelCreating(ModelBuilder modelBuilder)

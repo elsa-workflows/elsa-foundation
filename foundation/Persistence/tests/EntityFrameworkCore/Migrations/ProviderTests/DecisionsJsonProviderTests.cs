@@ -23,8 +23,6 @@ public sealed class DecisionsJsonProviderTests
     private const string Actor = "json-actor";
     private const string Raw = """{ "OrderID":9007199254740993, "amount":1.00, "nil":null, "text":"\u0061 <+>", "Nested": { "Upper":2 } }""";
     private const string RawActual = """[ null, 1.0, { "ActualID":9007199254740993, "text":"\u0041 <+>" } ]""";
-    private static readonly Type ContextType = typeof(DecisionsEfModule).Assembly.GetType(
-        "Elsa.Decisions.Persistence.EntityFrameworkCore.DecisionsDbContext", throwOnError: true)!;
 
     [SkippableFact]
     public Task PostgreSql_case_and_receipt_data_remain_raw_across_fresh_contexts_replay_and_tenants() =>
@@ -156,7 +154,7 @@ public sealed class DecisionsJsonProviderTests
         }
     }
 
-    private static DbContext Database(IServiceProvider services) => (DbContext)services.GetRequiredService(ContextType);
+    private static DbContext Database(IServiceProvider services) => services.GetRequiredService<DecisionsDbContext>();
 
     private static JsonElement Snapshot(string raw)
     {

@@ -27,6 +27,7 @@
     <ProjectReference Include="..\..\..\engine\src\Persistence\Schema\EntityFrameworkCore\Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.csproj" />
     <ProjectReference Include="..\..\..\foundation\Cluster\src\EntityFrameworkCore\Elsa.Cluster.EntityFrameworkCore.csproj" />
     <ProjectReference Include="..\..\..\modules\Connections\src\Persistence\EntityFrameworkCore\Elsa.Connections.Persistence.EntityFrameworkCore.csproj" />
+    <ProjectReference Include="..\..\..\modules\Dashboard\src\Persistence\EntityFrameworkCore\Elsa.Studio.Dashboard.Persistence.EntityFrameworkCore.csproj" />
     <ProjectReference Include="..\..\..\modules\Decisions\src\Persistence\EntityFrameworkCore\Elsa.Decisions.Persistence.EntityFrameworkCore.csproj" />
     <ProjectReference Include="..\..\..\modules\Elsa3\src\Activities\Design\Import\Persistence\EntityFrameworkCore\Elsa3.Activities.Design.Import.Persistence.EntityFrameworkCore.csproj" />
     <ProjectReference Include="..\..\..\modules\Diagnostics.OpenTelemetry\src\Persistence\EntityFrameworkCore\Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.csproj" />

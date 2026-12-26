@@ -9,6 +9,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Migrations;
+using Microsoft.EntityFrameworkCore.Migrations.Operations;
 using Microsoft.EntityFrameworkCore.Metadata;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
@@ -43,13 +44,21 @@ public sealed class ModuleMigrationTests : IDisposable
                 $"{type.Name} must have the one migration Initial, not [{string.Join(", ", migrations.Migrations.Keys)}]. {regenerate} {type.Name}");
             Assert.False(context.Database.HasPendingModelChanges(), $"{type.Name} has model changes without a migration. {regenerate} {type.Name}");
 
-            // The snapshot and the migration can be merged separately, so the migration must describe the model as well.
-            var target = migrations.CreateMigration(migrations.Migrations.Values.Single(), context.Database.ProviderName!).TargetModel;
-            var described = context.GetService<IModelRuntimeInitializer>().Initialize(target, designTime: true);
-            Assert.False(context.GetService<IMigrationsModelDiffer>().HasDifferences(
-                    described.GetRelationalModel(), context.GetService<IDesignTimeModel>().Model.GetRelationalModel()),
-                $"{type.Name}: its migration does not describe its model. {regenerate} {type.Name}");
+            // The snapshot, the migration and the model beside it can be merged separately, so the migration itself must
+            // create what the model describes.
+            var migration = migrations.CreateMigration(migrations.Migrations.Values.Single(), context.Database.ProviderName!);
+            var described = context.GetService<IModelRuntimeInitializer>().Initialize(migration.TargetModel, designTime: true);
+            var model = context.GetService<IDesignTimeModel>().Model;
+            var expected = context.GetService<IMigrationsModelDiffer>().GetDifferences(null, model.GetRelationalModel());
+            Assert.True(Sql(context, expected, model) == Sql(context, migration.UpOperations, described),
+                $"{type.Name}: its migration does not create what its model describes. {regenerate} {type.Name}");
         }
+
+        // MySQL's provider repeats an AUTO_INCREMENT that the column's type already names; tools/ef/strip-provider-calls.sh
+        // takes the repetition out of the migration.
+        static string Sql(DbContext context, IReadOnlyList<MigrationOperation> operations, IModel model) =>
+            string.Join("\n", context.GetService<IMigrationsSqlGenerator>().Generate(operations, model).Select(command => command.CommandText))
+                .Replace("AUTO_INCREMENT NOT NULL AUTO_INCREMENT", "AUTO_INCREMENT NOT NULL", StringComparison.Ordinal);
     }
 
     /// <summary>

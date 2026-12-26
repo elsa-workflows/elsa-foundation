@@ -53,6 +53,7 @@ public sealed class UsesEfModuleGuardTests
         ("IdentityIamEntityFrameworkCore", ["Identity.Iam"], true),
         ("IdentityProviderConfigurationEntityFrameworkCore", ["Identity.ProviderConfiguration"], true),
         ("SecretsEntityFrameworkCore", ["Secrets"], true),
+        ("StudioDashboardEntityFrameworkCore", ["Studio.Dashboard"], true),
         ("StudioPreferencesEntityFrameworkCore", ["Studio.Preferences"], true),
         ("WorkflowsDashboardPortfolioEntityFrameworkCore", ["Workflows.Design", "Workflows.Runtime"], false),
         ("WorkflowsDesignEntityFrameworkCore", ["Workflows.Design"], true),

@@ -53,23 +53,23 @@ static Elsa.AI.Persistence.EntityFrameworkCore.DependencyInjection.AssistantEnti
 static Elsa.AI.Persistence.EntityFrameworkCore.DependencyInjection.AssistantEntityFrameworkCoreRegistration.AddAssistantStores<TContext>(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services, System.TimeSpan? leaseDuration = null) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
 static readonly Elsa.AI.Persistence.EntityFrameworkCore.AssistantEfModule.Chain -> Elsa.Persistence.EntityFramework.EfSchemaChain!
 virtual Elsa.AI.Persistence.EntityFrameworkCore.AssistantEntityFrameworkCoreFeature.ConfigureServices(Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> void
-Elsa.AI.Persistence.EntityFrameworkCore.Migrations.AI.MySql.Initial
-Elsa.AI.Persistence.EntityFrameworkCore.Migrations.AI.MySql.Initial.Initial() -> void
-Elsa.AI.Persistence.EntityFrameworkCore.Migrations.AI.PostgreSql.Initial
-Elsa.AI.Persistence.EntityFrameworkCore.Migrations.AI.PostgreSql.Initial.Initial() -> void
-Elsa.AI.Persistence.EntityFrameworkCore.Migrations.AI.SqlServer.Initial
-Elsa.AI.Persistence.EntityFrameworkCore.Migrations.AI.SqlServer.Initial.Initial() -> void
-Elsa.AI.Persistence.EntityFrameworkCore.Migrations.AI.Sqlite.Initial
-Elsa.AI.Persistence.EntityFrameworkCore.Migrations.AI.Sqlite.Initial.Initial() -> void
-~override Elsa.AI.Persistence.EntityFrameworkCore.Migrations.AI.MySql.Initial.BuildTargetModel(Microsoft.EntityFrameworkCore.ModelBuilder modelBuilder) -> void
-~override Elsa.AI.Persistence.EntityFrameworkCore.Migrations.AI.MySql.Initial.Down(Microsoft.EntityFrameworkCore.Migrations.MigrationBuilder migrationBuilder) -> void
-~override Elsa.AI.Persistence.EntityFrameworkCore.Migrations.AI.MySql.Initial.Up(Microsoft.EntityFrameworkCore.Migrations.MigrationBuilder migrationBuilder) -> void
-~override Elsa.AI.Persistence.EntityFrameworkCore.Migrations.AI.PostgreSql.Initial.BuildTargetModel(Microsoft.EntityFrameworkCore.ModelBuilder modelBuilder) -> void
-~override Elsa.AI.Persistence.EntityFrameworkCore.Migrations.AI.PostgreSql.Initial.Down(Microsoft.EntityFrameworkCore.Migrations.MigrationBuilder migrationBuilder) -> void
-~override Elsa.AI.Persistence.EntityFrameworkCore.Migrations.AI.PostgreSql.Initial.Up(Microsoft.EntityFrameworkCore.Migrations.MigrationBuilder migrationBuilder) -> void
-~override Elsa.AI.Persistence.EntityFrameworkCore.Migrations.AI.SqlServer.Initial.BuildTargetModel(Microsoft.EntityFrameworkCore.ModelBuilder modelBuilder) -> void
-~override Elsa.AI.Persistence.EntityFrameworkCore.Migrations.AI.SqlServer.Initial.Down(Microsoft.EntityFrameworkCore.Migrations.MigrationBuilder migrationBuilder) -> void
-~override Elsa.AI.Persistence.EntityFrameworkCore.Migrations.AI.SqlServer.Initial.Up(Microsoft.EntityFrameworkCore.Migrations.MigrationBuilder migrationBuilder) -> void
-~override Elsa.AI.Persistence.EntityFrameworkCore.Migrations.AI.Sqlite.Initial.BuildTargetModel(Microsoft.EntityFrameworkCore.ModelBuilder modelBuilder) -> void
-~override Elsa.AI.Persistence.EntityFrameworkCore.Migrations.AI.Sqlite.Initial.Down(Microsoft.EntityFrameworkCore.Migrations.MigrationBuilder migrationBuilder) -> void
-~override Elsa.AI.Persistence.EntityFrameworkCore.Migrations.AI.Sqlite.Initial.Up(Microsoft.EntityFrameworkCore.Migrations.MigrationBuilder migrationBuilder) -> void
+Elsa.AI.Persistence.EntityFrameworkCore.Migrations.Assistant.MySql.Initial
+Elsa.AI.Persistence.EntityFrameworkCore.Migrations.Assistant.MySql.Initial.Initial() -> void
+Elsa.AI.Persistence.EntityFrameworkCore.Migrations.Assistant.PostgreSql.Initial
+Elsa.AI.Persistence.EntityFrameworkCore.Migrations.Assistant.PostgreSql.Initial.Initial() -> void
+Elsa.AI.Persistence.EntityFrameworkCore.Migrations.Assistant.SqlServer.Initial
+Elsa.AI.Persistence.EntityFrameworkCore.Migrations.Assistant.SqlServer.Initial.Initial() -> void
+Elsa.AI.Persistence.EntityFrameworkCore.Migrations.Assistant.Sqlite.Initial
+Elsa.AI.Persistence.EntityFrameworkCore.Migrations.Assistant.Sqlite.Initial.Initial() -> void
+~override Elsa.AI.Persistence.EntityFrameworkCore.Migrations.Assistant.MySql.Initial.BuildTargetModel(Microsoft.EntityFrameworkCore.ModelBuilder modelBuilder) -> void
+~override Elsa.AI.Persistence.EntityFrameworkCore.Migrations.Assistant.MySql.Initial.Down(Microsoft.EntityFrameworkCore.Migrations.MigrationBuilder migrationBuilder) -> void
+~override Elsa.AI.Persistence.EntityFrameworkCore.Migrations.Assistant.MySql.Initial.Up(Microsoft.EntityFrameworkCore.Migrations.MigrationBuilder migrationBuilder) -> void
+~override Elsa.AI.Persistence.EntityFrameworkCore.Migrations.Assistant.PostgreSql.Initial.BuildTargetModel(Microsoft.EntityFrameworkCore.ModelBuilder modelBuilder) -> void
+~override Elsa.AI.Persistence.EntityFrameworkCore.Migrations.Assistant.PostgreSql.Initial.Down(Microsoft.EntityFrameworkCore.Migrations.MigrationBuilder migrationBuilder) -> void
+~override Elsa.AI.Persistence.EntityFrameworkCore.Migrations.Assistant.PostgreSql.Initial.Up(Microsoft.EntityFrameworkCore.Migrations.MigrationBuilder migrationBuilder) -> void
+~override Elsa.AI.Persistence.EntityFrameworkCore.Migrations.Assistant.SqlServer.Initial.BuildTargetModel(Microsoft.EntityFrameworkCore.ModelBuilder modelBuilder) -> void
+~override Elsa.AI.Persistence.EntityFrameworkCore.Migrations.Assistant.SqlServer.Initial.Down(Microsoft.EntityFrameworkCore.Migrations.MigrationBuilder migrationBuilder) -> void
+~override Elsa.AI.Persistence.EntityFrameworkCore.Migrations.Assistant.SqlServer.Initial.Up(Microsoft.EntityFrameworkCore.Migrations.MigrationBuilder migrationBuilder) -> void
+~override Elsa.AI.Persistence.EntityFrameworkCore.Migrations.Assistant.Sqlite.Initial.BuildTargetModel(Microsoft.EntityFrameworkCore.ModelBuilder modelBuilder) -> void
+~override Elsa.AI.Persistence.EntityFrameworkCore.Migrations.Assistant.Sqlite.Initial.Down(Microsoft.EntityFrameworkCore.Migrations.MigrationBuilder migrationBuilder) -> void
+~override Elsa.AI.Persistence.EntityFrameworkCore.Migrations.Assistant.Sqlite.Initial.Up(Microsoft.EntityFrameworkCore.Migrations.MigrationBuilder migrationBuilder) -> void

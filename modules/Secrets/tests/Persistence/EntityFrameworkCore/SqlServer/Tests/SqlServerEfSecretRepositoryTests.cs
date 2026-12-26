@@ -183,7 +183,6 @@ public sealed class SqlServerEfSecretRepositoryTests(SqlServerContainerFixture f
 
     private static SecretsSqlServerDbContext CreateContext(string connectionString) => new(Options(connectionString).Options);
 
-    /// <summary>A context with the model builds from before the schema-version stamp had, to write rows the way they did.</summary>
     private static DbContextOptionsBuilder<SecretsSqlServerDbContext> Options(string connectionString) =>
         new DbContextOptionsBuilder<SecretsSqlServerDbContext>()
             .UseSqlServer(connectionString, sqlServer => sqlServer
