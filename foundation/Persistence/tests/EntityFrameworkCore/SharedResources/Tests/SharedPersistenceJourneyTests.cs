@@ -121,16 +121,20 @@ public sealed class SharedPersistenceJourneyTests(PostgreSqlTargetFixture target
         var client = host.Process.Client;
         await SignInAsync(client);
         // The run waits, so it still needs the version it started from.
-        var old = await SubmitAsync(client, $"versions-{Guid.NewGuid():N}",
-            ActivityNode(await ActivityVersionIdAsync(client, "Elsa.Delay"), "01:00:00", "Duration"));
+        var delayId = await ActivityVersionIdAsync(client, "Elsa.Delay");
+        var old = await SubmitAsync(client, $"versions-{Guid.NewGuid():N}", ActivityNode(delayId, "01:00:00", "Duration"));
         var published = await PostAsync(client, $"publishing/workflows/{old}/publish", new { });
         var started = await PostAsync(client, $"runtime/workflows/executables/{Required(published, "artifactId")}/execute",
             new { sourceReferenceId = Required(published, "sourceReferenceId") });
         await AssertRefusedAsync("latest version");
 
-        var restored = await PostAsync(client, $"design/workflows/versions/{old}/restore", new { });
-        Assert.Equal("2.0.0", Required(restored, "version"));
+        var definitionId = Required(await GetAsync(client, $"design/workflows/versions/{old}"), "definition", "id");
+        await PostAsync(client, "design/workflows/versions/ingest",
+            new { definitionId, state = WorkflowState(ActivityNode(delayId, "02:00:00", "Duration")) });
         await AssertRefusedAsync("is published");
+
+        var restored = await PostAsync(client, $"design/workflows/versions/{old}/restore", new { });
+        Assert.Equal("3.0.0", Required(restored, "version"));
 
         await PostAsync(client, $"publishing/workflows/{Required(restored, "id")}/publish", new { });
         await AssertRefusedAsync("runs that are not finished");
@@ -281,18 +285,20 @@ public sealed class SharedPersistenceJourneyTests(PostgreSqlTargetFixture target
         {
             name,
             description = "Shared persistence resource restart proof",
-            state = new
-            {
-                variables = Array.Empty<object>(),
-                inputs = Array.Empty<object>(),
-                outputs = Array.Empty<object>(),
-                workflowActivityOptions = (object?)null,
-                strategyOptions = (object?)null,
-                rootActivity
-            }
+            state = WorkflowState(rootActivity)
         });
         return Required(submitted, "version", "id");
     }
+
+    private static object WorkflowState(object rootActivity) => new
+    {
+        variables = Array.Empty<object>(),
+        inputs = Array.Empty<object>(),
+        outputs = Array.Empty<object>(),
+        workflowActivityOptions = (object?)null,
+        strategyOptions = (object?)null,
+        rootActivity
+    };
 
     private static object ActivityNode(string versionId, string? text = null, string input = "text") => new
     {
