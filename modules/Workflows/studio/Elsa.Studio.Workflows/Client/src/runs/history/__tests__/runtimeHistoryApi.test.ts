@@ -40,6 +40,10 @@ it("refuses events outside an exact requested scope", async () => {
   const { context } = setup(historyPage());
   await expect(getWorkflowHistoryPage(context, "run", { activityExecutionId: "other" })).rejects.toBeInstanceOf(RuntimeHistoryIdentityError);
 });
+it("accepts an event of the run itself in an exact activity scope", async () => {
+  const { context } = setup(historyPage([historyEvent(), historyEvent(2, { name: "RunCancelled", activityExecutionId: null, executableNodeId: null })]));
+  await expect(getWorkflowHistoryPage(context, "run", { activityExecutionId: "activity-1" })).resolves.toMatchObject({ items: [{ sequence: 1 }, { sequence: 2 }] });
+});
 it("uses each advertised relation independently when a host has no exact event read", async () => {
   const { context, getJson } = setup(historyPage(), [links[0]]);
   await getWorkflowHistoryPage(context, "run");

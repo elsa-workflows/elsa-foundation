@@ -16,8 +16,9 @@ export interface RuntimeHistoryEvent {
   name: string;
   occurredAt: string;
   recordedAt: string;
-  activityExecutionId: string;
-  executableNodeId: string;
+  /** Absent on an event of the run itself. */
+  activityExecutionId?: string | null;
+  executableNodeId?: string | null;
   commitId: string;
   commitOrdinal: number;
   parentActivityExecutionId?: string | null;

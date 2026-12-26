@@ -499,15 +499,15 @@ Elsa.Workflows.Runtime.Api.Models.RuntimeHistoryEventDetailsView.ReadAt.init -> 
 Elsa.Workflows.Runtime.Api.Models.RuntimeHistoryEventDetailsView.RuntimeHistoryEventDetailsView(Elsa.Workflows.Runtime.Api.Models.RuntimeHistoryCoverageView! Coverage, Elsa.Workflows.Runtime.Api.Models.RuntimeHistoryEventView! Event, System.DateTimeOffset ReadAt) -> void
 Elsa.Workflows.Runtime.Api.Models.RuntimeHistoryEventView
 Elsa.Workflows.Runtime.Api.Models.RuntimeHistoryEventView.<Clone>$() -> Elsa.Workflows.Runtime.Api.Models.RuntimeHistoryEventView!
-Elsa.Workflows.Runtime.Api.Models.RuntimeHistoryEventView.ActivityExecutionId.get -> string!
+Elsa.Workflows.Runtime.Api.Models.RuntimeHistoryEventView.ActivityExecutionId.get -> string?
 Elsa.Workflows.Runtime.Api.Models.RuntimeHistoryEventView.ActivityExecutionId.init -> void
 Elsa.Workflows.Runtime.Api.Models.RuntimeHistoryEventView.CommitId.get -> string!
 Elsa.Workflows.Runtime.Api.Models.RuntimeHistoryEventView.CommitId.init -> void
 Elsa.Workflows.Runtime.Api.Models.RuntimeHistoryEventView.CommitOrdinal.get -> int
 Elsa.Workflows.Runtime.Api.Models.RuntimeHistoryEventView.CommitOrdinal.init -> void
-Elsa.Workflows.Runtime.Api.Models.RuntimeHistoryEventView.Deconstruct(out string! HistoryEventId, out string! WorkflowExecutionId, out long Sequence, out string! Name, out System.DateTimeOffset OccurredAt, out System.DateTimeOffset RecordedAt, out string! ActivityExecutionId, out string! ExecutableNodeId, out string? ParentActivityExecutionId, out string! CommitId, out int CommitOrdinal, out System.Collections.Generic.IReadOnlyDictionary<string!, string!>! Metadata) -> void
+Elsa.Workflows.Runtime.Api.Models.RuntimeHistoryEventView.Deconstruct(out string! HistoryEventId, out string! WorkflowExecutionId, out long Sequence, out string! Name, out System.DateTimeOffset OccurredAt, out System.DateTimeOffset RecordedAt, out string? ActivityExecutionId, out string? ExecutableNodeId, out string? ParentActivityExecutionId, out string! CommitId, out int CommitOrdinal, out System.Collections.Generic.IReadOnlyDictionary<string!, string!>! Metadata) -> void
 Elsa.Workflows.Runtime.Api.Models.RuntimeHistoryEventView.Equals(Elsa.Workflows.Runtime.Api.Models.RuntimeHistoryEventView? other) -> bool
-Elsa.Workflows.Runtime.Api.Models.RuntimeHistoryEventView.ExecutableNodeId.get -> string!
+Elsa.Workflows.Runtime.Api.Models.RuntimeHistoryEventView.ExecutableNodeId.get -> string?
 Elsa.Workflows.Runtime.Api.Models.RuntimeHistoryEventView.ExecutableNodeId.init -> void
 Elsa.Workflows.Runtime.Api.Models.RuntimeHistoryEventView.HistoryEventId.get -> string!
 Elsa.Workflows.Runtime.Api.Models.RuntimeHistoryEventView.HistoryEventId.init -> void
@@ -521,7 +521,7 @@ Elsa.Workflows.Runtime.Api.Models.RuntimeHistoryEventView.ParentActivityExecutio
 Elsa.Workflows.Runtime.Api.Models.RuntimeHistoryEventView.ParentActivityExecutionId.init -> void
 Elsa.Workflows.Runtime.Api.Models.RuntimeHistoryEventView.RecordedAt.get -> System.DateTimeOffset
 Elsa.Workflows.Runtime.Api.Models.RuntimeHistoryEventView.RecordedAt.init -> void
-Elsa.Workflows.Runtime.Api.Models.RuntimeHistoryEventView.RuntimeHistoryEventView(string! HistoryEventId, string! WorkflowExecutionId, long Sequence, string! Name, System.DateTimeOffset OccurredAt, System.DateTimeOffset RecordedAt, string! ActivityExecutionId, string! ExecutableNodeId, string? ParentActivityExecutionId, string! CommitId, int CommitOrdinal, System.Collections.Generic.IReadOnlyDictionary<string!, string!>! Metadata) -> void
+Elsa.Workflows.Runtime.Api.Models.RuntimeHistoryEventView.RuntimeHistoryEventView(string! HistoryEventId, string! WorkflowExecutionId, long Sequence, string! Name, System.DateTimeOffset OccurredAt, System.DateTimeOffset RecordedAt, string? ActivityExecutionId, string? ExecutableNodeId, string? ParentActivityExecutionId, string! CommitId, int CommitOrdinal, System.Collections.Generic.IReadOnlyDictionary<string!, string!>! Metadata) -> void
 Elsa.Workflows.Runtime.Api.Models.RuntimeHistoryEventView.Sequence.get -> long
 Elsa.Workflows.Runtime.Api.Models.RuntimeHistoryEventView.Sequence.init -> void
 Elsa.Workflows.Runtime.Api.Models.RuntimeHistoryEventView.WorkflowExecutionId.get -> string!

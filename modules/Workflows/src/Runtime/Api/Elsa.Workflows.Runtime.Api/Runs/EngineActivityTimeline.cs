@@ -17,7 +17,9 @@ internal sealed class EngineActivityTimeline(EngineRuns runs)
     internal const string ChildFault = "child-fault";
 
     /// <param name="Incidents">Each incident of <paramref name="Activities"/> with the step it is on, in the order the journal records them.</param>
-    internal sealed record Snapshot(RunActivities Activities, long? Revision, IReadOnlyList<StepIncident> Incidents);
+    /// <param name="Stopped">The activities without an end of their own, which the cancellation of the run closed.</param>
+    internal sealed record Snapshot(RunActivities Activities, long? Revision, IReadOnlyList<StepIncident> Incidents,
+        IReadOnlySet<string> Stopped);
 
     internal sealed record StepIncident(string ActivityExecutionId, string ExecutableNodeId, ActivityExecutionIncidentSummary Incident);
 
@@ -29,7 +31,7 @@ internal sealed class EngineActivityTimeline(EngineRuns runs)
         var actor = new ActorRef(run.State.WorkflowExecutionId);
         var header = run.Header;
         if (!Supports(header))
-            return upperRevision is null ? new Snapshot(new([]), null, []) : null;
+            return upperRevision is null ? new Snapshot(new([]), null, [], new HashSet<string>()) : null;
 
         var source = run.IsolatedReads ?? runs;
         var frames = new Dictionary<string, JournalFrame>(StringComparer.Ordinal);
@@ -106,12 +108,15 @@ internal sealed class EngineActivityTimeline(EngineRuns runs)
             current.Run.Workflow != header.Workflow || current.Run.TestStart != header.TestStart)
             return null;
 
-        return new Snapshot(new(frames.Values.Select(Execution)), upperRevision, incidents);
+        return new Snapshot(new(frames.Values.Select(Execution)), upperRevision, incidents,
+            frames.Values.Where(IsStopped).Select(frame => frame.Id).ToHashSet(StringComparer.Ordinal));
+
+        bool IsStopped(JournalFrame frame) => frame.CompletedAt is null && cancelledAt is not null;
 
         ActivityExecutionInspectionProjection Execution(JournalFrame recorded)
         {
-            var frame = recorded.CompletedAt is null && cancelledAt is { } terminal
-                ? recorded with { Status = ActivityExecutionStatus.Cancelled, CompletedAt = terminal }
+            var frame = IsStopped(recorded)
+                ? recorded with { Status = ActivityExecutionStatus.Cancelled, CompletedAt = cancelledAt }
                 : recorded;
             var node = run.Executable?.NodesById.GetValueOrDefault(frame.Node);
             return new ActivityExecutionInspectionProjection(

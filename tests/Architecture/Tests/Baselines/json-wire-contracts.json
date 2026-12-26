@@ -2106,7 +2106,7 @@
   "shape|Elsa.Workflows.Runtime.Api.RuntimeHttpJsonContext|Elsa.Workflows.Runtime.Api.Models.IncidentStrategyReferenceView": "eeb0e11a14f8a5e2e5055e7c545c689707dad069e524b997bfacb0bbf7ec2d3b",
   "shape|Elsa.Workflows.Runtime.Api.RuntimeHttpJsonContext|Elsa.Workflows.Runtime.Api.Models.RuntimeHistoryCoverageView": "e4505d1b73370046dc3a8bb612175da2c06d139b5334864caaba8da125441a39",
   "shape|Elsa.Workflows.Runtime.Api.RuntimeHttpJsonContext|Elsa.Workflows.Runtime.Api.Models.RuntimeHistoryEventDetailsView": "b1b83d5507108912d57ed98386034ca02f31ef7965efb950af87fc3ff5d024e4",
-  "shape|Elsa.Workflows.Runtime.Api.RuntimeHttpJsonContext|Elsa.Workflows.Runtime.Api.Models.RuntimeHistoryEventView": "cb91acf1969ba0287b19e61693b1c6a59ad5a7927138f788b591f1bc141945fa",
+  "shape|Elsa.Workflows.Runtime.Api.RuntimeHttpJsonContext|Elsa.Workflows.Runtime.Api.Models.RuntimeHistoryEventView": "6621028168ad9e0f3c4c31a7e60865efd7b3343d686223e60b207a467c5596dd",
   "shape|Elsa.Workflows.Runtime.Api.RuntimeHttpJsonContext|Elsa.Workflows.Runtime.Api.Models.RuntimeHistoryOccurrenceCoverageView": "a7b455e2727060e797cd097fd30e3f5a2b6ba166b6a9c16f60a8c8acde71fc67",
   "shape|Elsa.Workflows.Runtime.Api.RuntimeHttpJsonContext|Elsa.Workflows.Runtime.Api.Models.RuntimeHistoryOccurrencePageView": "cec84db6b57a4830ded1b61cebfa5d808a1f92c7d8b2615579e962ffa72f2233",
   "shape|Elsa.Workflows.Runtime.Api.RuntimeHttpJsonContext|Elsa.Workflows.Runtime.Api.Models.RuntimeHistoryOccurrenceView": "a875cb12f88666c2e8ee9fbaf79179cc0ad4b18a6eeb641ff16d1567d18efbf3",
