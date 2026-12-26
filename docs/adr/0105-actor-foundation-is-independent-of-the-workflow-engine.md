@@ -93,8 +93,8 @@ with both a recorded value and a projected output. Never silently omit a contrib
    and commit clock. Preserve the existing one-based value ordinal within a revision. Interleaving another contribution
    type must never renumber values. Compute expiry from the fenced recording time.
 2. The provider stages actor rows and invokes the registered workflow mappers inside its existing transaction.
-   The recorded-value mapper stages `RecordedValueEntity` rows. The playback mapper derives activity history and gaps
-   synchronously from journal entries **after** sequencing. Neither mapper saves, fences or commits.
+   The recorded-value mapper stages `RecordedValueEntity` rows. The journal projector derives activity history and gaps
+   synchronously from journal entries **after** sequencing. Only the provider can save, fence or commit.
 3. Only the provider checks ownership and commits the batch. State, inbox acknowledgements, sends, journal and
    contributions succeed or roll back together. If the commit succeeds but its reply is lost, the existing revision
    and delivery rules prevent a second write on retry.

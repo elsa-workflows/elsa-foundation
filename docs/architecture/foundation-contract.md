@@ -126,8 +126,9 @@ An actor that declares additional data requires a separate `IActorContributionSi
 mapper for each actor, data type and provider. An undeclared contribution or a call after the invocation ends fails.
 The foundation supplies tenant, exact reference, revision, time and ordering. Each type declares
 [when it needs a write](../adr/0105-actor-foundation-is-independent-of-the-workflow-engine.md#what-causes-a-write).
-Recorded values force a checkpoint. Named output projections alone preserve write-free completion. The provider
-commits applicable contributions with the turn on both worker and inline paths. The actor receives no storage handle.
+Recorded values force a checkpoint. Named output projections alone preserve write-free completion.
+Worker turns and inline promotion commit contributions with the turn. The restricted shared inline path declines
+a nonempty contribution set before writing so durable admission can take the start. The actor receives no storage handle.
 
 ### Ingress: `IIngress`
 
