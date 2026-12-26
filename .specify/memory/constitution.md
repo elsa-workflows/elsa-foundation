@@ -1,7 +1,4 @@
 <!--
-SYNC IMPACT REPORT — 7.0.1 -> 7.0.2 (2026-12-26)
-PATCH: §E2.9 names what the code does: draft updates publish `DraftValidated` only (per-difference events were retired 2026-07-05) and validation errors have no entity. No rule added.
-
 SYNC IMPACT REPORT — 7.0.0 -> 7.0.1 (2026-12-25)
 PATCH: the pinned root-level domains no longer list `Elsa.Caching`, whose packages were removed (#7351). No rule changed.
 
@@ -12,7 +9,7 @@ Approval: Sipke Schoorstra, 2026-12-24 (ADR 0103).
 # Elsa Workflow Engine Constitution
 
 
-**Version:** 7.0.2 | **Ratified:** 2026-08-08 | **Last Amended:** 2026-12-26 | **Derives from:** [framework constitution](constitution-framework.md) **v7.0.0**
+**Version:** 7.0.1 | **Ratified:** 2026-08-08 | **Last Amended:** 2026-12-25 | **Derives from:** [framework constitution](constitution-framework.md) **v7.0.0**
 
 **Status:** Ratified 2026-08-08 by Sipke Schoorstra. Governance calls for consensus among Joey Barten, Sipke Schoorstra and Frans van Ek; this ratification was taken on Sipke Schoorstra's authority alone and is open to revision if the other architects dissent. Sections marked draft or provisional (§E2.8 activity versioning and Model X, §E2.9) are **not** covered by it.
 
@@ -83,11 +80,11 @@ Every activity the design-time picker can show is a persisted `ActivityDefinitio
 `WorkflowDefinitionState` is the canonical authored document of a workflow definition, stored on `WorkflowDefinitionVersion` (immutable) and `WorkflowDefinitionDraft` (mutable).
 
 - **§E2.9.1 In scope:** variables; one authored `RootActivity` of any kind, whose composition belongs to that activity's own contract; workflow-level `Inputs`/`Outputs`; `WorkflowActivityOptions` and `StrategyOptions`. `ActivityNode` MUST NOT expose a generic child collection, connection list, start-child member or executable mirror, and core MUST NOT define framework-wide slot names, metadata keys or edge records for activity-specific concepts.
-- **§E2.9.2 Out of scope:** runtime state (§E2.2, §E2.6); executable and build metadata; publication and deployment state; listing and search projections; security and ownership; designer layout (the `…Layout` siblings); validation errors (derived from State, never persisted). An ambiguous new member is escalated and settled by amending this section.
+- **§E2.9.2 Out of scope:** runtime state (§E2.2, §E2.6); executable and build metadata; publication and deployment state; listing and search projections; security and ownership; designer layout (the `…Layout` siblings); validation errors (`WorkflowDefinitionDraftValidation`). An ambiguous new member is escalated and settled by amending this section.
 - **§E2.9.3 Triplet:** State (authoring), read models and projections (reading) and `WorkflowExecutable` (executing, compiled from an immutable version) MUST NOT be merged.
 - **§E2.9.4 Enforcement:** the XML doc header on `WorkflowDefinitionState` and review; a scope analyser waits for a future code-analysers epic.
 - **§E2.9.5** Workflow-definition reconciliation follows Model X (§E2.8); no workflow-design entity carries per-pass mutating fields.
-- **§E2.9.7 Draft mutation:** one full-state `IUpdateDraftCommand` takes the complete desired state with its layout beside it, assigns it last-writer-wins inside the per-draft lock, validates in the lock, persists atomically and publishes `DraftValidated`; a request carrying `ExpectedRevision` is refused when the stored revision differs. Lifecycle commands (`ICreateDraftCommand`, `ICloneDraftFromVersionCommand`, `IDiscardDraftCommand`, `IPromoteDraftToVersionCommand`) stay separate; a clone is a `DraftCreated` carrying `SourceVersionId`. Read-only commands use the named read ports. `DraftValidating` (Sequential, in the lock) and `DraftValidated` (Background) are unchanged.
+- **§E2.9.7 Draft mutation:** one diff-based `IUpdateDraftCommand` takes the complete desired state with its layout beside it, assigns it last-writer-wins inside the per-draft lock, validates in the lock, persists atomically and publishes one event per detected difference. Lifecycle commands (`ICreateDraftCommand`, `ICloneDraftFromVersionCommand`, `IDiscardDraftCommand`, `IPromoteDraftToVersionCommand`) stay separate; a clone is a `DraftCreated` carrying `SourceVersionId`. Read-only commands use the named read ports. `DraftValidating` (Sequential, in the lock) and `DraftValidated` (Background) are unchanged.
 
 ## §E5 Elsa packaging and versioning
 

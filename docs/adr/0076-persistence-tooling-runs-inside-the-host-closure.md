@@ -658,7 +658,7 @@ placeholder a client submitted. A guard must never put a connection string in a 
 log line; only the feature name, the module name, and the policy may appear there. Under `Validate`,
 a guard that cannot open the database or read its history table treats every migration as pending and
 refuses — fail closed, naming the feature and the module and saying the database could not be
-reached, never the connection itself. Under `AutoMigrate` the guard still opens the database to read the finalization record and check contracting migrations (amended), and otherwise passes, except that a provider engine that cannot bind is still a refusal regardless of policy,
+reached, never the connection itself. Under `AutoMigrate` the guard still opens the database to read the finalization record and check contracting migrations (amended). A record table that does not exist yet passes. It refuses a database or record it cannot read, a connection or schema it cannot resolve, a finalized version this host cannot read and a withheld contracting migration. A provider engine that cannot bind is a refusal regardless of policy,
 exactly like D1's resolution failures (`EfRelationalProviderBinding.DescribeBindingFailure`).
 
 A mapped feature with no `Provider` or connection of its own —

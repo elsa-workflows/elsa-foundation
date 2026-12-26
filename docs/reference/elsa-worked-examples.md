@@ -362,7 +362,7 @@ Supports Elsa §E2.8. Moved verbatim from Elsa constitution v5.0.0: the full sec
 
 - Lookup by `(DefinitionId, Version)`, **build-metadata-insensitive**: the match is on the normalised SemVer sort key (`SemVer.ToSortKey` — a zero-padded comparable form that excludes build metadata), so `1.0.0` and `1.0.0+build` resolve as the same logical version. If absent → create with immutable provenance.
 - If present and the hash difference is build-metadata only → skip and log.
-- If present and the only content difference is input presentation (`tier`, display name, description) → the pre-GA exception: reconciliation rewrites `Hash` and `InputsSource` in place with a compare-and-swap on the expected old hash, stamping a new `ConcurrencyToken` and `LastModifiedAt` (see [Content authority](../glossary/elsa.md)).
+- If present and the only content difference is input presentation (`tier`, display name, description) → the pre-GA exception: reconciliation rewrites `Hash` and `InputsSource` in place with a compare-and-swap on the expected old hash, stamping a new `ConcurrencyToken` and `LastModifiedAt` (see [Content authority](../glossary/elsa.md)). This differs from constitution §E2.8 for display name and description, which is unchanged pending a maintainer decision.
 - If present and any other hash difference → throw `ActivityVersionHashMismatchException` (the source is broken — same identity, different content).
 - If present and hash matches → skip or throw per the reconciliation source's duplicate-handling configuration.
 
@@ -399,7 +399,7 @@ Members that are NOT authored content live elsewhere. Categories explicitly excl
 - **Search / listing-projection types.** Listing views, dashboard projections, full-text indexes. Derived read models (see §E2.9.3); never fields on State.
 - **Security / ownership types.** Tenant ownership, permission grants, audit-of-author identifiers. Carried by ambient `TenantEntity` columns and a separate security model; not authored content.
 - **Designer layout metadata.** Canvas positions, sizes, visual node grouping, designer-only annotations. Owned by the sibling entities `WorkflowDefinitionVersionLayout` / `WorkflowDefinitionDraftLayout` (Unit C FR-006), unified by `IWorkflowDefinitionLayout` (FR-007); never nested into `ActivityNode` and never reachable through `WorkflowDefinitionState`.
-- **Validation errors.** Derived from State on demand and never persisted.
+- **Validation errors.** Derived from State on demand and never persisted. This differs from constitution §E2.9.2, which is unchanged pending a maintainer decision.
 
 A property newly proposed for `WorkflowDefinitionState` whose category is genuinely ambiguous between authored content and one of these out-of-State categories surfaces as an architecture-meeting escalation; resolution is constitutional (amend this section), not silent.
 
@@ -433,6 +433,8 @@ Automated compile-/build-time enforcement (scope-policy static analyser) is **de
 **Cross-references:** §E2.2 (Design ↔ Runtime split — the triplet operates within Design and seams into Runtime via `WorkflowExecutable`); §E2.6 (artifact-only runtime — the seam terminates at `WorkflowExecutable`, not at State); §E2.8 (Model X reconciliation policy, applies symmetrically per §E2.9.5).
 
 ### §E2.9.7 Draft-mutation command surface *(Unit 2 2026-06-03; provisional, pending architecture-review ratification)*
+
+> This section describes the code. It differs from constitution §E2.9.7 (diff-based command, one event per difference), which is unchanged pending a maintainer decision.
 
 The canonical command surface for **mutating** a `WorkflowDefinitionDraft` is a **single coarse, full-state command** — `IUpdateDraftCommand` — not a family of granular per-concept mutation commands.
 

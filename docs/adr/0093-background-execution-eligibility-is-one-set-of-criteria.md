@@ -13,7 +13,8 @@ reads and writes are protected.
 ### How background steps worked when this was decided
 
 The attribute is `[Background]` (renamed here; decided as `[BackgroundExecutionSafe]`). The feature flag, error code and
-validator named below belonged to the removed runtime; the criteria are enforced by `BackgroundEligibility`.
+validator named below belonged to the removed runtime; `BackgroundEligibility` enforces the criteria, except
+C7 and C8, which the activity author declares.
 
 Spec 241 (approved) built background execution. In short:
 
