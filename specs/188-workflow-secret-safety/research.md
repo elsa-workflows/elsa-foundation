@@ -312,9 +312,10 @@ input was classified:
   (`SQLITE_BUSY`, `SQLITE_LOCKED`), recognized by `SqliteErrorCode` read by type name, as the EF exception classifier
   does, so the Secrets module takes no provider dependency. Anything else is `CorruptState`, permanent: any other
   `DbException` (a missing table or column, `SQLITE_CORRUPT`, `SQLITE_IOERR`), on the EF repository a row whose
-  document does not parse or does not match the key of its row (`InvalidOperationException`, `JsonException`,
+  document does not parse or names another tenant (`InvalidOperationException`, `JsonException`,
   `NotSupportedException`), a schema version this build cannot read (`EfSchemaVersionSkewException`) and an identity
-  its validation refuses (`ArgumentException`). On the payload path, a store the host
+  its validation refuses (`ArgumentException`); `SecretsProjectionException`, which the projection audit throws for a
+  damaged row, is an `InvalidOperationException` and classifies the same way. On the payload path, a store the host
   does not register (the store registry's `InvalidOperationException`) and a payload the value protector refuses
   (`InvalidOperationException` for an unsupported format or a key id the key ring does not hold, `FormatException`
   for malformed base64, `AuthenticationTagMismatchException` for a tag that does not match, `ArgumentException` for a

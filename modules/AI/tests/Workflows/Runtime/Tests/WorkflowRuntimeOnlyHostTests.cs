@@ -29,7 +29,7 @@ using static Elsa.AI.Workflows.Runtime.Tests.WorkflowRuntimeAssistantTestHost;
 namespace Elsa.AI.Workflows.Runtime.Tests;
 
 // Spec 1193 SC-009 (FR-027): a real Runtime-only CShells shell exercises the retained Runtime API registrations
-// over the publication stores and the Actor read port. No Workflows Design assembly is composed or loaded.
+// over the publication stores and the engine read port. No Workflows Design assembly is composed or loaded.
 public sealed class WorkflowRuntimeOnlyHostTests : IAsyncDisposable
 {
     private const string ShellName = "runtime-only-assistant";
@@ -152,7 +152,7 @@ public sealed class WorkflowRuntimeOnlyHostTests : IAsyncDisposable
     }
 }
 
-/// <summary>Composes retained inspection with the Actor read port and caller authority supplied by this fixture.</summary>
+/// <summary>Composes retained inspection with the engine read port and caller authority supplied by this fixture.</summary>
 [ShellFeature(name: "TestAssistantInspection", DisplayName = "Test assistant inspection", Description = "Supplies retained Runtime inspection in composition tests.",
     DependsOn = new object[] { typeof(AssistantWorkflowsRuntimeFeature), typeof(ApiCapabilitiesFeature) })]
 public sealed class TestAssistantInspectionFeature : IShellFeature, IPostConfigureShellServices

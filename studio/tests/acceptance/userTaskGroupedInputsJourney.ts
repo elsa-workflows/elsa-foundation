@@ -169,8 +169,8 @@ export async function userTaskGroupedInputsJourney(page: Page, info: TestInfo, c
   await expect(expressionRow.locator(".wf-syntax-picker-trigger")).toHaveAttribute("aria-label", "Assignee ID expression syntax: JavaScript");
   await expect(expressionRow).toContainText(source);
   const expressionValidation = await api<{ errors: unknown[] }>(`${draftPath}/validations`);
-  expect(expressionValidation.errors, "Actor validation refuses the saved JavaScript assignee").toMatchObject([{
-    code: "actor-user-task.literal-required", nodeId: "review", member: "inputs/AssigneeId", severity: "Error"
+  expect(expressionValidation.errors, "Engine validation refuses the saved JavaScript assignee").toMatchObject([{
+    code: "user-task.literal-required", nodeId: "review", member: "inputs/AssigneeId", severity: "Error"
   }]);
 
   await assignment.getByRole("button", { name: "Use a fixed person or group", exact: true }).click();

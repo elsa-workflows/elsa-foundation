@@ -47,7 +47,7 @@ SHARED_SUFFIXES = (".sln", ".slnx", ".globalconfig", ".ruleset")
 # The Studio tree is its own solution (studio/Elsa.Studio.slnx), built and tested by the Studio jobs, and the
 # tools/studio probes outside a project are run only by the Studio and published-image jobs. No server project
 # imports or references them, so such a path no test claims has no server test to select. Their shared build inputs
-# (studio/Directory.*, studio/NuGet.config) still select everything: the Extensions' Studio projects import them.
+# (studio/Directory.*, studio/NuGet.config) still select everything: the modules' Studio projects import them.
 SEPARATE_TREES = ("studio/", "tools/studio/")
 
 # A relative path inside an MSBuild file: `../x`, `$(MSBuildThisFileDirectory)../x`, `$(MSBuildProjectDirectory)/../x`.

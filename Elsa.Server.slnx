@@ -535,13 +535,11 @@
     <Project Path="modules/Decisions/src/Core/Elsa.Decisions.Core.csproj" />
     <Project Path="modules/Decisions/src/Design/Elsa.Decisions.Design.csproj" />
     <Project Path="modules/Decisions/src/Elsa.Decisions/Elsa.Decisions.csproj" />
+    <Project Path="modules/Decisions/src/Workflows/Elsa.Decisions.Workflows.csproj" />
   </Folder>
   <Folder Name="/modules/Decisions/src/Persistence/">
     <Project Path="modules/Decisions/src/Persistence/Core/Elsa.Decisions.Persistence.Core.csproj" />
     <Project Path="modules/Decisions/src/Persistence/EntityFrameworkCore/Elsa.Decisions.Persistence.EntityFrameworkCore.csproj" />
-  </Folder>
-  <Folder Name="/modules/Decisions/src/Workflows/">
-    <Project Path="modules/Decisions/src/Workflows/Actor/Elsa.Decisions.Workflows.Actor.csproj" />
   </Folder>
   <Folder Name="/modules/Decisions/tests/" />
   <Folder Name="/modules/Decisions/tests/Api/">

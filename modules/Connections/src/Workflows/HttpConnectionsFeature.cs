@@ -15,15 +15,15 @@ namespace Elsa.Connections.Workflows;
 [ManifestFeatureCategory("Connections")]
 [ManifestFeatureCategory("Workflows")]
 [ShellFeature(
-    name: "ActorHttpConnections",
-    DisplayName = "Actor HTTP Connections",
-    Description = "Applies tenant-owned HTTP Connections with non-refreshable authentication to protected Actor workflow jobs, and tenant-owned HTTP Connections to installed connector activities in runs of the host's tenant.",
+    name: "HttpConnections",
+    DisplayName = "HTTP Connections",
+    Description = "Applies tenant-owned HTTP Connections with non-refreshable authentication to protected workflow jobs, and tenant-owned HTTP Connections to installed connector activities in runs of the host's tenant.",
     DependsOn = new object[] { "Connections", "WorkflowsRuntimeHosting", "ActivitiesHttp" })]
-public sealed class ActorHttpConnectionsFeature : IShellFeature
+public sealed class HttpConnectionsFeature : IShellFeature
 {
     public void ConfigureServices(IServiceCollection services)
     {
-        services.TryAddScoped<IWorkflowHttpConnectionApplier, ActorHttpConnectionApplicator>();
+        services.TryAddScoped<IWorkflowHttpConnectionApplier, WorkflowHttpConnectionApplier>();
         // #6396: an installed activity with a connection input (a connector activity) applies its connection through
         // IHttpConnectionApplicator in its run's scope. The engine host runs it only for a run of the host's own tenant, and
         // masks what it reveals with the scope's IRuntimeSecretMask. Replace, so the unbound default a feature registered
@@ -61,6 +61,6 @@ public sealed class ActorHttpConnectionsFeature : IShellFeature
 
         throw new InvalidOperationException(
             $"The '{HttpActivityConstants.HttpClientName}' client's primary handler '{primary?.GetType().FullName}' is not an HttpClientHandler " +
-            "or SocketsHttpHandler, nor wraps one, so ActorHttpConnections cannot stop it following redirects with a connection's credentials.");
+            "or SocketsHttpHandler, nor wraps one, so HttpConnections cannot stop it following redirects with a connection's credentials.");
     }
 }

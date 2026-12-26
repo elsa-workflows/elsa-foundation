@@ -3,7 +3,7 @@ using System.Text.Json.Serialization;
 using Elsa.Decisions.Core;
 using Elsa.Workflows.Runtime.Core.Models;
 
-namespace Elsa.Decisions.Workflows.Runtime;
+namespace Elsa.Decisions.Workflows;
 
 /// <summary>Exact publication content embedded in the native executable, with no Design-store dependency.</summary>
 internal sealed record DecisionWorkflowPin(string Selection, string TenantId, string AssetId, string VersionId, DecisionArtifact Artifact)

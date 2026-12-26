@@ -33,7 +33,7 @@ docker pull "$image"
 In the Docker deployment command, pass `--env-file ./presets/sqlite.env` or
 `--env-file ./presets/postgresql.env` before `--env-file ./elsa.env`. Use the baked shell for the
 preset. In `elsa.env`, provide the usual [Production settings](../../../docs/docker.md#configuration).
-For the PostgreSQL preset, add both connection strings below. The Actor connection must override the preset placeholder.
+For the PostgreSQL preset, add both connection strings below. The engine connection must override the preset placeholder.
 
 | Environment variable | Database |
 | --- | --- |

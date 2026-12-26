@@ -15,7 +15,7 @@ public sealed class SharedPersistenceJourneyTests(PostgreSqlTargetFixture target
     {
         Skip.IfNot(targets.IsAvailable, targets.SkipReason ?? "Docker/PostgreSQL unavailable.");
 
-        await using var host = new SharedPersistenceHostFixture(targets, ActorPostgreSql(SharedPersistenceHostFixture.PrimaryResourceSettings()));
+        await using var host = new SharedPersistenceHostFixture(targets, EnginePostgreSql(SharedPersistenceHostFixture.PrimaryResourceSettings()));
         await host.StartAsync();
         var journey = await PublishAndExecuteAsync(host.Process.Client);
         var client = host.Process.Client;
@@ -25,7 +25,7 @@ public sealed class SharedPersistenceJourneyTests(PostgreSqlTargetFixture target
         client = host.Process.Client;
         await SignInAsync(client);
         var persisted = await GetAsync(client, $"runtime/workflows/instances/{executionId}");
-        AssertCompletedActor(persisted, journey);
+        AssertCompletedRun(persisted, journey);
         var persistedVersion = await GetAsync(client, $"design/workflows/versions/{versionId}");
         Assert.NotNull(persistedVersion);
         var activityCatalog = await GetAsync(client, $"design/activities/definitions?search={Uri.EscapeDataString(marker)}");
@@ -46,7 +46,7 @@ public sealed class SharedPersistenceJourneyTests(PostgreSqlTargetFixture target
             count.CommandText = $"SELECT COUNT(*) FROM \"{table}\"";
             Assert.True((long)(await count.ExecuteScalarAsync())! > 0, $"{table} has no persisted rows on the shared target.");
         }
-        await AssertPhysicalActorAsync(targets.ActorConnectionString, executionId);
+        await AssertRunRowAsync(targets.EngineConnectionString, executionId);
         foreach (var history in new[]
                  {
                      "__EFMigrationsHistory_ElsaActivitiesDesign",
@@ -104,7 +104,7 @@ public sealed class SharedPersistenceJourneyTests(PostgreSqlTargetFixture target
         var executionId = Required(started, "workflowExecutionId");
         var journey = new WorkflowJourney(marker, reusable, versionId, executionId, artifactId, sourceReferenceId);
         var completed = await WaitForCompletionAsync(client, executionId);
-        AssertCompletedActor(completed, journey);
+        AssertCompletedRun(completed, journey);
         var activityPage = await GetAsync(client, $"runtime/workflows/instances/{executionId}/activity-executions?limit=50");
         Assert.Contains(activityPage["items"]!.AsArray(), item =>
             StringComparer.OrdinalIgnoreCase.Equals((string?)item?["execution"]?["activityType"], reusable.TypeKey) &&
@@ -116,7 +116,7 @@ public sealed class SharedPersistenceJourneyTests(PostgreSqlTargetFixture target
     public async Task Restored_version_can_replace_the_published_one_which_can_then_be_deleted()
     {
         Skip.IfNot(targets.IsAvailable, targets.SkipReason ?? "Docker/PostgreSQL unavailable.");
-        await using var host = new SharedPersistenceHostFixture(targets, ActorPostgreSql(SharedPersistenceHostFixture.PrimaryResourceSettings()));
+        await using var host = new SharedPersistenceHostFixture(targets, EnginePostgreSql(SharedPersistenceHostFixture.PrimaryResourceSettings()));
         await host.StartAsync();
         var client = host.Process.Client;
         await SignInAsync(client);
@@ -155,7 +155,7 @@ public sealed class SharedPersistenceJourneyTests(PostgreSqlTargetFixture target
     {
         Skip.IfNot(targets.IsAvailable, targets.SkipReason ?? "Docker/PostgreSQL unavailable.");
         await using var host = new SharedPersistenceHostFixture(targets,
-            ActorPostgreSql(SharedPersistenceHostFixture.DiagnosticsResourceSettings()),
+            EnginePostgreSql(SharedPersistenceHostFixture.DiagnosticsResourceSettings()),
             SharedPersistenceHostFixture.RemoveLegacyDiagnosticsTargets);
         await host.StartAsync();
         var journey = await PublishAndExecuteAsync(host.Process.Client);
@@ -166,15 +166,15 @@ public sealed class SharedPersistenceJourneyTests(PostgreSqlTargetFixture target
         var client = host.Process.Client;
         await SignInAsync(client);
         var execution = await GetAsync(client, $"runtime/workflows/instances/{journey.ExecutionId}");
-        AssertCompletedActor(execution, journey);
-        await AssertPhysicalActorAsync(targets.ActorConnectionString, journey.ExecutionId);
+        AssertCompletedRun(execution, journey);
+        await AssertRunRowAsync(targets.EngineConnectionString, journey.ExecutionId);
         Assert.NotNull(await GetAsync(client, $"design/workflows/versions/{journey.VersionId}"));
         Assert.True(await HasActivityAsync(targets.PrimaryConnectionString, journey.Marker));
         Assert.False(await HasTableAsync(targets.DiagnosticsConnectionString, "elsa_engine_actor_list"));
     }
 
     [SkippableFact]
-    public async Task Actor_requires_restart_to_change_the_active_named_resource()
+    public async Task Engine_requires_restart_to_change_the_active_named_resource()
     {
         Skip.IfNot(targets.IsAvailable, targets.SkipReason ?? "Docker/PostgreSQL unavailable.");
         var (firstConnection, secondConnection) = await targets.CreateIsolatedTargetsAsync();
@@ -205,7 +205,7 @@ public sealed class SharedPersistenceJourneyTests(PostgreSqlTargetFixture target
         Assert.NotNull(refused["error"]);
         var refusal = refused.ToJsonString();
         Assert.True(refusal.Contains("requires a host restart", StringComparison.OrdinalIgnoreCase),
-            "The reload did not report the active Actor host restart requirement.");
+            "The reload did not report the active engine host restart requirement.");
         Assert.DoesNotContain(firstConnection, refusal, StringComparison.Ordinal);
         Assert.DoesNotContain(secondConnection, refusal, StringComparison.Ordinal);
         Assert.DoesNotContain(PostgreSqlTargetFixture.SyntheticPassword, refusal, StringComparison.Ordinal);
@@ -392,7 +392,7 @@ public sealed class SharedPersistenceJourneyTests(PostgreSqlTargetFixture target
             while (true)
             {
                 using var response = await client.GetAsync(path, token);
-                // Accepted Actor ingress can precede the first committed turn.
+                // Accepted engine ingress can precede the first committed turn.
                 if (response.StatusCode != HttpStatusCode.NotFound)
                 {
                     Assert.True(response.IsSuccessStatusCode, $"GET {path} returned {(int)response.StatusCode}.");
@@ -409,13 +409,13 @@ public sealed class SharedPersistenceJourneyTests(PostgreSqlTargetFixture target
         }
     }
 
-    private IReadOnlyDictionary<string, string> ActorPostgreSql(IReadOnlyDictionary<string, string> settings) => new Dictionary<string, string>(settings)
+    private IReadOnlyDictionary<string, string> EnginePostgreSql(IReadOnlyDictionary<string, string> settings) => new Dictionary<string, string>(settings)
     {
         ["CShells:Shells:default:Features:WorkflowsRuntimeHosting:Provider"] = "PostgreSql",
-        ["CShells:Shells:default:Features:WorkflowsRuntimeHosting:PostgresConnectionString"] = targets.ActorConnectionString
+        ["CShells:Shells:default:Features:WorkflowsRuntimeHosting:PostgresConnectionString"] = targets.EngineConnectionString
     };
 
-    private static void AssertCompletedActor(JsonNode details, WorkflowJourney journey)
+    private static void AssertCompletedRun(JsonNode details, WorkflowJourney journey)
     {
         var instance = details["instance"];
         Assert.Contains((string?)instance?["status"], new[] { "Completed", "Finished" });
@@ -425,7 +425,7 @@ public sealed class SharedPersistenceJourneyTests(PostgreSqlTargetFixture target
         Assert.Equal(journey.SourceReferenceId, Required(instance, "sourceReferenceId"));
     }
 
-    private static async Task AssertPhysicalActorAsync(string connectionString, string executionId)
+    private static async Task AssertRunRowAsync(string connectionString, string executionId)
     {
         await using var connection = new NpgsqlConnection(connectionString);
         await connection.OpenAsync();

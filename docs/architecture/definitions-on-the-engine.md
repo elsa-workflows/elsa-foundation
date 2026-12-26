@@ -143,7 +143,7 @@ class on this old activity contract that takes child activities (a structure inp
 has no callbacks for its children: the refusal says to derive it from `Elsa.Activities.CompositeActivity` and register it
 with `AddActivity` (below). A connection input is not refused (#6396):
 its value is a connection reference with no secret, and the activity resolves the connection itself from its scope's
-services (`IHttpConnectionApplicator`, which `ActorHttpConnections` composes). The host applies its tenant's
+services (`IHttpConnectionApplicator`, which `HttpConnections` composes). The host applies its tenant's
 connections only to a run the foundation admitted under that tenant, as it does for a protected HTTP job: the hosted call
 carries the instance's tenant. A direct Test Run counts as the shell's tenant (spec 1261): its actors live in the shell's
 private Test Run namespace, which keeps ingress and expiry apart but holds no connections, so its connections are the

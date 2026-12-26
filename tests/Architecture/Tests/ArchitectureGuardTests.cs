@@ -322,7 +322,7 @@ public sealed partial class ArchitectureGuardTests
     }
 
     [Fact]
-    public void Actor_engine_does_not_depend_on_activity_implementation_packages()
+    public void Engine_does_not_depend_on_activity_implementation_packages()
     {
         var projects = ProjectFiles().ToDictionary(project => project.Name, StringComparer.Ordinal);
         string[] engineProjects =

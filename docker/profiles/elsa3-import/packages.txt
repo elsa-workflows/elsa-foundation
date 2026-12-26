@@ -1,4 +1,4 @@
-# Actor workflow engine, authoring APIs, persistence, and Elsa 3 reusable import.
+# Workflow engine, authoring APIs, persistence, and Elsa 3 reusable import.
 Elsa.Activities.ControlFlow
 Elsa.Activities.Design.Api
 Elsa.Activities.Design.Persistence.EntityFrameworkCore

@@ -1,15 +1,13 @@
 using Elsa.Activities;
 using Elsa.Decisions.Core;
 using Elsa.Decisions.Persistence.Core;
-using Elsa.Decisions.Workflows.Runtime;
-using Elsa.Decisions.Workflows.Runtime.Activities;
 using Elsa.Workflows.Publishing.Core.Contracts;
 using Elsa.Workflows.Publishing.Core.Models;
 using Elsa.Persistence.Core.Contracts;
 using Elsa.Workflows.Runtime.Core.Exceptions;
 using Elsa.Workflows.Runtime.Core.Models;
 
-namespace Elsa.Decisions.Workflows.Design;
+namespace Elsa.Decisions.Workflows;
 
 internal sealed class DecisionPinSource(IDecisionReader decisions, IDecisionCompiler compiler, IDecisionPublicationAuthorizer authorization,
     IPersistenceAccessContextAccessor access) : IExecutableCompilationSource

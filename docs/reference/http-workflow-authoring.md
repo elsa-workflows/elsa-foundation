@@ -20,7 +20,7 @@ once the start is admitted, with the run's `x-elsa-workflow-instance-id` header 
 runs on its own, and a response it writes goes to no caller. Publication refuses `Async` on an endpoint that
 waits in the middle of a workflow.
 
-Bind a request output when a later activity reads it. The Actor HTTP edge reads JSON, supported text and
+Bind a request output when a later activity reads it. The HTTP endpoint reads JSON, supported text and
 `multipart/form-data` bodies and captures the decoded template values. For a multipart body, `ParsedContent`
 holds the form fields, `Request.form` holds each field as a list of its values when the form has fields, and `Files`
 and `File` hold the uploaded files (spec 1247). `Request.files` is never filled and is not offered to pick. A draft
@@ -41,7 +41,7 @@ returns `413` or `415` with a JSON `message`. Each of these settings is a litera
 
 `ActivitiesHttp` exposes the shell-wide **Synchronous request timeout**
 (`HttpEndpointOptions.SyncRequestTimeout`), which defaults to 30 seconds. After matching the route, the
-Actor edge applies this deadline to reading the body, waiting for the Actor reply, and writing the response.
+endpoint applies this deadline to reading the body, waiting for the workflow's reply, and writing the response.
 The timeout handler returns `408 Request Timeout` by default when the request deadline expires before
 anything has been written. If the deadline interrupts an already-started response, the host aborts the exchange.
 

@@ -108,7 +108,7 @@ The optional scoped Publishing implementation resolves a selected whole activity
 - **Signature:** `ValueTask<ActivityDataInputConstraint?> GetConstraintAsync(IActivityDefinitionVersion activityVersion, string inputKey, CancellationToken cancellationToken = default)`.
 - **Registration:** additive scoped contributors, normally `services.TryAddEnumerable(ServiceDescriptor.Scoped<IActivityInputSourceConstraintProvider, MyProvider>())`; null adds no restriction. These are metadata contributions for an owner-resolved version/input, not a UI hint, grant or executable binding.
 - **Aggregation:** the single `CollectInputConstraints : IEventHandler<InputConstraintsCollecting>` awaits each registered provider and fills the event's get-only collection. The analyzer publishes inline, awaits contributions, and intersects them with existing credential/connection restrictions; no contribution can weaken another. Exceptions propagate and prevent a successful analysis/admission.
-- **Known implementation:** `DecisionInputSourceConstraintProvider`, from `Elsa.Decisions.Workflows.Design` *(cross-domain)*. It exposes the literal-at-publication Decision selector restriction; `DecisionPinSource` remains the final publication authority. Ordinary decision inputs are unrestricted by that contribution.
+- **Known implementation:** `DecisionInputSourceConstraintProvider`, from `Elsa.Decisions.Workflows` *(cross-domain)*. It exposes the literal-at-publication Decision selector restriction; `DecisionPinSource` remains the final publication authority. Ordinary decision inputs are unrestricted by that contribution.
 
 ### `IDraftValidator` *(Core — `Elsa.Workflows.Design.Validations.Core`)*
 - **Kind:** Validator (action-named contributor — inspects and **returns** findings).

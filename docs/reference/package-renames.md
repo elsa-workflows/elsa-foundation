@@ -160,3 +160,16 @@ Decision: [ADR 0103](../adr/0103-modules-use-vertical-slices-and-the-engine-uses
 | Permissions | `weaver:use`, `weaver/proposals:manage`, `weaver/audit:read` | `assistant:use`, `assistant/proposals:manage`, `assistant/audit:read` |
 | Codes, tool names and result renderers | `weaver.*`, `workflows.weaver.*` | `assistant.*`, `workflows.assistant.*` |
 | Studio SDK | `api.weaver`, types `StudioWeaver*`, CSS classes `weaver-*` | `api.assistant`, `StudioAssistant*`, `assistant-*` |
+
+### The engine is no longer called Actor
+
+The first pass left "Actor" as a third name for the engine in features, a package and settings. "Actor" now means only the engine's internal unit: it runs one for each workflow run.
+
+| Kind | Was | Is |
+|---|---|---|
+| Package | `Elsa.Decisions.Workflows.Actor` | `Elsa.Decisions.Workflows` |
+| Namespaces | `Elsa.Decisions.Workflows.Actor`, `.Api`, `.Design`, `.Runtime`, `.Runtime.Activities` | `Elsa.Decisions.Workflows` |
+| Features | `ActorDecisionsWorkflows`, `ActorHttpConnections`, `ActorSecretsWorkflows` | `DecisionsWorkflows`, `HttpConnections`, `SecretsWorkflows` |
+| Diagnostic codes | `actor-user-task.literal-required`, `actor-http-wait-authority-conflict` | `user-task.literal-required`, `http-wait-authority-conflict` |
+| Compose service | `actor-database` | `engine-database` |
+| Workbench files | `shells.Actor.Production.json`, `elsa-workbench-actors.db` | `shells.Engine.Production.json`, `elsa-workbench-engine.db` |
