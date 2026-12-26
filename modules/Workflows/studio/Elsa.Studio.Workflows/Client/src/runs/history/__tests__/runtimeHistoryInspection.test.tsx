@@ -2,7 +2,7 @@ import { flushSync } from "react-dom";
 import { useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import type { StudioEndpointContext } from "@elsa-workflows/studio-sdk";
+import { setStudioTimeZonePreference, type StudioEndpointContext } from "@elsa-workflows/studio-sdk";
 import { ActivityHistoryJournal, HistoryInspection } from "../HistoryInspection";
 import { HistoryCoverage, HistoryEventList } from "../historyPresentation";
 import { RunHistoryTimeline } from "../RunHistoryTimeline";
@@ -29,6 +29,18 @@ it("keeps recorded sequence when clocks regress and labels every date transition
   expect([...container.querySelectorAll("[data-history-sequence]")].map(row => row.getAttribute("data-history-sequence"))).toEqual(["1", "4"]);
   expect(container.querySelectorAll(".wf-history-date")).toHaveLength(2);
   expect(container.textContent).toContain("Earlier snapshot history is not fully loaded");
+});
+
+it("names the offset once per date, and again when the clock changes", () => {
+  setStudioTimeZonePreference("Europe/Amsterdam");
+  try {
+    render(<HistoryEventList onSelect={vi.fn()} items={[historyEvent(1, { occurredAt: "2026-10-25T00:30:00Z" }),
+      historyEvent(2, { occurredAt: "2026-10-25T00:31:00Z" }), historyEvent(3, { occurredAt: "2026-10-25T01:30:00Z" })]} />);
+    expect([...container.querySelectorAll(".wf-history-date")].map(item => item.textContent?.split(" · ")[1])).toEqual(["UTC+02:00", "UTC+01:00"]);
+    const times = [...container.querySelectorAll("time")];
+    expect(times.map(item => item.textContent).join()).not.toContain("UTC");
+    expect(times[0].title).toContain("UTC+02:00");
+  } finally { setStudioTimeZonePreference("browser"); }
 });
 
 it("does not claim an empty search is globally complete while another scanned range remains", async () => {
