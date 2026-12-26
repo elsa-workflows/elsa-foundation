@@ -93,5 +93,4 @@ normal and locked caches, and compares consumed package/DLL bytes with the retai
 Four processes write/read both the default module model and an unrelated consumer-owned context.
 The report covers metadata persistence; it does not qualify live models or credential storage.
 
-Regenerate the `Initial` migrations with
-`bash tools/ef/generate-module-migrations.sh 'Connections.*DbContext'`.
+The tables are [frozen for 4.0](../../../../../tools/ef/README.md#the-schema-is-frozen-for-40).

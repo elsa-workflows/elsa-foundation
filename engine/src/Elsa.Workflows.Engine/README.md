@@ -3,7 +3,7 @@
 The workflow engine without a database.
 
 - `Durable`: the inbox, the commits that only the owner of a run can make, timers, jobs and the journal.
-- `Commit`: what a finished turn writes to the store.
+- `Commit`: what a finished turn writes to the store, what a failed commit means, and the live replies to callers that wait for a turn's output.
 - `Turns`: the order in which a workflow takes its waiting messages.
 - `Actors`: the storage contract, and `IEngineStoreProvider`, with which a host selects its store. Nothing in this project
   uses ADO.NET, EF Core or a database driver

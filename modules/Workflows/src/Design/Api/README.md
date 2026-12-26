@@ -49,15 +49,24 @@ A version never changes. `POST .../drafts/{draftId}/promote` saves the draft as 
 the draft equals the latest version, with its layout and its activity names and descriptions, it answers with that version
 and saves nothing. A request with `requestedVersion` always saves a new version.
 
-`POST .../versions/{versionId}/restore` puts the content of an older version in the draft and promotes the draft the same
-way. Nothing is published. When the draft has changes that are not saved as a
-version, it answers 409 with `errorCode` `draft-has-changes` and changes nothing; `replaceDraftChanges: true` confirms that
-they may be lost. Content that is no longer valid is refused like any promotion, and stays in the draft to be corrected.
+`POST .../versions/{versionId}/restore` puts the content of an older version in the draft and promotes the draft the
+same way. The new version records the number of the version it was restored from, and lists of versions return it as
+`restoredFromVersion`. Nothing is published. When the draft has changes that are not saved as a version, it answers 409
+with `errorCode` `draft-has-changes` and changes nothing; `replaceDraftChanges: true` confirms that they may be lost.
+Content that is no longer valid is refused like any promotion, and stays in the draft to be corrected.
 
 `DELETE .../versions/{versionId}` deletes an older version. It answers 409 with `errorCode` `version-in-use`, and the reason
 in the message, for the latest version and for a version that is published, that can still be restored after an unpublish,
 that has unfinished runs, or that another workflow in one of those states starts. A host without Publishing or without
 workflow runs can't check that and answers 501.
+
+## Expression tooling
+
+The routes under `design/workflows/expression-tooling` authorize (workflow design read) before they read a draft or
+call a provider, and answer `no-store`. A request that cannot be served answers 200 with an outcome state other than
+`success`, carrying no symbols, source or values. Only a test run may pass
+`acknowledgeUnavailableExpressionValidation`, and only when validation is unavailable and no error is known;
+publication has no override.
 
 ## Extension points
 

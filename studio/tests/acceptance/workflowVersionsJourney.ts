@@ -1,5 +1,6 @@
 import { expect, type Page, type TestInfo } from "@playwright/test";
 import { attachActivityDataJson } from "./activityDataJourneySupport";
+import { executeWorkflow } from "./executeWorkflow.mjs";
 import { runStatus } from "./runStatus";
 import { studioBackendLink } from "./studioBackendLink";
 import { editorViews, expectSaved } from "../workflowEditor";
@@ -43,7 +44,9 @@ export async function workflowVersionsJourney(page: Page, info: TestInfo, captur
   await change("00:20:00");
   const second = await saveVersion();
   const { artifactId, sourceReferenceId } = await publish(second.id);
-  const { workflowExecutionId: waiting } = await api<{ workflowExecutionId: string }>(`/runtime/workflows/executables/${artifactId}/execute`, "POST", { sourceReferenceId });
+  const { workflowExecutionId: waiting } = await executeWorkflow<{ workflowExecutionId: string }>(
+    (path, data) => page.request.fetch(base + path, { method: "POST", data, timeout: 30_000 }),
+    `/runtime/workflows/executables/${artifactId}/execute`, { sourceReferenceId });
   runs.push(waiting);
   await expect.poll(() => runStatus(path => page.request.fetch(base + path), waiting), { timeout: 30_000 }).toBe("Running");
   await change("00:30:00");
@@ -79,11 +82,17 @@ export async function workflowVersionsJourney(page: Page, info: TestInfo, captur
   const [saved, restored] = versions.filter(version => version.id !== first.id && version.id !== second.id)
     .sort((left, right) => left.version.localeCompare(right.version, undefined, { numeric: true }));
   await expect(entry(restored.version)).toContainText("Latest");
+  await expect(entry(restored.version)).toContainText(`Restored from version ${first.version}`);
   await expect(entry(second.version), "A restore publishes nothing").toContainText("Published");
   await expect(restore, "The focus stays where the author was").toBeFocused();
   expect(await durationOfDraft(), "The author continues from the old content").toBe("00:10:00");
   await expectSaved(page);
   await capture(page, info, "versions-restored");
+
+  await entry(restored.version).click();
+  await expect(history.getByText("Restored from", { exact: true })).toBeVisible();
+  await expect(history.getByRole("definition").filter({ hasText: `Version ${first.version}` })).toBeVisible();
+  await capture(page, info, "versions-restored-details");
 
   await entry(saved.version).click();
   await remove.click();

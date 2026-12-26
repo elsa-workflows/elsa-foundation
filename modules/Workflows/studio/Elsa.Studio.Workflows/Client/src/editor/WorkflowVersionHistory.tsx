@@ -103,6 +103,7 @@ export function WorkflowVersionHistory({ definitionId, versions, latestVersionId
     {actions && (published || selected.id === latestId) ? <p className="wf-version-note">{published ? "A published" : "The latest"} version can't be deleted.</p> : null}
     <dl>
       <div><dt>Saved</dt><dd>{formatDate(selected.createdAt)}</dd></div>
+      {selected.restoredFromVersion ? <div><dt>Restored from</dt><dd>Version {selected.restoredFromVersion}</dd></div> : null}
       <div><dt>Name</dt><dd>{snapshot.definition.name}</dd></div>
       {snapshot.definition.description ? <div><dt>Description</dt><dd>{snapshot.definition.description}</dd></div> : null}
       <div><dt>Contains</dt><dd>{describeContents(snapshot.state, catalog)}</dd></div>
@@ -122,7 +123,10 @@ export function WorkflowVersionHistory({ definitionId, versions, latestVersionId
           id: version.id,
           ariaLabel: `Select version ${version.version}`,
           title: `Version ${version.version}`,
-          subtitle: formatDate(version.createdAt),
+          subtitle: <>
+            {formatDate(version.createdAt)}
+            {version.restoredFromVersion ? <><br />Restored from version {version.restoredFromVersion}</> : null}
+          </>,
           status: statusOf(version.id)
         }))}
         selectedId={selectedId}

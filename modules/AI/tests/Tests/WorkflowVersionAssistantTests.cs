@@ -685,9 +685,9 @@ public sealed class WorkflowVersionAssistantTests
         public ValueTask<IReadOnlyList<WorkflowDefinitionVersionSummary>> ListAsync(string definitionId, CancellationToken cancellationToken = default) =>
             definitionId == "definition-1" && ManyVersions
                 ? ValueTask.FromResult<IReadOnlyList<WorkflowDefinitionVersionSummary>>(Enumerable.Range(1, 60)
-                    .Select(index => new WorkflowDefinitionVersionSummary(index == 60 ? "v2" : $"old-{index}", $"{index}.0.0", DateTimeOffset.UnixEpoch.AddDays(index))).ToArray())
+                    .Select(index => new WorkflowDefinitionVersionSummary(index == 60 ? "v2" : $"old-{index}", $"{index}.0.0", DateTimeOffset.UnixEpoch.AddDays(index), RestoredFromVersion: null)).ToArray())
                 : ValueTask.FromResult<IReadOnlyList<WorkflowDefinitionVersionSummary>>(Versions.Values.Where(item => item.DefinitionId == definitionId)
-                .Select(item => new WorkflowDefinitionVersionSummary(item.VersionId, item.Version, new DateTimeOffset(2026, 11, 3, 10, 0, 0, TimeSpan.Zero))).ToArray());
+                .Select(item => new WorkflowDefinitionVersionSummary(item.VersionId, item.Version, new DateTimeOffset(2026, 11, 3, 10, 0, 0, TimeSpan.Zero), RestoredFromVersion: null)).ToArray());
 
         private static WorkflowVersionDetails Version(string id, string definitionId, string version, ActivityNode root) =>
             new(id, definitionId, version, definitionId == "definition-1" ? "Onboarding" : "Other", new([], root, [], [], null));

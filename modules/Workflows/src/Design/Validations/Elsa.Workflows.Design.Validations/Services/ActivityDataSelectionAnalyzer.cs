@@ -48,6 +48,7 @@ internal sealed class ActivityDataSelectionAnalyzer(
             context.WholeVisibility = variableResolver.Resolve(document.Variables, document.RootActivity, context.MaxDepth, includeIterationScopes: true);
             if (query is not null)
                 findings.Add(new("$workflow", "ActivityData/InvalidQuery", "A source query requires a consuming input."));
+            var memberReads = ImmutableArray.CreateBuilder<ActivityDataMemberReadFacts>();
             foreach (var node in graph.Nodes)
             foreach (var input in node.Inputs)
             {
@@ -65,17 +66,18 @@ internal sealed class ActivityDataSelectionAnalyzer(
                 {
                     var path = Path(node, input.ReferenceKey);
                     var source = await Resolve(context, node, binding, path, findings, cancellationToken);
+                    if (source?.MemberRead is { } memberRead) memberReads.Add(memberRead);
                     if (document.ValidateBindingConversions && await PreviewConversion(context, input, facts, source, binding, cancellationToken) is { Rejection: { } rejection } preview)
                         findings.Add(new(path, $"ValueConversion/{preview.ReasonCode}", rejection));
                     // Publication can honour an explicit conversion only from a member whose contract it knows, and only a
                     // typed result member is known; say so here, before publishing, rather than only when it refuses.
-                    if (source is not null && binding.IsMemberRead && input.Conversion is { Mode: not AuthoredValueConversionMode.Auto } &&
-                        !context.MemberReads.Any(facts => facts.Path == path && facts.IsKnown))
+                    if (source is { Binding: not null } && binding.IsMemberRead && input.Conversion is { Mode: not AuthoredValueConversionMode.Auto } &&
+                        source.MemberRead is not { IsKnown: true })
                         findings.Add(new(path, "ActivityData/SelectedMemberContractUnknown",
                             "This member read's member is not typed at publication, so only the default conversion can be honoured."));
                 }
             }
-            return Result(document, null, [], findings) with { MemberReads = [.. context.MemberReads] };
+            return Result(document, null, [], findings) with { MemberReads = memberReads.ToImmutable() };
         }
 
         var consumer = string.IsNullOrWhiteSpace(target.NodeId) ? null : graph.Find(target.NodeId);
@@ -200,10 +202,9 @@ internal sealed class ActivityDataSelectionAnalyzer(
         }
 
         var allowed = candidates.Where(source => expressionQuery || targetFacts.Constraint is not { } constraint ||
-            (source.Binding is { } binding
-                ? constraint.AllowedExpressionTypes.Contains(ConstraintRole(binding.ExpressionType), StringComparer.OrdinalIgnoreCase)
-                : source.ActivityResultSource is not null &&
-                  constraint.AllowedExpressionTypes.Contains("ActivityResult", StringComparer.OrdinalIgnoreCase)));
+            // A refused variable or input read has neither: it stays, so that the query says why.
+            (ConstraintRole(source.Binding?.ExpressionType) ?? (source.ActivityResultSource is null ? null : "ActivityResult")) is not { } role ||
+            constraint.AllowedExpressionTypes.Contains(role, StringComparer.OrdinalIgnoreCase));
         if (!string.IsNullOrWhiteSpace(query.Search))
             allowed = allowed.Where(source => source.DisplayName.Contains(query.Search, StringComparison.OrdinalIgnoreCase)
                 || source.Id.Contains(query.Search, StringComparison.OrdinalIgnoreCase));
@@ -297,6 +298,19 @@ internal sealed class ActivityDataSelectionAnalyzer(
 
     private async ValueTask<Source?> Resolve(Request context, ActivityDataSelectionGraph.Location consumer,
         ActivityDataReadBinding binding, string path, ICollection<ValidationError> findings, CancellationToken ct, bool admitOccurrence = true)
+    {
+        var source = await Admit(context, consumer, binding, path, findings, ct, admitOccurrence);
+        // The run knows when an input or an output is sensitive as a whole. It does not know what a shape marks inside a
+        // value, so the consuming input would hold a marked member unprotected.
+        if (source is not { Binding: not null } || !binding.IsMemberRead ||
+            !await IsProtected(source with { IsSensitive = null, IsCredential = null }, context.Document, binding.MemberPath, ct))
+            return source;
+        findings.Add(new(path, "ActivityData/ProtectedSource", "The selected member, or a value that holds it, is declared sensitive or a credential, so it cannot be read on its own."));
+        return source with { Binding = null, MemberRead = null, ReasonCode = "ProtectedSource" };
+    }
+
+    private async ValueTask<Source?> Admit(Request context, ActivityDataSelectionGraph.Location consumer,
+        ActivityDataReadBinding binding, string path, ICollection<ValidationError> findings, CancellationToken ct, bool admitOccurrence)
     {
         ct.ThrowIfCancellationRequested();
         var memberRead = binding.Role == ActivityDataReadRoles.ActivityResultMember;
@@ -434,8 +448,6 @@ internal sealed class ActivityDataSelectionAnalyzer(
                     ? new(JsonSerializer.SerializeToElement(new { producerNodeId = producer.Node.NodeId, projectionKey = binding.Projection,
                         isOptional = binding.IsOptional }), "ActivityResult")
                     : null;
-        if (member is { Refusal: null } && admitOccurrence && admitted)
-            context.MemberReads.Add(member.Facts with { Path = path, ProducerNodeId = producer.Node.NodeId, ProjectionKey = binding.Projection! });
         return new($"activity:{producer.Node.NodeId}:{binding.Projection}",
             output is null ? producer.Node.NodeId : $"{producer.Node.NodeId} · {output.DisplayName}", producer.Parent?.Node.NodeId,
             direct, availability, output?.Type ?? knownWhole?.Type, version, binding.Projection, output?.IsNullable,
@@ -450,7 +462,8 @@ internal sealed class ActivityDataSelectionAnalyzer(
                 _ => null
             }) { ActivityResultSource = new(producer.Node.NodeId, binding.Projection!, binding.IsOptional),
                 ParameterSource = new ActivityResultExpressionParameterBinding(producer.Node.NodeId, binding.Projection!, binding.IsOptional),
-                Representation = output?.SourceRepresentation ?? knownWhole?.Representation };
+                Representation = output?.SourceRepresentation ?? knownWhole?.Representation,
+                MemberRead = member is { Refusal: null } ? member.Facts : null };
     }
 
     /// <summary>
@@ -564,15 +577,17 @@ internal sealed class ActivityDataSelectionAnalyzer(
     {
         if (selected.ReasonCode is "activity.shape.member-not-declared" or "activity.shape.member-parent-not-object")
             return "ActivityData/UnknownMember";
-        if (selected.IsSensitive == true || selected.IsCredential == true) return "ActivityData/ProtectedSource";
-        // A public leaf below a protected parent stays protected. All prefix queries are bounded,
-        // metadata-only and use the same authorized source, not authored language or a runtime value.
-        for (var length = 0; length < path.Length; length++)
-        {
-            var prefix = await Shape(source, document, path.Take(length).ToImmutableArray(), new(0, 0), ct);
-            if (prefix.IsSensitive == true || prefix.IsCredential == true) return "ActivityData/ProtectedSource";
-        }
-        return null;
+        return await IsProtected(source, document, path, ct) ? "ActivityData/ProtectedSource" : null;
+    }
+
+    // A public leaf below a protected parent stays protected. All queries are bounded, metadata-only and use the
+    // same authorized source, not authored language or a runtime value.
+    private async ValueTask<bool> IsProtected(Source source, ActivityDataSelectionDocument document, ImmutableArray<string> path, CancellationToken ct)
+    {
+        for (var length = 0; length <= path.Length; length++)
+            if (await Shape(source, document, path[..length], new(0, 0), ct) is { IsSensitive: true } or { IsCredential: true })
+                return true;
+        return false;
     }
 
     private async ValueTask<ActivitySerializedShape?> ResultShape(Request context, IActivityDefinitionVersion version, string projection, CancellationToken ct)
@@ -634,6 +649,8 @@ internal sealed class ActivityDataSelectionAnalyzer(
         public ValueRepresentation? Representation { get; init; }
         public ActivityResultExpressionParameterBinding? ActivityResultSource { get; init; }
         public ExpressionParameterBinding? ParameterSource { get; init; }
+        /// <summary>What is known about the selected member, for an admitted member read of an activity result.</summary>
+        public ActivityDataMemberReadFacts? MemberRead { get; init; }
     }
     private sealed class Request(ActivityDataSelectionDocument document, ActivityDataSelectionGraph graph, int maxDepth)
     {
@@ -650,7 +667,6 @@ internal sealed class ActivityDataSelectionAnalyzer(
             .GroupBy(input => document.ResourceKind is "Workflow" or "WorkflowDefinition" ? input.Name : input.ReferenceKey, StringComparer.Ordinal)
             .ToDictionary(group => group.Key, group => group.ToArray(), StringComparer.Ordinal);
         public Dictionary<(string VersionId, string Projection), ActivitySerializedShape?> ResultShapes { get; } = [];
-        public List<ActivityDataMemberReadFacts> MemberReads { get; } = [];
     }
 
     /// <summary>Defends the single response budget even when a contribution returns more than requested.</summary>

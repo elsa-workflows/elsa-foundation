@@ -45,8 +45,8 @@ The environment `release` must require the owner's approval, because nothing els
 4. Give every package in the candidate an API baseline
    ([#6735](https://github.com/elsa-workflows/elsa-foundation/issues/6735)): `PublicAPI.Shipped.txt` holds the surface
    being released. Do this after the code is restructured, or the baselines are written twice.
-5. Reduce the migrations to one initial migration per context and provider
-   ([#2580](https://github.com/elsa-workflows/elsa-foundation/issues/2580)).
+5. Check that the database schema is still [frozen](../../tools/ef/README.md#the-schema-is-frozen-for-40), with one
+   initial migration per context and provider.
 6. In the repository settings, check that the environment `release` requires the owner's approval, and put the
    `NUGET_API_KEY` and `NPM_API_KEY` that publish the release behind it. An approval protects a key only when that key
    is stored nowhere but in the environment: every workflow on every branch can read an organization or repository
@@ -90,3 +90,5 @@ The environment `release` must require the owner's approval, because nothing els
     commands.
 15. Keep the `release` artifact, tag the commit `v4.0.0` and announce it with the manifest attached.
 16. Resume previews. Main's next preview follows the released versions.
+17. Let `tools/ci/schema_freeze.py` and `ModuleMigrationTests` accept migrations that are added with `--add`. A released
+    migration never changes again.

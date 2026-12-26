@@ -305,8 +305,8 @@ module and a host decide:
 - **`EfSchemaFinalizationObservations`**, registered once by instance on the host container, is what the gates read
   and what the readability report names (spec 183, FR-019). It also says whether each family's module is active in the
   host, per database, from a gate's admission until it stops or its activation fails (`Activate` and `Deactivate`); the
-  rules are in spec 186, "When a module is active in the report". Only the backfill's settle condition reads it (spec 186,
-  FR-012).
+  rules are under
+  [When a module is active in the report](https://github.com/elsa-workflows/elsa-foundation/blob/1ec237a35d6ae501ffd42d383910c82af7fb1318/specs/186-post-finalization-backfill/spec.md). Only the backfill's settle condition reads it.
 - **Where these live.** `IEfSchemaFleet` and its answer types, `EfSchemaFinalizationObservations`, the finalization
   record's model and status, `EfSchemaFinalizationGates` with the `IEfSchemaModuleGate` view the dormancy check's
   source reads, `EfSchemaFamilyCatalog` with its descriptors, and `IEfModuleRefusal`, which every EF module's refusal to

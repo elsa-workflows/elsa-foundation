@@ -42,7 +42,6 @@
 .home-action:hover, .home-record:hover { background: color-mix(in srgb, var(--studio-accent) 8%, var(--studio-surface)); }
 .home-action-shortcut:hover, .home-browse-link:hover, .home-empty a:hover { color: var(--studio-accent); text-decoration: underline; text-underline-offset: .2em; }
 .home-docs a:focus-visible, .home-actions a:focus-visible, .home-records a:focus-visible, .home-empty a:focus-visible, .home-get-started-cta:focus-visible { outline: 2px solid var(--studio-focus); outline-offset: -2px; }
-.home-widget-empty { margin: 0; color: var(--studio-text-muted); }
 .home-empty { display: grid; justify-items: center; align-content: center; gap: .5rem; min-height: 12rem; padding: 1.5rem 1rem; text-align: center; color: var(--studio-text-muted); }
 .home-empty-icon { width: 3.5rem; height: 3.5rem; margin-block-end: .375rem; }
 .home-empty strong { color: var(--studio-text); font-size: 1rem; }

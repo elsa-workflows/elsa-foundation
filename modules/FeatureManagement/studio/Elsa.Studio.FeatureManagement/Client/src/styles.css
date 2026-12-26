@@ -870,10 +870,6 @@
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 }
 
-.feature-management-setting-error {
-  color: var(--studio-danger-fg);
-}
-
 .studio-dialog.feature-management-settings-dialog,
 .studio-dialog.feature-management-impact-dialog {
   width: min(760px, calc(100vw - 32px));

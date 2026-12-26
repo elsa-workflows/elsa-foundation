@@ -171,7 +171,8 @@ internal sealed class ServerTestDatabase : IAsyncDisposable
             command.CommandText = Provider switch
             {
                 "SqlServer" => $"SELECT session_id FROM sys.dm_exec_sessions WHERE database_id = DB_ID('{_name}')",
-                "MySql" => $"SELECT id FROM information_schema.processlist WHERE db = '{_name}'",
+                // By user, because the connection with which EF checks that the database exists names no database.
+                "MySql" => $"SELECT id FROM information_schema.processlist WHERE user = '{User}'",
                 _ => $"SELECT pid FROM pg_stat_activity WHERE datname = '{_name}'"
             };
             await using var rows = await command.ExecuteReaderAsync(token);
@@ -217,13 +218,18 @@ internal sealed class ServerTestDatabase : IAsyncDisposable
         GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO {user};
         """, token);
 
-    public async ValueTask DisposeAsync() =>
+    public async ValueTask DisposeAsync()
+    {
+        // Unlike the other servers' commands below, MySQL's leave the connections in the test's pools open,
+        // and after enough tests the server refuses new ones.
+        if (Provider == "MySql") await CutConnectionsAsync(CancellationToken.None);
         await ExecuteAsync(Server, Provider switch
         {
             "SqlServer" => $"ALTER DATABASE [{_name}] SET SINGLE_USER WITH ROLLBACK IMMEDIATE; DROP DATABASE [{_name}]",
             "MySql" => $"DROP DATABASE `{_name}`; DROP USER '{User}'",
             _ => $"DROP DATABASE IF EXISTS \"{_name}\" WITH (FORCE)"
         }, CancellationToken.None);
+    }
 
     public static async Task ExecuteAsync(string connectionString, string sql, CancellationToken token)
     {

@@ -36,6 +36,8 @@ Default-on-null applies at the inputs of .NET activities declared non-nullable, 
 variable itself as a non-nullable value type. A variable or output keeps a null
 written by Set/SetOutput, a step-variable write or an output capture, under either setting.
 A CLR non-nullable String has no supported non-null type default and still refuses null with either setting.
+A RunJavaScript activity is the exception to `undefinedAsNull`: a consumed result that is undefined reads null under either
+setting. Publication refuses a bound result whose script has no return statement.
 An unassigned variable reads null whatever its type; declare a default of `0` or `false` where a script or a .NET
 activity input needs one.
 
@@ -45,8 +47,7 @@ driver or encryption requirement refuses a new scalar before storage. A graph ou
 protection or lifetime its pinned public result contract cannot preserve.
 
 Expressions and completion-value forms do not universally require `return`. A Run JavaScript function body whose
-result is bound must contain a return statement; a path that produces no value still uses the undefined boundary at
-runtime. An unbound result writes nothing. Sparse array positions stay in place: holes and undefined elements become
+result is bound must contain a return statement; a path that produces no value reads null. An unbound result writes nothing. Sparse array positions stay in place: holes and undefined elements become
 null placeholders with `VF-UNDEF-003`. Computed NaN and infinity become null with `VF-NUM-001`. Existing execution
 diagnostics show the codes, severity and permitted paths; protected reads restrict paths to the root.
 

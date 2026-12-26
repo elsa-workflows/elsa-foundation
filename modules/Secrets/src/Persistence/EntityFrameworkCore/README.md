@@ -134,11 +134,7 @@ project any more: #1878 retired it, and this module's design-time factories live
 The repository pins `dotnet-ef` in `.config/dotnet-tools.json`; run `dotnet tool restore` from
 the repository root.
 
-After a model change, regenerate the module's one `Initial` on all four providers:
-
-```bash
-bash tools/ef/generate-module-migrations.sh 'Secrets.*DbContext'
-```
+The tables are [frozen for 4.0](../../../../../tools/ef/README.md#the-schema-is-frozen-for-40).
 
 Out of process (no host):
 

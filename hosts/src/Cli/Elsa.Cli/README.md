@@ -110,6 +110,28 @@ shared-target receipt covers the enabled default-shell Runtime, Workflows Design
 Publishing module set. It does not establish individual data behavior for every opt-in Runtime feature.
 The separate Structured Logs/OpenTelemetry target remains pending its dedicated host/database proof.
 
+### Setting review file
+
+`--setting-review` names the settings a person has judged. It is strict JSON; a field matches only on the exact feature
+ID and pointer, and `portable: true` asserts that the value may be shown and exported. `import` withholds the value of
+an unlisted or non-portable setting and refuses a type that differs from the source. An authored setting that is
+unlisted, non-portable or differently typed refuses with `bridge-portable-unsafe`. Provider and connection settings are
+never portable.
+
+```json
+{"schemaVersion":"1","fields":[{"featureId":"…","pointer":"/Path/To/Setting","type":"string","portable":true}]}
+```
+
+`type` is `boolean`, `number`, `string`, `null`, `object` or `array`.
+
+### Reloading a running Workbench
+
+`GET /_admin/composition/default-shell/observation` reports the active shell generation; `POST …/reload` reloads it.
+Both need the management API key header. A reload answers `ready`, `reload-failed` or `reload-uncertain`.
+`candidateMatch` is always `unverified`: neither call proves that your candidate files are what runs. If the POST
+response is lost, do not retry blindly; read the observation. A changed `processInstanceId` means a new process, which
+startup-bound settings need.
+
 ## Inspecting an accepted runtime candidate
 
 Use `composition inspect` after editing and accepting a composition, before generating host files:
@@ -159,7 +181,9 @@ inputs are rechecked before a complete preview is written; a changed input refus
 Native capture retains the checked parent directories until the regular file is acquired and refuses
 user-controlled parent links or Windows reparse points. The standard macOS temporary/configuration aliases
 remain supported. Input rechecks also run before reporting post-dispatch nonfatal refusals, after owned cleanup.
-The output defaults to text; `--format json` provides the same facts. `--timeout-seconds` defaults to 60
+Exit code 0 is a complete preview, which is not proof of runtime readiness. 2 refuses the request itself (intent,
+selection, configuration, trust or cancellation) and 3 reports that the host or its inputs could not be resolved.
+Neither prints a preview. The output defaults to text; `--format json` provides the same facts. `--timeout-seconds` defaults to 60
 and accepts 1–300. The worker exchange is byte-bounded, stderr is drained and discarded, and owned child
 cleanup has a separate finite budget.
 

@@ -94,7 +94,7 @@ the closeout links its slices and its resulting-main evidence. The slices merged
 loops under the owner's [standing delivery and merge authorization of 3 November](https://github.com/elsa-workflows/elsa-foundation/issues/3428#issuecomment-6615643669),
 whose words are "enter the self review loop with as many iterations as reasonably necessary and then merge".
 [Module support #3443](https://github.com/elsa-workflows/elsa-foundation/issues/3443) is the current
-implementation feature, under [spec1203](https://github.com/elsa-workflows/elsa-foundation/blob/2e994579112fb01293ac4055591416990131a8bb/specs/1203-weaver-module-support/spec.md), delivered as leaves
+implementation feature, under [spec1203](../../specs/1203-weaver-module-support/spec.md), delivered as leaves
 that are native sub-issues of #3443.
 Review, required checks and resulting-main evidence remain delivery gates for each subsequent leaf.
 The current inventory also includes workflow library folders, tags and saved views added on main
@@ -147,7 +147,7 @@ quoted verbatim:
 - The default of the host option gating Admin-risk effects: "Off; Workbench always on".
 - The Workbench's base configuration for the irrecoverable and activation classes as well: "Enable all three".
 
-[Spec1203](https://github.com/elsa-workflows/elsa-foundation/blob/2e994579112fb01293ac4055591416990131a8bb/specs/1203-weaver-module-support/spec.md) applies these answers as host-configured privilege
+[Spec1203](../../specs/1203-weaver-module-support/spec.md) applies these answers as host-configured privilege
 classes; that design and its other defaults are the delivery lane's application, open to owner review.
 Package promotion and package activation remain outside scope under #3443's boundaries.
 
