@@ -1,14 +1,4 @@
 using System.Text;
-using System.Text.Json;
-using Elsa.Activities.Http.Receiving;
-using Elsa.Activities.Http.Routing;
-using Elsa.Api.AspNetCore;
-using Elsa.Workflows.Runtime.Core.StandaloneTriggers;
-using Microsoft.AspNetCore.Builder;
-using Microsoft.AspNetCore.Http;
-using Microsoft.AspNetCore.Http.Features;
-using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Logging;
 using Xunit;
 using static Elsa.Activities.Http.Tests.HttpEndpointAuthorizationFixture;
 
@@ -35,11 +25,11 @@ public sealed class HttpEndpointAuthorizationTests
     {
         foreach (var starts in new[] { true, false })
         {
-            var edge = new Edge();
-            await edge.ServeAsync(starts, authorize, policy);
+            var edge = new HttpWorkflowEdge();
+            await edge.ServeAsync(HttpWorkflowEdge.Endpoint(starts, authorize, policy));
 
             var body = new ReadRecorder();
-            var response = await edge.PostAsync(role, body);
+            var response = await edge.PostAsync(body, request => request.Headers[RoleHeader] = role);
 
             Assert.Equal(status, response.StatusCode);
             Assert.Equal(status == 202 ? 1 : 0, edge.Events.Keys.Count);
@@ -50,10 +40,10 @@ public sealed class HttpEndpointAuthorizationTests
     [Fact]
     public async Task A_policy_that_disappeared_from_the_host_is_named_in_the_log_and_not_in_the_response()
     {
-        var edge = new Edge();
-        await edge.ServeAsync(starts: true, authorize: true, "unregistered");
+        var edge = new HttpWorkflowEdge();
+        await edge.ServeAsync(HttpWorkflowEdge.Endpoint(starts: true, authorize: true, "unregistered"));
 
-        var response = await edge.PostAsync("clerk");
+        var response = await edge.PostAsync(new MemoryStream(), request => request.Headers[RoleHeader] = "clerk");
 
         Assert.Contains(edge.Log.Errors, message => message.Contains("'unregistered'", StringComparison.Ordinal));
         Assert.DoesNotContain("unregistered", Encoding.UTF8.GetString(((MemoryStream)response.Body).ToArray()), StringComparison.Ordinal);
@@ -64,7 +54,7 @@ public sealed class HttpEndpointAuthorizationTests
     [InlineData(ClerksPolicy, "'clerks'")]
     public async Task A_host_without_sign_in_says_which_policy_it_cannot_enforce(string? policy, string named)
     {
-        var refusal = await new Edge(canSignIn: false).Index.AdmitAsync([Edge.Endpoint(starts: true, authorize: true, policy)]);
+        var refusal = await new HttpWorkflowEdge(canSignIn: false).Index.AdmitAsync([HttpWorkflowEdge.Endpoint(starts: true, authorize: true, policy)]);
 
         Assert.Contains(named, refusal?.Message, StringComparison.Ordinal);
     }
@@ -80,75 +70,9 @@ public sealed class HttpEndpointAuthorizationTests
     [InlineData(false, "unregistered", true, "http.route.unknown-policy")]
     public async Task Publication_is_refused_when_the_host_cannot_protect_the_endpoint(bool authorize, string? policy, bool canSignIn, string? code)
     {
-        var edge = new Edge(canSignIn);
+        var edge = new HttpWorkflowEdge(canSignIn);
 
-        Assert.Equal(code, (await edge.Index.AdmitAsync([Edge.Endpoint(starts: false, authorize, policy)]))?.Code);
-    }
-
-    private sealed class Edge
-    {
-        private readonly ServiceProvider _services;
-        private readonly RequestDelegate _pipeline;
-        internal readonly Recorder Events = new();
-        internal readonly ErrorLog Log = new();
-        internal readonly HttpWorkflowTriggerIndex Index;
-
-        internal Edge(bool canSignIn = true)
-        {
-            var services = Services(canSignIn);
-            services.AddSingleton<ILoggerProvider>(Log);
-            _services = services.BuildServiceProvider();
-            var authorization = _services.GetRequiredService<HttpEndpointAuthorization>();
-            Index = new(new RuntimeTriggerCapabilities(true) { ServedRequestStarts = true, ServedRequestWaits = true }, authorization);
-            var handler = new HttpWorkflowRequestHandler(Index, new HttpWorkflowDelivery(Events, Index), authorization,
-                new WorkflowHttpEndpointSettings("/workflows", TimeSpan.FromSeconds(30), 1024, (_, _, _) => ValueTask.CompletedTask));
-            var app = new ApplicationBuilder(_services);
-            app.UseAuthentication();
-            app.Run(context => handler.HandleAsync(context, "/workflows"));
-            _pipeline = app.Build();
-        }
-
-        internal static ServedTrigger Endpoint(bool starts, bool authorize, string? policy)
-        {
-            var inputs = new Dictionary<string, JsonElement>
-            {
-                [nameof(HttpEndpoint.Path)] = JsonSerializer.SerializeToElement("orders"),
-                [nameof(HttpEndpoint.SupportedMethods)] = JsonSerializer.SerializeToElement(new[] { "POST" }),
-                [nameof(HttpEndpoint.CanStartWorkflow)] = JsonSerializer.SerializeToElement(starts),
-                [nameof(HttpEndpoint.Authorize)] = JsonSerializer.SerializeToElement(authorize),
-                [nameof(HttpEndpoint.Policy)] = JsonSerializer.SerializeToElement(policy)
-            };
-            return new("definition", "workflow", "endpoint", HttpEndpoint.ActivityType, inputs, inputs.Keys.ToHashSet(), starts);
-        }
-
-        internal async Task ServeAsync(bool starts, bool authorize, string? policy)
-        {
-            var endpoint = Endpoint(starts, authorize, policy);
-            var check = Index.Check([endpoint], []);
-            Assert.Empty(check.Refusals);
-            await Index.ApplyAsync([starts ? endpoint with { Start = check.Starts["endpoint"], ServedStart = "served" } : endpoint], 1);
-        }
-
-        internal async Task<HttpResponse> PostAsync(string? role, Stream? body = null)
-        {
-            await using var scope = _services.CreateAsyncScope();
-            var context = new DefaultHttpContext { RequestServices = scope.ServiceProvider };
-            context.Request.Method = "POST";
-            context.Request.Path = "/workflows/orders";
-            context.Features.GetRequiredFeature<IHttpRequestFeature>().RawTarget = "/workflows/orders";
-            context.Request.ContentType = "text/plain";
-            context.Features.Set<IHttpRequestBodyDetectionFeature>(new HasBody());
-            context.Request.Body = body ?? new MemoryStream();
-            context.Response.Body = new MemoryStream();
-            if (role is not null) context.Request.Headers[RoleHeader] = role;
-            await _pipeline(context);
-            return context.Response;
-        }
-    }
-
-    private sealed class HasBody : IHttpRequestBodyDetectionFeature
-    {
-        public bool CanHaveBody => true;
+        Assert.Equal(code, (await edge.Index.AdmitAsync([HttpWorkflowEdge.Endpoint(starts: false, authorize, policy)]))?.Code);
     }
 
     private sealed class ReadRecorder() : MemoryStream("body"u8.ToArray())
@@ -160,34 +84,5 @@ public sealed class HttpEndpointAuthorizationTests
             WasRead = true;
             return base.ReadAsync(buffer, cancellationToken);
         }
-    }
-
-    private sealed class Recorder : IWorkflowEvents
-    {
-        internal List<string> Keys { get; } = [];
-
-        public ValueTask PublishAsync(string key, JsonElement? payload, PublishOptions options, CancellationToken cancellationToken = default) =>
-            throw new NotSupportedException();
-
-        public ValueTask<EventReply> RequestAsync(string key, JsonElement? payload, RequestOptions options, CancellationToken cancellationToken = default)
-        {
-            Keys.Add(key);
-            return ValueTask.FromResult(new EventReply(EventReplyStatus.Accepted, RunId: "run"));
-        }
-    }
-
-    private sealed class ErrorLog : ILoggerProvider, ILogger
-    {
-        internal List<string> Errors { get; } = [];
-
-        public ILogger CreateLogger(string categoryName) => this;
-        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
-        public bool IsEnabled(LogLevel logLevel) => logLevel == LogLevel.Error;
-        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
-        {
-            if (IsEnabled(logLevel)) Errors.Add(formatter(state, exception));
-        }
-
-        public void Dispose() { }
     }
 }

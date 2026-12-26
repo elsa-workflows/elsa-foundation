@@ -67,7 +67,14 @@ internal sealed class HttpWorkflowRequestHandler(
                 return;
             }
 
-            var payload = JsonSerializer.SerializeToElement(result.Request, JsonBaseline.Options);
+            JsonElement payload;
+            try { payload = JsonSerializer.SerializeToElement(result.Request, JsonBaseline.Options); }
+            catch (JsonException)
+            {
+                // Parsing accepts half a surrogate pair ("\ud800") and one level of nesting more than fits in the message.
+                await TextAsync(context.Response, 400, "the request body holds JSON that a workflow message cannot", drop.Token);
+                return;
+            }
             if (Encoding.UTF8.GetByteCount(payload.GetRawText()) > MaxPayloadBytes)
             {
                 await TextAsync(context.Response, 413, $"the request is over the {MaxPayloadBytes:N0} bytes a workflow message can hold", drop.Token);
