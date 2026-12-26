@@ -355,7 +355,7 @@ export async function nullPoliciesJourney(page: Page, info: TestInfo, capture: C
     await captureAt(page.getByRole("textbox", { name: "Flag", exact: true }), "workflow-type-matrix");
     proof.workflowTest = await runWorkflowTest({ topic: null, count: null, payload: null, flag: null });
 
-    await activate(page.getByRole("button", { name: "Return to editing", exact: true }), "Return to workflow editing");
+    await activate(page.getByRole("button", { name: "Hide results on the canvas", exact: true }), "Hide the results");
     await setWorkflowInputType("count", "String");
     await page.reload(); await workflowTab("Inputs");
     await expect(workflowInputRow("count").getByRole("combobox", { name: "Input type", exact: true })).toHaveValue("String");
@@ -366,14 +366,13 @@ export async function nullPoliciesJourney(page: Page, info: TestInfo, capture: C
     await selectWithKeyboard(page.getByRole("combobox", { name: "Flag", exact: true }), "false");
     await captureAt(page.getByRole("textbox", { name: "Count", exact: true }), "workflow-type-nullable");
     const changedWorkflow = await runWorkflowTest({ topic: null, count: null, payload: null, flag: false });
-    await activate(page.getByRole("button", { name: "Return to editing", exact: true }), "Return to workflow editing");
+    await activate(page.getByRole("button", { name: "Hide results on the canvas", exact: true }), "Hide the results");
     await setWorkflowInputType("count", "Int32");
     await activate(page.getByRole("button", { name: "Test run", exact: true }), "Reopen Int32 Test Run");
-    await activate(page.getByRole("button", { name: "Refresh setup", exact: true }), "Refresh pinned input setup");
     await captureAt(page.getByRole("textbox", { name: "Count", exact: true }), "workflow-value-type-null");
     const retainedNull = await runWorkflowTest({ topic: null, count: null, payload: null, flag: false });
 
-    await activate(page.getByRole("button", { name: "Return to editing", exact: true }), "Return to workflow editing");
+    await activate(page.getByRole("button", { name: "Hide results on the canvas", exact: true }), "Hide the results");
     await page.reload(); await workflowTab("Inputs");
     await expect(workflowInputRow("count").getByRole("combobox", { name: "Input type", exact: true })).toHaveValue("Int32");
     await expect(workflowInputRow("payload").getByRole("combobox", { name: "Input type", exact: true })).toHaveValue("Any");

@@ -29,15 +29,6 @@ it("pauses observation, keeps its focused button, and permits an explicit refres
   flushSync(() => toggle.click()); expect(change).toHaveBeenLastCalledWith(true);
 });
 
-it("shows completed observation without offering a meaningless pause, and keeps refresh available", () => {
-  const change = vi.fn(); const refresh = vi.fn();
-  flushSync(() => root.render(<RunObservationControls following onFollowingChange={change} onRefresh={refresh} complete />));
-  const toggle = container.querySelector<HTMLButtonElement>('[aria-label="Live updates complete"]')!;
-  expect(toggle.disabled).toBe(true); toggle.click(); expect(change).not.toHaveBeenCalled();
-  container.querySelector<HTMLButtonElement>('[aria-label="Refresh execution"]')!.click();
-  expect(refresh).toHaveBeenCalledOnce();
-});
-
 it.each([
   ["paused", "last confirmed run data"], ["disconnected", "disconnected"], ["unavailable", "unavailable"],
   ["expired", "expired"], ["loading", "Connecting"]
@@ -48,7 +39,7 @@ it.each([
 });
 
 it("describes pausing observation without asserting the workflow is still running", () => {
-  flushSync(() => root.render(<><RunObservationControls following={false} complete onFollowingChange={() => {}} onRefresh={() => {}} /><RunObservationNotice status="paused" /></>));
+  flushSync(() => root.render(<><RunObservationControls following={false} onFollowingChange={() => {}} onRefresh={() => {}} /><RunObservationNotice status="paused" /></>));
   expect(container.querySelector<HTMLButtonElement>('[aria-label="Resume live updates"]')!.disabled).toBe(false);
   expect(container.textContent).not.toContain("The workflow keeps running");
   expect(container.textContent).toContain("does not stop the workflow");

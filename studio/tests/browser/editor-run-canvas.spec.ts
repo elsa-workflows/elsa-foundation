@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
-import { editorViews } from "../workflowEditor";
+import { editorViews, inspectorTab } from "../workflowEditor";
+import { openActivityValues } from "./executionDetails";
 
 for (const theme of ["light", "dark"]) {
   test(`colors Workflow JSON tokens and preserves editing, reset, and scrolling (${theme})`, async ({ page }, testInfo) => {
@@ -30,23 +31,17 @@ for (const theme of ["light", "dark"]) {
     await expect(codeView.getByRole("button", { name: "Apply", exact: true })).toBeDisabled();
   });
 
-  for (const dismissal of ["manual", "automatic"]) test(`keeps run status and navigation after ${dismissal} toast dismissal (${theme})`, async ({ page }, testInfo) => {
+  test(`shows the run in its panel, on the canvas and on its page (${theme})`, async ({ page }) => {
     await page.goto(`/?mode=activity-duplicate-editor&run-canvas=unique&theme=${theme}`);
     await page.getByRole("button", { name: "Test run", exact: true }).click();
     await page.getByRole("button", { name: "Start Test Run", exact: true }).click();
-    const toast = page.getByRole("group", { name: "Test run started", exact: true });
-    await expect(toast).toBeVisible();
-    await expect(page.locator(".wf-editor-run-status")).toHaveCount(0);
-    if (dismissal === "manual") await toast.getByRole("button", { name: "Dismiss notification" }).click();
-    // A toast under the pointer stays.
-    await page.mouse.move(0, 0);
-    await expect(toast).toHaveCount(0, { timeout: 10_000 });
     const runtime = page.getByRole("region", { name: "Test run summary" });
     await expect(runtime.locator(".studio-status-chip")).toHaveText("Completed");
-    await runtime.getByRole("button", { name: "Return to editing", exact: true }).click();
-    await runtime.getByRole("button", { name: "Show execution", exact: true }).click();
+    // The panel says it, so no message covers the results.
+    await expect(page.locator(".studio-toast")).toHaveCount(0);
+    await runtime.getByRole("button", { name: "Hide results on the canvas", exact: true }).click();
+    await runtime.getByRole("button", { name: "Show results on the canvas", exact: true }).click();
     await expect(page.getByLabel("Workflow canvas", { exact: true }).getByRole("button", { name: /^Notify buyer\. Node ID:/ })).toHaveAccessibleName(/Run state: Completed/);
-    if (dismissal === "manual") await page.screenshot({ path: testInfo.outputPath("runtime-after-toast.png") });
     await runtime.getByRole("button", { name: "Open run", exact: true }).click();
     await expect(page).toHaveURL(/\/workflows\/instances\/editor-execution$/);
   });
@@ -60,18 +55,16 @@ for (const theme of ["light", "dark"]) {
     await page.reload();
     await expect(node).toHaveAccessibleName(/State: authoring/);
     await expect(page.getByRole("group", { name: "Execution controls", exact: true })).toHaveCount(0);
-    await page.getByRole("tab", { name: "Runtime", exact: true }).click();
+    await page.getByRole("tab", { name: "Test run", exact: true }).click();
     const previous = page.getByRole("group", { name: "Previous Test Run", exact: true });
     await expect(previous).toBeVisible();
-    await previous.getByRole("button", { name: "Restore Test Run", exact: true }).click();
+    await previous.getByRole("button", { name: "Show it", exact: true }).click();
     await expect(node).toHaveAccessibleName(/Run state: Completed/);
     await expect(previous).toHaveCount(0);
     await expect(page.getByRole("group", { name: "Execution controls", exact: true })).toBeVisible();
-    await page.getByRole("tab", { name: "Activity", exact: true }).click();
-    await page.getByRole("tab", { name: "Run data", exact: true }).click();
     await node.click();
+    await openActivityValues(page);
     const inspector = page.getByRole("complementary", { name: "Inspector", exact: true });
-    await inspector.getByRole("tablist", { name: "Activity execution details" }).getByRole("tab", { name: "Inputs", exact: true }).click();
     await expect(inspector.getByText("Current: 1", { exact: true })).toBeVisible();
   });
 
@@ -88,11 +81,11 @@ for (const theme of ["light", "dark"]) {
       }
     });
     await page.reload();
-    await page.getByRole("tab", { name: "Runtime", exact: true }).click();
+    await page.getByRole("tab", { name: "Test run", exact: true }).click();
     const previous = page.getByRole("group", { name: "Previous Test Run", exact: true });
-    await expect(previous.getByRole("status")).toHaveText("The previous Test Run has expired. Start a new Test Run to test this draft.");
+    await expect(previous.getByRole("status")).toHaveText("Your previous test run has expired.");
     await expect(previous.getByRole("button")).toHaveText(["Dismiss"]);
-    await expect(page.getByRole("tab", { name: "Runtime", exact: true })).toHaveAttribute("aria-selected", "true");
+    await expect(page.getByRole("tab", { name: "Test run", exact: true })).toHaveAttribute("aria-selected", "true");
     await page.mouse.move(0, 0);
     await page.screenshot({ path: testInfo.outputPath(`expired-previous-test-run-${theme}.png`) });
     await previous.getByRole("button", { name: "Dismiss", exact: true }).click();
@@ -112,30 +105,23 @@ for (const theme of ["light", "dark"]) {
     await expect(runtime.getByRole("button", { name: "Open run", exact: true })).toBeVisible();
     const node = page.getByLabel("Workflow canvas", { exact: true }).getByRole("button", { name: /^Notify buyer\. Node ID:/ });
     await expect(node).toHaveAccessibleName(/Run state: Completed/);
-    await page.getByRole("tab", { name: "Activity", exact: true }).click();
-    const runData = page.getByRole("tab", { name: "Run data", exact: true });
-    // Leave Run data open when the deadline passes, as an author inspecting the run would.
-    await runData.click();
-    await expect(runData).toHaveAttribute("aria-selected", "true");
-    await page.getByRole("tab", { name: "Runtime", exact: true }).click();
+    // Leave the values open when the deadline passes, as an author inspecting the run would.
+    await node.click();
+    await openActivityValues(page);
 
     await page.clock.fastForward("30:01");
     await expect(runtime.locator(".studio-status-chip")).toHaveText("Expired");
     await expect(runtime).toContainText("This Test Run has expired. Start a new Test Run to test this draft.");
     await expect(runtime.getByRole("button", { name: "Open run", exact: true })).toHaveCount(0);
-    // Its run data is gone: the canvas drops the overlays, the Inspector drops Run data, and nothing is left to follow or refresh.
+    // Its run data is gone: the canvas and the panel drop it, and nothing is left to follow, refresh or show again.
     await expect(node).not.toHaveAccessibleName(/Run state:/);
     await expect(runtime.getByRole("group", { name: "Live updates", exact: true })).toHaveCount(0);
     await expect(runtime.getByRole("alert")).toHaveCount(0);
-    await expect(runtime.getByText("The Test Run expired. Run overlays are hidden.", { exact: true })).toBeVisible();
+    await expect(page.getByRole("region", { name: "What ran", exact: true })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: /^Values of / })).toHaveCount(0);
+    await expect(runtime.getByRole("group", { name: "Execution controls", exact: true })).toHaveCount(0);
+    await expect(runtime.getByRole("button", { name: "New test run", exact: true })).toBeVisible();
     await page.screenshot({ path: testInfo.outputPath(`expired-attached-test-run-${theme}.png`) });
-    await page.getByRole("tab", { name: "Activity", exact: true }).click();
-    await expect(runData).toHaveCount(0);
-    await expect(page.getByRole("complementary", { name: "Inspector", exact: true }).getByRole("tablist", { name: "Activity inspector sections", exact: true })).toBeVisible();
-    await page.getByRole("tab", { name: "Runtime", exact: true }).click();
-    // Its run data can no longer be read, so once detached it is not offered for attaching again.
-    await runtime.getByRole("button", { name: "Return to editing", exact: true }).click();
-    await expect(runtime.getByRole("button", { name: /^(Show execution|Inspect captured snapshot)$/ })).toHaveCount(0);
   });
 
   test(`keeps the existing canvas and viewport when attaching and detaching a run (${theme})`, async ({ page }) => {
@@ -159,12 +145,11 @@ for (const theme of ["light", "dark"]) {
     await expect(node).toHaveAccessibleName(/Run state: Completed/);
     expect(await viewport.getAttribute("style")).toBe(transform);
     const location = page.url();
-    await page.getByRole("tab", { name: "Runtime", exact: true }).click();
-    await page.getByRole("button", { name: "Return to editing", exact: true }).click();
+    await page.getByRole("button", { name: "Hide results on the canvas", exact: true }).click();
     await expect(node).toHaveAccessibleName(/State: authoring/);
     expect(await viewport.getAttribute("style")).toBe(transform);
     expect(page.url()).toBe(location);
-    await page.getByRole("button", { name: "Show execution", exact: true }).click();
+    await page.getByRole("button", { name: "Show results on the canvas", exact: true }).click();
     await expect(node).toHaveAccessibleName(/Run state: Completed/);
     const capturedPosition = await node.evaluate(element => (element as HTMLElement).style.transform);
     const box = (await node.boundingBox())!;
@@ -172,12 +157,11 @@ for (const theme of ["light", "dark"]) {
     await page.mouse.down();
     await page.mouse.move(box.x + box.width / 2 + 80, box.y + 90, { steps: 8 });
     await page.mouse.up();
-    await page.getByRole("tab", { name: "Runtime", exact: true }).click();
-    await expect(page.getByText("The design changed. Run overlays are hidden.")).toBeVisible();
+    await expect(page.getByText("The workflow has changed since this test run.", { exact: true })).toBeVisible();
     await expect(node).toHaveAccessibleName(/State: authoring/);
     const editedPosition = await node.evaluate(element => (element as HTMLElement).style.transform);
     expect(editedPosition).not.toBe(capturedPosition);
-    await page.getByRole("button", { name: "Inspect captured snapshot", exact: true }).click();
+    await page.getByRole("button", { name: "Show the tested version", exact: true }).click();
     await expect(page.getByRole("status").filter({ hasText: "This is the workflow as it was tested." })).toBeVisible();
     await expect(node).toHaveAccessibleName(/Run state: Completed/);
     await expect.poll(() => node.evaluate(element => (element as HTMLElement).style.transform)).toBe(capturedPosition);
@@ -199,7 +183,7 @@ for (const theme of ["light", "dark"]) {
     await expect(page.getByRole("button", { name: "Undo", exact: true })).toBeDisabled();
     await expect(page.getByRole("button", { name: "Save", exact: true })).toHaveCount(0);
     const inspector = page.getByRole("complementary", { name: "Inspector", exact: true });
-    await inspector.getByRole("tab", { name: "Configuration", exact: true }).click();
+    await inspectorTab(page, "Inputs").click();
     await expect(inspector.locator("fieldset[disabled]")).toHaveCount(1);
     expect(await page.evaluate(() => (window as unknown as { snapshotNodeHidden: { count: number } }).snapshotNodeHidden.count)).toBe(0);
     const views = editorViews(page);
@@ -234,26 +218,24 @@ for (const theme of ["light", "dark"]) {
     const node = canvas.getByRole("button", { name: /^Notify buyer\. Node ID:/ });
     await page.getByRole("button", { name: "Test run", exact: true }).click();
     await page.getByRole("button", { name: "Start Test Run", exact: true }).click();
-    await expect(page.getByText(/Some activities ran more than once/)).toBeVisible();
-    await page.getByRole("tab", { name: "Activity", exact: true }).click();
-    await page.getByRole("tab", { name: "Run data", exact: true }).click();
+    await expect(page.getByRole("region", { name: "What ran", exact: true }).getByRole("listitem")).toHaveCount(11);
     const viewport = await canvas.locator(".react-flow__viewport").getAttribute("style");
     const route = page.url();
     await node.click();
     const inspector = page.getByRole("complementary", { name: "Inspector", exact: true });
-    await expect(inspector.getByRole("tab", { name: "Run data", exact: true })).toHaveAttribute("aria-selected", "true");
-    await expect(inspector.getByText("Choose a recorded execution to inspect its run data.")).toBeVisible();
-    await inspector.getByRole("button", { name: "10 recorded executions", exact: false }).click();
-    await inspector.getByRole("list", { name: "Recorded activity executions" }).getByRole("button", { name: /^Execution 4 Completed/ }).click();
-    await inspector.getByRole("tablist", { name: "Activity execution details" }).getByRole("tab", { name: "Inputs", exact: true }).click();
+    const rounds = page.getByRole("region", { name: "What ran", exact: true }).getByRole("button", { name: /^Ran Write Line .* of 10$/ });
+    // The author picks the round. Until then all of them stand out and none is open.
+    await expect(rounds.and(page.locator("[aria-current]"))).toHaveCount(10);
+    const details = inspector.locator(".wf-activity-inspection-sections");
+    await expect(details).toHaveCount(0);
+    await rounds.filter({ hasText: "4 of 10" }).click();
     await expect(inspector.getByText("Current: 4", { exact: true })).toBeVisible();
+    await expect(rounds.and(page.locator("[aria-current]"))).toHaveText(/4 of 10$/);
     await expect(node).toHaveAccessibleName(/Run state: Completed\. Selected/);
-    await inspector.getByRole("tab", { name: "Configuration", exact: true }).click();
-    await inspector.getByRole("tab", { name: "Run data", exact: true }).click();
-    await inspector.getByRole("tablist", { name: "Activity execution details" }).getByRole("tab", { name: "Inputs", exact: true }).click();
+    await inspectorTab(page, "Inputs").click();
+    await inspector.getByRole("tab", { name: "Test run", exact: true }).click();
     await expect(inspector.getByText("Current: 4", { exact: true })).toBeVisible();
-    await inspector.getByRole("button", { name: "Execution 4 of 10", exact: false }).click();
-    await inspector.getByRole("list", { name: "Recorded activity executions" }).getByRole("button", { name: /^Execution 10 Completed/ }).click();
+    await rounds.filter({ hasText: "10 of 10" }).click();
     await expect(inspector.getByText("Current: 10", { exact: true })).toBeVisible();
     await expect(inspector.getByText("Current: 4", { exact: true })).toHaveCount(0);
     expect(await canvas.locator(".react-flow__viewport").getAttribute("style")).toBe(viewport);
@@ -278,39 +260,48 @@ for (const theme of ["light", "dark"]) {
     await expect(first).toHaveAccessibleName(/Not selected/);
   });
 
-  test(`retains confirmed evidence and focus during delayed occurrence navigation (${theme})`, async ({ page }) => {
+  test(`leads with the reason of a failure and opens the step that failed (${theme})`, async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 950 });
+    await page.goto(`/?mode=activity-duplicate-editor&run-canvas=incident&theme=${theme}`);
+    const canvas = page.getByLabel("Workflow canvas", { exact: true });
+    const failed = canvas.getByRole("button", { name: /^Write Line\. Node ID: write-two/ });
+    await page.getByRole("button", { name: "Test run", exact: true }).click();
+    await page.getByRole("button", { name: "Start Test Run", exact: true }).click();
+    const summary = page.getByRole("region", { name: "Test run summary", exact: true });
+    await expect(summary.getByRole("alert")).toContainText("Second activity failed in its exact execution.");
+    // The author moved the step out of sight.
+    const bounds = (await canvas.boundingBox())!;
+    await page.mouse.move(bounds.x + 60, bounds.y + bounds.height - 100);
+    await page.mouse.down();
+    await page.mouse.move(bounds.x + 60, bounds.y - 700, { steps: 5 });
+    await page.mouse.up();
+    await expect(failed).not.toBeInViewport();
+    await summary.getByRole("button", { name: "Show the failed step", exact: true }).click();
+    const ran = page.getByRole("region", { name: "What ran", exact: true });
+    await expect(ran.getByRole("button", { name: /^Failed Write Line/ })).toHaveAttribute("aria-expanded", "true");
+    await expect(ran.getByRole("region", { name: "Activity incidents", exact: true })).toContainText("Second activity failed in its exact execution.");
+    await expect(failed).toBeInViewport({ ratio: 1 });
+    await expect(failed).toHaveAccessibleName(/Selected/);
+  });
+
+  test(`keeps the focus on the chosen round while a slow backend answers (${theme})`, async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 950 });
     await page.goto(`/?mode=activity-duplicate-editor&run-canvas=repeated&evidence-latency=1&theme=${theme}`);
     const node = page.getByLabel("Workflow canvas", { exact: true }).getByRole("button", { name: /^Notify buyer\. Node ID:/ });
     await page.getByRole("button", { name: "Test run", exact: true }).click();
     await page.getByRole("button", { name: "Start Test Run", exact: true }).click();
-    await page.getByRole("tab", { name: "Activity", exact: true }).click();
-    await page.getByRole("tab", { name: "Run data", exact: true }).click();
-    await page.getByRole("tab", { name: "Activity", exact: true }).click();
-    await node.click();
     const inspector = page.getByRole("complementary", { name: "Inspector", exact: true });
-    await inspector.getByRole("button", { name: "10 recorded executions", exact: false }).click();
-    await inspector.getByRole("list", { name: "Recorded activity executions" }).getByRole("button", { name: /^Execution 4 Completed/ }).click();
-    const activityDetailsTabs = inspector.getByRole("tablist", { name: "Activity execution details" });
-    await activityDetailsTabs.getByRole("tab", { name: "Inputs", exact: true }).click();
+    const round = (number: number) => inspector.getByRole("button", { name: `Ran Write Line ${number} of 10`, exact: true });
+    await round(4).click();
+    // The item opens at once and fills when its values arrive.
+    await expect(round(4)).toHaveAttribute("aria-expanded", "true", { timeout: 500 });
     await expect(inspector.getByText("Current: 4", { exact: true })).toBeVisible();
-    const overview = await inspector.locator(".wf-activity-overview").elementHandle();
-    await activityDetailsTabs.getByRole("tab", { name: "Overview", exact: true }).click();
-    const details = inspector.getByText("Execution details", { exact: true });
-    await details.click();
-    await activityDetailsTabs.getByRole("tab", { name: "Inputs", exact: true }).click();
-    const previous = inspector.locator(".wf-activity-overview + .wf-execution-browser").getByRole("button", { name: "Previous activity execution", exact: true });
-    await previous.click();
-    await expect(inspector.locator(".wf-execution-content")).toHaveAttribute("aria-busy", "true");
-    await expect(inspector.locator(".wf-execution-loading")).toBeVisible();
-    await expect(inspector.getByText("Current: 4", { exact: true })).toBeVisible();
-    await expect(inspector.getByRole("button", { name: "Execution 4 of 10", exact: false })).toBeVisible();
-    await expect(previous).toBeFocused();
+    await round(3).click();
+    await expect(round(3)).toHaveAttribute("aria-expanded", "true", { timeout: 500 });
+    await expect(round(4)).toHaveAttribute("aria-expanded", "false");
     await expect(inspector.getByText("Current: 3", { exact: true })).toBeVisible();
     await expect(inspector.getByText("Current: 4", { exact: true })).toHaveCount(0);
-    expect(await overview!.evaluate(element => element.isConnected)).toBe(true);
-    await expect(inspector.locator(".wf-activity-execution-details")).toHaveAttribute("open", "");
-    await expect(previous).toBeFocused();
+    await expect(round(3)).toBeFocused();
     await expect(node).toHaveAccessibleName(/Run state: Completed/);
   });
 
@@ -320,12 +311,63 @@ for (const theme of ["light", "dark"]) {
     await page.getByRole("button", { name: "Test run", exact: true }).click();
     await page.getByRole("button", { name: "Start Test Run", exact: true }).click();
     const status = page.getByRole("group", { name: "Execution controls", exact: true });
-    await expect(status.getByText(/Some activities ran more than once/)).toBeVisible();
     const box = (await status.boundingBox())!;
     expect(box.x).toBeGreaterThanOrEqual(0);
     expect(box.x + box.width).toBeLessThanOrEqual(320);
-    await expect(status.getByRole("button", { name: "Return to editing" })).toBeVisible();
-    await status.getByRole("button", { name: "Return to editing" }).click();
-    await expect(status.getByText("Editing the current draft")).toBeVisible();
+    await expect(status.getByRole("button", { name: "Hide results on the canvas" })).toBeVisible();
+    await status.getByRole("button", { name: "Hide results on the canvas" }).click();
+    await expect(status.getByRole("button", { name: "Show results on the canvas" })).toBeVisible();
   });
 }
+
+test("keeps the place in what ran while its activities are opened", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 950 });
+  await page.goto("/?mode=activity-duplicate-editor&run-canvas=unique&composition=sequence");
+  await page.getByRole("button", { name: "Test run", exact: true }).click();
+  await page.getByRole("button", { name: "Start Test Run", exact: true }).click();
+  const activities = page.getByRole("region", { name: "What ran", exact: true }).getByRole("button", { name: /^Ran / });
+  await expect(activities.nth(2)).toBeVisible();
+  for (const index of [0, 1, 2]) {
+    const activity = activities.nth(index);
+    const element = await activity.elementHandle();
+    await activity.click();
+    await expect(activity).toHaveAttribute("aria-current", "true");
+    await expect(page.locator(".wf-activity-inspection-sections")).toBeVisible();
+    await expect(activity).toBeFocused();
+    expect(await element!.evaluate(item => item.isConnected)).toBe(true);
+  }
+});
+
+test("shows the values of the workflow itself when no activity is selected", async ({ page }) => {
+  await page.goto("/?mode=activity-duplicate-editor&run-canvas=unique");
+  await page.getByRole("button", { name: "Test run", exact: true }).click();
+  await page.getByRole("button", { name: "Start Test Run", exact: true }).click();
+  await page.getByRole("button", { name: "Values of Flowchart", exact: true }).click();
+  await expect(page.locator(".wf-activity-inspection-sections")).toBeVisible();
+});
+
+test("keeps the focus in the panel between the setup and the result, and prepares a run of the latest draft", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 950 });
+  await page.goto("/?mode=activity-duplicate-editor&run-canvas=unique");
+  const inspector = page.getByRole("complementary", { name: "Inspector", exact: true });
+  const focusInPanel = () => inspector.evaluate(panel => panel.contains(document.activeElement));
+  await page.getByRole("button", { name: "Test run", exact: true }).click();
+  await inspector.getByRole("button", { name: "Start Test Run", exact: true }).click();
+  await inspector.getByRole("button", { name: "New test run", exact: true }).click();
+  await expect(inspector.getByRole("heading", { name: "Test run setup", exact: true })).toBeVisible();
+  expect(await focusInPanel()).toBe(true);
+  await inspector.getByRole("button", { name: "Back to the last result", exact: true }).click();
+  await expect(inspector.getByRole("region", { name: "Test run summary", exact: true })).toBeVisible();
+  expect(await focusInPanel()).toBe(true);
+  await inspector.getByRole("button", { name: "New test run", exact: true }).click();
+  await expect(inspector.getByRole("button", { name: "Start Test Run", exact: true })).toBeEnabled();
+
+  // Selecting an activity opens its tabs; coming back takes the workflow as it is now.
+  await page.getByLabel("Workflow canvas", { exact: true }).getByRole("button", { name: /^Notify buyer\. Node ID:/ }).click();
+  await expect(inspectorTab(page, "Inputs")).toHaveAttribute("aria-selected", "true");
+  await page.keyboard.press("ControlOrMeta+d");
+  await expect(page.getByLabel("Workflow canvas", { exact: true }).getByRole("button", { name: /^Notify buyer.*Node ID:/ })).toHaveCount(2);
+  await inspector.getByRole("tab", { name: "Test run", exact: true }).click();
+  await expect(inspector.getByRole("button", { name: "Start Test Run", exact: true })).toBeEnabled();
+  await expect(inspector.getByRole("button", { name: "Refresh setup", exact: true })).toHaveCount(0);
+});

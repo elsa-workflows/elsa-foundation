@@ -21,7 +21,7 @@ vi.mock("../WorkflowTestDrivePanel", () => panelChunk.promise);
 vi.mock("../WorkflowTestRunControls", () => controlsChunk.promise);
 
 import { LazyWorkflowTestDrivePanel } from "../lazyTestDriveUi";
-import { WorkflowRuntimePanel } from "../../editor/editorPanels";
+import { TestRunPanel } from "../TestRunPanel";
 
 let active: { root: Root; container: HTMLElement } | null = null;
 
@@ -61,7 +61,7 @@ describe("lazy Test Drive UI", () => {
 
   it("announces while Test Run controls load on the Runtime panel", async () => {
     const container = render(
-      <WorkflowRuntimePanel
+      <TestRunPanel
         testRun={testRunState}
         context={backend}
         stimulusEditors={[]}
@@ -104,7 +104,7 @@ describe("lazy Test Drive UI", () => {
       actionResultComponent: actionResult
     };
     const container = render(
-      <WorkflowRuntimePanel
+      <TestRunPanel
         testRun={{
           ...testRunState,
           driverActionResult: { contributionId: moduleEditor.id, value: result }
@@ -114,7 +114,7 @@ describe("lazy Test Drive UI", () => {
       />
     );
 
-    expect(container.querySelector(".wf-runtime-card [role='status']")?.textContent)
+    expect(container.querySelector(".wf-runtime-summary [role='status']")?.textContent)
       .toBe("Loading Test Run response…");
     expect(container.textContent).not.toContain("Module Test Run response ready");
 

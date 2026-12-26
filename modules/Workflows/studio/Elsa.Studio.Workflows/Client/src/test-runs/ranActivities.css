@@ -1,0 +1,48 @@
+.wf-ran-activities { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--studio-space-2); min-width: 0; }
+.wf-ran-activities h4,
+.wf-ran-activities p { margin: 0; color: var(--studio-text-muted); font-size: var(--studio-label-size); }
+.wf-ran-activities ol { display: grid; min-width: 0; margin: 0; padding: 0; list-style: none; }
+.wf-ran-activities > ol { margin-inline: calc(-1 * var(--studio-space-2)); }
+.wf-ran-activities li { min-width: 0; }
+.wf-ran-activities li > ol { margin-inline-start: 14px; border-inline-start: 1px solid var(--studio-border); padding-inline-start: var(--studio-space-1); }
+
+.wf-ran-activities li > button {
+  display: grid;
+  width: 100%;
+  min-height: 34px;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--studio-space-2);
+  border: 0;
+  border-radius: var(--studio-radius);
+  background: transparent;
+  color: var(--studio-text);
+  cursor: pointer;
+  font: inherit;
+  padding: var(--studio-space-1) var(--studio-space-2);
+  text-align: start;
+  /* An activity that opens at the bottom has room for its values. Row and room together must fit in the list, also above the sheet of a phone. */
+  scroll-margin-block-end: min(16rem, 20vh);
+}
+.wf-ran-activities li > button:hover { background: var(--studio-surface-muted); }
+.wf-ran-activities li > button:focus-visible { outline: 2px solid var(--studio-focus); outline-offset: -2px; }
+.wf-ran-activities li > button[aria-current] { background: var(--studio-accent-soft); }
+
+.wf-ran-activity-name { overflow-wrap: anywhere; }
+.wf-ran-activities li > button > small { color: var(--studio-text-muted); font-size: var(--studio-label-size); white-space: nowrap; }
+.wf-ran-activities svg { color: var(--studio-text-muted); }
+.wf-ran-activities svg[data-state="completed"] { color: var(--studio-success-fg); }
+.wf-ran-activities svg[data-state="faulted"] { color: var(--studio-danger-fg); }
+.wf-ran-activities svg[data-state="waiting"] { color: var(--studio-warning-fg); }
+.wf-ran-activity-values { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--studio-space-2); margin-block-end: var(--studio-space-2); border-block-end: 1px solid var(--studio-border); padding: var(--studio-space-2); }
+.wf-ran-activity-region { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--studio-space-2); }
+.wf-ran-activity-region:focus { outline: none; }
+.wf-ran-activity-region > header { display: grid; justify-items: start; gap: var(--studio-space-1); }
+.wf-ran-activity-region > header h5 { margin: 0; overflow-wrap: anywhere; }
+/* The list is narrow, and the values belong to the activity above them: no frames, no second caption. */
+.wf-activity-inspection-sections { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--studio-space-3); container: workflow-activity-inspection / inline-size; }
+.wf-activity-inspection-sections .wf-input-inspection-caption { display: none; }
+.wf-activity-inspection-sections > .wf-activity-inspection-disclosure { border: 0; }
+.wf-activity-inspection-sections > .wf-activity-inspection-disclosure > summary { min-height: 34px; border: 0; padding: 0; }
+.wf-activity-inspection-sections > .wf-instance-section,
+.wf-ran-activity-region > .wf-instance-section { margin: 0; border: 0; padding: 0; }

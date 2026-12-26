@@ -26,7 +26,7 @@ public sealed class EfSchemaReadabilitySourceTests : IDisposable
     // declaration is dropped, or declared at another version, is caught here.
     private static readonly ReadabilityEntry[] PublishingFamilies =
     [
-        new(PublishingLedgerEfModule.SchemaFamily, Publishing, [PublishingLedgerEfModule.LegacyContentSchemaVersion, PublishingLedgerEfModule.ContentSchemaVersion]),
+        new(PublishingLedgerEfModule.SchemaFamily, Publishing, [PublishingLedgerEfModule.ContentSchemaVersion]),
         new(PublishingPolicyEfModule.SchemaFamily, Publishing, [PublishingPolicyEfModule.SchemaVersion]),
         new(PublishingSnapshotReviewEfModule.SchemaFamily, Publishing, [PublishingSnapshotReviewEfModule.SchemaVersion])
     ];
@@ -34,19 +34,19 @@ public sealed class EfSchemaReadabilitySourceTests : IDisposable
     private static readonly ReadabilityEntry[] RuntimeFamilies =
     [
         new(RuntimeActivationSlotEfModule.SchemaFamily, Runtime, [RuntimeActivationSlotEfModule.SchemaVersion]),
-        new(RuntimeArtifactEfModule.SchemaFamily, Runtime, [RuntimeArtifactEfModule.SchemaVersion, RuntimeArtifactEfModule.ScopedPublicationSchemaVersion]),
+        new(RuntimeArtifactEfModule.SchemaFamily, Runtime, [RuntimeArtifactEfModule.SchemaVersion]),
         new("RuntimeAuthoredEventCohort", Runtime, ["1.0.0"]),
         new("RuntimeEventPublication", Runtime, ["1.0.0"]),
         new("RuntimeExecutablePin", Runtime, ["1.0.0"]),
         new("RuntimeExecutableProtection", Runtime, ["1.0.0"]),
-        new("RuntimeScheduleControl", Runtime, ["1.0.0", "1.1.0"]),
-        new("RuntimeScheduleOccurrence", Runtime, ["1.0.0", "1.1.0", "1.2.0", "1.3.0"]),
-        new(RuntimeOperationalStateEfModule.SchemaFamily, Runtime, [RuntimeOperationalStateEfModule.SchemaVersion, RuntimeOperationalStateEfModule.StandaloneScheduleSchemaVersion]),
+        new("RuntimeScheduleControl", Runtime, ["1.0.0"]),
+        new("RuntimeScheduleOccurrence", Runtime, ["1.0.0"]),
+        new(RuntimeOperationalStateEfModule.SchemaFamily, Runtime, [RuntimeOperationalStateEfModule.SchemaVersion]),
         new(RuntimePostCommitOutboxEfModule.SchemaFamily, Runtime, [RuntimePostCommitOutboxEfModule.SchemaVersion]),
         new("RuntimeRegisteredWaitAcknowledgment", Runtime, ["1.0.0"]),
-        new(RuntimeTriggerBindingEfModule.SchemaFamily, Runtime, [RuntimeTriggerBindingEfModule.SchemaVersion, RuntimeTriggerBindingEfModule.SemanticReservationsSchemaVersion]),
+        new(RuntimeTriggerBindingEfModule.SchemaFamily, Runtime, [RuntimeTriggerBindingEfModule.SchemaVersion]),
         new(RuntimeWorkflowTestScopeEfModule.SchemaFamily, Runtime, [RuntimeWorkflowTestScopeEfModule.SchemaVersion]),
-        new("StandaloneTriggers", Runtime, ["1.0.0", "1.1.0"]),
+        new("StandaloneTriggers", Runtime, ["1.0.0"]),
         new("UserTasks", Runtime, ["1.0.0"])
     ];
 
@@ -106,7 +106,7 @@ public sealed class EfSchemaReadabilitySourceTests : IDisposable
         Assert.Null(Entry().DatabaseIdentity);
         observations.EndActivation([family]);
         Assert.Equal(("database-a", "1.0.0"), (Entry().DatabaseIdentity, Entry().ObservedFinalizedVersion));
-        Assert.Equal([RuntimeArtifactEfModule.SchemaVersion, RuntimeArtifactEfModule.ScopedPublicationSchemaVersion], Entry().ReadableVersions);
+        Assert.Equal([RuntimeArtifactEfModule.SchemaVersion], Entry().ReadableVersions);
 
         observations.Observe(family, "database-b", "1.0.0");
         Assert.Equal((null, "1.0.0"), (Entry().DatabaseIdentity, Entry().ObservedFinalizedVersion));
@@ -136,7 +136,7 @@ public sealed class EfSchemaReadabilitySourceTests : IDisposable
 
         observations.Deactivate(gate, [family]);
         Assert.False(Entry().ModuleActive);
-        Assert.Equal([RuntimeArtifactEfModule.SchemaVersion, RuntimeArtifactEfModule.ScopedPublicationSchemaVersion], Entry().ReadableVersions);
+        Assert.Equal([RuntimeArtifactEfModule.SchemaVersion], Entry().ReadableVersions);
     }
 
     /// <summary>

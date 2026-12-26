@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { createRoot } from "react-dom/client";
 import type { StudioEndpointContext } from "@elsa-workflows/studio-sdk";
-import { WorkflowRuntimePanel } from "../../../modules/Workflows/studio/Elsa.Studio.Workflows/Client/src/editor/editorPanels";
+import { TestRunPanel } from "../../../modules/Workflows/studio/Elsa.Studio.Workflows/Client/src/test-runs/TestRunPanel";
 import type { TestRunObservation } from "../../../modules/Workflows/studio/Elsa.Studio.Workflows/Client/src/test-runs/useTestRunObservation";
 import "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/styles.css";
 import "../../../modules/Workflows/studio/Elsa.Studio.Workflows/Client/src/styles.css";
@@ -38,7 +38,7 @@ function RuntimeSummaryFixture() {
     <label style={{ display: "block", margin: "0 12px 16px" }}>Fixture execution state <select aria-label="Fixture execution state" value={state} onChange={event => setState(event.currentTarget.value)}>
       {["Completed", "Faulted", "Suspended", "Accepted", "Paused", "Disconnected", "Expired"].map(value => <option key={value}>{value}</option>)}
     </select></label>
-    <WorkflowRuntimePanel testRun={testRun} context={{ baseUrl: "https://runtime.example/api", http: {} } as StudioEndpointContext}
+    <TestRunPanel testRun={testRun} context={{ baseUrl: "https://runtime.example/api", http: {} } as StudioEndpointContext}
       currentDraftSignature={state === "Paused" ? "changed-draft" : "current-draft"} observation={observed}
       onRunViewUpdated={() => {}} onOpenRun={id => setOpenedRun(id)} />
     <output aria-label="Opened run">{openedRun}</output>

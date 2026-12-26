@@ -170,19 +170,18 @@ It comes from the module's own `[EfModule]` declaration, not from a magic base-c
 
 ## Applying out of process
 
-Applying, validating and repairing any module — Secrets included — goes through the same commands:
+Applying and validating any module goes through the same commands:
 
 ```bash
 bash tools/ef/module-migrate.sh pending 'Secrets.*'
 bash tools/ef/module-migrate.sh apply PostgreSql --connection-env ELSA_EF_CONNECTION Secrets
 bash tools/ef/module-migrate.sh validate PostgreSql --connection-env ELSA_EF_CONNECTION Secrets
-dotnet elsa persistence post-migrate --host <host> --provider PostgreSql --modules Secrets \
-  --connection-env ELSA_EF_CONNECTION
 ```
 
 The connection is never an argument: `--connection-env NAME` reads it from the environment and
-`--connection-stdin` reads it from stdin. `post-migrate` has no shim command of its own; run the CLI
-against the host directly, which is what an operator with a packaged host does for all of these.
+`--connection-stdin` reads it from stdin. A module that declares a post-migration action is repaired with
+`dotnet elsa persistence post-migrate --host <host>`, which has no shim command. An operator with a packaged
+host runs the CLI against the host for all of these.
 
 ## What the checks mean
 
@@ -196,17 +195,13 @@ The checks cover different failure classes:
   `__EFMigrationsHistory_*` table, then audits that module's declared post-migration actions and fails
   closed — naming `dotnet elsa persistence post-migrate` — when one is required. The migrations are
   applied either way; what the refusal withholds is the claim that the database is ready.
-- `post-migrate` is the only command that runs a post-migration action. For Secrets that is the
-  projection reindex: it targets fields written by the pre-contract host-runtime casing algorithm,
-  derives them from the stored document in bounded transactions, preserves concurrency tokens, and is
-  idempotent.
+- `post-migrate` is the only command that runs a post-migration action. No
+  first-party module declares one today.
 - Runtime `Elsa:Persistence:EntityFramework:Migrate:Policy=Validate` calls EF's
   pending-database-migration check and fails closed when the database history is behind. Both
-  runtime policies then audit the module's declared post-migration actions — for Secrets, the pinned
-  projection contract — and fail closed naming `dotnet elsa persistence post-migrate` when a repair
-  is still required. Neither runtime path rewrites legacy rows, and neither replaces the
-  source/model `pending` check. Since #1877 that audit is the general
-  `IEfPostMigrationAction` seam rather than a Secrets-specific call.
+  runtime policies then audit the module's declared post-migration actions (`IEfPostMigrationAction`)
+  and fail closed naming `dotnet elsa persistence post-migrate` when a repair is still required. Neither
+  runtime path runs an action, and neither replaces the source/model `pending` check.
 
 ## Deployment and rollback boundary
 

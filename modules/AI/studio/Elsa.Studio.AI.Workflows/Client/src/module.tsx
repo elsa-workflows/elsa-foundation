@@ -262,7 +262,7 @@ export function WorkflowBatchResult({ proposal, preparedInvocation, toolResult }
           ))}
         </ol>
       ) : null}
-      <p>The last test-run result and published-artifact association are cleared; Undo does not restore them. Saving and publishing remain your explicit actions.</p>
+      <p>The last test-run result is cleared; Undo does not restore it. Saving and publishing remain your explicit actions.</p>
       {toolResult?.content ? <p>{toolResult.content}</p> : null}
     </section>
   );

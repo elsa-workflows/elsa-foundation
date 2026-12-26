@@ -71,14 +71,6 @@ it("captures a pending ordinary edit before the transaction and does not merge t
   flushSync(() => history.undo()); expect(doc.state.draft).toEqual(base());
 });
 
-it("keeps the published artifact association while editing the ordinary draft", async () => {
-  flushSync(() => doc.setPublishedArtifact("existing-artifact"));
-  const original = doc.state.draft!, next = proposed();
-  const result = commit(original, [], "two", next, ["one"], () => allowed);
-  flushSync(() => deferred!()); await settle(); expect(await result).toBe(true);
-  expect(doc.state.publishedArtifactId).toBe("existing-artifact");
-});
-
 it("keeps an edit committed after the transaction as a separate following Undo position", async () => {
   const original = doc.state.draft!, next = proposed();
   const result = commit(original, [], "two", next, ["one"], () => allowed);

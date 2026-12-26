@@ -55,16 +55,12 @@ internal sealed partial class EfRuntimeScheduleControlStore
         var state = await ScanState(context, scopeHash, tenantHash).AsNoTracking().SingleOrDefaultAsync(cancellationToken);
         if (state is not null)
             EfSchemaVersion.EnsureReadable(RuntimeScheduleControlEfModule.Chain, state.SchemaVersion);
-        var pass = state?.Through is not null ? Position(state) : await OpenScanAsync(controls, scopeHash, tenantHash, cancellationToken);
+        var pass = state?.Through is not null ? Position(state) : await OpenScanAsync(scopeHash, tenantHash, cancellationToken);
         if (pass is null) return null;
 
-        var eligible = controls.Where(row => row.InsertionOrdinal <= pass.Through);
-        if (pass.AfterId is { } afterId)
-            eligible = eligible.Where(row => row.InsertionOrdinal > pass.AfterOrdinal ||
-                row.InsertionOrdinal == pass.AfterOrdinal && string.Compare(row.Id, afterId) > 0);
-        var rows = await eligible.OrderBy(row => row.InsertionOrdinal).ThenBy(row => row.Id).Take(limit + 1).ToArrayAsync(cancellationToken);
-        var hasMore = rows.Length > limit;
-        var next = hasMore ? (rows[limit - 1].InsertionOrdinal, rows[limit - 1].Id) : ((long, string)?)null;
+        var rows = await controls.Where(row => row.InsertionOrdinal > pass.After && row.InsertionOrdinal <= pass.Through)
+            .OrderBy(row => row.InsertionOrdinal).Take(limit + 1).ToArrayAsync(cancellationToken);
+        var next = rows.Length > limit ? rows[limit - 1].InsertionOrdinal : (long?)null;
         return new ScanPage(scope, rows.Take(limit).Select(row => ReadScoped(row, scope)).ToArray(), pass, next);
     }
 
@@ -78,20 +74,18 @@ internal sealed partial class EfRuntimeScheduleControlStore
         var pass = selected.Position;
         var next = selected.Next;
         var through = next is null ? (long?)null : pass.Through;
-        var afterOrdinal = next?.Ordinal ?? 0;
-        var afterId = next?.Id;
+        var after = next ?? 0;
         var writeVersion = RuntimeSchemaWriteVersion.For(context, RuntimeScheduleControlEfModule.SchemaFamily,
-            RuntimeScheduleControlEfModule.InitialSchemaVersion, pass.SchemaVersion);
+            RuntimeScheduleControlEfModule.SchemaVersion, pass.SchemaVersion);
         var count = await ScanState(context, Hash(scope.Persistence.Value), TenantHash(scope)).Where(state => state.Pass == pass.Pass &&
-                state.Through == pass.Through && state.AfterOrdinal == pass.AfterOrdinal && state.AfterId == pass.AfterId &&
+                state.Through == pass.Through && state.AfterOrdinal == pass.After &&
                 state.SchemaVersion == pass.SchemaVersion)
             .ExecuteUpdateAsync(setters => setters.SetProperty(state => state.SchemaVersion, writeVersion).SetProperty(state => state.Through, through)
-                .SetProperty(state => state.AfterOrdinal, afterOrdinal).SetProperty(state => state.AfterId, afterId), cancellationToken);
+                .SetProperty(state => state.AfterOrdinal, after), cancellationToken);
         return count == 1;
     }
 
-    private ValueTask<ScanPosition?> OpenScanAsync(IQueryable<RuntimeScheduleControlEntity> controls, string scopeHash,
-        string tenantHash, CancellationToken token)
+    private ValueTask<ScanPosition?> OpenScanAsync(string scopeHash, string tenantHash, CancellationToken token)
     {
         const string operation = "Opening the schedule control scan";
         return ScanCommits.RunUntilSettledAsync<ScanPosition?>(context, async () =>
@@ -99,14 +93,9 @@ internal sealed partial class EfRuntimeScheduleControlStore
             token.ThrowIfCancellationRequested();
             await using var transaction = await context.Database.BeginTransactionAsync(IsolationLevel.Serializable, token);
             var state = await ScanState(context, scopeHash, tenantHash).SingleOrDefaultAsync(token);
-            if (state is not null)
-                EfSchemaVersion.EnsureReadable(RuntimeScheduleControlEfModule.Chain, state.SchemaVersion);
-            if (state is null)
-            {
-                if (!await controls.AnyAsync(token)) return (ScanPosition?)null;
-                state = new() { ScopeKeyHash = scopeHash, TenantKeyHash = tenantHash };
-                context.EngineScheduleControlScans.Add(state);
-            }
+            // The first control of a tenant adds this row in the transaction that adds the control.
+            if (state is null) return (ScanPosition?)null;
+            EfSchemaVersion.EnsureReadable(RuntimeScheduleControlEfModule.Chain, state.SchemaVersion);
             if (state.Through is not null)
             {
                 var current = Position(state);
@@ -129,18 +118,18 @@ internal sealed partial class EfRuntimeScheduleControlStore
     private static ScanPosition Position(RuntimeScheduleControlScanEntity state)
     {
         if (state.Pass <= 0 || state.Through is not { } through || through < 0 || through > state.LastOrdinal ||
-            state.AfterOrdinal < 0 || state.AfterOrdinal > through || state.AfterId is null && state.AfterOrdinal != 0)
+            state.AfterOrdinal < 0 || state.AfterOrdinal > through)
             throw new InvalidDataException("The persisted schedule scan position is invalid.");
-        return new(state.Pass, through, state.AfterOrdinal, state.AfterId, state.SchemaVersion);
+        return new(state.Pass, through, state.AfterOrdinal, state.SchemaVersion);
     }
 
     private static void StampScanState(RuntimeDbContext db, RuntimeScheduleControlScanEntity state) =>
         state.SchemaVersion = RuntimeSchemaWriteVersion.For(db, RuntimeScheduleControlEfModule.SchemaFamily,
-            RuntimeScheduleControlEfModule.InitialSchemaVersion, state.SchemaVersion);
+            RuntimeScheduleControlEfModule.SchemaVersion, state.SchemaVersion);
 
-    private sealed record ScanPosition(long Pass, long Through, long AfterOrdinal, string? AfterId, string SchemaVersion);
+    private sealed record ScanPosition(long Pass, long Through, long After, string SchemaVersion);
     private sealed record ScanPage(TriggerScope Scope, IReadOnlyList<RuntimeScheduleControl> Items, ScanPosition Position,
-        (long Ordinal, string Id)? Next) : IRuntimeScheduleControlScanPage
+        long? Next) : IRuntimeScheduleControlScanPage
     {
         public bool HasMore => Next is not null;
     }

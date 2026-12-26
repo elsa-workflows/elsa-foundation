@@ -17,13 +17,13 @@ internal sealed class ProtectedTriggerManagementCommitter(IStandaloneTriggerStor
         .Where(item => item.SupportsResourceAuthorization).ToArray();
     private readonly IReadOnlyDictionary<string, ITriggerReservationPlanner> planners = reservationPlanners.ToDictionary(item => item.TypeKey, StringComparer.Ordinal);
     public bool SupportsActivatedResources => physical.SupportsActivatedResources;
-    public bool CanActivateType(string typeKey, int schemaVersion) => physical.SupportsActivatedType(typeKey) &&
+    public bool CanActivateType(string typeKey, int schemaVersion) => physical.SupportsActivatedResources &&
         installed.Any(item => item.Descriptor.TypeKey == typeKey && item.Descriptor.SchemaVersion == schemaVersion &&
             (item.Descriptor.SourceFamily == RuntimeAuthoredStandaloneEvent.BroadcastFamily ? SupportsAuthoredEvents : ingress?.SupportsAdmission == true));
 
     private bool SupportsAuthoredEvents => access?.Current.Scope is { } scope && authoredEventRelay?.Supports(scope) == true &&
         authoredEventIngress?.SupportsAdmission == true;
-    public bool CanStopType(string typeKey, int schemaVersion) => physical.SupportsActivatedType(typeKey) && (CanActivateType(typeKey, schemaVersion) ||
+    public bool CanStopType(string typeKey, int schemaVersion) => physical.SupportsActivatedResources && (CanActivateType(typeKey, schemaVersion) ||
         planners.ContainsKey(typeKey) || schedulePlanners?.Any(planner => planner.Supports(typeKey)) == true);
 
     public async ValueTask<TriggerMutationReceipt> CommitAsync(TriggerScope scope, TriggerStoreWrite write, CancellationToken cancellationToken = default)

@@ -47,15 +47,17 @@ const unavailable: ExecutableArtifactExportState = {
 export function useExecutableArtifactExport({
   context,
   definitionId,
-  publishedArtifactId,
   enabled = true
 }: {
   context: StudioEndpointContext;
   definitionId: string;
-  /** Re-probes after a publish so a freshly published workflow becomes exportable without a reload. */
-  publishedArtifactId?: string | null;
   enabled?: boolean;
-}): ExecutableArtifactExportState {
+}): ExecutableArtifactExportState & {
+  /** Looks again at what is published. Publishing and unpublishing change it. */
+  reload(): void;
+} {
+  const [reloads, setReloads] = useState(0);
+  const reload = useCallback(() => setReloads(count => count + 1), []);
   const [state, setState] = useState<ExecutableArtifactExportState>({
     status: "loading",
     supported: false,
@@ -98,9 +100,9 @@ export function useExecutableArtifactExport({
     })();
 
     return () => { active = false; };
-  }, [baseUrl, definitionId, publishedArtifactId, enabled]);
+  }, [baseUrl, definitionId, enabled, reloads]);
 
-  return state;
+  return { ...state, reload };
 }
 
 /**
@@ -159,7 +161,7 @@ export async function downloadExecutableArtifact(
 }
 
 /**
- * Per-artifact export for the artifact lists (the editor's Artifacts tab and the executables page).
+ * Per-artifact export for the executables page.
  *
  * Each listed artifact already carries the definition version it was compiled from, so this action needs
  * no slot lookup — it exports exactly the row the operator clicked. `supported` is the same capability

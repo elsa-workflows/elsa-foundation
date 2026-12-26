@@ -18,19 +18,11 @@ internal sealed class RuntimeEventPublicationEntityConfiguration : IEntityTypeCo
         builder.Property(row => row.SchemaVersion).HasMaxLength(32).IsRequired();
         builder.Property(row => row.Current).IsConcurrencyToken();
         builder.HasIndex(row => new { row.ScopeHash, row.SlotHash, row.Current });
-        builder.HasIndex(row => new { row.ScopeHash, row.TenantHash, row.Current, row.Applied, row.SlotHash, row.Revision })
-            .HasDatabaseName("IX_EventPublication_Apply");
-        builder.HasIndex(row => new { row.ScopeHash, row.TenantHash, row.Current, row.SlotHash, row.Revision })
-            .HasDatabaseName("IX_EventPublication_Retain");
         builder.HasIndex(row => new { row.ScopeHash, row.TenantHash, row.InsertionOrdinal }).IsUnique()
             .HasDatabaseName("UX_EventPublication_InsertionOrdinal");
         builder.HasIndex(row => new { row.ScopeHash, row.TenantHash, row.Current, row.Applied, row.InsertionOrdinal })
             .HasDatabaseName("IX_EventPublication_ApplyScan");
         builder.HasIndex(row => new { row.ScopeHash, row.TenantHash, row.Current, row.InsertionOrdinal })
             .HasDatabaseName("IX_EventPublication_RetainScan");
-        builder.HasIndex(row => new { row.ScopeHash, row.TenantHash, row.InsertionOrdinal, row.Current, row.Applied, row.SlotHash, row.Revision })
-            .HasDatabaseName("IX_EventPublication_ApplyLegacy");
-        builder.HasIndex(row => new { row.ScopeHash, row.TenantHash, row.InsertionOrdinal, row.Current, row.SlotHash, row.Revision })
-            .HasDatabaseName("IX_EventPublication_RetainLegacy");
     }
 }

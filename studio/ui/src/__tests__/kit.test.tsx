@@ -332,11 +332,11 @@ describe("StudioVersionHistory", () => {
     expect(onSelect).toHaveBeenCalledWith("v1");
   });
 
-  it("shows an empty message and a selection hint without inventing a selected version", () => {
+  it("asks for a choice only when there are versions", () => {
     const host = mount(<StudioVersionHistory label="Form versions" items={[]} selectedId={null} onSelect={vi.fn()} emptyState="No published form versions." />);
 
     expect(host.textContent).toContain("No published form versions.");
-    expect(host.textContent).toContain("Choose a version to inspect.");
+    expect(host.textContent).not.toContain("Choose a version to inspect.");
     expect(host.querySelector("button")).toBeNull();
   });
 });

@@ -11,7 +11,7 @@ test("an executable opens from its row and leads to its workflow's publication, 
   await page.keyboard.press("Enter");
   await page.getByRole("menuitem", { name: "Manage publication", exact: true }).focus();
   await page.keyboard.press("Enter");
-  await expect(page).toHaveURL(/\/workflows\/definitions\?definition=hello&panel=artifacts$/);
+  await expect(page).toHaveURL(/\/workflows\/definitions\?definition=hello&panel=versions$/);
 });
 
 for (const width of [360, 1280]) for (const theme of ["light", "dark"]) for (const collection of ["dashboards", "questions"] as const) {

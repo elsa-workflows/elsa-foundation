@@ -46,9 +46,8 @@ public sealed class EfModuleAttribute(string name, Type contextType) : Attribute
     public string[] DependsOn { get; init; } = [];
 
     /// <summary>
-    /// Named, audited, never-auto-run actions this module declares for after its migrations apply. Plain
-    /// <see cref="Type"/>s for now: <c>IEfPostMigrationAction</c> does not exist yet, and no first-party
-    /// module sets this until it does.
+    /// The <see cref="IEfPostMigrationAction"/> types this module declares for after its migrations apply. Empty for every
+    /// first-party module today.
     /// </summary>
     public Type[] PostMigration { get; init; } = [];
 

@@ -141,9 +141,7 @@ internal sealed partial class EfRuntimeScheduleOccurrenceStore(
                         ContentJson = renewed ? RuntimeArtifactJson.Serialize(new RenewedAcceptance(occurrence, attemptDeadline.UtcTicks))
                             : RuntimeArtifactJson.Serialize(occurrence),
                         SchemaVersion = RuntimeSchemaWriteVersion.For(context, RuntimeScheduleOccurrenceEfModule.SchemaFamily,
-                            origin is not null ? RuntimeScheduleOccurrenceEfModule.SchemaVersion :
-                            renewed ? RuntimeScheduleOccurrenceEfModule.RenewedSchemaVersion :
-                            RuntimeScheduleOccurrenceEfModule.RetirementSchemaVersion),
+                            RuntimeScheduleOccurrenceEfModule.SchemaVersion),
                         Revision = 1,
                         AcceptedAtUtcTicks = acceptedAt.UtcTicks
                     });
@@ -337,8 +335,7 @@ internal sealed partial class EfRuntimeScheduleOccurrenceStore(
         var cutoffId = EfRuntimeScheduleControlStore.CutoverId(origin.Scope.Persistence, selected.SlotId, origin.PublicationRevision, continuity);
         var cutover = await context.EngineScheduleCutovers.AsNoTracking().SingleOrDefaultAsync(row => row.Id == cutoffId, token);
         if (cutover is null) return false;
-        if (cutover.SchemaVersion == RuntimeScheduleControlEfModule.InitialSchemaVersion ||
-            EfSchemaVersion.NotReadable(RuntimeScheduleControlEfModule.Chain, cutover.SchemaVersion) ||
+        if (EfSchemaVersion.NotReadable(RuntimeScheduleControlEfModule.Chain, cutover.SchemaVersion) ||
             cutover.ActivatedAtUtcTicks <= DateTimeOffset.UnixEpoch.UtcTicks || cutover.ActivatedAtUtcTicks > DateTimeOffset.MaxValue.UtcTicks)
             throw new InvalidDataException("The schedule cutover receipt has an unreadable stamp or instant.");
         return cutover.ActivatedAtUtcTicks >= origin.Due.UtcTicks;
@@ -392,31 +389,25 @@ internal sealed partial class EfRuntimeScheduleOccurrenceStore(
             { Revision: 2, RetiredAtUtcTicks: null } => IsReference(row.ActorReference),
             _ => false
         };
-        if (!validState || row.AcceptedAtUtcTicks <= 0 || EfSchemaVersion.NotReadable(RuntimeScheduleOccurrenceEfModule.Chain, row.SchemaVersion))
+        if (EfSchemaVersion.NotReadable(RuntimeScheduleOccurrenceEfModule.Chain, row.SchemaVersion) || !validState || row.AcceptedAtUtcTicks <= 0)
             throw new InvalidDataException("The accepted schedule occurrence has an invalid revision or schema.");
         using var document = JsonDocument.Parse(row.ContentJson);
         var renewed = document.RootElement.TryGetProperty("occurrence", out _)
             ? RuntimeArtifactJson.Deserialize<RenewedAcceptance>(row.ContentJson)
             : null;
-        if (renewed is not null && !SupportsRenewal(row.SchemaVersion))
-            throw new InvalidDataException("The stored schedule receipt does not support renewed acceptance.");
         var occurrence = renewed is null
             ? RuntimeArtifactJson.Deserialize<RuntimeScheduleOccurrence>(row.ContentJson)
             : renewed.Occurrence;
         Validate(occurrence);
         attemptDeadlineUtcTicks = renewed?.AttemptDeadlineUtcTicks ?? occurrence.AcceptBefore.UtcTicks;
         var tenant = JsonSerializer.Serialize(occurrence.Scope.TenantId);
-        if (occurrence.Origin is not null && row.SchemaVersion != RuntimeScheduleOccurrenceEfModule.SchemaVersion ||
-            occurrence.Scope.Persistence.Value != scope || row.Id != CompositeId(scope, occurrence.Id) ||
+        if (occurrence.Scope.Persistence.Value != scope || row.Id != CompositeId(scope, occurrence.Id) ||
             row.ScopeKey != Encode(scope) || row.ScopeKeyHash != Hash(scope) || row.TenantKey != Encode(tenant) ||
             row.TenantKeyHash != Hash(tenant) || row.ArtifactId != Encode(occurrence.Executable.ArtifactId) ||
             !MatchesAcceptanceTime(row.AcceptedAtUtcTicks, occurrence, renewed?.AttemptDeadlineUtcTicks))
             throw new InvalidDataException("The accepted schedule occurrence differs from its physical identity.");
         return occurrence;
     }
-
-    private static bool SupportsRenewal(string schemaVersion) =>
-        schemaVersion is RuntimeScheduleOccurrenceEfModule.RenewedSchemaVersion or RuntimeScheduleOccurrenceEfModule.SchemaVersion;
 
     private static bool MatchesAcceptanceTime(long acceptedAt, RuntimeScheduleOccurrence occurrence, long? renewedBefore)
     {

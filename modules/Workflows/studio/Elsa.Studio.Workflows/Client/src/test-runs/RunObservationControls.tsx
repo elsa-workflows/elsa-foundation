@@ -1,26 +1,24 @@
-import { Check, Pause, Play, RefreshCw } from "lucide-react";
+import { Pause, Play, RefreshCw } from "lucide-react";
 import type { ExecutionObservationStatus } from "../runs/useExecutionObservation";
 import "./runInspectionToolbar.css";
 
 /** Observation changes never issue a workflow command or change the selected occurrence. */
-export function RunObservationControls({ following, onFollowingChange, onRefresh, loading = false, complete = false }: {
+export function RunObservationControls({ following, onFollowingChange, onRefresh, loading = false }: {
   following?: boolean;
   onFollowingChange?(following: boolean): void;
   onRefresh(): void;
   loading?: boolean;
-  complete?: boolean;
 }) {
-  const finished = complete && following !== false;
   return <div className="wf-run-observation-controls" role="group" aria-label="Live updates">
     <button type="button" className="wf-run-tool wf-run-icon-tool" aria-label="Refresh execution" title="Refresh execution"
       disabled={loading} onClick={onRefresh}><RefreshCw size={15} aria-hidden="true" /></button>
     {typeof following === "boolean" && onFollowingChange ? <button type="button" className="wf-run-tool wf-run-live-tool"
-      aria-label={finished ? "Live updates complete" : following ? "Pause live updates" : "Resume live updates"}
-      aria-pressed={!finished && following} disabled={finished}
-      title={finished ? "The run has finished. Refresh to read its latest run data." : "Pause or resume recorded updates without changing the inspected occurrence. Pausing updates does not stop the workflow."}
+      aria-label={following ? "Pause live updates" : "Resume live updates"}
+      aria-pressed={following}
+      title="Pause or resume recorded updates without changing the inspected occurrence. Pausing updates does not stop the workflow."
       onClick={() => onFollowingChange(!following)}>
-      {finished ? <Check size={14} aria-hidden="true" /> : following ? <Pause size={14} aria-hidden="true" /> : <Play size={14} aria-hidden="true" />}
-      <span>{finished ? "Updates complete" : following ? "Live updates" : "Updates paused"}</span>
+      {following ? <Pause size={14} aria-hidden="true" /> : <Play size={14} aria-hidden="true" />}
+      <span>{following ? "Live updates" : "Updates paused"}</span>
     </button> : null}
   </div>;
 }

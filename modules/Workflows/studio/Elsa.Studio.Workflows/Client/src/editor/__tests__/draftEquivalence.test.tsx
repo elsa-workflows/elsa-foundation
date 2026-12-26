@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { StudioEndpointContext } from "@elsa-workflows/studio-sdk";
 import { clearApiCapabilityCache } from "../../shared/capabilities";
 import { findPublishedEquivalent } from "../editorHelpers";
-import { WorkflowRuntimePanel } from "../editorPanels";
+import { TestRunPanel } from "../../test-runs/TestRunPanel";
 import { useDraftEquivalence } from "../useDraftEquivalence";
 import type { WorkflowExecutableSummary, WorkflowTestRunView } from "../../workflow-model/workflowTypes";
 import { activationSlot, publicationRecord } from "../../__tests__/fixtures/publicationSlots";
@@ -72,7 +72,7 @@ describe("findPublishedEquivalent", () => {
   });
 });
 
-describe("WorkflowRuntimePanel equivalence caption", () => {
+describe("TestRunPanel equivalence caption", () => {
   let active: { root: Root; container: HTMLElement } | null = null;
 
   afterEach(() => {
@@ -94,7 +94,7 @@ describe("WorkflowRuntimePanel equivalence caption", () => {
 
   it("surfaces the behavioral-identity message when the test run resolves to a published artifact", () => {
     const container = render(
-      <WorkflowRuntimePanel testRun={testRun()} publishedEquivalent={executable({ artifactVersion: "draft" })} onOpenRun={() => {}} />
+      <TestRunPanel testRun={testRun()} publishedEquivalent={executable({ artifactVersion: "draft" })} onOpenRun={() => {}} />
     );
 
     expect(container.querySelector(".wf-runtime-equivalence")?.textContent)
@@ -103,7 +103,7 @@ describe("WorkflowRuntimePanel equivalence caption", () => {
 
   it("shows no equivalence message without a published match", () => {
     const container = render(
-      <WorkflowRuntimePanel testRun={testRun()} publishedEquivalent={null} onOpenRun={() => {}} />
+      <TestRunPanel testRun={testRun()} publishedEquivalent={null} onOpenRun={() => {}} />
     );
 
     expect(container.querySelector(".wf-runtime-equivalence")).toBeNull();
@@ -111,7 +111,7 @@ describe("WorkflowRuntimePanel equivalence caption", () => {
 
   it("suppresses the caption on a rejected test run even when the artifact id matches", () => {
     const container = render(
-      <WorkflowRuntimePanel
+      <TestRunPanel
         testRun={testRun({ status: "Rejected", reason: "Reference gate closed" })}
         publishedEquivalent={executable()}
         onOpenRun={() => {}}
@@ -125,7 +125,7 @@ describe("WorkflowRuntimePanel equivalence caption", () => {
     const context = { baseUrl: "https://backend.example" } as StudioEndpointContext;
     const reason = "The target must resolve to one accessible Published artifact.";
     const container = render(
-      <WorkflowRuntimePanel
+      <TestRunPanel
         testRun={{ draftSignature: "draft", view: testRun({ status: "Rejected", artifactId: null, workflowExecutionId: null, reason }) }}
         context={context}
         onRunViewUpdated={vi.fn()}
@@ -137,7 +137,7 @@ describe("WorkflowRuntimePanel equivalence caption", () => {
     expect(container.querySelector("[data-testid='execution-controls']")).toBeNull();
 
     flushSync(() => active!.root.render(
-      <WorkflowRuntimePanel
+      <TestRunPanel
         testRun={{ draftSignature: "draft", view: testRun() }}
         context={context}
         onRunViewUpdated={vi.fn()}
@@ -149,7 +149,7 @@ describe("WorkflowRuntimePanel equivalence caption", () => {
 
   it("drops a stale signal computed for an earlier test run", () => {
     const container = render(
-      <WorkflowRuntimePanel
+      <TestRunPanel
         testRun={testRun({ artifactId: "artifact-2" })}
         publishedEquivalent={executable({ artifactId: "artifact-1" })}
         onOpenRun={() => {}}

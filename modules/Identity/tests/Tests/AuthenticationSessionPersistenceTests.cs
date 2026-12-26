@@ -213,39 +213,6 @@ public sealed class AuthenticationSessionPersistenceTests
         }
     }
 
-    [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public async Task Older_session_content_is_read_without_fabricating_a_link_revision(bool hasLinkRevision)
-    {
-        using var data = new OwnedData();
-        await using var node = await Node(data);
-        await using var scope = Scope(node);
-        var context = scope.ServiceProvider.GetRequiredService<ExternalAuthenticationDbContext>();
-        var store = scope.ServiceProvider.GetRequiredService<IAuthenticationSessionStore>();
-        var session = Session() with
-        {
-            ConnectionKey = "company", ConnectionRecordId = "deployment:company", Issuer = "https://issuer.example",
-            ExternalSubject = "opaque-subject", ExternalLinkRevision = "existing-link-revision"
-        };
-        Assert.True(await store.TryCreateAsync(session));
-        var written = (await store.FindAsync(session.TenantId, session.Id))!;
-        var legacy = session with { ExternalLinkRevision = hasLinkRevision ? session.ExternalLinkRevision : null };
-        var tenantKey = await context.Database.SqlQueryRaw<string>("SELECT TenantKey AS Value FROM identity_authentication_sessions").SingleAsync();
-        var userKey = await context.Database.SqlQueryRaw<string>("SELECT UserKey AS Value FROM identity_authentication_sessions").SingleAsync();
-        var protector = scope.ServiceProvider.GetRequiredService<IDataProtectionProvider>().CreateProtector("Elsa.AuthenticationSession.v1",
-            tenantKey, session.Id, userKey,
-            session.CreatedAt.ToUnixTimeMilliseconds().ToString(System.Globalization.CultureInfo.InvariantCulture),
-            session.ExpiresAt.ToUnixTimeMilliseconds().ToString(System.Globalization.CultureInfo.InvariantCulture));
-        var protectedPayload = protector.Protect(JsonSerializer.Serialize(legacy));
-        await context.Database.ExecuteSqlInterpolatedAsync($"UPDATE identity_authentication_sessions SET ProtectedPayload = {protectedPayload}, SchemaVersion = '1.1.0'");
-        Assert.Equal(legacy with { Revision = written.Revision }, await store.FindAsync(session.TenantId, session.Id));
-        Assert.Equal(protectedPayload, await context.Database.SqlQueryRaw<string>("SELECT ProtectedPayload AS Value FROM identity_authentication_sessions").SingleAsync());
-        Assert.Equal("1.1.0", await context.Database.SqlQueryRaw<string>("SELECT SchemaVersion AS Value FROM identity_authentication_sessions").SingleAsync());
-        // Readable historical content is not current sign-in authority. The later canonical session guard
-        // must reject a missing/stale link revision; a read must never manufacture that authority.
-    }
-
     [Fact]
     public async Task Pending_tracked_writes_cannot_be_committed_or_discarded_by_session_operations()
     {

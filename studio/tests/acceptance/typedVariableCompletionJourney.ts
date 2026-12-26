@@ -280,17 +280,16 @@ export async function typedVariableCompletionJourney(page: Page, info: TestInfo,
   const beforeInsert = `${expandedSource} + `;
   await expect.poll(source).toBe(beforeInsert);
   await expectSaved(page);
-  await expanded.getByRole("button", { name: "Insert data", exact: true }).press("Enter");
-  const chooser = page.getByRole("dialog", { name: "Choose data for Text", exact: true });
+  const chooser = expanded.getByRole("region", { name: "Data", exact: true });
   const variables = chooser.getByRole("listbox", { name: "Variables", exact: true });
-  const variable = variables.getByRole("option", { name: `conn ${connectionAlias}`, exact: true });
+  const variable = variables.getByRole("option", { name: "conn ConnectionReference", exact: true });
   await expect(variable).toBeVisible();
   const type = variable.locator(".wf-data-chooser-option-type");
-  await expect(type).toHaveText(connectionAlias);
+  await expect(type).toHaveText("ConnectionReference");
   await expectReadable(type, "Variable type");
-  await expect(variables.getByRole("option", { name: "plain Any", exact: true })).toBeVisible();
+  await expect(variables.getByRole("option", { name: "plain JSON", exact: true })).toBeVisible();
   await capture(page, info, "chooser-typed-variable");
-  await s.chooseWholeExpressionSource(created, variable);
+  await s.chooseWholeExpressionSource(created, chooser, variable);
   await expect(large).toBeFocused();
   type Stored = { source: string; parameters: Record<string, { kind: string; variableKey?: string }> };
   const inserted = async () => {

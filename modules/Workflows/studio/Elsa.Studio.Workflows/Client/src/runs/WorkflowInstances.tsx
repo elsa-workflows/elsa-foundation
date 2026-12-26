@@ -1015,7 +1015,7 @@ export function WorkflowInstanceDetailsWorkbench({ context, ai, assistant, expre
         if (!isCurrent()) return;
         const owner = selected.executableNodeId === execution.executableNodeId ? scope.scopes.at(-2)?.execution : execution;
         prepared = await prepareAttachedExecution(context, workflowExecutionId, selected, scope, data.executableGraph,
-          selected.authoredActivityId, controller.signal, owner?.authoredActivityId, undefined, data.activityCatalog, false);
+          findExecutableGraphNodeId(data.executableGraph, selected), controller.signal, findExecutableGraphNodeId(data.executableGraph, owner) ?? undefined, undefined, data.activityCatalog, false);
       }
       if (!isCurrent()) return;
       const scopePage = await browseActivityExecutions(context, workflowExecutionId,
@@ -1202,7 +1202,7 @@ export function WorkflowInstanceDetailsWorkbench({ context, ai, assistant, expre
         if (data?.executableGraph) {
           const { prepareAttachedExecution } = await import("../test-runs/prepareAttachedExecution");
           prepared = await prepareAttachedExecution(context, workflowExecutionId, execution, scope, data.executableGraph,
-            execution.authoredActivityId, operation.signal, scope.scopes.at(-1)?.execution.authoredActivityId, undefined, data.activityCatalog, false);
+            findExecutableGraphNodeId(data.executableGraph, execution), operation.signal, findExecutableGraphNodeId(data.executableGraph, scope.scopes.at(-1)?.execution) ?? undefined, undefined, data.activityCatalog, false);
         } else limitation = "The pinned diagram is unavailable. Recorded activity occurrences remain inspectable.";
       } catch (error) {
         if (!current()) throw error;

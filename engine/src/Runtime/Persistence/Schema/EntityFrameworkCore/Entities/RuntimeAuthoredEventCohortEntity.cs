@@ -23,8 +23,6 @@ internal sealed class RuntimeAuthoredEventCohortConfiguration : IEntityTypeConfi
         builder.Property(row => row.SourceFingerprint).HasMaxLength(64).IsRequired();
         builder.Property(row => row.ContentJson).IsRequired();
         builder.HasIndex(row => row.AcceptedAtUtcTicks);
-        // The original writer omitted this column. Its JSON is the first version of the stamped family.
-        builder.Property(row => row.SchemaVersion).HasMaxLength(16).IsRequired()
-            .HasDefaultValue(RuntimeAuthoredEventCohortEfModule.InitialSchemaVersion);
+        builder.Property(row => row.SchemaVersion).HasMaxLength(16).IsRequired();
     }
 }

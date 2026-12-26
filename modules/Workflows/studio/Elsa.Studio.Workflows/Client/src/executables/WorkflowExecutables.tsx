@@ -160,7 +160,7 @@ function getPublishedWorkflowDefinitionIds(executable: WorkflowExecutableSummary
 
 function openExecutablePublicationManagement(definitionId: string) {
   const definitionUrl = new URL(qualifyStudioBackendPath("/workflows/definitions"), window.location.href);
-  const url = updateWorkflowDefinitionIdInUrl(definitionUrl, definitionId, "artifacts");
+  const url = updateWorkflowDefinitionIdInUrl(definitionUrl, definitionId, "versions");
   window.history.pushState({}, "", `${url.pathname}${url.search}${url.hash}`);
   window.dispatchEvent(new PopStateEvent("popstate"));
 }

@@ -431,3 +431,17 @@ it("resolves known outer-graph execution scopes synchronously and falls back whe
   expect(isKnownExecutionInScope("other-run", "write", writeA, undefined, known)).toBe(false);
   expect(isKnownExecutionInScope("run", "other-node", writeA, undefined, known)).toBe(false);
 });
+
+it("doesn't take a container inside a reusable activity for the workflow's own root, which carries the same authored id", async () => {
+  const placed = new Map([["root", { authoredActivityId: "root", executableNodeId: "root" }], ["greet", { authoredActivityId: "greet", executableNodeId: "greet" }],
+    ["placed-sequence", { authoredActivityId: "root", executableNodeId: "placed-sequence" }], ["placed-step", { authoredActivityId: "root", executableNodeId: "placed-step" }]]);
+  const graph = { factsByNodeId: placed } as unknown as ExecutableActivityGraph;
+  const step = { ...summary("step-1", "placed-step", "sequence-1"), authoredActivityId: "root" };
+  for (const value of [step, { ...summary("sequence-1", "placed-sequence", "greet-1"), authoredActivityId: "root" }, summary("greet-1", "greet", "root-1")]) tree.set(value.activityExecutionId, inspection(value));
+  const scope = await loadExecutionScope(context, "run", step, options({ graph }));
+
+  const prepared = await prepareAttachedExecution(context, "run", step, scope, graph, "greet", new AbortController().signal, "root", ["greet"]);
+
+  expect(prepared.canvas?.ancestorId).toBe("root-1");
+  expect(prepared.execution).not.toEqual(step);
+});

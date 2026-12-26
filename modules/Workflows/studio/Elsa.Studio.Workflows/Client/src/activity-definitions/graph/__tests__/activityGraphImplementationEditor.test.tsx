@@ -60,7 +60,7 @@ describe("ActivityGraphImplementationEditor boundary outcome mappings", () => {
     catalogItems = [sequenceCatalogItem(), leafCatalogItem()];
     const rendered = renderControlledDesigner(sequenceImplementationValue([{ nodeId: "write-line-1", activityVersionId: "write-line-v1", inputs: [], outputs: [], structure: null }]));
     click(rendered.container.querySelector("[data-graph-node-id='write-line-1']")!);
-    click([...rendered.container.querySelectorAll<HTMLButtonElement>("[role='tab']")].find(tab => tab.textContent === "Details")!);
+    click([...rendered.container.querySelectorAll<HTMLButtonElement>("[role='tab']")].find(tab => tab.textContent === "Settings")!);
     const input = [...rendered.container.querySelectorAll<HTMLLabelElement>("label")].find(label => label.textContent?.startsWith("Display name"))!.control as HTMLInputElement;
     setInput(input, "First saved name");
     const saved = rendered.onChange.mock.calls.at(-1)![0];
@@ -78,7 +78,7 @@ describe("ActivityGraphImplementationEditor boundary outcome mappings", () => {
     catalogItems = [sequenceCatalogItem(), leafCatalogItem()];
     const rendered = renderControlledDesigner(sequenceImplementationValue([{ nodeId: "write-line-1", activityVersionId: "write-line-v1", inputs: [], outputs: [], structure: null }]));
     click(rendered.container.querySelector("[data-graph-node-id='write-line-1']")!);
-    click([...rendered.container.querySelectorAll<HTMLButtonElement>("[role='tab']")].find(tab => tab.textContent === "Details")!);
+    click([...rendered.container.querySelectorAll<HTMLButtonElement>("[role='tab']")].find(tab => tab.textContent === "Settings")!);
     const input = [...rendered.container.querySelectorAll<HTMLLabelElement>("label")].find(label => label.textContent?.startsWith("Display name"))!.control as HTMLInputElement;
     setInput(input, "Approve ");
     const saved = rendered.onChange.mock.calls.at(-1)![0];
@@ -95,7 +95,7 @@ describe("ActivityGraphImplementationEditor boundary outcome mappings", () => {
       activityPresentation: [{ nodeId: "write-line-1", displayName: "Named step", description: "Original context" }]
     });
     click(rendered.container.querySelector("[data-graph-node-id='write-line-1']")!);
-    click([...rendered.container.querySelectorAll<HTMLButtonElement>("[role='tab']")].find(tab => tab.textContent === "Details")!);
+    click([...rendered.container.querySelectorAll<HTMLButtonElement>("[role='tab']")].find(tab => tab.textContent === "Settings")!);
     const description = rendered.container.querySelector<HTMLTextAreaElement>(".wf-activity-presentation-fields textarea")!;
     setInput(description, "");
     const saved = rendered.onChange.mock.calls.at(-1)![0];
@@ -117,7 +117,7 @@ describe("ActivityGraphImplementationEditor boundary outcome mappings", () => {
       activityPresentation: [{ nodeId: "write-line-1", displayName: "Original name" }]
     });
     click(rendered.container.querySelector("[data-graph-node-id='write-line-1']")!);
-    click([...rendered.container.querySelectorAll<HTMLButtonElement>("[role='tab']")].find(tab => tab.textContent === "Details")!);
+    click([...rendered.container.querySelectorAll<HTMLButtonElement>("[role='tab']")].find(tab => tab.textContent === "Settings")!);
     const input = [...rendered.container.querySelectorAll<HTMLLabelElement>("label")].find(label => label.textContent?.startsWith("Display name"))!.control as HTMLInputElement;
     setInput(input, "Approve ");
     expect(input.value).toBe("Approve ");
@@ -135,7 +135,7 @@ describe("ActivityGraphImplementationEditor boundary outcome mappings", () => {
     const rendered = renderControlledDesigner(value);
     click(rendered.container.querySelector("[data-graph-node-id='write-line-1']")!);
     expect(rendered.container.querySelector(".wf-inspector-context h3")?.textContent).toBe("Review order");
-    click([...rendered.container.querySelectorAll<HTMLButtonElement>("[role='tab']")].find(tab => tab.textContent === "Details")!);
+    click([...rendered.container.querySelectorAll<HTMLButtonElement>("[role='tab']")].find(tab => tab.textContent === "Settings")!);
     const displayName = [...rendered.container.querySelectorAll<HTMLLabelElement>("label")].find(label => label.textContent?.startsWith("Display name"))!.control as HTMLInputElement;
     setInput(displayName, "Approve order");
     expect(rendered.onChange.mock.calls.at(-1)![0].activityPresentation).toEqual([{ nodeId: "write-line-1", displayName: "Approve order", description: "Keep this context" }]);
@@ -292,8 +292,7 @@ describe("ActivityGraphImplementationEditor shared designer", () => {
     }));
     expect(rendered.container.querySelector("[aria-label='Activity inspector sections']")?.textContent).toContain("Inputs");
     expect(rendered.container.querySelector("[aria-label='Activity inspector sections']")?.textContent).toContain("Outputs");
-    expect(rendered.container.querySelector("[aria-label='Activity inspector sections']")?.textContent).toContain("Details");
-    expect(rendered.container.querySelector("[aria-label='Activity inspector sections']")?.textContent).toContain("Version");
+    expect(rendered.container.querySelector("[aria-label='Activity inspector sections']")?.textContent).toContain("Settings");
 
     click(buttonByText(rendered.container, "Undo Activity Graph edit", "aria-label"));
     expect(onChange).toHaveBeenLastCalledWith(flowchartImplementationValue());
@@ -598,7 +597,7 @@ describe("ActivityGraphImplementationEditor shared designer", () => {
     catalogItems = [flowchartCatalogItem()];
     const rendered = renderDesigner({ readOnly: true });
 
-    expect(rendered.container.querySelector<HTMLFieldSetElement>(".wf-inspector-tab-panels")?.disabled).toBe(true);
+    expect(rendered.container.querySelector<HTMLFieldSetElement>("fieldset.wf-inspector-section")?.disabled).toBe(true);
   });
 
   // The whole --wf-* token layer is scoped to this class. Without it every shared node/palette/
@@ -940,7 +939,7 @@ describe("ActivityGraphImplementationEditor BPMN slots", () => {
 
     click(rendered.container.querySelector("[data-graph-node-id='task-1']")!);
 
-    expect(rendered.container.querySelector("[aria-label='Activity inspector sections']")?.textContent).toContain("Version");
+    expect(rendered.container.querySelector("[aria-label='Activity inspector sections']")?.textContent).toContain("Settings");
     expect(buttonByText(rendered.container, "Move activity left", "aria-label").disabled).toBe(true);
   });
 

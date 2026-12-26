@@ -9,5 +9,4 @@ internal sealed class RuntimeScheduleControlScanEntity
     public long Pass { get; set; }
     public long? Through { get; set; }
     public long AfterOrdinal { get; set; }
-    public string? AfterId { get; set; }
 }

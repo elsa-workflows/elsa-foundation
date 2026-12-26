@@ -14,7 +14,7 @@ import {
   isWorkflowEditorOverlayOpen
 } from "../clipboard/activityClipboardShortcuts";
 import { WorkflowAlert } from "../../shared/WorkflowAlert";
-import { WorkflowRuntimePanel } from "../editorPanels";
+import { TestRunPanel } from "../../test-runs/TestRunPanel";
 import { createValidationActivityLabels } from "../../validation/validationActivityLabels";
 import type { ActivityCatalogItem, ActivityNode } from "../../workflow-model/workflowTypes";
 import { flowchartStructureKind } from "../../workflow-model/flowchartStartNode";
@@ -376,68 +376,7 @@ describe("WorkflowAlert", () => {
   });
 });
 
-describe("accepted test runs with incidents", () => {
-  it("reports accepted dispatch with incidents and links directly to the Run", () => {
-    const onOpenRun = vi.fn();
-    const testRun: WorkflowTestRunView = {
-      testRunId: "test-run-1",
-      definitionId: "definition-1",
-      definitionVersionId: "draft:1",
-      workflowExecutionId: "run-1",
-      artifactId: "artifact-1",
-      status: "DispatchAccepted",
-      commandDispatchStatus: "Accepted",
-      incidentCount: 1
-    };
-    flushSync(() => root.render(<WorkflowRuntimePanel testRun={testRun} onOpenRun={onOpenRun} />));
-
-    expect(container.querySelector(".wf-runtime-card")?.getAttribute("data-state")).toBe("accepted-with-incidents");
-    expect(container.textContent).toContain("The test run was accepted and recorded 1 incident");
-    const review = [...container.querySelectorAll<HTMLButtonElement>("button")].find(button => button.textContent === "Review incidents");
-    expect(review).toBeTruthy();
-    flushSync(() => review?.click());
-    expect(onOpenRun).toHaveBeenCalledWith("run-1", "issues");
-  });
-
-  it("warns from an AcceptedButFaulted receipt even when the incident count is unavailable", () => {
-    const onOpenRun = vi.fn();
-    const testRun: WorkflowTestRunView = {
-      testRunId: "test-run-legacy",
-      definitionId: "definition-1",
-      definitionVersionId: "draft:1",
-      workflowExecutionId: "run-legacy",
-      status: "DispatchAccepted",
-      commandDispatchStatus: "AcceptedButFaulted"
-    };
-    flushSync(() => root.render(<WorkflowRuntimePanel testRun={testRun} onOpenRun={onOpenRun} />));
-
-    expect(container.querySelector(".wf-runtime-card")?.getAttribute("data-state")).toBe("accepted-with-incidents");
-    expect(container.textContent).toContain("accepted with a runtime issue");
-    expect(container.textContent).toContain("Incident details may be unavailable");
-    const review = [...container.querySelectorAll<HTMLButtonElement>("button")].find(button => button.textContent === "Review incidents");
-    flushSync(() => review?.click());
-    expect(onOpenRun).toHaveBeenCalledWith("run-legacy", "issues");
-  });
-
-  it("keeps Open run on the default timeline destination", () => {
-    const onOpenRun = vi.fn();
-    const testRun: WorkflowTestRunView = {
-      testRunId: "test-run-generic",
-      definitionId: "definition-1",
-      definitionVersionId: "draft:1",
-      workflowExecutionId: "run-generic",
-      status: "DispatchAccepted",
-      commandDispatchStatus: "Accepted"
-    };
-    flushSync(() => root.render(<WorkflowRuntimePanel testRun={testRun} onOpenRun={onOpenRun} />));
-
-    const runLink = [...container.querySelectorAll<HTMLButtonElement>("button")]
-      .find(button => button.textContent === "Open run");
-    flushSync(() => runLink?.click());
-
-    expect(onOpenRun).toHaveBeenCalledWith("run-generic");
-  });
-
+describe("test run results", () => {
   it("rewrites a VF-ACT-003 rejection into user terms and keeps the code secondary", () => {
     const writeLine: ActivityCatalogItem = {
       activityVersionId: "write-line-v1",
@@ -479,7 +418,7 @@ describe("accepted test runs with incidents", () => {
       reason: "VF-ACT-003: Activity node 'writeline-22ab948a' omits required input 'text', which has no pinned default. Every published input must lower to exactly one canonical binding."
     };
     flushSync(() => root.render(
-      <WorkflowRuntimePanel testRun={testRun} onOpenRun={() => {}} activityLabels={activityLabels} />
+      <TestRunPanel testRun={testRun} onOpenRun={() => {}} activityLabels={activityLabels} />
     ));
 
     expect(container.querySelector(".wf-runtime-reason-text")?.textContent)
@@ -497,10 +436,10 @@ describe("accepted test runs with incidents", () => {
       status: "DispatchAccepted",
       commandDispatchStatus: "Accepted"
     };
-    flushSync(() => root.render(<WorkflowRuntimePanel testRun={testRun} onOpenRun={() => {}} />));
+    flushSync(() => root.render(<TestRunPanel testRun={testRun} onOpenRun={() => {}} />));
 
-    expect(container.querySelector(".wf-runtime-card")?.getAttribute("data-state")).toBe("accepted");
-    expect(container.querySelector(".wf-runtime-incident-warning")).toBeNull();
+    expect(container.querySelector(".wf-runtime-summary")?.getAttribute("data-state")).toBe("accepted");
+    expect(container.querySelector("[role='alert']")).toBeNull();
   });
 });
 

@@ -17,13 +17,11 @@ for (const theme of ["light", "dark"]) for (const width of [390, 1440]) {
     const refresh = toolbar.getByRole("button", { name: "Refresh execution", exact: true });
     const elements = [
       toolbar.locator(".wf-run-live-tool"), refresh,
-      toolbar.getByRole("button", { name: "Return to editing", exact: true }),
+      toolbar.getByRole("button", { name: "Hide results on the canvas", exact: true }),
       runtime.getByRole("button", { name: "Open run", exact: true }),
-      toolbar.getByText("Activity state is recorded at commit boundaries.", { exact: true }),
       page.getByLabel("Workflow canvas", { exact: true })
     ];
     await expect(runtime.locator(".studio-status-chip")).toHaveText("Running");
-    await expect(elements[4]).toBeVisible();
     await expect(refresh).toBeEnabled();
     const settled = await geometry(elements);
 
@@ -43,7 +41,7 @@ for (const theme of ["light", "dark"]) for (const width of [390, 1440]) {
     const statusSlot = runtime.locator(".wf-runtime-status-outcome");
     const confirmedSlot = await statusSlot.boundingBox();
     await toolbar.getByRole("button", { name: "Pause live updates", exact: true }).click();
-    await expect(runtime.locator(".wf-runtime-outcome")).toContainText("observation paused");
+    await expect(runtime.locator(".wf-runtime-outcome")).toContainText("updates paused");
     await expect(runtime.locator(".studio-status-chip")).toHaveText("Running");
     await expect(toolbar.getByText(/^Live updates paused/)).toBeVisible();
     expect(await statusSlot.boundingBox()).toEqual(confirmedSlot);
@@ -56,10 +54,10 @@ for (const theme of ["light", "dark"]) for (const width of [390, 1440]) {
 
     await page.getByRole("button", { name: "Complete fixture execution", exact: true }).click();
     await expect(runtime.locator(".studio-status-chip")).toHaveText("Completed", { timeout: 10000 });
-    await expect(refresh).toBeEnabled();
-    // A changed summary can wrap within the Runtime panel; the authoring canvas stays fixed.
-    expect(await elements[5].boundingBox()).toEqual(settled[5]);
-    for (const element of elements.slice(0, 5)) await expect(element).toBeVisible();
+    // A completed run has nothing left to follow. The authoring canvas stays fixed.
+    await expect(refresh).toHaveCount(0);
+    expect(await elements[4].boundingBox()).toEqual(settled[4]);
+    for (const element of elements.slice(2, 4)) await expect(element).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width + 1);
     await page.screenshot({ path: test.info().outputPath("execution-toolbar.png"), fullPage: true });
   });

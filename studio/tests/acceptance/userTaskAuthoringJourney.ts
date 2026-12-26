@@ -1,7 +1,7 @@
 import { expect, type Locator, type Page, type TestInfo } from "@playwright/test";
 import { runStatus } from "./runStatus";
 import { executeWorkflow } from "./executeWorkflow.mjs";
-import { editorViews, reviewPublication, saveWorkflow } from "../workflowEditor";
+import { editorViews, inspectorTab, reviewPublication, saveWorkflow } from "../workflowEditor";
 
 type Capture = (page: Page, info: TestInfo, name: string) => Promise<void>;
 // Spec 1228 (S-8): the type list offers the dynamic kind as "JSON", stored under the Any alias.
@@ -19,7 +19,6 @@ export async function userTaskAuthoringJourney(page: Page, info: TestInfo, captu
   const post = async (path: string, data: unknown) => { const response = await page.request.post(`${base}${path}`, { data }); expect(response.ok(), await response.text()).toBe(true); return response.json(); };
   const projectViewport = page.viewportSize()!;
   const views = editorViews(page);
-  const inspectorSections = page.getByRole("tablist", { name: "Activity inspector sections", exact: true });
   const suffix = `${info.project.name}-${Date.now()}`;
   const formId = `approval-${suffix}`;
   const title = `Approval ${suffix}`;
@@ -114,9 +113,9 @@ export async function userTaskAuthoringJourney(page: Page, info: TestInfo, captu
   await captureInspector("output-picker", page.getByRole("combobox", { name: "Output Name", exact: true }));
   // The phone-sized canvas moved to the selected activity, which can leave the other one outside the view.
   await page.getByRole("button", { name: "Fit View", exact: true }).click();
-  await taskNode.click(); await inspectorSections.getByRole("tab", { name: "Outputs", exact: true }).click();
+  await taskNode.click(); await inspectorTab(page, "Outputs").click();
   await selectVariable(page.locator('select[aria-label="Capture Data into a variable"]'));
-  await inspectorSections.getByRole("tab", { name: "Inputs", exact: true }).click();
+  await inspectorTab(page, "Inputs").click();
   await page.getByRole("button", { name: "Auto-layout", exact: true }).click(); await page.getByRole("button", { name: "Fit View", exact: true }).click();
   await taskNode.locator('.source[data-handleid="Approve"]').dragTo(page.locator(`.react-flow__node[data-id="${outputNodeId}"] .target`));
   await expect(page.locator(".react-flow__edge")).toHaveCount(1);

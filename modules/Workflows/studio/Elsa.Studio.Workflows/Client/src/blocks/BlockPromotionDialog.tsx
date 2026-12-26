@@ -4,7 +4,7 @@ import { StudioDialogFooter, StudioField, StudioRadioGroup, TechnicalDetails } f
 import { createActivityDefinition, getActivityDefinitionVersion } from "../activity-definitions/activityDesignApi";
 import type { ActivityAuthoringCapabilities, CreateActivityDefinitionResponse } from "../activity-definitions/activityDefinitionTypes";
 import type { ActivityCatalogItem, ActivityNode } from "../workflow-model/workflowTypes";
-import { getChildSlots } from "../workflow-model/workflowAdapter";
+import { countSteps, getChildSlots } from "../workflow-model/workflowAdapter";
 import { ActivityDefinitionPublicationReview } from "../activity-definitions/ActivityDefinitionPublicationReview";
 import { describeWorkflowError } from "../editor/editorHelpers";
 import { bindBlockPromotionVersion, planBlockPromotion } from "./blockPromotion";
@@ -240,10 +240,6 @@ export function BlockPromotionDialog(props: BlockPromotionDialogProps) {
       {messages.length ? <ul role="alert">{messages.map((message, index) => <li key={index}>{message}</li>)}</ul> : null}
     </>}
   </NativeBlockDialog>;
-}
-
-function countSteps(node: ActivityNode, catalog: ActivityCatalogItem[]): number {
-  return getChildSlots(node, catalog).reduce((sum, slot) => sum + slot.activities.reduce((inner, child) => inner + 1 + countSteps(child, catalog), 0), 0);
 }
 
 function findBlock(node: ActivityNode, nodeId: string, catalog: ActivityCatalogItem[]): ActivityNode | undefined {

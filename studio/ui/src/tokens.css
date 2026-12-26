@@ -95,6 +95,8 @@
   --studio-shadow-md: 0 4px 12px rgb(16 32 47 / 0.1);
   --studio-shadow-lg: 0 12px 32px rgb(16 32 47 / 0.16);
   --studio-shadow-xl: 0 20px 48px rgb(16 32 47 / 0.2);
+  /* Behind a modal dialog. It darkens the page in every theme, so the dialog stays the lightest part. */
+  --studio-scrim: rgb(16 32 47 / 0.4);
 
   /* Motion */
   --studio-transition: 0.15s ease;
@@ -139,6 +141,7 @@ html[data-theme-mode="dark"] {
   --studio-shadow-md: 0 4px 12px rgb(0 0 0 / 0.4);
   --studio-shadow-lg: 0 12px 32px rgb(0 0 0 / 0.5);
   --studio-shadow-xl: 0 20px 48px rgb(0 0 0 / 0.55);
+  --studio-scrim: rgb(0 0 0 / 0.6);
 }
 
 html[data-studio-brand] {

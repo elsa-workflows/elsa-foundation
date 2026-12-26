@@ -59,7 +59,7 @@ public sealed class WorkflowOperationBatchTests
         Assert.Equal(["reviewRequired", "reviewRequired", "reviewRequired", "reviewRequired", "reviewRequired", "destructive", "reviewRequired"], labels);
         Assert.Equal(WorkflowOperationBatch.ResultType, preparation.Preview.TypeId);
         Assert.False(preparation.Preview.Data.GetProperty("highComplexity").GetBoolean());
-        Assert.Equal(["testRunResult", "publishedArtifactAssociation"], preparation.Preview.Data.GetProperty("clears").EnumerateArray().Select(item => item.GetString()));
+        Assert.Equal(["testRunResult"], preparation.Preview.Data.GetProperty("clears").EnumerateArray().Select(item => item.GetString()));
     }
 
     [Fact]

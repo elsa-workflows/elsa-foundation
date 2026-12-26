@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type ComponentType, type RefObject } from "react";
-import { authSessionEndedEvent, type StudioExpressionEditorContribution, type StudioExpressionEditorController, type StudioExpressionEditorProps, type StudioExpressionEditorSnapshot, type StudioExpressionReferenceFix } from "@elsa-workflows/studio-sdk";
+import { createPortal } from "react-dom";
+import { authSessionEndedEvent, authSessionStartedEvent, type StudioExpressionEditorContribution, type StudioExpressionEditorController, type StudioExpressionEditorProps, type StudioExpressionEditorSnapshot, type StudioExpressionReferenceFix } from "@elsa-workflows/studio-sdk";
 import { AnchoredPopover, StudioButton } from "@elsa-workflows/studio-ui";
 import { readPortableExpressionDefinition } from "../activity-properties/activityProperties";
 import { formatArgumentType, useWorkflowReferenceAuthoring } from "./workflowReferenceAuthoring";
@@ -15,7 +16,11 @@ type Props = StudioExpressionEditorProps & {
   contribution: StudioExpressionEditorContribution | null;
   ownerValue: unknown;
   reusableOutput?: "referenceKey" | "name";
+  /** Where the data stands beside a large editor. Without it, a button opens the data in a popover. Null until it is mounted. */
+  dataPanel?: HTMLElement | null;
 };
+
+const stillLoading = "The code editor is still loading. Choose the data again.";
 
 /** One surface of the current owner. Chooser state, cursor tokens and controllers are never authored data. */
 export function ExpressionEditorWithDataInsertion(props: Props) {
@@ -28,10 +33,11 @@ function ScopedExpressionEditor(props: Props) {
   return <ExpressionEditor {...props} references={useWorkflowReferenceAuthoring()} />;
 }
 
-function ExpressionEditor({ editor: Editor, contribution, ownerValue, reusableOutput, references, ...props }: Props & {
+function ExpressionEditor({ editor: Editor, contribution, ownerValue, reusableOutput, dataPanel, references, ...props }: Props & {
   references?: ReturnType<typeof useWorkflowReferenceAuthoring>;
 }) {
   const host = useActivityDataSelectionHost();
+  const docked = dataPanel !== undefined;
   const chooserId = useId();
   const chooserPanel = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
@@ -50,6 +56,8 @@ function ExpressionEditor({ editor: Editor, contribution, ownerValue, reusableOu
   const [open, setOpen] = useState(false);
   const [scopeOpen, setScopeOpen] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
+  // The data beside a large editor belongs to a session: it goes when that ends and returns with the next one.
+  const [sessionEnded, setSessionEnded] = useState(false);
   const document = props.context.document;
   const target = { nodeId: document?.activityId ?? "", inputKey: document?.propertyKey ?? props.descriptor.referenceKey ?? props.descriptor.name };
   const identity = `${props.context.editorSessionScope}\u001f${document?.id}\u001f${props.syntax}\u001f${contribution?.id}`;
@@ -123,9 +131,14 @@ function ExpressionEditor({ editor: Editor, contribution, ownerValue, reusableOu
   }, []);
   useEffect(() => { close("none"); setNotice(null); }, [close, identity, capable, host?.ownerContext]);
   useEffect(() => {
-    const revoked = () => close("none");
+    const revoked = () => { close("none"); setSessionEnded(true); };
+    const started = () => setSessionEnded(false);
     window.addEventListener(authSessionEndedEvent, revoked);
-    return () => window.removeEventListener(authSessionEndedEvent, revoked);
+    window.addEventListener(authSessionStartedEvent, started);
+    return () => {
+      window.removeEventListener(authSessionEndedEvent, revoked);
+      window.removeEventListener(authSessionStartedEvent, started);
+    };
   }, [close]);
   // The popover counts a press inside its anchor as inside. The compact editor anchor holds the source line, so a press
   // there closes the chooser here. A later pick then never lands at a caret the author moved, and focus stays where they
@@ -153,10 +166,14 @@ function ExpressionEditor({ editor: Editor, contribution, ownerValue, reusableOu
     }
     else { pending.current = "picker"; setActivating(true); }
   };
+  // The data beside a large editor stays while the user types, so it goes to where the caret is now.
+  const insertionPoint = () => docked ? controller.current?.capture() ?? null
+    : current.current.identity === openedIdentity.current && current.current.host?.ownerContext === openedOwner.current ? snapshot.current : null;
   const choose = (result: ActivityDataContextResult, source: ActivityDataSourceFacts) => {
     const now = current.current;
-    const captured = snapshot.current;
-    if (!now.capable || !captured || !now.host || !now.contribution?.sourceInsertion || now.identity !== openedIdentity.current || now.host.ownerContext !== openedOwner.current ||
+    const captured = insertionPoint();
+    setNotice(docked && !captured ? stillLoading : null);
+    if (!now.capable || !captured || !now.host || !now.contribution?.sourceInsertion ||
         result.documentRevision !== now.host.documentRevision || result.baseRevision !== now.host.baseRevision ||
         result.target?.target?.nodeId !== now.target.nodeId || result.target?.target?.inputKey !== now.target.inputKey) return;
     const planned = planActivityExpressionInsertion({ value: now.ownerValue, syntax: now.props.syntax, snapshot: captured,
@@ -166,9 +183,13 @@ function ExpressionEditor({ editor: Editor, contribution, ownerValue, reusableOu
       setNotice("The expression or editing permission changed. Choose the insertion position again.");
   };
   const applyScoped = (namespace: "args" | "variables", name: string) => {
-    const captured = snapshot.current;
-    if (!captured || !capable || !state.supported || !adapter ||
-        identity !== openedIdentity.current || captured.source !== sourceText) {
+    setNotice(null);
+    const captured = insertionPoint();
+    if (docked && !captured) {
+      setNotice(stillLoading);
+      return;
+    }
+    if (!captured || !capable || !state.supported || !adapter || captured.source !== sourceText) {
       close("opener");
       setNotice("The expression changed. Choose the insertion position again.");
       return;
@@ -191,8 +212,20 @@ function ExpressionEditor({ editor: Editor, contribution, ownerValue, reusableOu
     if (controller.current) applyFix(fix, sourceText, controller.current);
     else { pending.current = { fix, source: sourceText }; setActivating(true); }
   };
+  const scopedData = <>
+    {inputs.length > 0 ? <div role="group" aria-label="Activity inputs" className="wf-data-chooser-group">
+      <span className="wf-data-chooser-group-label">Activity inputs</span>
+      {inputs.map(input => <StudioButton key={input.referenceKey} variant="ghost" size="sm"
+        onClick={() => applyScoped("args", reusableOutput === "referenceKey" ? input.referenceKey : input.name)}>{input.displayName || input.name} · {formatArgumentType(input.type)}</StudioButton>)}
+    </div> : null}
+    {variables.length > 0 ? <div role="group" aria-label="Variables" className="wf-data-chooser-group">
+      <span className="wf-data-chooser-group-label">{reusableOutput ? "Activity variables" : "Variables"}</span>
+      {variables.map(variable => <StudioButton key={`${variable.scopeId}:${variable.referenceKey}`} variant="ghost" size="sm"
+        onClick={() => applyScoped("variables", variable.name)}>{variable.name}{variable.type ? ` · ${formatArgumentType(variable.type)}` : null}</StudioButton>)}
+    </div> : null}
+  </>;
   const action = available || diagnostic ? <>
-    {available ? <button ref={trigger} type="button" className="wf-expression-insert-data" aria-haspopup="dialog"
+    {available && !docked ? <button ref={trigger} type="button" className="wf-expression-insert-data" aria-haspopup="dialog"
       aria-expanded={open || scopeOpen} disabled={!canInsert} title={!contribution?.sourceInsertion ? "This editor does not support data insertion." : !state.supported ? state.reason : "Insert a reference at the current selection"}
       onPointerDown={event => { if (controller.current?.capture()) event.preventDefault(); }} onClick={() => open || scopeOpen ? close("opener") : begin()}>
       Insert data
@@ -213,16 +246,7 @@ function ExpressionEditor({ editor: Editor, contribution, ownerValue, reusableOu
           }
         }}>
         <div id={chooserId} className="wf-data-chooser-heading">Insert data</div>
-        {inputs.length > 0 ? <div role="group" aria-label="Activity inputs" className="wf-data-chooser-group">
-          <span className="wf-data-chooser-group-label">Activity inputs</span>
-          {inputs.map(input => <StudioButton key={input.referenceKey} variant="ghost" size="sm"
-            onClick={() => applyScoped("args", reusableOutput === "referenceKey" ? input.referenceKey : input.name)}>{input.displayName || input.name} · {formatArgumentType(input.type)}</StudioButton>)}
-        </div> : null}
-        {variables.length > 0 ? <div role="group" aria-label="Variables" className="wf-data-chooser-group">
-          <span className="wf-data-chooser-group-label">{reusableOutput ? "Activity variables" : "Variables"}</span>
-          {variables.map(variable => <StudioButton key={`${variable.scopeId}:${variable.referenceKey}`} variant="ghost" size="sm"
-            onClick={() => applyScoped("variables", variable.name)}>{variable.name}{variable.type ? ` · ${formatArgumentType(variable.type)}` : null}</StudioButton>)}
-        </div> : null}
+        {scopedData}
       </div>
     </AnchoredPopover> : null}
     {fixes.map(fix => <div className="wf-expression-reference-fix" key={fix.from}>
@@ -240,7 +264,11 @@ function ExpressionEditor({ editor: Editor, contribution, ownerValue, reusableOu
     {open && host && host.ownerContext === openedOwner.current ? <ActivityDataBrowser key={identity} host={host} target={target} inputLabel={props.descriptor.displayName || props.descriptor.name}
       anchorRef={chooserAnchor} open current={null} onSelect={() => {}} onClose={close} expression={{ type: props.syntax, onSelect: choose }} /> : null}
   </> : undefined;
-  return <><Editor {...props} actions={action} documentEditing={(capable || editable && !!contribution?.resultCheck) && state.supported ? {
+  return <>{dataPanel && canInsert && !sessionEnded ? createPortal(hasScope
+    ? <section className="wf-data-chooser-panel" aria-labelledby={chooserId}><div className="wf-data-chooser-heading"><span id={chooserId}>Data</span></div>{scopedData}</section>
+    : host ? <ActivityDataBrowser key={identity} host={host} target={target} inputLabel={props.descriptor.displayName || props.descriptor.name}
+      open current={null} onSelect={() => {}} onClose={() => {}} expression={{ type: props.syntax, onSelect: choose }} /> : null, dataPanel) : null}
+  <Editor {...props} actions={action} documentEditing={(capable || editable && !!contribution?.resultCheck) && state.supported ? {
     historyValue: state.historyValue, interactionActive: open || scopeOpen || activating, onController: register
   } : undefined} onChange={(value, edit) => {
     if (current.current.props.disabled || current.current.props.context.readOnly) return;

@@ -28,11 +28,12 @@
 .wf-attached-test-run .wf-run-icon-tool { width: 32px; padding: 5px; }
 .wf-attached-test-run .wf-run-live-tool { width: 13em; flex: 0 0 auto; justify-content: flex-start; color: var(--studio-text-muted); }
 .wf-attached-test-run .wf-run-live-tool[aria-pressed="true"] { background: var(--studio-accent-soft); color: var(--studio-accent); }
-.wf-attached-test-run .wf-run-live-tool:disabled { opacity: 1; }
 .wf-run-observation-notice { flex: 1 1 100%; min-width: 0; margin: 0; color: var(--studio-text-muted); font-size: var(--studio-label-size); overflow-wrap: anywhere; }
-.wf-attached-run-actions { width: 100%; }
+.wf-attached-test-run,
+.wf-previous-test-run { display: grid; gap: var(--studio-space-2); min-width: 0; }
 
 @media (pointer: coarse) {
   .wf-attached-test-run .wf-run-tool,
-  .wf-attached-test-run > button { min-width: 44px; min-height: 44px; }
+  .wf-attached-run-actions > .studio-button,
+  .wf-previous-test-run .studio-button { min-width: 44px; min-height: 44px; }
 }

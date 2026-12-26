@@ -430,12 +430,10 @@ Elsa.Workflows.Publishing.Api.Models.ConstructedActivityView
 Elsa.Workflows.Publishing.Api.Models.ConstructedActivityView.<Clone>$() -> Elsa.Workflows.Publishing.Api.Models.ConstructedActivityView!
 Elsa.Workflows.Publishing.Api.Models.ConstructedActivityView.ActivityVersionId.get -> string!
 Elsa.Workflows.Publishing.Api.Models.ConstructedActivityView.ActivityVersionId.init -> void
-Elsa.Workflows.Publishing.Api.Models.ConstructedActivityView.ConstructedActivityView(string! ActivityVersionId, string! DescriptorType, System.Text.Json.JsonElement DescriptorPayload, System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Publishing.Api.Models.ArgumentView!>! Inputs, System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Publishing.Api.Models.ArgumentView!>! Outputs) -> void
-Elsa.Workflows.Publishing.Api.Models.ConstructedActivityView.Deconstruct(out string! ActivityVersionId, out string! DescriptorType, out System.Text.Json.JsonElement DescriptorPayload, out System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Publishing.Api.Models.ArgumentView!>! Inputs, out System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Publishing.Api.Models.ArgumentView!>! Outputs) -> void
+Elsa.Workflows.Publishing.Api.Models.ConstructedActivityView.ConstructedActivityView(string! ActivityVersionId, System.Text.Json.JsonElement DescriptorPayload, System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Publishing.Api.Models.ArgumentView!>! Inputs, System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Publishing.Api.Models.ArgumentView!>! Outputs) -> void
+Elsa.Workflows.Publishing.Api.Models.ConstructedActivityView.Deconstruct(out string! ActivityVersionId, out System.Text.Json.JsonElement DescriptorPayload, out System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Publishing.Api.Models.ArgumentView!>! Inputs, out System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Publishing.Api.Models.ArgumentView!>! Outputs) -> void
 Elsa.Workflows.Publishing.Api.Models.ConstructedActivityView.DescriptorPayload.get -> System.Text.Json.JsonElement
 Elsa.Workflows.Publishing.Api.Models.ConstructedActivityView.DescriptorPayload.init -> void
-Elsa.Workflows.Publishing.Api.Models.ConstructedActivityView.DescriptorType.get -> string!
-Elsa.Workflows.Publishing.Api.Models.ConstructedActivityView.DescriptorType.init -> void
 Elsa.Workflows.Publishing.Api.Models.ConstructedActivityView.Equals(Elsa.Workflows.Publishing.Api.Models.ConstructedActivityView? other) -> bool
 Elsa.Workflows.Publishing.Api.Models.ConstructedActivityView.Inputs.get -> System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Publishing.Api.Models.ArgumentView!>!
 Elsa.Workflows.Publishing.Api.Models.ConstructedActivityView.Inputs.init -> void

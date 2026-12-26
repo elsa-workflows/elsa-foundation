@@ -90,7 +90,6 @@ public sealed class ActivityInputOptionsAuthoringServiceTests
         var version = new ActivityDefinitionVersion("1.0.0", "definition-1")
         {
             Id = "activity-v1",
-            DescriptorType = "Test",
             Inputs = [input]
         };
 

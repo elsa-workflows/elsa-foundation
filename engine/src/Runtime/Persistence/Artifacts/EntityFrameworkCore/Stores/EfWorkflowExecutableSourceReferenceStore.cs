@@ -136,7 +136,7 @@ public sealed partial class EfWorkflowExecutableSourceReferenceStore(
         // in the same commit as the native material revision, without rewriting its source payload.
         context.Attach(existing);
         context.Entry(existing).Property(row => row.SchemaVersion).CurrentValue =
-            SourcePublicationWriteVersion.For(context, current, existing.SchemaVersion);
+            RuntimeSchemaWriteVersion.Artifact(context, existing.SchemaVersion);
         existing.Revision = checked(existing.Revision + 1);
         context.Entry(existing).Property(row => row.Revision).IsModified = true;
         return (false, current);
@@ -585,7 +585,7 @@ public sealed partial class EfWorkflowExecutableSourceReferenceStore(
         row.IsRetired = value.DeletedAt is not null;
         row.ExpiresAtUtcTicks = value.ExpiresAt?.UtcTicks;
         row.ContentJson = SerializeEnvelope(value);
-        row.SchemaVersion = SourcePublicationWriteVersion.For(context, value, row.SchemaVersion);
+        row.SchemaVersion = RuntimeSchemaWriteVersion.Artifact(context, row.SchemaVersion);
         if (row.Revision <= 0)
             row.Revision = 1;
         else
