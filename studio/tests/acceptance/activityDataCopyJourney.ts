@@ -191,7 +191,6 @@ export async function activityDataCopyJourney(page: Page, info: TestInfo, captur
     const selected = page.locator('.wf-sequence-step[aria-pressed="true"]');
     await expect(selected).toHaveCount(1);
     await expect(selected).toHaveAttribute("data-id", producerId);
-    await expect(page.locator(".wf-inspector-context")).toContainText(producerId);
     navigations.push({ definitionId: created.definition.id, role, stage, consumerId, producerId, selectedNodeId: await selected.getAttribute("data-id") });
   }
 
@@ -290,7 +289,7 @@ export async function activityDataCopyJourney(page: Page, info: TestInfo, captur
         continue;
       }
       await page.locator(".wf-data-reference").getByRole("button", role === "whole" ? { name: /^Go to / } : { name: "Go to", exact: true }).click();
-      await expect(page.locator(".wf-inspector-context")).toContainText(pastedProducer.nodeId);
+      await expect(page.locator(".react-flow__node.selected")).toHaveAttribute("data-id", pastedProducer.nodeId);
       // Keep the original and duplicate pairs structurally reachable inside an untaken branch.
       // Only control-flow containment/connections change; the six saved leaf objects stay identical.
       const ifVersion = await s.version("Elsa.If");

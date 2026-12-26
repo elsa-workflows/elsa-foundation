@@ -33,6 +33,11 @@ export function editorViews(page: Page) {
   return page.getByRole("tablist").filter({ has: page.getByRole("tab", { name: "Versions", exact: true }) });
 }
 
+/** What the inspector shows: the name of the selected activity, or "Workflow" when nothing is selected. */
+export function inspectorTitle(page: Page) {
+  return page.getByRole("complementary", { name: "Inspector", exact: true }).getByRole("heading", { level: 3 });
+}
+
 /** A tab of the inspector: Inputs, Outputs and Settings of the selected activity, or Test run and Triggers of the workflow. */
 export function inspectorTab(page: Page, name: string) {
   return page.getByRole("tablist", { name: "Inspector", exact: true }).getByRole("tab", { name, exact: true });

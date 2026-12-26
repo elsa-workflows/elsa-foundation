@@ -7,7 +7,7 @@ import { runStatus } from "./runStatus";
 import { executeWorkflow } from "./executeWorkflow.mjs";
 import { runRow } from "./runRow";
 import { fieldMenu } from "../fieldMenu";
-import { closeSidePanels, expectSaved, openInspector, reviewPublication } from "../workflowEditor";
+import { closeSidePanels, expectSaved, inspectorTitle, openInspector, reviewPublication } from "../workflowEditor";
 
 export type Capture = (page: Page, info: TestInfo, name: string) => Promise<void>;
 export type Binding = { expressionType: string; value: unknown };
@@ -171,7 +171,7 @@ export async function activityDataSupport(page: Page, info: TestInfo, registerCl
       await canvas();
       await page.locator(`.wf-sequence-step[data-id="${nodeId}"],.react-flow__node[data-id="${nodeId}"]`).first().press("Enter");
       await openInspector(page);
-      if (nodeId === "consumer") await expect(page.locator(".wf-inspector-context h3")).toHaveText(/^(Write Line|Observe Text)$/, { timeout: 2_000 });
+      if (nodeId === "consumer") await expect(inspectorTitle(page)).toHaveText(/^(Write Line|Observe Text)$/, { timeout: 2_000 });
     }).toPass({ timeout: 20_000 });
   }
   async function open(created: Created) {
