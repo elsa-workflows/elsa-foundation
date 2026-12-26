@@ -18,13 +18,13 @@ internal static class PostgresHeldOperatorChecks
     {
         var connection = Environment.GetEnvironmentVariable("ENGINE_PREVIEW_POSTGRES")
             ?? throw new InvalidOperationException("Use an empty dedicated PostgreSQL database.");
-        var options = new DbContextOptionsBuilder<EngineDb>().UseNpgsql(connection).Options;
+        var options = new DbContextOptionsBuilder<EngineDb>().UseServer(connection).Options;
         EngineDb Open() => ProductStore.OpenPostgres(options);
         EfStore Store(Func<EngineDb>? open = null) => new(open ?? Open, postgres: true, fenceInBatch: inBatch) { CommitSql = CommitSql.Owned };
         using var deadline = new CancellationTokenSource(TimeSpan.FromMinutes(1));
         var stop = deadline.Token;
         await using (var db = Open())
-            Check(await PostgresFixtureDatabase.IsEmptyAsync(db, stop), "the fixture uses an empty PostgreSQL database");
+            Check(await ServerDatabase.IsEmptyAsync(db, stop), "the fixture uses an empty PostgreSQL database");
         var cold = Store();
         await ProductStore.PrepareAsync(Open, stop);
         var admission = new RootAdmission(Open, TimeSpan.FromHours(1));
@@ -98,13 +98,15 @@ internal static class PostgresHeldOperatorChecks
 
         var prepared = 0;
         Task<Contract.Reply> rolledBack;
+        var retirement = new RetirementRead();
+        var retirementOptions = new DbContextOptionsBuilder<EngineDb>().UseServer(connection).AddInterceptors(retirement).Options;
         await using (var owner = await Own("successor", (turn, _, _) =>
         {
             if (turn.FoundationRootOperator is not { ReplyTo: { } address, Id: "remove" or "keep" }) return;
             if (transport.RepliedTo(ReplyTo.Parse(address).Request) || removal.IsCompleted || kept.IsCompleted)
                 throw new InvalidOperationException("The waiting callers received a result before commit.");
             prepared++;
-        }))
+        }, () => ProductStore.OpenPostgres(retirementOptions)))
         {
             Check(owner.Epoch > oldEpoch && !removal.IsCompleted && !kept.IsCompleted,
                 "an ownership change leaves both original callers waiting");
@@ -141,8 +143,6 @@ internal static class PostgresHeldOperatorChecks
             Remember(retryInput);
             await ForceRollback(owner, rollback, retryInput, rolledBack);
         }
-        var retirement = new RetirementRead();
-        var retirementOptions = new DbContextOptionsBuilder<EngineDb>().UseNpgsql(connection).AddInterceptors(retirement).Options;
         await using (var owner = await Own("after-rollback", open: () => ProductStore.OpenPostgres(retirementOptions)))
         {
             while (transport.Attempts < 4) await Next(owner);
@@ -202,7 +202,7 @@ internal static class PostgresHeldOperatorChecks
             await Drive(owner, delayed, InstanceStatus.Running);
             var delayedSelection = (await reads.GetAsync(tenant, delayed, stop))!;
             var queue = new AdmissionPause();
-            var pausedOptions = new DbContextOptionsBuilder<EngineDb>().UseNpgsql(connection).AddInterceptors(queue.Opening, queue.Commit).Options;
+            var pausedOptions = new DbContextOptionsBuilder<EngineDb>().UseServer(connection).AddInterceptors(queue.Opening, queue.Commit).Options;
             var pausedIngress = ProductStore.OpenIngress(() => ProductStore.OpenPostgres(pausedOptions), PublicActor.ActorType,
                 (scope, _) => ReferenceEquals(scope, tenant), (scope, _) => ReferenceEquals(scope, tenant), (requests, receiver, Clock));
 
@@ -286,7 +286,7 @@ internal static class PostgresHeldOperatorChecks
         Remember(original);
         var alternate = requests.OpenBound("alternate", Clock() + 15_000, tenant.Tenant, null);
         var refusal = new RefusalRead();
-        var refusalOptions = new DbContextOptionsBuilder<EngineDb>().UseNpgsql(connection).AddInterceptors(refusal).Options;
+        var refusalOptions = new DbContextOptionsBuilder<EngineDb>().UseServer(connection).AddInterceptors(refusal).Options;
         await using (var owner = await Own("refusal-mismatch", open: () => ProductStore.OpenPostgres(refusalOptions)))
         {
             var epoch = owner.Epoch;
@@ -318,7 +318,7 @@ internal static class PostgresHeldOperatorChecks
                 if (receipt is not { Duplicate: false }) throw new InvalidOperationException("The held capacity fixture could not fill its first slots.");
             }
             var reservation = new CapacityRead();
-            var limitOptions = new DbContextOptionsBuilder<EngineDb>().UseNpgsql(connection).AddInterceptors(reservation).Options;
+            var limitOptions = new DbContextOptionsBuilder<EngineDb>().UseServer(connection).AddInterceptors(reservation).Options;
             var limitEdge = ProductStore.OpenIngress(() => ProductStore.OpenPostgres(limitOptions), PublicActor.ActorType,
                 (scope, _) => ReferenceEquals(scope, tenant), (scope, _) => ReferenceEquals(scope, tenant), (requests, receiver, Clock));
             var slotUnderLock = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -350,10 +350,10 @@ internal static class PostgresHeldOperatorChecks
                     .ToListAsync(stop);
                 var remainingOperation = held.Select(row => OperatorRows.Decode(row, limited.Id).Id)
                     .SingleOrDefault(id => id is "last-a" or "last-b");
-                var contenderDigests = new[] { FoundationRootCreator.OperationDigest("last-a"), FoundationRootCreator.OperationDigest("last-b") };
                 var lastReceipts = await db.Database.SqlQuery<string>($"""
                     SELECT "Operation" AS "Value" FROM "elsa_engine_operator_receipt"
-                    WHERE "Tenant" = {tenant.Tenant} AND "Reference" = {limited.Id} AND "Operation" = ANY({contenderDigests})
+                    WHERE "Tenant" = {tenant.Tenant} AND "Reference" = {limited.Id} AND "Operation" IN
+                        ({FoundationRootCreator.OperationDigest("last-a")}, {FoundationRootCreator.OperationDigest("last-b")})
                     """).ToListAsync(stop);
                 Check(birthLocked.Error == "operator reply capacity" && held.Count == OperatorAdmission.HeldCallerLimit &&
                     remainingOperation is not null && lastReceipts.SequenceEqual([FoundationRootCreator.OperationDigest(remainingOperation)]) &&
@@ -393,14 +393,7 @@ internal static class PostgresHeldOperatorChecks
             var epoch = owner.Epoch;
             try
             {
-                await using var db = Open();
-                await db.Database.ExecuteSqlRawAsync("""
-                    CREATE FUNCTION fixture_skip_operator_marker() RETURNS trigger LANGUAGE plpgsql AS $fn$
-                    BEGIN RETURN NULL; END
-                    $fn$;
-                    CREATE TRIGGER fixture_skip_operator_marker BEFORE INSERT ON "elsa_engine_journal"
-                    FOR EACH ROW WHEN (NEW."Revision" = -1) EXECUTE FUNCTION fixture_skip_operator_marker();
-                    """, stop);
+                retirement.BeforeClearingReplies = () => throw new StoreException(Failure.Unknown, "The fixture loses the commit.");
                 while (owner.Owns) await Next(owner);
                 Check(!result.IsCompleted && transport.Attempts == 3 &&
                     (await admission.ReadDueRootOperatorAsync(tenant.Tenant, actor.Id, stop)) == input &&
@@ -410,11 +403,6 @@ internal static class PostgresHeldOperatorChecks
             finally
             {
                 using var cleanup = new CancellationTokenSource(TimeSpan.FromSeconds(15));
-                await using var db = Open();
-                await db.Database.ExecuteSqlRawAsync("""
-                    DROP TRIGGER IF EXISTS fixture_skip_operator_marker ON "elsa_engine_journal";
-                    DROP FUNCTION IF EXISTS fixture_skip_operator_marker();
-                    """, cleanup.Token);
                 await cold.ReleaseAsync(0, epoch, cleanup.Token);
             }
         }
@@ -479,8 +467,8 @@ internal static class PostgresHeldOperatorChecks
         public override async ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(DbCommand command,
             CommandEventData eventData, InterceptionResult<DbDataReader> result, CancellationToken cancellationToken = default)
         {
-            if (command.CommandText.StartsWith("SELECT count(*)", StringComparison.Ordinal) &&
-                command.CommandText.Contains("FROM elsa_engine_message", StringComparison.Ordinal) &&
+            if (command.CommandText.StartsWith("SELECT count", StringComparison.OrdinalIgnoreCase) &&
+                command.Plain().Contains("FROM elsa_engine_message", StringComparison.Ordinal) &&
                 Interlocked.Exchange(ref BeforeCount, null) is { } pause)
                 await pause();
             return result;
@@ -494,8 +482,8 @@ internal static class PostgresHeldOperatorChecks
         public override async ValueTask<InterceptionResult<int>> NonQueryExecutingAsync(DbCommand command,
             CommandEventData eventData, InterceptionResult<int> result, CancellationToken cancellationToken = default)
         {
-            if (command.CommandText.Contains("UPDATE elsa_engine_message", StringComparison.Ordinal) &&
-                command.CommandText.Contains("\"ReplyTo\" = NULL", StringComparison.Ordinal) &&
+            if (command.Plain() is var text && text.StartsWith("UPDATE", StringComparison.Ordinal) &&
+                text.Contains("elsa_engine_message", StringComparison.Ordinal) && text.Contains("ReplyTo = NULL", StringComparison.Ordinal) &&
                 Interlocked.Exchange(ref BeforeClearingReplies, null) is { } change)
                 await change();
             return result;
@@ -509,7 +497,7 @@ internal static class PostgresHeldOperatorChecks
         public override async ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(DbCommand command,
             CommandEventData eventData, InterceptionResult<DbDataReader> result, CancellationToken cancellationToken = default)
         {
-            if (command.CommandText.Contains("""FOR UPDATE OF "elsa_engine_actor" """.TrimEnd(), StringComparison.Ordinal) &&
+            if (command.Holds("elsa_engine_actor") &&
                 Interlocked.Exchange(ref BeforeRead, null) is { } change)
                 await change();
             return result;

@@ -119,8 +119,7 @@ public sealed class EfWorkflowActivationAuthority(
         return slots;
     }
 
-    bool IWorkflowActivationSnapshot.SupportsPeerRefresh =>
-        context.Database.ProviderName == "Npgsql.EntityFrameworkCore.PostgreSQL";
+    bool IWorkflowActivationSnapshot.SupportsPeerRefresh => context.Database.ProviderName != EfProviderNames.Sqlite;
 
     async ValueTask<IReadOnlyCollection<WorkflowActivationStamp>> IWorkflowActivationSnapshot.ListActiveAsync(CancellationToken cancellationToken)
     {

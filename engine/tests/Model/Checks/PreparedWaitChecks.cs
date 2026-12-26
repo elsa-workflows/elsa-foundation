@@ -41,9 +41,9 @@ internal static class PreparedWaitChecks
         {
             var connection = Environment.GetEnvironmentVariable("ENGINE_PREVIEW_POSTGRES")
                 ?? throw new InvalidOperationException("Supply a dedicated PostgreSQL qualification database.");
-            var options = new DbContextOptionsBuilder<EngineDb>().UseNpgsql(connection).Options;
+            var options = new DbContextOptionsBuilder<EngineDb>().UseServer(connection).Options;
             EngineDb Open() => PostgresPreviewHosting.CreateShippedContext(options, ActorType);
-            await using (var db = Open()) Require(await PostgresFixtureDatabase.IsEmptyAsync(db, token), "dedicated PostgreSQL is empty");
+            await using (var db = Open()) Require(await ServerDatabase.IsEmptyAsync(db, token), "dedicated PostgreSQL is empty");
             await ProductStore.PrepareAsync(Open, token);
             var requests = PostgresPreviewHosting.CreateRequests(Open, Node, ActorType, TimeSpan.FromMilliseconds(150), protectRootStart: Allow);
             var peer = PostgresPreviewHosting.CreateRequests(Open, Node + "-peer", ActorType, TimeSpan.FromMilliseconds(150), protectRootStart: Allow);
@@ -198,17 +198,11 @@ internal static class PreparedWaitChecks
         // probe returns has a valid stamp, while the incompatible registration sorts after the cap.
         var key = Tenant.Tenant + "_" + OversizedAlias;
         await using var db = open();
-        var added = await db.Database.ExecuteSqlInterpolatedAsync($"""
-            WITH RECURSIVE positions(n) AS (
-                VALUES (1) UNION ALL SELECT n + 1 FROM positions WHERE n < {FoundationMetadataLimits.MaxTurnSends + 1}
-            )
-            INSERT INTO "elsa_engine_subscription" ("Key", "Actor", "Wait", "Partition")
-            SELECT base."Key", base."Actor", CAST(n AS text) || {RouteSuffix}, base."Partition"
-            FROM positions CROSS JOIN "elsa_engine_subscription" base WHERE base."Key" = {key}
-            UNION ALL
-            SELECT base."Key", base."Actor", 'zzz-incompatible', base."Partition"
-            FROM "elsa_engine_subscription" base WHERE base."Key" = {key}
-            """, token);
+        var wait = await db.Subscriptions.AsNoTracking().SingleAsync(row => row.Key == key, token);
+        db.Subscriptions.AddRange(Enumerable.Range(1, FoundationMetadataLimits.MaxTurnSends + 1).Select(number => number + RouteSuffix)
+            .Append("zzz-incompatible")
+            .Select(name => new SubscriptionEntity { Key = key, Actor = wait.Actor, Wait = name, Partition = wait.Partition }));
+        var added = await db.SaveChangesAsync(token);
         Require(added == FoundationMetadataLimits.MaxTurnSends + 2, "physical alias range contains a hidden incompatible wait beyond the probe cap");
     }
 

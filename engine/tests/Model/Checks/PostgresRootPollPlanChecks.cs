@@ -81,12 +81,12 @@ internal static class PostgresRootPollPlanChecks
         var connection = Environment.GetEnvironmentVariable("ENGINE_PREVIEW_POSTGRES")
             ?? throw new InvalidOperationException("Use an empty dedicated PostgreSQL database.");
         var plans = new PollPlans();
-        var options = new DbContextOptionsBuilder<EngineDb>().UseNpgsql(connection).AddInterceptors(plans).Options;
+        var options = new DbContextOptionsBuilder<EngineDb>().UseServer(connection).AddInterceptors(plans).Options;
         EngineDb Open() => PostgresPreviewHosting.CreateShippedContext(options, PublicActor.ActorType);
         using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(2));
         var stop = timeout.Token;
         await using var db = Open();
-        Check(await PostgresFixtureDatabase.IsEmptyAsync(db, stop), "the poll plan fixture uses an empty PostgreSQL database");
+        Check(await ServerDatabase.IsEmptyAsync(db, stop), "the poll plan fixture uses an empty PostgreSQL database");
 
         var store = new EfStore(Open, postgres: true, fenceInBatch: true) { CommitSql = CommitSql.Owned };
         await ProductStore.PrepareAsync(Open, stop, Partitions);
@@ -176,10 +176,9 @@ internal static class PostgresRootPollPlanChecks
         async Task CheckWideOwnerAsync()
         {
             const int count = 1_024;
-            await db.Database.ExecuteSqlRawAsync("CREATE SCHEMA wide_owner", stop);
             var idle = new PollPlans();
             var wideOptions = new DbContextOptionsBuilder<EngineDb>()
-                .UseNpgsql(new NpgsqlConnectionStringBuilder(connection) { SearchPath = "wide_owner" }.ConnectionString).AddInterceptors(idle).Options;
+                .UseServer(ServerDatabase.Separate(connection, "wide_owner")).AddInterceptors(idle).Options;
             EngineDb OpenWide() => PostgresPreviewHosting.CreateShippedContext(wideOptions, PublicActor.ActorType);
             var owner = new EfStore(OpenWide, postgres: true, fenceInBatch: true) { CommitSql = CommitSql.Owned };
             await ProductStore.PrepareAsync(OpenWide, stop, count);

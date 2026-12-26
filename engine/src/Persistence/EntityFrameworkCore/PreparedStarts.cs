@@ -1,3 +1,4 @@
+using Elsa.Persistence.EntityFramework;
 using Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore;
 using Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.Entities;
 using Elsa.Workflows.Engine.Actors;
@@ -106,7 +107,7 @@ internal static class PreparedStarts
         else (receipt.Reference, receipt.Until) = (prepared.Reference, until);
         AddBirth(engine, prepared, executable);
         try { await engine.SaveChangesAsync(token); }
-        catch (DbUpdateException error) when (dialect.IsDuplicateKey(error)) { return false; }
+        catch (DbUpdateException error) when (EfRelationalExceptionClassifier.IsUniqueConstraintViolation(error)) { return false; }
         return true;
     }
 

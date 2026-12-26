@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Elsa.Persistence.Core;
 using Elsa.Workflows.Runtime.Api.Handlers;
 using Elsa.Workflows.Runtime.Api.Models;
 using Elsa.Workflows.Runtime.Api.Requests;
@@ -189,7 +190,7 @@ internal sealed class EngineRuntimeHistoryReader(EngineRunReader runs, EngineRun
         CancellationToken cancellationToken)
     {
         try { return await read(); }
-        catch (Exception error) when (RuntimeStorageFailures.IsTransient(error))
+        catch (Exception error) when (DatabaseFailures.IsTemporary(error))
         {
             cancellationToken.ThrowIfCancellationRequested();
             throw new RuntimeHistoryUnavailableException(runId, operation, error);

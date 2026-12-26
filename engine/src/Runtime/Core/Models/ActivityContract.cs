@@ -2,7 +2,6 @@ using System.Security.Cryptography;
 using System.Collections.ObjectModel;
 using System.Text;
 using System.Text.Json;
-using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
 using Elsa.Activities;
 using Elsa.Primitives.Models;
@@ -129,7 +128,7 @@ public sealed class ActivityContract
         SupportsBackgroundExecution = supportsBackgroundExecution;
         AccessesUndeclaredVariables = accessesUndeclaredVariables;
         AccessesWorkflowState = accessesWorkflowState;
-        SchemaFingerprint = ComputeFingerprint();
+        SchemaFingerprint = ActivityContractFingerprint.Compute(this);
     }
 
     public string ActivityTypeKey { get; }
@@ -177,111 +176,6 @@ public sealed class ActivityContract
     [JsonIgnore]
     public bool HasVariableReferenceInputs => Inputs.Values.Any(input => input.VariableReference is not null);
 
-
-    private string ComputeFingerprint()
-    {
-        var payload = new
-        {
-            activityTypeKey = ActivityTypeKey,
-            contractVersion = ContractVersion,
-            descriptorKind = DescriptorKind,
-            descriptorPayload = DescriptorPayload,
-            inputs = Inputs.Values
-                .OrderBy(x => x.Key, StringComparer.Ordinal)
-                .Select(BuildInputFingerprintProjection),
-            result = BuildResultFingerprintProjection(),
-            outcomes = Outcomes.Order(StringComparer.Ordinal),
-            activation = Activation
-        };
-
-        var node = JsonNode.Parse(Elsa.Serialization.Core.JsonHashInput.SerializeToElement(payload).GetRawText())!.AsObject();
-
-        // The side-effect profile participates in the fingerprint only when it departs from the default:
-        // a change to ReplaySafe is a contract change and must move the
-        // fingerprint, while every existing default-External contract keeps a byte-identical canonical shape
-        // so no pinned executable, golden, or fixture churns.
-        if (SideEffectProfile != SideEffectProfile.External)
-            node["sideEffectProfile"] = SideEffectProfile.ToString();
-
-        // This declaration changes the capabilities pinned to the activity contract. Keep the default false
-        // shape byte-identical for existing contracts.
-        if (SupportsBackgroundExecution)
-            node[nameof(SupportsBackgroundExecution)] = true;
-
-        if (AccessesUndeclaredVariables)
-            node[nameof(AccessesUndeclaredVariables)] = true;
-
-        if (AccessesWorkflowState)
-            node[nameof(AccessesWorkflowState)] = true;
-
-        return "sha256:" + Elsa.Serialization.Core.JsonHashInput.Hash(Elsa.Serialization.Core.JsonHashInput.SerializeToElement(node));
-    }
-
-    private static IReadOnlyDictionary<string, object?> BuildInputFingerprintProjection(ActivityInputContract input)
-    {
-        var projection = new Dictionary<string, object?>(StringComparer.Ordinal)
-        {
-            [nameof(input.Key)] = input.Key,
-            [nameof(input.Type)] = input.Type,
-            [nameof(input.IsRequired)] = input.IsRequired,
-            [nameof(input.IsNullable)] = input.IsNullable,
-            [nameof(input.HasDefault)] = input.HasDefault,
-            [nameof(input.DefaultValue)] = input.DefaultValue,
-            [nameof(input.Policy)] = input.Policy
-        };
-
-        // A credential declaration is a contract change, so it moves the fingerprint; an input that declares none keeps
-        // the canonical shape, and the fingerprint, it had before the flag existed.
-        if (input.IsCredential)
-            projection[nameof(input.IsCredential)] = true;
-
-        if (input.IsStructureInput)
-            projection[nameof(input.IsStructureInput)] = true;
-
-        if (!string.IsNullOrWhiteSpace(input.ConnectionType))
-            projection[nameof(input.ConnectionType)] = input.ConnectionType;
-
-        if (input.VariableReference is { } reference)
-            projection[nameof(input.VariableReference)] = reference;
-
-        return projection;
-    }
-
-    private IReadOnlyDictionary<string, object?> BuildResultFingerprintProjection()
-    {
-        var result = new Dictionary<string, object?>(StringComparer.Ordinal)
-        {
-            [nameof(Result.Type)] = Result.Type,
-            [nameof(Result.IsRequired)] = Result.IsRequired,
-            [nameof(Result.Policy)] = Result.Policy,
-            ["projections"] = Result.Projections.Values
-                .OrderBy(x => x.Key, StringComparer.Ordinal)
-                .Select(BuildResultProjectionFingerprintProjection)
-        };
-
-        if (Result.SourceRepresentation.HasValue)
-            result[nameof(Result.SourceRepresentation)] = Result.SourceRepresentation;
-
-        return result;
-    }
-
-    private static IReadOnlyDictionary<string, object?> BuildResultProjectionFingerprintProjection(ActivityResultProjectionContract projection)
-    {
-        var result = new Dictionary<string, object?>(StringComparer.Ordinal)
-        {
-            [nameof(projection.Key)] = projection.Key,
-            [nameof(projection.Path)] = projection.Path,
-            [nameof(projection.Type)] = projection.Type,
-            [nameof(projection.IsRequired)] = projection.IsRequired,
-            [nameof(projection.Policy)] = projection.Policy
-        };
-
-        if (projection.SourceRepresentation.HasValue)
-            result[nameof(projection.SourceRepresentation)] = projection.SourceRepresentation;
-
-        return result;
-    }
-
     private static void ValidateUnique(IEnumerable<string> keys, string role)
     {
         var set = new HashSet<string>(StringComparer.Ordinal);
@@ -294,8 +188,6 @@ public sealed class ActivityContract
                 throw new ArgumentException($"Duplicate activity {role} key '{key}'.");
         }
     }
-
-
 }
 
 public sealed class ActivityInputContract

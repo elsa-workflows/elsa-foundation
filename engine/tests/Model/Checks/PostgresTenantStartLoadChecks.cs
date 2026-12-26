@@ -24,12 +24,12 @@ internal static class PostgresTenantStartLoadChecks
         using var deadline = new CancellationTokenSource(TimeSpan.FromMinutes(20));
         var token = deadline.Token;
         var actor = new FirstTurnActor();
-        var options = new DbContextOptionsBuilder<EngineDb>().UseNpgsql(
+        var options = new DbContextOptionsBuilder<EngineDb>().UseServer(
             Environment.GetEnvironmentVariable("ENGINE_PREVIEW_POSTGRES") ??
             throw new InvalidOperationException("Supply an empty dedicated PostgreSQL fixture.")).Options;
         EngineDb Open() => PostgresPreviewHosting.CreateShippedContext(options, actor.Type);
         await using (var empty = Open())
-            Require(await PostgresFixtureDatabase.IsEmptyAsync(empty, token), "The fixture database must start empty.");
+            Require(await ServerDatabase.IsEmptyAsync(empty, token), "The fixture database must start empty.");
         await ProductStore.PrepareAsync(() => PostgresPreviewHosting.CreateShippedContext(options, actor.Type), token, Defaults.ServerPartitions);
 
         var pressure = limited ? RootAdmissionPressure.CreateDefault() : new RootAdmissionPressure(

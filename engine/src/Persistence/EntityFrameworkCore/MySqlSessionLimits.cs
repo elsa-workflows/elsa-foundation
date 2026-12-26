@@ -12,26 +12,33 @@ namespace Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 /// </summary>
 internal sealed class MySqlSessionLimits : IAsyncDisposable
 {
+    // A value that no application has a reason to choose.
+    private const int OwnPoolMark = 86_399;
+
     private readonly EngineDb _db;
     private readonly string _limits;
 
     private MySqlSessionLimits(EngineDb db, string limits) => (_db, _limits) = (db, limits);
 
     /// <summary>
-    /// Gives the context a connection of the store's own, from a pool of its own, before it opens one. Connector/NET keeps a
-    /// pool per connection string, so one different value separates them; the age of a table cache matters only to
-    /// CommandType.TableDirect, which the store never uses. The connection the host configured is not changed. False when the
-    /// session may be the application's and its limits have to be put back: the host's connection is already open, or no longer
-    /// shows the password a new one needs.
+    /// The settings of <paramref name="connectionString"/> with the store's own pool. Connector/NET keeps a pool per connection
+    /// string, so one different value separates them; the age of a table cache matters only to CommandType.TableDirect, which
+    /// the store never uses.
+    /// </summary>
+    internal static string OwnPool(string connectionString) =>
+        new MySqlConnectionStringBuilder(connectionString) { DefaultTableCacheAge = OwnPoolMark }.ConnectionString;
+
+    /// <summary>
+    /// Gives the context a connection of the store's own, from a pool of its own (<see cref="OwnPool"/>), before it opens one.
+    /// The connection the host configured is not changed. False when the session may be the application's and its limits have to
+    /// be put back: the host's connection is already open, or no longer shows the password a new one needs.
     /// </summary>
     internal static bool UseOwnPool(EngineDb db)
     {
         var connection = (MySqlConnection)db.Database.GetDbConnection();
         if (connection.State != ConnectionState.Closed) return false;
-        var settings = new MySqlConnectionStringBuilder(connection.ConnectionString);
-        if (string.IsNullOrEmpty(settings.Password)) return false;
-        settings.DefaultTableCacheAge++;
-        db.Database.SetDbConnection(new MySqlConnection(settings.ConnectionString), contextOwnsConnection: true);
+        if (string.IsNullOrEmpty(new MySqlConnectionStringBuilder(connection.ConnectionString).Password)) return false;
+        db.Database.SetDbConnection(new MySqlConnection(OwnPool(connection.ConnectionString)), contextOwnsConnection: true);
         return true;
     }
 

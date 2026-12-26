@@ -67,14 +67,14 @@ The reference app #4154 supplies the complete host-auth, migration, application 
 
 ## What is built
 
-The [`Elsa.Hosting`](../../hosts/src/Hosting/Elsa.Hosting/README.md) package has `AddElsa`, `UseSqlite`, `UsePostgreSql` and `ApplyMigrationsAtStart`. It also adds
+The [`Elsa.Hosting`](../../hosts/src/Hosting/Elsa.Hosting/README.md) package has `AddElsa`, `UseSqlite`, `UsePostgreSql`, `UseSqlServer`, `UseMySql` and `ApplyMigrationsAtStart`. It also adds
 workflows and activities written in C# (`AddWorkflow`, `AddActivity`) and the typed `IWorkflowRunner` (#2590).
 [`samples/HelloElsa`](../../samples/HelloElsa) uses it (#2570).
 
 - **Activities come from the installed classes.** An embedded app has no designer yet, so it needs no authoring tables, and a changed
   workflow is recognized by its compiled content. The authoring path of #4150 and #4151 adds the tables when it needs them.
-- **Both databases are in one package.** The runtime stores already bring every EF provider, so a package per database would save an app nothing.
-- **Not built yet:** SQL Server and MySQL (they need the engine to support them, #7095), `MapElsaApi` with `Path` (#4148), `TenantId`,
+- **All databases are in one package.** The runtime stores already bring every EF provider, so a package per database would save an app nothing.
+- **Not built yet:** `MapElsaApi` with `Path` (#4148), `TenantId`,
   `PersistenceResource`, `ConnectionName`, `StartOnHostStart` and the configuration keys. An option is added when something reads it.
 
 ## Host middleware, authorization and dependency injection

@@ -3,12 +3,12 @@ using System.Data.Common;
 using System.Linq.Expressions;
 using System.Runtime.CompilerServices;
 using System.Text.RegularExpressions;
+using Elsa.Persistence.EntityFramework;
 using Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Storage;
-using Npgsql;
 using static Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.EfStore;
 using ActorListItemEntity = Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.Entities.ActorListItemEntity;
 using JournalEntryEntity = Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.Entities.JournalEntryEntity;
@@ -26,45 +26,44 @@ internal abstract class EngineDialect
     internal static EngineDialect For(EngineDb db) =>
         db.Database.IsNpgsql() ? PostgreSqlDialect.Instance
         : db.Database.IsSqlite() ? SqliteDialect.Instance
+        : db.Database.IsSqlServer() ? SqlServerDialect.Instance
+        : db.Database.ProviderName == EfProviderNames.MySql ? MySqlDialect.Instance
         : throw new NotSupportedException("The engine's store has no dialect for this database.");
+
+    /// <summary>The database in the older statements of the store, on a database that has statements of its own there.</summary>
+    internal virtual Engine? Engine => null;
+
+    /// <summary>The store writes its SQL with "double quotes" around names. This is <paramref name="sql"/> as the database reads it.</summary>
+    internal virtual string Sql(string sql) => sql;
+
+    /// <summary>Follows a table in a query that holds its rows of that table until the transaction ends, together with <see cref="ForUpdate"/>.</summary>
+    internal virtual string HoldHint => "";
 
     /// <summary>Ends a query that holds its rows of <paramref name="tables"/>, in that order, until the transaction ends.</summary>
     internal abstract string ForUpdate(params string[] tables);
 
-    /// <summary>Ends a query on one table whose rows several transactions can hold together.</summary>
-    protected abstract string ForShare { get; }
+    /// <summary>The query for the rows of <paramref name="table"/> that <paramref name="where"/> finds, held until the transaction ends.</summary>
+    protected abstract string SelectHeld(string table, string where, RowHold hold);
 
-    /// <summary>Ends a query that holds its rows until the transaction ends, and skips those that another transaction holds.</summary>
-    protected abstract string ForUpdateFree { get; }
+    /// <summary>The first <paramref name="count"/> of those rows by <paramref name="order"/> that no other transaction holds.</summary>
+    protected abstract string SelectFree(string table, string where, string order, int count);
+
+    /// <summary>Who else can hold the rows that a query holds.</summary>
+    protected enum RowHold
+    {
+        /// <summary>Nobody.</summary>
+        Alone,
+
+        /// <summary>Every transaction that only needs them not to change.</summary>
+        Shared
+    }
 
     /// <summary>The expression for the time of the database, in Unix milliseconds.</summary>
     protected abstract string Clock { get; }
 
-    /// <summary>Whether a statement failed because a row with the same unique key exists.</summary>
-    internal abstract bool IsDuplicateKey(DbException error);
-
-    /// <summary>Whether a save failed because a row with the same unique key exists.</summary>
-    internal bool IsDuplicateKey(DbUpdateException error) => error.InnerException is DbException failure && IsDuplicateKey(failure);
-
-    /// <summary>Whether the database rolled a transaction back because of what others did.</summary>
-    protected virtual bool IsRolledBack(DbException error) => false;
-
     /// <summary>Whether a transaction failed only because of what others did at the same time, so that it can succeed when it runs again.</summary>
-    internal bool IsConflict(Exception error)
-    {
-        // EF wraps an error of a query or a save.
-        for (var cause = error; cause is not null; cause = cause.InnerException)
-            if (cause is DbException failure && (IsDuplicateKey(failure) || IsRolledBack(failure))) return true;
-        return false;
-    }
-
-    /// <summary>Whether a database did not answer for now, such as when it is busy or can't be reached.</summary>
-    internal static bool IsUnavailable(Exception error)
-    {
-        for (var cause = error; cause is not null; cause = cause.InnerException)
-            if (cause is TimeoutException or DbException { IsTransient: true } or SqliteException { SqliteErrorCode: 5 or 6 }) return true;
-        return false;
-    }
+    internal virtual bool IsConflict(Exception error) => EfRelationalExceptionClassifier.IsUniqueConstraintViolation(error) ||
+        EfRelationalExceptionClassifier.IsTransientWriteConflict(error);
 
     /// <summary>
     /// Deletes at most {2} of the tenant {0}'s job receipts that ended at {1} or earlier, and skips those that another host deletes.
@@ -91,24 +90,20 @@ internal abstract class EngineDialect
     /// others can hold them too.
     /// </summary>
     internal IQueryable<T> HoldShared<T>(EngineDbContext context, string where, params object[] values) where T : class =>
-        context.Set<T>().FromSqlRaw($"SELECT * FROM \"{context.Model.FindEntityType(typeof(T))!.GetTableName()}\" WHERE {where} {ForShare}", values);
+        context.Set<T>().FromSqlRaw(Sql(SelectHeld(Table<T>(context), where, RowHold.Shared)), values);
 
     /// <summary>The rows of <typeparamref name="T"/> that <paramref name="where"/> finds. Nobody else holds or changes them until the transaction ends.</summary>
-    internal IQueryable<T> Hold<T>(EngineDbContext context, string where, params object[] values) where T : class
-    {
-        var table = $"\"{context.Model.FindEntityType(typeof(T))!.GetTableName()}\"";
-        return context.Set<T>().FromSqlRaw($"SELECT * FROM {table} WHERE {where} {ForUpdate(table)}", values);
-    }
+    internal IQueryable<T> Hold<T>(EngineDbContext context, string where, params object[] values) where T : class =>
+        context.Set<T>().FromSqlRaw(Sql(SelectHeld(Table<T>(context), where, RowHold.Alone)), values);
 
     /// <summary>
     /// The first <paramref name="count"/> rows of <typeparamref name="T"/> by <paramref name="order"/> that <paramref name="where"/> finds and nobody
     /// else holds. Nobody else holds or changes them until the transaction ends.
     /// </summary>
-    internal IQueryable<T> HoldFree<T>(EngineDbContext context, string where, string order, int count, params object[] values) where T : class
-    {
-        var table = $"\"{context.Model.FindEntityType(typeof(T))!.GetTableName()}\"";
-        return context.Set<T>().FromSqlRaw($"SELECT * FROM {table} WHERE {where} ORDER BY \"{order}\" LIMIT {count} {ForUpdateFree}", values);
-    }
+    internal IQueryable<T> HoldFree<T>(EngineDbContext context, string where, string order, int count, params object[] values) where T : class =>
+        context.Set<T>().FromSqlRaw(Sql(SelectFree(Table<T>(context), where, order, count)), values);
+
+    private static string Table<T>(EngineDbContext context) => $"\"{context.Model.FindEntityType(typeof(T))!.GetTableName()}\"";
 
     /// <summary>The rows of <typeparamref name="T"/> that belong to the workflows <paramref name="ids"/>, by its columns Partition and Actor.</summary>
     internal virtual IQueryable<T> OfWorkflows<T>(EngineDbContext context, string[] ids) where T : class
@@ -119,6 +114,15 @@ internal abstract class EngineDialect
             workflow.Id == EF.Property<string>(row, nameof(JournalEntryEntity.Actor))));
     }
 
+    /// <summary>The messages, for a query that finds the pending ones of a partition by the time at which they are due.</summary>
+    internal virtual IQueryable<StoredMessage> MessagesByDue(EngineDbContext context) => context.Set<StoredMessage>();
+
+    /// <summary>The messages, for a query that finds the pending ones of a workflow.</summary>
+    internal virtual IQueryable<StoredMessage> MessagesByTarget(EngineDbContext context) => context.Set<StoredMessage>();
+
+    /// <summary>Whether nodes reach each other through a table, because the database can't notify its clients.</summary>
+    internal virtual bool HasNodeSignals => false;
+
     /// <summary>Whether a query can take the first rows for each row of another table.</summary>
     internal virtual bool CanLimitPerRow => true;
 
@@ -128,8 +132,14 @@ internal abstract class EngineDialect
     /// <summary>The statement that makes the database end a transaction whose client is gone, on one that would keep it open.</summary>
     protected virtual string LimitIdleTime => "";
 
+    /// <summary>Prepares a connection of the host for the engine's part in its transaction. Its pool gets it back as it was.</summary>
+    internal virtual void Borrow(DbConnection connection) { }
+
     /// <summary>Begins a transaction whose queries all see the store as it is at the first one.</summary>
     internal abstract ValueTask<DbTransaction> BeginSnapshotAsync(DbConnection connection, CancellationToken token);
+
+    /// <summary>Ends what <see cref="BeginSnapshotAsync"/> began. The connection is as it was before.</summary>
+    internal virtual ValueTask EndSnapshotAsync(DbConnection connection, DbTransaction snapshot) => snapshot.DisposeAsync();
 
     /// <summary>
     /// The first query of a snapshot: the time of the database, in Unix milliseconds. It refuses a store of another format.
@@ -139,10 +149,10 @@ internal abstract class EngineDialect
     {
         try
         {
-            var stamp = (await db.Database.SqlQueryRaw<SnapshotStamp>($"""
+            var stamp = (await db.Database.SqlQueryRaw<SnapshotStamp>(Sql($"""
                 {LimitIdleTime}{(keepPlans ? KeepPlans : "")}SELECT "StoreSchema", "MessageProtocol", "JournalCodec", {Clock} AS "Now"
                 FROM "{StoreVersionEntity.Table}" WHERE "Id" = {StoreVersionEntity.MarkerId}
-                """).ToListAsync(token)).SingleOrDefault();
+                """)).ToListAsync(token)).SingleOrDefault();
             RequireSnapshotFormat(db, stamp?.StoreSchema, stamp?.MessageProtocol, stamp?.JournalCodec);
             return stamp!.Now;
         }
@@ -162,18 +172,65 @@ internal abstract class EngineDialect
     /// <summary>Refuses a store of another format, and keeps the format from changing until the transaction ends.</summary>
     internal abstract Task<StoreHead> HoldFormatAsync(EngineDb db, CancellationToken token);
 
+    /// <summary>Does so in one query, which holds the version as <paramref name="hint"/> after the table or <paramref name="ending"/> says.</summary>
+    protected async Task<StoreHead> HoldFormatAsync(EngineDb db, string hint, string ending, CancellationToken token)
+    {
+        try
+        {
+            var head = (await db.Database.SqlQueryRaw<HeldFormat>(Sql($"""
+                {LimitIdleTime}SELECT version."StoreSchema", version."MessageProtocol", version."JournalCodec", {Clock} AS "Now", issuer."Key", issuer."PartitionCount"
+                FROM "{StoreVersionEntity.Table}" version {hint} LEFT JOIN "elsa_engine_reference_issuer" issuer ON issuer."Singleton" = 1
+                WHERE version."Id" = {StoreVersionEntity.MarkerId} {ending}
+                """)).ToListAsync(token)).SingleOrDefault();
+            RequireSnapshotFormat(db, head?.StoreSchema, head?.MessageProtocol, head?.JournalCodec);
+            return new(head!.Now, head.Key is null ? null : new(head.Key, head.PartitionCount!.Value));
+        }
+        catch (DbException error) when (MissingVersionTable(error))
+        {
+            throw new StoreFormatException("The engine store version marker table is missing.", error);
+        }
+    }
+
+    private sealed record HeldFormat(int StoreSchema, int MessageProtocol, int JournalCodec, long Now, byte[]? Key, int? PartitionCount);
+
     /// <summary>Holds names that need not be rows, such as the key of an event, until the transaction ends.</summary>
     internal abstract Task LockKeysAsync(EngineDb db, string[] keys, CancellationToken token);
 
     /// <summary>The time of the database, in Unix milliseconds.</summary>
     internal Task<long> ReadTimeAsync(EngineDb db, CancellationToken token) =>
-        db.Database.SqlQueryRaw<long>($"SELECT {Clock} AS \"Value\"").SingleAsync(token);
+        db.Database.SqlQueryRaw<long>(Sql($"SELECT {Clock} AS \"Value\"")).SingleAsync(token);
 
     /// <summary>
-    /// Gives messages that are about to be added their place behind all others. A database that numbers rows itself does so in the order in which it
-    /// gets them, and EF sends the rows of one save in any order.
+    /// Gives messages that are about to be added their place behind all others, on a database that does not number every new row itself.
     /// </summary>
-    internal abstract Task NumberAsync(EngineDbContext context, IReadOnlyList<StoredMessage> messages, CancellationToken token);
+    internal virtual Task NumberAsync(EngineDbContext context, IReadOnlyList<StoredMessage> messages, CancellationToken token) => Task.CompletedTask;
+
+    /// <summary>
+    /// Adds messages behind all others, and saves everything else that changed in <paramref name="context"/>. A workflow gets its messages in the
+    /// order of <paramref name="messages"/>.
+    /// </summary>
+    internal virtual async Task SaveMessagesAsync(EngineDbContext context, IReadOnlyList<StoredMessage> messages, CancellationToken token)
+    {
+        await NumberAsync(context, messages, token);
+        context.AddRange(messages);
+        await context.SaveChangesAsync(token);
+    }
+
+    /// <summary>
+    /// The same for a database that numbers every new row when it gets it. EF sends the rows of one save in any order, so each save has at most
+    /// one message for a workflow.
+    /// </summary>
+    protected static async Task SaveMessagesInOrderAsync(EngineDbContext context, IReadOnlyList<StoredMessage> messages, CancellationToken token)
+    {
+        var places = messages.GroupBy(message => message.Target).SelectMany(own => own.Select((message, place) => (message, place)))
+            .ToLookup(row => row.place, row => row.message);
+        // The order between workflows does not matter.
+        for (var place = 0; place < Math.Max(1, places.Count); place++)
+        {
+            context.AddRange(places[place]);
+            await context.SaveChangesAsync(token);
+        }
+    }
 
     /// <summary>What the list keeps of a workflow's header.</summary>
     internal RootListHeader ReadListHeader(string header)
@@ -184,6 +241,13 @@ internal abstract class EngineDialect
 
     /// <summary><paramref name="json"/> as a JSON column can keep it.</summary>
     internal virtual string ToDocument(string json) => json;
+
+    /// <summary>Whether a listed workflow has the type <paramref name="name"/>.</summary>
+    internal virtual Expression<Func<ActorListItemEntity, bool>> HasType(string name)
+    {
+        var type = ToDocument(DurableKeyJson.Write(name));
+        return run => run.Type == type;
+    }
 
     /// <summary>
     /// Whether a listed workflow has a label. <paramref name="label"/> is the label as the list keeps it. No other text in the list contains it,
@@ -197,7 +261,7 @@ internal abstract class EngineDialect
     /// The options of the engine's context, with the interceptors and the logging of the host's context. They are made once for a host,
     /// because EF takes long to compare new ones.
     /// </summary>
-    private sealed class SharedOptions<TContext>(Action<DbContextOptionsBuilder<TContext>> useDatabase) where TContext : DbContext
+    private protected sealed class SharedOptions<TContext>(Action<DbContextOptionsBuilder<TContext>> useDatabase) where TContext : DbContext
     {
         private readonly ConditionalWeakTable<DbContextOptions<EngineDb>, DbContextOptions<TContext>> _options = new();
 
@@ -252,9 +316,11 @@ internal abstract class EngineDialect
 
         protected override string Clock => RootClockMilliseconds;
 
-        protected override string ForShare => "FOR SHARE";
+        protected override string SelectHeld(string table, string where, RowHold hold) =>
+            $"SELECT * FROM {table} WHERE {where} {(hold == RowHold.Shared ? "FOR SHARE" : "FOR UPDATE")}";
 
-        protected override string ForUpdateFree => "FOR UPDATE SKIP LOCKED";
+        protected override string SelectFree(string table, string where, string order, int count) =>
+            $"SELECT * FROM {table} WHERE {where} ORDER BY \"{order}\" LIMIT {count} FOR UPDATE SKIP LOCKED";
 
         internal override Task<StoreHead> HoldFormatAsync(EngineDb db, CancellationToken token) => PostgresFormatHold.HoldAsync(db, token);
 
@@ -278,11 +344,6 @@ internal abstract class EngineDialect
             foreach (var (message, place) in messages.Zip(places)) message.Seq = place;
         }
 
-        internal override bool IsDuplicateKey(DbException error) => error.SqlState == PostgresErrorCodes.UniqueViolation;
-
-        protected override bool IsRolledBack(DbException error) =>
-            error.SqlState is PostgresErrorCodes.DeadlockDetected or PostgresErrorCodes.SerializationFailure;
-
         internal override string AddEventHorizon => AddMissingHorizon;
 
         internal override string DeleteJobReceipts => """
@@ -301,9 +362,6 @@ internal abstract class EngineDialect
     /// <summary>SQLite has one writer at a time, so that every row a transaction reads is held.</summary>
     private sealed class SqliteDialect : EngineDialect
     {
-        // SQLITE_CONSTRAINT_UNIQUE
-        private const int UniqueViolation = 2067;
-
         internal static readonly SqliteDialect Instance = new();
 
         private readonly SharedOptions<EngineSqliteDbContext> _options = new(options => options.UseSqlite());
@@ -331,9 +389,10 @@ internal abstract class EngineDialect
 
         protected override string Clock => SqliteCommitDialect.MillisecondClock;
 
-        protected override string ForShare => "";
+        protected override string SelectHeld(string table, string where, RowHold hold) => $"SELECT * FROM {table} WHERE {where}";
 
-        protected override string ForUpdateFree => "";
+        protected override string SelectFree(string table, string where, string order, int count) =>
+            $"SELECT * FROM {table} WHERE {where} ORDER BY \"{order}\" LIMIT {count}";
 
         // EF cannot begin a deferred transaction, the only one that does not take the place of the writer.
         internal override ValueTask<DbTransaction> BeginSnapshotAsync(DbConnection connection, CancellationToken token) =>
@@ -365,8 +424,6 @@ internal abstract class EngineDialect
         }
 
         internal override Task LockKeysAsync(EngineDb db, string[] keys, CancellationToken token) => Task.CompletedTask;
-
-        internal override bool IsDuplicateKey(DbException error) => error is SqliteException { SqliteExtendedErrorCode: UniqueViolation };
 
         internal override string AddEventHorizon => AddMissingHorizon;
 

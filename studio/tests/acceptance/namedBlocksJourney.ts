@@ -420,7 +420,8 @@ export async function namedBlocksJourney(page: Page, info: TestInfo, capture: Ca
         await expect(page.getByRole("status").filter({ hasText: "This is the workflow as it was tested." })).toBeVisible();
       } else await page.goto(studioBackendLink(page, `/workflows/activity-definitions?definition=${definitionId}&section=editor&draft=${draftId}`));
       await canvas(); await expect(row(blockId)).toBeVisible();
-      await expectBlockCommandsDisabled(page, ["Create Sequence block", "Create Flowchart block", "Extract block…", "Ungroup…"]);
+      // The tested version can't be changed. A published activity can: its first change starts a new draft.
+      if (host === "workflow") await expectBlockCommandsDisabled(page, ["Create Sequence block", "Create Flowchart block", "Extract block…", "Ungroup…"]);
       if (host === "activity" && kind === "flowchart") {
         await terminalAffordance();
         await capture(page, info, `${host}-${kind}-terminal-readonly`);

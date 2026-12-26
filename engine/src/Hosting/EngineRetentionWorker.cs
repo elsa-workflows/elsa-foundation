@@ -1,3 +1,4 @@
+using Elsa.Persistence.Core;
 using Elsa.Workflows.Runtime.Core.Exceptions;
 using Elsa.Workflows.Engine.Contracts;
 using Microsoft.Extensions.Logging;
@@ -34,7 +35,7 @@ internal sealed class EngineRetentionWorker(IActorRetentionPolicies policies, IA
                     await SweepAsync(token);
                 }
                 catch (Exception error) when (!token.IsCancellationRequested &&
-                    (error is OperationCanceledException || RuntimeStorageFailures.IsTransient(error)))
+                    (error is OperationCanceledException || DatabaseFailures.IsTemporary(error)))
                 {
                     logger.LogWarning(error, "Engine retention failed for tenant {Tenant}. The sweep will retry.", tenant.Tenant);
                 }

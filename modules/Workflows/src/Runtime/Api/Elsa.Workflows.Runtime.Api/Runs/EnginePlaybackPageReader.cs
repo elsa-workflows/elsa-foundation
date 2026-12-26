@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text.Json;
+using Elsa.Persistence.Core;
 using Elsa.Workflows.Runtime.Api.Handlers;
 using Elsa.Workflows.Runtime.Api.Models;
 using Elsa.Workflows.Runtime.Api.Requests;
@@ -70,7 +71,7 @@ internal sealed class EnginePlaybackPageReader(EngineRunReader runs, EngineRuns 
         async ValueTask<T> ProviderAsync<T>(Func<ValueTask<T>> read, string operation)
         {
             try { return await read(); }
-            catch (Exception error) when (RuntimeStorageFailures.IsTransient(error))
+            catch (Exception error) when (DatabaseFailures.IsTemporary(error))
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 throw new RuntimeHistoryUnavailableException(request.WorkflowExecutionId, operation, error);

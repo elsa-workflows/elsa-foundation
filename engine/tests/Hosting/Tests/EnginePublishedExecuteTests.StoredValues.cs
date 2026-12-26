@@ -11,6 +11,7 @@ namespace Elsa.Workflows.Engine.Hosting.Tests;
 /// <summary>#7141 on PostgreSQL: values that the database never holds, through a wait that another host may end.</summary>
 public sealed partial class EnginePublishedExecuteTests
 {
+    [Trait("Database", "Server")]
     [SkippableTheory]
     [InlineData(PersistenceMode.Balanced, false)]
     [InlineData(PersistenceMode.Balanced, true)]
@@ -65,16 +66,11 @@ public sealed partial class EnginePublishedExecuteTests
         async Task AssertStoredAsync()
         {
             // The value that nothing protects shows that the search finds one.
-            Assert.NotEqual("", await TablesHoldingAsync("canary-plain"));
-            Assert.Equal("", await TablesHoldingAsync("canary-card"));
-            Assert.Equal("", await TablesHoldingAsync("canary-letter"));
+            Assert.NotEmpty(await TablesHoldingAsync("canary-plain"));
+            Assert.Empty(await TablesHoldingAsync("canary-card"));
+            Assert.Empty(await TablesHoldingAsync("canary-letter"));
         }
 
-        // A row's text shows a bytea column as hexadecimal.
-        Task<string> TablesHoldingAsync(string value) => host.ReadAsync($"""
-            SELECT coalesce(string_agg(tablename, ', '), '') AS "Value" FROM pg_tables WHERE schemaname = 'public' AND
-                (xpath('/row/found/text()', query_to_xml(format('SELECT count(*) AS found FROM %I row WHERE row::text ~ %L',
-                    tablename, {value} || '|' || encode(convert_to({value}, 'UTF8'), 'hex')), false, true, '')))[1]::text <> '0'
-            """, token);
+        Task<List<string>> TablesHoldingAsync(string value) => host.Database.TablesHoldingAsync(value, token);
     }
 }

@@ -8,7 +8,7 @@ namespace Elsa.Workflows.Engine.Hosting.Tests;
 internal sealed class CustomEngineStoreProvider(string name, IEngineStoreProvider inner) : IEngineStoreProvider
 {
     internal CustomEngineStoreProvider(string name, string path) : this(name, new SqliteEngineStoreProvider(path,
-        (connection, token) => EngineMigrations.ApplySqliteAsync(connection, new(), token))) { }
+        (connection, token) => EngineMigrations.ApplyAsync("Sqlite", connection, new(), cancellationToken: token))) { }
 
     internal int Created { get; private set; }
 

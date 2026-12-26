@@ -22,7 +22,7 @@ public sealed class JsonSourceRuleTests
         ["engine/src/Elsa.Workflows.Engine/Durable/DurableKeyJson.cs"] = "The workflow engine owns its storage format and references no serialization package.",
         ["engine/src/Elsa.Workflows.Engine/Durable/FoundationRootCreator.cs"] = "The workflow engine references no serialization package; the keyed hash names a new actor.",
         ["engine/src/Elsa.Workflows.Engine/Durable/JobResultEncoding.cs"] = "The workflow engine owns its storage format and references no serialization package.",
-        ["engine/src/Persistence/PostgreSql/PostgresReplyFrames.cs"] = "The workflow engine owns its storage format and references no serialization package.",
+        ["engine/src/Persistence/PostgreSql/ReplyContent.cs"] = "The workflow engine owns its storage format and references no serialization package.",
         ["engine/src/Elsa.Workflows.Engine/Actors/RootAdmissionWire.cs"] = "The workflow engine owns its storage format and references no serialization package.",
         ["engine/src/Model/Conversions.cs"] = "The engine model references no serialization package; this writes a value as text.",
         ["engine/src/Model/WorkflowActors/MigrationPlanControl.cs"] = "The workflow actor references no serialization package; it signs plan commands and derives operation ids.",

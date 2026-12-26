@@ -1,6 +1,7 @@
 using System.Text.Json.Serialization;
 using Elsa.Expressions.Core.Models;
 using Elsa.Workflows.Design.Core.Models;
+using Elsa.Workflows.Runtime.Graph.Models;
 
 namespace Elsa.Activities.Flowchart.Models;
 

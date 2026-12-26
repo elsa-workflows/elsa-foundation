@@ -9,7 +9,7 @@ namespace Elsa.Activities.Http.Receiving;
 /// <summary>Decodes request fields shared by live HTTP ingress and persisted workflow input.</summary>
 internal static class HttpRequestFields
 {
-    private static readonly Encoding StrictUtf8 = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true);
+    internal static readonly Encoding StrictUtf8 = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true);
 
     internal static bool IsJson(string mediaType) =>
         mediaType.Equals("application/json", StringComparison.OrdinalIgnoreCase) || mediaType.EndsWith("+json", StringComparison.OrdinalIgnoreCase);
@@ -62,11 +62,11 @@ internal static class HttpRequestFields
                 else
                 {
                     if (!fields.TryGetValue(name, out var values)) fields[name] = values = [];
-                    values.Add(Encoding.UTF8.GetString(content.GetBuffer(), 0, (int)content.Length));
+                    values.Add(StrictUtf8.GetString(content.GetBuffer(), 0, (int)content.Length));
                 }
             }
         }
-        catch (Exception malformed) when (malformed is IOException or InvalidDataException)
+        catch (Exception malformed) when (malformed is IOException or InvalidDataException or DecoderFallbackException)
         {
             return null;
         }

@@ -67,7 +67,7 @@ internal static partial class EngineAuthoredEventChecks
             if (provider == "postgres")
             {
                 await using var source = open();
-                var options = new DbContextOptionsBuilder<EngineDb>().UseNpgsql(source.Database.GetConnectionString()).Options;
+                var options = new DbContextOptionsBuilder<EngineDb>().UseServer(source.Database.GetConnectionString()).Options;
                 await RequireRefusalAsync<StoreFormatException>(() => InstallAsync("different-actor"));
                 var standalone = await PostgresPreviewHosting.OpenFoundationAsync(open, model.Type, cancellationToken: token);
                 var standaloneSend = await standalone.SendAsync(scope, new Contract.Target.Event("standalone"), "standalone-event",

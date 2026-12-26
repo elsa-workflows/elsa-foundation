@@ -65,7 +65,7 @@ internal sealed class ChildBirthProtectionChecks(Func<EngineDb> open, Contract.B
         await using var db = open();
         if (db.Database.IsSqlite()) db.Database.SetCommandTimeout(1);
         await using var write = await db.Database.BeginTransactionAsync(token);
-        if (db.Database.IsNpgsql()) await db.Database.ExecuteSqlRawAsync("SET LOCAL lock_timeout = '1s'", token);
+        if (!db.Database.IsSqlite()) await db.Database.ExecuteSqlRawAsync("SET LOCAL lock_timeout = '1s'", token);
         // Ask the backend to take the same write lock the owner's checkpoint would need. A callback
         // already inside either writer cannot pass this independent write, even if the birth is invisible.
         var parent = await ParentReferenceAsync(births[0], db, token);

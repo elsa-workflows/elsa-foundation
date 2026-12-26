@@ -18,13 +18,13 @@ internal static class PostgresRootRetirementChecks
     {
         var connection = Environment.GetEnvironmentVariable("ENGINE_PREVIEW_POSTGRES")
             ?? throw new InvalidOperationException("Use an empty dedicated PostgreSQL database.");
-        var options = new DbContextOptionsBuilder<EngineDb>().UseNpgsql(connection).Options;
+        var options = new DbContextOptionsBuilder<EngineDb>().UseServer(connection).Options;
         EngineDb Open() => ProductStore.OpenPostgres(options);
         EfStore Store() => new(Open, postgres: true, fenceInBatch: inBatch) { CommitSql = CommitSql.Owned };
         using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(1));
         var stop = timeout.Token;
         await using (var db = Open())
-            Check(await PostgresFixtureDatabase.IsEmptyAsync(db, stop), "the retirement fixture uses an empty store");
+            Check(await ServerDatabase.IsEmptyAsync(db, stop), "the retirement fixture uses an empty store");
         var cold = Store();
         await ProductStore.PrepareAsync(Open, stop);
         var admission = new RootAdmission(Open, TimeSpan.FromHours(1));
@@ -184,9 +184,7 @@ internal static class PostgresRootRetirementChecks
         {
             await using var db = Open();
             await using var transaction = await db.Database.BeginTransactionAsync(stop);
-            await db.Database.ExecuteSqlRawAsync("""
-                SELECT pg_advisory_xact_lock(48602346, ('"elsa_engine_store_version"'::regclass::oid::bigint - 2147483648)::integer)
-                """, stop);
+            await ServerDatabase.HoldFormatAsync(db, stop);
             try
             {
                 await cold.TakeAsync(0, "blocked-at-format", TimeSpan.FromMilliseconds(1500), stop);
@@ -201,10 +199,10 @@ internal static class PostgresRootRetirementChecks
 
         async Task CheckUnreadableSchemaAsync()
         {
+            await using var db = Open();
+            await db.Database.ExecuteSqlRawAsync("""ALTER TABLE "elsa_engine_store_version" RENAME TO "SavedEngineVersions" """, stop);
             try
             {
-                await using var db = Open();
-                await db.Database.ExecuteSqlRawAsync("""ALTER TABLE "elsa_engine_store_version" RENAME TO "SavedEngineVersions" """, stop);
                 await RequiresFormatError(async () => _ = await cold.ReadFirstRootAsync(tenant.Tenant, neighbor.Id, stop));
                 await RequiresFormatError(async () => _ = await ingress.SendAsync(tenant, new Contract.Target.Ref(neighbor),
                     "unavailable-store", "ordinary", null, cancellationToken: stop));
@@ -213,11 +211,7 @@ internal static class PostgresRootRetirementChecks
             finally
             {
                 using var cleanup = new CancellationTokenSource(TimeSpan.FromSeconds(15));
-                await using var db = Open();
-                if (await db.Database.SqlQueryRaw<bool>("""
-                    SELECT pg_catalog.to_regclass('"SavedEngineVersions"') IS NOT NULL AS "Value"
-                    """).SingleAsync(cleanup.Token))
-                    await db.Database.ExecuteSqlRawAsync("""ALTER TABLE "SavedEngineVersions" RENAME TO "elsa_engine_store_version" """, cleanup.Token);
+                await db.Database.ExecuteSqlRawAsync("""ALTER TABLE "SavedEngineVersions" RENAME TO "elsa_engine_store_version" """, cleanup.Token);
             }
 
             static async Task RequiresFormatError(Func<Task> attempt)
@@ -279,23 +273,15 @@ internal static class PostgresRootRetirementChecks
             try
             {
                 await using var db = Open();
-                await db.Database.ExecuteSqlRawAsync("""
-                    CREATE FUNCTION fixture_refuse_deletion_marker() RETURNS trigger LANGUAGE plpgsql AS $fn$
-                    BEGIN
-                        RAISE EXCEPTION 'fixture refused deletion marker' USING ERRCODE = '23514';
-                    END
-                    $fn$;
-                    CREATE TRIGGER fixture_refuse_deletion_marker BEFORE INSERT ON "elsa_engine_journal"
-                        FOR EACH ROW WHEN (NEW."Revision" = -1) EXECUTE FUNCTION fixture_refuse_deletion_marker();
-                    """, stop);
+                await db.Database.ExecuteSqlRawAsync(
+                    """ALTER TABLE "elsa_engine_journal" ADD CONSTRAINT fixture_no_deletion_marker CHECK ("Revision" <> -1)""", stop);
                 try
                 {
                     await store.CommitAsync(new(0, lease.Epoch, lease.Position, Defaults.Lease, false, [retirement], [], []), stop);
                     throw new InvalidOperationException("The fixture refusal did not roll back the commit.");
                 }
                 catch (StoreException error) when (error.Failure == Failure.Definite &&
-                    error.InnerException?.GetBaseException() is PostgresException
-                        { SqlState: PostgresErrorCodes.CheckViolation, MessageText: "fixture refused deletion marker" }) { }
+                    error.GetBaseException().Message.Contains("fixture_no_deletion_marker", StringComparison.Ordinal)) { }
 
                 var preserved = await cold.ReadFirstRootAsync(tenant.Tenant, target.Id, stop);
                 var waiting = await Inbox(future);
@@ -310,10 +296,7 @@ internal static class PostgresRootRetirementChecks
             {
                 using var cleanup = new CancellationTokenSource(TimeSpan.FromSeconds(15));
                 await using var db = Open();
-                await db.Database.ExecuteSqlRawAsync("""
-                    DROP TRIGGER IF EXISTS fixture_refuse_deletion_marker ON "elsa_engine_journal";
-                    DROP FUNCTION IF EXISTS fixture_refuse_deletion_marker();
-                    """, cleanup.Token);
+                await db.Database.ExecuteSqlRawAsync("""ALTER TABLE "elsa_engine_journal" DROP CONSTRAINT fixture_no_deletion_marker""", cleanup.Token);
                 await store.ReleaseAsync(0, lease.Epoch, cleanup.Token);
             }
         }

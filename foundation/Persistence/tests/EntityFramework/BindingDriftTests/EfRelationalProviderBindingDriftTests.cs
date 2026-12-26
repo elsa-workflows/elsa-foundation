@@ -78,9 +78,10 @@ public sealed partial class EfRelationalProviderBindingDriftTests
         EfRelationalProviderBinding.Use(builder, provider, engine.ConnectionString, HistoryTable);
 
         Assert.Equal(engine.ProviderName == EfProviderNames.Sqlite ? 1 : 0, Count("EfSqliteSerialOpenInterceptor"));
-        Assert.Equal(engine.ProviderName == EfProviderNames.SqlServer ? 1 : 0, Count("EfSqlServerIsolationInterceptor"));
+        Assert.Equal(engine.ProviderName is EfProviderNames.SqlServer or EfProviderNames.MySql ? 1 : 0, Count("EfServerDriverInterceptor"));
+        Assert.Equal(engine.ProviderName is EfProviderNames.SqlServer or EfProviderNames.MySql ? 1 : 0, Count("EfSessionResetInterceptor"));
 
-        // The interceptors are internal to the policy package; a rename fails the lookup rather than the count.
+        // Most interceptors are internal to the policy package; a rename fails the lookup rather than the count.
         int Count(string name)
         {
             var type = typeof(EfRelationalProviderBinding).Assembly.GetType($"Elsa.Persistence.EntityFramework.{name}", throwOnError: true)!;

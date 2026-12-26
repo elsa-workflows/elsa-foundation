@@ -29,7 +29,7 @@ internal sealed class PostgresNetworkOwnershipChecks(string connection, Guid run
     private const string Tenant = "network-ownership", Second = "approval-2";
     private const string Clock = "floor(extract(epoch from pg_catalog.clock_timestamp()) * 1000)::bigint";
 
-    private readonly DbContextOptions<EngineDb> _options = new DbContextOptionsBuilder<EngineDb>().UseNpgsql(connection).Options;
+    private readonly DbContextOptions<EngineDb> _options = new DbContextOptionsBuilder<EngineDb>().UseServer(connection).Options;
 
     private record Signal(string Name, long At, string Detail);
     private record Identity(string Role, int Process, int Backend, string Client, string Machine, string Boot,
@@ -60,7 +60,7 @@ internal sealed class PostgresNetworkOwnershipChecks(string connection, Guid run
             timing.BalanceEvery.TotalMilliseconds == RoundMs && timing.PollInterval.TotalMilliseconds == RoundMs,
             "Declared topology and bounds require the current product defaults.");
         await using (var empty = Open())
-            Require(await PostgresFixtureDatabase.IsEmptyAsync(empty, stop), "Choose a fresh empty database dedicated to this run.");
+            Require(await ServerDatabase.IsEmptyAsync(empty, stop), "Choose a fresh empty database dedicated to this run.");
         await ProductStore.PrepareAsync(() => PostgresPreviewHosting.CreateShippedContext(_options, Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor.ActorType), stop, Defaults.ServerPartitions);
         await using (var install = Open()) await install.Database.ExecuteSqlRawAsync(SetupSql, stop);
         var store = new EfStore(Open, postgres: true);

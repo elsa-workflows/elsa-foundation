@@ -1,4 +1,7 @@
+using Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.Entities;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Metadata;
 
 namespace Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 
@@ -30,6 +33,11 @@ public sealed partial class EfStore
             await RequirePostgresWorkerIndexesAsync(db, WorkerIndexes, token);
             return;
         }
+        if (!db.Database.IsSqlite())
+        {
+            await RequireModelWorkerIndexesAsync(db, token);
+            return;
+        }
         var installed = await ReadSqliteDefinitionsAsync(db, token);
         RequireWorkerIndexes(WorkerIndexes, index => installed.Contains(SqliteWorkerIndex(index)));
     }
@@ -47,6 +55,33 @@ public sealed partial class EfStore
                 AND i.indisvalid AND i.indisready AND i.indislive
                 AND NOT EXISTS (SELECT 1 FROM unnest(i.indcollation) key(id) WHERE key.id NOT IN (0, 'pg_catalog."C"'::regcollation))
             """).ToListAsync(token);
+        RequireWorkerIndexes(expected, installed.Contains);
+    }
+
+    // SQL Server and MySQL report the parts of an index, so the check compares them with the model that the migrations come from.
+    private static async Task RequireModelWorkerIndexesAsync(EngineDb db, CancellationToken token)
+    {
+        await using var engine = EngineDialect.For(db).Open(db);
+        var table = engine.GetService<IDesignTimeModel>().Model.FindEntityType(typeof(WorkerAssignmentEntity))!;
+        var expected = table.GetIndexes().Select(index => new WorkerIndex(index.GetDatabaseName()!,
+            string.Join(", ", index.Properties.Select(property => property.GetColumnName())) + (index.GetFilter() is { } filter ? $" WHERE ({filter})" : ""),
+            index.IsUnique)).ToArray();
+        var installed = await db.Database.SqlQueryRaw<WorkerIndex>(db.Database.IsSqlServer()
+            ? """
+              SELECT i.name AS "Name", i.is_unique AS "Unique", CONCAT(
+                  (SELECT STRING_AGG(CONCAT(c.name, IIF(k.is_descending_key = 1, ' DESC', '')), ', ') WITHIN GROUP (ORDER BY k.key_ordinal)
+                      FROM sys.index_columns k JOIN sys.columns c ON c.object_id = k.object_id AND c.column_id = k.column_id
+                      WHERE k.object_id = i.object_id AND k.index_id = i.index_id AND k.is_included_column = 0),
+                  ' WHERE ' + i.filter_definition) AS "Columns"
+              FROM sys.indexes i WHERE i.object_id = OBJECT_ID('elsa_engine_worker_assignment') AND i.is_disabled = 0
+              """
+            : """
+              SELECT INDEX_NAME AS `Name`, MAX(NON_UNIQUE) = 0 AS `Unique`,
+                  GROUP_CONCAT(COLUMN_NAME, IF(COLLATION = 'D', ' DESC', '') ORDER BY SEQ_IN_INDEX SEPARATOR ', ') AS `Columns`
+              FROM information_schema.STATISTICS
+              WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'elsa_engine_worker_assignment' AND IS_VISIBLE = 'YES'
+              GROUP BY INDEX_NAME
+              """).ToListAsync(token);
         RequireWorkerIndexes(expected, installed.Contains);
     }
 

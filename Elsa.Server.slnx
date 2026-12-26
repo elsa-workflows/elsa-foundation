@@ -44,6 +44,7 @@
     <Project Path="engine/tests/SampleActors/Elsa.Workflows.Engine.SampleActors.csproj" />
     <Project Path="engine/tests/Simulation/Elsa.Workflows.Engine.Simulation.csproj" />
     <Project Path="engine/tests/TestSupport/Elsa.Workflows.Engine.TestSupport.csproj" />
+    <Project Path="engine/tests/Tests/Elsa.Workflows.Engine.Tests.csproj" />
   </Folder>
   <Folder Name="/engine/tests/Activities/" />
   <Folder Name="/engine/tests/Activities/Contracts/">

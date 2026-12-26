@@ -7,6 +7,7 @@ and the rest every night.
 
 | Folder | What it checks |
 |---|---|
+| `Tests` | One class of the engine at a time, as xUnit tests: `dotnet test engine/tests/Tests` |
 | `Simulation` | The whole engine in one process, with faults, crashes and takeovers chosen from a seed |
 | `Partitions/Checks` | Which node owns a run: ownership, heartbeats, the watchdog and a stress test |
 | `Persistence/Conformance` | The rules every store must follow, as cases and a stress test |

@@ -44,21 +44,21 @@ public class WorkflowsEngineHostingFeature : IShellFeature, IPostConfigureShellS
     internal virtual string SelectedFeatureName => FeatureName;
     internal virtual bool AllowsRequestEndpoints => false;
 
-    [ManifestSetting(DisplayName = "Provider", Description = "Use SQLite, PostgreSQL, or the name of a store provider that another feature registers.", Category = "Persistence", DefaultValue = "SQLite")]
+    [ManifestSetting(DisplayName = "Provider", Description = "Use SQLite, PostgreSQL, SqlServer, MySQL, or the name of a store provider that another feature registers.", Category = "Persistence", DefaultValue = "SQLite")]
     public string Provider { get; set; } = "SQLite";
 
     [ManifestSetting(DisplayName = "SQLite file", Description = "Path to a dedicated local SQLite engine database. Relative paths are resolved against the process working directory, and the parent directory must already exist.", Category = "Persistence")]
     public string? SqlitePath { get; set; }
 
-    [ManifestSetting(DisplayName = "PostgreSQL connection string",
-        Description = "Connection string to the PostgreSQL engine database. Leave empty to share the Runtime store's PostgreSQL connection, which lets published starts commit atomically.",
+    [ManifestSetting(DisplayName = "Connection string",
+        Description = "Connection string to the engine database on PostgreSQL, SQL Server or MySQL. Leave empty to share the Runtime store's connection, which lets published starts commit atomically.",
         Category = "Persistence", Secret = true)]
-    public string? PostgresConnectionString { get; set; }
+    public string? ConnectionString { get; set; }
 
-    /// <summary>Unset: on when Runtime and the engine share one connection string on a store that supports it (PostgreSQL).
+    /// <summary>Unset: on when Runtime and the engine share one connection string on a store that supports it (every one but SQLite).
     /// True refuses startup otherwise.</summary>
     [ManifestSetting(DisplayName = "Atomic admission",
-        Description = "Commit executable protection and a published start together. Unset turns it on when Runtime and the engine share one connection string on PostgreSQL; false turns it off.",
+        Description = "Commit executable protection and a published start together. Unset turns it on when Runtime and the engine share one connection string on a database server; false turns it off.",
         Category = "Persistence")]
     public bool? AtomicAdmission { get; set; }
 
@@ -179,7 +179,7 @@ public class WorkflowsEngineHostingFeature : IShellFeature, IPostConfigureShellS
         if (TenantRequestsPerSecond < 1)
             throw new InvalidOperationException("Set TenantRequestsPerSecond to 1 or more.");
         var publisherScope = PreparedStandaloneStarts ? EmbeddedTenant.Bind(Tenant) : null;
-        var storage = EngineShellStorage.Create(Provider, SqlitePath, PostgresConnectionString, TenantRequestsPerSecond, publisherScope);
+        var storage = EngineShellStorage.Create(Provider, SqlitePath, ConnectionString, TenantRequestsPerSecond, publisherScope);
         PreparedStandaloneRequestFanOut = storage.ServesStandaloneSources;
         PreparedStandaloneRequestResponses = storage.ServesStandaloneSources;
         if (storage.IsSelected) ConfigureStoreSettings(storage);
@@ -196,11 +196,11 @@ public class WorkflowsEngineHostingFeature : IShellFeature, IPostConfigureShellS
         // The settings that contradict each other or the store are refused here; the rest is decided at start, once the engine
         // knows whether it shares the Runtime store's connection (EngineShellStorage.ResolveAtomicModeAsync).
         if (AtomicAdmission == true && !storage.SupportsAtomicAdmission)
-            throw new InvalidOperationException("Atomic admission requires an engine store that supports it, such as PostgreSQL.");
+            throw new InvalidOperationException("Atomic admission requires an engine store that supports it, such as a database server.");
         if (AtomicFirstTurn == true && (AtomicAdmission == false || !storage.SupportsAtomicAdmission))
             throw new InvalidOperationException(storage.SupportsAtomicAdmission
                 ? "The atomic first turn requires atomic admission."
-                : "The atomic first turn requires atomic admission, which requires an engine store that supports it, such as PostgreSQL.");
+                : "The atomic first turn requires atomic admission, which requires an engine store that supports it, such as a database server.");
         if (AtomicFirstTurnOwners is < 1 or > 4 ||
             AtomicFirstTurnOwners > 1 && (AtomicFirstTurn == false || AtomicAdmission == false || !storage.SupportsAtomicAdmission))
             throw new InvalidOperationException("One to four local owners can be selected, and more than one only with the atomic first turn.");

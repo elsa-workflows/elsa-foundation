@@ -16,8 +16,6 @@ namespace Elsa.Workflows.Publishing.Services;
 /// service resolves the same graph and enforces the same invariants, but it fails on the <em>first</em> unresolved
 /// edge and reports it only as message text. Export's caller has to render "the following artifacts are missing",
 /// so this walk visits the whole graph, collects every unresolved edge, and hands them back as structured data.
-/// It also reads the store edge-by-edge through <c>FindAsync</c> instead of materialising a full-store snapshot,
-/// which is what <c>LoadClosureAsync</c> does and what an export of one workflow should not need.
 /// </para>
 /// <para>
 /// <b>Every source-reference read is narrowed at the store.</b> Root selection uses the declared

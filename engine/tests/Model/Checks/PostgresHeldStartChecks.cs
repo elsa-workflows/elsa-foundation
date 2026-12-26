@@ -8,6 +8,7 @@ using Elsa.Workflows.Engine.Persistence.PostgreSql;
 using Elsa.Workflows.Engine.Nodes;
 using Microsoft.EntityFrameworkCore;
 using Contract = Elsa.Workflows.Engine.Contracts;
+using PreparedStartEntity = Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.Entities.PreparedStartEntity;
 
 namespace Elsa.Workflows.Engine.Model.Checks;
 
@@ -26,10 +27,10 @@ internal static class PostgresHeldStartChecks
         var stop = deadline.Token;
         var connection = Environment.GetEnvironmentVariable("ENGINE_PREVIEW_POSTGRES")
             ?? throw new InvalidOperationException("Supply a fresh PostgreSQL preview database.");
-        var options = new DbContextOptionsBuilder<EngineDb>().UseNpgsql(connection).Options;
+        var options = new DbContextOptionsBuilder<EngineDb>().UseServer(connection).Options;
         EngineDb Open() => ProductStore.OpenPostgres(options);
         await using (var db = Open())
-            Require(await PostgresFixtureDatabase.IsEmptyAsync(db, stop), "the held-start check uses an empty PostgreSQL database");
+            Require(await ServerDatabase.IsEmptyAsync(db, stop), "the held-start check uses an empty PostgreSQL database");
         var store = new EfStore(Open, postgres: true);
         await ProductStore.PrepareAsync(Open, stop);
 
@@ -342,10 +343,10 @@ internal static class PostgresHeldStartChecks
         var stop = deadline.Token;
         var connection = Environment.GetEnvironmentVariable("ENGINE_PREVIEW_POSTGRES")
             ?? throw new InvalidOperationException("Supply a fresh PostgreSQL preview database.");
-        var options = new DbContextOptionsBuilder<EngineDb>().UseNpgsql(connection).Options;
+        var options = new DbContextOptionsBuilder<EngineDb>().UseServer(connection).Options;
         EngineDb Open() => ProductStore.OpenPostgres(options);
         await using (var db = Open())
-            Require(await PostgresFixtureDatabase.IsEmptyAsync(db, stop), "the reply-order check uses an empty PostgreSQL database");
+            Require(await ServerDatabase.IsEmptyAsync(db, stop), "the reply-order check uses an empty PostgreSQL database");
         await ProductStore.PrepareAsync(Open, stop);
         var clock = new RootAdmission(Open, TimeSpan.FromHours(1));
         var foundation = await PostgresPreviewHosting.OpenFoundationAsync(Open, Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor.ActorType,
@@ -485,20 +486,19 @@ internal static class PostgresHeldStartChecks
                    FROM "elsa_engine_prepared_start" WHERE "Reference" = {reference}
                    """).SingleAsync(stop))
             await Task.Delay(20, stop);
-        Require(await other.Database.ExecuteSqlAsync($"""
-            INSERT INTO "elsa_engine_prepared_start"
-            SELECT (jsonb_populate_record(p, jsonb_build_object('Reference', {second}))).*
-            FROM "elsa_engine_prepared_start" p WHERE p."Reference" = {reference}
-            """, stop) == 1, "a second preparation expired at the same moment");
+        await using (var engine = EngineDialect.For(other).Open(other))
+        {
+            var copy = await engine.Set<PreparedStartEntity>().AsNoTracking().SingleAsync(row => row.Reference == reference, stop);
+            copy.Reference = second;
+            engine.Add(copy);
+            await engine.SaveChangesAsync(stop);
+        }
 
         await using var removal = await other.Database.BeginTransactionAsync(stop);
         await other.Database.ExecuteSqlAsync($"""DELETE FROM "elsa_engine_prepared_start" WHERE "Reference" = {second}""", stop);
         var pruned = PostgresPreviewHosting.PrunePreparedStartsAsync(open, scope, stop);
         await using (var observer = open())
-            while (!pruned.IsCompleted && !await observer.Database.SqlQueryRaw<bool>("""
-                       SELECT EXISTS (SELECT 1 FROM pg_stat_activity
-                           WHERE datname = current_database() AND wait_event_type = 'Lock' AND query LIKE '%elsa_engine_prepared_start%') AS "Value"
-                       """).SingleAsync(stop))
+            while (!pruned.IsCompleted && !await ServerDatabase.HasWaitingSessionAsync(observer, stop))
                 await Task.Delay(20, stop);
         Require(!pruned.IsCompleted, "cleanup waits for the start that removes the same preparation");
         await removal.CommitAsync(stop);

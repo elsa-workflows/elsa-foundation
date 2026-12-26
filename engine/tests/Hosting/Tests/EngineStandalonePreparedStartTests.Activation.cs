@@ -47,10 +47,11 @@ public sealed partial class EngineStandalonePreparedStartTests
     [Fact]
     public Task Sqlite_activated_Event_and_recurring_delivery_recover_orphaned_births() => RunActivationAsync(false);
 
+    [Trait("Database", "Server")]
     [SkippableFact]
     public Task PostgreSql_activated_Event_and_recurring_delivery_recover_orphaned_births()
     {
-        PostgresTestDatabase.RequireServer();
+        ServerTestDatabase.RequireServer();
         return RunActivationAsync(true);
     }
 
@@ -206,7 +207,7 @@ public sealed partial class EngineStandalonePreparedStartTests
         services.AddScoped<IStandaloneTriggerSourceContext<FixtureEvent>, EventContext>();
         var hosting = new WorkflowsRuntimeHostingFeature
         {
-            Provider = stores.Provider, SqlitePath = stores.FoundationPath, PostgresConnectionString = stores.Foundation, PreparedStandaloneStarts = true
+            Provider = stores.Provider, SqlitePath = stores.FoundationPath, ConnectionString = stores.Foundation, PreparedStandaloneStarts = true
         };
         hosting.ConfigureServices(services);
         hosting.PostConfigureServices(services);

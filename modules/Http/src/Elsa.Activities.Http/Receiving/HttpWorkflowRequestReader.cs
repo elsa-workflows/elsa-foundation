@@ -24,7 +24,7 @@ internal static class HttpWorkflowRequestReader
         IReadOnlyDictionary<string, string> query;
         IReadOnlyDictionary<string, string> headers;
         try { query = HttpFields.Query(HttpRequestFields.QueryPairs(request.QueryString.Value)); }
-        catch (HttpFieldsException refused) { return Refused(refused.OverBound ? 414 : 400, refused.Message); }
+        catch (HttpFieldsException refused) { return Refused(414, refused.Message); }
         try { headers = HttpFields.RequestHeaders(request.Headers.SelectMany(field => field.Value.Select(value => KeyValuePair.Create(field.Key, value ?? "")))); }
         catch (HttpFieldsException refused) { return Refused(refused.OverBound ? 431 : 400, refused.Message); }
 
@@ -58,9 +58,8 @@ internal static class HttpWorkflowRequestReader
                 }
                 else if (type?.MediaType.Value is not { } contentType || HttpRequestFields.IsJson(contentType))
                 {
-                    try { body = JsonNode.Parse(read); }
-                    catch (JsonException) { return Refused(400, "the request body is not JSON"); }
-                    bodyText = Encoding.UTF8.GetString(read);
+                    try { (body, bodyText) = (JsonNode.Parse(read), HttpRequestFields.StrictUtf8.GetString(read)); }
+                    catch (Exception malformed) when (malformed is JsonException or DecoderFallbackException) { return Refused(400, "the request body is not JSON"); }
                 }
                 else return Refused(415, $"this endpoint reads JSON, text and multipart form bodies, not {type.MediaType}");
             }

@@ -6,6 +6,7 @@ namespace Elsa.Workflows.Engine.Hosting.Tests;
 
 public sealed partial class EnginePublishedExecuteTests
 {
+    [Trait("Database", "Server")]
     [SkippableFact]
     public async Task PostgreSql_node_answers_unavailable_while_its_database_restarts_and_serves_again_afterwards()
     {

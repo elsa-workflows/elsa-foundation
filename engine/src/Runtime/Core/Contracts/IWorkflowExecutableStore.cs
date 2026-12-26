@@ -28,13 +28,6 @@ public interface IWorkflowExecutableStore
         cancellationToken.IsCancellationRequested ? ValueTask.FromCanceled(cancellationToken) :
             ValueTask.FromException(new NotSupportedException($"{GetType().Name} does not support runtime model material."));
 
-    /// <summary>Pages both material kinds so retention cannot silently overlook a model artifact.</summary>
-    /// <remarks>Providers retain infrastructure failures as contextual domain persistence exceptions with their original cause.
-    /// Caller-requested cancellation propagates with the caller's token.</remarks>
-    ValueTask<RuntimeStorePage<RuntimeExecutionMaterial>> ListMaterialPageAsync(RuntimeStorePageRequest request, CancellationToken cancellationToken = default) =>
-        cancellationToken.IsCancellationRequested ? ValueTask.FromCanceled<RuntimeStorePage<RuntimeExecutionMaterial>>(cancellationToken) :
-            ValueTask.FromException<RuntimeStorePage<RuntimeExecutionMaterial>>(new NotSupportedException($"{GetType().Name} does not support runtime model material paging."));
-
     /// <summary>The physical material/lease boundary used for provider coordination.</summary>
     /// <remarks>Returns this store unless an explicitly cooperating decorator forwards every material mutation,
     /// lease and deletion-guard operation unchanged to another boundary. Resolving it performs no I/O. Normal reads and writes must still use

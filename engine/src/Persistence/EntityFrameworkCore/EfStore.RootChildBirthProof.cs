@@ -1,5 +1,6 @@
 using Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore;
 using Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.Entities;
+using Elsa.Persistence.Core;
 using Elsa.Workflows.Engine.Actors;
 using Microsoft.EntityFrameworkCore;
 using Contract = Elsa.Workflows.Engine.Contracts;
@@ -30,7 +31,7 @@ public sealed partial class EfStore
                 return FoundationChildBirthProof.BirthRetired;
             return fenced && !await births.AnyAsync(token) ? FoundationChildBirthProof.IssuanceFencedAbsent : FoundationChildBirthProof.Unresolved;
         }
-        catch (Exception error) when (!token.IsCancellationRequested && EngineDialect.IsUnavailable(error))
+        catch (Exception error) when (!token.IsCancellationRequested && DatabaseFailures.IsTemporary(error))
         {
             return FoundationChildBirthProof.Unresolved;
         }

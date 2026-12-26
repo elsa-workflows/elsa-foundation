@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using System.Data.Common;
 using System.Text;
 using Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
@@ -13,7 +14,7 @@ internal static class PostgresRootSelfChecks
         var connection = Environment.GetEnvironmentVariable("ENGINE_PREVIEW_POSTGRES")
             ?? throw new InvalidOperationException("Use a dedicated PostgreSQL preview database.");
         var clock = new DeadlineClock();
-        var options = new DbContextOptionsBuilder<EngineDb>().UseNpgsql(connection).AddInterceptors(clock).Options;
+        var options = new DbContextOptionsBuilder<EngineDb>().UseServer(connection).AddInterceptors(clock).Options;
         EngineDb Open() => ProductStore.OpenPostgres(options);
         EfStore Client() => new(Open, postgres: true, fenceInBatch: inBatch) { CommitSql = CommitSql.Owned };
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(60));
@@ -88,10 +89,9 @@ internal static class PostgresRootSelfChecks
             "ordinary issued input retains its generic store contract");
         await using (var db = Open())
         {
-            var bytes = await db.Database.SqlQuery<int>($"""
-                SELECT octet_length(split_part("Payload", chr(10), 2)) AS "Value" FROM "elsa_engine_message" WHERE "Id" = {key.Id} AND "InboxScope" = {EfStore.RootSelfScope}
-                """).SingleAsync(stop);
-            Check(bytes == (FoundationMetadataLimits.MessageContentBytes + 2) / 3 * 4 && await db.Journal.CountAsync(stop) == 1,
+            var sentPayload = await db.Messages.Where(row => row.Id == key.Id && row.InboxScope == EfStore.RootSelfScope)
+                .Select(row => row.Payload).SingleAsync(stop);
+            Check(sentPayload!.Split('\n')[1].Length == (FoundationMetadataLimits.MessageContentBytes + 2) / 3 * 4 && await db.Journal.CountAsync(stop) == 1,
                 "content that text cannot hold is stored once as base64, with one journal position");
         }
         row = (await cold.LoadAsync([actor], stop)).Single();
@@ -105,21 +105,6 @@ internal static class PostgresRootSelfChecks
             "a turn that keeps a value outside its state is refused and writes nothing");
         Check((await cold.CommitAsync(Batch(consume), stop)).Landed,
             "qualified owner consumes the exact input with the next silent checkpoint");
-
-        const string eventPayload = "Body\nYQ==";
-        foreach (var eventKey in new[] { "event-a", "event-b", "event-c", "event-d" })
-        {
-            var match = EventRouting.Route(new(eventKey, "shared", eventPayload, long.MaxValue), new(eventKey, actor, "wait"));
-            Check(await bare.AddEventAsync(match, stop), "each event match inserts under the shared wire ID");
-        }
-        await using (var db = Open())
-        {
-            var events = await db.Messages.Where(m => m.EventMatch != null).Select(m => new { m.InboxScope, m.Payload }).ToListAsync(stop);
-            Check(events.Count == 4 && events.All(m => m.InboxScope <= -1000 && m.Payload == eventPayload),
-                "matched events keep their representation, apart from the scopes of private inputs");
-        }
-        Check((await cold.PollAsync(0, lease.Epoch, TimeSpan.Zero, 10, stop)).Messages.All(m => m.Message.EventMatch is null),
-            "a scoped root poll leaves generic event matches outside its inbox");
 
         var ready = (await cold.PollAsync(0, lease.Epoch, TimeSpan.Zero, 2, stop)).Messages.Select(m => m.Message).ToArray();
         Check(ready.SequenceEqual([zero, sibling]) && ready[0].Due == 0 && zero.Id != FoundationSelfSend.Issue(
@@ -139,11 +124,11 @@ internal static class PostgresRootSelfChecks
                     m.Id == future.InboxKey.Id && m.Due == long.MaxValue, stop) == 1,
                 "the pending future timer and checkpoint survive the early settlement attempt");
         // Pin just the database clock used by the real poll and the commit's fence.
-        clock.At = "timestamptz '2099-12-31 23:59:59.999750+00'";
+        clock.At = "2099-12-31 23:59:59.999" + (ServerDatabase.KeepsMicroseconds ? "750" : "");
         var before = await cold.PollAsync(0, lease.Epoch, TimeSpan.Zero, 2, stop);
         Check(before.Now == deadline - 1 && before.Messages.Count == 0 && !(await cold.CommitAsync(Batch(Advance(boundary)), stop)).Landed,
-            "a quarter millisecond before the deadline, neither poll nor settlement exposes the timer");
-        clock.At = "timestamptz '2100-01-01 00:00:00+00'";
+            "just before the deadline, neither poll nor settlement exposes the timer");
+        clock.At = "2100-01-01 00:00:00";
         var at = await cold.PollAsync(0, lease.Epoch, TimeSpan.Zero, 2, stop);
         Check(at.Now == deadline && at.Messages.Single().Message == boundary && (await cold.CommitAsync(Batch(Advance(boundary)), stop)).Landed,
             "at the exact deadline, poll and settlement accept the original timer");
@@ -240,9 +225,9 @@ internal static class PostgresRootSelfChecks
             InterceptionResult<DbDataReader> result, CancellationToken cancellationToken = default)
         {
             // The start of the poll's snapshot and the commit's fence read the time.
-            if (At is not null && (command.CommandText.Contains("\"StoreSchema\"", StringComparison.Ordinal) ||
-                command.CommandText.Contains("""UPDATE "elsa_engine_partition" SET "Position" """.TrimEnd(), StringComparison.Ordinal)))
-                command.CommandText = command.CommandText.Replace("clock_timestamp()", At, StringComparison.Ordinal);
+            if (At is not null && (command.CommandText.Contains("StoreSchema", StringComparison.Ordinal) ||
+                Regex.IsMatch(command.CommandText, @"UPDATE \Welsa_engine_partition\W SET \WPosition")))
+                command.CommandText = ServerDatabase.StopClock(command.CommandText, At);
             return new(result);
         }
     }

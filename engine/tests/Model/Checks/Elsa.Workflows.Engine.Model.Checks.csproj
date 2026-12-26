@@ -3,7 +3,6 @@
     <OutputType>Exe</OutputType>
     <RootNamespace>Elsa.Workflows.Engine.Model.Checks</RootNamespace>
     <AssemblyName>Elsa.Workflows.Engine.Model.Checks</AssemblyName>
-    <InvariantGlobalization>true</InvariantGlobalization>
     <NoWarn>$(NoWarn);EF1002</NoWarn>
   </PropertyGroup>
   <ItemGroup>

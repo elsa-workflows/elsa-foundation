@@ -41,10 +41,7 @@ internal sealed partial class EfRuntimeIngressDeliveryStore(RuntimeDbContext con
                 !ReferenceEquals(authority.Context, context) || executables.GetMaterialStore() is not EfWorkflowExecutableStore material ||
                 !ReferenceEquals(material.Context, context) || references is not EfWorkflowExecutableSourceReferenceStore sourceReferences ||
                 !ReferenceEquals(sourceReferences.Context, context) || !context.Database.IsRelational() ||
-                !RuntimeSchemaWriteVersion.SupportsIngress(context)) return false;
-            if (preparedStarts is null || recipients is null ||
-                context.Database.ProviderName is not ("Microsoft.EntityFrameworkCore.Sqlite" or "Npgsql.EntityFrameworkCore.PostgreSQL"))
-                return false;
+                !RuntimeSchemaWriteVersion.SupportsIngress(context) || preparedStarts is null || recipients is null) return false;
             var scope = access.Current.RequireScope();
             return sourceStore.Uses(context, scope) && authority.AccessContext.RequireScope() == scope &&
                    material.AccessContext.RequireScope() == scope && sourceReferences.AccessContext.RequireScope() == scope;

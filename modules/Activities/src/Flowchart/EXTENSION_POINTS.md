@@ -5,7 +5,8 @@ This module has no contributor interfaces. Gateway behaviour is chosen per node 
 
 ## Activity-owned structure contracts
 
-This module also exposes these activity-owned contracts:
+This module also exposes these activity-owned contracts. The payload's types are the graph engine's
+(`Elsa.Workflows.Runtime.Graph.Models`):
 
 - `Flowchart.Activities` child slot
 - `elsa.flowchart.structure` structure payload with schema version `1.0.0`

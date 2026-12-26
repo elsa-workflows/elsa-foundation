@@ -1,12 +1,11 @@
 using System.Text.Json;
-using Elsa.Activities.Flowchart.Models;
 using Elsa.Workflows.Runtime.Core.Contracts;
 using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Workflows.Runtime.Graph.Internal;
 using Elsa.Workflows.Runtime.Graph.Internal.Policies;
+using Elsa.Workflows.Runtime.Graph.Models;
 using Microsoft.Extensions.DependencyInjection;
 using FlowchartActivity = Elsa.Activities.Flowchart.Activities.Flowchart;
-using Graph = Elsa.Workflows.Runtime.Graph.Models;
 using GraphException = Elsa.Workflows.Runtime.Graph.Exceptions.FlowchartExecutionException;
 
 namespace Elsa.Activities.Flowchart.Internal;
@@ -45,7 +44,7 @@ public sealed class FlowchartStartEntryProvider(
             throw new StructuralPreparationException(composite.ExecutableNodeId,
                 $"The start node '{start}' has an inbound connection while another activity has none, and this host would start at that one. Start at an activity no connection leads to.");
 
-        var policies = new Dictionary<string, Graph.FlowchartNodeMetadata>(StringComparer.Ordinal);
+        var policies = new Dictionary<string, FlowchartNodeMetadata>(StringComparer.Ordinal);
         foreach (var (child, metadata) in source.NodeMetadata)
         {
             if (metadata.PolicyKind is not { Length: > 0 } policy) continue;
@@ -53,13 +52,13 @@ public sealed class FlowchartStartEntryProvider(
                 FlowchartPolicyKinds.InclusiveFork or FlowchartPolicyKinds.InclusiveJoin or FlowchartPolicyKinds.FirstWins or FlowchartPolicyKinds.Merge))
                 throw new StructuralPreparationException(child,
                     $"The Flowchart policy '{policy}' does not run on this host. Choose a gateway this host runs, or none.");
-            policies.Add(child, new Graph.FlowchartNodeMetadata(policy));
+            policies.Add(child, new FlowchartNodeMetadata(policy));
         }
 
         // Owning modules declare the independent roots that participate in static loop classification.
         var graphChildren = children.Select(child => new Elsa.Workflows.Runtime.Graph.FlowchartNode(child.ExecutableNodeId,
             !targets.Contains(child.ExecutableNodeId) && _independentEntries.Contains(child.ActivityType))).ToArray();
-        var structure = new Graph.FlowchartStructure(connections, start, policies);
+        var structure = new FlowchartStructure(connections, start, policies);
         var graph = Validated(composite, graphChildren, structure);
         return new StructuralPreparation(
             JsonSerializer.SerializeToElement(new FlowchartActivity.RuntimeGraph(graphChildren, structure), FlowchartActivity.CheckpointJson),
@@ -67,7 +66,7 @@ public sealed class FlowchartStartEntryProvider(
     }
 
     // The engine refuses such a graph when a run reaches it. Publication tells the author before that.
-    private static FlowchartGraph Validated(ExecutableNode composite, IReadOnlyList<Elsa.Workflows.Runtime.Graph.FlowchartNode> children, Graph.FlowchartStructure structure)
+    private static FlowchartGraph Validated(ExecutableNode composite, IReadOnlyList<Elsa.Workflows.Runtime.Graph.FlowchartNode> children, FlowchartStructure structure)
     {
         try
         {
@@ -108,7 +107,8 @@ public sealed class FlowchartStartEntryProvider(
     private static IReadOnlyList<ExecutableNode> Children(ExecutableNode composite) =>
         composite.ChildSlots.SingleOrDefault(slot => slot.Name == FlowchartActivity.ActivitiesSlotName)?.Activities.ToArray() ?? [];
 
-    private static Graph.FlowchartConnection[] Connections(FlowchartStructure source) =>
-        [.. source.Connections.Select(connection => new Graph.FlowchartConnection(
+    // A run knows a connection by its endpoints, not by its authored id.
+    private static FlowchartConnection[] Connections(FlowchartStructure source) =>
+        [.. source.Connections.Select(connection => new FlowchartConnection(
             new(connection.Source.NodeId, connection.Source.Port), new(connection.Target.NodeId)))];
 }

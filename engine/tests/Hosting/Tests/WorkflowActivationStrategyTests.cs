@@ -7,6 +7,8 @@ using Elsa.Activities.DispatchWorkflow.Design;
 using Elsa.Activities.DispatchWorkflow.Runtime.Constants;
 using Elsa.Activities.Http;
 using Elsa.Activities.Primitives;
+using Elsa.Workflows.Engine.Hosting;
+using Elsa.Workflows.Runtime.Hosting;
 using Elsa.Persistence.Core.Extensions;
 using Elsa.Persistence.Core.Models;
 using Elsa.Workflows.Runtime.Api.Models;
@@ -14,8 +16,6 @@ using Elsa.Workflows.Runtime.Core.Contracts;
 using Elsa.Workflows.Runtime.Core.Exceptions;
 using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Workflows.Engine.Serving.ActivationStrategies;
-using Elsa.Workflows.Engine.Hosting;
-using Elsa.Workflows.Runtime.Hosting;
 using Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore;
 using Elsa.Workflows.Runtime.Services.Executables;
 using Elsa.Workflows.Engine.Contracts;
@@ -39,10 +39,11 @@ public sealed class WorkflowActivationStrategyTests
     [Fact]
     public Task A_singleton_has_one_active_run_on_Sqlite() => CheckSingletonAsync(postgres: false);
 
+    [Trait("Database", "Server")]
     [SkippableFact]
     public Task A_singleton_has_one_active_run_on_PostgreSql()
     {
-        PostgresTestDatabase.RequireServer();
+        ServerTestDatabase.RequireServer();
         return CheckSingletonAsync(postgres: true);
     }
 
@@ -74,10 +75,11 @@ public sealed class WorkflowActivationStrategyTests
     [Fact]
     public Task Deleting_a_run_deletes_its_claim_on_Sqlite() => CheckDeletionAsync(postgres: false);
 
+    [Trait("Database", "Server")]
     [SkippableFact]
     public Task Deleting_a_run_deletes_its_claim_on_PostgreSql()
     {
-        PostgresTestDatabase.RequireServer();
+        ServerTestDatabase.RequireServer();
         return CheckDeletionAsync(postgres: true);
     }
 
@@ -124,10 +126,11 @@ public sealed class WorkflowActivationStrategyTests
     [Fact]
     public Task An_HTTP_request_that_would_start_a_second_run_is_refused_on_Sqlite() => CheckRequestsAsync(postgres: false);
 
+    [Trait("Database", "Server")]
     [SkippableFact]
     public Task An_HTTP_request_that_would_start_a_second_run_is_refused_on_PostgreSql()
     {
-        PostgresTestDatabase.RequireServer();
+        ServerTestDatabase.RequireServer();
         return CheckRequestsAsync(postgres: true);
     }
 
@@ -149,10 +152,11 @@ public sealed class WorkflowActivationStrategyTests
     [Fact]
     public Task A_schedule_skips_the_times_at_which_a_run_is_active_on_Sqlite() => CheckScheduleAsync(postgres: false);
 
+    [Trait("Database", "Server")]
     [SkippableFact]
     public Task A_schedule_skips_the_times_at_which_a_run_is_active_on_PostgreSql()
     {
-        PostgresTestDatabase.RequireServer();
+        ServerTestDatabase.RequireServer();
         return CheckScheduleAsync(postgres: true);
     }
 
@@ -176,10 +180,11 @@ public sealed class WorkflowActivationStrategyTests
     [Fact]
     public Task An_event_does_not_start_a_second_run_on_Sqlite() => CheckEventsAsync(postgres: false);
 
+    [Trait("Database", "Server")]
     [SkippableFact]
     public Task An_event_does_not_start_a_second_run_on_PostgreSql()
     {
-        PostgresTestDatabase.RequireServer();
+        ServerTestDatabase.RequireServer();
         return CheckEventsAsync(postgres: true);
     }
 
@@ -226,10 +231,11 @@ public sealed class WorkflowActivationStrategyTests
     [Fact]
     public Task A_workflow_that_another_one_starts_ends_when_a_run_is_active_on_Sqlite() => CheckChildrenAsync(postgres: false);
 
+    [Trait("Database", "Server")]
     [SkippableFact]
     public Task A_workflow_that_another_one_starts_ends_when_a_run_is_active_on_PostgreSql()
     {
-        PostgresTestDatabase.RequireServer();
+        ServerTestDatabase.RequireServer();
         return CheckChildrenAsync(postgres: true);
     }
 
@@ -265,10 +271,11 @@ public sealed class WorkflowActivationStrategyTests
     [Fact]
     public Task Only_one_of_the_workflows_that_start_together_runs_on_Sqlite() => CheckBulkAsync(postgres: false);
 
+    [Trait("Database", "Server")]
     [SkippableFact]
     public Task Only_one_of_the_workflows_that_start_together_runs_on_PostgreSql()
     {
-        PostgresTestDatabase.RequireServer();
+        ServerTestDatabase.RequireServer();
         return CheckBulkAsync(postgres: true);
     }
 
@@ -289,10 +296,11 @@ public sealed class WorkflowActivationStrategyTests
     [Fact]
     public Task A_run_can_claim_its_key_again_and_others_wait_for_its_end_on_Sqlite() => CheckClaimsAsync(postgres: false);
 
+    [Trait("Database", "Server")]
     [SkippableFact]
     public Task A_run_can_claim_its_key_again_and_others_wait_for_its_end_on_PostgreSql()
     {
-        PostgresTestDatabase.RequireServer();
+        ServerTestDatabase.RequireServer();
         return CheckClaimsAsync(postgres: true);
     }
 
@@ -400,7 +408,7 @@ public sealed class WorkflowActivationStrategyTests
             services.AddLogging(builder => builder.AddSimpleConsole().SetMinimumLevel(LogLevel.Warning));
             EngineRuntimeFixture.Add(services, stores.Provider, stores.Runtime);
             new WorkflowsRuntimeHostingFeature
-                { Provider = stores.Provider, SqlitePath = stores.FoundationPath, PostgresConnectionString = stores.Foundation }.ConfigureServices(services);
+                { Provider = stores.Provider, SqlitePath = stores.FoundationPath, ConnectionString = stores.Foundation }.ConfigureServices(services);
             var engine = new WorkflowsEngineFeature();
             engine.ConfigureServices(services);
             new Elsa.Http.HttpFeature().ConfigureServices(services);
@@ -546,11 +554,11 @@ public sealed class WorkflowActivationStrategyTests
         internal async Task<long> CountAsync(string table)
         {
             await using DbConnection connection = _stores.Foundation is { } postgres
-                ? new NpgsqlConnection(postgres) : new SqliteConnection($"Data Source={_stores.FoundationPath};Pooling=False");
+                ? ServerTestDatabase.Connect(postgres) : new SqliteConnection($"Data Source={_stores.FoundationPath};Pooling=False");
             await connection.OpenAsync(_deadline.Token);
             await using var command = connection.CreateCommand();
             command.CommandText = $"SELECT count(*) FROM \"{table}\"";
-            return (long)(await command.ExecuteScalarAsync(_deadline.Token))!;
+            return Convert.ToInt64(await command.ExecuteScalarAsync(_deadline.Token));
         }
 
         private ValueTask<AsyncServiceScope> OpenScopeAsync() => _services.GetRequiredService<IServiceScopeFactory>().CreateAsyncScopeAsync(Scope);

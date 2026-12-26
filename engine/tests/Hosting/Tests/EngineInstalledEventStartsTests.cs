@@ -60,30 +60,33 @@ public sealed class EngineInstalledEventStartsTests
     [Fact]
     public Task Sqlite_retains_an_accepted_Event_start_through_republish_and_restart() => RunAsync(false);
 
+    [Trait("Database", "Server")]
     [SkippableFact]
     public Task Postgres_retains_an_accepted_Event_start_through_republish_and_restart()
     {
-        PostgresTestDatabase.RequireServer();
+        ServerTestDatabase.RequireServer();
         return RunAsync(true);
     }
 
     [Fact]
     public Task Sqlite_commits_an_Ephemeral_publisher_and_its_first_Event_together() => RunAsync(false, shipped: true);
 
+    [Trait("Database", "Server")]
     [SkippableFact]
     public Task Postgres_commits_an_Ephemeral_publisher_and_its_first_Event_together()
     {
-        PostgresTestDatabase.RequireServer();
+        ServerTestDatabase.RequireServer();
         return RunAsync(true, shipped: true);
     }
 
     [Fact]
     public Task Sqlite_preserves_protected_Event_start_authority_through_reopen() => RunAsync(false, shipped: true, publicEventHost: true);
 
+    [Trait("Database", "Server")]
     [SkippableFact]
     public Task Postgres_preserves_protected_Event_start_authority_through_reopen()
     {
-        PostgresTestDatabase.RequireServer();
+        ServerTestDatabase.RequireServer();
         return RunAsync(true, shipped: true, publicEventHost: true);
     }
 
@@ -105,10 +108,11 @@ public sealed class EngineInstalledEventStartsTests
     public Task Sqlite_registered_Event_retains_correlation_locality_and_passive_deadline() =>
         RunAsync(false, shipped: true, registeredEvents: true);
 
+    [Trait("Database", "Server")]
     [SkippableFact]
     public Task Postgres_registered_Event_retains_correlation_locality_and_passive_deadline()
     {
-        PostgresTestDatabase.RequireServer();
+        ServerTestDatabase.RequireServer();
         return RunAsync(true, shipped: true, registeredEvents: true);
     }
 
@@ -120,10 +124,11 @@ public sealed class EngineInstalledEventStartsTests
     public Task Sqlite_recurring_events_resume_waits_and_start_later_publications_through_reopen() =>
         RunAsync(false, shipped: true, recurringEvents: true);
 
+    [Trait("Database", "Server")]
     [SkippableFact]
     public Task Postgres_recurring_events_resume_waits_and_start_later_publications_through_reopen()
     {
-        PostgresTestDatabase.RequireServer();
+        ServerTestDatabase.RequireServer();
         return RunAsync(true, shipped: true, recurringEvents: true);
     }
 
@@ -131,10 +136,11 @@ public sealed class EngineInstalledEventStartsTests
     public Task Sqlite_public_Event_publish_resumes_waits_and_starts_pinned_subscribers() =>
         RunAsync(false, shipped: true, publicPublish: true);
 
+    [Trait("Database", "Server")]
     [SkippableFact]
     public Task Postgres_public_Event_publish_resumes_waits_and_starts_pinned_subscribers()
     {
-        PostgresTestDatabase.RequireServer();
+        ServerTestDatabase.RequireServer();
         return RunAsync(true, shipped: true, publicPublish: true);
     }
 
@@ -1125,7 +1131,7 @@ public sealed class EngineInstalledEventStartsTests
 
                 async Task<Dictionary<string, (string Delivery, long Due)>> ReadTimersAsync(Contract.IActorReads reads)
                 {
-                    await using System.Data.Common.DbConnection db = postgres ? new NpgsqlConnection(foundation) :
+                    await using System.Data.Common.DbConnection db = postgres ? ServerTestDatabase.Connect(foundation) :
                         new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = path, Mode = SqliteOpenMode.ReadOnly }.ToString());
                     await db.OpenAsync(token);
                     await using var read = db.CreateCommand();
@@ -1133,8 +1139,12 @@ public sealed class EngineInstalledEventStartsTests
                         SELECT s."Reference", m."Id", m."Due" FROM "elsa_engine_schedule" s
                         JOIN "elsa_engine_root" b ON b."Reference" = s."Reference" AND b."Tenant" = s."Tenant"
                         JOIN "elsa_engine_message" m ON m."Target" = b."Actor" AND m."Partition" = b."Partition"
-                        WHERE s."Tenant" = @tenant AND m."Due" > 0 AND NOT m."Done"
+                        WHERE s."Tenant" = @tenant AND m."Due" > 0 AND m."Done" = @done
                         """;
+                    var done = read.CreateParameter();
+                    done.ParameterName = "done";
+                    done.Value = false;
+                    read.Parameters.Add(done);
                     var tenant = read.CreateParameter();
                     tenant.ParameterName = "tenant";
                     tenant.Value = Tenant.Tenant;
@@ -1321,14 +1331,14 @@ public sealed class EngineInstalledEventStartsTests
 
                 async Task<long> ReadCountAsync(string id, bool matched)
                 {
-                    await using System.Data.Common.DbConnection db = postgres ? new NpgsqlConnection(foundation) :
+                    await using System.Data.Common.DbConnection db = postgres ? ServerTestDatabase.Connect(foundation) :
                         new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = path, Mode = SqliteOpenMode.ReadOnly }.ToString());
                     await db.OpenAsync(token);
                     await using var command = db.CreateCommand();
                     command.CommandText = matched ? """
                         SELECT count(*) FROM "elsa_engine_event_publication" p
                         JOIN "elsa_engine_event_dispatch" d ON d."Occurrence" = p."Occurrence"
-                        WHERE p."EventId" = @id AND d."Status" = 1 AND d."LiveComplete"
+                        WHERE p."EventId" = @id AND d."Status" = 1 AND d."LiveComplete" = @complete
                         """ : """
                         SELECT count(*) FROM "elsa_engine_event_publication" p
                         JOIN "elsa_engine_event_start_page" s ON s."Occurrence" = p."Occurrence"
@@ -1338,6 +1348,13 @@ public sealed class EngineInstalledEventStartsTests
                     value.ParameterName = "id";
                     value.Value = JsonSerializer.Serialize(id);
                     command.Parameters.Add(value);
+                    if (matched)
+                    {
+                        var complete = command.CreateParameter();
+                        complete.ParameterName = "complete";
+                        complete.Value = true;
+                        command.Parameters.Add(complete);
+                    }
                     return Convert.ToInt64(await command.ExecuteScalarAsync(token));
                 }
 
@@ -1398,7 +1415,7 @@ public sealed class EngineInstalledEventStartsTests
                 services.AddScoped<UnpublishPublicationSlotRequestHandler>();
                 var api = new WorkflowsRuntimeApiFeature();
                 api.ConfigureServices(services);
-                var hosting = new WorkflowsRuntimeHostingFeature { Provider = provider, SqlitePath = path, PostgresConnectionString = foundation };
+                var hosting = new WorkflowsRuntimeHostingFeature { Provider = provider, SqlitePath = path, ConnectionString = foundation };
                 // A host without stored Event starts refuses them and registers no Event publications.
                 if (priorCapabilities) services.AddSingleton(new RuntimeTriggerCapabilities(false));
                 hosting.ConfigureServices(services);

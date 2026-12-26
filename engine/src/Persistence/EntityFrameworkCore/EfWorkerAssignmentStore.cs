@@ -1,5 +1,6 @@
 using System.Data.Common;
 using System.Linq.Expressions;
+using Elsa.Persistence.EntityFramework;
 using Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore;
 using Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.Entities;
 using Elsa.Workflows.Engine.Actors;
@@ -24,15 +25,14 @@ internal sealed class EfWorkerAssignmentStore(Func<EngineDb> create) : IWorkerAs
         return await work(new EfWorkerAssignmentTransaction(snapshot.Db, snapshot.Engine), token);
     }
 
-    public async Task<T> WriteAsync<T>(Func<IWorkerAssignmentTransaction, CancellationToken, Task<T>> work, CancellationToken token)
-    {
-        await using var store = await StoreTransaction.OpenAsync(create, token);
-        var jobs = new EfWorkerAssignmentTransaction(store.Db, store.Engine);
-        var result = await work(jobs, token);
-        // PostgreSQL waits for the disk to commit row locks, but not to roll them back.
-        if (jobs.HasWritten) await store.CommitAsync(token);
-        return result;
-    }
+    public Task<T> WriteAsync<T>(Func<IWorkerAssignmentTransaction, CancellationToken, Task<T>> work, CancellationToken token) =>
+        StoreTransaction.RunAsync(create, async (store, ct) =>
+        {
+            var jobs = new EfWorkerAssignmentTransaction(store.Db, store.Engine);
+            var result = await work(jobs, ct);
+            store.HasNoChanges = !jobs.HasWritten;
+            return result;
+        }, token);
 }
 
 /// <summary>Background jobs in the open transaction of <paramref name="db"/>.</summary>
@@ -68,27 +68,27 @@ internal sealed class EfWorkerAssignmentTransaction(EngineDb db, EngineDbContext
     }
 
     public Task<(StoredJobActor Actor, StoredWorkerJob Job)?> ReadJobAsync(WorkerJobIdentity job, CancellationToken token) =>
-        ReadJobAsync(job, "", token);
+        ReadJobAsync(job, hint: "", ending: "", token);
 
     public Task<(StoredJobActor Actor, StoredWorkerJob Job)?> HoldJobAsync(WorkerJobIdentity job, CancellationToken token) =>
-        ReadJobAsync(job, _dialect.ForUpdate("i", "a"), token);
+        ReadJobAsync(job, _dialect.HoldHint, _dialect.ForUpdate("i", "a"), token);
 
     // SQL, because one statement has to hold two rows, and EF can't express that.
-    private async Task<(StoredJobActor Actor, StoredWorkerJob Job)?> ReadJobAsync(WorkerJobIdentity job, string hold, CancellationToken token)
+    private async Task<(StoredJobActor Actor, StoredWorkerJob Job)?> ReadJobAsync(WorkerJobIdentity job, string hint, string ending, CancellationToken token)
     {
-        var rows = await engine.Database.SqlQueryRaw<JobRow>($$"""
+        var rows = await engine.Database.SqlQueryRaw<JobRow>(_dialect.Sql($$"""
             SELECT i."Status", i."Retired", i."Suspended", i."ParkAt", i."ParkClearing", i."Header", i."Parent",
                 i."Fault", i."Jobs", b."Reference", b."Fingerprint", b."Creator", b."Executable",
                 a."OriginPartition", a."OriginActor", a."OriginCreation", a."Deadline", a."AttemptNumber", a."FailedAttempts", a."AvailableAt",
-                a."Slot", a."Worker", a."Attempt", a."LeaseUntil", a."EnteredAt", a."PendingResult" IS NOT NULL AS "HasPendingResult", a."ReceiptUntil", a."ReceiptResult"
-            FROM "elsa_engine_actor" i
+                a."Slot", a."Worker", a."Attempt", a."LeaseUntil", a."EnteredAt", CASE WHEN a."PendingResult" IS NULL THEN 0 ELSE 1 END AS "PendingResults", a."ReceiptUntil", a."ReceiptResult"
+            FROM "elsa_engine_actor" i {{hint}}
             JOIN "elsa_engine_root" b ON b."Tenant" = i."Tenant" AND b."Reference" = i."Reference" AND b."Partition" = i."Partition" AND b."Actor" = i."Id"
-            JOIN "elsa_engine_worker_assignment" a ON a."Tenant" = b."Tenant" AND a."Partition" = b."Partition" AND a."Actor" = b."Actor"
+            JOIN "elsa_engine_worker_assignment" a {{hint}} ON a."Tenant" = b."Tenant" AND a."Partition" = b."Partition" AND a."Actor" = b."Actor"
                 AND a."Creation" = b."Creation"
             WHERE a."Tenant" = {0} AND a."Partition" = {1} AND a."Actor" = {2} AND a."Creation" = {3} AND a."Generation" = {4} AND a."JobKey" = {5}
                 AND i."Header" IS NOT NULL
-            {{hold}}
-            """, job.Tenant, job.Partition, job.Actor, job.Creation, job.Generation, DurableKeyJson.Write(job.Key)).ToArrayAsync(token);
+            {{ending}}
+            """), job.Tenant, job.Partition, job.Actor, job.Creation, job.Generation, DurableKeyJson.Write(job.Key)).ToArrayAsync(token);
         return rows is [var row] ? row.Decode(job) : null;
     }
 
@@ -125,7 +125,7 @@ internal sealed class EfWorkerAssignmentTransaction(EngineDb db, EngineDbContext
             return true;
         }
         // The slot is the only unique key that this changes.
-        catch (DbException error) when (_dialect.IsDuplicateKey(error)) { return false; }
+        catch (DbException error) when (EfRelationalExceptionClassifier.IsUniqueConstraintViolation(error)) { return false; }
     }
 
     public Task EnterAsync(WorkerJobIdentity job, long at, CancellationToken token) =>
@@ -325,7 +325,8 @@ internal sealed class EfWorkerAssignmentTransaction(EngineDb db, EngineDbContext
         public required string? Attempt { get; init; }
         public required long? LeaseUntil { get; init; }
         public required long? EnteredAt { get; init; }
-        public required bool HasPendingResult { get; init; }
+        /// <summary>0 or 1, because not every database can select a condition.</summary>
+        public required int PendingResults { get; init; }
         public required long? ReceiptUntil { get; init; }
         public required byte[]? ReceiptResult { get; init; }
 
@@ -338,7 +339,7 @@ internal sealed class EfWorkerAssignmentTransaction(EngineDb db, EngineDbContext
                     Reference, Fingerprint, Generated: Executable is null && Creator == "root:" + job.Actor, header.Model, header.TypeData, header.Labels,
                     Parent, Fault, Jobs),
                 new(new(job.Tenant, OriginPartition, OriginActor, OriginCreation), Deadline, AttemptNumber, FailedAttempts, AvailableAt, Slot, Worker, Attempt,
-                    LeaseUntil, EnteredAt, HasPendingResult, ReceiptUntil is { } until ? new(until, ReceiptResult!) : null));
+                    LeaseUntil, EnteredAt, PendingResults != 0, ReceiptUntil is { } until ? new(until, ReceiptResult!) : null));
         }
     }
 

@@ -77,6 +77,8 @@ export async function activationStrategyJourney(page: Page, info: TestInfo, capt
   await expect.poll(() => runStatus(path => page.request.fetch(base + path), active), { timeout: 30_000 }).toBe("Running");
   const refused = await start();
   expect(refused.status()).toBe(409);
+  // The browser drops the answer once the page navigates.
+  const refusalAnswer = await refused.json();
   const refusal = page.getByText(`run ${active} has not ended`);
   await expect(refusal).toBeVisible();
   expect(await refusal.evaluate(element => element.scrollWidth <= element.clientWidth), "The run id stays inside the message").toBe(true);
@@ -110,6 +112,6 @@ export async function activationStrategyJourney(page: Page, info: TestInfo, capt
   }
   expect((await startWith("order-42")).status(), "The same order is still active").toBe(409);
   await attachActivityDataJson(info, "activation-strategy.json", {
-    sourceSha: process.env.UX_SOURCE_SHA, project: info.project.name, active, refusal: await refused.json()
+    sourceSha: process.env.UX_SOURCE_SHA, project: info.project.name, active, refusal: refusalAnswer
   });
 }

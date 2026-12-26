@@ -18,12 +18,12 @@ internal static class PostgresChildWorkflowChecks
         var token = deadline.Token;
         const string node = "child-workflow-check";
         const string creatorFaultChild = "creator-fault-child";
-        var options = new DbContextOptionsBuilder<EngineDb>().UseNpgsql(
+        var options = new DbContextOptionsBuilder<EngineDb>().UseServer(
             Environment.GetEnvironmentVariable("ENGINE_PREVIEW_POSTGRES") ??
             throw new InvalidOperationException("Supply an empty dedicated PostgreSQL fixture.")).Options;
         EngineDb Open() => PostgresPreviewHosting.CreateShippedContext(options, Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor.ActorType);
         await using (var empty = Open())
-            Check(await PostgresFixtureDatabase.IsEmptyAsync(empty, token), "the fixture is empty");
+            Check(await ServerDatabase.IsEmptyAsync(empty, token), "the fixture is empty");
 
         var store = new EfStore(Open, postgres: true);
         await ProductStore.PrepareAsync(Open, token, Defaults.ServerPartitions);
@@ -87,7 +87,7 @@ internal static class PostgresChildWorkflowChecks
                 .Any(item => item.Header.Ref == childReference && item.Header.Parent == reference),
             "point and list reads expose the tenant-bound exact parent reference");
         var parentPlans = new ParentReferenceReadChecks.Observation(postgres: true);
-        var plannedOptions = new DbContextOptionsBuilder<EngineDb>().UseNpgsql(
+        var plannedOptions = new DbContextOptionsBuilder<EngineDb>().UseServer(
             Environment.GetEnvironmentVariable("ENGINE_PREVIEW_POSTGRES")!).AddInterceptors(parentPlans).Options;
         var parentProbe = new EfStore(() => PostgresPreviewHosting.CreateShippedContext(plannedOptions,
             Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor.ActorType), postgres: true);

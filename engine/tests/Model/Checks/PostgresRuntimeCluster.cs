@@ -21,7 +21,7 @@ internal static class PostgresRuntimeCluster
         var factory = Database();
         await using (var db = factory())
         {
-            if (!await PostgresFixtureDatabase.IsEmptyAsync(db, token))
+            if (!await ServerDatabase.IsEmptyAsync(db, token))
             {
                 Console.Error.WriteLine("Choose an empty PostgreSQL database dedicated to this fixture.");
                 return 2;
@@ -184,7 +184,7 @@ internal static class PostgresRuntimeCluster
 
     private static Func<EngineDb> Database()
     {
-        var options = new DbContextOptionsBuilder<EngineDb>().UseNpgsql(Connection()).Options;
+        var options = new DbContextOptionsBuilder<EngineDb>().UseServer(Connection()).Options;
         return () => new EngineDb(options);
     }
 

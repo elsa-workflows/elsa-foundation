@@ -21,9 +21,9 @@ public abstract class EngineDbContext(DbContextOptions options) : DbContext(opti
         modelBuilder.HasElsaDefaultSchema(this);
         modelBuilder.ApplyConfigurationsFromAssembly(typeof(EngineDbContext).Assembly);
         modelBuilder.MapSchemaFinalization(EngineEfModule.HistoryModuleName);
+        modelBuilder.HasDbFunction(() => ByteCount("")).HasName("octet_length").IsBuiltIn();
         ConfigureProvider(modelBuilder);
         modelBuilder.IndexSchemaVersionStamps();
-        modelBuilder.HasDbFunction(() => ByteCount("")).HasName("octet_length").IsBuiltIn();
     }
 
     /// <summary>In a query, how many bytes <paramref name="text"/> takes in UTF-8.</summary>

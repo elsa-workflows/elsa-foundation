@@ -81,8 +81,11 @@ export async function activityValidationReportingJourney(page: Page, info: TestI
   const source = page.locator('.ad-output-value-source[data-output-reference-key="second"]');
   await expect(source).toBeFocused();
   await capture(page, info, "output-focused");
+  // The button waits for the expression types.
+  const chooseValue = source.getByRole("button", { name: "Choose value", exact: true });
+  await expect(chooseValue).toBeEnabled();
   await page.keyboard.press("Tab");
-  await expect(source.getByRole("button", { name: "Choose value", exact: true })).toBeFocused();
+  await expect(chooseValue).toBeFocused();
 
   // Publishing leads to the same issue and asks the server for nothing.
   let reviews = 0;

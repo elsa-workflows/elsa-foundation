@@ -1,0 +1,49 @@
+# SQL Server and MySQL
+
+Elsa runs on one SQL Server or MySQL database, with any number of hosts, in the same way as on PostgreSQL. It is tested with SQL Server 2022 and MySQL 8.4.
+
+## Select the database
+
+Name the provider and the connection once, for every module of the host, and give the workflow engine the same provider:
+
+```json
+"ConnectionStrings": { "Elsa": "<connection string>" },
+"Elsa": { "Persistence": { "EntityFramework": { "Provider": "SqlServer" } } }
+```
+
+```json
+"WorkflowsRuntimeHosting": { "Provider": "SqlServer" }
+```
+
+For MySQL, write `MySql` in both places. In an app of your own, call [`UseSqlServer` or `UseMySql`](../hosts/src/Hosting/Elsa.Hosting/README.md) instead.
+
+The engine then shares the connection of the Runtime store. The [settings of the engine](postgresql-tuning.md#defaults), such as `AtomicAdmission` and `JobsPerHost`, have the same names, defaults and effects as on PostgreSQL. The Npgsql settings on that page do not apply.
+
+## SQL Server
+
+Create the database yourself, and turn on two settings:
+
+```sql
+CREATE DATABASE [elsa];
+ALTER DATABASE [elsa] SET READ_COMMITTED_SNAPSHOT ON;
+ALTER DATABASE [elsa] SET ALLOW_SNAPSHOT_ISOLATION ON;
+```
+
+Without the first one, readers and writers of the engine wait for each other. Without the second one, the engine cannot read several tables as of one moment. The database may hold other applications too, so Elsa never changes these settings. A host refuses to start when one is off or when the database does not exist, and names the commands to run. Run them while nothing else uses the database.
+
+To put Elsa's tables in a [schema of their own](../foundation/Persistence/src/EntityFramework/README.md#putting-elsa-in-its-own-schema-operator-setting), connect as a user whose default schema is that schema. A connection string cannot name a schema on SQL Server, so the host refuses a user with another default schema.
+
+## MySQL
+
+- Create the database yourself with `CREATE DATABASE elsa;`. Elsa needs no special settings in it.
+- Keep `max_allowed_packet` at its default of 64 MB or higher. The state of one workflow run can be 16 MB.
+- A schema of its own is refused, because a schema is a database on MySQL.
+- The [token store of Elsa's own sign-in](reference/identity-configuration.md#where-the-token-store-lives) does not support MySQL. Give it a SQL Server or PostgreSQL database, or sign in with an external identity provider.
+
+## When a host disappears
+
+A host that loses its power or its network leaves an open transaction behind, and the hosts that take over its workflows wait until the database ends it. MySQL does that after an idle time of 10 seconds, which Elsa sets on its own connections. SQL Server does it once its own TCP keepalive notices the lost connection, after about 36 seconds.
+
+## How hosts wake each other
+
+PostgreSQL tells a host at once that another host has work for it. SQL Server and MySQL have no such message, so each host reads a small table of signals several times per second. Work that a host makes for itself does not wait for that.
