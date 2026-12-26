@@ -86,6 +86,11 @@ export async function workflowVersionsJourney(page: Page, info: TestInfo, captur
   await expectSaved(page);
   await capture(page, info, "versions-restored");
 
+  await entry(restored.version).click();
+  await expect(history.getByText("Restored from", { exact: true })).toBeVisible();
+  await expect(history.getByRole("definition").filter({ hasText: `Version ${first.version}` })).toBeVisible();
+  await capture(page, info, "versions-restored-details");
+
   await entry(saved.version).click();
   await remove.click();
   const confirmation = page.getByRole("dialog", { name: `Delete version ${saved.version}?`, exact: true });
