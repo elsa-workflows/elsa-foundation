@@ -18,6 +18,6 @@ Observer exceptions retain the existing activation-coordinator failure/recovery 
 
 ## Schema and qualification
 
-Follow [EF migration tooling](../../../../../../tools/ef/README.md) after model changes. This pre-GA module regenerates Initial migrations for all four providers; existing disposable development databases need a fresh installation. Do not infer a production upgrade path.
+The tables are [frozen for 4.0](../../../../../../tools/ef/README.md#the-schema-is-frozen-for-40). A database of a preview can't be upgraded: create it again.
 
 Qualification uses existing SQLite durable tests, shared native-provider scenarios, API contracts and normal-host Studio journeys. Deterministic command/result-size budgets and a large library fixture establish bounded query behavior without reviving retired timing benchmarks. The current program's [validation guide](https://github.com/elsa-workflows/elsa-foundation/blob/0ca147264ba72bca1bfa7b8a6e8aae30e52f418d/specs/1173-workflow-library/quickstart.md) lists the integrated journeys; executed receipts belong on the delivery PR.

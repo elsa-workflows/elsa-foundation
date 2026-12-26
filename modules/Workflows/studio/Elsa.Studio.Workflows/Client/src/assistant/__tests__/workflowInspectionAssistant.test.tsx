@@ -213,6 +213,21 @@ describe("workflow version history context (spec 1193 FR-026)", () => {
     host.unmount();
   });
 
+  it("says which version a restored version came from, also when that version is deleted", async () => {
+    const versions = [
+      { id: "v-2", version: "2.0.0", createdAt: "2026-06-02T00:00:00Z", restoredFromVersion: null },
+      { id: "v-3", version: "3.0.0", createdAt: "2026-06-03T00:00:00Z", restoredFromVersion: "1.0.0" }
+    ];
+    const host = mount();
+    host.render(<WorkflowVersionHistory definitionId="d-1" versions={versions} loadVersion={async id => versionDetails(id, id, `Policy ${id}`)} />);
+    const entry = (version: string) => host.container.querySelector<HTMLButtonElement>(`button[aria-label="Select version ${version}"]`)!;
+    expect(entry("3.0.0").textContent).toContain("Restored from version 1.0.0");
+    expect(entry("2.0.0").textContent).not.toContain("Restored");
+    await click(entry("3.0.0"));
+    await vi.waitFor(() => expect(host.container.querySelector(".wf-version-detail")?.textContent).toContain("Restored fromVersion 1.0.0"));
+    host.unmount();
+  });
+
   it("offers to restore an older version, and to delete it unless it is published", async () => {
     const versions = [1, 2, 3].map(number => ({ id: `v-${number}`, version: `${number}.0.0`, createdAt: `2026-06-0${number}T00:00:00Z` }));
     const actions = { busy: false, restore: vi.fn(async () => "kept" as const), remove: vi.fn(async () => "gone" as const) };

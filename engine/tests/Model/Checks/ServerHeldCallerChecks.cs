@@ -10,7 +10,7 @@ namespace Elsa.Workflows.Engine.Model.Checks;
 
 // K10 (#4229): on the shipped format, a root's output reaches the callers its owner holds for it, whichever turn
 // consumed their delivery, and a Native workflow that ends Faulted commits, its held callers answered with that end, as
-// the in-memory reference's Worker.Release does. One node runs through ServerHostedService with held requests.
+// the in-memory reference's ReplySender.Release does. One node runs through ServerHostedService with held requests.
 internal static class ServerHeldCallerChecks
 {
     private const string Node = "held-callers-node";

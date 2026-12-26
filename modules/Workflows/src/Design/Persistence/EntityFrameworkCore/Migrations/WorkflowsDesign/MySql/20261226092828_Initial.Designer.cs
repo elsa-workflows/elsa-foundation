@@ -11,7 +11,7 @@ using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 namespace Elsa.Workflows.Design.Persistence.EntityFrameworkCore.Migrations.WorkflowsDesign.MySql
 {
     [DbContext(typeof(WorkflowsDesignMySqlDbContext))]
-    [Migration("20261226041252_Initial")]
+    [Migration("20261226092828_Initial")]
     partial class Initial
     {
         /// <inheritdoc />
@@ -614,6 +614,10 @@ namespace Elsa.Workflows.Design.Persistence.EntityFrameworkCore.Migrations.Workf
                     b.Property<DateTime>("LastModifiedAt")
                         .IsConcurrencyToken()
                         .HasColumnType("datetime(6)");
+
+                    b.Property<string>("RestoredFromVersion")
+                        .HasMaxLength(128)
+                        .HasColumnType("varchar(128)");
 
                     b.Property<string>("SchemaVersion")
                         .IsRequired()

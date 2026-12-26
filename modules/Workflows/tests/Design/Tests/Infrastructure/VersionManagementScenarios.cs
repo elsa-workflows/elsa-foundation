@@ -24,6 +24,7 @@ using Elsa.Workflows.Design.Validations.Core.Models;
 using Microsoft.EntityFrameworkCore;
 using Xunit;
 using DeleteEndpoint = Elsa.Workflows.Design.Api.Endpoints.Versions.Delete.Endpoint;
+using ListEndpoint = Elsa.Workflows.Design.Api.Endpoints.Versions.List.Endpoint;
 using PreflightEndpoint = Elsa.Workflows.Design.Api.Endpoints.Drafts.PromotionPreflight.Endpoint;
 using PromoteEndpoint = Elsa.Workflows.Design.Api.Endpoints.Drafts.Promote.Endpoint;
 using RestoreEndpoint = Elsa.Workflows.Design.Api.Endpoints.Versions.Restore.Endpoint;
@@ -83,6 +84,12 @@ internal sealed class VersionManagementScenarios
         Assert.Equal(replaced.Id, (await workflow.RestoreAsync(old, replaceDraftChanges: true, key)).Id);
         Assert.Equal("send-mail", await workflow.ReadDraftAsync());
         Assert.Equal(["1.0.0", "2.0.0", "3.0.0", "4.0.0", "5.0.0"], await workflow.ListVersionsAsync());
+
+        // A restored version keeps saying where it came from after that version is deleted.
+        await workflow.DeleteAsync(old, new Guard(_ => { }));
+        await workflow.SaveDraftAsync(Edited, 10);
+        await workflow.PromoteAsync();
+        Assert.Equal([("2.0.0", null), ("3.0.0", "1.0.0"), ("4.0.0", "2.0.0"), ("5.0.0", "1.0.0"), ("6.0.0", null)], await workflow.ListOriginsAsync());
     }
 
     /// <summary>
@@ -267,6 +274,13 @@ internal sealed class VersionManagementScenarios
     {
         await using var context = _createContext();
         return (await Versions(context).ListByDefinitionAsync(_definitionId)).Select(version => version.Version).Order(StringComparer.Ordinal).ToArray();
+    }
+
+    private async Task<IEnumerable<(string Version, string? RestoredFromVersion)>> ListOriginsAsync()
+    {
+        await using var context = _createContext();
+        return (await new ListEndpoint(Versions(context)).HandleAsync(new(_definitionId), CancellationToken.None))
+            .Select(version => (version.Version, version.RestoredFromVersion)).ToArray();
     }
 
     private EfWorkflowDefinitionVersionStore Versions(WorkflowsDesignDbContext context) =>

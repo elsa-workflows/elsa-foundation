@@ -288,7 +288,7 @@ internal static class ServerRootParkedOperatorChecks
             var heldDue = HostClock.Now + 1_500;
             var heldRequest = await main.HeldSendAsync(root, label + "-input", heldDue);
             // The faulting input is held too: its caller is answered with the Faulted end when the Park
-            // opens (Worker.Release answers a consumed input's route at a non-Running end), and the Park keeps the row Done.
+            // opens (ReplySender.Release answers a consumed input's route at a non-Running end), and the Park keeps the row Done.
             var faultRequest = await main.HeldSendAsync(root, label + "-fail", null, "fail");
             Check(heldRequest is not null && await main.SendAsync(root, "un" + label + "-input", "ordinary", heldDue) &&
                     faultRequest is not null,

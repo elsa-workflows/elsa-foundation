@@ -388,6 +388,7 @@ public sealed class WorkflowLifecycleHandlerTests
             string draftId,
             string? requestedVersion,
             string expectedStateHash,
+            string? restoredFromVersion,
             CancellationToken cancellationToken = default) => Task.FromException<string>(failure);
     }
 

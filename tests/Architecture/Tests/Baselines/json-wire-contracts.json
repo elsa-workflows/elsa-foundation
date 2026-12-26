@@ -1796,7 +1796,7 @@
   "shape|Elsa.Workflows.Design.Api.WorkflowsDesignJsonContext|Elsa.Workflows.Design.Core.Models.ScriptVariableRenameFlag": "10ba064525d9ee7fa5473f878a1533af8257d8046f03f1347ddc1f600b6322b9",
   "shape|Elsa.Workflows.Design.Api.WorkflowsDesignJsonContext|Elsa.Workflows.Design.Core.Models.ScriptVariableRenameFlagReason": "92e522a09a89e56ac9b4c78bd2641a6b5f008ce03e370f9eca3e442c393f8105",
   "shape|Elsa.Workflows.Design.Api.WorkflowsDesignJsonContext|Elsa.Workflows.Design.Core.Models.ScriptVariableRenamePlan": "3499efb4d6fd3bd5904d2989cf07cc99d712ab2b84b485e45c084f4832350bde",
-  "shape|Elsa.Workflows.Design.Api.WorkflowsDesignJsonContext|Elsa.Workflows.Design.Core.Models.WorkflowDefinitionVersionSummary": "12ab5a91879d31ae7325b52ddce479c4f745fb1110893ee434aad4928a6c9439",
+  "shape|Elsa.Workflows.Design.Api.WorkflowsDesignJsonContext|Elsa.Workflows.Design.Core.Models.WorkflowDefinitionVersionSummary": "57a24b4c4faf318e2023c7e821216cfe3e528db28a1939ba1fa6b6e2b0c4f4c5",
   "shape|Elsa.Workflows.Design.Api.WorkflowsDesignJsonContext|Elsa.Workflows.Design.Core.Models.WorkflowNullHandling": "2c4ebd49946bb0aa9c487083fda9f7ab28ea1385ba75ebec0002ffa37f37fb42",
   "shape|Elsa.Workflows.Design.Api.WorkflowsDesignJsonContext|Elsa.Workflows.Design.Core.Models.WorkflowStrategyOptions": "4f1e6d15d91e7963fca44d4270d7100481ad2d6a0eb50302ee2e512e9c0645ae",
   "shape|Elsa.Workflows.Design.Api.WorkflowsDesignJsonContext|Elsa.Workflows.Design.Core.Models.WorkflowValueRecording": "49d44a78efb117512a9b11d8762df7f171b4d7cb064128766256677883fd8606",

@@ -102,14 +102,19 @@ public sealed class SharedAssemblyClosureGuardTests
     /// What <c>Elsa.Foundation.Host</c> carries for its EF cluster membership provider alone (#2151).
     /// A feed-loaded EF module has to bind these as the host's copies: <c>dotnet elsa persistence</c> runs through the
     /// host's own <c>Elsa.Persistence.EntityFramework</c> and finds a module only by that assembly's attribute types, and a
-    /// second EF Core would bring a second engine closure into the process.
+    /// second EF Core would bring a second engine closure into the process. The provider engines are here because the workflow
+    /// engine's packages reference them directly, while <c>EfRelationalProviderBinding</c> takes the host's copy.
     /// </summary>
     internal static readonly string[] FoundationHostMembershipShares =
     [
         "Elsa.Persistence.EntityFramework",
         "Microsoft.EntityFrameworkCore",
         "Microsoft.EntityFrameworkCore.Abstractions",
-        "Microsoft.EntityFrameworkCore.Relational"
+        "Microsoft.EntityFrameworkCore.Relational",
+        "Microsoft.EntityFrameworkCore.Sqlite",
+        "Microsoft.EntityFrameworkCore.SqlServer",
+        "MySql.EntityFrameworkCore",
+        "Npgsql.EntityFrameworkCore.PostgreSQL"
     ];
 
     /// <summary>The public key token every EF Core assembly is signed with.</summary>

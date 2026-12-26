@@ -25,8 +25,8 @@ A host starts the engine with one of the two features. A program that brings its
 database package: it opens an installed store, registers an actor type and starts a node. `BoundScope`, which binds calls to a
 tenant, can only be made by `Elsa.Workflows.Engine.Hosting`, so a caller can't choose its own tenant.
 
-A host applies the migrations in its Prepare phase. When you change a table, change the EF model and regenerate
-`Initial` with `tools/ef/generate-module-migrations.sh` ([why not a second migration](../tools/ef/README.md#one-initial-until-40-ships)).
+A host applies the migrations in its Prepare phase. The tables are
+[frozen for 4.0](../tools/ef/README.md#the-schema-is-frozen-for-40).
 
 Read more:
 

@@ -36,6 +36,12 @@ public sealed class WorkflowDefinitionVersion(string definitionId, string versio
     public string? SourceDraftId { get; init; }
 
     /// <summary>
+    /// The number of the version whose content this version restored. It is a number and not an id, because the restored
+    /// version can be deleted.
+    /// </summary>
+    public string? RestoredFromVersion { get; init; }
+
+    /// <summary>
     /// Navigation property to the <see cref="WorkflowDefinition"/> entity
     /// </summary>
     public WorkflowDefinition? Definition { get; set; }
@@ -76,4 +82,6 @@ public sealed class WorkflowDefinitionVersion(string definitionId, string versio
             State = source.State,
             SourceDraftId = source.SourceDraftId
         };
+
+    public WorkflowDefinitionVersionSummary ToSummary() => new(Id, Version, CreatedAt, RestoredFromVersion);
 }

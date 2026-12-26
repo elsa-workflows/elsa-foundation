@@ -23,6 +23,6 @@ public sealed class Endpoint(IWorkflowDefinitionVersionStore store)
         CancellationToken cancellationToken)
     {
         var versions = await store.ListByDefinitionAsync(request.DefinitionId, cancellationToken);
-        return versions.Select(e => new WorkflowDefinitionVersionSummary(e.Id, e.Version, e.CreatedAt));
+        return versions.Select(version => version.ToSummary());
     }
 }

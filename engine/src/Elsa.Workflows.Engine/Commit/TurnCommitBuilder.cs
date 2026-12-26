@@ -7,7 +7,8 @@ namespace Elsa.Workflows.Engine.Commit;
 /// Turns what finished turns did (<see cref="TurnOutcome"/>) into what the store writes for them (<see cref="TurnCommit"/>).
 /// It decides, per turn, which input rows are deleted, which are kept and marked done, which held messages become
 /// rows, and what is left out because it lives in memory only. It holds no state and changes nothing it is given.
-/// It reads the Worker's live messages, so only the Worker's owner thread may call it, as it does once for each batch it commits.
+/// It reads the Worker's live messages without a lock, so it is called only where the Worker commits, once for each
+/// batch: in its pass, or in a drain (of a stand-down or of a host that stops), which runs only when no commit is in flight.
 /// </summary>
 internal sealed class TurnCommitBuilder(IActorType type, Flaw flaws)
 {
