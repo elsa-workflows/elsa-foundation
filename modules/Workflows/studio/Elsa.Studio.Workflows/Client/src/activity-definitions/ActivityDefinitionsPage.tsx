@@ -108,7 +108,6 @@ export function ActivityDefinitionsPage({
   // navigation then waits for the tab to return instead of taking over the active tab's address.
   const whenActive = useStudioWorkspaceWhenActive();
   const navigateToStudioPath = (path: string) => whenActive(() => navigateToStudioPathNow(path));
-  const routeRef = useRef(route);
   const navigationBlockedRef = useRef(false);
   const routeCollectionContextRef = useRef(readActivityHistoryMetadata()?.collection ?? null);
   const queryClient = useQueryClient();
@@ -168,17 +167,9 @@ export function ActivityDefinitionsPage({
   }, [context.baseUrl, initialScopeChanged, invalidateAuthorizationScope, restoredHistoryContext?.baseUrl]);
 
   useEffect(() => {
-    routeRef.current = route;
-  }, [route]);
-
-  useEffect(() => {
     const sync = () => {
       // Leaving for another page also arrives here, before this page is gone.
       if (window.location.pathname !== pagePath()) return;
-      if (navigationBlockedRef.current) {
-        writeRouteState(routeRef.current, "push", routeCollectionContextRef.current);
-        return;
-      }
       const nextHistoryRevision = ++historyRevisionRef.current;
       routeCollectionContextRef.current = readActivityHistoryMetadata()?.collection ?? null;
       setRoute(readRouteState());

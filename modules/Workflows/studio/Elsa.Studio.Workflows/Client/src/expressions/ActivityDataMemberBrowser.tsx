@@ -135,7 +135,7 @@ export function ActivityDataMemberBrowser({ host, target, result, current, docke
       // Source rows and detail-view controls can receive explicit focus before this deferred frame runs.
       // Keep that choice so Enter cannot be redirected to another control while the view settles.
       const active = panel.ownerDocument.activeElement;
-      if (docked && !active?.contains(panel) && !panel.contains(active)) return;
+      if (docked && active !== panel.ownerDocument.body && active !== panel.closest(".wf-data-chooser-panel") && !panel.contains(active)) return;
       if (panel.contains(active) && (pathKey === "sources" || focusedPath.current === pathKey || active !== committedFocus)) {
         focusedPath.current = pathKey;
         return;

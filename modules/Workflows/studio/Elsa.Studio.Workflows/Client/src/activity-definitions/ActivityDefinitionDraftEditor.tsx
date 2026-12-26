@@ -591,8 +591,8 @@ function LoadedActivityDefinitionDraftEditor({ agentWorkspace, context, initialD
         } else {
           copy = await createActivityDefinitionDraft(context, content.definitionId, { sourceVersionId: null, ...edits });
         }
-        void queryClient.invalidateQueries({ queryKey: activityDesignKeys.definitionResources });
       }
+      void queryClient.invalidateQueries({ queryKey: activityDesignKeys.definitionResources });
       recoveryStore?.clear(currentRef.current);
       setRecovery(null);
       onOpenDraft(copy.definitionId, copy.draftId);

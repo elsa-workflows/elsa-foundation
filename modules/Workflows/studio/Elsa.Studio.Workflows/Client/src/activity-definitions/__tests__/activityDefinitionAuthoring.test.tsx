@@ -2368,61 +2368,6 @@ describe("Activity Definition authoring", () => {
       getJson: async (url: string) => {
         if (url === "/capabilities") return capabilities();
         if (url === "/design/activities/drafts/activity-draft-1") return fullDraft({ revision: 3, payload: { edit: 0 } });
-        throw new Error(`Unexpected GET ${url}`);
-      }
-    });
-
-    await waitForSaved(rendered.container);
-    click(buttonByText(rendered.container, "Edit implementation 0"));
-    await waitForText(rendered.container, "They are still here.");
-    window.history.pushState({}, "", "/workflows/activity-definitions");
-    window.dispatchEvent(new PopStateEvent("popstate"));
-    expect(new URLSearchParams(window.location.search).get("section")).toBe("editor");
-    expect(requestStudioNavigation(window.location.pathname, "/dashboard")).toBe(false);
-    vi.mocked(getDialogs().confirm).mockResolvedValueOnce(false);
-    click(activityDefinitionBackLink(rendered.container));
-    await waitFor(() => expect(getDialogs().confirm).toHaveBeenCalledWith(expect.objectContaining({ title: "Discard unsaved changes?" })));
-    expect(new URLSearchParams(window.location.search).get("section")).toBe("editor");
-    // The host decides about other pages, and has done so when it changes the address.
-    window.history.pushState({}, "", "/settings/connections");
-    window.dispatchEvent(new PopStateEvent("popstate"));
-    expect(window.location.pathname).toBe("/settings/connections");
-    await rendered.unmount();
-  });
-
-  it("restores the displayed origin after a dirty editor vetoes Back to another collection entry", async () => {
-    const baseUrl = "test://activity-definition-history-veto";
-    const displayedCollection = {
-      entryId: "history-veto-displayed-origin",
-      runtimeScopeId: "test-runtime",
-      baseUrl,
-      authorityRevision: Number(window.sessionStorage.getItem("elsaActivityDefinitions.authorityRevision") ?? 0),
-      searchInput: "invoice",
-      search: "invoice",
-      providerInput: "",
-      providerKey: "",
-      authority: "Design" as const,
-      pageSize: 25 as const,
-      cursorStack: [null],
-      cursorIndex: 0
-    };
-    const destinationCollection = { ...displayedCollection, entryId: "history-veto-destination", searchInput: "different origin", search: "different origin" };
-    const stateAtOrigin = { elsaActivityDefinitions: { collection: destinationCollection } };
-    const stateAtWorkbench = { elsaActivityDefinitions: { collection: displayedCollection } };
-    const stateInEditor = { elsaActivityDefinitions: { collection: displayedCollection } };
-    const rendered = renderPage({
-      baseUrl,
-      historyEntries: [
-        { url: "/workflows/activity-definitions", state: stateAtOrigin },
-        { url: "/workflows/activity-definitions?definition=activity-def-1", state: stateAtWorkbench },
-        { url: "/workflows/activity-definitions?definition=activity-def-1&section=editor&draft=activity-draft-1", state: stateInEditor }
-      ],
-      contributions: [editingContribution()],
-      putJson: vi.fn(async () => { throw new Error("failed"); }),
-      getJson: async (url: string) => {
-        if (url === "/capabilities") return capabilities();
-        if (url === "/design/activities/drafts/activity-draft-1") return fullDraft({ revision: 3, payload: { edit: 0 } });
-        if (url === "/design/activities/definitions/activity-def-1") return managementDefinition();
         if (url.startsWith("/design/activities/definitions?")) return page([managementDefinition()]);
         throw new Error(`Unexpected GET ${url}`);
       }
@@ -2431,29 +2376,20 @@ describe("Activity Definition authoring", () => {
     await waitForSaved(rendered.container);
     click(buttonByText(rendered.container, "Edit implementation 0"));
     await waitForText(rendered.container, "They are still here.");
-    const pushState = vi.spyOn(window.history, "pushState");
-    window.history.replaceState(stateAtWorkbench, "", "/workflows/activity-definitions?definition=activity-def-1");
-    window.dispatchEvent(new PopStateEvent("popstate"));
-    await waitFor(() => expect(pushState).toHaveBeenCalled());
-    expect(window.history.state.elsaActivityDefinitions.collection).toEqual(displayedCollection);
-    pushState.mockRestore();
-
-    const historyGo = vi.spyOn(window.history, "go");
-    vi.mocked(getDialogs().confirm).mockResolvedValueOnce(true);
+    expect(requestStudioNavigation(window.location.pathname, "/dashboard")).toBe(false);
+    vi.mocked(getDialogs().confirm).mockResolvedValueOnce(false);
     click(activityDefinitionBackLink(rendered.container));
+    await waitFor(() => expect(getDialogs().confirm).toHaveBeenCalledWith(expect.objectContaining({ title: "Discard unsaved changes?" })));
+    expect(new URLSearchParams(window.location.search).get("section")).toBe("editor");
+    // The host asks before it changes the address, so this page follows it at once.
+    for (const path of ["/settings/connections", "/workflows/activity-definitions"]) {
+      window.history.pushState({}, "", path);
+      window.dispatchEvent(new PopStateEvent("popstate"));
+      expect(window.location.pathname + window.location.search).toBe(path);
+    }
     await waitFor(() => expect(rendered.container.querySelector(".ad-collection")).not.toBeNull());
-    expect(new URLSearchParams(window.location.search).get("section")).toBeNull();
-    expect(historyGo).not.toHaveBeenCalled();
-    expect(window.location.pathname).toBe("/workflows/activity-definitions");
-    expect(window.history.state.elsaActivityDefinitions.collection).toMatchObject({
-      entryId: displayedCollection.entryId,
-      searchInput: displayedCollection.searchInput,
-      search: displayedCollection.search
-    });
-    expect(rendered.container.querySelector<HTMLInputElement>("input[placeholder='Name, type key, or category']")?.value).toBe("invoice");
-    historyGo.mockRestore();
     await rendered.unmount();
-  }, 15000);
+  });
 
   it("waits for an authoritative refetch instead of opening a cached draft revision", async () => {
     let resolveDraft!: (value: unknown) => void;
@@ -3045,7 +2981,6 @@ function renderPage(options: {
   runtime?: StudioRuntimeSettings;
   seedDraft?: ReturnType<typeof fullDraft>;
   baseUrl?: string;
-  historyEntries?: { url: string; state: unknown }[];
   editor?: Partial<React.ComponentProps<typeof ActivityDefinitionDraftEditor>>;
   seedVersion?: ActivityDefinitionVersionView;
   /** A definition that was read before this page, still fresh as in the real Studio. */
@@ -3053,13 +2988,7 @@ function renderPage(options: {
   workspace?: StudioWorkspaceTabHandle;
 }) {
   const baseUrl = options.baseUrl ?? `test://activity-definition-authoring-${Math.random()}`;
-  if (options.historyEntries?.length) {
-    const [first, ...rest] = options.historyEntries;
-    window.history.replaceState(first.state, "", first.url);
-    for (const entry of rest) window.history.pushState(entry.state, "", entry.url);
-  } else {
-    window.history.replaceState({}, "", options.path ?? "/workflows/activity-definitions");
-  }
+  window.history.replaceState({}, "", options.path ?? "/workflows/activity-definitions");
   const container = document.createElement("div");
   document.body.appendChild(container);
   const root = createRoot(container);

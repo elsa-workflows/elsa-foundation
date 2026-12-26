@@ -885,7 +885,7 @@ describe("Activity Definitions experience", () => {
     await rendered.unmount();
   }, 15000);
 
-  it("keeps its collection context when a dirty editor vetoes browser Back", async () => {
+  it("returns to the list as it was after the author discards an unsaved edit", async () => {
     const activityEditor: StudioActivityDefinitionImplementationEditorContribution = {
       ...graphContribution(),
       component: ({ value, onChange, readOnly }) => {
@@ -913,16 +913,6 @@ describe("Activity Definitions experience", () => {
     click(buttonByText(rendered.container, "Edit implementation"));
     await waitFor(() => expect(saveState(rendered.container)).toBe("failed"));
     const editorCollection = JSON.parse(JSON.stringify(window.history.state.elsaActivityDefinitions.collection));
-    const editorSearch = window.location.search;
-
-    const pushState = vi.spyOn(window.history, "pushState");
-    window.history.back();
-    await waitFor(() => expect(pushState).toHaveBeenCalled());
-    expect(window.location.search).toBe(editorSearch);
-    expect(rendered.container.textContent).toContain("Edit implementation 1");
-    expect(saveState(rendered.container)).toBe("failed");
-    expect(window.history.state.elsaActivityDefinitions.collection).toEqual(editorCollection);
-    pushState.mockRestore();
 
     setDialogs({ confirm: async () => true, prompt: async () => null, alert: async () => undefined });
     click(elementByText(rendered.container, "Activity definitions"));
