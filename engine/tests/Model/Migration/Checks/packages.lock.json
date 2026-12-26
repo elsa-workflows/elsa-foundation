@@ -403,86 +403,6 @@
           "Elsa.Activities.Contracts": "[4.0.0-dev, )"
         }
       },
-      "elsa.actorfoundation.builtin.durable": {
-        "type": "Project",
-        "dependencies": {
-          "Elsa.ActorFoundation.BuiltIn.Runtime": "[4.0.0-dev, )",
-          "Elsa.ActorFoundation.Contracts": "[4.0.0-dev, )"
-        }
-      },
-      "elsa.actorfoundation.builtin.hosting": {
-        "type": "Project",
-        "dependencies": {
-          "Elsa.ActorFoundation.BuiltIn.Durable": "[4.0.0-dev, )",
-          "Elsa.ActorFoundation.BuiltIn.Runtime": "[4.0.0-dev, )",
-          "Microsoft.Extensions.Hosting.Abstractions": "[10.0.10, )"
-        }
-      },
-      "elsa.actorfoundation.builtin.postgresql": {
-        "type": "Project",
-        "dependencies": {
-          "Elsa.ActorFoundation.BuiltIn.Hosting": "[4.0.0-dev, )",
-          "Elsa.ActorFoundation.BuiltIn.Store.EntityFrameworkCore": "[4.0.0-dev, )",
-          "Microsoft.Extensions.Hosting.Abstractions": "[10.0.10, )"
-        }
-      },
-      "elsa.actorfoundation.builtin.runtime": {
-        "type": "Project"
-      },
-      "elsa.actorfoundation.builtin.sqlite": {
-        "type": "Project",
-        "dependencies": {
-          "Elsa.ActorFoundation.BuiltIn.Hosting": "[4.0.0-dev, )",
-          "Elsa.ActorFoundation.BuiltIn.Store.EntityFrameworkCore": "[4.0.0-dev, )"
-        }
-      },
-      "elsa.actorfoundation.builtin.store.entityframeworkcore": {
-        "type": "Project",
-        "dependencies": {
-          "Elsa.ActorFoundation.BuiltIn.Durable": "[4.0.0-dev, )",
-          "Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore": "[4.0.0-dev, )",
-          "Elsa.ActorFoundation.Contracts": "[4.0.0-dev, )",
-          "Microsoft.Data.SqlClient": "[7.0.2, )",
-          "Microsoft.Data.Sqlite.Core": "[10.0.13, )",
-          "Microsoft.EntityFrameworkCore.SqlServer": "[10.0.10, )",
-          "Microsoft.EntityFrameworkCore.Sqlite": "[10.0.10, )",
-          "MySql.EntityFrameworkCore": "[10.0.9, )",
-          "Npgsql": "[10.0.3, )",
-          "Npgsql.EntityFrameworkCore.PostgreSQL": "[10.0.0, )",
-          "SQLitePCLRaw.bundle_e_sqlite3": "[3.0.3, )",
-          "System.Security.Cryptography.Pkcs": "[9.0.21, )"
-        }
-      },
-      "elsa.actorfoundation.builtin.store.schema.entityframeworkcore": {
-        "type": "Project",
-        "dependencies": {
-          "Elsa.Persistence.EntityFramework": "[4.0.0-dev, )",
-          "Microsoft.EntityFrameworkCore": "[10.0.10, )",
-          "Microsoft.EntityFrameworkCore.Relational": "[10.0.10, )"
-        }
-      },
-      "elsa.actorfoundation.contracts": {
-        "type": "Project"
-      },
-      "elsa.actorfoundation.hosting": {
-        "type": "Project",
-        "dependencies": {
-          "Elsa.ActorFoundation.Contracts": "[4.0.0-dev, )"
-        }
-      },
-      "elsa.actorfoundation.model.contracts": {
-        "type": "Project",
-        "dependencies": {
-          "Elsa.ActorFoundation.Contracts": "[4.0.0-dev, )"
-        }
-      },
-      "elsa.actorfoundation.testsupport": {
-        "type": "Project",
-        "dependencies": {
-          "Elsa.ActorFoundation.BuiltIn.Durable": "[4.0.0-dev, )",
-          "Elsa.ActorFoundation.Contracts": "[4.0.0-dev, )"
-        }
-      },
       "elsa.api.aspnetcore": {
         "type": "Project",
         "dependencies": {
@@ -658,6 +578,150 @@
           "Elsa.Workflows.Design.Core": "[4.0.0-dev, )"
         }
       },
+      "elsa.workflows.engine": {
+        "type": "Project",
+        "dependencies": {
+          "Elsa.Workflows.Engine.Contracts": "[4.0.0-dev, )",
+          "Microsoft.Extensions.Hosting.Abstractions": "[10.0.10, )"
+        }
+      },
+      "elsa.workflows.engine.contracts": {
+        "type": "Project"
+      },
+      "elsa.workflows.engine.hosting": {
+        "type": "Project",
+        "dependencies": {
+          "CShells.Abstractions": "[0.0.36, )",
+          "Cronos": "[0.13.0, )",
+          "Elsa.Modularity.Core": "[4.0.0-dev, )",
+          "Elsa.Persistence.EntityFramework": "[4.0.0-dev, )",
+          "Elsa.Workflows.Engine.Contracts": "[4.0.0-dev, )",
+          "Elsa.Workflows.Engine.Persistence.PostgreSql": "[4.0.0-dev, )",
+          "Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore": "[4.0.0-dev, )",
+          "Elsa.Workflows.Engine.Persistence.Sqlite": "[4.0.0-dev, )",
+          "Elsa.Workflows.Engine.Serving": "[4.0.0-dev, )",
+          "Elsa.Workflows.Runtime.Persistence": "[4.0.0-dev, )",
+          "Elsa.Workflows.Runtime.Publications": "[4.0.0-dev, )"
+        }
+      },
+      "elsa.workflows.engine.hosting.testsupport": {
+        "type": "Project",
+        "dependencies": {
+          "Elsa.Activities.ControlFlow": "[4.0.0-dev, )",
+          "Elsa.Activities.DispatchWorkflow.Design": "[4.0.0-dev, )",
+          "Elsa.Activities.Flowchart": "[4.0.0-dev, )",
+          "Elsa.Activities.Graph.Runtime": "[4.0.0-dev, )",
+          "Elsa.Activities.Http": "[4.0.0-dev, )",
+          "Elsa.Activities.Primitives": "[4.0.0-dev, )",
+          "Elsa.Activities.Scheduling": "[4.0.0-dev, )",
+          "Elsa.Activities.Scripting": "[4.0.0-dev, )",
+          "Elsa.Activities.Sequence": "[4.0.0-dev, )",
+          "Elsa.Workflows.Engine.Hosting": "[4.0.0-dev, )",
+          "Elsa.Workflows.Engine.Serving": "[4.0.0-dev, )",
+          "Elsa.Workflows.Runtime.Http": "[4.0.0-dev, )",
+          "Elsa.Workflows.Runtime.PreparedSchedules": "[4.0.0-dev, )"
+        }
+      },
+      "elsa.workflows.engine.model": {
+        "type": "Project",
+        "dependencies": {
+          "Elsa.Workflows.Engine.Contracts": "[4.0.0-dev, )",
+          "Elsa.Workflows.Runtime.Graph": "[4.0.0-dev, )"
+        }
+      },
+      "elsa.workflows.engine.model.testactivities": {
+        "type": "Project",
+        "dependencies": {
+          "Elsa.Activities.Testing": "[4.0.0-dev, )",
+          "Elsa.Primitives": "[4.0.0-dev, )",
+          "Elsa.Workflows.Engine.Hosting.TestSupport": "[1.0.0, )",
+          "Elsa.Workflows.Engine.Model": "[4.0.0-dev, )",
+          "Elsa.Workflows.Engine.SampleActors": "[1.0.0, )"
+        }
+      },
+      "elsa.workflows.engine.persistence.entityframeworkcore": {
+        "type": "Project",
+        "dependencies": {
+          "Elsa.Workflows.Engine": "[4.0.0-dev, )",
+          "Elsa.Workflows.Engine.Contracts": "[4.0.0-dev, )",
+          "Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore": "[4.0.0-dev, )",
+          "Microsoft.Data.SqlClient": "[7.0.2, )",
+          "Microsoft.Data.Sqlite.Core": "[10.0.13, )",
+          "Microsoft.EntityFrameworkCore.SqlServer": "[10.0.10, )",
+          "Microsoft.EntityFrameworkCore.Sqlite": "[10.0.10, )",
+          "MySql.EntityFrameworkCore": "[10.0.9, )",
+          "Npgsql": "[10.0.3, )",
+          "Npgsql.EntityFrameworkCore.PostgreSQL": "[10.0.0, )",
+          "SQLitePCLRaw.bundle_e_sqlite3": "[3.0.3, )",
+          "System.Security.Cryptography.Pkcs": "[9.0.21, )"
+        }
+      },
+      "elsa.workflows.engine.persistence.inmemory": {
+        "type": "Project",
+        "dependencies": {
+          "Elsa.Workflows.Engine": "[4.0.0-dev, )",
+          "Elsa.Workflows.Engine.Contracts": "[4.0.0-dev, )"
+        }
+      },
+      "elsa.workflows.engine.persistence.postgresql": {
+        "type": "Project",
+        "dependencies": {
+          "Elsa.Workflows.Engine": "[4.0.0-dev, )",
+          "Elsa.Workflows.Engine.Persistence.EntityFrameworkCore": "[4.0.0-dev, )",
+          "Microsoft.Extensions.Hosting.Abstractions": "[10.0.10, )"
+        }
+      },
+      "elsa.workflows.engine.persistence.schema.entityframeworkcore": {
+        "type": "Project",
+        "dependencies": {
+          "Elsa.Persistence.EntityFramework": "[4.0.0-dev, )",
+          "Microsoft.EntityFrameworkCore": "[10.0.10, )",
+          "Microsoft.EntityFrameworkCore.Relational": "[10.0.10, )"
+        }
+      },
+      "elsa.workflows.engine.persistence.sqlite": {
+        "type": "Project",
+        "dependencies": {
+          "Elsa.Workflows.Engine": "[4.0.0-dev, )",
+          "Elsa.Workflows.Engine.Persistence.EntityFrameworkCore": "[4.0.0-dev, )"
+        }
+      },
+      "elsa.workflows.engine.sampleactors": {
+        "type": "Project",
+        "dependencies": {
+          "Elsa.Workflows.Engine": "[4.0.0-dev, )",
+          "Elsa.Workflows.Engine.Contracts": "[4.0.0-dev, )"
+        }
+      },
+      "elsa.workflows.engine.serving": {
+        "type": "Project",
+        "dependencies": {
+          "CShells.Abstractions": "[0.0.36, )",
+          "Elsa.Activities.Contracts": "[4.0.0-dev, )",
+          "Elsa.Workflows.Engine.Model": "[4.0.0-dev, )",
+          "Elsa.Workflows.Runtime.Core": "[4.0.0-dev, )",
+          "Elsa.Workflows.Runtime.Publications": "[4.0.0-dev, )",
+          "Microsoft.Extensions.Options": "[10.0.10, )"
+        }
+      },
+      "elsa.workflows.engine.simulation": {
+        "type": "Project",
+        "dependencies": {
+          "Elsa.Workflows.Engine": "[4.0.0-dev, )",
+          "Elsa.Workflows.Engine.Model": "[4.0.0-dev, )",
+          "Elsa.Workflows.Engine.Model.TestActivities": "[1.0.0, )",
+          "Elsa.Workflows.Engine.Persistence.InMemory": "[1.0.0, )",
+          "Elsa.Workflows.Engine.SampleActors": "[1.0.0, )",
+          "Elsa.Workflows.Engine.TestSupport": "[1.0.0, )"
+        }
+      },
+      "elsa.workflows.engine.testsupport": {
+        "type": "Project",
+        "dependencies": {
+          "Elsa.Workflows.Engine": "[4.0.0-dev, )",
+          "Elsa.Workflows.Engine.Contracts": "[4.0.0-dev, )"
+        }
+      },
       "elsa.workflows.publishing.core": {
         "type": "Project",
         "dependencies": {
@@ -696,67 +760,6 @@
           "Elsa.Workflows.Runtime.Core": "[4.0.0-dev, )"
         }
       },
-      "elsa.workflows.runtime.kernelhost": {
-        "type": "Project",
-        "dependencies": {
-          "CShells.Abstractions": "[0.0.36, )",
-          "Elsa.Activities.Contracts": "[4.0.0-dev, )",
-          "Elsa.Workflows.Runtime.Core": "[4.0.0-dev, )",
-          "Elsa.Workflows.Runtime.Native.Model": "[4.0.0-dev, )",
-          "Elsa.Workflows.Runtime.Publications": "[4.0.0-dev, )",
-          "Elsa.Workflows.Runtime.WorkflowActor": "[4.0.0-dev, )",
-          "Microsoft.Extensions.Options": "[10.0.10, )"
-        }
-      },
-      "elsa.workflows.runtime.kernelhost.testsupport": {
-        "type": "Project",
-        "dependencies": {
-          "Elsa.Activities.ControlFlow": "[4.0.0-dev, )",
-          "Elsa.Activities.DispatchWorkflow.Design": "[4.0.0-dev, )",
-          "Elsa.Activities.Flowchart": "[4.0.0-dev, )",
-          "Elsa.Activities.Graph.Runtime": "[4.0.0-dev, )",
-          "Elsa.Activities.Http": "[4.0.0-dev, )",
-          "Elsa.Activities.Primitives": "[4.0.0-dev, )",
-          "Elsa.Activities.Scheduling": "[4.0.0-dev, )",
-          "Elsa.Activities.Scripting": "[4.0.0-dev, )",
-          "Elsa.Activities.Sequence": "[4.0.0-dev, )",
-          "Elsa.Workflows.Runtime.Http": "[4.0.0-dev, )",
-          "Elsa.Workflows.Runtime.KernelHost": "[4.0.0-dev, )",
-          "Elsa.Workflows.Runtime.KernelInProcessHosting": "[4.0.0-dev, )",
-          "Elsa.Workflows.Runtime.PreparedSchedules": "[4.0.0-dev, )"
-        }
-      },
-      "elsa.workflows.runtime.kernelinprocesshosting": {
-        "type": "Project",
-        "dependencies": {
-          "CShells.Abstractions": "[0.0.36, )",
-          "Cronos": "[0.13.0, )",
-          "Elsa.ActorFoundation.BuiltIn.PostgreSql": "[4.0.0-dev, )",
-          "Elsa.ActorFoundation.BuiltIn.Sqlite": "[4.0.0-dev, )",
-          "Elsa.ActorFoundation.BuiltIn.Store.Schema.EntityFrameworkCore": "[4.0.0-dev, )",
-          "Elsa.ActorFoundation.Hosting": "[4.0.0-dev, )",
-          "Elsa.Modularity.Core": "[4.0.0-dev, )",
-          "Elsa.Persistence.EntityFramework": "[4.0.0-dev, )",
-          "Elsa.Workflows.Runtime.KernelHost": "[4.0.0-dev, )",
-          "Elsa.Workflows.Runtime.Persistence": "[4.0.0-dev, )",
-          "Elsa.Workflows.Runtime.Publications": "[4.0.0-dev, )"
-        }
-      },
-      "elsa.workflows.runtime.native.activities": {
-        "type": "Project",
-        "dependencies": {
-          "Elsa.ActorFoundation.Contracts": "[4.0.0-dev, )"
-        }
-      },
-      "elsa.workflows.runtime.native.model": {
-        "type": "Project",
-        "dependencies": {
-          "Elsa.ActorFoundation.Contracts": "[4.0.0-dev, )",
-          "Elsa.ActorFoundation.Model.Contracts": "[4.0.0-dev, )",
-          "Elsa.Workflows.Runtime.Graph": "[4.0.0-dev, )",
-          "Elsa.Workflows.Runtime.Native.Activities": "[4.0.0-dev, )"
-        }
-      },
       "elsa.workflows.runtime.persistence": {
         "type": "Project",
         "dependencies": {
@@ -789,48 +792,6 @@
           "Elsa.Workflows.Runtime.Core": "[4.0.0-dev, )",
           "Microsoft.Extensions.Logging.Abstractions": "[10.0.12, )",
           "Microsoft.Extensions.Options": "[10.0.10, )"
-        }
-      },
-      "elsa.workflows.runtime.workflowactor": {
-        "type": "Project",
-        "dependencies": {
-          "Elsa.ActorFoundation.Contracts": "[4.0.0-dev, )",
-          "Elsa.ActorFoundation.Model.Contracts": "[4.0.0-dev, )"
-        }
-      },
-      "Kernel.Foundation.InMemory": {
-        "type": "Project",
-        "dependencies": {
-          "Elsa.ActorFoundation.BuiltIn.Durable": "[4.0.0-dev, )",
-          "Elsa.ActorFoundation.Contracts": "[4.0.0-dev, )"
-        }
-      },
-      "Kernel.Native.Legacy": {
-        "type": "Project",
-        "dependencies": {
-          "Elsa.Activities.Testing": "[4.0.0-dev, )",
-          "Elsa.Primitives": "[4.0.0-dev, )",
-          "Elsa.Workflows.Runtime.KernelHost.TestSupport": "[1.0.0, )",
-          "Elsa.Workflows.Runtime.Native.Model": "[4.0.0-dev, )",
-          "Kernel.Workflows": "[1.0.0, )"
-        }
-      },
-      "Kernel.Sim": {
-        "type": "Project",
-        "dependencies": {
-          "Elsa.ActorFoundation.BuiltIn.Hosting": "[4.0.0-dev, )",
-          "Elsa.ActorFoundation.TestSupport": "[1.0.0, )",
-          "Elsa.Workflows.Runtime.WorkflowActor": "[4.0.0-dev, )",
-          "Kernel.Foundation.InMemory": "[1.0.0, )",
-          "Kernel.Native.Legacy": "[1.0.0, )",
-          "Kernel.Workflows": "[1.0.0, )"
-        }
-      },
-      "Kernel.Workflows": {
-        "type": "Project",
-        "dependencies": {
-          "Elsa.ActorFoundation.BuiltIn.Durable": "[4.0.0-dev, )",
-          "Elsa.ActorFoundation.Model.Contracts": "[4.0.0-dev, )"
         }
       },
       "Cronos": {

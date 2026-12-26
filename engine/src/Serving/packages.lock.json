@@ -42,15 +42,6 @@
           "Microsoft.Extensions.DependencyInjection.Abstractions": "[10.0.12, )"
         }
       },
-      "elsa.actorfoundation.contracts": {
-        "type": "Project"
-      },
-      "elsa.actorfoundation.model.contracts": {
-        "type": "Project",
-        "dependencies": {
-          "Elsa.ActorFoundation.Contracts": "[4.0.0-dev, )"
-        }
-      },
       "elsa.events.core": {
         "type": "Project",
         "dependencies": {
@@ -87,6 +78,16 @@
           "Elsa.Primitives": "[4.0.0-dev, )"
         }
       },
+      "elsa.workflows.engine.contracts": {
+        "type": "Project"
+      },
+      "elsa.workflows.engine.model": {
+        "type": "Project",
+        "dependencies": {
+          "Elsa.Workflows.Engine.Contracts": "[4.0.0-dev, )",
+          "Elsa.Workflows.Runtime.Graph": "[4.0.0-dev, )"
+        }
+      },
       "elsa.workflows.runtime.core": {
         "type": "Project",
         "dependencies": {
@@ -102,21 +103,6 @@
       "elsa.workflows.runtime.graph": {
         "type": "Project"
       },
-      "elsa.workflows.runtime.native.activities": {
-        "type": "Project",
-        "dependencies": {
-          "Elsa.ActorFoundation.Contracts": "[4.0.0-dev, )"
-        }
-      },
-      "elsa.workflows.runtime.native.model": {
-        "type": "Project",
-        "dependencies": {
-          "Elsa.ActorFoundation.Contracts": "[4.0.0-dev, )",
-          "Elsa.ActorFoundation.Model.Contracts": "[4.0.0-dev, )",
-          "Elsa.Workflows.Runtime.Graph": "[4.0.0-dev, )",
-          "Elsa.Workflows.Runtime.Native.Activities": "[4.0.0-dev, )"
-        }
-      },
       "elsa.workflows.runtime.publications": {
         "type": "Project",
         "dependencies": {
@@ -125,13 +111,6 @@
           "Elsa.Workflows.Runtime.Core": "[4.0.0-dev, )",
           "Microsoft.Extensions.Logging.Abstractions": "[10.0.12, )",
           "Microsoft.Extensions.Options": "[10.0.10, )"
-        }
-      },
-      "elsa.workflows.runtime.workflowactor": {
-        "type": "Project",
-        "dependencies": {
-          "Elsa.ActorFoundation.Contracts": "[4.0.0-dev, )",
-          "Elsa.ActorFoundation.Model.Contracts": "[4.0.0-dev, )"
         }
       },
       "Microsoft.Extensions.Configuration": {

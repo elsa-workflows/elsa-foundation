@@ -19,60 +19,46 @@
           "Microsoft.Extensions.Primitives": "10.0.10"
         }
       },
-      "elsa.actorfoundation.builtin.durable": {
+      "elsa.workflows.engine": {
         "type": "Project",
         "dependencies": {
-          "Elsa.ActorFoundation.BuiltIn.Runtime": "[4.0.0-dev, )",
-          "Elsa.ActorFoundation.Contracts": "[4.0.0-dev, )"
-        }
-      },
-      "elsa.actorfoundation.builtin.hosting": {
-        "type": "Project",
-        "dependencies": {
-          "Elsa.ActorFoundation.BuiltIn.Durable": "[4.0.0-dev, )",
-          "Elsa.ActorFoundation.BuiltIn.Runtime": "[4.0.0-dev, )",
+          "Elsa.Workflows.Engine.Contracts": "[4.0.0-dev, )",
           "Microsoft.Extensions.Hosting.Abstractions": "[10.0.10, )"
         }
       },
-      "elsa.actorfoundation.builtin.runtime": {
+      "elsa.workflows.engine.contracts": {
         "type": "Project"
       },
-      "elsa.actorfoundation.contracts": {
+      "elsa.workflows.engine.model": {
+        "type": "Project",
+        "dependencies": {
+          "Elsa.Workflows.Engine.Contracts": "[4.0.0-dev, )",
+          "Elsa.Workflows.Runtime.Graph": "[4.0.0-dev, )"
+        }
+      },
+      "elsa.workflows.engine.persistence.conformance": {
+        "type": "Project",
+        "dependencies": {
+          "Elsa.Workflows.Engine.SampleActors": "[1.0.0, )",
+          "Elsa.Workflows.Engine.TestSupport": "[1.0.0, )"
+        }
+      },
+      "elsa.workflows.engine.sampleactors": {
+        "type": "Project",
+        "dependencies": {
+          "Elsa.Workflows.Engine": "[4.0.0-dev, )",
+          "Elsa.Workflows.Engine.Contracts": "[4.0.0-dev, )"
+        }
+      },
+      "elsa.workflows.engine.testsupport": {
+        "type": "Project",
+        "dependencies": {
+          "Elsa.Workflows.Engine": "[4.0.0-dev, )",
+          "Elsa.Workflows.Engine.Contracts": "[4.0.0-dev, )"
+        }
+      },
+      "elsa.workflows.runtime.graph": {
         "type": "Project"
-      },
-      "elsa.actorfoundation.model.contracts": {
-        "type": "Project",
-        "dependencies": {
-          "Elsa.ActorFoundation.Contracts": "[4.0.0-dev, )"
-        }
-      },
-      "elsa.actorfoundation.testsupport": {
-        "type": "Project",
-        "dependencies": {
-          "Elsa.ActorFoundation.BuiltIn.Durable": "[4.0.0-dev, )",
-          "Elsa.ActorFoundation.Contracts": "[4.0.0-dev, )"
-        }
-      },
-      "elsa.workflows.runtime.workflowactor": {
-        "type": "Project",
-        "dependencies": {
-          "Elsa.ActorFoundation.Contracts": "[4.0.0-dev, )",
-          "Elsa.ActorFoundation.Model.Contracts": "[4.0.0-dev, )"
-        }
-      },
-      "Kernel.Store.Conformance": {
-        "type": "Project",
-        "dependencies": {
-          "Elsa.ActorFoundation.TestSupport": "[1.0.0, )",
-          "Kernel.Workflows": "[1.0.0, )"
-        }
-      },
-      "Kernel.Workflows": {
-        "type": "Project",
-        "dependencies": {
-          "Elsa.ActorFoundation.BuiltIn.Durable": "[4.0.0-dev, )",
-          "Elsa.ActorFoundation.Model.Contracts": "[4.0.0-dev, )"
-        }
       },
       "Microsoft.Extensions.Configuration.Abstractions": {
         "type": "CentralTransitive",
