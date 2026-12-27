@@ -43,8 +43,9 @@ The provider selects exactly one mapper by actor key and contribution type. The 
   [`EfStore.BindWorkerNode`](../../../../engine/src/Persistence/EntityFrameworkCore/EfStore.RootWorker.cs)
   selects each declared type through `WorkflowMappers` and `ContributionMapper.For<T, TRow>`. `ContributionBindings.Stage` dispatches the call.
 - [`IActorJournalProjector`](Contributions.cs) receives one `ActorJournalRow` at a time in append order through
-  `void Project(ActorJournalRow journal, IActorRowStager rows)`. Its position and entry count include gaps.
-  The provider assigns the address and accepts projected rows only for this append.
+  `void Project(ActorJournalRow journal, IActorRowStager rows)`. The entry count includes gaps.
+  The provider binds the stager to the assigned journal address before each call. The projector sees the
+  original entry slots and cannot read or change the storage address.
   [`EfStore.CommitOwnedAsync`](../../../../engine/src/Persistence/EntityFrameworkCore/EfStore.Owned.cs)
   passes `PlaybackBatch.Write` to `RowGroups`. The batch uses a fixed `WorkflowJournalProjector` and adds
   its staged playback rows to the same set-based command as the journal insert.

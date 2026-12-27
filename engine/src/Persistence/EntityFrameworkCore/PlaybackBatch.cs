@@ -10,30 +10,32 @@ internal sealed class PlaybackBatch
     private readonly List<object?[]> _candidates = [];
     private readonly List<object?[]> _gaps = [];
 
-    internal static void Write(OwnedCommand command, CommitDialect dialect, IEnumerable<ActorJournalRow> journal) =>
+    internal IReadOnlyList<object?[]> Gaps => _gaps;
+
+    internal static void Write(OwnedCommand command, CommitDialect dialect, IEnumerable<JournalAppend> journal) =>
         Stage(Projector, journal).AppendTo(command, dialect);
 
-    internal static PlaybackBatch Stage(IActorJournalProjector projector, IEnumerable<ActorJournalRow> journal)
+    internal static PlaybackBatch Stage(IActorJournalProjector projector, IEnumerable<JournalAppend> journal)
     {
         var batch = new PlaybackBatch();
-        foreach (var row in journal)
+        foreach (var append in journal)
         {
-            var stager = new ActorRowStager(typeof(PlaybackCandidate), fact => batch.Add(row, fact), typeof(PlaybackInvalidSlot));
-            try { projector.Project(row, stager); }
+            var stager = new ActorRowStager(typeof(PlaybackCandidate), fact => batch.Add(append, fact), typeof(PlaybackInvalidSlot));
+            try { projector.Project(append.Row, stager); }
             finally { stager.Close(); }
         }
         return batch;
     }
 
-    private void Add(ActorJournalRow row, object fact)
+    private void Add(JournalAppend append, object fact)
     {
         switch (fact)
         {
-            case PlaybackCandidate entry when entry.Slot >= 0 && entry.Slot < row.EntryCount:
-                _candidates.Add([row.Partition, row.Position, entry.Slot, entry.Activity, entry.Observation, entry.Parent]);
+            case PlaybackCandidate entry when entry.Slot >= 0 && entry.Slot < append.Row.EntryCount:
+                _candidates.Add([append.Partition, append.Position, entry.Slot, entry.Activity, entry.Observation, entry.Parent]);
                 break;
-            case PlaybackInvalidSlot gap when gap.Slot >= 0 && gap.Slot < row.EntryCount:
-                _gaps.Add([row.Partition, row.Position, gap.Slot]);
+            case PlaybackInvalidSlot gap when gap.Slot >= 0 && gap.Slot < append.Row.EntryCount:
+                _gaps.Add([append.Partition, append.Position, gap.Slot]);
                 break;
             default:
                 throw new InvalidOperationException("The playback row must identify an entry in this journal append.");
@@ -51,8 +53,8 @@ internal sealed class PlaybackBatch
             dialect.Free(command, EfStore.PlaybackRows(dialect, source));
             dialect.Free(command, EfStore.PlaybackScopeRowsFromWriter(dialect, source));
         }
-        if (_gaps.Count != 0)
+        if (Gaps.Count != 0)
             dialect.Free(command, EfStore.PlaybackInvalidMarks(dialect.Set(command, "i",
-                [Column("Partition"), Column("Position"), Column("Partition", "Slot")], _gaps)));
+                [Column("Partition"), Column("Position"), Column("Partition", "Slot")], Gaps)));
     }
 }

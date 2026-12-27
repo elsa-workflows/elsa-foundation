@@ -41,17 +41,13 @@ Elsa.Actors.Core.ActorJournalRow
 Elsa.Actors.Core.ActorJournalRow.Actor.get -> string!
 Elsa.Actors.Core.ActorJournalRow.Actor.init -> void
 Elsa.Actors.Core.ActorJournalRow.ActorJournalRow() -> void
-Elsa.Actors.Core.ActorJournalRow.ActorJournalRow(int Partition, long Position, string! Actor, long Revision, string! Entries, long EntryCount) -> void
-Elsa.Actors.Core.ActorJournalRow.Deconstruct(out int Partition, out long Position, out string! Actor, out long Revision, out string! Entries, out long EntryCount) -> void
+Elsa.Actors.Core.ActorJournalRow.ActorJournalRow(string! Actor, long Revision, string! Entries, long EntryCount) -> void
+Elsa.Actors.Core.ActorJournalRow.Deconstruct(out string! Actor, out long Revision, out string! Entries, out long EntryCount) -> void
 Elsa.Actors.Core.ActorJournalRow.Entries.get -> string!
 Elsa.Actors.Core.ActorJournalRow.Entries.init -> void
 Elsa.Actors.Core.ActorJournalRow.EntryCount.get -> long
 Elsa.Actors.Core.ActorJournalRow.EntryCount.init -> void
 Elsa.Actors.Core.ActorJournalRow.Equals(Elsa.Actors.Core.ActorJournalRow other) -> bool
-Elsa.Actors.Core.ActorJournalRow.Partition.get -> int
-Elsa.Actors.Core.ActorJournalRow.Partition.init -> void
-Elsa.Actors.Core.ActorJournalRow.Position.get -> long
-Elsa.Actors.Core.ActorJournalRow.Position.init -> void
 Elsa.Actors.Core.ActorJournalRow.Revision.get -> long
 Elsa.Actors.Core.ActorJournalRow.Revision.init -> void
 Elsa.Actors.Core.ActorLifecycle

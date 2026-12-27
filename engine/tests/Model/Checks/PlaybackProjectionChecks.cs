@@ -8,16 +8,16 @@ internal static partial class PlaybackChecks
 {
     private static void CheckProjectionBoundary()
     {
-        ActorJournalRow[] journal =
+        JournalAppend[] journal =
         [
-            new(3, 5, "3/one", 7, "[null,null]", 2),
-            new(1, 5, "1/other", 2, "null", 1),
-            new(3, 8, "3/last", 1, "[]", 1)
+            new(3, 5, new("3/one", 7, "[null,null]", 2)),
+            new(1, 5, new("1/other", 2, "null", 1)),
+            new(3, 8, new("3/last", 1, "[]", 1))
         ];
         var observed = new List<ActorJournalRow>();
         IActorRowStager? previous = null;
         var gap = new PlaybackInvalidSlot(0);
-        PlaybackBatch.Stage(new ProbeProjector((row, rows) =>
+        var batch = PlaybackBatch.Stage(new ProbeProjector((row, rows) =>
         {
             if (previous is not null)
                 Require(Refused(() => previous.Stage(gap)), "the preceding append no longer accepts rows");
@@ -30,7 +30,10 @@ internal static partial class PlaybackChecks
                 "staged slots must belong to the current append");
             rows.Stage(gap);
         }), journal);
-        Require(observed.SequenceEqual(journal), "projection preserves batch order, partition addresses and position gaps");
+        Require(observed.SequenceEqual(journal.Select(append => append.Row)), "projection preserves append order");
+        Require(batch.Gaps.Select(g => ((int)g[0]!, (long)g[1]!, (int)g[2]!))
+                .SequenceEqual([(3, 5L, 0), (1, 5L, 0), (3, 8L, 0)]),
+            "the provider binds each gap to its own partition, assigned position and slot");
         Require(Refused(() => previous!.Stage(gap)), "the last append closes its stager");
 
         var failure = new InvalidOperationException("stop projection");

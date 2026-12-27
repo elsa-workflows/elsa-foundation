@@ -3,6 +3,9 @@ using Microsoft.EntityFrameworkCore.Metadata;
 
 namespace Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 
+/// <summary>The provider keeps the assigned storage address with its append through projection.</summary>
+internal readonly record struct JournalAppend(int Partition, long Position, ActorJournalRow Row);
+
 /// <summary>
 /// The rows a commit has gathered, written when flushed in a fixed order (<see cref="Kind"/>: per table deletes, then
 /// updates, then inserts, as EF's SaveChanges ordered them; Instances, then Messages, Journal and Subscriptions). The rows
@@ -11,7 +14,7 @@ namespace Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 /// turns in the batch does not change the statements.
 /// </summary>
 internal sealed class RowGroups(CommitDialect dialect, IModel model,
-    Action<OwnedCommand, CommitDialect, IEnumerable<ActorJournalRow>> projectJournal)
+    Action<OwnedCommand, CommitDialect, IEnumerable<JournalAppend>> projectJournal)
 {
     /// <summary>The order statements are written in.</summary>
     public enum Kind { InstanceDelete, InstanceUpdate, InstanceInsert, MessageConsume, MessageDone, MessageHeld, MessageSeen, MessageTrial, MessageInsert, JournalInsert, Subscribe, Unsubscribe, UnsubscribeAll, JournalDelete }
@@ -102,8 +105,8 @@ internal sealed class RowGroups(CommitDialect dialect, IModel model,
                     SetColumn[] columns = [.. Of<JournalEntity>("Partition", "Position", "Actor", "Revision", "Entries"),
                         C<JournalEntity>("Revision", "Count"), C<JournalEntity>("Revision", "Bytes")];
                     dialect.Checked(c, EfStore.JournalRows(dialect, dialect.Set(c, "r", columns, rows)), rows.Count);
-                    projectJournal(c, dialect, rows.Select(row => new ActorJournalRow(
-                        (int)row[0]!, (long)row[1]!, (string)row[2]!, (long)row[3]!, (string)row[4]!, (long)row[5]!)));
+                    projectJournal(c, dialect, rows.Select(row => new JournalAppend(
+                        (int)row[0]!, (long)row[1]!, new((string)row[2]!, (long)row[3]!, (string)row[4]!, (long)row[5]!))));
                     break;
                 }
                 case Kind.Subscribe:
