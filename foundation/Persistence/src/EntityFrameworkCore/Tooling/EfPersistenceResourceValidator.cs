@@ -7,7 +7,10 @@ namespace Elsa.Persistence.EntityFrameworkCore.Tooling;
 /// <remarks>Connection values are used only for equality and never leave this method.</remarks>
 internal static class EfPersistenceResourceValidator
 {
-    internal sealed record ValidationResult(IReadOnlyList<string> Refusals, IReadOnlyList<string> UnresolvedCodes);
+    internal sealed record ValidationResult(
+        IReadOnlyList<string> Refusals,
+        IReadOnlyList<string> UnresolvedCodes,
+        IReadOnlyDictionary<string, string> LiveConnectionNames);
 
     internal static ValidationResult Validate(
         PersistenceResolutionResult resolution,
@@ -28,6 +31,9 @@ internal static class EfPersistenceResourceValidator
             ? "resource-context-conflict"
             : "target-affinity-unverified";
         var targets = new List<Target>();
+        // A shared context registers by name. Keep one reference per module for the live patch only.
+        // Validate every original reference below, including on reload, before the patch can be applied.
+        var liveConnectionNames = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         // Publishing EF registers the activity-upgrade mutation store, which enlists both
         // Design contexts in one local transaction. Its own ledger target may be separate.
         var hasActivityUpgradeStore = resolution.Participants.Any(x =>
@@ -45,6 +51,9 @@ internal static class EfPersistenceResourceValidator
                 refusals.Add("resource-ownership-unresolved");
                 continue;
             }
+
+            if (verifyConnectionValues)
+                liveConnectionNames.TryAdd(module.Name, selected.ConnectionName);
 
             // Offline tooling compares declared reference identities. Expected values are looked up only
             // for a live operation, immediately before database construction.
@@ -105,6 +114,10 @@ internal static class EfPersistenceResourceValidator
                     var name = string.IsNullOrWhiteSpace(authoredName)
                         ? module.DefaultConnectionName
                         : authoredName;
+                    // An explicitly named legacy participant is never patched. Its resource-managed
+                    // sibling must use that name once their targets have been verified as equal.
+                    if (!string.IsNullOrWhiteSpace(authoredName))
+                        liveConnectionNames[module.Name] = authoredName;
                     connection = ConnectionString(name, composedSettings, rootConfiguration);
                     if (string.IsNullOrWhiteSpace(connection) &&
                         string.IsNullOrWhiteSpace(authoredName) &&
@@ -179,7 +192,7 @@ internal static class EfPersistenceResourceValidator
             refusals.Add("resource-context-conflict");
 
         return new ValidationResult(refusals.Order(StringComparer.Ordinal).ToArray(),
-            unresolved.Order(StringComparer.Ordinal).ToArray());
+            unresolved.Order(StringComparer.Ordinal).ToArray(), liveConnectionNames);
     }
 
     private static Target? CreateTarget(

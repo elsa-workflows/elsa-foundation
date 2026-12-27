@@ -105,6 +105,7 @@ public static class EfPersistencePreparation
         }
 
         var hostProvided = HostProvided(context, rootConfiguration, resolution);
+        IReadOnlyDictionary<string, string>? liveConnectionNames = null;
         if (applicable && refusals.Count == 0)
         {
             var validation = EfPersistenceResourceValidator.Validate(
@@ -115,6 +116,7 @@ public static class EfPersistencePreparation
                 verifyConnectionValues);
             refusals.AddRange(validation.Refusals);
             unresolved.AddRange(validation.UnresolvedCodes);
+            liveConnectionNames = validation.LiveConnectionNames;
         }
 
         var patch = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase);
@@ -127,7 +129,8 @@ public static class EfPersistencePreparation
                 if (selected.Provider is null || selected.ConnectionName is null)
                     continue;
                 patch[$"{selected.Participant.FeatureId}:Provider"] = selected.Provider;
-                patch[$"{selected.Participant.FeatureId}:ConnectionName"] = selected.ConnectionName;
+                patch[$"{selected.Participant.FeatureId}:ConnectionName"] =
+                    liveConnectionNames?.GetValueOrDefault(selected.Participant.ModuleNames.Single()) ?? selected.ConnectionName;
             }
         }
 

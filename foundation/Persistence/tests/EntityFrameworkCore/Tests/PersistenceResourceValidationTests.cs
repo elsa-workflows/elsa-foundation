@@ -49,10 +49,31 @@ public sealed class PersistenceResourceValidationTests
         Assert.Empty(offline.RefusalCodes);
         Assert.Contains("target-affinity-unverified", offline.UnresolvedCodes);
         Assert.Equal(4, offline.Patch.ConfigurationData.Count);
+        Assert.Equal("SharedA", offline.Patch.ConfigurationData[$"{Aggregate}:ConnectionName"]);
+        Assert.Equal("SharedB", offline.Patch.ConfigurationData[$"{Execution}:ConnectionName"]);
         Assert.Empty(live.RefusalCodes);
+        Assert.Equal("SharedA", live.Patch.ConfigurationData[$"{Aggregate}:ConnectionName"]);
+        Assert.Equal("SharedA", live.Patch.ConfigurationData[$"{Execution}:ConnectionName"]);
         Assert.Equal(4, live.Patch.ConfigurationData.Count);
         Assert.DoesNotContain("target-affinity-unverified", live.UnresolvedCodes);
         Assert.DoesNotContain("Data Source=", System.Text.Json.JsonSerializer.Serialize(live));
+    }
+
+    [Theory]
+    [InlineData("Data Source=other.db", "resource-context-conflict")]
+    [InlineData("", "resource-definition-invalid")]
+    public void Live_preparation_rechecks_both_names_on_each_shell_generation(string changedValue, string refusal)
+    {
+        var (context, root) = RuntimeAliases();
+        var first = EfPersistencePreparation.Prepare(context, root, RuntimeAssemblies);
+        Assert.Empty(first.RefusalCodes);
+
+        root["ConnectionStrings:SharedB"] = changedValue;
+        var next = EfPersistencePreparation.Prepare(context, root, RuntimeAssemblies);
+
+        Assert.Contains(refusal, next.RefusalCodes);
+        Assert.Empty(next.Patch.ConfigurationData);
+        Assert.Equal("SharedA", first.Patch.ConfigurationData[$"{Execution}:ConnectionName"]);
     }
 
     [Theory]
