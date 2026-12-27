@@ -21,6 +21,7 @@
     <ProjectReference Include="..\..\..\..\foundation\Api\src\AspNetCore\Elsa.Api.AspNetCore.csproj" />
     <ProjectReference Include="..\..\..\..\engine\src\Activities\Contracts\Elsa.Activities.Contracts.csproj" />
     <ProjectReference Include="..\Core\Elsa.Http.Core.csproj" />
+    <ProjectReference Include="..\..\..\..\foundation\Expressions\src\Core\Elsa.Expressions.Core.csproj" />
     <ProjectReference Include="..\..\..\..\foundation\Primitives\src\Primitives\Elsa.Primitives.csproj" />
     <ProjectReference Include="..\..\..\..\foundation\Serialization\src\Core\Elsa.Serialization.Core.csproj" />
     <ProjectReference Include="..\..\..\..\engine\src\Runtime\Core\Elsa.Workflows.Runtime.Core.csproj" />
