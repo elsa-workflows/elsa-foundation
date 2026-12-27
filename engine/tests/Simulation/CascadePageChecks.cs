@@ -1,5 +1,6 @@
 using Elsa.Workflows.Engine.Persistence.InMemory;
 using Elsa.Workflows.Engine.Model;
+using ActorCore = Elsa.Actors.Core;
 using Contract = Elsa.Workflows.Engine.Contracts;
 using PublicRuntime = Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowRuntime;
 using PublicWorkflow = Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor;
@@ -41,7 +42,7 @@ internal static class CascadePageChecks
         var scope = ContractScopes.Bind("authored-then-end");
         var probe = new Probe();
         var ingress = new InMemoryIngress(store, new Requests("authored-then-end"), "authored-then-end");
-        var root = (await ingress.SendAsync(scope, new Contract.Target.Start(new(probe.Type, "root")), "start", Contract.Kinds.Start)).Actor!.Value;
+        var root = (await ingress.SendAsync(scope, new Contract.Target.Start(new(probe.Type, "root")), "start", ActorCore.Kinds.Start)).Actor!.Value;
         var address = store.FoundationTarget(scope.Tenant, root.Id)!.Id;
         using var measurements = new CascadePageMeasurements(throwAfterMeasurement: true);
         var landedPages = 0;
@@ -105,7 +106,7 @@ internal static class CascadePageChecks
         var scope = ContractScopes.Bind("native-cascade");
         var allowDelete = false;
         var ingress = new InMemoryIngress(store, new Requests("native-cascade"), "native-cascade",
-            (_, kind) => kind == Contract.Kinds.Terminate || allowDelete && kind == Contract.Kinds.Delete);
+            (_, kind) => kind == ActorCore.Kinds.Terminate || allowDelete && kind == ActorCore.Kinds.Delete);
         var reads = new ActorList(store, 10);
         var runtime = new PublicRuntime(ingress, reads);
         var count = CascadeProtocol.PageLimit + 1;
@@ -136,17 +137,17 @@ internal static class CascadePageChecks
         if (thenDelete)
         {
             var attempt = new Contract.OperatorCommand(selection, ThenDelete: true, ExpectedTarget: root);
-            var refused = await ingress.SendAsync(scope, target, "requires-delete", Contract.Kinds.Terminate, Json.Write(attempt));
+            var refused = await ingress.SendAsync(scope, target, "requires-delete", ActorCore.Kinds.Terminate, Json.Write(attempt));
             var noDeletePermission = refused.Outcome == Contract.AdmissionOutcome.Refused;
             allowDelete = true;
-            var wrong = attempt with { ExpectedTarget = new Contract.ActorRef("another-target") };
-            var mismatched = await ingress.SendAsync(scope, target, "wrong-target", Contract.Kinds.Terminate, Json.Write(wrong));
+            var wrong = attempt with { ExpectedTarget = new ActorCore.ActorRef("another-target") };
+            var mismatched = await ingress.SendAsync(scope, target, "wrong-target", ActorCore.Kinds.Terminate, Json.Write(wrong));
             check(noDeletePermission && mismatched is { Outcome: Contract.AdmissionOutcome.Refused, Reason: Contract.RefusalReason.TargetMismatch } &&
                 store.Instances[address] == parent && pages.Count == 0,
                 "PC-5 ThenDelete needs two permissions and pins the exact target before a model turn");
         }
         var command = new Contract.OperatorCommand(selection, ThenDelete: thenDelete, ExpectedTarget: thenDelete ? root : null);
-        var accepted = await ingress.SendAsync(scope, target, "end", Contract.Kinds.Terminate, Json.Write(command));
+        var accepted = await ingress.SendAsync(scope, target, "end", ActorCore.Kinds.Terminate, Json.Write(command));
         await Pump();
         var marker = store.Instances[address];
         check(accepted.Outcome == Contract.AdmissionOutcome.Accepted &&
@@ -178,11 +179,11 @@ internal static class CascadePageChecks
         var store = new InMemoryStore(2, () => now) { IngressDeduplicationWindow = TimeSpan.FromMilliseconds(100) };
         var scope = ContractScopes.Bind("cascade-pages");
         var edge = new InMemoryIngress(store, new Requests("cascade-paging"), "cascade-paging",
-            (_, kind) => kind is Contract.Kinds.Delete or Contract.Kinds.Terminate);
+            (_, kind) => kind is ActorCore.Kinds.Delete or ActorCore.Kinds.Terminate);
         var probe = new Probe();
-        var spec = new Contract.StartSpec(probe.Type, "root");
+        var spec = new ActorCore.StartSpec(probe.Type, "root");
         var key = new Contract.Target.Key("cascade-root", spec);
-        var started = await edge.SendAsync(scope, key, "start", Contract.Kinds.Start);
+        var started = await edge.SendAsync(scope, key, "start", ActorCore.Kinds.Start);
         var root = started.Actor!.Value;
         var target = new Contract.Target.Ref(root);
         var address = store.FoundationTarget(scope.Tenant, root.Id)!.Id;
@@ -263,7 +264,7 @@ internal static class CascadePageChecks
         if (keepRunning)
         {
             var selection = (await new ActorList(store, 10).GetAsync(scope, root))!.Selection!;
-            await edge.SendAsync(scope, target, "stop", Contract.Kinds.Terminate, Json.Write(new Contract.OperatorCommand(selection)));
+            await edge.SendAsync(scope, target, "stop", ActorCore.Kinds.Terminate, Json.Write(new Contract.OperatorCommand(selection)));
         }
         else await edge.SendAsync(scope, target, "stop", "stop");
         if (jobs)
@@ -311,7 +312,7 @@ internal static class CascadePageChecks
             check(!store.Messages.ContainsKey(stale.InboxKey) && store.Instances[address].Cascade == outstanding,
                 "a different private control is consumed without advancing the outstanding cascade");
             var selection = (await new ActorList(store, 10).GetAsync(scope, root))!.Selection!;
-            await edge.SendAsync(scope, target, "delete", Contract.Kinds.Delete, Json.Write(new Contract.OperatorCommand(selection)));
+            await edge.SendAsync(scope, target, "delete", ActorCore.Kinds.Delete, Json.Write(new Contract.OperatorCommand(selection)));
             // The control and the delete can arrive in either order across delivery providers.
             var deletion = store.Messages.Values.Single(message => message.Message.Kind == Kinds.Delete);
             deletion.Seq = store.Messages[outstanding.Control].Seq - 1;
@@ -320,9 +321,9 @@ internal static class CascadePageChecks
                 Stops().Count == 2 * CascadeProtocol.PageLimit,
                 "qualified Delete preserves the live cursor and outstanding control on its retirement marker");
             now += 101;
-            var blocked = await edge.SendAsync(scope, key, "replacement", Contract.Kinds.Start);
-            var repeat = await edge.SendAsync(scope, key, "replacement", Contract.Kinds.Start);
-            var otherOperation = await edge.SendAsync(scope, key, "other-replacement", Contract.Kinds.Start);
+            var blocked = await edge.SendAsync(scope, key, "replacement", ActorCore.Kinds.Start);
+            var repeat = await edge.SendAsync(scope, key, "replacement", ActorCore.Kinds.Start);
+            var otherOperation = await edge.SendAsync(scope, key, "other-replacement", ActorCore.Kinds.Start);
             check(new[] { blocked, repeat, otherOperation }.All(receipt => receipt is
                 { Outcome: Contract.AdmissionOutcome.Refused, Reason: Contract.RefusalReason.ObligationOutstanding }),
                 "a retired caller key with an outstanding cascade refuses a fresh start before issuing a receipt");
@@ -368,8 +369,8 @@ internal static class CascadePageChecks
                 "a continuation clears its original obligation and preserves a terminal actor's later child registration");
         if (delete)
         {
-            var accepted = await edge.SendAsync(scope, key, "replacement", Contract.Kinds.Start);
-            var blocked = await edge.SendAsync(scope, key, "other-replacement", Contract.Kinds.Start);
+            var accepted = await edge.SendAsync(scope, key, "replacement", ActorCore.Kinds.Start);
+            var blocked = await edge.SendAsync(scope, key, "other-replacement", ActorCore.Kinds.Start);
             check(accepted is { Outcome: Contract.AdmissionOutcome.Accepted, Actor: { } replacement } && replacement != root,
                 "the same replacement operation is accepted after the retired cascade finishes");
             check(blocked is { Outcome: Contract.AdmissionOutcome.Refused, Reason: Contract.RefusalReason.Repeat },
@@ -417,8 +418,8 @@ internal static class CascadePageChecks
         var scope = ContractScopes.Bind("then-delete");
         var probe = new Probe { Protect = protect };
         var edge = new InMemoryIngress(store, new Requests("then-delete"), "then-delete",
-            (_, kind) => kind is Contract.Kinds.Terminate or Contract.Kinds.Delete);
-        var birth = await edge.SendAsync(scope, new Contract.Target.Start(new(probe.Type, "root")), "start", Contract.Kinds.Start);
+            (_, kind) => kind is ActorCore.Kinds.Terminate or ActorCore.Kinds.Delete);
+        var birth = await edge.SendAsync(scope, new Contract.Target.Start(new(probe.Type, "root")), "start", ActorCore.Kinds.Start);
         var actor = birth.Actor!.Value;
         var target = new Contract.Target.Ref(actor);
         var address = store.FoundationTarget(scope.Tenant, actor.Id)!.Id;
@@ -437,7 +438,7 @@ internal static class CascadePageChecks
             await Step(worker, address);
         }
         var before = store.Instances[address];
-        var admission = await edge.SendAsync(scope, target, "then-delete-command", Contract.Kinds.Terminate,
+        var admission = await edge.SendAsync(scope, target, "then-delete-command", ActorCore.Kinds.Terminate,
             Json.Write(new Contract.OperatorCommand(null, ThenDelete: true, ExpectedTarget: actor)));
         await Step(worker, address);
         var after = store.Instances[address];
@@ -459,7 +460,7 @@ internal static class CascadePageChecks
         var probe = new Probe { Protect = protect, HonourTerminate = true };
         var scheduler = new HeldScheduler();
         var edge = new InMemoryIngress(store, new Requests("mixed-then-delete"), "mixed-then-delete",
-            (_, kind) => kind is Contract.Kinds.Terminate or Contract.Kinds.Delete);
+            (_, kind) => kind is ActorCore.Kinds.Terminate or ActorCore.Kinds.Delete);
         var pages = new List<TurnCommit>();
         var writes = new List<TurnCommit>();
         var wire = new CountingStore(store, () => { }, (batch, landed) =>
@@ -470,7 +471,7 @@ internal static class CascadePageChecks
         });
         var worker = Owner("mixed-first");
         await using var first = await Activate(worker);
-        var created = await edge.SendAsync(scope, new Contract.Target.Start(new(probe.Type, "root")), "start", Contract.Kinds.Start);
+        var created = await edge.SendAsync(scope, new Contract.Target.Start(new(probe.Type, "root")), "start", ActorCore.Kinds.Start);
         var root = new Contract.Target.Ref(created.Actor!.Value);
         var rootId = Physical(root);
         await Step(worker, rootId);
@@ -502,7 +503,7 @@ internal static class CascadePageChecks
         var registryAtCommand = CascadeRegistry.From(store.Instances[id]);
         var ticketAtCommand = store.Messages.ContainsKey(ticket);
         var command = new Contract.OperatorCommand(null, ThenDelete: true, ExpectedTarget: target.Actor);
-        var admission = await edge.SendAsync(scope, target, "end-delete", Contract.Kinds.Terminate, Json.Write(command));
+        var admission = await edge.SendAsync(scope, target, "end-delete", ActorCore.Kinds.Terminate, Json.Write(command));
         for (var pass = 0; pass < 8 && !pages.Any(turn => turn.Instance == id); pass++)
             await Step(worker, id);
         var firstPage = store.Instances[id];
@@ -554,7 +555,7 @@ internal static class CascadePageChecks
         var scope = ContractScopes.Bind("cascade-send-cap");
         var probe = new Probe();
         var edge = new InMemoryIngress(store, new Requests("model-cap"), "model-cap");
-        var actor = (await edge.SendAsync(scope, new Contract.Target.Start(new(probe.Type, "root")), "start", Contract.Kinds.Start)).Actor!.Value;
+        var actor = (await edge.SendAsync(scope, new Contract.Target.Start(new(probe.Type, "root")), "start", ActorCore.Kinds.Start)).Actor!.Value;
         var address = store.FoundationTarget(scope.Tenant, actor.Id)!.Id;
         var worker = new Worker("model-cap", 0, store, new ActorAdapter(store, probe), new WorkerOptions { Monotonic = () => 0 });
         await using var owner = (await new DurableHost([worker]).ActivateAsync(0))!;
@@ -575,7 +576,7 @@ internal static class CascadePageChecks
         await worker.FlushAsync();
     }
 
-    private sealed class Probe : Contract.IActorType
+    private sealed class Probe : ActorCore.IActorType
     {
         public string Type => "cascade-pages";
         public int Pulses { get; private set; }
@@ -583,11 +584,11 @@ internal static class CascadePageChecks
         public bool Protect { get; init; }
         public bool HonourTerminate { get; init; }
         internal int JobEntries { get; private set; }
-        public ValueTask TurnAsync(Contract.IActorTurn turn, CancellationToken cancellationToken)
+        public ValueTask TurnAsync(ActorCore.IActorTurn turn, CancellationToken cancellationToken)
         {
             if (turn.Inbox.Any(message => message.Kind == "register-child")) turn.State = turn.Start(new(Type, "leaf")).Id;
-            if (HonourTerminate && turn.Header.Status == Contract.ActorStatus.Running &&
-                turn.Inbox is [{ Kind: Contract.Kinds.Terminate }]) turn.End(Contract.ActorStatus.Cancelled);
+            if (HonourTerminate && turn.Header.Status == ActorCore.ActorStatus.Running &&
+                turn.Inbox is [{ Kind: ActorCore.Kinds.Terminate }]) turn.End(ActorCore.ActorStatus.Cancelled);
             if (turn.Inbox.Any(message => message.Kind == "register-mixed"))
             {
                 for (var index = 0; index < CascadeProtocol.PageLimit; index++) turn.Start(new(Type, "leaf"));
@@ -596,23 +597,23 @@ internal static class CascadePageChecks
 
             if (turn.Inbox.Any(message => message.Kind == "end-after-explicit"))
             {
-                turn.Send(new(turn.State!), Contract.Kinds.Terminate);
-                turn.End(Contract.ActorStatus.Cancelled);
+                turn.Send(new(turn.State!), ActorCore.Kinds.Terminate);
+                turn.End(ActorCore.ActorStatus.Cancelled);
             }
-            if (StartsLeafOnStart && turn.Header.TypeData == "root" && turn.Inbox.Any(message => message.Kind == Contract.Kinds.Start))
+            if (StartsLeafOnStart && turn.Header.TypeData == "root" && turn.Inbox.Any(message => message.Kind == ActorCore.Kinds.Start))
                 turn.Start(new(Type, "leaf"));
-            if (turn.Inbox.Any(message => message.Kind == "finish")) turn.End(Contract.ActorStatus.Finished);
-            if (turn.Inbox.Any(message => message.Kind == "stop")) turn.End(Contract.ActorStatus.Cancelled);
+            if (turn.Inbox.Any(message => message.Kind == "finish")) turn.End(ActorCore.ActorStatus.Finished);
+            if (turn.Inbox.Any(message => message.Kind == "stop")) turn.End(ActorCore.ActorStatus.Cancelled);
             if (turn.Inbox.Any(message => message.Kind == "ping")) Pulses++;
             if (turn.Inbox.Any(message => message.Kind == "oversize"))
                 for (var i = 0; i < 10_001; i++) turn.Send(turn.Header.Ref, "surplus");
             return default;
         }
 
-        public ValueTask<object?> ExecuteJobAsync(Contract.IJob job, CancellationToken cancellationToken) => throw new NotSupportedException();
-        public long TerminalGrowth(Contract.ActorHeader header, string state) => 0;
-        public bool Withholds(Contract.ActorHeader header) => false;
-        public bool ProtectsDeletion(Contract.ActorHeader header, string state, long now) => Protect;
-        public Contract.RestorePlan RestoreWaits(Contract.ActorHeader header, string state) => new([], [], []);
+        public ValueTask<object?> ExecuteJobAsync(ActorCore.IJob job, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public long TerminalGrowth(ActorCore.ActorHeader header, string state) => 0;
+        public bool Withholds(ActorCore.ActorHeader header) => false;
+        public bool ProtectsDeletion(ActorCore.ActorHeader header, string state, long now) => Protect;
+        public ActorCore.RestorePlan RestoreWaits(ActorCore.ActorHeader header, string state) => new([], [], []);
     }
 }

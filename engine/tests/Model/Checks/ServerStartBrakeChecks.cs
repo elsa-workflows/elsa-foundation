@@ -3,6 +3,7 @@ using Elsa.Workflows.Engine.Actors;
 using Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 using Elsa.Workflows.Engine.Persistence.Server;
 using Microsoft.EntityFrameworkCore;
+using ActorCore = Elsa.Actors.Core;
 using Contract = Elsa.Workflows.Engine.Contracts;
 
 namespace Elsa.Workflows.Engine.Model.Checks;
@@ -91,9 +92,9 @@ internal static class ServerStartBrakeChecks
         var due = await ServerHosting.BindPreparedRootStartQualification(Reach, closed.Requests, tenant).StartAsync("closed-due", start.Spec, Allow, token);
         Check(due.Outcome == Contract.AdmissionOutcome.Accepted, "a start that a timer, a schedule or an event of a standalone trigger is due for is taken while no partition is open");
         reachable = false;
-        var held = await closed.Ingress.RequestAsync(tenant, start, "closed-held", Contract.Kinds.Start, null, null,
+        var held = await closed.Ingress.RequestAsync(tenant, start, "closed-held", ActorCore.Kinds.Start, null, null,
             new(null, DateTimeOffset.UtcNow.AddMinutes(1).ToUnixTimeMilliseconds()), token);
-        Check(Braked(await closed.Ingress.SendAsync(tenant, start, "closed-one-way", Contract.Kinds.Start, cancellationToken: token)) &&
+        Check(Braked(await closed.Ingress.SendAsync(tenant, start, "closed-one-way", ActorCore.Kinds.Start, cancellationToken: token)) &&
             Braked(await closed.Requests.BindProtectedRootStarts(tenant).StartAsync("closed-published", start.Spec, token)) &&
             held is { RefusalReason: Contract.RefusalReason.NodeBusy, RetryAfter: { } retry, Actor: null } && retry == TimeSpan.FromSeconds(1),
             "a start from outside is refused there without a call to the database: one-way, of a published workflow, and with a caller who waits for the answer");
@@ -137,7 +138,7 @@ internal static class ServerStartBrakeChecks
             var (accepted, braked) = (0, 0);
             for (var index = 0; index < starts; index++)
             {
-                var admission = await host.Ingress.SendAsync(tenant, start, "start-" + offered++, Contract.Kinds.Start, cancellationToken: token);
+                var admission = await host.Ingress.SendAsync(tenant, start, "start-" + offered++, ActorCore.Kinds.Start, cancellationToken: token);
                 if (admission.Outcome == Contract.AdmissionOutcome.Accepted) accepted++;
                 else if (Braked(admission)) braked++;
                 else throw new InvalidOperationException($"Expected a start to be accepted or refused by the brake, got {admission}.");

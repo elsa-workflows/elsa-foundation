@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using System.Text;
 using Elsa.Workflows.Engine.Persistence.InMemory;
+using ActorCore = Elsa.Actors.Core;
 using Contract = Elsa.Workflows.Engine.Contracts;
 
 namespace Elsa.Workflows.Engine.Simulation;
@@ -15,7 +16,7 @@ internal static class ParkRotatingWaitChecks
         var store = new InMemoryStore(1, () => now);
         var model = new RotatingWaits();
         var scope = ContractScopes.Bind("rotating-waits");
-        var edge = new InMemoryIngress(store, new Requests("rotation"), "rotation", (_, kind) => kind == Contract.Kinds.Recover);
+        var edge = new InMemoryIngress(store, new Requests("rotation"), "rotation", (_, kind) => kind == ActorCore.Kinds.Recover);
         var random = new Random(4229);
         var atOpen = 0;
         var atPage = 0;
@@ -27,7 +28,7 @@ internal static class ParkRotatingWaitChecks
         var owner = await Activate();
         try
         {
-            var birth = await edge.SendAsync(scope, new Contract.Target.Start(new(model.Type, "")), "birth", Contract.Kinds.Start);
+            var birth = await edge.SendAsync(scope, new Contract.Target.Start(new(model.Type, "")), "birth", ActorCore.Kinds.Start);
             var target = new Contract.Target.Ref(birth.Actor!.Value);
             var id = store.FoundationTarget(scope.Tenant, target.Actor.Id)!.Id;
             await Until(() => store.Instances.GetValueOrDefault(id)?.Status == InstanceStatus.Faulted, "initial timer fault");
@@ -81,12 +82,12 @@ internal static class ParkRotatingWaitChecks
                 throw new InvalidOperationException($"D-1 at Open {generation}: no handle for retained timer {key}");
             InstanceRow Row() => store.Instances[id];
             bool Parked() => Row() is { Status: InstanceStatus.Faulted, ParkRecovery: null };
-            InboxKey Key(Contract.TimerSpec timer) => InboxKey.Issued(CreationProtocol.Origin(id, Row().Creation) + "#" + timer.Id);
+            InboxKey Key(ActorCore.TimerSpec timer) => InboxKey.Issued(CreationProtocol.Origin(id, Row().Creation) + "#" + timer.Id);
 
             async Task Open(string operation, InboxKey? suppressed)
             {
                 var selection = store.SealFoundationSelection(scope.Tenant, store.FoundationTurnHeader(Row()));
-                var admit = await edge.SendAsync(scope, target, operation, Contract.Kinds.Recover,
+                var admit = await edge.SendAsync(scope, target, operation, ActorCore.Kinds.Recover,
                     Json.Write(new Contract.OperatorCommand(selection)));
                 Require(admit.Outcome == Contract.AdmissionOutcome.Accepted, "Resume admitted");
                 await Until(() => Row().ParkRecovery?.Operation == operation, $"Open {operation}");
@@ -144,25 +145,25 @@ internal static class ParkRotatingWaitChecks
         async Task<IScopeActivation> Activate() => (await new DurableHost([worker]).ActivateAsync(0))!;
     }
 
-    private sealed record WaitPair(int Index, Contract.TimerSpec Fault, Contract.TimerSpec Advance);
-    private sealed class RotatingWaits : Contract.IActorType
+    private sealed record WaitPair(int Index, ActorCore.TimerSpec Fault, ActorCore.TimerSpec Advance);
+    private sealed class RotatingWaits : ActorCore.IActorType
     {
         public string Type => "rotating-waits";
-        public bool Withholds(Contract.ActorHeader header) => false;
-        public bool ProtectsDeletion(Contract.ActorHeader header, string state, long now) => false;
-        public long TerminalGrowth(Contract.ActorHeader header, string state) => 0;
-        public ValueTask<object?> ExecuteJobAsync(Contract.IJob job, CancellationToken cancellationToken) => throw new NotSupportedException();
-        public Contract.RestorePlan RestoreWaits(Contract.ActorHeader header, string state)
+        public bool Withholds(ActorCore.ActorHeader header) => false;
+        public bool ProtectsDeletion(ActorCore.ActorHeader header, string state, long now) => false;
+        public long TerminalGrowth(ActorCore.ActorHeader header, string state) => 0;
+        public ValueTask<object?> ExecuteJobAsync(ActorCore.IJob job, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public ActorCore.RestorePlan RestoreWaits(ActorCore.ActorHeader header, string state)
         {
             var pair = Json.Read<WaitPair>(state);
             return new([pair.Fault, pair.Advance], [], []);
         }
-        public ValueTask TurnAsync(Contract.IActorTurn turn, CancellationToken cancellationToken)
+        public ValueTask TurnAsync(ActorCore.IActorTurn turn, CancellationToken cancellationToken)
         {
             foreach (var input in turn.Inbox)
             {
                 if (input.Kind is "timer-fault" or "interrupt") throw new InvalidOperationException("Interrupt the current pair.");
-                if (input.Kind == Contract.Kinds.Start) Arm(0);
+                if (input.Kind == ActorCore.Kinds.Start) Arm(0);
                 if (input.Kind == "timer-advance")
                 {
                     var pair = Json.Read<WaitPair>(turn.State!);
@@ -174,7 +175,7 @@ internal static class ParkRotatingWaitChecks
 
             void Arm(int index)
             {
-                Contract.TimerSpec Timer(string kind) => new(turn.Send(turn.Header.Ref, kind, null, turn.Now), kind, null, turn.Now);
+                ActorCore.TimerSpec Timer(string kind) => new(turn.Send(turn.Header.Ref, kind, null, turn.Now), kind, null, turn.Now);
                 turn.State = Json.Write(new WaitPair(index, Timer("timer-fault"), Timer("timer-advance")));
             }
         }

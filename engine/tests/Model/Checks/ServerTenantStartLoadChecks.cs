@@ -5,6 +5,7 @@ using Elsa.Workflows.Engine.TestSupport;
 using Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 using Elsa.Workflows.Engine.Persistence.Server;
 using Microsoft.EntityFrameworkCore;
+using ActorCore = Elsa.Actors.Core;
 using Contract = Elsa.Workflows.Engine.Contracts;
 
 namespace Elsa.Workflows.Engine.Model.Checks;
@@ -139,7 +140,7 @@ internal static class ServerTenantStartLoadChecks
         return 0;
 
         ValueTask<Contract.Admission> StartAsync(Contract.BoundScope scope, Contract.Target.Start target, int index, CancellationToken ct) =>
-            ingress.SendAsync(scope, target, "start-" + index.ToString(CultureInfo.InvariantCulture), Contract.Kinds.Start, cancellationToken: ct);
+            ingress.SendAsync(scope, target, "start-" + index.ToString(CultureInfo.InvariantCulture), ActorCore.Kinds.Start, cancellationToken: ct);
 
         Task<int> CountFinishedAsync(Contract.BoundScope scope) => observer.Database.SqlQuery<int>($"""
             SELECT count(*)::integer AS "Value" FROM "elsa_engine_actor"
@@ -159,21 +160,21 @@ internal static class ServerTenantStartLoadChecks
         if (!condition) throw new InvalidOperationException(message);
     }
 
-    private sealed class FirstTurnActor : Contract.IActorType
+    private sealed class FirstTurnActor : ActorCore.IActorType
     {
         internal const string Quiet = "quiet";
         public string Type => "tenant-first-turn-probe";
-        public bool Withholds(Contract.ActorHeader header) => false;
-        public long TerminalGrowth(Contract.ActorHeader header, string state) => 24;
-        public bool ProtectsDeletion(Contract.ActorHeader header, string state, long now) => false;
-        public Contract.RestorePlan RestoreWaits(Contract.ActorHeader header, string state) => throw new NotSupportedException();
-        public ValueTask<object?> ExecuteJobAsync(Contract.IJob job, CancellationToken token) => throw new NotSupportedException();
+        public bool Withholds(ActorCore.ActorHeader header) => false;
+        public long TerminalGrowth(ActorCore.ActorHeader header, string state) => 24;
+        public bool ProtectsDeletion(ActorCore.ActorHeader header, string state, long now) => false;
+        public ActorCore.RestorePlan RestoreWaits(ActorCore.ActorHeader header, string state) => throw new NotSupportedException();
+        public ValueTask<object?> ExecuteJobAsync(ActorCore.IJob job, CancellationToken token) => throw new NotSupportedException();
 
-        public ValueTask TurnAsync(Contract.IActorTurn turn, CancellationToken token)
+        public ValueTask TurnAsync(ActorCore.IActorTurn turn, CancellationToken token)
         {
-            Require(turn.Inbox is [{ Kind: Contract.Kinds.Start }], "The measurement requires a first turn from a genuine root start.");
+            Require(turn.Inbox is [{ Kind: ActorCore.Kinds.Start }], "The measurement requires a first turn from a genuine root start.");
             turn.State = turn.Header.TypeData == Quiet ? Stopwatch.GetTimestamp().ToString(CultureInfo.InvariantCulture) : "0";
-            turn.End(Contract.ActorStatus.Finished);
+            turn.End(ActorCore.ActorStatus.Finished);
             return ValueTask.CompletedTask;
         }
     }

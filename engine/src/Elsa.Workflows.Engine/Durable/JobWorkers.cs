@@ -1,7 +1,7 @@
 using System.Collections.Concurrent;
 using System.Collections.Immutable;
-using ContractActor = Elsa.Workflows.Engine.Contracts.IActorType;
-using ContractActorRef = Elsa.Workflows.Engine.Contracts.ActorRef;
+using ContractActor = Elsa.Actors.Core.IActorType;
+using ContractActorRef = Elsa.Actors.Core.ActorRef;
 
 namespace Elsa.Workflows.Engine.Durable;
 

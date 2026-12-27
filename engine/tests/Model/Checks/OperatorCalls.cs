@@ -1,6 +1,7 @@
 using Elsa.Workflows.Engine.Durable;
 using Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 using Elsa.Workflows.Engine.Actors;
+using ActorCore = Elsa.Actors.Core;
 using Contract = Elsa.Workflows.Engine.Contracts;
 
 namespace Elsa.Workflows.Engine.Model.Checks;
@@ -20,7 +21,7 @@ internal static class OperatorCalls
             ? new(actor.Id, admitted.Outcome == Contract.AdmissionOutcome.Duplicate)
             : null;
 
-    internal static async Task<Contract.Admission> OperateAsync(this RootAdmission admission, string tenant, Contract.ActorRef reference,
+    internal static async Task<Contract.Admission> OperateAsync(this RootAdmission admission, string tenant, ActorCore.ActorRef reference,
         string operation, string kind, string selection, long? due, TimeSpan? keepFor, CancellationToken token, bool thenDelete = false,
         bool retryFailedDelivery = false) =>
         (await admission.OperateAsync(new(tenant, reference.Id, operation, kind, selection)

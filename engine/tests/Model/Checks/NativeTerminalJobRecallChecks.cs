@@ -3,6 +3,7 @@ using System.Text.Json;
 using Elsa.Workflows.Engine.Durable;
 using Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
+using ActorCore = Elsa.Actors.Core;
 using Contract = Elsa.Workflows.Engine.Contracts;
 using WorkflowRuntime = Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowRuntime;
 
@@ -26,7 +27,7 @@ internal static class NativeTerminalJobRecallChecks
 
     private enum End { Threshold, ExplicitFinish, Fault }
     private sealed record Shape(string Name, bool Timer, bool Job, End Outcome = End.Threshold);
-    internal sealed record Ended(Contract.ActorRef Actor, string Case, string Event, long Revision, bool Faulted);
+    internal sealed record Ended(ActorCore.ActorRef Actor, string Case, string Event, long Revision, bool Faulted);
     private sealed record Checkpoint(long Revision, long? TerminalRevision, int Pending, int Waits);
 
     internal static void AddTo(WorkflowRegistry registry)
@@ -82,7 +83,7 @@ internal static class NativeTerminalJobRecallChecks
             do
             {
                 view = await reads.GetAsync(scope, actor, token);
-                if (view is { Header.Status: not Contract.ActorStatus.Running }) break;
+                if (view is { Header.Status: not ActorCore.ActorStatus.Running }) break;
                 await Task.Delay(20, token);
             } while (true);
 
@@ -118,8 +119,8 @@ internal static class NativeTerminalJobRecallChecks
         while ((await ReadAsync(open, scope, control, token)).Waits != 1) await Task.Delay(20, token);
         if ((await SignalAsync(ingress, scope, control, "finish-replacement-control", "finish-timer-only", token)).Outcome != Contract.AdmissionOutcome.Accepted)
             throw new InvalidOperationException("The replacement's control event was not admitted.");
-        while ((await reads.GetAsync(scope, control, token))?.Header.Status == Contract.ActorStatus.Running) await Task.Delay(20, token);
-        if ((await reads.GetAsync(scope, control, token))?.Header.Status != Contract.ActorStatus.Finished)
+        while ((await reads.GetAsync(scope, control, token))?.Header.Status == ActorCore.ActorStatus.Running) await Task.Delay(20, token);
+        if ((await reads.GetAsync(scope, control, token))?.Header.Status != ActorCore.ActorStatus.Finished)
             throw new InvalidOperationException("The replacement did not complete its independent control.");
         foreach (var end in endedRuns)
         {
@@ -135,18 +136,18 @@ internal static class NativeTerminalJobRecallChecks
     private static bool MatchesEnd(Contract.ActorView? view, bool faulted)
     {
         if (view is not { Park: null, Header.EndedAt: not null }) return false;
-        if (!faulted) return view.Header.Status == Contract.ActorStatus.Finished;
-        if (view.Header.Status != Contract.ActorStatus.Faulted) return false;
+        if (!faulted) return view.Header.Status == ActorCore.ActorStatus.Finished;
+        if (view.Header.Status != ActorCore.ActorStatus.Faulted) return false;
         using var data = JsonDocument.Parse(view.Header.TypeData);
         return data.RootElement.TryGetProperty("SubStatus", out var code) && code.GetString() == FaultCode;
     }
 
     private static ValueTask<Contract.Admission> SignalAsync(Contract.IIngress ingress, Contract.BoundScope scope,
-        Contract.ActorRef actor, string operation, string name, CancellationToken token) =>
+        ActorCore.ActorRef actor, string operation, string name, CancellationToken token) =>
         ingress.SendAsync(scope, new Contract.Target.Ref(actor), operation, NativeKinds.Resume,
             Json.Write(new ResumeStimulus(name)), cancellationToken: token);
 
-    private static async Task<Checkpoint> ReadAsync(Func<EngineDb> open, Contract.BoundScope scope, Contract.ActorRef actor,
+    private static async Task<Checkpoint> ReadAsync(Func<EngineDb> open, Contract.BoundScope scope, ActorCore.ActorRef actor,
         CancellationToken token)
     {
         await using var db = open();

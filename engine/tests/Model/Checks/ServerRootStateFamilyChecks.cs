@@ -6,6 +6,7 @@ using Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 using Elsa.Workflows.Engine.Persistence.Server;
 using Elsa.Workflows.Engine.Model.WorkflowActors;
 using Microsoft.EntityFrameworkCore;
+using ActorCore = Elsa.Actors.Core;
 using Contract = Elsa.Workflows.Engine.Contracts;
 
 namespace Elsa.Workflows.Engine.Model.Checks;
@@ -98,7 +99,7 @@ internal static class ServerRootStateFamilyChecks
         Check(await admission.AdmitDirectRequestAsync(Tenant, held.Reference, "signal", "\"Ada\"", Node, request, false, ct)
             == DirectResult.Accepted, $"the store admits a direct held request");
         var reads = new RootReads(store, await admission.OpenJournalCursorAsync(ct), 8);
-        var selection = (await reads.GetAsync(EmbeddedTenant.Bind(Tenant), new Contract.ActorRef(held.Reference), ct))?.Selection;
+        var selection = (await reads.GetAsync(EmbeddedTenant.Bind(Tenant), new ActorCore.ActorRef(held.Reference), ct))?.Selection;
         var deadline = now + 60_000;
         var route = ReplyTo.Of(Node, "stop", deadline);
         Check(await admission.AdmitRootOperatorAsync(Tenant, held.Reference, "stop", Kinds.Terminate, null, null, ct, selection,

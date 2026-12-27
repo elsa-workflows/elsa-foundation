@@ -9,7 +9,7 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
-using Contract = Elsa.Workflows.Engine.Contracts;
+using Contract = Elsa.Actors.Core;
 using LiveRequest = Elsa.Workflows.Engine.Durable.Request;
 using LiveWorkflowActor = Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor;
 using static Elsa.Workflows.Engine.Hosting.TestSupport.Compiled;

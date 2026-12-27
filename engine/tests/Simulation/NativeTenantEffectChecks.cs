@@ -1,6 +1,7 @@
 using System.Text.Json.Nodes;
 using Elsa.Workflows.Engine.Persistence.InMemory;
 using Elsa.Workflows.Engine.Model;
+using ActorCore = Elsa.Actors.Core;
 using Contract = Elsa.Workflows.Engine.Contracts;
 using ContractEffectKey = Elsa.Workflows.Engine.Contracts.EffectKey;
 using PublicRuntime = Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowRuntime;
@@ -120,10 +121,10 @@ internal static class NativeTenantEffectChecks
             runtime.StartAsync(scope, Operation,
                 NativeExecutionModel.Start(Definition, Modes.Balanced, new JsonObject { ["payload"] = payload, ["delay"] = delay }),
                 callerKey: CallerKey);
-        InstanceRow? Checkpoint(Contract.BoundScope scope, Contract.ActorRef actor) => store.ReadFoundationActor(scope.Tenant, actor.Id).Actor?.Row;
-        async ValueTask<bool> EmptyTail(Contract.BoundScope scope, Contract.ActorRef actor, Contract.PageToken? bookmark) =>
+        InstanceRow? Checkpoint(Contract.BoundScope scope, ActorCore.ActorRef actor) => store.ReadFoundationActor(scope.Tenant, actor.Id).Actor?.Row;
+        async ValueTask<bool> EmptyTail(Contract.BoundScope scope, ActorCore.ActorRef actor, Contract.PageToken? bookmark) =>
             bookmark is { } token && await reads.TailAsync(scope, actor, token) is { Items.Count: 0, Next: null };
-        async ValueTask<bool> JournalMatches(Contract.BoundScope scope, Contract.ActorRef actor,
+        async ValueTask<bool> JournalMatches(Contract.BoundScope scope, ActorCore.ActorRef actor,
             Contract.Page<Contract.JournalEntry> prefix, Contract.Page<Contract.JournalEntry> suffix) =>
             (await reads.TailAsync(scope, actor)).Items.SequenceEqual(prefix.Items.Concat(suffix.Items)) &&
             await EmptyTail(scope, actor, suffix.Next);
@@ -136,7 +137,7 @@ internal static class NativeTenantEffectChecks
             return await new DurableHost([worker]).ActivateAsync(0) ?? throw new InvalidOperationException("The fixture could not acquire the partition.");
         }
 
-        bool CheckDelivery(Contract.ActorRef actor, string payload, int copies)
+        bool CheckDelivery(ActorCore.ActorRef actor, string payload, int copies)
         {
             var httpKey = ContractEffectKey.For(actor.Id, "http", ContractEffectKey.RootPath, 0);
             var mailKey = SendEmail.MessageId(ContractEffectKey.For(actor.Id, "mail", ContractEffectKey.RootPath, 0));
@@ -181,7 +182,7 @@ internal static class NativeTenantEffectChecks
 
     private enum Channel { Http, Mail }
 
-    private sealed record Delivery(string Owner, Contract.ActorRef Actor, Channel Channel, string Key, string Destination, string Payload);
+    private sealed record Delivery(string Owner, ActorCore.ActorRef Actor, Channel Channel, string Key, string Destination, string Payload);
 
     private sealed class FakeReceiver
     {

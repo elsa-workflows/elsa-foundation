@@ -1,5 +1,5 @@
 using Elsa.Workflows.Engine.Persistence.InMemory;
-using Contract = Elsa.Workflows.Engine.Contracts;
+using Contract = Elsa.Actors.Core;
 
 namespace Elsa.Workflows.Engine.Simulation;
 

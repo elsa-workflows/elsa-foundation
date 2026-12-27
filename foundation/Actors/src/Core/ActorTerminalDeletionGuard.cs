@@ -1,4 +1,4 @@
-namespace Elsa.Workflows.Engine.Contracts;
+namespace Elsa.Actors.Core;
 
 /// <summary>Confirms external obligations before the foundation retires the selected terminal checkpoint.</summary>
 public interface IActorTerminalDeletionGuard

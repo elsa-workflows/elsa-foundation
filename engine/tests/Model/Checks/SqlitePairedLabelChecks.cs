@@ -3,6 +3,7 @@ using Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 using Elsa.Workflows.Engine.Persistence.Sqlite;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
+using ActorCore = Elsa.Actors.Core;
 using Contract = Elsa.Workflows.Engine.Contracts;
 using WorkflowActorType = Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor;
 using static Elsa.Workflows.Engine.Model.TestWf;
@@ -91,7 +92,7 @@ internal static class SqlitePairedLabelChecks
                     foreach (var sentinel in Sentinels) labels.Add(sentinel, "untouched");
                 if (scenario.PriorName) labels.Add(NativeLabels.InstanceName, "original name");
                 var start = WorkflowActorType.Start(NativeExecutionModel.Start(scenario.Id, Modes.Balanced)) with { Labels = labels };
-                var admitted = await ingress.SendAsync(scope, new Contract.Target.Start(start), scenario.Id, Contract.Kinds.Start,
+                var admitted = await ingress.SendAsync(scope, new Contract.Target.Start(start), scenario.Id, ActorCore.Kinds.Start,
                     cancellationToken: token);
                 Require(admitted.Outcome == Contract.AdmissionOutcome.Accepted && admitted.Actor is not null, $"{scenario.Id}: start admitted");
                 var reference = admitted.Actor!.Value;
@@ -108,20 +109,20 @@ internal static class SqlitePairedLabelChecks
             var references = JsonSerializer.Deserialize<Dictionary<string, string>>(await File.ReadAllTextAsync(referencesPath, token))!;
             foreach (var scenario in Cases)
             {
-                var reference = new Contract.ActorRef(references[scenario.Id]);
+                var reference = new ActorCore.ActorRef(references[scenario.Id]);
                 CheckWaiting(scenario, (await reads.GetAsync(scope, reference, token))!.Header);
                 var admitted = await ingress.SendAsync(scope, new Contract.Target.Event($"event:{scenario.EventKey}"), scenario.EventKey,
-                    Contract.Kinds.Event, cancellationToken: token);
+                    ActorCore.Kinds.Event, cancellationToken: token);
                 Require(admitted.Outcome == Contract.AdmissionOutcome.Accepted, $"{scenario.Id}: resume event admitted");
-                Contract.ActorHeader? header;
-                while ((header = (await reads.GetAsync(scope, reference, token))?.Header) is null or { Status: Contract.ActorStatus.Running })
+                ActorCore.ActorHeader? header;
+                while ((header = (await reads.GetAsync(scope, reference, token))?.Header) is null or { Status: ActorCore.ActorStatus.Running })
                     await WaitAsync();
 
                 var expectedCorrelation = scenario.Refused ? scenario.EarlierWrite ? "earlier-this-turn" : Original
                     : scenario.ClearCorrelation ? null : Correlation;
                 var expectedName = scenario.Refused ? scenario.PriorName ? "original name" : null : scenario.CorrelationOnly ? null : Name;
                 Require(header.Ref == reference, $"{scenario.Id}: original actor resumed");
-                Require(header.Status == (scenario.Refused ? Contract.ActorStatus.Faulted : Contract.ActorStatus.Finished),
+                Require(header.Status == (scenario.Refused ? ActorCore.ActorStatus.Faulted : ActorCore.ActorStatus.Finished),
                     $"{scenario.Id}: terminal status was {header.Status}");
                 if (scenario.Refused)
                     Require(header.TypeData.Contains("workflow.label.refused", StringComparison.Ordinal), $"{scenario.Id}: label refusal");
@@ -144,16 +145,16 @@ internal static class SqlitePairedLabelChecks
         }
     }
 
-    private static void CheckWaiting(Scenario scenario, Contract.ActorHeader header)
+    private static void CheckWaiting(Scenario scenario, ActorCore.ActorHeader header)
     {
-        Require(header.Status == Contract.ActorStatus.Running && header.Labels.GetValueOrDefault(NativeLabels.CorrelationId) == Original,
+        Require(header.Status == ActorCore.ActorStatus.Running && header.Labels.GetValueOrDefault(NativeLabels.CorrelationId) == Original,
             $"{scenario.Id}: committed wait with the embedded correlation label");
         Require(header.Labels.GetValueOrDefault(NativeLabels.InstanceName) == (scenario.PriorName ? "original name" : null) &&
             HoldsSentinels(scenario, header),
             $"{scenario.Id}: original name and unrelated labels");
     }
 
-    private static bool HoldsSentinels(Scenario scenario, Contract.ActorHeader header) =>
+    private static bool HoldsSentinels(Scenario scenario, ActorCore.ActorHeader header) =>
         Sentinels.All(sentinel => header.Labels.GetValueOrDefault(sentinel) == (scenario.AtCapacity ? "untouched" : null));
 
     private static void Require(bool expected, string message)

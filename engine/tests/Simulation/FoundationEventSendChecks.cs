@@ -1,4 +1,5 @@
 using Elsa.Workflows.Engine.Persistence.InMemory;
+using ActorCore = Elsa.Actors.Core;
 using Contract = Elsa.Workflows.Engine.Contracts;
 
 namespace Elsa.Workflows.Engine.Simulation;
@@ -14,7 +15,7 @@ internal static class FoundationEventSendChecks
         var ingress = new EventIngress(store, new Requests("event-one-way"), "event-owner");
         var worker = new Worker("event-owner", 0, store, new ActorAdapter(store, new Probe()), new WorkerOptions { Monotonic = () => now - initial });
         await using var activation = (await new DurableHost([worker]).ActivateAsync(0))!;
-        var start = new Contract.StartSpec("event-send", "one-way");
+        var start = new ActorCore.StartSpec("event-send", "one-way");
         var quiet = new Contract.Target.Event("quiet");
         var keep = new Contract.AddOptions(KeepFor: TimeSpan.FromMilliseconds(20));
 
@@ -78,14 +79,14 @@ internal static class FoundationEventSendChecks
         await using var owner = (await new DurableHost([worker]).ActivateAsync(0))!;
         var scenarios = new[] { ("remove", InstanceStatus.Running), ("park", InstanceStatus.Faulted),
             ("end", InstanceStatus.Finished) };
-        var subjects = new Dictionary<string, Contract.ActorRef>();
+        var subjects = new Dictionary<string, ActorCore.ActorRef>();
         foreach (var (action, _) in scenarios)
         {
             await edge.SendAsync(scope, new Contract.Target.Event(action), "earlier", "ignored", "earlier",
                 new(KeepFor: TimeSpan.FromMinutes(1)));
             await Pump(owner);
-            var spec = new Contract.StartSpec(actor.Type, action, "twice");
-            subjects.Add(action, (await edge.SendAsync(scope, new Contract.Target.Start(spec), action, Contract.Kinds.Start)).Actor!.Value);
+            var spec = new ActorCore.StartSpec(actor.Type, action, "twice");
+            subjects.Add(action, (await edge.SendAsync(scope, new Contract.Target.Start(spec), action, ActorCore.Kinds.Start)).Actor!.Value);
         }
         await Pump(owner);
         check(store.Subscriptions.Count == 3 && subjects.Values.All(subject => Results(subject).Count == 0),
@@ -113,7 +114,7 @@ internal static class FoundationEventSendChecks
         }
 
         var topic = new Contract.Target.Event("start");
-        var start = new Contract.StartSpec(actor.Type, "started-by-event");
+        var start = new ActorCore.StartSpec(actor.Type, "started-by-event");
         await edge.SetStartAsync(scope, topic.CorrelationKey, "only", start);
         await edge.SendAsync(scope, topic, "on", "ignored", "on");
         await Pump(owner);
@@ -124,8 +125,8 @@ internal static class FoundationEventSendChecks
         check(spawned is [var only] && Json.Read<List<string>>(only.Row.State).SequenceEqual(["on"]),
             "only the event published while the start subscription exists starts an actor");
 
-        InstanceRow Row(Contract.ActorRef subject) => store.ReadFoundationActor(scope.Tenant, subject.Id).Actor!.Row;
-        List<string> Results(Contract.ActorRef subject) => Json.Read<List<string>>(Row(subject).State);
+        InstanceRow Row(ActorCore.ActorRef subject) => store.ReadFoundationActor(scope.Tenant, subject.Id).Actor!.Row;
+        List<string> Results(ActorCore.ActorRef subject) => Json.Read<List<string>>(Row(subject).State);
     }
 
     internal static async Task CheckPagedPublication(Action<bool, string> check)
@@ -169,7 +170,7 @@ internal static class FoundationEventSendChecks
             var worker = Owner("first-registrar");
             await using var first = (await new DurableHost([worker]).ActivateAsync(0))!;
             var edge = new InMemoryIngress(store, new Requests(worker.Node), worker.Node);
-            var start = new Contract.StartSpec(actor.Type, "registered");
+            var start = new ActorCore.StartSpec(actor.Type, "registered");
             const string key = "late";
             await edge.SendAsync(scope, new Contract.Target.Event(key), "owed", "ignored", "owed",
                 new(KeepFor: TimeSpan.FromMilliseconds(100)));
@@ -323,7 +324,7 @@ internal static class FoundationEventSendChecks
         Worker Owner(string node) => new(node, 0, store, new ActorAdapter(store, actor), new WorkerOptions { Monotonic = () => 0 });
         var worker = Owner("keeping-wait");
         await using var first = (await new DurableHost([worker]).ActivateAsync(0))!;
-        var started = await edge.SendAsync(scope, new Contract.Target.Start(new(actor.Type, key)), "actor", Contract.Kinds.Start);
+        var started = await edge.SendAsync(scope, new Contract.Target.Start(new(actor.Type, key)), "actor", ActorCore.Kinds.Start);
         var target = new Contract.Target.Ref(started.Actor!.Value);
         await Pump(first);
 
@@ -413,7 +414,7 @@ internal static class FoundationEventSendChecks
         var edge = new InMemoryIngress(store, new Requests("keeping-batch"), "keeping-batch");
         var worker = new Worker("keeping-batch", 0, store, new ActorAdapter(store, probe), new WorkerOptions { Monotonic = () => 0 });
         await using var owner = (await new DurableHost([worker]).ActivateAsync(0))!;
-        var started = await edge.SendAsync(scope, new Contract.Target.Start(new(probe.Type, "batch")), "actor", Contract.Kinds.Start);
+        var started = await edge.SendAsync(scope, new Contract.Target.Start(new(probe.Type, "batch")), "actor", ActorCore.Kinds.Start);
         await Pump(owner);
         var previous = store.ReadFoundationActor(scope.Tenant, started.Actor!.Value.Id).Actor!.Row;
         var fence = worker.Fences.Single();
@@ -543,7 +544,7 @@ internal static class FoundationEventSendChecks
         check(PayloadOrder(right).Where(payload => payload is 'X' or 'Y').SequenceEqual(['X', 'Y']),
             "the same actor's direct sends to one target stay in authored FIFO order");
 
-        Contract.ActorRef StartWait(int partition, string name)
+        ActorCore.ActorRef StartWait(int partition, string name)
         {
             var target = InstanceRef.In(partition, name);
             var reference = store.AdmitFoundationStart(scope.Tenant, new Message(name, target, Kinds.Start,
@@ -551,7 +552,7 @@ internal static class FoundationEventSendChecks
             return new(reference ?? throw new InvalidOperationException("The test wait was not admitted."));
         }
 
-        IEnumerable<char> PayloadOrder(Contract.ActorRef actor) =>
+        IEnumerable<char> PayloadOrder(ActorCore.ActorRef actor) =>
             Json.Read<List<string>>(store.ReadFoundationActor(scope.Tenant, actor.Id).Actor!.Row.State).Select(payload => payload[0]);
 
         string EventId(int partition, Guid identity) => Enumerable.Range(0, 32).Select(i => $"{partition}-{i}").First(id =>
@@ -795,26 +796,26 @@ internal static class FoundationEventSendChecks
         }
     }
 
-    private sealed class Probe : Contract.IActorType
+    private sealed class Probe : ActorCore.IActorType
     {
         public string Type => "event-send";
-        public bool Withholds(Contract.ActorHeader header) => false;
+        public bool Withholds(ActorCore.ActorHeader header) => false;
 
-        public ValueTask TurnAsync(Contract.IActorTurn turn, CancellationToken cancellationToken)
+        public ValueTask TurnAsync(ActorCore.IActorTurn turn, CancellationToken cancellationToken)
         {
             var state = turn.State is null ? [] : Json.Read<List<string>>(turn.State);
             foreach (var message in turn.Inbox)
             {
                 switch (message)
                 {
-                    case { Kind: Contract.Kinds.Start, Payload: "arm" }:
+                    case { Kind: ActorCore.Kinds.Start, Payload: "arm" }:
                         turn.Subscribe("live", "active");
                         break;
-                    case { Kind: Contract.Kinds.Start, Payload: "twice" }:
+                    case { Kind: ActorCore.Kinds.Start, Payload: "twice" }:
                         turn.Subscribe(turn.Header.TypeData, "single");
                         turn.Subscribe(turn.Header.TypeData, "single");
                         break;
-                    case { Kind: Contract.Kinds.Event, Payload: { } input }:
+                    case { Kind: ActorCore.Kinds.Event, Payload: { } input }:
                         state.Add(input);
                         break;
                     case { Kind: "send-direct-pair", Payload: { } target }:
@@ -837,7 +838,7 @@ internal static class FoundationEventSendChecks
                             turn.Send(turn.Header.Ref, "batch-at-cap", dueAt: turn.Now + 60_000);
                         break;
                     case { Kind: "wait-end" }:
-                        turn.End(Contract.ActorStatus.Finished);
+                        turn.End(ActorCore.ActorStatus.Finished);
                         break;
                     case { Kind: "wait-park" }:
                         turn.Subscribe("must-not-commit", "single");
@@ -848,9 +849,9 @@ internal static class FoundationEventSendChecks
             return default;
         }
 
-        public ValueTask<object?> ExecuteJobAsync(Contract.IJob job, CancellationToken cancellationToken) => new((object?)null);
-        public Contract.RestorePlan RestoreWaits(Contract.ActorHeader header, string state) => new([], [], []);
-        public long TerminalGrowth(Contract.ActorHeader header, string state) => 0;
-        public bool ProtectsDeletion(Contract.ActorHeader header, string state, long now) => false;
+        public ValueTask<object?> ExecuteJobAsync(ActorCore.IJob job, CancellationToken cancellationToken) => new((object?)null);
+        public ActorCore.RestorePlan RestoreWaits(ActorCore.ActorHeader header, string state) => new([], [], []);
+        public long TerminalGrowth(ActorCore.ActorHeader header, string state) => 0;
+        public bool ProtectsDeletion(ActorCore.ActorHeader header, string state, long now) => false;
     }
 }

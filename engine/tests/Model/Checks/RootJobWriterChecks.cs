@@ -2,7 +2,7 @@ using System.Reflection;
 using Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
-using Contract = Elsa.Workflows.Engine.Contracts;
+using Contract = Elsa.Actors.Core;
 
 namespace Elsa.Workflows.Engine.Model.Checks;
 

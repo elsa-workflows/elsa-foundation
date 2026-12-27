@@ -1,4 +1,5 @@
 using JobWorkerSettings = Elsa.Workflows.Engine.Durable.JobWorkerSettings;
+using Elsa.Actors.Core;
 using Elsa.Workflows.Engine.Contracts;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;

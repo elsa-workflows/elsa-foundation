@@ -1,3 +1,4 @@
+using Elsa.Actors.Core;
 using Elsa.Workflows.Engine.Contracts;
 using Durable = Elsa.Workflows.Engine.Durable;
 

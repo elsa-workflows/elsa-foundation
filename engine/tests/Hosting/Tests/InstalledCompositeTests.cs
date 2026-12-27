@@ -7,7 +7,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 using static Elsa.Workflows.Engine.Hosting.TestSupport.Compiled;
 using Activities = Elsa.Activities;
-using Contract = Elsa.Workflows.Engine.Contracts;
+using Contract = Elsa.Actors.Core;
 using Native = Elsa.Workflows.Engine.Model;
 
 namespace Elsa.Workflows.Engine.Hosting.Tests;

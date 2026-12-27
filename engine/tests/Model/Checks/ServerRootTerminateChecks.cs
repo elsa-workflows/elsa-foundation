@@ -9,6 +9,7 @@ using Elsa.Workflows.Engine.Persistence.Server;
 using Elsa.Workflows.Engine.Model.WorkflowActors;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
+using ActorCore = Elsa.Actors.Core;
 using Contract = Elsa.Workflows.Engine.Contracts;
 using PublicModel = Elsa.Workflows.Engine.Contracts;
 using PublicActor = Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor;
@@ -42,7 +43,7 @@ internal static class ServerRootTerminateChecks
         var tenant = EmbeddedTenant.Bind("operators");
         var basic = new ServerFoundation(admission, reads, PublicActor.ActorType);
         var api = new ServerFoundation(admission, reads, PublicActor.ActorType,
-            (scope, kind) => ReferenceEquals(scope, tenant) && kind is Contract.Kinds.Terminate or Contract.Kinds.Suspend);
+            (scope, kind) => ReferenceEquals(scope, tenant) && kind is ActorCore.Kinds.Terminate or ActorCore.Kinds.Suspend);
         var runtime = new WorkflowRuntime(basic, basic);
         var registry = new WorkflowRegistry().Add(Wf.Workflow(definition, TestWf.Parallel("root", null,
             DirectApprovalWorkflow.Approval("approval"), TestWf.Node<Gate>("idle"))))
@@ -74,7 +75,7 @@ internal static class ServerRootTerminateChecks
             Check((await basic.SendAsync(tenant, new Contract.Target.Ref(actor), "first", NativeKinds.Resume, signal,
                 cancellationToken: stop)).Outcome == Contract.AdmissionOutcome.Accepted, "the first authored approval is admitted");
             await Drive(owner, image => image is { Revision: 2 });
-            Check((await Control(tenant, "pause", Contract.Kinds.Suspend)).Outcome == Contract.AdmissionOutcome.Accepted,
+            Check((await Control(tenant, "pause", ActorCore.Kinds.Suspend)).Outcome == Contract.AdmissionOutcome.Accepted,
                 "the preceding writer accepts Suspend");
             prior = await Drive(owner, image => image is { Revision: 3, Suspended: true });
             priorEpoch = ((Worker)owner).Epoch;
@@ -96,8 +97,8 @@ internal static class ServerRootTerminateChecks
             competing = await reads.GetAsync(tenant, secondActor, stop);
         }
 
-        Check(await admission.AdmitRootOperatorAsync("other", actor.Id, operation, Contract.Kinds.Terminate, null, null, stop) is null &&
-            (await basic.SendAsync(tenant, new Contract.Target.Ref(actor), operation, Contract.Kinds.Terminate,
+        Check(await admission.AdmitRootOperatorAsync("other", actor.Id, operation, ActorCore.Kinds.Terminate, null, null, stop) is null &&
+            (await basic.SendAsync(tenant, new Contract.Target.Ref(actor), operation, ActorCore.Kinds.Terminate,
                 cancellationToken: stop)).Outcome == Contract.AdmissionOutcome.Refused,
             "the termination requires matching scope and operator permission");
         {
@@ -105,12 +106,12 @@ internal static class ServerRootTerminateChecks
             var other = secondActor;
             var destination = new Contract.Target.Ref(actor);
             string Wire(Contract.OperatorCommand command) => JsonSerializer.Serialize(command);
-            ValueTask<Contract.Admission> Propose(string? payload, Contract.ActorRef? target = null) =>
+            ValueTask<Contract.Admission> Propose(string? payload, ActorCore.ActorRef? target = null) =>
                 selectedIngress.SendAsync(tenant, target is { } exact ? new Contract.Target.Ref(exact) : destination,
-                    operation, Contract.Kinds.Terminate, payload, cancellationToken: stop);
+                    operation, ActorCore.Kinds.Terminate, payload, cancellationToken: stop);
 
             allowSelected = false;
-            Check((await Control(tenant, operation, Contract.Kinds.Terminate)).Outcome == Contract.AdmissionOutcome.Refused,
+            Check((await Control(tenant, operation, ActorCore.Kinds.Terminate)).Outcome == Contract.AdmissionOutcome.Refused,
                 "a selected actor still requires the host's operator permission");
             allowSelected = true;
             authorized = other;
@@ -125,7 +126,7 @@ internal static class ServerRootTerminateChecks
                   (await Propose(Wire(new(selected.Selection, ExpectedTarget: other)))) is
                     { Outcome: Contract.AdmissionOutcome.Refused, Reason: Contract.RefusalReason.TargetMismatch } &&
                   (await Propose(Wire(new(RootSelection.SealRunning(cursor, "other", actor.Id))))).Outcome == Contract.AdmissionOutcome.Refused &&
-                  await admission.AdmitRootOperatorAsync(tenant.Tenant, actor.Id, operation, Contract.Kinds.Terminate, null, null, stop) is null &&
+                  await admission.AdmitRootOperatorAsync(tenant.Tenant, actor.Id, operation, ActorCore.Kinds.Terminate, null, null, stop) is null &&
                   await admission.ReadDueRootOperatorAsync(tenant.Tenant, actor.Id, stop) is null &&
                   await admission.ReadDueRootOperatorAsync(tenant.Tenant, other.Id, stop) is null,
                 "missing, mismatched and unsupported selections leave both command queues untouched");
@@ -156,8 +157,8 @@ internal static class ServerRootTerminateChecks
                   refused is { Outcome: Contract.AdmissionOutcome.Refused, Actor: null } &&
                   await admission.ReadDueRootOperatorAsync(tenant.Tenant, other.Id, stop) is null,
                 "concurrent same-operation calls for two authorized actors keep the receipt with its target");
-            var duplicates = await Task.WhenAll(Control(tenant, operation, Contract.Kinds.Terminate).AsTask(),
-                Control(tenant, operation, Contract.Kinds.Terminate).AsTask());
+            var duplicates = await Task.WhenAll(Control(tenant, operation, ActorCore.Kinds.Terminate).AsTask(),
+                Control(tenant, operation, ActorCore.Kinds.Terminate).AsTask());
             Check(duplicates.All(attempt => attempt is { Outcome: Contract.AdmissionOutcome.Duplicate, Actor: var identity } && identity == actor) &&
                   await db.Messages.CountAsync(row => row.Target == prior.Actor.Id && row.Kind == Kinds.Terminate && !row.Done, stop) == 1,
                 "repeated selected admissions return the accepted receipt and leave one command");
@@ -197,17 +198,17 @@ internal static class ServerRootTerminateChecks
             Check(encoded.Bytes <= 16_457_728 && (await HeldRow(command.InboxKey)).Done,
                 "the encoded terminal checkpoint fits and the exact Terminate occurrence is done");
             Console.WriteLine($"encoded checkpoint bytes before {before.Bytes} after {encoded.Bytes}");
-            var replay = await Control(tenant, operation, Contract.Kinds.Terminate);
+            var replay = await Control(tenant, operation, ActorCore.Kinds.Terminate);
             Check(replay is { Outcome: Contract.AdmissionOutcome.Duplicate, Actor: var original } && original == actor,
                 "replaying the operator id returns the original creation after completion");
             allowSelected = false;
-            Check((await Control(tenant, operation, Contract.Kinds.Terminate)).Outcome == Contract.AdmissionOutcome.Refused,
+            Check((await Control(tenant, operation, ActorCore.Kinds.Terminate)).Outcome == Contract.AdmissionOutcome.Refused,
                 "operator replay still requires authorization after completion");
             allowSelected = true;
             var terminal = (await reads.GetAsync(tenant, actor, stop))!;
             Check((await selectedRuntime.TerminateAsync(tenant, "terminal-mark", terminal, cancellationToken: stop)) is
                     { Outcome: Contract.AdmissionOutcome.Refused, Reason: Contract.RefusalReason.StaleSelection } &&
-                  (await Control(tenant, "another-run", Contract.Kinds.Terminate)) is
+                  (await Control(tenant, "another-run", ActorCore.Kinds.Terminate)) is
                     { Outcome: Contract.AdmissionOutcome.Refused, Reason: Contract.RefusalReason.StaleSelection },
                 "a terminal selection and a new operation on an ended actor cannot admit Terminate");
             Check(!(await HeldRow(held.InboxKey)).Done, "the withheld input is still pending at the terminal checkpoint");
@@ -244,7 +245,7 @@ internal static class ServerRootTerminateChecks
             var endedAt = mark.TerminalAt!.Value;
             var revision = mark.TerminalRevision!.Value;
             var point = (await reads.GetAsync(tenant, actor, stop))!;
-            var listed = (await reads.ListAsync(tenant, new(Status: Contract.ActorStatus.Cancelled), cancellationToken: stop)).Items.Single();
+            var listed = (await reads.ListAsync(tenant, new(Status: ActorCore.ActorStatus.Cancelled), cancellationToken: stop)).Items.Single();
             Check(point.Header.EndedAt == endedAt && listed.Header.EndedAt == endedAt &&
                   Selects(point.Selection, tenant.Tenant, actor.Id, revision, endedAt) &&
                   Selects(listed.Selection, tenant.Tenant, actor.Id, revision, endedAt),
@@ -261,7 +262,7 @@ internal static class ServerRootTerminateChecks
             {
                 var ended = await Drive(worker, image => image is { Status: InstanceStatus.Finished }, instant);
                 var first = (await reads.GetAsync(tenant, instant, stop))!;
-                var firstListed = (await reads.ListAsync(tenant, new(Status: Contract.ActorStatus.Finished), cancellationToken: stop)).Items.Single();
+                var firstListed = (await reads.ListAsync(tenant, new(Status: ActorCore.ActorStatus.Finished), cancellationToken: stop)).Items.Single();
                 Check(ended is { Revision: 1, TerminalRevision: 1, TerminalAt: { } at } &&
                       Selects(first.Selection, tenant.Tenant, instant.Id, 1, at) &&
                       Selects(firstListed.Selection, tenant.Tenant, instant.Id, 1, at),
@@ -329,7 +330,7 @@ internal static class ServerRootTerminateChecks
         }
 
         ValueTask<Contract.Admission> Control(Contract.BoundScope scope, string id, string kind) =>
-            kind == Contract.Kinds.Terminate
+            kind == ActorCore.Kinds.Terminate
                 ? selectedRuntime.TerminateAsync(scope, id, chosen!, cancellationToken: stop)
                 : api.SendAsync(scope, new Contract.Target.Ref(actor), id, kind, cancellationToken: stop);
 
@@ -345,7 +346,7 @@ internal static class ServerRootTerminateChecks
             return await host.ActivateAsync(0, stop) ?? throw new InvalidOperationException("Expected the partition owner.");
         }
 
-        async Task<EfStore.RootImage> Drive(IScopeActivation owner, Func<EfStore.RootImage?, bool> expected, Contract.ActorRef? reference = null)
+        async Task<EfStore.RootImage> Drive(IScopeActivation owner, Func<EfStore.RootImage?, bool> expected, ActorCore.ActorRef? reference = null)
         {
             await owner.WokenAsync(null, stop);
             do

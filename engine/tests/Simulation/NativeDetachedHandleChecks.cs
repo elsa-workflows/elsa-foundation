@@ -1,5 +1,6 @@
 using Elsa.Workflows.Engine.Persistence.InMemory;
 using Elsa.Workflows.Engine.Model;
+using ActorCore = Elsa.Actors.Core;
 using Contract = Elsa.Workflows.Engine.Contracts;
 using PublicRuntime = Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowRuntime;
 using PublicWorkflow = Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor;
@@ -22,7 +23,7 @@ internal static class NativeDetachedHandleChecks
         var store = new InMemoryStore(1, () => now);
         var scope = ContractScopes.Bind("native-detached-handles");
         var ingress = new InMemoryIngress(store, new Requests("native-detached"), "native-detached",
-            (bound, kind) => bound == scope && kind == Contract.Kinds.Terminate);
+            (bound, kind) => bound == scope && kind == ActorCore.Kinds.Terminate);
         var reads = new ActorList(store, 16);
         var runtime = new PublicRuntime(ingress, reads);
         var workflows = new WorkflowRegistry()

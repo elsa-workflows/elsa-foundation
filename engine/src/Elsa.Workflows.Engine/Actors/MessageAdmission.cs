@@ -1,5 +1,6 @@
 using Elsa.Workflows.Engine.Durable;
 using Elsa.Workflows.Engine.Partitions;
+using ActorCore = Elsa.Actors.Core;
 using Contract = Elsa.Workflows.Engine.Contracts;
 using static Elsa.Workflows.Engine.Actors.RootAdmissionWire;
 
@@ -82,11 +83,11 @@ internal sealed class MessageAdmission(IMessageStore store, TimeSpan deduplicati
         if (await transaction.TryAddReceiptAsync(reference, digest, windowMs, token) is not { } until) return Duplicate();
         await transaction.EnqueueAsync(new($"{reference}/{digest}/{Guid.NewGuid():N}", partition, root.Id, kind, header, body, message.Due ?? 0,
             until, message.Reply?.Address), token);
-        return new(Contract.AdmissionOutcome.Accepted, new Contract.ActorRef(reference));
+        return new(Contract.AdmissionOutcome.Accepted, new ActorCore.ActorRef(reference));
 
         Task<bool> HasReceiptAsync() => transaction.HasReceiptAsync(reference, digest, token);
 
-        Contract.Admission Duplicate() => new(Contract.AdmissionOutcome.Duplicate, new Contract.ActorRef(reference));
+        Contract.Admission Duplicate() => new(Contract.AdmissionOutcome.Duplicate, new ActorCore.ActorRef(reference));
     }
 
     /// <summary>

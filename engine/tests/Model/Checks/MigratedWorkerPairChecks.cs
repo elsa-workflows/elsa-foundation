@@ -6,6 +6,7 @@ using Elsa.Workflows.Engine.Persistence.Server;
 using Elsa.Workflows.Engine.Persistence.Sqlite;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
+using ActorCore = Elsa.Actors.Core;
 using Contract = Elsa.Workflows.Engine.Contracts;
 
 namespace Elsa.Workflows.Engine.Model.Checks;
@@ -51,7 +52,7 @@ internal static class MigratedWorkerPairChecks
     internal static async Task<int> ReplayAsync(string provider, string path, string reference)
     {
         using var budget = new CancellationTokenSource(TimeSpan.FromSeconds(45));
-        await RunOwnerAsync(provider, path, new Contract.ActorRef(reference), budget.Token);
+        await RunOwnerAsync(provider, path, new ActorCore.ActorRef(reference), budget.Token);
         return 0;
     }
 
@@ -67,8 +68,8 @@ internal static class MigratedWorkerPairChecks
         return () => new EngineDb(options.Options, host);
     }
 
-    private static async Task<(Contract.ActorRef Reference, AssignmentRow[] Receipts)> RunOwnerAsync(
-        string provider, string path, Contract.ActorRef? replay, CancellationToken token)
+    private static async Task<(ActorCore.ActorRef Reference, AssignmentRow[] Receipts)> RunOwnerAsync(
+        string provider, string path, ActorCore.ActorRef? replay, CancellationToken token)
     {
         var open = OpenStore(provider, path);
         await using var db = open();
@@ -104,7 +105,7 @@ internal static class MigratedWorkerPairChecks
             var reads = server
                 ? (Contract.IActorReads)await ServerHosting.OpenFoundationAsync(open, Kind, remote!, cancellationToken: token)
                 : SqliteEmbeddedHosting.CreateFoundationReads(path);
-            var start = new Contract.StartSpec(Kind, "pair", Labels: new Dictionary<string, string> { ["executable"] = Kind });
+            var start = new ActorCore.StartSpec(Kind, "pair", Labels: new Dictionary<string, string> { ["executable"] = Kind });
             var admission = await starts.StartAsync(Request, start, token);
             var expected = replay is null ? Contract.AdmissionOutcome.Accepted : Contract.AdmissionOutcome.Duplicate;
             Check(admission.Outcome == expected && admission.Actor is not null &&
@@ -123,7 +124,7 @@ internal static class MigratedWorkerPairChecks
                 actor.Release.TrySetResult();
             }
 
-            while ((await reads.GetAsync(scope, reference, token))?.Header is not { Status: Contract.ActorStatus.Finished } header ||
+            while ((await reads.GetAsync(scope, reference, token))?.Header is not { Status: ActorCore.ActorStatus.Finished } header ||
                 !header.Labels.ContainsKey("applied-a") || !header.Labels.ContainsKey("applied-b"))
                 await Task.Delay(20, token);
             var receipts = await ReadAssignmentsAsync(db, token);
@@ -162,7 +163,7 @@ internal static class MigratedWorkerPairChecks
         Console.WriteLine("ok " + message);
     }
 
-    private sealed class PairActor(bool replay) : Contract.IActorType
+    private sealed class PairActor(bool replay) : ActorCore.IActorType
     {
         private int _entries;
         internal int Entries => Volatile.Read(ref _entries);
@@ -170,12 +171,12 @@ internal static class MigratedWorkerPairChecks
         internal TaskCompletionSource<string> EnteredB { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         internal TaskCompletionSource Release { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public string Type => Kind;
-        public bool Withholds(Contract.ActorHeader header) => false;
-        public bool ProtectsDeletion(Contract.ActorHeader header, string state, long now) => false;
-        public long TerminalGrowth(Contract.ActorHeader header, string state) => 0;
-        public Contract.RestorePlan RestoreWaits(Contract.ActorHeader header, string state) => new([], [], []);
+        public bool Withholds(ActorCore.ActorHeader header) => false;
+        public bool ProtectsDeletion(ActorCore.ActorHeader header, string state, long now) => false;
+        public long TerminalGrowth(ActorCore.ActorHeader header, string state) => 0;
+        public ActorCore.RestorePlan RestoreWaits(ActorCore.ActorHeader header, string state) => new([], [], []);
 
-        public async ValueTask<object?> ExecuteJobAsync(Contract.IJob job, CancellationToken token)
+        public async ValueTask<object?> ExecuteJobAsync(ActorCore.IJob job, CancellationToken token)
         {
             Interlocked.Increment(ref _entries);
             Check(!replay && job.AttemptNumber == 1 && job.Key is "a" or "b", "only an original pair callback enters");
@@ -192,25 +193,25 @@ internal static class MigratedWorkerPairChecks
             return job.Key;
         }
 
-        public ValueTask TurnAsync(Contract.IActorTurn turn, CancellationToken token)
+        public ValueTask TurnAsync(ActorCore.IActorTurn turn, CancellationToken token)
         {
             var labels = turn.Header.Labels.ToDictionary(StringComparer.Ordinal);
             foreach (var input in turn.Inbox)
-                if (input.Kind == Contract.Kinds.Start)
+                if (input.Kind == ActorCore.Kinds.Start)
                 {
                     turn.State = "waiting";
                     turn.StartJob("a", timeout: TimeSpan.FromSeconds(45));
                     turn.StartJob("b", timeout: TimeSpan.FromSeconds(45));
                 }
-                else if (input is { Kind: Contract.Kinds.JobFinished, Payload: { } payload })
+                else if (input is { Kind: ActorCore.Kinds.JobFinished, Payload: { } payload })
                 {
-                    var result = Json.Read<Contract.JobFinished>(payload);
+                    var result = Json.Read<ActorCore.JobFinished>(payload);
                     Check(result.Error is null && result.Result is { } body && Json.Read<string>(body) == result.Key &&
                         result.Key is "a" or "b" && labels.TryAdd("applied-" + result.Key, "true"),
                         "the owner applies each exact callback result once");
                     turn.SetHeader(turn.Header.TypeData, labels);
                     if (labels.ContainsKey("applied-a") && labels.ContainsKey("applied-b"))
-                        turn.End(Contract.ActorStatus.Finished);
+                        turn.End(ActorCore.ActorStatus.Finished);
                 }
             return ValueTask.CompletedTask;
         }

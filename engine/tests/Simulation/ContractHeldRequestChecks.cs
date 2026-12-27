@@ -1,4 +1,5 @@
 using Elsa.Workflows.Engine.Persistence.InMemory;
+using ActorCore = Elsa.Actors.Core;
 using Contract = Elsa.Workflows.Engine.Contracts;
 
 namespace Elsa.Workflows.Engine.Simulation;
@@ -37,7 +38,7 @@ internal static class ContractHeldRequestChecks
         });
 
         var opened = await ingress.SendAsync(scope, new Contract.Target.Start(new(model.Type, "request")),
-            "start", Contract.Kinds.Start);
+            "start", ActorCore.Kinds.Start);
         var reference = opened.Actor!.Value;
         var target = new Contract.Target.Ref(reference);
         await using var first = await Activate("request-node");
@@ -129,11 +130,11 @@ internal static class ContractHeldRequestChecks
         }
     }
 
-    private sealed class Probe : Contract.IActorType
+    private sealed class Probe : ActorCore.IActorType
     {
         public string Type => "held-request";
-        public bool Withholds(Contract.ActorHeader header) => false;
-        public ValueTask TurnAsync(Contract.IActorTurn turn, CancellationToken cancellationToken)
+        public bool Withholds(ActorCore.ActorHeader header) => false;
+        public ValueTask TurnAsync(ActorCore.IActorTurn turn, CancellationToken cancellationToken)
         {
             if (turn.Inbox.FirstOrDefault(message => message.Kind == "ask") is not { } request)
                 return default;
@@ -149,9 +150,9 @@ internal static class ContractHeldRequestChecks
             return default;
         }
 
-        public ValueTask<object?> ExecuteJobAsync(Contract.IJob job, CancellationToken cancellationToken) => new((object?)null);
-        public Contract.RestorePlan RestoreWaits(Contract.ActorHeader header, string state) => new([], [], []);
-        public long TerminalGrowth(Contract.ActorHeader header, string state) => 0;
-        public bool ProtectsDeletion(Contract.ActorHeader header, string state, long now) => false;
+        public ValueTask<object?> ExecuteJobAsync(ActorCore.IJob job, CancellationToken cancellationToken) => new((object?)null);
+        public ActorCore.RestorePlan RestoreWaits(ActorCore.ActorHeader header, string state) => new([], [], []);
+        public long TerminalGrowth(ActorCore.ActorHeader header, string state) => 0;
+        public bool ProtectsDeletion(ActorCore.ActorHeader header, string state, long now) => false;
     }
 }

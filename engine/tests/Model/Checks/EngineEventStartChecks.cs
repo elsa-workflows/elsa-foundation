@@ -4,6 +4,7 @@ using Elsa.Workflows.Engine.TestSupport;
 using Elsa.Workflows.Engine.Actors;
 using Elsa.Workflows.Engine.Persistence.Server;
 using Microsoft.EntityFrameworkCore;
+using ActorCore = Elsa.Actors.Core;
 using Contract = Elsa.Workflows.Engine.Contracts;
 using PublicWorkflow = Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor;
 using static Elsa.Workflows.Engine.Hosting.TestSupport.Compiled;
@@ -15,9 +16,9 @@ internal static partial class EngineAuthoredEventChecks
     private sealed record EventStartPort(
         Func<Contract.BoundScope, string, long, IReadOnlyList<EventStartRegistration>, CancellationToken, Task<EventRegistrationResult>> Apply,
         Func<Contract.BoundScope, string?, CancellationToken, Task<IReadOnlyList<EventStartTarget>>> List,
-        Func<Contract.BoundScope, string, Func<EventStartTarget, Contract.StartSpec>, ProtectRootStartAsync, CancellationToken, Task<Contract.Admission>> Start,
+        Func<Contract.BoundScope, string, Func<EventStartTarget, ActorCore.StartSpec>, ProtectRootStartAsync, CancellationToken, Task<Contract.Admission>> Start,
         Func<Contract.BoundScope, string, long, CancellationToken, Task<bool>> Drained,
-        Func<Contract.BoundScope, Contract.ActorRef, string, CancellationToken, Task<RootStartProof>> Proof,
+        Func<Contract.BoundScope, ActorCore.ActorRef, string, CancellationToken, Task<RootStartProof>> Proof,
         Func<Contract.BoundScope, CancellationToken, Task<int>> Prune,
         Func<Contract.BoundScope, CancellationToken, Task<long>> ReadTail,
         Func<Contract.BoundScope, long, long, int, CancellationToken, Task<IReadOnlyList<EventStartScanItem>>> ReadPage);
@@ -99,7 +100,7 @@ internal static partial class EngineAuthoredEventChecks
                 await events.ReadTail(other, token) == 0,
                 "the fixed tenant scan visits earlier work and leaves later captured targets for the next pass");
 
-            static Contract.StartSpec Unexpected(EventStartTarget _) => throw new InvalidOperationException("No start may be composed.");
+            static ActorCore.StartSpec Unexpected(EventStartTarget _) => throw new InvalidOperationException("No start may be composed.");
             static ValueTask<bool> UnexpectedProtect(PendingRootStart _, CancellationToken __) =>
                 throw new InvalidOperationException("No executable pin may be requested.");
             IEventStartAdmissions? pressureRelay = null;
@@ -141,7 +142,7 @@ internal static partial class EngineAuthoredEventChecks
                   (await events.List(scope, null, token)).Any(item => item == selectedOld),
                 "a process can refuse one prepared pin and prove fenced absence while the exact accepted target survives");
 
-            var prepared = new System.Collections.Concurrent.ConcurrentDictionary<Contract.ActorRef, PendingRootStart>();
+            var prepared = new System.Collections.Concurrent.ConcurrentDictionary<ActorCore.ActorRef, PendingRootStart>();
             var bothPrepared = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             async ValueTask<bool> ProtectBoth(PendingRootStart request, CancellationToken ct)
             {
@@ -188,7 +189,7 @@ internal static partial class EngineAuthoredEventChecks
             await OutputAsync(nullable.Actor!.Value, null);
 
             var command = JsonSerializer.Serialize(new Contract.OperatorCommand(ended.Selection!, ExpectedTarget: actor));
-            Check((await ingress.SendAsync(scope, new Contract.Target.Ref(actor), "delete-selected", Contract.Kinds.Delete,
+            Check((await ingress.SendAsync(scope, new Contract.Target.Ref(actor), "delete-selected", ActorCore.Kinds.Delete,
                 command, cancellationToken: token)).Outcome == Contract.AdmissionOutcome.Accepted, "the exact Flowchart root is selected for retirement");
             await UntilAsync(async () => await reads.GetAsync(scope, actor, token) is null);
             await using (var db = open())
@@ -231,13 +232,13 @@ internal static partial class EngineAuthoredEventChecks
             async Task PublishAsync(string workflow)
             {
                 var result = await ingress.SendAsync(scope, new Contract.Target.Start(Spec(workflow)), Guid.NewGuid().ToString("N"),
-                    Contract.Kinds.Start, cancellationToken: token);
+                    ActorCore.Kinds.Start, cancellationToken: token);
                 var reference = result.Actor ?? throw new InvalidOperationException($"Publisher refused: {result}");
-                await UntilAsync(async () => (await reads.GetAsync(scope, reference, token))?.Header.Status == Contract.ActorStatus.Finished);
+                await UntilAsync(async () => (await reads.GetAsync(scope, reference, token))?.Header.Status == ActorCore.ActorStatus.Finished);
                 await MatchedAsync(open, token);
             }
 
-            Contract.StartSpec Compose(EventStartTarget target)
+            ActorCore.StartSpec Compose(EventStartTarget target)
             {
                 var registration = target.Registration;
                 var workflow = registry.Get(registration.ArtifactId);
@@ -251,10 +252,10 @@ internal static partial class EngineAuthoredEventChecks
                 };
             }
 
-            async Task<Contract.ActorView> OutputAsync(Contract.ActorRef actorReference, string? expected)
+            async Task<Contract.ActorView> OutputAsync(ActorCore.ActorRef actorReference, string? expected)
             {
                 Contract.ActorView? view = null;
-                await UntilAsync(async () => (view = await reads.GetAsync(scope, actorReference, token))?.Header.Status == Contract.ActorStatus.Finished);
+                await UntilAsync(async () => (view = await reads.GetAsync(scope, actorReference, token))?.Header.Status == ActorCore.ActorStatus.Finished);
                 var output = await ((Contract.IActorTerminalOutputReads)reads)
                     .ReadTerminalOutputAsync(scope, actorReference, view!.Header.EndedAt!.Value, true, token);
                 Check(output?.Values is { } values && JsonNode.Parse(values) is JsonObject results &&

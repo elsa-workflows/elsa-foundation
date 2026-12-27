@@ -1,3 +1,5 @@
+using Elsa.Actors.Core;
+
 namespace Elsa.Workflows.Engine.Contracts;
 
 /// <summary>What a recorded value was to the activity execution that produced it.</summary>

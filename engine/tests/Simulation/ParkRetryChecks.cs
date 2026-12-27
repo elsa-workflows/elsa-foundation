@@ -1,4 +1,5 @@
 using Elsa.Workflows.Engine.Persistence.InMemory;
+using ActorCore = Elsa.Actors.Core;
 using Contract = Elsa.Workflows.Engine.Contracts;
 
 namespace Elsa.Workflows.Engine.Simulation;
@@ -72,7 +73,7 @@ internal static class ParkRetryChecks
         var sameSelection = Json.Write(new Contract.OperatorCommand(selection, mode));
         var kept = store.Messages.Values.Single(row => row.Message.Id == "park-second" && row.KeptBy == ParkKeepReason.Consumed);
         var journal = store.Journal.Values.Where(row => row.Instance == parkedB.Row.Id).ToArray();
-        var refused = await fixture.Submit(scope, b, "wrong-target", Contract.Kinds.Recover, sameSelection);
+        var refused = await fixture.Submit(scope, b, "wrong-target", ActorCore.Kinds.Recover, sameSelection);
         await fixture.Finish(owner);
         check(refused is { Outcome: Contract.AdmissionOutcome.Refused, Reason: Contract.RefusalReason.StaleSelection, Actor: null } &&
             store.Instances[parkedB.Row.Id] == parkedB.Row && kept.KeptBy == ParkKeepReason.Consumed &&
@@ -85,7 +86,7 @@ internal static class ParkRetryChecks
             $"PS-1 {mode}: the intended actor keeps the arrival before Recover");
         // RetryAll also delivers the original fault input. Let this fixture observe its retry without throwing again.
         fixture.AllowRecoveredFault = true;
-        var accepted = await fixture.Submit(scope, a, "right-target", Contract.Kinds.Recover, sameSelection);
+        var accepted = await fixture.Submit(scope, a, "right-target", ActorCore.Kinds.Recover, sameSelection);
         await fixture.Finish(owner);
         check(accepted is { Outcome: Contract.AdmissionOutcome.Accepted, Actor: var actual } && actual == a.Actor &&
             store.Instances[parkedA.Row.Id] is { Status: InstanceStatus.Running, ParkRecovery: null } &&
@@ -342,7 +343,7 @@ internal static class ParkRetryChecks
     private sealed record Parked(Contract.BoundScope Scope, Contract.Target.Ref Target, InstanceRow Row,
         InMemoryStore.FoundationParkMark Park, string Selection);
 
-    private sealed class Fixture : Contract.IActorType
+    private sealed class Fixture : ActorCore.IActorType
     {
         private const long Initial = 1_701_700_000_000;
         private long _seq = 1_000;
@@ -354,7 +355,7 @@ internal static class ParkRetryChecks
         internal bool FaultNextTrip { get; set; }
         internal bool AllowRecoveredFault { get; set; }
         internal int RecoveredFaults { get; private set; }
-        internal Contract.TimerSpec? Timer { get; set; }
+        internal ActorCore.TimerSpec? Timer { get; set; }
         internal IReadOnlyList<string> EventWaits { get; init; } = [];
         internal string EventWaitName { get; init; } = "wait";
         private int _eventOffers;
@@ -368,7 +369,7 @@ internal static class ParkRetryChecks
         internal async Task<(InMemoryStore Store, Worker Worker, IScopeActivation Owner)> ActivateAsync()
         {
             var worker = new Worker("retry-worker", 0, Store, Adapter, new WorkerOptions { Monotonic = () => Now - Initial });
-            _ingress = new(Store, new Requests(worker.Node), worker.Node, (_, kind) => kind == Contract.Kinds.Recover);
+            _ingress = new(Store, new Requests(worker.Node), worker.Node, (_, kind) => kind == ActorCore.Kinds.Recover);
             var owner = (await new DurableHost([worker]).ActivateAsync(0))!;
             return (Store, worker, owner);
         }
@@ -382,9 +383,9 @@ internal static class ParkRetryChecks
 
         internal async Task<Contract.Target.Ref> StartRunningAsync(IScopeActivation owner, Contract.BoundScope scope, string name, bool keyed = false)
         {
-            var spec = new Contract.StartSpec(Type, "ready", null);
+            var spec = new ActorCore.StartSpec(Type, "ready", null);
             Contract.Target start = keyed ? new Contract.Target.Key(name, spec) : new Contract.Target.Start(spec);
-            var admission = await _ingress.SendAsync(scope, start, name, Contract.Kinds.Start);
+            var admission = await _ingress.SendAsync(scope, start, name, ActorCore.Kinds.Start);
             var target = new Contract.Target.Ref(admission.Actor!.Value);
             await Finish(owner);
             return target;
@@ -417,14 +418,14 @@ internal static class ParkRetryChecks
             string operation, string kind, string? payload = null) => _ingress.SendAsync(scope, target, operation, kind, payload);
 
         internal ValueTask<Contract.Admission> Publish(Contract.BoundScope scope, string key, string operation, string payload) =>
-            _ingress.SendAsync(scope, new Contract.Target.Event(key), operation, Contract.Kinds.Event, payload);
+            _ingress.SendAsync(scope, new Contract.Target.Event(key), operation, ActorCore.Kinds.Event, payload);
 
         internal ValueTask<Contract.Admission> Retry(Parked parked, string operation, IReadOnlyList<string> handles) =>
-            _ingress.SendAsync(parked.Scope, parked.Target, operation, Contract.Kinds.Recover,
+            _ingress.SendAsync(parked.Scope, parked.Target, operation, ActorCore.Kinds.Recover,
                 Json.Write(new Contract.OperatorCommand(parked.Selection, Contract.RecoverMode.Retry, handles)));
 
         internal ValueTask<Contract.Admission> Resume(Parked parked, string operation) =>
-            _ingress.SendAsync(parked.Scope, parked.Target, operation, Contract.Kinds.Recover,
+            _ingress.SendAsync(parked.Scope, parked.Target, operation, ActorCore.Kinds.Recover,
                 Json.Write(new Contract.OperatorCommand(parked.Selection)));
 
         internal void AdvanceTo(long now) => Now = now;
@@ -452,12 +453,12 @@ internal static class ParkRetryChecks
         }
 
         public string Type => "park-retry-probe";
-        public bool Withholds(Contract.ActorHeader header) => false;
-        public ValueTask TurnAsync(Contract.IActorTurn turn, CancellationToken cancellationToken)
+        public bool Withholds(ActorCore.ActorHeader header) => false;
+        public ValueTask TurnAsync(ActorCore.IActorTurn turn, CancellationToken cancellationToken)
         {
-            if (turn.Inbox.Any(message => message.Kind == Contract.Kinds.Start))
+            if (turn.Inbox.Any(message => message.Kind == ActorCore.Kinds.Start))
                 foreach (var correlation in EventWaits) turn.Subscribe(correlation, EventWaitName);
-            foreach (var input in turn.Inbox.Where(message => message.Kind == Contract.Kinds.Event))
+            foreach (var input in turn.Inbox.Where(message => message.Kind == ActorCore.Kinds.Event))
             {
                 if (++_eventOffers == 1) throw new InvalidOperationException("Park before applying the event");
                 Delivered.Add(input.Payload!);
@@ -476,10 +477,10 @@ internal static class ParkRetryChecks
             return default;
         }
 
-        public ValueTask<object?> ExecuteJobAsync(Contract.IJob job, CancellationToken cancellationToken) => throw new NotSupportedException();
-        public Contract.RestorePlan RestoreWaits(Contract.ActorHeader header, string state) =>
+        public ValueTask<object?> ExecuteJobAsync(ActorCore.IJob job, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public ActorCore.RestorePlan RestoreWaits(ActorCore.ActorHeader header, string state) =>
             new(Timer is { } timer ? [timer] : [], [], []);
-        public long TerminalGrowth(Contract.ActorHeader header, string state) => 0;
-        public bool ProtectsDeletion(Contract.ActorHeader header, string state, long now) => false;
+        public long TerminalGrowth(ActorCore.ActorHeader header, string state) => 0;
+        public bool ProtectsDeletion(ActorCore.ActorHeader header, string state, long now) => false;
     }
 }

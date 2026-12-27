@@ -5,6 +5,7 @@ using Elsa.Workflows.Engine.Persistence.Server;
 using Elsa.Workflows.Engine.Nodes;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
+using ActorCore = Elsa.Actors.Core;
 using Contract = Elsa.Workflows.Engine.Contracts;
 
 namespace Elsa.Workflows.Engine.Model.Checks;
@@ -16,7 +17,7 @@ internal static partial class EngineAuthoredEventChecks
     private const string LocalReplyNode = "event-local";
     private const string RemoteReplyNode = "event-remote";
 
-    private sealed record EventTurn(Contract.ActorRef Actor, object? Ambient, int Inputs, string? Wait);
+    private sealed record EventTurn(ActorCore.ActorRef Actor, object? Ambient, int Inputs, string? Wait);
 
     private sealed class EventTurns
     {
@@ -42,7 +43,7 @@ internal static partial class EngineAuthoredEventChecks
                 Path.Combine(directory.FullName, "store.db"), token);
             await using var owned = owner;
             var started = await ingress.SendAsync(scope, new Contract.Target.Start(new(model.Type, "live", "arm")),
-                "arm", Contract.Kinds.Start, null, cancellationToken: token);
+                "arm", ActorCore.Kinds.Start, null, cancellationToken: token);
             var live = started.Actor ?? throw new InvalidOperationException("The live Event waiter was refused.");
             await WaitForReplySubscriptionsAsync(open, scope, ReplyTopic, 1, token);
 
@@ -167,12 +168,12 @@ internal static partial class EngineAuthoredEventChecks
         await UntilReplyAsync(async () => await db.Partitions.AsNoTracking().CountAsync(p => p.Owner == LocalReplyNode, token) == 1 &&
             await db.Partitions.AsNoTracking().CountAsync(p => p.Owner == RemoteReplyNode, token) == 1, token);
 
-        var candidates = new Dictionary<string, Contract.ActorRef>(StringComparer.Ordinal);
+        var candidates = new Dictionary<string, ActorCore.ActorRef>(StringComparer.Ordinal);
         for (var index = 0; index < 32 && candidates.Count != 2; index++)
         {
             var name = "candidate-" + index;
             var result = await ingress.SendAsync(scope, new Contract.Target.Start(new(local.Type, "candidate", name)),
-                name, Contract.Kinds.Start, null, cancellationToken: token);
+                name, ActorCore.Kinds.Start, null, cancellationToken: token);
             var actor = result.Actor ?? throw new InvalidOperationException($"Candidate {name} was refused.");
             await UntilReplyAsync(() => Task.FromResult(turns.Observed.ContainsKey(("start", name, LocalReplyNode)) ||
                 turns.Observed.ContainsKey(("start", name, RemoteReplyNode))), token);
@@ -236,16 +237,16 @@ internal static partial class EngineAuthoredEventChecks
         while (!await condition()) await Task.Delay(20, token);
     }
 
-    private sealed class ReplyEventActor(EventTurns turns, string node) : Contract.IActorType
+    private sealed class ReplyEventActor(EventTurns turns, string node) : ActorCore.IActorType
     {
         public string Type => "held-event-reply-check";
-        public bool Withholds(Contract.ActorHeader header) => false;
+        public bool Withholds(ActorCore.ActorHeader header) => false;
 
-        public async ValueTask TurnAsync(Contract.IActorTurn turn, CancellationToken cancellationToken)
+        public async ValueTask TurnAsync(ActorCore.IActorTurn turn, CancellationToken cancellationToken)
         {
             foreach (var message in turn.Inbox)
             {
-                if (message.Kind == Contract.Kinds.Start)
+                if (message.Kind == ActorCore.Kinds.Start)
                 {
                     Observe("start", message.Payload!);
                     turn.State = "started";
@@ -298,9 +299,9 @@ internal static partial class EngineAuthoredEventChecks
                 turns.Observed.TryAdd((kind, id, node), new(turn.Header.Ref, turn.Ambient, turn.Inbox.Count, wait));
         }
 
-        public ValueTask<object?> ExecuteJobAsync(Contract.IJob job, CancellationToken cancellationToken) => throw new NotSupportedException();
-        public Contract.RestorePlan RestoreWaits(Contract.ActorHeader header, string state) => new([], [], []);
-        public long TerminalGrowth(Contract.ActorHeader header, string state) => 0;
-        public bool ProtectsDeletion(Contract.ActorHeader header, string state, long now) => false;
+        public ValueTask<object?> ExecuteJobAsync(ActorCore.IJob job, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public ActorCore.RestorePlan RestoreWaits(ActorCore.ActorHeader header, string state) => new([], [], []);
+        public long TerminalGrowth(ActorCore.ActorHeader header, string state) => 0;
+        public bool ProtectsDeletion(ActorCore.ActorHeader header, string state, long now) => false;
     }
 }

@@ -8,6 +8,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
+using ActorCore = Elsa.Actors.Core;
 using Contract = Elsa.Workflows.Engine.Contracts;
 using Models = Elsa.Workflows.Engine.Contracts;
 
@@ -16,7 +17,7 @@ namespace Elsa.Workflows.Engine.Model.Checks;
 internal static class ServerClusterChecks
 {
     private const string Primary = "preview-primary", Peer = "preview-peer";
-    private sealed record Root(Contract.ActorRef Ref, InstanceRef Actor);
+    private sealed record Root(ActorCore.ActorRef Ref, InstanceRef Actor);
     private sealed record Ownership(string? Node, long Epoch);
 
     internal static async Task<int> RunAsync(int partitions, bool peer, bool abrupt = false, bool flowchart = false)

@@ -3,7 +3,7 @@ using System.Threading.Channels;
 using Elsa.Workflows.Runtime.Core.Contracts;
 using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Workflows.Engine.Hosting;
-using Elsa.Workflows.Engine.Contracts;
+using Elsa.Actors.Core;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;

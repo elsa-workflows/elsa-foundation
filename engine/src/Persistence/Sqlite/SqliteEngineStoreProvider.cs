@@ -1,4 +1,5 @@
 using Elsa.Workflows.Engine.Durable;
+using Elsa.Actors.Core;
 using Elsa.Workflows.Engine.Contracts;
 using Elsa.Workflows.Engine.Actors;
 using Microsoft.Extensions.Logging;

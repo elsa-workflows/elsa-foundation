@@ -2,7 +2,7 @@ using System.Globalization;
 using System.Text;
 using System.Text.Json.Nodes;
 using Elsa.Workflows.Engine.Model;
-using Contract = Elsa.Workflows.Engine.Contracts;
+using Contract = Elsa.Actors.Core;
 using PublicModel = Elsa.Workflows.Engine.Contracts;
 
 namespace Elsa.Workflows.Engine.TestSupport;

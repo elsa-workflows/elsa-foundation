@@ -11,6 +11,7 @@ using Elsa.Workflows.Engine.Model.WorkflowActors;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Npgsql;
+using ActorCore = Elsa.Actors.Core;
 using Contract = Elsa.Workflows.Engine.Contracts;
 
 namespace Elsa.Workflows.Engine.Model.Checks;
@@ -90,7 +91,7 @@ internal sealed class PostgresNetworkOwnershipChecks(string connection, Guid run
 
         var scope = EmbeddedTenant.Bind(Tenant);
         var target = await SelectTargetAsync(foundation, scope, split);
-        var reference = new Contract.ActorRef(target.Reference);
+        var reference = new ActorCore.ActorRef(target.Reference);
         await WaitImageAsync(store, reference, 1);
         await SendAsync("approval-1", "Ada", Contract.AdmissionOutcome.Accepted);
         await WaitImageAsync(store, reference, 2);
@@ -252,7 +253,7 @@ internal sealed class PostgresNetworkOwnershipChecks(string connection, Guid run
         throw new InvalidOperationException("No initially victim-owned root was generated.");
     }
 
-    private async Task<EfStore.RootImage> WaitImageAsync(EfStore store, Contract.ActorRef reference, long revision)
+    private async Task<EfStore.RootImage> WaitImageAsync(EfStore store, ActorCore.ActorRef reference, long revision)
     {
         EfStore.RootImage? image = null;
         await WaitAsync(async () =>

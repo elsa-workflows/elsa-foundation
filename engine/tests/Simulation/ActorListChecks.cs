@@ -1,4 +1,5 @@
 using Elsa.Workflows.Engine.Persistence.InMemory;
+using ActorCore = Elsa.Actors.Core;
 using Contract = Elsa.Workflows.Engine.Contracts;
 
 namespace Elsa.Workflows.Engine.Simulation;
@@ -38,7 +39,7 @@ internal static class ActorListChecks
         var scope = ContractScopes.Bind("acme");
         var reader = new ActorList(store, 2);
         var labels = new Dictionary<string, string> { ["version"] = "1", ["definition"] = "invoice" };
-        var query = new Contract.ActorQuery("list", Contract.ActorStatus.Finished, labels, To: stamp, Parked: false);
+        var query = new Contract.ActorQuery("list", ActorCore.ActorStatus.Finished, labels, To: stamp, Parked: false);
         var source = store.ReadFoundationActor("acme", authoredFault).Actor!.Row;
         var claimed = source with { Revision = source.Revision + 1, Status = InstanceStatus.Faulted, Fault = "actor-owned outcome" };
         var custom = new Dictionary<string, string> { ["region"] = "west" };
@@ -49,7 +50,7 @@ internal static class ActorListChecks
         check((await store.CommitAsync(batch)).Landed, "the fenced checkpoint stores custom actor header data");
         custom["region"] = "later caller mutation";
         var listedCustom = await reader.ListAsync(scope, new(Labels: new Dictionary<string, string> { ["region"] = "west" }));
-        check(listedCustom.Items is [{ Header.TypeData: "opaque data", Header.Status: Contract.ActorStatus.Faulted, Park: null }],
+        check(listedCustom.Items is [{ Header.TypeData: "opaque data", Header.Status: ActorCore.ActorStatus.Faulted, Park: null }],
             "committed custom labels drive the list and an actor-authored fault has no Park mark");
 
         var tooMany = Enumerable.Range(1, HeaderLimits.MaxLabels + 1).ToDictionary(index => index.ToString(), _ => "value");
@@ -85,7 +86,7 @@ internal static class ActorListChecks
         check(await Refused(scope, query, wrongKind), "even a valid token from another read context cannot continue the list");
 
         var parkView = await reader.GetAsync(scope, new(parked));
-        check(parkView is { Header.Status: Contract.ActorStatus.Faulted, Park.At: stamp } &&
+        check(parkView is { Header.Status: ActorCore.ActorStatus.Faulted, Park.At: stamp } &&
               await reader.GetAsync(wrongTenant, new(parked)) is null,
             "the bound point read shows Park and masks a foreign exact ref");
         var latestPark = store.ReadFoundationActor(scope.Tenant, parked).Actor!.Row;

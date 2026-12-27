@@ -9,6 +9,7 @@ using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Workflows.Runtime.Core.Services;
 using Elsa.Workflows.Engine.Serving;
 using Elsa.Workflows.Runtime.Services.Executions;
+using Elsa.Actors.Core;
 using Elsa.Workflows.Engine.Contracts;
 using Elsa.Workflows.Engine.Actors;
 using Elsa.Workflows.Engine.Model;

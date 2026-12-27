@@ -15,6 +15,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.Features;
 using Xunit;
 using static Elsa.Workflows.Engine.Hosting.TestSupport.Compiled;
+using ActorCore = Elsa.Actors.Core;
 using Contract = Elsa.Workflows.Engine.Contracts;
 using Native = Elsa.Workflows.Engine.Model;
 
@@ -118,7 +119,7 @@ public sealed class ReadableResultsEngineTests
 
         var turn = await (await NativeTurn.StartAsync(model, workflow)).FinishJobsAsync(model);
 
-        Assert.True(turn.Status == Contract.ActorStatus.Finished, turn.Output?.ToJsonString());
+        Assert.True(turn.Status == ActorCore.ActorStatus.Finished, turn.Output?.ToJsonString());
         var output = turn.Output!.AsObject();
         if (answered)
         {
@@ -159,7 +160,7 @@ public sealed class ReadableResultsEngineTests
         Assert.Equal(milliseconds, arguments.TimeLimit);
 
         var completed = await waiting.FinishJobsAsync(model);
-        Assert.Equal(Contract.ActorStatus.Finished, completed.Status);
+        Assert.Equal(ActorCore.ActorStatus.Finished, completed.Status);
     }
 
     [Fact]
@@ -174,7 +175,7 @@ public sealed class ReadableResultsEngineTests
 
         var turn = await (await NativeTurn.StartAsync(model, workflow)).FinishJobsAsync(model);
 
-        Assert.True(turn.Status == Contract.ActorStatus.Finished, turn.Output?.ToJsonString());
+        Assert.True(turn.Status == ActorCore.ActorStatus.Finished, turn.Output?.ToJsonString());
         AssertJson(Designer(SendHttpRequestResult.NoResponse), turn.Output!["$result"]);
     }
 
@@ -196,7 +197,7 @@ public sealed class ReadableResultsEngineTests
 
         var turn = await (await NativeTurn.StartAsync(model, workflow)).FinishJobsAsync(model);
 
-        Assert.Equal(Contract.ActorStatus.Faulted, turn.Status);
+        Assert.Equal(ActorCore.ActorStatus.Faulted, turn.Status);
         Assert.Equal("hosted.result-missing", turn.SubStatus);
     }
 
@@ -258,7 +259,7 @@ public sealed class ReadableResultsEngineTests
         var arguments = JsonNode.Parse(Assert.Single(pending.Jobs).Arguments!)!;
         var finished = await pending.FinishJobsAsync(HttpModel(workflow, services));
 
-        Assert.Equal(Contract.ActorStatus.Finished, finished.Status);
+        Assert.Equal(ActorCore.ActorStatus.Finished, finished.Status);
         Assert.Equal(("PUT", "body", "text/plain"), (handler.Method, handler.Body, handler.MediaType));
         Assert.Equal(["one"], handler.Headers["X-One"]);
         Assert.Equal(["first", "second"], handler.Headers["X-Many"]);
@@ -291,7 +292,7 @@ public sealed class ReadableResultsEngineTests
         {
             RunRegisteredLeaf = ScriptFixtureRunner(services)
         });
-        Assert.Equal(Contract.ActorStatus.Finished, turn.Status);
+        Assert.Equal(ActorCore.ActorStatus.Finished, turn.Status);
         var output = turn.Output!.AsObject();
 
         var designer = Designer(new Elsa.Activities.Scripting.Activities.RunJavaScriptResult(value is null ? null : JsonDocument.Parse(value).RootElement));
@@ -323,7 +324,7 @@ public sealed class ReadableResultsEngineTests
         var turn = await NativeTurn.StartAsync(new Native.NativeExecutionModel(new Native.WorkflowRegistry().Add(workflow), new FixtureNativeOptions()), workflow,
             triggerNode: "http", trigger: request);
 
-        Assert.True(turn.Status == Contract.ActorStatus.Finished, turn.Output?.ToJsonString());
+        Assert.True(turn.Status == ActorCore.ActorStatus.Finished, turn.Output?.ToJsonString());
         var designer = Designer(new HttpRequestModel("orders/42", "POST",
             new Dictionary<string, string[]> { ["content-type"] = ["application/json"] }, new Dictionary<string, string[]> { ["x"] = ["1"] },
             body, new Dictionary<string, string> { ["id"] = "42" }));
@@ -352,7 +353,7 @@ public sealed class ReadableResultsEngineTests
     private static async Task<JsonObject> RunAsync(ExecutableNode root, Native.NativeExecutionOptions? options = null)
     {
         var turn = await NativeTurn.StartAsync(MapShipped(Executable(root)), options);
-        Assert.True(turn.Status == Contract.ActorStatus.Finished, turn.Output?.ToJsonString());
+        Assert.True(turn.Status == ActorCore.ActorStatus.Finished, turn.Output?.ToJsonString());
         return turn.Output!.AsObject();
     }
 
@@ -385,7 +386,7 @@ public sealed class ReadableResultsEngineTests
             Contract.AddOptions? add, Contract.RequestOptions request, CancellationToken cancellationToken = default)
         {
             Target = target;
-            return ValueTask.FromResult(new Contract.Reply(null, null, Contract.ActorStatus.Finished));
+            return ValueTask.FromResult(new Contract.Reply(null, null, ActorCore.ActorStatus.Finished));
         }
     }
 

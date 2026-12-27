@@ -1,5 +1,6 @@
 using Elsa.Workflows.Engine.Durable;
 using Elsa.Workflows.Engine.Partitions;
+using ActorCore = Elsa.Actors.Core;
 using Contract = Elsa.Workflows.Engine.Contracts;
 
 namespace Elsa.Workflows.Engine.Actors;
@@ -62,11 +63,11 @@ internal sealed class RootStartAdmission(IRootStartStore store, TimeSpan dedupli
         if (root is null) return Duplicate(started!);
         return await transaction.TryCreateRootAsync(start.Tenant, digest, root, window, token) is { } winner
             ? Duplicate(winner)
-            : new(Contract.AdmissionOutcome.Accepted, new Contract.ActorRef(root.Reference));
+            : new(Contract.AdmissionOutcome.Accepted, new ActorCore.ActorRef(root.Reference));
 
         Task<string?> FindStartedAsync(CancellationToken ct) => transaction.FindStartedAsync(start.Tenant, digest, ct);
 
-        static Contract.Admission Duplicate(string reference) => new(Contract.AdmissionOutcome.Duplicate, new Contract.ActorRef(reference));
+        static Contract.Admission Duplicate(string reference) => new(Contract.AdmissionOutcome.Duplicate, new ActorCore.ActorRef(reference));
     }
 
     /// <summary>

@@ -5,6 +5,7 @@ using Elsa.Persistence.Core.Extensions;
 using Elsa.Persistence.Core.Models;
 using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Workflows.Engine.Serving;
+using Elsa.Actors.Core;
 using Elsa.Workflows.Engine.Contracts;
 using Elsa.Workflows.Engine.Actors;
 using Elsa.Workflows.Engine.Model;

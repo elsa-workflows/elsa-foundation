@@ -4,6 +4,9 @@
     <PackageReadmeFile>README.md</PackageReadmeFile>
   </PropertyGroup>
   <ItemGroup>
+    <ProjectReference Include="../../../foundation/Actors/src/Core/Elsa.Actors.Core.csproj" />
+  </ItemGroup>
+  <ItemGroup>
     <InternalsVisibleTo Include="Elsa.Workflows.Engine.Hosting" />
     <InternalsVisibleTo Include="Elsa.Workflows.Engine.TestSupport" />
   </ItemGroup>

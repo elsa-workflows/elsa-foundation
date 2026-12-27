@@ -1,4 +1,5 @@
 using System.Text.Json;
+using ActorCore = Elsa.Actors.Core;
 using Contract = Elsa.Workflows.Engine.Contracts;
 using Models = Elsa.Workflows.Engine.Contracts;
 using PublicRuntime = Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowRuntime;
@@ -13,7 +14,7 @@ internal static partial class ContractActorWorkload
     private const string LaterDefinition = "counter-rebound";
     private sealed record CounterEntry(string Token, string Id, string? Sender, int Ordinal, string Definition);
     private sealed record ChildStart(string Ref);
-    private sealed record ChildEnd(string Ref, string? Sender, Contract.ActorStatus Status, string? Output, bool Expected);
+    private sealed record ChildEnd(string Ref, string? Sender, ActorCore.ActorStatus Status, string? Output, bool Expected);
     private sealed record TimerEntry(long Due, long At, int Fired);
 
     public static async Task<int> Run(int from, int seeds, int actions, int partitions, Flaw flaws)
@@ -102,13 +103,13 @@ internal static partial class ContractActorWorkload
         await driver.Start([(scope, cancelling)]);
         await driver.Pass(16);
         var cancellingChildren = await Children(cancelling);
-        var unborn = new List<Contract.ActorRef>();
+        var unborn = new List<ActorCore.ActorRef>();
         foreach (var child in cancellingChildren)
             if (await driver.Reads.GetAsync(scope, child) is null) unborn.Add(child);
         Require(unborn.Count > 0, "the cancellation witness needs a child whose owner has yet to take its scope");
 
-        var forged = await driver.Ingress.SendAsync(scope, new Contract.Target.Ref(finishing), "forged-notice", Contract.Kinds.ChildFinished,
-            Json.Write(new Contract.ChildFinished(finishingChildren[0], Contract.ActorStatus.Finished, "1", Final: true)));
+        var forged = await driver.Ingress.SendAsync(scope, new Contract.Target.Ref(finishing), "forged-notice", ActorCore.Kinds.ChildFinished,
+            Json.Write(new ActorCore.ChildFinished(finishingChildren[0], ActorCore.ActorStatus.Finished, "1", Final: true)));
         Require(forged.Outcome == Contract.AdmissionOutcome.Refused, "outside ingress admitted a child completion");
         var cancel = await driver.Ingress.SendAsync(scope, new Contract.Target.Ref(cancelling), "cancel", "cancel");
         Require(cancel.Outcome == Contract.AdmissionOutcome.Accepted, "the family cancel input was refused");
@@ -121,9 +122,9 @@ internal static partial class ContractActorWorkload
         trace.Add($"activated {remote} remote finishing scopes at {driver.Now} before their deadlines");
 
         var verdict = await driver.Reads.GetAsync(scope, cancelling);
-        Require(verdict is { Header.Status: Contract.ActorStatus.Cancelled, Park: null },
+        Require(verdict is { Header.Status: ActorCore.ActorStatus.Cancelled, Park: null },
             "the cancel failed to reach a child whose start was still pending on the other owner");
-        await CheckFamily(cancelling, cancellingChildren, Contract.ActorStatus.Cancelled);
+        await CheckFamily(cancelling, cancellingChildren, ActorCore.ActorStatus.Cancelled);
 
         var timer = await runtime.InboxAsync(scope, finishingChildren[^1]);
         Require(timer.Items is [{ Kind: "timer", Due: not null, State: Contract.DeliveryState.Pending }],
@@ -140,7 +141,7 @@ internal static partial class ContractActorWorkload
             driver.Advance(25);
             await driver.Pass(8);
         }
-        await CheckFamily(finishing, finishingChildren, Contract.ActorStatus.Finished);
+        await CheckFamily(finishing, finishingChildren, ActorCore.ActorStatus.Finished);
 
         async Task SettleCounters()
         {
@@ -156,14 +157,14 @@ internal static partial class ContractActorWorkload
             throw new InvalidOperationException($"the counter inboxes did not drain in {maxPasses} owner passes");
         }
 
-        async Task<Contract.ActorRef> Begin(string callerKey, Models.WorkflowStart start)
+        async Task<ActorCore.ActorRef> Begin(string callerKey, Models.WorkflowStart start)
         {
             var receipt = await runtime.StartAsync(scope, "start", start, callerKey);
             Require(receipt is { Outcome: Contract.AdmissionOutcome.Accepted, Actor: not null }, $"start of {callerKey} was refused");
             return receipt.Actor!.Value;
         }
 
-        async Task Add(Contract.ActorRef subject, string token, Contract.ActorRef? next = null, bool hold = false)
+        async Task Add(ActorCore.ActorRef subject, string token, ActorCore.ActorRef? next = null, bool hold = false)
         {
             var target = new Contract.Target.Ref(subject);
             var payload = Json.Write(new Add(token, next?.Id, hold));
@@ -176,7 +177,7 @@ internal static partial class ContractActorWorkload
             if (next is not null) forwarded.Add(token + ">");
         }
 
-        async Task<CounterEntry[]> CheckCounter(Contract.ActorRef subject, List<string> outside, List<string> internalInputs)
+        async Task<CounterEntry[]> CheckCounter(ActorCore.ActorRef subject, List<string> outside, List<string> internalInputs)
         {
             var entries = (await Entries<CounterEntry>(driver, scope, subject, nameof(CounterEntry.Token))).ToArray();
             Require(entries.Select(entry => entry.Id).Distinct(StringComparer.Ordinal).Count() == entries.Length &&
@@ -190,35 +191,35 @@ internal static partial class ContractActorWorkload
             return entries;
         }
 
-        async Task<Contract.ActorRef[]> Children(Contract.ActorRef parent)
+        async Task<ActorCore.ActorRef[]> Children(ActorCore.ActorRef parent)
         {
             var children = (await Entries<ChildStart>(driver, scope, parent, nameof(ChildStart.Ref)))
-                .Select(entry => new Contract.ActorRef(entry.Ref)).ToArray();
+                .Select(entry => new ActorCore.ActorRef(entry.Ref)).ToArray();
             Require(children.Length == ChildrenPerParent && children.Distinct().Count() == ChildrenPerParent,
                 "the parent did not create exactly one life for each child");
             return children;
         }
 
-        async Task CheckFamily(Contract.ActorRef parent, Contract.ActorRef[] children, Contract.ActorStatus status)
+        async Task CheckFamily(ActorCore.ActorRef parent, ActorCore.ActorRef[] children, ActorCore.ActorStatus status)
         {
             Require((await driver.Reads.GetAsync(scope, parent))?.Header.Status == status, $"the parent did not end {status}");
             var completed = await Entries<ChildEnd>(driver, scope, parent, nameof(ChildEnd.Expected));
-            Require(completed.Count == children.Length && completed.Select(entry => new Contract.ActorRef(entry.Ref)).ToHashSet().SetEquals(children) &&
+            Require(completed.Count == children.Length && completed.Select(entry => new ActorCore.ActorRef(entry.Ref)).ToHashSet().SetEquals(children) &&
                 completed.All(entry => entry.Expected && entry.Ref == entry.Sender && entry.Status == status &&
-                    entry.Output == (status == Contract.ActorStatus.Finished ? "1" : null)),
+                    entry.Output == (status == ActorCore.ActorStatus.Finished ? "1" : null)),
                 "the parent did not observe exactly one authenticated final notice per child");
             foreach (var child in children)
             {
                 var view = await driver.Reads.GetAsync(scope, child);
                 Require(view?.Header.Status == status && view.Header.Parent == parent, "a child ended incorrectly or lost its public parent ref");
                 var timers = await Entries<TimerEntry>(driver, scope, child, nameof(TimerEntry.Fired));
-                Require(status == Contract.ActorStatus.Finished ? timers is [{ Fired: 1 }] && timers[0].At >= timers[0].Due : timers.Count == 0,
+                Require(status == ActorCore.ActorStatus.Finished ? timers is [{ Fired: 1 }] && timers[0].At >= timers[0].Due : timers.Count == 0,
                     "a child's timer was duplicated, premature or used after cancellation");
             }
         }
     }
 
-    private static async Task<List<T>> Entries<T>(ContractWorkload.IDriver driver, Contract.BoundScope scope, Contract.ActorRef actor, string field)
+    private static async Task<List<T>> Entries<T>(ContractWorkload.IDriver driver, Contract.BoundScope scope, ActorCore.ActorRef actor, string field)
     {
         var entries = new List<T>();
         Contract.PageToken? token = null;
@@ -245,8 +246,8 @@ internal static partial class ContractActorWorkload
         public int StateVersion => version;
         public virtual object CreateState(Models.WorkflowStart start) => new T();
         public virtual object UpgradeState(string state, int fromVersion) => Json.Read<T>(state);
-        public ValueTask<object?> ExecuteJobAsync(Contract.IJob job, CancellationToken cancellationToken) => new((object?)null);
-        public virtual Contract.RestorePlan RestoreWaits(Models.InstanceInfo instance, object state) => new([], [], []);
+        public ValueTask<object?> ExecuteJobAsync(ActorCore.IJob job, CancellationToken cancellationToken) => new((object?)null);
+        public virtual ActorCore.RestorePlan RestoreWaits(Models.InstanceInfo instance, object state) => new([], [], []);
         public long TerminalGrowth(Models.InstanceInfo instance, object state) => 0;
         public ValueTask TurnAsync(Models.ITurn turn, CancellationToken cancellationToken)
         {
@@ -257,7 +258,7 @@ internal static partial class ContractActorWorkload
     }
 
     private sealed class CounterModel(
-        int version = 2, bool skipUpgrade = false, Action<Contract.ActorRef>? observeForward = null)
+        int version = 2, bool skipUpgrade = false, Action<ActorCore.ActorRef>? observeForward = null)
         : Fixture<CounterState>("counter", version)
     {
         public override object UpgradeState(string state, int fromVersion)
@@ -283,7 +284,7 @@ internal static partial class ContractActorWorkload
                     var destination = state.Forwarded.Find(entry => entry.Token == input.Target);
                     if (destination is null)
                     {
-                        var receiver = turn.Start(new Models.WorkflowStart("counter", "c"), Contract.Placement.Spread, detached: true);
+                        var receiver = turn.Start(new Models.WorkflowStart("counter", "c"), ActorCore.Placement.Spread, detached: true);
                         destination = new(receiver.Id, input.Target);
                         state.Forwarded.Add(destination);
                         observeForward?.Invoke(receiver);
@@ -323,21 +324,21 @@ internal static partial class ContractActorWorkload
         {
             foreach (var message in turn.Inbox)
             {
-                if (message.Kind == Contract.Kinds.Start && !state.Started)
+                if (message.Kind == ActorCore.Kinds.Start && !state.Started)
                 {
                     state.Started = true;
                     var input = Json.Read<ParentInput>(message.Payload!);
                     for (var index = 0; index < input.Children; index++)
                     {
                         var child = turn.Start(new("child", "c", Json.Write(input.DelayMs)),
-                            input.Spread && index % 2 == 0 ? Contract.Placement.Spread : Contract.Placement.WithParent);
+                            input.Spread && index % 2 == 0 ? ActorCore.Placement.Spread : ActorCore.Placement.WithParent);
                         state.Pending.Add(child.Id);
                         turn.Record(new ChildStart(child.Id));
                     }
                 }
-                else if (message.Kind == Contract.Kinds.ChildFinished)
+                else if (message.Kind == ActorCore.Kinds.ChildFinished)
                 {
-                    var notice = Json.Read<Contract.ChildFinished>(message.Payload!);
+                    var notice = Json.Read<ActorCore.ChildFinished>(message.Payload!);
                     if (!notice.Final) continue;
                     var expected = state.Pending.Remove(notice.Child.Id);
                     state.Done.Add(notice.Child.Id);
@@ -351,7 +352,7 @@ internal static partial class ContractActorWorkload
                 }
             }
             if (state.Started && state.Pending.Count == 0)
-                turn.SetStatus(state.Cancelling ? Contract.ActorStatus.Cancelled : Contract.ActorStatus.Finished);
+                turn.SetStatus(state.Cancelling ? ActorCore.ActorStatus.Cancelled : ActorCore.ActorStatus.Finished);
         }
     }
 
@@ -367,26 +368,26 @@ internal static partial class ContractActorWorkload
     {
         public override object CreateState(Models.WorkflowStart start) => new ChildCheckpoint { Delay = Json.Read<int>(start.Input!) };
 
-        public override Contract.RestorePlan RestoreWaits(Models.InstanceInfo instance, object state) => state is ChildCheckpoint { Timer: { } timer } saved
+        public override ActorCore.RestorePlan RestoreWaits(Models.InstanceInfo instance, object state) => state is ChildCheckpoint { Timer: { } timer } saved
             ? new([new(timer, "timer", null, saved.Due)], [], []) : new([], [], []);
 
         protected override void Run(Models.ITurn turn, ChildCheckpoint state)
         {
             foreach (var message in turn.Inbox)
             {
-                if (message.Kind == Contract.Kinds.Start)
+                if (message.Kind == ActorCore.Kinds.Start)
                 {
                     turn.Send(turn.Instance.Parent!.Value, "started");
                     if (state.Delay < 0) continue;
                     state.Due = checked(turn.Now + state.Delay);
                     state.Timer = turn.Send(turn.Instance.Ref, "timer", dueAt: state.Due);
                 }
-                else if (message.Kind == "cancel") turn.SetStatus(Contract.ActorStatus.Cancelled);
+                else if (message.Kind == "cancel") turn.SetStatus(ActorCore.ActorStatus.Cancelled);
                 else if (message.Kind == "timer" && message.Sender == turn.Instance.Ref && message.Id == state.Timer)
                 {
                     state.Timer = null;
                     turn.Record(new TimerEntry(state.Due, turn.Now, ++state.Fired));
-                    turn.SetStatus(Contract.ActorStatus.Finished, output: state.Fired);
+                    turn.SetStatus(ActorCore.ActorStatus.Finished, output: state.Fired);
                 }
             }
         }

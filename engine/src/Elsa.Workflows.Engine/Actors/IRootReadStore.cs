@@ -1,4 +1,5 @@
 using Elsa.Workflows.Engine.Durable;
+using ActorCore = Elsa.Actors.Core;
 using Contract = Elsa.Workflows.Engine.Contracts;
 
 namespace Elsa.Workflows.Engine.Actors;
@@ -37,7 +38,7 @@ internal interface IRootReadStore
     Task<Contract.ActorRetentionPolicy> ReadRootRetentionPolicyAsync(Contract.BoundScope scope, string actorType, CancellationToken token);
     Task<Contract.ActorRetentionPolicyChange> TryApplyRootRetentionPolicyAsync(Contract.BoundScope scope, string actorType, long expectedRevision,
         Contract.ActorRetentionWindows proposed, long automaticNewlyEligibleLimit, string? confirmation, CancellationToken token);
-    Task<Contract.ActorRetentionPage> DeleteExpiredRootsAsync(Contract.BoundScope scope, string actorType, Contract.IActorType actor, int limit,
+    Task<Contract.ActorRetentionPage> DeleteExpiredRootsAsync(Contract.BoundScope scope, string actorType, ActorCore.IActorType actor, int limit,
         Contract.ActorRetentionCursor? from, CancellationToken token);
 
     /// <summary>The values one activity execution recorded, in the order the actor wrote them.</summary>

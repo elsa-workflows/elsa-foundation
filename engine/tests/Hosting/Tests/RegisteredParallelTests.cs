@@ -10,7 +10,7 @@ using Xunit;
 using static Elsa.Workflows.Engine.Hosting.TestSupport.Compiled;
 using Activities = Elsa.Activities;
 using Native = Elsa.Workflows.Engine.Model;
-using Contract = Elsa.Workflows.Engine.Contracts;
+using Contract = Elsa.Actors.Core;
 using Parallel = Elsa.Activities.Parallel.Activities.Parallel;
 
 namespace Elsa.Workflows.Engine.Hosting.Tests;

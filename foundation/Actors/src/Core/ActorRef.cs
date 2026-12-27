@@ -1,4 +1,4 @@
-namespace Elsa.Workflows.Engine.Contracts;
+namespace Elsa.Actors.Core;
 
 /// <summary>
 /// An opaque actor identity. A reference issued by the foundation identifies one life of the actor,

@@ -1,6 +1,7 @@
 using Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 using Elsa.Workflows.Engine.Persistence.Sqlite;
 using Microsoft.EntityFrameworkCore;
+using ActorCore = Elsa.Actors.Core;
 using Contract = Elsa.Workflows.Engine.Contracts;
 
 namespace Elsa.Workflows.Engine.Model.Checks;
@@ -83,15 +84,15 @@ internal static partial class SqliteHostLifetimeChecks
 
         static CancellationTokenSource NewDeadline() => new(TimeSpan.FromSeconds(5));
 
-        async Task<Contract.ActorRef> AdmitAsync(string definition)
+        async Task<ActorCore.ActorRef> AdmitAsync(string definition)
         {
             var result = await ingress.SendAsync(scope, new Contract.Target.Start(new(TimedJobKind, definition)),
-                definition, Contract.Kinds.Start, cancellationToken: token);
+                definition, ActorCore.Kinds.Start, cancellationToken: token);
             Require(result is { Outcome: Contract.AdmissionOutcome.Accepted, Actor: not null }, "the SQLite owner admits a durable actor");
             return result.Actor!.Value;
         }
 
-        async Task WaitForFinishedAsync(Contract.ActorRef reference, long revision, CancellationToken wait)
+        async Task WaitForFinishedAsync(ActorCore.ActorRef reference, long revision, CancellationToken wait)
         {
             while (await store.ReadFirstRootAsync(scope.Tenant, reference.Id, wait) is not
                 { Status: InstanceStatus.Finished, Revision: var observed } || observed != revision)
@@ -108,19 +109,19 @@ internal static partial class SqliteHostLifetimeChecks
 
     private sealed record JobRow(string Id, string Kind, long Generation, long Due, bool Done);
 
-    private sealed class GatedJobActor(ManualResetEventSlim releaseJob) : Contract.IActorType
+    private sealed class GatedJobActor(ManualResetEventSlim releaseJob) : ActorCore.IActorType
     {
         internal TaskCompletionSource JobEntered { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         internal TaskCompletionSource<bool> JobExited { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         internal int ResultsApplied { get; private set; }
 
         public string Type => TimedJobKind;
-        public bool Withholds(Contract.ActorHeader header) => false;
-        public bool ProtectsDeletion(Contract.ActorHeader header, string state, long now) => false;
-        public long TerminalGrowth(Contract.ActorHeader header, string state) => 0;
-        public Contract.RestorePlan RestoreWaits(Contract.ActorHeader header, string state) => throw new NotSupportedException();
+        public bool Withholds(ActorCore.ActorHeader header) => false;
+        public bool ProtectsDeletion(ActorCore.ActorHeader header, string state, long now) => false;
+        public long TerminalGrowth(ActorCore.ActorHeader header, string state) => 0;
+        public ActorCore.RestorePlan RestoreWaits(ActorCore.ActorHeader header, string state) => throw new NotSupportedException();
 
-        public ValueTask TurnAsync(Contract.IActorTurn turn, CancellationToken token)
+        public ValueTask TurnAsync(ActorCore.IActorTurn turn, CancellationToken token)
         {
             if (turn.StartSettings is not null && turn.Header.TypeData == "job")
             {
@@ -130,16 +131,16 @@ internal static partial class SqliteHostLifetimeChecks
             }
             if (turn.StartSettings is null)
             {
-                if (turn.Inbox is not [{ Kind: Contract.Kinds.JobFinished, Payload: { } payload }] ||
-                    Json.Read<Contract.JobFinished>(payload) is not { Key: "gated", Error: null, Result: "\"success\"" })
+                if (turn.Inbox is not [{ Kind: ActorCore.Kinds.JobFinished, Payload: { } payload }] ||
+                    Json.Read<ActorCore.JobFinished>(payload) is not { Key: "gated", Error: null, Result: "\"success\"" })
                     throw new InvalidOperationException("The gated actor expected its recorded successful result.");
                 ResultsApplied++;
             }
-            turn.End(Contract.ActorStatus.Finished);
+            turn.End(ActorCore.ActorStatus.Finished);
             return ValueTask.CompletedTask;
         }
 
-        public ValueTask<object?> ExecuteJobAsync(Contract.IJob job, CancellationToken token)
+        public ValueTask<object?> ExecuteJobAsync(ActorCore.IJob job, CancellationToken token)
         {
             JobEntered.SetResult();
             // Model a synchronous callback that cannot observe cancellation until the provider returns.

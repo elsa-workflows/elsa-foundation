@@ -1,4 +1,5 @@
 using Elsa.Workflows.Engine.Partitions;
+using ActorCore = Elsa.Actors.Core;
 using Contract = Elsa.Workflows.Engine.Contracts;
 
 namespace Elsa.Workflows.Engine.Durable;
@@ -166,7 +167,7 @@ internal sealed class RootAdmissionPressure
     }
 
     internal static RootAdmissionKind Operator(string kind) => kind is
-        Contract.Kinds.Suspend or Contract.Kinds.Terminate or Contract.Kinds.Delete or Contract.Kinds.Discard
+        ActorCore.Kinds.Suspend or ActorCore.Kinds.Terminate or ActorCore.Kinds.Delete or ActorCore.Kinds.Discard
             ? RootAdmissionKind.ShedLoad : RootAdmissionKind.Input;
 
     private Rate Limits(RootAdmissionKind kind) => kind == RootAdmissionKind.ShedLoad ? _operatorRate : _ordinaryRate;
@@ -289,7 +290,7 @@ internal sealed class RootAdmissionPressure
     }
 }
 
-internal sealed class RootAdmissionRefused(Contract.RefusalReason reason, TimeSpan? retryAfter, Contract.ActorRef? actor = null)
+internal sealed class RootAdmissionRefused(Contract.RefusalReason reason, TimeSpan? retryAfter, ActorCore.ActorRef? actor = null)
     : Exception(reason.ToString())
 {
     internal Contract.Admission Admission => new(Contract.AdmissionOutcome.Refused, actor, reason, retryAfter);

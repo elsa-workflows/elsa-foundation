@@ -1,3 +1,5 @@
+using Elsa.Actors.Core;
+
 namespace Elsa.Workflows.Engine.Contracts;
 
 /// <summary>The tenant selected by the trusted host for an ingress operation.</summary>

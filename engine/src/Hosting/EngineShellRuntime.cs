@@ -16,6 +16,7 @@ using Elsa.Workflows.Engine.Serving;
 using Elsa.Workflows.Engine.Serving.ActivationStrategies;
 using Elsa.Workflows.Runtime.Persistence;
 using Elsa.Workflows.Runtime.Services.Values;
+using Elsa.Actors.Core;
 using Elsa.Workflows.Engine.Contracts;
 using Elsa.Workflows.Engine.Actors;
 using Elsa.Workflows.Engine.Model;

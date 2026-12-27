@@ -15,6 +15,7 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
+using ActorCore = Elsa.Actors.Core;
 using Contract = Elsa.Workflows.Engine.Contracts;
 
 namespace Elsa.Workflows.Engine.Hosting.TestSupport;
@@ -80,7 +81,7 @@ public sealed class ShippedHttp
     }
 
     /// <summary>The run that a request to a route without parameters starts.</summary>
-    public Contract.StartSpec Start(string method, string path)
+    public ActorCore.StartSpec Start(string method, string path)
     {
         var (slot, node) = Serving.HttpStart(method, path) ?? throw new InvalidOperationException($"No workflow starts on {method} {path}.");
         return Start(slot, node, Request(method, path));
@@ -93,7 +94,7 @@ public sealed class ShippedHttp
         ["routeValues"] = new JsonObject(routeValues.Select(value => KeyValuePair.Create(value.Name, (JsonNode?)value.Value)))
     };
 
-    private static Contract.StartSpec Start(EngineServedSlot slot, string node, JsonNode? payload) =>
+    private static ActorCore.StartSpec Start(EngineServedSlot slot, string node, JsonNode? payload) =>
         WorkflowActor.Start(NativeExecutionModel.Start(slot.Workflow.Id, slot.RequestStartMode, null, node, payload, slot.DefinitionId)
             with { ExecutableSelection = slot.Workflow.ExecutableSelection });
 
@@ -113,12 +114,12 @@ public sealed class ShippedHttp
             if (options.StartWithoutReply) throw new NotSupportedException("These checks send only requests that hold for a reply.");
             var input = payload?.GetRawText();
             Contract.Target target = new Contract.Target.Event(key) { SingleWait = !options.AllowMultipleWaiters };
-            var kind = Contract.Kinds.Event;
+            var kind = ActorCore.Kinds.Event;
             if (options.ServedStart is { } served)
             {
                 if (http.Serving.ResolveRequestStart(served, key) is not var (slot, node)) return new(EventReplyStatus.NoReceiver);
                 target = new Contract.Target.Start(Start(slot, node, input is null ? null : JsonNode.Parse(input)));
-                (kind, input) = (Contract.Kinds.Start, null);
+                (kind, input) = (ActorCore.Kinds.Start, null);
             }
 
             return EngineWorkflowEvents.DescribeReply(await ingress.RequestAsync(tenant, target, options.EventId, kind, input, null,

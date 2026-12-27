@@ -1,15 +1,16 @@
 using System.Data.Common;
 using Elsa.Primitives.Exceptions;
 using Elsa.Workflows.Engine.Actors;
+using ActorCore = Elsa.Actors.Core;
 using Contract = Elsa.Workflows.Engine.Contracts;
 
 namespace Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 
 internal sealed class ServerRootIngress(RootAdmission admission, string actorType,
-    Func<Contract.BoundScope, Contract.ActorRef, bool>? authorizeTerminate = null,
-    Func<Contract.BoundScope, Contract.ActorRef, bool>? authorizeDelete = null,
+    Func<Contract.BoundScope, ActorCore.ActorRef, bool>? authorizeTerminate = null,
+    Func<Contract.BoundScope, ActorCore.ActorRef, bool>? authorizeDelete = null,
     (Requests Requests, string Node, Func<long> Clock)? heldOperators = null,
-    Func<Contract.BoundScope, Contract.ActorRef, bool>? authorizeRecover = null) : Contract.IIngress
+    Func<Contract.BoundScope, ActorCore.ActorRef, bool>? authorizeRecover = null) : Contract.IIngress
 {
     public async ValueTask<Contract.Admission> SendAsync(Contract.BoundScope scope, Contract.Target target, string id, string kind,
         string? payload = null, Contract.AddOptions? options = null, CancellationToken cancellationToken = default)
@@ -27,7 +28,7 @@ internal sealed class ServerRootIngress(RootAdmission admission, string actorTyp
         ArgumentNullException.ThrowIfNull(kind);
         if (target is Contract.Target.Event publish)
             return await admission.PublishPublicEventAsync(scope.Tenant, publish.CorrelationKey, id, payload, options, cancellationToken);
-        if (Contract.Kinds.IsCommand(kind))
+        if (ActorCore.Kinds.IsCommand(kind))
         {
             cancellationToken.ThrowIfCancellationRequested();
             return target is Contract.Target.Ref exact && Authorizes(scope, exact.Actor, kind)
@@ -37,7 +38,7 @@ internal sealed class ServerRootIngress(RootAdmission admission, string actorTyp
         if (target is Contract.Target.Start start)
         {
             var spec = start.Spec;
-            if (kind != Contract.Kinds.Start || payload is not null || spec.Type != actorType || spec.Ephemeral ||
+            if (kind != ActorCore.Kinds.Start || payload is not null || spec.Type != actorType || spec.Ephemeral ||
                 !Enum.IsDefined(spec.History))
                 throw new NotSupportedException("The preview starts durable roots of its configured actor type.");
             if (!FoundationMetadataLimits.IsOutsideMessageId(id))
@@ -63,17 +64,17 @@ internal sealed class ServerRootIngress(RootAdmission admission, string actorTyp
         }, cancellationToken))!;
     }
 
-    internal bool Authorizes(Contract.BoundScope scope, Contract.ActorRef actor, string kind) =>
+    internal bool Authorizes(Contract.BoundScope scope, ActorCore.ActorRef actor, string kind) =>
         FoundationRootCreator.IsGeneratedReference(actor.Id) && (kind switch
         {
-            Contract.Kinds.Terminate => authorizeTerminate,
-            Contract.Kinds.Delete => authorizeDelete,
-            Contract.Kinds.Recover => authorizeRecover,
+            ActorCore.Kinds.Terminate => authorizeTerminate,
+            ActorCore.Kinds.Delete => authorizeDelete,
+            ActorCore.Kinds.Recover => authorizeRecover,
             _ => null
         })?.Invoke(scope, actor) == true;
 
     /// <summary>Null when the caller stopped waiting before the command was admitted.</summary>
-    private async Task<Contract.Admission?> OperateAsync(Contract.BoundScope scope, Contract.ActorRef actor, string id,
+    private async Task<Contract.Admission?> OperateAsync(Contract.BoundScope scope, ActorCore.ActorRef actor, string id,
         string kind, string? payload, Contract.AddOptions? options, CancellationToken token, HeldReply? reply = null)
     {
         if (!FoundationMetadataLimits.IsOutsideMessageId(id) || payload is null || payload.Length > 2_048)
@@ -81,12 +82,12 @@ internal sealed class ServerRootIngress(RootAdmission admission, string actorTyp
 
         var command = RootAdmissionWire.ReadOperatorCommand(payload);
         if (command is not { Handles: null, Reason: null } ||
-            command.Mode != Contract.RecoverMode.Resume && (kind != Contract.Kinds.Recover || command.Mode != Contract.RecoverMode.Retry) ||
-            kind == Contract.Kinds.Recover && options?.DueAt is not null)
+            command.Mode != Contract.RecoverMode.Resume && (kind != ActorCore.Kinds.Recover || command.Mode != Contract.RecoverMode.Retry) ||
+            kind == ActorCore.Kinds.Recover && options?.DueAt is not null)
             return new(Contract.AdmissionOutcome.Refused);
         if (command.ExpectedTarget is { } selected && selected != actor)
             return new(Contract.AdmissionOutcome.Refused, Reason: Contract.RefusalReason.TargetMismatch);
-        if (command.ThenDelete && (kind != Contract.Kinds.Terminate || command.ExpectedTarget != actor ||
+        if (command.ThenDelete && (kind != ActorCore.Kinds.Terminate || command.ExpectedTarget != actor ||
             authorizeDelete?.Invoke(scope, actor) != true))
             return new(Contract.AdmissionOutcome.Refused);
         if (command.Selection is not { Length: > 0 } selection)
@@ -98,7 +99,7 @@ internal sealed class ServerRootIngress(RootAdmission admission, string actorTyp
         }, token);
     }
 
-    internal Task<Contract.Admission?> AdmitHeldOperatorAsync(Contract.BoundScope scope, Contract.ActorRef actor, string id,
+    internal Task<Contract.Admission?> AdmitHeldOperatorAsync(Contract.BoundScope scope, ActorCore.ActorRef actor, string id,
         string kind, string? payload, Contract.AddOptions? add, HeldRootRequest caller, CancellationToken token) =>
         OperateAsync(scope, actor, id, kind, payload, add, token, new(caller.Address, caller.Caller.Deadline));
 
@@ -211,10 +212,10 @@ internal sealed class ServerRootIngress(RootAdmission admission, string actorTyp
             }
             if (answer.Item is CreationResult refusal)
                 return new(null, refusal.OwningOperation, Error: RefusalError(refusal.Result));
-            return new(answer.Channel, answer.Item, (Contract.ActorStatus?)answer.Status, answer.Error);
+            return new(answer.Channel, answer.Item, (ActorCore.ActorStatus?)answer.Status, answer.Error);
         }
 
-        async Task<Contract.ActorStatus?> ReadStatusAsync(TimeSpan allowance)
+        async Task<ActorCore.ActorStatus?> ReadStatusAsync(TimeSpan allowance)
         {
             using var observation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             observation.CancelAfter(allowance);

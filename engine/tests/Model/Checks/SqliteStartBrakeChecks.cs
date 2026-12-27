@@ -5,6 +5,7 @@ using Elsa.Workflows.Engine.Persistence.Sqlite;
 using Elsa.Workflows.Engine.TestSupport;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
+using ActorCore = Elsa.Actors.Core;
 using Contract = Elsa.Workflows.Engine.Contracts;
 
 namespace Elsa.Workflows.Engine.Model.Checks;
@@ -48,12 +49,12 @@ internal static class SqliteStartBrakeChecks
         await store.NodeHeartbeatAsync(Node, Lease, Lease, token);
 
         var ingress = await foundation.OpenIngressAsync(token);
-        var spec = new Contract.StartSpec(actor.Type, TypeData: "serve");
+        var spec = new ActorCore.StartSpec(actor.Type, TypeData: "serve");
         var start = new Contract.Target.Start(spec);
         var taken = 0;
         for (var index = 0; index < 70; index++)
         {
-            if (await ingress.SendAsync(Tenant, start, "waiting-" + index, Contract.Kinds.Start, cancellationToken: token) is { Outcome: Contract.AdmissionOutcome.Accepted }) taken++;
+            if (await ingress.SendAsync(Tenant, start, "waiting-" + index, ActorCore.Kinds.Start, cancellationToken: token) is { Outcome: Contract.AdmissionOutcome.Accepted }) taken++;
             // The owner ends a pass in which it began nothing. Without that word a machine that takes five seconds over these starts
             // makes the host behind, because its owner is silent.
             pressure.Brake.Worked(Node, TimeSpan.Zero, 0);
@@ -62,9 +63,9 @@ internal static class SqliteStartBrakeChecks
         pressure.Brake.Worked(Node, Second, 1);     // the owner ends a pass in which it began one start in a second
         Check(pressure.Brake.IsBehind, "a SQLite host is behind once a new start would wait too long for its owner");
 
-        var held = await ingress.RequestAsync(Tenant, start, "held", Contract.Kinds.Start, null, null,
+        var held = await ingress.RequestAsync(Tenant, start, "held", ActorCore.Kinds.Start, null, null,
             new(null, DateTimeOffset.UtcNow.AddMinutes(1).ToUnixTimeMilliseconds()), token);
-        Check(Braked(await ingress.SendAsync(Tenant, start, "one-way", Contract.Kinds.Start, cancellationToken: token)) &&
+        Check(Braked(await ingress.SendAsync(Tenant, start, "one-way", ActorCore.Kinds.Start, cancellationToken: token)) &&
             Braked(await foundation.BindProtectedRootStarts(Tenant).StartAsync("published", spec, token)) &&
             held is { RefusalReason: Contract.RefusalReason.NodeBusy, RetryAfter: { } retry, Actor: null } && retry == Second,
             "it refuses a start from outside as NodeBusy: one-way, of a published workflow, and with a caller who waits for the answer");
@@ -124,7 +125,7 @@ internal static class SqliteStartBrakeChecks
         // Offers one new start, and tells whether the host took it. The only refusal that it expects is the brake's.
         async Task<bool> OfferAsync()
         {
-            var admission = await ingress.SendAsync(Tenant, start, "start-" + offered++, Contract.Kinds.Start, cancellationToken: token);
+            var admission = await ingress.SendAsync(Tenant, start, "start-" + offered++, ActorCore.Kinds.Start, cancellationToken: token);
             if (admission.Outcome == Contract.AdmissionOutcome.Accepted) return true;
             return Braked(admission) ? false : throw new InvalidOperationException($"Expected a start to be accepted or refused by the brake, got {admission}.");
         }
@@ -171,16 +172,16 @@ internal static class SqliteStartBrakeChecks
     }
 
     /// <summary>A workflow whose first step takes <paramref name="step"/>.</summary>
-    private sealed class Slow(TimeSpan step) : Contract.IActorType
+    private sealed class Slow(TimeSpan step) : ActorCore.IActorType
     {
         public string Type => "start-brake-probe";
-        public bool Withholds(Contract.ActorHeader header) => false;
-        public long TerminalGrowth(Contract.ActorHeader header, string state) => 0;
-        public bool ProtectsDeletion(Contract.ActorHeader header, string state, long now) => false;
-        public Contract.RestorePlan RestoreWaits(Contract.ActorHeader header, string state) => throw new NotSupportedException();
-        public ValueTask<object?> ExecuteJobAsync(Contract.IJob job, CancellationToken token) => throw new NotSupportedException();
+        public bool Withholds(ActorCore.ActorHeader header) => false;
+        public long TerminalGrowth(ActorCore.ActorHeader header, string state) => 0;
+        public bool ProtectsDeletion(ActorCore.ActorHeader header, string state, long now) => false;
+        public ActorCore.RestorePlan RestoreWaits(ActorCore.ActorHeader header, string state) => throw new NotSupportedException();
+        public ValueTask<object?> ExecuteJobAsync(ActorCore.IJob job, CancellationToken token) => throw new NotSupportedException();
 
-        public ValueTask TurnAsync(Contract.IActorTurn turn, CancellationToken token)
+        public ValueTask TurnAsync(ActorCore.IActorTurn turn, CancellationToken token)
         {
             Thread.Sleep(step);     // on the owner's thread: one that waits here keeps the owner from its next step
             turn.State = "\"ready\"";

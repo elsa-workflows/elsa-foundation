@@ -11,6 +11,7 @@ using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Win32.SafeHandles;
+using ActorCore = Elsa.Actors.Core;
 using Contract = Elsa.Workflows.Engine.Contracts;
 
 namespace Elsa.Workflows.Engine.Persistence.Sqlite;
@@ -57,10 +58,10 @@ public static partial class SqliteEmbeddedHosting
     /// Starts an Embedded node over a local database file, with root turns, timed jobs and optional held replies. <paramref name="endProcess"/>
     /// must end the process: the watchdog calls it when it cannot clear a stuck owner call. A clean stop releases the file for another host.
     /// </summary>
-    internal static async Task<RuntimeNode> StartFoundationAsync(string databasePath, string node, Contract.IActorType actor,
+    internal static async Task<RuntimeNode> StartFoundationAsync(string databasePath, string node, ActorCore.IActorType actor,
         Action<string> endProcess, LoopOptions? options = null,
         CancellationToken cancellationToken = default, Action<Exception>? onFault = null, SqliteDirectRequests? requests = null,
-        Contract.IActorType? auxiliaryActor = null,
+        ActorCore.IActorType? auxiliaryActor = null,
         ProtectChildBirthsAsync? protectChildBirths = null, InlineRootRequests? inlineStarts = null,
         QualifiedWorkerResults? workerResults = null, JobWorkers? jobWorkers = null)
     {

@@ -1,4 +1,5 @@
 using Elsa.Workflows.Engine.Persistence.InMemory;
+using ActorCore = Elsa.Actors.Core;
 using Contract = Elsa.Workflows.Engine.Contracts;
 
 namespace Elsa.Workflows.Engine.Simulation;
@@ -18,7 +19,7 @@ internal static class TenantPassChecks
             var type = new ActorAdapter(store, probe);
             var weights = weight == 1 ? null : new Dictionary<string, int> { [hot.Tenant] = weight };
             var options = new WorkerOptions { PassTurnBudget = budget, Monotonic = () => 0, TenantTurnWeights = weights };
-            var sources = new List<Contract.ActorRef>();
+            var sources = new List<ActorCore.ActorRef>();
 
             await using var writer = await Activate("writer");
             for (var i = 0; i < hotActors; i++)
@@ -48,7 +49,7 @@ internal static class TenantPassChecks
                 passBound &= probe.Turns.Count - prior <= budget;
             }
 
-            IReadOnlyList<Contract.ActorRef> expected = (weight, hotActors) switch
+            IReadOnlyList<ActorCore.ActorRef> expected = (weight, hotActors) switch
             {
                 (1, _) => [sources[0], waiting, sources[1], sources[2]],
                 (2, 1) => [sources[0], sources[0], waiting, sources[0]],
@@ -66,10 +67,10 @@ internal static class TenantPassChecks
                 return (await new DurableHost([new Worker(node, 0, backend, type, options)]).ActivateAsync(0))!;
             }
 
-            async Task<Contract.ActorRef> Start(Contract.BoundScope scope, string key)
+            async Task<ActorCore.ActorRef> Start(Contract.BoundScope scope, string key)
             {
                 var receipt = await ingress.SendAsync(scope, new Contract.Target.Key(key, new(probe.Type, "test")),
-                    "birth", Contract.Kinds.Start);
+                    "birth", ActorCore.Kinds.Start);
                 return receipt.Actor ?? throw new InvalidOperationException($"The scheduler fixture could not start {key}.");
             }
         }
@@ -84,12 +85,12 @@ internal static class TenantPassChecks
         }
     }
 
-    private sealed class Probe : Contract.IActorType
+    private sealed class Probe : ActorCore.IActorType
     {
         public string Type => "tenant-passes";
-        internal List<Contract.ActorRef> Turns { get; } = [];
+        internal List<ActorCore.ActorRef> Turns { get; } = [];
 
-        public ValueTask TurnAsync(Contract.IActorTurn turn, CancellationToken cancellationToken)
+        public ValueTask TurnAsync(ActorCore.IActorTurn turn, CancellationToken cancellationToken)
         {
             foreach (var input in turn.Inbox.Where(input => input.Kind == "work"))
             {
@@ -101,10 +102,10 @@ internal static class TenantPassChecks
             return default;
         }
 
-        public ValueTask<object?> ExecuteJobAsync(Contract.IJob job, CancellationToken cancellationToken) => new((object?)null);
-        public Contract.RestorePlan RestoreWaits(Contract.ActorHeader header, string state) => new([], [], []);
-        public bool Withholds(Contract.ActorHeader header) => false;
-        public long TerminalGrowth(Contract.ActorHeader header, string state) => 0;
-        public bool ProtectsDeletion(Contract.ActorHeader header, string state, long now) => false;
+        public ValueTask<object?> ExecuteJobAsync(ActorCore.IJob job, CancellationToken cancellationToken) => new((object?)null);
+        public ActorCore.RestorePlan RestoreWaits(ActorCore.ActorHeader header, string state) => new([], [], []);
+        public bool Withholds(ActorCore.ActorHeader header) => false;
+        public long TerminalGrowth(ActorCore.ActorHeader header, string state) => 0;
+        public bool ProtectsDeletion(ActorCore.ActorHeader header, string state, long now) => false;
     }
 }

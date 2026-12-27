@@ -1,6 +1,7 @@
 using Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore;
 using Elsa.Workflows.Engine.Actors;
 using Microsoft.EntityFrameworkCore;
+using ActorCore = Elsa.Actors.Core;
 using Contract = Elsa.Workflows.Engine.Contracts;
 using StoredMessage = Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.Entities.MessageEntity;
 
@@ -27,7 +28,7 @@ public sealed partial class EfStore : IInlineRootStore
         ProtectInlineCommitAsync? atomicPrimary, CommitGroup? commitGroup) =>
         EnableInlinePromotionAsync(scope, validate, protect, receiptWindow, token, additionalScope, SharedTransactions.Opened(atomicPrimary), commitGroup);
 
-    (Contract.ActorRef Reference, Task<InlineRootResult> Outcome)? IInlineRootStore.QueueInlineRoot(Worker worker, string operationId, StartSpec start,
+    (ActorCore.ActorRef Reference, Task<InlineRootResult> Outcome)? IInlineRootStore.QueueInlineRoot(Worker worker, string operationId, StartSpec start,
         object material, Action<InstanceRef>? wake, Contract.BoundScope? selectedScope, HeldRootRequest? held) =>
         QueueInlineRoot(worker, operationId, start, material, wake, selectedScope, held);
 
@@ -55,12 +56,12 @@ public sealed partial class EfStore : IInlineRootStore
         }
     }
 
-    internal (Contract.ActorRef Reference, Task<InlineRootResult> Outcome)? QueueInlineRoot(Worker worker, string operationId,
-        Contract.StartSpec spec, object material) => ProtectedStartRules.CreateInlineSpec(operationId, spec) is { } start
+    internal (ActorCore.ActorRef Reference, Task<InlineRootResult> Outcome)? QueueInlineRoot(Worker worker, string operationId,
+        ActorCore.StartSpec spec, object material) => ProtectedStartRules.CreateInlineSpec(operationId, spec) is { } start
         ? QueueInlineRoot(worker, operationId, start, material, wake: null)
         : null;
 
-    internal (Contract.ActorRef Reference, Task<InlineRootResult> Outcome)? QueueInlineRoot(Worker worker, string operationId,
+    internal (ActorCore.ActorRef Reference, Task<InlineRootResult> Outcome)? QueueInlineRoot(Worker worker, string operationId,
         StartSpec start, object material, Action<InstanceRef>? wake, Contract.BoundScope? selectedScope = null, HeldRootRequest? held = null)
     {
         if (_inlineStarts is not { } inline || !ReferenceEquals(_owner?.InlineIssuer, inline)) return null;

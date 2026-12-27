@@ -6,6 +6,7 @@ using Elsa.Workflows.Engine.Persistence.Sqlite;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
+using ActorCore = Elsa.Actors.Core;
 using Contract = Elsa.Workflows.Engine.Contracts;
 
 namespace Elsa.Workflows.Engine.Model.Checks;
@@ -42,10 +43,10 @@ internal static class SqlitePreparedStartChecks
             await CheckDeadlineAfterEnqueueAsync(path, foundation, scope, token);
             var ingress = await foundation.OpenIngressAsync(token);
             var oneWay = foundation.BindProtectedRootStarts(scope);
-            var oneWaySpec = new Contract.StartSpec(ActorType, "one-way");
+            var oneWaySpec = new ActorCore.StartSpec(ActorType, "one-way");
             const string oneWayOperation = "protected-one-way";
             var ordinary = await ingress.SendAsync(scope, new Contract.Target.Start(oneWaySpec), oneWayOperation,
-                Contract.Kinds.Start, cancellationToken: token);
+                ActorCore.Kinds.Start, cancellationToken: token);
             var pending = oneWay.StartAsync(oneWayOperation, oneWaySpec, token).AsTask();
             if (await Task.WhenAny(pending, oneWayPrepared.Task).WaitAsync(token) == pending)
                 throw new InvalidOperationException("The one-way call completed before material protection.");
@@ -103,10 +104,10 @@ internal static class SqlitePreparedStartChecks
             }
 
             // Birth labels: the executable label lands on the birth row, and the presence read sees a birth not yet turned.
-            var labelled = new Dictionary<string, Contract.ActorRef>();
+            var labelled = new Dictionary<string, ActorCore.ActorRef>();
             foreach (var kind in new[] { "finish", "wait", "park" })
             {
-                var spec = new Contract.StartSpec(ActorType, "labelled-" + kind,
+                var spec = new ActorCore.StartSpec(ActorType, "labelled-" + kind,
                     Labels: new Dictionary<string, string> { ["definition"] = "labelled", ["executable"] = "exe-" + kind });
                 var birth = await oneWay.StartAsync("labelled-" + kind, spec, token);
                 Require(birth is { Outcome: Contract.AdmissionOutcome.Accepted, Actor: not null }, $"a labelled one-way start is admitted ({kind})");
@@ -166,7 +167,7 @@ internal static class SqlitePreparedStartChecks
                 throw new InvalidOperationException("The competing request did not enter protection.");
             var loser = await waitingToLose.Task;
             Require((await ingress.SendAsync(scope, new Contract.Target.Start(new(ActorType, "winner")),
-                        "competing-operation", Contract.Kinds.Start, cancellationToken: token)).Outcome == Contract.AdmissionOutcome.Accepted,
+                        "competing-operation", ActorCore.Kinds.Start, cancellationToken: token)).Outcome == Contract.AdmissionOutcome.Accepted,
                 "ordinary ingress can win the operation while the protected caller waits");
             lose.SetResult();
             Require(await competing is { Error: "timeout", RefusalReason: null } &&
@@ -185,7 +186,7 @@ internal static class SqlitePreparedStartChecks
                 "pruning durably disarms an expired preparation before reporting absence");
 
             var oneWayTerminal = await foundation.CreateReads().GetAsync(scope, oneWayOffer.Actor, token);
-            Require(oneWayTerminal is { Header.Status: Contract.ActorStatus.Finished } &&
+            Require(oneWayTerminal is { Header.Status: ActorCore.ActorStatus.Finished } &&
                     await foundation.ConfirmPreparedStartAsync(scope, oneWayOffer.Actor, oneWayOffer.Issuance, token) == RootStartProof.Unresolved,
                 "the one-way creator finishes on the owner and remains protected until retirement");
             await using (var proof = Open(path))
@@ -198,14 +199,14 @@ internal static class SqlitePreparedStartChecks
             {
                 Contract.ActorView? view;
                 while ((view = await reads.GetAsync(scope, root, token)) is null ||
-                       kind == "park" && view.Park is null || kind == "finish" && view.Header.Status != Contract.ActorStatus.Finished)
+                       kind == "park" && view.Park is null || kind == "finish" && view.Header.Status != ActorCore.ActorStatus.Finished)
                     await Task.Delay(25, token);
                 views.Add(kind, view);
             }
             Require(views.Values.All(view => view.Header.Labels.Count == 2 && view.Header.Labels["definition"] == "labelled") &&
                     views.All(pair => pair.Value.Header.Labels["executable"] == "exe-" + pair.Key) &&
-                    views["wait"].Header.Status == Contract.ActorStatus.Running &&
-                    views["park"] is { Header.Status: Contract.ActorStatus.Faulted, Park: not null },
+                    views["wait"].Header.Status == ActorCore.ActorStatus.Running &&
+                    views["park"] is { Header.Status: ActorCore.ActorStatus.Faulted, Park: not null },
                 "the first header carries the birth labels, a creator park included");
             foreach (var kind in labelled.Keys)
                 Require(await foundation.Proofs(scope).HasLiveExecutableAsync("exe-" + kind, token) == true,
@@ -275,7 +276,7 @@ internal static class SqlitePreparedStartChecks
             {
                 var deadline = await foundation.ReadClockAsync(token) + milliseconds;
                 return await ingress.RequestAsync(scope, new Contract.Target.Start(new(ActorType, definition)), operation,
-                    Contract.Kinds.Start, null, null, new(null, deadline), token);
+                    ActorCore.Kinds.Start, null, null, new(null, deadline), token);
             }
         }
         finally { folder.Delete(recursive: true); }
@@ -364,16 +365,16 @@ internal static class SqlitePreparedStartChecks
         Console.WriteLine("ok " + description);
     }
 
-    private sealed class TerminalActor : Contract.IActorType
+    private sealed class TerminalActor : ActorCore.IActorType
     {
         public string Type => ActorType;
-        public bool Withholds(Contract.ActorHeader header) => false;
-        public bool ProtectsDeletion(Contract.ActorHeader header, string state, long now) => false;
-        public long TerminalGrowth(Contract.ActorHeader header, string state) => 0;
-        public Contract.RestorePlan RestoreWaits(Contract.ActorHeader header, string state) => throw new NotSupportedException();
-        public ValueTask<object?> ExecuteJobAsync(Contract.IJob job, CancellationToken token) => throw new NotSupportedException();
+        public bool Withholds(ActorCore.ActorHeader header) => false;
+        public bool ProtectsDeletion(ActorCore.ActorHeader header, string state, long now) => false;
+        public long TerminalGrowth(ActorCore.ActorHeader header, string state) => 0;
+        public ActorCore.RestorePlan RestoreWaits(ActorCore.ActorHeader header, string state) => throw new NotSupportedException();
+        public ValueTask<object?> ExecuteJobAsync(ActorCore.IJob job, CancellationToken token) => throw new NotSupportedException();
 
-        public ValueTask TurnAsync(Contract.IActorTurn turn, CancellationToken token)
+        public ValueTask TurnAsync(ActorCore.IActorTurn turn, CancellationToken token)
         {
             if (turn.Header.TypeData == "labelled-park") throw new InvalidOperationException("The labelled root parks at birth.");
             if (turn.Header.TypeData == "labelled-wait")
@@ -383,7 +384,7 @@ internal static class SqlitePreparedStartChecks
             }
             turn.State = "\"started\"";
             turn.Emit(Request.Response, "started");
-            turn.End(Contract.ActorStatus.Finished);
+            turn.End(ActorCore.ActorStatus.Finished);
             return ValueTask.CompletedTask;
         }
     }

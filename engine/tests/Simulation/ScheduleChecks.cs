@@ -7,6 +7,7 @@ using Elsa.Workflows.Engine.Model;
 using Elsa.Workflows.Engine.Model.WorkflowActors;
 using static Elsa.Workflows.Engine.Model.Wf;
 using static Elsa.Workflows.Engine.Model.TestWf;
+using ActorCore = Elsa.Actors.Core;
 using Contract = Elsa.Workflows.Engine.Contracts;
 using PublicWorkflow = Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor;
 
@@ -103,7 +104,7 @@ internal static class ScheduleChecks
         async Task<(int Finished, int Running)> Runs(string workflow)
         {
             var runs = (await List(PublicWorkflow.ActorType)).Where(v => JsonNode.Parse(v.Header.TypeData)?["Workflow"]?.GetValue<string>() == workflow).ToList();
-            return (runs.Count(r => r.Header.Status == Contract.ActorStatus.Finished), runs.Count(r => r.Header.Status == Contract.ActorStatus.Running));
+            return (runs.Count(r => r.Header.Status == ActorCore.ActorStatus.Finished), runs.Count(r => r.Header.Status == ActorCore.ActorStatus.Running));
         }
         // The driver's lease is 50 ms, so a jump of the clock is an owner change: a new owner takes every partition and
         // restores each schedule's timer from its committed state, then runs what is due.
@@ -202,7 +203,7 @@ internal static class ScheduleChecks
         await driver.PassAll(4);
         await Step(10 * 60_000);
         var schedule = (await List(ScheduleActor.ActorType)).Single(v => v.Header.TypeData.Contains("\"Revision\":30", StringComparison.Ordinal));
-        check(stopped.Outcome == Contract.AdmissionOutcome.Accepted && (await Runs("tick")).Finished == 9 && schedule.Header.Status == Contract.ActorStatus.Running,
+        check(stopped.Outcome == Contract.AdmissionOutcome.Accepted && (await Runs("tick")).Finished == 9 && schedule.Header.Status == ActorCore.ActorStatus.Running,
             $"a stopped schedule starts no more runs and stays, idle ({(await Runs("tick")).Finished}, {schedule.Header.Status})");
         var rearmed = await SetTick(50, "PT1M");
         await driver.PassAll(4);
@@ -210,13 +211,13 @@ internal static class ScheduleChecks
         check(rearmed.Outcome == Contract.AdmissionOutcome.Accepted && (await Runs("tick")).Finished == 10,
             $"a stopped schedule set again fires again ({(await Runs("tick")).Finished})");
         var tickActor = (await List(ScheduleActor.ActorType)).Single(v => v.Header.TypeData.Contains("\"Revision\":50", StringComparison.Ordinal)).Header.Ref;
-        var terminated = await driver.Ingress.SendAsync(scope, new Contract.Target.Ref(tickActor), "terminate-tick", Contract.Kinds.Terminate);
+        var terminated = await driver.Ingress.SendAsync(scope, new Contract.Target.Ref(tickActor), "terminate-tick", ActorCore.Kinds.Terminate);
         await driver.PassAll(4);
         await SetTick(60, "PT1M");
         await driver.PassAll(4);
         await Step(5 * 60_000);
-        var ended = (await List(ScheduleActor.ActorType)).FirstOrDefault(v => v.Header.Status != Contract.ActorStatus.Running);
-        check(terminated.Outcome == Contract.AdmissionOutcome.Accepted && ended?.Header.Status == Contract.ActorStatus.Cancelled && (await Runs("tick")).Finished == 10,
+        var ended = (await List(ScheduleActor.ActorType)).FirstOrDefault(v => v.Header.Status != ActorCore.ActorStatus.Running);
+        check(terminated.Outcome == Contract.AdmissionOutcome.Accepted && ended?.Header.Status == ActorCore.ActorStatus.Cancelled && (await Runs("tick")).Finished == 10,
             $"Terminate ends the schedule, and a Set after it starts nothing ({terminated.Outcome} {terminated.Reason}, {ended?.Header.Status}, {(await Runs("tick")).Finished})");
 
         // A run registration removed (an unpublished definition) leaves the occurrence nothing to start.
@@ -237,8 +238,8 @@ internal static class ScheduleChecks
         var payload = JsonSerializer.Serialize(header);
         var operation = $"{key}#{header.Revision.ToString(CultureInfo.InvariantCulture)}";
         var birth = await ingress.SendAsync(scope,
-            new Contract.Target.Key(key, new(ScheduleActor.ActorType, payload, History: Contract.History.Minimal)),
-            operation, Contract.Kinds.Start);
+            new Contract.Target.Key(key, new(ScheduleActor.ActorType, payload, History: ActorCore.History.Minimal)),
+            operation, ActorCore.Kinds.Start);
         return birth is { Outcome: Contract.AdmissionOutcome.Refused, Reason: Contract.RefusalReason.Repeat or Contract.RefusalReason.Conflict }
             ? await ingress.SendAsync(scope, new Contract.Target.Key(key), operation, ScheduleActor.SetKind, payload)
             : birth;
@@ -258,7 +259,7 @@ internal static class ScheduleChecks
             new PrototypeSchedules(Registry(), CronError).All.Single(x => x.Workflow == "tick").Start()));
         var first = new ScheduleHeader(new(RecurringSchedule.Interval, "PT1S"), "legacy-start", 10) { Authority = "blue" };
         var born = await driver.Ingress.SendAsync(scope, new Contract.Target.Key("managed", new(ScheduleActor.ActorType,
-            JsonSerializer.Serialize(first), History: Contract.History.Minimal)), "managed-start", Contract.Kinds.Start);
+            JsonSerializer.Serialize(first), History: ActorCore.History.Minimal)), "managed-start", ActorCore.Kinds.Start);
         var reference = born.Actor ?? throw new InvalidOperationException("The managed schedule was not admitted.");
         var target = new Contract.Target.Ref(reference);
         await driver.PassAll(4);
@@ -365,12 +366,12 @@ internal static class ScheduleChecks
               actor.Plans.Last().Timers.Single() is { Kind: ScheduleActor.FireKind } next && next.Due > recovery.Due,
             "the new owner accepts the exact due occurrence once in a fresh bounded attempt, then skips intervening due times");
 
-        await driver.Ingress.SendAsync(scope, target, "managed-terminate", Contract.Kinds.Terminate);
+        await driver.Ingress.SendAsync(scope, target, "managed-terminate", ActorCore.Kinds.Terminate);
         await driver.PassAll(4);
         driver.Advance(80_000);
         await driver.TakeOver();
         await driver.PassAll(6);
-        check(acceptor.Offered.Count == 6 && (await driver.Reads.GetAsync(scope, reference))?.Header.Status == Contract.ActorStatus.Cancelled,
+        check(acceptor.Offered.Count == 6 && (await driver.Reads.GetAsync(scope, reference))?.Header.Status == ActorCore.ActorStatus.Cancelled,
             "Terminate ends a managed actor with a future arm and the timer cannot offer afterward");
     }
 
@@ -387,7 +388,7 @@ internal static class ScheduleChecks
             Authority = "initial", Continuity = "compatible", Cutover = driver.Now
         };
         var born = await driver.Ingress.SendAsync(scope, new Contract.Target.Key("republished", new(actor.Type,
-            JsonSerializer.Serialize(initial))), "republished-birth", Contract.Kinds.Start);
+            JsonSerializer.Serialize(initial))), "republished-birth", ActorCore.Kinds.Start);
         var target = new Contract.Target.Ref(born.Actor!.Value);
         await driver.PassAll(4);
         var pending = actor.Plans.Last().Timers.Single();
@@ -440,7 +441,7 @@ internal static class ScheduleChecks
         }
     }
 
-    private static async Task CheckForeignJob(ObservedSchedule actor, Contract.JobSpec recipe, ScheduleOccurrence offer, ManagedAcceptor acceptor, Action<bool, string> check)
+    private static async Task CheckForeignJob(ObservedSchedule actor, ActorCore.JobSpec recipe, ScheduleOccurrence offer, ManagedAcceptor acceptor, Action<bool, string> check)
     {
         try
         {
@@ -464,7 +465,7 @@ internal static class ScheduleChecks
         {
             ObserveJob = job => acceptor.Deadlines.Enqueue(job.Deadline)
         };
-        var edge = new InMemoryIngress(store, new Requests("schedule-park"), "schedule-park", (_, kind) => kind == Contract.Kinds.Recover);
+        var edge = new InMemoryIngress(store, new Requests("schedule-park"), "schedule-park", (_, kind) => kind == ActorCore.Kinds.Recover);
         var reads = new ActorList(store, 7);
         Worker NewWorker(string node) => new(node, 0, store, new ActorAdapter(store, actor),
             new WorkerOptions { Monotonic = () => now - initial, MaxAttempts = 2 });
@@ -472,7 +473,7 @@ internal static class ScheduleChecks
         await using var original = (await new DurableHost([first]).ActivateAsync(0))!;
         var header = new ScheduleHeader(new(RecurringSchedule.Interval, "PT1S"), "unused", 1) { Authority = "pinned" };
         var started = await edge.SendAsync(scope, new Contract.Target.Start(new(actor.Type, JsonSerializer.Serialize(header))),
-            "schedule-birth", Contract.Kinds.Start);
+            "schedule-birth", ActorCore.Kinds.Start);
         var target = new Contract.Target.Ref(started.Actor!.Value);
         await Pump(original);
         now = actor.Plans.Last().Timers.Single().Due;
@@ -491,11 +492,11 @@ internal static class ScheduleChecks
         var next = NewWorker("after-schedule-Park");
         await using var replacement = (await new DurableHost([next]).ActivateAsync(0))!;
         await Pump(replacement);
-        var admitted = await edge.SendAsync(scope, target, "recover-schedule", Contract.Kinds.Recover,
+        var admitted = await edge.SendAsync(scope, target, "recover-schedule", ActorCore.Kinds.Recover,
             JsonSerializer.Serialize(new Contract.OperatorCommand(selected)));
         await Pump(replacement);
         check(admitted.Outcome == Contract.AdmissionOutcome.Accepted &&
-              (await reads.GetAsync(scope, target.Actor)) is { Header.Status: Contract.ActorStatus.Running, Park: null } &&
+              (await reads.GetAsync(scope, target.Actor)) is { Header.Status: ActorCore.ActorStatus.Running, Park: null } &&
               acceptor.Offered.SequenceEqual([offer, offer]) && acceptor.Deadlines.SequenceEqual([job.Deadline, job.Deadline]),
             "Recover restarts the exact parked offer with the original timed-job deadline on the replacement owner");
 
@@ -510,7 +511,7 @@ internal static class ScheduleChecks
         }
     }
 
-    private sealed record TestedJob(Contract.ActorRef Actor, string Key, string? Arguments, long? Deadline) : Contract.IJob
+    private sealed record TestedJob(ActorCore.ActorRef Actor, string Key, string? Arguments, long? Deadline) : ActorCore.IJob
     {
         public string AttemptId => "fixture-attempt";
         public int AttemptNumber => 1;
@@ -559,29 +560,29 @@ internal static class ScheduleChecks
         }
     }
 
-    private sealed class ObservedSchedule(ScheduleActor actor) : Contract.IActorType
+    private sealed class ObservedSchedule(ScheduleActor actor) : ActorCore.IActorType
     {
         internal const string ParkKind = "fixture.schedule.park";
-        public List<Contract.RestorePlan> Plans { get; } = [];
-        public Action<Contract.IJob>? ObserveJob { get; init; }
+        public List<ActorCore.RestorePlan> Plans { get; } = [];
+        public Action<ActorCore.IJob>? ObserveJob { get; init; }
         public string Type => actor.Type;
-        public bool Withholds(Contract.ActorHeader header) => actor.Withholds(header);
+        public bool Withholds(ActorCore.ActorHeader header) => actor.Withholds(header);
 
-        public async ValueTask TurnAsync(Contract.IActorTurn turn, CancellationToken cancellationToken)
+        public async ValueTask TurnAsync(ActorCore.IActorTurn turn, CancellationToken cancellationToken)
         {
             if (turn.Inbox.Any(message => message.Kind == ParkKind)) throw new InvalidOperationException("park the managed schedule");
             await actor.TurnAsync(turn, cancellationToken);
             if (turn.State is { } state) Plans.Add(actor.RestoreWaits(turn.Header, state));
         }
 
-        public ValueTask<object?> ExecuteJobAsync(Contract.IJob job, CancellationToken cancellationToken)
+        public ValueTask<object?> ExecuteJobAsync(ActorCore.IJob job, CancellationToken cancellationToken)
         {
             ObserveJob?.Invoke(job);
             return actor.ExecuteJobAsync(job, cancellationToken);
         }
-        public Contract.RestorePlan RestoreWaits(Contract.ActorHeader header, string state) => actor.RestoreWaits(header, state);
-        public long TerminalGrowth(Contract.ActorHeader header, string state) => actor.TerminalGrowth(header, state);
-        public bool ProtectsDeletion(Contract.ActorHeader header, string state, long now) => actor.ProtectsDeletion(header, state, now);
+        public ActorCore.RestorePlan RestoreWaits(ActorCore.ActorHeader header, string state) => actor.RestoreWaits(header, state);
+        public long TerminalGrowth(ActorCore.ActorHeader header, string state) => actor.TerminalGrowth(header, state);
+        public bool ProtectsDeletion(ActorCore.ActorHeader header, string state, long now) => actor.ProtectsDeletion(header, state, now);
     }
 
     private static bool Refused(Action build)

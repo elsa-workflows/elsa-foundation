@@ -1,4 +1,5 @@
 using Elsa.Workflows.Engine.Persistence.InMemory;
+using ActorCore = Elsa.Actors.Core;
 using Contract = Elsa.Workflows.Engine.Contracts;
 
 namespace Elsa.Workflows.Engine.Simulation;
@@ -14,18 +15,18 @@ internal static class FoundationMigrationDispatchChecks
         var scope = ContractScopes.Bind("migration");
         var probe = new Probe();
         var edge = new InMemoryIngress(store, new Requests("migration-dispatch"), "migration-dispatch",
-            (_, kind) => kind is Contract.Kinds.Migrate or Contract.Kinds.Delete);
+            (_, kind) => kind is ActorCore.Kinds.Migrate or ActorCore.Kinds.Delete);
         var reads = new ActorList(store, 10);
-        var source = new Contract.StartSpec(probe.Type, "source");
+        var source = new ActorCore.StartSpec(probe.Type, "source");
         var targetKey = new Contract.Target.Key(key, source);
         var shortReuse = new Contract.AddOptions(KeepFor: TimeSpan.FromMilliseconds(2));
-        var original = (await edge.SendAsync(scope, targetKey, "first", Contract.Kinds.Start, options: shortReuse)).Actor!.Value;
-        var peer = (await edge.SendAsync(scope, new Contract.Target.Key("peer", source), "peer", Contract.Kinds.Start)).Actor!.Value;
-        var plan = (await edge.SendAsync(scope, new Contract.Target.Start(source with { TypeData = "plan" }), "plan", Contract.Kinds.Start)).Actor!.Value;
+        var original = (await edge.SendAsync(scope, targetKey, "first", ActorCore.Kinds.Start, options: shortReuse)).Actor!.Value;
+        var peer = (await edge.SendAsync(scope, new Contract.Target.Key("peer", source), "peer", ActorCore.Kinds.Start)).Actor!.Value;
+        var plan = (await edge.SendAsync(scope, new Contract.Target.Start(source with { TypeData = "plan" }), "plan", ActorCore.Kinds.Start)).Actor!.Value;
         await using var first = await Owner("migration-first");
         await Pump(first);
 
-        var page = await reads.ListAsync(scope, new Contract.ActorQuery(Status: Contract.ActorStatus.Running));
+        var page = await reads.ListAsync(scope, new Contract.ActorQuery(Status: ActorCore.ActorStatus.Running));
         var batch = page.Items.Where(view => view.Header.TypeData == "source").Select(view => view.Header.Ref).ToArray();
         await edge.SendAsync(scope, new Contract.Target.Ref(plan), "selection", "record-selection", Json.Write(batch));
         await Pump(first);
@@ -35,7 +36,7 @@ internal static class FoundationMigrationDispatchChecks
         if (!recorded) return;
 
         var latePayload = Json.Write(new Migration(plan, "source", "late-target"));
-        var late = await edge.SendAsync(scope, new Contract.Target.Ref(original), "delayed", Contract.Kinds.Migrate, latePayload,
+        var late = await edge.SendAsync(scope, new Contract.Target.Ref(original), "delayed", ActorCore.Kinds.Migrate, latePayload,
             new Contract.AddOptions(DueAt: initial + 20));
         var physical = store.FoundationTarget(scope.Tenant, original.Id)!;
         var delayed = store.Messages.Values.SingleOrDefault(row => row.Message.Id == "delayed");
@@ -49,11 +50,11 @@ internal static class FoundationMigrationDispatchChecks
         await edge.SendAsync(scope, new Contract.Target.Ref(original), "finish", "finish");
         await Pump(first);
         var selection = (await reads.GetAsync(scope, original))!.Selection!;
-        await edge.SendAsync(scope, new Contract.Target.Ref(original), "delete", Contract.Kinds.Delete,
+        await edge.SendAsync(scope, new Contract.Target.Ref(original), "delete", ActorCore.Kinds.Delete,
             Json.Write(new Contract.OperatorCommand(selection)));
         await Pump(first);
         now += 3;
-        var replacement = (await edge.SendAsync(scope, targetKey, "second", Contract.Kinds.Start)).Actor!.Value;
+        var replacement = (await edge.SendAsync(scope, targetKey, "second", ActorCore.Kinds.Start)).Actor!.Value;
         await Pump(first);
         var successorAddress = store.FoundationTarget(scope.Tenant, replacement.Id);
         check(replacement != original && successorAddress == new CreationAddress(physical.Id, 2),
@@ -62,11 +63,11 @@ internal static class FoundationMigrationDispatchChecks
 
         await using var successor = await Owner("migration-second");
         var payload = Json.Write(new Migration(plan, "source", "target"));
-        var admissions = new Dictionary<Contract.ActorRef, Contract.Admission>();
+        var admissions = new Dictionary<ActorCore.ActorRef, Contract.Admission>();
         foreach (var selected in ReadPlan().Selected)
         {
             var request = new Contract.Target.Ref(selected);
-            admissions.Add(selected, await edge.SendAsync(scope, request, "batch/" + selected.Id, Contract.Kinds.Migrate, payload));
+            admissions.Add(selected, await edge.SendAsync(scope, request, "batch/" + selected.Id, ActorCore.Kinds.Migrate, payload));
         }
         check(admissions[original] is { Outcome: Contract.AdmissionOutcome.Refused, Actor: null } &&
             admissions[peer] is { Outcome: Contract.AdmissionOutcome.Accepted, Actor: { } exact } && exact == peer,
@@ -105,14 +106,14 @@ internal static class FoundationMigrationDispatchChecks
         }
     }
 
-    private sealed record Migration(Contract.ActorRef Plan, string From, string To);
-    private sealed record PlanState(List<Contract.ActorRef> Selected, List<Contract.ActorRef> Outcomes);
+    private sealed record Migration(ActorCore.ActorRef Plan, string From, string To);
+    private sealed record PlanState(List<ActorCore.ActorRef> Selected, List<ActorCore.ActorRef> Outcomes);
 
-    private sealed class Probe : Contract.IActorType
+    private sealed class Probe : ActorCore.IActorType
     {
         public string Type => "migration-dispatch";
 
-        public ValueTask TurnAsync(Contract.IActorTurn turn, CancellationToken cancellationToken)
+        public ValueTask TurnAsync(ActorCore.IActorTurn turn, CancellationToken cancellationToken)
         {
             var state = turn.State is null ? new PlanState([], []) : Json.Read<PlanState>(turn.State);
             foreach (var message in turn.Inbox)
@@ -120,19 +121,19 @@ internal static class FoundationMigrationDispatchChecks
                 switch (message)
                 {
                     case { Kind: "finish" }:
-                        turn.End(Contract.ActorStatus.Finished);
+                        turn.End(ActorCore.ActorStatus.Finished);
                         break;
-                    case { Kind: Contract.Kinds.Migrate, Payload: { } payload }:
+                    case { Kind: ActorCore.Kinds.Migrate, Payload: { } payload }:
                         var migration = Json.Read<Migration>(payload);
                         if (turn.Header.TypeData != migration.From) break;
                         turn.SetHeader(migration.To, turn.Header.Labels);
                         turn.Send(migration.Plan, "outcome", Json.Write(turn.Header.Ref));
                         break;
                     case { Kind: "record-selection", Payload: { } selection }:
-                        state = state with { Selected = Json.Read<List<Contract.ActorRef>>(selection) };
+                        state = state with { Selected = Json.Read<List<ActorCore.ActorRef>>(selection) };
                         break;
                     case { Kind: "outcome", Payload: { } outcome }:
-                        state.Outcomes.Add(Json.Read<Contract.ActorRef>(outcome));
+                        state.Outcomes.Add(Json.Read<ActorCore.ActorRef>(outcome));
                         break;
                 }
             }
@@ -140,10 +141,10 @@ internal static class FoundationMigrationDispatchChecks
             return default;
         }
 
-        public ValueTask<object?> ExecuteJobAsync(Contract.IJob job, CancellationToken cancellationToken) => new((object?)null);
-        public Contract.RestorePlan RestoreWaits(Contract.ActorHeader header, string state) => new([], [], []);
-        public bool Withholds(Contract.ActorHeader header) => false;
-        public long TerminalGrowth(Contract.ActorHeader header, string state) => 0;
-        public bool ProtectsDeletion(Contract.ActorHeader header, string state, long now) => false;
+        public ValueTask<object?> ExecuteJobAsync(ActorCore.IJob job, CancellationToken cancellationToken) => new((object?)null);
+        public ActorCore.RestorePlan RestoreWaits(ActorCore.ActorHeader header, string state) => new([], [], []);
+        public bool Withholds(ActorCore.ActorHeader header) => false;
+        public long TerminalGrowth(ActorCore.ActorHeader header, string state) => 0;
+        public bool ProtectsDeletion(ActorCore.ActorHeader header, string state, long now) => false;
     }
 }

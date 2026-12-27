@@ -3,14 +3,15 @@ using System.Text.Json;
 using Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 using Elsa.Workflows.Engine.Actors;
 using Microsoft.EntityFrameworkCore;
+using ActorCore = Elsa.Actors.Core;
 using Contract = Elsa.Workflows.Engine.Contracts;
 
 namespace Elsa.Workflows.Engine.Model.Checks;
 
 internal sealed class ChildBirthProtectionChecks(Func<EngineDb> open, Contract.BoundScope scope)
 {
-    private readonly ConcurrentDictionary<Contract.ActorRef, PendingChildBirth> _protected = new();
-    private readonly ConcurrentDictionary<Contract.ActorRef, int> _attempts = new();
+    private readonly ConcurrentDictionary<ActorCore.ActorRef, PendingChildBirth> _protected = new();
+    private readonly ConcurrentDictionary<ActorCore.ActorRef, int> _attempts = new();
     private int _claimPartial;
     private PendingChildBirth[]? _partial;
     private int _retried;
@@ -42,15 +43,15 @@ internal sealed class ChildBirthProtectionChecks(Func<EngineDb> open, Contract.B
         return ChildBirthProtectionOutcome.Protected;
     }
 
-    internal Contract.ActorRef ForWorkflow(string workflow) => _protected.Values.Single(birth =>
+    internal ActorCore.ActorRef ForWorkflow(string workflow) => _protected.Values.Single(birth =>
     {
         using var header = JsonDocument.Parse(birth.TypeData);
         return header.RootElement.GetProperty("Workflow").GetString() == workflow;
     }).Actor;
 
-    internal int Attempts(Contract.ActorRef child) => _attempts.GetValueOrDefault(child);
+    internal int Attempts(ActorCore.ActorRef child) => _attempts.GetValueOrDefault(child);
 
-    internal async Task<bool> MatchesBirthAsync(Contract.ActorRef child, ChildBirthProofChecks.Ticket actual, CancellationToken token)
+    internal async Task<bool> MatchesBirthAsync(ActorCore.ActorRef child, ChildBirthProofChecks.Ticket actual, CancellationToken token)
     {
         if (!_protected.TryGetValue(child, out var pending) || pending.Issuance != actual.Issuance) return false;
         return await EfStore.ConfirmRootChildBirthAsync(open, scope, pending.Actor, pending.Issuance, token) ==

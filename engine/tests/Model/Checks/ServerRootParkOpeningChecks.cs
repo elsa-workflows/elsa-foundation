@@ -7,6 +7,7 @@ using Elsa.Workflows.Engine.Persistence.Server;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Npgsql;
+using ActorCore = Elsa.Actors.Core;
 using Contract = Elsa.Workflows.Engine.Contracts;
 
 namespace Elsa.Workflows.Engine.Model.Checks;
@@ -70,10 +71,10 @@ internal static class ServerRootParkOpeningChecks
         var probe = new Probe(original, fault);
         var ingress = new ServerRootIngress(admission, probe.Type, authorizeRecover: (_, _) => true);
         var accepted = await ingress.SendAsync(tenant, new Contract.Target.Start(new(probe.Type, "{}")),
-            "start", Contract.Kinds.Start, cancellationToken: stop);
+            "start", ActorCore.Kinds.Start, cancellationToken: stop);
         var actor = accepted.Actor ?? throw new InvalidOperationException("The creator was refused.");
         var sibling = (await ingress.SendAsync(tenant, new Contract.Target.Start(new(probe.Type, "{}")),
-            "sibling", Contract.Kinds.Start, cancellationToken: stop)).Actor
+            "sibling", ActorCore.Kinds.Start, cancellationToken: stop)).Actor
             ?? throw new InvalidOperationException("The sibling creator was refused.");
         var observedTail = false;
         var attemptedTail = false;
@@ -328,7 +329,7 @@ internal static class ServerRootParkOpeningChecks
                     throw;
                 }
             }
-            static bool Recovers(TurnCommit turn) => turn.FoundationRootOperator?.Kind == Contract.Kinds.Recover &&
+            static bool Recovers(TurnCommit turn) => turn.FoundationRootOperator?.Kind == ActorCore.Kinds.Recover &&
                 turn.Row?.Status == InstanceStatus.Running;
             if (recovery && !recoverControlsRan && batch.Turns.SingleOrDefault(Recovers) is { } recovering)
             {
@@ -383,8 +384,8 @@ internal static class ServerRootParkOpeningChecks
             var thirdPage = await parkReads.ReadParkInboxAsync(tenant, actor, selection, secondPage!.Next, stop);
             Check(thirdPage is { Items: [{ Kind: "ordinary", State: Contract.DeliveryState.Arrived }], Next: null },
                 "the exact Park inbox stops after the last kept input");
-            ValueTask<Contract.Admission> Send(Contract.ActorRef target, string id, Contract.OperatorCommand command) =>
-                ingress.SendAsync(tenant, new Contract.Target.Ref(target), id, Contract.Kinds.Recover, JsonSerializer.Serialize(command),
+            ValueTask<Contract.Admission> Send(ActorCore.ActorRef target, string id, Contract.OperatorCommand command) =>
+                ingress.SendAsync(tenant, new Contract.Target.Ref(target), id, ActorCore.Kinds.Recover, JsonSerializer.Serialize(command),
                     cancellationToken: stop);
             foreach (var (command, what) in new (Contract.OperatorCommand, string)[]
             {
@@ -392,7 +393,7 @@ internal static class ServerRootParkOpeningChecks
                 (new(selection, Handles: ["handle"]), "handles"), (new(selection, Reason: "why"), "a reason"), (new(selection, ThenDelete: true), "ThenDelete")
             })
                 Check(await Send(actor, "refused-" + what, command) is { Outcome: Contract.AdmissionOutcome.Refused }, $"ingress refuses a recover with {what}");
-            Check(await ingress.SendAsync(tenant, new Contract.Target.Ref(actor), "refused-delayed", Contract.Kinds.Recover,
+            Check(await ingress.SendAsync(tenant, new Contract.Target.Ref(actor), "refused-delayed", ActorCore.Kinds.Recover,
                     JsonSerializer.Serialize(new Contract.OperatorCommand(selection)),
                     new(DueAt: HostClock.Now + 60_000), stop) is { Outcome: Contract.AdmissionOutcome.Refused },
                 "ingress refuses a delayed recover, since Recover is immediate");
@@ -438,7 +439,7 @@ internal static class ServerRootParkOpeningChecks
             var after = await store.ReadFirstRootAsync(tenant.Tenant, actor.Id, stop);
             var view = await reads.GetAsync(tenant, actor, stop);
             await using (var db = Open())
-                Check(after is { Status: InstanceStatus.Running, Fault: null, State: original } && view is { Park: null, Header.Status: Contract.ActorStatus.Running } &&
+                Check(after is { Status: InstanceStatus.Running, Fault: null, State: original } && view is { Park: null, Header.Status: ActorCore.ActorStatus.Running } &&
                     await ReadParkMark(before.Actor.Id) == new ParkMark(null, null, null) && await db.Database.SqlQuery<long?>($"""
                         SELECT "ParkRevision" AS "Value" FROM "elsa_engine_actor_list" WHERE "Reference" = {actor.Id}
                         """).SingleAsync(stop) is null,
@@ -680,7 +681,7 @@ internal static class ServerRootParkOpeningChecks
         async Task Refused(EfStore ownerStore, CommitBatch batch, string message, CancellationToken token) =>
             Check(!(await ownerStore.CommitAsync(batch, token)).Landed, message);
 
-        async Task<EfStore.RootImage> Drive(Worker owner, Func<EfStore.RootImage?, bool> finished, Contract.ActorRef? target = null)
+        async Task<EfStore.RootImage> Drive(Worker owner, Func<EfStore.RootImage?, bool> finished, ActorCore.ActorRef? target = null)
         {
             while (true)
             {
@@ -724,22 +725,22 @@ internal static class ServerRootParkOpeningChecks
                     : method.Invoke(Store, args);
     }
 
-    private sealed class Probe(string original, string fault) : Contract.IActorType
+    private sealed class Probe(string original, string fault) : ActorCore.IActorType
     {
-        private readonly Dictionary<Contract.ActorRef, int> _turns = [];
-        public List<(Contract.ActorRef Actor, string Id)> Delivered { get; } = [];
+        private readonly Dictionary<ActorCore.ActorRef, int> _turns = [];
+        public List<(ActorCore.ActorRef Actor, string Id)> Delivered { get; } = [];
         public int Failed { get; private set; }
         public int Ordinary { get; private set; }
-        public int TurnsOf(Contract.ActorRef actor) => _turns.GetValueOrDefault(actor);
+        public int TurnsOf(ActorCore.ActorRef actor) => _turns.GetValueOrDefault(actor);
         internal const string ActorType = "server-park-opening";
         public string Type => ActorType;
-        public bool Withholds(Contract.ActorHeader header) => false;
-        public long TerminalGrowth(Contract.ActorHeader header, string state) => 0;
-        public bool ProtectsDeletion(Contract.ActorHeader header, string state, long now) => false;
-        public Contract.RestorePlan RestoreWaits(Contract.ActorHeader header, string state) => new([], [], []);
-        public ValueTask<object?> ExecuteJobAsync(Contract.IJob job, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public bool Withholds(ActorCore.ActorHeader header) => false;
+        public long TerminalGrowth(ActorCore.ActorHeader header, string state) => 0;
+        public bool ProtectsDeletion(ActorCore.ActorHeader header, string state, long now) => false;
+        public ActorCore.RestorePlan RestoreWaits(ActorCore.ActorHeader header, string state) => new([], [], []);
+        public ValueTask<object?> ExecuteJobAsync(ActorCore.IJob job, CancellationToken cancellationToken) => throw new NotSupportedException();
 
-        public ValueTask TurnAsync(Contract.IActorTurn turn, CancellationToken cancellationToken)
+        public ValueTask TurnAsync(ActorCore.IActorTurn turn, CancellationToken cancellationToken)
         {
             _turns[turn.Header.Ref] = TurnsOf(turn.Header.Ref) + 1;
             Delivered.AddRange(turn.Inbox.Select(input => (turn.Header.Ref, input.Id)));
@@ -751,7 +752,7 @@ internal static class ServerRootParkOpeningChecks
             }
             if (turn.Inbox[0].Kind == "ordinary") Ordinary++;
             turn.State = original;
-            if (turn.Inbox.Any(input => input.Kind == "finish")) turn.End(Contract.ActorStatus.Finished);
+            if (turn.Inbox.Any(input => input.Kind == "finish")) turn.End(ActorCore.ActorStatus.Finished);
             return default;
         }
     }

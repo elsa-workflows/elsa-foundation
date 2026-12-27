@@ -11,6 +11,7 @@ using Elsa.Workflows.Engine.Model.WorkflowActors;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
+using ActorCore = Elsa.Actors.Core;
 using Contract = Elsa.Workflows.Engine.Contracts;
 using PublicActor = Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor;
 using static Elsa.Workflows.Engine.Hosting.TestSupport.Compiled;
@@ -66,8 +67,8 @@ internal static class ShippedDelayRecoveryChecks
             else await ProductStore.InstallSqliteAsync(path, PublicActor.ActorType, token);
 
             var scope = EmbeddedTenant.Bind("shipped-delay");
-            bool Authorize(Contract.BoundScope caller, Contract.ActorRef _, string kind) =>
-                ReferenceEquals(caller, scope) && kind is Contract.Kinds.Recover or Contract.Kinds.Terminate or Contract.Kinds.Delete;
+            bool Authorize(Contract.BoundScope caller, ActorCore.ActorRef _, string kind) =>
+                ReferenceEquals(caller, scope) && kind is ActorCore.Kinds.Recover or ActorCore.Kinds.Terminate or ActorCore.Kinds.Delete;
             Contract.IIngress ingress;
             Contract.IActorReads reads;
             if (server)
@@ -115,7 +116,7 @@ internal static class ShippedDelayRecoveryChecks
 
             var runtime = new WorkflowRuntime(ingress, reads);
             var runs = new EngineRuns(scope, _ => ValueTask.FromResult(reads));
-            var timers = new ConcurrentQueue<(Contract.ActorRef Actor, string Id, long Now)>();
+            var timers = new ConcurrentQueue<(ActorCore.ActorRef Actor, string Id, long Now)>();
             var failures = new ConcurrentQueue<string>();
             var loop = new LoopOptions
             {
@@ -125,8 +126,8 @@ internal static class ShippedDelayRecoveryChecks
             await using var db = Open();
             var marker = await db.StoreVersions.AsNoTracking().SingleAsync(row => row.Id == StoreVersionEntity.MarkerId, token);
             Check(marker.Format == StoreFormat.Current, "the journey verifies its exact store marker");
-            var sequencedPrefixes = new Dictionary<Contract.ActorRef, Contract.ActorSequencedJournalPage>();
-            Contract.ActorRef nativeRoot, flowRoot;
+            var sequencedPrefixes = new Dictionary<ActorCore.ActorRef, Contract.ActorSequencedJournalPage>();
+            ActorCore.ActorRef nativeRoot, flowRoot;
             Contract.Page<Contract.JournalEntry> nativePrefix, flowPrefix;
             DelayWait nativeWait, flowWait;
             Contract.ActorView nativePark, flowPark;
@@ -160,8 +161,8 @@ internal static class ShippedDelayRecoveryChecks
                 originalEpoch = await EpochAsync();
                 nativePark = await ParkAsync(nativeRoot);
                 flowPark = await ParkAsync(flowRoot);
-                Check(timers.IsEmpty && nativePark is { Header.Status: Contract.ActorStatus.Faulted, Selection: not null } &&
-                    flowPark is { Header.Status: Contract.ActorStatus.Faulted, Selection: not null },
+                Check(timers.IsEmpty && nativePark is { Header.Status: ActorCore.ActorStatus.Faulted, Selection: not null } &&
+                    flowPark is { Header.Status: ActorCore.ActorStatus.Faulted, Selection: not null },
                     "both authored instances Park before the Delay fires");
                 await first.StopAsync(token);
             }
@@ -199,7 +200,7 @@ internal static class ShippedDelayRecoveryChecks
                     await FindTimerAsync(wait.Actor, wait.PhysicalKey) is not { Done: false },
                     "the recovered Delay runs once, at or after its original due time, and completes its authored continuation");
                 var visible = await reads.GetAsync(scope, actor, token);
-                Check(visible is { Park: null, Header.Status: Contract.ActorStatus.Finished },
+                Check(visible is { Park: null, Header.Status: ActorCore.ActorStatus.Finished },
                     "the public actor read shows a finished run with its Park cleared");
                 var caughtUp = await reads.TailAsync(scope, actor, prefix.JournalCatchUpToken, token);
                 Check(caughtUp.JournalHeadRevision == result.Revision && caughtUp.Items.Count > 0 &&
@@ -224,7 +225,7 @@ internal static class ShippedDelayRecoveryChecks
             // PostgreSQL runs this on its own owner below, where whole-set polls can be counted.
             if (!server) await CheckFinishedEndAsync(null, null);
             await CheckTerminationAsync();
-            Contract.ActorRef? oversizedActor = null;
+            ActorCore.ActorRef? oversizedActor = null;
             if (sequencedJournal)
             {
                 oversizedActor = await CheckOversizedAsync();
@@ -262,7 +263,7 @@ internal static class ShippedDelayRecoveryChecks
                         token, Faulted, SqliteEmbeddedHosting.CreateRequests(path, node, PublicActor.ActorType));
             }
 
-            async Task CheckSequencedStartAsync(Contract.ActorRef actor, Contract.Page<Contract.JournalEntry> raw)
+            async Task CheckSequencedStartAsync(ActorCore.ActorRef actor, Contract.Page<Contract.JournalEntry> raw)
             {
                 var page = await runs.ReadSequencedJournalAsync(actor, 0, null, 1, token);
                 Check(page is { RetainedFromSequence: 1, ScannedThroughSequence: 1,
@@ -275,7 +276,7 @@ internal static class ShippedDelayRecoveryChecks
                     "the sequenced journal is scoped to the exact tenant");
             }
 
-            async Task<Contract.ActorRef> CheckOversizedAsync()
+            async Task<ActorCore.ActorRef> CheckOversizedAsync()
             {
                 var actor = await AdmitAsync(TerminalDefinition, "oversized-journal");
                 await WaitingAsync(actor, FarFutureDelay);
@@ -339,7 +340,7 @@ internal static class ShippedDelayRecoveryChecks
                 }
             }
 
-            async Task CheckSequencedRangesAsync(Contract.ActorRef actor)
+            async Task CheckSequencedRangesAsync(ActorCore.ActorRef actor)
             {
                 // Since #6350 the owned writer writes each qualified journal row's sequenced range in its own commit; there is
                 // no projector trigger left to disable. The actor's committed journal reads back as one gap-free range.
@@ -350,7 +351,7 @@ internal static class ShippedDelayRecoveryChecks
                     "the writer's sequenced ranges serve the exact history read without gaps");
             }
 
-            async Task<Contract.ActorRef> AdmitAsync(string definition, string? operation = null)
+            async Task<ActorCore.ActorRef> AdmitAsync(string definition, string? operation = null)
             {
                 var receipt = await runtime.StartAsync(scope, operation ?? definition, NativeExecutionModel.Start(definition), cancellationToken: token);
                 Check(receipt is { Outcome: Contract.AdmissionOutcome.Accepted, Actor: not null }, "the public ingress admits " + definition);
@@ -421,7 +422,7 @@ internal static class ShippedDelayRecoveryChecks
                     cancellation.Revision == ended.TerminalRevision && emptyEnd.JournalHeadRevision == ended.Revision,
                     "an empty terminal tail retains its cancellation and committed revision");
                 Check(terminal is not null && await ingress.SendAsync(scope, new Contract.Target.Ref(plain), "delete-delay",
-                    Contract.Kinds.Delete, Json.Write(new Contract.OperatorCommand(terminal)), cancellationToken: token)
+                    ActorCore.Kinds.Delete, Json.Write(new Contract.OperatorCommand(terminal)), cancellationToken: token)
                     is { Outcome: Contract.AdmissionOutcome.Accepted }, "the shipped provider admits Delete of the exact terminal selection");
                 await RetiredAsync(plain, plainTimer);
                 var retiredTail = await reads.TailAsync(scope, plain, endBookmark, token);
@@ -444,7 +445,7 @@ internal static class ShippedDelayRecoveryChecks
                     "both deletion paths leave the other actor's far-future timer intact and fire none of them");
             }
 
-            async Task CheckRetainsImmediateAsync(Contract.ActorRef reference, DelayWait timer)
+            async Task CheckRetainsImmediateAsync(ActorCore.ActorRef reference, DelayWait timer)
             {
                 var image = (await cold.ReadFirstRootAsync(scope.Tenant, reference.Id, token))!;
                 var selected = (await reads.GetAsync(scope, reference, token))!;
@@ -504,7 +505,7 @@ internal static class ShippedDelayRecoveryChecks
                 Check(sampled, "the exact terminal commit keeps the immediate self-send and clears the private timer");
             }
 
-            async Task<long> RetiredAsync(Contract.ActorRef reference, DelayWait timer)
+            async Task<long> RetiredAsync(ActorCore.ActorRef reference, DelayWait timer)
             {
                 await UntilAsync(async () => await db.Instances.AsNoTracking().SingleOrDefaultAsync(i => i.Id == timer.Actor, token)
                     is { Retired: true, Status: InstanceStatus.Cancelled } retired ? retired : null);
@@ -516,7 +517,7 @@ internal static class ShippedDelayRecoveryChecks
                     """).SingleAsync(token);
             }
 
-            async Task<DelayWait> WaitingAsync(Contract.ActorRef root, int duration) =>
+            async Task<DelayWait> WaitingAsync(ActorCore.ActorRef root, int duration) =>
                 await UntilAsync(async () =>
                 {
                     if (await cold.ReadFirstRootAsync(scope.Tenant, root.Id, token) is not { Status: InstanceStatus.Running } image ||
@@ -529,7 +530,7 @@ internal static class ShippedDelayRecoveryChecks
                     return new DelayWait(image.Actor.Id, physical, wait.Key, timer!.Due, timer.Sequence);
                 });
 
-            async Task<Contract.ActorView> ParkAsync(Contract.ActorRef actor)
+            async Task<Contract.ActorView> ParkAsync(ActorCore.ActorRef actor)
             {
                 Check(await ingress.SendAsync(scope, new Contract.Target.Ref(actor), "park", Fault, cancellationToken: token)
                     is { Outcome: Contract.AdmissionOutcome.Accepted }, "the fixture admits the faulting input");
@@ -537,10 +538,10 @@ internal static class ShippedDelayRecoveryChecks
             }
 
             ValueTask<Contract.Admission> RecoverAsync(string operation, Contract.ActorView parked) =>
-                ingress.SendAsync(scope, new Contract.Target.Ref(parked.Header.Ref), operation, Contract.Kinds.Recover,
+                ingress.SendAsync(scope, new Contract.Target.Ref(parked.Header.Ref), operation, ActorCore.Kinds.Recover,
                     Json.Write(new Contract.OperatorCommand(parked.Selection)), cancellationToken: token);
 
-            async Task<EfStore.RootImage?> FinishedAsync(Contract.ActorRef actor) =>
+            async Task<EfStore.RootImage?> FinishedAsync(ActorCore.ActorRef actor) =>
                 await cold.ReadFirstRootAsync(scope.Tenant, actor.Id, token) is { Status: InstanceStatus.Finished } row ? row : null;
 
             Task<long> EpochAsync() => db.Partitions.AsNoTracking().Select(row => row.Epoch).SingleAsync(token);
@@ -581,17 +582,17 @@ internal static class ShippedDelayRecoveryChecks
     private sealed record DelayWait(string Actor, string PhysicalKey, string Key, long Due, long Sequence);
     private sealed record PhysicalTimer(long Due, long Sequence, bool Done, short? KeptBy);
 
-    private sealed class ParkProbe(PublicActor actor, ConcurrentQueue<(Contract.ActorRef Actor, string Id, long Now)> timers) : Contract.IActorType, Contract.IActorContributions
+    private sealed class ParkProbe(PublicActor actor, ConcurrentQueue<(ActorCore.ActorRef Actor, string Id, long Now)> timers) : ActorCore.IActorType, ActorCore.IActorContributions
     {
         public string Type => actor.Type;
         public IReadOnlyList<Type> ContributionTypes => actor.ContributionTypes;
-        public bool Withholds(Contract.ActorHeader header) => actor.Withholds(header);
-        public ValueTask<object?> ExecuteJobAsync(Contract.IJob job, CancellationToken token) => actor.ExecuteJobAsync(job, token);
-        public Contract.RestorePlan RestoreWaits(Contract.ActorHeader header, string state) => actor.RestoreWaits(header, state);
-        public long TerminalGrowth(Contract.ActorHeader header, string state) => actor.TerminalGrowth(header, state);
-        public bool ProtectsDeletion(Contract.ActorHeader header, string state, long now) => actor.ProtectsDeletion(header, state, now);
+        public bool Withholds(ActorCore.ActorHeader header) => actor.Withholds(header);
+        public ValueTask<object?> ExecuteJobAsync(ActorCore.IJob job, CancellationToken token) => actor.ExecuteJobAsync(job, token);
+        public ActorCore.RestorePlan RestoreWaits(ActorCore.ActorHeader header, string state) => actor.RestoreWaits(header, state);
+        public long TerminalGrowth(ActorCore.ActorHeader header, string state) => actor.TerminalGrowth(header, state);
+        public bool ProtectsDeletion(ActorCore.ActorHeader header, string state, long now) => actor.ProtectsDeletion(header, state, now);
 
-        public ValueTask TurnAsync(Contract.IActorTurn turn, CancellationToken token)
+        public ValueTask TurnAsync(ActorCore.IActorTurn turn, CancellationToken token)
         {
             if (turn.Inbox.Any(input => input.Kind == Fault)) throw new InvalidOperationException(Fault);
             if (turn.Inbox.Any(input => input.Kind == Oversized))

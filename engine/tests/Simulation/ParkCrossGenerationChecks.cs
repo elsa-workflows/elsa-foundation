@@ -1,4 +1,5 @@
 using Elsa.Workflows.Engine.Persistence.InMemory;
+using ActorCore = Elsa.Actors.Core;
 using Contract = Elsa.Workflows.Engine.Contracts;
 
 namespace Elsa.Workflows.Engine.Simulation;
@@ -14,9 +15,9 @@ internal static partial class ParkHandoffCreditChecks
         var probe = new Probe { HoldInputs = true, FaultOnSuspend = true };
         var store = new InMemoryStore(1, () => now);
         var ingress = new InMemoryIngress(store, new Requests("cross-park"), "cross-park",
-            (_, kind) => kind is Contract.Kinds.Recover or Contract.Kinds.Discard or Contract.Kinds.Suspend);
+            (_, kind) => kind is ActorCore.Kinds.Recover or ActorCore.Kinds.Discard or ActorCore.Kinds.Suspend);
         var actor = (await ingress.SendAsync(scope, new Contract.Target.Start(new(probe.Type, "")),
-            "start", Contract.Kinds.Start)).Actor!.Value;
+            "start", ActorCore.Kinds.Start)).Actor!.Value;
         var target = new Contract.Target.Ref(actor);
         var id = store.FoundationTarget(scope.Tenant, actor.Id)!.Id;
         var issued = new Dictionary<long, HashSet<InboxKey>>();
@@ -50,7 +51,7 @@ internal static partial class ParkHandoffCreditChecks
         await Step(first);
         await Send("older", "input");
         await Step(first);
-        await Resolve("first-open", Contract.Kinds.Recover);
+        await Resolve("first-open", ActorCore.Kinds.Recover);
         for (var pass = 0; pass < 20 && Row().ParkCohort is null; pass++) await Step(first);
         var oldRow = Delivery("older");
         var tag = oldRow.ReleasedBy;
@@ -60,7 +61,7 @@ internal static partial class ParkHandoffCreditChecks
         if (!firstComplete) return;
         firstGeneration = tag!.Value.Generation;
         // Suspend is delivered alone. The actor throws while handling it and opens a separate Park.
-        await Send("park-two", Contract.Kinds.Suspend);
+        await Send("park-two", ActorCore.Kinds.Suspend);
         await Step(first);
         var parked = Row().Status == InstanceStatus.Faulted && Row().ParkResolutionGeneration == firstGeneration &&
             Row().ParkRecovery is null && !oldRow.Done && oldRow.ReleasedBy == tag;
@@ -76,7 +77,7 @@ internal static partial class ParkHandoffCreditChecks
             await Send("earlier", "input");
             Delivery("earlier").Seq = oldRow.Seq - 2;
         }
-        await Resolve("second-open", discard ? Contract.Kinds.Discard : Contract.Kinds.Recover);
+        await Resolve("second-open", discard ? ActorCore.Kinds.Discard : ActorCore.Kinds.Recover);
         Delivery("second-open").Seq = oldRow.Seq - 1;
         for (var pass = 0; pass < 12 && Row().ParkDiscard is null && Row().ParkRecovery is null; pass++)
             await Step(resolving);

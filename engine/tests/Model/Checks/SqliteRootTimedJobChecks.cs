@@ -4,6 +4,7 @@ using Elsa.Workflows.Engine.TestSupport;
 using Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 using Elsa.Workflows.Engine.Persistence.Sqlite;
 using Microsoft.EntityFrameworkCore;
+using ActorCore = Elsa.Actors.Core;
 using Contract = Elsa.Workflows.Engine.Contracts;
 using NativeActor = Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor;
 
@@ -86,15 +87,15 @@ internal static partial class SqliteHostLifetimeChecks
             await CheckGatedJobShutdownAsync(Path.Combine(directory.FullName, "gated-stopped.db"), scope, stopFirst: true, token);
             return 0;
 
-            async Task<Contract.ActorRef> StartAsync(string definition)
+            async Task<ActorCore.ActorRef> StartAsync(string definition)
             {
                 var result = await ingress.SendAsync(scope, new Contract.Target.Start(new(TimedJobKind, definition)),
-                    definition, Contract.Kinds.Start, cancellationToken: token);
+                    definition, ActorCore.Kinds.Start, cancellationToken: token);
                 Require(result is { Outcome: Contract.AdmissionOutcome.Accepted, Actor: not null }, "the timed job root is admitted");
                 return result.Actor!.Value;
             }
 
-            async Task<EfStore.RootImage> WaitForAsync(Contract.ActorRef reference, long revision)
+            async Task<EfStore.RootImage> WaitForAsync(ActorCore.ActorRef reference, long revision)
             {
                 while (true)
                 {
@@ -139,7 +140,7 @@ internal static partial class SqliteHostLifetimeChecks
         {
             var start = NativeActor.Start(Elsa.Workflows.Engine.Model.NativeExecutionModel.Start(definition));
             var committed = await ingress.SendAsync(scope, new Contract.Target.Start(start), definition,
-                Contract.Kinds.Start, cancellationToken: token);
+                ActorCore.Kinds.Start, cancellationToken: token);
             Require(committed is { Outcome: Contract.AdmissionOutcome.Accepted, Actor: not null }, "the timed Native test workflow is admitted");
             while (true)
             {
@@ -164,9 +165,9 @@ internal static partial class SqliteHostLifetimeChecks
         }
     }
 
-    private sealed class TimedJobActor : Contract.IActorType
+    private sealed class TimedJobActor : ActorCore.IActorType
     {
-        internal TaskCompletionSource<Contract.IJob> FirstEntered { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        internal TaskCompletionSource<ActorCore.IJob> FirstEntered { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         internal TaskCompletionSource ReleaseFirst { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         internal TaskCompletionSource TimeoutCancelled { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         internal TaskCompletionSource InterruptedEntered { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -176,12 +177,12 @@ internal static partial class SqliteHostLifetimeChecks
         internal string? ReportedError { get; private set; }
 
         public string Type => TimedJobKind;
-        public bool Withholds(Contract.ActorHeader header) => false;
-        public bool ProtectsDeletion(Contract.ActorHeader header, string state, long now) => false;
-        public long TerminalGrowth(Contract.ActorHeader header, string state) => 0;
-        public Contract.RestorePlan RestoreWaits(Contract.ActorHeader header, string state) => throw new NotSupportedException();
+        public bool Withholds(ActorCore.ActorHeader header) => false;
+        public bool ProtectsDeletion(ActorCore.ActorHeader header, string state, long now) => false;
+        public long TerminalGrowth(ActorCore.ActorHeader header, string state) => 0;
+        public ActorCore.RestorePlan RestoreWaits(ActorCore.ActorHeader header, string state) => throw new NotSupportedException();
 
-        public ValueTask TurnAsync(Contract.IActorTurn turn, CancellationToken token)
+        public ValueTask TurnAsync(ActorCore.IActorTurn turn, CancellationToken token)
         {
             if (turn.StartSettings is not null)
             {
@@ -192,12 +193,12 @@ internal static partial class SqliteHostLifetimeChecks
                 return ValueTask.CompletedTask;
             }
             if (turn.Inbox is [{ Kind: "finish" }] && turn.Header.TypeData == "interrupted")
-                turn.End(Contract.ActorStatus.Finished);
+                turn.End(ActorCore.ActorStatus.Finished);
             else
             {
-                if (turn.Inbox is not [{ Kind: Contract.Kinds.JobFinished, Payload: { } payload }])
+                if (turn.Inbox is not [{ Kind: ActorCore.Kinds.JobFinished, Payload: { } payload }])
                     throw new InvalidOperationException("The actor expected one recorded job result.");
-                var result = Json.Read<Contract.JobFinished>(payload);
+                var result = Json.Read<ActorCore.JobFinished>(payload);
                 switch (result)
                 {
                     case { Key: "chained", Error: null, Result: "\"success\"" }:
@@ -207,18 +208,18 @@ internal static partial class SqliteHostLifetimeChecks
                         break;
                     case { Key: "failure", Error: "test failure" }:
                         ChainedApplied.Enqueue("failure");
-                        turn.End(Contract.ActorStatus.Finished);
+                        turn.End(ActorCore.ActorStatus.Finished);
                         break;
                     case { Key: "timeout", Error: "timeout" }:
                         TimeoutApplied++;
-                        turn.End(Contract.ActorStatus.Finished);
+                        turn.End(ActorCore.ActorStatus.Finished);
                         break;
                     case { Key: "reports-timeout", Error: { } reported }:
                         ReportedError = reported;
-                        turn.End(Contract.ActorStatus.Finished);
+                        turn.End(ActorCore.ActorStatus.Finished);
                         break;
                     case { Key: "fault-on-timeout", Error: "timeout" }:
-                        turn.End(Contract.ActorStatus.Faulted);
+                        turn.End(ActorCore.ActorStatus.Faulted);
                         break;
                     default:
                         throw new InvalidOperationException("The recorded result did not match the active job.");
@@ -227,7 +228,7 @@ internal static partial class SqliteHostLifetimeChecks
             return ValueTask.CompletedTask;
         }
 
-        public async ValueTask<object?> ExecuteJobAsync(Contract.IJob job, CancellationToken token)
+        public async ValueTask<object?> ExecuteJobAsync(ActorCore.IJob job, CancellationToken token)
         {
             switch (job.Key)
             {

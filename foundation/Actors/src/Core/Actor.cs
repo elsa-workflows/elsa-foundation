@@ -1,4 +1,4 @@
-namespace Elsa.Workflows.Engine.Contracts;
+namespace Elsa.Actors.Core;
 
 public enum ActorStatus { Running, Finished, Faulted, Cancelled }
 
@@ -28,7 +28,7 @@ public sealed record StartSpec(
 {
     /// <summary>
     /// When set, a tenant has at most one actor with this key that has not ended. A start is refused with
-    /// <see cref="RefusalReason.AlreadyRunning"/> while there is one.
+    /// <c>AlreadyRunning</c> while there is one.
     /// </summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public string? ExclusiveKey { get; init; }

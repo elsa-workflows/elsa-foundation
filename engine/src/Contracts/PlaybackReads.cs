@@ -1,3 +1,5 @@
+using Elsa.Actors.Core;
+
 namespace Elsa.Workflows.Engine.Contracts;
 
 /// <summary>Optional indexed reads of each activity's first committed structural observation.</summary>

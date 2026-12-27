@@ -6,6 +6,7 @@ using Elsa.Workflows.Engine.Persistence.Server;
 using Elsa.Workflows.Engine.Model.WorkflowActors;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
+using ActorCore = Elsa.Actors.Core;
 using Contract = Elsa.Workflows.Engine.Contracts;
 using PublicActor = Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor;
 using static Elsa.Workflows.Engine.TestSupport.NativeTerminalFixture;
@@ -39,7 +40,7 @@ internal static class ServerRootRetentionChecks
         var registry = new WorkflowRegistry()
             .Add(Wf.Workflow(Done, TestWf.Sequence("done")))
             .Add(Wf.Workflow(Wait, TestWf.Node<Gate>("receive")));
-        Contract.ActorRef? protectedRun = null;
+        ActorCore.ActorRef? protectedRun = null;
         var actor = new PublicActor([new ReceiptModel(new NativeExecutionModel(registry, new NativeOptions()), run => run.Ref == protectedRun)]);
         var policies = (Contract.IActorRetentionPolicies)new ServerFoundation(
             new RootAdmission(Open, TimeSpan.FromHours(1)), reads, PublicActor.ActorType);
@@ -77,7 +78,7 @@ internal static class ServerRootRetentionChecks
         await sweeps.CheckScheduledAsync(cold, scheduled);
 
         await sweeps.CheckLeftoversAsync(await EndAsync(blue, "leftovers"));
-        var many = new List<Contract.ActorRef>();
+        var many = new List<ActorCore.ActorRef>();
         for (var number = 0; number < 9; number++) many.Add(await EndAsync(blue, $"many-{number}"));
         await sweeps.CheckTwoHostsAsync(many);
 
@@ -101,7 +102,7 @@ internal static class ServerRootRetentionChecks
         beforeLock.Run = async () =>
         {
             var view = (await reads.GetAsync(blue, held, stop))!;
-            var admitted = await ingress.SendAsync(blue, new Contract.Target.Ref(held), "delete", Contract.Kinds.Delete,
+            var admitted = await ingress.SendAsync(blue, new Contract.Target.Ref(held), "delete", ActorCore.Kinds.Delete,
                 Elsa.Workflows.Engine.Durable.Json.Write(new Contract.OperatorCommand(view.Selection)), cancellationToken: stop);
             Check(admitted.Outcome == Contract.AdmissionOutcome.Accepted, "a command is admitted while the sweep looks at its run");
         };
@@ -163,10 +164,10 @@ internal static class ServerRootRetentionChecks
             Check((await policies.TryApplyRetentionPolicyAsync(blue, revision, windows, long.MaxValue, cancellationToken: stop)).Outcome ==
                 Contract.ActorRetentionPolicyChangeOutcome.Applied, "the store records the tenant's retention policy");
 
-        async Task<Contract.ActorRef> StartAsync(Contract.BoundScope scope, string id, string definition) =>
+        async Task<ActorCore.ActorRef> StartAsync(Contract.BoundScope scope, string id, string definition) =>
             (await runtime.StartAsync(scope, id, NativeExecutionModel.Start(definition), cancellationToken: stop)).Actor!.Value;
 
-        async Task<Contract.ActorRef> EndAsync(Contract.BoundScope scope, string id)
+        async Task<ActorCore.ActorRef> EndAsync(Contract.BoundScope scope, string id)
         {
             var run = await StartAsync(scope, id, Done);
             await DriveAsync(scope, run, InstanceStatus.Finished);
@@ -187,7 +188,7 @@ internal static class ServerRootRetentionChecks
             await owner.RunAsync(stop);
         }
 
-        async Task DriveAsync(Contract.BoundScope scope, Contract.ActorRef target, InstanceStatus status)
+        async Task DriveAsync(Contract.BoundScope scope, ActorCore.ActorRef target, InstanceStatus status)
         {
             while (await cold.ReadFirstRootAsync(scope.Tenant, target.Id, stop) is not { } image || image.Status != status) await NextAsync();
         }

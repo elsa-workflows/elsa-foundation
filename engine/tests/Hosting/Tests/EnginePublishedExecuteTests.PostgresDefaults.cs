@@ -16,6 +16,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 using static Elsa.Workflows.Engine.Hosting.TestSupport.Compiled;
+using ActorCore = Elsa.Actors.Core;
 using Contract = Elsa.Workflows.Engine.Contracts;
 
 namespace Elsa.Workflows.Engine.Hosting.Tests;
@@ -160,15 +161,15 @@ public sealed partial class EnginePublishedExecuteTests
             using var started = await http.SendAsync(request, token);
             Assert.Equal(HttpStatusCode.OK, started.StatusCode);
             var receipt = Assert.IsType<WorkflowExecutionStartDispatchView>(await started.Content.ReadFromJsonAsync<WorkflowExecutionStartDispatchView>(token));
-            var actor = new Contract.ActorRef(Assert.IsType<string>(receipt.WorkflowExecutionId));
+            var actor = new ActorCore.ActorRef(Assert.IsType<string>(receipt.WorkflowExecutionId));
             var reads = await shell.ReadAsync(token);
             Contract.ActorView? view;
             do
             {
                 await Task.Delay(50, token);
                 view = await reads.GetAsync(EmbeddedTenant.Bind(Scope.Value), actor, token);
-            } while (view is null || view.Header.Status == Contract.ActorStatus.Running);
-            Assert.Equal(Contract.ActorStatus.Finished, view.Header.Status);
+            } while (view is null || view.Header.Status == ActorCore.ActorStatus.Running);
+            Assert.Equal(ActorCore.ActorStatus.Finished, view.Header.Status);
             return app.Services.GetRequiredService<EngineShellStorage>();
         }
         finally { await shell.StopAsync(CancellationToken.None); }

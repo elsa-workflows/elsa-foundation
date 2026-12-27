@@ -3,6 +3,7 @@ using Elsa.Workflows.Engine.TestSupport;
 using Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 using Elsa.Workflows.Engine.Persistence.Server;
 using Microsoft.EntityFrameworkCore;
+using ActorCore = Elsa.Actors.Core;
 using Contract = Elsa.Workflows.Engine.Contracts;
 
 namespace Elsa.Workflows.Engine.Model.Checks;
@@ -88,18 +89,18 @@ internal static class ServerRootInboxChecks
 
             var selected = (await reopened.GetAsync(blue, actor, stop))!;
             var operation = new Contract.OperatorCommand(selected.Selection, ThenDelete: true, ExpectedTarget: actor);
-            var applied = await ingress.SendAsync(blue, new Contract.Target.Ref(actor), "retire", Contract.Kinds.Terminate,
+            var applied = await ingress.SendAsync(blue, new Contract.Target.Ref(actor), "retire", ActorCore.Kinds.Terminate,
                 JsonSerializer.Serialize(operation), cancellationToken: stop);
             var current = await reopened.InboxAsync(blue, actor, cancellationToken: stop);
             Check(applied is { Outcome: Contract.AdmissionOutcome.Accepted } && current.Next is not null &&
-                (await reopened.InboxAsync(blue, actor, current.Next, stop)).Items is [{ Id: "retire", Kind: Contract.Kinds.Terminate }],
+                (await reopened.InboxAsync(blue, actor, current.Next, stop)).Items is [{ Id: "retire", Kind: ActorCore.Kinds.Terminate }],
                 "the inbox exposes the admitted operator id and kind without exposing its internal bound selection");
             var deadline = current.AsOf + 15_000;
             var padded = await admission.AdmitRootOperatorAsync(blue.Tenant, actor.Id, "padded", Kinds.Terminate, null,
                 null, stop, selected.Selection, reply: new($"probe-edge| +00{deadline} |probe-registration", deadline));
             var queuedOperator = await reopened.InboxAsync(blue, actor, current.Next, stop);
             Check(padded is { Duplicate: false } && queuedOperator.Next is not null &&
-                (await reopened.InboxAsync(blue, actor, queuedOperator.Next, stop)).Items is [{ Id: "padded", Kind: Contract.Kinds.Terminate }],
+                (await reopened.InboxAsync(blue, actor, queuedOperator.Next, stop)).Items is [{ Id: "padded", Kind: ActorCore.Kinds.Terminate }],
                 "inspection accepts the provider's previously readable padded deadline grammar");
             var futureRow = await db.Messages.AsNoTracking().SingleAsync(row => row.Target == image.Actor.Id && row.Due == future, stop);
             await Drive(successor, async () => await reopened.GetAsync(blue, actor, stop) is null);
@@ -186,14 +187,14 @@ internal static class ServerRootInboxChecks
             throw new InvalidOperationException(description);
         }
 
-        async Task<Contract.ActorRef> Birth(Contract.BoundScope scope, string id)
+        async Task<ActorCore.ActorRef> Birth(Contract.BoundScope scope, string id)
         {
             var accepted = await ingress.SendAsync(scope, new Contract.Target.Start(new(probe.Type, "{}")), id,
-                Contract.Kinds.Start, cancellationToken: stop);
+                ActorCore.Kinds.Start, cancellationToken: stop);
             return accepted.Actor ?? throw new InvalidOperationException("The fixture birth was refused.");
         }
 
-        ValueTask<Contract.Admission> Send(Contract.BoundScope scope, Contract.ActorRef target, string id, string messageKind, string? payload, long due) =>
+        ValueTask<Contract.Admission> Send(Contract.BoundScope scope, ActorCore.ActorRef target, string id, string messageKind, string? payload, long due) =>
             ingress.SendAsync(scope, new Contract.Target.Ref(target), id, messageKind, payload, new(DueAt: due), stop);
 
         async Task<Worker> Own(string node)
@@ -215,7 +216,7 @@ internal static class ServerRootInboxChecks
             }
         }
 
-        async Task<bool> RejectToken(Contract.BoundScope scope, Contract.ActorRef target, Contract.PageToken token)
+        async Task<bool> RejectToken(Contract.BoundScope scope, ActorCore.ActorRef target, Contract.PageToken token)
         {
             try { await read.InboxAsync(scope, target, token, stop); }
             catch (ArgumentException error) when (error.ParamName == "from") { return true; }
@@ -223,19 +224,19 @@ internal static class ServerRootInboxChecks
         }
     }
 
-    private sealed class Probe : Contract.IActorType
+    private sealed class Probe : ActorCore.IActorType
     {
         public string Type => "server-inbox-probe";
-        public bool Withholds(Contract.ActorHeader header) => false;
-        public ValueTask TurnAsync(Contract.IActorTurn turn, CancellationToken cancellationToken)
+        public bool Withholds(ActorCore.ActorHeader header) => false;
+        public ValueTask TurnAsync(ActorCore.IActorTurn turn, CancellationToken cancellationToken)
         {
             turn.State = "{}";
             return default;
         }
-        public ValueTask<object?> ExecuteJobAsync(Contract.IJob job, CancellationToken cancellationToken) => new((object?)null);
-        public Contract.RestorePlan RestoreWaits(Contract.ActorHeader header, string state) => new([], [], []);
-        public long TerminalGrowth(Contract.ActorHeader header, string state) => 0;
-        public bool ProtectsDeletion(Contract.ActorHeader header, string state, long now) => false;
+        public ValueTask<object?> ExecuteJobAsync(ActorCore.IJob job, CancellationToken cancellationToken) => new((object?)null);
+        public ActorCore.RestorePlan RestoreWaits(ActorCore.ActorHeader header, string state) => new([], [], []);
+        public long TerminalGrowth(ActorCore.ActorHeader header, string state) => 0;
+        public bool ProtectsDeletion(ActorCore.ActorHeader header, string state, long now) => false;
     }
 
     private static void Check(bool passed, string description)

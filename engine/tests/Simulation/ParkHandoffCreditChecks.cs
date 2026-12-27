@@ -1,5 +1,6 @@
 using System.Diagnostics.Metrics;
 using Elsa.Workflows.Engine.Persistence.InMemory;
+using ActorCore = Elsa.Actors.Core;
 using Contract = Elsa.Workflows.Engine.Contracts;
 
 namespace Elsa.Workflows.Engine.Simulation;
@@ -32,7 +33,7 @@ internal static partial class ParkHandoffCreditChecks
         var probe = new Probe();
         var scope = ContractScopes.Bind("drain-controls");
         var ingress = new InMemoryIngress(store, new Requests("drain-controls"), "drain-controls",
-            (_, kind) => kind == Contract.Kinds.Recover);
+            (_, kind) => kind == ActorCore.Kinds.Recover);
         var issued = new List<(Message Control, long Serial)>();
         var pages = 0;
         var faultArmed = false;
@@ -63,7 +64,7 @@ internal static partial class ParkHandoffCreditChecks
         });
         var first = MakeWorker("controls-first");
         await using var owner = await Activate(first);
-        var startResult = await ingress.SendAsync(scope, new Contract.Target.Start(new(probe.Type, "")), "birth", Contract.Kinds.Start);
+        var startResult = await ingress.SendAsync(scope, new Contract.Target.Start(new(probe.Type, "")), "birth", ActorCore.Kinds.Start);
         var target = new Contract.Target.Ref(startResult.Actor!.Value);
         var actor = store.FoundationTarget(scope.Tenant, target.Actor.Id)!.Id;
         await Step(first);
@@ -76,7 +77,7 @@ internal static partial class ParkHandoffCreditChecks
         for (var pass = 0; pass < 8 && store.Messages.Values.Count(row => row.KeptBy is not null) != arrivals.Length + 1; pass++)
             await Step(first);
         var selection = (await new ActorList(store, 8).GetAsync(scope, target.Actor))!.Selection;
-        await Send("resume", Contract.Kinds.Recover, Json.Write(new Contract.OperatorCommand(selection)));
+        await Send("resume", ActorCore.Kinds.Recover, Json.Write(new Contract.OperatorCommand(selection)));
         for (var pass = 0; pass < 12 && (pages == 0 || issued.All(entry => entry.Control.Due is null)); pass++)
             await Step(first);
         var atTake = pages == 1 && issued.Any(entry => entry.Control.Due is not null) &&
@@ -157,14 +158,14 @@ internal static partial class ParkHandoffCreditChecks
         var store = new InMemoryStore(1, () => now);
         var scope = ContractScopes.Bind("held-cohort-take");
         var ingress = new InMemoryIngress(store, new Requests("held-cohort-take"), "held-cohort-take",
-            (_, kind) => kind is Contract.Kinds.Recover or Contract.Kinds.Suspend or Contract.Kinds.Resume);
+            (_, kind) => kind is ActorCore.Kinds.Recover or ActorCore.Kinds.Suspend or ActorCore.Kinds.Resume);
         var probe = new Probe { HoldInputs = true };
         var label = secondInput ? "E-8 bounded two-row cohort" : $"E-8 {(suspend ? "suspended" : "running")} cohort";
         string[] inputs = secondInput ? ["held", "held-2"] : ["held"];
         var coldReads = new List<string>();
         var first = Worker("cohort-first", 32);
         await using var owner = (await new DurableHost([first]).ActivateAsync(0))!;
-        var birth = await ingress.SendAsync(scope, new Contract.Target.Start(new(probe.Type, "")), "start", Contract.Kinds.Start);
+        var birth = await ingress.SendAsync(scope, new Contract.Target.Start(new(probe.Type, "")), "start", ActorCore.Kinds.Start);
         var target = new Contract.Target.Ref(birth.Actor!.Value);
         var id = store.FoundationTarget(scope.Tenant, target.Actor.Id)!.Id;
         await Step(first);
@@ -173,7 +174,7 @@ internal static partial class ParkHandoffCreditChecks
         foreach (var input in inputs) await Send(input, "input");
         await Step(first);
         var park = (await new ActorList(store, 8).GetAsync(scope, target.Actor))!.Selection;
-        await Send("recover", Contract.Kinds.Recover, Json.Write(new Contract.OperatorCommand(park)));
+        await Send("recover", ActorCore.Kinds.Recover, Json.Write(new Contract.OperatorCommand(park)));
         await Step(first);
         var opened = Row().ParkRecovery is not null && inputs.All(input => Delivery(input) is { Done: true, KeptBy: ParkKeepReason.Arrived });
         check(opened, $"{label}: Resume opens with its cohort inputs still kept");
@@ -202,7 +203,7 @@ internal static partial class ParkHandoffCreditChecks
 
         if (suspend)
         {
-            await Send("suspend", Contract.Kinds.Suspend);
+            await Send("suspend", ActorCore.Kinds.Suspend);
             await Step(first);
             var suspended = Suspended() && Row().ParkCohort == mark && !held.Done && !late.Done;
             check(suspended, $"{label}: Suspend lands while the held row still carries the mark");
@@ -222,7 +223,7 @@ internal static partial class ParkHandoffCreditChecks
 
         if (suspend)
         {
-            await Send("resume", Contract.Kinds.Resume);
+            await Send("resume", ActorCore.Kinds.Resume);
             for (var pass = 0; pass < 12 && Suspended(); pass++) await Step(cold);
             var resumed = !Suspended() && Row().ParkCohort == mark && probe.HandedHere.Count == 0 && !late.Done && !held.Done;
             check(resumed, $"{label}: Resume bypasses the unavailable cohort without consuming either input (suspended {Suspended()})");
@@ -278,7 +279,7 @@ internal static partial class ParkHandoffCreditChecks
         var now = initial;
         var store = new InMemoryStore(1, () => now);
         var scope = ContractScopes.Bind("drain-credit");
-        var edge = new InMemoryIngress(store, new Requests("drain-credit"), "drain-credit", (_, kind) => kind == Contract.Kinds.Recover);
+        var edge = new InMemoryIngress(store, new Requests("drain-credit"), "drain-credit", (_, kind) => kind == ActorCore.Kinds.Recover);
         var probe = new Probe { HoldInputs = keepHeld };
         var measurements = new DrainMeasurements();
         using var meter = measurements.Listen();
@@ -292,7 +293,7 @@ internal static partial class ParkHandoffCreditChecks
         Contract.Target.Ref? neighbourTarget = null;
         var worker = MakeWorker("first");
         await using var owner = (await new DurableHost([worker]).ActivateAsync(0))!;
-        var birth = await edge.SendAsync(scope, new Contract.Target.Start(new(probe.Type, "")), "start", Contract.Kinds.Start);
+        var birth = await edge.SendAsync(scope, new Contract.Target.Start(new(probe.Type, "")), "start", ActorCore.Kinds.Start);
         var target = new Contract.Target.Ref(birth.Actor!.Value);
         var actor = store.FoundationTarget(scope.Tenant, target.Actor.Id)!.Id;
         await Step();
@@ -309,13 +310,13 @@ internal static partial class ParkHandoffCreditChecks
         }
         for (var pass = 0; pass < 5 && Kept() != arrivalCount + 1; pass++) await Step();
         var parked = (await new ActorList(store, 10).GetAsync(scope, target.Actor))!.Selection!;
-        await Send("recover", Contract.Kinds.Recover, Json.Write(new Contract.OperatorCommand(parked, Contract.RecoverMode.Resume)));
+        await Send("recover", ActorCore.Kinds.Recover, Json.Write(new Contract.OperatorCommand(parked, Contract.RecoverMode.Resume)));
         for (var pass = 0; pass < 5 && Row().ParkRecovery is null; pass++) await Step();
         var opened = Row().ParkRecovery is { Restored: 0, Gate: null } && Kept() == arrivalCount + 1;
         check(opened, $"HC-1 a real {(large ? "byte" : "row")} drain opens with its backlog kept");
         if (!opened) return;
 
-        var other = await edge.SendAsync(scope, new Contract.Target.Start(new(probe.Type, "")), "neighbour-start", Contract.Kinds.Start);
+        var other = await edge.SendAsync(scope, new Contract.Target.Start(new(probe.Type, "")), "neighbour-start", ActorCore.Kinds.Start);
         neighbourTarget = new Contract.Target.Ref(other.Actor!.Value);
         neighbour = store.FoundationTarget(scope.Tenant, other.Actor.Value.Id)!.Id;
         await Step();
@@ -489,7 +490,7 @@ internal static partial class ParkHandoffCreditChecks
         var probe = new Probe();
         var scope = ContractScopes.Bind("drain-credit-cut");
         var ingress = new InMemoryIngress(store, new Requests("drain-credit-cut"), "drain-credit-cut",
-            (_, kind) => kind is Contract.Kinds.Recover or Contract.Kinds.Suspend or Contract.Kinds.Resume);
+            (_, kind) => kind is ActorCore.Kinds.Recover or ActorCore.Kinds.Suspend or ActorCore.Kinds.Resume);
         var faultArmed = false;
         var lost = false;
         var proposed = 0;
@@ -506,7 +507,7 @@ internal static partial class ParkHandoffCreditChecks
         });
         var worker = Owner();
         await using var first = await Activate(worker);
-        var born = await ingress.SendAsync(scope, new Contract.Target.Start(new(probe.Type, "")), "start", Contract.Kinds.Start);
+        var born = await ingress.SendAsync(scope, new Contract.Target.Start(new(probe.Type, "")), "start", ActorCore.Kinds.Start);
         var target = new Contract.Target.Ref(born.Actor!.Value);
         var actor = store.FoundationTarget(scope.Tenant, target.Actor.Id)!.Id;
         await Step(worker);
@@ -518,7 +519,7 @@ internal static partial class ParkHandoffCreditChecks
         for (var pass = 0; pass < 5 && store.Messages.Values.Count(row => row.KeptBy is not null) != arrivals.Length + 1; pass++)
             await Step(worker);
         var selection = (await new ActorList(store, 5).GetAsync(scope, target.Actor))!.Selection!;
-        await Send("recover", Contract.Kinds.Recover, Json.Write(new Contract.OperatorCommand(selection)));
+        await Send("recover", ActorCore.Kinds.Recover, Json.Write(new Contract.OperatorCommand(selection)));
         await Step(worker);
         await Step(worker);
         check(Row().ParkRecovery?.Restored == limit - 1 && Applied(Row()) == 0, "HC-2 the interruption fixture restores the first page before model entry");
@@ -526,7 +527,7 @@ internal static partial class ParkHandoffCreditChecks
 
         if (loseAfter is null)
         {
-            await Send("suspend", Contract.Kinds.Suspend);
+            await Send("suspend", ActorCore.Kinds.Suspend);
             for (var pass = 0; pass < 4 && !Suspended(); pass++) await Step(worker);
             var frozen = Row().ParkRecovery?.Restored;
             var withheld = Suspended() && frozen == limit - 1 && Applied(Row()) == 0;
@@ -537,7 +538,7 @@ internal static partial class ParkHandoffCreditChecks
                 withheld &= Row().ParkRecovery?.Restored == frozen && Applied(Row()) == 0 && Suspended();
             }
             check(withheld, "HC-2 suspension stops the page cursor and model through four due controls");
-            await Send("resume", Contract.Kinds.Resume);
+            await Send("resume", ActorCore.Kinds.Resume);
             await Complete(worker);
         }
         else
@@ -608,10 +609,10 @@ internal static partial class ParkHandoffCreditChecks
         var scope = ContractScopes.Bind("drain-credit-runner");
         var probe = new Probe { KeepsJob = true };
         var scheduler = new HeldScheduler();
-        var edge = new InMemoryIngress(store, new Requests("drain-credit-runner"), "drain-credit-runner", (_, kind) => kind == Contract.Kinds.Recover);
+        var edge = new InMemoryIngress(store, new Requests("drain-credit-runner"), "drain-credit-runner", (_, kind) => kind == ActorCore.Kinds.Recover);
         var first = Owner("drain-credit-before-park");
         await using var initialOwner = await Activate(first);
-        var born = await edge.SendAsync(scope, new Contract.Target.Start(new(probe.Type, "")), "start", Contract.Kinds.Start);
+        var born = await edge.SendAsync(scope, new Contract.Target.Start(new(probe.Type, "")), "start", ActorCore.Kinds.Start);
         var target = new Contract.Target.Ref(born.Actor!.Value);
         var actor = store.FoundationTarget(scope.Tenant, target.Actor.Id)!.Id;
         await Step(first);
@@ -636,7 +637,7 @@ internal static partial class ParkHandoffCreditChecks
         await Step(worker);
         var selection = (await new ActorList(store, 5).GetAsync(scope, target.Actor))!.Selection!;
         var handle = store.SealFoundationKeptHandle(scope.Tenant, target.Actor.Id, key)!;
-        await Send("recover", Contract.Kinds.Recover, Json.Write(new Contract.OperatorCommand(selection, Contract.RecoverMode.Retry, [handle])));
+        await Send("recover", ActorCore.Kinds.Recover, Json.Write(new Contract.OperatorCommand(selection, Contract.RecoverMode.Retry, [handle])));
         for (var pass = 0; pass < 8 && Row().ParkRecovery?.Restored != limit; pass++) await Step(worker);
         var firstPage = Row().ParkRecovery;
         var waiting = firstPage?.Restored == limit && store.Messages[key] is { Done: false, KeptBy: null };
@@ -714,7 +715,7 @@ internal static partial class ParkHandoffCreditChecks
             values.TryGetValue(($"elsa.engine.drain.{name}", aggregate), out var measured) && measured == expected;
     }
 
-    private sealed class Probe : Contract.IActorType
+    private sealed class Probe : ActorCore.IActorType
     {
         public string Type => "handoff-credit";
         internal bool HoldInputs { get; set; }
@@ -725,23 +726,23 @@ internal static partial class ParkHandoffCreditChecks
         internal int JobResults { get; private set; }
         internal HashSet<string> HandedHere { get; } = new(StringComparer.Ordinal);
 
-        public ValueTask TurnAsync(Contract.IActorTurn turn, CancellationToken cancellationToken)
+        public ValueTask TurnAsync(ActorCore.IActorTurn turn, CancellationToken cancellationToken)
         {
             var order = turn.State is null ? [] : Json.Read<List<string>>(turn.State);
             var releasesHeld = turn.Inbox.Any(message => message.Kind == "release-held");
             foreach (var message in turn.Inbox)
             {
-                if (message.Kind == "fault" || FaultOnSuspend && message.Kind == Contract.Kinds.Suspend)
+                if (message.Kind == "fault" || FaultOnSuspend && message.Kind == ActorCore.Kinds.Suspend)
                     throw new InvalidOperationException("Park the drain-credit fixture.");
-                if (message.Kind is Contract.Kinds.Suspend or Contract.Kinds.Resume)
-                    turn.SetHeader(message.Kind == Contract.Kinds.Suspend ? "suspended" : "", turn.Header.Labels);
+                if (message.Kind is ActorCore.Kinds.Suspend or ActorCore.Kinds.Resume)
+                    turn.SetHeader(message.Kind == ActorCore.Kinds.Suspend ? "suspended" : "", turn.Header.Labels);
                 if (message.Kind == "arm") turn.StartJob("credit-job");
-                if (message.Kind == Contract.Kinds.JobFinished) JobResults++;
+                if (message.Kind == ActorCore.Kinds.JobFinished) JobResults++;
                 if (message.Kind == "tick") { order.Add(message.Id); continue; }
                 if (message.Kind == "release-held")
                 {
                     order.Add(message.Id);
-                    turn.End(Contract.ActorStatus.Finished);
+                    turn.End(ActorCore.ActorStatus.Finished);
                     continue;
                 }
                 if (message.Kind != "input") continue;
@@ -753,15 +754,15 @@ internal static partial class ParkHandoffCreditChecks
             return default;
         }
 
-        public ValueTask<object?> ExecuteJobAsync(Contract.IJob job, CancellationToken cancellationToken)
+        public ValueTask<object?> ExecuteJobAsync(ActorCore.IJob job, CancellationToken cancellationToken)
         {
             JobEntries++;
             return new((object?)null);
         }
-        public Contract.RestorePlan RestoreWaits(Contract.ActorHeader header, string state) =>
+        public ActorCore.RestorePlan RestoreWaits(ActorCore.ActorHeader header, string state) =>
             new([], KeepsJob ? [new("credit-job", null)] : [], []);
-        public bool Withholds(Contract.ActorHeader header) => header.TypeData == "suspended";
-        public long TerminalGrowth(Contract.ActorHeader header, string state) => 0;
-        public bool ProtectsDeletion(Contract.ActorHeader header, string state, long now) => false;
+        public bool Withholds(ActorCore.ActorHeader header) => header.TypeData == "suspended";
+        public long TerminalGrowth(ActorCore.ActorHeader header, string state) => 0;
+        public bool ProtectsDeletion(ActorCore.ActorHeader header, string state, long now) => false;
     }
 }

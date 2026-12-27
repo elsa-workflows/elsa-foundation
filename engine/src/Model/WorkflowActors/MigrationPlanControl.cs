@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using Elsa.Actors.Core;
 using Elsa.Workflows.Engine.Contracts;
 
 namespace Elsa.Workflows.Engine.Model.WorkflowActors;

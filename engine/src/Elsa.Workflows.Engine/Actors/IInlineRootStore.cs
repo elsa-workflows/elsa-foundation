@@ -1,5 +1,6 @@
 using Elsa.Workflows.Engine.Durable;
 using Elsa.Workflows.Engine.Partitions;
+using ActorCore = Elsa.Actors.Core;
 using Contract = Elsa.Workflows.Engine.Contracts;
 
 namespace Elsa.Workflows.Engine.Actors;
@@ -17,6 +18,6 @@ internal interface IInlineRootStore
         ProtectInlineCommitAsync? atomicPrimary, CommitGroup? commitGroup);
 
     /// <summary>Gives an exact start to the owner's worker. Null when the worker cannot take it now.</summary>
-    (Contract.ActorRef Reference, Task<InlineRootResult> Outcome)? QueueInlineRoot(Worker worker, string operationId, StartSpec start,
+    (ActorCore.ActorRef Reference, Task<InlineRootResult> Outcome)? QueueInlineRoot(Worker worker, string operationId, StartSpec start,
         object material, Action<InstanceRef>? wake, Contract.BoundScope? selectedScope, HeldRootRequest? held);
 }

@@ -1,4 +1,5 @@
 using Elsa.Workflows.Engine.Persistence.InMemory;
+using ActorCore = Elsa.Actors.Core;
 using Contract = Elsa.Workflows.Engine.Contracts;
 
 namespace Elsa.Workflows.Engine.Simulation;
@@ -88,9 +89,9 @@ internal static class EventByteBudgetChecks
         check(probe.Waits.SequenceEqual(Enumerable.Range(0, count).Select(Wait)) && probe.ExactPayload && peerAdvanced,
             $"BA-1 {tag}: the cold owner delivers each full payload and wait once while another tenant progresses");
 
-        async Task<Contract.ActorRef> Start(Contract.BoundScope scope, string name)
+        async Task<ActorCore.ActorRef> Start(Contract.BoundScope scope, string name)
         {
-            var accepted = await ingress.SendAsync(scope, new Contract.Target.Start(new(probe.Type, name)), name, Contract.Kinds.Start);
+            var accepted = await ingress.SendAsync(scope, new Contract.Target.Start(new(probe.Type, name)), name, ActorCore.Kinds.Start);
             return accepted.Actor ?? throw new InvalidOperationException($"Cannot start {name}.");
         }
 
@@ -103,7 +104,7 @@ internal static class EventByteBudgetChecks
         var store = new InMemoryStore(1, () => now);
         var tenant = ContractScopes.Bind("wide-meet");
         var requests = new Requests("meet-byte-budget");
-        var ingress = new InMemoryIngress(store, requests, "meet-byte-budget", (_, kind) => kind == Contract.Kinds.Recover);
+        var ingress = new InMemoryIngress(store, requests, "meet-byte-budget", (_, kind) => kind == ActorCore.Kinds.Recover);
         var events = new EventIngress(store, requests, "meet-byte-budget");
         var received = new HashSet<InboxKey>();
         var pages = new List<int>();
@@ -129,7 +130,7 @@ internal static class EventByteBudgetChecks
         Worker Owner(string node) => new(node, 0, wire, type, new WorkerOptions { Monotonic = () => now - start });
         var first = Owner("meet-byte-first");
         await using var owner = (await new DurableHost([first]).ActivateAsync(0))!;
-        var birth = await ingress.SendAsync(tenant, new Contract.Target.Start(new(probe.Type, "catch-up")), "birth", Contract.Kinds.Start);
+        var birth = await ingress.SendAsync(tenant, new Contract.Target.Start(new(probe.Type, "catch-up")), "birth", ActorCore.Kinds.Start);
         var target = new Contract.Target.Ref(birth.Actor!.Value);
         for (var pass = 0; pass < 6; pass++) await Step(owner);
         await ingress.SendAsync(tenant, target, "fault", "park");
@@ -146,7 +147,7 @@ internal static class EventByteBudgetChecks
         if (!staged) return;
 
         tracking = true;
-        await ingress.SendAsync(tenant, target, "resume", Contract.Kinds.Recover,
+        await ingress.SendAsync(tenant, target, "resume", ActorCore.Kinds.Recover,
             Json.Write(new Contract.OperatorCommand(parked.Selection)));
         for (var pass = 0; pass < 12 && !lost; pass++) await Step(owner);
         var firstLanded = lost && !first.Owns && pages.SequenceEqual([1]);
@@ -175,7 +176,7 @@ internal static class EventByteBudgetChecks
 
     private static string Wait(int index) => $"w-{index:D3}";
 
-    private sealed class Probe : Contract.IActorType
+    private sealed class Probe : ActorCore.IActorType
     {
         public string Type => "event-byte-budget";
         internal List<string> Waits { get; } = [];
@@ -183,15 +184,15 @@ internal static class EventByteBudgetChecks
         internal bool ExactPayload { get; private set; } = true;
         internal bool Peer { get; private set; }
 
-        public ValueTask TurnAsync(Contract.IActorTurn turn, CancellationToken cancellationToken)
+        public ValueTask TurnAsync(ActorCore.IActorTurn turn, CancellationToken cancellationToken)
         {
             foreach (var message in turn.Inbox)
                 switch (message)
                 {
-                    case { Kind: Contract.Kinds.Start } when turn.Header.TypeData == "subscriber":
+                    case { Kind: ActorCore.Kinds.Start } when turn.Header.TypeData == "subscriber":
                         for (var i = 0; i < InMemoryStore.ParkPageLimit; i++) turn.Subscribe("wide", Wait(i));
                         break;
-                    case { Kind: Contract.Kinds.Start } when turn.Header.TypeData == "catch-up":
+                    case { Kind: ActorCore.Kinds.Start } when turn.Header.TypeData == "catch-up":
                         turn.Subscribe("history", "restored", keep: true);
                         break;
                     case { Kind: "park" }:
@@ -213,11 +214,11 @@ internal static class EventByteBudgetChecks
             return ValueTask.CompletedTask;
         }
 
-        public ValueTask<object?> ExecuteJobAsync(Contract.IJob job, CancellationToken cancellationToken) => new((object?)null);
-        public Contract.RestorePlan RestoreWaits(Contract.ActorHeader header, string state) =>
+        public ValueTask<object?> ExecuteJobAsync(ActorCore.IJob job, CancellationToken cancellationToken) => new((object?)null);
+        public ActorCore.RestorePlan RestoreWaits(ActorCore.ActorHeader header, string state) =>
             new([], [], header.TypeData == "catch-up" ? [new("history", "restored", true)] : []);
-        public bool Withholds(Contract.ActorHeader header) => false;
-        public long TerminalGrowth(Contract.ActorHeader header, string state) => 0;
-        public bool ProtectsDeletion(Contract.ActorHeader header, string state, long now) => false;
+        public bool Withholds(ActorCore.ActorHeader header) => false;
+        public long TerminalGrowth(ActorCore.ActorHeader header, string state) => 0;
+        public bool ProtectsDeletion(ActorCore.ActorHeader header, string state, long now) => false;
     }
 }

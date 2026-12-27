@@ -1,7 +1,7 @@
 using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Serialization;
-using Elsa.Workflows.Engine.Contracts;
+using Elsa.Actors.Core;
 
 namespace Elsa.Workflows.Engine.Model.WorkflowActors;
 

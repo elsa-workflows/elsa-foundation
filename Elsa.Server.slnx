@@ -114,6 +114,10 @@
     <Project Path="foundation/Api/tests/Compatibility/Testing/Elsa.Api.Compatibility.Testing.csproj" />
     <Project Path="foundation/Api/tests/Compatibility/Tests/Elsa.Api.Compatibility.Testing.Tests.csproj" />
   </Folder>
+  <Folder Name="/foundation/Actors/" />
+  <Folder Name="/foundation/Actors/src/">
+    <Project Path="foundation/Actors/src/Core/Elsa.Actors.Core.csproj" />
+  </Folder>
   <Folder Name="/foundation/Cluster/" />
   <Folder Name="/foundation/Cluster/src/">
     <Project Path="foundation/Cluster/src/Core/Elsa.Cluster.Core.csproj" />

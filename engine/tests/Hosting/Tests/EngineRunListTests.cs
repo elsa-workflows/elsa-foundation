@@ -33,6 +33,7 @@ using Elsa.Workflows.Runtime.Api;
 using Elsa.Workflows.Runtime.Services.Executables;
 using Elsa.Workflows.Runtime.Services.Values;
 using Elsa.Workflows.Runtime.Services.Recovery;
+using Elsa.Actors.Core;
 using Elsa.Workflows.Engine.Contracts;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Builder;
@@ -142,7 +143,7 @@ public sealed class EngineRunListTests
     }
 
     private static ActorView Run(string id, ActorStatus status, string workflow, string definition, long? startedAt, long? endedAt = null,
-        bool suspended = false, string? subStatus = null, Elsa.Workflows.Engine.Contracts.History history = Elsa.Workflows.Engine.Contracts.History.Full,
+        bool suspended = false, string? subStatus = null, Elsa.Actors.Core.History history = Elsa.Actors.Core.History.Full,
         Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowPublishedStart? published = null)
     {
         var typeData = System.Text.Json.JsonSerializer.Serialize(new Dictionary<string, object?>
@@ -684,7 +685,7 @@ public sealed class EngineRunListTests
         var loop = Node("loop", Types.For, [Literal("Start", 0, "Int32"), Literal("End", 2, "Int32")], Structure("elsa.for.structure", new { body = "workflow-write" }),
             [Slot("For.Body", SetOutput("workflow-write", "workflow", Literal("value", 42, "Int32")))]);
         var typed = await NativeTurn.StartAsync(MapShipped(Executable(Sequence("root", graph, loop))), new FixtureNativeOptions { UseStructuralJournal = true });
-        Assert.Equal(Elsa.Workflows.Engine.Contracts.ActorStatus.Finished, typed.Status);
+        Assert.Equal(Elsa.Actors.Core.ActorStatus.Finished, typed.Status);
         Assert.Equal(21, (int?)typed.Native.Results["graph"]?["local"]);
         Assert.Equal(42, (int?)typed.Output?["workflow"]);
 
@@ -1166,7 +1167,7 @@ public sealed class EngineRunListTests
         var journal = new Dictionary<string, JournalEntry[]> { ["run-1"] = entries, ["minimal"] = entries };
         var reads = new Reads(Run("run-1", ActorStatus.Running, "orders@1", "orders", 1_000),
             Run("minimal", ActorStatus.Finished, "orders@1", "orders", 1_000, 1_500,
-            history: Elsa.Workflows.Engine.Contracts.History.Minimal))
+            history: Elsa.Actors.Core.History.Minimal))
         {
             Journal = journal
         };

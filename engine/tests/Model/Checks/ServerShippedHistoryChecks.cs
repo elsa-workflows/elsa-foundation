@@ -4,6 +4,7 @@ using System.Text.Json;
 using Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 using Elsa.Workflows.Engine.Model.WorkflowActors;
 using Microsoft.EntityFrameworkCore;
+using ActorCore = Elsa.Actors.Core;
 using Contract = Elsa.Workflows.Engine.Contracts;
 using PublicActor = Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor;
 
@@ -63,7 +64,7 @@ internal static class ServerShippedHistoryChecks
             """).SingleAsync(stop), "a run that finishes writes its terminal clock, journal and list row in one transaction");
 
         var selection = (await reads.GetAsync(tenant, target, stop))!.Selection;
-        Check((await ingress.SendAsync(tenant, new Contract.Target.Ref(target), "delete-retired", Contract.Kinds.Delete,
+        Check((await ingress.SendAsync(tenant, new Contract.Target.Ref(target), "delete-retired", ActorCore.Kinds.Delete,
             JsonSerializer.Serialize(new Contract.OperatorCommand(selection)), cancellationToken: stop)).Outcome == Contract.AdmissionOutcome.Accepted,
             "a selected Delete of the finished root is admitted");
         var command = (await admission.ReadDueRootOperatorAsync(tenant.Tenant, target.Id, stop))!;
@@ -122,7 +123,7 @@ internal static class ServerShippedHistoryChecks
         async Task<string[]> Listed() => [.. (await cold.ReadRootActorListAsync(tenant.Tenant, new(type), default, 10, stop)).Items
             .Select(item => item.Reference).Order(StringComparer.Ordinal)];
 
-        Task<long> StoredRows(Contract.ActorRef root) => StoredRunData.CountAsync(db, tenant.Tenant, root.Id, stop);
+        Task<long> StoredRows(ActorCore.ActorRef root) => StoredRunData.CountAsync(db, tenant.Tenant, root.Id, stop);
 
         async Task<IScopeActivation> Own(string node)
         {
@@ -133,7 +134,7 @@ internal static class ServerShippedHistoryChecks
             return await host.ActivateAsync(0, stop) ?? throw new InvalidOperationException("The fixture owner could not take its partition.");
         }
 
-        async Task<EfStore.RootImage> Drive(IScopeActivation owner, Contract.ActorRef reference)
+        async Task<EfStore.RootImage> Drive(IScopeActivation owner, ActorCore.ActorRef reference)
         {
             for (var turn = 0; turn < 50; turn++)
             {

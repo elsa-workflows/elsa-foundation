@@ -1,4 +1,5 @@
 using Elsa.Workflows.Engine.Durable;
+using ActorCore = Elsa.Actors.Core;
 using Contract = Elsa.Workflows.Engine.Contracts;
 
 namespace Elsa.Workflows.Engine.Actors;
@@ -10,7 +11,7 @@ internal sealed class BoundProtectedRootStarts(string actorType,
     Func<string, StartSpec, CancellationToken, CancellationToken, Task<Contract.Admission?>> admit,
     Func<string, CancellationToken, Task<string?>> readBirthFingerprint) : IProtectedRootStarts
 {
-    public async ValueTask<Contract.Admission> StartAsync(string operationId, Contract.StartSpec spec,
+    public async ValueTask<Contract.Admission> StartAsync(string operationId, ActorCore.StartSpec spec,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(operationId);

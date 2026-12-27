@@ -2,12 +2,13 @@ using Elsa.Workflows.Engine.Durable;
 using Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 using Elsa.Workflows.Engine.Actors;
 using Microsoft.EntityFrameworkCore;
+using ActorCore = Elsa.Actors.Core;
 using Contract = Elsa.Workflows.Engine.Contracts;
 
 namespace Elsa.Workflows.Engine.Model.Checks;
 
 /// <summary>The retention sweep of one store: which ended runs a page deletes, and what it leaves behind.</summary>
-internal sealed class RetentionSweepChecks(Contract.IActorRetentionPolicies policies, Contract.IActorType actor, Contract.BoundScope scope,
+internal sealed class RetentionSweepChecks(Contract.IActorRetentionPolicies policies, ActorCore.IActorType actor, Contract.BoundScope scope,
     Func<EngineDb> open, CancellationToken token)
 {
     // What keeps an ended run. Each entry puts it there and takes it away again.
@@ -55,7 +56,7 @@ internal sealed class RetentionSweepChecks(Contract.IActorRetentionPolicies poli
     }
 
     /// <summary>A run is kept while it still has something to do, and deleted once it has not.</summary>
-    internal async Task CheckLeftoversAsync(Contract.ActorRef run)
+    internal async Task CheckLeftoversAsync(ActorCore.ActorRef run)
     {
         await using var db = open();
         var id = await ReadActorAsync(db, run);
@@ -70,7 +71,7 @@ internal sealed class RetentionSweepChecks(Contract.IActorRetentionPolicies poli
     }
 
     /// <summary>Two hosts sweep at once. Every run is deleted once.</summary>
-    internal async Task CheckTwoHostsAsync(IReadOnlyList<Contract.ActorRef> runs)
+    internal async Task CheckTwoHostsAsync(IReadOnlyList<ActorCore.ActorRef> runs)
     {
         var sweeps = await Task.WhenAll(Task.Run(() => SweepAsync(2), token), Task.Run(() => SweepAsync(2), token));
         var rest = await SweepAsync();
@@ -82,7 +83,7 @@ internal sealed class RetentionSweepChecks(Contract.IActorRetentionPolicies poli
     /// The row that says a run is deleted answers late questions about it for a week. Then <paramref name="store"/> removes the
     /// run's last rows, once no child needs them.
     /// </summary>
-    internal async Task CheckExpiryAsync(IWorkerStore store, Contract.ActorRef run)
+    internal async Task CheckExpiryAsync(IWorkerStore store, ActorCore.ActorRef run)
     {
         await using var db = open();
         var actor = await ReadActorAsync(db, run);
@@ -119,7 +120,7 @@ internal sealed class RetentionSweepChecks(Contract.IActorRetentionPolicies poli
     }
 
     /// <summary>The last rows of a run that a schedule started go too, once the runs that came from it are deleted.</summary>
-    internal async Task CheckScheduledAsync(IWorkerStore store, Contract.ActorRef run)
+    internal async Task CheckScheduledAsync(IWorkerStore store, ActorCore.ActorRef run)
     {
         await using var db = open();
         var actor = await ReadActorAsync(db, run);
@@ -150,7 +151,7 @@ internal sealed class RetentionSweepChecks(Contract.IActorRetentionPolicies poli
             WHERE "Id" = {actor} AND "KeepUntil" IS NOT NULL
             """, token) == 1, $"the fixture lets a {name} pass");
 
-    private Task<long> CountLastRowsAsync(EngineDb db, Contract.ActorRef run, string actor) =>
+    private Task<long> CountLastRowsAsync(EngineDb db, ActorCore.ActorRef run, string actor) =>
         db.Database.SqlQuery<long>($"""
             SELECT (SELECT count(*) FROM "elsa_engine_root" WHERE "Reference" = {run.Id})
                 + (SELECT count(*) FROM "elsa_engine_actor" WHERE "Id" = {actor})
@@ -159,20 +160,20 @@ internal sealed class RetentionSweepChecks(Contract.IActorRetentionPolicies poli
                 + (SELECT count(*) FROM "elsa_engine_journal" WHERE "Actor" = {actor}) AS "Value"
             """).SingleAsync(token);
 
-    internal async Task RequireDeletedAsync(Contract.ActorRef run)
+    internal async Task RequireDeletedAsync(ActorCore.ActorRef run)
     {
         await using var db = open();
         Require(await IsRetiredAsync(db, run) && await StoredRunData.CountAsync(db, scope.Tenant, run.Id, token) == 0,
             "a deleted run keeps only the row that says so");
     }
 
-    internal async Task<bool> IsRetiredAsync(EngineDb db, Contract.ActorRef run)
+    internal async Task<bool> IsRetiredAsync(EngineDb db, ActorCore.ActorRef run)
     {
         var id = await ReadActorAsync(db, run);
         return await db.Instances.AsNoTracking().Where(row => row.Id == id).Select(row => row.Retired).SingleAsync(token);
     }
 
-    private Task<string> ReadActorAsync(EngineDb db, Contract.ActorRef run) =>
+    private Task<string> ReadActorAsync(EngineDb db, ActorCore.ActorRef run) =>
         db.Database.SqlQuery<string>($"""
             SELECT "Actor" AS "Value" FROM "elsa_engine_root" WHERE "Tenant" = {scope.Tenant} AND "Reference" = {run.Id}
             """).SingleAsync(token);

@@ -6,6 +6,7 @@ using Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 using Elsa.Workflows.Engine.Persistence.Server;
 using Elsa.Workflows.Engine.Persistence.Sqlite;
 using Microsoft.EntityFrameworkCore;
+using ActorCore = Elsa.Actors.Core;
 using Contract = Elsa.Workflows.Engine.Contracts;
 
 namespace Elsa.Workflows.Engine.Model.Checks;
@@ -20,13 +21,13 @@ internal static class ProductStore
         ServerHosting.CreateContext(options, Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor.ActorType);
 
     /// <summary>Binds a new owner and returns the adapter its worker runs <paramref name="actor"/> through.</summary>
-    internal static async Task<ActorAdapter> BindOwnerAsync(EfStore store, Contract.IActorType actor, CancellationToken token)
+    internal static async Task<ActorAdapter> BindOwnerAsync(EfStore store, ActorCore.IActorType actor, CancellationToken token)
     {
         await store.PrepareOwnerAsync(token);
         return Adapter(store, store.BindWorkerNode(), actor);
     }
 
-    internal static ActorAdapter Adapter(EfStore store, EfStore.OwnerBinding owner, Contract.IActorType actor) =>
+    internal static ActorAdapter Adapter(EfStore store, EfStore.OwnerBinding owner, ActorCore.IActorType actor) =>
         new(store.WorkerHeaders(owner), actor, store.RootSelfIssuer, store.RootJobHandle,
             rootTimedJobClock: store.ReadRootTimedJobPublicationTimeAsync, rootHeldReplies: true,
             rootTerminalOutputLimit: EfStore.RootContentBytes);
@@ -75,8 +76,8 @@ internal static class ProductStore
         new(store, await new RootAdmission(open, TimeSpan.Zero).OpenJournalCursorAsync(token), pageSize);
 
     /// <summary>Public ingress of an installed store whose caller may use the authorized operator commands.</summary>
-    internal static ServerRootIngress OpenIngress(Func<EngineDb> open, string actorType, Func<Contract.BoundScope, Contract.ActorRef, bool> authorizeTerminate,
-        Func<Contract.BoundScope, Contract.ActorRef, bool>? authorizeDelete = null, (Requests Requests, string Node, Func<long> Clock)? heldOperators = null) =>
+    internal static ServerRootIngress OpenIngress(Func<EngineDb> open, string actorType, Func<Contract.BoundScope, ActorCore.ActorRef, bool> authorizeTerminate,
+        Func<Contract.BoundScope, ActorCore.ActorRef, bool>? authorizeDelete = null, (Requests Requests, string Node, Func<long> Clock)? heldOperators = null) =>
         new(new(open, TimeSpan.FromHours(1)), actorType, authorizeTerminate, authorizeDelete, heldOperators);
 
     /// <summary>The text of a journal entry that holds a string, or an empty string for any other entry.</summary>

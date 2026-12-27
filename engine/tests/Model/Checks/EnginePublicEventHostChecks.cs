@@ -2,6 +2,7 @@ using Elsa.Workflows.Engine.TestSupport;
 using Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 using Elsa.Workflows.Engine.Persistence.Server;
 using Microsoft.EntityFrameworkCore;
+using ActorCore = Elsa.Actors.Core;
 using Contract = Elsa.Workflows.Engine.Contracts;
 
 namespace Elsa.Workflows.Engine.Model.Checks;
@@ -29,7 +30,7 @@ internal static partial class EngineAuthoredEventChecks
             await using (owner)
             {
                 var live = await ingress.SendAsync(scope, new Contract.Target.Start(new(model.Type, "live-waiter", "fixture")),
-                    "waiter", Contract.Kinds.Start, cancellationToken: token);
+                    "waiter", ActorCore.Kinds.Start, cancellationToken: token);
                 Check(live is { Outcome: Contract.AdmissionOutcome.Accepted, Actor: not null }, "the fixture has a durable live waiter");
                 await using (var db = open())
                     while (!await db.Subscriptions.AnyAsync(item => item.Key == scope.Tenant + "_" + PublicEventActor.Key &&
@@ -37,7 +38,7 @@ internal static partial class EngineAuthoredEventChecks
                         await Task.Delay(25, token);
 
                 var liveReply = await RequestAsync(PublicEventActor.Key, "live", "live item", ambient, singleWait: true);
-                Check(liveReply is { Status: Contract.ActorStatus.Finished, Error: null } && liveReply.Actor == live.Actor,
+                Check(liveReply is { Status: ActorCore.ActorStatus.Finished, Error: null } && liveReply.Actor == live.Actor,
                     "the Event host returns the exact actor that answered a request for one live wait");
                 Check(liveAmbient.Task.IsCompletedSuccessfully && ReferenceEquals(liveAmbient.Task.Result, ambient),
                     "the live Event actor receives the caller's exact nonnull Ambient object");
@@ -50,7 +51,7 @@ internal static partial class EngineAuthoredEventChecks
 
                 for (var index = 0; index < 2; index++)
                     Check((await ingress.SendAsync(scope, new Contract.Target.Start(new(model.Type, "live-waiter", "fixture")),
-                        $"ambiguous-{index}", Contract.Kinds.Start, cancellationToken: token)).Outcome == Contract.AdmissionOutcome.Accepted,
+                        $"ambiguous-{index}", ActorCore.Kinds.Start, cancellationToken: token)).Outcome == Contract.AdmissionOutcome.Accepted,
                         "the ambiguous request fixture has two admitted actors");
                 await using (var db = open())
                 {
@@ -107,7 +108,7 @@ internal static partial class EngineAuthoredEventChecks
             {
                 await using var db = open();
                 var now = await EngineDialect.For(db).ReadTimeAsync(db, token);
-                return await ingress.RequestAsync(scope, new Contract.Target.Event(key) { SingleWait = singleWait }, id, Contract.Kinds.Event, item, null,
+                return await ingress.RequestAsync(scope, new Contract.Target.Event(key) { SingleWait = singleWait }, id, ActorCore.Kinds.Event, item, null,
                     new(callerAmbient, now + 6000), token);
             }
         }

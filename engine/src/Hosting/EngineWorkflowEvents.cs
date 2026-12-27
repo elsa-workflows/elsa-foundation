@@ -6,6 +6,7 @@ using Elsa.Workflows.Engine.Actors;
 using Elsa.Workflows.Engine.Model;
 using Elsa.Workflows.Engine.Model.WorkflowActors;
 using Elsa.Activities;
+using ActorCore = Elsa.Actors.Core;
 using Contract = Elsa.Workflows.Engine.Contracts;
 
 namespace Elsa.Workflows.Engine.Hosting;
@@ -19,7 +20,7 @@ internal sealed class EngineWorkflowEvents(EngineShellRuntime runtime, Contract.
         RequireRegistered(key);
         ArgumentNullException.ThrowIfNull(options);
         var ingress = await runtime.IngressAsync(cancellationToken);
-        var admission = await ingress.SendAsync(tenant, new Contract.Target.Event(key), options.EventId, Contract.Kinds.Event,
+        var admission = await ingress.SendAsync(tenant, new Contract.Target.Event(key), options.EventId, ActorCore.Kinds.Event,
             payload?.GetRawText(), new(KeepFor: options.KeepFor), cancellationToken);
         if (admission.Outcome == Contract.AdmissionOutcome.Refused)
             throw new InvalidOperationException($"The runtime refused the event publication ({admission.Reason}).");
@@ -33,7 +34,7 @@ internal sealed class EngineWorkflowEvents(EngineShellRuntime runtime, Contract.
         if (options.AllowMultipleWaiters && (options.ServedStart is not null || options.StartWithoutReply))
             return new(EventReplyStatus.Refused);
         var target = (Contract.Target)new Contract.Target.Event(key) { SingleWait = !options.AllowMultipleWaiters };
-        var kind = Contract.Kinds.Event;
+        var kind = ActorCore.Kinds.Event;
         var input = payload?.GetRawText();
 
         if (options.ServedStart is { } served)
@@ -50,7 +51,7 @@ internal sealed class EngineWorkflowEvents(EngineShellRuntime runtime, Contract.
             spec = spec with { ExclusiveKey = strategies.GetExclusiveKey(slot.Workflow, correlationId: null) };
             if (spec.Ephemeral) return await RequestInMemoryAsync(slot, spec, options, cancellationToken);
             target = new Contract.Target.Start(spec);
-            kind = Contract.Kinds.Start;
+            kind = ActorCore.Kinds.Start;
             input = null;
         }
         else if (options.StartWithoutReply)
@@ -72,7 +73,7 @@ internal sealed class EngineWorkflowEvents(EngineShellRuntime runtime, Contract.
         return DescribeReply(reply);
     }
 
-    private async ValueTask<EventReply> RequestInMemoryAsync(EngineServedSlot slot, Contract.StartSpec start, RequestOptions options,
+    private async ValueTask<EventReply> RequestInMemoryAsync(EngineServedSlot slot, ActorCore.StartSpec start, RequestOptions options,
         CancellationToken cancellationToken)
     {
         if (!await runtime.IsCurrentAsync(slot, cancellationToken)) return new(EventReplyStatus.NoReceiver);
@@ -96,11 +97,11 @@ internal sealed class EngineWorkflowEvents(EngineShellRuntime runtime, Contract.
         _ => new(EventReplyStatus.HostLost, RunId: outcome.Actor?.Id)
     };
 
-    private static EventRunStatus? DescribeStatus(Contract.ActorStatus? status) => status switch
+    private static EventRunStatus? DescribeStatus(ActorCore.ActorStatus? status) => status switch
     {
-        Contract.ActorStatus.Finished => EventRunStatus.Finished,
-        Contract.ActorStatus.Faulted => EventRunStatus.Faulted,
-        Contract.ActorStatus.Cancelled => EventRunStatus.Cancelled,
+        ActorCore.ActorStatus.Finished => EventRunStatus.Finished,
+        ActorCore.ActorStatus.Faulted => EventRunStatus.Faulted,
+        ActorCore.ActorStatus.Cancelled => EventRunStatus.Cancelled,
         _ => null
     };
 

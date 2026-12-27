@@ -105,6 +105,9 @@
           "xunit.extensibility.core": "[2.9.3]"
         }
       },
+      "elsa.actors.core": {
+        "type": "Project"
+      },
       "elsa.workflows.engine": {
         "type": "Project",
         "dependencies": {
@@ -113,7 +116,10 @@
         }
       },
       "elsa.workflows.engine.contracts": {
-        "type": "Project"
+        "type": "Project",
+        "dependencies": {
+          "Elsa.Actors.Core": "[4.0.0-dev, )"
+        }
       },
       "Microsoft.Extensions.Configuration.Abstractions": {
         "type": "CentralTransitive",

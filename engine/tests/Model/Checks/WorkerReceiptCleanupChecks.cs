@@ -8,6 +8,7 @@ using Elsa.Workflows.Engine.Persistence.Sqlite;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
+using ActorCore = Elsa.Actors.Core;
 using Contract = Elsa.Workflows.Engine.Contracts;
 using WorkerAssignmentEntity = Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.Entities.WorkerAssignmentEntity;
 
@@ -145,7 +146,7 @@ internal static class WorkerReceiptCleanupChecks
                     .BindProtectedRootStarts(scope)
                 : SqliteEmbeddedHosting.CreateRequests(path!, "receipt-owner", Kind, protectRootStart: Protect)
                     .BindProtectedRootStarts(scope);
-            var startSpec = new Contract.StartSpec(Kind, "initial", Labels: new Dictionary<string, string> { ["executable"] = Kind });
+            var startSpec = new ActorCore.StartSpec(Kind, "initial", Labels: new Dictionary<string, string> { ["executable"] = Kind });
             var admission = await starts.StartAsync("receipt-expiry", startSpec, token);
             Check(admission is { Outcome: Contract.AdmissionOutcome.Accepted, Actor: not null }, "the root is admitted by the protected start path");
             var reference = admission!.Actor!.Value.Id;
@@ -514,9 +515,9 @@ internal static class WorkerReceiptCleanupChecks
             inner.TryRetryWorkerJobAsync(grant, delay, token);
     }
 
-    private sealed class ProbeActor : Contract.IActorType
+    private sealed class ProbeActor : ActorCore.IActorType
     {
-        internal Contract.ActorRef? Recovery { get; set; }
+        internal ActorCore.ActorRef? Recovery { get; set; }
         internal TaskCompletionSource<string> Entered { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         internal TaskCompletionSource<string> ReportEntered { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         internal TaskCompletionSource<string> RefillEntered { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -528,12 +529,12 @@ internal static class WorkerReceiptCleanupChecks
         internal int Entries => Volatile.Read(ref _entries);
         internal int Applications => Volatile.Read(ref _applications);
         public string Type => Kind;
-        public bool Withholds(Contract.ActorHeader header) => false;
-        public bool ProtectsDeletion(Contract.ActorHeader header, string state, long now) => false;
-        public long TerminalGrowth(Contract.ActorHeader header, string state) => 0;
-        public Contract.RestorePlan RestoreWaits(Contract.ActorHeader header, string state) => new([], [], []);
+        public bool Withholds(ActorCore.ActorHeader header) => false;
+        public bool ProtectsDeletion(ActorCore.ActorHeader header, string state, long now) => false;
+        public long TerminalGrowth(ActorCore.ActorHeader header, string state) => 0;
+        public ActorCore.RestorePlan RestoreWaits(ActorCore.ActorHeader header, string state) => new([], [], []);
 
-        public async ValueTask<object?> ExecuteJobAsync(Contract.IJob job, CancellationToken token)
+        public async ValueTask<object?> ExecuteJobAsync(ActorCore.IJob job, CancellationToken token)
         {
             if (job.Key is ReportJob or RefillJob)
             {
@@ -553,10 +554,10 @@ internal static class WorkerReceiptCleanupChecks
             return JobKey;
         }
 
-        public ValueTask TurnAsync(Contract.IActorTurn turn, CancellationToken token)
+        public ValueTask TurnAsync(ActorCore.IActorTurn turn, CancellationToken token)
         {
             foreach (var input in turn.Inbox)
-                if (input.Kind == Contract.Kinds.Start)
+                if (input.Kind == ActorCore.Kinds.Start)
                 {
                     turn.State = "waiting";
                     if (turn.Header.Labels.ContainsKey("report-during-renewal"))
@@ -564,9 +565,9 @@ internal static class WorkerReceiptCleanupChecks
                     else
                         turn.StartJob(JobKey, null, Recovery is null ? TimeSpan.FromSeconds(35) : TimeSpan.FromMinutes(1));
                 }
-                else if (input is { Kind: Contract.Kinds.JobFinished, Payload: { } payload })
+                else if (input is { Kind: ActorCore.Kinds.JobFinished, Payload: { } payload })
                 {
-                    var result = Json.Read<Contract.JobFinished>(payload);
+                    var result = Json.Read<ActorCore.JobFinished>(payload);
                     if (result is { Key: ReportJob, Error: null })
                     {
                         Check(++ReportApplications == 1, "the held-renewal result applies once");
@@ -579,7 +580,7 @@ internal static class WorkerReceiptCleanupChecks
                     else
                         Check(result is { Key: JobKey, Error: null } &&
                             Interlocked.Increment(ref _applications) == (Recovery is null ? 1 : 2), "one successful replacement result applies");
-                    turn.End(Contract.ActorStatus.Finished);
+                    turn.End(ActorCore.ActorStatus.Finished);
                 }
             return ValueTask.CompletedTask;
         }

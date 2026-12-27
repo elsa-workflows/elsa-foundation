@@ -4,6 +4,7 @@ using System.Runtime.CompilerServices;
 namespace Elsa.Workflows.Engine.Partitions.Checks.Contracts;
 
 // Inside the namespace, so that these win over the same names in the project's global usings.
+using Elsa.Actors.Core;
 using Elsa.Workflows.Engine.Contracts;
 using Elsa.Workflows.Engine.Model.WorkflowActors;
 
@@ -37,7 +38,10 @@ internal static class ContractBoundaryCheck
             faults.Add("Recording a value must be required on workflow turns and absent from ordinary actor turns");
         if (typeof(BoundScope).GetConstructors().Length != 0 || typeof(BoundScope).GetProperty(nameof(BoundScope.Tenant))?.CanWrite != false)
             faults.Add("BoundScope must have no public constructor or tenant setter");
-        var issuers = foundation.GetCustomAttributes<InternalsVisibleToAttribute>().Select(a => a.AssemblyName).ToHashSet(StringComparer.Ordinal);
+        if (foundation == model || typeof(IActorType).Assembly != foundation || typeof(IActorTurn).Assembly != foundation ||
+            typeof(IActorContributionSink).Assembly != foundation || typeof(IActorContributions).Assembly != foundation)
+            faults.Add("Actor turns and their optional contribution capability must live with actor identity, independently of workflow contracts");
+        var issuers = typeof(BoundScope).Assembly.GetCustomAttributes<InternalsVisibleToAttribute>().Select(a => a.AssemblyName).ToHashSet(StringComparer.Ordinal);
         if (!issuers.SetEquals(["Elsa.Workflows.Engine.Hosting", "Elsa.Workflows.Engine.TestSupport"]))
             faults.Add("The set of assemblies authorized to construct BoundScope changed");
         BoundScopeChecks.Check(faults);
