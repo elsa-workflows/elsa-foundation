@@ -36,11 +36,15 @@ describe("published HTTP test request helpers", () => {
   });
 
   it.each([
-    ["/orders/{id?}/", "orders/{id?}"],
-    [String.raw`///orders/{id:regex(^\d+$)}/`, String.raw`orders/{id:regex(^\d+$)}`],
-    ["/elsa-route-parameter-0-/orders/{id}/", "elsa-route-parameter-0-/orders/{id}"],
-    ["/orders/{id:regex(^[a-z]{{4}}$)}/", "orders/{id:regex(^[a-z]{{4}}$)}"]
-  ])("preserves route parameters in both addresses for %s", async (route, expected) => {
+    ["/orders/{id?}/", "orders/{id?}", true],
+    [String.raw`///orders/{id:regex(^\d+$)}/`, String.raw`orders/{id:regex(^\d+$)}`, true],
+    ["/elsa-route-parameter-0-/orders/{id}/", "elsa-route-parameter-0-/orders/{id}", true],
+    ["/orders/{id:regex(^[a-z]{{4}}$)}/", "orders/{id:regex(^[a-z]{{4}}$)}", true],
+    ["/orders/{{id}}/", "orders/%7Bid%7D", false],
+    ["/orders/{{literal}}/{id}/", "orders/%7Bliteral%7D/{id}", true],
+    ["v1:status", "v1%3Astatus", false],
+    ["/orders/x#foo?bar", "orders/x%23foo%3Fbar", false]
+  ])("resolves both addresses for %s", async (route, expected, isTemplate) => {
     const context: StudioEndpointContext = {
       baseUrl: "https://backend.example/tenant/",
       http: { getJson: vi.fn().mockResolvedValueOnce({
@@ -55,7 +59,7 @@ describe("published HTTP test request helpers", () => {
       }).mockResolvedValueOnce({ publicBaseUrl: "https://gateway.example/hooks/" }) }
     } as unknown as StudioEndpointContext;
     await expect(resolveWorkflowHttpAddress(context, route)).resolves.toEqual({
-      isTemplate: true, mount: "/tenant/workflows/http",
+      isTemplate, mount: "/tenant/workflows/http",
       connectedUrl: `https://backend.example/tenant/workflows/http/${expected}`,
       publicUrl: `https://gateway.example/hooks/${expected}`
     });

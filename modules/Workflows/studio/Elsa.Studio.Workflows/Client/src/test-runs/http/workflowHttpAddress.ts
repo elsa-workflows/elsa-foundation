@@ -1,6 +1,6 @@
 import type { StudioEndpointContext } from "@elsa-workflows/studio-sdk";
 import { capabilityIds, hasCapabilityLink, resolveCapabilityLink } from "../../shared/capabilities";
-import { getWorkflowHttpBasePath, resolveHttpTestEndpointPath } from "./httpTestRequest";
+import { getWorkflowHttpBasePath } from "./httpTestRequest";
 
 export async function resolveWorkflowHttpAddress(context: StudioEndpointContext, route: string) {
   const mount = await getWorkflowHttpBasePath(context);
@@ -8,15 +8,18 @@ export async function resolveWorkflowHttpAddress(context: StudioEndpointContext,
   const parameters: string[] = [];
   let marker = "elsa-route-parameter-";
   while (template.includes(marker)) marker += "-";
-  // A constraint can contain path syntax or escaped braces. Validate the literal URL segments
-  // with each placeholder replaced, then restore the authored template for display and copy.
-  const path = template.replace(/\{(?:[^{}]|\{\{[^{}]*\}\})+\}/g, parameter => {
+  // ASP.NET uses doubled braces for literal braces. Keep placeholders out of URL encoding
+  // so their constraints, optional markers and default values survive display and copy.
+  const path = template.replace(/\{\{|\}\}|\{(?:[^{}]|\{\{[^{}]*\}\})+\}/g, token => {
+    if (token === "{{" || token === "}}") return token[0];
     const index = parameters.length;
-    parameters.push(parameter);
+    parameters.push(token);
     return `${marker}${index}-`;
   });
-  const resolved = resolveHttpTestEndpointPath(context.baseUrl, path, mount);
-  const suffix = resolved.slice(mount.length).replace(new RegExp(`${marker}(\\d+)-`, "g"),
+  const segments = path.split("/");
+  if (segments.some(segment => !segment || segment === "." || segment === ".."))
+    throw new Error("The published workflow has an invalid endpoint path.");
+  const suffix = `/${segments.map(encodeURIComponent).join("/")}`.replace(new RegExp(`${marker}(\\d+)-`, "g"),
     (token, index: string) => parameters[Number(index)] ?? token);
   const isTemplate = parameters.length > 0;
   const connectedUrl = new URL(mount, new URL(context.baseUrl).origin).href + suffix;
