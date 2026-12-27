@@ -156,6 +156,7 @@ export async function engineHttpJourney(page: Page, request: APIRequestContext, 
   await page.locator('.wf-sequence-step[data-id="endpoint"]').click();
   await expect(published).toContainText("Studio couldn’t read the published address.");
   await expect(copy).toHaveCount(0);
+  await capture(page, info, "engine-http-published-url-unavailable");
   await page.unroute(inputs);
   await published.getByRole("button", { name: "Retry", exact: true }).click();
   await expect(published).toContainText(newAddress);

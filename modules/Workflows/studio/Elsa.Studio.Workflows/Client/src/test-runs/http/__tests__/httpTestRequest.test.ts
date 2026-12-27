@@ -35,7 +35,12 @@ describe("published HTTP test request helpers", () => {
       .toThrow("This endpoint is not in the latest published workflow. Publish your changes, then try again.");
   });
 
-  it("keeps an optional route placeholder in both the connected and public URL templates", async () => {
+  it.each([
+    ["/orders/{id?}/", "orders/{id?}"],
+    [String.raw`///orders/{id:regex(^\d+$)}/`, String.raw`orders/{id:regex(^\d+$)}`],
+    ["/elsa-route-parameter-0-/orders/{id}/", "elsa-route-parameter-0-/orders/{id}"],
+    ["/orders/{id:regex(^[a-z]{{4}}$)}/", "orders/{id:regex(^[a-z]{{4}}$)}"]
+  ])("preserves route parameters in both addresses for %s", async (route, expected) => {
     const context: StudioEndpointContext = {
       baseUrl: "https://backend.example/tenant/",
       http: { getJson: vi.fn().mockResolvedValueOnce({
@@ -49,10 +54,10 @@ describe("published HTTP test request helpers", () => {
         }]
       }).mockResolvedValueOnce({ publicBaseUrl: "https://gateway.example/hooks/" }) }
     } as unknown as StudioEndpointContext;
-    await expect(resolveWorkflowHttpAddress(context, "/orders/{id?}/")).resolves.toEqual({
+    await expect(resolveWorkflowHttpAddress(context, route)).resolves.toEqual({
       isTemplate: true, mount: "/tenant/workflows/http",
-      connectedUrl: "https://backend.example/tenant/workflows/http/orders/{id?}",
-      publicUrl: "https://gateway.example/hooks/orders/{id?}"
+      connectedUrl: `https://backend.example/tenant/workflows/http/${expected}`,
+      publicUrl: `https://gateway.example/hooks/${expected}`
     });
   });
 
@@ -137,7 +142,7 @@ describe("published HTTP test request helpers", () => {
     expect(makeInitialHttpTestEndpointPath(endpoint!.routeTemplate)).toBe("/orders/1");
   });
 
-  it("applies the engine's GET default only when no SupportedMethods input is authored", () => {
+  it("applies the engine's GET default to omitted, null, and blank literal methods", () => {
     const noMethod = executableWithEndpoint({
       authoredActivityId: "endpoint-1",
       inputBindings: [{ inputName: "Path", inputKey: "Path", source: "Literal", literalValue: null }]
@@ -153,10 +158,17 @@ describe("published HTTP test request helpers", () => {
     expect(findPublishedHttpEndpoint(noMethod, "endpoint-1", inputSources([
       binding("Path", "health")
     ]))?.supportedMethods).toEqual(["GET"]);
+    for (const value of [undefined, null, [], [" ", ""]]) {
+      expect(findPublishedHttpEndpoint(emptyMethods, "endpoint-1", inputSources([
+        binding("Path", "health"), binding("SupportedMethods", value)
+      ]))?.supportedMethods).toEqual(["GET"]);
+    }
+    const expression = binding("SupportedMethods", undefined);
+    expression.binding.source = "Expression";
+    expression.binding.summary = '["GET"]';
     expect(findPublishedHttpEndpoint(emptyMethods, "endpoint-1", inputSources([
-      binding("Path", "health"),
-      binding("SupportedMethods", [])
-    ]))?.supportedMethods).toEqual(["GET"]);
+      binding("Path", "health"), expression
+    ]))).toBeNull();
   });
 
   it("requires permission to read the input-source projection and never uses redacted summary literals", () => {

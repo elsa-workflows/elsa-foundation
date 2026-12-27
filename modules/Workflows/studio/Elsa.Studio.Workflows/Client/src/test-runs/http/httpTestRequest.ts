@@ -216,9 +216,7 @@ function readPublishedMethods(node: WorkflowExecutableNode, inputSources: Workfl
     return defaultMethods;
   }
 
-  const value = readPublishedLiteral(node, "SupportedMethods", inputSources);
-  if (isEmptyMethodList(value)) return defaultMethods;
-  return readMethods(value);
+  return readMethods(readPublishedLiteral(node, "SupportedMethods", inputSources));
 }
 
 function readPublishedLiteral(
@@ -227,13 +225,11 @@ function readPublishedLiteral(
   inputSources: WorkflowExecutableInputSources
 ): unknown {
   const compiled = findCompiledInputBinding(node, inputKey, inputSources.compiledInputs);
-  if (compiled) {
-    const raw = readLiteralBinding(compiled);
-    const usable = coerceLiteralValue(raw, compiled.binding.summary);
-    if (usable !== undefined) return usable;
-  }
+  const compiledValue = compiled ? readLiteralBinding(compiled) : undefined;
+  if (compiledValue != null) return compiledValue;
 
-  return readAuthoredLiteral(node, inputKey, inputSources.authoredInputs ?? []);
+  const authoredValue = readAuthoredLiteral(node, inputKey, inputSources.authoredInputs ?? []);
+  return authoredValue === undefined ? compiledValue : authoredValue;
 }
 
 function findCompiledInputBinding(
@@ -265,7 +261,7 @@ function readLiteralBinding(compiled: WorkflowExecutableCompiledInput): unknown 
   }
   const source = compiled.binding.source;
   if (typeof source !== "string" || source.toLowerCase() !== "literal") return undefined;
-  return compiled.binding.literalValue;
+  return coerceLiteralValue(compiled.binding.literalValue ?? null, compiled.binding.summary);
 }
 
 function readAuthoredLiteral(
@@ -296,7 +292,7 @@ function findAuthoredInput(
 function coerceLiteralValue(value: unknown, summary?: string | null): unknown {
   const unwrapped = unwrapLiteralValue(value);
   if (unwrapped !== undefined) return unwrapped;
-  if (typeof summary !== "string" || !summary.trim()) return undefined;
+  if (typeof summary !== "string" || !summary.trim()) return value === null ? null : undefined;
   try {
     return JSON.parse(summary);
   } catch {
@@ -320,13 +316,11 @@ function coercePath(value: unknown): string | undefined {
   return typeof value === "string" ? value : undefined;
 }
 
-function isEmptyMethodList(value: unknown): boolean {
-  return Array.isArray(value) && value.length === 0;
-}
-
 function readMethods(value: unknown): string[] {
+  if (value === null) return defaultMethods;
   const entries = typeof value === "string" ? parseMethodList(value) : value;
   if (!Array.isArray(entries)) return [];
+  if (entries.every(entry => typeof entry === "string" && !entry.trim())) return defaultMethods;
   const methods = new Set<string>();
   for (const entry of entries) {
     if (typeof entry !== "string") continue;

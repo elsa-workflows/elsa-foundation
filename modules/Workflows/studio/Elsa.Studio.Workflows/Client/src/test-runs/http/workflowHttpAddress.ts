@@ -4,11 +4,22 @@ import { getWorkflowHttpBasePath, resolveHttpTestEndpointPath } from "./httpTest
 
 export async function resolveWorkflowHttpAddress(context: StudioEndpointContext, route: string) {
   const mount = await getWorkflowHttpBasePath(context);
-  const isTemplate = /\{[^{}]+\}/.test(route);
-  // Keep the optional marker in an ASP.NET parameter inside the path during URL parsing.
-  const path = resolveHttpTestEndpointPath(context.baseUrl, route.trim().replace(/\/+$/, "").replace(/\{[^{}]+\}/g, encodeURIComponent), mount);
-  const display = (address: string) => isTemplate ? address.replace(/%7B[^/]*?%7D/gi, decodeURIComponent) : address;
-  const connectedUrl = display(new URL(path, new URL(context.baseUrl).origin).href);
+  const template = route.trim().replace(/^\/+|\/+$/g, "");
+  const parameters: string[] = [];
+  let marker = "elsa-route-parameter-";
+  while (template.includes(marker)) marker += "-";
+  // A constraint can contain path syntax or escaped braces. Validate the literal URL segments
+  // with each placeholder replaced, then restore the authored template for display and copy.
+  const path = template.replace(/\{(?:[^{}]|\{\{[^{}]*\}\})+\}/g, parameter => {
+    const index = parameters.length;
+    parameters.push(parameter);
+    return `${marker}${index}-`;
+  });
+  const resolved = resolveHttpTestEndpointPath(context.baseUrl, path, mount);
+  const suffix = resolved.slice(mount.length).replace(new RegExp(`${marker}(\\d+)-`, "g"),
+    (token, index: string) => parameters[Number(index)] ?? token);
+  const isTemplate = parameters.length > 0;
+  const connectedUrl = new URL(mount, new URL(context.baseUrl).origin).href + suffix;
   const advertised = await hasCapabilityLink(context, capabilityIds.workflowHttpEndpoints, "workflow-http-address");
   if (!advertised) return { mount, connectedUrl, publicUrl: null, isTemplate };
   const link = await resolveCapabilityLink(context, capabilityIds.workflowHttpEndpoints, "workflow-http-address");
@@ -19,6 +30,5 @@ export async function resolveWorkflowHttpAddress(context: StudioEndpointContext,
     throw new Error("The configured public HTTP address is invalid.");
 
   // The configured public address includes its own gateway and workflow mount.
-  url.pathname = url.pathname.replace(/\/+$/, "") + path.slice(mount.length).split("?", 1)[0];
-  return { mount, connectedUrl, publicUrl: display(url.href), isTemplate };
+  return { mount, connectedUrl, publicUrl: url.href.replace(/\/+$/, "") + suffix, isTemplate };
 }
