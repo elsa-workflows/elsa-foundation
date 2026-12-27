@@ -35,7 +35,7 @@ graph TD
 
 ### Ownership and files
 - `docs/adr/0105-actor-foundation-is-independent-of-the-workflow-engine.md`, `docs/adr/README.md` and `docs/architecture/foundation-contract.md`: document the capability and deployment rules, supplementing ADRs 0099 and 0102.
-- `foundation/Actors/src/{Contracts,Actors,Hosting}`: extract `Elsa.Actors.Contracts`, `Elsa.Actors` and `Elsa.Actors.Hosting` from the neutral parts of `engine/src/Contracts`, `Elsa.Workflows.Engine/{Durable,Commit,Partitions,Actors}` and hosting. Keep workers internal. Separate the four storage responsibilities from workflow-facing `IEngineStore` publication, prepared starts and schedule policy. Keep one provider implementation per deployment.
+- `foundation/Actors/src/{Contracts,Actors,Hosting}`: extract `Elsa.Actors.Contracts`, `Elsa.Actors` and `Elsa.Actors.Hosting` from the neutral parts of `engine/src/Core`, `Elsa.Workflows.Engine/{Durable,Commit,Partitions,Actors}` and hosting. Keep workers internal. Separate the four storage responsibilities from workflow-facing `IEngineStore` publication, prepared starts and schedule policy. Keep one provider implementation per deployment.
 - `engine/src/Model/{WorkflowActors/WorkflowActor.cs,ContractTurn.cs,RecordedValues.cs}` and `engine/src/Persistence/EntityFrameworkCore`: own capture, named outputs, playback, search semantics, cleanup, access audit and workflow bindings. Migrate `Durable/ActorTurn.cs`, `Durable/Turns.cs`, `Durable/Store.cs`, `Commit/TurnCommitBuilder.cs`, `EfStore.RootWorker.cs`, `EfStore.RootInlinePromotion.cs` and `RowGroups.cs` incrementally. Preserve shared-database and two-step published-start protection.
 - `foundation/Actors/src/Persistence/` and `engine/src/Persistence/{Schema/EntityFrameworkCore,EntityFrameworkCore,Sqlite,Server}`: share neutral mappings and writer infrastructure without referencing engine assemblies from actors. Compose both mapping sets explicitly in `EngineDbContext`; split provider helpers that would reintroduce excluded entities. Keep `InstanceEntity` as the state row. Preserve the historical marker lookup in `EngineStorePrecondition` even when CLR names change.
 - Add a fixed actor-only context, separate identity, history and provider migrations. Register design-time factories in `tools/ef/Elsa.EntityFrameworkCore.Tooling`; exclude the standalone store from default shared-database migration runs. Reject mismatched deployments before any write, including scripted migration. Preserve migrate-or-refuse, version and worker-index checks.
@@ -69,7 +69,7 @@ Update the root and Studio `AGENTS.md` and contributor guidance, `docs/skills/ca
 A non-workflow actor compiles against the extracted contracts alone.
 - Update the existing ADR 0105 draft and index with the separate capability and record the required approvals on #7553 before code changes.
 - Capture pre-change simulation and cost baselines and reconcile overlapping work with the coordinator.
-- Extract actor identity, messages, lifecycle, waits, jobs and base turns into `foundation/Actors/src/Contracts`; keep workflow interfaces in `engine/src/Contracts`.
+- Extract actor identity, messages, lifecycle, waits, jobs and base turns into `foundation/Actors/src/Contracts`; keep workflow interfaces in `engine/src/Core`.
 - Introduce the separate sink contract and adapt engine callers without a reverse reference or a silent fallback.
 - Add the counter compile fixture, dependency guard, solution entries and API baselines.
 

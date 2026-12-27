@@ -1,5 +1,5 @@
 using Elsa.Actors.Core;
-using Elsa.Workflows.Engine.Contracts;
+using Elsa.Workflows.Engine.Core;
 using Durable = Elsa.Workflows.Engine.Durable;
 
 namespace Elsa.Workflows.Engine.Persistence.InMemory.Testing;

@@ -45,7 +45,7 @@
       "medianMinutes": null
     },
     {
-      "project": "engine/tests/Activities/Contracts/Tests/Elsa.Activities.Contracts.Tests.csproj",
+      "project": "engine/tests/Activities/Core/Tests/Elsa.Activities.Core.Tests.csproj",
       "tier": "pr",
       "medianMinutes": null
     },
@@ -753,7 +753,7 @@
         "name": "pr-1",
         "qualifiedBuildRootsSha256": "080fc7bebab702dfab11b69a562d77a91f53921bcbf13fc0d62e6ed8a6d3dec5",
         "units": [
-          "engine/tests/Activities/Contracts/Tests/Elsa.Activities.Contracts.Tests.csproj",
+          "engine/tests/Activities/Core/Tests/Elsa.Activities.Core.Tests.csproj",
           "modules/Activities/tests/Compensation/Tests/Elsa.Activities.Compensation.Tests.csproj",
           "modules/Activities/tests/Design/Persistence/EntityFrameworkCore/Tests/Elsa.Activities.Design.Persistence.EntityFrameworkCore.Tests.csproj",
           "modules/Identity/tests/Tests/Elsa.Foundation.Identity.Tests.csproj",

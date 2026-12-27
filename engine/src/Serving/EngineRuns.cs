@@ -1,6 +1,6 @@
 using System.Text.Json;
 using Elsa.Actors.Core;
-using Elsa.Workflows.Engine.Contracts;
+using Elsa.Workflows.Engine.Core;
 using Elsa.Workflows.Engine.Model;
 
 namespace Elsa.Workflows.Engine.Serving;

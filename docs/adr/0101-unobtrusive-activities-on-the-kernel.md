@@ -411,7 +411,7 @@ can see and the conformance kit (section 5) checks the rest, for built-ins and t
 ### 5. The contract
 
 One package holds everything an activity author needs. It has no reference to the kernel, the foundation, the
-engine or a store. It is `Elsa.Activities.Contracts`, namespace `Elsa.Activities`. It
+engine or a store. It is `Elsa.Activities.Core`, namespace `Elsa.Activities`. It
 takes over the declaration attributes and leaf types of `Elsa.Activities.Runtime.Core` and the authoring surface of
 `Kernel.Native`.
 
@@ -480,7 +480,7 @@ Sizes are relative: S is days, M is one to two weeks, L is more, for one enginee
 
 | Area | Change | Size |
 |---|---|---|
-| Contract (`essentials/src/Activities/Runtime/Core` → `Elsa.Activities.Contracts`; new `Elsa.Activities.Testing`) | New package and kit; `Kernel.Native` authoring surface (`Native/Activities/Authoring.cs`, the composite part of `Native/Model/Authoring.cs`) moves in | M |
+| Contract (`essentials/src/Activities/Runtime/Core` → `Elsa.Activities.Core`; new `Elsa.Activities.Testing`) | New package and kit; `Kernel.Native` authoring surface (`Native/Activities/Authoring.cs`, the composite part of `Native/Model/Authoring.cs`) moves in | M |
 | Native model (`essentials/src/Workflows/Runtime/Native/Model`) | `Activities.cs` (907 lines) and `Native/Activities/*.cs` (about 730) move into module classes, except the reusable-activity boundary; `ActivityCatalog.cs` deleted; `NativeModel.cs` loses its trigger and effect switches and its `typeof` checks for CreateUserTask and EvaluateDecision; `HttpRoutes.cs`, `HttpRouteTemplate.cs`, `HttpRouteMatcher.cs`, `HttpFields.cs`, `Schedules.cs`, `StartTriggers.cs`, `UserTaskWaits.cs`, `TestRunWaits.cs` leave; `StructuredMigration.cs` and `Incidents.cs` lose their per-type branches; `Build.cs` builds nodes by type key | L |
 | Mapper (`KernelHost/NativeExecutableMapper.cs`, `NativeActivityShapes.cs`, `InstalledActivities.cs`, `NativeMappingRefusedException.cs`) | Per-activity rules, shapes and the hosted bridge deleted; the generic binding translation stays | L |
 | Kernel host (`KernelHost/KernelHttpEdge.cs`, `KernelScheduleAuthority.cs`, `ScheduleActors.cs`, `KernelEventPublication.cs`, `KernelHostCapabilities.cs`, `KernelActivationCoordinator.cs`, `KernelServing.cs`; `KernelHosting/KernelHttpRequestHandler.cs`; `KernelInProcessHosting/KernelToolbox.cs`, `KernelPublishedRunDispatcher.cs`, `KernelDirectTestRunDispatcher.cs`, `KernelEventPublicationRelay.cs`, `KernelUserTaskRuntime`) | The HTTP edge and request handler move to the HTTP module on `IWorkflowEvents`; managed schedule authority stays with the publication transaction and `IRecurringEvents` provides standalone recurrence; the coordinator calls trigger indexes and sets up each start key the way its index names; the first-burst check reads descriptor traits; toolbox sets come from the registry | L |
@@ -589,8 +589,10 @@ bindings. A prepared cohort with any incompatible match stamp is refused in full
 The owner answered the five questions this ADR raised, each with the recommended option
 ([record](https://github.com/elsa-workflows/elsa-foundation/pull/6768#issuecomment-7547230857)).
 
-1. **Contract package.** The contract is a new package `Elsa.Activities.Contracts` with namespace
-   `Elsa.Activities`. `Elsa.Activities.Runtime.Core` is deleted in slice 10.
+1. **Contract package.** The contract uses the package name `Elsa.Activities.Core` and the namespace
+   `Elsa.Activities`. `Elsa.Activities.Runtime.Core` is deleted in slice 10. The
+   [GA naming decision](https://github.com/elsa-workflows/elsa-foundation/issues/2559#issuecomment-8117429503)
+   aligns the package name with framework constitution §2.2 and ADR 0105's `Elsa.Actors.Core`.
 2. **Engine vocabulary.** The five intrinsics (SetVariable, SetOutput, SetCorrelationId, SetInstanceName, Finish)
    and the reusable-activity boundary (`GraphActivity`) are the engine's own constructs and are no registered
    activities. "The kernel names no activity type" excludes them.

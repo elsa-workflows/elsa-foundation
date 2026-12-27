@@ -1,6 +1,6 @@
 using Elsa.Actors.Core;
 
-namespace Elsa.Workflows.Engine.Contracts;
+namespace Elsa.Workflows.Engine.Core;
 
 /// <summary>A workflow model's view of a foundation turn, with model-owned in-memory state.</summary>
 public interface ITurn

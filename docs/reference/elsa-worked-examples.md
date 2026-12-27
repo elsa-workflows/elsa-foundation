@@ -200,7 +200,7 @@ HTTP contributes activities. Activities have both a design-time variant and a ru
 
 ```text
 Elsa.Activities.Design.Core
-Elsa.Activities.Contracts
+Elsa.Activities.Core
 
 Elsa.Http.Activities.Design
   references Elsa.Activities.Design.Core
@@ -208,7 +208,7 @@ Elsa.Http.Activities.Design
   references Elsa.Http
 
 Elsa.Http.Activities.Runtime
-  references Elsa.Activities.Contracts
+  references Elsa.Activities.Core
   references Elsa.Http
 ```
 

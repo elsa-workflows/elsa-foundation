@@ -6,7 +6,7 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../../../src/Elsa.Workflows.Engine/Elsa.Workflows.Engine.csproj" />
-    <ProjectReference Include="../../../src/Contracts/Elsa.Workflows.Engine.Contracts.csproj" />
+    <ProjectReference Include="../../../src/Core/Elsa.Workflows.Engine.Core.csproj" />
     <InternalsVisibleTo Include="Elsa.Workflows.Engine.Model.Checks" />
     <InternalsVisibleTo Include="Elsa.Workflows.Engine.Model.Migration.Checks" />
     <InternalsVisibleTo Include="Elsa.Workflows.Engine.Model.Migration.SqliteFixture" />

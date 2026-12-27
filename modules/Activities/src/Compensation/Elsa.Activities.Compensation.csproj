@@ -6,7 +6,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\..\..\..\engine\src\Activities\Contracts\Elsa.Activities.Contracts.csproj" PrivateAssets="compile" />
+    <ProjectReference Include="..\..\..\..\engine\src\Activities\Core\Elsa.Activities.Core.csproj" PrivateAssets="compile" />
     <ProjectReference Include="..\Design\Core\Elsa.Activities.Design.Core.csproj" />
     <ProjectReference Include="..\..\..\Workflows\src\Design\Core\Elsa.Workflows.Design.Core.csproj" />
     <ProjectReference Include="..\..\..\Workflows\src\Design\Validations\Core\Elsa.Workflows.Design.Validations.Core.csproj" />

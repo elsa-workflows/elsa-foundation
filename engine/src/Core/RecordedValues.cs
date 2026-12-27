@@ -1,6 +1,6 @@
 using Elsa.Actors.Core;
 
-namespace Elsa.Workflows.Engine.Contracts;
+namespace Elsa.Workflows.Engine.Core;
 
 /// <summary>What a recorded value was to the activity execution that produced it.</summary>
 public enum ActorRecordedValueKind { Input, Output, Variable }

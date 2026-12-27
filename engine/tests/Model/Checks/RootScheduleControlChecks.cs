@@ -9,9 +9,9 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Hosting;
 using Elsa.Workflows.Engine.Testing;
 using ActorCore = Elsa.Actors.Core;
-using Contract = Elsa.Workflows.Engine.Contracts;
-using Control = Elsa.Workflows.Engine.Contracts.ScheduleControlKind;
-using Outcome = Elsa.Workflows.Engine.Contracts.ScheduleControlOutcome;
+using Contract = Elsa.Workflows.Engine.Core;
+using Control = Elsa.Workflows.Engine.Core.ScheduleControlKind;
+using Outcome = Elsa.Workflows.Engine.Core.ScheduleControlOutcome;
 
 namespace Elsa.Workflows.Engine.Model.Checks;
 

@@ -3,7 +3,7 @@ using System.Text.Json.Serialization;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
-namespace Elsa.Activities.Contracts.Tests;
+namespace Elsa.Activities.Core.Tests;
 
 public sealed class ActivityRegistryTests
 {

@@ -8,7 +8,7 @@ using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using ActorCore = Elsa.Actors.Core;
-using Contract = Elsa.Workflows.Engine.Contracts;
+using Contract = Elsa.Workflows.Engine.Core;
 using Grant = Elsa.Workflows.Engine.Durable.WorkerJobGrant;
 using Identity = Elsa.Workflows.Engine.Durable.WorkerJobIdentity;
 

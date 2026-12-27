@@ -15,7 +15,7 @@ using Microsoft.Extensions.Time.Testing;
 using Xunit;
 using static Elsa.Workflows.Engine.Hosting.Testing.Compiled;
 using ActorCore = Elsa.Actors.Core;
-using Contract = Elsa.Workflows.Engine.Contracts;
+using Contract = Elsa.Workflows.Engine.Core;
 using Declared = Elsa.Activities;
 
 namespace Elsa.Workflows.Engine.Hosting.Tests;

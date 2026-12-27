@@ -62,7 +62,7 @@ ENGINE_HOSTING_FEATURE = 'CShells__Shells__default__Features__WorkflowsRuntimeHo
 MARKER_QUERY = ('SELECT "Id", "StoreSchema", "MessageProtocol", "JournalCodec" '
                 'FROM "elsa_engine_store_version" WHERE "Id" IN (1, 2) ORDER BY "Id"')
 ENGINE_PACKAGES = (
-    'Elsa.Workflows.Engine.Contracts', 'Elsa.Workflows.Engine.Persistence.EntityFrameworkCore',
+    'Elsa.Workflows.Engine.Core', 'Elsa.Workflows.Engine.Persistence.EntityFrameworkCore',
     'Elsa.Workflows.Runtime.Api', 'Elsa.Workflows.Engine.Serving', 'Elsa.Workflows.Runtime.Hosting',
 )
 

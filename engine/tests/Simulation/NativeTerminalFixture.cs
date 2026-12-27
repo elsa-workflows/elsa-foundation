@@ -3,7 +3,7 @@ using System.Text;
 using System.Text.Json.Nodes;
 using Elsa.Workflows.Engine.Model;
 using Contract = Elsa.Actors.Core;
-using PublicModel = Elsa.Workflows.Engine.Contracts;
+using PublicModel = Elsa.Workflows.Engine.Core;
 
 namespace Elsa.Workflows.Engine.Testing;
 

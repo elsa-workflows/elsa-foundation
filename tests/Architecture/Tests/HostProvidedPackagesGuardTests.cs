@@ -64,7 +64,7 @@ public sealed class HostProvidedPackagesGuardTests
         {
             ["Elsa.Workbench.Host"] = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
             {
-                ["Elsa.Activities.Contracts"] = WorkbenchSourceBuildVersion,
+                ["Elsa.Activities.Core"] = WorkbenchSourceBuildVersion,
                 ["Elsa.Activities.Design.Core"] = WorkbenchSourceBuildVersion,
                 ["Elsa.AI.Core"] = WorkbenchSourceBuildVersion,
                 ["Elsa.Api.Capabilities.Core"] = WorkbenchSourceBuildVersion,

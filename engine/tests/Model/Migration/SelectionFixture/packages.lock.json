@@ -5,7 +5,7 @@
       "elsa.actors.core": {
         "type": "Project"
       },
-      "elsa.workflows.engine.contracts": {
+      "elsa.workflows.engine.core": {
         "type": "Project",
         "dependencies": {
           "Elsa.Actors.Core": "[4.0.0-dev, )"
@@ -14,7 +14,7 @@
       "elsa.workflows.engine.model": {
         "type": "Project",
         "dependencies": {
-          "Elsa.Workflows.Engine.Contracts": "[4.0.0-dev, )",
+          "Elsa.Workflows.Engine.Core": "[4.0.0-dev, )",
           "Elsa.Workflows.Runtime.Graph": "[4.0.0-dev, )"
         }
       },

@@ -1,7 +1,7 @@
 using System.Text.Json;
 using Elsa.Actors.Core;
 using Elsa.Actors.Counter;
-using Elsa.Workflows.Engine.Contracts;
+using Elsa.Workflows.Engine.Core;
 using Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore;
 using Elsa.Workflows.Engine.Persistence.Sqlite;
 using Microsoft.Data.Sqlite;

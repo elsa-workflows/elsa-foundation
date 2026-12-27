@@ -103,7 +103,7 @@
           "xunit.extensibility.core": "[2.9.3]"
         }
       },
-      "elsa.activities.contracts": {
+      "elsa.activities.core": {
         "type": "Project",
         "dependencies": {
           "Elsa.Primitives": "[4.0.0-dev, )",
@@ -113,7 +113,7 @@
       "elsa.activities.testing": {
         "type": "Project",
         "dependencies": {
-          "Elsa.Activities.Contracts": "[4.0.0-dev, )"
+          "Elsa.Activities.Core": "[4.0.0-dev, )"
         }
       },
       "elsa.primitives": {

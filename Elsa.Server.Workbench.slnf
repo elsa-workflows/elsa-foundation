@@ -2,8 +2,8 @@
   "solution": {
     "path": "Elsa.Server.slnx",
     "projects": [
-      "engine/src/Activities/Contracts/Elsa.Activities.Contracts.csproj",
-      "engine/src/Contracts/Elsa.Workflows.Engine.Contracts.csproj",
+      "engine/src/Activities/Core/Elsa.Activities.Core.csproj",
+      "engine/src/Core/Elsa.Workflows.Engine.Core.csproj",
       "engine/src/Elsa.Workflows.Engine/Elsa.Workflows.Engine.csproj",
       "engine/src/Hosting/Elsa.Workflows.Engine.Hosting.csproj",
       "engine/src/Model/Elsa.Workflows.Engine.Model.csproj",

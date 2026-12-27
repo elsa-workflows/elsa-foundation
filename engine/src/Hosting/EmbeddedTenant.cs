@@ -1,6 +1,6 @@
 using System.Security.Cryptography;
 using System.Text;
-using Elsa.Workflows.Engine.Contracts;
+using Elsa.Workflows.Engine.Core;
 
 namespace Elsa.Workflows.Engine.Hosting;
 

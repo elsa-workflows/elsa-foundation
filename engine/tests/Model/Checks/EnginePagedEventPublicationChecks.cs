@@ -6,7 +6,7 @@ using Elsa.Workflows.Engine.Actors;
 using Elsa.Workflows.Engine.Persistence.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using ActorCore = Elsa.Actors.Core;
-using Contract = Elsa.Workflows.Engine.Contracts;
+using Contract = Elsa.Workflows.Engine.Core;
 using EventPublicationEntity = Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.Entities.EventPublicationEntity;
 
 namespace Elsa.Workflows.Engine.Model.Checks;

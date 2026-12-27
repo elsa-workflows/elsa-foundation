@@ -1,6 +1,6 @@
 using Elsa.Actors.Core;
 using Elsa.Workflows.Engine.Durable;
-using Elsa.Workflows.Engine.Contracts;
+using Elsa.Workflows.Engine.Core;
 using Xunit;
 
 namespace Elsa.Workflows.Engine.Tests.Durable;
