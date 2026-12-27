@@ -6,7 +6,7 @@ This is a point-in-time report from generated map facts. It is not a constitutio
 
 ## Summary
 
-- Domains in domain map: 38
+- Domains in domain map: 37
 - Source extension catalogs discovered: 99
 - Source extension catalogs indexed from root: 98
 - Discovered source catalogs not linked from root index: 1

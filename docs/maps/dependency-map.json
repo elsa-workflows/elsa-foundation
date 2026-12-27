@@ -6448,11 +6448,6 @@
         },
         {
           "type": "internal",
-          "id": "Elsa.ExtensionBuilder.Api",
-          "path": "modules/ExtensionBuilder/src/Api/Elsa.ExtensionBuilder.Api.csproj"
-        },
-        {
-          "type": "internal",
           "id": "Elsa.Workflows.Design.Reconciliation.Git",
           "path": "modules/Git/src/Elsa.Workflows.Design.Reconciliation.Git/Elsa.Workflows.Design.Reconciliation.Git.csproj"
         },
@@ -9726,11 +9721,6 @@
           "type": "internal",
           "id": "Elsa3.Mapping",
           "path": "modules/Elsa3/src/Mapping/Elsa3.Mapping.csproj"
-        },
-        {
-          "type": "internal",
-          "id": "Elsa.ExtensionBuilder.Api",
-          "path": "modules/ExtensionBuilder/src/Api/Elsa.ExtensionBuilder.Api.csproj"
         },
         {
           "type": "internal",
@@ -20965,154 +20955,6 @@
       ]
     },
     {
-      "path": "modules/ExtensionBuilder/src/Api/Elsa.ExtensionBuilder.Api.csproj",
-      "name": "Elsa.ExtensionBuilder.Api",
-      "kind": "source",
-      "domain": "Elsa.ExtensionBuilder",
-      "sub_domain": "Api",
-      "role": "feature/implementation",
-      "declared_target_framework": null,
-      "packable": true,
-      "package_id": "Elsa.ExtensionBuilder.Api",
-      "line": "B",
-      "edges": [
-        {
-          "type": "internal",
-          "id": "Elsa.Api.AspNetCore",
-          "path": "foundation/Api/src/AspNetCore/Elsa.Api.AspNetCore.csproj"
-        },
-        {
-          "type": "internal",
-          "id": "Elsa.Cluster.Readability",
-          "path": "foundation/Cluster/src/Readability/Elsa.Cluster.Readability.csproj"
-        },
-        {
-          "type": "internal",
-          "id": "Elsa.Foundation.Identity.Core",
-          "path": "foundation/Identity/src/Core/Elsa.Foundation.Identity.Core.csproj"
-        },
-        {
-          "type": "internal",
-          "id": "Elsa.Foundation.Identity",
-          "path": "foundation/Identity/src/Elsa.Foundation.Identity/Elsa.Foundation.Identity.csproj"
-        },
-        {
-          "type": "internal",
-          "id": "Elsa.Modularity.Core",
-          "path": "foundation/Modularity/src/Core/Elsa.Modularity.Core.csproj"
-        },
-        {
-          "type": "internal",
-          "id": "Elsa.Serialization.Core",
-          "path": "foundation/Serialization/src/Core/Elsa.Serialization.Core.csproj"
-        },
-        {
-          "type": "internal",
-          "id": "Elsa.Git",
-          "path": "modules/Git/src/Elsa.Git/Elsa.Git.csproj"
-        },
-        {
-          "type": "external",
-          "id": "Nuplane.Admin",
-          "version": "0.0.15"
-        },
-        {
-          "type": "pinned-transitive",
-          "id": "CShells.Abstractions",
-          "version": "0.0.36"
-        },
-        {
-          "type": "pinned-transitive",
-          "id": "CShells.AspNetCore.Abstractions",
-          "version": "0.0.36"
-        },
-        {
-          "type": "pinned-transitive",
-          "id": "Microsoft.Extensions.Resilience",
-          "version": "10.3.0"
-        },
-        {
-          "type": "pinned-transitive",
-          "id": "Newtonsoft.Json",
-          "version": "13.0.4"
-        },
-        {
-          "type": "pinned-transitive",
-          "id": "Nuplane",
-          "version": "0.0.15"
-        },
-        {
-          "type": "pinned-transitive",
-          "id": "Nuplane.Loading.Abstractions",
-          "version": "0.0.15"
-        },
-        {
-          "type": "pinned-transitive",
-          "id": "System.Security.Cryptography.Pkcs",
-          "version": "9.0.21"
-        },
-        {
-          "type": "pinned-transitive",
-          "id": "ValenceWorks.MinimalEndpoints",
-          "version": "1.0.0"
-        }
-      ]
-    },
-    {
-      "path": "modules/ExtensionBuilder/tests/Api/Tests/Elsa.ExtensionBuilder.Api.Tests.csproj",
-      "name": "Elsa.ExtensionBuilder.Api.Tests",
-      "kind": "test",
-      "domain": "Elsa.ExtensionBuilder",
-      "sub_domain": "Api.Tests",
-      "role": "test",
-      "declared_target_framework": null,
-      "packable": false,
-      "package_id": null,
-      "line": null,
-      "edges": [
-        {
-          "type": "internal",
-          "id": "Elsa.Modularity.Core",
-          "path": "foundation/Modularity/src/Core/Elsa.Modularity.Core.csproj"
-        },
-        {
-          "type": "internal",
-          "id": "Elsa.ExtensionBuilder.Api",
-          "path": "modules/ExtensionBuilder/src/Api/Elsa.ExtensionBuilder.Api.csproj"
-        },
-        {
-          "type": "internal",
-          "id": "Elsa.Git",
-          "path": "modules/Git/src/Elsa.Git/Elsa.Git.csproj"
-        },
-        {
-          "type": "external",
-          "id": "Microsoft.AspNetCore.TestHost",
-          "version": "10.0.10"
-        },
-        {
-          "type": "external",
-          "id": "Microsoft.NET.Test.Sdk",
-          "version": "18.0.0"
-        },
-        {
-          "type": "external",
-          "id": "coverlet.collector",
-          "version": "6.0.2"
-        },
-        {
-          "type": "external",
-          "id": "xunit",
-          "version": "2.9.3"
-        },
-        {
-          "type": "external",
-          "id": "xunit.runner.visualstudio",
-          "version": "3.1.5"
-        }
-      ]
-    },
-    {
       "path": "modules/Git/src/Elsa.Git/Elsa.Git.csproj",
       "name": "Elsa.Git",
       "kind": "source",
@@ -28600,11 +28442,6 @@
           "type": "internal",
           "id": "Acme.Processing",
           "path": "modules/Examples/src/Acme.Processing/Module/Acme.Processing.csproj"
-        },
-        {
-          "type": "internal",
-          "id": "Elsa.ExtensionBuilder.Api",
-          "path": "modules/ExtensionBuilder/src/Api/Elsa.ExtensionBuilder.Api.csproj"
         },
         {
           "type": "internal",
