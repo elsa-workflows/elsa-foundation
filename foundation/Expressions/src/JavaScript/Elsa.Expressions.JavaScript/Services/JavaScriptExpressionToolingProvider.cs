@@ -214,6 +214,9 @@ internal sealed partial class JavaScriptExpressionToolingProvider(
 
     private IReadOnlyList<ExpressionDiagnostic> ParseDiagnostics(string source, string revision)
     {
+        if (string.IsNullOrWhiteSpace(source))
+            return [];
+
         try
         {
             // Share grammar selection with runtime without evaluating authored code.
@@ -227,6 +230,19 @@ internal sealed partial class JavaScriptExpressionToolingProvider(
         }
         catch (ParseErrorException exception)
         {
+            if (IsCommentOnly(source))
+            {
+                return
+                [
+                    new(
+                        "JavaScript/Syntax",
+                        ExpressionDiagnosticSeverity.Error,
+                        "JavaScript expression must evaluate to a value.",
+                        revision,
+                        new(new(0, 0), new(0, 1)))
+                ];
+            }
+
             var line = Math.Max(0, exception.LineNumber - 1);
             var column = Math.Max(0, exception.Column);
             return
@@ -240,6 +256,18 @@ internal sealed partial class JavaScriptExpressionToolingProvider(
                         new(line, column),
                         new(line, column + 1)))
             ];
+        }
+    }
+
+    private static bool IsCommentOnly(string source)
+    {
+        try
+        {
+            return new Parser(new ParserOptions { AllowReturnOutsideFunction = true }).ParseScript(source, strict: true).Body.Count == 0;
+        }
+        catch (ParseErrorException)
+        {
+            return false;
         }
     }
 

@@ -862,7 +862,7 @@ public sealed partial class WorkflowTestRunRequestHandlerTests
 
         Assert.Equal("Rejected", view.Status);
         Assert.Null(view.WorkflowExecutionId);
-        Assert.Contains("no expression text", view.Reason, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("VF-ACT-003", view.Reason, StringComparison.Ordinal);
     }
 
     [Fact]
