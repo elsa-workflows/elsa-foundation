@@ -101,6 +101,7 @@ public sealed class ActorRegistrationTests
         await ExpectRefusalAsync(start);
         Assert.Equal(1, sharedAttempts);
 
+        using var saves = new ValueSaves(fixture.DatabasePath);
         var admitted = await AdmitAsync();
         Assert.Equal(AdmissionOutcome.Accepted, admitted.Outcome);
         var run = Assert.IsType<ActorRef>(admitted.Actor);
@@ -123,6 +124,7 @@ public sealed class ActorRegistrationTests
             var ended = (await access.Reads.GetAsync(tenant, run, token))!.Header.EndedAt!.Value;
             var output = await outputs.ReadTerminalOutputAsync(tenant, run, ended, true, token);
             Assert.Equal("""{"count":1}"""u8.ToArray(), output!.Values);
+            Assert.Equal(((EntityState?)EntityState.Added, false), Assert.Single(saves.OutputChanges));
         }
         await owner.StopAsync(token);
 
@@ -184,7 +186,7 @@ public sealed class ActorRegistrationTests
         var rows = await values.ListRecordedValuesAsync(tenant, run, "step", token);
         Assert.Equal([(1L, 1), (2L, 1)], rows.Select(row => (row.Revision, row.Ordinal)));
         Assert.Equal([EntityState.Added, EntityState.Modified], saves.ActorChanges);
-        Assert.Equal([EntityState.Modified], saves.OutputChanges);
+        Assert.Equal(((EntityState?)EntityState.Modified, true), Assert.Single(saves.OutputChanges));
     }
 
     // Observe only this fixture's saves. A second SaveChanges inside the same transaction would pass a read-back test.
@@ -194,7 +196,7 @@ public sealed class ActorRegistrationTests
         private readonly IDisposable _all;
         private readonly List<IDisposable> _listeners = [];
         internal ConcurrentQueue<EntityState?> ActorChanges { get; } = new();
-        internal ConcurrentQueue<EntityState?> OutputChanges { get; } = new();
+        internal ConcurrentQueue<(EntityState? Actor, bool HasValue)> OutputChanges { get; } = new();
 
         internal ValueSaves(string path)
         {
@@ -217,7 +219,7 @@ public sealed class ActorRegistrationTests
             var hasValue = rows.Any(row => row.State == EntityState.Added && row.Metadata.GetTableName() == "elsa_engine_recorded_value");
             if (hasValue) ActorChanges.Enqueue(actor);
             if (rows.Any(row => row.State == EntityState.Added && row.Metadata.GetTableName() == "elsa_engine_workflow_output"))
-                OutputChanges.Enqueue(hasValue ? actor : null);
+                OutputChanges.Enqueue((actor, hasValue));
         }
 
         public void OnCompleted() { }

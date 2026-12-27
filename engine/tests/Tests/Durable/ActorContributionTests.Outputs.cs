@@ -59,6 +59,7 @@ public sealed partial class ActorContributionTests
     [InlineData("null", "{}")]
     [InlineData("""["x"]""", "[]")]
     [InlineData("""["x"]""", "{")]
+    [InlineData("""["x"]""", "{} {}")]
     public async Task Rejected_output_cannot_corrupt_reads_or_leave_an_empty_batch(string names, string? body)
     {
         var actor = new Contributor(turn =>
