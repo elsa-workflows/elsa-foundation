@@ -4,17 +4,32 @@ The public contracts live in `Elsa.Actors.Core`. See [ADR 0105](../../../../docs
 for the deployment boundary and [the foundation contract](../../../../docs/architecture/foundation-contract.md)
 for delivery and recovery guarantees.
 
-## Actor types
+## Overridable contracts
 
-Implement `IActorType` for each actor type key. The host calls `TurnAsync` with an `IActorTurn` for one
-invocation, calls `ExecuteJobAsync` with an `IJob` for a background attempt and uses `RestoreWaits` to
-rebuild waits from committed state. Implement `IActorTerminalDeletionGuard` when retiring a checkpoint
-requires checking external obligations.
+This package registers no default services. The host supplies the turn and job context for each invocation.
 
-## Optional contributions
+## Implementable contributor interfaces
 
-An actor type that stages extra data implements `IActorContributions` and lists the required types in
-`ContributionTypes`. Obtain `IActorContributionSink` from the supplied turn and call `Add<T>` only during
-that invocation. The host supplies the capability for declaring actors. Ordinary actors only use
-`IActorTurn`. The [workflow adapter](../../../../engine/src/Serving/EXTENSION_POINTS.md#recorded-values)
-documents its current bindings.
+There is no fan-in handler. The host selects a single actor type by key. In the built-in engine, pass the
+primary actor and an optional distinct auxiliary actor to `SqliteEmbeddedFoundation.CreateHostedService`
+or the `ServerHostedService` constructor.
+
+### Actor types and capabilities
+
+- [`IActorType`](Turns.cs) handles messages in `TurnAsync(IActorTurn, CancellationToken)`, runs background
+  attempts in `ExecuteJobAsync(IJob, CancellationToken)` and reconstructs waits in `RestoreWaits(ActorHeader, string)`.
+- [`IActorTerminalDeletionGuard`](ActorTerminalDeletionGuard.cs) adds an external check before retirement.
+  Set `HasExternalDeletionGuard` when `ProtectsTerminalDeletionAsync` must check outstanding obligations.
+- [`IActorContributions`](Turns.cs) declares the data types in `ContributionTypes` that an actor needs to stage.
+  Obtain `IActorContributionSink` from the supplied turn and call `Add<T>` only during that invocation.
+  Ordinary actors only use `IActorTurn`.
+
+**Known implementations** (cross-domain, `Elsa.Workflows.Engine.Model`)
+
+- [`WorkflowActor`](../../../../engine/src/Model/WorkflowActors/WorkflowActor.cs) implements all three interfaces.
+  The [workflow adapter](../../../../engine/src/Serving/EXTENSION_POINTS.md#recorded-values) documents the current bindings.
+- [`ScheduleActor`](../../../../engine/src/Model/WorkflowActors/ScheduleActor.cs) implements `IActorType` alone.
+
+## Events
+
+This package publishes no framework events. The host delivers inbox messages to the selected actor.
