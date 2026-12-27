@@ -68,7 +68,7 @@ internal abstract class ContributionMapper
 
     internal void Map(object data, ActorContributionContext context, Action<object> stage)
     {
-        var rows = new Rows(_row, stage);
+        var rows = new ActorRowStager(_row, stage);
         try { MapCore(data, context, rows); }
         finally { rows.Close(); }
     }
@@ -81,22 +81,23 @@ internal abstract class ContributionMapper
         private protected override void MapCore(object data, ActorContributionContext context, IActorRowStager rows) =>
             mapper.Map((T)data, context, rows);
     }
+}
 
-    private sealed class Rows(Type rowType, Action<object> stage) : IActorRowStager
+/// <summary>Restricts one synchronous provider call to its registered row types and calling thread.</summary>
+internal sealed class ActorRowStager(Type rowType, Action<object> stage, Type? otherRowType = null) : IActorRowStager
+{
+    private readonly int _thread = Environment.CurrentManagedThreadId;
+    private Action<object>? _stage = stage;
+
+    public void Stage<TRow>(TRow row) where TRow : notnull
     {
-        private readonly int _thread = Environment.CurrentManagedThreadId;
-        private Action<object>? _stage = stage;
-
-        public void Stage<TRow>(TRow row) where TRow : notnull
-        {
-            if (Environment.CurrentManagedThreadId != _thread || _stage is not { } write)
-                throw new InvalidOperationException("Rows can only be staged during the mapper call.");
-            ArgumentNullException.ThrowIfNull(row);
-            if (typeof(TRow) != rowType || row.GetType() != rowType)
-                throw new InvalidOperationException("The row must have the exact registered type.");
-            write(row);
-        }
-
-        internal void Close() => _stage = null;
+        if (Environment.CurrentManagedThreadId != _thread || _stage is not { } write)
+            throw new InvalidOperationException("Rows can only be staged during the mapper or projector call.");
+        ArgumentNullException.ThrowIfNull(row);
+        if ((typeof(TRow) != rowType && typeof(TRow) != otherRowType) || row.GetType() != typeof(TRow))
+            throw new InvalidOperationException("The row must have the exact registered type.");
+        write(row);
     }
+
+    internal void Close() => _stage = null;
 }

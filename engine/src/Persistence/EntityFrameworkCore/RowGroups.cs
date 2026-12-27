@@ -1,3 +1,4 @@
+using Elsa.Actors.Core;
 using Microsoft.EntityFrameworkCore.Metadata;
 
 namespace Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
@@ -9,7 +10,8 @@ namespace Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 /// set has where the statement has a count. So a flush of n new instances is three statements, not 3n, and the order of
 /// turns in the batch does not change the statements.
 /// </summary>
-internal sealed class RowGroups(CommitDialect dialect, IModel model)
+internal sealed class RowGroups(CommitDialect dialect, IModel model,
+    Action<OwnedCommand, CommitDialect, IEnumerable<ActorJournalRow>> projectJournal)
 {
     /// <summary>The order statements are written in.</summary>
     public enum Kind { InstanceDelete, InstanceUpdate, InstanceInsert, MessageConsume, MessageDone, MessageHeld, MessageSeen, MessageTrial, MessageInsert, JournalInsert, Subscribe, Unsubscribe, UnsubscribeAll, JournalDelete }
@@ -100,7 +102,8 @@ internal sealed class RowGroups(CommitDialect dialect, IModel model)
                     SetColumn[] columns = [.. Of<JournalEntity>("Partition", "Position", "Actor", "Revision", "Entries"),
                         C<JournalEntity>("Revision", "Count"), C<JournalEntity>("Revision", "Bytes")];
                     dialect.Checked(c, EfStore.JournalRows(dialect, dialect.Set(c, "r", columns, rows)), rows.Count);
-                    WritePlayback(c, rows);
+                    projectJournal(c, dialect, rows.Select(row => new ActorJournalRow(
+                        (int)row[0]!, (long)row[1]!, (string)row[2]!, (long)row[3]!, (string)row[4]!, (long)row[5]!)));
                     break;
                 }
                 case Kind.Subscribe:
@@ -137,27 +140,6 @@ internal sealed class RowGroups(CommitDialect dialect, IModel model)
             }
         }
         _rows.Clear();
-    }
-
-    /// <summary>The Playback rows of the journal rows just appended, classified in the host (EfStore.RootHistoryWriter.cs).</summary>
-    private void WritePlayback(OwnedCommand c, List<object?[]> journal)
-    {
-        var classified = journal.Select(row => EfStore.ClassifyPlayback((int)row[0]!, (long)row[1]!, (string)row[4]!)).ToArray();
-        var candidates = classified.SelectMany(row => row.Candidates).ToArray();
-        if (candidates.Length != 0)
-        {
-            SetColumn[] columns = [C<JournalEntity>("Partition"), C<JournalEntity>("Position"), C<JournalEntity>("Partition", "Slot"),
-                C<JournalEntity>("Actor", "Activity"), C<JournalEntity>("Entries", "Observation"), C<JournalEntity>("Actor", "Parent")];
-            object?[][] values = [.. candidates.Select(row => new object?[] { row.Partition, row.Position, row.Slot, row.Activity, row.Observation, row.Parent })];
-            var source = dialect.Set(c, "f", columns, values);
-            dialect.Free(c, EfStore.PlaybackRows(dialect, source));
-            dialect.Free(c, EfStore.PlaybackScopeRowsFromWriter(dialect, source));
-        }
-        var invalid = classified.Where(row => row.Invalid is not null).Select(row => row.Invalid!).ToArray();
-        if (invalid.Length != 0)
-            dialect.Free(c, EfStore.PlaybackInvalidMarks(dialect.Set(c, "i",
-                [C<JournalEntity>("Partition"), C<JournalEntity>("Position"), C<JournalEntity>("Partition", "Slot")],
-                [.. invalid.Select(row => new object?[] { row.Partition, row.Position, row.Slot })])));
     }
 
     /// <summary>A message row <paramref name="alias"/> matched with its set row s by key.</summary>
