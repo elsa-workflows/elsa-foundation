@@ -185,7 +185,8 @@ When registering the actor with the host, declare `[typeof(ActorValueRecord)]` i
 declares it. An `IActorType` decorator around it must implement the same interface and forward the declaration
 to the wrapped actor. The SQLite and server hosts check declarations on both actors when creating the owner.
 The engine store also checks that the primary actor and inline starts use its configured actor key and that
-the optional schedule actor uses the configured schedule key. The schedule role has no workflow contribution bindings.
+the optional schedule actor uses the configured schedule key. Reserve a distinct schedule key even when no
+schedule actor runs because job dispatch still uses it. The schedule role has no workflow contribution bindings.
 
 For a declaring actor, the current `IActorTurn` also implements `IActorContributionSink`. The built-in
 `ActorAdapter` supplies this object per invocation. A custom host must do the same. `WorkflowActor` requires

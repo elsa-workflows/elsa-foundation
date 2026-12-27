@@ -5,6 +5,7 @@ using Elsa.Workflows.Engine.Contracts;
 using Elsa.Workflows.Engine.Model.WorkflowActors;
 using Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore;
 using Elsa.Workflows.Engine.Persistence.Sqlite;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Xunit;
 using Durable = Elsa.Workflows.Engine.Durable;
@@ -32,29 +33,75 @@ public sealed class ActorRegistrationTests
     [Fact]
     public async Task Store_registration_checks_the_actor_keys_and_keeps_workflow_bindings_off_the_schedule_actor()
     {
-        var folder = Directory.CreateTempSubdirectory("actor-registration-");
-        try
+        var counter = new CounterActor();
+        var workflow = new WorkflowActor([]);
+        using var fixture = new Fixture();
+        var (store, settings) = await fixture.InstallAsync(counter, workflow.Type);
+        Assert.Throws<ArgumentException>(() => store.CreateOwner(settings with { Actor = workflow }));
+        Assert.Throws<ArgumentException>(() => store.CreateOwner(settings with
         {
-            var provider = new SqliteEngineStoreProvider(Path.Join(folder.FullName, "engine.db"),
+            InlineStarts = new(EmbeddedTenant.Bind("default"), workflow.Type, (_, _) => false, Protect)
+        }));
+        Assert.Throws<ArgumentException>(() => store.CreateOwner(settings with { Schedule = new ScheduleActor() }));
+        Assert.Throws<NotSupportedException>(() => store.CreateOwner(settings with { Schedule = workflow }));
+        await using var owner = store.CreateOwner(settings);
+    }
+
+    [Fact]
+    public async Task The_schedule_key_is_reserved_for_job_routing_even_when_no_schedule_actor_runs()
+    {
+        var counter = new CounterActor();
+        using var fixture = new Fixture();
+        var (store, settings) = await fixture.InstallAsync(counter, counter.Type);
+        Assert.Throws<ArgumentException>(() => store.CreateOwner(settings));
+        Assert.Equal(0, fixture.Logs.Created);
+    }
+
+    [Fact]
+    public async Task An_unsupported_primary_is_rejected_before_provider_setup()
+    {
+        using var fixture = new Fixture();
+        var (store, settings) = await fixture.InstallAsync(new Contributor([typeof(string)]), ScheduleActor.ActorType);
+        Assert.Throws<NotSupportedException>(() => store.CreateOwner(settings));
+        Assert.Equal(0, fixture.Logs.Created);
+    }
+
+    private sealed class Fixture : IDisposable
+    {
+        private readonly DirectoryInfo _folder = Directory.CreateTempSubdirectory("actor-registration-");
+        public CountingLogs Logs { get; } = new();
+
+        public async Task<(IEngineStore Store, EngineOwnerSettings Settings)> InstallAsync(IActorType actor, string schedule)
+        {
+            var provider = new SqliteEngineStoreProvider(Path.Join(_folder.FullName, "engine.db"),
                 (connection, token) => EngineMigrations.ApplyAsync("Sqlite", connection, new(), cancellationToken: token));
-            var counter = new CounterActor();
-            var workflow = new WorkflowActor([]);
             var tenant = EmbeddedTenant.Bind("default");
-            var store = provider.Create(new("owner", counter.Type, workflow.Type, null, 1000));
+            var store = provider.Create(new("owner", actor.Type, schedule, null, 1000));
             await store.InstallAsync(Protect, CancellationToken.None);
-            var settings = new EngineOwnerSettings(counter, null, (_, _) => throw new InvalidOperationException(),
-                new(tenant, counter.Type, (_, _) => false, Protect), Fail, NullLoggerFactory.Instance,
-                new(new NoJobs(), [tenant], [Durable.JobPool.Default], [], 2, 1, _ => { }));
-            Assert.Throws<ArgumentException>(() => store.CreateOwner(settings with { Actor = workflow }));
-            Assert.Throws<ArgumentException>(() => store.CreateOwner(settings with
-            {
-                InlineStarts = new(tenant, workflow.Type, (_, _) => false, Protect)
-            }));
-            Assert.Throws<ArgumentException>(() => store.CreateOwner(settings with { Schedule = new ScheduleActor() }));
-            Assert.Throws<NotSupportedException>(() => store.CreateOwner(settings with { Schedule = workflow }));
-            await using var owner = store.CreateOwner(settings);
+            return (store, new EngineOwnerSettings(actor, null, (_, _) => throw new InvalidOperationException(),
+                new(tenant, actor.Type, (_, _) => false, Protect), Fail, Logs,
+                new(new NoJobs(), [tenant], [Durable.JobPool.Default], [], 2, 1, _ => { })));
         }
-        finally { folder.Delete(recursive: true); }
+
+        public void Dispose()
+        {
+            Logs.Dispose();
+            _folder.Delete(recursive: true);
+        }
+    }
+
+    private sealed class CountingLogs : ILoggerFactory
+    {
+        public int Created { get; private set; }
+
+        public ILogger CreateLogger(string categoryName)
+        {
+            Created++;
+            return NullLogger.Instance;
+        }
+
+        public void AddProvider(ILoggerProvider provider) => throw new InvalidOperationException();
+        public void Dispose() { }
     }
 
     private static ValueTask<bool> Protect(PendingRootStart start, CancellationToken token) => throw new InvalidOperationException();

@@ -37,7 +37,10 @@ public sealed record EngineStoreHost(string Node, string ActorType, string Sched
 {
     internal void RequireOwner(EngineOwnerSettings settings)
     {
-        ArgumentNullException.ThrowIfNull(settings.Actor);
+        // JobWorkers routes by schedule key even on a host that does not start a schedule actor.
+        if (ActorType == ScheduleActorType)
+            throw new ArgumentException("The primary and schedule actor keys must be distinct.", nameof(ScheduleActorType));
+        Durable.ActorAdapter.RequireRootActors(settings.Actor, settings.Schedule);
         if (settings.Actor.Type != ActorType)
             throw new ArgumentException("The primary actor must match the store's configured actor type.", nameof(settings));
         if (settings.InlineStarts.ActorType != ActorType)
