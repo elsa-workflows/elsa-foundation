@@ -10,9 +10,11 @@ This package registers no default services. The host supplies the turn and job c
 
 ## Implementable contributor interfaces
 
-There is no fan-in handler. The host selects a single actor type by key. In the built-in engine, pass the
-primary actor and an optional distinct auxiliary actor to `SqliteEmbeddedFoundation.CreateHostedService`
-or the `ServerHostedService` constructor.
+There is no fan-in handler. The host selects a single actor type by key. In the composed engine,
+[the host](../../../../engine/src/Hosting/EngineShellRuntime.cs) passes the primary actor in
+`EngineOwnerSettings.Actor` and an optional schedule actor in `EngineOwnerSettings.Schedule` to the
+experimental [`IEngineStore.CreateOwner(EngineOwnerSettings)`](../../../../engine/src/Elsa.Workflows.Engine/Actors/IEngineStore.cs).
+Both SQLite and server providers use this entry point.
 
 ### Actor types and capabilities
 
