@@ -1,3 +1,6 @@
+using System.Reflection;
+using System.Runtime.CompilerServices;
+
 namespace Elsa.Primitives.Models;
 
 /// <summary>
@@ -6,25 +9,24 @@ namespace Elsa.Primitives.Models;
 /// reader. It is the one place that decides "what stored token represents this CLR type" so they cannot drift.
 /// </summary>
 /// <remarks>
-/// <para>
-/// A CLR type name is NEVER stored as a type identity. The convention yields:
-/// </para>
 /// <list type="bullet">
 ///   <item>For framework primitives / common BCL value types: the reserved bare BCL alias (<c>String</c>,
 ///   <c>Int32</c>, <c>Boolean</c>, <c>DateTime</c>, <c>Guid</c>, …). <c>System.Object</c> is the dynamic kind,
 ///   <c>Any</c>: any valid JSON value (spec 1228 FR-017).</item>
-///   <item>For every other type: its <see cref="Type.FullName"/> (dotted, namespace-qualified) with NO
-///   assembly name and NO version. A type without a namespace gets the prefix <c>global.</c>. (<see cref="System.Reflection.MemberInfo.Name"/> is used only in the degenerate case where
+///   <item>For every other type: its namespace-qualified <see cref="Type.FullName"/>. Closed generic
+///   names can include the assembly identities of their arguments. An assembly can retain earlier names
+///   in those aliases through its metadata. A type without a namespace gets the prefix <c>global.</c>.
+///   (<see cref="MemberInfo.Name"/> is used only in the degenerate case where
 ///   <see cref="Type.FullName"/> is null, e.g. open generic parameters.)</item>
 /// </list>
 /// <para>
-/// Reflection-only safety: every decision is made by matching <see cref="Type.FullName"/> against a static
-/// map — there are NO <c>typeof()</c> identity comparisons — so the convention works unchanged on types loaded
-/// in a <c>MetadataLoadContext</c>.
+/// Name comparisons and assembly metadata reads work on types loaded in a <c>MetadataLoadContext</c>.
 /// </para>
 /// </remarks>
 public static class TypeAliasConvention
 {
+    private static readonly ConditionalWeakTable<Assembly, StoredIdentity> StoredIdentities = new();
+
     /// <summary>
     /// The canonical <c>{FullName → bare alias}</c> map for framework primitives and common BCL value types.
     /// This is the single source of truth for the reserved bare-alias set; the runtime registry derives its
@@ -210,8 +212,8 @@ public static class TypeAliasConvention
 
     /// <summary>
     /// Returns the canonical alias for <paramref name="type"/>: the reserved bare alias for a known
-    /// primitive/common value type, otherwise the namespace-qualified <see cref="Type.FullName"/>
-    /// (no assembly name, no version). Reflection-only safe.
+    /// primitive/common value type, otherwise its namespace-qualified type name with any stored identity
+    /// retained across an assembly rename. Reflection-only safe.
     /// </summary>
     public static string CanonicalAlias(Type type)
     {
@@ -226,7 +228,70 @@ public static class TypeAliasConvention
         if (fullName is null)
             return type.Name;
 
+        fullName = RetainStoredClrName(type, fullName);
         // Bare aliases are reserved for the primitives, so a class without a namespace, as in a top-level Program.cs, gets a dotted one.
         return fullName.Contains('.') ? fullName : $"global.{fullName}";
     }
+
+    private static string RetainStoredClrName(Type type, string fullName)
+    {
+        if (type.GetElementType() is { } element)
+            return RetainStoredClrName(element, fullName);
+
+        if (type.IsConstructedGenericType)
+        {
+            foreach (var argument in type.GetGenericArguments())
+            {
+                if (argument.FullName is not { } argumentName || argument.AssemblyQualifiedName is not { } qualifiedName)
+                    continue;
+
+                var storedName = RetainStoredClrName(argument, argumentName);
+                var assemblySuffix = qualifiedName[argumentName.Length..];
+                if (Identity(argument.Assembly).AssemblyName is { } storedAssembly)
+                {
+                    var assemblyPrefix = $", {argument.Assembly.GetName().Name}";
+                    if (assemblySuffix.StartsWith(assemblyPrefix + ",", StringComparison.Ordinal))
+                        assemblySuffix = $", {storedAssembly}{assemblySuffix[assemblyPrefix.Length..]}";
+                }
+
+                var storedArgument = storedName + assemblySuffix;
+                if (!StringComparer.Ordinal.Equals(qualifiedName, storedArgument))
+                    fullName = fullName.Replace($"[{qualifiedName}]", $"[{storedArgument}]", StringComparison.Ordinal);
+            }
+        }
+
+        if (Identity(type.Assembly).Namespace is { } storedNamespace)
+        {
+            var namespaceRoot = type.Assembly.GetName().Name!;
+            if (fullName.StartsWith(namespaceRoot + ".", StringComparison.Ordinal))
+                fullName = storedNamespace + fullName[namespaceRoot.Length..];
+        }
+
+        return fullName;
+    }
+
+    private static StoredIdentity Identity(Assembly assembly) => StoredIdentities.GetValue(assembly, static value =>
+    {
+        string? assemblyName = null;
+        string? typeNamespace = null;
+        foreach (var attribute in value.GetCustomAttributesData())
+        {
+            if (attribute.AttributeType.FullName != "System.Reflection.AssemblyMetadataAttribute")
+                continue;
+
+            switch (attribute.ConstructorArguments[0].Value)
+            {
+                case "Elsa.TypeAliasAssembly":
+                    assemblyName = attribute.ConstructorArguments[1].Value as string;
+                    break;
+                case "Elsa.TypeAliasNamespace":
+                    typeNamespace = attribute.ConstructorArguments[1].Value as string;
+                    break;
+            }
+        }
+
+        return new StoredIdentity(assemblyName, typeNamespace);
+    });
+
+    private sealed record StoredIdentity(string? AssemblyName, string? Namespace);
 }

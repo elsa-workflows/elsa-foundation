@@ -4,6 +4,8 @@
     <PackageReadmeFile>README.md</PackageReadmeFile>
   </PropertyGroup>
   <ItemGroup>
+    <AssemblyMetadata Include="Elsa.TypeAliasAssembly" Value="Elsa.Workflows.Engine.Contracts" />
+    <AssemblyMetadata Include="Elsa.TypeAliasNamespace" Value="Elsa.Workflows.Engine.Contracts" />
     <ProjectReference Include="../../../foundation/Actors/src/Core/Elsa.Actors.Core.csproj" />
   </ItemGroup>
   <ItemGroup>

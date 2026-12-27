@@ -593,6 +593,7 @@ The owner answered the five questions this ADR raised, each with the recommended
    `Elsa.Activities`. `Elsa.Activities.Runtime.Core` is deleted in slice 10. The
    [GA naming decision](https://github.com/elsa-workflows/elsa-foundation/issues/2559#issuecomment-8117429503)
    aligns the package name with framework constitution §2.2 and ADR 0105's `Elsa.Actors.Core`.
+   Stored type aliases retain the original names, including assembly identities inside closed generic types.
 2. **Engine vocabulary.** The five intrinsics (SetVariable, SetOutput, SetCorrelationId, SetInstanceName, Finish)
    and the reusable-activity boundary (`GraphActivity`) are the engine's own constructs and are no registered
    activities. "The kernel names no activity type" excludes them.
