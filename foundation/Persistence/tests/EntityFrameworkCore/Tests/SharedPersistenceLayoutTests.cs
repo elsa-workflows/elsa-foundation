@@ -1,3 +1,4 @@
+using System.Reflection;
 using CShells;
 using CShells.Lifecycle;
 using Elsa.Activities.Design.Persistence.EntityFrameworkCore;
@@ -21,10 +22,13 @@ public sealed class SharedPersistenceLayoutTests
         ("WorkflowsPublishingEntityFrameworkCore", typeof(PublishingEntityFrameworkCoreFeature))
     ];
 
+    private static readonly Assembly[] HostAssemblies =
+        [.. SharedConsumers.Select(x => x.StartupType.Assembly).Distinct(), typeof(RuntimeDbContext).Assembly];
+
     [Fact]
     public void One_root_resource_materializes_an_atomic_target_for_every_shared_consumer()
     {
-        var result = EfPersistencePreparation.Prepare(Context(), Configuration(includeProvider: true));
+        var result = EfPersistencePreparation.Prepare(Context(), Configuration(includeProvider: true), HostAssemblies);
 
         Assert.True(result.HasApplicableResource);
         Assert.Empty(result.RefusalCodes);
@@ -42,7 +46,7 @@ public sealed class SharedPersistenceLayoutTests
     [Fact]
     public void Missing_resource_provider_refuses_the_whole_layout_before_sqlite_defaults_can_apply()
     {
-        var result = EfPersistencePreparation.Prepare(Context(), Configuration(includeProvider: false));
+        var result = EfPersistencePreparation.Prepare(Context(), Configuration(includeProvider: false), HostAssemblies);
 
         Assert.True(result.HasApplicableResource);
         Assert.Contains("resource-definition-invalid", result.RefusalCodes);

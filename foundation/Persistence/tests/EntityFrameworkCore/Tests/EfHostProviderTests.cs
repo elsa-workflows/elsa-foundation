@@ -1,3 +1,4 @@
+using System.Reflection;
 using CShells;
 using CShells.Lifecycle;
 using Elsa.Persistence.EntityFrameworkCore.ResourceResolution;
@@ -15,6 +16,13 @@ public sealed class EfHostProviderTests
 {
     private const string Module = "WorkflowsRuntimeArtifactsEntityFrameworkCorePersistence";
     private const string Sibling = "WorkflowsRuntimeTestScopeEntityFrameworkCorePersistence";
+
+    private static readonly Assembly[] HostAssemblies =
+    [
+        typeof(EfHostProviderTests).Assembly,
+        typeof(RuntimeArtifactsEntityFrameworkCoreFeature).Assembly,
+        typeof(RuntimeDbContext).Assembly
+    ];
 
     [Theory]
     [InlineData(null)]
@@ -96,16 +104,16 @@ public sealed class EfHostProviderTests
         var result = EfPersistencePreparation.Prepare(
             Context(new() { [$"Elsa:Persistence:Bindings:{Module}"] = "primary" },
                 Feature<RuntimeArtifactsEntityFrameworkCoreFeature>(Module), Feature<RuntimeWorkflowTestScopeEntityFrameworkCoreFeature>(Sibling)),
-            Configuration(host));
+            Configuration(host), HostAssemblies);
 
-        Assert.NotEmpty(result.RefusalCodes);
+        Assert.Contains("resource-context-conflict", result.RefusalCodes);
         Assert.Empty(result.Patch.ConfigurationData);
     }
 
     private static IReadOnlyDictionary<string, string?> Prepare(
         Dictionary<string, string?> host, Dictionary<string, string?> shell, params ShellFeaturePreparationDescriptor[] features)
     {
-        var result = EfPersistencePreparation.Prepare(Context(shell, features), Configuration(host));
+        var result = EfPersistencePreparation.Prepare(Context(shell, features), Configuration(host), HostAssemblies);
 
         Assert.Empty(result.RefusalCodes);
         return result.Patch.ConfigurationData;
