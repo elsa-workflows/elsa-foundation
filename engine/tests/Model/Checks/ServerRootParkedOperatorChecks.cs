@@ -9,6 +9,7 @@ using Elsa.Workflows.Engine.Persistence.Server;
 using Elsa.Workflows.Engine.Nodes;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
+using Npgsql;
 using ActorCore = Elsa.Actors.Core;
 using Contract = Elsa.Workflows.Engine.Contracts;
 using StoredMessage = Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.Entities.MessageEntity;
@@ -104,8 +105,14 @@ internal static class ServerRootParkedOperatorChecks
         if (only is not null && parts.All(part => part.Name != only))
             throw new ArgumentException("Unknown part. Use one of: " + string.Join(", ", parts.Select(part => part.Name)));
         foreach (var part in parts)
-            if (only is null || part.Name == only)
-                await part.Run();
+        {
+            if (only is not null && part.Name != only) continue;
+            await part.Run();
+            // Every part has finished and disposed its owner and contexts. PostgreSQL's schema-specific
+            // connection strings still leave independent pools alive in this check process, exhausting
+            // the job server shared with other checks. Release those pools between independent parts.
+            if (ServerDatabase.IsPostgreSql) await ReleasePartConnectionsAsync(part.Name, connection, stop);
+        }
         return 0;
 
         async Task OperatorsAsync()
@@ -2869,6 +2876,27 @@ internal static class ServerRootParkedOperatorChecks
                 turn.Emit("response", "released");
             return default;
         }
+    }
+
+    private static async Task ReleasePartConnectionsAsync(string part, string connection, CancellationToken token)
+    {
+        // This executable runs a single check on its own database. Clearing its pools cannot affect the
+        // other check processes. A live, undisposed connection will not be closed by clearing its pool.
+        NpgsqlConnection.ClearAllPools();
+        var observerSettings = new NpgsqlConnectionStringBuilder(connection) { Pooling = false };
+        await using var observer = new NpgsqlConnection(observerSettings.ConnectionString);
+        await observer.OpenAsync(token);
+        await using var command = new NpgsqlCommand("""
+            SELECT count(*) FROM pg_stat_activity WHERE datname = current_database()
+            AND backend_type = 'client backend' AND pid <> pg_backend_pid()
+            """, observer);
+        // The server can take a moment to finish processing a disconnected session. Observe the actual
+        // server, not just the client pool or context state, to catch a leak from a finished fixture.
+        var elapsed = System.Diagnostics.Stopwatch.StartNew();
+        long remaining;
+        while ((remaining = (long)(await command.ExecuteScalarAsync(token))!) != 0 && elapsed.Elapsed < TimeSpan.FromSeconds(5))
+            await Task.Delay(25, token);
+        Check(remaining == 0, $"the completed {part} part releases all PostgreSQL sessions ({remaining} remain)");
     }
 
     private static void Check(bool ok, string label)
