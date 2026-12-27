@@ -119,6 +119,7 @@ internal static class ParkKeptChecks
         await CheckUnarmedParkExpiry(check);
         await CheckFiniteParkExpiry(manual: false, check);
         await CheckFiniteParkExpiry(manual: true, check);
+        await CheckFiniteParkExpiry(manual: false, check, replaceOwner: true);
         await CheckDrainAfterInterruptedOpen(check);
         await CheckRecalledExpiryDuringRecovery(ended: false, check);
         await CheckRecalledExpiryDuringRecovery(ended: true, check);
@@ -1674,7 +1675,7 @@ internal static class ParkKeptChecks
             "a null-window Park drops an unarmed expiry without keeping it or changing the checkpoint");
     }
 
-    private static async Task CheckFiniteParkExpiry(bool manual, Action<bool, string> check)
+    private static async Task CheckFiniteParkExpiry(bool manual, Action<bool, string> check, bool replaceOwner = false)
     {
         const long startAt = 1_701_400_030_000;
         const long window = 20_000;
@@ -1706,7 +1707,7 @@ internal static class ParkKeptChecks
 
         var parked = store.ReadFoundationActor(scope.Tenant, target.Actor.Id).Actor!;
         var expiry = store.FoundationExpiry(parked.Row);
-        var label = manual ? "operator first" : "expiry first";
+        var label = replaceOwner ? "different actor owner" : manual ? "operator first" : "expiry first";
         var armed = expiry is { Serial: 1, Armed: { } armedKey } && expiry.At == startAt + window &&
             parked.Park?.At == startAt && store.Messages.GetValueOrDefault(armedKey) is
                 { Done: false, Message: { Kind: Kinds.ParkExpiry, Due: var due } } && due == expiry.At;
@@ -1766,6 +1767,13 @@ internal static class ParkKeptChecks
             now = expiry.At;
         }
 
+        if (replaceOwner)
+        {
+            await successor.DisposeAsync();
+            await CheckForeignOwner(Kinds.ParkExpiry);
+            second = Owner("expiry-resume");
+        }
+        await using var resumed = replaceOwner ? await new DurableHost([second]).ActivateAsync(0) : null;
         await Step(second);
         var opening = store.Instances[id];
         var began = opening.ParkDiscard is { Cleared: 0, Expired: var expired } && expired != manual &&
@@ -1781,7 +1789,12 @@ internal static class ParkKeptChecks
             store.Messages.Values.Count(row => row.KeptBy is not null) == 1,
             $"{label}: a single committed page leaves a bounded suffix");
 
-        await successor.DisposeAsync();
+        if (resumed is not null)
+        {
+            await resumed.DisposeAsync();
+            await CheckForeignOwner(Kinds.Drain);
+        }
+        else await successor.DisposeAsync();
         now += 10;
         var third = Owner("expiry-complete");
         await using var completing = (await new DurableHost([third]).ActivateAsync(0))!;
@@ -1795,6 +1808,20 @@ internal static class ParkKeptChecks
             $"{label}: the next owner clears the suffix, drops the stale timer and stamps one Faulted outcome");
         check(probe.Notices is [{ Final: false, Status: ActorCore.ActorStatus.Faulted }, { Final: true, Status: ActorCore.ActorStatus.Faulted }],
             $"{label}: the parent receives its provisional Park notice and one final Faulted notice");
+
+        async Task CheckForeignOwner(string kind)
+        {
+            var checkpoint = store.Instances[id];
+            var pending = store.Messages.Values.Single(item => !item.Done && item.Message.Kind == kind);
+            var foreign = new Worker("foreign-" + kind, 0, store, new ActorAdapter(store, new KeepingRecoveryProbe()),
+                new WorkerOptions { Monotonic = () => now - startAt, Horizon = TimeSpan.Zero });
+            await using var replacement = (await new DurableHost([foreign]).ActivateAsync(0))!;
+            var epoch = foreign.Fences.Single().Epoch;
+            await Pump(replacement);
+            check(foreign.Fences.Any(f => f.Epoch == epoch) && store.Partitions[0].Owner == foreign.Node &&
+                store.Instances[id] == checkpoint && store.Messages.GetValueOrDefault(pending.Message.InboxKey) is { Done: false },
+                $"a worker for a different actor preserves {kind} and keeps its lease");
+        }
 
         async Task Step(Worker worker)
         {
