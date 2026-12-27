@@ -2,6 +2,7 @@ using System.Reflection.Metadata;
 using System.Reflection.PortableExecutable;
 using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
+using CShells.Hosting;
 using NuGet.RuntimeModel;
 using Nuplane.Abstractions;
 using Nuplane.Abstractions.PackageStoreProtection;
@@ -161,4 +162,10 @@ internal sealed class FoundationPersistencePackageGate : IScopedPackageActivatio
 
     private static bool IsLegacyPersistence(string name) =>
         StringComparer.OrdinalIgnoreCase.Equals(name, LegacyPersistenceIdentity);
+}
+
+/// <summary>Package activation belongs to the host's Nuplane runtime.</summary>
+internal sealed class FoundationPackageServiceExclusions : IShellServiceExclusionProvider
+{
+    public IEnumerable<Type> GetExcludedServiceTypes() => [typeof(IPackageActivationGate)];
 }

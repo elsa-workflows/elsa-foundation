@@ -1,6 +1,7 @@
 using CShells.AspNetCore.Configuration;
 using CShells.AspNetCore.Extensions;
 using CShells.DependencyInjection;
+using CShells.Hosting;
 using Elsa.Cluster.Hosting;
 using Elsa.Cluster.Readability;
 using Elsa.Foundation.DataProtection;
@@ -56,6 +57,7 @@ if (studioOrigins.Length > 0)
 // ---------------------------------------------------------------------------------------------------------
 builder.AddFoundationNuplane(imageProfile?.Configure(builder.Configuration));
 builder.Services.AddSingleton<IPackageActivationGate, FoundationPersistencePackageGate>();
+builder.Services.AddSingleton<IShellServiceExclusionProvider>(new FoundationPackageServiceExclusions());
 
 // ---------------------------------------------------------------------------------------------------------
 // Cluster membership — selected once per host, on this container, never per shell (#2143).

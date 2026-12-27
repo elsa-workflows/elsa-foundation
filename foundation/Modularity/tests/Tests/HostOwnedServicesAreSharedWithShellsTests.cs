@@ -24,6 +24,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
 using Nuplane.Abstractions;
+using Nuplane.Loading;
 using Nuplane.Reconciliation;
 using Xunit;
 
@@ -210,6 +211,13 @@ public sealed class HostOwnedServicesAreSharedWithShellsTests
         Assert.Equal(durableMembership ? ClusterProviderKind.Durable : ClusterProviderKind.InProcess, root.GetRequiredService<IClusterMembership>().ProviderKind);
         var compared = SingletonServiceTypes(root).Select(type => (Type: type, Difference: Difference(type, root, shell.ServiceProvider))).ToArray();
         var rootOnly = RootOnly;
+        if (host == "Elsa.Foundation.Host")
+        {
+            rootOnly = new Dictionary<Type, string>(RootOnly)
+            {
+                [typeof(IPackageActivationGate)] = "The Nuplane loader uses the package activation gate in the root host."
+            };
+        }
 #if ELSA_DASHBOARD_QUALIFICATION
         if (host == "Elsa.Workbench.Host")
         {
