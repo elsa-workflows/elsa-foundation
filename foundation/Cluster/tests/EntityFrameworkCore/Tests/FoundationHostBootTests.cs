@@ -120,8 +120,12 @@ public sealed class FoundationHostBootTests(FoundationHostFeed feed) : IAsyncLif
         Assert.Equal(HttpStatusCode.OK, (await Orders()).Status);
     }
 
-    [Fact]
-    public async Task A_feed_package_carrying_the_retired_persistence_assembly_is_refused_before_loading()
+    [Theory]
+    [InlineData("lib/net10.0", true)]
+    [InlineData("lib/net8.0", false)]
+    [InlineData("bin/net10.0", true)]
+    public async Task A_feed_package_is_refused_only_when_the_selected_assets_use_the_retired_persistence_assembly(
+        string legacyDirectory, bool refused)
     {
         const string retiredAssembly = "Elsa.Persistence.EntityFramework";
         await SeedAsync(ConnectionString);
@@ -132,11 +136,26 @@ public sealed class FoundationHostBootTests(FoundationHostFeed feed) : IAsyncLif
             File.Copy(feed.FixturePackage, package);
             using (var archive = ZipFile.Open(package, ZipArchiveMode.Update))
             {
-                var module = archive.Entries.Single(entry => entry.Name == $"{FoundationHostFeed.FixturePackageId}.dll");
+                if (legacyDirectory.StartsWith("bin/", StringComparison.Ordinal))
+                {
+                    var module = archive.Entries.Single(entry => entry.Name == $"{FoundationHostFeed.FixturePackageId}.dll");
+                    using (var original = module.Open())
+                    using (var copy = archive.CreateEntry($"{legacyDirectory}/{module.Name}").Open())
+                        original.CopyTo(copy);
+                    module.Delete();
+                }
+
                 var assembly = new PersistedAssemblyBuilder(new AssemblyName(retiredAssembly), typeof(object).Assembly);
                 assembly.DefineDynamicModule(retiredAssembly);
-                using var output = archive.CreateEntry($"{module.FullName[..^module.Name.Length]}BundledPersistence.dll").Open();
+                using var output = archive.CreateEntry($"{legacyDirectory}/BundledPersistence.dll").Open();
                 assembly.Save(output);
+            }
+
+            if (!refused)
+            {
+                await StartAsync(directory.FullName);
+                Assert.Equal(HttpStatusCode.OK, (await Orders()).Status);
+                return;
             }
 
             var refusal = await Assert.ThrowsAsync<InvalidOperationException>(() => StartAsync(directory.FullName));
