@@ -166,6 +166,7 @@ import { PublicationReviewDialog } from "../publishing/PublicationReviewDialog";
 import { useAiProviderAvailability } from "../assistant/useAiProviderAvailability";
 import { useActivityAuthoringCapabilities, useFullActivityDefinitionVersion } from "../activity-definitions/activityDesignApi";
 import { isHttpEndpointType } from "../test-runs/http/httpTestRequest";
+import { PublishedHttpEndpointUrl } from "../activity-properties/PublishedHttpEndpointUrl";
 import { useWorkflowEditorSaveCommands } from "./useWorkflowEditorSaveCommands";
 import { createLazyExpressionToolingClient } from "../expressions/lazyExpressionToolingClient";
 import type { ExpressionToolingCacheIdentity } from "../expressions/expressionToolingClient";
@@ -1461,6 +1462,15 @@ export function WorkflowEditor({
   // A panel that loads its data when it opens has to be mounted again when it is opened again.
   const whileOpen = (id: string, panel: React.ReactNode) => activeRightPanelId === id ? panel : null;
   const activityTabs = inspectedNode ? activityInspectorTabs({
+    publishedHttpUrls: inspectedIsHttpEndpoint && !editorDoc.pinned && !documentAdapter && publicationStatus.status === "active"
+      ? publicationStatus.slots.map(slot => <PublishedHttpEndpointUrl
+          key={JSON.stringify([context.baseUrl, inspectedNode.nodeId, slot.slotName, slot.artifactId, slot.revision])}
+          context={context}
+          publication={slot}
+          activityId={inspectedNode.nodeId}
+          showChannel={publicationStatus.slots.length > 1 || slot.slotName !== "default"}
+        />)
+      : undefined,
     bpmnRoutingPanel: bpmnInspectorProps && selectedNode ? <BpmnElementConfiguration {...bpmnInspectorProps} showElementName={false} /> : undefined,
     bpmnDetailsPanel: bpmnInspectorProps && selectedNode ? <BpmnElementNameField element={bpmnInspectorProps.element} onChangeElement={bpmnInspectorProps.onChangeElement} readOnly={bpmnInspectorProps.readOnly} label="BPMN element name" /> : undefined,
     context,
