@@ -37,7 +37,13 @@
       "packable": true,
       "package_id": "Elsa.Workflows.Engine.Contracts",
       "line": "B",
-      "edges": []
+      "edges": [
+        {
+          "type": "internal",
+          "id": "Elsa.Actors.Core",
+          "path": "foundation/Actors/src/Core/Elsa.Actors.Core.csproj"
+        }
+      ]
     },
     {
       "path": "engine/src/Elsa.Workflows.Engine/Elsa.Workflows.Engine.csproj",
@@ -3134,6 +3140,19 @@
           "version": "3.1.5"
         }
       ]
+    },
+    {
+      "path": "foundation/Actors/src/Core/Elsa.Actors.Core.csproj",
+      "name": "Elsa.Actors.Core",
+      "kind": "source",
+      "domain": "Elsa.Actors",
+      "sub_domain": "Core",
+      "role": "contract",
+      "declared_target_framework": null,
+      "packable": true,
+      "package_id": "Elsa.Actors.Core",
+      "line": "B",
+      "edges": []
     },
     {
       "path": "foundation/Api/src/AspNetCore/Elsa.Api.AspNetCore.csproj",
