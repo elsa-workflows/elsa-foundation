@@ -2,7 +2,7 @@ using System.Data;
 using System.Data.Common;
 using System.Text;
 using Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore;
-using Elsa.Persistence.EntityFramework;
+using Elsa.Persistence.EntityFrameworkCore;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Migrations;

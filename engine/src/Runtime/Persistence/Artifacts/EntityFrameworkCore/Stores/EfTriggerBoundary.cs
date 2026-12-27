@@ -1,4 +1,4 @@
-using Elsa.Persistence.EntityFramework;
+using Elsa.Persistence.EntityFrameworkCore;
 using System.Text.Json;
 using Elsa.Workflows.Runtime.Core.StandaloneTriggers;
 

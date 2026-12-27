@@ -1,4 +1,4 @@
-namespace Elsa.Persistence.EntityFramework
+namespace Elsa.Persistence.EntityFrameworkCore
 {
     public static class EfRelationalProviderBinding
     {
@@ -10,7 +10,7 @@ namespace Elsa.Persistence.EntityFramework
     }
 }
 
-namespace Elsa.Persistence.EntityFramework.Tooling
+namespace Elsa.Persistence.EntityFrameworkCore.Tooling
 {
     public sealed class EfToolingConfigurationContext : IDisposable
     {

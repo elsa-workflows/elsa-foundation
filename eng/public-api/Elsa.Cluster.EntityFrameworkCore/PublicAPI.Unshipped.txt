@@ -39,7 +39,7 @@ Elsa.Cluster.EntityFrameworkCore.EfClusterMembershipToolingSource
 Elsa.Cluster.EntityFrameworkCore.EfClusterMembershipToolingSource.EfClusterMembershipToolingSource() -> void
 Elsa.Cluster.EntityFrameworkCore.EfClusterMembershipToolingSource.EfClusterMembershipToolingSource(System.TimeProvider! clock) -> void
 Elsa.Cluster.EntityFrameworkCore.EfClusterMembershipToolingSource.ModuleName.get -> string!
-Elsa.Cluster.EntityFrameworkCore.EfClusterMembershipToolingSource.ReadAsync(Microsoft.EntityFrameworkCore.DbContext! context, System.TimeSpan? skewAllowance = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Elsa.Persistence.EntityFramework.Tooling.EfToolingFleet!>!
+Elsa.Cluster.EntityFrameworkCore.EfClusterMembershipToolingSource.ReadAsync(Microsoft.EntityFrameworkCore.DbContext! context, System.TimeSpan? skewAllowance = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingFleet!>!
 Elsa.Cluster.EntityFrameworkCore.Entities.ClusterMemberEntity
 Elsa.Cluster.EntityFrameworkCore.Entities.ClusterMemberEntity.ClusterMemberEntity() -> void
 Elsa.Cluster.EntityFrameworkCore.Entities.ClusterMemberEntity.CurrentHostId.get -> string?
@@ -125,13 +125,13 @@ static Elsa.Cluster.EntityFrameworkCore.ClusterMembershipDbContext.ApplyOrdinalC
 static Elsa.Cluster.EntityFrameworkCore.ClusterMembershipEfModule.HistoryTableName.get -> string!
 static Elsa.Cluster.EntityFrameworkCore.EfClusterMembershipServiceCollectionExtensions.AddEfClusterMembership(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services, Elsa.Cluster.EntityFrameworkCore.EfClusterMembershipOptions! options) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
 static Elsa.Cluster.EntityFrameworkCore.Stores.StoredMember.From(Elsa.Cluster.EntityFrameworkCore.Entities.ClusterMemberEntity! row) -> Elsa.Cluster.EntityFrameworkCore.Stores.StoredMember!
-static Elsa.Cluster.EntityFrameworkCore.Stores.StoredMember.ReadReport(Elsa.Cluster.EntityFrameworkCore.Entities.ClusterMemberEntity! row, Elsa.Persistence.EntityFramework.EfSchemaChain! chain) -> Elsa.Cluster.Core.Models.MemberReport?
+static Elsa.Cluster.EntityFrameworkCore.Stores.StoredMember.ReadReport(Elsa.Cluster.EntityFrameworkCore.Entities.ClusterMemberEntity! row, Elsa.Persistence.EntityFrameworkCore.EfSchemaChain! chain) -> Elsa.Cluster.Core.Models.MemberReport?
 static Elsa.Cluster.EntityFrameworkCore.Stores.StoredMember.SaysLeft(Elsa.Cluster.EntityFrameworkCore.Entities.ClusterMemberEntity! row) -> bool
 static Elsa.Cluster.EntityFrameworkCore.Stores.StoredMember.operator !=(Elsa.Cluster.EntityFrameworkCore.Stores.StoredMember? left, Elsa.Cluster.EntityFrameworkCore.Stores.StoredMember? right) -> bool
 static Elsa.Cluster.EntityFrameworkCore.Stores.StoredMember.operator ==(Elsa.Cluster.EntityFrameworkCore.Stores.StoredMember? left, Elsa.Cluster.EntityFrameworkCore.Stores.StoredMember? right) -> bool
 static Elsa.Cluster.Hosting.ClusterMembershipConfigurationExtensions.AddConfiguredClusterMembership(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services, Microsoft.Extensions.Configuration.IConfiguration! configuration) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
 static Elsa.Cluster.Hosting.ClusterMembershipHostExtensions.RunWithMembershipExitCode(this Microsoft.Extensions.Hosting.IHost! host) -> void
-static readonly Elsa.Cluster.EntityFrameworkCore.ClusterMembershipEfModule.Chain -> Elsa.Persistence.EntityFramework.EfSchemaChain!
+static readonly Elsa.Cluster.EntityFrameworkCore.ClusterMembershipEfModule.Chain -> Elsa.Persistence.EntityFrameworkCore.EfSchemaChain!
 ~override Elsa.Cluster.EntityFrameworkCore.Migrations.ClusterMembership.MySql.Initial.BuildTargetModel(Microsoft.EntityFrameworkCore.ModelBuilder modelBuilder) -> void
 ~override Elsa.Cluster.EntityFrameworkCore.Migrations.ClusterMembership.MySql.Initial.Down(Microsoft.EntityFrameworkCore.Migrations.MigrationBuilder migrationBuilder) -> void
 ~override Elsa.Cluster.EntityFrameworkCore.Migrations.ClusterMembership.MySql.Initial.Up(Microsoft.EntityFrameworkCore.Migrations.MigrationBuilder migrationBuilder) -> void

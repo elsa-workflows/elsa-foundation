@@ -5,7 +5,7 @@ using Elsa.Activities.Design.Persistence.Core.Composition;
 using Elsa.Activities.Design.Persistence.Core.Services;
 using Elsa.Activities.Design.Persistence.Core.Stores;
 using Elsa.Activities.Design.Persistence.EntityFrameworkCore.Stores;
-using Elsa.Persistence.EntityFramework;
+using Elsa.Persistence.EntityFrameworkCore;
 using Elsa.Primitives.Contracts;
 using Elsa.Primitives.Identity;
 using Elsa.Persistence.Core.Contracts;

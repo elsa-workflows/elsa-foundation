@@ -6,7 +6,7 @@ using Elsa.Workflows.Design.Persistence.Core.Models;
 using Elsa.Workflows.Design.Persistence.Core.Constants;
 using Elsa.Primitives.Entities;
 using Microsoft.EntityFrameworkCore;
-using Elsa.Persistence.EntityFramework;
+using Elsa.Persistence.EntityFrameworkCore;
 
 namespace Elsa.Workflows.Design.Persistence.EntityFrameworkCore;
 

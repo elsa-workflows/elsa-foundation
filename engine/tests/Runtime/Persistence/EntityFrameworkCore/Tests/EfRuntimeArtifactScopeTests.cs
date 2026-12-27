@@ -1,6 +1,6 @@
 using Elsa.Activities;
 using Elsa.Workflows.Runtime.Core.Models;
-using Elsa.Persistence.EntityFramework;
+using Elsa.Persistence.EntityFrameworkCore;
 using Elsa.Primitives.Models;
 using Elsa.Persistence.Core.Contracts;
 using Elsa.Workflows.Runtime.Core.Contracts;
@@ -21,7 +21,7 @@ using System.Data.Common;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Xunit;
-using static Elsa.Persistence.EntityFramework.Tests.ProviderFailures;
+using static Elsa.Persistence.EntityFrameworkCore.Tests.ProviderFailures;
 
 namespace Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Tests;
 
@@ -270,9 +270,9 @@ public sealed partial class EfRuntimeArtifactScopeTests
         var executableRow = await fixture.Context.WorkflowExecutables.SingleAsync();
         var templateRow = await fixture.Context.ExecutableActivityTemplates.SingleAsync();
         var referenceRow = await fixture.Context.WorkflowExecutableSourceReferences.SingleAsync();
-        Assert.Equal(Elsa.Persistence.EntityFramework.EfRelationalIdentity.Encode(malformed), executableRow.ArtifactId);
-        Assert.Equal(Elsa.Persistence.EntityFramework.EfRelationalIdentity.Encode(malformed), templateRow.TemplateId);
-        Assert.Equal(Elsa.Persistence.EntityFramework.EfRelationalIdentity.Encode(malformed), referenceRow.SourceReferenceId);
+        Assert.Equal(Elsa.Persistence.EntityFrameworkCore.EfRelationalIdentity.Encode(malformed), executableRow.ArtifactId);
+        Assert.Equal(Elsa.Persistence.EntityFrameworkCore.EfRelationalIdentity.Encode(malformed), templateRow.TemplateId);
+        Assert.Equal(Elsa.Persistence.EntityFrameworkCore.EfRelationalIdentity.Encode(malformed), referenceRow.SourceReferenceId);
         Assert.DoesNotContain('\uD800', executableRow.ContentJson);
         Assert.DoesNotContain('\uD800', templateRow.ContentJson);
         Assert.DoesNotContain('\uD800', referenceRow.ContentJson);
@@ -349,8 +349,8 @@ public sealed partial class EfRuntimeArtifactScopeTests
         await using var fixture = database.Open("tenant-a");
         await fixture.Store.SaveAsync(Reference("ref-b", "artifact-b"));
 
-        var row = await fixture.Context.WorkflowExecutableSourceReferences.SingleAsync(x => x.ArtifactId == Elsa.Persistence.EntityFramework.EfRelationalIdentity.Encode("artifact-b"));
-        row.ArtifactIdHash = Elsa.Persistence.EntityFramework.EfRelationalIdentity.Hash("artifact-a");
+        var row = await fixture.Context.WorkflowExecutableSourceReferences.SingleAsync(x => x.ArtifactId == Elsa.Persistence.EntityFrameworkCore.EfRelationalIdentity.Encode("artifact-b"));
+        row.ArtifactIdHash = Elsa.Persistence.EntityFrameworkCore.EfRelationalIdentity.Hash("artifact-a");
         await fixture.Context.SaveChangesAsync();
 
         var unreferenced = await fixture.Store.ListUnreferencedArtifactIdsAsync(new(["artifact-a", "artifact-b"]), DateTimeOffset.UtcNow);
@@ -499,7 +499,7 @@ public sealed partial class EfRuntimeArtifactScopeTests
         Assert.Single(second.Items);
         Assert.Equal("template-b", second.Items[0].TemplateId);
 
-        var row = await fixture.Context.ExecutableActivityTemplates.SingleAsync(x => x.TemplateId == Elsa.Persistence.EntityFramework.EfRelationalIdentity.Encode("template-a"));
+        var row = await fixture.Context.ExecutableActivityTemplates.SingleAsync(x => x.TemplateId == Elsa.Persistence.EntityFrameworkCore.EfRelationalIdentity.Encode("template-a"));
         row.ContentJson = "{}";
         await fixture.Context.SaveChangesAsync();
         fixture.Context.ChangeTracker.Clear();
@@ -566,7 +566,7 @@ public sealed partial class EfRuntimeArtifactScopeTests
 
         var row = await fixture.Context.ExecutableActivityTemplates.SingleAsync();
         row.TemplateHash = "different-hash";
-        row.TemplateHashHash = Elsa.Persistence.EntityFramework.EfRelationalIdentity.Hash("different-hash");
+        row.TemplateHashHash = Elsa.Persistence.EntityFrameworkCore.EfRelationalIdentity.Hash("different-hash");
         await fixture.Context.SaveChangesAsync();
         fixture.Context.ChangeTracker.Clear();
 
@@ -582,10 +582,10 @@ public sealed partial class EfRuntimeArtifactScopeTests
 
         var row = await fixture.Context.ExecutableActivityTemplates.SingleAsync();
         var envelope = JsonNode.Parse(row.ContentJson)!.AsObject();
-        envelope["templateHash"] = Elsa.Persistence.EntityFramework.EfRelationalIdentity.Encode("hash-after");
+        envelope["templateHash"] = Elsa.Persistence.EntityFrameworkCore.EfRelationalIdentity.Encode("hash-after");
         envelope["template"]!.AsObject()["templateHash"] = "hash-after";
         row.TemplateHash = "hash-after";
-        row.TemplateHashHash = Elsa.Persistence.EntityFramework.EfRelationalIdentity.Hash("hash-after");
+        row.TemplateHashHash = Elsa.Persistence.EntityFrameworkCore.EfRelationalIdentity.Hash("hash-after");
         row.ContentJson = envelope.ToJsonString();
         await fixture.Context.SaveChangesAsync();
         fixture.Context.ChangeTracker.Clear();
@@ -922,7 +922,7 @@ public sealed partial class EfRuntimeArtifactScopeTests
 
         await fixture.Executable.SaveAsync(Executable("incomplete"));
         var coordination = await fixture.Context.WorkflowExecutableCoordinations
-            .SingleAsync(x => x.ArtifactId == Elsa.Persistence.EntityFramework.EfRelationalIdentity.Encode("incomplete"));
+            .SingleAsync(x => x.ArtifactId == Elsa.Persistence.EntityFrameworkCore.EfRelationalIdentity.Encode("incomplete"));
         fixture.Context.WorkflowExecutableCoordinations.Remove(coordination);
         await fixture.Context.SaveChangesAsync();
         fixture.Context.ChangeTracker.Clear();
@@ -965,7 +965,7 @@ public sealed partial class EfRuntimeArtifactScopeTests
         await fixture.Executable.SaveAsync(Executable("mismatched-incarnation"));
 
         var coordination = await fixture.Context.WorkflowExecutableCoordinations
-            .SingleAsync(x => x.ArtifactId == Elsa.Persistence.EntityFramework.EfRelationalIdentity.Encode("mismatched-incarnation"));
+            .SingleAsync(x => x.ArtifactId == Elsa.Persistence.EntityFrameworkCore.EfRelationalIdentity.Encode("mismatched-incarnation"));
         coordination.IncarnationId = "different-incarnation";
         await fixture.Context.SaveChangesAsync();
         fixture.Context.ChangeTracker.Clear();
@@ -992,7 +992,7 @@ public sealed partial class EfRuntimeArtifactScopeTests
         Assert.NotEqual(external.Identity.ArtifactId, replaySafe.Identity.ArtifactId);
         await fixture.Executable.SaveAsync(previouslyColliding);
         var originalRow = await fixture.Context.WorkflowExecutables.SingleAsync(
-            x => x.ArtifactId == Elsa.Persistence.EntityFramework.EfRelationalIdentity.Encode(previouslyColliding.Identity.ArtifactId));
+            x => x.ArtifactId == Elsa.Persistence.EntityFrameworkCore.EfRelationalIdentity.Encode(previouslyColliding.Identity.ArtifactId));
         var originalContentJson = originalRow.ContentJson;
         if (replaySafeFirst)
         {
@@ -1016,7 +1016,7 @@ public sealed partial class EfRuntimeArtifactScopeTests
         Assert.Equal(previouslyColliding.Identity.ArtifactHash, persistedCollision?.Identity.ArtifactHash);
         Assert.Equal(SideEffectProfile.External, persistedCollision?.RootActivity.ActivityContract?.SideEffectProfile);
         var preservedRow = await fixture.Context.WorkflowExecutables.AsNoTracking().SingleAsync(
-            x => x.ArtifactId == Elsa.Persistence.EntityFramework.EfRelationalIdentity.Encode(previouslyColliding.Identity.ArtifactId));
+            x => x.ArtifactId == Elsa.Persistence.EntityFrameworkCore.EfRelationalIdentity.Encode(previouslyColliding.Identity.ArtifactId));
         Assert.Equal(originalContentJson, preservedRow.ContentJson);
         Assert.Equal(3, await fixture.Context.WorkflowExecutables.CountAsync());
     }
@@ -1746,7 +1746,7 @@ public sealed partial class EfRuntimeArtifactScopeTests
         await using var database = await Database.CreateAsync();
         await using var fixture = database.Open("tenant-a");
         await fixture.Executable.SaveAsync(Executable("artifact-hash-corrupt"));
-        var row = await fixture.Context.WorkflowExecutables.SingleAsync(x => x.ArtifactId == Elsa.Persistence.EntityFramework.EfRelationalIdentity.Encode("artifact-hash-corrupt"));
+        var row = await fixture.Context.WorkflowExecutables.SingleAsync(x => x.ArtifactId == Elsa.Persistence.EntityFrameworkCore.EfRelationalIdentity.Encode("artifact-hash-corrupt"));
         var payload = JsonNode.Parse(row.ContentJson)!.AsObject();
         payload["identity"]!.AsObject()["artifactHash"] = "tampered-artifact-hash";
         row.ContentJson = payload.ToJsonString();
@@ -1767,7 +1767,7 @@ public sealed partial class EfRuntimeArtifactScopeTests
         // module whose schema version moved need not still write it. The row is skewed, not damaged
         // (#1950).
         await fixture.Context.WorkflowExecutables
-            .Where(x => x.ArtifactId == Elsa.Persistence.EntityFramework.EfRelationalIdentity.Encode("artifact-skew"))
+            .Where(x => x.ArtifactId == Elsa.Persistence.EntityFrameworkCore.EfRelationalIdentity.Encode("artifact-skew"))
             .ExecuteUpdateAsync(row => row
                 .SetProperty(x => x.SchemaVersion, "2")
                 .SetProperty(x => x.ArtifactHash, " "));
@@ -1787,7 +1787,7 @@ public sealed partial class EfRuntimeArtifactScopeTests
         await using var fixture = database.Open("tenant-a");
         await fixture.Executable.SaveAsync(Executable("artifact-hash-overlong"));
 
-        var row = await fixture.Context.WorkflowExecutables.SingleAsync(x => x.ArtifactId == Elsa.Persistence.EntityFramework.EfRelationalIdentity.Encode("artifact-hash-overlong"));
+        var row = await fixture.Context.WorkflowExecutables.SingleAsync(x => x.ArtifactId == Elsa.Persistence.EntityFrameworkCore.EfRelationalIdentity.Encode("artifact-hash-overlong"));
         var oversizedHash = new string('h', RuntimeArtifactEfModule.HashMaximumLength + 1);
         var payload = JsonNode.Parse(row.ContentJson)!.AsObject();
         payload["identity"]!.AsObject()["artifactHash"] = oversizedHash;
@@ -1818,7 +1818,7 @@ public sealed partial class EfRuntimeArtifactScopeTests
         var guard = await fixture.Executable.TryBeginDeletionAsync("guarded", "operation", now.AddMinutes(5), now);
         Assert.NotNull(guard);
 
-        var row = await other.Context.WorkflowExecutableCoordinations.SingleAsync(x => x.ArtifactId == Elsa.Persistence.EntityFramework.EfRelationalIdentity.Encode("guarded"));
+        var row = await other.Context.WorkflowExecutableCoordinations.SingleAsync(x => x.ArtifactId == Elsa.Persistence.EntityFrameworkCore.EfRelationalIdentity.Encode("guarded"));
         row.ContentJson = "{\"leases\":{},\"guard\":null}";
         row.Revision++;
         await other.Context.SaveChangesAsync();
@@ -1859,7 +1859,7 @@ public sealed partial class EfRuntimeArtifactScopeTests
         var first = await fixture.Executable.TryAcquireRootWriteLeaseAsync("conflict", "first", now.AddMinutes(5), now);
         Assert.NotNull(first);
 
-        var row = await other.Context.WorkflowExecutableCoordinations.SingleAsync(x => x.ArtifactId == Elsa.Persistence.EntityFramework.EfRelationalIdentity.Encode("conflict"));
+        var row = await other.Context.WorkflowExecutableCoordinations.SingleAsync(x => x.ArtifactId == Elsa.Persistence.EntityFrameworkCore.EfRelationalIdentity.Encode("conflict"));
         row.ContentJson = "{\"leases\":{},\"guard\":null}";
         row.Revision++;
         await other.Context.SaveChangesAsync();
@@ -1875,7 +1875,7 @@ public sealed partial class EfRuntimeArtifactScopeTests
         await using var fixture = database.Open("tenant-a");
         var now = DateTimeOffset.UtcNow;
         await fixture.Executable.SaveAsync(Executable("orphan"));
-        var executable = await fixture.Context.WorkflowExecutables.SingleAsync(x => x.ArtifactId == Elsa.Persistence.EntityFramework.EfRelationalIdentity.Encode("orphan"));
+        var executable = await fixture.Context.WorkflowExecutables.SingleAsync(x => x.ArtifactId == Elsa.Persistence.EntityFrameworkCore.EfRelationalIdentity.Encode("orphan"));
         fixture.Context.WorkflowExecutables.Remove(executable);
         await fixture.Context.SaveChangesAsync();
         fixture.Context.ChangeTracker.Clear();
@@ -1893,7 +1893,7 @@ public sealed partial class EfRuntimeArtifactScopeTests
             .CancelDeletionAsync(new("orphan", "operation", "token")).AsTask());
 
         await fixture.Executable.SaveAsync(Executable("corrupt-executable"));
-        var corrupt = await fixture.Context.WorkflowExecutables.SingleAsync(x => x.ArtifactId == Elsa.Persistence.EntityFramework.EfRelationalIdentity.Encode("corrupt-executable"));
+        var corrupt = await fixture.Context.WorkflowExecutables.SingleAsync(x => x.ArtifactId == Elsa.Persistence.EntityFrameworkCore.EfRelationalIdentity.Encode("corrupt-executable"));
         corrupt.ContentJson = "{";
         await fixture.Context.SaveChangesAsync();
         fixture.Context.ChangeTracker.Clear();
@@ -1904,7 +1904,7 @@ public sealed partial class EfRuntimeArtifactScopeTests
     [Fact]
     public async Task Corrupt_coordination_payloads_fail_closed_as_invalid_data()
     {
-        static string E(string value) => Elsa.Persistence.EntityFramework.EfRelationalIdentity.Encode(value);
+        static string E(string value) => Elsa.Persistence.EntityFrameworkCore.EfRelationalIdentity.Encode(value);
         var keyMismatch = $$$"""{"leases":{"{{{E("key")}}}":{"id":"{{{E("other")}}}","token":"{{{E("token")}}}","expiresAt":"2030-01-01T00:00:00+00:00"}},"guard":null}""";
         var emptyTokens = $$$"""{"leases":{"{{{E("one")}}}":{"id":"{{{E("one")}}}","token":"","expiresAt":"2030-01-01T00:00:00+00:00"},"{{{E("two")}}}":{"id":"{{{E("two")}}}","token":"","expiresAt":"2030-01-01T00:00:00+00:00"}},"guard":null}""";
         var defaultExpiry = $$$"""{"leases":{"{{{E("one")}}}":{"id":"{{{E("one")}}}","token":"{{{E("token")}}}","expiresAt":"0001-01-01T00:00:00+00:00"}},"guard":null}""";
@@ -1936,7 +1936,7 @@ public sealed partial class EfRuntimeArtifactScopeTests
             await using var database = await Database.CreateAsync();
             await using var fixture = database.Open("tenant-a");
             await fixture.Executable.SaveAsync(Executable("corrupt"));
-            var row = await fixture.Context.WorkflowExecutableCoordinations.SingleAsync(x => x.ArtifactId == Elsa.Persistence.EntityFramework.EfRelationalIdentity.Encode("corrupt"));
+            var row = await fixture.Context.WorkflowExecutableCoordinations.SingleAsync(x => x.ArtifactId == Elsa.Persistence.EntityFrameworkCore.EfRelationalIdentity.Encode("corrupt"));
             row.ContentJson = payload;
             await fixture.Context.SaveChangesAsync();
             fixture.Context.ChangeTracker.Clear();
@@ -1957,10 +1957,10 @@ public sealed partial class EfRuntimeArtifactScopeTests
         await using var fixture = database.Open("tenant-a");
         await fixture.Executable.SaveAsync(Executable("case-sensitive-leases"));
         var row = await fixture.Context.WorkflowExecutableCoordinations
-            .SingleAsync(x => x.ArtifactId == Elsa.Persistence.EntityFramework.EfRelationalIdentity.Encode("case-sensitive-leases"));
-        var encodedA = Elsa.Persistence.EntityFramework.EfRelationalIdentity.Encode("A");
-        var encodedAInsensitive = Elsa.Persistence.EntityFramework.EfRelationalIdentity.Encode("a");
-        row.ContentJson = $"{{\"leases\":{{\"{encodedA}\":{{\"id\":\"{encodedA}\",\"token\":\"{Elsa.Persistence.EntityFramework.EfRelationalIdentity.Encode("token-a")}\",\"expiresAt\":\"2030-01-01T00:00:00+00:00\"}},\"{encodedAInsensitive}\":{{\"id\":\"{encodedAInsensitive}\",\"token\":\"{Elsa.Persistence.EntityFramework.EfRelationalIdentity.Encode("token-b")}\",\"expiresAt\":\"2030-01-01T00:00:00+00:00\"}}}},\"guard\":null}}";
+            .SingleAsync(x => x.ArtifactId == Elsa.Persistence.EntityFrameworkCore.EfRelationalIdentity.Encode("case-sensitive-leases"));
+        var encodedA = Elsa.Persistence.EntityFrameworkCore.EfRelationalIdentity.Encode("A");
+        var encodedAInsensitive = Elsa.Persistence.EntityFrameworkCore.EfRelationalIdentity.Encode("a");
+        row.ContentJson = $"{{\"leases\":{{\"{encodedA}\":{{\"id\":\"{encodedA}\",\"token\":\"{Elsa.Persistence.EntityFrameworkCore.EfRelationalIdentity.Encode("token-a")}\",\"expiresAt\":\"2030-01-01T00:00:00+00:00\"}},\"{encodedAInsensitive}\":{{\"id\":\"{encodedAInsensitive}\",\"token\":\"{Elsa.Persistence.EntityFrameworkCore.EfRelationalIdentity.Encode("token-b")}\",\"expiresAt\":\"2030-01-01T00:00:00+00:00\"}}}},\"guard\":null}}";
         await fixture.Context.SaveChangesAsync();
         fixture.Context.ChangeTracker.Clear();
 

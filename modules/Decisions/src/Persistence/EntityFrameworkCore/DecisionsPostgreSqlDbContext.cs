@@ -1,4 +1,4 @@
-using Elsa.Persistence.EntityFramework;
+using Elsa.Persistence.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
 namespace Elsa.Decisions.Persistence.EntityFrameworkCore;
 public sealed class DecisionsPostgreSqlDbContext(DbContextOptions<DecisionsPostgreSqlDbContext> options) : DecisionsDbContext(options)

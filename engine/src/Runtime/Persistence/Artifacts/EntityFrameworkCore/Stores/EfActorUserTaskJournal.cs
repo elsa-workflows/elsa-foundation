@@ -1,5 +1,5 @@
 using System.Text.Json;
-using Elsa.Persistence.EntityFramework;
+using Elsa.Persistence.EntityFrameworkCore;
 using Elsa.Persistence.Core.Contracts;
 using Elsa.Workflows.Runtime.Core.UserTasks;
 using Microsoft.EntityFrameworkCore;

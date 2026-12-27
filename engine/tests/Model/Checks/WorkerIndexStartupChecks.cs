@@ -1,6 +1,6 @@
 using System.Text.RegularExpressions;
 using Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore;
-using Elsa.Persistence.EntityFramework;
+using Elsa.Persistence.EntityFrameworkCore;
 using Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 using Elsa.Workflows.Engine.Persistence.Server;
 using Elsa.Workflows.Engine.Persistence.Sqlite;

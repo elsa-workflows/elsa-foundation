@@ -1,6 +1,6 @@
-using Elsa.Persistence.EntityFramework;
-using Elsa.Persistence.EntityFramework.SchemaFinalization;
-using Elsa.Persistence.EntityFramework.Tests;
+using Elsa.Persistence.EntityFrameworkCore;
+using Elsa.Persistence.EntityFrameworkCore.SchemaFinalization;
+using Elsa.Persistence.EntityFrameworkCore.Tests;
 using Elsa.Persistence.Schema;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Migrations;

@@ -1,4 +1,4 @@
-using Elsa.Persistence.EntityFramework.Tests;
+using Elsa.Persistence.EntityFrameworkCore.Tests;
 using Elsa.Serialization.Core;
 using Elsa.Locking.Core;
 using Elsa.Workflows.Design.Persistence.Core.Services;

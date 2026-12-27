@@ -20,7 +20,7 @@ namespace Elsa.Cluster.Readability;
 /// <para>
 /// It reads each gate through <see cref="IEfSchemaModuleGate"/>, which <c>Elsa.Persistence.Schema</c> defines and every
 /// host shares, so it sees the gate of a module Nuplane loaded with a private copy of
-/// <c>Elsa.Persistence.EntityFramework</c> as well as one compiled into the host, and takes no EF Core itself (#2143).
+/// <c>Elsa.Persistence.EntityFrameworkCore</c> as well as one compiled into the host, and takes no EF Core itself (#2143).
 /// </para>
 /// </remarks>
 public sealed class EfObservedSchemaFinalization(EfSchemaFinalizationGates? gates = null) : IObservedSchemaFinalization

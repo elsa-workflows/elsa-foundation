@@ -1,7 +1,7 @@
 using Elsa.Diagnostics.StructuredLogs.Persistence.EntityFrameworkCore.Configuration;
 using Elsa.Diagnostics.StructuredLogs.Persistence.EntityFrameworkCore.Entities;
 using Microsoft.EntityFrameworkCore;
-using Elsa.Persistence.EntityFramework;
+using Elsa.Persistence.EntityFrameworkCore;
 
 namespace Elsa.Diagnostics.StructuredLogs.Persistence.EntityFrameworkCore;
 

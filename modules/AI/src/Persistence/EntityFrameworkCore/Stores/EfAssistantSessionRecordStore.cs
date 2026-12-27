@@ -5,7 +5,7 @@ using Elsa.AI.Core.Sessions;
 using Elsa.AI.Core.Storage;
 using Elsa.AI.Persistence.EntityFrameworkCore.Entities;
 using Elsa.AI.Persistence.EntityFrameworkCore.Services;
-using Elsa.Persistence.EntityFramework;
+using Elsa.Persistence.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 

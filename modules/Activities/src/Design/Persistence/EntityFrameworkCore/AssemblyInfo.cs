@@ -1,7 +1,7 @@
 using Elsa.Activities.Design.Persistence.Core.Entities;
 using Elsa.Activities.Design.Persistence.EntityFrameworkCore;
 using Elsa.Activities.Design.Persistence.EntityFrameworkCore.Entities;
-using Elsa.Persistence.EntityFramework;
+using Elsa.Persistence.EntityFrameworkCore;
 using Elsa.Specifications.PackageManifest.Generator.Hints;
 
 // The single, discoverable declaration of this module. EfModuleCatalog.Discover reads this,
@@ -25,7 +25,7 @@ using Elsa.Specifications.PackageManifest.Generator.Hints;
 // version they read; that holds by review until #2606 restores a compiled check.
 [assembly: EfSchemaFamily(ActivitiesDesignEfModule.SchemaFamily, "Activities.Design", ActivitiesDesignEfModule.SchemaVersion)]
 
-// Content and integrity columns: see foundation/Persistence/src/EntityFramework/EXTENSION_POINTS.md, "Content and integrity columns".
+// Content and integrity columns: see foundation/Persistence/src/EntityFrameworkCore/EXTENSION_POINTS.md, "Content and integrity columns".
 // EF materializes this context's rows directly, so the family declares no upcasters (same section).
 // An atomic write's receipt replays its authoritative result, deserialized, and compares its mutated units with the
 // replayed request's serialization; an upgrade plan and its apply receipt are deserialized and compared with the

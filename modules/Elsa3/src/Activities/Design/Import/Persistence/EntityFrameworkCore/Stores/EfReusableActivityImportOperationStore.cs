@@ -1,5 +1,5 @@
 using Elsa.Primitives.Versioning;
-using Elsa.Persistence.EntityFramework;
+using Elsa.Persistence.EntityFrameworkCore;
 using Elsa.Primitives.Exceptions;
 using Elsa.Persistence.Core.Contracts;
 using Elsa3.Activities.Design.Import.Contracts;

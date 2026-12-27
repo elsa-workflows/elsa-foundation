@@ -1,4 +1,4 @@
-using Elsa.Persistence.EntityFramework.Tests;
+using Elsa.Persistence.EntityFrameworkCore.Tests;
 using Microsoft.EntityFrameworkCore;
 using Xunit;
 

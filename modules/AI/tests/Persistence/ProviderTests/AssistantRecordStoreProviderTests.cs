@@ -10,7 +10,7 @@ using Elsa.AI.Core.Storage;
 using Elsa.AI.Persistence.EntityFrameworkCore;
 using Elsa.AI.Persistence.EntityFrameworkCore.Services;
 using Elsa.AI.Persistence.EntityFrameworkCore.Stores;
-using Elsa.Persistence.EntityFramework;
+using Elsa.Persistence.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;

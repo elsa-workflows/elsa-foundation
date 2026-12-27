@@ -30,6 +30,6 @@
 
   <ItemGroup>
     <!-- Excludes the finalization tables every module maps from own-table assertions. -->
-    <Compile Include="..\..\..\..\..\..\foundation\Persistence\tests\EntityFramework\Tests\EfSchemaFinalizationTestFilter.cs" Link="EfSchemaFinalizationTestFilter.cs" />
+    <Compile Include="..\..\..\..\..\..\foundation\Persistence\tests\EntityFrameworkCore\Tests\EfSchemaFinalizationTestFilter.cs" Link="EfSchemaFinalizationTestFilter.cs" />
   </ItemGroup>
 </Project>

@@ -25,7 +25,7 @@ Representative examples:
 
 - `modules/Workflows/src/Design/Api/EXTENSION_POINTS.md` - draft mutation events, lookup/command/diff-engine override seams, and the `WorkflowsDesignApiFeature` composition root.
 - `modules/Workflows/src/Design/Validations/Elsa.Workflows.Design.Validations/EXTENSION_POINTS.md` - `DraftValidating`, `DraftValidated`, and the `IDraftValidator` contributor with intra-domain defaults.
-- `foundation/Persistence/src/EntityFramework/EXTENSION_POINTS.md` - provider-neutral storage ports, migration policy, and override contracts.
+- `foundation/Persistence/src/EntityFrameworkCore/EXTENSION_POINTS.md` - provider-neutral storage ports, migration policy, and override contracts.
 
 The repo-root `EXTENSION_POINTS.md` links every source catalog grouped by domain family. The root index is pure links; authoritative extension-point detail remains in each local catalog.
 

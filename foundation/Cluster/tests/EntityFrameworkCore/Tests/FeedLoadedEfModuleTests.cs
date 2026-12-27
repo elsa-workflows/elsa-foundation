@@ -11,7 +11,7 @@ using static Elsa.Cluster.EntityFrameworkCore.Tests.FeedLoadedModuleHost;
 namespace Elsa.Cluster.EntityFrameworkCore.Tests;
 
 /// <summary>
-/// #2143: an EF module that arrives from a feed carries its own copy of <c>Elsa.Persistence.EntityFramework</c> in a load
+/// #2143: an EF module that arrives from a feed carries its own copy of <c>Elsa.Persistence.EntityFrameworkCore</c> in a load
 /// context of its own, and still reaches the membership its host composed on the host container, because both see the
 /// types of <c>Elsa.Persistence.Schema</c> and <c>Elsa.Cluster.Core</c>, which every host shares. On
 /// <c>Elsa.Foundation.Host</c> and on <c>Elsa.Workbench</c>, from each host's own share list: the module finalizes at
@@ -25,7 +25,7 @@ namespace Elsa.Cluster.EntityFrameworkCore.Tests;
 /// with the share withheld (the schema one on <c>Elsa.Workbench</c>, for the reason given there), so this suite cannot turn green by loading the fixture where the host's own types are.
 /// </para>
 /// <para>
-/// <c>Elsa.Foundation.Host</c> shares <c>Elsa.Persistence.EntityFramework</c> since #2151, because it carries it for its
+/// <c>Elsa.Foundation.Host</c> shares <c>Elsa.Persistence.EntityFrameworkCore</c> since #2151, because it carries it for its
 /// cluster membership, so there a module never has a copy of its own: the entry's major is the assembly's, whatever
 /// build either side is (#2150). <c>Elsa.Workbench</c> carries it without sharing it, so there the module keeps its own.
 /// Each host is exercised as it is shipped, and <see cref="AssertLoadedAsAPackage"/> holds the module to that difference.
@@ -34,7 +34,7 @@ namespace Elsa.Cluster.EntityFrameworkCore.Tests;
 public sealed class FeedLoadedEfModuleTests : IAsyncLifetime
 {
     /// <summary>The persistence assembly <c>Elsa.Foundation.Host</c> shares and <c>Elsa.Workbench</c> does not (see the remarks above).</summary>
-    private const string Persistence = "Elsa.Persistence.EntityFramework";
+    private const string Persistence = "Elsa.Persistence.EntityFrameworkCore";
 
     private static readonly TimeSpan Patience = TimeSpan.FromSeconds(20);
     private readonly string _file = Path.Join(Path.GetTempPath(), $"elsa-feed-module-{Guid.NewGuid():N}.db");
@@ -143,7 +143,7 @@ public sealed class FeedLoadedEfModuleTests : IAsyncLifetime
     /// nothing fails, but its gate finds no fleet of that type and never finalizes, and the host's dormancy check finds no
     /// gate, so the feature is refused as not observed. This is the failure #2143 closes, and it looks like success. Only
     /// <c>Elsa.Workbench</c> can show it: a module on <c>Elsa.Foundation.Host</c> reaches the schema types through the host's
-    /// own <c>Elsa.Persistence.EntityFramework</c>, which holds the host's whatever copy the package carries.
+    /// own <c>Elsa.Persistence.EntityFrameworkCore</c>, which holds the host's whatever copy the package carries.
     /// </summary>
     [Fact]
     public async Task Without_the_schema_share_the_module_admits_but_never_finalizes_and_its_feature_reads_not_observed()

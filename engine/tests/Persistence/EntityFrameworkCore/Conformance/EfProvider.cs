@@ -1,5 +1,5 @@
 using System.Data.Common;
-using Elsa.Persistence.EntityFramework;
+using Elsa.Persistence.EntityFrameworkCore;
 using Elsa.Workflows.Engine.Persistence.Conformance;
 using Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore;
 using Microsoft.Data.SqlClient;

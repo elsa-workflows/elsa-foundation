@@ -58,7 +58,7 @@ to report failed activations.
 `IFeatureActivationContextPreparer` (`Elsa.Modularity.Core`) is the single replacement seam for preparing
 the current and candidate activation context before ordinary guards run. The Nuplane default
 implementation passes the existing context through. A host opting into EF persistence resources uses
-`AddEfPersistenceResources` from `Elsa.Modularity.EntityFramework`, which replaces that default with the
+`AddEfPersistenceResources` from `Elsa.Modularity.EntityFrameworkCore`, which replaces that default with the
 resource-aware preflight and requires the host's declared defaults composer. This service is not an
 ordered collection of guards or mutating preprocessors.
 
@@ -86,4 +86,4 @@ Known default contributors:
 
 Known activation guards:
 
-- `EfPendingMigrationActivationGuard` (`Elsa.Modularity.EntityFramework`) *(cross-domain)* - refuses a feature whose `[UsesEfModule]` module has a pending migration while the host runs `Elsa:Persistence:EntityFramework:Migrate:Policy=Validate`, naming the `dotnet elsa persistence` command to run. Composed with `AddEfPendingMigrationActivationGuard()`; a host that composes no guard keeps the older behaviour, where the shell's own validate check refuses after the save.
+- `EfPendingMigrationActivationGuard` (`Elsa.Modularity.EntityFrameworkCore`) *(cross-domain)* - refuses a feature whose `[UsesEfModule]` module has a pending migration while the host runs `Elsa:Persistence:EntityFramework:Migrate:Policy=Validate`, naming the `dotnet elsa persistence` command to run. Composed with `AddEfPendingMigrationActivationGuard()`; a host that composes no guard keeps the older behaviour, where the shell's own validate check refuses after the save.

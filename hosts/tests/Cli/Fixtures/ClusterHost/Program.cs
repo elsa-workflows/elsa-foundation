@@ -1,5 +1,5 @@
 using Elsa.Cluster.Fixtures.FeedModule;
-using Elsa.Persistence.EntityFramework.SchemaFinalization;
+using Elsa.Persistence.EntityFrameworkCore.SchemaFinalization;
 using Elsa.Persistence.Schema.SchemaFinalization;
 using Microsoft.EntityFrameworkCore;
 

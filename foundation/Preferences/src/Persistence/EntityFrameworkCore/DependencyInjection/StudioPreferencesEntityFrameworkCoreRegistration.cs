@@ -1,4 +1,4 @@
-using Elsa.Persistence.EntityFramework;
+using Elsa.Persistence.EntityFrameworkCore;
 using Elsa.Studio.Preferences.Core.Contracts;
 using Elsa.Studio.Preferences.Persistence.EntityFrameworkCore.Stores;
 using Microsoft.EntityFrameworkCore;

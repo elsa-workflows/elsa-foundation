@@ -1,6 +1,6 @@
 using System.Text;
 using System.Text.Json;
-using Elsa.Persistence.EntityFramework;
+using Elsa.Persistence.EntityFrameworkCore;
 using Elsa.Secrets.Workflows.Tests.Support;
 using Microsoft.Data.Sqlite;
 using Xunit;

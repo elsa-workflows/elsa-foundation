@@ -224,15 +224,15 @@
   <Folder Name="/foundation/Modularity/src/">
     <Project Path="foundation/Modularity/src/Api/Elsa.Modularity.Api.csproj" />
     <Project Path="foundation/Modularity/src/Core/Elsa.Modularity.Core.csproj" />
-    <Project Path="foundation/Modularity/src/EntityFramework/Elsa.Modularity.EntityFramework.csproj" />
+    <Project Path="foundation/Modularity/src/EntityFrameworkCore/Elsa.Modularity.EntityFrameworkCore.csproj" />
     <Project Path="foundation/Modularity/src/Nuplane/Elsa.Modularity.Nuplane.csproj" />
     <Project Path="foundation/Modularity/src/Planning/Elsa.Modularity.Planning.csproj" />
   </Folder>
   <Folder Name="/foundation/Modularity/tests/">
     <Project Path="foundation/Modularity/tests/Tests/Elsa.Modularity.Tests.csproj" />
   </Folder>
-  <Folder Name="/foundation/Modularity/tests/EntityFramework/">
-    <Project Path="foundation/Modularity/tests/EntityFramework/Tests/Elsa.Modularity.EntityFramework.Tests.csproj" />
+  <Folder Name="/foundation/Modularity/tests/EntityFrameworkCore/">
+    <Project Path="foundation/Modularity/tests/EntityFrameworkCore/Tests/Elsa.Modularity.EntityFrameworkCore.Tests.csproj" />
   </Folder>
   <Folder Name="/foundation/Modularity/tests/Planning/">
     <Project Path="foundation/Modularity/tests/Planning/Tests/Elsa.Modularity.Planning.Tests.csproj" />
@@ -240,15 +240,14 @@
   <Folder Name="/foundation/Persistence/" />
   <Folder Name="/foundation/Persistence/src/">
     <Project Path="foundation/Persistence/src/Core/Elsa.Persistence.Core.csproj" />
-    <Project Path="foundation/Persistence/src/EntityFramework/Elsa.Persistence.EntityFramework.csproj" />
+    <Project Path="foundation/Persistence/src/EntityFrameworkCore/Elsa.Persistence.EntityFrameworkCore.csproj" />
     <Project Path="foundation/Persistence/src/Schema/Elsa.Persistence.Schema.csproj" />
   </Folder>
   <Folder Name="/foundation/Persistence/tests/" />
-  <Folder Name="/foundation/Persistence/tests/EntityFramework/">
-    <Project Path="foundation/Persistence/tests/EntityFramework/BindingDriftTests/Elsa.Persistence.EntityFramework.BindingDriftTests.csproj" />
-    <Project Path="foundation/Persistence/tests/EntityFramework/Tests/Elsa.Persistence.EntityFramework.Tests.csproj" />
+  <Folder Name="/foundation/Persistence/tests/EntityFrameworkCore/">
+    <Project Path="foundation/Persistence/tests/EntityFrameworkCore/BindingDriftTests/Elsa.Persistence.EntityFrameworkCore.BindingDriftTests.csproj" />
+    <Project Path="foundation/Persistence/tests/EntityFrameworkCore/Tests/Elsa.Persistence.EntityFrameworkCore.Tests.csproj" />
   </Folder>
-  <Folder Name="/foundation/Persistence/tests/EntityFrameworkCore/" />
   <Folder Name="/foundation/Persistence/tests/EntityFrameworkCore/CliAcceptance/">
     <Project Path="foundation/Persistence/tests/EntityFrameworkCore/CliAcceptance/ProviderTests/Elsa.Persistence.EntityFrameworkCore.CliAcceptance.ProviderTests.csproj" />
   </Folder>

@@ -124,7 +124,7 @@ static Elsa.Secrets.Persistence.EntityFrameworkCore.Stores.SecretRevisionMapper.
 static Elsa.Secrets.Persistence.EntityFrameworkCore.Stores.SecretsSearchKeys.LookupKey(string! value) -> string!
 static Elsa.Secrets.Persistence.EntityFrameworkCore.Stores.SecretsSearchKeys.SearchKey(string! value) -> string!
 static Elsa.Secrets.Persistence.EntityFrameworkCore.Stores.SecretsSearchKeys.StatusValue(Elsa.Secrets.Core.SecretStatus status) -> string!
-static readonly Elsa.Secrets.Persistence.EntityFrameworkCore.SecretsEfModule.Chain -> Elsa.Persistence.EntityFramework.EfSchemaChain!
+static readonly Elsa.Secrets.Persistence.EntityFrameworkCore.SecretsEfModule.Chain -> Elsa.Persistence.EntityFrameworkCore.EfSchemaChain!
 static readonly Elsa.Secrets.Persistence.EntityFrameworkCore.Serialization.SecretsEfJson.Options -> System.Text.Json.JsonSerializerOptions!
 ~override Elsa.Secrets.Persistence.EntityFrameworkCore.Migrations.Secrets.MySql.Initial.BuildTargetModel(Microsoft.EntityFrameworkCore.ModelBuilder modelBuilder) -> void
 ~override Elsa.Secrets.Persistence.EntityFrameworkCore.Migrations.Secrets.MySql.Initial.Down(Microsoft.EntityFrameworkCore.Migrations.MigrationBuilder migrationBuilder) -> void

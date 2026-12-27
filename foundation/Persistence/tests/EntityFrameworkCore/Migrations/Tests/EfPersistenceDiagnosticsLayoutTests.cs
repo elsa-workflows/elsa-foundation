@@ -2,7 +2,7 @@ using CShells;
 using CShells.Lifecycle;
 using Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore;
 using Elsa.Diagnostics.StructuredLogs.Persistence.EntityFrameworkCore;
-using Elsa.Persistence.EntityFramework.ResourceResolution;
+using Elsa.Persistence.EntityFrameworkCore.ResourceResolution;
 using Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Xunit;

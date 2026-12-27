@@ -1,7 +1,7 @@
 using System.Text.Json;
 using Elsa.Agent.Core;
 using Elsa.Persistence.Core;
-using Elsa.Persistence.EntityFramework;
+using Elsa.Persistence.EntityFrameworkCore;
 using Elsa.Persistence.Core.Contracts;
 using Microsoft.EntityFrameworkCore;
 

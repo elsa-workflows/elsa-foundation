@@ -1,5 +1,5 @@
 using Elsa.Cluster.Readability.Tests;
-using Elsa.Persistence.EntityFramework;
+using Elsa.Persistence.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
 
 // Two families declared on this test assembly the way a module declares its own: one whose chain runs 1 -> 2 -> 3, and

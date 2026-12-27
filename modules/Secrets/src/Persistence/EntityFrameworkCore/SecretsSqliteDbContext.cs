@@ -6,7 +6,7 @@ namespace Elsa.Secrets.Persistence.EntityFrameworkCore;
 public sealed class SecretsSqliteDbContext(DbContextOptions<SecretsSqliteDbContext> options)
     : SecretsDbContext(options)
 {
-    public const string ExpectedProviderName = Elsa.Persistence.EntityFramework.EfProviderNames.Sqlite;
+    public const string ExpectedProviderName = Elsa.Persistence.EntityFrameworkCore.EfProviderNames.Sqlite;
 
     protected override void ConfigureProvider(ModelBuilder modelBuilder)
     {

@@ -18,7 +18,7 @@
   </ItemGroup>
   <ItemGroup>
     <!-- Fails any unordered Skip or Take (EF warning 10102) in this suite. -->
-    <Compile Include="..\..\..\EntityFramework\Tests\UnorderedRowLimitGuard.cs" Link="UnorderedRowLimitGuard.cs" />
-    <Compile Include="..\..\..\EntityFramework\Tests\TemporarySqliteDatabase.cs" Link="TemporarySqliteDatabase.cs" />
+    <Compile Include="..\..\..\EntityFrameworkCore\Tests\UnorderedRowLimitGuard.cs" Link="UnorderedRowLimitGuard.cs" />
+    <Compile Include="..\..\..\EntityFrameworkCore\Tests\TemporarySqliteDatabase.cs" Link="TemporarySqliteDatabase.cs" />
   </ItemGroup>
 </Project>

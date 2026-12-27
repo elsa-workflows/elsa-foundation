@@ -22,7 +22,7 @@ dotnet exec --runtimeconfig <host>.runtimeconfig.json --depsfile <host>.deps.jso
 ```
 
 The worker resolves assemblies exactly as that host's own process would, reaches one frozen entry point
-already inside it — `Tooling.EfToolingHost.RunAsync` in the host's `Elsa.Persistence.EntityFramework` —
+already inside it — `Tooling.EfToolingHost.RunAsync` in the host's `Elsa.Persistence.EntityFrameworkCore` —
 reflectively, and exchanges versioned JSON with it over two streams. The request travels over **stdin**, not
 in process arguments: arguments are world-readable, which is also why `apply`, `validate` and `post-migrate` take their
 connection exclusively via `--connection-env`/`--connection-stdin`
