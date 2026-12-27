@@ -8,7 +8,7 @@ namespace Elsa.Workflows.Engine.Durable;
 
 internal sealed partial class InMemoryStore
 {
-    private sealed record ReferenceBinding(string Tenant, string Reference, CreationAddress Address, InboxKey Creator, string Fingerprint);
+    private sealed record ReferenceBinding(string Tenant, string Reference, CreationAddress Address, InboxKey Creator, string Fingerprint, string Model);
     internal sealed record FoundationParkMark(long Revision, long At);
     internal sealed record FoundationTerminalMark(long Revision, long At);
     internal sealed record ActorCheckpoint(string Reference, InstanceRow Row, FoundationTerminalMark? Terminal, FoundationHeaderChange Header, FoundationParkMark? Park)
@@ -86,6 +86,32 @@ internal sealed partial class InMemoryStore
         }
     }
 
+    // Before the first checkpoint (also after key reuse), only the admission binding knows
+    // which owner can run the creator. Unregistered requests still take the usual refusal path.
+    internal bool PendingStartForAnotherActor(string instance, long previous, string model)
+    {
+        lock (_gate)
+            return previous < long.MaxValue && _referenceBirths.TryGetValue(new(instance, previous + 1), out var birth) &&
+                birth.Model != model && _contributionBindings.ContainsKey(birth.Model) &&
+                Messages.TryGetValue(birth.Creator, out var creator) && !creator.Done;
+    }
+
+    internal string FoundationJobReference(CreationAddress address, string model, string? inlineTenant)
+    {
+        lock (_gate)
+        {
+            if (_referenceBirths.TryGetValue(address, out var binding))
+            {
+                if (binding.Model != model || inlineTenant is not null && inlineTenant != binding.Tenant)
+                    throw new NotSupportedException("The job ticket does not match the admitted actor.");
+                return binding.Reference;
+            }
+            // An inline turn can start a job before its first checkpoint publishes the binding.
+            return inlineTenant is not null ? ReferenceFor(inlineTenant, address)
+                : throw new NotSupportedException("The job requires an admitted actor.");
+        }
+    }
+
     string? IFoundationSchedulingStore.FoundationScheduleTenant(CreationAddress address)
     {
         if (address.Creation <= 0) return null;
@@ -131,7 +157,7 @@ internal sealed partial class InMemoryStore
                 Messages.ContainsKey(creator.InboxKey) || _referenceBindings.ContainsKey(reference))
                 return null;
 
-            var binding = new ReferenceBinding(tenant, reference, address, creator.InboxKey, fingerprint);
+            var binding = new ReferenceBinding(tenant, reference, address, creator.InboxKey, fingerprint, start.Model);
             InsertReference(binding);
             Messages.Add(creator.InboxKey, StoreMessage(creator, ++_seq, 0));
             return reference;
@@ -152,7 +178,7 @@ internal sealed partial class InMemoryStore
         if (row is not { Creation: 1, Parent: null, Retired: false, StartIntent: not null } ||
             Instances.ContainsKey(row.Id) || _referenceBirths.ContainsKey(address) || _referenceBindings.ContainsKey(reference))
             throw new StoreException(Failure.Definite, "An inline actor can publish its root binding once.");
-        return new(tenant, reference, address, creator, row.StartIntent);
+        return new(tenant, reference, address, creator, row.StartIntent, row.Model);
     }
 
     private ReferenceBinding BindChild(TurnCommit turn, InstanceRow? previous, Message creator, ReferenceBinding? inlineRoot)
@@ -169,7 +195,7 @@ internal sealed partial class InMemoryStore
 
         var address = new CreationAddress(creator.Target.Id, 1);
         return new ReferenceBinding(parent.Tenant, ReferenceFor(parent.Tenant, address), address, creator.InboxKey,
-            CreationProtocol.Fingerprint(start, creator.Kind, creator.Payload)!);
+            CreationProtocol.Fingerprint(start, creator.Kind, creator.Payload)!, start.Model);
     }
 
     internal ActorRead ReadFoundationActor(string tenant, string? reference)

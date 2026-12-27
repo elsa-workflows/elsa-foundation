@@ -147,9 +147,8 @@ proposal and violate single-writer. So:
 - **Thin opt-in follow-on:** a **one-way WIP snapshot** — commit the current draft state to
   `drafts/` (or a WIP branch) on demand for backup / work-in-progress review. **Never imported back**;
   git is not the draft's store. Outside the reconciler.
-- **Separate future ADR:** branch-based collaborative draft authoring (draft ≈ branch, edit
-  round-trips through git, promote = merge). That is "Extension Builder for definitions" — the
-  working-copy/branch/conflict model this unit scopes out.
+- **Separate future ADR:** branch-based collaborative draft authoring would need a working-copy
+  model, draft branches, conflict handling and promotion by merge.
 
 ### D7 — Single-writer is enforced by ff-only push + hash tripwire
 
@@ -213,35 +212,27 @@ simply becomes deterministic.
 
 ### D9 — One shared `Elsa.Git` library ✅ DONE
 
-**Landed 2026-07-07 (commit `7275e0d8`, "refactor(git): extract shared Elsa.Git library from
-ExtensionBuilder"), pending merge into this branch/main.** The shared **public `Elsa.Git`** library
-now exists at `src/essentials/Git/`, holding `IGitClient` + `GitClient` + `GitClientOptions` +
+The shared **public `Elsa.Git`** library lives in
+[`modules/Git/src/Elsa.Git/`](../../modules/Git/src/Elsa.Git/), holding
+`IGitClient` + `GitClient` + `GitClientOptions` +
 `AddGitClient()` (DI extension) together — a thin §2.17 mechanical utility (shells out to git,
 `GIT_TERMINAL_PROMPT=0`, zero domain deps). Contract+impl in one lib (the strict `.Core`+impl split of
 ADR 0033 is overkill for a ~100-line utility). It is a **true leaf project** (`net10.0`, only
 `Microsoft.Extensions.DependencyInjection.Abstractions` + `Logging.Abstractions` — no Elsa coupling),
 so any layer may reference it and the dependency-envelope guard stays clean.
 
-`IGitClient` exposes exactly the three original methods (`RunAsync`, `RunOrDefault`,
-`IsGitRepository`). DI consumers call `AddGitClient(...)` (registers `IGitClient` as a singleton);
-consumers needing a per-repository executable (Extension Builder, whose git path is per
-`ExtensionBuilderOptions`) construct `new GitClient(gitExecutable, logger)` directly. The Design-layer
-git feature resolves `IGitClient` via `AddGitClient`.
-
-**Correction to the framing above:** at design time the wrapper was reported as `internal sealed` in
-the `Elsa.Server` app, but the Extension-Builder-to-module refactor had already relocated it to
-`Elsa.Modularity.ExtensionBuilder`; this extraction pulled it from there into `Elsa.Git`. Either way
-the "not referenceable from the Design layer" blocker is now gone.
+`IGitClient` exposes `RunAsync`, `RunOrDefault` and `IsGitRepository`. A `RunAsync` overload
+accepts environment variables for that invocation. `AddGitClient(...)` registers `IGitClient`
+as a singleton for the Design-layer Git feature. Consumers with a per-repository Git executable can
+construct `new GitClient(gitExecutable, logger)` directly.
 
 ### D10 — Sequence `Elsa.Git` behind the ExtensionBuilder module refactor ✅ RESOLVED
 
-The ExtensionBuilder module refactor owned GitClient's relocation, so a parallel extraction would
-have collided. This unit sequenced behind it and coordinated the landing spot; the refactor landed
-GitClient in the shared public `Elsa.Git` lib (D9) rather than module-internal, and rewired the EB
-module to `IGitClient` (deleting the old module-internal `GitClient`) — serving both consumers in one
-move. **The coordination succeeded**: the GitOps unit's original FR-001 (extract the client) is
-**obviated** — the Design.Reconciliation feature now only adds a `<ProjectReference>` to `Elsa.Git`.
-Validation reported green (75/75 Extension Builder tests, 49/49 architecture guard).
+The Extension Builder module refactor moved `GitClient` into the shared `Elsa.Git` library (D9)
+in commit `7275e0d8`, satisfying the GitOps unit's original FR-001. Design.Reconciliation can
+reference the shared library directly. At the time, all 75 module tests and 49 architecture guard
+tests passed. Extension Builder was later removed in
+[PR #7554](https://github.com/elsa-workflows/elsa-foundation/pull/7554).
 
 ### D11 — Asymmetric roles, two clone modes
 
@@ -326,19 +317,15 @@ of a work tree, so an empty directory nested in another repository gets a fresh 
 
 - **Auth**: `GIT_TERMINAL_PROMPT=0` (already in `GitClient`); credentials out-of-band (SSH deploy key,
   credential helper, or a `Secret` token) — never on the command line.
-- **Commit shape** (writer export): machine identity `Elsa Design <design@elsa.local>` set
-  per-invocation with `-c user.name/-c user.email` (as Extension Builder does); message `Publish
-  {name} v{version} ({definitionId})`; optional tag `wf/{definitionId}/v{version}`. **No** export
-  trailer (D4).
+- **Commit shape** (writer export): set machine identity `Elsa Design <design@elsa.local>` per
+  invocation with `-c user.name/-c user.email`. Use the message
+  `Publish {name} v{version} ({definitionId})` and optionally tag `wf/{definitionId}/v{version}`.
+  The commit has no export trailer (D4).
 
 ## Scope boundaries and non-goals
 
 - **NOT a replacement operational store.** Git is a source + export sink over the catalog; it never
   becomes an `IWorkflowDefinitionStore`, and it is never read on the runtime execution path.
-- **NOT the Extension Builder git stack.** EB stores extension **.NET source**; this stores
-  definition **JSON**. Reused: the **`GitClient` wrapper** (via `Elsa.Git`, D9) and EB's *safety
-  conventions* (non-destructive ops, ff-only, preflight, machine identity) — **not** its working-copy
-  / branch / collaboration model.
 - **NOT multi-writer / git-first authoring** (D2), **NOT branch-based draft authoring** (D6), **NOT a
   source-deletion mirror** (D1/D5).
 

@@ -8,6 +8,7 @@ internal static class FoundationValueChecks
 {
     internal static async Task Run(Action<bool, string> check)
     {
+        await RecordedContributionChecks.Run(check);
         const long initial = 1_702_725_000_000;
         var now = initial;
         var store = new InMemoryStore(1, () => now) { IngressDeduplicationWindow = TimeSpan.FromMilliseconds(100) };

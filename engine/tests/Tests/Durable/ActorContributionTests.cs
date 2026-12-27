@@ -304,10 +304,13 @@ public sealed partial class ActorContributionTests
             return completion;
         }
 
-        public bool Withholds(ActorCore.ActorHeader header) => false;
+        public Func<bool>? Hold { get; init; }
+        public Func<ActorCore.IJob, object?>? RunJob { get; init; }
+        public bool Withholds(ActorCore.ActorHeader header) => Hold?.Invoke() ?? false;
         public long TerminalGrowth(ActorCore.ActorHeader header, string state) => 0;
         public bool ProtectsDeletion(ActorCore.ActorHeader header, string state, long now) => false;
         public ActorCore.RestorePlan RestoreWaits(ActorCore.ActorHeader header, string state) => throw new NotSupportedException();
-        public ValueTask<object?> ExecuteJobAsync(ActorCore.IJob job, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public ValueTask<object?> ExecuteJobAsync(ActorCore.IJob job, CancellationToken cancellationToken) =>
+            RunJob is null ? throw new NotSupportedException() : ValueTask.FromResult(RunJob(job));
     }
 }
