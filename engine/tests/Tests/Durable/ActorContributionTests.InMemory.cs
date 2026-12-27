@@ -69,12 +69,15 @@ public sealed partial class ActorContributionTests
         Assert.False(called);
     }
 
-    [Fact]
-    public async Task Only_a_matching_worker_can_inspect_and_run_a_pending_job_after_takeover()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Only_a_matching_worker_can_inspect_and_settle_a_pending_job_after_takeover(bool expired)
     {
-        var (store, turn, _) = Admit("recording", "recording");
+        long now = 1;
+        var (store, turn, _) = Admit("recording", "recording", clock: () => now);
         var hold = true;
-        var completed = 0;
+        var completed = new List<ActorCore.JobFinished>();
         var arguments = new List<string?>();
         var recorder = new Contributor(input =>
         {
@@ -83,9 +86,10 @@ public sealed partial class ActorContributionTests
                 if (message.Kind == ActorCore.Kinds.Start)
                 {
                     ((ActorCore.IActorContributionSink)input).Add(Omission);
-                    input.StartJob("pending", "recorder arguments");
+                    input.StartJob("pending", "recorder arguments", expired ? TimeSpan.FromSeconds(1) : null);
                 }
-                if (message.Kind == ActorCore.Kinds.JobFinished) completed++;
+                if (message.Kind == ActorCore.Kinds.JobFinished)
+                    completed.Add(Json.Read<ActorCore.JobFinished>(message.Payload!));
             }
         })
         {
@@ -104,15 +108,28 @@ public sealed partial class ActorContributionTests
             Hold = () => { callbacks.Add("withholds"); return false; },
             RunJob = _ => { callbacks.Add("job"); return "wrong"; }
         };
+        now += 1_001;
         await Pump("replacement", counter);
         Assert.Empty(callbacks);
         Assert.Equal(checkpoint, store.Instances[turn.Instance]);
         Assert.False(store.Messages[pending.Message.InboxKey].Done);
+        if (expired) Assert.Single(store.Messages.Values, row => !row.Done && row.Message.Kind == Kinds.JobDeadline);
 
         hold = false;
         await Pump("recovery", recorder);
-        Assert.Equal(["recorder arguments"], arguments);
-        Assert.Equal(1, completed);
+        var result = Assert.Single(completed);
+        Assert.Equal("pending", result.Key);
+        if (expired)
+        {
+            Assert.Empty(arguments);
+            Assert.Equal("timeout", result.Error);
+        }
+        else
+        {
+            Assert.Equal(["recorder arguments"], arguments);
+            Assert.Null(result.Error);
+            Assert.Equal("done", Json.Read<string>(result.Result!));
+        }
         Assert.Single(store.RecordedValuesFor(new(turn.Instance, 1)));
 
         async Task Pump(string node, Actor actor)
@@ -140,9 +157,9 @@ public sealed partial class ActorContributionTests
         Assert.False(called);
     }
 
-    private static (InMemoryStore Store, TurnCommit Turn, InboxKey Creator) Admit(string model, string checkpoint, bool finished = false)
+    private static (InMemoryStore Store, TurnCommit Turn, InboxKey Creator) Admit(string model, string checkpoint, bool finished = false, Func<long>? clock = null)
     {
-        var store = new InMemoryStore(2, () => 1);
+        var store = new InMemoryStore(2, clock ?? (() => 1));
         _ = new ActorAdapter(store, new Actor("counter", _ => { }));
         _ = new ActorAdapter(store, new Contributor(_ => { }));
         var target = InstanceRef.In(0, "actor");

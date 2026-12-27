@@ -144,7 +144,7 @@ internal sealed partial class ActorAdapter : Elsa.Workflows.Engine.Durable.IActo
     bool Elsa.Workflows.Engine.Durable.IActorType.SettlesWhileWithheld(Elsa.Workflows.Engine.Durable.InstanceRow row, Elsa.Workflows.Engine.Durable.Delivery delivery) =>
         roots is not null ? CanKeepRootParkArrival(row, delivery) || CanSettleParkedTimedJob(row, delivery) || RefusesAuxiliaryInput(row, delivery) ||
             delivery.Durable && IsRootRecover(delivery.Message) :
-        row.ParkDiscard?.Kind != Elsa.Workflows.Engine.Durable.ParkClearKind.Terminate &&
+        row.Model == actor.Type && row.ParkDiscard?.Kind != Elsa.Workflows.Engine.Durable.ParkClearKind.Terminate &&
         (row.ParkRecovery is null && store.FoundationTurnHeader(row).Park is not null
             ? !delivery.Message.IsControl
             : SettlesEndedChildNotice(row, delivery.Message) ||
