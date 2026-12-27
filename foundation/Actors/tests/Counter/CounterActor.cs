@@ -16,6 +16,8 @@ public sealed class CounterActor : IActorType
 
     public ValueTask TurnAsync(IActorTurn turn, CancellationToken cancellationToken)
     {
+        if (turn.Header.Status != ActorStatus.Running) return ValueTask.CompletedTask;
+
         var state = turn.State is { } saved ? Read(saved) : null;
         foreach (var message in turn.Inbox)
         {

@@ -50,8 +50,17 @@ internal static partial class ContractActorWorkload
         if (terminate)
         {
             var stop = await driver.Ingress.SendAsync(scope, target, "stop", ActorCore.Kinds.Terminate);
-            Require(stop.Outcome == Contract.AdmissionOutcome.Accepted, "the counter termination was refused");
+            var again = await driver.Ingress.SendAsync(scope, target, "stop-again", ActorCore.Kinds.Terminate);
+            Require(stop.Outcome == Contract.AdmissionOutcome.Accepted && again.Outcome == Contract.AdmissionOutcome.Accepted,
+                "the driver did not admit both terminations before the counter stopped");
             await driver.PassAll(8);
+            var cancelled = saved;
+            var late = await driver.Ingress.SendAsync(scope, target, "late", "add", "two");
+            Require(late.Outcome == Contract.AdmissionOutcome.Accepted, "the driver did not admit the late increment");
+            await driver.PassAll(8);
+            Require(saved == cancelled &&
+                await Entries<Increment>(driver, scope, reference, nameof(Increment.Ordinal)) is [{ Token: "one", Ordinal: 1 }],
+                "the cancelled counter applied a late increment");
         }
         driver.Advance(timer.Due - driver.Now);
         await driver.PassAll(8);
