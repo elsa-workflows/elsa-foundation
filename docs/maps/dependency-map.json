@@ -3,15 +3,15 @@
   "generator": "tools/maps/Elsa.Maps.Generator",
   "nodes": [
     {
-      "path": "engine/src/Activities/Contracts/Elsa.Activities.Contracts.csproj",
-      "name": "Elsa.Activities.Contracts",
+      "path": "engine/src/Activities/Core/Elsa.Activities.Core.csproj",
+      "name": "Elsa.Activities.Core",
       "kind": "source",
       "domain": "Elsa.Activities",
-      "sub_domain": "Contracts",
-      "role": "feature/implementation",
+      "sub_domain": "Core",
+      "role": "contract",
       "declared_target_framework": null,
       "packable": true,
-      "package_id": "Elsa.Activities.Contracts",
+      "package_id": "Elsa.Activities.Core",
       "line": "B",
       "edges": [
         {
@@ -27,15 +27,15 @@
       ]
     },
     {
-      "path": "engine/src/Contracts/Elsa.Workflows.Engine.Contracts.csproj",
-      "name": "Elsa.Workflows.Engine.Contracts",
+      "path": "engine/src/Core/Elsa.Workflows.Engine.Core.csproj",
+      "name": "Elsa.Workflows.Engine.Core",
       "kind": "source",
       "domain": "Elsa.Workflows",
-      "sub_domain": "Engine.Contracts",
-      "role": "feature/implementation",
+      "sub_domain": "Engine.Core",
+      "role": "contract",
       "declared_target_framework": null,
       "packable": true,
-      "package_id": "Elsa.Workflows.Engine.Contracts",
+      "package_id": "Elsa.Workflows.Engine.Core",
       "line": "B",
       "edges": [
         {
@@ -59,8 +59,8 @@
       "edges": [
         {
           "type": "internal",
-          "id": "Elsa.Workflows.Engine.Contracts",
-          "path": "engine/src/Contracts/Elsa.Workflows.Engine.Contracts.csproj"
+          "id": "Elsa.Workflows.Engine.Core",
+          "path": "engine/src/Core/Elsa.Workflows.Engine.Core.csproj"
         },
         {
           "type": "external",
@@ -108,8 +108,8 @@
       "edges": [
         {
           "type": "internal",
-          "id": "Elsa.Workflows.Engine.Contracts",
-          "path": "engine/src/Contracts/Elsa.Workflows.Engine.Contracts.csproj"
+          "id": "Elsa.Workflows.Engine.Core",
+          "path": "engine/src/Core/Elsa.Workflows.Engine.Core.csproj"
         },
         {
           "type": "internal",
@@ -247,8 +247,8 @@
       "edges": [
         {
           "type": "internal",
-          "id": "Elsa.Workflows.Engine.Contracts",
-          "path": "engine/src/Contracts/Elsa.Workflows.Engine.Contracts.csproj"
+          "id": "Elsa.Workflows.Engine.Core",
+          "path": "engine/src/Core/Elsa.Workflows.Engine.Core.csproj"
         },
         {
           "type": "internal",
@@ -271,8 +271,8 @@
       "edges": [
         {
           "type": "internal",
-          "id": "Elsa.Workflows.Engine.Contracts",
-          "path": "engine/src/Contracts/Elsa.Workflows.Engine.Contracts.csproj"
+          "id": "Elsa.Workflows.Engine.Core",
+          "path": "engine/src/Core/Elsa.Workflows.Engine.Core.csproj"
         },
         {
           "type": "internal",
@@ -867,8 +867,8 @@
       "edges": [
         {
           "type": "internal",
-          "id": "Elsa.Activities.Contracts",
-          "path": "engine/src/Activities/Contracts/Elsa.Activities.Contracts.csproj"
+          "id": "Elsa.Activities.Core",
+          "path": "engine/src/Activities/Core/Elsa.Activities.Core.csproj"
         },
         {
           "type": "internal",
@@ -1409,8 +1409,8 @@
       "edges": [
         {
           "type": "internal",
-          "id": "Elsa.Activities.Contracts",
-          "path": "engine/src/Activities/Contracts/Elsa.Activities.Contracts.csproj"
+          "id": "Elsa.Activities.Core",
+          "path": "engine/src/Activities/Core/Elsa.Activities.Core.csproj"
         },
         {
           "type": "internal",
@@ -1547,8 +1547,8 @@
       "edges": [
         {
           "type": "internal",
-          "id": "Elsa.Activities.Contracts",
-          "path": "engine/src/Activities/Contracts/Elsa.Activities.Contracts.csproj"
+          "id": "Elsa.Activities.Core",
+          "path": "engine/src/Activities/Core/Elsa.Activities.Core.csproj"
         },
         {
           "type": "internal",
@@ -1608,11 +1608,11 @@
       ]
     },
     {
-      "path": "engine/tests/Activities/Contracts/Tests/Elsa.Activities.Contracts.Tests.csproj",
-      "name": "Elsa.Activities.Contracts.Tests",
+      "path": "engine/tests/Activities/Core/Tests/Elsa.Activities.Core.Tests.csproj",
+      "name": "Elsa.Activities.Core.Tests",
       "kind": "test",
       "domain": "Elsa.Activities",
-      "sub_domain": "Contracts.Tests",
+      "sub_domain": "Core.Tests",
       "role": "test",
       "declared_target_framework": null,
       "packable": false,
@@ -1621,8 +1621,8 @@
       "edges": [
         {
           "type": "internal",
-          "id": "Elsa.Activities.Contracts",
-          "path": "engine/src/Activities/Contracts/Elsa.Activities.Contracts.csproj"
+          "id": "Elsa.Activities.Core",
+          "path": "engine/src/Activities/Core/Elsa.Activities.Core.csproj"
         },
         {
           "type": "internal",
@@ -2328,8 +2328,8 @@
       "edges": [
         {
           "type": "internal",
-          "id": "Elsa.Workflows.Engine.Contracts",
-          "path": "engine/src/Contracts/Elsa.Workflows.Engine.Contracts.csproj"
+          "id": "Elsa.Workflows.Engine.Core",
+          "path": "engine/src/Core/Elsa.Workflows.Engine.Core.csproj"
         },
         {
           "type": "internal",
@@ -2925,8 +2925,8 @@
       "edges": [
         {
           "type": "internal",
-          "id": "Elsa.Workflows.Engine.Contracts",
-          "path": "engine/src/Contracts/Elsa.Workflows.Engine.Contracts.csproj"
+          "id": "Elsa.Workflows.Engine.Core",
+          "path": "engine/src/Core/Elsa.Workflows.Engine.Core.csproj"
         },
         {
           "type": "internal",
@@ -2998,8 +2998,8 @@
       "edges": [
         {
           "type": "internal",
-          "id": "Elsa.Workflows.Engine.Contracts",
-          "path": "engine/src/Contracts/Elsa.Workflows.Engine.Contracts.csproj"
+          "id": "Elsa.Workflows.Engine.Core",
+          "path": "engine/src/Core/Elsa.Workflows.Engine.Core.csproj"
         },
         {
           "type": "internal",
@@ -12496,8 +12496,8 @@
       "edges": [
         {
           "type": "internal",
-          "id": "Elsa.Activities.Contracts",
-          "path": "engine/src/Activities/Contracts/Elsa.Activities.Contracts.csproj"
+          "id": "Elsa.Activities.Core",
+          "path": "engine/src/Activities/Core/Elsa.Activities.Core.csproj"
         },
         {
           "type": "internal",
@@ -12575,8 +12575,8 @@
       "edges": [
         {
           "type": "internal",
-          "id": "Elsa.Activities.Contracts",
-          "path": "engine/src/Activities/Contracts/Elsa.Activities.Contracts.csproj"
+          "id": "Elsa.Activities.Core",
+          "path": "engine/src/Activities/Core/Elsa.Activities.Core.csproj"
         },
         {
           "type": "internal",
@@ -12649,8 +12649,8 @@
       "edges": [
         {
           "type": "internal",
-          "id": "Elsa.Activities.Contracts",
-          "path": "engine/src/Activities/Contracts/Elsa.Activities.Contracts.csproj"
+          "id": "Elsa.Activities.Core",
+          "path": "engine/src/Activities/Core/Elsa.Activities.Core.csproj"
         },
         {
           "type": "internal",
@@ -12778,8 +12778,8 @@
       "edges": [
         {
           "type": "internal",
-          "id": "Elsa.Activities.Contracts",
-          "path": "engine/src/Activities/Contracts/Elsa.Activities.Contracts.csproj"
+          "id": "Elsa.Activities.Core",
+          "path": "engine/src/Activities/Core/Elsa.Activities.Core.csproj"
         },
         {
           "type": "internal",
@@ -12970,8 +12970,8 @@
       "edges": [
         {
           "type": "internal",
-          "id": "Elsa.Activities.Contracts",
-          "path": "engine/src/Activities/Contracts/Elsa.Activities.Contracts.csproj"
+          "id": "Elsa.Activities.Core",
+          "path": "engine/src/Activities/Core/Elsa.Activities.Core.csproj"
         },
         {
           "type": "internal",
@@ -13281,8 +13281,8 @@
       "edges": [
         {
           "type": "internal",
-          "id": "Elsa.Activities.Contracts",
-          "path": "engine/src/Activities/Contracts/Elsa.Activities.Contracts.csproj"
+          "id": "Elsa.Activities.Core",
+          "path": "engine/src/Activities/Core/Elsa.Activities.Core.csproj"
         },
         {
           "type": "internal",
@@ -13315,8 +13315,8 @@
       "edges": [
         {
           "type": "internal",
-          "id": "Elsa.Activities.Contracts",
-          "path": "engine/src/Activities/Contracts/Elsa.Activities.Contracts.csproj"
+          "id": "Elsa.Activities.Core",
+          "path": "engine/src/Activities/Core/Elsa.Activities.Core.csproj"
         },
         {
           "type": "internal",
@@ -13468,8 +13468,8 @@
       "edges": [
         {
           "type": "internal",
-          "id": "Elsa.Activities.Contracts",
-          "path": "engine/src/Activities/Contracts/Elsa.Activities.Contracts.csproj"
+          "id": "Elsa.Activities.Core",
+          "path": "engine/src/Activities/Core/Elsa.Activities.Core.csproj"
         },
         {
           "type": "internal",
@@ -13542,8 +13542,8 @@
       "edges": [
         {
           "type": "internal",
-          "id": "Elsa.Activities.Contracts",
-          "path": "engine/src/Activities/Contracts/Elsa.Activities.Contracts.csproj"
+          "id": "Elsa.Activities.Core",
+          "path": "engine/src/Activities/Core/Elsa.Activities.Core.csproj"
         },
         {
           "type": "internal",
@@ -13621,8 +13621,8 @@
       "edges": [
         {
           "type": "internal",
-          "id": "Elsa.Activities.Contracts",
-          "path": "engine/src/Activities/Contracts/Elsa.Activities.Contracts.csproj"
+          "id": "Elsa.Activities.Core",
+          "path": "engine/src/Activities/Core/Elsa.Activities.Core.csproj"
         },
         {
           "type": "internal",
@@ -13700,8 +13700,8 @@
       "edges": [
         {
           "type": "internal",
-          "id": "Elsa.Activities.Contracts",
-          "path": "engine/src/Activities/Contracts/Elsa.Activities.Contracts.csproj"
+          "id": "Elsa.Activities.Core",
+          "path": "engine/src/Activities/Core/Elsa.Activities.Core.csproj"
         },
         {
           "type": "internal",
@@ -13774,8 +13774,8 @@
       "edges": [
         {
           "type": "internal",
-          "id": "Elsa.Activities.Contracts",
-          "path": "engine/src/Activities/Contracts/Elsa.Activities.Contracts.csproj"
+          "id": "Elsa.Activities.Core",
+          "path": "engine/src/Activities/Core/Elsa.Activities.Core.csproj"
         },
         {
           "type": "internal",
@@ -13838,8 +13838,8 @@
       "edges": [
         {
           "type": "internal",
-          "id": "Elsa.Activities.Contracts",
-          "path": "engine/src/Activities/Contracts/Elsa.Activities.Contracts.csproj"
+          "id": "Elsa.Activities.Core",
+          "path": "engine/src/Activities/Core/Elsa.Activities.Core.csproj"
         },
         {
           "type": "internal",
@@ -13907,8 +13907,8 @@
       "edges": [
         {
           "type": "internal",
-          "id": "Elsa.Activities.Contracts",
-          "path": "engine/src/Activities/Contracts/Elsa.Activities.Contracts.csproj"
+          "id": "Elsa.Activities.Core",
+          "path": "engine/src/Activities/Core/Elsa.Activities.Core.csproj"
         },
         {
           "type": "pinned-transitive",
@@ -15009,8 +15009,8 @@
       "edges": [
         {
           "type": "internal",
-          "id": "Elsa.Activities.Contracts",
-          "path": "engine/src/Activities/Contracts/Elsa.Activities.Contracts.csproj"
+          "id": "Elsa.Activities.Core",
+          "path": "engine/src/Activities/Core/Elsa.Activities.Core.csproj"
         },
         {
           "type": "internal",
@@ -16117,8 +16117,8 @@
       "edges": [
         {
           "type": "internal",
-          "id": "Elsa.Activities.Contracts",
-          "path": "engine/src/Activities/Contracts/Elsa.Activities.Contracts.csproj"
+          "id": "Elsa.Activities.Core",
+          "path": "engine/src/Activities/Core/Elsa.Activities.Core.csproj"
         },
         {
           "type": "internal",
@@ -16416,8 +16416,8 @@
       "edges": [
         {
           "type": "internal",
-          "id": "Elsa.Activities.Contracts",
-          "path": "engine/src/Activities/Contracts/Elsa.Activities.Contracts.csproj"
+          "id": "Elsa.Activities.Core",
+          "path": "engine/src/Activities/Core/Elsa.Activities.Core.csproj"
         },
         {
           "type": "internal",
@@ -16623,8 +16623,8 @@
       "edges": [
         {
           "type": "internal",
-          "id": "Elsa.Activities.Contracts",
-          "path": "engine/src/Activities/Contracts/Elsa.Activities.Contracts.csproj"
+          "id": "Elsa.Activities.Core",
+          "path": "engine/src/Activities/Core/Elsa.Activities.Core.csproj"
         },
         {
           "type": "internal",
@@ -18239,8 +18239,8 @@
       "edges": [
         {
           "type": "internal",
-          "id": "Elsa.Activities.Contracts",
-          "path": "engine/src/Activities/Contracts/Elsa.Activities.Contracts.csproj"
+          "id": "Elsa.Activities.Core",
+          "path": "engine/src/Activities/Core/Elsa.Activities.Core.csproj"
         },
         {
           "type": "internal",
@@ -19952,8 +19952,8 @@
       "edges": [
         {
           "type": "internal",
-          "id": "Elsa.Activities.Contracts",
-          "path": "engine/src/Activities/Contracts/Elsa.Activities.Contracts.csproj"
+          "id": "Elsa.Activities.Core",
+          "path": "engine/src/Activities/Core/Elsa.Activities.Core.csproj"
         },
         {
           "type": "internal",
@@ -20719,8 +20719,8 @@
       "edges": [
         {
           "type": "internal",
-          "id": "Elsa.Activities.Contracts",
-          "path": "engine/src/Activities/Contracts/Elsa.Activities.Contracts.csproj"
+          "id": "Elsa.Activities.Core",
+          "path": "engine/src/Activities/Core/Elsa.Activities.Core.csproj"
         },
         {
           "type": "internal",
@@ -21094,8 +21094,8 @@
       "edges": [
         {
           "type": "internal",
-          "id": "Elsa.Activities.Contracts",
-          "path": "engine/src/Activities/Contracts/Elsa.Activities.Contracts.csproj"
+          "id": "Elsa.Activities.Core",
+          "path": "engine/src/Activities/Core/Elsa.Activities.Core.csproj"
         },
         {
           "type": "internal",
@@ -23222,8 +23222,8 @@
       "edges": [
         {
           "type": "internal",
-          "id": "Elsa.Activities.Contracts",
-          "path": "engine/src/Activities/Contracts/Elsa.Activities.Contracts.csproj"
+          "id": "Elsa.Activities.Core",
+          "path": "engine/src/Activities/Core/Elsa.Activities.Core.csproj"
         },
         {
           "type": "internal",
@@ -24602,8 +24602,8 @@
       "edges": [
         {
           "type": "internal",
-          "id": "Elsa.Activities.Contracts",
-          "path": "engine/src/Activities/Contracts/Elsa.Activities.Contracts.csproj"
+          "id": "Elsa.Activities.Core",
+          "path": "engine/src/Activities/Core/Elsa.Activities.Core.csproj"
         },
         {
           "type": "internal",
@@ -25189,8 +25189,8 @@
       "edges": [
         {
           "type": "internal",
-          "id": "Elsa.Activities.Contracts",
-          "path": "engine/src/Activities/Contracts/Elsa.Activities.Contracts.csproj"
+          "id": "Elsa.Activities.Core",
+          "path": "engine/src/Activities/Core/Elsa.Activities.Core.csproj"
         },
         {
           "type": "internal",
@@ -25969,8 +25969,8 @@
       "edges": [
         {
           "type": "internal",
-          "id": "Elsa.Activities.Contracts",
-          "path": "engine/src/Activities/Contracts/Elsa.Activities.Contracts.csproj"
+          "id": "Elsa.Activities.Core",
+          "path": "engine/src/Activities/Core/Elsa.Activities.Core.csproj"
         },
         {
           "type": "internal",
@@ -27860,13 +27860,13 @@
       "edges": [
         {
           "type": "internal",
-          "id": "Elsa.Activities.Contracts",
-          "path": "engine/src/Activities/Contracts/Elsa.Activities.Contracts.csproj"
+          "id": "Elsa.Activities.Core",
+          "path": "engine/src/Activities/Core/Elsa.Activities.Core.csproj"
         },
         {
           "type": "internal",
-          "id": "Elsa.Workflows.Engine.Contracts",
-          "path": "engine/src/Contracts/Elsa.Workflows.Engine.Contracts.csproj"
+          "id": "Elsa.Workflows.Engine.Core",
+          "path": "engine/src/Core/Elsa.Workflows.Engine.Core.csproj"
         },
         {
           "type": "internal",
