@@ -7,8 +7,8 @@
     <GenerateProgramFile>false</GenerateProgramFile>
   </PropertyGroup>
   <ItemGroup>
-    <Using Include="Elsa.Workflows.Engine.Hosting.TestSupport" />
-    <ProjectReference Include="../TestSupport/Elsa.Workflows.Engine.Hosting.TestSupport.csproj" />
+    <Using Include="Elsa.Workflows.Engine.Hosting.Testing" />
+    <ProjectReference Include="../Testing/Elsa.Workflows.Engine.Hosting.Testing.csproj" />
     <ProjectReference Include="../../../../foundation/Actors/tests/Counter/Elsa.Actors.Counter.csproj" />
     <ProjectReference Include="../../../../tests/Testing/Elsa.Testing.csproj" />
     <ProjectReference Include="../../../../modules/Activities/src/DispatchWorkflow/Design/Elsa.Activities.DispatchWorkflow.Design.csproj" />
@@ -35,7 +35,7 @@
     <ProjectReference Include="../../../../modules/Activities/src/Scheduling/Elsa.Activities.Scheduling.csproj" />
     <ProjectReference Include="../../../../modules/Activities/src/Scripting/Elsa.Activities.Scripting.csproj" />
     <ProjectReference Include="../../../../modules/Activities/src/Primitives/Elsa.Activities.Primitives.csproj" />
-    <ProjectReference Include="../../../src/Runtime/PreparedSchedules/Elsa.Workflows.Runtime.PreparedSchedules.csproj" />
+    <ProjectReference Include="../../../src/Runtime/StandaloneTriggers/Elsa.Workflows.Runtime.StandaloneTriggers.csproj" />
     <ProjectReference Include="../../../src/Serving/Elsa.Workflows.Engine.Serving.csproj" />
     <ProjectReference Include="../../../../modules/Workflows/src/Runtime/Hosting/Elsa.Workflows.Runtime.Hosting.csproj" />
     <ProjectReference Include="../../../src/Runtime/Persistence/Artifacts/EntityFrameworkCore/Elsa.Workflows.Runtime.Persistence.Artifacts.EntityFrameworkCore.csproj" />
@@ -45,7 +45,7 @@
     <ProjectReference Include="../../../../modules/Workflows/src/Publishing/Api/Elsa.Workflows.Publishing.Api.csproj" />
     <ProjectReference Include="../../../../modules/Workflows/src/Publishing/Persistence/EntityFrameworkCore/Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.csproj" />
     <ProjectReference Include="../../../src/Hosting/Elsa.Workflows.Engine.Hosting.csproj" />
-    <ProjectReference Include="../../TestSupport/Elsa.Workflows.Engine.TestSupport.csproj" />
+    <ProjectReference Include="../../Testing/Elsa.Workflows.Engine.Testing.csproj" />
     <ProjectReference Include="../../../../foundation/Events/src/Elsa.Events/Elsa.Events.csproj" />
     <ProjectReference Include="../../../../foundation/Expressions/src/Elsa.Expressions/Elsa.Expressions.csproj" />
     <ProjectReference Include="../../../../foundation/Expressions/src/JavaScript/Elsa.Expressions.JavaScript/Elsa.Expressions.JavaScript.csproj" />

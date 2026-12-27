@@ -1,4 +1,4 @@
-using Elsa.Workflows.Engine.Persistence.InMemory;
+using Elsa.Workflows.Engine.Persistence.InMemory.Testing;
 using Elsa.Workflows.Engine.Model;
 using Elsa.Workflows.Engine.Model.Checks;
 using ActorCore = Elsa.Actors.Core;

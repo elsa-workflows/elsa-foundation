@@ -11,7 +11,7 @@ using Xunit;
 using Activities = Elsa.Activities;
 using Contract = Elsa.Actors.Core;
 using Models = Elsa.Workflows.Engine.Contracts;
-using static Elsa.Workflows.Engine.Hosting.TestSupport.Compiled;
+using static Elsa.Workflows.Engine.Hosting.Testing.Compiled;
 
 namespace Elsa.Workflows.Engine.Hosting.Tests;
 

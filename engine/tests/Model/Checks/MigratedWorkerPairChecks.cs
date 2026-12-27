@@ -84,7 +84,7 @@ internal static class MigratedWorkerPairChecks
             else await ProductStore.InstallSqliteAsync(path, Kind, token);
         }
 
-        var scope = Elsa.Workflows.Engine.TestSupport.ContractScopes.Bind(Tenant);
+        var scope = Elsa.Workflows.Engine.Testing.ContractScopes.Bind(Tenant);
         var node = replay is null ? "pair-first" : "pair-cold";
         var actor = new PairActor(replay is not null);
         var errors = new ConcurrentQueue<Exception>();

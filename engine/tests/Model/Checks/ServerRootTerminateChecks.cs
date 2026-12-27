@@ -1,4 +1,4 @@
-using Elsa.Workflows.Engine.TestSupport;
+using Elsa.Workflows.Engine.Testing;
 using Elsa.Workflows.Engine.Actors;
 using System.Data.Common;
 using System.Text;
@@ -14,7 +14,7 @@ using Contract = Elsa.Workflows.Engine.Contracts;
 using PublicModel = Elsa.Workflows.Engine.Contracts;
 using PublicActor = Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor;
 using StoredActor = Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.Entities.InstanceEntity;
-using static Elsa.Workflows.Engine.TestSupport.NativeTerminalFixture;
+using static Elsa.Workflows.Engine.Testing.NativeTerminalFixture;
 
 namespace Elsa.Workflows.Engine.Model.Checks;
 

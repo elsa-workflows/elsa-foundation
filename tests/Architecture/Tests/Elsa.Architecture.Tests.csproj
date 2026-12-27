@@ -94,7 +94,7 @@
     <ProjectReference Include="../../../modules/Workflows/src/Runtime/Api/Elsa.Workflows.Runtime.Api/Elsa.Workflows.Runtime.Api.csproj" />
     <ProjectReference Include="../../../modules/Activities/src/Runtime/Hosting/Elsa.Activities.Runtime.Hosting.csproj" />
     <ProjectReference Include="../../../modules/Workflows/src/Runtime/Api/StandaloneTriggers/Elsa.Workflows.Runtime.Api.StandaloneTriggers.csproj" />
-    <ProjectReference Include="../../../engine/src/Runtime/PreparedSchedules/Elsa.Workflows.Runtime.PreparedSchedules.csproj" />
+    <ProjectReference Include="../../../engine/src/Runtime/StandaloneTriggers/Elsa.Workflows.Runtime.StandaloneTriggers.csproj" />
     <ProjectReference Include="../../../engine/src/Runtime/Persistence/Standalone/EntityFrameworkCore/Elsa.Workflows.Runtime.Persistence.Standalone.EntityFrameworkCore.csproj" />
     <ProjectReference Include="../../../engine/src/Runtime/Graph/Elsa.Workflows.Runtime.Graph.csproj" />
     <ProjectReference Include="../../../engine/src/Runtime/Publications/Elsa.Workflows.Runtime.Publications.csproj" />
@@ -142,7 +142,7 @@
     <ProjectReference Include="../../../modules/Dashboard/src/Management/Elsa.Studio.Dashboard.Management.csproj" />
     <!-- Studio Preferences composes into the representative host in DomainManagementApiCompositionTests, so its endpoints appear in the committed endpoint-manifest baseline (#1455). -->
     <ProjectReference Include="..\..\..\foundation\Preferences\src\Api\Elsa.Studio.Preferences.Api.csproj" />
-    <ProjectReference Include="..\..\..\engine\src\Runtime\JavaScript\Elsa.Workflows.Runtime.JavaScript.csproj" />
+    <ProjectReference Include="../../../modules/Workflows/src/Runtime/Api/JavaScript/Elsa.Workflows.Runtime.Api.JavaScript.csproj" />
     <ProjectReference Include="..\..\..\modules\Workflows.Dashboard\src\Retained\Elsa.Workflows.Dashboard.Retained.csproj" />
     <ProjectReference Include="..\..\..\modules\Elsa3\src\Activities\Design\Import\Elsa3.Activities.Design.Import\Elsa3.Activities.Design.Import.csproj" />
     <ProjectReference Include="..\..\..\modules\Elsa3\src\Activities\Design\Import\Publishing\Elsa3.Activities.Design.Import.Publishing.csproj" />

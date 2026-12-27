@@ -1022,7 +1022,7 @@
           "Elsa.Workflows.Runtime.Publications": "[4.0.0-dev, )"
         }
       },
-      "elsa.workflows.engine.hosting.testsupport": {
+      "elsa.workflows.engine.hosting.testing": {
         "type": "Project",
         "dependencies": {
           "Elsa.Activities.ControlFlow": "[4.0.0-dev, )",
@@ -1037,7 +1037,7 @@
           "Elsa.Workflows.Engine.Hosting": "[4.0.0-dev, )",
           "Elsa.Workflows.Engine.Serving": "[4.0.0-dev, )",
           "Elsa.Workflows.Runtime.Http": "[4.0.0-dev, )",
-          "Elsa.Workflows.Runtime.PreparedSchedules": "[4.0.0-dev, )"
+          "Elsa.Workflows.Runtime.StandaloneTriggers": "[4.0.0-dev, )"
         }
       },
       "elsa.workflows.engine.model": {
@@ -1098,7 +1098,7 @@
           "Microsoft.Extensions.Options": "[10.0.10, )"
         }
       },
-      "elsa.workflows.engine.testsupport": {
+      "elsa.workflows.engine.testing": {
         "type": "Project",
         "dependencies": {
           "Elsa.Workflows.Engine": "[4.0.0-dev, )",
@@ -1305,7 +1305,7 @@
           "Microsoft.Extensions.DependencyInjection": "[10.0.10, )"
         }
       },
-      "elsa.workflows.runtime.preparedschedules": {
+      "elsa.workflows.runtime.standalonetriggers": {
         "type": "Project",
         "dependencies": {
           "CShells.Abstractions": "[0.0.36, )",

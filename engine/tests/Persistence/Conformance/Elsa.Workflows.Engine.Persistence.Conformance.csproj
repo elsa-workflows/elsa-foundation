@@ -9,8 +9,8 @@
     <InternalsVisibleTo Include="Elsa.Workflows.Engine.Persistence.InMemory.Checks" />
   </ItemGroup>
   <ItemGroup>
-    <ProjectReference Include="../../TestSupport/Elsa.Workflows.Engine.TestSupport.csproj" />
-    <Using Include="Elsa.Workflows.Engine.TestSupport" />
+    <ProjectReference Include="../../Testing/Elsa.Workflows.Engine.Testing.csproj" />
+    <Using Include="Elsa.Workflows.Engine.Testing" />
   </ItemGroup>
   <ItemGroup>
     <!-- The toy execution models of the simulation drive the stress test and the cost runs. -->

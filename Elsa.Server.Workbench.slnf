@@ -14,13 +14,12 @@
       "engine/src/Runtime/Core/Elsa.Workflows.Runtime.Core.csproj",
       "engine/src/Runtime/Graph/Elsa.Workflows.Runtime.Graph.csproj",
       "engine/src/Runtime/Inspection/Core/Elsa.Workflows.Runtime.Inspection.Core.csproj",
-      "engine/src/Runtime/JavaScript/Elsa.Workflows.Runtime.JavaScript.csproj",
       "engine/src/Runtime/Persistence/Artifacts/EntityFrameworkCore/Elsa.Workflows.Runtime.Persistence.Artifacts.EntityFrameworkCore.csproj",
       "engine/src/Runtime/Persistence/Elsa.Workflows.Runtime.Persistence/Elsa.Workflows.Runtime.Persistence.csproj",
       "engine/src/Runtime/Persistence/Schema/EntityFrameworkCore/Elsa.Workflows.Runtime.Persistence.Schema.EntityFrameworkCore.csproj",
       "engine/src/Runtime/Persistence/Standalone/EntityFrameworkCore/Elsa.Workflows.Runtime.Persistence.Standalone.EntityFrameworkCore.csproj",
-      "engine/src/Runtime/PreparedSchedules/Elsa.Workflows.Runtime.PreparedSchedules.csproj",
       "engine/src/Runtime/Publications/Elsa.Workflows.Runtime.Publications.csproj",
+      "engine/src/Runtime/StandaloneTriggers/Elsa.Workflows.Runtime.StandaloneTriggers.csproj",
       "engine/src/Serving/Elsa.Workflows.Engine.Serving.csproj",
       "foundation/Actors/src/Core/Elsa.Actors.Core.csproj",
       "foundation/Api/src/AspNetCore/Elsa.Api.AspNetCore.csproj",
@@ -184,6 +183,7 @@
       "modules/Workflows/src/Publishing/Elsa.Workflows.Publishing/Elsa.Workflows.Publishing.csproj",
       "modules/Workflows/src/Publishing/Persistence/EntityFrameworkCore/Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.csproj",
       "modules/Workflows/src/Runtime/Api/Elsa.Workflows.Runtime.Api/Elsa.Workflows.Runtime.Api.csproj",
+      "modules/Workflows/src/Runtime/Api/JavaScript/Elsa.Workflows.Runtime.Api.JavaScript.csproj",
       "modules/Workflows/src/Runtime/Api/StandaloneTriggers/Elsa.Workflows.Runtime.Api.StandaloneTriggers.csproj",
       "modules/Workflows/src/Runtime/Hosting/Elsa.Workflows.Runtime.Hosting.csproj"
     ]

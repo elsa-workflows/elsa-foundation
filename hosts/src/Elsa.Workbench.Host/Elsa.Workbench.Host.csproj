@@ -179,7 +179,7 @@
 		<ProjectReference Include="../../../modules/Workflows/src/Runtime/Hosting/Elsa.Workflows.Runtime.Hosting.csproj" />
 		<ProjectReference Include="../../../modules/UserTasks/src/Elsa.UserTasks/Elsa.UserTasks.csproj" />
 		<ProjectReference Include="../../../modules/Workflows/src/Runtime/Api/Elsa.Workflows.Runtime.Api/Elsa.Workflows.Runtime.Api.csproj" />
-		<ProjectReference Include="../../../engine/src/Runtime/PreparedSchedules/Elsa.Workflows.Runtime.PreparedSchedules.csproj" />
+		<ProjectReference Include="../../../engine/src/Runtime/StandaloneTriggers/Elsa.Workflows.Runtime.StandaloneTriggers.csproj" />
 		<ProjectReference Include="../../../modules/Workflows/src/Runtime/Api/StandaloneTriggers/Elsa.Workflows.Runtime.Api.StandaloneTriggers.csproj" />
 		<ProjectReference Include="../../../modules/ConsoleStream/src/Elsa.Diagnostics.ConsoleLogStreaming/Elsa.Diagnostics.ConsoleLogStreaming.csproj" />
 		<ProjectReference Include="../../../modules/Diagnostics.OpenTelemetry/src/Elsa.Diagnostics.OpenTelemetry/Elsa.Diagnostics.OpenTelemetry.csproj" />
@@ -215,7 +215,7 @@
 		<ProjectReference Include="../../../foundation/Tasks/src/Schedules/Elsa.Tasks.Schedules.csproj" />
 		<ProjectReference Include="../../../foundation/Tasks/src/Elsa.Tasks/Elsa.Tasks.csproj" />
 		<ProjectReference Include="../../../modules/Workflows/src/Design/Api/Elsa.Workflows.Design.Api.csproj" />
-		<ProjectReference Include="../../../engine/src/Runtime/JavaScript/Elsa.Workflows.Runtime.JavaScript.csproj" />
+		<ProjectReference Include="../../../modules/Workflows/src/Runtime/Api/JavaScript/Elsa.Workflows.Runtime.Api.JavaScript.csproj" />
 		<ProjectReference Include="../../../modules/Http/src/Elsa.Workflows.Runtime.Http/Elsa.Workflows.Runtime.Http.csproj" />
 	</ItemGroup>
 

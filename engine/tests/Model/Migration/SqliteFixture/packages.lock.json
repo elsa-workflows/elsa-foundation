@@ -420,7 +420,7 @@
           "System.Security.Cryptography.Pkcs": "[9.0.21, )"
         }
       },
-      "elsa.workflows.engine.persistence.inmemory": {
+      "elsa.workflows.engine.persistence.inmemory.testing": {
         "type": "Project",
         "dependencies": {
           "Elsa.Workflows.Engine": "[4.0.0-dev, )",

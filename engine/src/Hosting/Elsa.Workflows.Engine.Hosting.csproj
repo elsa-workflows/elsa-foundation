@@ -4,7 +4,7 @@
     <PackageReadmeFile>README.md</PackageReadmeFile>
   </PropertyGroup>
   <ItemGroup>
-    <InternalsVisibleTo Include="Elsa.Workflows.Engine.Hosting.TestSupport" />
+    <InternalsVisibleTo Include="Elsa.Workflows.Engine.Hosting.Testing" />
     <InternalsVisibleTo Include="Elsa.Workflows.Engine.Hosting.Tests" />
     <InternalsVisibleTo Include="Elsa.Workflows.Runtime.Hosting" />
   </ItemGroup>

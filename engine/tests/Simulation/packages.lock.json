@@ -524,7 +524,7 @@
           "Elsa.Workflows.Runtime.Publications": "[4.0.0-dev, )"
         }
       },
-      "elsa.workflows.engine.hosting.testsupport": {
+      "elsa.workflows.engine.hosting.testing": {
         "type": "Project",
         "dependencies": {
           "Elsa.Activities.ControlFlow": "[4.0.0-dev, )",
@@ -539,7 +539,7 @@
           "Elsa.Workflows.Engine.Hosting": "[4.0.0-dev, )",
           "Elsa.Workflows.Engine.Serving": "[4.0.0-dev, )",
           "Elsa.Workflows.Runtime.Http": "[4.0.0-dev, )",
-          "Elsa.Workflows.Runtime.PreparedSchedules": "[4.0.0-dev, )"
+          "Elsa.Workflows.Runtime.StandaloneTriggers": "[4.0.0-dev, )"
         }
       },
       "elsa.workflows.engine.model": {
@@ -554,7 +554,7 @@
         "dependencies": {
           "Elsa.Activities.Testing": "[4.0.0-dev, )",
           "Elsa.Primitives": "[4.0.0-dev, )",
-          "Elsa.Workflows.Engine.Hosting.TestSupport": "[1.0.0, )",
+          "Elsa.Workflows.Engine.Hosting.Testing": "[1.0.0, )",
           "Elsa.Workflows.Engine.Model": "[4.0.0-dev, )",
           "Elsa.Workflows.Engine.SampleActors": "[1.0.0, )"
         }
@@ -576,7 +576,7 @@
           "System.Security.Cryptography.Pkcs": "[9.0.21, )"
         }
       },
-      "elsa.workflows.engine.persistence.inmemory": {
+      "elsa.workflows.engine.persistence.inmemory.testing": {
         "type": "Project",
         "dependencies": {
           "Elsa.Workflows.Engine": "[4.0.0-dev, )",
@@ -622,7 +622,7 @@
           "Elsa.Workflows.Runtime.Publications": "[4.0.0-dev, )"
         }
       },
-      "elsa.workflows.engine.testsupport": {
+      "elsa.workflows.engine.testing": {
         "type": "Project",
         "dependencies": {
           "Elsa.Workflows.Engine": "[4.0.0-dev, )",
@@ -673,7 +673,7 @@
           "Elsa.Workflows.Runtime.Core": "[4.0.0-dev, )"
         }
       },
-      "elsa.workflows.runtime.preparedschedules": {
+      "elsa.workflows.runtime.standalonetriggers": {
         "type": "Project",
         "dependencies": {
           "CShells.Abstractions": "[0.0.36, )",

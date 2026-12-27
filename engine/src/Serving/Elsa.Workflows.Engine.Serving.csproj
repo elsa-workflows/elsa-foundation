@@ -13,7 +13,7 @@
     <InternalsVisibleTo Include="Elsa.Workflows.Engine.Hosting" />
     <InternalsVisibleTo Include="Elsa.Workflows.Runtime.Api" />
     <InternalsVisibleTo Include="Elsa.Workflows.Engine.Hosting.Tests" />
-    <InternalsVisibleTo Include="Elsa.Workflows.Engine.Hosting.TestSupport" />
+    <InternalsVisibleTo Include="Elsa.Workflows.Engine.Hosting.Testing" />
     <ProjectReference Include="../Activities/Contracts/Elsa.Activities.Contracts.csproj" />
     <ProjectReference Include="../Runtime/Core/Elsa.Workflows.Runtime.Core.csproj" />
     <ProjectReference Include="../Runtime/Publications/Elsa.Workflows.Runtime.Publications.csproj" Aliases="PublicationValues" />

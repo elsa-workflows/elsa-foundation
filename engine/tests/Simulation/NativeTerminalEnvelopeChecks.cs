@@ -1,12 +1,12 @@
 using System.Globalization;
 using System.Text.Json;
-using Elsa.Workflows.Engine.Persistence.InMemory;
+using Elsa.Workflows.Engine.Persistence.InMemory.Testing;
 using Elsa.Workflows.Engine.Model;
 using ActorCore = Elsa.Actors.Core;
 using Contract = Elsa.Workflows.Engine.Contracts;
 using PublicRuntime = Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowRuntime;
 using PublicWorkflow = Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor;
-using static Elsa.Workflows.Engine.TestSupport.NativeTerminalFixture;
+using static Elsa.Workflows.Engine.Testing.NativeTerminalFixture;
 
 namespace Elsa.Workflows.Engine.Simulation;
 

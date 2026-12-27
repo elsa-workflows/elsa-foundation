@@ -2,7 +2,7 @@ using Elsa.Workflows.Engine.Serving;
 using System.Text.Json.Nodes;
 using Elsa.Workflows.Runtime.Core.Models;
 using Xunit;
-using static Elsa.Workflows.Engine.Hosting.TestSupport.Compiled;
+using static Elsa.Workflows.Engine.Hosting.Testing.Compiled;
 using Contract = Elsa.Actors.Core;
 
 namespace Elsa.Workflows.Engine.Hosting.Tests;

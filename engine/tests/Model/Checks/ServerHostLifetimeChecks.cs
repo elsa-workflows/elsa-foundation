@@ -671,8 +671,8 @@ internal static class ServerHostLifetimeChecks
 
     private static async Task StartInMemoryActorAsync(Elsa.Workflows.Engine.Durable.InMemoryStore store, RuntimeNode node, string type)
     {
-        var ingress = new Elsa.Workflows.Engine.Persistence.InMemory.InMemoryIngress(store, new Elsa.Workflows.Engine.Durable.Requests(node.Node), node.Node);
-        var receipt = await ingress.SendAsync(Elsa.Workflows.Engine.TestSupport.ContractScopes.Bind(node.Node),
+        var ingress = new Elsa.Workflows.Engine.Persistence.InMemory.Testing.InMemoryIngress(store, new Elsa.Workflows.Engine.Durable.Requests(node.Node), node.Node);
+        var receipt = await ingress.SendAsync(Elsa.Workflows.Engine.Testing.ContractScopes.Bind(node.Node),
             new Contract.Target.Start(new(type, "held", History: ActorCore.History.Full)), "start", ActorCore.Kinds.Start);
         if (receipt.Outcome != Contract.AdmissionOutcome.Accepted) throw new InvalidOperationException("The held job actor must start.");
     }
