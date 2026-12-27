@@ -110,6 +110,17 @@ public sealed class RequiredInputOutputValidatorTests
     }
 
     [Fact]
+    public async Task Required_input_with_structured_object_containing_blank_source_remains_bound()
+    {
+        using var payload = JsonDocument.Parse("""{"language":"JavaScript","source":"  ","capabilityProfile":"binding-readonly-v1"}""");
+        var state = State(activities: [Node("n1", "av-1",
+            inputs: [new("body", new(payload.RootElement.Clone(), "Object"), null, null, null, null)])]);
+        var errors = await Validate(Validator(_catalog), state);
+
+        Assert.Empty(errors);
+    }
+
+    [Fact]
     public async Task Required_activity_result_does_not_require_an_authored_output_binding()
     {
         var catalog = new StubActivityCatalog().Add("av-1", outputs: [RequiredOutput("result")]);

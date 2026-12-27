@@ -171,7 +171,7 @@ public sealed class ExpressionDraftSemanticValidatorTests
     [Fact]
     public async Task Empty_portable_expression_source_is_treated_as_unbound_during_draft_validation()
     {
-        using var json = JsonDocument.Parse("""{"type":"JavaScript","source":"   "}""");
+        using var json = JsonDocument.Parse("""{"language":"JavaScript","source":"   ","capabilityProfile":"binding-readonly-v1"}""");
         var provider = new ErrorProvider();
 
         var result = await Validate(provider, StateWith(json.RootElement.Clone()));

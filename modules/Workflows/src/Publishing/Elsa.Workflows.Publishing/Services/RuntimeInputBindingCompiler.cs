@@ -458,7 +458,7 @@ public sealed class RuntimeInputBindingCompiler(
     {
         LiteralExpressionType, ObjectExpressionType, "Input", VariableExpressionType, DefaultExpressionType,
         SecretExpressionType, ConnectionExpressionType, WorkflowRequestExpressionType, ActivityResultExpressionType,
-        ActivityDataReadRoles.VariableMember, ActivityDataReadRoles.WorkflowRequestMember, ActivityDataReadRoles.ActivityResultMember,
+        ActivityDataReadRoles.InputMember, ActivityDataReadRoles.VariableMember, ActivityDataReadRoles.WorkflowRequestMember, ActivityDataReadRoles.ActivityResultMember,
     };
 
     /// <summary>Raw portable source belongs to the graph boundary. Fully compiled defaults can carry caller bindings.</summary>

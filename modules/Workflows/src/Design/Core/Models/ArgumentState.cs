@@ -23,10 +23,28 @@ public sealed record ArgumentState(
         null
     );
 
+    private static readonly HashSet<string> NonExpressionSyntaxes = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "Literal",
+        "Object",
+        "Default",
+        CredentialInputBinding.SecretExpressionType,
+        "Connection",
+        "Input",
+        "Variable",
+        "WorkflowRequest",
+        "ActivityResult",
+        "InputMember",
+        "VariableMember",
+        "WorkflowRequestMember",
+        "ActivityResultMember"
+    };
+
     /// <summary>
     /// True when the argument carries a value. A missing or null value, a JSON null or undefined element, an empty
-    /// string, or a whitespace-only non-literal expression leaves the input unbound. The design-time required-input
-    /// check and publication's handling of unbound inputs share this one definition.
+    /// string, or a whitespace-only text expression (raw or portable) leaves the input unbound. Structured and literal
+    /// bindings remain bound on whitespace strings and arbitrary JSON objects. The design-time required-input check and
+    /// publication's handling of unbound inputs share this one definition.
     /// </summary>
     public bool IsBound() => Value?.Value switch
     {
@@ -34,25 +52,23 @@ public sealed record ArgumentState(
         JsonElement { ValueKind: JsonValueKind.Undefined } => false,
         JsonElement { ValueKind: JsonValueKind.Null } => false,
         JsonElement { ValueKind: JsonValueKind.String } value => IsBoundString(Value.ExpressionType, value.GetString()),
-        JsonElement { ValueKind: JsonValueKind.Object } value => IsBoundObject(value),
+        JsonElement { ValueKind: JsonValueKind.Object } value => IsBoundObject(Value.ExpressionType, value),
         _ => true
     };
 
-    private static bool IsBoundString(string? expressionType, string? text) =>
-        expressionType is null ||
-        string.Equals(expressionType, "Literal", StringComparison.OrdinalIgnoreCase) ||
-        string.Equals(expressionType, "Object", StringComparison.OrdinalIgnoreCase) ||
-        string.Equals(expressionType, "Default", StringComparison.OrdinalIgnoreCase) ||
-        string.Equals(expressionType, CredentialInputBinding.SecretExpressionType, StringComparison.OrdinalIgnoreCase) ||
-        string.Equals(expressionType, "Connection", StringComparison.OrdinalIgnoreCase)
-            ? !string.IsNullOrEmpty(text)
-            : !string.IsNullOrWhiteSpace(text);
+    private static bool IsTextExpressionType(string? expressionType) =>
+        !string.IsNullOrWhiteSpace(expressionType) && !NonExpressionSyntaxes.Contains(expressionType);
 
-    private static bool IsBoundObject(JsonElement value) =>
-        value.TryGetProperty("language", out _) &&
-        value.TryGetProperty("capabilityProfile", out _) &&
-        value.TryGetProperty("source", out var source) &&
-        source.ValueKind == JsonValueKind.String
-            ? !string.IsNullOrWhiteSpace(source.GetString())
-            : true;
+    private static bool IsBoundString(string? expressionType, string? text) =>
+        IsTextExpressionType(expressionType)
+            ? !string.IsNullOrWhiteSpace(text)
+            : !string.IsNullOrEmpty(text);
+
+    private static bool IsBoundObject(string? expressionType, JsonElement value) =>
+        !IsTextExpressionType(expressionType) ||
+        !(value.TryGetProperty("language", out _) &&
+          value.TryGetProperty("capabilityProfile", out _) &&
+          value.TryGetProperty("source", out var source) &&
+          source.ValueKind == JsonValueKind.String &&
+          string.IsNullOrWhiteSpace(source.GetString()));
 }

@@ -1202,7 +1202,8 @@ describe("StudioCodeEditor", () => {
 
       // Completing the expression clears the squiggle immediately ("reward early").
       view.dispatch({ changes: { from: 5, insert: "body" }, selection: { anchor: 9 }, userEvent: "input.type" });
-      await vi.waitFor(() => expect(readDiagnostics(view)).toHaveLength(0));
+      await Promise.resolve();
+      expect(readDiagnostics(view)).toHaveLength(0);
 
       // Blurring while locally invalid reveals the squiggle immediately.
       view.dispatch({ changes: { from: 9, insert: "." }, selection: { anchor: 10 }, userEvent: "input.type" });

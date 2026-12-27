@@ -724,10 +724,7 @@ function useExpressionToolingSnapshot(
 
     const flushValidation = () => {
       clearAllTimers();
-      if (isBlankSource) {
-        void ensureAuthoringContext();
-        return;
-      }
+      if (isBlankSource) return;
       runValidation(true);
     };
     validateNowRef.current = flushValidation;

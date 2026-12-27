@@ -179,6 +179,8 @@ export function CodeMirrorStudioCodeEditor(props: StudioCodeEditorEngineProps) {
       if (view.hasFocus) keepCaretInEditorView(view);
       void loadLanguageSupport(view, latest.document.language, current);
     } else if (latest.document.value !== view.state.doc.toString() && latest.document.value !== current.runtime.lastEmittedValue) {
+      clearLocalSyntaxTimer(current.runtime);
+      current.runtime.showLocalSyntaxDiagnostics = true;
       view.dispatch({
         changes: { from: 0, to: view.state.doc.length, insert: latest.document.value },
         annotations: Transaction.addToHistory.of(false)
@@ -631,7 +633,6 @@ function scheduleLocalSyntaxDiagnostics(view: EditorView, runtime: CodeMirrorRun
       applyCodeMirrorDiagnostics(view, runtime.props.diagnostics);
     });
   }
-  if (localSyntaxDiagnostics(view).length === 0) return;
   runtime.localSyntaxTimer = setTimeout(() => {
     runtime.localSyntaxTimer = undefined;
     if (!activeCodeMirrorViews.has(view)) return;
