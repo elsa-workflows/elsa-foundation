@@ -51,13 +51,6 @@ internal sealed class MySqlDialect : EngineDialect
         SELECT "SeenAt" AS "Value" FROM "elsa_engine_node" WHERE "Id" = {"{0}"}
         """;
 
-    // The node has every partition that the update found, and no other of these.
-    internal override string TakePartitions(string ids, string set, string where) => $"""
-        {UpdatePartitions(ids, set, where)};
-        SELECT "Id", "Epoch", "Position", {Clock} AS "Now", "Died" FROM "elsa_engine_partition"
-        WHERE ROW_COUNT() > 0 AND "Id" IN ({ids}) AND "Owner" = {"{0}"}
-        """;
-
     internal override string ForUpdate(params string[] tables) => "FOR UPDATE OF " + string.Join(", ", tables);
 
     protected override string SelectHeld(string table, string where, RowHold hold) =>
@@ -116,13 +109,6 @@ internal sealed class MySqlDialect : EngineDialect
 
     internal override string AddEventHorizon =>
         """INSERT INTO `elsa_engine_event_horizon` (`Tenant`, `Through`) VALUES ({0}, 0) ON DUPLICATE KEY UPDATE `Through` = `Through`""";
-
-    internal override string DeleteJobReceipts => """
-        DELETE job FROM `elsa_engine_worker_assignment` AS job JOIN (
-            SELECT `Tenant`, `Partition`, `Actor`, `Creation`, `Generation` FROM `elsa_engine_worker_assignment`
-            WHERE `Tenant` = {0} AND `ReceiptUntil` <= {1} ORDER BY `ReceiptUntil` LIMIT {2} FOR UPDATE SKIP LOCKED) AS due
-        USING (`Tenant`, `Partition`, `Actor`, `Creation`, `Generation`)
-        """;
 
     // MySQL compares a JSON string with text by its value.
     internal override Expression<Func<ActorListItemEntity, bool>> HasType(string name) => run => run.Type == name;

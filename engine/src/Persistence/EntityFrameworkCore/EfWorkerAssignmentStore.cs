@@ -156,9 +156,10 @@ internal sealed class EfWorkerAssignmentTransaction(EngineDb db, EngineDbContext
     public Task<bool> HasExpiredReceiptAsync(string tenant, long now, CancellationToken token) =>
         Jobs.AnyAsync(row => row.Tenant == tenant && row.ReceiptUntil <= now, token);
 
-    public async Task<int> DeleteReceiptsAsync(string tenant, long now, int limit, CancellationToken token)
+    public async Task<int> DeleteReceiptsAsync(string tenant, int limit, CancellationToken token)
     {
-        var deleted = await engine.Database.ExecuteSqlRawAsync(_dialect.DeleteJobReceipts, [tenant, now, limit], token);
+        var expired = _dialect.Commit.DeleteWorkerReceipts(limit);
+        var deleted = await engine.Database.ExecuteSqlRawAsync(_dialect.Sql(expired), [tenant], token);
         HasWritten |= deleted > 0;
         return deleted;
     }
