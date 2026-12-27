@@ -1,6 +1,6 @@
 using Acme.Widgets;
 using Elsa.Cli.Worker;
-using Elsa.Persistence.EntityFramework.Tooling;
+using Elsa.Persistence.EntityFrameworkCore.Tooling;
 using Microsoft.Data.Sqlite;
 using System.Text;
 using System.Text.Json;

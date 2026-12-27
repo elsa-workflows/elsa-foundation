@@ -1,5 +1,5 @@
 using Acme.Widgets;
-using Elsa.Persistence.EntityFramework;
+using Elsa.Persistence.EntityFrameworkCore;
 
 // A third-party module declares itself exactly the way a first-party one does, with a name outside the
 // 13-name vocabulary and no Elsa change of any kind. MySQL and SQLite are

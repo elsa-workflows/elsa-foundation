@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
-    <AssemblyName>Elsa.Persistence.EntityFramework</AssemblyName>
+    <AssemblyName>Elsa.Persistence.EntityFrameworkCore</AssemblyName>
     <Description>A complete-looking persistence tooling API with an unsupported operation version.</Description>
   </PropertyGroup>
 

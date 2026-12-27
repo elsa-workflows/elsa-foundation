@@ -164,7 +164,7 @@ bindings) must be able to evolve without silently breaking already-suspended wor
 
 - **EF Core migrations are the mechanism.** Each module owns its own migrations set and its own
   `__EFMigrationsHistory_*` table, applied or validated on shell activation according to the module's
-  `EfMigratePolicy`. See [`foundation/Persistence/src/EntityFramework/README.md`](../foundation/Persistence/src/EntityFramework/README.md)
+  `EfMigratePolicy`. See [`foundation/Persistence/src/EntityFrameworkCore/README.md`](../foundation/Persistence/src/EntityFrameworkCore/README.md)
   for the shared policy.
 - **Loud enforcement on read.** A pending model change, a missing migration, or a provider mismatch fails
   shell activation rather than serving a partially readable store.

@@ -3,9 +3,9 @@ using System.Data.Common;
 using CShells.DependencyInjection;
 using CShells.Features;
 using CShells.Lifecycle;
-using Elsa.Persistence.EntityFramework;
-using Elsa.Persistence.EntityFramework.SchemaBackfill;
-using Elsa.Persistence.EntityFramework.SchemaFinalization;
+using Elsa.Persistence.EntityFrameworkCore;
+using Elsa.Persistence.EntityFrameworkCore.SchemaBackfill;
+using Elsa.Persistence.EntityFrameworkCore.SchemaFinalization;
 using Elsa.Studio.Preferences.Persistence.EntityFrameworkCore;
 using Elsa.Studio.Preferences.Persistence.EntityFrameworkCore.DependencyInjection;
 using Microsoft.Data.Sqlite;
@@ -212,7 +212,7 @@ public sealed class EfModuleMigratorShellDrainTests : IAsyncLifetime
 
             public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
             {
-                if (logLevel >= LogLevel.Warning && category.StartsWith("Elsa.Persistence.EntityFramework", StringComparison.Ordinal))
+                if (logLevel >= LogLevel.Warning && category.StartsWith("Elsa.Persistence.EntityFrameworkCore", StringComparison.Ordinal))
                     warnings.Enqueue($"{category}: {formatter(state, exception)} {exception}");
             }
         }

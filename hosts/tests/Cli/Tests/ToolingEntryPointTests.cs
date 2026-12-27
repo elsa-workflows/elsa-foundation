@@ -1,6 +1,6 @@
 using Acme.Widgets;
 using Elsa.Cli.Worker;
-using Elsa.Persistence.EntityFramework.Tooling;
+using Elsa.Persistence.EntityFrameworkCore.Tooling;
 using System.Collections.Concurrent;
 using System.Reflection;
 using System.Reflection.Emit;
@@ -93,7 +93,7 @@ public sealed class ToolingEntryPointTests : IDisposable
     [Fact]
     public void The_worker_and_the_persistence_assembly_name_the_same_capability_key()
     {
-        Assert.Equal(Elsa.Persistence.EntityFramework.EfRelationalProviderBinding.CapabilitySelectionKey, HostCapabilitySelection.Key);
+        Assert.Equal(Elsa.Persistence.EntityFrameworkCore.EfRelationalProviderBinding.CapabilitySelectionKey, HostCapabilitySelection.Key);
         Assert.Equal(EfProviderAgreement.CapabilityKey, HostCapabilitySelection.Key);
     }
 
@@ -163,7 +163,8 @@ public sealed class ToolingEntryPointTests : IDisposable
             ToolingEntryPoint.Resolve(typeof(EfToolingHost).Assembly, "4.0.0-preview.1", "4.0.0-preview.1").SupportsCapabilitySelection,
             "This build's own tooling contract carries the field.");
 
-        var refusal = ToolingEntryPoint.CapabilitySelectionUnsupported(["PostgreSql"], "4.0.0-preview.1", "4.0.0-preview.999");
+        var refusal = ToolingEntryPoint.CapabilitySelectionUnsupported(
+            ["PostgreSql"], "4.0.0-preview.1", "4.0.0-preview.999", HostClosure.PersistenceAssemblyName);
 
         Assert.Equal(ToolExitCode.ResolutionFailure, refusal.ExitCode);
         Assert.Equal("host-tooling-capability-unaware", refusal.Code);
@@ -405,7 +406,7 @@ public sealed class ToolingEntryPointTests : IDisposable
     [Fact]
     public void The_third_party_fixture_declares_a_module_the_hosts_own_catalog_discovers()
     {
-        var descriptor = Assert.Single(Elsa.Persistence.EntityFramework.EfModuleCatalog.Discover([typeof(WidgetsDbContext).Assembly]));
+        var descriptor = Assert.Single(Elsa.Persistence.EntityFrameworkCore.EfModuleCatalog.Discover([typeof(WidgetsDbContext).Assembly]));
 
         Assert.Equal("Acme.Widgets", descriptor.Name);
         Assert.Equal("__EFMigrationsHistory_AcmeWidgets", descriptor.HistoryTableName);
@@ -485,7 +486,7 @@ public sealed class ToolingEntryPointTests : IDisposable
 
         Assert.Equal("RunCandidateEnvironmentInspectionAsync", operation.Name);
         Assert.Equal(typeof(Task<int>), operation.ReturnType);
-        Assert.Equal("Elsa.Persistence.EntityFramework.Tooling.EfToolingHost", operation.DeclaringType!.FullName);
+        Assert.Equal("Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingHost", operation.DeclaringType!.FullName);
     }
 
     [Theory]
@@ -1255,7 +1256,7 @@ public sealed class ToolingEntryPointTests : IDisposable
     }
 
     private const string CandidateEnvironmentInputsAttributeName =
-        "Elsa.Persistence.EntityFramework.Tooling.EfCandidateEnvironmentInputsAttribute";
+        "Elsa.Persistence.EntityFrameworkCore.Tooling.EfCandidateEnvironmentInputsAttribute";
     private const string CandidateEnvironmentInputsPolicy = CandidateInspectionFixture.EnvironmentPolicy;
 
     private static Assembly CandidateEnvironmentCapabilityAssembly()
@@ -1264,7 +1265,7 @@ public sealed class ToolingEntryPointTests : IDisposable
             new AssemblyName($"CandidateEnvironmentCapability.{Guid.NewGuid():N}"), AssemblyBuilderAccess.RunAndCollect);
         var module = assembly.DefineDynamicModule("main");
         var contract = module.DefineType(
-            "Elsa.Persistence.EntityFramework.Tooling.EfCandidateEnvironmentInspectionContract",
+            "Elsa.Persistence.EntityFrameworkCore.Tooling.EfCandidateEnvironmentInspectionContract",
             TypeAttributes.Public | TypeAttributes.Abstract | TypeAttributes.Sealed);
         var version = contract.DefineField("Version", typeof(int),
             FieldAttributes.Public | FieldAttributes.Static | FieldAttributes.Literal);
@@ -1272,7 +1273,7 @@ public sealed class ToolingEntryPointTests : IDisposable
         contract.CreateType();
 
         var host = module.DefineType(
-            "Elsa.Persistence.EntityFramework.Tooling.EfToolingHost",
+            "Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingHost",
             TypeAttributes.Public | TypeAttributes.Abstract | TypeAttributes.Sealed);
         var method = host.DefineMethod("RunCandidateEnvironmentInspectionAsync",
             MethodAttributes.Public | MethodAttributes.Static,

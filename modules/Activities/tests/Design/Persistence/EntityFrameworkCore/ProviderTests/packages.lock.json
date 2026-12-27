@@ -505,7 +505,7 @@
         "dependencies": {
           "CShells.Abstractions": "[0.0.36, )",
           "Elsa.Activities.Design.Persistence.Core": "[4.0.0-dev, )",
-          "Elsa.Persistence.EntityFramework": "[4.0.0-dev, )",
+          "Elsa.Persistence.EntityFrameworkCore": "[4.0.0-dev, )",
           "Elsa.Workflows.Runtime.Core": "[4.0.0-dev, )",
           "Microsoft.EntityFrameworkCore": "[10.0.10, )",
           "Microsoft.EntityFrameworkCore.Relational": "[10.0.10, )",
@@ -533,7 +533,7 @@
           "Microsoft.Extensions.DependencyInjection.Abstractions": "[10.0.12, )"
         }
       },
-      "elsa.persistence.entityframework": {
+      "elsa.persistence.entityframeworkcore": {
         "type": "Project",
         "dependencies": {
           "CShells": "[0.0.36, )",

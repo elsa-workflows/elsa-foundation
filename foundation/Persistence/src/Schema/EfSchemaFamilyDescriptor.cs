@@ -45,7 +45,7 @@ public sealed record EfSchemaFamilyDescriptor(string Name, string? Module, strin
     /// The versions this declaration can read, as opaque labels in chain order ending at <see cref="CurrentVersion"/>:
     /// the current version and every predecessor the chain reaches from it without a gap. A version
     /// below a gap, or reached only through an upcaster that is malformed, is never in it. A store's read accepts
-    /// exactly these versions (<c>EfSchemaChain</c>, in <c>Elsa.Persistence.EntityFramework</c>), and a host's readability report credits exactly these.
+    /// exactly these versions (<c>EfSchemaChain</c>, in <c>Elsa.Persistence.EntityFrameworkCore</c>), and a host's readability report credits exactly these.
     /// </summary>
     public IReadOnlyList<string> ReadableVersions => EfSchemaChainRules.ReadableVersions(CurrentVersion, Upcasters);
 

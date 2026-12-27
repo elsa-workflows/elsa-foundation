@@ -5,8 +5,8 @@ using Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.DependencyI
 using Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Entities;
 using Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Stores;
 using Elsa.Diagnostics.Persistence.Draining;
-using Elsa.Persistence.EntityFramework;
-using Elsa.Persistence.EntityFramework.Tests;
+using Elsa.Persistence.EntityFrameworkCore;
+using Elsa.Persistence.EntityFrameworkCore.Tests;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using System.Reflection;

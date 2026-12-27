@@ -3,7 +3,7 @@ using Elsa.Workflows.Design.Persistence.Core.Models;
 using Elsa.Workflows.Design.Persistence.Core.Stores;
 using Elsa.Workflows.Design.Core.Models;
 using Elsa.Serialization.Core;
-using Elsa.Persistence.EntityFramework;
+using Elsa.Persistence.EntityFrameworkCore;
 using Elsa.Persistence.Core.Contracts;
 using Microsoft.EntityFrameworkCore;
 

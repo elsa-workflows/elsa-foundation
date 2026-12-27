@@ -1,4 +1,4 @@
-using Elsa.Persistence.EntityFramework;
+using Elsa.Persistence.EntityFrameworkCore;
 using Elsa.Specifications.PackageManifest.Generator.Hints;
 using Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore;
 using Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Entities;
@@ -27,6 +27,6 @@ using Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Entities;
 [assembly: EfSchemaFamily(PublishingPolicyEfModule.SchemaFamily, "Workflows.Publishing", PublishingPolicyEfModule.SchemaVersion, Entities = [typeof(PublicationPolicyEntity)])]
 [assembly: EfSchemaFamily(PublishingSnapshotReviewEfModule.SchemaFamily, "Workflows.Publishing", PublishingSnapshotReviewEfModule.SchemaVersion, Entities = [typeof(PublicationSnapshotReviewEntity)])]
 
-// Content and integrity columns: see foundation/Persistence/src/EntityFramework/EXTENSION_POINTS.md, "Content and integrity columns".
+// Content and integrity columns: see foundation/Persistence/src/EntityFrameworkCore/EXTENSION_POINTS.md, "Content and integrity columns".
 [assembly: EfSchemaContent(PublishingLedgerEfModule.SchemaFamily, typeof(ActivityPublicationReceiptEntity), nameof(ActivityPublicationReceiptEntity.Content))]
 [assembly: EfSchemaContent(PublishingLedgerEfModule.SchemaFamily, typeof(ActivityDraftTestRunEntity), nameof(ActivityDraftTestRunEntity.Content))]

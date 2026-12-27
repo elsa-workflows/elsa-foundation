@@ -3,7 +3,7 @@ namespace Elsa.Persistence.Schema;
 /// <summary>
 /// What an EF module's refusal to activate says of itself, in types both a host and a feed-loaded module load from
 /// this shared assembly. A package Nuplane loads carries a private copy of
-/// <c>Elsa.Persistence.EntityFramework</c>, so a host that references none cannot name that copy's exception types, and
+/// <c>Elsa.Persistence.EntityFrameworkCore</c>, so a host that references none cannot name that copy's exception types, and
 /// matching them by full name would break with a rename. It asks for this interface instead.
 /// </summary>
 /// <remarks>

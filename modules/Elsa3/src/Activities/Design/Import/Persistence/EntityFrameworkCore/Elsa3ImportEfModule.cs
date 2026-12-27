@@ -1,4 +1,4 @@
-using Elsa.Persistence.EntityFramework;
+using Elsa.Persistence.EntityFrameworkCore;
 
 namespace Elsa3.Activities.Design.Import.Persistence.EntityFrameworkCore;
 

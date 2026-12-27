@@ -363,7 +363,7 @@ static Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.EfOpenTele
 static Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.EfOpenTelemetryBinding.operator !=(Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.EfOpenTelemetryBinding? left, Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.EfOpenTelemetryBinding? right) -> bool
 static Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.EfOpenTelemetryBinding.operator ==(Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.EfOpenTelemetryBinding? left, Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.EfOpenTelemetryBinding? right) -> bool
 static Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.EfOpenTelemetryModule.HistoryTableName.get -> string!
-static readonly Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.EfOpenTelemetryModule.Chain -> Elsa.Persistence.EntityFramework.EfSchemaChain!
+static readonly Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.EfOpenTelemetryModule.Chain -> Elsa.Persistence.EntityFrameworkCore.EfSchemaChain!
 ~override Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Migrations.OpenTelemetry.MySql.Initial.BuildTargetModel(Microsoft.EntityFrameworkCore.ModelBuilder modelBuilder) -> void
 ~override Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Migrations.OpenTelemetry.MySql.Initial.Down(Microsoft.EntityFrameworkCore.Migrations.MigrationBuilder migrationBuilder) -> void
 ~override Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Migrations.OpenTelemetry.MySql.Initial.Up(Microsoft.EntityFrameworkCore.Migrations.MigrationBuilder migrationBuilder) -> void

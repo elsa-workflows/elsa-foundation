@@ -1,6 +1,6 @@
 using System.Data;
 using System.Text.Json;
-using Elsa.Persistence.EntityFramework;
+using Elsa.Persistence.EntityFrameworkCore;
 using Elsa.Workflows.Runtime.Core.Contracts;
 using Elsa.Persistence.Core.Models;
 using Elsa.Workflows.Runtime.Core.Models;

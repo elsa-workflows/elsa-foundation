@@ -1,6 +1,6 @@
-using Elsa.Persistence.EntityFramework.Tooling;
+using Elsa.Persistence.EntityFrameworkCore.Tooling;
 using CShells.Features;
-using Elsa.Persistence.EntityFramework;
+using Elsa.Persistence.EntityFrameworkCore;
 using System.Reflection;
 using System.Reflection.Emit;
 

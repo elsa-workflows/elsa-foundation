@@ -73,7 +73,7 @@ public sealed partial class ArchitectureGuardTests
         var grants = InternalsVisibleToGrants.FindCompiled(RepoRoot, BuildConfiguration).Select(grant => (grant.Project, grant.Target)).ToHashSet();
 
         Assert.Contains(("Elsa.Cli.Worker", "Elsa.Cli.Tests"), grants);
-        Assert.Contains(("Elsa.Persistence.EntityFramework", "Elsa.Persistence.EntityFramework.Tests"), grants);
+        Assert.Contains(("Elsa.Persistence.EntityFrameworkCore", "Elsa.Persistence.EntityFrameworkCore.Tests"), grants);
         Assert.Contains(("Elsa.Modularity.Api", "Elsa.Modularity.Tests"), grants);
         Assert.Contains(("Elsa.Workbench.Host", "Elsa.Modularity.Tests"), grants);
         Assert.Contains(("Elsa.Workflows.Engine.Core", "Elsa.Workflows.Engine.Hosting"), grants);

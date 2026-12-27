@@ -91,7 +91,7 @@ static Elsa.Studio.Dashboard.Persistence.EntityFrameworkCore.DashboardResourceMo
 static Elsa.Studio.Dashboard.Persistence.EntityFrameworkCore.DashboardResourcePersistenceRegistration.AddDashboardResourcesEntityFrameworkCore(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services, Elsa.Studio.Dashboard.Persistence.EntityFrameworkCore.DashboardResourcePersistenceOptions! options) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
 static Elsa.Studio.Dashboard.Persistence.EntityFrameworkCore.DashboardResourcePersistenceRegistration.AddDashboardResourcesEntityFrameworkCore<TContext>(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
 static Elsa.Studio.Dashboard.Persistence.EntityFrameworkCore.DashboardResourcesEfModule.HistoryTableName.get -> string!
-static readonly Elsa.Studio.Dashboard.Persistence.EntityFrameworkCore.DashboardResourcesEfModule.Chain -> Elsa.Persistence.EntityFramework.EfSchemaChain!
+static readonly Elsa.Studio.Dashboard.Persistence.EntityFrameworkCore.DashboardResourcesEfModule.Chain -> Elsa.Persistence.EntityFrameworkCore.EfSchemaChain!
 virtual Elsa.Studio.Dashboard.Persistence.EntityFrameworkCore.DashboardResourceDbContext.ConfigureProvider(Microsoft.EntityFrameworkCore.ModelBuilder! modelBuilder) -> void
 virtual Elsa.Studio.Dashboard.Persistence.EntityFrameworkCore.DashboardResourcesEntityFrameworkCoreFeature.ConfigureServices(Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> void
 ~override Elsa.Studio.Dashboard.Persistence.EntityFrameworkCore.Migrations.DashboardResources.MySql.Initial.BuildTargetModel(Microsoft.EntityFrameworkCore.ModelBuilder modelBuilder) -> void

@@ -36,7 +36,7 @@ public sealed class SharedAssemblyClosureGuardTests
     /// package reaches only if it sees the host's types. They are on Line B, not Line A: they cross the host/package
     /// boundary for the persistence and cluster domains, not for every domain. <c>Elsa.Persistence.Schema</c> is the
     /// EF-free half of the schema-family surface; an EF module package carries its own copy of
-    /// <c>Elsa.Persistence.EntityFramework</c>, and without this share its finalization gate never finds the host's
+    /// <c>Elsa.Persistence.EntityFrameworkCore</c>, and without this share its finalization gate never finds the host's
     /// fleet and its dormancy source never finds its gate.
     /// </summary>
     internal static readonly string[] HostComposedShares = ["Elsa.Cluster.Core", "Elsa.Persistence.Schema"];
@@ -64,7 +64,7 @@ public sealed class SharedAssemblyClosureGuardTests
         Assert.Equal(workbench.Where(ProjectGraph.IsElsa), Examined(workbench));
 
         // Elsa.Foundation.Host shares Line A's contracts (#2126), the two host-composed ones (#2143) and the
-        // Elsa.Persistence.EntityFramework its cluster membership provider carries (#2151), beside its three
+        // Elsa.Persistence.EntityFrameworkCore its cluster membership provider carries (#2151), beside its three
         // CShells.*.Abstractions ones and EF Core's own. Line A is closed under its own dependencies by definition.
         // The root OpenIddict token store adds the feature-free identity contract and the vendor manager contracts.
         var foundationHost = SharedAssemblies(ReadNuplane("Elsa.Foundation.Host"));
@@ -101,13 +101,13 @@ public sealed class SharedAssemblyClosureGuardTests
     /// <summary>
     /// What <c>Elsa.Foundation.Host</c> carries for its EF cluster membership provider alone (#2151).
     /// A feed-loaded EF module has to bind these as the host's copies: <c>dotnet elsa persistence</c> runs through the
-    /// host's own <c>Elsa.Persistence.EntityFramework</c> and finds a module only by that assembly's attribute types, and a
+    /// host's own <c>Elsa.Persistence.EntityFrameworkCore</c> and finds a module only by that assembly's attribute types, and a
     /// second EF Core would bring a second engine closure into the process. The provider engines are here because the workflow
     /// engine's packages reference them directly, while <c>EfRelationalProviderBinding</c> takes the host's copy.
     /// </summary>
     internal static readonly string[] FoundationHostMembershipShares =
     [
-        "Elsa.Persistence.EntityFramework",
+        "Elsa.Persistence.EntityFrameworkCore",
         "Microsoft.EntityFrameworkCore",
         "Microsoft.EntityFrameworkCore.Abstractions",
         "Microsoft.EntityFrameworkCore.Relational",

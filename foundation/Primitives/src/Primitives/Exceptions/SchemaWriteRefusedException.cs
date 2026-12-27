@@ -11,7 +11,7 @@ namespace Elsa.Primitives.Exceptions;
 /// <para>
 /// The persistence that raises it and the API that answers it are separately loaded, and neither may depend on the
 /// other: an API resolves no EF Core, and a store knows no HTTP. This base is what both see, which is why it lives
-/// here. <c>Elsa.Persistence.EntityFramework</c>'s <c>EfSchemaWriteRefusedException</c> is the refusal a store raises.
+/// here. <c>Elsa.Persistence.EntityFrameworkCore</c>'s <c>EfSchemaWriteRefusedException</c> is the refusal a store raises.
 /// </para>
 /// <para>
 /// It derives from <see cref="Exception"/> alone, so no catch filter or fault ladder that names

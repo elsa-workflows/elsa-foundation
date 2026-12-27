@@ -11,4 +11,4 @@
 
 Use one built-in context configuration per shell. The scoped context may have no pending unrelated writes when a source
 operation starts; domain-owned transactions use shared staged operations instead. See [README](README.md) and the
-[shared capability](../../../../../foundation/Persistence/src/EntityFramework/EXTENSION_POINTS.md#shared-source-revisions).
+[shared capability](../../../../../foundation/Persistence/src/EntityFrameworkCore/EXTENSION_POINTS.md#shared-source-revisions).

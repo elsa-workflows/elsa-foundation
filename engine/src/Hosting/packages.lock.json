@@ -260,7 +260,7 @@
       "elsa.persistence.core": {
         "type": "Project"
       },
-      "elsa.persistence.entityframework": {
+      "elsa.persistence.entityframeworkcore": {
         "type": "Project",
         "dependencies": {
           "CShells": "[0.0.36, )",
@@ -331,7 +331,7 @@
       "elsa.workflows.engine.persistence.schema.entityframeworkcore": {
         "type": "Project",
         "dependencies": {
-          "Elsa.Persistence.EntityFramework": "[4.0.0-dev, )",
+          "Elsa.Persistence.EntityFrameworkCore": "[4.0.0-dev, )",
           "Microsoft.EntityFrameworkCore": "[10.0.10, )",
           "Microsoft.EntityFrameworkCore.Relational": "[10.0.10, )"
         }

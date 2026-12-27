@@ -191,7 +191,7 @@
     <ProjectReference Include="..\..\..\modules\Identity\src\OpenIddict\EntityFrameworkCore\Elsa.Foundation.Identity.OpenIddict.EntityFrameworkCore.csproj" />
     <ProjectReference Include="..\..\..\foundation\Locking\src\Database\Elsa.Locking.Database.csproj" />
     <ProjectReference Include="..\..\..\foundation\Locking\src\FileSystem\Elsa.Locking.FileSystem.csproj" />
-    <ProjectReference Include="..\..\..\foundation\Modularity\src\EntityFramework\Elsa.Modularity.EntityFramework.csproj" />
+    <ProjectReference Include="..\..\..\foundation\Modularity\src\EntityFrameworkCore\Elsa.Modularity.EntityFrameworkCore.csproj" />
     <ProjectReference Include="..\..\..\foundation\Modularity\src\Planning\Elsa.Modularity.Planning.csproj" />
     <ProjectReference Include="..\..\..\modules\Secrets\src\Elsa.Secrets\Elsa.Secrets.csproj" />
     <ProjectReference Include="..\..\..\modules\Secrets\src\Nuplane\Elsa.Secrets.Nuplane.csproj" />

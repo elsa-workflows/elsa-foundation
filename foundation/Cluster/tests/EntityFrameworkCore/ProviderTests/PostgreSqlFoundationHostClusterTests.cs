@@ -83,7 +83,7 @@ public sealed class PostgreSqlFoundationHostClusterTests(FoundationHostFeed feed
         // One copy each of the driver, its EF engine, EF Core and the EF persistence package, although Nuplane acquires the
         // engine package that the ef-provider selection names.
         Assert.All(
-            new[] { "Npgsql.dll", "Npgsql.EntityFrameworkCore.PostgreSQL.dll", "Microsoft.EntityFrameworkCore.dll", "Microsoft.EntityFrameworkCore.Relational.dll", "Elsa.Persistence.EntityFramework.dll" },
+            new[] { "Npgsql.dll", "Npgsql.EntityFrameworkCore.PostgreSQL.dll", "Microsoft.EntityFrameworkCore.dll", "Microsoft.EntityFrameworkCore.Relational.dll", "Elsa.Persistence.EntityFrameworkCore.dll" },
             name => Assert.Single(mapped, path => Path.GetFileName(path) == name));
 
         Assert.Contains(Fixture, active, StringComparer.OrdinalIgnoreCase);

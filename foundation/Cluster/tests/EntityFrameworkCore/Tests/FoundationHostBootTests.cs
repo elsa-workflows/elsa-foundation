@@ -1,4 +1,7 @@
+using System.IO.Compression;
 using System.Net;
+using System.Reflection;
+using System.Reflection.Emit;
 using Elsa.Cluster.Core.Contracts;
 using static Elsa.Cluster.EntityFrameworkCore.Tests.FeedLoadedModuleHost;
 using static Elsa.Cluster.EntityFrameworkCore.Tests.FoundationHostComposition;
@@ -17,7 +20,7 @@ namespace Elsa.Cluster.EntityFrameworkCore.Tests;
 /// validates and matches those shipped shares itself.
 /// </summary>
 /// <remarks>
-/// The host carries EF Core, the four engines and <c>Elsa.Persistence.EntityFramework</c> for its opt-in cluster membership
+/// The host carries EF Core, the four engines and <c>Elsa.Persistence.EntityFrameworkCore</c> for its opt-in cluster membership
 /// (#2151), and the module binds those copies. Its feeds still offer EF Core and the Sqlite engine's closure, taken by
 /// <see cref="FoundationHostFeed"/> from the package cache that restoring this project filled, so the run needs no network
 /// and a host that acquired a second copy could; <see cref="FoundationHostClusterBootTests"/> asserts it does not.
@@ -101,10 +104,9 @@ public sealed class FoundationHostBootTests(FoundationHostFeed feed) : IAsyncLif
     }
 
     /// <summary>
-    /// #2150: the fixture's package carries its own copies of <c>Elsa.Persistence.Schema</c> and <c>Elsa.Cluster.Core</c>,
-    /// and Nuplane, which loads every assembly of a host-integrated graph unless the host's shared-assembly policy matches
-    /// it, takes both for the host's shares on the name, token and major the host declares. So the module binds the host's
-    /// copies: it finalizes at activation and its feature serves, exactly as when it carries none.
+    /// The fixture bundles the cluster, schema and EF persistence assemblies. Nuplane shares each assembly
+    /// by the name, token and major the host declares. The module binds the host's copies, finalizes at
+    /// activation and serves its feature from the feed.
     /// </summary>
     [Fact]
     public async Task A_feed_package_carrying_its_own_copies_of_shared_assemblies_binds_the_hosts_and_finalizes()
@@ -116,6 +118,54 @@ public sealed class FoundationHostBootTests(FoundationHostFeed feed) : IAsyncLif
         Assert.All(FoundationHostFeed.CarriedShares, share => Assert.Single(Carried(share)));
         await WaitUntilAsync(async () => (await RecordAsync(ConnectionString)).FinalizedVersion == "2");
         Assert.Equal(HttpStatusCode.OK, (await Orders()).Status);
+    }
+
+    [Theory]
+    [InlineData("lib/net10.0", true)]
+    [InlineData("lib/net8.0", false)]
+    [InlineData("bin/net10.0", true)]
+    public async Task A_feed_package_is_refused_only_when_the_selected_assets_use_the_retired_persistence_assembly(
+        string legacyDirectory, bool refused)
+    {
+        const string retiredAssembly = "Elsa.Persistence.EntityFramework";
+        await SeedAsync(ConnectionString);
+        var directory = Directory.CreateTempSubdirectory("elsa-legacy-persistence-package-");
+        try
+        {
+            var package = Path.Combine(directory.FullName, Path.GetFileName(feed.FixturePackage));
+            File.Copy(feed.FixturePackage, package);
+            using (var archive = ZipFile.Open(package, ZipArchiveMode.Update))
+            {
+                if (legacyDirectory.StartsWith("bin/", StringComparison.Ordinal))
+                {
+                    var module = archive.Entries.Single(entry => entry.Name == $"{FoundationHostFeed.FixturePackageId}.dll");
+                    using (var original = module.Open())
+                    using (var copy = archive.CreateEntry($"{legacyDirectory}/{module.Name}").Open())
+                        original.CopyTo(copy);
+                    module.Delete();
+                }
+
+                var assembly = new PersistedAssemblyBuilder(new AssemblyName(retiredAssembly), typeof(object).Assembly);
+                assembly.DefineDynamicModule(retiredAssembly);
+                using var output = archive.CreateEntry($"{legacyDirectory}/BundledPersistence.dll").Open();
+                assembly.Save(output);
+            }
+
+            if (!refused)
+            {
+                await StartAsync(directory.FullName);
+                Assert.Equal(HttpStatusCode.OK, (await Orders()).Status);
+                return;
+            }
+
+            var refusal = await Assert.ThrowsAsync<InvalidOperationException>(() => StartAsync(directory.FullName));
+            Assert.Contains("blocked before loading", refusal.Message, StringComparison.Ordinal);
+            Assert.Contains($"Package '{FoundationHostFeed.FixturePackageId}' uses '{retiredAssembly}'", refusal.Message, StringComparison.Ordinal);
+        }
+        finally
+        {
+            directory.Delete(recursive: true);
+        }
     }
 
     /// <summary>

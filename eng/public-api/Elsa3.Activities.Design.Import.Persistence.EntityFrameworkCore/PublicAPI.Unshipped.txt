@@ -164,7 +164,7 @@ override Elsa3.Activities.Design.Import.Persistence.EntityFrameworkCore.Elsa3Imp
 static Elsa3.Activities.Design.Import.Persistence.EntityFrameworkCore.DependencyInjection.Elsa3ImportEntityFrameworkCoreRegistration.AddElsa3ImportEntityFrameworkCore(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services, Elsa3.Activities.Design.Import.Persistence.EntityFrameworkCore.DependencyInjection.Elsa3ImportEntityFrameworkCoreOptions! options) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
 static Elsa3.Activities.Design.Import.Persistence.EntityFrameworkCore.Elsa3ImportDbContext.ApplyOrdinalCollation(Microsoft.EntityFrameworkCore.ModelBuilder! modelBuilder, string! providerName) -> void
 static Elsa3.Activities.Design.Import.Persistence.EntityFrameworkCore.Elsa3ImportEfModule.HistoryTableName.get -> string!
-static readonly Elsa3.Activities.Design.Import.Persistence.EntityFrameworkCore.Elsa3ImportEfModule.Chain -> Elsa.Persistence.EntityFramework.EfSchemaChain!
+static readonly Elsa3.Activities.Design.Import.Persistence.EntityFrameworkCore.Elsa3ImportEfModule.Chain -> Elsa.Persistence.EntityFrameworkCore.EfSchemaChain!
 virtual Elsa3.Activities.Design.Import.Persistence.EntityFrameworkCore.Elsa3ImportActivitiesEntityFrameworkCoreFeature.ConfigureServices(Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> void
 ~override Elsa3.Activities.Design.Import.Persistence.EntityFrameworkCore.Migrations.Elsa3Import.MySql.Initial.BuildTargetModel(Microsoft.EntityFrameworkCore.ModelBuilder modelBuilder) -> void
 ~override Elsa3.Activities.Design.Import.Persistence.EntityFrameworkCore.Migrations.Elsa3Import.MySql.Initial.Down(Microsoft.EntityFrameworkCore.Migrations.MigrationBuilder migrationBuilder) -> void

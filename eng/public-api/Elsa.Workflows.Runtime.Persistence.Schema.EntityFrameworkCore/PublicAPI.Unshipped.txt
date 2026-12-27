@@ -601,12 +601,12 @@ override Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.RuntimeDbContext
 static Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.ActivationProjectionStateLifecycle.EnsurePreparable(bool isActive, long revision, string! projection, string! activationId) -> void
 static Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities.ActivationProjectionStateLifecycle.Read(bool isActive, long revision) -> Elsa.Workflows.Runtime.Core.Models.WorkflowActivationProjectionState
 static Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.RuntimeEfModule.HistoryTableName.get -> string!
-static readonly Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.RuntimeActivationSlotEfModule.Chain -> Elsa.Persistence.EntityFramework.EfSchemaChain!
-static readonly Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.RuntimeArtifactEfModule.Chain -> Elsa.Persistence.EntityFramework.EfSchemaChain!
-static readonly Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.RuntimeOperationalStateEfModule.Chain -> Elsa.Persistence.EntityFramework.EfSchemaChain!
-static readonly Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.RuntimePostCommitOutboxEfModule.Chain -> Elsa.Persistence.EntityFramework.EfSchemaChain!
-static readonly Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.RuntimeTriggerBindingEfModule.Chain -> Elsa.Persistence.EntityFramework.EfSchemaChain!
-static readonly Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.RuntimeWorkflowTestScopeEfModule.Chain -> Elsa.Persistence.EntityFramework.EfSchemaChain!
+static readonly Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.RuntimeActivationSlotEfModule.Chain -> Elsa.Persistence.EntityFrameworkCore.EfSchemaChain!
+static readonly Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.RuntimeArtifactEfModule.Chain -> Elsa.Persistence.EntityFrameworkCore.EfSchemaChain!
+static readonly Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.RuntimeOperationalStateEfModule.Chain -> Elsa.Persistence.EntityFrameworkCore.EfSchemaChain!
+static readonly Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.RuntimePostCommitOutboxEfModule.Chain -> Elsa.Persistence.EntityFrameworkCore.EfSchemaChain!
+static readonly Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.RuntimeTriggerBindingEfModule.Chain -> Elsa.Persistence.EntityFrameworkCore.EfSchemaChain!
+static readonly Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.RuntimeWorkflowTestScopeEfModule.Chain -> Elsa.Persistence.EntityFrameworkCore.EfSchemaChain!
 ~override Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Migrations.Runtime.MySql.Initial.BuildTargetModel(Microsoft.EntityFrameworkCore.ModelBuilder modelBuilder) -> void
 ~override Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Migrations.Runtime.MySql.Initial.Down(Microsoft.EntityFrameworkCore.Migrations.MigrationBuilder migrationBuilder) -> void
 ~override Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Migrations.Runtime.MySql.Initial.Up(Microsoft.EntityFrameworkCore.Migrations.MigrationBuilder migrationBuilder) -> void

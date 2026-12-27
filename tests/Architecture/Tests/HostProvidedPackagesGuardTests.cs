@@ -98,7 +98,7 @@ public sealed class HostProvidedPackagesGuardTests
                 ["Elsa.Locking.Core"] = FoundationHostSourceBuildVersion,
                 ["Elsa.Mediator.Core"] = FoundationHostSourceBuildVersion,
                 ["Elsa.Modularity.Core"] = FoundationHostSourceBuildVersion,
-                ["Elsa.Persistence.EntityFramework"] = FoundationHostSourceBuildVersion,
+                ["Elsa.Persistence.EntityFrameworkCore"] = FoundationHostSourceBuildVersion,
                 ["Elsa.Persistence.Core"] = FoundationHostSourceBuildVersion,
                 ["Elsa.Persistence.Schema"] = FoundationHostSourceBuildVersion,
                 ["Elsa.Pipelines.Core"] = FoundationHostSourceBuildVersion,

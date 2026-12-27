@@ -319,9 +319,9 @@ static Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Services.EfWork
 static Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Services.EfWorkflowDraftRevision.Next(System.DateTimeOffset observed, System.DateTimeOffset now) -> System.DateTimeOffset
 static Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Services.EfWorkflowDraftRevision.Of(System.DateTimeOffset lastModifiedAt) -> long
 static Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Services.EfWorkflowDraftRevision.ToInstant(long revision) -> System.DateTimeOffset
-static readonly Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.PublishingLedgerEfModule.Chain -> Elsa.Persistence.EntityFramework.EfSchemaChain!
-static readonly Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.PublishingPolicyEfModule.Chain -> Elsa.Persistence.EntityFramework.EfSchemaChain!
-static readonly Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.PublishingSnapshotReviewEfModule.Chain -> Elsa.Persistence.EntityFramework.EfSchemaChain!
+static readonly Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.PublishingLedgerEfModule.Chain -> Elsa.Persistence.EntityFrameworkCore.EfSchemaChain!
+static readonly Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.PublishingPolicyEfModule.Chain -> Elsa.Persistence.EntityFrameworkCore.EfSchemaChain!
+static readonly Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.PublishingSnapshotReviewEfModule.Chain -> Elsa.Persistence.EntityFrameworkCore.EfSchemaChain!
 virtual Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.PublishingEntityFrameworkCoreFeature.ConfigureServices(Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> void
 ~override Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Migrations.PublishingSnapshotReview.MySql.Initial.BuildTargetModel(Microsoft.EntityFrameworkCore.ModelBuilder modelBuilder) -> void
 ~override Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Migrations.PublishingSnapshotReview.MySql.Initial.Down(Microsoft.EntityFrameworkCore.Migrations.MigrationBuilder migrationBuilder) -> void

@@ -1,5 +1,5 @@
 using Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore;
-using Elsa.Persistence.EntityFramework;
+using Elsa.Persistence.EntityFrameworkCore;
 using Elsa.Persistence.Core.Extensions;
 using System.Text.Json;
 using Elsa.Workflows.Runtime.Core.StandaloneTriggers;

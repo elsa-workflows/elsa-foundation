@@ -6,7 +6,7 @@ namespace Elsa.Diagnostics.StructuredLogs.Persistence.EntityFrameworkCore;
 public sealed class StructuredLogsPostgreSqlDbContext(DbContextOptions<StructuredLogsPostgreSqlDbContext> options)
     : StructuredLogsDbContext(options)
 {
-    public const string ExpectedProviderName = Elsa.Persistence.EntityFramework.EfProviderNames.PostgreSql;
+    public const string ExpectedProviderName = Elsa.Persistence.EntityFrameworkCore.EfProviderNames.PostgreSql;
 
     protected override void ConfigureProvider(ModelBuilder modelBuilder)
     {

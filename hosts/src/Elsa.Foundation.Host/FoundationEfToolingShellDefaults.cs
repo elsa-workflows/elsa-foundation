@@ -1,5 +1,5 @@
 using CShells.Configuration;
-using Elsa.Persistence.EntityFramework.Tooling;
+using Elsa.Persistence.EntityFrameworkCore.Tooling;
 using Microsoft.Extensions.Configuration;
 
 [assembly: EfToolingShellDefaults(typeof(FoundationEfToolingShellDefaults))]

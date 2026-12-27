@@ -7,12 +7,12 @@ using CShells;
 using CShells.Features;
 using CShells.Lifecycle;
 using Elsa.Cli.Worker;
-using Elsa.Modularity.EntityFramework;
+using Elsa.Modularity.EntityFrameworkCore;
 using Elsa.Modularity.Planning.Bridge;
 using Elsa.Modularity.Planning.Catalog;
 using Elsa.Modularity.Planning.Models;
-using Elsa.Persistence.EntityFramework.ResourceResolution;
-using Elsa.Persistence.EntityFramework.Tooling;
+using Elsa.Persistence.EntityFrameworkCore.ResourceResolution;
+using Elsa.Persistence.EntityFrameworkCore.Tooling;
 using Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Xunit;
@@ -2335,7 +2335,7 @@ public sealed class EfCandidateInspectionTests : IDisposable
             types: [typeof(Stream), typeof(Stream), typeof(CancellationToken)], modifiers: null);
         Assert.NotNull(method);
         var capability = typeof(EfToolingHost).Assembly.GetType(
-            "Elsa.Persistence.EntityFramework.Tooling.EfCandidateInspectionContract", throwOnError: false);
+            "Elsa.Persistence.EntityFrameworkCore.Tooling.EfCandidateInspectionContract", throwOnError: false);
         Assert.NotNull(capability);
         var version = capability.GetField("Version", BindingFlags.Public | BindingFlags.Static);
         Assert.NotNull(version);

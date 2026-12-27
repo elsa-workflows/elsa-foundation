@@ -52,7 +52,7 @@ using Elsa.Mediator;
 using Elsa.Modularity.Api;
 using Elsa.Modularity.Api.ModuleManagement;
 using Elsa.Modularity.Core.Contracts;
-using Elsa.Modularity.EntityFramework.Extensions;
+using Elsa.Modularity.EntityFrameworkCore.Extensions;
 using Elsa.Modularity.Nuplane.Extensions;
 using Elsa.Modularity.Nuplane.Services;
 using Elsa.Primitives.Hosting;

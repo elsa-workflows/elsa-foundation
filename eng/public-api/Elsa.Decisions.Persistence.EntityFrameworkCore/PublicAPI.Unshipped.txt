@@ -38,7 +38,7 @@ override Elsa.Decisions.Persistence.EntityFrameworkCore.DecisionsDbContext.OnMod
 static Elsa.Decisions.Persistence.EntityFrameworkCore.DecisionsEfModule.HistoryTableName.get -> string!
 static Elsa.Decisions.Persistence.EntityFrameworkCore.DecisionsEntityFrameworkCoreRegistration.AddDecisionsEntityFrameworkCore<TContext>(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
 static Elsa.Decisions.Persistence.EntityFrameworkCore.DecisionsModelBuilderExtensions.AddDecisionsModel(this Microsoft.EntityFrameworkCore.ModelBuilder! modelBuilder, string! providerName) -> Microsoft.EntityFrameworkCore.ModelBuilder!
-static readonly Elsa.Decisions.Persistence.EntityFrameworkCore.DecisionsEfModule.Chain -> Elsa.Persistence.EntityFramework.EfSchemaChain!
+static readonly Elsa.Decisions.Persistence.EntityFrameworkCore.DecisionsEfModule.Chain -> Elsa.Persistence.EntityFrameworkCore.EfSchemaChain!
 virtual Elsa.Decisions.Persistence.EntityFrameworkCore.DecisionsEntityFrameworkCoreFeature.ConfigureServices(Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> void
 ~override Elsa.Decisions.Persistence.EntityFrameworkCore.Migrations.Decisions.MySql.Initial.BuildTargetModel(Microsoft.EntityFrameworkCore.ModelBuilder modelBuilder) -> void
 ~override Elsa.Decisions.Persistence.EntityFrameworkCore.Migrations.Decisions.MySql.Initial.Down(Microsoft.EntityFrameworkCore.Migrations.MigrationBuilder migrationBuilder) -> void
