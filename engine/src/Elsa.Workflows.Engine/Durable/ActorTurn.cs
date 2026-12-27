@@ -66,7 +66,7 @@ internal sealed partial class ActorAdapter
         private readonly bool _rootTimedJobs;
         private readonly int _terminalOutputLimit;
         private readonly string? _primaryChildType;
-        private List<Contract.ActorValueRecord>? _recordedValues;
+        private TurnContributions.Builder? _contributions;
         private Elsa.Workflows.Engine.Durable.InMemoryStore Store => _inMemory ?? throw new NotSupportedException("The ordinary-root provider does not implement this authored effect.");
         private readonly Elsa.Workflows.Engine.Durable.TurnInput _input;
         private readonly Elsa.Workflows.Engine.Durable.DurableTurn _turn;
@@ -329,7 +329,7 @@ internal sealed partial class ActorAdapter
             if (_roots is null)
                 throw new NotSupportedException("Recording values requires a retained actor.");
 
-            (_recordedValues ??= []).Add(value.Payload is null ? value : value with { Payload = [.. value.Payload] });
+            (_contributions ??= new()).Add(value.Payload is null ? value : value with { Payload = [.. value.Payload] });
         }
 
         public Elsa.Workflows.Engine.Durable.TurnOutcome Seal()
@@ -342,7 +342,6 @@ internal sealed partial class ActorAdapter
                 foreach (var child in _stagedChildren.Values.Where(_children.Remove)) _turn.WithdrawChild(child);
             var outcome = _turn.Outcome((Elsa.Workflows.Engine.Durable.InstanceStatus)_status);
             outcome.Memory = new(Memory);
-            outcome.FoundationRecordedValues = _recordedValues;
             outcome.FoundationRetainedResponse = _retainedResponse;
             var cascades = outcome.Consumed.Any(delivery => delivery.Message.Kind == ActorCore.Kinds.Terminate) ||
                 ended && _status == ActorCore.ActorStatus.Cancelled;
@@ -364,6 +363,7 @@ internal sealed partial class ActorAdapter
                 : settlesJobs ? new Elsa.Workflows.Engine.Durable.CascadeRegistry(_turn.MoveJobsToCascade(), []) : null;
             var row = _row.WithFoundationState(State) with { Revision = _turn.Revision, Status = (Elsa.Workflows.Engine.Durable.InstanceStatus)_status, Jobs = _turn.Jobs(),
                 Children = cascades ? null : Elsa.Workflows.Engine.Durable.ChildRegistry.Write(_children) };
+            outcome.Contributions = _contributions?.Seal(row);
             if (ended)
             {
                 if (row.Parent is not null)
@@ -383,7 +383,7 @@ internal sealed partial class ActorAdapter
             if (row.FoundationInlineBirth is not null)
             {
                 var until = _input.Unwritten ? _input.Until : InlineUntil();
-                var completesWriteFree = _recordedValues is null && ended && _input.Spec?.RequiresInlineCommit != true && _roots?.AllowsWriteFreeInlineCompletion(Header.Tenant) != false &&
+                var completesWriteFree = outcome.Contributions is null && ended && _input.Spec?.RequiresInlineCommit != true && _roots?.AllowsWriteFreeInlineCompletion(Header.Tenant) != false &&
                     cascade is null or { Count: 0 } && (_input.Row is null || _input.CheckpointTime < until) &&
                     _turn.SentCount == 0 && _turn.SubscribedCount == 0 &&
                     outcome.Held.Count == 0 && outcome.Consumed.TrueForAll(item => !item.Durable);
@@ -396,7 +396,7 @@ internal sealed partial class ActorAdapter
                 // A start that must commit with its first turn is durable work: it never waits in memory. A turn of
                 // such a start that did not end is sealed. The store commits it with its timer when it waits on one
                 // timer of its own, and refuses it otherwise, so durable admission takes it.
-                if (_recordedValues is null && !ended && _input.Spec?.RequiresInlineCommit != true && outcome.Held.Count == 0 && _turn.CanWaitInMemory(until) &&
+                if (outcome.Contributions is null && !ended && _input.Spec?.RequiresInlineCommit != true && outcome.Held.Count == 0 && _turn.CanWaitInMemory(until) &&
                     (_roots?.SupportsInlineStarts != true || _turn.CanKeepInlineMailbox()))
                 {
                     _turn.WaitInMemory();

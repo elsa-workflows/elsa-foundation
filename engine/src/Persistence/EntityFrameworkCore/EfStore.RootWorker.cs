@@ -481,8 +481,8 @@ public sealed partial class EfStore
             commands.Add(checkpoint);
             if (turn.FoundationTerminalOutput is { } output)
                 commands.Add(new RootTerminalOutputCheckpoint(root, checkpoint.JournalRevision, output));
-            if (turn.FoundationRecordedValues is { } values)
-                commands.Add(new RecordedValuesCheckpoint(root, checkpoint.JournalRevision, values));
+            if (turn.Contributions is { } contributions)
+                commands.Add(new RecordedValuesCheckpoint(root, checkpoint.JournalRevision, contributions));
             if (turn.FoundationRetainedResponse is { } response)
                 commands.Add(new RetainedRootResponseCheckpoint(root.Reference, response));
         }
@@ -564,7 +564,7 @@ public sealed partial class EfStore
             (turn.Row is not { Parent: null } || turn.OpensPark || turn.FoundationRootOperator is { Kind: Kinds.Delete } ||
                 turn.Delete && (response.Present || turn.FoundationRootOperator?.Operator?.RootThenDelete != true)))
             throw RootShape();
-        if (turn.FoundationRecordedValues is not null && (turn.Row is null || turn.Delete))
+        if (turn.Contributions is { } contributions && !SupportsContributions(turn, contributions))
             throw RootShape();
         if (turn.FoundationTerminalOutput is not null &&
             (turn.Row?.Status != InstanceStatus.Finished || turn.Delete || turn.OpensPark || turn.FoundationRootOperator is not null))
@@ -665,7 +665,7 @@ public sealed partial class EfStore
             FoundationRootJobCompletion = turn.FoundationRootJobCompletion,
             FoundationRootChildSends = turn.FoundationRootChildSends,
             FoundationTerminalOutput = turn.FoundationTerminalOutput,
-            FoundationRecordedValues = turn.FoundationRecordedValues,
+            Contributions = turn.Contributions,
             FoundationRetainedResponse = turn.FoundationRetainedResponse
         };
         var supportedRow = new InstanceRow(row.Id, row.Model, row.Definition, row.Status, row.State, row.Revision,

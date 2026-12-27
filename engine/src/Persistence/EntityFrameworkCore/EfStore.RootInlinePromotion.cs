@@ -131,6 +131,7 @@ public sealed partial class EfStore : IInlineRootStore
             FoundationSelfSend.AuthoredOrdinal(timer) is null))
             return null;
 
+        if (turn.Contributions is { } staged && !SupportsContributions(turn, staged)) throw RootShape();
         var fingerprint = CreationProtocol.Fingerprint(spec, creator.Kind, creator.Payload)!;
         var root = new WorkerRoot(binding.Tenant, binding.Reference, binding.Actor, fence.Partition, fingerprint);
         var children = turn.FoundationRootChildSends is { } childSends
@@ -148,7 +149,7 @@ public sealed partial class EfStore : IInlineRootStore
             FoundationRootChildSends = turn.FoundationRootChildSends,
             FoundationRootPublications = turn.FoundationRootPublications,
             FoundationTerminalOutput = row.Status == InstanceStatus.Finished ? turn.FoundationTerminalOutput : null,
-            FoundationRecordedValues = turn.FoundationRecordedValues
+            Contributions = turn.Contributions
         };
         var expected = new InstanceRow(binding.Actor, spec.Model, spec.Definition, row.Status,
             row.State, row.Revision, Parent: null, Fault: parked ? row.Fault : null, Jobs: row.Jobs,
@@ -239,7 +240,7 @@ public sealed partial class EfStore : IInlineRootStore
             new((FirstRootCheckpoint)first.Checkpoint, scope, prepared, authorized.Issuance,
                 (long)receiptWindow.TotalMilliseconds, fence.Epoch, witness?.LeaseRemaining,
                 turn.FoundationTerminalOutput is { } output ? new RootTerminalOutputCheckpoint(root, row.Revision, output) : null,
-                turn.FoundationRecordedValues is { } values ? new RecordedValuesCheckpoint(root, row.Revision, values) : null,
+                turn.Contributions is { } contributions ? new RecordedValuesCheckpoint(root, row.Revision, contributions) : null,
                 park, publications ?? []);
 
         async ValueTask<bool> ProtectChildrenAsync(RootChildEffects effects, CancellationToken ct)
@@ -291,7 +292,7 @@ public sealed partial class EfStore : IInlineRootStore
     private static bool IsAtomicInline(TurnCommit turn) =>
         turn is { Row: { Revision: 1, Parent: null } row,
             FoundationInlinePark: null, FoundationRootPublications: null, FoundationTerminalOutput: null,
-            FoundationRecordedValues: null,
+            Contributions: null,
             FoundationRootChildSends: null or { Count: 0 }, Subscribed.Count: 0 } &&
         (row.Status == InstanceStatus.Finished ? turn.Sent.Count == 0
             : row is { Status: InstanceStatus.Running, Jobs: null } &&

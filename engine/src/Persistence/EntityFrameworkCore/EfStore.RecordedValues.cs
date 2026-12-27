@@ -9,20 +9,27 @@ public sealed partial class EfStore
 {
     private const int RecordedValueExpiryBatch = 200;
 
-    internal sealed record RecordedValuesCheckpoint(WorkerRoot Root, long Revision, IReadOnlyList<ActorValueRecord> Values)
+    private static bool SupportsContributions(TurnCommit turn, TurnContributions contributions) =>
+        contributions.Matches(turn) && contributions.Entries.All(entry => entry.Data is ActorValueRecord);
+
+    internal sealed record RecordedValuesCheckpoint(WorkerRoot Root, long Revision, TurnContributions Contributions)
         : QualifiedRootCheckpoint(0)
     {
         internal override async Task<bool> BindCheckpointAsync(EngineDb db, CancellationToken token)
         {
             await using var engine = EngineDialect.For(db).Open(db);
             var recordedAt = db.FencedAt;
-            engine.AddRange(Values.Select((value, index) => new RecordedValueEntity
+            foreach (var entry in Contributions.Entries)
             {
-                Tenant = Root.Tenant, Reference = Root.Reference, Revision = Revision, Ordinal = index + 1, Kind = (int)value.Kind, Key = value.Key,
-                ActivityExecution = value.ActivityExecution, RecordedAt = recordedAt, Status = (int)value.Status, Size = value.Size,
-                ExpiresAt = value is { Payload: not null, RetentionMilliseconds: { } retention } ? checked(recordedAt + retention) : null,
-                Payload = value.Payload
-            }));
+                var value = (ActorValueRecord)entry.Data;
+                engine.Add(new RecordedValueEntity
+                {
+                    Tenant = Root.Tenant, Reference = Root.Reference, Revision = Revision, Ordinal = entry.Ordinal, Kind = (int)value.Kind, Key = value.Key,
+                    ActivityExecution = value.ActivityExecution, RecordedAt = recordedAt, Status = (int)value.Status, Size = value.Size,
+                    ExpiresAt = value is { Payload: not null, RetentionMilliseconds: { } retention } ? checked(recordedAt + retention) : null,
+                    Payload = value.Payload
+                });
+            }
             await engine.SaveChangesAsync(token);
             return true;
         }
