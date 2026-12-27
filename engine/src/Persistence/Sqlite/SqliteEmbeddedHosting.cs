@@ -67,7 +67,7 @@ public static partial class SqliteEmbeddedHosting
     {
         ArgumentNullException.ThrowIfNull(actor);
         RootAdmission.RequireActorType(actor.Type);
-        if (auxiliaryActor is not null) ActorAdapter.RequireAuxiliaryActor(actor, auxiliaryActor);
+        ActorAdapter.RequireRootActors(actor, auxiliaryActor);
         ArgumentException.ThrowIfNullOrWhiteSpace(databasePath);
         ArgumentException.ThrowIfNullOrWhiteSpace(node);
         ArgumentNullException.ThrowIfNull(endProcess);

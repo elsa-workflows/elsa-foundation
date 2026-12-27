@@ -159,7 +159,7 @@ public static partial class ServerHosting
         requestEdge?.RequireSharedStore(create, actor.Type);
         if (requestEdge is not null && requestEdge.Node != node)
             throw new ArgumentException("The local reply registry must belong to the owner node.", nameof(replies));
-        if (auxiliaryActor is not null) ActorAdapter.RequireAuxiliaryActor(actor, auxiliaryActor);
+        ActorAdapter.RequireRootActors(actor, auxiliaryActor);
 
         options ??= new LoopOptions();
         var millisecond = TimeSpan.FromMilliseconds(1);
