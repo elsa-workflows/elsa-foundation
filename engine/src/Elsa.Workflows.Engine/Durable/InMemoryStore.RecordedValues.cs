@@ -31,12 +31,11 @@ internal sealed partial class InMemoryStore
     }
 
     private List<RecordedValue> PrepareRecordedValues(TurnContributions contributions, InstanceRow row,
-        InstanceRow? previous, ReferenceBinding? inlineRoot, long now)
+        InstanceRow? previous, ReferenceBinding? identity, long now)
     {
-        var identity = inlineRoot ?? _referenceBirths.GetValueOrDefault(new(row.Id, row.Creation));
         if (identity is null || _contributionBindings.GetValueOrDefault(row.Model) is not { } bindings ||
             !bindings.Supports(contributions) || row.Revision <= 0 ||
-            previous is { Retired: false } && (previous.Model != row.Model || row.Revision <= previous.Revision))
+            previous is { Retired: false } && row.Revision <= previous.Revision)
             throw new StoreException(Failure.Definite, "Contributions require the registered actor and a new checkpoint revision.");
 
         List<RecordedValue> staged = new(contributions.Entries.Length);

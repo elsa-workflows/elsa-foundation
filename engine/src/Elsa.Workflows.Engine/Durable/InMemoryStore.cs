@@ -362,9 +362,18 @@ internal sealed partial class InMemoryStore(int partitions, Func<long> clock, Fl
                     var inlineRoot = turn.Row is { FoundationInlineBirth: not null } local ? BindInlineRoot(local) : null;
                     if (inlineRoot is not null && !(inlineRoots ??= new(StringComparer.Ordinal)).TryAdd(turn.Instance, inlineRoot))
                         Diverged($"two inline births for {turn.Instance}");
+                    var source = turn.Row ?? previous;
+                    var identity = inlineRoot ?? (source is null ? null : _referenceBirths.GetValueOrDefault(new(source.Id, source.Creation)));
+                    if (identity is not null)
+                    {
+                        if (StoreBatchRules.AddressPartition(turn.Instance) is not { } partition || !epochs.ContainsKey(partition))
+                            throw new StoreException(Failure.Definite, "The actor is outside the fenced partitions.");
+                        if (turn.Row is { Retired: false } candidate && candidate.Model != identity.Model)
+                            throw new StoreException(Failure.Definite, "The checkpoint must name the admitted actor type.");
+                    }
                     if (turn.Contributions is { } contributions && turn.Row is { } checkpoint)
                         (recorded ??= []).Add(new(checkpoint.Id, checkpoint.Creation),
-                            PrepareRecordedValues(contributions, checkpoint, previous, inlineRoot, now));
+                            PrepareRecordedValues(contributions, checkpoint, previous, identity, now));
                     foreach (var subscription in turn.Subscribed)
                         RequireSameSubscriptionScope(subscription, inlineRoot, removedWaits, clearedWaits);
                     var subscriptions = PrepareFoundationSubscriptionInsert(turn, epochs, now, removedWaits, clearedWaits);
@@ -422,9 +431,7 @@ internal sealed partial class InMemoryStore(int partitions, Func<long> clock, Fl
                     }
                     if (ChangedFoundationParkInput(turn, previous, epochs) is { } changed)
                         Diverged($"kept input {changed.Cursor.Key} changed before its Park page cleared");
-                    var source = turn.Row ?? previous;
-                    var sourceTenant = inlineRoot?.Tenant ?? (source is null ? null :
-                        _referenceBirths.GetValueOrDefault(new(source.Id, source.Creation))?.Tenant);
+                    var sourceTenant = identity?.Tenant;
                     var foundation = sourceTenant is not null;
                     if (foundation && PrepareInitialParkExpiry(turn, previous, now) is { } expiry)
                     {
@@ -830,7 +837,7 @@ internal sealed partial class InMemoryStore(int partitions, Func<long> clock, Fl
             message = message with { Start = null, TargetCreation = 1 };
             var reference = ReferenceFor(tenant, address);
             var binding = new ReferenceBinding(tenant, reference, address, creator.InboxKey,
-                CreationProtocol.Fingerprint(start, creator.Kind, creator.Payload)!);
+                CreationProtocol.Fingerprint(start, creator.Kind, creator.Payload)!, start.Model);
             if (Messages.ContainsKey(creator.InboxKey) || Instances.ContainsKey(address.Id) ||
                 _referenceBindings.ContainsKey(reference) || _referenceBirths.ContainsKey(address))
                 throw new StoreException(Failure.Definite, "The event start address already has a creator.");

@@ -189,7 +189,7 @@ internal sealed partial class ActorAdapter : Elsa.Workflows.Engine.Durable.IActo
         var message = delivery.Message;
         if (input.Row is null && input.Spec is { } spec && !HeaderLimits.FitsStart(spec.Model, spec.Definition, spec.Input))
             return Elsa.Workflows.Engine.Durable.CreationProtocol.Refuse(input.Actor, null, input.Taken, "StartHeaderTooLarge");
-        if (roots is not null && RootActor(input.Row?.Model ?? input.Spec?.Model) is null)
+        if (RootActor(input.Row?.Model ?? input.Spec?.Model) is null)
             return RefuseRootInput(input, "UnknownActorType");
         if (RefusesAuxiliaryInput(input.Row, delivery))
             return RefuseRootInput(input, "RootDispatchUnavailable");
@@ -417,10 +417,8 @@ internal sealed partial class ActorAdapter : Elsa.Workflows.Engine.Durable.IActo
             : input.Row is { } running ? RootHeader(running) : RootStartHeader(input);
         var delivery = input.Taken[input.From];
         var ambient = TurnAmbient(input, header, delivery);
-        var handler = roots is null ? actor : RootActor(header.Type)
-            ?? throw new InvalidOperationException("The root actor type is not registered on this owner.");
-        if (handler is ActorCore.IActorContributions && handler.Type != header.Type)
-            throw new InvalidOperationException("The selected actor cannot contribute for another actor type.");
+        var handler = RootActor(header.Type)
+            ?? throw new InvalidOperationException("The actor type is not registered on this owner.");
         ActorTurn turn = handler is ActorCore.IActorContributions
             ? new ContributingTurn(this, input, header, ambient)
             : new ActorTurn(this, input, header, ambient);

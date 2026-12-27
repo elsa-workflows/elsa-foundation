@@ -8,7 +8,7 @@ namespace Elsa.Workflows.Engine.Durable;
 
 internal sealed partial class InMemoryStore
 {
-    private sealed record ReferenceBinding(string Tenant, string Reference, CreationAddress Address, InboxKey Creator, string Fingerprint);
+    private sealed record ReferenceBinding(string Tenant, string Reference, CreationAddress Address, InboxKey Creator, string Fingerprint, string Model);
     internal sealed record FoundationParkMark(long Revision, long At);
     internal sealed record FoundationTerminalMark(long Revision, long At);
     internal sealed record ActorCheckpoint(string Reference, InstanceRow Row, FoundationTerminalMark? Terminal, FoundationHeaderChange Header, FoundationParkMark? Park)
@@ -131,7 +131,7 @@ internal sealed partial class InMemoryStore
                 Messages.ContainsKey(creator.InboxKey) || _referenceBindings.ContainsKey(reference))
                 return null;
 
-            var binding = new ReferenceBinding(tenant, reference, address, creator.InboxKey, fingerprint);
+            var binding = new ReferenceBinding(tenant, reference, address, creator.InboxKey, fingerprint, start.Model);
             InsertReference(binding);
             Messages.Add(creator.InboxKey, StoreMessage(creator, ++_seq, 0));
             return reference;
@@ -152,7 +152,7 @@ internal sealed partial class InMemoryStore
         if (row is not { Creation: 1, Parent: null, Retired: false, StartIntent: not null } ||
             Instances.ContainsKey(row.Id) || _referenceBirths.ContainsKey(address) || _referenceBindings.ContainsKey(reference))
             throw new StoreException(Failure.Definite, "An inline actor can publish its root binding once.");
-        return new(tenant, reference, address, creator, row.StartIntent);
+        return new(tenant, reference, address, creator, row.StartIntent, row.Model);
     }
 
     private ReferenceBinding BindChild(TurnCommit turn, InstanceRow? previous, Message creator, ReferenceBinding? inlineRoot)
@@ -169,7 +169,7 @@ internal sealed partial class InMemoryStore
 
         var address = new CreationAddress(creator.Target.Id, 1);
         return new ReferenceBinding(parent.Tenant, ReferenceFor(parent.Tenant, address), address, creator.InboxKey,
-            CreationProtocol.Fingerprint(start, creator.Kind, creator.Payload)!);
+            CreationProtocol.Fingerprint(start, creator.Kind, creator.Payload)!, start.Model);
     }
 
     internal ActorRead ReadFoundationActor(string tenant, string? reference)
