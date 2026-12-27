@@ -1,3 +1,5 @@
+using System.Collections.Concurrent;
+using System.Diagnostics;
 using Elsa.Actors.Core;
 using Elsa.Actors.Counter;
 using Elsa.Workflows.Engine.Actors;
@@ -5,6 +7,8 @@ using Elsa.Workflows.Engine.Contracts;
 using Elsa.Workflows.Engine.Model.WorkflowActors;
 using Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore;
 using Elsa.Workflows.Engine.Persistence.Sqlite;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Xunit;
@@ -123,14 +127,102 @@ public sealed class ActorRegistrationTests
             access.Ingress.SendAsync(tenant, new Target.Start(start), "input", Kinds.Start, cancellationToken: token);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Each_turn_saves_its_recorded_value_with_the_actor_row(bool promote)
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+        var token = timeout.Token;
+        using var fixture = new Fixture();
+        var actor = new Contributor([typeof(ActorValueRecord)]);
+        var (store, settings) = await fixture.InstallAsync(actor, ScheduleActor.ActorType);
+        var access = await store.OpenAsync(token);
+        var tenant = EmbeddedTenant.Bind("default");
+        var inline = new InlineRootRequests(tenant, actor.Type, (_, _) => true, (_, _) => ValueTask.FromResult(true));
+        await using var owner = store.CreateOwner(settings with { InlineStarts = inline });
+        await owner.StartAsync(token);
+        using var saves = new ValueSaves(fixture.DatabasePath);
+        var start = new StartSpec(actor.Type, "two-turns", Ephemeral: promote);
+        ActorRef run;
+        if (promote)
+        {
+            InlineStartOutcome result;
+            while ((result = await inline.StartAsync("start", start, new object(), token)).Disposition == InlineStartDisposition.Unavailable)
+                await Task.Delay(20, token);
+            Assert.Equal(InlineStartDisposition.Committed, result.Disposition);
+            run = Assert.IsType<ActorRef>(result.Actor);
+        }
+        else
+        {
+            var admitted = await access.Ingress.SendAsync(tenant, new Target.Start(start), "start", Kinds.Start, cancellationToken: token);
+            Assert.Equal(AdmissionOutcome.Accepted, admitted.Outcome);
+            run = Assert.IsType<ActorRef>(admitted.Actor);
+        }
+
+        var values = Assert.IsAssignableFrom<IActorRecordedValues>(access.Reads);
+        while ((await values.ListRecordedValuesAsync(tenant, run, "step", token)).Count == 0)
+            await Task.Delay(20, token);
+        var followUp = await access.Ingress.SendAsync(tenant, new Target.Ref(run), "next", "finish", cancellationToken: token);
+        Assert.Equal(AdmissionOutcome.Accepted, followUp.Outcome);
+        while (await access.Reads.GetAsync(tenant, run, token) is not { Header.Status: ActorStatus.Finished })
+            await Task.Delay(20, token);
+        await owner.StopAsync(token);
+
+        var rows = await values.ListRecordedValuesAsync(tenant, run, "step", token);
+        Assert.Equal([(1L, 1), (2L, 1)], rows.Select(row => (row.Revision, row.Ordinal)));
+        Assert.Equal([EntityState.Added, EntityState.Modified], saves.ActorChanges);
+    }
+
+    // Observe only this fixture's saves. A second SaveChanges inside the same transaction would pass a read-back test.
+    private sealed class ValueSaves : IObserver<DiagnosticListener>, IObserver<KeyValuePair<string, object?>>, IDisposable
+    {
+        private readonly string _fileName;
+        private readonly IDisposable _all;
+        private readonly List<IDisposable> _listeners = [];
+        internal ConcurrentQueue<EntityState?> ActorChanges { get; } = new();
+
+        internal ValueSaves(string path)
+        {
+            _fileName = Path.GetFileName(path);
+            _all = DiagnosticListener.AllListeners.Subscribe(this);
+        }
+
+        public void OnNext(DiagnosticListener listener)
+        {
+            if (listener.Name == "Microsoft.EntityFrameworkCore")
+                lock (_listeners) _listeners.Add(listener.Subscribe(this, name => name == CoreEventId.SaveChangesStarting.Name));
+        }
+
+        public void OnNext(KeyValuePair<string, object?> entry)
+        {
+            if (entry.Value is not DbContextEventData { Context: EngineDbContext engine } ||
+                Path.GetFileName(engine.Database.GetDbConnection().DataSource) != _fileName) return;
+            var rows = engine.ChangeTracker.Entries().ToArray();
+            if (rows.Any(row => row.State == EntityState.Added && row.Metadata.GetTableName() == "elsa_engine_recorded_value"))
+                ActorChanges.Enqueue(rows.SingleOrDefault(row => row.Metadata.GetTableName() == "elsa_engine_actor")?.State);
+        }
+
+        public void OnCompleted() { }
+        public void OnError(Exception error) { }
+        public void Dispose()
+        {
+            _all.Dispose();
+            lock (_listeners)
+                foreach (var listener in _listeners) listener.Dispose();
+        }
+    }
+
     private sealed class Fixture : IDisposable
     {
         private readonly DirectoryInfo _folder = Directory.CreateTempSubdirectory("actor-registration-");
+        private readonly string _fileName = $"{Guid.NewGuid():N}.db";
+        internal string DatabasePath => Path.Join(_folder.FullName, _fileName);
         public CountingLogs Logs { get; } = new();
 
         public async Task<(IEngineStore Store, EngineOwnerSettings Settings)> InstallAsync(IActorType actor, string schedule)
         {
-            var provider = new SqliteEngineStoreProvider(Path.Join(_folder.FullName, "engine.db"),
+            var provider = new SqliteEngineStoreProvider(DatabasePath,
                 (connection, token) => EngineMigrations.ApplyAsync("Sqlite", connection, new(), cancellationToken: token));
             var tenant = EmbeddedTenant.Bind("default");
             var store = provider.Create(new("owner", actor.Type, schedule, null, 1000));
@@ -176,10 +268,13 @@ public sealed class ActorRegistrationTests
         public IReadOnlyList<Type> ContributionTypes => types;
         public ValueTask TurnAsync(IActorTurn turn, CancellationToken cancellationToken)
         {
-            if (turn.Header.TypeData == "input")
+            if (turn.Header.TypeData is "input" or "two-turns")
                 ((IActorContributionSink)turn).Add(new ActorValueRecord(ActorRecordedValueKind.Input, "count", "step",
                     ActorRecordedValueStatus.Recorded, 1, "1"u8.ToArray(), null));
-            turn.End(ActorStatus.Finished);
+            if (turn.Header.TypeData == "two-turns" && turn.State is null)
+                turn.State = "waiting";
+            else
+                turn.End(ActorStatus.Finished);
             return default;
         }
 

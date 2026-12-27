@@ -56,6 +56,7 @@ internal static class FirstTurnWriter
         if (ended) (stored.TerminalAt, stored.TerminalRevision) = (db.FencedAt, row.Revision);
         if (first.Parks) (stored.ParkAt, stored.ParkRevision) = (db.FencedAt, row.Revision);
         engine.Add(stored);
+        StageRecordedValues(engine, first.Contributions, first.Tenant, first.Reference, first.JournalRevision, db.FencedAt);
         engine.Add(HeldWorkflow.ListItem(EngineDialect.For(db), stored, listedAt: db.FencedAt));
     }
 }

@@ -237,10 +237,9 @@ public sealed partial class EfStore : IInlineRootStore
         return new(journal, MakeCheckpoint(stage, offer));
 
         InlineRootCheckpoint MakeCheckpoint(PreparedRootStart prepared, PendingRootStart authorized) =>
-            new((FirstRootCheckpoint)first.Checkpoint, scope, prepared, authorized.Issuance,
+            new((FirstRootCheckpoint)WithContributions(first.Checkpoint, turn.Contributions), scope, prepared, authorized.Issuance,
                 (long)receiptWindow.TotalMilliseconds, fence.Epoch, witness?.LeaseRemaining,
                 turn.FoundationTerminalOutput is { } output ? new RootTerminalOutputCheckpoint(root, row.Revision, output) : null,
-                turn.Contributions is { } contributions ? new RecordedValuesCheckpoint(root, row.Revision, contributions) : null,
                 park, publications ?? []);
 
         async ValueTask<bool> ProtectChildrenAsync(RootChildEffects effects, CancellationToken ct)
@@ -335,7 +334,7 @@ public sealed partial class EfStore : IInlineRootStore
 
     internal sealed record InlineRootCheckpoint(FirstRootCheckpoint First, Contract.BoundScope Scope, PreparedRootStart Stage, string Issuance,
         long ReceiptWindow, long Epoch,
-        Func<TimeSpan>? LeaseRemaining, RootTerminalOutputCheckpoint? Output, RecordedValuesCheckpoint? RecordedValues,
+        Func<TimeSpan>? LeaseRemaining, RootTerminalOutputCheckpoint? Output,
         InlineParkOpening? Park, IReadOnlyList<AuthoredRootPublication> Publications)
         : QualifiedRootCheckpoint(First.JournalRevision)
     {
@@ -359,7 +358,6 @@ public sealed partial class EfStore : IInlineRootStore
             FirstTurnWriter.AddWorkflow(db, engine, First);
             await engine.SaveChangesAsync(token);
             return (Output is null || await Output.BindCheckpointAsync(db, token)) &&
-                (RecordedValues is null || await RecordedValues.BindCheckpointAsync(db, token)) &&
                 await ChildWriter.TrySaveAsync(db, engine, Stage.Tenant, First.ChildEffects, token) &&
                 (Park is null || await TrySaveParkAsync(db, engine, Park, token)) &&
                 await dialect.ReadTimeAsync(db, token) < Math.Min(Stage.Deadline, currentLease) &&

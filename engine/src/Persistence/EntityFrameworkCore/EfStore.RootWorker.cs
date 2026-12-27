@@ -478,11 +478,9 @@ public sealed partial class EfStore
                     }
                 }
             }
-            commands.Add(checkpoint);
+            commands.Add(WithContributions(checkpoint, turn.Contributions));
             if (turn.FoundationTerminalOutput is { } output)
                 commands.Add(new RootTerminalOutputCheckpoint(root, checkpoint.JournalRevision, output));
-            if (turn.Contributions is { } contributions)
-                commands.Add(new RecordedValuesCheckpoint(root, checkpoint.JournalRevision, contributions));
             if (turn.FoundationRetainedResponse is { } response)
                 commands.Add(new RetainedRootResponseCheckpoint(root.Reference, response));
         }

@@ -53,6 +53,7 @@ public sealed partial class EfStore
         byte[]? Wire, long Growth) : QualifiedRootCheckpoint(Row.Revision)
     {
         internal RootChildEffects? ChildEffects { get; init; }
+        internal TurnContributions? Contributions { get; init; }
 
         /// <summary>Whether the turn failed and the workflow waits for a recovery.</summary>
         internal bool Parks => Row.Fault is not null;

@@ -12,26 +12,29 @@ public sealed partial class EfStore
     private static bool SupportsContributions(TurnCommit turn, TurnContributions contributions) =>
         contributions.Matches(turn) && contributions.Entries.All(entry => entry.Data is ActorValueRecord);
 
-    internal sealed record RecordedValuesCheckpoint(WorkerRoot Root, long Revision, TurnContributions Contributions)
-        : QualifiedRootCheckpoint(0)
-    {
-        internal override async Task<bool> BindCheckpointAsync(EngineDb db, CancellationToken token)
+    private static QualifiedRootCheckpoint WithContributions(QualifiedRootCheckpoint checkpoint, TurnContributions? contributions) =>
+        contributions is null ? checkpoint : checkpoint switch
         {
-            await using var engine = EngineDialect.For(db).Open(db);
-            var recordedAt = db.FencedAt;
-            foreach (var entry in Contributions.Entries)
+            FirstRootCheckpoint first => first with { Contributions = contributions },
+            RootTurnCheckpoint next => next with { Contributions = contributions },
+            _ => throw RootShape()
+        };
+
+    // The writer supplies the identity of the row it is saving and the time of this batch's ownership check.
+    internal static void StageRecordedValues(EngineDbContext engine, TurnContributions? contributions, string tenant,
+        string reference, long revision, long recordedAt)
+    {
+        if (contributions is null) return;
+        foreach (var entry in contributions.Entries)
+        {
+            var value = (ActorValueRecord)entry.Data;
+            engine.Add(new RecordedValueEntity
             {
-                var value = (ActorValueRecord)entry.Data;
-                engine.Add(new RecordedValueEntity
-                {
-                    Tenant = Root.Tenant, Reference = Root.Reference, Revision = Revision, Ordinal = entry.Ordinal, Kind = (int)value.Kind, Key = value.Key,
-                    ActivityExecution = value.ActivityExecution, RecordedAt = recordedAt, Status = (int)value.Status, Size = value.Size,
-                    ExpiresAt = value is { Payload: not null, RetentionMilliseconds: { } retention } ? checked(recordedAt + retention) : null,
-                    Payload = value.Payload
-                });
-            }
-            await engine.SaveChangesAsync(token);
-            return true;
+                Tenant = tenant, Reference = reference, Revision = revision, Ordinal = entry.Ordinal, Kind = (int)value.Kind, Key = value.Key,
+                ActivityExecution = value.ActivityExecution, RecordedAt = recordedAt, Status = (int)value.Status, Size = value.Size,
+                ExpiresAt = value is { Payload: not null, RetentionMilliseconds: { } retention } ? checked(recordedAt + retention) : null,
+                Payload = value.Payload
+            });
         }
     }
 
