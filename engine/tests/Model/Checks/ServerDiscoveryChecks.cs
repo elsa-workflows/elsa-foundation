@@ -26,7 +26,7 @@ internal static class ServerDiscoveryChecks
         {
             await ProductStore.PrepareAsync(Open, stop, 2);
         }
-        var api = new ServerFoundation(admission, new(store, await admission.OpenJournalCursorAsync(stop), 64), Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor.ActorType);
+        var api = new ServerFoundation(admission, store.OpenRootReads(await admission.OpenJournalCursorAsync(stop), 64), Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor.ActorType);
         var scope = EmbeddedTenant.Bind(Primary);
         var registry = new WorkflowRegistry().Add(DirectApprovalWorkflow.Build());
         var turns = new List<(string Actor, string Input)>();

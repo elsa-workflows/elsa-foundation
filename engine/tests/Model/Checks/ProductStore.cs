@@ -72,7 +72,7 @@ internal static class ProductStore
 
     /// <summary>Public reads of an installed store.</summary>
     internal static async Task<RootReads> OpenReadsAsync(EfStore store, Func<EngineDb> open, CancellationToken token, int pageSize = 64) =>
-        new(store, await new RootAdmission(open, TimeSpan.Zero).OpenJournalCursorAsync(token), pageSize);
+        store.OpenRootReads(await new RootAdmission(open, TimeSpan.Zero).OpenJournalCursorAsync(token), pageSize);
 
     /// <summary>Public ingress of an installed store whose caller may use the authorized operator commands.</summary>
     internal static ServerRootIngress OpenIngress(Func<EngineDb> open, string actorType, Func<Contract.BoundScope, ActorCore.ActorRef, bool> authorizeTerminate,

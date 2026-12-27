@@ -18,6 +18,12 @@ history for every journal row, the classification rules, and the removal of ever
 The check `playback-writer-parity <sqlite|server>` writes an edge-case corpus through real commits and compares the stored
 rows with one expected result for both engines.
 
+## Workflow reads
+
+`EfStore.OpenRootReads` composes the actor read store with `WorkflowReadStore` for both SQLite and server hosts.
+The workflow store reads playback, terminal output and recorded values under the caller’s bound tenant.
+A payload read holds the exact value until its audit commits. Erasure and expiry keep the record without its payload.
+
 ## Cross-domain contributions
 
 `WorkflowJournalProjector` implements `IActorJournalProjector` from [Elsa.Actors.Core](https://github.com/elsa-workflows/elsa-foundation/blob/main/foundation/Actors/src/Core/EXTENSION_POINTS.md#provider-mappings).

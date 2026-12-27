@@ -174,6 +174,51 @@ public sealed class RecordedValuesTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task A_failed_audit_prevents_payload_delivery_and_retry_records_one_read()
+    {
+        var run = await RunAsync(WithValueRecording(Orders()));
+        var value = (await ListAsync(run, "assign"))[0];
+        await ExecuteAsync("""
+            CREATE TRIGGER reject_read BEFORE INSERT ON elsa_engine_recorded_value_read
+            BEGIN SELECT RAISE(ABORT, 'audit refused'); END
+            """);
+
+        var failure = await Assert.ThrowsAsync<Microsoft.EntityFrameworkCore.DbUpdateException>(() => ReadAsync(run, value));
+        Assert.Contains("audit refused", failure.GetBaseException().Message);
+        Assert.Equal(0, await ScalarAsync("SELECT count(*) FROM elsa_engine_recorded_value_read"));
+
+        await ExecuteAsync("DROP TRIGGER reject_read");
+        Assert.Equal("\"paid\""u8.ToArray(), (await ReadAsync(run, value))!.Payload);
+        Assert.Equal(1, await ScalarAsync("SELECT count(*) FROM elsa_engine_recorded_value_read"));
+    }
+
+    [Fact]
+    public async Task The_same_value_address_in_another_tenant_has_its_own_access_and_expiry()
+    {
+        var run = await RunAsync(WithValueRecording(Orders()));
+        var value = (await ListAsync(run, "assign"))[0];
+        var other = EmbeddedTenant.Isolate(Tenant, "second");
+        Assert.Empty(await run.Values.ListRecordedValuesAsync(other, run.Actor, value.ActivityExecution));
+        Assert.Null(await run.Values.ReadRecordedValueAsync(other, run.Actor, value.ActivityExecution,
+            value.Revision, value.Ordinal, "ada", "request"));
+        Assert.False(await run.Values.EraseRecordedValueAsync(other, run.Actor, value.ActivityExecution, value.Revision, value.Ordinal));
+
+        await ExecuteAsync($"""
+            INSERT INTO elsa_engine_recorded_value
+                (Tenant, Reference, Revision, Ordinal, Kind, Key, ActivityExecution, RecordedAt, Status, Size, ExpiresAt, Payload)
+            SELECT '{other.Tenant}', Reference, Revision, Ordinal, Kind, Key, ActivityExecution, RecordedAt, Status, Size, 1, Payload
+            FROM elsa_engine_recorded_value WHERE Revision = {value.Revision} AND Ordinal = {value.Ordinal}
+            """);
+        Assert.Equal(ActorRecordedValueStatus.Expired,
+            Assert.Single(await run.Values.ListRecordedValuesAsync(other, run.Actor, value.ActivityExecution)).Status);
+        Assert.Equal(0, await run.Values.ExpireRecordedValuesAsync(Tenant));
+        Assert.Equal(1, await run.Values.ExpireRecordedValuesAsync(other));
+        Assert.Equal(0, await ScalarAsync("SELECT count(*) FROM elsa_engine_recorded_value_read"));
+        Assert.Equal("\"paid\""u8.ToArray(), (await ReadAsync(run, value))!.Payload);
+        Assert.Equal([Tenant.Tenant], await PayloadsAsync("SELECT Tenant FROM elsa_engine_recorded_value_read"));
+    }
+
+    [Fact]
     public async Task An_erased_value_loses_its_payload_and_keeps_its_record()
     {
         var run = await RunAsync(WithValueRecording(Orders()));

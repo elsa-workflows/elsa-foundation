@@ -9,9 +9,9 @@ using IActorType = Elsa.Actors.Core.IActorType;
 namespace Elsa.Workflows.Engine.Actors;
 
 /// <summary>
-/// The public reads of a store's actors: scopes, page tokens and selections. It is the same for every <see cref="IRootReadStore"/>.
+/// Composes actor reads and workflow projections under the caller's bound scope.
 /// </summary>
-internal sealed class RootReads(IRootReadStore store, FoundationReadCursor cursor, int pageSize)
+internal sealed class RootReads(IRootReadStore store, IWorkflowReadStore workflows, FoundationReadCursor cursor, int pageSize)
     : IActorReads, IActorTerminalOutputReads, IActorSequencedJournalReads, IActorPlaybackReads,
       IActorParkInboxReads, IActorRecordedValues, IActorCommittedStateReads, IActorCommittedRetirementReads
 {
@@ -133,28 +133,28 @@ internal sealed class RootReads(IRootReadStore store, FoundationReadCursor curso
         ArgumentNullException.ThrowIfNull(scope);
         cancellationToken.ThrowIfCancellationRequested();
         if (!FoundationRootCreator.IsGeneratedReference(actor.Id)) return null;
-        return await store.ReadRootTerminalOutputAsync(scope.Tenant, actor.Id, endedAt, includeValues, cancellationToken);
+        return await workflows.ReadRootTerminalOutputAsync(scope.Tenant, actor.Id, endedAt, includeValues, cancellationToken);
     }
 
     public ValueTask<IReadOnlyList<ActorRecordedValue>> ListRecordedValuesAsync(BoundScope scope, ActorRef actor, string activityExecution,
         CancellationToken token = default) =>
-        FoundationRootCreator.IsGeneratedReference(actor.Id) ? new(store.ListRecordedValuesAsync(scope.Tenant, actor.Id, activityExecution, token))
+        FoundationRootCreator.IsGeneratedReference(actor.Id) ? new(workflows.ListRecordedValuesAsync(scope.Tenant, actor.Id, activityExecution, token))
             : ValueTask.FromResult<IReadOnlyList<ActorRecordedValue>>([]);
 
     public ValueTask<ActorRecordedValuePayload?> ReadRecordedValueAsync(BoundScope scope, ActorRef actor, string activityExecution, long revision,
         int ordinal, string subject, string correlation, CancellationToken token = default) =>
         FoundationRootCreator.IsGeneratedReference(actor.Id)
-            ? new(store.ReadRecordedValueAsync(scope.Tenant, actor.Id, activityExecution, revision, ordinal, subject, correlation, token))
+            ? new(workflows.ReadRecordedValueAsync(scope.Tenant, actor.Id, activityExecution, revision, ordinal, subject, correlation, token))
             : ValueTask.FromResult<ActorRecordedValuePayload?>(null);
 
     public ValueTask<bool> EraseRecordedValueAsync(BoundScope scope, ActorRef actor, string activityExecution, long revision, int ordinal,
         CancellationToken token = default) =>
         FoundationRootCreator.IsGeneratedReference(actor.Id)
-            ? new(store.EraseRecordedValueAsync(scope.Tenant, actor.Id, activityExecution, revision, ordinal, token))
+            ? new(workflows.EraseRecordedValueAsync(scope.Tenant, actor.Id, activityExecution, revision, ordinal, token))
             : ValueTask.FromResult(false);
 
     public ValueTask<int> ExpireRecordedValuesAsync(BoundScope scope, CancellationToken token = default) =>
-        new(store.ExpireRecordedValuesAsync(scope.Tenant, token));
+        new(workflows.ExpireRecordedValuesAsync(scope.Tenant, token));
 
     public async ValueTask<ActorView?> GetAsync(BoundScope scope, ActorRef actor, CancellationToken cancellationToken = default)
     {
@@ -210,7 +210,7 @@ internal sealed class RootReads(IRootReadStore store, FoundationReadCursor curso
     {
         ArgumentNullException.ThrowIfNull(scope);
         var reference = FoundationRootCreator.IsGeneratedReference(actor.Id) ? actor.Id : "";
-        return new(store.ReadRootPlaybackAsync(scope.Tenant, reference, query, cancellationToken));
+        return new(workflows.ReadRootPlaybackAsync(scope.Tenant, reference, query, cancellationToken));
     }
 
     public async ValueTask<ActorSequencedJournalPage?> ReadSequencedJournalAsync(BoundScope scope, ActorRef actor,

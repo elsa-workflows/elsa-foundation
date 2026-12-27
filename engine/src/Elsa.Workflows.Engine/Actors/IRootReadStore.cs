@@ -6,8 +6,8 @@ namespace Elsa.Workflows.Engine.Actors;
 
 /// <summary>
 /// What <see cref="RootReads"/> asks of a store. Each read is one consistent snapshot, and its <c>AsOf</c> is the store's clock in that
-/// snapshot. A tenant's reads see only that tenant's actors. An empty reference matches no actor. The retention policy and the captured
-/// assignments also have their own writes here, which no actor's owner takes part in.
+/// snapshot. A tenant's reads see only that tenant's actors. An empty reference matches no actor. Retention operations here run independently
+/// of an actor's owner.
 /// </summary>
 internal interface IRootReadStore
 {
@@ -19,14 +19,11 @@ internal interface IRootReadStore
     /// <summary>The actors the query selects, in its order, after <paramref name="after"/>.</summary>
     Task<RootListPage> ReadRootActorListAsync(string tenant, Contract.ActorQuery query, ActorListBookmark after, int limit, CancellationToken token);
 
-    Task<Contract.ActorTerminalOutput?> ReadRootTerminalOutputAsync(string tenant, string reference, long endedAt, bool includeValues, CancellationToken token);
-
     /// <summary>Commits from <paramref name="fromPosition"/>, that position included.</summary>
     Task<RootJournalPage> ReadRootJournalAsync(string tenant, string reference, long fromPosition, int limit, CancellationToken token);
 
     Task<Contract.ActorSequencedJournalPage?> ReadRootSequencedJournalAsync(string tenant, string reference, long after, long? upper, int limit,
         CancellationToken token);
-    Task<Contract.ActorPlaybackPage?> ReadRootPlaybackAsync(string tenant, string reference, Contract.ActorPlaybackQuery query, CancellationToken token);
 
     Task<RootInboxPage> ReadRootInboxAsync(string tenant, string reference, long after, int limit, CancellationToken token);
 
@@ -41,13 +38,7 @@ internal interface IRootReadStore
     Task<Contract.ActorRetentionPage> DeleteExpiredRootsAsync(Contract.BoundScope scope, string actorType, ActorCore.IActorType actor, int limit,
         Contract.ActorRetentionCursor? from, CancellationToken token);
 
-    /// <summary>The values one activity execution recorded, in the order the actor wrote them.</summary>
-    Task<IReadOnlyList<Contract.ActorRecordedValue>> ListRecordedValuesAsync(string tenant, string reference, string activityExecution,
-        CancellationToken token);
-    Task<Contract.ActorRecordedValuePayload?> ReadRecordedValueAsync(string tenant, string reference, string activityExecution, long revision,
-        int ordinal, string subject, string correlation, CancellationToken token);
-    Task<bool> EraseRecordedValueAsync(string tenant, string reference, string activityExecution, long revision, int ordinal, CancellationToken token);
-    Task<int> ExpireRecordedValuesAsync(string tenant, CancellationToken token);
+
 }
 
 /// <summary>An actor's state as its last commit left it.</summary>

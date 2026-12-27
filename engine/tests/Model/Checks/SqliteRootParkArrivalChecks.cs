@@ -38,7 +38,7 @@ internal static partial class SqliteHostLifetimeChecks
             var cursor = FoundationReadCursor.For(await StoreIssuer.ReadAsync(db, token));
             var store = new EfStore(Open);
             await store.PrepareOwnerAsync(token);
-            var reads = new RootReads(store, cursor, 8);
+            var reads = store.OpenRootReads(cursor, 8);
             var executor = new SqliteArrivalActor(fixture);
             var adapter = new ActorAdapter(new EfStore.RootHeaders(store.BindWorkerNode(executor.Withholds)), executor,
                 store.RootSelfIssuer, rootJobHandle: store.RootJobHandle, rootTimedJobClock: store.ReadRootTimedJobPublicationTimeAsync, rootHeldReplies: true);
@@ -481,7 +481,7 @@ internal static partial class SqliteHostLifetimeChecks
                     { Outcome: Contract.AdmissionOutcome.Accepted }, "a later arrival produces a second kept row");
                 var parked = await DriveAsync(owner, root, row => row is { Revision: 3, Status: InstanceStatus.Faulted });
                 var previous = (await reads.GetAsync(scope, root, token))!;
-                var paging = new RootReads(store, cursor, pageSize: 1);
+                var paging = store.OpenRootReads(cursor, pageSize: 1);
                 var first = await paging.ReadParkInboxAsync(scope, root, previous.Selection!, cancellationToken: token);
                 Require(first is { Items: [{ Kind: "fail" }], Next: not null }, "the first page starts after the pending delayed delivery");
 
@@ -513,7 +513,7 @@ internal static partial class SqliteHostLifetimeChecks
                     { Outcome: Contract.AdmissionOutcome.Accepted }, "the first Park admits two arrivals in release order");
                 await DriveAsync(owner, root, row => row is { Revision: 4, Status: InstanceStatus.Faulted });
                 var selection = (await reads.GetAsync(scope, root, token))!.Selection!;
-                var parkReads = new RootReads(store, cursor, pageSize: 1);
+                var parkReads = store.OpenRootReads(cursor, pageSize: 1);
                 var first = await parkReads.ReadParkInboxAsync(scope, root, selection, cancellationToken: token);
                 Require(first is { Items: [{ Kind: "fail", State: Contract.DeliveryState.Consumed }], Next: not null },
                     "the exact Park inbox starts with the consumed delivery");

@@ -169,7 +169,7 @@ internal static partial class PlaybackChecks
 
             async Task<ActorPlaybackPage?> ReadPlaybackAsync(long? upper = null) =>
                 await new EfStore(Open)
-                    .ReadRootPlaybackAsync(scope.Tenant, probe.Id, new(100, null, null, null, upper), token);
+                    .WorkflowReads.ReadRootPlaybackAsync(scope.Tenant, probe.Id, new(100, null, null, null, upper), token);
 
             async Task VerifyDiagnosticPlaybackAsync()
             {

@@ -40,7 +40,7 @@ internal static class ServerShippedHistoryChecks
         // A root of the real store path: started, finished, then retired by a selected Delete.
         var tenant = EmbeddedTenant.Bind("compose");
         var cursor = await admission.OpenJournalCursorAsync(stop);
-        var reads = new RootReads(cold, cursor, 12);
+        var reads = cold.OpenRootReads(cursor, 12);
         var ingress = ProductStore.OpenIngress(Open, PublicActor.ActorType,
             (scope, _) => ReferenceEquals(scope, tenant), (scope, _) => ReferenceEquals(scope, tenant));
         var runtime = new WorkflowRuntime(ingress, reads);

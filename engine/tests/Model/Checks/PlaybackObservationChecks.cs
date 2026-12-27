@@ -73,7 +73,7 @@ internal static partial class PlaybackChecks
             children is { Availability: ActorPlaybackAvailability.Available, Count: 3 } &&
             prefix is { Availability: ActorPlaybackAvailability.Available, Count: 3 },
             "unmarked diagnostic strings leave Playback membership unchanged");
-        var ranked = await reads.ReadRootPlaybackAsync(scope.Tenant, exact.Id,
+        var ranked = await reads.WorkflowReads.ReadRootPlaybackAsync(scope.Tenant, exact.Id,
             new(2, 2, null, "f1", prefix.UpperSequence, prefix.RetainedAfterSequence) { IncludeDescendants = true }, token);
         Require(ranked is { Availability: ActorPlaybackAvailability.Available, SelectedPosition: 2 } &&
             ranked.Items.Any(item => item.Position == 2),
@@ -102,7 +102,7 @@ internal static partial class PlaybackChecks
             "a late parent never repairs the orphan's committed ancestry or disturbs earlier frozen, exact and global membership");
 
         Task<ActorPlaybackPage?> ReadScopeAsync(ActorPlaybackQuery scopeQuery) =>
-            reads.ReadRootPlaybackAsync(scope.Tenant, exact.Id, scopeQuery, token);
+            reads.WorkflowReads.ReadRootPlaybackAsync(scope.Tenant, exact.Id, scopeQuery, token);
 
         string[] malformed =
         [
@@ -123,7 +123,7 @@ internal static partial class PlaybackChecks
             WHERE birth."Tenant" = {scope.Tenant} AND birth."Reference" = {exact.Id} AND birth."Creation" = 1
             """).SingleAsync(token);
         Require(invalid == malformed.Length, "every malformed marked observation gets a retained refusal receipt");
-        var frozen = await reads.ReadRootPlaybackAsync(scope.Tenant, exact.Id,
+        var frozen = await reads.WorkflowReads.ReadRootPlaybackAsync(scope.Tenant, exact.Id,
             query with { UpperSequence = clean.UpperSequence, RetainedAfterSequence = clean.RetainedAfterSequence }, token);
         Require(stale is { Availability: ActorPlaybackAvailability.Unavailable, Reason: "occurrence-observation-unknown", Items.Count: 0 } &&
             frozen is { Availability: ActorPlaybackAvailability.Available } && frozen.Count == clean.Count && frozen.LatestSequence > frozen.UpperSequence,
@@ -168,7 +168,7 @@ internal static partial class PlaybackChecks
         {
             while (true)
             {
-                var page = await reads.ReadRootPlaybackAsync(scope.Tenant, exact.Id, query, token);
+                var page = await reads.WorkflowReads.ReadRootPlaybackAsync(scope.Tenant, exact.Id, query, token);
                 if (page is not null && page.LatestSequence > after) return page;
                 await Task.Delay(25, token);
             }
