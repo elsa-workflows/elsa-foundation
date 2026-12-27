@@ -105,7 +105,7 @@ describe("Home default landing", () => {
         <RecentWorkflowsWidget snapshot={[]} settings={undefined} size="medium" />
       </AuthProvider>
     );
-    expect(host.linkTexts.filter(text => text.startsWith("Create a workflow"))).toHaveLength(offered ? 3 : 0);
+    expect(host.linkTexts.filter(text => text.startsWith("Create a workflow"))).toHaveLength(offered ? 2 : 0);
     expect(host.textContent?.includes("Creating a workflow requires workflow design access.")).toBe(!offered);
     expect(host.textContent).toContain("Open the designer");
     host.unmount();

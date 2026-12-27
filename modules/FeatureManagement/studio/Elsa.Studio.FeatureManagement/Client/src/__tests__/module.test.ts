@@ -339,7 +339,8 @@ describe("feature management module", () => {
     expect(container.textContent).toContain("Studio: 1 enabled of 1 available");
     expect(container.textContent).toContain("StudioFeature");
     expect(container.textContent).not.toContain("ServerFeature");
-    expect((buttonByText(container, "Review changes") as HTMLButtonElement).disabled).toBe(true);
+    expectControlUnavailableByText(container, "Review changes");
+    expect(container.querySelector(".feature-management-search svg")).not.toBeNull();
     expect((container.querySelector("[aria-label='Disable StudioFeature']") as HTMLButtonElement).disabled).toBe(false);
 
     await unmount();

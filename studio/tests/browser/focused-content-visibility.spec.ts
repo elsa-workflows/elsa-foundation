@@ -104,7 +104,7 @@ for (const appearance of ["light", "dark"]) for (const bound of ["start", "end"]
       outer.scrollTop += edge === "start" ? target.top - (clip.top + outer.clientTop + 1)
         : target.bottom - (clip.top + outer.clientTop + outer.clientHeight - 1);
       const native = input.getBoundingClientRect();
-      const frame = input.closest<HTMLElement>(".studio-form-control")!.getBoundingClientRect();
+      const frame = (input.closest<HTMLElement>(".studio-field") ?? input.closest<HTMLElement>(".studio-form-control")!).getBoundingClientRect();
       const top = clip.top + outer.clientTop, bottom = top + outer.clientHeight;
       return { nativeVisible: native.top >= top && native.bottom <= bottom,
         frameClipped: frame.top < top - 1 || frame.bottom > bottom + 1,

@@ -1,8 +1,7 @@
 import { useStudioTimeZone } from "@elsa-workflows/studio-sdk";
-import { formatStudioDate } from "@elsa-workflows/studio-sdk";
 import React, { useEffect, useId, useRef, useState } from "react";
 import { ChevronLeft, ChevronRight, EyeOff, RefreshCw, Settings } from "lucide-react";
-import { SkeletonRows, StudioAlert, StudioButton, OverflowMenu, selectSettingEditor, StudioDialog, StudioDialogFooter, StudioField } from "@elsa-workflows/studio-ui";
+import { SkeletonRows, StudioAlert, StudioButton, OverflowMenu, selectSettingEditor, StudioDialog, StudioDialogFooter, StudioField, StudioTimestamp } from "@elsa-workflows/studio-ui";
 import { normalizeHomeWidgetSize, type ElsaStudioModuleApi, type StudioDashboardWidgetContribution, type StudioDashboardWidgetSize } from "@elsa-workflows/studio-sdk";
 import { useDashboardWidget } from "./useHomeWidget";
 
@@ -77,6 +76,7 @@ export function WidgetFrame({ api, widget, size, settings, refreshIntervalMs, gl
         </div>
       ) : (
         <OverflowMenu
+          triggerVariant="ghost"
           ariaLabel={`${widget.title} actions`}
           items={[
             ...(widget.load ? [{ id: "refresh", label: "Refresh", onSelect: () => { void runtime.refresh(); } }] : []),
@@ -103,9 +103,9 @@ export function WidgetFrame({ api, widget, size, settings, refreshIntervalMs, gl
       ) : null}
     </div>
     {runtime.state.status === "ready" || runtime.state.status === "refreshing" ? <footer>
-      Updated {formatTime(runtime.state.updatedAt)}
-      {runtime.state.nextRefreshAt ? ` · next ${formatTime(runtime.state.nextRefreshAt)}` : ""}
-      {runtime.state.staleAt ? ` · stale ${formatTime(runtime.state.staleAt)}` : ""}
+      Updated <StudioTimestamp value={new Date(runtime.state.updatedAt).toISOString()} format="relative" />
+      {runtime.state.nextRefreshAt ? <> · next <StudioTimestamp value={new Date(runtime.state.nextRefreshAt).toISOString()} format="relative" /></> : null}
+      {runtime.state.staleAt ? <> · stale <StudioTimestamp value={new Date(runtime.state.staleAt).toISOString()} format="relative" /></> : null}
     </footer> : null}
     {settingsOpen && widget.settings ? <WidgetSettings api={api} widget={widget} value={settings} onSave={value => { onSettings(value); setSettingsOpen(false); }} onClose={() => setSettingsOpen(false)} /> : null}
   </article>;
@@ -161,8 +161,6 @@ class WidgetBodyBoundary extends React.Component<{
     return this.props.children;
   }
 }
-
-function formatTime(value: number) { return formatStudioDate(value); }
 
 function WidgetSettings({ api, widget, value, onSave, onClose }: { api: ElsaStudioModuleApi; widget: StudioDashboardWidgetContribution; value: unknown; onSave(value: unknown): void; onClose(): void }) {
 

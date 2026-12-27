@@ -1,7 +1,18 @@
-import React from "react";
+import React, { createContext, useContext, useLayoutEffect, useRef } from "react";
+import { MoreHorizontal } from "lucide-react";
+import { useHorizontalScrollCues } from "../data-grid/useHorizontalScrollCues";
+import type { OverflowMenuItem } from "../disclosure/types";
 import { StudioButton } from "../forms/Button";
 import { StudioField } from "../forms/Field";
 import { StudioRefreshControl, type StudioRefreshContribution } from "./RefreshControl";
+import { StudioToolbarMenu } from "./ToolbarControls";
+
+/**
+ * Optional host-supplied outlet registrar for routed view navigation (such as Diagnostics views).
+ * When provided by a host shell around a screen, the primary non-compact `StudioPageHeader`
+ * registers its bottom views slot so routed `<nav>` links render directly below the page title.
+ */
+export const StudioPageViewsOutletContext = createContext<((element: HTMLElement) => () => void) | null>(null);
 
 /** A route's content frame. The host owns the main landmark and outer page gutter. */
 export const StudioPage = React.forwardRef<HTMLElement, React.ComponentPropsWithoutRef<"section">>(function StudioPage({ className, ...props }, ref) {
@@ -16,7 +27,14 @@ export interface StudioPageHeaderProps extends Omit<React.ComponentPropsWithoutR
   /** Optional context, only when it adds information beyond the title/navigation. */
   eyebrow?: React.ReactNode;
   icon?: React.ReactNode;
+  /** Primary header actions, placed at the rightmost end of the action row. */
   actions?: React.ReactNode;
+  /** Secondary actions rendered cleanly to the left of the rightmost primary CTA. */
+  secondaryActions?: React.ReactNode;
+  /** Management menu items rendered as a `Manage` menu to the left of the rightmost primary CTA. */
+  manageItems?: readonly OverflowMenuItem[];
+  /** Label for the `manageItems` menu trigger (default: "Manage"). */
+  manageLabel?: string;
   actionsLabel?: string;
   /** Opt-in Contribution to the page header's contextual refresh Slot. */
   refresh?: StudioRefreshContribution;
@@ -25,8 +43,36 @@ export interface StudioPageHeaderProps extends Omit<React.ComponentPropsWithoutR
   headingLevel?: 1 | 2;
 }
 
-export function StudioPageHeader({ title, compact, breadcrumbs, description, eyebrow, icon, actions, actionsLabel, refresh, titleId, headingLevel = 1, className, children, ...props }: StudioPageHeaderProps) {
+export function StudioPageHeader({
+  title,
+  compact,
+  breadcrumbs,
+  description,
+  eyebrow,
+  icon,
+  actions,
+  secondaryActions,
+  manageItems,
+  manageLabel = "Manage",
+  actionsLabel,
+  refresh,
+  titleId,
+  headingLevel = 1,
+  className,
+  children,
+  ...props
+}: StudioPageHeaderProps) {
   const Heading = headingLevel === 2 ? "h2" : "h1";
+  const hasManage = Boolean(manageItems && manageItems.length > 0);
+  const hasActions = Boolean(actions || secondaryActions || hasManage || refresh);
+  const registerViewsOutlet = useContext(StudioPageViewsOutletContext);
+  const viewsRef = useRef<HTMLDivElement>(null);
+
+  useLayoutEffect(() => {
+    if (compact || !registerViewsOutlet || !viewsRef.current) return;
+    return registerViewsOutlet(viewsRef.current);
+  }, [compact, registerViewsOutlet]);
+
   return <header className={["studio-page-header", compact && "studio-page-header--compact", className].filter(Boolean).join(" ")} {...props}>
     <div className="studio-page-header-copy">
       {breadcrumbs}
@@ -35,10 +81,18 @@ export function StudioPageHeader({ title, compact, breadcrumbs, description, eye
       {description ? <p>{description}</p> : null}
       {children}
     </div>
-    {actions || refresh ? <div className="studio-page-actions" role={actionsLabel ? "group" : undefined} aria-label={actionsLabel}>
+    {hasActions ? <div className="studio-page-actions" role={actionsLabel ? "group" : undefined} aria-label={actionsLabel}>
       {refresh ? <StudioRefreshControl key={refresh.id} refresh={refresh} /> : null}
+      {secondaryActions}
+      {hasManage ? <StudioToolbarMenu
+        label={manageLabel}
+        items={manageItems!}
+        icon={<MoreHorizontal size={16} aria-hidden="true" />}
+        align="end"
+      /> : null}
       {actions}
     </div> : null}
+    {!compact && registerViewsOutlet ? <div ref={viewsRef} className="studio-page-header-views" /> : null}
   </header>;
 }
 
@@ -48,11 +102,15 @@ export function StudioFactList({ className, ...props }: React.ComponentPropsWith
 }
 
 /** Composable controls, not an ARIA toolbar: native Tab order is retained. */
-export function StudioCollectionToolbar({ className, ...props }: React.ComponentPropsWithoutRef<"div">) {
-  return <div className={["studio-collection-toolbar", className].filter(Boolean).join(" ")} {...props} />;
-}
+export const StudioCollectionToolbar = React.forwardRef<HTMLDivElement, React.ComponentPropsWithoutRef<"div">>(
+  function StudioCollectionToolbar({ className, ...props }, ref) {
+    return <div ref={ref} className={["studio-collection-toolbar", className].filter(Boolean).join(" ")} {...props} />;
+  }
+);
 
 export interface StudioCollectionFooterProps extends React.ComponentPropsWithoutRef<"footer"> {
+  /** When explicitly 0, hides the pagination footer so empty states don't show 0-of-0 chrome. */
+  totalCount?: number;
   summary?: React.ReactNode;
   pageSize?: {
     label: string;
@@ -68,7 +126,8 @@ export interface StudioCollectionFooterProps extends React.ComponentPropsWithout
 }
 
 /** Keep server totals, loaded counts and cursor semantics in the caller. */
-export function StudioCollectionFooter({ className, summary, pageSize, loadMore, children, ...props }: StudioCollectionFooterProps) {
+export function StudioCollectionFooter({ className, totalCount, summary, pageSize, loadMore, children, ...props }: StudioCollectionFooterProps) {
+  if (totalCount === 0) return null;
   return <footer className={["studio-collection-footer", className].filter(Boolean).join(" ")} {...props}>
     {summary}
     {pageSize ? <StudioField className="studio-collection-page-size" label={pageSize.label}>
@@ -85,7 +144,13 @@ export function StudioCollectionFooter({ className, summary, pageSize, loadMore,
 
 /** Scroll boundary for a native table or an existing accessible ARIA table. */
 export function StudioTableContainer({ className, children, ...props }: React.ComponentPropsWithoutRef<"div">) {
-  return <div className={["studio-table-container", className].filter(Boolean).join(" ")} {...props}>{children}</div>;
+  const { ref, ...scrollCues } = useHorizontalScrollCues<HTMLDivElement>();
+  return <div
+    ref={ref}
+    className={["studio-table-container", className].filter(Boolean).join(" ")}
+    {...scrollCues}
+    {...props}
+  >{children}</div>;
 }
 
 export interface StudioResultStateProps extends Omit<React.ComponentPropsWithoutRef<"div">, "title"> {

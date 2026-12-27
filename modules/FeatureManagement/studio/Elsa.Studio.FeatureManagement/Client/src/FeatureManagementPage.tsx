@@ -8,12 +8,16 @@ import {
   useAuthSession,
   useStudioUnsavedChanges
 } from "@elsa-workflows/studio-sdk";
+import { Layers } from "lucide-react";
 import {
   SkeletonRows,
+  StudioActionCard,
+  StudioActionCardGrid,
   StudioAlert,
-  StudioButton,
   StudioPageHeader,
+  StudioSearchInput,
   StudioShellBreadcrumbs,
+  StudioStickyActionBar,
   StudioTabPanel,
   StudioTabs,
   StudioToggleButton
@@ -542,13 +546,10 @@ export function FeatureManagementScreen({ moduleApi }: { moduleApi: ElsaStudioMo
   return (
     <section className="studio-page feature-management-page">
       <StudioPageHeader headingLevel={2} title={<>Features</>} description={<>{activeHost.label}: {enabledCount} enabled of {draft.length} available{dirty ? " - Unsaved changes" : ""}</>}
-        refresh={{ id: activeHost.id, label: "Refresh features", onRefresh: () => refreshHost(), refreshing: loading, disabled: applying }}
-        actions={<>
-          <StudioButton onClick={reset} disabled={!dirty || loading || applying || readOnly}>Reset</StudioButton>
-          <StudioButton variant="primary" onClick={openReview} disabled={!dirty || loading || applying || readOnly}>Review changes</StudioButton>
-        </>} />
+        refresh={{ id: activeHost.id, label: "Refresh features", onRefresh: () => refreshHost(), refreshing: loading, disabled: applying }} />
 
       <StudioTabs
+        variant="underline"
         tabs={hosts.map(host => ({ id: host.id, label: host.label }))}
         activeTab={activeHost.id}
         onSelect={hostId => {
@@ -588,8 +589,8 @@ export function FeatureManagementScreen({ moduleApi }: { moduleApi: ElsaStudioMo
             ) : null}
           </nav>
           <div className="feature-management-list-toolbar">
-            <input
-              type="search"
+            <StudioSearchInput
+              className="feature-management-search"
               aria-label="Filter features"
               placeholder="Filter by name, package, setting..."
               value={filterText}
@@ -609,33 +610,40 @@ export function FeatureManagementScreen({ moduleApi }: { moduleApi: ElsaStudioMo
           </div>
 
           {isOverview ? (
-            <div className="feature-management-overview" aria-label="Feature capabilities">
+            <div className="feature-management-overview-section" aria-busy={loading}>
               {loading && draft.length === 0 ? <SkeletonRows rows={6} label="Loading capabilities" /> : null}
               {!loading && capabilityGroups.length === 0 ? <p className="feature-management-muted">No features are available.</p> : null}
-              {capabilityGroups.map(group => (
-                <StudioButton
-                  key={group.id}
-                  type="button"
-                  className="feature-management-capability-card"
-                  aria-label={`View ${group.label} features`}
-                  onClick={() => openCapability(group.id)}
-                >
-                  <span className="feature-management-capability-card-heading">
-                    <strong>{group.label}</strong>
-                    <span>{group.features.length} feature{group.features.length === 1 ? "" : "s"}</span>
-                  </span>
-                  <span className="feature-management-capability-description">{group.description}</span>
-                  <span className="feature-management-capability-summary">{group.enabledCount} of {group.features.length} enabled</span>
-                  {group.pendingCount > 0 || group.problemCount > 0 ? (
-                    <span className="feature-management-capability-alerts">
-                      {group.pendingCount > 0 ? `${group.pendingCount} pending change${group.pendingCount === 1 ? "" : "s"}` : null}
-                      {group.pendingCount > 0 && group.problemCount > 0 ? " · " : null}
-                      {group.problemCount > 0 ? `${group.problemCount} configuration issue${group.problemCount === 1 ? "" : "s"}` : null}
-                    </span>
-                  ) : null}
-                  <span className="feature-management-capability-action">View features</span>
-                </StudioButton>
-              ))}
+              {capabilityGroups.length > 0 ? (
+                <StudioActionCardGrid className="feature-management-overview" columns="auto">
+                  {capabilityGroups.map(group => (
+                    <StudioActionCard
+                      key={group.id}
+                      className="feature-management-capability-card"
+                      ariaLabel={`View ${group.label} features`}
+                      title={group.label}
+                      description={group.description}
+                      icon={<Layers size={18} aria-hidden="true" />}
+                      tone={group.problemCount > 0 ? "warning" : group.pendingCount > 0 ? "accent" : "neutral"}
+                      onClick={() => openCapability(group.id)}
+                      footer={
+                        <div className="feature-management-capability-footer">
+                          <div className="feature-management-capability-meta">
+                            <span className="feature-management-capability-summary">{group.enabledCount} of {group.features.length} enabled</span>
+                            {group.pendingCount > 0 || group.problemCount > 0 ? (
+                              <span className="feature-management-capability-alerts">
+                                {group.pendingCount > 0 ? `${group.pendingCount} pending change${group.pendingCount === 1 ? "" : "s"}` : null}
+                                {group.pendingCount > 0 && group.problemCount > 0 ? " · " : null}
+                                {group.problemCount > 0 ? `${group.problemCount} configuration issue${group.problemCount === 1 ? "" : "s"}` : null}
+                              </span>
+                            ) : null}
+                          </div>
+                          <span className="feature-management-capability-action">View features</span>
+                        </div>
+                      }
+                    />
+                  ))}
+                </StudioActionCardGrid>
+              ) : null}
             </div>
           ) : (
             <>
@@ -721,6 +729,20 @@ export function FeatureManagementScreen({ moduleApi }: { moduleApi: ElsaStudioMo
         ) : null}
       </div>
 
+      {!readOnly ? (
+        <StudioStickyActionBar
+          visible={dirty || applying}
+          summary={`${impactEntries.length} pending ${impactEntries.length === 1 ? "change" : "changes"} for ${activeHost.label}`}
+          discardLabel="Reset"
+          onDiscard={reset}
+          primaryAction={{
+            label: applying ? "Applying…" : "Review changes",
+            busy: applying,
+            disabled: loading || readOnly,
+            onClick: openReview
+          }}
+        />
+      ) : null}
       </StudioTabPanel>
       {reviewSnapshot && reviewSnapshot.hostId === activeHost.id ? (
         <FeatureImpactReviewDialog

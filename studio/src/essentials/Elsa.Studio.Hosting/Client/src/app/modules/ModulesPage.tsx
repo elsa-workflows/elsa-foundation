@@ -1,10 +1,10 @@
 import React, { useState } from "react";
 import { Boxes } from "lucide-react";
 import { useStudioRouteLocation, type ElsaStudioModuleApi } from "@elsa-workflows/studio-sdk";
-import { StudioCollectionPage, useStudioListSearch } from "@elsa-workflows/studio-ui";
+import { StudioCodeChip, StudioCollectionPage, useStudioListSearch } from "@elsa-workflows/studio-ui";
 import { settingsPathFor } from "../settings/settingsPaths";
 import { ModuleDetailPage } from "./ModuleDetailPage";
-import { hostIdOf, hostViews, notConnected, problemsOf } from "./moduleManagementApi";
+import { backendManagementApiKeySetting, hostIdOf, hostViews, notConnected, problemsOf } from "./moduleManagementApi";
 import { ModuleStatusChip } from "../ModuleStatusChip";
 import { useHostRegistry } from "./useHostRegistry";
 import "./modules.css";
@@ -34,13 +34,20 @@ export function ModulesPage({ api, navigate }: { api: ElsaStudioModuleApi; navig
   const sources = [...new Set(modules.map(sourceOf))].sort();
   const shown = modules.filter(module => (!source || sourceOf(module) === source) && [module.name, module.id].some(text => text.toLowerCase().includes(term)));
 
+  const notConnectedDescription = (
+    <>Studio can show the server&apos;s modules and packages once an administrator sets <StudioCodeChip copyValue={backendManagementApiKeySetting}>{backendManagementApiKeySetting}</StudioCodeChip> on the Studio host.</>
+  );
+  const viewsOptions = hostViews.map(view => view.id === "server" && unconnected
+    ? { ...view, emptyTitle: notConnected.title, empty: notConnectedDescription }
+    : { ...view, emptyTitle: "No modules yet", empty: view.id === "server" ? "The server has no modules." : "Studio has no modules." });
+
   return <StudioCollectionPage title="Modules" description="What is installed on the server and in Studio. New packages come in through Package feeds."
     resource={{ singular: "module", plural: "modules" }} items={shown} getKey={module => module.id} loading={loading} error={error} onRefresh={refresh}
-    views={{ value: hostId, options: hostViews, onChange: next => { setSource(""); navigate(`${modulesPath}?${new URLSearchParams({ host: next, ...(search && { search }) })}`); } }}
+    views={{ value: hostId, variant: "underline", options: viewsOptions, onChange: next => { setSource(""); navigate(`${modulesPath}?${new URLSearchParams({ host: next, ...(search && { search }) })}`); } }}
     search={{ value: search, onChange: setSearch }}
     filters={sources.length > 1 ? [{ label: "Source", value: source, onChange: setSource, options: sources.map(value => ({ value, label: value })) }] : []}
     onOpen={module => navigate(`${modulesPath}/${hostId}/${encodeURIComponent(module.id)}`)}
-    empty={{ icon: <Boxes size={20} />, ...(unconnected ? notConnected : { description: hostId === "server" ? "The server has no modules." : "Studio has no modules." }) }}
+    empty={{ icon: <Boxes size={20} />, ...(unconnected ? { title: notConnected.title, description: notConnectedDescription } : { description: hostId === "server" ? "The server has no modules." : "Studio has no modules." }) }}
     columns={[
       { id: "name", header: "Name", render: module => module.name },
       { id: "status", header: "Status", kind: "status", render: module => <ModuleStatusChip status={module.status} problems={problemsOf(module).length > 0} /> },

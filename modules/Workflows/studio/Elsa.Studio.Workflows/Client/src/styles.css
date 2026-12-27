@@ -2229,9 +2229,11 @@
   padding: 0 8px;
 }
 
-/* Table headers already label each column; keep StudioField legends accessible without repeating headers or skewing row heights. */
-.wf-properties-table td > .studio-field > .studio-form-control > .studio-form-legend,
-.wf-properties-table .wf-input-default-editor > .studio-field > .studio-form-control > .studio-form-legend {
+/* Table headers already label each column; keep StudioField labels accessible without repeating headers or skewing row heights. */
+.wf-properties-table td > .studio-field > .studio-form-header,
+.wf-properties-table .wf-input-default-editor > .studio-field > .studio-form-header,
+.wf-properties-table td > .studio-field.studio-field-group > .studio-form-control > .studio-form-legend,
+.wf-properties-table .wf-input-default-editor > .studio-field.studio-field-group > .studio-form-control > .studio-form-legend {
   position: absolute;
   width: 1px;
   height: 1px;
@@ -3164,15 +3166,26 @@ button.wf-reference-select {
 
 .wf-property-group + .wf-property-group {
   border-top: 1px solid var(--studio-border);
+  padding-top: 14px;
+  margin-top: 2px;
+}
+
+.wf-properties > .studio-disclosure-fold {
+  border-top: 1px solid var(--studio-border);
   padding-top: 12px;
 }
 
 .wf-property-group h4 {
   margin: 0;
-  color: var(--studio-text);
-  font-size: var(--studio-label-size);
-  font-weight: var(--studio-title-weight, 700);
-  letter-spacing: 0.01em;
+  color: var(--studio-text-subtle);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+html[data-theme-appearance="high-contrast"] .wf-property-group h4 {
+  color: var(--studio-text-muted);
 }
 
 .wf-property-editor-group {
@@ -3502,9 +3515,14 @@ button.wf-reference-select {
   border: 0;
   border-inline-start: 1px solid var(--studio-border);
   border-radius: 0 calc(var(--studio-radius) - 1px) calc(var(--studio-radius) - 1px) 0;
-  background: transparent;
+  background: var(--studio-surface-sunken);
   color: var(--studio-text-muted);
+  font-weight: 500;
   padding: 0 8px;
+}
+
+html[data-theme-appearance="high-contrast"] .wf-syntax-picker-trigger.inline {
+  background: var(--studio-surface);
 }
 
 .wf-syntax-picker-trigger::after {

@@ -1,7 +1,7 @@
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { FolderPlus } from "lucide-react";
 import type { StudioEndpointContext } from "@elsa-workflows/studio-sdk";
-import { OverflowMenu, StudioAlert, StudioButton, StudioCheckboxField } from "@elsa-workflows/studio-ui";
+import { OverflowMenu, StudioAlert, StudioCheckboxField, StudioIconButton, StudioOrganizeSection } from "@elsa-workflows/studio-ui";
 import { getDialogs } from "../../shared/dialogs";
 import { notifySuccess } from "../../shared/notifications";
 import { createWorkflowFolder } from "../../workflow-model/workflowDesignApi";
@@ -92,42 +92,44 @@ export function WorkflowFolderPanel({ context, selection, selected, includeDesce
     } catch (caught) { setError(`The folder ${name} could not be created. ${caught instanceof Error ? caught.message : "Check your access and try again."}`); }
   };
 
-  return <div ref={panelRef} className="wf-folder-panel">
-    <div className="wf-folder-panel-heading">
-      <h3>Folders</h3>
-      {canManage ? <>
-        <StudioButton variant="ghost" size="sm" aria-label="New folder" title="New folder" disabled={typeof selection === "object" && !folder} onClick={() => void create()}><FolderPlus size={16} aria-hidden="true" /></StudioButton>
-        {folder ? <OverflowMenu ariaLabel={`Actions for folder ${folder.name}`} items={[
-          { id: "rename", label: "Rename", onSelect: () => setDialog({ kind: "rename", folder }) },
-          { id: "move", label: "Move", onSelect: () => setDialog({ kind: "move", folder }) },
-          { id: "delete", label: "Delete", destructive: true, onSelect: () => setDialog({ kind: "delete", folder }) }
-        ]} /> : null}
-      </> : null}
+  const folderActions = canManage ? <>
+    <StudioIconButton variant="ghost" size="sm" aria-label="New folder" disabled={typeof selection === "object" && !folder} onClick={() => void create()}>
+      <FolderPlus size={15} aria-hidden="true" />
+    </StudioIconButton>
+    {folder ? <OverflowMenu ariaLabel={`Actions for folder ${folder.name}`} items={[
+      { id: "rename", label: "Rename", onSelect: () => setDialog({ kind: "rename", folder }) },
+      { id: "move", label: "Move", onSelect: () => setDialog({ kind: "move", folder }) },
+      { id: "delete", label: "Delete", destructive: true, onSelect: () => setDialog({ kind: "delete", folder }) }
+    ]} /> : null}
+  </> : undefined;
+
+  return <StudioOrganizeSection title="Folders" actions={folderActions}>
+    <div ref={panelRef} className="wf-folder-panel">
+      {error ? <StudioAlert tone="danger">{error}</StudioAlert> : null}
+      <WorkflowFolderTree {...tree} {...{ expanded, selection, focusedKey, pendingChildFocusId, keyboardExpansionIntents }}
+        onFocusedKeyChange={setFocusedKey} onPendingChildFocusChange={setPendingChildFocusId} onToggle={toggle} onSelect={choose}
+        onLoadMore={loadMore} />
+      {typeof selection === "object" ? <StudioCheckboxField label="Include subfolders" checked={includeDescendants} onChange={onIncludeDescendants} /> : null}
+      {dialog ? <Suspense fallback={null}>
+        {dialog.kind === "rename" ? <RenameWorkflowFolderDialog context={context} folder={dialog.folder} onClose={() => setDialog(null)}
+          onRenamed={async () => { await reload([dialog.folder.parentId]); onChanged(); notifySuccess("Folder renamed"); }} /> : null}
+        {dialog.kind === "move" ? <MoveWorkflowFolderDialog context={context} folder={dialog.folder} onClose={() => setDialog(null)}
+          onMoved={async (parentId, previousParentId) => { await reload([previousParentId, parentId]); onChanged(); notifySuccess("Folder moved"); }} /> : null}
+        {dialog.kind === "delete" ? <WorkflowFolderDeletionDialog context={context} folder={dialog.folder} onClose={() => setDialog(null)}
+          onDeleted={async preview => {
+            setDialog(null);
+            const wasShown = typeof currentSelection.current === "object" && currentSelection.current.id === dialog.folder.id;
+            if (wasShown) choose(preview.parent ? { id: preview.parent.id } : "unfiled");
+            invalidatePages([dialog.folder.id]);
+            await reload([preview.parent?.id]);
+            onChanged();
+            notifySuccess(`Deleted folder ${dialog.folder.name}`);
+            if (!wasShown) return;
+            // The menu that opened the dialog is gone.
+            const next = preview.parent ? `folder:${preview.parent.id}` : "unfiled";
+            findTreeItemByKey(panelRef.current, next)?.focus();
+          }} /> : null}
+      </Suspense> : null}
     </div>
-    {error ? <StudioAlert tone="danger">{error}</StudioAlert> : null}
-    <WorkflowFolderTree {...tree} {...{ expanded, selection, focusedKey, pendingChildFocusId, keyboardExpansionIntents }}
-      onFocusedKeyChange={setFocusedKey} onPendingChildFocusChange={setPendingChildFocusId} onToggle={toggle} onSelect={choose}
-      onLoadMore={loadMore} />
-    {typeof selection === "object" ? <StudioCheckboxField label="Include subfolders" checked={includeDescendants} onChange={onIncludeDescendants} /> : null}
-    {dialog ? <Suspense fallback={null}>
-      {dialog.kind === "rename" ? <RenameWorkflowFolderDialog context={context} folder={dialog.folder} onClose={() => setDialog(null)}
-        onRenamed={async () => { await reload([dialog.folder.parentId]); onChanged(); notifySuccess("Folder renamed"); }} /> : null}
-      {dialog.kind === "move" ? <MoveWorkflowFolderDialog context={context} folder={dialog.folder} onClose={() => setDialog(null)}
-        onMoved={async (parentId, previousParentId) => { await reload([previousParentId, parentId]); onChanged(); notifySuccess("Folder moved"); }} /> : null}
-      {dialog.kind === "delete" ? <WorkflowFolderDeletionDialog context={context} folder={dialog.folder} onClose={() => setDialog(null)}
-        onDeleted={async preview => {
-          setDialog(null);
-          const wasShown = typeof currentSelection.current === "object" && currentSelection.current.id === dialog.folder.id;
-          if (wasShown) choose(preview.parent ? { id: preview.parent.id } : "unfiled");
-          invalidatePages([dialog.folder.id]);
-          await reload([preview.parent?.id]);
-          onChanged();
-          notifySuccess(`Deleted folder ${dialog.folder.name}`);
-          if (!wasShown) return;
-          // The menu that opened the dialog is gone.
-          const next = preview.parent ? `folder:${preview.parent.id}` : "unfiled";
-          findTreeItemByKey(panelRef.current, next)?.focus();
-        }} /> : null}
-    </Suspense> : null}
-  </div>;
+  </StudioOrganizeSection>;
 }

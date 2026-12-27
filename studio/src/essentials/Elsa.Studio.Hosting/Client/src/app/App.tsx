@@ -43,7 +43,7 @@ import { registerBuiltInPropertyEditors } from "./propertyEditors";
 import { registerHome } from "./home/registerHome";
 import { filterAccessibleNavigation } from "./navigation/placement";
 import { NavigationIcon } from "./navigation/NavigationIcon";
-import { NavigationViews, findNavigationViews } from "./navigation/NavigationViews";
+import { NavigationViewsHost, findNavigationViews } from "./navigation/NavigationViews";
 import { getStudioNavigation } from "./navigation/studioNavigation";
 import { useShellNavigationAccess } from "./navigation/useShellNavigationAccess";
 import {
@@ -334,11 +334,12 @@ function AppContent({ authManager,backendSession,connections,modules,manifest }:
     const route = findRouteForPath(routes, screenPath);
     const RouteComponent = route?.component;
     const area = findFeatureAreaForPath(featureAreas, screenPath);
-    const viewNavigation = findNavigationViews(screenPath, filterAccessibleNavigation(navigation, access));
-    const builtIn = screenPath === "/diagnostics" || screenPath === "/diagnostics/modules" || Boolean(DevDisclosurePage && screenPath === "/dev/disclosure");
+    const accessibleNavigation = filterAccessibleNavigation(navigation, access);
+    const viewNavigation = findNavigationViews(screenPath, accessibleNavigation);
+    const builtInDiagnostics = screenPath === "/diagnostics" || screenPath === "/diagnostics/modules";
+    const builtIn = builtInDiagnostics || Boolean(DevDisclosurePage && screenPath === "/dev/disclosure");
     return (
-      <>
-        {viewNavigation && !screenSettingsSurface ? <NavigationViews {...viewNavigation} path={screenPath} onNavigate={navigateTo} /> : null}
+      <NavigationViewsHost viewNavigation={screenSettingsSurface ? undefined : viewNavigation} path={screenPath} onNavigate={navigateTo}>
         {screenSettingsSurface ? (
           <Suspense fallback={<SkeletonRows rows={8} label="Loading settings" />}>
             {/* Legacy /modules and /package-feeds URLs must stay on this surface so the host-control gate applies. */}
@@ -350,7 +351,7 @@ function AppContent({ authManager,backendSession,connections,modules,manifest }:
             />
           </Suspense>
         ) : null}
-        {screenPath === "/diagnostics" ? <DiagnosticsPage api={api!} navigation={filterAccessibleNavigation(navigation, access)} navigate={navigateTo} /> : null}
+        {screenPath === "/diagnostics" ? <DiagnosticsPage api={api!} navigation={accessibleNavigation} navigate={navigateTo} /> : null}
         {screenPath === "/diagnostics/modules" ? <ModuleLoadStatusPage api={api!} navigate={navigateTo} /> : null}
         {DevDisclosurePage && screenPath === "/dev/disclosure" ? (
           <Suspense fallback={null}>
@@ -371,7 +372,7 @@ function AppContent({ authManager,backendSession,connections,modules,manifest }:
               : `No Studio route is registered for ${screenPath}. Its module may be disabled or no longer installed; close this tab or navigate elsewhere.`}
           </div>
         ) : null}
-      </>
+      </NavigationViewsHost>
     );
   }, [access, api, enabledFeatures, featureAreas, navigateTo, navigation, routes]);
 

@@ -125,9 +125,58 @@ describe("StudioCollectionPage", () => {
     const status = { label: "Status", value: "Revoked", options: [{ value: "Revoked", label: "Revoked" }], onChange: vi.fn() };
     const host = render({ search, filters: [status] });
     expect(host.textContent).toContain("No secrets match your filters");
-    buttons(host, "Clear filters")[0].click();
+    host.querySelector<HTMLButtonElement>(".studio-collection-empty button")!.click();
     expect(search.onChange).toHaveBeenCalledWith("");
     expect(status.onChange).toHaveBeenCalledWith("");
+  });
+
+  it("preserves search when clearing filters from the active chips bar and restores focus cleanly", () => {
+    function StatefulCollection({ includeSearch = true }: { includeSearch?: boolean }) {
+      const [searchValue, setSearchValue] = React.useState("stripe");
+      const [statusValue, setStatusValue] = React.useState("Active");
+      const [ownerValue, setOwnerValue] = React.useState("ann");
+      return (
+        <StudioCollectionPage<Secret>
+          title="Secrets"
+          resource={{ singular: "secret", plural: "secrets" }}
+          items={secrets}
+          getKey={secret => secret.id}
+          loading={false}
+          onRefresh={() => {}}
+          empty={{ icon: null, description: "Store a password once." }}
+          columns={[{ id: "name", header: "Name", render: secret => secret.name }]}
+          search={includeSearch ? { value: searchValue, onChange: setSearchValue } : undefined}
+          filters={[
+            { label: "Status", value: statusValue, options: [{ value: "Active", label: "Active" }], onChange: setStatusValue },
+            { label: "Owner", value: ownerValue, input: "text", advanced: true, onChange: setOwnerValue }
+          ]}
+        />
+      );
+    }
+
+    const host = document.body.appendChild(document.createElement("div"));
+    const root = createRoot(host);
+    unmount = () => { flushSync(() => root.unmount()); host.remove(); };
+    flushSync(() => root.render(<StatefulCollection includeSearch />));
+
+    const clearFiltersButton = host.querySelector<HTMLButtonElement>(".studio-active-filters-clear")!;
+    clearFiltersButton.focus();
+    flushSync(() => clearFiltersButton.click());
+    expect(host.querySelector(".studio-active-filters")).toBeNull();
+    expect(host.querySelector<HTMLInputElement>("input[type=search]")!.value).toBe("stripe");
+    expect(document.activeElement).toBe(host.querySelector("input[type=search]"));
+
+    // Without search, removing the last chip via keyboard restores focus to the Filters trigger.
+    flushSync(() => root.render(<StatefulCollection key="no-search" includeSearch={false} />));
+    const removeStatus = host.querySelector<HTMLButtonElement>('button[aria-label="Remove Status: Active"]')!;
+    removeStatus.focus();
+    flushSync(() => removeStatus.dispatchEvent(new KeyboardEvent("keydown", { key: "Backspace", bubbles: true })));
+    const removeOwner = host.querySelector<HTMLButtonElement>('button[aria-label="Remove Owner: ann"]')!;
+    expect(document.activeElement).toBe(removeOwner);
+
+    flushSync(() => removeOwner.dispatchEvent(new KeyboardEvent("keydown", { key: "Delete", bubbles: true })));
+    expect(host.querySelector(".studio-active-filters")).toBeNull();
+    expect(document.activeElement).toBe(host.querySelector(".studio-collection-filters-trigger"));
   });
 
   it("names each row's menu after its item and keeps it apart from opening the item", () => {
@@ -277,7 +326,8 @@ describe("StudioCollectionPage", () => {
   it("applies a typed filter on Enter or on leaving the field, and shows a value that changed elsewhere", () => {
     const owner = { label: "Owner", value: "", input: "text" as const, advanced: true, onChange: vi.fn() };
     const host = render({ items: secrets, filters: [owner] });
-    flushSync(() => buttons(host, "More filters")[0].click());
+    expect(host.querySelector(".studio-collection-advanced-panel")).toBeNull();
+    flushSync(() => buttons(host, "Filters")[0].click());
     const input = host.querySelector("input")!;
     expect(input.labels![0].textContent).toBe("Owner");
     const type = (value: string) => flushSync(() => {
@@ -290,6 +340,7 @@ describe("StudioCollectionPage", () => {
     expect(owner.onChange).toHaveBeenLastCalledWith("ann");
     update({ filters: [{ ...owner, value: "ann" }] });
     expect(input.value).toBe("ann");
+    expect(host.querySelector<HTMLButtonElement>(".studio-collection-filters-trigger")?.getAttribute("aria-label")).toBe("Filters (1)");
     type("bob");
     input.dispatchEvent(new FocusEvent("focusout", { bubbles: true }));
     expect(owner.onChange).toHaveBeenLastCalledWith("bob");
@@ -369,5 +420,162 @@ describe("StudioCollectionPage", () => {
     expect(host.querySelectorAll("tbody tr")).toHaveLength(items.length);
     buttons(host, "Try again")[0].click();
     expect(onRefresh).toHaveBeenCalledOnce();
+  });
+
+  it("renders inline breadcrumbs, secondaryActions, and manageItems to the left of the primary CTA", () => {
+    const onManageTags = vi.fn();
+    const host = render({
+      items: secrets,
+      breadcrumbs: <StudioBreadcrumbs items={[{ label: "Library", href: "/library" }]} current="Secrets" />,
+      secondaryActions: <button type="button">Import</button>,
+      manageItems: [{ id: "tags", label: "Manage tags", onSelect: onManageTags }],
+      create: { onCreate: vi.fn() }
+    });
+
+    expect(host.querySelector(".studio-page-header-copy > nav[aria-label='Breadcrumb']")).not.toBeNull();
+    const actionButtons = [...host.querySelectorAll<HTMLButtonElement>(".studio-page-actions button")].map(button => button.textContent || button.getAttribute("aria-label"));
+    expect(actionButtons.slice(-3)).toEqual(["Import", "Manage", "New secret"]);
+
+    const manageButton = host.querySelector<HTMLButtonElement>('button[aria-label="Manage"]')!;
+    flushSync(() => manageButton.click());
+    const menuItem = document.querySelector<HTMLButtonElement>('[role="menuitem"]')!;
+    expect(menuItem.textContent).toBe("Manage tags");
+    flushSync(() => menuItem.click());
+    expect(onManageTags).toHaveBeenCalledOnce();
+  });
+
+  it("splits toolbarEnd to the trailing side, renders active filter chips automatically, and hides single-option empty filters", () => {
+    const onStatusChange = vi.fn();
+    const onCustomRemove = vi.fn();
+    const host = render({
+      items: secrets,
+      search: { value: "", onChange: vi.fn() },
+      filters: [
+        { label: "Status", value: "Active", options: [{ value: "Active", label: "Active" }, { value: "Expired", label: "Expired" }], onChange: onStatusChange },
+        { label: "Scope", value: "", options: [], onChange: vi.fn() }
+      ],
+      toolbarEnd: <button type="button">Views</button>,
+      activeChips: [{ id: "tag:prod", label: "Tag: prod", onRemove: onCustomRemove }]
+    });
+
+    expect(host.querySelector(".studio-collection-toolbar-start")).not.toBeNull();
+    expect(host.querySelector(".studio-collection-toolbar-end button")?.textContent).toBe("Views");
+    expect(host.querySelectorAll("select")).toHaveLength(1);
+
+    const chips = [...host.querySelectorAll(".studio-active-filter-chip-label")].map(el => el.textContent);
+    expect(chips).toEqual(["Status: Active", "Tag: prod"]);
+
+    flushSync(() => host.querySelector<HTMLButtonElement>('button[aria-label="Remove Status: Active"]')!.click());
+    expect(onStatusChange).toHaveBeenCalledWith("");
+
+    flushSync(() => host.querySelector<HTMLButtonElement>('button[aria-label="Remove Tag: prod"]')!.click());
+    expect(onCustomRemove).toHaveBeenCalledOnce();
+  });
+
+  it("does not auto-derive chips for opaque control filters and relies on explicit activeChips instead", () => {
+    const host = render({
+      items: secrets,
+      filters: [
+        { label: "Workflow", value: "def-guid-123", onChange: vi.fn(), control: <button type="button">Workflow picker</button> },
+        { label: "Saved view", value: "view-guid-456", onChange: vi.fn(), control: <button type="button">Views</button> },
+        { label: "Tags", value: "set", advanced: true, onChange: vi.fn(), control: <button type="button">Tag rules</button> }
+      ]
+    });
+
+    expect(host.querySelector(".studio-active-filters")).toBeNull();
+
+    update({
+      activeChips: [{ id: "workflow", label: "Workflow: Order intake", onRemove: vi.fn() }]
+    });
+    const chips = [...host.querySelectorAll(".studio-active-filter-chip-label")].map(el => el.textContent);
+    expect(chips).toEqual(["Workflow: Order intake"]);
+  });
+
+  it("supports controlled advancedOpen/onAdvancedOpenChange and auto-opens uncontrolled advanced filters that arrive pre-populated", () => {
+    const onAdvancedOpenChange = vi.fn();
+    const owner = { label: "Owner", value: "", input: "text" as const, advanced: true, onChange: vi.fn() };
+    const host = render({
+      items: secrets,
+      filters: [owner],
+      advancedOpen: false,
+      onAdvancedOpenChange
+    });
+
+    const trigger = host.querySelector<HTMLButtonElement>(".studio-collection-filters-trigger")!;
+    expect(trigger.getAttribute("aria-expanded")).toBe("false");
+    expect(host.querySelector(".studio-collection-advanced-panel")).toBeNull();
+
+    flushSync(() => trigger.click());
+    expect(onAdvancedOpenChange).toHaveBeenLastCalledWith(true);
+    // Controlled prop remains false until the parent updates it.
+    expect(host.querySelector(".studio-collection-advanced-panel")).toBeNull();
+
+    update({ advancedOpen: true, onAdvancedOpenChange });
+    expect(trigger.getAttribute("aria-expanded")).toBe("true");
+    expect(host.querySelector(".studio-collection-advanced-panel")).not.toBeNull();
+
+    flushSync(() => trigger.click());
+    expect(onAdvancedOpenChange).toHaveBeenLastCalledWith(false);
+
+    // Uncontrolled mode: when advanced filters arrive later already populated, the panel auto-opens.
+    unmount?.();
+    const lateHost = render({ items: secrets, filters: [] });
+    expect(lateHost.querySelector(".studio-collection-advanced-panel")).toBeNull();
+    update({ filters: [{ label: "Owner", value: "ann", input: "text", advanced: true, onChange: vi.fn() }] });
+    expect(lateHost.querySelector(".studio-collection-advanced-panel")).not.toBeNull();
+    expect(lateHost.querySelector<HTMLButtonElement>(".studio-collection-filters-trigger")?.getAttribute("aria-expanded")).toBe("true");
+  });
+
+  it("hides pagination footer on 0-item collections and preserves horizontal scroll cues on wide tables", () => {
+    const host = render({ items: [], paging: { totalCount: 0 } });
+    expect(host.querySelector("footer.studio-collection-footer")).toBeNull();
+
+    update({ items: secrets, paging: { totalCount: 2 } });
+    expect(host.querySelector("footer.studio-collection-footer")).not.toBeNull();
+
+    const container = host.querySelector<HTMLElement>(".studio-table-container.studio-collection-results")!;
+    Object.defineProperty(container, "scrollWidth", { configurable: true, value: 900 });
+    Object.defineProperty(container, "clientWidth", { configurable: true, value: 320 });
+    Object.defineProperty(container, "scrollLeft", { configurable: true, value: 40 });
+    flushSync(() => container.dispatchEvent(new Event("scroll")));
+    expect(container.dataset.scrollStart).toBe("true");
+    expect(container.dataset.scrollEnd).toBe("true");
+  });
+
+  it("supports custom footer (auto-hidden when empty), errorState, getRowLabel/getRowTitle and empty.actions", () => {
+    const onOpen = vi.fn();
+    const host = render({
+      items: [],
+      empty: {
+        icon: null,
+        title: "No secrets",
+        description: "Add your first secret.",
+        actions: <button type="button">Import secrets</button>
+      },
+      footer: <footer className="custom-footer">Custom pagination</footer>
+    });
+    expect(host.querySelector(".custom-footer")).toBeNull();
+    expect(buttons(host, "Import secrets")).toHaveLength(1);
+
+    update({
+      items: secrets,
+      onOpen,
+      getRowLabel: secret => `Open secret ${secret.name}`,
+      getRowTitle: secret => `Secret ${secret.name} (${secret.status})`,
+      footer: <footer className="custom-footer">Custom pagination</footer>
+    });
+    expect(host.querySelector(".custom-footer")?.textContent).toBe("Custom pagination");
+    const firstRow = host.querySelector<HTMLTableRowElement>("tbody tr")!;
+    expect(firstRow.getAttribute("aria-label")).toBe("Open secret smtp");
+    expect(firstRow.getAttribute("title")).toBe("Secret smtp (Active)");
+
+    const onRetry = vi.fn();
+    update({
+      items: [],
+      errorState: { title: "Custom failure", description: "Connection lost", onRetry, retryLabel: "Reconnect" }
+    });
+    expect(host.querySelector("[role='alert']")?.textContent).toContain("Custom failure");
+    flushSync(() => buttons(host, "Reconnect")[0].click());
+    expect(onRetry).toHaveBeenCalledOnce();
   });
 });

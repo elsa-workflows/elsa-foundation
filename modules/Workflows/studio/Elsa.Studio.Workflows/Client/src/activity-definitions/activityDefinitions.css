@@ -42,12 +42,6 @@
 .ad-stale-warning div { display: grid; gap: .15rem; }
 .ad-stale-warning span { color: var(--studio-text-muted); }
 
-.ad-collection { overflow: hidden; }
-.ad-collection-head,
-.ad-collection-row { display: grid; grid-template-columns: minmax(15rem, 2fr) minmax(6rem, .6fr) minmax(8rem, .8fr) minmax(9rem, 1fr) minmax(10rem, 1fr) minmax(7rem, .7fr); align-items: center; gap: .75rem; }
-.ad-collection-row > span { min-width: 0; overflow-wrap: anywhere; }
-.ad-collection-row > span:first-child { display: grid; gap: .2rem; }
-.ad-collection-row small { color: var(--studio-text-muted); font-family: var(--studio-font-mono); }
 
 
 .ad-child-pager { display: flex; align-items: center; justify-content: space-between; gap: 1rem; margin-top: .9rem; color: var(--studio-text-muted); }

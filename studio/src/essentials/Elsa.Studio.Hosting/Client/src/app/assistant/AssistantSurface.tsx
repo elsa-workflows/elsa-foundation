@@ -117,7 +117,7 @@ export function AssistantSurface({
   };
 
   return (
-    <section id={ASSISTANT_PANEL_ID} tabIndex={-1} className="assistant-surface" data-variant={variant} aria-label="Assistant" aria-busy={session.busy}
+    <section id={ASSISTANT_PANEL_ID} tabIndex={-1} className="assistant-surface" data-variant={variant} data-unavailable={!started && unavailability ? "true" : undefined} aria-label="Assistant" aria-busy={session.busy}
       ref={panel}
       onKeyDown={onKeyDown}
       onFocus={() => { hadFocus.current = true; }}
@@ -134,14 +134,20 @@ export function AssistantSurface({
           statusId={autoApplyStatus ? autoApplyStatusId : undefined}
           onChange={session.setAutoApplyMode}
         /> : null}
-        {session.sessionId !== null && session.chatState !== "streaming" ? <StudioIconButton aria-label="New conversation" title="New conversation" onClick={session.startNewConversation}><Plus size={16} /></StudioIconButton> : null}
-        {onClose ? <StudioIconButton aria-label="Close assistant" onClick={onClose}><X size={16} /></StudioIconButton> : null}
+        {session.sessionId !== null && session.chatState !== "streaming" ? <StudioIconButton variant="ghost" size="sm" aria-label="New conversation" title="New conversation" onClick={session.startNewConversation}><Plus size={16} /></StudioIconButton> : null}
+        {onClose ? <StudioIconButton variant="ghost" size="sm" aria-label="Close assistant" onClick={onClose}><X size={16} /></StudioIconButton> : null}
       </header>
 
       <div className="assistant-scroll" ref={conversation}>
         <AssistantRecentSessions session={session} />
         {started ? null : unavailability ? (
-          <StudioResultState icon={<Sparkles size={24} />} title={unavailability.title} description={session.error ?? unavailability.description} />
+          <div className="assistant-unavailable-card" role="status">
+            <span className="assistant-unavailable-icon" aria-hidden="true"><Sparkles size={18} /></span>
+            <div className="assistant-unavailable-copy">
+              <h3>{unavailability.title}</h3>
+              <p>{session.error ?? unavailability.description}</p>
+            </div>
+          </div>
         ) : session.ready ? (
           <StudioResultState icon={<Sparkles size={24} />} title="Ask about this screen" description={describeAbilities(session)} />
         ) : <StudioResultState title="Connecting to the assistant…" />}

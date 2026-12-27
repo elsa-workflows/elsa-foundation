@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
 import { ArrowRight, CircleAlert, LoaderCircle, Plus, Workflow } from "lucide-react";
 import { evaluateBackendRequirements, isHomeWidgetFeatureEnabled, useAuthSession, useMay, type ElsaStudioModuleApi } from "@elsa-workflows/studio-sdk";
-import { StudioButton, StudioDialog, StudioDialogFooter } from "@elsa-workflows/studio-ui";
+import { StudioActionCard, StudioActionCardGrid, StudioButton, StudioDialog, StudioDialogFooter } from "@elsa-workflows/studio-ui";
 import { loadRecentWorkflows, navigateStudioPath, type HomeWorkflowSummary } from "./homeData";
 import { useMayCreateWorkflows } from "./useMayCreateWorkflows";
 
@@ -127,37 +127,59 @@ export function HomeTaskGroup({ api }: { api: ElsaStudioModuleApi }) {
           <p>Start a workflow, continue a draft, or review runs that need attention.</p>
         </div>
       </div>
-      <div className="home-task-group-actions">
+      <StudioActionCardGrid columns={3} className="home-task-group-actions">
         {canCreate ? (
-          <a className="home-task-card home-task-card--primary" href={createHref} onClick={event => handleLinkClick(event, createHref)}>
-            <span className="home-task-card-icon"><Plus size={19} aria-hidden="true" /></span>
-            <span className="home-task-card-copy"><strong>New workflow</strong><span>Choose a starting point for your workflow.</span></span>
-            <ArrowRight size={16} aria-hidden="true" />
-          </a>
+          <StudioActionCard
+            className="home-task-card home-task-card--primary"
+            title="New workflow"
+            description="Choose a starting point for your workflow."
+            icon={<Plus size={18} aria-hidden="true" />}
+            tone="accent"
+            href={createHref}
+            onClick={event => handleLinkClick(event as MouseEvent<HTMLAnchorElement>, createHref)}
+          />
         ) : (
-          <div className="home-task-card home-task-card--disabled" aria-disabled="true">
-            <span className="home-task-card-icon"><Plus size={19} aria-hidden="true" /></span>
-            <span className="home-task-card-copy"><strong>New workflow</strong><span>Requires workflow design access.</span></span>
-          </div>
+          <StudioActionCard
+            className="home-task-card home-task-card--disabled"
+            title="New workflow"
+            description="Requires workflow design access."
+            icon={<Plus size={18} aria-hidden="true" />}
+            tone="neutral"
+            disabled
+          />
         )}
-        <button ref={continueButtonRef} className="home-task-card" type="button" onClick={startDiscovery} disabled={!canRead} aria-describedby={!canRead ? "home-task-access" : undefined}>
-          <span className="home-task-card-icon"><Workflow size={19} aria-hidden="true" /></span>
-          <span className="home-task-card-copy"><strong>Continue editing</strong><span>Open the current draft for a workflow.</span></span>
-          <ArrowRight size={16} aria-hidden="true" />
-        </button>
+        <StudioActionCard
+          className="home-task-card"
+          buttonRef={continueButtonRef}
+          title="Continue editing"
+          description="Open the current draft for a workflow."
+          icon={<Workflow size={18} aria-hidden="true" />}
+          tone="neutral"
+          disabled={!canRead}
+          ariaDescribedBy={!canRead ? "home-task-access" : undefined}
+          onClick={startDiscovery}
+        />
         {canReadRuntime ? (
-          <a className="home-task-card" href={attentionHref} onClick={event => handleLinkClick(event, attentionHref)}>
-            <span className="home-task-card-icon"><CircleAlert size={19} aria-hidden="true" /></span>
-            <span className="home-task-card-copy"><strong>Needs attention</strong><span>Review runs that failed or wait for a retry.</span></span>
-            <ArrowRight size={16} aria-hidden="true" />
-          </a>
+          <StudioActionCard
+            className="home-task-card"
+            title="Needs attention"
+            description="Review runs that failed or wait for a retry."
+            icon={<CircleAlert size={18} aria-hidden="true" />}
+            tone="warning"
+            href={attentionHref}
+            onClick={event => handleLinkClick(event as MouseEvent<HTMLAnchorElement>, attentionHref)}
+          />
         ) : (
-          <div className="home-task-card home-task-card--disabled" aria-disabled="true">
-            <span className="home-task-card-icon"><CircleAlert size={19} aria-hidden="true" /></span>
-            <span className="home-task-card-copy"><strong>Needs attention</strong><span>Requires access to read workflow runs.</span></span>
-          </div>
+          <StudioActionCard
+            className="home-task-card home-task-card--disabled"
+            title="Needs attention"
+            description="Requires access to read workflow runs."
+            icon={<CircleAlert size={18} aria-hidden="true" />}
+            tone="neutral"
+            disabled
+          />
         )}
-      </div>
+      </StudioActionCardGrid>
       <div className="home-task-group-footer">
         {canRead
           ? <a href={browseHref} onClick={event => handleLinkClick(event, browseHref)}>Browse workflows<ArrowRight size={14} aria-hidden="true" /></a>

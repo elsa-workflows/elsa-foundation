@@ -5,6 +5,7 @@ import { createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { DiagnosticsPage } from "../app/diagnostics/DiagnosticsPage";
 import { ModuleLoadStatusPage } from "../app/diagnostics/ModuleLoadStatusPage";
+import { NavigationViewsHost, findNavigationViews } from "../app/navigation/NavigationViews";
 import { getStudioNavigation } from "../app/navigation/studioNavigation";
 import { ShellFrame } from "../app/shell/ShellFrame";
 import { filterAccessibleNavigation, type NavigationAccess } from "../app/navigation/placement";
@@ -218,6 +219,48 @@ describe("diagnostics", () => {
       { moduleId: "Elsa.Fine", status: "available", reason: "Accepted." }, { moduleId: "Elsa.Fine", status: "loaded", reason: "Loaded." }, { moduleId: "Acme.Old", status: "incompatible", reason: "Needs another version." }
     ] })} />);
     expect(Array.from(container.querySelectorAll("tbody tr"), row => row.textContent)).toEqual(["Acme.OldIncompatibleNeeds another version.", "Elsa.FineLoaded—"]);
+    await unmount();
+  });
+
+  it("renders link-based Diagnostics views below StudioPageHeader across all Diagnostics routes including Module load status", async () => {
+    const navigation = getStudioNavigation([
+      { id: "structured-logs", parentId: "diagnostics", label: "Structured logs", path: "/diagnostics/structured-logs", order: 20 }
+    ]);
+    const onNavigate = vi.fn();
+    const views = findNavigationViews("/diagnostics/modules", navigation);
+    expect(views?.views.map(view => [view.label, view.path])).toEqual([
+      ["Overview", "/diagnostics"],
+      ["Structured logs", "/diagnostics/structured-logs"],
+      ["Module load status", "/diagnostics/modules"]
+    ]);
+
+    const { container, unmount } = await renderComponent(
+      <NavigationViewsHost viewNavigation={views} path="/diagnostics/modules" onNavigate={onNavigate}>
+        <ModuleLoadStatusPage api={stubApi()} navigate={onNavigate} />
+      </NavigationViewsHost>
+    );
+
+    const heading = container.querySelector(".studio-page-header h2")!;
+    const nav = container.querySelector<HTMLElement>('nav.studio-view-navigation[aria-label="Diagnostics views"]')!;
+    expect(nav).not.toBeNull();
+    expect(heading.compareDocumentPosition(nav) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(nav.closest(".studio-page-header-views")).not.toBeNull();
+
+    const links = Array.from(nav.querySelectorAll<HTMLAnchorElement>("a[href]"));
+    expect(links.map(link => [link.textContent, link.getAttribute("href"), link.getAttribute("aria-current")])).toEqual([
+      ["Overview", "/diagnostics", null],
+      ["Structured logs", "/diagnostics/structured-logs", null],
+      ["Module load status", "/diagnostics/modules", "page"]
+    ]);
+
+    // Cmd/Ctrl-click preserves native new-tab intent without intercepting navigation.
+    links[1].dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, button: 0, metaKey: true }));
+    expect(onNavigate).not.toHaveBeenCalled();
+
+    // Plain left-click navigates in-app.
+    links[1].dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, button: 0 }));
+    expect(onNavigate).toHaveBeenCalledWith("/diagnostics/structured-logs");
+
     await unmount();
   });
 });

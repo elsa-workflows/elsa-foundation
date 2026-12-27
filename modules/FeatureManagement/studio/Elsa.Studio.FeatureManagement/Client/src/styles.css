@@ -96,20 +96,9 @@
   padding: 9px 13px;
 }
 
-.feature-management-list-toolbar input[type="search"] {
+.feature-management-list-toolbar .feature-management-search {
   flex: 1 1 auto;
   min-width: 0;
-  min-height: 32px;
-  border: 1px solid var(--studio-border);
-  border-radius: var(--studio-radius-sm);
-  background: var(--studio-surface);
-  color: var(--studio-text);
-  font-size: var(--studio-body-size);
-  padding: 6px 9px;
-}
-
-.feature-management-list-toolbar input[type="search"]::placeholder {
-  color: var(--studio-text-muted);
 }
 
 .feature-management-list-toolbar input[type="search"]:focus {
@@ -1072,54 +1061,24 @@
   outline-offset: 2px;
 }
 
-.feature-management-overview {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
-  align-items: stretch;
-  gap: 12px;
+.feature-management-overview-section {
   padding: 14px;
 }
 
-.feature-management-capability-card {
-  display: grid;
-  align-content: start;
-  gap: 9px;
-  min-width: 0;
-  min-height: 164px;
-  border: 1px solid var(--studio-border);
-  border-radius: var(--studio-radius);
-  background: var(--studio-surface);
-  color: var(--studio-text);
-  cursor: pointer;
-  padding: 14px;
-  text-align: left;
-}
-
-.feature-management-capability-card:hover {
-  border-color: color-mix(in srgb, var(--studio-accent) 48%, var(--studio-border));
-  background: color-mix(in srgb, var(--studio-accent) 5%, var(--studio-surface));
-}
-
-.feature-management-capability-card-heading {
+.feature-management-capability-footer {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   justify-content: space-between;
-  gap: 10px;
+  gap: 8px 12px;
+  width: 100%;
+  flex-wrap: wrap;
 }
 
-.feature-management-capability-card-heading strong {
-  font-size: var(--studio-section-title-size);
-}
-
-.feature-management-capability-card-heading > span,
-.feature-management-capability-description,
-.feature-management-capability-alerts {
-  color: var(--studio-text-muted);
-  font-size: var(--studio-label-size);
-}
-
-.feature-management-capability-description {
-  line-height: 1.45;
+.feature-management-capability-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
 }
 
 .feature-management-capability-summary {
@@ -1129,11 +1088,10 @@
 
 .feature-management-capability-alerts {
   color: var(--studio-warning-fg);
+  font-size: var(--studio-label-size);
 }
 
 .feature-management-capability-action {
-  align-self: end;
-  margin-top: 2px;
   color: var(--studio-accent);
   font-size: var(--studio-label-size);
   font-weight: var(--studio-title-weight);

@@ -1,16 +1,9 @@
 /*
- * Native legend gaps avoid guessing the background behind the label. The browser draws the border through the middle of
- * the legend, so the box a user sees starts half a label lower than the field. That box is as tall as a button.
+ * Stacked-label form fields: single controls place their label cleanly above the control frame
+ * (matching Activity Inspector), while composite groups retain native <fieldset>/<legend> semantics.
  */
 .studio-form-control {
-  --field-control-height: calc(var(--studio-control-height) - var(--studio-label-size) * .65 - 1.5px);
-  --field-control-rise: 4px;
-}
-
-/* A field named by text elsewhere, such as the variable picker of an activity input, has no label on its border. */
-.studio-form-control:has(> .studio-form-legend[data-hidden="true"], > .studio-form-legend > .studio-field-label:empty) {
   --field-control-height: calc(var(--studio-control-height) - 2px);
-  --field-control-rise: 0px;
 }
 
 .studio-field.studio-form-field,
@@ -30,6 +23,30 @@
   letter-spacing: normal;
 }
 
+.studio-field > .studio-form-header {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px 6px;
+  min-inline-size: 0;
+  color: var(--studio-text-muted);
+  font-size: var(--studio-label-size);
+  font-weight: 500;
+  line-height: 1.35;
+}
+
+.studio-field > .studio-form-header > .studio-field-label {
+  display: inline;
+  margin: 0;
+  padding: 0;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+
+.studio-field > .studio-form-header > .studio-field-label strong { font: inherit; }
+
 .studio-field > .studio-form-control {
   box-sizing: border-box;
   display: block;
@@ -43,7 +60,7 @@
   color: var(--studio-text);
 }
 
-.studio-field > .studio-form-control > .studio-form-legend {
+.studio-field.studio-field-group > .studio-form-control > .studio-form-legend {
   float: none;
   display: block;
   inline-size: auto;
@@ -60,7 +77,8 @@
   overflow-wrap: anywhere;
 }
 
-.studio-field > .studio-form-control > .studio-form-legend[data-hidden="true"],
+.studio-field > .studio-form-header[data-hidden="true"],
+.studio-field.studio-field-group > .studio-form-control > .studio-form-legend[data-hidden="true"],
 .studio-choice-control > label[data-hidden="true"] {
   position: absolute;
   inline-size: 1px;
@@ -71,7 +89,7 @@
   clip: rect(0 0 0 0);
 }
 
-.studio-form-legend > .studio-field-label {
+.studio-field-group .studio-form-legend > .studio-field-label {
   display: inline;
   margin: 0;
   padding: 0;
@@ -80,8 +98,8 @@
   cursor: text;
 }
 
-.studio-form-legend .studio-field-label strong { font: inherit; }
-.studio-field-meta { display: inline-block; margin-inline: 6px; unicode-bidi: isolate; }
+.studio-field-group .studio-form-legend .studio-field-label strong { font: inherit; }
+.studio-field-meta { display: inline-block; color: var(--studio-text-subtle); unicode-bidi: isolate; }
 .studio-form-body { display: flex; align-items: stretch; min-inline-size: 0; }
 .studio-form-value { flex: 1 1 0; min-inline-size: 0; }
 
@@ -92,7 +110,7 @@
   min-inline-size: 0;
   min-block-size: var(--field-control-height);
   margin: 0;
-  padding: 0 10px var(--field-control-rise);
+  padding: 0 10px;
   border: 0;
   border-radius: var(--studio-radius);
   background-color: transparent;
@@ -103,30 +121,42 @@
 
 /* The parts of a date make its input taller than the others. */
 .studio-field.studio-form-field > .studio-form-control input[data-studio-field-control] { block-size: var(--field-control-height); }
+.studio-field.studio-form-field > .studio-form-control output[data-studio-field-control] { display: flex; align-items: center; }
 
 /* Native editor owners retain their read-only/record resize policy. */
 :where(.studio-field.studio-form-field > .studio-form-control) textarea:where([data-studio-field-control]) { resize: vertical; }
-.studio-field.studio-form-field > .studio-form-control textarea[data-studio-field-control] { padding-block: 4px 6px; }
+.studio-field.studio-form-field > .studio-form-control textarea[data-studio-field-control] { padding-block: 6px; }
 .studio-field.studio-form-field > .studio-form-control select[data-studio-field-control]:not([multiple]):not([size]) { padding-inline-end: 30px; }
 .studio-field.studio-form-field > .studio-form-control [data-studio-field-control]:focus { outline: none; box-shadow: none; }
-.studio-field > .studio-form-control:focus-within { border-color: var(--studio-focus); }
+.studio-field > .studio-form-control:focus-within {
+  border-color: var(--studio-focus);
+  box-shadow: var(--studio-focus-ring);
+}
 
 .studio-field[data-invalid="true"] > .studio-form-control:not(:focus-within),
 .studio-field > .studio-form-control:has([data-studio-field-control][aria-invalid="true"]):not(:focus-within) { border-color: var(--studio-danger); }
 
-.studio-field[data-invalid="true"] .studio-form-legend,
-.studio-field > .studio-form-control:has([data-studio-field-control][aria-invalid="true"]) > .studio-form-legend,
+.studio-field[data-invalid="true"] > .studio-form-header,
+.studio-field:has(> .studio-form-control [data-studio-field-control][aria-invalid="true"]) > .studio-form-header,
+.studio-field.studio-field-group[data-invalid="true"] > .studio-form-control > .studio-form-legend,
+.studio-field.studio-field-group > .studio-form-control:has([data-studio-field-control][aria-invalid="true"]) > .studio-form-legend,
 .studio-field > .studio-field-error { color: var(--studio-danger-fg); }
 
-.studio-field > .studio-form-control:has([data-studio-field-control]:disabled) { opacity: .65; }
-.studio-field > .studio-form-control:has([data-studio-field-control][readonly]:not(:disabled)) { border-style: dashed; }
-.studio-field > :is(.studio-field-hint, .studio-field-error) { margin: 0; padding-inline: 12px; font-size: var(--studio-label-size); line-height: 1.35; overflow-wrap: anywhere; }
+.studio-field > .studio-form-control:has([data-studio-field-control]:disabled) {
+  background: var(--studio-surface-sunken);
+  opacity: .65;
+}
+.studio-field > .studio-form-control:has([data-studio-field-control][readonly]:not(:disabled)) {
+  border-style: dashed;
+  background: var(--studio-surface-sunken);
+}
+.studio-field > :is(.studio-field-hint, .studio-field-error) { margin: 0; padding-inline: 0; font-size: var(--studio-label-size); line-height: 1.35; overflow-wrap: anywhere; }
 .studio-form-adornment { display: flex; align-items: center; flex: 0 0 auto; padding-inline: 4px; }
 .studio-form-group-content { min-inline-size: 0; padding: 8px 12px; }
 
 @media (forced-colors: active) {
   .studio-field > .studio-form-control { border-color: CanvasText; }
-  .studio-field > .studio-form-control:focus-within { border-color: Highlight; forced-color-adjust: none; background: Canvas; color: CanvasText; }
+  .studio-field > .studio-form-control:focus-within { border-color: Highlight; forced-color-adjust: none; background: Canvas; color: CanvasText; box-shadow: none; }
   .studio-field > .studio-form-control:focus-within > * { forced-color-adjust: auto; }
   .studio-field > .studio-form-control:has([data-studio-field-control]:disabled) { opacity: 1; border-color: GrayText; }
   .studio-field.studio-form-field > .studio-form-control select[data-studio-field-control] { appearance: auto; background-image: none; }
@@ -137,21 +167,27 @@
   align-items: center;
   justify-content: center;
   align-self: stretch;
-  min-inline-size: var(--studio-control-height);
-  padding-block: 0 var(--field-control-rise);
+  min-inline-size: var(--studio-control-height-sm);
+  padding-block: 0;
   border: 0;
-  border-radius: var(--studio-radius);
+  border-radius: var(--studio-radius-sm);
   background: transparent;
   color: var(--studio-text-muted);
   cursor: pointer;
 }
-.studio-form-adornment > button:not(.studio-button):hover { background: var(--studio-surface-muted); }
+.studio-form-adornment > button:not(.studio-button):hover { background: var(--studio-surface-muted); color: var(--studio-text); }
 .studio-form-adornment > button:focus-visible { outline: 2px solid var(--studio-focus); outline-offset: -3px; }
 
 .studio-field:not([data-invalid="true"]) > .studio-form-control:hover:not(:focus-within):not(:has([data-studio-field-control]:disabled, [data-studio-field-control][aria-invalid="true"])) { border-color: var(--studio-text-muted); }
 
 .studio-choice-control { display: flex; align-items: center; gap: 8px; min-inline-size: 0; }
-.studio-choice-control > input:is([type="checkbox"], [type="radio"]) { inline-size: 16px; min-block-size: 0; block-size: 16px; flex: 0 0 auto; }
+.studio-choice-control > input:is([type="checkbox"], [type="radio"]) {
+  inline-size: 16px;
+  min-block-size: 0;
+  block-size: 16px;
+  flex: 0 0 auto;
+  accent-color: var(--studio-action-primary-bg);
+}
 .studio-choice-control > label { margin: 0; font: inherit; }
 
 /* Apply disabled attenuation once at the field, including when legacy module CSS also dims inputs. */

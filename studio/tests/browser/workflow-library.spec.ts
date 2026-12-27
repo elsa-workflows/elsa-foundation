@@ -6,33 +6,34 @@ for (const theme of ["light", "dark"]) for (const width of [320, 390, 1440]) {
   test(`the list, its filters and sixteen levels of folders fit the page (${theme}, ${width}px)`, async ({ page }, info) => {
     await page.setViewportSize({ width, height: 900 });
     await page.goto(`/?mode=workflow-library&theme=${theme}&folder-layout=1&deep-folders=1&folderId=layout-depth-15&includeDescendants=true&columns=tags,location`);
-    const folders = page.getByRole("complementary", { name: "Folders" });
+    const organize = page.getByRole("complementary", { name: "Organize" });
     if (width < 1440) {
-      await expect(folders.getByRole("tree")).toBeHidden();
-      await folders.getByRole("button", { name: `Folders: ${deepest}` }).click();
+      await expect(organize.getByRole("tree")).toBeHidden();
+      await organize.getByRole("button", { name: `Organize: ${deepest}` }).click();
     }
-    await expect(folders.getByRole("treeitem", { name: deepest })).toBeVisible();
-    await page.getByRole("button", { name: "More filters" }).click();
+    await expect(organize.getByRole("treeitem", { name: deepest })).toBeVisible();
+    await page.getByRole("button", { name: /^Filters/ }).click();
     await expect.poll(() => overflow(page)).toBe(false);
     await page.screenshot({ path: info.outputPath("folders.png"), fullPage: true });
 
-    await folders.getByRole("treeitem", { name: "All workflows" }).click();
+    await organize.getByRole("treeitem", { name: "All workflows" }).click();
     const payment = row(page, "Collect overdue payment");
     const name = payment.getByRole("link", { name: "Collect overdue payment" });
     await expect(name).toBeVisible();
     expect((await name.boundingBox())!.height, "the name fits on one line").toBeLessThan(30);
     await expect(payment.getByText("Published", { exact: true })).toBeVisible();
     await expect.poll(() => overflow(page)).toBe(false);
-    if (width < 1440) await expect(folders.getByRole("tree")).toBeHidden();
+    if (width < 1440) await expect(organize.getByRole("tree")).toBeHidden();
     await page.screenshot({ path: info.outputPath("list.png"), fullPage: true });
   });
 }
 
-test("the controls under More filters stand on one line, and Columns adds a column", async ({ page }) => {
+test("the Organize sidebar filters tags, Filters opens tag rules, and Columns adds a column", async ({ page }) => {
   await page.goto("/?mode=workflow-library");
-  await page.getByRole("button", { name: "More filters" }).click();
-  const [add, manage] = await Promise.all([page.getByRole("button", { name: "Add tag condition" }), page.getByRole("link", { name: "Manage tags" })].map(control => control.boundingBox()));
-  expect(add!.y + add!.height / 2).toBeCloseTo(manage!.y + manage!.height / 2, 0);
+  const organize = page.getByRole("complementary", { name: "Organize" });
+  await expect(organize.getByRole("button", { name: "Manage tags", exact: true })).toBeVisible();
+  await organize.getByRole("button", { name: "Rules", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Add tag condition" })).toBeVisible();
 
   await page.getByRole("button", { name: "Columns" }).click();
   await page.getByRole("menuitemcheckbox", { name: "Folder" }).click();
@@ -50,7 +51,7 @@ test("tags, a saved view and favorites organize a workflow", async ({ page }) =>
   await expect(tags).toBeHidden();
   await expect(menuButton(page, "Collect overdue payment")).toBeFocused();
 
-  await page.getByRole("button", { name: "More filters" }).click();
+  await page.getByRole("button", { name: /^Filters/ }).click();
   await page.getByRole("button", { name: "Add tag condition" }).click();
   await expect(row(page, "Welcome new customer")).toHaveCount(0);
   await page.getByRole("button", { name: "Save view" }).click();
@@ -60,13 +61,14 @@ test("tags, a saved view and favorites organize a workflow", async ({ page }) =>
   await save.getByRole("checkbox", { name: "Share with everyone in this tenant" }).check();
   await page.keyboard.press("Enter");
   await expect(save).toBeHidden();
-  await expect(page.getByRole("combobox", { name: "Saved view" }).locator("option:checked")).toHaveText("Critical workflows (shared)");
+  await expect(page.getByRole("button", { name: "Views: Critical workflows (shared)" })).toBeVisible();
 
   await openMenu(page, "Collect overdue payment", "Add to favorites");
   await expect(row(page, "Collect overdue payment").getByRole("img", { name: "Favorite" })).toBeVisible();
   await expect(menuButton(page, "Collect overdue payment")).toBeFocused();
 
-  await page.getByRole("link", { name: "Manage views" }).click();
+  await page.getByRole("button", { name: "Manage", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Manage saved views", exact: true }).click();
   const saved = page.getByRole("row").filter({ hasText: "Critical workflows" });
   await expect(saved).toContainText("Everyone in this tenant");
   await saved.getByRole("button", { name: "Actions for Critical workflows" }).click();
@@ -194,16 +196,21 @@ test("Enter in tag search searches without saving pending organization changes",
 
 test("reader permissions preserve browsing and private views while withholding mutations", async ({ page }) => {
   await page.goto("/?mode=workflow-library&permissions=read");
-  await page.getByRole("button", { name: "More filters" }).click();
+  await page.getByRole("button", { name: /^Filters/ }).click();
   await expect(page.getByRole("button", { name: "Add tag condition" })).toBeVisible();
-  await expect(page.getByRole("link", { name: "Manage tags", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Manage tags", exact: true })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "New folder" })).toHaveCount(0);
+  await page.getByRole("button", { name: "Manage", exact: true }).click();
+  await expect(page.getByRole("menuitem", { name: "Manage tags", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("menuitem", { name: "Manage saved views", exact: true })).toBeVisible();
+  await page.keyboard.press("Escape");
   await menuButton(page, "Collect overdue payment").click();
   await expect(page.getByRole("menuitem", { name: "Add to favorites", exact: true })).toBeVisible();
   for (const change of ["Move to folder", "Edit tags"])
     await expect(page.getByRole("menuitem", { name: change, exact: true })).toHaveCount(0);
   await page.keyboard.press("Escape");
-  await page.getByRole("button", { name: "Save view", exact: true }).click();
+  await page.getByRole("button", { name: /^Views:/ }).click();
+  await page.getByRole("menuitem", { name: "Save current view…", exact: true }).click();
   await expect(page.getByRole("checkbox", { name: /^Share with everyone in this tenant/ })).toBeDisabled();
 });
 

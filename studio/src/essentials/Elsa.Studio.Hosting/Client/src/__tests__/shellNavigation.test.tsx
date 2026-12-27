@@ -2,6 +2,7 @@ import React from "react";
 import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { StudioEditorPage, StudioShellBreadcrumbs } from "@elsa-workflows/studio-ui";
 import { ShellFrame, pageListCollapsedStorageKey } from "../app/shell/ShellFrame";
 import { getStudioNavigation } from "../app/navigation/studioNavigation";
 import { studioWorkspaceTabRequestedEvent, type StudioNavigationContribution } from "../sdk";
@@ -167,4 +168,31 @@ it("names the area above a page, but does not repeat the name of a page that is 
   expect(location()).toBe("Operate");
   render("/dashboard", "Home");
   expect(location()).not.toBe("Home");
+});
+
+it("auto-collapses the docked page list on StudioEditorPage without overwriting localStorage and renders breadcrumbs inline", () => {
+  flushSync(() => root.render(
+    <ShellFrame navigation={getStudioNavigation(entries)} panels={[]} path="/workflows/definitions/42" title="Order flow" accountAction={<button>Account</button>} onNavigate={onNavigate}>
+      <StudioEditorPage
+        title="Order flow"
+        subject="workflow"
+        breadcrumbs={<StudioShellBreadcrumbs items={[{ href: "/workflows/definitions", label: "Definitions" }]} current="Order flow" />}
+        activeView="designer"
+        views={[{ id: "designer", label: "Designer", content: <div>Canvas</div> }]}
+      />
+    </ShellFrame>
+  ));
+
+  expect(pages("Build")).toBeNull();
+  expect(localStorage.getItem(pageListCollapsedStorageKey)).toBe("false");
+  expect(container.querySelector(".topbar a[href='/workflows/definitions']")).toBeNull();
+  expect(container.querySelector("main.content nav[aria-label='Breadcrumb'] a[href='/workflows/definitions']")).not.toBeNull();
+
+  // User can still toggle the page list open on demand while in the editor.
+  click(container.querySelector<HTMLElement>('[aria-label="Show page list"]')!);
+  expect(pages("Build")).not.toBeNull();
+
+  // Navigating away from the editor restores the user's non-editor preference.
+  render("/tasks", "User tasks");
+  expect(pages("Operate")).not.toBeNull();
 });

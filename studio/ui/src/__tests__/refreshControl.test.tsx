@@ -107,6 +107,7 @@ describe("StudioRefreshControl", () => {
     render({ autoRefresh: false });
     expect(trigger()).toBeNull();
     render({ autoRefresh: true });
+    expect(container.querySelector('[aria-label="Refresh executables"]')).toBe(main());
     expect(trigger().getAttribute("aria-haspopup")).toBe("menu");
     await advance(600_000);
     expect(refresh.onRefresh).not.toHaveBeenCalled();
@@ -391,5 +392,25 @@ describe("StudioRefreshControl", () => {
     expect(items().map(item => item.getAttribute("aria-checked"))).toEqual(["false", "false", "true", "false", "false"]);
     key(items()[2], "Tab");
     expect(document.querySelector('[role="menu"]')).toBeNull();
+  });
+
+  it("supports controlled intervalMs, onIntervalChange and custom intervals without internal polling", async () => {
+    const onIntervalChange = vi.fn();
+    const intervals = [
+      { label: "Off", delay: 0 },
+      { label: "Every 10s", delay: 10_000 },
+      { label: "Every 2m", delay: 120_000 }
+    ];
+    render({ autoRefresh: true, intervalMs: 10_000, onIntervalChange, intervals });
+    expect(container.querySelector(".studio-refresh-interval")?.textContent).toBe("Every 10s");
+    // Controlled mode delegates scheduling to the caller.
+    await advance(60_000);
+    expect(refresh.onRefresh).not.toHaveBeenCalled();
+
+    click(trigger());
+    expect(items().map(item => item.textContent?.trim())).toEqual(["Off", "Every 10s", "Every 2m"]);
+    expect(items().map(item => item.getAttribute("aria-checked"))).toEqual(["false", "true", "false"]);
+    click(items()[2]);
+    expect(onIntervalChange).toHaveBeenCalledWith(120_000);
   });
 });

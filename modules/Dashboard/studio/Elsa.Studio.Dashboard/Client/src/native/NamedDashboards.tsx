@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { HelpCircle, LayoutDashboard } from "lucide-react";
 import { useAuthSession, usePermissions, useStudioRouteLocation, useStudioWorkspaceTab, useStudioWorkspaceWhenActive, studioNavigationRequestedEvent, notifyStudioNavigationGuardReleased, type StudioDashboardRecordLinkContribution, type StudioNavigationRequest, type ElsaStudioModuleApi } from "@elsa-workflows/studio-sdk";
-import { StudioNewResourceDialog, type StudioResourceMetadata, studioRowInteraction, OverflowMenu, PeerViewSwitch, SkeletonRows, StudioButton, StudioDialogFooter, StudioField, StudioTimestamp, StudioCollectionFooter, StudioCollectionToolbar, StudioPage, StudioPageHeader, StudioResultState, StudioSearchInput, StudioTableContainer, type OverflowMenuItem } from "@elsa-workflows/studio-ui";
+import { StudioNewResourceDialog, type StudioResourceMetadata, OverflowMenu, SkeletonRows, StudioAlert, StudioButton, StudioCollectionPage, StudioDialogFooter, StudioField, StudioTimestamp, StudioPage, StudioPageHeader, StudioResultState, type OverflowMenuItem, type StudioCollectionPageColumn } from "@elsa-workflows/studio-ui";
 import { DashboardApi } from "./api";
 import { QueryControls } from "./QueryControls";
 import { ResultView } from "./ResultView";
@@ -90,15 +91,91 @@ function ResourceCollection({ api, native, kind, navigate }: RouteProps & { nati
       }
     } finally { operation.finish(); }
   };
-  const showActions = items.some(item => item.capabilities.canDelete);
-  return <StudioPage className="named-workspace" data-studio-collection><StudioPageHeader headingLevel={2} title={title} description={kind === "question" ? "Save reusable queries and visualizations over your data. Run them standalone or place them on dashboards." : "Arrange saved questions into personal and shared views."} refresh={{ id: `saved-${kind}s`, label: `Refresh ${title.toLowerCase()}`, onRefresh: () => load(appliedSearch), refreshing: loading, disabled: Boolean(deletingId), autoRefresh: true }}
-      actions={canCreate ? <StudioButton variant="primary" onClick={() => navigate(`${resourcePath(kind)}/new`)}>New {kind}</StudioButton> : undefined} />
-    <StudioCollectionToolbar><form className="named-search" onSubmit={event => { event.preventDefault(); void load(search); }}><StudioSearchInput ref={searchInput} aria-label={`Search ${title.toLowerCase()}`} value={search} onChange={event => setSearch(event.target.value)} /><StudioButton type="submit">Search</StudioButton></form><PeerViewSwitch ariaLabel="Ownership" value={ownership} onChange={setOwnership}
-      views={[{ id: "mine", label: "Mine" }, { id: "shared", label: "Shared with me" }]} /></StudioCollectionToolbar>
-    {deleteError ? <div className="named-inline-error" role="alert"><p>{deleteError}</p></div> : null}
-    {loading && !items.length ? <SkeletonRows label={`Loading ${title.toLowerCase()}`} /> : error ? <StudioResultState tone="danger" title={`${title} could not be loaded`} description={error} actions={<StudioButton onClick={() => void load(appliedSearch)}>Retry</StudioButton>} /> : !items.length ? <StudioResultState title={appliedSearch ? "No matching definitions" : ownership === "shared" ? "Nothing has been shared with you" : `No ${title.toLowerCase()} yet`} description={appliedSearch ? "Change your search to see other definitions." : ownership === "shared" ? kind === "question" ? "Questions shared with you appear here and always run with your current data access." : "Dashboards shared with you appear here and always run with your current data access." : kind === "question" ? "Build a query and visualization using controls or the assistant. Run it directly, share it, or reuse it across dashboards." : "Create a dashboard and arrange accessible saved questions as tiles."} actions={appliedSearch ? <StudioButton onClick={() => { setSearch(""); void load(""); }}>Clear search</StudioButton> : canCreate ? <StudioButton onClick={() => navigate(`${resourcePath(kind)}/new`)}>New {kind}</StudioButton> : undefined} /> : <StudioTableContainer role="region" aria-label={title} tabIndex={0}><table className="studio-table named-resource-table"><thead><tr><th scope="col">Name</th><th scope="col">Description</th><th scope="col">Access</th><th scope="col">Updated</th>{showActions ? <th scope="col">Actions</th> : null}</tr></thead><tbody>{items.map(item => <tr key={item.id} {...studioRowInteraction<HTMLTableRowElement>(() => navigate(resourcePath(kind, item.id)))}><td><a className="studio-row-link" href={resourcePath(kind, item.id)} onClick={event => { if (!event.metaKey && !event.ctrlKey && !event.shiftKey && event.button === 0) { event.preventDefault(); navigate(resourcePath(kind, item.id)); } }}>{item.name}</a></td><td>{item.description}</td><td>{item.capabilities.canShare ? "Owner" : item.capabilities.canEdit ? "Can edit" : "Can view"}</td><td><StudioTimestamp value={item.updatedAt} /></td>{showActions ? <td>{item.capabilities.canDelete ? <OverflowMenu ariaLabel={`Actions for ${item.name}`} items={[{ id: "delete", label: "Delete", destructive: true, disabled: deletingId !== undefined, onSelect: () => void deleteResource(item) }]} /> : null}</td> : null}</tr>)}</tbody></table></StudioTableContainer>}
-    {!error && items.length ? <StudioCollectionFooter>{items.length} {items.length === 1 ? kind : title.toLowerCase()} loaded{cursor ? <StudioButton disabled={loading} onClick={() => void load(appliedSearch, cursor)}>Load more</StudioButton> : null}</StudioCollectionFooter> : null}
-  </StudioPage>;
+  const plural = title.toLowerCase();
+  const columns: StudioCollectionPageColumn<DashboardResource>[] = [
+    {
+      id: "name",
+      header: "Name",
+      render: item => (
+        <a
+          className="studio-row-link"
+          href={resourcePath(kind, item.id)}
+          onClick={event => {
+            if (!event.metaKey && !event.ctrlKey && !event.shiftKey && event.button === 0) {
+              event.preventDefault();
+              navigate(resourcePath(kind, item.id));
+            }
+          }}
+        >
+          {item.name}
+        </a>
+      )
+    },
+    { id: "description", header: "Description", render: item => item.description || "—" },
+    { id: "access", header: "Access", render: item => item.capabilities.canShare ? "Owner" : item.capabilities.canEdit ? "Can edit" : "Can view" },
+    { id: "updated", header: "Updated", render: item => <StudioTimestamp value={item.updatedAt} /> }
+  ];
+
+  return (
+    <div className="named-workspace">
+      <StudioCollectionPage
+        title={title}
+        description={kind === "question"
+          ? "Save reusable queries and visualizations over your data. Run them standalone or place them on dashboards."
+          : "Arrange saved questions into personal and shared views."}
+        resource={{ singular: kind, plural }}
+        items={items}
+        getKey={item => item.id}
+        loading={loading && !items.length}
+        error={error ?? null}
+        notice={deleteError ? <StudioAlert tone="danger">{deleteError}</StudioAlert> : undefined}
+        onRefresh={() => load(appliedSearch)}
+        create={canCreate ? { onCreate: () => navigate(`${resourcePath(kind)}/new`), disabled: Boolean(deletingId) } : undefined}
+        views={{
+          value: ownership,
+          options: [
+            { id: "mine", label: "Mine" },
+            {
+              id: "shared",
+              label: "Shared with me",
+              emptyTitle: "Nothing has been shared with you",
+              empty: kind === "question"
+                ? "Questions shared with you appear here and always run with your current data access."
+                : "Dashboards shared with you appear here and always run with your current data access."
+            }
+          ],
+          onChange: setOwnership
+        }}
+        search={{
+          value: search,
+          inputRef: searchInput,
+          onChange: value => {
+            setSearch(value);
+            void load(value);
+          }
+        }}
+        onOpen={item => navigate(resourcePath(kind, item.id))}
+        rowActions={{
+          getLabel: item => item.name,
+          getItems: item => item.capabilities.canDelete
+            ? [{ id: "delete", label: "Delete", destructive: true, disabled: deletingId !== undefined, onSelect: () => void deleteResource(item) }]
+            : []
+        }}
+        paging={{
+          loadingMore: loading && items.length > 0,
+          onLoadMore: cursor ? () => void load(appliedSearch, cursor) : undefined
+        }}
+        empty={{
+          icon: kind === "question" ? <HelpCircle size={20} /> : <LayoutDashboard size={20} />,
+          title: ownership === "shared" ? "Nothing has been shared with you" : `No ${plural} yet`,
+          description: kind === "question"
+            ? "Build a query and visualization using controls or the assistant. Run it directly, share it, or reuse it across dashboards."
+            : "Create a dashboard and arrange accessible saved questions as tiles."
+        }}
+        columns={columns}
+      />
+    </div>
+  );
 }
 
 // Current disclosure can change while the saved layout revision stays the same. Keep local

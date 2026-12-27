@@ -75,7 +75,7 @@ async function mount(nested?: "start" | "end", supporting?: "hint" | "error" | "
     if (this.matches(".studio-form-field")) return new DOMRect(20, fieldTop, 350, fieldHeight + (supporting ? 36 : 0));
     if (this.matches(".studio-form-control")) return new DOMRect(20, fieldTop, 350, fieldHeight);
     if (this.matches("small")) return new DOMRect(20, fieldTop + fieldHeight + 4, 350, 32);
-    if (this.matches(".studio-form-legend, .studio-field-label")) return new DOMRect(35, fieldTop, 100, 16);
+    if (this.matches(".studio-form-header, .studio-form-legend, .studio-field-label")) return new DOMRect(35, fieldTop, 100, 16);
     if (this.matches("input")) return new DOMRect(30, fieldTop + 20, 330, controlHeight);
     return new DOMRect(0, 180, 390, 380);
   });

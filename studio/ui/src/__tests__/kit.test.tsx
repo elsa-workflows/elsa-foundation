@@ -5,7 +5,8 @@ import { afterEach, describe, expect, expectTypeOf, it, vi } from "vitest";
 import { StudioButton } from "../forms/Button";
 import { StudioIconButton } from "@elsa-workflows/studio-ui";
 import { StudioDialogFooter } from "../layout/DialogFooter";
-import { StudioCollectionFooter } from "../layout/Page";
+import { StudioCollectionFooter, StudioTableContainer } from "../layout/Page";
+import { StudioDataGrid, StudioDataGridRow } from "../data-grid/DataGrid";
 import { StudioCheckboxField } from "../forms/ChoiceFields";
 import { StudioSearchInput } from "../forms/SearchInput";
 import { StudioActionNotice } from "../feedback/ActionNotice";
@@ -15,6 +16,9 @@ import { StudioListContainer, StudioListRow } from "../list/ListRow";
 import { StudioVersionHistory } from "../layout/VersionHistory";
 import { StudioSparkline, StudioStatTile } from "../stat/StatTile";
 import { CopyableIdentifier } from "../identity/CopyableIdentifier";
+import { StudioTabs } from "../layout/Tabs";
+import { StudioStepper } from "../layout/Stepper";
+import { PeerViewSwitch } from "../disclosure/PeerViewSwitch";
 
 let cleanup: (() => void) | null = null;
 
@@ -55,6 +59,13 @@ describe("StudioButton", () => {
     expect(button.className).toBe("studio-button danger");
     button.dispatchEvent(new MouseEvent("click", { bubbles: true }));
     expect(clicks).toBe(1);
+  });
+
+  it("supports the lg size on primary call-to-action buttons", () => {
+    const host = mount(<StudioButton variant="primary" size="lg">Create workflow</StudioButton>);
+    const button = host.querySelector("button")!;
+    expect(button.getAttribute("data-variant")).toBe("primary");
+    expect(button.getAttribute("data-size")).toBe("lg");
   });
 
   it("renders danger without a workaround class and respects native disabled behavior", () => {
@@ -118,6 +129,11 @@ describe("StudioCollectionFooter", () => {
     expect(summary?.textContent).toBe("Showing 50 workflows");
   });
 
+  it("hides the footer automatically when totalCount is explicitly 0", () => {
+    const host = mount(<StudioCollectionFooter totalCount={0} summary="0 of 0" />);
+    expect(host.querySelector("footer")).toBeNull();
+  });
+
   it("loads only when ready, then disables the action while busy or exhausted", () => {
     const load = vi.fn();
     function Collection() {
@@ -162,6 +178,13 @@ describe("StudioIconButton", () => {
     expect(button.title).toBe("Edit feed");
     expect(button.childNodes).toHaveLength(1);
     expect(button.firstElementChild?.localName).toBe("svg");
+  });
+
+  it("supports the ghost variant and proportional size tokens", () => {
+    const host = mount(<StudioIconButton aria-label="Close panel" variant="ghost" size="md"><svg /></StudioIconButton>);
+    const button = host.querySelector("button")!;
+    expect(button.dataset.variant).toBe("ghost");
+    expect(button.dataset.size).toBe("md");
   });
 
   it("forwards a ref and native props while supporting an explicit title and danger variant", () => {
@@ -406,6 +429,19 @@ describe("StatusPill", () => {
     const host = mount(<StatusPill>Tag</StatusPill>);
     expect(host.querySelector(".studio-status-pill")?.getAttribute("data-tone")).toBe("neutral");
   });
+
+  it("renders an optional decorative status dot on StatusPill and StatusChip", () => {
+    const host = mount(<>
+      <StatusPill tone="success" dot>Active</StatusPill>
+      <StatusChip tone="danger" dot>Faulted</StatusChip>
+    </>);
+    const pill = host.querySelector(".studio-status-pill")!;
+    const chip = host.querySelector(".studio-status-chip")!;
+    expect(pill.querySelector(".studio-status-dot")?.getAttribute("aria-hidden")).toBe("true");
+    expect(pill.textContent).toBe("Active");
+    expect(chip.querySelector(".studio-status-dot")?.getAttribute("aria-hidden")).toBe("true");
+    expect(chip.textContent).toBe("Faulted");
+  });
 });
 
 describe("StudioActionNotice", () => {
@@ -573,5 +609,75 @@ describe("StudioSparkline", () => {
   it("falls back to a flat baseline for fewer than two points", () => {
     const host = mount(<StudioSparkline points={[7]} width={100} height={20} />);
     expect(host.querySelector("path")?.getAttribute("d")).toBe("M0 10 L100 10");
+  });
+});
+
+describe("StudioTabs and PeerViewSwitch variants", () => {
+  it("exposes underline and segmented variants cleanly via data-variant", () => {
+    const host = mount(<>
+      <StudioTabs ariaLabel="Sections" activeTab="a" onSelect={() => {}} tabs={[{ id: "a", label: "Studio" }, { id: "b", label: "Server" }]} />
+      <StudioTabs ariaLabel="View mode" variant="segmented" activeTab="a" onSelect={() => {}} tabs={[{ id: "a", label: "List" }, { id: "b", label: "Grid" }]} />
+      <PeerViewSwitch ariaLabel="Scope" variant="underline" value="a" views={[{ id: "a", label: "All" }, { id: "b", label: "Mine" }]} />
+    </>);
+    const [underlineTabs, segmentedTabs] = host.querySelectorAll(".studio-tabs");
+    expect(underlineTabs.getAttribute("data-variant")).toBe("underline");
+    expect(segmentedTabs.getAttribute("data-variant")).toBe("segmented");
+    expect(host.querySelector(".studio-peer-view-switch")?.getAttribute("data-variant")).toBe("underline");
+  });
+});
+
+describe("StudioStepper", () => {
+  it("marks completed steps with checkmarks and marks the active step with aria-current", () => {
+    const host = mount(
+      <StudioStepper
+        label="Import steps"
+        current="review"
+        steps={[{ id: "upload", label: "Upload" }, { id: "review", label: "Review" }, { id: "import", label: "Import" }]}
+      />
+    );
+    const items = [...host.querySelectorAll("li")];
+    expect(items[0].hasAttribute("data-completed")).toBe(true);
+    expect(items[0].querySelector("svg")).not.toBeNull();
+    expect(items[1].getAttribute("aria-current")).toBe("step");
+    expect(items[1].querySelector(".studio-stepper-marker")?.textContent).toBe("2");
+    expect(items[2].hasAttribute("data-completed")).toBe(false);
+    expect(items[2].getAttribute("aria-current")).toBeNull();
+  });
+});
+
+describe("horizontal scroll cues", () => {
+  it("tracks data-scroll-start and data-scroll-end on composed StudioDataGrid and StudioTableContainer", () => {
+    const host = mount(<>
+      <StudioDataGrid className="composed-grid" aria-label="Composed">
+        <StudioDataGridRow><span>Cell</span></StudioDataGridRow>
+      </StudioDataGrid>
+      <StudioTableContainer className="wrapped-table">
+        <table><tbody><tr><td>Cell</td></tr></tbody></table>
+      </StudioTableContainer>
+    </>);
+
+    for (const selector of [".composed-grid", ".wrapped-table"]) {
+      const scroller = host.querySelector<HTMLDivElement>(selector)!;
+      let scrollLeft = 0;
+      Object.defineProperties(scroller, {
+        clientWidth: { configurable: true, value: 200 },
+        scrollWidth: { configurable: true, value: 400 },
+        scrollLeft: { configurable: true, get: () => scrollLeft, set: value => { scrollLeft = value; } }
+      });
+
+      flushSync(() => scroller.dispatchEvent(new Event("scroll")));
+      expect(scroller.getAttribute("data-scroll-start")).toBeNull();
+      expect(scroller.getAttribute("data-scroll-end")).toBe("true");
+
+      scrollLeft = 100;
+      flushSync(() => scroller.dispatchEvent(new Event("scroll")));
+      expect(scroller.getAttribute("data-scroll-start")).toBe("true");
+      expect(scroller.getAttribute("data-scroll-end")).toBe("true");
+
+      scrollLeft = 200;
+      flushSync(() => scroller.dispatchEvent(new Event("scroll")));
+      expect(scroller.getAttribute("data-scroll-start")).toBe("true");
+      expect(scroller.getAttribute("data-scroll-end")).toBeNull();
+    }
   });
 });
