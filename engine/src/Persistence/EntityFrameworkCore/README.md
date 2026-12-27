@@ -18,3 +18,9 @@ history for every journal row, the classification rules, and the removal of ever
 
 The check `playback-writer-parity <sqlite|server>` writes an edge-case corpus through real commits and compares the stored
 rows with one expected result for both engines.
+
+## Cross-domain contributions
+
+`EfStore.RecordedValueMapper` implements `IActorContributionMapper<ActorValueRecord>` from [Elsa.Actors.Core](https://github.com/elsa-workflows/elsa-foundation/blob/main/foundation/Actors/src/Core/EXTENSION_POINTS.md#provider-mappings).
+`BindWorkerNode` registers it for declaring actors. The provider saves its rows with the actor checkpoint
+on both worker turns and inline promotion.

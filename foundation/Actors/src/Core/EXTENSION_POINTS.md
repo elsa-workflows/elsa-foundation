@@ -34,11 +34,26 @@ Both SQLite and server providers use this entry point.
 
 ### Provider mappings
 
-- [`IActorContributionMapper<T>`](Contributions.cs) maps one declared value using the provider's tenant, reference,
-  revision, fenced time and per-type ordinal. A provider registers one mapper per actor key and contribution type.
-- [`IActorRowStager`](Contributions.cs) accepts the registered row type only during that call. The provider owns the
-  transaction and saves the staged rows with the actor. The [EF provider](../../../../engine/src/Persistence/EntityFrameworkCore/EfStore.RecordedValues.cs)
-  maps recorded values for both first turns and continuations.
+These are synchronous provider extensions *(Core — Elsa.Actors.Core)*. There is no fan-in event.
+The provider selects exactly one mapper by actor key and contribution type.
+
+- [`IActorContributionMapper<T>`](Contributions.cs) maps one contribution through
+  `void Map(T data, ActorContributionContext context, IActorRowStager rows)`. The provider supplies the tenant,
+  exact reference, revision, store time and one-based ordinal for that contribution type.
+  [`EfStore.BindWorkerNode`](../../../../engine/src/Persistence/EntityFrameworkCore/EfStore.RootWorker.cs)
+  obtains the provider's registrations from `RecordedValueMappers` through
+  `ContributionMapper.For<ActorValueRecord, RecordedValueEntity>`. `ContributionBindings.Stage` dispatches the call.
+- [`IActorRowStager`](Contributions.cs) accepts a registered row through
+  `void Stage<TRow>(TRow row) where TRow : notnull`. `ContributionMapper.Map` creates a stager for the registered
+  row type on each call. Only the calling thread can stage rows, and returning or throwing closes the stager.
+  `EfStore.StageContributions` adds the rows to the actor's current EF context. Only the provider can save or commit.
+
+**Known implementations**
+
+- [`EfStore.RecordedValueMapper`](../../../../engine/src/Persistence/EntityFrameworkCore/EfStore.RecordedValues.cs)
+  *(cross-domain)* maps recorded values for worker turns and inline promotion.
+- [`ContributionMapper.Rows`](../../../../engine/src/Elsa.Workflows.Engine/Durable/ContributionBindings.cs)
+  *(cross-domain)* implements the restricted row stager.
 
 ## Events
 

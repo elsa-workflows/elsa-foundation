@@ -21,4 +21,9 @@ experimental in 4.0), and the rows, messages, formats and errors that a store re
 the hosts and the partition balancing are internal. The stores in this repository reach them through
 `InternalsVisibleTo`; a store written elsewhere cannot run the engine in 4.0.
 
+## Cross-domain contributions
+
+`ContributionMapper.Rows` implements `IActorRowStager` from [Elsa.Actors.Core](https://github.com/elsa-workflows/elsa-foundation/blob/main/foundation/Actors/src/Core/EXTENSION_POINTS.md#provider-mappings).
+It accepts the registered row type only on the thread running the mapper and closes when the call ends.
+
 [What the engine's packages do](https://github.com/elsa-workflows/elsa-foundation/blob/main/engine/README.md)

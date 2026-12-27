@@ -56,6 +56,25 @@ public sealed partial class ActorContributionTests
     }
 
     [Fact]
+    public void Another_thread_cannot_stage_rows_even_while_the_mapper_is_running()
+    {
+        var actor = new Contributor(_ => { });
+        var mapper = new Mapper((data, _, rows) =>
+        {
+            Exception? rejected = null;
+            var thread = new Thread(() => rejected = Record.Exception(() => rows.Stage("other thread")));
+            thread.Start();
+            Assert.True(thread.Join(TimeSpan.FromSeconds(10)));
+            Assert.IsType<InvalidOperationException>(rejected);
+            rows.Stage(data.Key);
+        });
+        var bindings = new ContributionBindings([actor], [ContributionMapper.For<ActorValueRecord, string>(actor.Type, mapper)]);
+        var staged = new List<object>();
+        bindings.Stage(Values(actor.Type), "tenant", "ref", 7, 1234, staged.Add);
+        Assert.Equal(new object[] { "first", "second" }, staged);
+    }
+
+    [Fact]
     public void A_failed_mapper_cannot_append_to_a_later_attempt()
     {
         var actor = new Contributor(_ => { });

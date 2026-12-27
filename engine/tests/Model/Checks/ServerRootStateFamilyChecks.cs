@@ -141,7 +141,7 @@ internal static class ServerRootStateFamilyChecks
         var pads = new Dictionary<string, int>();
         var padded = new HashSet<string>();
         await store.PrepareOwnerAsync(ct);
-        var worker = new Worker("family-jobs", 0, store, ServerNativeRootOwner.Adapter(store, store.BindWorkerNode(), registry),
+        var worker = new Worker("family-jobs", 0, store, ServerNativeRootOwner.Adapter(store, registry),
             new WorkerOptions { Partitions = await store.PartitionCountAsync(ct) ?? 0, OnPreparedCheckpoint = (turn, _, _) => Pad(turn) });
         var host = new DurableHost([worker]);
         await host.HeartbeatAsync(worker.Lease, ct);

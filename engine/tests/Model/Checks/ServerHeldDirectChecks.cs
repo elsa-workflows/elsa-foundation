@@ -179,7 +179,7 @@ internal static class ServerHeldDirectChecks
     {
         await source.PrepareOwnerAsync(stop);
         var actor = new Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor([new NativeExecutionModel(registry, new FixtureNativeOptions { RunRegisteredLeaf = TestActivity.RunAsync })]);
-        var type = new ActorAdapter(source.WorkerHeaders(source.BindWorkerNode()), actor, source.RootSelfIssuer, rootJobHandle: source.RootJobHandle,
+        var type = new ActorAdapter(source.WorkerHeaders(source.BindWorkerNode(actor, null)), actor, source.RootSelfIssuer, rootJobHandle: source.RootJobHandle,
             rootTimedJobClock: source.ReadRootTimedJobPublicationTimeAsync, rootHeldReplies: true, rootTerminalOutputLimit: EfStore.RootContentBytes);
         var worker = new Worker(node, 0, source, type, options with { Partitions = await source.PartitionCountAsync(stop) ?? 0 });
         return (new DurableHost([worker]), worker);
