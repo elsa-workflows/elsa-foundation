@@ -35,7 +35,8 @@ internal sealed partial class ActorAdapter : Elsa.Workflows.Engine.Durable.IActo
         (Elsa.Workflows.Engine.Durable.Requests Requests, string Node)? local = null)
     {
         inMemory = store;
-        this.actor = ValidateContributions(actor);
+        ValidateContributions(actor);
+        this.actor = actor;
         this.local = local;
     }
 
@@ -43,25 +44,28 @@ internal sealed partial class ActorAdapter : Elsa.Workflows.Engine.Durable.IActo
         Func<string, string>? rootJobHandle = null,
         Func<CancellationToken, ValueTask<long>>? rootTimedJobClock = null, bool rootHeldReplies = false,
         int rootTerminalOutputLimit = 0,
-        ActorCore.IActorType? auxiliaryActor = null, (Elsa.Workflows.Engine.Durable.Requests Requests, string Node)? local = null) =>
+        ActorCore.IActorType? auxiliaryActor = null, (Elsa.Workflows.Engine.Durable.Requests Requests, string Node)? local = null)
+    {
+        RequireRootActors(actor, auxiliaryActor);
         (this.roots, this.actor, this.issueSelf, this.rootJobHandle, this.rootTimedJobClock, this.rootHeldReplies,
             this.rootTerminalOutputLimit, this.auxiliaryActor, this.local) =
-            (roots, ValidateContributions(actor), issueSelf, rootJobHandle, rootTimedJobClock, rootHeldReplies,
-                rootTerminalOutputLimit, auxiliaryActor is null ? null : ValidateContributions(auxiliaryActor), local);
+            (roots, actor, issueSelf, rootJobHandle, rootTimedJobClock, rootHeldReplies, rootTerminalOutputLimit, auxiliaryActor, local);
+    }
 
     // Recorded values are the only contribution the existing turn outcome can carry.
-    private static ActorCore.IActorType ValidateContributions(ActorCore.IActorType actor)
+    private static void ValidateContributions(ActorCore.IActorType actor)
     {
         if (actor is ActorCore.IActorContributions declaration &&
             (declaration.ContributionTypes is not [var type] || type != typeof(Contract.ActorValueRecord)))
             throw new NotSupportedException($"Actor '{actor.Type}' must declare exactly one supported recorded value type.");
-        return actor;
     }
 
-    internal static void RequireAuxiliaryActor(ActorCore.IActorType primary, ActorCore.IActorType auxiliary)
+    internal static void RequireRootActors(ActorCore.IActorType primary, ActorCore.IActorType? auxiliary)
     {
         ArgumentNullException.ThrowIfNull(primary);
-        ArgumentNullException.ThrowIfNull(auxiliary);
+        ValidateContributions(primary);
+        if (auxiliary is null) return;
+        ValidateContributions(auxiliary);
         if (string.IsNullOrWhiteSpace(auxiliary.Type) || !Elsa.Workflows.Engine.Durable.FoundationMetadataLimits.FitsName(auxiliary.Type) ||
             auxiliary.Type == primary.Type)
             throw new ArgumentException("An auxiliary root requires a valid actor type distinct from the primary actor.", nameof(auxiliary));

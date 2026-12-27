@@ -183,7 +183,9 @@ An actor type that records values implements `IActorContributions` from [`Elsa.A
 When registering the actor with the host, declare `[typeof(ActorValueRecord)]` in
 `IReadOnlyList<Type> ContributionTypes`. This is the only supported declaration today. `WorkflowActor`
 declares it. An `IActorType` decorator around it must implement the same interface and forward the declaration
-to the wrapped actor. The adapter checks both primary and auxiliary registrations.
+to the wrapped actor. The SQLite and server hosts check declarations on both actors when creating the owner.
+The engine store also checks that the primary actor and inline starts use its configured actor key and that
+the optional schedule actor uses the configured schedule key. The schedule role has no workflow contribution bindings.
 
 For a declaring actor, the current `IActorTurn` also implements `IActorContributionSink`. The built-in
 `ActorAdapter` supplies this object per invocation. A custom host must do the same. `WorkflowActor` requires

@@ -123,6 +123,7 @@ public sealed class ServerEngineStoreProvider(string name, Func<string, Cancella
 
         public IEngineOwner CreateOwner(EngineOwnerSettings settings)
         {
+            _host.RequireOwner(settings);
             var logger = settings.Logs.CreateLogger<ServerHostedService>();
             _pressure.Brake.LogTo(logger);
             var workers = JobWorkers.Create(settings.Jobs, _host.ScheduleActorType, MatchesScheduleAsync);

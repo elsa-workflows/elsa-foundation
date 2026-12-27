@@ -33,7 +33,22 @@ public interface IEngineStoreProvider
 /// How many starts one tenant may send this host per second, and separately how many messages. All owners of the host share it.
 /// </param>
 public sealed record EngineStoreHost(string Node, string ActorType, string ScheduleActorType, BoundScope? PublisherScope,
-    int TenantRequestsPerSecond);
+    int TenantRequestsPerSecond)
+{
+    internal void RequireOwner(EngineOwnerSettings settings)
+    {
+        ArgumentNullException.ThrowIfNull(settings.Actor);
+        if (settings.Actor.Type != ActorType)
+            throw new ArgumentException("The primary actor must match the store's configured actor type.", nameof(settings));
+        if (settings.InlineStarts.ActorType != ActorType)
+            throw new ArgumentException("Inline starts must target the store's configured actor type.", nameof(settings));
+        if (settings.Schedule is not { } schedule) return;
+        if (schedule.Type != ScheduleActorType)
+            throw new ArgumentException("The schedule actor must match the store's configured schedule type.", nameof(settings));
+        if (schedule is IActorContributions)
+            throw new NotSupportedException("The schedule actor has no workflow contribution bindings.");
+    }
+}
 
 /// <summary>
 /// One engine store as a host uses it. Call <see cref="InstallAsync"/> before every other operation except <see cref="PrepareAsync"/>.

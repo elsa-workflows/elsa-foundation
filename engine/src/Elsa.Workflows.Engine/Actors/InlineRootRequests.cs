@@ -9,6 +9,8 @@ namespace Elsa.Workflows.Engine.Actors;
 public sealed class InlineRootRequests(Contract.BoundScope scope, string actorType,
     Func<ActorCore.StartSpec, object, bool> validate, ProtectRootStartAsync protect)
 {
+    internal string ActorType => actorType;
+
     /// <summary>When set, <see cref="StartCommittedAsync"/> commits a first turn together with its executable protection.</summary>
     public ProtectInlineCommitAsync? AtomicPrimaryProtection { get; init; }
     /// <summary>How many local owners attach to this edge. Committed starts rotate over them.</summary>
