@@ -1,4 +1,7 @@
+using System.IO.Compression;
 using System.Net;
+using System.Reflection;
+using System.Reflection.Emit;
 using Elsa.Cluster.Core.Contracts;
 using static Elsa.Cluster.EntityFrameworkCore.Tests.FeedLoadedModuleHost;
 using static Elsa.Cluster.EntityFrameworkCore.Tests.FoundationHostComposition;
@@ -115,6 +118,35 @@ public sealed class FoundationHostBootTests(FoundationHostFeed feed) : IAsyncLif
         Assert.All(FoundationHostFeed.CarriedShares, share => Assert.Single(Carried(share)));
         await WaitUntilAsync(async () => (await RecordAsync(ConnectionString)).FinalizedVersion == "2");
         Assert.Equal(HttpStatusCode.OK, (await Orders()).Status);
+    }
+
+    [Fact]
+    public async Task A_feed_package_carrying_the_retired_persistence_assembly_is_refused_before_loading()
+    {
+        const string retiredAssembly = "Elsa.Persistence.EntityFramework";
+        await SeedAsync(ConnectionString);
+        var directory = Directory.CreateTempSubdirectory("elsa-legacy-persistence-package-");
+        try
+        {
+            var package = Path.Combine(directory.FullName, Path.GetFileName(feed.FixturePackage));
+            File.Copy(feed.FixturePackage, package);
+            using (var archive = ZipFile.Open(package, ZipArchiveMode.Update))
+            {
+                var module = archive.Entries.Single(entry => entry.Name == $"{FoundationHostFeed.FixturePackageId}.dll");
+                var assembly = new PersistedAssemblyBuilder(new AssemblyName(retiredAssembly), typeof(object).Assembly);
+                assembly.DefineDynamicModule(retiredAssembly);
+                using var output = archive.CreateEntry($"{module.FullName[..^module.Name.Length]}BundledPersistence.dll").Open();
+                assembly.Save(output);
+            }
+
+            var refusal = await Assert.ThrowsAsync<InvalidOperationException>(() => StartAsync(directory.FullName));
+            Assert.Contains("blocked before loading", refusal.Message, StringComparison.Ordinal);
+            Assert.Contains($"Package '{FoundationHostFeed.FixturePackageId}' uses '{retiredAssembly}'", refusal.Message, StringComparison.Ordinal);
+        }
+        finally
+        {
+            directory.Delete(recursive: true);
+        }
     }
 
     /// <summary>

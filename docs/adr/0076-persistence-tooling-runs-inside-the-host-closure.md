@@ -171,7 +171,8 @@ persistence package. Build feed modules with the same package identity so discov
 `EfModuleAttribute` type.
 
 Foundation uses Nuplane's pre-load activation gate to refuse package graphs carrying the old persistence
-package. The historical preview archives need their matching preview host. Use an image built from one
+package or runtime assemblies built against its identity. The historical preview archives need their
+matching preview host. Use an image built from one
 checkout, such as the [local Essentials recipe](../../docker/profiles/README.md#build-essentials-from-your-checkout),
 to exercise the renamed host and packages together before a matching feed is published.
 
