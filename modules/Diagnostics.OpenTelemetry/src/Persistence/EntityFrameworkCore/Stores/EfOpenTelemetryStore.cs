@@ -4,7 +4,7 @@ using Elsa.Diagnostics.OpenTelemetry.Core.Storage;
 using Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Entities;
 using Elsa.Diagnostics.Persistence.Draining;
 using Elsa.Diagnostics.Persistence.Observability;
-using Elsa.Persistence.EntityFramework;
+using Elsa.Persistence.EntityFrameworkCore;
 using Elsa.Primitives.Exceptions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;

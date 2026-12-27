@@ -13,7 +13,7 @@
     <PackageReference Include="Elsa.Specifications.PackageManifest.Generator" PrivateAssets="all" />
     <PackageReference Include="Microsoft.EntityFrameworkCore" />
     <PackageReference Include="Microsoft.EntityFrameworkCore.Relational" />
-    <ProjectReference Include="../../../../../foundation/Persistence/src/EntityFramework/Elsa.Persistence.EntityFramework.csproj" />
+    <ProjectReference Include="../../../../../foundation/Persistence/src/EntityFrameworkCore/Elsa.Persistence.EntityFrameworkCore.csproj" />
     <None Update="nuplane.json" Pack="true" PackagePath="/" />
   </ItemGroup>
 </Project>

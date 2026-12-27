@@ -1,7 +1,7 @@
 using System.Reflection;
 using System.Text.Json;
 using Elsa.Cli.Worker;
-using Elsa.Persistence.EntityFramework;
+using Elsa.Persistence.EntityFrameworkCore;
 using Xunit;
 
 namespace Elsa.Cli.Tests;

@@ -6,7 +6,7 @@ namespace Elsa.Diagnostics.StructuredLogs.Persistence.EntityFrameworkCore;
 public sealed class StructuredLogsSqliteDbContext(DbContextOptions<StructuredLogsSqliteDbContext> options)
     : StructuredLogsDbContext(options)
 {
-    public const string ExpectedProviderName = Elsa.Persistence.EntityFramework.EfProviderNames.Sqlite;
+    public const string ExpectedProviderName = Elsa.Persistence.EntityFrameworkCore.EfProviderNames.Sqlite;
 
     protected override void ConfigureProvider(ModelBuilder modelBuilder)
     {

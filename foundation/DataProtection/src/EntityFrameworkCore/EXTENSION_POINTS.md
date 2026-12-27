@@ -13,7 +13,7 @@ the host container, never by a shell feature.
   a machine's default key directory, since the key table records no application. It enables the EF key store only when
   `Elsa:DataProtection:EntityFrameworkCore:Enabled` is `true`, with `Provider`, `ConnectionString` or `ConnectionName`
   (falling back to `ConnectionStrings:Elsa`), `Schema` and `Pooling` beside the switch, read by
-  `Elsa.Persistence.EntityFramework`'s `EfHostConfigurationReader` as cluster membership's are. It encrypts the keys at rest
+  `Elsa.Persistence.EntityFrameworkCore`'s `EfHostConfigurationReader` as cluster membership's are. It encrypts the keys at rest
   with the PKCS#12 certificate under `Elsa:DataProtection:Certificate` (`Path`, read from the content root when relative,
   and `Password`). Settings without the switch, a value that does not parse, a certificate that cannot be loaded or holds
   no private key, and a certificate without the key store are refused with `EfHostConfigurationException` while the host

@@ -166,7 +166,7 @@ Groundwork or MongoDB is not declared removed from a broad text search alone.
 No constitutional amendment is required for the selected package direction. Framework §2.20 permits
 a provider-specific feature module to depend on its provider implementation. A
 `*.Persistence.EntityFrameworkCore` feature is provider-family-specific, while its domain contracts
-remain in provider-neutral `.Core` surfaces. `Elsa.Persistence.EntityFramework` contains real shared
+remain in provider-neutral `.Core` surfaces. `Elsa.Persistence.EntityFrameworkCore` contains real shared
 EF policy rather than an empty provider-agnostic umbrella. If implementation later violates those
 conditions, that concrete conflict must follow the constitution proposal and ratification process;
 this ADR does not pre-authorize an exception.

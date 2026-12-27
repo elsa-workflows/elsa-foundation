@@ -1,5 +1,5 @@
 using System.Data.Common;
-using Elsa.Persistence.EntityFramework;
+using Elsa.Persistence.EntityFrameworkCore;
 using Elsa.Workflows.Engine.Actors;
 using static Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.EfStore;
 

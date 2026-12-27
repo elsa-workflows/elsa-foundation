@@ -67,7 +67,7 @@ override Elsa.Agent.Persistence.EntityFrameworkCore.AgentDbContext.OnModelCreati
 static Elsa.Agent.Persistence.EntityFrameworkCore.AgentEfModule.HistoryTableName.get -> string!
 static Elsa.Agent.Persistence.EntityFrameworkCore.DependencyInjection.AgentEntityFrameworkCoreRegistration.AddAgentSourceStore<TContext>(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
 static Elsa.Agent.Persistence.EntityFrameworkCore.DependencyInjection.AgentEntityFrameworkCoreRegistration.AddAgentSourcesEntityFrameworkCore(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services, Elsa.Agent.Persistence.EntityFrameworkCore.DependencyInjection.AgentEntityFrameworkCoreOptions! options) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
-static readonly Elsa.Agent.Persistence.EntityFrameworkCore.AgentEfModule.Chain -> Elsa.Persistence.EntityFramework.EfSchemaChain!
+static readonly Elsa.Agent.Persistence.EntityFrameworkCore.AgentEfModule.Chain -> Elsa.Persistence.EntityFrameworkCore.EfSchemaChain!
 virtual Elsa.Agent.Persistence.EntityFrameworkCore.AgentSourcesEntityFrameworkCoreFeature.ConfigureServices(Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> void
 ~override Elsa.Agent.Persistence.EntityFrameworkCore.Migrations.Agent.MySql.Initial.BuildTargetModel(Microsoft.EntityFrameworkCore.ModelBuilder modelBuilder) -> void
 ~override Elsa.Agent.Persistence.EntityFrameworkCore.Migrations.Agent.MySql.Initial.Down(Microsoft.EntityFrameworkCore.Migrations.MigrationBuilder migrationBuilder) -> void

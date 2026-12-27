@@ -3,7 +3,7 @@ using System.Transactions;
 using Elsa.Foundation.Identity.Core.Authentication;
 using Elsa.Foundation.Identity.ExternalAuthentication.Core;
 using Elsa.Foundation.Identity.ExternalAuthentication.Persistence.EntityFrameworkCore;
-using Elsa.Persistence.EntityFramework;
+using Elsa.Persistence.EntityFrameworkCore;
 using Elsa.Persistence.Core.Contracts;
 using Elsa.Persistence.Core.Models;
 using Microsoft.EntityFrameworkCore;

@@ -27,7 +27,7 @@
   </ItemGroup>
   <ItemGroup>
     <!-- Excludes the finalization tables every module maps from own-table assertions. -->
-    <Compile Include="..\..\..\..\..\..\foundation\Persistence\tests\EntityFramework\Tests\EfSchemaFinalizationTestFilter.cs" Link="EfSchemaFinalizationTestFilter.cs" />
+    <Compile Include="..\..\..\..\..\..\foundation\Persistence\tests\EntityFrameworkCore\Tests\EfSchemaFinalizationTestFilter.cs" Link="EfSchemaFinalizationTestFilter.cs" />
     <!-- Interleaves two EF Identity seeders against one database; shared with the SQLite contract tests. -->
     <Compile Include="..\..\..\AspNetCoreIdentity\EntityFrameworkCore\Tests\EfCoreIdentitySeederRace.cs" Link="EfCoreIdentitySeederRace.cs" />
     <!-- The OpenIddict store's node host and prune scenario of its SQLite tests, so each native engine runs the same scenario (#2201).

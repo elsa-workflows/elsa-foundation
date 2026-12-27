@@ -2,12 +2,12 @@ using System.Data;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
-using Elsa.Persistence.EntityFramework;
+using Elsa.Persistence.EntityFrameworkCore;
 using Elsa.Studio.Dashboard.Core.Resources;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.Extensions.DependencyInjection;
-using Elsa.Persistence.EntityFramework.SchemaFinalization;
+using Elsa.Persistence.EntityFrameworkCore.SchemaFinalization;
 
 namespace Elsa.Studio.Dashboard.Persistence.EntityFrameworkCore;
 

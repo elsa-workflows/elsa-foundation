@@ -1,6 +1,6 @@
 using Elsa.Foundation.Identity.Persistence.EntityFrameworkCore;
 using Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities;
-using Elsa.Persistence.EntityFramework;
+using Elsa.Persistence.EntityFrameworkCore;
 using Elsa.Specifications.PackageManifest.Generator.Hints;
 using System.Runtime.CompilerServices;
 
@@ -41,7 +41,7 @@ using System.Runtime.CompilerServices;
 [assembly: EfSchemaFamily(IdentityIamEfModule.SchemaFamily, "Identity.Iam", IdentityIamEfModule.SchemaVersion)]
 [assembly: EfSchemaFamily(IdentityProviderConfigurationEfModule.SchemaFamily, "Identity.ProviderConfiguration", IdentityProviderConfigurationEfModule.SchemaVersion)]
 
-// Content and integrity columns: see foundation/Persistence/src/EntityFramework/EXTENSION_POINTS.md, "Content and integrity columns".
+// Content and integrity columns: see foundation/Persistence/src/EntityFrameworkCore/EXTENSION_POINTS.md, "Content and integrity columns".
 // The child rows - claims, tokens, role links, external logins, reservations - carry no document column, so they
 // declare none (#2140).
 [assembly: EfSchemaContent(IdentityIamEfModule.SchemaFamily, typeof(UserEntity),

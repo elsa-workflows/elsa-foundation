@@ -1,4 +1,4 @@
-using Elsa.Persistence.EntityFramework;
+using Elsa.Persistence.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using System.Text.Json.Nodes;
 using System.Xml.Linq;
@@ -53,8 +53,8 @@ public sealed partial class ArchitectureGuardTests
     [Fact]
     public void Shared_persistence_resolution_does_not_depend_on_feature_assemblies()
     {
-        var policy = Path.Combine(RepoRoot, "foundation", "Persistence", "src", "EntityFramework");
-        var project = XDocument.Load(Path.Join(policy, "Elsa.Persistence.EntityFramework.csproj"));
+        var policy = Path.Combine(RepoRoot, "foundation", "Persistence", "src", "EntityFrameworkCore");
+        var project = XDocument.Load(Path.Join(policy, "Elsa.Persistence.EntityFrameworkCore.csproj"));
         // These references are shared contracts and infrastructure, with no feature assembly: Elsa.Primitives, the root of the Line A contract baseline,
         // holds the write refusal's persistence-agnostic base that the domain APIs answer, and
         // Elsa.Persistence.Schema is the EF-free schema-family surface; Persistence.Core adds shared source contracts.

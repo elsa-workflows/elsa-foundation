@@ -5,7 +5,7 @@ namespace Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore;
 
 public sealed class RuntimeSqliteDbContext(DbContextOptions<RuntimeSqliteDbContext> options) : RuntimeDbContext(options)
 {
-    public const string ExpectedProviderName = Elsa.Persistence.EntityFramework.EfProviderNames.Sqlite;
+    public const string ExpectedProviderName = Elsa.Persistence.EntityFrameworkCore.EfProviderNames.Sqlite;
     protected override void ConfigureProvider(ModelBuilder modelBuilder)
     {
         RuntimeProviderModel.ConfigureText(modelBuilder, "TEXT");
@@ -14,7 +14,7 @@ public sealed class RuntimeSqliteDbContext(DbContextOptions<RuntimeSqliteDbConte
 
 public sealed class RuntimeSqlServerDbContext(DbContextOptions<RuntimeSqlServerDbContext> options) : RuntimeDbContext(options)
 {
-    public const string ExpectedProviderName = Elsa.Persistence.EntityFramework.EfProviderNames.SqlServer;
+    public const string ExpectedProviderName = Elsa.Persistence.EntityFrameworkCore.EfProviderNames.SqlServer;
     protected override void ConfigureProvider(ModelBuilder modelBuilder)
     {
         RuntimeProviderModel.ConfigureText(modelBuilder, "nvarchar(max)");
@@ -23,7 +23,7 @@ public sealed class RuntimeSqlServerDbContext(DbContextOptions<RuntimeSqlServerD
 
 public sealed class RuntimePostgreSqlDbContext(DbContextOptions<RuntimePostgreSqlDbContext> options) : RuntimeDbContext(options)
 {
-    public const string ExpectedProviderName = Elsa.Persistence.EntityFramework.EfProviderNames.PostgreSql;
+    public const string ExpectedProviderName = Elsa.Persistence.EntityFrameworkCore.EfProviderNames.PostgreSql;
     protected override void ConfigureProvider(ModelBuilder modelBuilder)
     {
         RuntimeProviderModel.ConfigureText(modelBuilder, "text");
@@ -32,7 +32,7 @@ public sealed class RuntimePostgreSqlDbContext(DbContextOptions<RuntimePostgreSq
 
 public sealed class RuntimeMySqlDbContext(DbContextOptions<RuntimeMySqlDbContext> options) : RuntimeDbContext(options)
 {
-    public const string ExpectedProviderName = Elsa.Persistence.EntityFramework.EfProviderNames.MySql;
+    public const string ExpectedProviderName = Elsa.Persistence.EntityFrameworkCore.EfProviderNames.MySql;
     protected override void ConfigureProvider(ModelBuilder modelBuilder)
     {
         RuntimeProviderModel.ConfigureText(modelBuilder, "longtext");

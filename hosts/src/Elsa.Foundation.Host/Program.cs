@@ -7,7 +7,7 @@ using Elsa.Foundation.DataProtection;
 using Elsa.Foundation.Hosting;
 using Elsa.Foundation.Identity.OpenIddict.EntityFrameworkCore;
 using Elsa.Modularity.Api.ModuleManagement;
-using Elsa.Modularity.EntityFramework.Extensions;
+using Elsa.Modularity.EntityFrameworkCore.Extensions;
 using Nuplane.Admin;
 using Nuplane.Reconciliation;
 using Nuplane.Sources.Directory.Configuration;

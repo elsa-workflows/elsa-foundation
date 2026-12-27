@@ -12,7 +12,7 @@ using Elsa.Connections.Management.Revoke;
 using Elsa.Connections.Core.Persistence;
 using Elsa.Connections.Core.Resolution;
 using Elsa.Connections.Core.Types;
-using Elsa.Persistence.EntityFramework;
+using Elsa.Persistence.EntityFrameworkCore;
 using Elsa.Secrets;
 using Elsa.Secrets.Persistence.EntityFrameworkCore;
 using Elsa.Secrets.Persistence.EntityFrameworkCore.DependencyInjection;

@@ -16,7 +16,7 @@
   <ItemGroup>
     <ProjectReference Include="..\..\Elsa3.Activities.Design.Import\Elsa3.Activities.Design.Import.csproj" />
     <ProjectReference Include="..\..\..\..\..\..\..\Activities\src\Design\Persistence\EntityFrameworkCore\Elsa.Activities.Design.Persistence.EntityFrameworkCore.csproj" />
-    <ProjectReference Include="..\..\..\..\..\..\..\..\foundation\Persistence\src\EntityFramework\Elsa.Persistence.EntityFramework.csproj" />
+    <ProjectReference Include="..\..\..\..\..\..\..\..\foundation\Persistence\src\EntityFrameworkCore\Elsa.Persistence.EntityFrameworkCore.csproj" />
     <ProjectReference Include="..\..\..\..\..\..\..\..\foundation\Serialization\src\Core\Elsa.Serialization.Core.csproj" />
     <ProjectReference Include="..\..\..\..\..\..\..\Workflows\src\Design\Persistence\EntityFrameworkCore\Elsa.Workflows.Design.Persistence.EntityFrameworkCore.csproj" />
     <ProjectReference Include="..\..\..\..\..\..\..\..\engine\src\Runtime\Core\Elsa.Workflows.Runtime.Core.csproj" />

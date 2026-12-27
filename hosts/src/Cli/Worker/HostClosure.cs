@@ -16,7 +16,8 @@ namespace Elsa.Cli.Worker;
 public static class HostClosure
 {
     /// <summary>The assembly carrying the tooling entry point the worker calls into.</summary>
-    public const string PersistenceAssemblyName = "Elsa.Persistence.EntityFramework";
+    public const string PersistenceAssemblyName = "Elsa.Persistence.EntityFrameworkCore";
+    private const string LegacyPersistenceAssemblyName = "Elsa.Persistence.EntityFramework";
 
     /// <summary>
     /// Loads every assembly the host's deps file lists a runtime asset for. A failure is skipped rather than
@@ -129,20 +130,28 @@ public static class HostClosure
     }
 
     /// <summary>
-    /// Loads the host's own <c>Elsa.Persistence.EntityFramework</c>. A host without one is not a host this
-    /// tool can work against at all, and saying so names the one thing to add.
+    /// Loads the persistence assembly selected by the host. Published preview hosts may still pin the
+    /// previous identity. A failure loading the selected assembly is reported without trying another.
     /// </summary>
-    public static Assembly LoadPersistence()
+    public static Assembly LoadPersistence(HostDepsFile deps)
     {
+        var name = deps.ForAssembly(PersistenceAssemblyName) is null && deps.ForAssembly(LegacyPersistenceAssemblyName) is not null
+            ? LegacyPersistenceAssemblyName
+            : PersistenceAssemblyName;
         try
         {
-            return Assembly.Load(new AssemblyName(PersistenceAssemblyName));
+            return Assembly.Load(new AssemblyName(name));
         }
         catch (Exception failure) when (failure is FileNotFoundException or FileLoadException or BadImageFormatException)
         {
             throw WorkerRefusal.Resolution(
                 "host-persistence-missing",
-                $"This host does not carry '{PersistenceAssemblyName}', so it has no Elsa persistence policy assembly to run migration tooling through: {failure.Message}");
+                $"This host could not load '{name}', so it has no Elsa persistence policy assembly to run migration tooling through: {failure.Message}");
         }
     }
+
+    internal static string PersistenceNamespace(Assembly persistence) =>
+        string.Equals(persistence.GetName().Name, LegacyPersistenceAssemblyName, StringComparison.OrdinalIgnoreCase)
+            ? LegacyPersistenceAssemblyName
+            : PersistenceAssemblyName;
 }

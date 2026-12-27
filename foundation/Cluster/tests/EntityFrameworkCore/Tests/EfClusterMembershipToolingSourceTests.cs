@@ -4,7 +4,7 @@ using Elsa.Cluster.Core.Models;
 using Elsa.Cluster.EntityFrameworkCore.Testing;
 using Elsa.Cluster.Readability;
 using Elsa.Cluster.Testing;
-using Elsa.Persistence.EntityFramework.Tooling;
+using Elsa.Persistence.EntityFrameworkCore.Tooling;
 
 namespace Elsa.Cluster.EntityFrameworkCore.Tests;
 

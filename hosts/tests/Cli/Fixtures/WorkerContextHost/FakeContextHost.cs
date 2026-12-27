@@ -36,7 +36,7 @@ public static class FakeContextHost
         OperationCommand = null;
     }
 
-    public static Elsa.Persistence.EntityFramework.Tooling.EfToolingConfigurationContext CreateConfigurationContext(
+    public static Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingConfigurationContext CreateConfigurationContext(
         Stream request,
         CancellationToken cancellationToken)
     {
@@ -51,7 +51,7 @@ public static class FakeContextHost
     public static async Task<int> RunAsync(
         Stream request,
         Stream response,
-        Elsa.Persistence.EntityFramework.Tooling.EfToolingConfigurationContext context,
+        Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingConfigurationContext context,
         CancellationToken cancellationToken)
     {
         Interlocked.Increment(ref OperationsInvoked);

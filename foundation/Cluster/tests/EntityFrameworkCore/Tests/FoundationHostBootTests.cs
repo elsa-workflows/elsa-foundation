@@ -17,7 +17,7 @@ namespace Elsa.Cluster.EntityFrameworkCore.Tests;
 /// validates and matches those shipped shares itself.
 /// </summary>
 /// <remarks>
-/// The host carries EF Core, the four engines and <c>Elsa.Persistence.EntityFramework</c> for its opt-in cluster membership
+/// The host carries EF Core, the four engines and <c>Elsa.Persistence.EntityFrameworkCore</c> for its opt-in cluster membership
 /// (#2151), and the module binds those copies. Its feeds still offer EF Core and the Sqlite engine's closure, taken by
 /// <see cref="FoundationHostFeed"/> from the package cache that restoring this project filled, so the run needs no network
 /// and a host that acquired a second copy could; <see cref="FoundationHostClusterBootTests"/> asserts it does not.
@@ -101,10 +101,9 @@ public sealed class FoundationHostBootTests(FoundationHostFeed feed) : IAsyncLif
     }
 
     /// <summary>
-    /// #2150: the fixture's package carries its own copies of <c>Elsa.Persistence.Schema</c> and <c>Elsa.Cluster.Core</c>,
-    /// and Nuplane, which loads every assembly of a host-integrated graph unless the host's shared-assembly policy matches
-    /// it, takes both for the host's shares on the name, token and major the host declares. So the module binds the host's
-    /// copies: it finalizes at activation and its feature serves, exactly as when it carries none.
+    /// The fixture bundles the cluster, schema and EF persistence assemblies. Nuplane shares each assembly
+    /// by the name, token and major the host declares. The module binds the host's copies, finalizes at
+    /// activation and serves its feature from the feed.
     /// </summary>
     [Fact]
     public async Task A_feed_package_carrying_its_own_copies_of_shared_assemblies_binds_the_hosts_and_finalizes()

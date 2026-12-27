@@ -1,5 +1,5 @@
 using CShells.Features;
-using Elsa.Persistence.EntityFramework;
+using Elsa.Persistence.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Elsa.Cluster.Fixtures.FeedModule;

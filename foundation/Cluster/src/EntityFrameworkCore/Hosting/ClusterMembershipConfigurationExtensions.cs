@@ -1,7 +1,7 @@
 using Elsa.Cluster.Core.Exceptions;
 using Elsa.Cluster.Core.Options;
 using Elsa.Cluster.EntityFrameworkCore;
-using Elsa.Persistence.EntityFramework;
+using Elsa.Persistence.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 

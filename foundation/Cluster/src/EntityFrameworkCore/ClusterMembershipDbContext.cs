@@ -1,6 +1,6 @@
 using Elsa.Cluster.EntityFrameworkCore.Configuration;
 using Elsa.Cluster.EntityFrameworkCore.Entities;
-using Elsa.Persistence.EntityFramework;
+using Elsa.Persistence.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
 
 namespace Elsa.Cluster.EntityFrameworkCore;

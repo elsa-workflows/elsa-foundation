@@ -1,5 +1,5 @@
-using Elsa.Persistence.EntityFramework;
-using Elsa.Persistence.EntityFramework.Tooling;
+using Elsa.Persistence.EntityFrameworkCore;
+using Elsa.Persistence.EntityFrameworkCore.Tooling;
 using Elsa.Secrets.Core;
 using Elsa.Secrets.Core.Persistence;
 using Elsa.Secrets.Core.Stores;

@@ -15,7 +15,7 @@ using Elsa.Activities.Design.Persistence.Core.Services;
 using Elsa.Activities.Design.Persistence.EntityFrameworkCore.Entities;
 using Elsa.Workflows.Design.Persistence.Core.Models;
 using Elsa.Workflows.Design.Persistence.Core.Exceptions;
-using Elsa.Persistence.EntityFramework;
+using Elsa.Persistence.EntityFrameworkCore;
 using Elsa.Primitives.Exceptions;
 using Elsa.Persistence.Core.Contracts;
 using Elsa.Persistence.Core.Models;

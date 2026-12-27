@@ -12,7 +12,7 @@ using Elsa.Cluster.Readability;
 using Elsa.Foundation.DataProtection.EntityFrameworkCore;
 using Elsa.Foundation.Hosting;
 using Elsa.Modularity.Core.Contracts;
-using Elsa.Persistence.EntityFramework;
+using Elsa.Persistence.EntityFrameworkCore;
 using Elsa.Persistence.Schema.SchemaFinalization;
 using Elsa.Workbench;
 using Elsa.Foundation.Identity.OpenIddict.EntityFrameworkCore;
@@ -109,10 +109,10 @@ public sealed class HostOwnedServicesAreSharedWithShellsTests
             "Elsa.Persistence.Schema.SchemaFinalization.EfSchemaFinalizationGates"),
         Entries(
             IntentionallyPerShell + "registered as a shell initializer, so each shell runs the validation of its own container's provider bindings",
-            "Elsa.Persistence.EntityFramework.EfProviderBindingValidator"),
+            "Elsa.Persistence.EntityFrameworkCore.EfProviderBindingValidator"),
         Entries(
             IntentionallyPerShell + "holds no state; it reads the ISupersededAssemblySource every container shares",
-            "Elsa.Modularity.EntityFramework.IEfModuleAssemblySource"),
+            "Elsa.Modularity.EntityFrameworkCore.IEfModuleAssemblySource"),
         Entries(
             IntentionallyPerShell + "holds no state; each shell's permission catalog aggregates the contributors of its own container, the host's root-registered ones copied in",
             "Elsa.Foundation.Identity.Core.Authorization.IPermissionContributor"),
@@ -123,8 +123,8 @@ public sealed class HostOwnedServicesAreSharedWithShellsTests
             "Nuplane.Store.Maintenance.PackageStoreMaintenanceOptionsValidator"),
         Entries(
             "unreachable from shell code: a hosted service the host starts once, and a shell container never starts its copy (a disposable one could not be shared in any case)",
-            "Elsa.Persistence.EntityFramework.EfModuleMigrator<Elsa.Cluster.EntityFrameworkCore.ClusterMembershipDbContext>",
-            "Elsa.Persistence.EntityFramework.EfModuleMigrator<Elsa.Foundation.DataProtection.EntityFrameworkCore.DataProtectionKeysDbContext>",
+            "Elsa.Persistence.EntityFrameworkCore.EfModuleMigrator<Elsa.Cluster.EntityFrameworkCore.ClusterMembershipDbContext>",
+            "Elsa.Persistence.EntityFrameworkCore.EfModuleMigrator<Elsa.Foundation.DataProtection.EntityFrameworkCore.DataProtectionKeysDbContext>",
             "Elsa.Foundation.Identity.OpenIddict.EntityFrameworkCore.OpenIddictIdentityStoreInitializer",
             "Elsa.Workbench.Readiness.DefaultShellWarmup",
             "Elsa.Foundation.Identity.OpenIddict.EntityFrameworkCore.OpenIddictStoreMigrator"),
@@ -133,7 +133,7 @@ public sealed class HostOwnedServicesAreSharedWithShellsTests
             "Elsa.Foundation.Identity.OpenIddict.EntityFrameworkCore.OpenIddictMigrationSwitch"),
         Entries(
             IntentionallyPerShell + "each shell lists its own stores for MigrateElsaAsync; the copies of the host's say HostOwned, so a shell never migrates through them",
-            "Elsa.Persistence.EntityFramework.HostMigration.IElsaStoreMigration"),
+            "Elsa.Persistence.EntityFrameworkCore.HostMigration.IElsaStoreMigration"),
         Entries(
             UnreachableFromShells + "; these registrations support the host's reconciliation/loading route, which shells reach only through the shared adapter",
             "Nuplane.Abstractions.PackageStoreProtection.IPackageStoreAdmission",

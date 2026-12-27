@@ -31,7 +31,7 @@ ALTER DATABASE [elsa] SET ALLOW_SNAPSHOT_ISOLATION ON;
 
 Without the first one, readers and writers of the engine wait for each other. Without the second one, the engine cannot read several tables as of one moment. The database may hold other applications too, so Elsa never changes these settings. A host refuses to start when one is off or when the database does not exist, and names the commands to run. Run them while nothing else uses the database.
 
-To put Elsa's tables in a [schema of their own](../foundation/Persistence/src/EntityFramework/README.md#putting-elsa-in-its-own-schema-operator-setting), connect as a user whose default schema is that schema. A connection string cannot name a schema on SQL Server, so the host refuses a user with another default schema.
+To put Elsa's tables in a [schema of their own](../foundation/Persistence/src/EntityFrameworkCore/README.md#putting-elsa-in-its-own-schema-operator-setting), connect as a user whose default schema is that schema. A connection string cannot name a schema on SQL Server, so the host refuses a user with another default schema.
 
 ## MySQL
 

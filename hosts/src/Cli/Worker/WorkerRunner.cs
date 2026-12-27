@@ -83,10 +83,8 @@ internal static class WorkerRunner
         var name = closure.Name;
         var observation = closure.Observation;
         HostClosure.LoadHostAssembly(directory, name);
-        var persistence = HostClosure.LoadPersistence();
-        var operation = ToolingEntryPoint.BindCandidateInspection(
-            persistence.GetType("Elsa.Persistence.EntityFramework.Tooling.EfToolingHost", throwOnError: false),
-            persistence.GetType("Elsa.Persistence.EntityFramework.Tooling.EfCandidateInspectionContract", throwOnError: false));
+        var persistence = HostClosure.LoadPersistence(closure.Deps);
+        var operation = ToolingEntryPoint.ResolveCandidateInspection(persistence);
         cancellationToken.ThrowIfCancellationRequested();
         observation.VerifyUnchanged();
         return await ToolingEntryPoint.InvokeCandidateInspectionAsync(operation, name, directory, request.Candidate!, cancellationToken);
@@ -105,7 +103,7 @@ internal static class WorkerRunner
         Assembly persistence;
         try
         {
-            persistence = HostClosure.LoadPersistence();
+            persistence = HostClosure.LoadPersistence(closure.Deps);
         }
         catch (WorkerRefusal refusal) when (refusal.Code == "host-persistence-missing")
         {
@@ -127,6 +125,7 @@ internal static class WorkerRunner
     private sealed record CandidateClosureState(
         string Directory,
         string Name,
+        HostDepsFile Deps,
         CandidateClosureObservation Observation);
 
     /// <summary>Prepares one observed installed closure for either candidate lane without choosing its host API.</summary>
@@ -171,7 +170,7 @@ internal static class WorkerRunner
         if (packages.Failures.Count != 0)
             throw WorkerRefusal.Resolution("candidate-package-unavailable", "The selected host package closure could not be loaded.");
         HostClosure.Preload(deps);
-        return new(directory, name, observation);
+        return new(directory, name, deps, observation);
     }
 
     /// <summary>
@@ -202,10 +201,10 @@ internal static class WorkerRunner
             Console.Error.WriteLine($"warning: package '{failure.Key}' could not be loaded: {failure.Value}");
 
         HostClosure.Preload(deps);
-        var tooling = ToolingEntryPoint.Resolve(
-            HostClosure.LoadPersistence(),
-            deps.ForAssembly(HostClosure.PersistenceAssemblyName)?.Version,
-            ToolVersion);
+        var persistence = HostClosure.LoadPersistence(deps);
+        var persistenceName = HostClosure.PersistenceNamespace(persistence);
+        var pinnedVersion = deps.ForAssembly(persistenceName)?.Version;
+        var tooling = ToolingEntryPoint.Resolve(persistence, pinnedVersion, ToolVersion);
 
         if (request.ContextSource is not null)
         {
@@ -241,7 +240,7 @@ internal static class WorkerRunner
         if (capabilitySelection is not null && !tooling.SupportsCapabilitySelection)
         {
             throw ToolingEntryPoint.CapabilitySelectionUnsupported(
-                capabilitySelection, deps.ForAssembly(HostClosure.PersistenceAssemblyName)?.Version, ToolVersion);
+                capabilitySelection, pinnedVersion, ToolVersion, persistenceName);
         }
 
         // SQLite cannot be scripted idempotently, and that refusal belongs to the one place that owns its
@@ -341,7 +340,7 @@ internal static class WorkerRunner
 
         warnings.WriteLine(
             $"warning: this host's persistence build predates the SQLite migration lock bound, so '{HostMigrationSettingsKey}' = {bound} is not " +
-            "sent and apply waits that build's default for a SQLite migration lock; upgrade the host's Elsa.Persistence.EntityFramework to honour it.");
+            "sent and apply waits that build's default for a SQLite migration lock; upgrade the host's Elsa.Persistence.EntityFrameworkCore to honour it.");
         return null;
     }
 
