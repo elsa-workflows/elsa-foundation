@@ -950,115 +950,6 @@
       ]
     },
     {
-      "path": "engine/src/Runtime/JavaScript/Elsa.Workflows.Runtime.JavaScript.csproj",
-      "name": "Elsa.Workflows.Runtime.JavaScript",
-      "kind": "source",
-      "domain": "Elsa.Workflows",
-      "sub_domain": "Runtime.JavaScript",
-      "role": "feature/implementation",
-      "declared_target_framework": null,
-      "packable": true,
-      "package_id": "Elsa.Workflows.Runtime.JavaScript",
-      "line": "B",
-      "edges": [
-        {
-          "type": "internal",
-          "id": "Elsa.Workflows.Runtime.Core",
-          "path": "engine/src/Runtime/Core/Elsa.Workflows.Runtime.Core.csproj"
-        },
-        {
-          "type": "internal",
-          "id": "Elsa.Api.AspNetCore",
-          "path": "foundation/Api/src/AspNetCore/Elsa.Api.AspNetCore.csproj"
-        },
-        {
-          "type": "internal",
-          "id": "Elsa.Events.Core",
-          "path": "foundation/Events/src/Core/Elsa.Events.Core.csproj"
-        },
-        {
-          "type": "internal",
-          "id": "Elsa.Expressions.JavaScript.Core",
-          "path": "foundation/Expressions/src/JavaScript/Core/Elsa.Expressions.JavaScript.Core.csproj"
-        },
-        {
-          "type": "internal",
-          "id": "Elsa.Expressions.JavaScript.Rendering.Core",
-          "path": "foundation/Expressions/src/JavaScript/Rendering/Core/Elsa.Expressions.JavaScript.Rendering.Core.csproj"
-        },
-        {
-          "type": "internal",
-          "id": "Elsa.Foundation.Identity.Core",
-          "path": "foundation/Identity/src/Core/Elsa.Foundation.Identity.Core.csproj"
-        },
-        {
-          "type": "internal",
-          "id": "Elsa.Foundation.Identity",
-          "path": "foundation/Identity/src/Elsa.Foundation.Identity/Elsa.Foundation.Identity.csproj"
-        },
-        {
-          "type": "internal",
-          "id": "Elsa.Primitives",
-          "path": "foundation/Primitives/src/Primitives/Elsa.Primitives.csproj"
-        },
-        {
-          "type": "internal",
-          "id": "Elsa.Serialization.Core",
-          "path": "foundation/Serialization/src/Core/Elsa.Serialization.Core.csproj"
-        },
-        {
-          "type": "external",
-          "id": "CShells.Abstractions",
-          "version": "0.0.36"
-        },
-        {
-          "type": "external",
-          "id": "CShells.AspNetCore.Abstractions",
-          "version": "0.0.36"
-        },
-        {
-          "type": "external",
-          "id": "Elsa.Specifications.PackageManifest.Generator",
-          "version": "0.0.2"
-        },
-        {
-          "type": "external",
-          "id": "ValenceWorks.MinimalEndpoints",
-          "version": "1.0.0"
-        },
-        {
-          "type": "pinned-transitive",
-          "id": "Microsoft.Extensions.Configuration",
-          "version": "10.0.10"
-        },
-        {
-          "type": "pinned-transitive",
-          "id": "Microsoft.Extensions.Configuration.Abstractions",
-          "version": "10.0.10"
-        },
-        {
-          "type": "pinned-transitive",
-          "id": "Microsoft.Extensions.DependencyInjection.Abstractions",
-          "version": "10.0.12"
-        },
-        {
-          "type": "pinned-transitive",
-          "id": "Microsoft.Extensions.Logging.Abstractions",
-          "version": "10.0.12"
-        },
-        {
-          "type": "pinned-transitive",
-          "id": "Microsoft.Extensions.Options",
-          "version": "10.0.10"
-        },
-        {
-          "type": "pinned-transitive",
-          "id": "Microsoft.Extensions.Primitives",
-          "version": "10.0.12"
-        }
-      ]
-    },
-    {
       "path": "engine/src/Runtime/Persistence/Artifacts/EntityFrameworkCore/Elsa.Workflows.Runtime.Persistence.Artifacts.EntityFrameworkCore.csproj",
       "name": "Elsa.Workflows.Runtime.Persistence.Artifacts.EntityFrameworkCore",
       "kind": "source",
@@ -1505,15 +1396,79 @@
       ]
     },
     {
-      "path": "engine/src/Runtime/PreparedSchedules/Elsa.Workflows.Runtime.PreparedSchedules.csproj",
-      "name": "Elsa.Workflows.Runtime.PreparedSchedules",
+      "path": "engine/src/Runtime/Publications/Elsa.Workflows.Runtime.Publications.csproj",
+      "name": "Elsa.Workflows.Runtime.Publications",
       "kind": "source",
       "domain": "Elsa.Workflows",
-      "sub_domain": "Runtime.PreparedSchedules",
+      "sub_domain": "Runtime.Publications",
       "role": "feature/implementation",
       "declared_target_framework": null,
       "packable": true,
-      "package_id": "Elsa.Workflows.Runtime.PreparedSchedules",
+      "package_id": "Elsa.Workflows.Runtime.Publications",
+      "line": "B",
+      "edges": [
+        {
+          "type": "internal",
+          "id": "Elsa.Activities.Contracts",
+          "path": "engine/src/Activities/Contracts/Elsa.Activities.Contracts.csproj"
+        },
+        {
+          "type": "internal",
+          "id": "Elsa.Workflows.Runtime.Core",
+          "path": "engine/src/Runtime/Core/Elsa.Workflows.Runtime.Core.csproj"
+        },
+        {
+          "type": "external",
+          "id": "CShells.Abstractions",
+          "version": "0.0.36"
+        },
+        {
+          "type": "external",
+          "id": "Elsa.Specifications.PackageManifest.Generator",
+          "version": "0.0.2"
+        },
+        {
+          "type": "external",
+          "id": "Microsoft.Extensions.Logging.Abstractions",
+          "version": "10.0.12"
+        },
+        {
+          "type": "external",
+          "id": "Microsoft.Extensions.Options",
+          "version": "10.0.10"
+        },
+        {
+          "type": "pinned-transitive",
+          "id": "Microsoft.Extensions.Configuration",
+          "version": "10.0.10"
+        },
+        {
+          "type": "pinned-transitive",
+          "id": "Microsoft.Extensions.Configuration.Abstractions",
+          "version": "10.0.10"
+        },
+        {
+          "type": "pinned-transitive",
+          "id": "Microsoft.Extensions.DependencyInjection.Abstractions",
+          "version": "10.0.12"
+        },
+        {
+          "type": "pinned-transitive",
+          "id": "Microsoft.Extensions.Primitives",
+          "version": "10.0.12"
+        }
+      ]
+    },
+    {
+      "path": "engine/src/Runtime/StandaloneTriggers/Elsa.Workflows.Runtime.StandaloneTriggers.csproj",
+      "name": "Elsa.Workflows.Runtime.StandaloneTriggers",
+      "kind": "source",
+      "domain": "Elsa.Workflows",
+      "sub_domain": "Runtime.StandaloneTriggers",
+      "role": "feature/implementation",
+      "declared_target_framework": null,
+      "packable": true,
+      "package_id": "Elsa.Workflows.Runtime.StandaloneTriggers",
       "line": "B",
       "edges": [
         {
@@ -1570,70 +1525,6 @@
           "type": "pinned-transitive",
           "id": "Microsoft.Extensions.Configuration.Abstractions",
           "version": "10.0.10"
-        },
-        {
-          "type": "pinned-transitive",
-          "id": "Microsoft.Extensions.Primitives",
-          "version": "10.0.12"
-        }
-      ]
-    },
-    {
-      "path": "engine/src/Runtime/Publications/Elsa.Workflows.Runtime.Publications.csproj",
-      "name": "Elsa.Workflows.Runtime.Publications",
-      "kind": "source",
-      "domain": "Elsa.Workflows",
-      "sub_domain": "Runtime.Publications",
-      "role": "feature/implementation",
-      "declared_target_framework": null,
-      "packable": true,
-      "package_id": "Elsa.Workflows.Runtime.Publications",
-      "line": "B",
-      "edges": [
-        {
-          "type": "internal",
-          "id": "Elsa.Activities.Contracts",
-          "path": "engine/src/Activities/Contracts/Elsa.Activities.Contracts.csproj"
-        },
-        {
-          "type": "internal",
-          "id": "Elsa.Workflows.Runtime.Core",
-          "path": "engine/src/Runtime/Core/Elsa.Workflows.Runtime.Core.csproj"
-        },
-        {
-          "type": "external",
-          "id": "CShells.Abstractions",
-          "version": "0.0.36"
-        },
-        {
-          "type": "external",
-          "id": "Elsa.Specifications.PackageManifest.Generator",
-          "version": "0.0.2"
-        },
-        {
-          "type": "external",
-          "id": "Microsoft.Extensions.Logging.Abstractions",
-          "version": "10.0.12"
-        },
-        {
-          "type": "external",
-          "id": "Microsoft.Extensions.Options",
-          "version": "10.0.10"
-        },
-        {
-          "type": "pinned-transitive",
-          "id": "Microsoft.Extensions.Configuration",
-          "version": "10.0.10"
-        },
-        {
-          "type": "pinned-transitive",
-          "id": "Microsoft.Extensions.Configuration.Abstractions",
-          "version": "10.0.10"
-        },
-        {
-          "type": "pinned-transitive",
-          "id": "Microsoft.Extensions.DependencyInjection.Abstractions",
-          "version": "10.0.12"
         },
         {
           "type": "pinned-transitive",
@@ -1766,11 +1657,11 @@
       ]
     },
     {
-      "path": "engine/tests/Hosting/TestSupport/Elsa.Workflows.Engine.Hosting.TestSupport.csproj",
-      "name": "Elsa.Workflows.Engine.Hosting.TestSupport",
+      "path": "engine/tests/Hosting/Testing/Elsa.Workflows.Engine.Hosting.Testing.csproj",
+      "name": "Elsa.Workflows.Engine.Hosting.Testing",
       "kind": "test",
       "domain": "Elsa.Workflows",
-      "sub_domain": "Engine.Hosting.TestSupport",
+      "sub_domain": "Engine.Hosting.Testing",
       "role": "test",
       "declared_target_framework": null,
       "packable": false,
@@ -1784,8 +1675,8 @@
         },
         {
           "type": "internal",
-          "id": "Elsa.Workflows.Runtime.PreparedSchedules",
-          "path": "engine/src/Runtime/PreparedSchedules/Elsa.Workflows.Runtime.PreparedSchedules.csproj"
+          "id": "Elsa.Workflows.Runtime.StandaloneTriggers",
+          "path": "engine/src/Runtime/StandaloneTriggers/Elsa.Workflows.Runtime.StandaloneTriggers.csproj"
         },
         {
           "type": "internal",
@@ -1873,13 +1764,13 @@
         },
         {
           "type": "internal",
-          "id": "Elsa.Workflows.Runtime.PreparedSchedules",
-          "path": "engine/src/Runtime/PreparedSchedules/Elsa.Workflows.Runtime.PreparedSchedules.csproj"
+          "id": "Elsa.Workflows.Runtime.Publications",
+          "path": "engine/src/Runtime/Publications/Elsa.Workflows.Runtime.Publications.csproj"
         },
         {
           "type": "internal",
-          "id": "Elsa.Workflows.Runtime.Publications",
-          "path": "engine/src/Runtime/Publications/Elsa.Workflows.Runtime.Publications.csproj"
+          "id": "Elsa.Workflows.Runtime.StandaloneTriggers",
+          "path": "engine/src/Runtime/StandaloneTriggers/Elsa.Workflows.Runtime.StandaloneTriggers.csproj"
         },
         {
           "type": "internal",
@@ -1888,13 +1779,13 @@
         },
         {
           "type": "internal",
-          "id": "Elsa.Workflows.Engine.Hosting.TestSupport",
-          "path": "engine/tests/Hosting/TestSupport/Elsa.Workflows.Engine.Hosting.TestSupport.csproj"
+          "id": "Elsa.Workflows.Engine.Hosting.Testing",
+          "path": "engine/tests/Hosting/Testing/Elsa.Workflows.Engine.Hosting.Testing.csproj"
         },
         {
           "type": "internal",
-          "id": "Elsa.Workflows.Engine.TestSupport",
-          "path": "engine/tests/TestSupport/Elsa.Workflows.Engine.TestSupport.csproj"
+          "id": "Elsa.Workflows.Engine.Testing",
+          "path": "engine/tests/Testing/Elsa.Workflows.Engine.Testing.csproj"
         },
         {
           "type": "internal",
@@ -2127,8 +2018,8 @@
         },
         {
           "type": "internal",
-          "id": "Elsa.Workflows.Engine.Hosting.TestSupport",
-          "path": "engine/tests/Hosting/TestSupport/Elsa.Workflows.Engine.Hosting.TestSupport.csproj"
+          "id": "Elsa.Workflows.Engine.Hosting.Testing",
+          "path": "engine/tests/Hosting/Testing/Elsa.Workflows.Engine.Hosting.Testing.csproj"
         },
         {
           "type": "internal",
@@ -2147,13 +2038,13 @@
         },
         {
           "type": "internal",
-          "id": "Elsa.Workflows.Engine.Persistence.InMemory",
-          "path": "engine/tests/Persistence/InMemory/Elsa.Workflows.Engine.Persistence.InMemory.csproj"
+          "id": "Elsa.Workflows.Engine.Persistence.InMemory.Testing",
+          "path": "engine/tests/Persistence/InMemory.Testing/Elsa.Workflows.Engine.Persistence.InMemory.Testing.csproj"
         },
         {
           "type": "internal",
-          "id": "Elsa.Workflows.Engine.TestSupport",
-          "path": "engine/tests/TestSupport/Elsa.Workflows.Engine.TestSupport.csproj"
+          "id": "Elsa.Workflows.Engine.Testing",
+          "path": "engine/tests/Testing/Elsa.Workflows.Engine.Testing.csproj"
         },
         {
           "type": "internal",
@@ -2186,8 +2077,8 @@
         },
         {
           "type": "internal",
-          "id": "Elsa.Workflows.Engine.Persistence.InMemory",
-          "path": "engine/tests/Persistence/InMemory/Elsa.Workflows.Engine.Persistence.InMemory.csproj"
+          "id": "Elsa.Workflows.Engine.Persistence.InMemory.Testing",
+          "path": "engine/tests/Persistence/InMemory.Testing/Elsa.Workflows.Engine.Persistence.InMemory.Testing.csproj"
         },
         {
           "type": "internal",
@@ -2196,8 +2087,8 @@
         },
         {
           "type": "internal",
-          "id": "Elsa.Workflows.Engine.TestSupport",
-          "path": "engine/tests/TestSupport/Elsa.Workflows.Engine.TestSupport.csproj"
+          "id": "Elsa.Workflows.Engine.Testing",
+          "path": "engine/tests/Testing/Elsa.Workflows.Engine.Testing.csproj"
         }
       ]
     },
@@ -2249,8 +2140,8 @@
         },
         {
           "type": "internal",
-          "id": "Elsa.Workflows.Engine.Persistence.InMemory",
-          "path": "engine/tests/Persistence/InMemory/Elsa.Workflows.Engine.Persistence.InMemory.csproj"
+          "id": "Elsa.Workflows.Engine.Persistence.InMemory.Testing",
+          "path": "engine/tests/Persistence/InMemory.Testing/Elsa.Workflows.Engine.Persistence.InMemory.Testing.csproj"
         },
         {
           "type": "external",
@@ -2307,8 +2198,8 @@
         },
         {
           "type": "internal",
-          "id": "Elsa.Workflows.Engine.Hosting.TestSupport",
-          "path": "engine/tests/Hosting/TestSupport/Elsa.Workflows.Engine.Hosting.TestSupport.csproj"
+          "id": "Elsa.Workflows.Engine.Hosting.Testing",
+          "path": "engine/tests/Hosting/Testing/Elsa.Workflows.Engine.Hosting.Testing.csproj"
         },
         {
           "type": "internal",
@@ -2375,8 +2266,8 @@
         },
         {
           "type": "internal",
-          "id": "Elsa.Workflows.Engine.TestSupport",
-          "path": "engine/tests/TestSupport/Elsa.Workflows.Engine.TestSupport.csproj"
+          "id": "Elsa.Workflows.Engine.Testing",
+          "path": "engine/tests/Testing/Elsa.Workflows.Engine.Testing.csproj"
         }
       ]
     },
@@ -2424,11 +2315,11 @@
       ]
     },
     {
-      "path": "engine/tests/Persistence/InMemory/Elsa.Workflows.Engine.Persistence.InMemory.csproj",
-      "name": "Elsa.Workflows.Engine.Persistence.InMemory",
+      "path": "engine/tests/Persistence/InMemory.Testing/Elsa.Workflows.Engine.Persistence.InMemory.Testing.csproj",
+      "name": "Elsa.Workflows.Engine.Persistence.InMemory.Testing",
       "kind": "test",
       "domain": "Elsa.Workflows",
-      "sub_domain": "Engine.Persistence.InMemory",
+      "sub_domain": "Engine.Persistence.InMemory.Testing",
       "role": "test",
       "declared_target_framework": null,
       "packable": false,
@@ -2901,13 +2792,13 @@
         },
         {
           "type": "internal",
-          "id": "Elsa.Workflows.Runtime.PreparedSchedules",
-          "path": "engine/src/Runtime/PreparedSchedules/Elsa.Workflows.Runtime.PreparedSchedules.csproj"
+          "id": "Elsa.Workflows.Runtime.Publications",
+          "path": "engine/src/Runtime/Publications/Elsa.Workflows.Runtime.Publications.csproj"
         },
         {
           "type": "internal",
-          "id": "Elsa.Workflows.Runtime.Publications",
-          "path": "engine/src/Runtime/Publications/Elsa.Workflows.Runtime.Publications.csproj"
+          "id": "Elsa.Workflows.Runtime.StandaloneTriggers",
+          "path": "engine/src/Runtime/StandaloneTriggers/Elsa.Workflows.Runtime.StandaloneTriggers.csproj"
         },
         {
           "type": "external",
@@ -3073,8 +2964,8 @@
         },
         {
           "type": "internal",
-          "id": "Elsa.Workflows.Engine.Persistence.InMemory",
-          "path": "engine/tests/Persistence/InMemory/Elsa.Workflows.Engine.Persistence.InMemory.csproj"
+          "id": "Elsa.Workflows.Engine.Persistence.InMemory.Testing",
+          "path": "engine/tests/Persistence/InMemory.Testing/Elsa.Workflows.Engine.Persistence.InMemory.Testing.csproj"
         },
         {
           "type": "internal",
@@ -3083,8 +2974,8 @@
         },
         {
           "type": "internal",
-          "id": "Elsa.Workflows.Engine.TestSupport",
-          "path": "engine/tests/TestSupport/Elsa.Workflows.Engine.TestSupport.csproj"
+          "id": "Elsa.Workflows.Engine.Testing",
+          "path": "engine/tests/Testing/Elsa.Workflows.Engine.Testing.csproj"
         },
         {
           "type": "internal",
@@ -3094,11 +2985,11 @@
       ]
     },
     {
-      "path": "engine/tests/TestSupport/Elsa.Workflows.Engine.TestSupport.csproj",
-      "name": "Elsa.Workflows.Engine.TestSupport",
+      "path": "engine/tests/Testing/Elsa.Workflows.Engine.Testing.csproj",
+      "name": "Elsa.Workflows.Engine.Testing",
       "kind": "test",
       "domain": "Elsa.Workflows",
-      "sub_domain": "Engine.TestSupport",
+      "sub_domain": "Engine.Testing",
       "role": "test",
       "declared_target_framework": null,
       "packable": false,
@@ -9034,11 +8925,6 @@
         },
         {
           "type": "internal",
-          "id": "Elsa.Workflows.Runtime.JavaScript",
-          "path": "engine/src/Runtime/JavaScript/Elsa.Workflows.Runtime.JavaScript.csproj"
-        },
-        {
-          "type": "internal",
           "id": "Elsa.Workflows.Runtime.Persistence.Artifacts.EntityFrameworkCore",
           "path": "engine/src/Runtime/Persistence/Artifacts/EntityFrameworkCore/Elsa.Workflows.Runtime.Persistence.Artifacts.EntityFrameworkCore.csproj"
         },
@@ -9054,8 +8940,8 @@
         },
         {
           "type": "internal",
-          "id": "Elsa.Workflows.Runtime.PreparedSchedules",
-          "path": "engine/src/Runtime/PreparedSchedules/Elsa.Workflows.Runtime.PreparedSchedules.csproj"
+          "id": "Elsa.Workflows.Runtime.StandaloneTriggers",
+          "path": "engine/src/Runtime/StandaloneTriggers/Elsa.Workflows.Runtime.StandaloneTriggers.csproj"
         },
         {
           "type": "internal",
@@ -9319,6 +9205,11 @@
         },
         {
           "type": "internal",
+          "id": "Elsa.Workflows.Runtime.Api.JavaScript",
+          "path": "modules/Workflows/src/Runtime/Api/JavaScript/Elsa.Workflows.Runtime.Api.JavaScript.csproj"
+        },
+        {
+          "type": "internal",
           "id": "Elsa.Workflows.Runtime.Api.StandaloneTriggers",
           "path": "modules/Workflows/src/Runtime/Api/StandaloneTriggers/Elsa.Workflows.Runtime.Api.StandaloneTriggers.csproj"
         },
@@ -9368,11 +9259,6 @@
         },
         {
           "type": "internal",
-          "id": "Elsa.Workflows.Runtime.JavaScript",
-          "path": "engine/src/Runtime/JavaScript/Elsa.Workflows.Runtime.JavaScript.csproj"
-        },
-        {
-          "type": "internal",
           "id": "Elsa.Workflows.Runtime.Persistence.Artifacts.EntityFrameworkCore",
           "path": "engine/src/Runtime/Persistence/Artifacts/EntityFrameworkCore/Elsa.Workflows.Runtime.Persistence.Artifacts.EntityFrameworkCore.csproj"
         },
@@ -9388,8 +9274,8 @@
         },
         {
           "type": "internal",
-          "id": "Elsa.Workflows.Runtime.PreparedSchedules",
-          "path": "engine/src/Runtime/PreparedSchedules/Elsa.Workflows.Runtime.PreparedSchedules.csproj"
+          "id": "Elsa.Workflows.Runtime.StandaloneTriggers",
+          "path": "engine/src/Runtime/StandaloneTriggers/Elsa.Workflows.Runtime.StandaloneTriggers.csproj"
         },
         {
           "type": "internal",
@@ -10003,6 +9889,11 @@
         },
         {
           "type": "internal",
+          "id": "Elsa.Workflows.Runtime.Api.JavaScript",
+          "path": "modules/Workflows/src/Runtime/Api/JavaScript/Elsa.Workflows.Runtime.Api.JavaScript.csproj"
+        },
+        {
+          "type": "internal",
           "id": "Elsa.Workflows.Runtime.Api.StandaloneTriggers",
           "path": "modules/Workflows/src/Runtime/Api/StandaloneTriggers/Elsa.Workflows.Runtime.Api.StandaloneTriggers.csproj"
         },
@@ -10321,8 +10212,8 @@
         },
         {
           "type": "internal",
-          "id": "Elsa.Workflows.Runtime.PreparedSchedules",
-          "path": "engine/src/Runtime/PreparedSchedules/Elsa.Workflows.Runtime.PreparedSchedules.csproj"
+          "id": "Elsa.Workflows.Runtime.StandaloneTriggers",
+          "path": "engine/src/Runtime/StandaloneTriggers/Elsa.Workflows.Runtime.StandaloneTriggers.csproj"
         },
         {
           "type": "internal",
@@ -15059,8 +14950,8 @@
         },
         {
           "type": "internal",
-          "id": "Elsa.Workflows.Runtime.PreparedSchedules",
-          "path": "engine/src/Runtime/PreparedSchedules/Elsa.Workflows.Runtime.PreparedSchedules.csproj"
+          "id": "Elsa.Workflows.Runtime.StandaloneTriggers",
+          "path": "engine/src/Runtime/StandaloneTriggers/Elsa.Workflows.Runtime.StandaloneTriggers.csproj"
         },
         {
           "type": "internal",
@@ -20277,8 +20168,8 @@
         },
         {
           "type": "internal",
-          "id": "Elsa.Workflows.Runtime.PreparedSchedules",
-          "path": "engine/src/Runtime/PreparedSchedules/Elsa.Workflows.Runtime.PreparedSchedules.csproj"
+          "id": "Elsa.Workflows.Runtime.StandaloneTriggers",
+          "path": "engine/src/Runtime/StandaloneTriggers/Elsa.Workflows.Runtime.StandaloneTriggers.csproj"
         },
         {
           "type": "internal",
@@ -26590,6 +26481,115 @@
       ]
     },
     {
+      "path": "modules/Workflows/src/Runtime/Api/JavaScript/Elsa.Workflows.Runtime.Api.JavaScript.csproj",
+      "name": "Elsa.Workflows.Runtime.Api.JavaScript",
+      "kind": "source",
+      "domain": "Elsa.Workflows",
+      "sub_domain": "Runtime.Api.JavaScript",
+      "role": "feature/implementation",
+      "declared_target_framework": null,
+      "packable": true,
+      "package_id": "Elsa.Workflows.Runtime.Api.JavaScript",
+      "line": "B",
+      "edges": [
+        {
+          "type": "internal",
+          "id": "Elsa.Workflows.Runtime.Core",
+          "path": "engine/src/Runtime/Core/Elsa.Workflows.Runtime.Core.csproj"
+        },
+        {
+          "type": "internal",
+          "id": "Elsa.Api.AspNetCore",
+          "path": "foundation/Api/src/AspNetCore/Elsa.Api.AspNetCore.csproj"
+        },
+        {
+          "type": "internal",
+          "id": "Elsa.Events.Core",
+          "path": "foundation/Events/src/Core/Elsa.Events.Core.csproj"
+        },
+        {
+          "type": "internal",
+          "id": "Elsa.Expressions.JavaScript.Core",
+          "path": "foundation/Expressions/src/JavaScript/Core/Elsa.Expressions.JavaScript.Core.csproj"
+        },
+        {
+          "type": "internal",
+          "id": "Elsa.Expressions.JavaScript.Rendering.Core",
+          "path": "foundation/Expressions/src/JavaScript/Rendering/Core/Elsa.Expressions.JavaScript.Rendering.Core.csproj"
+        },
+        {
+          "type": "internal",
+          "id": "Elsa.Foundation.Identity.Core",
+          "path": "foundation/Identity/src/Core/Elsa.Foundation.Identity.Core.csproj"
+        },
+        {
+          "type": "internal",
+          "id": "Elsa.Foundation.Identity",
+          "path": "foundation/Identity/src/Elsa.Foundation.Identity/Elsa.Foundation.Identity.csproj"
+        },
+        {
+          "type": "internal",
+          "id": "Elsa.Primitives",
+          "path": "foundation/Primitives/src/Primitives/Elsa.Primitives.csproj"
+        },
+        {
+          "type": "internal",
+          "id": "Elsa.Serialization.Core",
+          "path": "foundation/Serialization/src/Core/Elsa.Serialization.Core.csproj"
+        },
+        {
+          "type": "external",
+          "id": "CShells.Abstractions",
+          "version": "0.0.36"
+        },
+        {
+          "type": "external",
+          "id": "CShells.AspNetCore.Abstractions",
+          "version": "0.0.36"
+        },
+        {
+          "type": "external",
+          "id": "Elsa.Specifications.PackageManifest.Generator",
+          "version": "0.0.2"
+        },
+        {
+          "type": "external",
+          "id": "ValenceWorks.MinimalEndpoints",
+          "version": "1.0.0"
+        },
+        {
+          "type": "pinned-transitive",
+          "id": "Microsoft.Extensions.Configuration",
+          "version": "10.0.10"
+        },
+        {
+          "type": "pinned-transitive",
+          "id": "Microsoft.Extensions.Configuration.Abstractions",
+          "version": "10.0.10"
+        },
+        {
+          "type": "pinned-transitive",
+          "id": "Microsoft.Extensions.DependencyInjection.Abstractions",
+          "version": "10.0.12"
+        },
+        {
+          "type": "pinned-transitive",
+          "id": "Microsoft.Extensions.Logging.Abstractions",
+          "version": "10.0.12"
+        },
+        {
+          "type": "pinned-transitive",
+          "id": "Microsoft.Extensions.Options",
+          "version": "10.0.10"
+        },
+        {
+          "type": "pinned-transitive",
+          "id": "Microsoft.Extensions.Primitives",
+          "version": "10.0.12"
+        }
+      ]
+    },
+    {
       "path": "modules/Workflows/src/Runtime/Api/StandaloneTriggers/Elsa.Workflows.Runtime.Api.StandaloneTriggers.csproj",
       "name": "Elsa.Workflows.Runtime.Api.StandaloneTriggers",
       "kind": "source",
@@ -27565,8 +27565,8 @@
         },
         {
           "type": "internal",
-          "id": "Elsa.Workflows.Runtime.PreparedSchedules",
-          "path": "engine/src/Runtime/PreparedSchedules/Elsa.Workflows.Runtime.PreparedSchedules.csproj"
+          "id": "Elsa.Workflows.Runtime.StandaloneTriggers",
+          "path": "engine/src/Runtime/StandaloneTriggers/Elsa.Workflows.Runtime.StandaloneTriggers.csproj"
         },
         {
           "type": "internal",
@@ -28063,23 +28063,18 @@
         },
         {
           "type": "internal",
-          "id": "Elsa.Workflows.Runtime.JavaScript",
-          "path": "engine/src/Runtime/JavaScript/Elsa.Workflows.Runtime.JavaScript.csproj"
-        },
-        {
-          "type": "internal",
           "id": "Elsa.Workflows.Runtime.Persistence.Standalone.EntityFrameworkCore",
           "path": "engine/src/Runtime/Persistence/Standalone/EntityFrameworkCore/Elsa.Workflows.Runtime.Persistence.Standalone.EntityFrameworkCore.csproj"
         },
         {
           "type": "internal",
-          "id": "Elsa.Workflows.Runtime.PreparedSchedules",
-          "path": "engine/src/Runtime/PreparedSchedules/Elsa.Workflows.Runtime.PreparedSchedules.csproj"
+          "id": "Elsa.Workflows.Runtime.Publications",
+          "path": "engine/src/Runtime/Publications/Elsa.Workflows.Runtime.Publications.csproj"
         },
         {
           "type": "internal",
-          "id": "Elsa.Workflows.Runtime.Publications",
-          "path": "engine/src/Runtime/Publications/Elsa.Workflows.Runtime.Publications.csproj"
+          "id": "Elsa.Workflows.Runtime.StandaloneTriggers",
+          "path": "engine/src/Runtime/StandaloneTriggers/Elsa.Workflows.Runtime.StandaloneTriggers.csproj"
         },
         {
           "type": "internal",
@@ -28795,6 +28790,11 @@
           "type": "internal",
           "id": "Elsa.Workflows.Runtime.Api",
           "path": "modules/Workflows/src/Runtime/Api/Elsa.Workflows.Runtime.Api/Elsa.Workflows.Runtime.Api.csproj"
+        },
+        {
+          "type": "internal",
+          "id": "Elsa.Workflows.Runtime.Api.JavaScript",
+          "path": "modules/Workflows/src/Runtime/Api/JavaScript/Elsa.Workflows.Runtime.Api.JavaScript.csproj"
         },
         {
           "type": "internal",
