@@ -90,7 +90,7 @@ public sealed partial class EfStore
         string MarkEpoch() => c.Shared("epoch", () => epochs.Count == 1 ? c.P<MessageEntity>("Seen", batch.Epoch)
             : dialect.EpochOfPartition(c, [.. epochs]));
 
-        var rows = new RowGroups(dialect, db.Model);
+        var rows = new RowGroups(dialect, db.Model, PlaybackBatch.Write);
 
         // Every row goes to its group (RowGroups: the order, and one statement over one row set per group), written to the
         // command when the batch is gathered.

@@ -82,6 +82,7 @@ internal static partial class PlaybackChecks
 
     internal static async Task<int> RunWriterParityAsync(bool server)
     {
+        CheckProjectionBoundary();
         using var deadline = new CancellationTokenSource(TimeSpan.FromMinutes(4));
         var token = deadline.Token;
         const string node = "playback-parity";

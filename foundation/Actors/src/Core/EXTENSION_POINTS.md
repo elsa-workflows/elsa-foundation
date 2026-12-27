@@ -35,17 +35,24 @@ Both SQLite and server providers use this entry point.
 ### Provider mappings
 
 These are synchronous provider extensions *(Core — Elsa.Actors.Core)*. There is no fan-in event.
-The provider selects exactly one mapper by actor key and contribution type.
+The provider selects exactly one mapper by actor key and contribution type. The composed store also projects its journal.
 
 - [`IActorContributionMapper<T>`](Contributions.cs) maps one contribution through
   `void Map(T data, ActorContributionContext context, IActorRowStager rows)`. The provider supplies the tenant,
   exact reference, revision, store time and one-based ordinal for that contribution type.
   [`EfStore.BindWorkerNode`](../../../../engine/src/Persistence/EntityFrameworkCore/EfStore.RootWorker.cs)
   selects each declared type through `WorkflowMappers` and `ContributionMapper.For<T, TRow>`. `ContributionBindings.Stage` dispatches the call.
+- [`IActorJournalProjector`](Contributions.cs) receives one `ActorJournalRow` at a time in append order through
+  `void Project(ActorJournalRow journal, IActorRowStager rows)`. The entry count includes gaps.
+  The provider binds the stager to the assigned journal address before each call. The projector sees the
+  original entry slots and cannot read or change the storage address.
+  [`EfStore.CommitOwnedAsync`](../../../../engine/src/Persistence/EntityFrameworkCore/EfStore.Owned.cs)
+  passes `PlaybackBatch.Write` to `RowGroups`. The batch uses a fixed `WorkflowJournalProjector` and adds
+  its staged playback rows to the same set-based command as the journal insert.
 - [`IActorRowStager`](Contributions.cs) accepts a registered row through
-  `void Stage<TRow>(TRow row) where TRow : notnull`. `ContributionMapper.Map` creates a stager for the registered
-  row type on each call. Only the calling thread can stage rows, and returning or throwing closes the stager.
-  `EfStore.StageContributions` adds the rows to the actor's current EF context. Only the provider can save or commit.
+  `void Stage<TRow>(TRow row) where TRow : notnull`. Each mapper or projector call gets a fresh stager.
+  Only the calling thread can stage rows, and returning or throwing closes the stager.
+  For contribution mappers, `EfStore.StageContributions` adds the rows to the actor's current EF context. Only the provider can save or commit.
 
 **Known implementations**
 
@@ -58,7 +65,10 @@ The provider selects exactly one mapper by actor key and contribution type.
 - [`InMemoryStore.RecordedValueMapper`](../../../../engine/src/Elsa.Workflows.Engine/Durable/InMemoryStore.RecordedValues.cs)
   *(cross-domain)* stages immutable recorded values for the reference store. `ActorAdapter` registers it through
   `InMemoryStore.BindContributions` for actors that declare recorded values.
-- [`ContributionMapper.Rows`](../../../../engine/src/Elsa.Workflows.Engine/Durable/ContributionBindings.cs)
+- [`WorkflowJournalProjector`](../../../../engine/src/Persistence/EntityFrameworkCore/WorkflowJournalProjector.cs)
+  *(cross-domain)* classifies workflow observations and gaps. [`PlaybackBatch`](../../../../engine/src/Persistence/EntityFrameworkCore/PlaybackBatch.cs)
+  stages them in the provider's existing command.
+- [`ActorRowStager`](../../../../engine/src/Elsa.Workflows.Engine/Durable/ContributionBindings.cs)
   *(cross-domain)* implements the restricted row stager.
 
 ## Events

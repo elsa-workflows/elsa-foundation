@@ -23,8 +23,8 @@ the hosts and the partition balancing are internal. The stores in this repositor
 
 ## Cross-domain contributions
 
-`ContributionMapper.Rows` implements `IActorRowStager` from [Elsa.Actors.Core](https://github.com/elsa-workflows/elsa-foundation/blob/main/foundation/Actors/src/Core/EXTENSION_POINTS.md#provider-mappings).
-It accepts the registered row type only on the thread running the mapper and closes when the call ends.
+`ActorRowStager` implements `IActorRowStager` from [Elsa.Actors.Core](https://github.com/elsa-workflows/elsa-foundation/blob/main/foundation/Actors/src/Core/EXTENSION_POINTS.md#provider-mappings).
+It accepts registered row types only on the thread running the mapper or projector and closes when the call ends.
 
 The reference store registers `InMemoryStore.RecordedValueMapper` for `ActorValueRecord` and
 `InMemoryStore.WorkflowOutputMapper` for `WorkflowOutputProjection` according to the declared types

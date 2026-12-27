@@ -37,6 +37,19 @@ Elsa.Actors.Core.ActorHeader.Type.get -> string!
 Elsa.Actors.Core.ActorHeader.Type.init -> void
 Elsa.Actors.Core.ActorHeader.TypeData.get -> string!
 Elsa.Actors.Core.ActorHeader.TypeData.init -> void
+Elsa.Actors.Core.ActorJournalRow
+Elsa.Actors.Core.ActorJournalRow.Actor.get -> string!
+Elsa.Actors.Core.ActorJournalRow.Actor.init -> void
+Elsa.Actors.Core.ActorJournalRow.ActorJournalRow() -> void
+Elsa.Actors.Core.ActorJournalRow.ActorJournalRow(string! Actor, long Revision, string! Entries, long EntryCount) -> void
+Elsa.Actors.Core.ActorJournalRow.Deconstruct(out string! Actor, out long Revision, out string! Entries, out long EntryCount) -> void
+Elsa.Actors.Core.ActorJournalRow.Entries.get -> string!
+Elsa.Actors.Core.ActorJournalRow.Entries.init -> void
+Elsa.Actors.Core.ActorJournalRow.EntryCount.get -> long
+Elsa.Actors.Core.ActorJournalRow.EntryCount.init -> void
+Elsa.Actors.Core.ActorJournalRow.Equals(Elsa.Actors.Core.ActorJournalRow other) -> bool
+Elsa.Actors.Core.ActorJournalRow.Revision.get -> long
+Elsa.Actors.Core.ActorJournalRow.Revision.init -> void
 Elsa.Actors.Core.ActorLifecycle
 Elsa.Actors.Core.ActorLifecycle.Migrated = 0 -> Elsa.Actors.Core.ActorLifecycle
 Elsa.Actors.Core.ActorRef
@@ -96,6 +109,8 @@ Elsa.Actors.Core.IActorContributionSink
 Elsa.Actors.Core.IActorContributionSink.Add<T>(T data) -> void
 Elsa.Actors.Core.IActorContributions
 Elsa.Actors.Core.IActorContributions.ContributionTypes.get -> System.Collections.Generic.IReadOnlyList<System.Type!>!
+Elsa.Actors.Core.IActorJournalProjector
+Elsa.Actors.Core.IActorJournalProjector.Project(Elsa.Actors.Core.ActorJournalRow journal, Elsa.Actors.Core.IActorRowStager! rows) -> void
 Elsa.Actors.Core.IActorRowStager
 Elsa.Actors.Core.IActorRowStager.Stage<TRow>(TRow row) -> void
 Elsa.Actors.Core.IActorTerminalDeletionGuard
@@ -269,6 +284,7 @@ override Elsa.Actors.Core.ActorContributionContext.GetHashCode() -> int
 override Elsa.Actors.Core.ActorHeader.Equals(object? obj) -> bool
 override Elsa.Actors.Core.ActorHeader.GetHashCode() -> int
 override Elsa.Actors.Core.ActorHeader.ToString() -> string!
+override Elsa.Actors.Core.ActorJournalRow.GetHashCode() -> int
 override Elsa.Actors.Core.ActorRef.GetHashCode() -> int
 override Elsa.Actors.Core.ActorRef.ToString() -> string!
 override Elsa.Actors.Core.ActorStartSettings.GetHashCode() -> int
@@ -306,6 +322,8 @@ static Elsa.Actors.Core.ActorContributionContext.operator !=(Elsa.Actors.Core.Ac
 static Elsa.Actors.Core.ActorContributionContext.operator ==(Elsa.Actors.Core.ActorContributionContext left, Elsa.Actors.Core.ActorContributionContext right) -> bool
 static Elsa.Actors.Core.ActorHeader.operator !=(Elsa.Actors.Core.ActorHeader? left, Elsa.Actors.Core.ActorHeader? right) -> bool
 static Elsa.Actors.Core.ActorHeader.operator ==(Elsa.Actors.Core.ActorHeader? left, Elsa.Actors.Core.ActorHeader? right) -> bool
+static Elsa.Actors.Core.ActorJournalRow.operator !=(Elsa.Actors.Core.ActorJournalRow left, Elsa.Actors.Core.ActorJournalRow right) -> bool
+static Elsa.Actors.Core.ActorJournalRow.operator ==(Elsa.Actors.Core.ActorJournalRow left, Elsa.Actors.Core.ActorJournalRow right) -> bool
 static Elsa.Actors.Core.ActorRef.operator !=(Elsa.Actors.Core.ActorRef left, Elsa.Actors.Core.ActorRef right) -> bool
 static Elsa.Actors.Core.ActorRef.operator ==(Elsa.Actors.Core.ActorRef left, Elsa.Actors.Core.ActorRef right) -> bool
 static Elsa.Actors.Core.ActorStartSettings.operator !=(Elsa.Actors.Core.ActorStartSettings left, Elsa.Actors.Core.ActorStartSettings right) -> bool
@@ -333,6 +351,8 @@ static Elsa.Actors.Core.TimerSpec.operator !=(Elsa.Actors.Core.TimerSpec? left, 
 static Elsa.Actors.Core.TimerSpec.operator ==(Elsa.Actors.Core.TimerSpec? left, Elsa.Actors.Core.TimerSpec? right) -> bool
 ~override Elsa.Actors.Core.ActorContributionContext.Equals(object obj) -> bool
 ~override Elsa.Actors.Core.ActorContributionContext.ToString() -> string
+~override Elsa.Actors.Core.ActorJournalRow.Equals(object obj) -> bool
+~override Elsa.Actors.Core.ActorJournalRow.ToString() -> string
 ~override Elsa.Actors.Core.ActorRef.Equals(object obj) -> bool
 ~override Elsa.Actors.Core.ActorStartSettings.Equals(object obj) -> bool
 ~override Elsa.Actors.Core.ActorStartSettings.ToString() -> string

@@ -6,8 +6,7 @@ Relational stores for the workflow engine, using Entity Framework Core for schem
 
 The writer that appends a journal row numbers its entries (`FirstSequence` to `LastSequence`) and writes its history rows in
 the same transaction: its first structural outcomes in `elsa_engine_playback_activity`, the first malformed entry in
-`elsa_engine_playback_gap`, and the scope memberships in `elsa_engine_playback_scope`. The host classifies the
-entries; the schema has no triggers. History is readable as soon as the run's commit lands. The owned
+`elsa_engine_playback_gap`, and the scope memberships in `elsa_engine_playback_scope`. The provider assigns positions before projection. The schema has no triggers. History is readable as soon as the run's commit lands. The owned
 commit is the only writer.
 
 A scope row says that an activity is inside a composite activity, at any depth. The composite activity itself has no row: it
@@ -20,6 +19,11 @@ The check `playback-writer-parity <sqlite|server>` writes an edge-case corpus th
 rows with one expected result for both engines.
 
 ## Cross-domain contributions
+
+`WorkflowJournalProjector` implements `IActorJournalProjector` from [Elsa.Actors.Core](https://github.com/elsa-workflows/elsa-foundation/blob/main/foundation/Actors/src/Core/EXTENSION_POINTS.md#provider-mappings).
+It stages the first outcome for each activity and the first malformed slot in each append.
+`PlaybackBatch` supplies the partition and position, then writes the candidates, their scopes and the gap marks
+as sets in the owned commit. The projector has no database handle.
 
 `EfStore.RecordedValueMapper` implements `IActorContributionMapper<ActorValueRecord>` from [Elsa.Actors.Core](https://github.com/elsa-workflows/elsa-foundation/blob/main/foundation/Actors/src/Core/EXTENSION_POINTS.md#provider-mappings).
 `EfStore.WorkflowOutputMapper` implements `IActorContributionMapper<WorkflowOutputProjection>` for named terminal output.
