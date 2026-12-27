@@ -117,7 +117,7 @@ internal static class ShippedWriteBudget
             var model = new NativeExecutionModel(new WorkflowRegistry().Add(definition),
                 new NativeOptions { SelfSends = true, UseStructuralJournal = true });
             var actor = new PublicActor([model]);
-            var roots = store.BindWorkerNode(actor.Withholds);
+            var roots = store.BindWorkerNode(actor, null);
             var adapter = new ActorAdapter(store.WorkerHeaders(roots), actor, store.RootSelfIssuer, rootJobHandle: store.RootJobHandle,
                 rootTimedJobClock: store.ReadRootTimedJobPublicationTimeAsync, rootHeldReplies: true);
             var lease = TimeSpan.FromMinutes(forEach is null ? 2 : 10);

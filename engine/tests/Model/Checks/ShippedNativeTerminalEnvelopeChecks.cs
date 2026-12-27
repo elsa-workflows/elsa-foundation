@@ -126,7 +126,7 @@ internal static class ShippedNativeTerminalEnvelopeChecks
             {
                 var store = new EfStore(open);
                 await store.PrepareOwnerAsync(token);
-                var roots = store.BindWorkerNode(actor.Withholds);
+                var roots = store.BindWorkerNode(actor, null);
                 var adapter = new ActorAdapter(new EfStore.RootHeaders(roots), actor, rootJobHandle: store.RootJobHandle,
                     rootTimedJobClock: store.ReadRootTimedJobPublicationTimeAsync, rootHeldReplies: true);
                 var observed = DispatchProxy.Create<IWorkerStore, ServerRootParkOpeningChecks.ObservedCommit>();
