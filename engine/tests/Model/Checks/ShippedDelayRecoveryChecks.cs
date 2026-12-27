@@ -476,7 +476,7 @@ internal static class ShippedDelayRecoveryChecks
                         """, token);
 
                 var actor = new PublicActor([new NativeExecutionModel(serving.Registry, new FixtureNativeOptions { RunRegisteredLeaf = TestActivity.RunAsync })]);
-                var roots = keeper.BindWorkerNode(actor.Withholds);
+                var roots = keeper.BindWorkerNode(actor, null);
                 var adapter = new ActorAdapter(new EfStore.RootHeaders(roots), actor, issuer, rootJobHandle: keeper.RootJobHandle,
                     rootTimedJobClock: keeper.ReadRootTimedJobPublicationTimeAsync, rootHeldReplies: true);
                 var observed = System.Reflection.DispatchProxy.Create<IWorkerStore, ServerRootParkOpeningChecks.ObservedCommit>();

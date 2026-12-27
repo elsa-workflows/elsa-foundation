@@ -8,7 +8,7 @@ using Contract = Elsa.Workflows.Engine.Contracts;
 
 namespace Elsa.Workflows.Engine.Tests.Durable;
 
-public sealed class ActorContributionTests
+public sealed partial class ActorContributionTests
 {
     private static readonly Contract.ActorValueRecord Omission = new(Contract.ActorRecordedValueKind.Input, "secret", "step",
         Contract.ActorRecordedValueStatus.Withheld, 0, null, null);

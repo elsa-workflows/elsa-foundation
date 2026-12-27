@@ -154,6 +154,7 @@ public sealed partial class EfStore
             return new Committed(false, 0, []);
         }
         db.FencedAt = now;
+        db.Contributions = _owner?.Contributions;
         if (root is not null && !await root.BindCheckpointAsync(db, cancellationToken)) return new Committed(false, 0, []);
         if (!await BindWorkerJobChangesAsync(db, root, batch.Turns, cancellationToken))
             return new Committed(false, 0, []);

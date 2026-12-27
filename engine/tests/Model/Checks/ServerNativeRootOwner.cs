@@ -11,16 +11,17 @@ internal sealed class ServerNativeRootOwner
 
     private ServerNativeRootOwner(DurableHost host, int partition) => (_host, Partition) = (host, partition);
 
-    internal static DurableHost PrepareNode(EfStore store, string node, int partitions, WorkflowRegistry registry, WorkerOptions options)
-    {
-        var owner = store.BindWorkerNode();
-        return DurableHost.ForNode(node, store, Adapter(store, owner, registry), partitions, options);
-    }
+    internal static DurableHost PrepareNode(EfStore store, string node, int partitions, WorkflowRegistry registry, WorkerOptions options) =>
+        DurableHost.ForNode(node, store, Adapter(store, registry), partitions, options);
 
-    internal static ActorAdapter Adapter(EfStore store, EfStore.OwnerBinding owner, WorkflowRegistry registry) =>
-        new(store.WorkerHeaders(owner), new PublicActor([new NativeExecutionModel(registry, new NativeOptions())]), store.RootSelfIssuer, store.RootJobHandle,
+    internal static ActorAdapter Adapter(EfStore store, WorkflowRegistry registry)
+    {
+        var actor = new PublicActor([new NativeExecutionModel(registry, new NativeOptions())]);
+        var owner = store.BindWorkerNode(actor, null);
+        return new(store.WorkerHeaders(owner), actor, store.RootSelfIssuer, store.RootJobHandle,
             store.ReadRootTimedJobPublicationTimeAsync,
             rootHeldReplies: store.RootSelfIssuer is not null, rootTerminalOutputLimit: store.RootSelfIssuer is null ? 0 : EfStore.RootContentBytes);
+    }
 
     internal static async Task<ServerNativeRootOwner> PrepareAsync(EfStore store, string node, int partition,
         WorkflowRegistry registry, int pollLimit, CancellationToken cancellationToken, Action<InstanceRef, IReadOnlyList<Message>, long>? onTurn = null,
@@ -29,7 +30,7 @@ internal sealed class ServerNativeRootOwner
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(pollLimit);
         await store.PrepareOwnerAsync(cancellationToken);
         var partitions = await store.PartitionCountAsync(cancellationToken) ?? throw new InvalidOperationException("The store has no partitions.");
-        var worker = new Worker(node, partition, store, Adapter(store, store.BindWorkerNode(), registry),
+        var worker = new Worker(node, partition, store, Adapter(store, registry),
             new WorkerOptions { PollLimit = pollLimit, OnTurn = onTurn, Partitions = partitions, Lease = lease ?? Defaults.Lease });
         var prepared = new ServerNativeRootOwner(new DurableHost([worker]), partition);
         await prepared.HeartbeatAsync(cancellationToken);

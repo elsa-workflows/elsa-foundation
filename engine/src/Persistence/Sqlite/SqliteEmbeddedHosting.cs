@@ -110,7 +110,7 @@ public static partial class SqliteEmbeddedHosting
                 Backlog = pressure?.Backlog
             };
             var adapter = new ActorAdapter(
-                store.WorkerHeaders(store.BindWorkerNode(ActorAdapter.RootWithholding(actor, auxiliaryActor))), actor, store.RootSelfIssuer,
+                store.WorkerHeaders(store.BindWorkerNode(actor, auxiliaryActor)), actor, store.RootSelfIssuer,
                 rootJobHandle: store.RootJobHandle, rootTimedJobClock: store.ReadRootTimedJobPublicationTimeAsync, rootHeldReplies: true,
                 rootTerminalOutputLimit: EfStore.RootContentBytes, auxiliaryActor: auxiliaryActor,
                 local: requests is null ? null : (requests.Pending, node));

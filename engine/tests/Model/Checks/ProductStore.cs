@@ -24,7 +24,7 @@ internal static class ProductStore
     internal static async Task<ActorAdapter> BindOwnerAsync(EfStore store, ActorCore.IActorType actor, CancellationToken token)
     {
         await store.PrepareOwnerAsync(token);
-        return Adapter(store, store.BindWorkerNode(), actor);
+        return Adapter(store, store.BindWorkerNode(actor, null), actor);
     }
 
     internal static ActorAdapter Adapter(EfStore store, EfStore.OwnerBinding owner, ActorCore.IActorType actor) =>

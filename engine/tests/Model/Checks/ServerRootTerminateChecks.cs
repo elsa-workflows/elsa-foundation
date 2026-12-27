@@ -338,7 +338,7 @@ internal static class ServerRootTerminateChecks
         {
             var store = existingStore ?? Store();
             await store.PrepareOwnerAsync(stop);
-            IActorType adapter = ProductStore.Adapter(store, store.BindWorkerNode(), model);
+            IActorType adapter = ProductStore.Adapter(store, store.BindWorkerNode(model, null), model);
             if (node == "writer")
                 adapter = new ObserveGrowth(adapter, actor.Id, declaredGrowth);
             var host = new DurableHost([new Worker(node, 0, store, adapter, new() { Partitions = 1 })]);

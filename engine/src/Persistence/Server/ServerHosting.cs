@@ -185,7 +185,7 @@ public static partial class ServerHosting
             { AdmissionPressure = pressure, ProtectChildBirths = protectChildBirths, SharesWorkerJobOrigin = jobWorkers?.CarriesWorkForItsStarter };
         await store.PrepareOwnerAsync(cancellationToken);
         if (inlineStarts is not null) await inlineStarts.PrepareAsync(store, cancellationToken);
-        var scope = store.BindWorkerNode(ActorAdapter.RootWithholding(actor, auxiliaryActor));
+        var scope = store.BindWorkerNode(actor, auxiliaryActor);
         await store.PrimeAdmissionPressureAsync(cancellationToken);
         var watchdog = new Watchdog(Defaults.Lease, endProcess);
         var watched = watchdog.Watch(store);

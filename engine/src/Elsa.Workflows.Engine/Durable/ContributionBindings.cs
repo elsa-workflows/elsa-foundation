@@ -1,0 +1,99 @@
+using Elsa.Actors.Core;
+using ActorType = Elsa.Actors.Core.IActorType;
+
+namespace Elsa.Workflows.Engine.Durable;
+
+/// <summary>The selected provider's mappers for one owner. Turn data never carries a mapper or a store handle.</summary>
+internal sealed class ContributionBindings
+{
+    private readonly Dictionary<(string Actor, Type Data), ContributionMapper> _mappers = [];
+
+    internal ContributionBindings(IEnumerable<ActorType> actors, IEnumerable<ContributionMapper> mappers)
+    {
+        var required = new HashSet<(string Actor, Type Data)>();
+        var keys = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var actor in actors)
+        {
+            if (string.IsNullOrWhiteSpace(actor.Type) || !keys.Add(actor.Type))
+                throw new ArgumentException("Each actor must have a distinct key.", nameof(actors));
+            if (actor is not IActorContributions declaration) continue;
+            if (declaration.ContributionTypes is not { Count: > 0 } types)
+                throw new NotSupportedException($"Actor '{actor.Type}' declared no contribution types.");
+            foreach (var type in types)
+                if (type is null || !required.Add((actor.Type, type)))
+                    throw new NotSupportedException($"Actor '{actor.Type}' requires distinct contribution types.");
+        }
+
+        foreach (var mapper in mappers)
+        {
+            var key = (mapper.Actor, mapper.Data);
+            if (!required.Remove(key))
+                throw new NotSupportedException($"Unexpected or duplicate mapper for '{mapper.Actor}' and '{mapper.Data}'.");
+            _mappers.Add(key, mapper);
+        }
+        if (required.Count != 0)
+        {
+            var (actor, type) = required.First();
+            throw new NotSupportedException($"No mapper for '{actor}' and '{type}'.");
+        }
+    }
+
+    internal bool Supports(TurnContributions contributions) =>
+        contributions.Entries.All(entry => _mappers.ContainsKey((contributions.ActorType, entry.Data.GetType())));
+
+    internal void Stage(TurnContributions contributions, string tenant, string reference, long revision, long fencedAt, Action<object> stage)
+    {
+        foreach (var entry in contributions.Entries)
+        {
+            var mapper = _mappers[(contributions.ActorType, entry.Data.GetType())];
+            mapper.Map(entry.Data, new(tenant, reference, revision, fencedAt, entry.Ordinal), stage);
+        }
+    }
+}
+
+/// <summary>Pairs the exact input and output types of a provider registration.</summary>
+internal abstract class ContributionMapper
+{
+    private ContributionMapper(string actor, Type data, Type row) => (Actor, Data, _row) = (actor, data, row);
+    internal string Actor { get; }
+    internal Type Data { get; }
+    private readonly Type _row;
+
+    internal static ContributionMapper For<T, TRow>(string actor, IActorContributionMapper<T> mapper)
+        where T : notnull where TRow : notnull =>
+        new Typed<T>(actor, mapper ?? throw new ArgumentNullException(nameof(mapper)), typeof(TRow));
+
+    internal void Map(object data, ActorContributionContext context, Action<object> stage)
+    {
+        var rows = new Rows(_row, stage);
+        try { MapCore(data, context, rows); }
+        finally { rows.Close(); }
+    }
+
+    private protected abstract void MapCore(object data, ActorContributionContext context, IActorRowStager rows);
+
+    private sealed class Typed<T>(string actor, IActorContributionMapper<T> mapper, Type row)
+        : ContributionMapper(actor, typeof(T), row) where T : notnull
+    {
+        private protected override void MapCore(object data, ActorContributionContext context, IActorRowStager rows) =>
+            mapper.Map((T)data, context, rows);
+    }
+
+    private sealed class Rows(Type rowType, Action<object> stage) : IActorRowStager
+    {
+        private readonly int _thread = Environment.CurrentManagedThreadId;
+        private Action<object>? _stage = stage;
+
+        public void Stage<TRow>(TRow row) where TRow : notnull
+        {
+            if (Environment.CurrentManagedThreadId != _thread || _stage is not { } write)
+                throw new InvalidOperationException("Rows can only be staged during the mapper call.");
+            ArgumentNullException.ThrowIfNull(row);
+            if (typeof(TRow) != rowType || row.GetType() != rowType)
+                throw new InvalidOperationException("The row must have the exact registered type.");
+            write(row);
+        }
+
+        internal void Close() => _stage = null;
+    }
+}

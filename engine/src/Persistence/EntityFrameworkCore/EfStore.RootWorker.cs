@@ -31,6 +31,7 @@ public sealed partial class EfStore
     /// <summary>What the node that this store is bound to decides about its workflows.</summary>
     internal sealed class OwnerBinding
     {
+        internal ContributionBindings? Contributions { get; init; }
         internal Func<StartSpec, object, bool>? ValidateInlineMaterial { get; init; }
         internal Func<string, bool>? AllowsWriteFreeInlineCompletion { get; init; }
         internal object? InlineIssuer { get; init; }
@@ -90,7 +91,18 @@ public sealed partial class EfStore
         throw RootShape();
     }
 
-    internal OwnerBinding BindWorkerNode(Func<Contract.ActorHeader, bool>? withholds = null)
+    internal OwnerBinding BindWorkerNode(Contract.IActorType primary, Contract.IActorType? auxiliary)
+    {
+        ActorAdapter.RequireRootActors(primary, auxiliary);
+        Contract.IActorType[] actors = auxiliary is null ? [primary] : [primary, auxiliary];
+        var bindings = new ContributionBindings(actors, RecordedValueMappers(actors));
+        return BindWorkerNode(ActorAdapter.RootWithholding(primary, auxiliary), bindings);
+    }
+
+    internal OwnerBinding BindWorkerNode(Func<Contract.ActorHeader, bool>? withholds = null) =>
+        BindWorkerNode(withholds, null);
+
+    private OwnerBinding BindWorkerNode(Func<Contract.ActorHeader, bool>? withholds, ContributionBindings? bindings)
     {
         lock (_workerBinding)
         {
@@ -100,7 +112,7 @@ public sealed partial class EfStore
                 throw new StoreFormatException("An owner reads the store's issuer key before it binds.");
             var owner = new OwnerBinding
             {
-                AuthoredWithholds = withholds, InlineIssuer = _inlineStarts,
+                Contributions = bindings, AuthoredWithholds = withholds, InlineIssuer = _inlineStarts,
                 ValidateInlineMaterial = _inlineStarts?.Validate,
                 AllowsWriteFreeInlineCompletion = _inlineStarts is null ? null : _inlineStarts.AllowsWriteFreeCompletion
             };

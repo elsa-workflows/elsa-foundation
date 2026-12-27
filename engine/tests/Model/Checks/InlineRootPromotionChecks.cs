@@ -269,7 +269,7 @@ internal static class InlineRootPromotionChecks
                     }
                 };
                 await physical.PrepareOwnerAsync(token);
-                var firstRoots = physical.BindWorkerNode(ActorAdapter.RootWithholding(actor, null));
+                var firstRoots = physical.BindWorkerNode(actor, null);
                 var ownerAdapter = new ActorAdapter(physical.WorkerHeaders(firstRoots), actor, physical.RootSelfIssuer, physical.RootJobHandle,
                     rootTimedJobClock: physical.ReadRootTimedJobPublicationTimeAsync, rootTerminalOutputLimit: 1_024);
                 await using var owner = Worker.ForNode("inline-promoting-owner", physical, ownerAdapter, ownerOptions);
@@ -436,7 +436,7 @@ internal static class InlineRootPromotionChecks
                         new NativeOptions { UseStructuralJournal = true });
                     var coldActor = new WorkflowActorType([coldModel]);
                     await cold.PrepareOwnerAsync(token);
-                    var roots = cold.BindWorkerNode(ActorAdapter.RootWithholding(coldActor, null));
+                    var roots = cold.BindWorkerNode(coldActor, null);
                     var adapter = new ActorAdapter(cold.WorkerHeaders(roots), coldActor, cold.RootSelfIssuer, cold.RootJobHandle,
                         rootTimedJobClock: cold.ReadRootTimedJobPublicationTimeAsync, rootTerminalOutputLimit: 1_024);
                     var observed = 0;
