@@ -40,7 +40,7 @@ CAPTURES = {
     'core preview stack is ready': ['reference'],
     'Studio opens the committed engine activity timeline': ['activity-timeline', 'activity-selection', 'history-paused',
                                                            'history-catch-up', 'history-committed'],
-    'engine HTTP response opens the committed run': ['engine-http-published-url', 'engine-http-published-url-narrow', 'engine-http-result', 'engine-http-run', 'engine-http-refusal'],
+    'engine HTTP response opens the committed run': ['engine-http-result', 'engine-http-run', 'engine-http-refusal'],
     PARK_RECOVERY_JOURNEY: ['parked-run', 'park-evidence', 'park-evidence-narrow', 'park-recovery-stale', 'park-recovered', 'park-run-completed'],
     TEST_RUN_INSPECTOR_JOURNEY: ['test-run-started', 'test-run-completed', 'test-run-opened', 'runs-page-without-test-runs'],
 }

@@ -78,11 +78,13 @@ export async function engineHttpJourney(page: Page, request: APIRequestContext, 
   expect(copied).toBe(publishedAddress);
 
   const visitor = await page.context().browser()!.newContext();
+  let directRun: string | null;
   try {
     const outsideStudio = await visitor.newPage();
     const response = await outsideStudio.goto(copied);
     expect(response?.status()).toBe(201);
-    expect(await response?.headerValue(header)).toBeTruthy();
+    directRun = await response!.headerValue(header);
+    expect(directRun).toBeTruthy();
     await expect(outsideStudio.locator("body")).toHaveText(body);
   } finally {
     await visitor.close();
@@ -90,11 +92,14 @@ export async function engineHttpJourney(page: Page, request: APIRequestContext, 
 
   const desktop = page.viewportSize()!;
   await page.setViewportSize({ width: 390, height: desktop.height });
+  await page.emulateMedia({ colorScheme: "dark" });
+  await expect(page.locator("html")).toHaveAttribute("data-theme-mode", "dark");
   await openInspector(page);
   await expect(published).toBeVisible();
   expect(await published.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
   await capture(page, info, "engine-http-published-url-narrow");
   await page.setViewportSize(desktop);
+  await page.emulateMedia({ colorScheme: "light" });
   await openInspector(page);
   await chooseActivityCommand(page, "Send HTTP test request…");
   const dialog = page.getByRole("dialog", { name: "Send an HTTP test request", exact: true });
@@ -124,10 +129,6 @@ export async function engineHttpJourney(page: Page, request: APIRequestContext, 
   await expect(page.getByText("Completed", { exact: true }).first()).toBeVisible();
   await capture(page, info, "engine-http-run");
 
-  const direct = await request.post(stack.backend + endpoint, { data: {} });
-  expect(direct.status(), await direct.text()).toBe(201);
-  const directRun = direct.headers()[header];
-  expect(directRun).toBeTruthy();
   expect(directRun).not.toBe(run);
   const list = await api<{ items: { workflowExecutionId: string }[] }>(
     "/runtime/workflows/instances/page?status=Completed&take=10&definitionId=" + encodeURIComponent(order.definition.id));
@@ -145,7 +146,19 @@ export async function engineHttpJourney(page: Page, request: APIRequestContext, 
   expect(republished.ok(), await republished.text()).toBe(true);
   await page.getByRole("dialog", { name: "Published", exact: true }).getByRole("button", { name: "Close", exact: true }).click();
   await page.locator('.wf-sequence-step[data-id="endpoint"]').click();
-  await expect(published).toContainText(stack.backend + "/workflows/http/" + changedRoute);
+  const newAddress = stack.backend + "/workflows/http/" + changedRoute;
+  await expect(published).toContainText(newAddress);
+
+  // Simulate an unavailable read of the executable inputs, keeping the rest of the Studio flow real.
+  const inputs = /\/runtime\/workflows\/executables\/[^/]+\/source-references\/[^/]+\/input-sources$/;
+  await page.route(inputs, route => route.fulfill({ status: 503, json: { title: "Test unavailable response" } }));
+  await page.reload();
+  await page.locator('.wf-sequence-step[data-id="endpoint"]').click();
+  await expect(published).toContainText("Studio couldn’t read the published address.");
+  await expect(copy).toHaveCount(0);
+  await page.unroute(inputs);
+  await published.getByRole("button", { name: "Retry", exact: true }).click();
+  await expect(published).toContainText(newAddress);
 
   const readLine = await activity("console-input", "Elsa.ReadLine");
   const unsupported = await draft("Engine HTTP unsupported console input", [readLine]);
