@@ -188,7 +188,7 @@ public sealed record TurnCommit(
     internal IReadOnlyList<Message>? FoundationRootChildSends { get; init; }
     internal IReadOnlyList<Message>? FoundationRootPublications { get; init; }
     internal TerminalOutput? FoundationTerminalOutput { get; init; }
-    internal IReadOnlyList<Elsa.Workflows.Engine.Contracts.ActorValueRecord>? FoundationRecordedValues { get; init; }
+    internal TurnContributions? Contributions { get; init; }
     internal RetainedRootResponse? FoundationRetainedResponse { get; init; }
 }
 

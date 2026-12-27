@@ -52,7 +52,7 @@ internal sealed partial class ActorAdapter : Elsa.Workflows.Engine.Durable.IActo
             (roots, actor, issueSelf, rootJobHandle, rootTimedJobClock, rootHeldReplies, rootTerminalOutputLimit, auxiliaryActor, local);
     }
 
-    // Recorded values are the only contribution the existing turn outcome can carry.
+    // The composed provider currently maps recorded values only.
     private static void ValidateContributions(ActorCore.IActorType actor)
     {
         if (actor is ActorCore.IActorContributions declaration &&

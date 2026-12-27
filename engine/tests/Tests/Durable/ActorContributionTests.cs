@@ -1,4 +1,5 @@
 using System.Threading.Tasks.Sources;
+using Elsa.Workflows.Engine.Commit;
 using Elsa.Workflows.Engine.Durable;
 using Elsa.Workflows.Engine.Partitions;
 using Xunit;
@@ -18,8 +19,8 @@ public sealed class ActorContributionTests
         var plain = new Actor("counter", turn => Assert.IsNotAssignableFrom<ActorCore.IActorContributionSink>(turn));
         var contributing = new Contributor(turn => Assert.IsAssignableFrom<ActorCore.IActorContributionSink>(turn));
         var adapter = new ActorAdapter(new Headers(), plain, auxiliaryActor: contributing);
-        Assert.Null((await Invoke(adapter, plain.Type)).FoundationRecordedValues);
-        Assert.Null((await Invoke(adapter, contributing.Type)).FoundationRecordedValues);
+        Assert.Null((await Invoke(adapter, plain.Type)).Contributions);
+        Assert.Null((await Invoke(adapter, contributing.Type)).Contributions);
     }
 
     [Fact]
@@ -47,11 +48,71 @@ public sealed class ActorContributionTests
         foreach (var outcome in new[] { first, second })
         {
             Assert.NotNull(outcome.Row);
-            Assert.Collection(outcome.FoundationRecordedValues!,
-                value => Assert.Equal(Omission, value),
-                value => Assert.Equal(new byte[] { 49 }, value.Payload));
+            var contributions = Assert.IsType<TurnContributions>(outcome.Contributions);
+            Assert.Equal(actor.Type, contributions.ActorType);
+            Assert.Collection(contributions.Entries,
+                firstValue =>
+                {
+                    Assert.Equal(1, firstValue.Ordinal);
+                    Assert.Equal(Omission, firstValue.Data);
+                },
+                secondValue =>
+                {
+                    Assert.Equal(2, secondValue.Ordinal);
+                    Assert.Equal(new byte[] { 49 }, Assert.IsType<Contract.ActorValueRecord>(secondValue.Data).Payload);
+                });
+            var builder = new TurnCommitBuilder(adapter, Flaw.None);
+            var turn = Assert.Single(builder.Build([outcome], _ => null, new Dictionary<InboxKey, Delivery>()));
+            Assert.Same(contributions, turn.Contributions);
+            Assert.True(contributions.Matches(turn));
+            var row = Assert.IsType<InstanceRow>(turn.Row);
+            Assert.False(contributions.Matches(turn with { Row = null }));
+            Assert.False(contributions.Matches(turn with { Delete = true }));
+            Assert.False(contributions.Matches(turn with { Row = row with { Model = "other" } }));
+            Assert.False(contributions.Matches(turn with { Row = row with { Revision = row.Revision + 1 } }));
+            Assert.False(contributions.Matches(turn with { Row = row with { Creation = row.Creation + 1 } }));
+            Assert.False(contributions.Matches(turn with { Instance = "other", Row = row with { Id = "other" } }));
         }
     }
+
+    [Fact]
+    public void Interleaving_data_preserves_turn_order_and_one_based_ordinals_per_type()
+    {
+        var buffer = new TurnContributions.Builder();
+        var row = new InstanceRow("actor", "recording", "data", InstanceStatus.Running, "1", 1, null, Creation: 1);
+        buffer.Add(Omission);
+        buffer.Add(new CounterSample(1));
+        buffer.Add(Omission with { Key = "second" });
+        buffer.Add(new CounterSample(2));
+        var contributions = buffer.Seal(row);
+
+        Assert.Equal([1, 1, 2, 2], contributions.Entries.Select(item => item.Ordinal).ToArray());
+        Assert.Collection(contributions.Entries,
+            entry => Assert.Same(Omission, entry.Data),
+            entry => Assert.Equal(new CounterSample(1), entry.Data),
+            entry => Assert.Equal("second", Assert.IsType<Contract.ActorValueRecord>(entry.Data).Key),
+            entry => Assert.Equal(new CounterSample(2), entry.Data));
+        Assert.Throws<InvalidOperationException>(() => buffer.Add(Omission));
+        Assert.Throws<InvalidOperationException>(() => buffer.Seal(row));
+        Assert.Equal(4, contributions.Entries.Length);
+    }
+
+    [Fact]
+    public async Task A_provider_without_a_binding_cannot_drop_contributions()
+    {
+        var actor = new Contributor(turn => ((ActorCore.IActorContributionSink)turn).Add(Omission));
+        var adapter = new ActorAdapter(new Headers(), actor);
+        var outcome = await Invoke(adapter, actor.Type);
+        var builder = new TurnCommitBuilder(adapter, Flaw.None);
+        var turn = Assert.Single(builder.Build([outcome], _ => null, new Dictionary<InboxKey, Delivery>()));
+        var batch = new CommitBatch(0, 1, 0, Defaults.Lease, false, [turn], [], []);
+
+        var error = Assert.Throws<StoreException>(() => StoreBatchRules.Validate(batch));
+        Assert.Equal(Failure.Definite, error.Failure);
+        Assert.Contains("contribution", error.Message, StringComparison.OrdinalIgnoreCase);
+    }
+
+    private sealed record CounterSample(int Value);
 
     [Fact]
     public async Task Completion_closes_the_sink_even_before_the_adapter_resumes()
@@ -83,7 +144,7 @@ public sealed class ActorContributionTests
         var outcome = await invocation;
 
         Assert.IsType<InvalidOperationException>(error);
-        Assert.Single(outcome.FoundationRecordedValues!);
+        Assert.Single(outcome.Contributions!.Entries);
     }
 
     [Fact]
@@ -104,7 +165,7 @@ public sealed class ActorContributionTests
         var outcome = await invocation;
 
         Assert.IsType<InvalidOperationException>(error);
-        Assert.Single(outcome.FoundationRecordedValues!);
+        Assert.Single(outcome.Contributions!.Entries);
         Assert.Throws<InvalidOperationException>(() => sink.Add(Omission));
     }
 
@@ -135,7 +196,7 @@ public sealed class ActorContributionTests
         finally { released.Set(); }
 
         Assert.IsType<InvalidOperationException>(await adding);
-        Assert.Null((await invocation).FoundationRecordedValues);
+        Assert.Null((await invocation).Contributions);
     }
 
     private sealed class HeldSource(Action consuming) : IValueTaskSource
