@@ -6,7 +6,7 @@
   </PropertyGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="Elsa.Workflows.Engine.Hosting" />
-    <InternalsVisibleTo Include="Elsa.Workflows.Engine.Hosting.TestSupport" />
+    <InternalsVisibleTo Include="Elsa.Workflows.Engine.Hosting.Testing" />
     <InternalsVisibleTo Include="Elsa.Workflows.Engine.Hosting.Tests" />
     <InternalsVisibleTo Include="Elsa.Workflows.Engine.Model.Migration.Checks" />
     <InternalsVisibleTo Include="Elsa.Workflows.Engine.Model.Migration.SelectionFixture" />

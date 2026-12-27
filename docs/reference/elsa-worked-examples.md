@@ -252,7 +252,7 @@ Runtime owns the *runtime representation* of workflow execution and its own dedi
 Packages (the specific runtime contracts and entities remain governed by the workflow execution seam follow-up recorded in [unfinished work](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/unfinished-work.md)):
 
 - `Elsa.Workflows.Runtime.Core` — runtime contracts and the execution engine.
-- `Elsa.Workflows.Runtime.Api`, `Elsa.Workflows.Runtime.Http`, `Elsa.Workflows.Runtime.JavaScript` — runtime surface modules.
+- `Elsa.Workflows.Runtime.Api`, `Elsa.Workflows.Runtime.Http`, `Elsa.Workflows.Runtime.Api.JavaScript` — runtime surface modules.
 
 Runtime does **not** reference `Elsa.Workflows.Design.Core`, except for the single tracked allow-list exception recorded in §E2.2.
 

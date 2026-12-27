@@ -1,6 +1,6 @@
 using System.Net;
 using System.Net.Http.Json;
-using Elsa.Workflows.Engine.Persistence.InMemory;
+using Elsa.Workflows.Engine.Persistence.InMemory.Testing;
 using Elsa.Workflows.Engine.Model;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;

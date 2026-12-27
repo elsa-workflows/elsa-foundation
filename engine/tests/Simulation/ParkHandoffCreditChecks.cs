@@ -1,5 +1,5 @@
 using System.Diagnostics.Metrics;
-using Elsa.Workflows.Engine.Persistence.InMemory;
+using Elsa.Workflows.Engine.Persistence.InMemory.Testing;
 using ActorCore = Elsa.Actors.Core;
 using Contract = Elsa.Workflows.Engine.Contracts;
 

@@ -10,7 +10,7 @@ using Elsa.Serialization.Core;
 using Elsa.Workflows.Runtime.Services.Values;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
-using static Elsa.Workflows.Engine.Hosting.TestSupport.Compiled;
+using static Elsa.Workflows.Engine.Hosting.Testing.Compiled;
 using Contract = Elsa.Actors.Core;
 using Declared = Elsa.Activities;
 using Native = Elsa.Workflows.Engine.Model;

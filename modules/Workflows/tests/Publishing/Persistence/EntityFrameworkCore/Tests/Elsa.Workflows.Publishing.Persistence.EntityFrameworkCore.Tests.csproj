@@ -33,7 +33,7 @@
     <ProjectReference Include="..\..\..\..\..\src\Design\Persistence\EntityFrameworkCore\Elsa.Workflows.Design.Persistence.EntityFrameworkCore.csproj" />
     <ProjectReference Include="..\..\..\..\..\..\..\engine\src\Runtime\Core\Elsa.Workflows.Runtime.Core.csproj" />
     <ProjectReference Include="../../../../../../../engine/src/Runtime/Persistence/Artifacts/EntityFrameworkCore/Elsa.Workflows.Runtime.Persistence.Artifacts.EntityFrameworkCore.csproj" />
-    <ProjectReference Include="../../../../../../../engine/src/Runtime/PreparedSchedules/Elsa.Workflows.Runtime.PreparedSchedules.csproj" />
+    <ProjectReference Include="../../../../../../../engine/src/Runtime/StandaloneTriggers/Elsa.Workflows.Runtime.StandaloneTriggers.csproj" />
     <ProjectReference Include="..\..\..\..\..\..\Activities\src\Design\Persistence\EntityFrameworkCore\Elsa.Activities.Design.Persistence.EntityFrameworkCore.csproj" />
     <ProjectReference Include="..\..\..\..\..\..\Activities\src\Graph\Design\Elsa.Activities.Graph.Design.csproj" />
     <ProjectReference Include="..\..\..\..\..\..\Activities\src\Primitives\Elsa.Activities.Primitives.csproj" />

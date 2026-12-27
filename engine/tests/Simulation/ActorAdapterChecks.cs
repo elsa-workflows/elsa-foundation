@@ -1,4 +1,4 @@
-using Elsa.Workflows.Engine.Persistence.InMemory;
+using Elsa.Workflows.Engine.Persistence.InMemory.Testing;
 using Contract = Elsa.Actors.Core;
 
 namespace Elsa.Workflows.Engine.Simulation;

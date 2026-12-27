@@ -140,7 +140,7 @@ internal static class WorkerReceiptCleanupChecks
             await owner.GainSetAsync([0], token);
             Check(owner.Holds(0), "the owner has the physical partition");
 
-            var scope = Elsa.Workflows.Engine.TestSupport.ContractScopes.Bind(Tenant);
+            var scope = Elsa.Workflows.Engine.Testing.ContractScopes.Bind(Tenant);
             var starts = server
                 ? ServerHosting.CreateRequests(Open, "receipt-owner", Kind, protectRootStart: Protect)
                     .BindProtectedRootStarts(scope)

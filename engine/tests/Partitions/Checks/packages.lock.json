@@ -46,7 +46,7 @@
         "type": "Project",
         "dependencies": {
           "Elsa.Workflows.Engine.SampleActors": "[1.0.0, )",
-          "Elsa.Workflows.Engine.TestSupport": "[1.0.0, )"
+          "Elsa.Workflows.Engine.Testing": "[1.0.0, )"
         }
       },
       "elsa.workflows.engine.sampleactors": {
@@ -56,7 +56,7 @@
           "Elsa.Workflows.Engine.Contracts": "[4.0.0-dev, )"
         }
       },
-      "elsa.workflows.engine.testsupport": {
+      "elsa.workflows.engine.testing": {
         "type": "Project",
         "dependencies": {
           "Elsa.Workflows.Engine": "[4.0.0-dev, )",

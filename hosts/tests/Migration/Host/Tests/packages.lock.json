@@ -1172,11 +1172,11 @@
           "Elsa.Workflows.Runtime.Api.StandaloneTriggers": "[4.0.0-dev, )",
           "Elsa.Workflows.Runtime.Hosting": "[4.0.0-dev, )",
           "Elsa.Workflows.Runtime.Http": "[4.0.0-dev, )",
-          "Elsa.Workflows.Runtime.JavaScript": "[4.0.0-dev, )",
+          "Elsa.Workflows.Runtime.Api.JavaScript": "[4.0.0-dev, )",
           "Elsa.Workflows.Runtime.Persistence.Artifacts.EntityFrameworkCore": "[4.0.0-dev, )",
           "Elsa.Workflows.Runtime.Persistence.Schema.EntityFrameworkCore": "[4.0.0-dev, )",
           "Elsa.Workflows.Runtime.Persistence.Standalone.EntityFrameworkCore": "[4.0.0-dev, )",
-          "Elsa.Workflows.Runtime.PreparedSchedules": "[4.0.0-dev, )"
+          "Elsa.Workflows.Runtime.StandaloneTriggers": "[4.0.0-dev, )"
         }
       },
       "elsa.modularity.core": {
@@ -1594,7 +1594,7 @@
           "Elsa.Workflows.Runtime.Core": "[4.0.0-dev, )"
         }
       },
-      "elsa.workflows.runtime.javascript": {
+      "elsa.workflows.runtime.api.javascript": {
         "type": "Project",
         "dependencies": {
           "CShells.Abstractions": "[0.0.36, )",
@@ -1657,7 +1657,7 @@
           "Microsoft.EntityFrameworkCore.Relational": "[10.0.10, )"
         }
       },
-      "elsa.workflows.runtime.preparedschedules": {
+      "elsa.workflows.runtime.standalonetriggers": {
         "type": "Project",
         "dependencies": {
           "CShells.Abstractions": "[0.0.36, )",

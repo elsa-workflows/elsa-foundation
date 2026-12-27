@@ -13,7 +13,7 @@ using Elsa.Workflows.Runtime.Core.Constants;
 using Elsa.Workflows.Engine.Hosting;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
-using static Elsa.Workflows.Engine.Hosting.TestSupport.Compiled;
+using static Elsa.Workflows.Engine.Hosting.Testing.Compiled;
 using Contract = Elsa.Actors.Core;
 using Native = Elsa.Workflows.Engine.Model;
 

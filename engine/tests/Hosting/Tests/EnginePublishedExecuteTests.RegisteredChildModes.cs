@@ -20,7 +20,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Npgsql;
 using Xunit;
-using static Elsa.Workflows.Engine.Hosting.TestSupport.Compiled;
+using static Elsa.Workflows.Engine.Hosting.Testing.Compiled;
 using ActorCore = Elsa.Actors.Core;
 using Actor = Elsa.Workflows.Engine.Contracts;
 using PersistenceMode = Elsa.Workflows.Runtime.Core.Models.PersistenceMode;

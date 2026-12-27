@@ -5,7 +5,7 @@ using Elsa.Workflows.Engine.Model;
 using Contract = Elsa.Actors.Core;
 using PublicModel = Elsa.Workflows.Engine.Contracts;
 
-namespace Elsa.Workflows.Engine.TestSupport;
+namespace Elsa.Workflows.Engine.Testing;
 
 internal static class NativeTerminalFixture
 {

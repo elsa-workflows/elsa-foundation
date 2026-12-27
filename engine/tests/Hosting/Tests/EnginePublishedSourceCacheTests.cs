@@ -4,7 +4,7 @@ using Elsa.Workflows.Engine.Hosting;
 using Elsa.Workflows.Engine.Model;
 using Xunit;
 
-using static Elsa.Workflows.Engine.Hosting.TestSupport.Compiled;
+using static Elsa.Workflows.Engine.Hosting.Testing.Compiled;
 
 namespace Elsa.Workflows.Engine.Hosting.Tests;
 

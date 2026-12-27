@@ -277,7 +277,7 @@ builder.AddFoundationShellHosting(shells =>
             typeof(Elsa.Expressions.JavaScript.Rendering.JavaScriptRenderingFeature).Assembly,
             typeof(Elsa.Expressions.Liquid.LiquidExpressionsFeature).Assembly,
             typeof(Elsa.Workflows.Design.JavaScript.JavaScriptWorkflowsDesignFeature).Assembly,
-            typeof(Elsa.Workflows.Runtime.JavaScript.JavaScriptActivitiesFeature).Assembly,
+            typeof(Elsa.Workflows.Runtime.Api.JavaScript.JavaScriptActivitiesFeature).Assembly,
             typeof(Elsa.Activities.Scripting.ActivitiesScriptingFeature).Assembly,
 
             // The persistence modules the shells select are discovered from this host's project

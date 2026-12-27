@@ -27,7 +27,7 @@ using Microsoft.AspNetCore.Hosting.Server;
 using Microsoft.AspNetCore.Hosting.Server.Features;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
-using static Elsa.Workflows.Engine.Hosting.TestSupport.Compiled;
+using static Elsa.Workflows.Engine.Hosting.Testing.Compiled;
 using static Elsa.Workflows.Engine.Hosting.Tests.EnginePublishedExecuteTests;
 
 namespace Elsa.Workflows.Engine.Hosting.Tests;

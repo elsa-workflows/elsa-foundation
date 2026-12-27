@@ -42,7 +42,7 @@
           "Elsa.Workflows.Engine.Contracts": "[4.0.0-dev, )"
         }
       },
-      "elsa.workflows.engine.testsupport": {
+      "elsa.workflows.engine.testing": {
         "type": "Project",
         "dependencies": {
           "Elsa.Workflows.Engine": "[4.0.0-dev, )",

@@ -42,7 +42,7 @@ internal static class ContractBoundaryCheck
             typeof(IActorContributionSink).Assembly != foundation || typeof(IActorContributions).Assembly != foundation)
             faults.Add("Actor turns and their optional contribution capability must live with actor identity, independently of workflow contracts");
         var issuers = typeof(BoundScope).Assembly.GetCustomAttributes<InternalsVisibleToAttribute>().Select(a => a.AssemblyName).ToHashSet(StringComparer.Ordinal);
-        if (!issuers.SetEquals(["Elsa.Workflows.Engine.Hosting", "Elsa.Workflows.Engine.TestSupport"]))
+        if (!issuers.SetEquals(["Elsa.Workflows.Engine.Hosting", "Elsa.Workflows.Engine.Testing"]))
             faults.Add("The set of assemblies authorized to construct BoundScope changed");
         BoundScopeChecks.Check(faults);
         foreach (var fault in faults)
