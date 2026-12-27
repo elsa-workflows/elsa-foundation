@@ -26,4 +26,8 @@ the hosts and the partition balancing are internal. The stores in this repositor
 `ContributionMapper.Rows` implements `IActorRowStager` from [Elsa.Actors.Core](https://github.com/elsa-workflows/elsa-foundation/blob/main/foundation/Actors/src/Core/EXTENSION_POINTS.md#provider-mappings).
 It accepts the registered row type only on the thread running the mapper and closes when the call ends.
 
+The reference store registers `InMemoryStore.RecordedValueMapper` as an `IActorContributionMapper<ActorValueRecord>`
+when a declaring actor binds to the store. It stages immutable copies for the same fenced batch as the checkpoint.
+The store publishes them only after validating the whole batch and removes them when that creation is deleted.
+
 [What the engine's packages do](https://github.com/elsa-workflows/elsa-foundation/blob/main/engine/README.md)

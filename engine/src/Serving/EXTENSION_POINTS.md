@@ -192,8 +192,9 @@ For a declaring actor, the current `IActorTurn` also implements `IActorContribut
 `ActorAdapter` supplies this object per invocation. A custom host must do the same. `WorkflowActor` requires
 the sink even for commands and forwards `ITurn.RecordValue` to `void Add<T>(T data) where T : notnull`.
 Only the exact declared type is accepted. A retained sink cannot be used after return, cancellation or failure.
-The retained store path stages the values with the checkpoint. The in-memory adapter currently rejects value
-capture. Ordinary actors need neither interface. See the [foundation contract](../../../docs/architecture/foundation-contract.md#optional-turn-contributions).
+The EF providers and the [in-memory reference store](../Elsa.Workflows.Engine/README.md#cross-domain-contributions)
+stage values with the checkpoint. The reference store keeps immutable copies for conformance checks. It does
+not expose the optional read and audit contract described below. Ordinary actors need neither interface. See the [foundation contract](../../../docs/architecture/foundation-contract.md#optional-turn-contributions).
 
 A store that implements the optional `IActorRecordedValues` contract keeps the inputs, outputs and variable changes that a turn
 records ([ADR 0100](../../../docs/adr/0100-a-run-records-the-values-of-its-steps-when-asked.md)): it lists them for one

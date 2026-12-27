@@ -24,6 +24,9 @@ internal sealed partial class ActorAdapter : Elsa.Workflows.Engine.Durable.IActo
     internal Action<int>? WakeQueued;
     internal Action<string>? WakeRunning;
     internal bool HoldsRoots => roots is not null;
+    internal bool HostsDifferentActor(string instance, Elsa.Workflows.Engine.Durable.InstanceRow? row) =>
+        roots is null && (row is { Retired: false } ? row.Model != actor.Type :
+            store.PendingStartForAnotherActor(instance, row?.Creation ?? 0, actor.Type));
     internal bool OwnsQualifiedWorkerResults(Elsa.Workflows.Engine.Durable.FoundationSelfIssuer? issuer) =>
         HoldsRoots && issuer is not null && ReferenceEquals(issueSelf, issuer);
     internal bool AcceptsQualifiedWorkerCallback(ActorCore.ActorHeader header, string? parent) =>
@@ -36,6 +39,7 @@ internal sealed partial class ActorAdapter : Elsa.Workflows.Engine.Durable.IActo
     {
         inMemory = store;
         ValidateContributions(actor);
+        store.BindContributions(actor);
         this.actor = actor;
         this.local = local;
     }
@@ -132,7 +136,8 @@ internal sealed partial class ActorAdapter : Elsa.Workflows.Engine.Durable.IActo
         if (roots is not null)
             return IsRootParked(row) ||
                 row.Status == Elsa.Workflows.Engine.Durable.InstanceStatus.Running && RootActor(row.Model)?.Withholds(RootHeader(row)) == true;
-        if (row.ParkDiscard?.Kind == Elsa.Workflows.Engine.Durable.ParkClearKind.Terminate) return true;
+        // A replacement owner can load a pending job before it sees a turn for this actor.
+        if (row.Model != actor.Type || row.ParkDiscard?.Kind == Elsa.Workflows.Engine.Durable.ParkClearKind.Terminate) return true;
         var checkpoint = store.FoundationTurnHeader(row);
         if (row.ParkRecovery is not null)
             return row.Status == Elsa.Workflows.Engine.Durable.InstanceStatus.Running && RecoveryWithholds(Header(checkpoint));
@@ -142,7 +147,7 @@ internal sealed partial class ActorAdapter : Elsa.Workflows.Engine.Durable.IActo
     bool Elsa.Workflows.Engine.Durable.IActorType.SettlesWhileWithheld(Elsa.Workflows.Engine.Durable.InstanceRow row, Elsa.Workflows.Engine.Durable.Delivery delivery) =>
         roots is not null ? CanKeepRootParkArrival(row, delivery) || CanSettleParkedTimedJob(row, delivery) || RefusesAuxiliaryInput(row, delivery) ||
             delivery.Durable && IsRootRecover(delivery.Message) :
-        row.ParkDiscard?.Kind != Elsa.Workflows.Engine.Durable.ParkClearKind.Terminate &&
+        row.Model == actor.Type && row.ParkDiscard?.Kind != Elsa.Workflows.Engine.Durable.ParkClearKind.Terminate &&
         (row.ParkRecovery is null && store.FoundationTurnHeader(row).Park is not null
             ? !delivery.Message.IsControl
             : SettlesEndedChildNotice(row, delivery.Message) ||
@@ -188,7 +193,7 @@ internal sealed partial class ActorAdapter : Elsa.Workflows.Engine.Durable.IActo
         var message = delivery.Message;
         if (input.Row is null && input.Spec is { } spec && !HeaderLimits.FitsStart(spec.Model, spec.Definition, spec.Input))
             return Elsa.Workflows.Engine.Durable.CreationProtocol.Refuse(input.Actor, null, input.Taken, "StartHeaderTooLarge");
-        if (roots is not null && RootActor(input.Row?.Model ?? input.Spec?.Model) is null)
+        if (RootActor(input.Row?.Model ?? input.Spec?.Model) is null)
             return RefuseRootInput(input, "UnknownActorType");
         if (RefusesAuxiliaryInput(input.Row, delivery))
             return RefuseRootInput(input, "RootDispatchUnavailable");
@@ -416,8 +421,8 @@ internal sealed partial class ActorAdapter : Elsa.Workflows.Engine.Durable.IActo
             : input.Row is { } running ? RootHeader(running) : RootStartHeader(input);
         var delivery = input.Taken[input.From];
         var ambient = TurnAmbient(input, header, delivery);
-        var handler = roots is null ? actor : RootActor(header.Type)
-            ?? throw new InvalidOperationException("The root actor type is not registered on this owner.");
+        var handler = RootActor(header.Type)
+            ?? throw new InvalidOperationException("The actor type is not registered on this owner.");
         ActorTurn turn = handler is ActorCore.IActorContributions
             ? new ContributingTurn(this, input, header, ambient)
             : new ActorTurn(this, input, header, ambient);
@@ -552,9 +557,10 @@ internal sealed partial class ActorAdapter : Elsa.Workflows.Engine.Durable.IActo
                 throw new NotSupportedException("This root job needs a bound, registered actor reference.");
             return (approvedHost ?? handler).ExecuteJobAsync(new Job(new(bound.Reference), job, bound.Tenant), cancellationToken);
         }
-        var reference = job is Elsa.Workflows.Engine.Durable.JobContext { FoundationInlineTenant: { } tenant }
-            ? store.ReferenceFor(tenant, new(job.Instance.Id, job.Creation))
-            : store.FoundationIdentity(job.Instance.Id, job.Creation).Reference;
+        if (type != actor.Type)
+            throw new NotSupportedException("The job ticket requires a different actor type.");
+        var reference = store.FoundationJobReference(new(job.Instance.Id, job.Creation), type,
+            (job as Elsa.Workflows.Engine.Durable.JobContext)?.FoundationInlineTenant);
         return actor.ExecuteJobAsync(new Job(new(reference), job), cancellationToken);
     }
 

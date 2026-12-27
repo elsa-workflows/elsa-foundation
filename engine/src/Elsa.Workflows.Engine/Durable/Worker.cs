@@ -1854,8 +1854,9 @@ internal sealed partial class Worker : IScopeActivation, ITurnServices
     /// epoch, which moves the polls on, but it is neither on trial nor cleared to run. The next owner still suspects it.
     /// </summary>
     private bool Shelf(Delivery suspect) => !Has(Flaw.NoShelf) && _memory.Slots.TryGetValue(Canonical(suspect.Message.Target.Id), out var slot) &&
-        (InputOrder.WithheldByDrain(suspect, slot) || WaitsForCohortHead(suspect, slot) || Withheld(slot) && !CanSettleWhileWithheld(slot, suspect)) &&
-        CreationError(slot, suspect.Message) is null;
+        (DifferentActor(Canonical(suspect.Message.Target.Id), slot) ||
+            (InputOrder.WithheldByDrain(suspect, slot) || WaitsForCohortHead(suspect, slot) || Withheld(slot) && !CanSettleWhileWithheld(slot, suspect)) &&
+            CreationError(slot, suspect.Message) is null);
 
     private bool WaitsForCohortHead(Delivery item, Slot slot)
     {
@@ -1925,6 +1926,7 @@ internal sealed partial class Worker : IScopeActivation, ITurnServices
         {
             var target = Canonical(suspect.Message.Target.Id);
             var slot = _memory.Slots[target];
+            if (DifferentActor(target, slot)) continue;
             if (!boundaries.TryGetValue(target, out var control))
                 boundaries[target] = control = RecoveryBoundary(slot, now, recovering: true);
 
@@ -1990,8 +1992,14 @@ internal sealed partial class Worker : IScopeActivation, ITurnServices
     private bool DiscardedAt(Delivery item, Slot slot) =>
         item.DiscardedAt(slot) || ObsoleteJobAt(item, slot.CurrentRow);
 
+    // A replacement in-memory host can own a partition without hosting every actor in it.
+    // Even private controls bypassing suspension must stay pending for a matching owner.
+    private bool DifferentActor(string instance, Slot slot) =>
+        _type is ActorAdapter adapter && adapter.HostsDifferentActor(instance, slot.Row);
+
     private List<Delivery> Deliverable(string instance, Slot slot, long now)
     {
+        if (DifferentActor(instance, slot)) return [];
         if (slot.CurrentRow is { Status: InstanceStatus.Running, Cascade: { } cascade })
         {
             var next = slot.Inbox.Find(item => item.Message.InboxKey == cascade.Control && !item.Taken);
