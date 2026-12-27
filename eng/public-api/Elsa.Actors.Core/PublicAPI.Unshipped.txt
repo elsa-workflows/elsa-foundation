@@ -1,4 +1,19 @@
 #nullable enable
+Elsa.Actors.Core.ActorContributionContext
+Elsa.Actors.Core.ActorContributionContext.ActorContributionContext() -> void
+Elsa.Actors.Core.ActorContributionContext.ActorContributionContext(string! Tenant, string! Reference, long Revision, long RecordedAt, int Ordinal) -> void
+Elsa.Actors.Core.ActorContributionContext.Deconstruct(out string! Tenant, out string! Reference, out long Revision, out long RecordedAt, out int Ordinal) -> void
+Elsa.Actors.Core.ActorContributionContext.Equals(Elsa.Actors.Core.ActorContributionContext other) -> bool
+Elsa.Actors.Core.ActorContributionContext.Ordinal.get -> int
+Elsa.Actors.Core.ActorContributionContext.Ordinal.init -> void
+Elsa.Actors.Core.ActorContributionContext.RecordedAt.get -> long
+Elsa.Actors.Core.ActorContributionContext.RecordedAt.init -> void
+Elsa.Actors.Core.ActorContributionContext.Reference.get -> string!
+Elsa.Actors.Core.ActorContributionContext.Reference.init -> void
+Elsa.Actors.Core.ActorContributionContext.Revision.get -> long
+Elsa.Actors.Core.ActorContributionContext.Revision.init -> void
+Elsa.Actors.Core.ActorContributionContext.Tenant.get -> string!
+Elsa.Actors.Core.ActorContributionContext.Tenant.init -> void
 Elsa.Actors.Core.ActorHeader
 Elsa.Actors.Core.ActorHeader.<Clone>$() -> Elsa.Actors.Core.ActorHeader!
 Elsa.Actors.Core.ActorHeader.ActorHeader(Elsa.Actors.Core.ActorRef Ref, string! Type, string! Tenant, Elsa.Actors.Core.ActorStatus Status, string? Fault, Elsa.Actors.Core.ActorRef? Parent, long? EndedAt, string! TypeData, System.Collections.Generic.IReadOnlyDictionary<string!, string!>! Labels) -> void
@@ -75,10 +90,14 @@ Elsa.Actors.Core.History
 Elsa.Actors.Core.History.Full = 0 -> Elsa.Actors.Core.History
 Elsa.Actors.Core.History.Minimal = 2 -> Elsa.Actors.Core.History
 Elsa.Actors.Core.History.State = 1 -> Elsa.Actors.Core.History
+Elsa.Actors.Core.IActorContributionMapper<T>
+Elsa.Actors.Core.IActorContributionMapper<T>.Map(T data, Elsa.Actors.Core.ActorContributionContext context, Elsa.Actors.Core.IActorRowStager! rows) -> void
 Elsa.Actors.Core.IActorContributionSink
 Elsa.Actors.Core.IActorContributionSink.Add<T>(T data) -> void
 Elsa.Actors.Core.IActorContributions
 Elsa.Actors.Core.IActorContributions.ContributionTypes.get -> System.Collections.Generic.IReadOnlyList<System.Type!>!
+Elsa.Actors.Core.IActorRowStager
+Elsa.Actors.Core.IActorRowStager.Stage<TRow>(TRow row) -> void
 Elsa.Actors.Core.IActorTerminalDeletionGuard
 Elsa.Actors.Core.IActorTerminalDeletionGuard.HasExternalDeletionGuard.get -> bool
 Elsa.Actors.Core.IActorTerminalDeletionGuard.ProtectsTerminalDeletionAsync(Elsa.Actors.Core.ActorHeader! header, string! state, long now, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<bool>
@@ -247,6 +266,7 @@ const Elsa.Actors.Core.Kinds.Resume = "engine.resume" -> string!
 const Elsa.Actors.Core.Kinds.Start = "start" -> string!
 const Elsa.Actors.Core.Kinds.Suspend = "engine.suspend" -> string!
 const Elsa.Actors.Core.Kinds.Terminate = "engine.terminate" -> string!
+override Elsa.Actors.Core.ActorContributionContext.GetHashCode() -> int
 override Elsa.Actors.Core.ActorHeader.Equals(object? obj) -> bool
 override Elsa.Actors.Core.ActorHeader.GetHashCode() -> int
 override Elsa.Actors.Core.ActorHeader.ToString() -> string!
@@ -283,6 +303,8 @@ override Elsa.Actors.Core.SubscriptionSpec.ToString() -> string!
 override Elsa.Actors.Core.TimerSpec.Equals(object? obj) -> bool
 override Elsa.Actors.Core.TimerSpec.GetHashCode() -> int
 override Elsa.Actors.Core.TimerSpec.ToString() -> string!
+static Elsa.Actors.Core.ActorContributionContext.operator !=(Elsa.Actors.Core.ActorContributionContext left, Elsa.Actors.Core.ActorContributionContext right) -> bool
+static Elsa.Actors.Core.ActorContributionContext.operator ==(Elsa.Actors.Core.ActorContributionContext left, Elsa.Actors.Core.ActorContributionContext right) -> bool
 static Elsa.Actors.Core.ActorHeader.operator !=(Elsa.Actors.Core.ActorHeader? left, Elsa.Actors.Core.ActorHeader? right) -> bool
 static Elsa.Actors.Core.ActorHeader.operator ==(Elsa.Actors.Core.ActorHeader? left, Elsa.Actors.Core.ActorHeader? right) -> bool
 static Elsa.Actors.Core.ActorRef.operator !=(Elsa.Actors.Core.ActorRef left, Elsa.Actors.Core.ActorRef right) -> bool
@@ -310,6 +332,8 @@ static Elsa.Actors.Core.SubscriptionSpec.operator !=(Elsa.Actors.Core.Subscripti
 static Elsa.Actors.Core.SubscriptionSpec.operator ==(Elsa.Actors.Core.SubscriptionSpec? left, Elsa.Actors.Core.SubscriptionSpec? right) -> bool
 static Elsa.Actors.Core.TimerSpec.operator !=(Elsa.Actors.Core.TimerSpec? left, Elsa.Actors.Core.TimerSpec? right) -> bool
 static Elsa.Actors.Core.TimerSpec.operator ==(Elsa.Actors.Core.TimerSpec? left, Elsa.Actors.Core.TimerSpec? right) -> bool
+~override Elsa.Actors.Core.ActorContributionContext.Equals(object obj) -> bool
+~override Elsa.Actors.Core.ActorContributionContext.ToString() -> string
 ~override Elsa.Actors.Core.ActorRef.Equals(object obj) -> bool
 ~override Elsa.Actors.Core.ActorStartSettings.Equals(object obj) -> bool
 ~override Elsa.Actors.Core.ActorStartSettings.ToString() -> string

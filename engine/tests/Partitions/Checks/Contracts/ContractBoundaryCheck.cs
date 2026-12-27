@@ -39,7 +39,9 @@ internal static class ContractBoundaryCheck
         if (typeof(BoundScope).GetConstructors().Length != 0 || typeof(BoundScope).GetProperty(nameof(BoundScope.Tenant))?.CanWrite != false)
             faults.Add("BoundScope must have no public constructor or tenant setter");
         if (foundation == model || typeof(IActorType).Assembly != foundation || typeof(IActorTurn).Assembly != foundation ||
-            typeof(IActorContributionSink).Assembly != foundation || typeof(IActorContributions).Assembly != foundation)
+            typeof(IActorContributionSink).Assembly != foundation || typeof(IActorContributions).Assembly != foundation ||
+            typeof(IActorContributionMapper<>).Assembly != foundation || typeof(ActorContributionContext).Assembly != foundation ||
+            typeof(IActorRowStager).Assembly != foundation)
             faults.Add("Actor turns and their optional contribution capability must live with actor identity, independently of workflow contracts");
         var issuers = typeof(BoundScope).Assembly.GetCustomAttributes<InternalsVisibleToAttribute>().Select(a => a.AssemblyName).ToHashSet(StringComparer.Ordinal);
         if (!issuers.SetEquals(["Elsa.Workflows.Engine.Hosting", "Elsa.Workflows.Engine.Testing"]))

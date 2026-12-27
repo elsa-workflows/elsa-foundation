@@ -21,6 +21,7 @@ public class EngineDb : DbContext
 
     /// <summary>The database's time at which the open commit's fence held.</summary>
     internal long FencedAt { get; set; }
+    internal ContributionBindings? Contributions { get; set; }
 
     internal List<RetiredReply>? RetiredReplies { get; set; }
 

@@ -1,3 +1,4 @@
+using Elsa.Actors.Core;
 using Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore;
 using Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.Entities;
 using Elsa.Workflows.Engine.Contracts;
@@ -9,8 +10,8 @@ public sealed partial class EfStore
 {
     private const int RecordedValueExpiryBatch = 200;
 
-    private static bool SupportsContributions(TurnCommit turn, TurnContributions contributions) =>
-        contributions.Matches(turn) && contributions.Entries.All(entry => entry.Data is ActorValueRecord);
+    private bool SupportsContributions(TurnCommit turn, TurnContributions contributions) =>
+        contributions.Matches(turn) && _owner?.Contributions?.Supports(contributions) == true;
 
     private static QualifiedRootCheckpoint WithContributions(QualifiedRootCheckpoint checkpoint, TurnContributions? contributions) =>
         contributions is null ? checkpoint : checkpoint switch
@@ -20,22 +21,32 @@ public sealed partial class EfStore
             _ => throw RootShape()
         };
 
-    // The writer supplies the identity of the row it is saving and the time of this batch's ownership check.
-    internal static void StageRecordedValues(EngineDbContext engine, TurnContributions? contributions, string tenant,
-        string reference, long revision, long recordedAt)
+    private static IEnumerable<ContributionMapper> RecordedValueMappers(IEnumerable<Elsa.Actors.Core.IActorType> actors)
+    {
+        foreach (var actor in actors)
+            if (actor is IActorContributions)
+                yield return ContributionMapper.For<ActorValueRecord, RecordedValueEntity>(actor.Type, new RecordedValueMapper());
+    }
+
+    internal static void StageContributions(EngineDb db, EngineDbContext engine, TurnContributions? contributions,
+        string tenant, string reference, long revision)
     {
         if (contributions is null) return;
-        foreach (var entry in contributions.Entries)
-        {
-            var value = (ActorValueRecord)entry.Data;
-            engine.Add(new RecordedValueEntity
+        var bindings = db.Contributions ?? throw RootShape();
+        bindings.Stage(contributions, tenant, reference, revision, db.FencedAt, row => engine.Add(row));
+    }
+
+    private sealed class RecordedValueMapper : IActorContributionMapper<ActorValueRecord>
+    {
+        public void Map(ActorValueRecord value, ActorContributionContext context, IActorRowStager rows) =>
+            rows.Stage(new RecordedValueEntity
             {
-                Tenant = tenant, Reference = reference, Revision = revision, Ordinal = entry.Ordinal, Kind = (int)value.Kind, Key = value.Key,
-                ActivityExecution = value.ActivityExecution, RecordedAt = recordedAt, Status = (int)value.Status, Size = value.Size,
-                ExpiresAt = value is { Payload: not null, RetentionMilliseconds: { } retention } ? checked(recordedAt + retention) : null,
+                Tenant = context.Tenant, Reference = context.Reference, Revision = context.Revision, Ordinal = context.Ordinal,
+                Kind = (int)value.Kind, Key = value.Key, ActivityExecution = value.ActivityExecution, RecordedAt = context.RecordedAt,
+                Status = (int)value.Status, Size = value.Size,
+                ExpiresAt = value is { Payload: not null, RetentionMilliseconds: { } retention } ? checked(context.RecordedAt + retention) : null,
                 Payload = value.Payload
             });
-        }
     }
 
     internal async Task<IReadOnlyList<ActorRecordedValue>> ListRecordedValuesAsync(string tenant, string reference, string activityExecution,

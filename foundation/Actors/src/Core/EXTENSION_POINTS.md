@@ -32,6 +32,14 @@ Both SQLite and server providers use this entry point.
   The [workflow adapter](../../../../engine/src/Serving/EXTENSION_POINTS.md#recorded-values) documents the current bindings.
 - [`ScheduleActor`](../../../../engine/src/Model/WorkflowActors/ScheduleActor.cs) implements `IActorType` alone.
 
+### Provider mappings
+
+- [`IActorContributionMapper<T>`](Contributions.cs) maps one declared value using the provider's tenant, reference,
+  revision, fenced time and per-type ordinal. A provider registers one mapper per actor key and contribution type.
+- [`IActorRowStager`](Contributions.cs) accepts the registered row type only during that call. The provider owns the
+  transaction and saves the staged rows with the actor. The [EF provider](../../../../engine/src/Persistence/EntityFrameworkCore/EfStore.RecordedValues.cs)
+  maps recorded values for both first turns and continuations.
+
 ## Events
 
 This package publishes no framework events. The host delivers inbox messages to the selected actor.
