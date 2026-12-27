@@ -248,7 +248,42 @@ public sealed class RecordedValuesTests : IAsyncLifetime
         Assert.Equal(1, await ScalarAsync("""SELECT count(*) FROM "elsa_engine_recorded_value" WHERE "Payload" IS NULL"""));
     }
 
-    private sealed record Run(ActorRef Actor, IReadOnlyDictionary<string, string> Steps, IActorRecordedValues Values);
+    [Fact]
+    public async Task Retirement_rolls_back_if_audit_cleanup_fails_and_retry_only_deletes_this_tenants_data()
+    {
+        var run = await RunAsync(WithValueRecording(Orders()));
+        var value = (await ListAsync(run, "assign"))[0];
+        Assert.NotNull((await ReadAsync(run, value))!.Payload);
+        var other = EmbeddedTenant.Isolate(Tenant, "second");
+        await ExecuteAsync($"""
+            INSERT INTO elsa_engine_recorded_value
+                (Tenant, Reference, Revision, Ordinal, Kind, Key, ActivityExecution, RecordedAt, Status, Size, ExpiresAt, Payload)
+            SELECT '{other.Tenant}', Reference, Revision, Ordinal, Kind, Key, ActivityExecution, RecordedAt, Status, Size, ExpiresAt, Payload
+            FROM elsa_engine_recorded_value WHERE Revision = {value.Revision} AND Ordinal = {value.Ordinal};
+            CREATE TRIGGER reject_cleanup BEFORE DELETE ON elsa_engine_recorded_value_read
+            BEGIN SELECT RAISE(ABORT, 'cleanup refused'); END
+            """);
+        Assert.NotNull((await run.Values.ReadRecordedValueAsync(other, run.Actor, value.ActivityExecution,
+            value.Revision, value.Ordinal, "ada", "other"))!.Payload);
+
+        IActorRetentionPolicies policies = _store;
+        var change = await policies.TryApplyRetentionPolicyAsync(Tenant, 0, new(Finished: TimeSpan.Zero), long.MaxValue);
+        Assert.Equal(ActorRetentionPolicyChangeOutcome.Applied, change.Outcome);
+        var error = await Assert.ThrowsAsync<SqliteException>(() => policies.DeleteExpiredAsync(Tenant, run.Type, 1).AsTask());
+        Assert.Contains("cleanup refused", error.Message);
+        Assert.NotNull(await _store.CreateReads().GetAsync(Tenant, run.Actor));
+        Assert.Contains(value, await ListAsync(run, "assign"));
+        Assert.Equal(2, await ScalarAsync("SELECT count(*) FROM elsa_engine_recorded_value_read"));
+
+        await ExecuteAsync("DROP TRIGGER reject_cleanup");
+        Assert.Equal(1, (await policies.DeleteExpiredAsync(Tenant, run.Type, 1)).Deleted);
+        Assert.Null(await _store.CreateReads().GetAsync(Tenant, run.Actor));
+        Assert.Equal([other.Tenant], await PayloadsAsync("SELECT Tenant FROM elsa_engine_recorded_value"));
+        Assert.Equal([other.Tenant], await PayloadsAsync("SELECT Tenant FROM elsa_engine_recorded_value_read"));
+        Assert.Equal(0, (await policies.DeleteExpiredAsync(Tenant, run.Type, 1)).Deleted);
+    }
+
+    private sealed record Run(ActorRef Actor, IReadOnlyDictionary<string, string> Steps, IActorRecordedValues Values, WorkflowActor Type);
 
     private async Task<Run> RunAsync(WorkflowExecutable executable, bool testRun = false, bool hostRecords = true,
         int turnBytes = 1024, int runBytes = 1024)
@@ -265,7 +300,8 @@ public sealed class RecordedValuesTests : IAsyncLifetime
             ValueRecording = hostRecords ? new(turnBytes, runBytes, RetentionDays: 30) : null,
             HostedComposites = new InstalledComposites(services.GetRequiredService<IServiceScopeFactory>())
         });
-        await using var owner = _store.CreateHostedService(new WorkflowActor([model]), reason => throw new InvalidOperationException(reason));
+        var type = new WorkflowActor([model]);
+        await using var owner = _store.CreateHostedService(type, reason => throw new InvalidOperationException(reason));
         await owner.StartAsync(token);
         var reads = _store.CreateReads();
         var start = WorkflowActor.Start(NativeExecutionModel.Start(workflow));
@@ -285,7 +321,7 @@ public sealed class RecordedValuesTests : IAsyncLifetime
         var steps = journal!.Items.Select(item => item.Entry is { } entry ? JsonNode.Parse(entry) as JsonObject : null)
             .Where(entry => (int?)entry?["Kind"] == (int)NativeJournalKind.Started)
             .GroupBy(entry => (string)entry!["Node"]!).ToDictionary(step => step.Key, step => (string)step.First()!["Frame"]!);
-        return new(actor, steps, (IActorRecordedValues)reads);
+        return new(actor, steps, (IActorRecordedValues)reads, type);
     }
 
     private static StartSpec AsTestRun(StartSpec start)

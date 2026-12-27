@@ -35,8 +35,7 @@ internal sealed class ActorListReader(StoreSnapshot snapshot, string tenant)
         foreach (var label in query.Labels ?? new Dictionary<string, string>())
         {
             // The key only lets an index find the runs. The label itself is always compared too.
-            if (ActorListKeys.OfDefinition([label]) is { } definition) runs = runs.Where(run => run.DefinitionKey == definition);
-            if (ActorListKeys.OfCorrelation([label]) is { } correlation) runs = runs.Where(run => run.CorrelationKey == correlation);
+            runs = WorkflowSearchKeys.Narrow(runs, label);
             runs = runs.Where(snapshot.Dialect.HasLabel(DurableKeyJson.Write(label)));
         }
         return runs;

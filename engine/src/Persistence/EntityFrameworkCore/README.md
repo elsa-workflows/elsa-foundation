@@ -24,6 +24,15 @@ rows with one expected result for both engines.
 The workflow store reads playback, terminal output and recorded values under the caller’s bound tenant.
 A payload read holds the exact value until its audit commits. Erasure and expiry keep the record without its payload.
 
+## Search and cleanup
+
+`WorkflowSearchKeys` computes the definition and correlation indexes from the original labels. The actor list checks
+the exact label on every candidate. A matching index key alone cannot select a run.
+
+Operator deletion and retention use the same retirement transaction. `WorkflowProjectionCleanup` removes playback
+before journal deletion, then removes terminal outputs, recorded values and their audit rows by tenant and reference.
+The provider owns the retirement mark, list removal, receipts and commit.
+
 ## Cross-domain contributions
 
 `WorkflowJournalProjector` implements `IActorJournalProjector` from [Elsa.Actors.Core](https://github.com/elsa-workflows/elsa-foundation/blob/main/foundation/Actors/src/Core/EXTENSION_POINTS.md#provider-mappings).
