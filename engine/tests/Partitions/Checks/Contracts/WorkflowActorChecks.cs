@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Nodes;
 
 namespace Elsa.Workflows.Engine.Partitions.Checks.Contracts;
 
@@ -33,7 +34,7 @@ internal static class WorkflowActorChecks
 
         var turn = new RecordingTurn(header, null, [new("birth", Kinds.Start, start.Input)]);
         await actor.TurnAsync(turn, CancellationToken.None);
-        Check(actor.ContributionTypes is [var type] && type == typeof(ActorValueRecord) &&
+        Check(actor.ContributionTypes is [var type, var output] && type == typeof(ActorValueRecord) && output == typeof(WorkflowOutputProjection) &&
             turn.Contributions is [ActorValueRecord { Status: ActorRecordedValueStatus.Withheld, Key: "secret" }],
             "the model records a value through the current workflow actor's declared sink");
         Check(turn.State == "\"input\"" && turn.Header.Labels.GetValueOrDefault("definition") == "rebound",
@@ -59,6 +60,23 @@ internal static class WorkflowActorChecks
         var finish = new RecordingTurn(resume.Header, resume.State, [new("end", "finish")]);
         await actor.TurnAsync(finish, CancellationToken.None);
         Check(finish.Ended is { Status: ActorStatus.Finished, Output: "input" }, "the model's terminal result crosses the actor boundary");
+        var named = new RecordingTurn(resume.Header, resume.State, [new("end", "named")]);
+        await actor.TurnAsync(named, CancellationToken.None);
+        Check(named.Ended?.Output is JsonObject full && (string?)full["secret"] == "private" &&
+            named.Contributions is [WorkflowOutputProjection { Names: """["public","secret"]""", Value: { } body }] &&
+            body.AsSpan().SequenceEqual("""{"public":7}"""u8),
+            "the actor ends with the whole result while the workflow records all names and only the permitted values");
+        var unsupported = new RecordingTurn(resume.Header, resume.State, [new("end", "unsupported")]);
+        await actor.TurnAsync(unsupported, CancellationToken.None);
+        Check(unsupported.Ended?.Output is JsonObject opaque && (string?)opaque["secret"] == "private" &&
+            unsupported.Notice == "receipt" &&
+            unsupported.Contributions is [WorkflowOutputProjection { Names: """["public","secret"]""", Value: null }],
+            "an unsupported replacement retains names only without changing the result or child notice");
+        var malformed = new RecordingTurn(resume.Header, resume.State, [new("end", "malformed")]);
+        await actor.TurnAsync(malformed, CancellationToken.None);
+        Check(malformed.Ended is { Status: ActorStatus.Finished, Output: JsonObject } &&
+            malformed.Contributions is [WorkflowOutputProjection { Names: """["public","secret"]""", Value: null }],
+            "a malformed filtered body cannot abort completion or expose the unfiltered result");
         var newer = new WorkflowActor([new Probe(2)]);
         var newerTurn = new RecordingTurn(header, null, [new("birth", Kinds.Start, start.Input)]);
         await newer.TurnAsync(newerTurn, CancellationToken.None);
@@ -95,6 +113,17 @@ internal static class WorkflowActorChecks
                 turn.Rebind("rebound");
                 turn.Send(turn.Instance.Ref, "timer", new[] { 1, 2 }, turn.Now + 1);
                 turn.StartJob("job", "job-args", TimeSpan.FromSeconds(2));
+            }
+            else if (turn.Inbox[0].Kind is "named" or "unsupported" or "malformed")
+            {
+                turn.SetChildNoticeMetadata("receipt");
+                turn.RecordOutput(turn.Inbox[0].Kind switch
+                {
+                    "named" => new JsonObject { ["public"] = 7 },
+                    "malformed" => JsonNode.Parse("""{"public":"\uD800"}""")!,
+                    _ => new { Visible = 7 }
+                });
+                turn.SetStatus(ActorStatus.Finished, output: new JsonObject { ["public"] = 7, ["secret"] = "private" });
             }
             else if (turn.Inbox[0].Kind == "finish")
                 turn.SetStatus(ActorStatus.Finished, output: turn.State);
@@ -154,7 +183,13 @@ internal static class WorkflowActorChecks
 
         public void StartJob(string key, string? arguments, TimeSpan? timeout, string? pool) => Job = (key, arguments, timeout);
         public void End(ActorStatus status, object? output) => Ended = (status, output);
-        public void RecordOutput(object output) => throw Unexpected();
+        public string? Notice { get; private set; }
+        public void EndWithChildNotice(ActorStatus status, object? output, string noticeMetadata)
+        {
+            Notice = noticeMetadata;
+            End(status, output);
+        }
+
         public void SetHeader(string typeData, IReadOnlyDictionary<string, string> labels) => Header = Header with { TypeData = typeData, Labels = labels };
 
         public void Emit(string channel, object? item) => throw Unexpected();

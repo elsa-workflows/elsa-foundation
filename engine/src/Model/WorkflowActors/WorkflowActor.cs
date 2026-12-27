@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Elsa.Actors.Core;
 using Elsa.Workflows.Engine.Core;
 
@@ -51,7 +52,7 @@ public sealed partial class WorkflowActor(IEnumerable<IExecutionModel> models) :
     private readonly Dictionary<string, IExecutionModel> _models = models.ToDictionary(model => model.Key, StringComparer.Ordinal);
 
     public string Type => ActorType;
-    public IReadOnlyList<Type> ContributionTypes { get; } = [typeof(ActorValueRecord)];
+    public IReadOnlyList<Type> ContributionTypes { get; } = [typeof(ActorValueRecord), typeof(WorkflowOutputProjection)];
 
     public static StartSpec Start(WorkflowStart start) => Start(start, null);
 
@@ -157,6 +158,9 @@ public sealed partial class WorkflowActor(IEnumerable<IExecutionModel> models) :
         if (header.Status == ActorStatus.Running && modelTurn.Status != ActorStatus.Running)
         {
             RetainResponse(turn, workflow.RetainedResponseKey, null);
+            if (modelTurn.Status == ActorStatus.Finished && modelTurn.Output is JsonObject outputs &&
+                TerminalOutputEncoding.Capture(outputs, TerminalOutputEncoding.Limit, modelTurn.RecordedOutput) is { } projection)
+                contributions.Add(projection);
             if (modelTurn.ChildNoticeMetadata is { } receipt) turn.EndWithChildNotice(modelTurn.Status, modelTurn.Output, receipt);
             else turn.End(modelTurn.Status, modelTurn.Output);
         }
@@ -462,7 +466,8 @@ public sealed partial class WorkflowActor(IEnumerable<IExecutionModel> models) :
 
         public void SetChildNoticeMetadata(string metadata) => ChildNoticeMetadata = metadata;
 
-        public void RecordOutput(object output) => turn.RecordOutput(output);
+        public object? RecordedOutput { get; private set; }
+        public void RecordOutput(object output) => RecordedOutput = output ?? throw new ArgumentNullException(nameof(output));
 
         public void SetStatus(ActorStatus status, string? subStatus, object? output)
         {

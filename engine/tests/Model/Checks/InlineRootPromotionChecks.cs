@@ -271,7 +271,7 @@ internal static class InlineRootPromotionChecks
                 await physical.PrepareOwnerAsync(token);
                 var firstRoots = physical.BindWorkerNode(actor, null);
                 var ownerAdapter = new ActorAdapter(physical.WorkerHeaders(firstRoots), actor, physical.RootSelfIssuer, physical.RootJobHandle,
-                    rootTimedJobClock: physical.ReadRootTimedJobPublicationTimeAsync, rootTerminalOutputLimit: 1_024);
+                    rootTimedJobClock: physical.ReadRootTimedJobPublicationTimeAsync);
                 await using var owner = Worker.ForNode("inline-promoting-owner", physical, ownerAdapter, ownerOptions);
                 requests.Attach(physical, owner, _ => { });
                 // The owner's node renews its lease as a host does: a heartbeat after completed passes, at a third of the lease.
@@ -438,7 +438,7 @@ internal static class InlineRootPromotionChecks
                     await cold.PrepareOwnerAsync(token);
                     var roots = cold.BindWorkerNode(coldActor, null);
                     var adapter = new ActorAdapter(cold.WorkerHeaders(roots), coldActor, cold.RootSelfIssuer, cold.RootJobHandle,
-                        rootTimedJobClock: cold.ReadRootTimedJobPublicationTimeAsync, rootTerminalOutputLimit: 1_024);
+                        rootTimedJobClock: cold.ReadRootTimedJobPublicationTimeAsync);
                     var observed = 0;
                     var turns = 0;
                     var replayedOrder = new List<string>();

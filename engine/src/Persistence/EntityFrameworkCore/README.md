@@ -22,5 +22,6 @@ rows with one expected result for both engines.
 ## Cross-domain contributions
 
 `EfStore.RecordedValueMapper` implements `IActorContributionMapper<ActorValueRecord>` from [Elsa.Actors.Core](https://github.com/elsa-workflows/elsa-foundation/blob/main/foundation/Actors/src/Core/EXTENSION_POINTS.md#provider-mappings).
-`BindWorkerNode` registers it for declaring actors. The provider saves its rows with the actor checkpoint
-on both worker turns and inline promotion.
+`EfStore.WorkflowOutputMapper` implements `IActorContributionMapper<WorkflowOutputProjection>` for named terminal output.
+`BindWorkerNode` selects the mappers for each actor's declared types. Worker turns and inline promotion stage their
+rows in the actor checkpoint's EF context and save them together.

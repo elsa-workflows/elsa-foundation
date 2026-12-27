@@ -83,7 +83,6 @@ internal sealed class TurnCommitBuilder(IActorType type, Flaw flaws)
             FoundationSelfRecalls = unit.FoundationSelfRecalls,
             FoundationRootChildSends = unit.FoundationRootChildSends,
             FoundationRootPublications = unit.FoundationRootPublications,
-            FoundationTerminalOutput = unit.FoundationTerminalOutput,
             Contributions = unit.Contributions,
             FoundationRetainedResponse = unit.FoundationRetainedResponse,
             FoundationHeldPromotions = promotions,

@@ -8,10 +8,12 @@ internal sealed class TurnContributions
     private readonly string _instance;
     private readonly long _creation;
     private readonly long _revision;
+    private readonly bool _requiresFinish;
 
-    private TurnContributions(InstanceRow row, ImmutableArray<Entry> entries)
+    private TurnContributions(InstanceRow row, ImmutableArray<Entry> entries, bool requiresFinish)
     {
         (_instance, _creation, _revision) = (row.Id, row.Creation, row.Revision);
+        _requiresFinish = requiresFinish;
         ActorType = row.Model;
         Entries = entries;
     }
@@ -19,24 +21,38 @@ internal sealed class TurnContributions
     internal bool Matches(TurnCommit turn) =>
         turn is { Delete: false, Row: { Retired: false } row } &&
         turn.Instance == _instance && row.Id == _instance && row.Creation == _creation &&
-        row.Revision == _revision && row.Model == ActorType;
+        row.Revision == _revision && row.Model == ActorType &&
+        (!_requiresFinish || row.Status == InstanceStatus.Finished && !turn.OpensPark && turn.FoundationRootOperator is null);
 
     internal string ActorType { get; }
     internal ImmutableArray<Entry> Entries { get; }
     internal readonly record struct Entry(object Data, int Ordinal);
 
-    // The adapter checks the declaration and snapshots mutable data before handing it to this buffer.
+    // The actor cannot choose whether a particular data type requires a checkpoint.
     internal sealed class Builder
     {
         private readonly Dictionary<Type, int> _ordinals = [];
         private readonly ImmutableArray<Entry>.Builder _entries = ImmutableArray.CreateBuilder<Entry>();
         private bool _sealed;
+        private bool _requiresFinish;
+        internal bool RequiresCheckpoint { get; private set; }
 
-        internal void Add(object snapshot)
+        internal void ValidateCompletion(bool finished)
+        {
+            if (_requiresFinish && !finished)
+                throw new InvalidOperationException("A terminal contribution requires a new successful completion.");
+        }
+
+        internal void Add(object data)
         {
             if (_sealed) throw new InvalidOperationException("The contribution buffer is sealed.");
+            var (snapshot, onFinishedCheckpoint) = WorkflowContributions.Snapshot(data);
             var type = snapshot.GetType();
             var ordinal = _ordinals.GetValueOrDefault(type) + 1;
+            if (onFinishedCheckpoint && ordinal != 1)
+                throw new InvalidOperationException("The turn already contains this terminal contribution.");
+            _requiresFinish |= onFinishedCheckpoint;
+            RequiresCheckpoint |= !onFinishedCheckpoint;
             _ordinals[type] = ordinal;
             _entries.Add(new(snapshot, ordinal));
         }
@@ -45,7 +61,8 @@ internal sealed class TurnContributions
         {
             if (_sealed || _entries.Count == 0) throw new InvalidOperationException("A contribution buffer must contain new data.");
             _sealed = true;
-            return new(row, _entries.DrainToImmutable());
+            ValidateCompletion(row.Status == InstanceStatus.Finished);
+            return new(row, _entries.DrainToImmutable(), _requiresFinish);
         }
     }
 }

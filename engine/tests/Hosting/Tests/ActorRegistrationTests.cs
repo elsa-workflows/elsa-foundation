@@ -70,13 +70,15 @@ public sealed class ActorRegistrationTests
         Assert.Equal(0, fixture.Logs.Created);
     }
 
-    [Fact]
-    public async Task A_recorded_input_alone_requires_durable_admission_and_is_written_once()
+    [Theory]
+    [InlineData("input")]
+    [InlineData("output")]
+    public async Task Either_contribution_alone_requires_fallback_from_the_restricted_shared_commit(string kind)
     {
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(60));
         var token = timeout.Token;
         using var fixture = new Fixture();
-        var actor = new Contributor([typeof(ActorValueRecord)]);
+        var actor = new Contributor([kind == "input" ? typeof(ActorValueRecord) : typeof(WorkflowOutputProjection)]);
         var (store, settings) = await fixture.InstallAsync(actor, ScheduleActor.ActorType);
         var access = await store.OpenAsync(token);
         var tenant = EmbeddedTenant.Bind("default");
@@ -92,13 +94,14 @@ public sealed class ActorRegistrationTests
         await using var owner = store.CreateOwner(settings with { InlineStarts = inline });
         await owner.StartAsync(token);
 
-        // A terminal control reaches shared protection. Recording one input must refuse before that callback.
+        // A terminal control reaches shared protection. Either contribution must refuse before that callback.
         await ExpectRefusalAsync(new(actor.Type, "control"));
         Assert.Equal(1, sharedAttempts);
-        var start = new StartSpec(actor.Type, "input");
+        var start = new StartSpec(actor.Type, kind);
         await ExpectRefusalAsync(start);
         Assert.Equal(1, sharedAttempts);
 
+        using var saves = new ValueSaves(fixture.DatabasePath);
         var admitted = await AdmitAsync();
         Assert.Equal(AdmissionOutcome.Accepted, admitted.Outcome);
         var run = Assert.IsType<ActorRef>(admitted.Actor);
@@ -107,11 +110,22 @@ public sealed class ActorRegistrationTests
         var retry = await AdmitAsync();
         Assert.Equal(AdmissionOutcome.Duplicate, retry.Outcome);
         Assert.Equal(run, retry.Actor);
-        var values = Assert.IsAssignableFrom<IActorRecordedValues>(access.Reads);
-        var value = Assert.Single(await values.ListRecordedValuesAsync(tenant, run, "step", token));
-        Assert.Equal((1L, 1, ActorRecordedValueKind.Input, "count"), (value.Revision, value.Ordinal, value.Kind, value.Key));
-        var payload = await values.ReadRecordedValueAsync(tenant, run, "step", 1, 1, "tester", "request", token);
-        Assert.Equal("1"u8.ToArray(), payload!.Payload);
+        if (kind == "input")
+        {
+            var values = Assert.IsAssignableFrom<IActorRecordedValues>(access.Reads);
+            var value = Assert.Single(await values.ListRecordedValuesAsync(tenant, run, "step", token));
+            Assert.Equal((1L, 1, ActorRecordedValueKind.Input, "count"), (value.Revision, value.Ordinal, value.Kind, value.Key));
+            var payload = await values.ReadRecordedValueAsync(tenant, run, "step", 1, 1, "tester", "request", token);
+            Assert.Equal("1"u8.ToArray(), payload!.Payload);
+        }
+        else
+        {
+            var outputs = Assert.IsAssignableFrom<IActorTerminalOutputReads>(access.Reads);
+            var ended = (await access.Reads.GetAsync(tenant, run, token))!.Header.EndedAt!.Value;
+            var output = await outputs.ReadTerminalOutputAsync(tenant, run, ended, true, token);
+            Assert.Equal("""{"count":1}"""u8.ToArray(), output!.Values);
+            Assert.Equal(((EntityState?)EntityState.Added, false), Assert.Single(saves.OutputChanges));
+        }
         await owner.StopAsync(token);
 
         async Task ExpectRefusalAsync(StartSpec spec)
@@ -124,7 +138,7 @@ public sealed class ActorRegistrationTests
         }
 
         ValueTask<Admission> AdmitAsync() =>
-            access.Ingress.SendAsync(tenant, new Target.Start(start), "input", Kinds.Start, cancellationToken: token);
+            access.Ingress.SendAsync(tenant, new Target.Start(start), kind, Kinds.Start, cancellationToken: token);
     }
 
     [Theory]
@@ -135,7 +149,7 @@ public sealed class ActorRegistrationTests
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(60));
         var token = timeout.Token;
         using var fixture = new Fixture();
-        var actor = new Contributor([typeof(ActorValueRecord)]);
+        var actor = new Contributor([typeof(ActorValueRecord), typeof(WorkflowOutputProjection)]);
         var (store, settings) = await fixture.InstallAsync(actor, ScheduleActor.ActorType);
         var access = await store.OpenAsync(token);
         var tenant = EmbeddedTenant.Bind("default");
@@ -172,6 +186,7 @@ public sealed class ActorRegistrationTests
         var rows = await values.ListRecordedValuesAsync(tenant, run, "step", token);
         Assert.Equal([(1L, 1), (2L, 1)], rows.Select(row => (row.Revision, row.Ordinal)));
         Assert.Equal([EntityState.Added, EntityState.Modified], saves.ActorChanges);
+        Assert.Equal(((EntityState?)EntityState.Modified, true), Assert.Single(saves.OutputChanges));
     }
 
     // Observe only this fixture's saves. A second SaveChanges inside the same transaction would pass a read-back test.
@@ -181,6 +196,7 @@ public sealed class ActorRegistrationTests
         private readonly IDisposable _all;
         private readonly List<IDisposable> _listeners = [];
         internal ConcurrentQueue<EntityState?> ActorChanges { get; } = new();
+        internal ConcurrentQueue<(EntityState? Actor, bool HasValue)> OutputChanges { get; } = new();
 
         internal ValueSaves(string path)
         {
@@ -199,8 +215,11 @@ public sealed class ActorRegistrationTests
             if (entry.Value is not DbContextEventData { Context: EngineDbContext engine } ||
                 Path.GetFileName(engine.Database.GetDbConnection().DataSource) != _fileName) return;
             var rows = engine.ChangeTracker.Entries().ToArray();
-            if (rows.Any(row => row.State == EntityState.Added && row.Metadata.GetTableName() == "elsa_engine_recorded_value"))
-                ActorChanges.Enqueue(rows.SingleOrDefault(row => row.Metadata.GetTableName() == "elsa_engine_actor")?.State);
+            var actor = rows.SingleOrDefault(row => row.Metadata.GetTableName() == "elsa_engine_actor")?.State;
+            var hasValue = rows.Any(row => row.State == EntityState.Added && row.Metadata.GetTableName() == "elsa_engine_recorded_value");
+            if (hasValue) ActorChanges.Enqueue(actor);
+            if (rows.Any(row => row.State == EntityState.Added && row.Metadata.GetTableName() == "elsa_engine_workflow_output"))
+                OutputChanges.Enqueue((actor, hasValue));
         }
 
         public void OnCompleted() { }
@@ -274,7 +293,11 @@ public sealed class ActorRegistrationTests
             if (turn.Header.TypeData == "two-turns" && turn.State is null)
                 turn.State = "waiting";
             else
+            {
+                if (turn.Header.TypeData is "output" or "two-turns")
+                    ((IActorContributionSink)turn).Add(new WorkflowOutputProjection("""["count"]""", """{"count":1}"""u8.ToArray()));
                 turn.End(ActorStatus.Finished);
+            }
             return default;
         }
 

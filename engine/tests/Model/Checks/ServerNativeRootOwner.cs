@@ -20,7 +20,7 @@ internal sealed class ServerNativeRootOwner
         var owner = store.BindWorkerNode(actor, null);
         return new(store.WorkerHeaders(owner), actor, store.RootSelfIssuer, store.RootJobHandle,
             store.ReadRootTimedJobPublicationTimeAsync,
-            rootHeldReplies: store.RootSelfIssuer is not null, rootTerminalOutputLimit: store.RootSelfIssuer is null ? 0 : EfStore.RootContentBytes);
+            rootHeldReplies: store.RootSelfIssuer is not null);
     }
 
     internal static async Task<ServerNativeRootOwner> PrepareAsync(EfStore store, string node, int partition,

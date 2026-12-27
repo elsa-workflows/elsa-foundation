@@ -302,7 +302,6 @@ internal sealed class TurnOutcome(string instance)
     internal IReadOnlySet<InboxKey>? FoundationSelfRecalls;
     internal IReadOnlyList<Message>? FoundationRootChildSends;
     internal IReadOnlyList<Message>? FoundationRootPublications;
-    internal TerminalOutput? FoundationTerminalOutput;
     internal TurnContributions? Contributions;
     internal RetainedRootResponse? FoundationRetainedResponse;
     public List<Message> Sent = [];

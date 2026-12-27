@@ -180,9 +180,9 @@ module's availability reason for the pinned activity version.
 ## Recorded values
 
 An actor type that records values implements `IActorContributions` from [`Elsa.Actors.Core`](../../../foundation/Actors/src/Core/EXTENSION_POINTS.md).
-When registering the actor with the host, declare `[typeof(ActorValueRecord)]` in
-`IReadOnlyList<Type> ContributionTypes`. This is the only supported declaration today. `WorkflowActor`
-declares it. An `IActorType` decorator around it must implement the same interface and forward the declaration
+Declare each supported type once in `IReadOnlyList<Type> ContributionTypes`. The composed provider accepts
+`ActorValueRecord`, `WorkflowOutputProjection` or both. `WorkflowActor` declares both.
+An `IActorType` decorator around it must implement the same interface and forward the declaration
 to the wrapped actor. The SQLite and server hosts check declarations on both actors when creating the owner.
 The engine store also checks that the primary actor and inline starts use its configured actor key and that
 the optional schedule actor uses the configured schedule key. Reserve a distinct schedule key even when no
@@ -193,7 +193,10 @@ For a declaring actor, the current `IActorTurn` also implements `IActorContribut
 the sink even for commands and forwards `ITurn.RecordValue` to `void Add<T>(T data) where T : notnull`.
 Only the exact declared type is accepted. A retained sink cannot be used after return, cancellation or failure.
 The EF providers and the [in-memory reference store](../Elsa.Workflows.Engine/README.md#cross-domain-contributions)
-stage values with the checkpoint. The reference store keeps immutable copies for conformance checks. It does
+stage values and named outputs with the checkpoint. A recorded value requires a write. A named output only
+accompanies an otherwise durable successful completion. The workflow retains every name and only the permitted
+values. An unsupported replacement omits the body. The caller and parent receive the full result.
+The reference store keeps immutable copies for conformance checks. It does
 not expose the optional read and audit contract described below. Ordinary actors need neither interface. See the [foundation contract](../../../docs/architecture/foundation-contract.md#optional-turn-contributions).
 
 A store that implements the optional `IActorRecordedValues` contract keeps the inputs, outputs and variable changes that a turn
