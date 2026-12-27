@@ -86,6 +86,16 @@ internal sealed partial class InMemoryStore
         }
     }
 
+    // Before the first checkpoint (also after key reuse), only the admission binding knows
+    // which owner can run the creator. Unregistered requests still take the usual refusal path.
+    internal bool PendingStartForAnotherActor(string instance, long previous, string model)
+    {
+        lock (_gate)
+            return previous < long.MaxValue && _referenceBirths.TryGetValue(new(instance, previous + 1), out var birth) &&
+                birth.Model != model && _contributionBindings.ContainsKey(birth.Model) &&
+                Messages.TryGetValue(birth.Creator, out var creator) && !creator.Done;
+    }
+
     internal string FoundationJobReference(CreationAddress address, string model, string? inlineTenant)
     {
         lock (_gate)

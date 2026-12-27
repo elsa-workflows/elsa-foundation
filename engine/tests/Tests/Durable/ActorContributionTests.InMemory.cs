@@ -96,7 +96,7 @@ public sealed partial class ActorContributionTests
             Hold = () => hold,
             RunJob = job => { arguments.Add(job.Arguments); return "done"; }
         };
-        await Pump("original", recorder);
+        await Pump(store, "original", recorder);
         var pending = Assert.Single(store.Messages.Values, row => !row.Done && row.Message.Kind == Kinds.Job);
         var checkpoint = store.Instances[turn.Instance];
         Assert.Single(store.RecordedValuesFor(new(turn.Instance, 1)));
@@ -109,14 +109,14 @@ public sealed partial class ActorContributionTests
             RunJob = _ => { callbacks.Add("job"); return "wrong"; }
         };
         now += 1_001;
-        await Pump("replacement", counter);
+        await Pump(store, "replacement", counter);
         Assert.Empty(callbacks);
         Assert.Equal(checkpoint, store.Instances[turn.Instance]);
         Assert.False(store.Messages[pending.Message.InboxKey].Done);
         if (expired) Assert.Single(store.Messages.Values, row => !row.Done && row.Message.Kind == Kinds.JobDeadline);
 
         hold = false;
-        await Pump("recovery", recorder);
+        await Pump(store, "recovery", recorder);
         var result = Assert.Single(completed);
         Assert.Equal("pending", result.Key);
         if (expired)
@@ -131,16 +131,80 @@ public sealed partial class ActorContributionTests
             Assert.Equal("done", Json.Read<string>(result.Result!));
         }
         Assert.Single(store.RecordedValuesFor(new(turn.Instance, 1)));
+    }
 
-        async Task Pump(string node, Actor actor)
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public async Task Keyed_start_survives_takeover_before_its_first_checkpoint(bool reuse, bool suspect)
+    {
+        var store = new InMemoryStore(1, () => 1);
+        var counter = new Actor("counter", input => input.End(ActorCore.ActorStatus.Finished));
+        var offers = 0;
+        var recorder = new Contributor(input =>
         {
-            var worker = new Worker(node, 0, store, new ActorAdapter(store, actor));
-            await using var active = (await new DurableHost([worker]).ActivateAsync(0))!;
-            for (var pass = 0; pass < 10; pass++)
-            {
-                await active.WokenAsync(null);
-                await active.RunAsync();
-            }
+            offers++;
+            ((ActorCore.IActorContributionSink)input).Add(Omission);
+        });
+        _ = new ActorAdapter(store, recorder);
+        if (reuse)
+        {
+            Assert.Equal(FoundationKeyAdmission.Outcome.Accepted, Start("prior", counter.Type).Outcome);
+            await Pump(store, "prior", counter);
+            var prior = Assert.Single(store.Instances).Value;
+            var lease = (await store.TakeAsync(0, "cleanup", Defaults.Lease))!;
+            var delete = new TurnCommit(prior.Id, CreationProtocol.Retire(prior), prior.Revision, [], [], [], [], [], "deleted", Delete: true);
+            Assert.True((await store.CommitAsync(new(0, lease.Epoch, lease.Position, Defaults.Lease, false, [delete], [], []))).Landed);
+            await store.ReleaseAsync(0, lease.Epoch);
+        }
+
+        var start = Start("start", recorder.Type);
+        Assert.Equal(FoundationKeyAdmission.Outcome.Accepted, start.Outcome);
+        var address = store.FoundationTarget("tenant", start.Reference)!;
+        var pending = Assert.Single(store.Messages.Values, row => !row.Done && row.Message.Start is not null);
+        if (suspect) pending.Attempts = 1;
+        await Pump(store, "replacement", counter);
+        Assert.True(store.Messages.TryGetValue(pending.Message.InboxKey, out var saved) && !saved.Done);
+        Assert.Equal(0, saved.Trial);
+        Assert.Equal(suspect ? 1 : 0, saved.Attempts);
+        Assert.Empty(store.RecordedValuesFor(address));
+        Assert.Equal(start with { Outcome = FoundationKeyAdmission.Outcome.Duplicate }, Start("start", recorder.Type));
+
+        await Pump(store, "recovery", recorder);
+        Assert.Equal(1, offers);
+        Assert.Equal(address.Creation, store.Instances[address.Id].Creation);
+        Assert.Equal(start.Reference, Assert.Single(store.RecordedValuesFor(address)).Context.Reference);
+
+        FoundationKeyAdmission.Receipt Start(string id, string model) =>
+            store.AdmitFoundationKey("tenant", "key", id, Kinds.Start, null, new(model, "data"), null, TimeSpan.Zero);
+    }
+
+    [Fact]
+    public async Task Waiting_for_a_registered_owner_does_not_block_local_work_or_leave_unknown_starts_pending()
+    {
+        var store = new InMemoryStore(1, () => 1);
+        _ = new ActorAdapter(store, new Contributor(_ => { }));
+        foreach (var model in new[] { "recording", "unknown", "counter" })
+        {
+            var receipt = store.AdmitFoundationKey("tenant", model, "start", Kinds.Start, null, new(model, "data"), null, null);
+            Assert.Equal(FoundationKeyAdmission.Outcome.Accepted, receipt.Outcome);
+        }
+
+        await Pump(store, "local", new Actor("counter", input => input.End(ActorCore.ActorStatus.Finished)));
+        Assert.Equal("counter", Assert.Single(store.Instances).Value.Model);
+        Assert.Equal("recording", Assert.Single(store.Messages.Values, row => !row.Done).Message.Start?.Model);
+    }
+
+    private static async Task Pump(InMemoryStore store, string node, Actor actor)
+    {
+        var worker = new Worker(node, 0, store, new ActorAdapter(store, actor));
+        await using var active = (await new DurableHost([worker]).ActivateAsync(0))!;
+        for (var pass = 0; pass < 10; pass++)
+        {
+            await active.WokenAsync(null);
+            await active.RunAsync();
         }
     }
 

@@ -24,7 +24,9 @@ internal sealed partial class ActorAdapter : Elsa.Workflows.Engine.Durable.IActo
     internal Action<int>? WakeQueued;
     internal Action<string>? WakeRunning;
     internal bool HoldsRoots => roots is not null;
-    internal bool HostsDifferentActor(Elsa.Workflows.Engine.Durable.InstanceRow row) => roots is null && row.Model != actor.Type;
+    internal bool HostsDifferentActor(string instance, Elsa.Workflows.Engine.Durable.InstanceRow? row) =>
+        roots is null && (row is { Retired: false } ? row.Model != actor.Type :
+            store.PendingStartForAnotherActor(instance, row?.Creation ?? 0, actor.Type));
     internal bool OwnsQualifiedWorkerResults(Elsa.Workflows.Engine.Durable.FoundationSelfIssuer? issuer) =>
         HoldsRoots && issuer is not null && ReferenceEquals(issueSelf, issuer);
     internal bool AcceptsQualifiedWorkerCallback(ActorCore.ActorHeader header, string? parent) =>
