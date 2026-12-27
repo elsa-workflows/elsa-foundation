@@ -342,6 +342,12 @@
       "elsa.actors.core": {
         "type": "Project"
       },
+      "elsa.actors.counter": {
+        "type": "Project",
+        "dependencies": {
+          "Elsa.Actors.Core": "[4.0.0-dev, )"
+        }
+      },
       "elsa.api.aspnetcore": {
         "type": "Project",
         "dependencies": {

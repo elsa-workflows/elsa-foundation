@@ -26,6 +26,18 @@ Use a disposable database server: the checks drop and create databases. The list
 [engine-checks.json](../../tools/ci/workflow-engine/engine-checks.json), and
 `python3 tools/ci/engine_checks.py verify` fails when a command runs nowhere.
 
+## Counter without workflow dependencies
+
+Build the [counter fixture](../../foundation/Actors/tests/Counter/CounterActor.cs) by itself with
+`dotnet build foundation/Actors/tests/Counter -c Release -p:RestoreLockedMode=true`.
+Its only reference is `Elsa.Actors.Core`. The architecture tests check the project references and
+the restored Release and Debug graphs.
+
+Run `dotnet run -c Release --project engine/tests/Simulation -- --contract-actors` to exercise the counter
+before the workflow model cases. The in-memory driver retries an input, replaces the owner with a timer
+pending and checks both firing and cancellation. The simulator depends on the fixture. The fixture has
+no dependency on the simulator.
+
 ## The simulation
 
 One action happens at a time, chosen from the seed: a node takes or releases a partition, a turn runs, an answer from the
