@@ -1898,6 +1898,11 @@
         },
         {
           "type": "internal",
+          "id": "Elsa.Actors.Counter",
+          "path": "foundation/Actors/tests/Counter/Elsa.Actors.Counter.csproj"
+        },
+        {
+          "type": "internal",
           "id": "Elsa.Events",
           "path": "foundation/Events/src/Elsa.Events/Elsa.Events.csproj"
         },
