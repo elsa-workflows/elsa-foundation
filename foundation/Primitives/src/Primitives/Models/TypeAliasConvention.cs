@@ -240,9 +240,14 @@ public static class TypeAliasConvention
 
         if (type.IsConstructedGenericType)
         {
+            var nextArgumentIndex = 0;
             foreach (var argument in type.GetGenericArguments())
             {
                 if (argument.FullName is not { } argumentName || argument.AssemblyQualifiedName is not { } qualifiedName)
+                    continue;
+
+                var argumentStart = fullName.IndexOf($"[{qualifiedName}]", nextArgumentIndex, StringComparison.Ordinal);
+                if (argumentStart < 0)
                     continue;
 
                 var storedName = RetainStoredClrName(argument, argumentName);
@@ -255,8 +260,11 @@ public static class TypeAliasConvention
                 }
 
                 var storedArgument = storedName + assemblySuffix;
+                var nameStart = argumentStart + 1;
                 if (!StringComparer.Ordinal.Equals(qualifiedName, storedArgument))
-                    fullName = fullName.Replace($"[{qualifiedName}]", $"[{storedArgument}]", StringComparison.Ordinal);
+                    fullName = string.Concat(fullName.AsSpan(0, nameStart), storedArgument, fullName.AsSpan(nameStart + qualifiedName.Length));
+
+                nextArgumentIndex = nameStart + storedArgument.Length + 1;
             }
         }
 
@@ -272,25 +280,33 @@ public static class TypeAliasConvention
 
     private static StoredIdentity Identity(Assembly assembly) => StoredIdentities.GetValue(assembly, static value =>
     {
-        string? assemblyName = null;
-        string? typeNamespace = null;
-        foreach (var attribute in value.GetCustomAttributesData())
+        try
         {
-            if (attribute.AttributeType.FullName != "System.Reflection.AssemblyMetadataAttribute")
-                continue;
-
-            switch (attribute.ConstructorArguments[0].Value)
+            string? assemblyName = null;
+            string? typeNamespace = null;
+            foreach (var attribute in value.GetCustomAttributesData())
             {
-                case "Elsa.TypeAliasAssembly":
-                    assemblyName = attribute.ConstructorArguments[1].Value as string;
-                    break;
-                case "Elsa.TypeAliasNamespace":
-                    typeNamespace = attribute.ConstructorArguments[1].Value as string;
-                    break;
-            }
-        }
+                if (attribute.AttributeType.FullName != "System.Reflection.AssemblyMetadataAttribute")
+                    continue;
 
-        return new StoredIdentity(assemblyName, typeNamespace);
+                switch (attribute.ConstructorArguments[0].Value)
+                {
+                    case "Elsa.TypeAliasAssembly":
+                        assemblyName = attribute.ConstructorArguments[1].Value as string;
+                        break;
+                    case "Elsa.TypeAliasNamespace":
+                        typeNamespace = attribute.ConstructorArguments[1].Value as string;
+                        break;
+                }
+            }
+
+            return new StoredIdentity(assemblyName, typeNamespace);
+        }
+        catch (Exception exception) when (exception is FileNotFoundException or FileLoadException or TypeLoadException or BadImageFormatException)
+        {
+            // An assembly's optional attribute dependencies need not be present to name its types.
+            return new StoredIdentity(null, null);
+        }
     });
 
     private sealed record StoredIdentity(string? AssemblyName, string? Namespace);

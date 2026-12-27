@@ -12,10 +12,11 @@ namespace Elsa.Architecture.Tests;
 
 public sealed class JsonDataBoundaryArchitectureTests
 {
-    [Fact]
-    public void Contract_renames_preserve_stored_type_names_inside_nested_generic_aliases()
+    [Theory]
+    [InlineData(typeof(Tuple<WorkflowStart, Tuple<ConnectionReference[], int>>))]
+    [InlineData(typeof(Tuple<ConnectionReference, Tuple<ConnectionReference, WorkflowStart>>))]
+    public void Contract_renames_preserve_stored_type_names_inside_nested_generic_aliases(Type type)
     {
-        var type = typeof(Tuple<WorkflowStart, Tuple<ConnectionReference[], int>>);
         var storedAlias = type.FullName!
             .Replace("Elsa.Workflows.Engine.Core", "Elsa.Workflows.Engine.Contracts", StringComparison.Ordinal)
             .Replace(", Elsa.Activities.Core,", ", Elsa.Activities.Contracts,", StringComparison.Ordinal);
