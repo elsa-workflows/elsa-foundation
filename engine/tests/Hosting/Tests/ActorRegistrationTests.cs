@@ -66,6 +66,63 @@ public sealed class ActorRegistrationTests
         Assert.Equal(0, fixture.Logs.Created);
     }
 
+    [Fact]
+    public async Task A_recorded_input_alone_requires_durable_admission_and_is_written_once()
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+        var token = timeout.Token;
+        using var fixture = new Fixture();
+        var actor = new Contributor([typeof(ActorValueRecord)]);
+        var (store, settings) = await fixture.InstallAsync(actor, ScheduleActor.ActorType);
+        var access = await store.OpenAsync(token);
+        var tenant = EmbeddedTenant.Bind("default");
+        var sharedAttempts = 0;
+        var inline = new InlineRootRequests(tenant, actor.Type, (_, _) => true, (_, _) => ValueTask.FromResult(true))
+        {
+            AtomicPrimaryProtection = (_, _, _, _) =>
+            {
+                Interlocked.Increment(ref sharedAttempts);
+                return ValueTask.FromResult(false);
+            }
+        };
+        await using var owner = store.CreateOwner(settings with { InlineStarts = inline });
+        await owner.StartAsync(token);
+
+        // A terminal control reaches shared protection. Recording one input must refuse before that callback.
+        await ExpectRefusalAsync(new(actor.Type, "control"));
+        Assert.Equal(1, sharedAttempts);
+        var start = new StartSpec(actor.Type, "input");
+        await ExpectRefusalAsync(start);
+        Assert.Equal(1, sharedAttempts);
+
+        var admitted = await AdmitAsync();
+        Assert.Equal(AdmissionOutcome.Accepted, admitted.Outcome);
+        var run = Assert.IsType<ActorRef>(admitted.Actor);
+        while (await access.Reads.GetAsync(tenant, run, token) is not { Header.Status: ActorStatus.Finished })
+            await Task.Delay(20, token);
+        var retry = await AdmitAsync();
+        Assert.Equal(AdmissionOutcome.Duplicate, retry.Outcome);
+        Assert.Equal(run, retry.Actor);
+        var values = Assert.IsAssignableFrom<IActorRecordedValues>(access.Reads);
+        var value = Assert.Single(await values.ListRecordedValuesAsync(tenant, run, "step", token));
+        Assert.Equal((1L, 1, ActorRecordedValueKind.Input, "count"), (value.Revision, value.Ordinal, value.Kind, value.Key));
+        var payload = await values.ReadRecordedValueAsync(tenant, run, "step", 1, 1, "tester", "request", token);
+        Assert.Equal("1"u8.ToArray(), payload!.Payload);
+        await owner.StopAsync(token);
+
+        async Task ExpectRefusalAsync(StartSpec spec)
+        {
+            InlineStartOutcome result;
+            while ((result = await inline.StartCommittedAsync(spec.TypeData, spec, new object(), token)).Disposition == InlineStartDisposition.Unavailable)
+                await Task.Delay(20, token);
+            Assert.Equal(InlineStartDisposition.Refused, result.Disposition);
+            Assert.Null(result.RefusalReason);
+        }
+
+        ValueTask<Admission> AdmitAsync() =>
+            access.Ingress.SendAsync(tenant, new Target.Start(start), "input", Kinds.Start, cancellationToken: token);
+    }
+
     private sealed class Fixture : IDisposable
     {
         private readonly DirectoryInfo _folder = Directory.CreateTempSubdirectory("actor-registration-");
@@ -117,7 +174,15 @@ public sealed class ActorRegistrationTests
     {
         public string Type => "contributor";
         public IReadOnlyList<Type> ContributionTypes => types;
-        public ValueTask TurnAsync(IActorTurn turn, CancellationToken cancellationToken) => throw new InvalidOperationException();
+        public ValueTask TurnAsync(IActorTurn turn, CancellationToken cancellationToken)
+        {
+            if (turn.Header.TypeData == "input")
+                ((IActorContributionSink)turn).Add(new ActorValueRecord(ActorRecordedValueKind.Input, "count", "step",
+                    ActorRecordedValueStatus.Recorded, 1, "1"u8.ToArray(), null));
+            turn.End(ActorStatus.Finished);
+            return default;
+        }
+
         public bool Withholds(ActorHeader header) => false;
         public long TerminalGrowth(ActorHeader header, string state) => 0;
         public bool ProtectsDeletion(ActorHeader header, string state, long now) => false;

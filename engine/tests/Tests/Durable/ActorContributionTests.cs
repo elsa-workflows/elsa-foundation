@@ -81,17 +81,17 @@ public sealed class ActorContributionTests
         var buffer = new TurnContributions.Builder();
         var row = new InstanceRow("actor", "recording", "data", InstanceStatus.Running, "1", 1, null, Creation: 1);
         buffer.Add(Omission);
-        buffer.Add(new OtherData(1));
+        buffer.Add(new CounterSample(1));
         buffer.Add(Omission with { Key = "second" });
-        buffer.Add(new OtherData(2));
+        buffer.Add(new CounterSample(2));
         var contributions = buffer.Seal(row);
 
         Assert.Equal([1, 1, 2, 2], contributions.Entries.Select(item => item.Ordinal).ToArray());
         Assert.Collection(contributions.Entries,
             entry => Assert.Same(Omission, entry.Data),
-            entry => Assert.Equal(new OtherData(1), entry.Data),
+            entry => Assert.Equal(new CounterSample(1), entry.Data),
             entry => Assert.Equal("second", Assert.IsType<Contract.ActorValueRecord>(entry.Data).Key),
-            entry => Assert.Equal(new OtherData(2), entry.Data));
+            entry => Assert.Equal(new CounterSample(2), entry.Data));
         Assert.Throws<InvalidOperationException>(() => buffer.Add(Omission));
         Assert.Throws<InvalidOperationException>(() => buffer.Seal(row));
         Assert.Equal(4, contributions.Entries.Length);
@@ -112,7 +112,7 @@ public sealed class ActorContributionTests
         Assert.Contains("contribution", error.Message, StringComparison.OrdinalIgnoreCase);
     }
 
-    private sealed record OtherData(int Value);
+    private sealed record CounterSample(int Value);
 
     [Fact]
     public async Task Completion_closes_the_sink_even_before_the_adapter_resumes()
