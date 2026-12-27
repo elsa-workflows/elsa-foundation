@@ -133,11 +133,25 @@ public static class HostClosure
     /// Loads the persistence assembly selected by the host. Published preview hosts may still pin the
     /// previous identity. A failure loading the selected assembly is reported without trying another.
     /// </summary>
-    public static Assembly LoadPersistence(HostDepsFile deps)
+    internal static Assembly LoadPersistence(HostDepsFile deps, NuplanePackageSet packages)
     {
-        var name = deps.ForAssembly(PersistenceAssemblyName) is null && deps.ForAssembly(LegacyPersistenceAssemblyName) is not null
-            ? LegacyPersistenceAssemblyName
-            : PersistenceAssemblyName;
+        // A module loaded against the other identity declares a different EfModuleAttribute.
+        // Refuse the closure before discovery can silently leave those modules out.
+        var loadedIdentities = AssemblyLoadContext.All.SelectMany(context => context.Assemblies)
+            .Where(assembly => !assembly.IsDynamic)
+            .SelectMany(assembly => assembly.GetReferencedAssemblies().Append(assembly.GetName()))
+            .Select(identity => identity.Name)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        bool Carries(string identity) => deps.ForAssembly(identity) is not null ||
+            packages.ForPackage(identity) is not null || loadedIdentities.Contains(identity);
+
+        var legacy = Carries(LegacyPersistenceAssemblyName);
+        if (legacy && Carries(PersistenceAssemblyName))
+            throw WorkerRefusal.Resolution("host-persistence-identity-mismatch",
+                $"The host closure mixes '{LegacyPersistenceAssemblyName}' and '{PersistenceAssemblyName}'. " +
+                "Use EF modules built against the same persistence assembly as the host.");
+
+        var name = legacy ? LegacyPersistenceAssemblyName : PersistenceAssemblyName;
         try
         {
             return Assembly.Load(new AssemblyName(name));

@@ -83,7 +83,7 @@ internal static class WorkerRunner
         var name = closure.Name;
         var observation = closure.Observation;
         HostClosure.LoadHostAssembly(directory, name);
-        var persistence = HostClosure.LoadPersistence(closure.Deps);
+        var persistence = HostClosure.LoadPersistence(closure.Deps, closure.Packages);
         var operation = ToolingEntryPoint.ResolveCandidateInspection(persistence);
         cancellationToken.ThrowIfCancellationRequested();
         observation.VerifyUnchanged();
@@ -103,7 +103,7 @@ internal static class WorkerRunner
         Assembly persistence;
         try
         {
-            persistence = HostClosure.LoadPersistence(closure.Deps);
+            persistence = HostClosure.LoadPersistence(closure.Deps, closure.Packages);
         }
         catch (WorkerRefusal refusal) when (refusal.Code == "host-persistence-missing")
         {
@@ -126,6 +126,7 @@ internal static class WorkerRunner
         string Directory,
         string Name,
         HostDepsFile Deps,
+        NuplanePackageSet Packages,
         CandidateClosureObservation Observation);
 
     /// <summary>Prepares one observed installed closure for either candidate lane without choosing its host API.</summary>
@@ -170,7 +171,7 @@ internal static class WorkerRunner
         if (packages.Failures.Count != 0)
             throw WorkerRefusal.Resolution("candidate-package-unavailable", "The selected host package closure could not be loaded.");
         HostClosure.Preload(deps);
-        return new(directory, name, deps, observation);
+        return new(directory, name, deps, packages, observation);
     }
 
     /// <summary>
@@ -201,7 +202,7 @@ internal static class WorkerRunner
             Console.Error.WriteLine($"warning: package '{failure.Key}' could not be loaded: {failure.Value}");
 
         HostClosure.Preload(deps);
-        var persistence = HostClosure.LoadPersistence(deps);
+        var persistence = HostClosure.LoadPersistence(deps, packages);
         var persistenceName = HostClosure.PersistenceNamespace(persistence);
         var pinnedVersion = deps.ForAssembly(persistenceName)?.Version;
         var tooling = ToolingEntryPoint.Resolve(persistence, pinnedVersion, ToolVersion);

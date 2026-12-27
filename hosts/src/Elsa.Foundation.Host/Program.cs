@@ -9,6 +9,7 @@ using Elsa.Foundation.Identity.OpenIddict.EntityFrameworkCore;
 using Elsa.Modularity.Api.ModuleManagement;
 using Elsa.Modularity.EntityFrameworkCore.Extensions;
 using Nuplane.Admin;
+using Nuplane.Loading;
 using Nuplane.Reconciliation;
 using Nuplane.Sources.Directory.Configuration;
 using Microsoft.Extensions.Options;
@@ -54,6 +55,7 @@ if (studioOrigins.Length > 0)
 // Nuplane — the package feed and runtime assembly loader that supplies feature assemblies to CShells.
 // ---------------------------------------------------------------------------------------------------------
 builder.AddFoundationNuplane(imageProfile?.Configure(builder.Configuration));
+builder.Services.AddSingleton<IPackageActivationGate, FoundationPersistencePackageGate>();
 
 // ---------------------------------------------------------------------------------------------------------
 // Cluster membership — selected once per host, on this container, never per shell (#2143).

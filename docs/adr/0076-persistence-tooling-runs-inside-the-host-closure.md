@@ -170,9 +170,14 @@ names the shared persistence library `Elsa.Persistence.EntityFrameworkCore` and 
 persistence package. Build feed modules with the same package identity so discovery sees the host's
 `EfModuleAttribute` type.
 
+Foundation uses Nuplane's pre-load activation gate to refuse package graphs carrying the old persistence
+package. The historical preview archives need their matching preview host. Use an image built from one
+checkout, such as the [local Essentials recipe](../../docker/profiles/README.md#build-essentials-from-your-checkout),
+to exercise the renamed host and packages together before a matching feed is published.
+
 The worker still invokes the same versioned tooling protocol. When a published preview host pins the previous
 persistence assembly in its dependency file, the worker addresses that host's own entry point using its original
-namespace. The worker uses one identity for each invocation.
+namespace. A closure carrying both identities is refused before module discovery.
 
 ## Context
 
