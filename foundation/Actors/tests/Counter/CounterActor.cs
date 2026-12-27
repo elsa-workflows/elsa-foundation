@@ -6,7 +6,7 @@ namespace Elsa.Actors.Counter;
 /// <summary>A receipt for each applied input, including the counter's own delayed increment.</summary>
 public sealed record Increment(string Id, string? Token, int Ordinal);
 
-public sealed class CounterActor(long delayMilliseconds = 100) : IActorType
+public sealed class CounterActor(long delayMilliseconds = 100, bool recallOnTermination = false) : IActorType
 {
     private sealed record Checkpoint(int Count, TimerSpec? Pending);
 
@@ -30,7 +30,9 @@ public sealed class CounterActor(long delayMilliseconds = 100) : IActorType
                     state = new(0, new TimerSpec(id, "tick", null, due));
                     break;
                 case Kinds.Terminate:
-                    // The composed store clears private timers in the terminal commit and rejects a separate recall.
+                    // The in-memory driver needs Recall. A composed root clears its own private timers on
+                    // termination and rejects a second cleanup in that command.
+                    if (recallOnTermination && state?.Pending is { } pending) turn.Recall(pending.Id);
                     turn.State = JsonSerializer.Serialize(new Checkpoint(state?.Count ?? 0, null));
                     turn.End(ActorStatus.Cancelled);
                     return ValueTask.CompletedTask;

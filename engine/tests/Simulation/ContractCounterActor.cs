@@ -9,7 +9,7 @@ internal static partial class ContractActorWorkload
     // Only the driver lives in the engine. The counter compiles against the actor contracts alone.
     private static async Task CheckCounterActor(bool terminate)
     {
-        var actor = new CounterActor();
+        var actor = new CounterActor(recallOnTermination: true);
         string? saved = null;
         await using var driver = new ContractWorkload.InMemoryDriver(2, Flaw.None, actor,
             authorizeOperator: (_, kind) => kind == ActorCore.Kinds.Terminate,
@@ -33,7 +33,7 @@ internal static partial class ContractActorWorkload
             "the counter did not receive exactly one admission for the retried input");
         await driver.PassAll(8);
 
-        var successor = new CounterActor();
+        var successor = new CounterActor(recallOnTermination: true);
         await driver.TakeOver(successor);
         await driver.PassAll(8);
         var view = await driver.Reads.GetAsync(scope, reference) ?? throw new InvalidOperationException("Missing counter.");
@@ -54,6 +54,8 @@ internal static partial class ContractActorWorkload
             Require(stop.Outcome == Contract.AdmissionOutcome.Accepted && again.Outcome == Contract.AdmissionOutcome.Accepted,
                 "the driver did not admit both terminations before the counter stopped");
             await driver.PassAll(8);
+            Require(driver.Now < timer.Due && (await driver.Reads.InboxAsync(scope, reference)).Items.Count == 0,
+                "the cancelled counter left a live timer in the inbox before its deadline");
             var cancelled = saved;
             var late = await driver.Ingress.SendAsync(scope, target, "late", "add", "two");
             Require(late.Outcome == Contract.AdmissionOutcome.Accepted, "the driver did not admit the late increment");
