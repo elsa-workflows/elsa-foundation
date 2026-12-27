@@ -9,6 +9,7 @@
   <ItemGroup>
     <Using Include="Elsa.Workflows.Engine.Hosting.TestSupport" />
     <ProjectReference Include="../TestSupport/Elsa.Workflows.Engine.Hosting.TestSupport.csproj" />
+    <ProjectReference Include="../../../../foundation/Actors/tests/Counter/Elsa.Actors.Counter.csproj" />
     <ProjectReference Include="../../../../tests/Testing/Elsa.Testing.csproj" />
     <ProjectReference Include="../../../../modules/Activities/src/DispatchWorkflow/Design/Elsa.Activities.DispatchWorkflow.Design.csproj" />
     <ProjectReference Include="../../../../modules/Activities/src/Testing/Elsa.Activities.Testing.csproj" />
