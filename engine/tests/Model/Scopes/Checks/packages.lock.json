@@ -406,6 +406,12 @@
       "elsa.actors.core": {
         "type": "Project"
       },
+      "elsa.actors.counter": {
+        "type": "Project",
+        "dependencies": {
+          "Elsa.Actors.Core": "[4.0.0-dev, )"
+        }
+      },
       "elsa.api.aspnetcore": {
         "type": "Project",
         "dependencies": {
@@ -713,6 +719,7 @@
       "elsa.workflows.engine.simulation": {
         "type": "Project",
         "dependencies": {
+          "Elsa.Actors.Counter": "[1.0.0, )",
           "Elsa.Workflows.Engine": "[4.0.0-dev, )",
           "Elsa.Workflows.Engine.Model": "[4.0.0-dev, )",
           "Elsa.Workflows.Engine.Model.TestActivities": "[1.0.0, )",

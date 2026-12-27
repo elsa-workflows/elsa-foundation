@@ -21,6 +21,17 @@ internal static partial class ContractActorWorkload
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(seeds);
         ArgumentOutOfRangeException.ThrowIfNegative(actions);
+        try
+        {
+            await CheckCounterActor(terminate: false);
+            await CheckCounterActor(terminate: true);
+        }
+        catch (InvalidOperationException error)
+        {
+            Console.Error.WriteLine($"Contracts-only counter failed. {error.Message}");
+            return 1;
+        }
+
         for (var seed = from; seed < checked(from + seeds); seed++)
         {
             var trace = new List<string>();

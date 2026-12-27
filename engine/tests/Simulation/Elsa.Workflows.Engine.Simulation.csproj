@@ -10,6 +10,7 @@
     <InternalsVisibleTo Include="Elsa.Workflows.Engine.Model.Scopes.Checks" />
   </ItemGroup>
   <ItemGroup>
+    <ProjectReference Include="../../../foundation/Actors/tests/Counter/Elsa.Actors.Counter.csproj" />
     <ProjectReference Include="../TestSupport/Elsa.Workflows.Engine.TestSupport.csproj" />
     <Using Include="Elsa.Workflows.Engine.TestSupport" />
   </ItemGroup>
