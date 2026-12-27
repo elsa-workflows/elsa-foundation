@@ -86,6 +86,22 @@ internal sealed partial class InMemoryStore
         }
     }
 
+    internal string FoundationJobReference(CreationAddress address, string model, string? inlineTenant)
+    {
+        lock (_gate)
+        {
+            if (_referenceBirths.TryGetValue(address, out var binding))
+            {
+                if (binding.Model != model || inlineTenant is not null && inlineTenant != binding.Tenant)
+                    throw new NotSupportedException("The job ticket does not match the admitted actor.");
+                return binding.Reference;
+            }
+            // An inline turn can start a job before its first checkpoint publishes the binding.
+            return inlineTenant is not null ? ReferenceFor(inlineTenant, address)
+                : throw new NotSupportedException("The job requires an admitted actor.");
+        }
+    }
+
     string? IFoundationSchedulingStore.FoundationScheduleTenant(CreationAddress address)
     {
         if (address.Creation <= 0) return null;

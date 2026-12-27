@@ -1,6 +1,7 @@
 using Elsa.Workflows.Engine.Durable;
 using Elsa.Workflows.Engine.Partitions;
 using Xunit;
+using ActorCore = Elsa.Actors.Core;
 
 namespace Elsa.Workflows.Engine.Tests.Durable;
 
@@ -65,6 +66,77 @@ public sealed partial class ActorContributionTests
             [new Delivery(message, 2)], 0, null, 1);
         Assert.True(replacement.Command(input)?.CreationRefused);
         await Assert.ThrowsAsync<InvalidOperationException>(() => replacement.TurnAsync(input).AsTask());
+        Assert.False(called);
+    }
+
+    [Fact]
+    public async Task Only_a_matching_worker_can_inspect_and_run_a_pending_job_after_takeover()
+    {
+        var (store, turn, _) = Admit("recording", "recording");
+        var hold = true;
+        var completed = 0;
+        var arguments = new List<string?>();
+        var recorder = new Contributor(input =>
+        {
+            foreach (var message in input.Inbox)
+            {
+                if (message.Kind == ActorCore.Kinds.Start)
+                {
+                    ((ActorCore.IActorContributionSink)input).Add(Omission);
+                    input.StartJob("pending", "recorder arguments");
+                }
+                if (message.Kind == ActorCore.Kinds.JobFinished) completed++;
+            }
+        })
+        {
+            Hold = () => hold,
+            RunJob = job => { arguments.Add(job.Arguments); return "done"; }
+        };
+        await Pump("original", recorder);
+        var pending = Assert.Single(store.Messages.Values, row => !row.Done && row.Message.Kind == Kinds.Job);
+        var checkpoint = store.Instances[turn.Instance];
+        Assert.Single(store.RecordedValuesFor(new(turn.Instance, 1)));
+        Assert.Empty(arguments);
+
+        var callbacks = new List<string>();
+        var counter = new Actor("counter", _ => callbacks.Add("turn"))
+        {
+            Hold = () => { callbacks.Add("withholds"); return false; },
+            RunJob = _ => { callbacks.Add("job"); return "wrong"; }
+        };
+        await Pump("replacement", counter);
+        Assert.Empty(callbacks);
+        Assert.Equal(checkpoint, store.Instances[turn.Instance]);
+        Assert.False(store.Messages[pending.Message.InboxKey].Done);
+
+        hold = false;
+        await Pump("recovery", recorder);
+        Assert.Equal(["recorder arguments"], arguments);
+        Assert.Equal(1, completed);
+        Assert.Single(store.RecordedValuesFor(new(turn.Instance, 1)));
+
+        async Task Pump(string node, Actor actor)
+        {
+            var worker = new Worker(node, 0, store, new ActorAdapter(store, actor));
+            await using var active = (await new DurableHost([worker]).ActivateAsync(0))!;
+            for (var pass = 0; pass < 10; pass++)
+            {
+                await active.WokenAsync(null);
+                await active.RunAsync();
+            }
+        }
+    }
+
+    [Theory]
+    [InlineData("recording")]
+    [InlineData("counter")]
+    public async Task A_job_ticket_for_another_type_cannot_enter_the_handler(string ticketType)
+    {
+        var (store, turn, _) = Admit("recording", "recording");
+        var called = false;
+        var adapter = new ActorAdapter(store, new Actor("counter", _ => { }) { RunJob = _ => called = true });
+        var job = new JobContext(new(turn.Instance), "pending", "recorder arguments", 1, 1, null);
+        await Assert.ThrowsAsync<NotSupportedException>(() => adapter.ExecuteJobAsync(ticketType, job, default).AsTask());
         Assert.False(called);
     }
 

@@ -133,7 +133,8 @@ internal sealed partial class ActorAdapter : Elsa.Workflows.Engine.Durable.IActo
         if (roots is not null)
             return IsRootParked(row) ||
                 row.Status == Elsa.Workflows.Engine.Durable.InstanceStatus.Running && RootActor(row.Model)?.Withholds(RootHeader(row)) == true;
-        if (row.ParkDiscard?.Kind == Elsa.Workflows.Engine.Durable.ParkClearKind.Terminate) return true;
+        // A replacement owner can load a pending job before it sees a turn for this actor.
+        if (row.Model != actor.Type || row.ParkDiscard?.Kind == Elsa.Workflows.Engine.Durable.ParkClearKind.Terminate) return true;
         var checkpoint = store.FoundationTurnHeader(row);
         if (row.ParkRecovery is not null)
             return row.Status == Elsa.Workflows.Engine.Durable.InstanceStatus.Running && RecoveryWithholds(Header(checkpoint));
@@ -553,9 +554,10 @@ internal sealed partial class ActorAdapter : Elsa.Workflows.Engine.Durable.IActo
                 throw new NotSupportedException("This root job needs a bound, registered actor reference.");
             return (approvedHost ?? handler).ExecuteJobAsync(new Job(new(bound.Reference), job, bound.Tenant), cancellationToken);
         }
-        var reference = job is Elsa.Workflows.Engine.Durable.JobContext { FoundationInlineTenant: { } tenant }
-            ? store.ReferenceFor(tenant, new(job.Instance.Id, job.Creation))
-            : store.FoundationIdentity(job.Instance.Id, job.Creation).Reference;
+        if (type != actor.Type)
+            throw new NotSupportedException("The job ticket requires a different actor type.");
+        var reference = store.FoundationJobReference(new(job.Instance.Id, job.Creation), type,
+            (job as Elsa.Workflows.Engine.Durable.JobContext)?.FoundationInlineTenant);
         return actor.ExecuteJobAsync(new Job(new(reference), job), cancellationToken);
     }
 
