@@ -22875,6 +22875,11 @@
           "version": "10.0.12"
         },
         {
+          "type": "external",
+          "id": "Microsoft.Graph",
+          "version": "6.13.0"
+        },
+        {
           "type": "pinned-transitive",
           "id": "CShells.Abstractions",
           "version": "0.0.36"
@@ -22962,6 +22967,11 @@
           "type": "external",
           "id": "CShells.Abstractions",
           "version": "0.0.36"
+        },
+        {
+          "type": "external",
+          "id": "Duende.IdentityModel",
+          "version": "8.1.0"
         },
         {
           "type": "external",
