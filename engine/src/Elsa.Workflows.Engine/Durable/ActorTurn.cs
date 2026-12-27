@@ -326,9 +326,6 @@ internal sealed partial class ActorAdapter
 
         protected void StageValue(Contract.ActorValueRecord value)
         {
-            if (_roots is null)
-                throw new NotSupportedException("Recording values requires a retained actor.");
-
             (_contributions ??= new()).Add(value.Payload is null ? value : value with { Payload = [.. value.Payload] });
         }
 

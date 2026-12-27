@@ -52,6 +52,9 @@ The provider selects exactly one mapper by actor key and contribution type.
 
 - [`EfStore.RecordedValueMapper`](../../../../engine/src/Persistence/EntityFrameworkCore/EfStore.RecordedValues.cs)
   *(cross-domain)* maps recorded values for worker turns and inline promotion.
+- [`InMemoryStore.RecordedValueMapper`](../../../../engine/src/Elsa.Workflows.Engine/Durable/InMemoryStore.RecordedValues.cs)
+  *(cross-domain)* stages immutable recorded values for the reference store. `ActorAdapter` registers it through
+  `InMemoryStore.BindContributions` for actors that declare recorded values.
 - [`ContributionMapper.Rows`](../../../../engine/src/Elsa.Workflows.Engine/Durable/ContributionBindings.cs)
   *(cross-domain)* implements the restricted row stager.
 

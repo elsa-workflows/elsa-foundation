@@ -232,7 +232,8 @@ internal sealed partial class InMemoryStore(int partitions, Func<long> clock, Fl
     public ValueTask<Committed> CommitAsync(CommitBatch batch, CancellationToken cancellationToken = default)
     {
         StoreBatchRules.Validate(batch, ownedSets: true, supportsJobTrialClear: SupportsJobTrialClear,
-            supportsFoundationParkResolution: true, supportsFoundationValues: true, supportsDueBacklog: true);
+            supportsFoundationParkResolution: true, supportsFoundationValues: true, supportsDueBacklog: true,
+            supportsFoundationSelfRecalls: false, supportsRootTimerRearms: false, supportsContributions: true);
         if (!CreationIdentityAvailable) CreationProtocol.RejectUnsupported(batch, physicalRetirement: true);
         if (!CommitClockAvailable) CommitClockFacts.RejectUnsupported(batch);
         Committed committed;
@@ -276,6 +277,7 @@ internal sealed partial class InMemoryStore(int partitions, Func<long> clock, Fl
 
             Dictionary<InboxKey, ReferenceBinding>? childBindings = null;
             Dictionary<string, ReferenceBinding>? inlineRoots = null;
+            Dictionary<CreationAddress, List<RecordedValue>>? recorded = null;
             Dictionary<string, Message>? initialExpiries = null;
             Dictionary<TurnCommit, FoundationSubscriptionInsert>? subscriptionInserts = null;
             HashSet<string>? subscriptionWriters = null;
@@ -360,6 +362,9 @@ internal sealed partial class InMemoryStore(int partitions, Func<long> clock, Fl
                     var inlineRoot = turn.Row is { FoundationInlineBirth: not null } local ? BindInlineRoot(local) : null;
                     if (inlineRoot is not null && !(inlineRoots ??= new(StringComparer.Ordinal)).TryAdd(turn.Instance, inlineRoot))
                         Diverged($"two inline births for {turn.Instance}");
+                    if (turn.Contributions is { } contributions && turn.Row is { } checkpoint)
+                        (recorded ??= []).Add(new(checkpoint.Id, checkpoint.Creation),
+                            PrepareRecordedValues(contributions, checkpoint, previous, inlineRoot, now));
                     foreach (var subscription in turn.Subscribed)
                         RequireSameSubscriptionScope(subscription, inlineRoot, removedWaits, clearedWaits);
                     var subscriptions = PrepareFoundationSubscriptionInsert(turn, epochs, now, removedWaits, clearedWaits);
@@ -503,6 +508,8 @@ internal sealed partial class InMemoryStore(int partitions, Func<long> clock, Fl
                     var expiry = initialExpiries?.GetValueOrDefault(turn.Instance);
                     RecordFoundationMetadata(turn, stored, previous, now, expiry);
                     ApplyFoundationValues(turn);
+                    if (recorded is not null && recorded.TryGetValue(address, out var additions) && !_recordedValues.TryAdd(address, additions))
+                        _recordedValues[address].AddRange(additions);
                     if (previous?.ParkRecovery is not null && stored.ParkRecovery is null &&
                         stored.Status == InstanceStatus.Faulted && turn.FoundationKept is { Count: > 0 })
                         RevertFoundationRetryMarks(stored);
@@ -517,6 +524,7 @@ internal sealed partial class InMemoryStore(int partitions, Func<long> clock, Fl
                 {
                     var creation = turn.Row?.Creation ?? Instances.GetValueOrDefault(turn.Instance)?.Creation ?? 0;
                     _foundationValues.Remove(new(turn.Instance, creation));
+                    _recordedValues.Remove(new(turn.Instance, creation));
                     if (turn.Row is not { Retired: true } && Instances.Remove(turn.Instance, out var removed) && _referenceBirths.Count > 0)
                     {
                         var address = new CreationAddress(removed.Id, removed.Creation);

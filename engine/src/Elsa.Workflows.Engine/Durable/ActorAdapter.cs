@@ -36,6 +36,7 @@ internal sealed partial class ActorAdapter : Elsa.Workflows.Engine.Durable.IActo
     {
         inMemory = store;
         ValidateContributions(actor);
+        store.BindContributions(actor);
         this.actor = actor;
         this.local = local;
     }
@@ -418,6 +419,8 @@ internal sealed partial class ActorAdapter : Elsa.Workflows.Engine.Durable.IActo
         var ambient = TurnAmbient(input, header, delivery);
         var handler = roots is null ? actor : RootActor(header.Type)
             ?? throw new InvalidOperationException("The root actor type is not registered on this owner.");
+        if (handler is ActorCore.IActorContributions && handler.Type != header.Type)
+            throw new InvalidOperationException("The selected actor cannot contribute for another actor type.");
         ActorTurn turn = handler is ActorCore.IActorContributions
             ? new ContributingTurn(this, input, header, ambient)
             : new ActorTurn(this, input, header, ambient);

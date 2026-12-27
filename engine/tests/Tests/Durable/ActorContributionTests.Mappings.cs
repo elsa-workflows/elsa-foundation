@@ -7,6 +7,20 @@ namespace Elsa.Workflows.Engine.Tests.Durable;
 
 public sealed partial class ActorContributionTests
 {
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void In_memory_owners_must_agree_on_the_declaration_for_each_key(bool contributes)
+    {
+        var store = new InMemoryStore(1, () => 1);
+        var declaring = new Contributor(_ => { });
+        var ordinary = new Actor(declaring.Type, _ => { });
+        _ = new ActorAdapter(store, contributes ? declaring : ordinary);
+        _ = new ActorAdapter(store, contributes ? declaring : ordinary);
+        Assert.Throws<NotSupportedException>(() => new ActorAdapter(store, contributes ? ordinary : declaring));
+        _ = new ActorAdapter(store, new Actor("counter", _ => { }));
+    }
+
     [Fact]
     public void The_provider_needs_one_mapper_per_declared_actor_key_and_exact_data_type()
     {
