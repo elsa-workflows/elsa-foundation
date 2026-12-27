@@ -1,6 +1,7 @@
 import { useReducer, useMemo } from "react";
-import type { WorkflowDraft } from "../workflow-model/workflowTypes";
-import type { ScopeFrame } from "../workflow-model/workflowAdapter";
+import type { ActivityCatalogItem, WorkflowDraft } from "../workflow-model/workflowTypes";
+import { resolveScope, resolveScopeFrames, resolveScopeOwner, type ScopeFrame } from "../workflow-model/workflowAdapter";
+import { findBpmnElement } from "../bpmn/bpmnAdapter";
 import { cloneWorkflowDraftForUndo, getDraftContentRevision } from "./editorHelpers";
 import { removeActivityPresentation } from "../activities/activityPresentation";
 import type { WorkflowTestRunState, WorkflowTestRunWaitDraftState } from "./editorTypes";
@@ -83,9 +84,9 @@ export type WorkflowDocumentAction =
   // The frames the caller computed keep the user's scope when it survives and fall back to its nearest ancestor.
   | { type: "draftComparedAndReplacedByBatch"; transactionId: string; definitionId: string; expectedRevision: string; expectedSelection: string | null; draft: WorkflowDraft; selectedNodeId: string | null; expectedFrames: ScopeFrame[]; frames: ScopeFrame[] }
 
-  // Wholesale draft load: initial load, post-promote reload and JSON apply. Resets
-  // scope + selection but leaves testRun (it self-invalidates against the new draft).
-  | { type: "draftLoaded"; draft: WorkflowDraft | null }
+  // Loads the authoritative draft. Publication can keep the current view of the same definition.
+  // The test run self-invalidates against the new draft.
+  | { type: "draftLoaded"; draft: WorkflowDraft | null; preserveViewWith?: ActivityCatalogItem[] }
   // Assistant batch apply/undo replaces the whole design, so scope, selection and the pending test run
   // are all invalidated together.
   | { type: "draftReplacedByBatch"; draft: WorkflowDraft; selectedNodeId: string | null }
@@ -125,8 +126,23 @@ export function workflowDocumentReducer(state: WorkflowDocumentState, action: Wo
         batchTransaction: { id: action.transactionId, applied: true } }
         : { ...state, batchTransaction: { id: action.transactionId, applied: false } };
     }
-    case "draftLoaded":
-      return { ...state, ...(state.historyTransitions ? { historyTransitions: [] } : {}), draft: action.draft, frames: [], selectedNodeId: null };
+    case "draftLoaded": {
+      const { draft, preserveViewWith } = action;
+      const loaded = { ...state, ...(state.historyTransitions ? { historyTransitions: [] } : {}), draft };
+      if (!draft || !preserveViewWith || draft.definitionId !== state.draft?.definitionId)
+        return { ...loaded, frames: [], selectedNodeId: null };
+
+      const root = draft.state.rootActivity;
+      const frames = resolveScopeFrames(root, state.frames, preserveViewWith);
+      const scope = resolveScope(root, frames, preserveViewWith);
+      const selected = state.selectedNodeId;
+      const stillVisible = scope?.slot.mode === "bpmn"
+        ? Boolean(findBpmnElement(scope.owner, selected))
+        : scope
+          ? scope.slot.activities.some(activity => activity.nodeId === selected)
+          : resolveScopeOwner(root, frames, preserveViewWith)?.nodeId === selected;
+      return { ...loaded, frames, selectedNodeId: stillVisible ? selected : null };
+    }
     case "draftReplacedByBatch":
       return {
         ...state,
@@ -191,8 +207,8 @@ export function useWorkflowDocument() {
       dispatch({ type: "draftComparedAndReplacedByBatch", transactionId, definitionId, expectedRevision, expectedSelection, draft, selectedNodeId, expectedFrames, frames });
     },
     // Load a freshly fetched / applied draft (or clear it). Used by load() and JSON apply.
-    loadDraft(draft: WorkflowDraft | null) {
-      dispatch({ type: "draftLoaded", draft });
+    loadDraft(draft: WorkflowDraft | null, preserveViewWith?: ActivityCatalogItem[]) {
+      dispatch({ type: "draftLoaded", draft, preserveViewWith });
     },
     // Replace the draft from an assistant batch apply/undo, invalidating scope, selection and run.
     replaceDraftByBatch(draft: WorkflowDraft, selectedNodeId: string | null) {
