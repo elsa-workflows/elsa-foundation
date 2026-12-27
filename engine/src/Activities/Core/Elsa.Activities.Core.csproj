@@ -1,5 +1,9 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
+  <PropertyGroup>
+    <RootNamespace>Elsa.Activities</RootNamespace>
+  </PropertyGroup>
+
   <ItemGroup>
     <InternalsVisibleTo Include="Elsa.Activities.ControlFlow" />
     <InternalsVisibleTo Include="Elsa.Activities.DispatchWorkflow.Runtime" />
