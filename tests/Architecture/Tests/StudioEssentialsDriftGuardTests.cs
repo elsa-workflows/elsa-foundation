@@ -74,7 +74,6 @@ public sealed class StudioEssentialsDriftGuardTests
         new Dictionary<string, (string?, string)>(StringComparer.Ordinal)
         {
             ["Elsa.Studio.AI.Workflows"] = ("modules/AI/src", "The assistant's workflow tools; the assistant server side is a feed add-on on the Essentials server."),
-            ["Elsa.Studio.ExtensionBuilder"] = ("modules/ExtensionBuilder/src", "A development tool; extensions and diagnostics stay feed add-ons (#5717)."),
             ["Elsa.Studio.ConsoleStream"] = (null, "A development tool that streams the Studio host's own console, with no server side; it stays a feed add-on (#5717)."),
             ["Elsa.Studio.Samples.WeatherForecast"] = (null, "The sample feature, with no server side; it stays a feed add-on (#5717)."),
         };

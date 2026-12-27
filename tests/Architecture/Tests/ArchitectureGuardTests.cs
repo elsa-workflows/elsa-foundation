@@ -441,10 +441,7 @@ public sealed partial class ArchitectureGuardTests
         reference.Name.StartsWith("Elsa.", StringComparison.Ordinal) &&
         reference.Name.Contains(".Design", StringComparison.Ordinal);
 
-    // Extension Builder writes runtime-generated scratch projects under guid-named project/snapshot folders
-    // (gitignored, never part of the solution) when its storage path is relative to a content root in the
-    // tree. Skipped so generated output is neither held to the domain-tree convention nor read as a
-    // reintroduced public contract.
+    // Older hosts could leave workspace projects under their content root. Those files are user data.
     private static bool IsGeneratedScratchFile(string filePath) =>
         filePath.Replace(Path.DirectorySeparatorChar, '/').Contains("/extension-builder/projects/", StringComparison.Ordinal);
 

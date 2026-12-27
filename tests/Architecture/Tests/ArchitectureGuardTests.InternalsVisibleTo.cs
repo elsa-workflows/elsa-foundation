@@ -74,7 +74,6 @@ public sealed partial class ArchitectureGuardTests
 
         Assert.Contains(("Elsa.Cli.Worker", "Elsa.Cli.Tests"), grants);
         Assert.Contains(("Elsa.Persistence.EntityFramework", "Elsa.Persistence.EntityFramework.Tests"), grants);
-        Assert.Contains(("Elsa.ExtensionBuilder.Api", "Elsa.ExtensionBuilder.Api.Tests"), grants);
         Assert.Contains(("Elsa.Modularity.Api", "Elsa.Modularity.Tests"), grants);
         Assert.Contains(("Elsa.Workbench.Host", "Elsa.Modularity.Tests"), grants);
         Assert.Contains(("Elsa.Workflows.Engine.Contracts", "Elsa.Workflows.Engine.Hosting"), grants);
@@ -199,7 +198,7 @@ public sealed partial class ArchitectureGuardTests
     [Theory]
     [InlineData(GrantProjects.TasksCore, GrantProjects.Tasks)]
     [InlineData(GrantProjects.RuntimeCore, GrantProjects.Runtime)]
-    [InlineData(GrantProjects.ExtensionBuilderCore, GrantProjects.ExtensionBuilderApi)]
+    [InlineData(GrantProjects.HttpCore, GrantProjects.RuntimeHttp)]
     [InlineData(GrantProjects.Tasks, GrantProjects.TasksTests)]
     [InlineData(GrantProjects.Workbench, GrantProjects.ModularityTests)]
     public void A_grant_the_rule_admits_is_not_reported(string grantor, string grantee) =>
@@ -208,7 +207,7 @@ public sealed partial class ArchitectureGuardTests
     [Theory]
     [InlineData(GrantProjects.Events, GrantProjects.Tasks, "is in domain 'Tasks', not the granting project's domain 'Events'; a production project opens its internals only to production projects of its own domain, so make the type a public extension point, or move it")]
     [InlineData(GrantProjects.DesignCore, GrantProjects.Runtime, "is in domain 'Runtime', not the granting project's domain 'Design'")]
-    [InlineData(GrantProjects.ExtensionBuilderApi, GrantProjects.Tasks, "is in domain 'Tasks', not the granting project's domain 'ExtensionBuilder'")]
+    [InlineData(GrantProjects.HttpCore, GrantProjects.Tasks, "is in domain 'Tasks', not the granting project's domain 'Http'")]
     [InlineData(GrantProjects.Tasks, GrantProjects.Workbench, "is in no domain, not the granting project's domain 'Tasks'")]
     [InlineData(GrantProjects.Workbench, GrantProjects.FoundationHost, "belongs to no domain, so it has no own test assemblies or same-domain projects to grant to")]
     [InlineData(GrantProjects.Tasks, GrantProjects.EventsTests, "tests domain 'Events', not the granting project's domain 'Tasks'")]
@@ -238,8 +237,7 @@ public sealed partial class ArchitectureGuardTests
         public const string Runtime = "engine/src/Runtime/Elsa.Workflows.Runtime/Elsa.Workflows.Runtime.csproj";
         public const string RuntimeCore = "engine/src/Runtime/Core/Elsa.Workflows.Runtime.Core.csproj";
         public const string RuntimeHttp = "modules/Http/src/Elsa.Workflows.Runtime.Http/Elsa.Workflows.Runtime.Http.csproj";
-        public const string ExtensionBuilderApi = "modules/ExtensionBuilder/src/Api/Elsa.ExtensionBuilder.Api.csproj";
-        public const string ExtensionBuilderCore = "modules/ExtensionBuilder/src/Core/Elsa.ExtensionBuilder.Core.csproj";
+        public const string HttpCore = "modules/Http/src/Core/Elsa.Http.Core.csproj";
         public const string ModularityTests = "foundation/Modularity/tests/Tests/Elsa.Modularity.Tests.csproj";
         public const string Workbench = "hosts/src/Elsa.Workbench.Host/Elsa.Workbench.Host.csproj";
         public const string FoundationHost = "hosts/src/Elsa.Foundation.Host/Elsa.Foundation.Host.csproj";
@@ -251,8 +249,6 @@ public sealed partial class ArchitectureGuardTests
     [InlineData(GrantProjects.TasksTests, "Tasks")]
     [InlineData(GrantProjects.RuntimeHttp, "Http")]
     [InlineData("modules/Http/tests/Workflows/Runtime/Tests/Elsa.Workflows.Runtime.Http.Tests.csproj", "Http")]
-    [InlineData(GrantProjects.ExtensionBuilderApi, "ExtensionBuilder")]
-    [InlineData("modules/ExtensionBuilder/tests/Api/Tests/Elsa.ExtensionBuilder.Api.Tests.csproj", "ExtensionBuilder")]
     [InlineData(GrantProjects.Runtime, "Runtime")]
     [InlineData(GrantProjects.DesignCore, "Design")]
     [InlineData(GrantProjects.Workbench, null)]

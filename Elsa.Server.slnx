@@ -645,14 +645,6 @@
   <Folder Name="/modules/Examples/tests/">
     <Project Path="modules/Examples/tests/Acme.Processing.Tests/Acme.Processing.Tests.csproj" />
   </Folder>
-  <Folder Name="/modules/ExtensionBuilder/" />
-  <Folder Name="/modules/ExtensionBuilder/src/">
-    <Project Path="modules/ExtensionBuilder/src/Api/Elsa.ExtensionBuilder.Api.csproj" />
-  </Folder>
-  <Folder Name="/modules/ExtensionBuilder/tests/" />
-  <Folder Name="/modules/ExtensionBuilder/tests/Api/">
-    <Project Path="modules/ExtensionBuilder/tests/Api/Tests/Elsa.ExtensionBuilder.Api.Tests.csproj" />
-  </Folder>
   <Folder Name="/modules/Git/" />
   <Folder Name="/modules/Git/src/">
     <Project Path="modules/Git/src/Elsa.Git/Elsa.Git.csproj" />

@@ -73,7 +73,7 @@ authorizes requests whether the grant reaches any registered permission.
 | Connections | `connections:manage`, `connections:bind-secret`, `connections:test` | `Elsa.Connections` |
 | Studio preferences | `studio/preferences:read`, `studio/preferences:write`, `studio/preferences/defaults:manage` | `Elsa.Studio.Preferences.Api` |
 | Platform | `attention:read`, `api-capabilities:read`, `module-management:read`, `module-management:manage` | `Elsa.Attention.Api`, `Elsa.Api.Capabilities`, `Elsa.Modularity.Api` |
-| Extensions | `elsa3-import:read`, `elsa3-import:manage`, `extension-builder:read`, `extension-builder:manage`, `assistant:use`, `assistant/proposals:manage`, `assistant/audit:read` | `Elsa3.Activities.Design.Import`, `Elsa.ExtensionBuilder.Api`, `Elsa.AI.Api` |
+| Extensions | `elsa3-import:read`, `elsa3-import:manage`, `assistant:use`, `assistant/proposals:manage`, `assistant/audit:read` | `Elsa3.Activities.Design.Import`, `Elsa.AI.Api` |
 
 Connections has no read or use permission of its own. Listing connections, their types and their metadata, never a
 secret value, requires `workflows/design:read` or `connections:manage`. Binding a connection in a workflow draft requires
@@ -250,7 +250,6 @@ specs. Each old name is reported by the startup warning if a stored role still h
 | `attention.read` | `attention:read` |
 | `api-capabilities.read` | `api-capabilities:read` |
 | `module-management.read`, `module-management.manage` | `module-management:read`, `module-management:manage` |
-| `extension-builder.read`, `extension-builder.manage` | `extension-builder:read`, `extension-builder:manage` |
 | `agent.use` | `assistant:use` |
 | `agent.proposals` | `assistant/proposals:manage` |
 | `agent.audit` | `assistant/audit:read` |

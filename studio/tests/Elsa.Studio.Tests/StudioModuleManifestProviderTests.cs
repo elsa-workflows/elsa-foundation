@@ -11,7 +11,6 @@ using Elsa.Studio.Diagnostics.OpenTelemetry;
 using Elsa.Studio.Diagnostics.StructuredLogs;
 using Elsa.Studio.ExpressionEditors.JavaScript;
 using Elsa.Studio.ExpressionEditors.Liquid;
-using Elsa.Studio.ExtensionBuilder;
 using Elsa.Studio.FeatureManagement;
 using Elsa.Studio.Attention;
 using Elsa.Studio.Dashboard;
@@ -35,7 +34,6 @@ public sealed class StudioModuleManifestProviderTests
         "Elsa.Studio.Diagnostics.StructuredLogs",
         "Elsa.Studio.ExpressionEditors.JavaScript",
         "Elsa.Studio.ExpressionEditors.Liquid",
-        "Elsa.Studio.ExtensionBuilder",
         "Elsa.Studio.FeatureManagement",
         "Elsa.Studio.Workflows",
         "Elsa.Studio.Dashboard",
@@ -72,10 +70,6 @@ public sealed class StudioModuleManifestProviderTests
             AssetPath: "/_content/Elsa.Studio.ExpressionEditors.Liquid/studio/modules/expression-editors/liquid/",
             ShellFeatureName: "LiquidExpressionEditorStudio",
             Capabilities: ["expression-editors", "liquid"]),
-        new("Elsa.Studio.ExtensionBuilder", "Extension Builder",
-            AssetPath: "/_content/Elsa.Studio.ExtensionBuilder/studio/modules/extension-builder/",
-            ShellFeatureName: "ExtensionBuilderStudio",
-            Capabilities: ["navigation", "routes", "http"]),
         new("Elsa.Studio.Diagnostics.StructuredLogs", "Structured logs",
             AssetPath: "/_content/Elsa.Studio.Diagnostics.StructuredLogs/studio/modules/structured-logs/",
             Capabilities: ["navigation", "routes", "panels", "http", "sse", "diagnostics"]),
@@ -352,7 +346,6 @@ public sealed class StudioModuleManifestProviderTests
             typeof(DiagnosticsStructuredLogsStudioFeature),
             typeof(JavaScriptExpressionEditorStudioFeature),
             typeof(LiquidExpressionEditorStudioFeature),
-            typeof(ExtensionBuilderStudioFeature),
             typeof(FeatureManagementStudioFeature),
             typeof(AssistantWorkflowsStudioFeature),
             typeof(WorkflowsStudioFeature),

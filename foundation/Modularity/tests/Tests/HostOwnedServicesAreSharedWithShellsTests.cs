@@ -9,7 +9,6 @@ using Elsa.Cluster.Core.Contracts;
 using Elsa.Cluster.Core.Models;
 using Elsa.Cluster.Core.Services;
 using Elsa.Cluster.Readability;
-using Elsa.ExtensionBuilder.Api;
 using Elsa.Foundation.DataProtection.EntityFrameworkCore;
 using Elsa.Foundation.Hosting;
 using Elsa.Modularity.Core.Contracts;
@@ -187,37 +186,23 @@ public sealed class HostOwnedServicesAreSharedWithShellsTests
     private static IEnumerable<KeyValuePair<string, string>> Entries(string reason, params string[] types) =>
         types.Select(type => KeyValuePair.Create(type, reason));
 
-    /// <summary>The root singletons the optional Extension Builder composes (#2294); the host's build worker drains the queue and only the host's storage holds the state gate.</summary>
-    private static readonly string[] ExtensionBuilderHostOwned =
-    [
-        "Elsa.ExtensionBuilder.Api.ExtensionBuilderBackgroundBuildQueue",
-        "Elsa.ExtensionBuilder.Api.IExtensionBuilderBuildQueue",
-        "Elsa.ExtensionBuilder.Api.IExtensionBuilderStorage",
-        "Elsa.ExtensionBuilder.Api.IExtensionBuilderTemplateCatalog"
-    ];
-
     /// <summary>
-    /// Each host, on the in-process membership it is a cluster of one with, and on the durable EF membership that joins a cluster;
-    /// the Workbench also with the optional Extension Builder enabled, which composes root singletons of its own.
+    /// Each host runs with either in-process membership or durable EF membership.
     /// </summary>
-    public static TheoryData<string, bool, bool> Hosts => new()
+    public static TheoryData<string, bool> Hosts => new()
     {
-        { "Elsa.Foundation.Host", false, false },
-        { "Elsa.Foundation.Host", true, false },
-        { "Elsa.Workbench.Host", false, false },
-        { "Elsa.Workbench.Host", true, false },
-        { "Elsa.Workbench.Host", false, true }
+        { "Elsa.Foundation.Host", false },
+        { "Elsa.Foundation.Host", true },
+        { "Elsa.Workbench.Host", false },
+        { "Elsa.Workbench.Host", true },
     };
 
     [Theory]
     [MemberData(nameof(Hosts))]
-    public async Task A_shell_of_the_real_composition_holds_the_hosts_own_instance_of_every_singleton_it_does_not_own(string host, bool durableMembership, bool extensionBuilder)
+    public async Task A_shell_of_the_real_composition_holds_the_hosts_own_instance_of_every_singleton_it_does_not_own(string host, bool durableMembership)
     {
         using var content = ContentRoot.For(host);
-        string[] arguments = extensionBuilder
-            ? [.. content.Arguments(durableMembership), $"--{ExtensionBuilderServiceCollectionExtensions.EnabledConfigurationKey}", "true"]
-            : content.Arguments(durableMembership);
-        using var built = BuiltHost.Run(EntryAssembly(host), arguments);
+        using var built = BuiltHost.Run(EntryAssembly(host), content.Arguments(durableMembership));
         var root = built.Host.Services;
 
         var shell = await root.GetRequiredService<IShellRegistry>().GetOrActivateAsync(ProbeShell);
@@ -263,13 +248,6 @@ public sealed class HostOwnedServicesAreSharedWithShellsTests
         }
         if (durableMembership)
             Assert.Contains(typeof(EfDataProtectionKeyRepository), compared.Select(service => service.Type));
-        // The Extension Builder's singletons are internal to its assembly, so they are named here: the comparison must have seen
-        // every one when the switch is on, and none when it is off, which is what makes it optional.
-        var extensionBuilderCompared = compared.Select(service => Describe(service.Type)).Where(type => type.StartsWith("Elsa.ExtensionBuilder.", StringComparison.Ordinal)).ToArray();
-        if (extensionBuilder)
-            Assert.All(ExtensionBuilderHostOwned, type => Assert.Contains(type, extensionBuilderCompared));
-        else
-            Assert.Empty(extensionBuilderCompared);
     }
 
     /// <summary>

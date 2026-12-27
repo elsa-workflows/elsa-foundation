@@ -680,11 +680,6 @@
       "medianMinutes": null
     },
     {
-      "project": "modules/ExtensionBuilder/tests/Api/Tests/Elsa.ExtensionBuilder.Api.Tests.csproj",
-      "tier": "pr",
-      "medianMinutes": 0.12
-    },
-    {
       "project": "modules/Integrations/tests/Connectors/Microsoft365/Tests/Elsa.Integrations.Connectors.Microsoft365.Tests.csproj",
       "tier": "pr",
       "medianMinutes": 0.01
@@ -770,7 +765,6 @@
           "modules/Identity/tests/Persistence/EntityFrameworkCore/Tests/Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Tests.csproj",
           "modules/Activities/tests/DispatchWorkflow/Tests/Elsa.Activities.DispatchWorkflow.Tests.csproj",
           "modules/Diagnostics.StructuredLogs/tests/Persistence/EntityFrameworkCore/Tests/Elsa.Diagnostics.StructuredLogs.Persistence.EntityFrameworkCore.Tests.csproj",
-          "modules/ExtensionBuilder/tests/Api/Tests/Elsa.ExtensionBuilder.Api.Tests.csproj",
           "modules/Http/tests/Activities/Tests/Elsa.Activities.Http.Tests.csproj",
           "modules/Workflows/tests/Publishing/Tests/Elsa.Workflows.Publishing.Tests.csproj",
           "tests/Architecture/Analyzers/Tests/Elsa.Architecture.Analyzers.Tests.csproj",

@@ -1,8 +1,7 @@
 # Architecture decision records
 
 Index of every ADR in this folder. Generated from each file's H1 and status line; the ADR files are the source of truth.
-The early Extension Builder series carries its own `EB-` prefix and is closed; every ADR number is unique.
-A new ADR, Extension Builder ones included, takes the highest number in the main series plus one. Two open branches can still pick the same number, so check open pull requests that add a file under `docs/adr/`, and the `initiative/*` branches, before choosing. An initiative's ADRs take the number its coordinator reserves on the board, across `main`, every [initiative branch](../contributing/initiatives.md#the-initiative-branch) and open PRs; their PRs do not edit this index, which the coordinator updates when merging them into the initiative branch.
+A new ADR takes the highest number in the main series plus one. Two open branches can still pick the same number, so check open pull requests that add a file under `docs/adr/`, and the `initiative/*` branches, before choosing. An initiative's ADRs take the number its coordinator reserves on the board, across `main`, every [initiative branch](../contributing/initiatives.md#the-initiative-branch) and open PRs; their PRs do not edit this index, which the coordinator updates when merging them into the initiative branch.
 
 An ADR proposed from an [initiative](../contributing/initiatives.md) follows its [agreement rule](../contributing/initiatives.md#how-work-flows): the author prepares the acceptance status, the required humans agree the final commit, and the coordinator records that commit on the board. A status line or bot approval alone is not agreement. Other ADRs keep their existing practice.
 
@@ -57,22 +56,3 @@ An ADR proposed from an [initiative](../contributing/initiatives.md) follows its
 | 0102 | [The engine uses standard EF persistence behind one storage contract](0102-the-engine-uses-standard-ef-persistence-behind-one-storage-contract.md) | Accepted |
 | 0103 | [Modules use vertical slices and the engine uses ports and adapters](0103-modules-use-vertical-slices-and-the-engine-uses-ports-and-adapters.md) | Accepted |
 | 0105 | [Actor Foundation is independent of the Workflow Engine](0105-actor-foundation-is-independent-of-the-workflow-engine.md) | Accepted |
-| EB-0001 | [Extension Builder Git identity](EB-0001-extension-builder-git-identity.md) | Accepted |
-| EB-0002 | [Extension Builder managed repository remotes](EB-0002-extension-builder-managed-repository-remotes.md) | Accepted |
-| EB-0003 | [Extension Builder build and promotion source](EB-0003-extension-builder-build-and-promotion-source.md) | Accepted |
-| EB-0004 | [Extension Builder Git safety envelope](EB-0004-extension-builder-git-safety-envelope.md) | Accepted |
-| EB-0005 | [Extension Builder pack and promote scope](EB-0005-extension-builder-pack-and-promote-scope.md) | Accepted |
-| EB-0006 | [Extension Builder workspace storage](EB-0006-extension-builder-workspace-storage.md) | Accepted |
-| EB-0007 | [Extension Builder collaboration through working copies](EB-0007-extension-builder-collaboration-working-copies.md) | Accepted |
-| EB-0008 | [Extension Builder working-copy branch model](EB-0008-extension-builder-working-copy-branch-model.md) | Accepted |
-| EB-0009 | [Extension Builder build execution boundary](EB-0009-extension-builder-build-execution-boundary.md) | Accepted |
-| EB-0010 | [Extension Builder repository workbench UX](EB-0010-extension-builder-repository-workbench-ux.md) | Accepted |
-| EB-0011 | [Extension Builder repository entry model](EB-0011-extension-builder-repository-entry-model.md) | Accepted |
-| EB-0012 | [Extension Builder v1 editor scope](EB-0012-extension-builder-v1-editor-scope.md) | Accepted |
-| EB-0013 | [Extension Builder source persistence](EB-0013-extension-builder-source-persistence.md) | Accepted |
-| EB-0014 | [Extension Builder module and package boundary](EB-0014-extension-builder-module-package-boundary.md) | Accepted |
-| EB-0015 | [Extension Builder API capability split](EB-0015-extension-builder-api-capability-split.md) | Accepted |
-| EB-0016 | [Extension Builder conflict handling in v1](EB-0016-extension-builder-conflict-handling-v1.md) | Accepted |
-| EB-0017 | [Extension Builder repository access control](EB-0017-extension-builder-repository-access-control.md) | Accepted |
-| EB-0018 | [Extension Builder managed repository initial commit](EB-0018-extension-builder-managed-repo-initial-commit.md) | Accepted |
-| EB-0019 | [Extension Builder template governance](EB-0019-extension-builder-template-governance.md) | Accepted |

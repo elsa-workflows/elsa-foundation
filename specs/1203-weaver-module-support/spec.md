@@ -54,9 +54,9 @@ The user also sees:
 **Why this priority**: Every later leaf depends on this one.
 
 **Independent Test**:
-1. In the normal host, run leaf 0's inventory refresh. ExtensionBuilder is disabled by default.
-2. Deselect structured logs: the backend feature, its EF store (its only dependant) and its Studio module. Ask Weaver about structured logs and about the extension builder, open `/diagnostics/structured-logs`, and ask again.
-3. Enable ExtensionBuilder in the backend configuration and in Studio's shells. Open it, and ask again.
+1. In the normal host, run leaf 0's inventory refresh.
+2. Deselect structured logs: the backend feature, its EF store (its only dependant) and its Studio module. Ask Weaver about structured logs, open `/diagnostics/structured-logs`, and ask again.
+3. Re-enable structured logs in the backend and Studio. Open its page, and ask again.
 4. In the probe host, extend the fixture module with:
    - an administrative effect;
    - an administrative and irrecoverable effect;
@@ -300,7 +300,6 @@ Negative cases:
   | Secrets (Secrets) | "Reference/metadata/availability inspection; domain-authorized effects, with no secret values in context" | Read; Reviewed metadata update and value test (story 2), revoke and delete (story 4). The connection form's Secret picker is a Connections surface (story 3). Value-bearing create and rotate (B); reveal (C); configuration-key create and rotate (L); rename, import and export (N); the workflow property's Secret editor (O: #3711) |
   | Connections (Connections) | "Metadata, bindings and diagnostics; supported changes/test actions without credentials in context" | Read, including the form's Secret picker and the workflow property form's connection picker; Local prefill; Reviewed update, rebind, test, revoke and delete (story 3). Settings values (X: no field declares its sensitivity); replacing an owned inline secret's value (B); create and OAuth authorize (C); redirect URI (N: a read-only public URL); named-credential binding (L) |
   | Optional sample: Weather (Samples, Studio-only) | "Qualify only when installed; no current composed-support claim" | Read of a client-asserted page context when installed (its leaf spec); None in M4 when absent (A) |
-  | Optional ExtensionBuilder (ExtensionBuilder) | "Optional inspection/guidance; no source-control push, package promotion or publisher activation" | Read: installed-module guidance when enabled (its leaf spec). Workspace source inspection (X); None in M4 while disabled (A) |
   | Structured logs (StructuredLogs) | "Current filters/time range/selected records; bounded redacted correlation" | Read (its leaf spec). Time range and retention (S) |
   | Traces (OpenTelemetry) | "Exact trace/span/resource/query with authorized detail and availability" | Read (its leaf spec). Metrics and OpenTelemetry logs (S) |
   | Diagnostics (Studio Hosting and diagnostic modules) | "Accepted/rejected/disabled module state and bounded visible diagnostic results" | Read (its leaf spec). Module administration (L) |
@@ -528,7 +527,6 @@ Negative cases:
 
   Leaf 0 MUST file these `needs-triage` follow-ups:
   - field-level sensitivity for connection settings (X);
-  - ExtensionBuilder workspace source inspection (X);
   - console record reads (X);
   - a server-verifiable path for browser-only writes (V);
   - a durable, cluster-wide Workflow Runtime Diagnostics Setting (D);
@@ -604,7 +602,6 @@ Negative cases:
   | 17 | BPMN | reads |
   | 18 | Expressions | with #3711 |
   | 19 | Weather | a client-asserted page context, through a small package |
-  | 20 | ExtensionBuilder | installed-module guidance |
   | 21 | Workflow rows | supported run wait/stop/recovery controls, library deletes and Executables lifecycle including dispatch, handed back by spec 1193; retain exact occurrence, authority and owner-confirmed outcomes |
 
 ### Key Entities

@@ -22,6 +22,7 @@ internal static class PackageAssetEndpoints
         context.Response.Headers.CacheControl = "no-cache";
         var path = assetPath is null ? null : PackageContentReader.NormalizeRelativePath(assetPath);
         if (path is null || string.IsNullOrWhiteSpace(packageId) || packageId is "." or ".."
+            || StudioPackageAssemblyCatalog.IsRetired(packageId)
             || packageId.Any(character => !char.IsAsciiLetterOrDigit(character) && character is not '.' and not '-' and not '_'))
             return Results.NotFound();
         var deployed = environment.WebRootFileProvider.GetFileInfo($"_content/{packageId}/{path}");

@@ -376,5 +376,4 @@ are three prerequisites (one already satisfied) and one behavior change:
   payload serializer; (3) import-reconciler definition-metadata update path.
 - Cross-references: `IWorkflowReconciliationSource`; `WorkflowsDesignReconciliationFeature`;
   [`specs/002` Model X / FR-016 / FR-016a](https://github.com/elsa-workflows/elsa-foundation/blob/2e994579112fb01293ac4055591416990131a8bb/specs/002-workflow-state-scope/spec.md);
-  `WorkflowDefinitionVersion`; glossary [Content authority / Retention authority](../glossary/elsa.md);
-  Extension Builder ADRs EB-0001–EB-0019 (git identity, safety envelope, branch model, conflict handling).
+  `WorkflowDefinitionVersion`; glossary [Content authority / Retention authority](../glossary/elsa.md).
