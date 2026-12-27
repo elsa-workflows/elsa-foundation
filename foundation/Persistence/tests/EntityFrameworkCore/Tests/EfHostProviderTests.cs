@@ -96,9 +96,10 @@ public sealed class EfHostProviderTests
         var result = EfPersistencePreparation.Prepare(
             Context(new() { [$"Elsa:Persistence:Bindings:{Module}"] = "primary" },
                 Feature<RuntimeArtifactsEntityFrameworkCoreFeature>(Module), Feature<RuntimeWorkflowTestScopeEntityFrameworkCoreFeature>(Sibling)),
-            Configuration(host));
+            Configuration(host),
+            [typeof(RuntimeArtifactsEntityFrameworkCoreFeature).Assembly, typeof(RuntimeDbContext).Assembly]);
 
-        Assert.NotEmpty(result.RefusalCodes);
+        Assert.Contains("resource-context-conflict", result.RefusalCodes);
         Assert.Empty(result.Patch.ConfigurationData);
     }
 

@@ -1,3 +1,4 @@
+using System.Reflection;
 using CShells;
 using CShells.Lifecycle;
 using Elsa.Persistence.EntityFrameworkCore.ResourceResolution;
@@ -11,6 +12,10 @@ public sealed class PersistenceResourceValidationTests
 {
     private const string Aggregate = "WorkflowsRuntimeArtifactsEntityFrameworkCorePersistence";
     private const string Execution = "WorkflowsRuntimeTestScopeEntityFrameworkCorePersistence";
+
+    // Workbench supplies both the feature assembly and the separate schema that owns Workflows.Runtime.
+    private static readonly Assembly[] RuntimeAssemblies =
+        [typeof(RuntimeArtifactsEntityFrameworkCoreFeature).Assembly, typeof(RuntimeDbContext).Assembly];
 
     [Fact]
     public void Mixed_shared_context_with_opaque_legacy_configurator_refuses_before_materialization()
@@ -26,7 +31,7 @@ public sealed class PersistenceResourceValidationTests
             ["ConnectionStrings:Elsa"] = "Data Source=shared.db;Password=connection-canary"
         }).Build();
 
-        var result = EfPersistencePreparation.Prepare(context, root);
+        var result = EfPersistencePreparation.Prepare(context, root, RuntimeAssemblies);
 
         Assert.True(result.HasApplicableResource);
         Assert.Contains("resource-ownership-unresolved", result.RefusalCodes);
@@ -36,6 +41,34 @@ public sealed class PersistenceResourceValidationTests
 
     [Fact]
     public void Distinct_runtime_references_are_unverified_offline_but_valid_when_live_values_match()
+    {
+        var (context, root) = RuntimeAliases();
+        var offline = EfPersistencePreparation.Prepare(context, root, RuntimeAssemblies, verifyConnectionValues: false);
+        var live = EfPersistencePreparation.Prepare(context, root, RuntimeAssemblies);
+
+        Assert.Empty(offline.RefusalCodes);
+        Assert.Contains("target-affinity-unverified", offline.UnresolvedCodes);
+        Assert.Equal(4, offline.Patch.ConfigurationData.Count);
+        Assert.Empty(live.RefusalCodes);
+        Assert.Equal(4, live.Patch.ConfigurationData.Count);
+        Assert.DoesNotContain("target-affinity-unverified", live.UnresolvedCodes);
+        Assert.DoesNotContain("Data Source=", System.Text.Json.JsonSerializer.Serialize(live));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Runtime_features_without_the_schema_owner_refuse_before_materialization(bool verifyConnectionValues)
+    {
+        var (context, root) = RuntimeAliases();
+        var result = EfPersistencePreparation.Prepare(context, root,
+            [typeof(RuntimeArtifactsEntityFrameworkCoreFeature).Assembly], verifyConnectionValues);
+
+        Assert.Contains("resource-ownership-unresolved", result.RefusalCodes);
+        Assert.Empty(result.Patch.ConfigurationData);
+    }
+
+    private static (ShellSettingsPreparationContext Context, IConfiguration Root) RuntimeAliases()
     {
         var context = RuntimeContext(new Dictionary<string, string?>
         {
@@ -51,16 +84,7 @@ public sealed class PersistenceResourceValidationTests
             ["ConnectionStrings:SharedA"] = "Data Source=shared.db",
             ["ConnectionStrings:SharedB"] = "Data Source=shared.db"
         }).Build();
-
-        var offline = EfPersistencePreparation.Prepare(context, root, verifyConnectionValues: false);
-        var live = EfPersistencePreparation.Prepare(context, root);
-
-        Assert.Empty(offline.RefusalCodes);
-        Assert.Contains("target-affinity-unverified", offline.UnresolvedCodes);
-        Assert.Equal(4, offline.Patch.ConfigurationData.Count);
-        Assert.Empty(live.RefusalCodes);
-        Assert.DoesNotContain("target-affinity-unverified", live.UnresolvedCodes);
-        Assert.DoesNotContain("Data Source=", System.Text.Json.JsonSerializer.Serialize(live));
+        return (context, root);
     }
 
     private static ShellSettingsPreparationContext RuntimeContext(
