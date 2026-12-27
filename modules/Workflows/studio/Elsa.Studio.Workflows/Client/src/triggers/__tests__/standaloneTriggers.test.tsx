@@ -5,8 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createContributionRegistry, StudioHttpError, studioSlots, type ElsaStudioModuleApi, type StudioEndpointContext, type StudioTriggerConfigurationEditorContribution, type StudioTriggerTypePresentationContribution } from "@elsa-workflows/studio-sdk";
 import { triggerClient, type TriggerClient } from "../api";
-import { StandaloneHttpEntryPoint } from "../HttpEntryPoint";
-import { resolveWorkflowHttpAddress } from "../../test-runs/http/workflowHttpAddress";
+import { resolveStandaloneHttpAddress, StandaloneHttpEntryPoint } from "../HttpEntryPoint";
 import { ChangeReview } from "../ChangeReview";
 import { ConfigurationForm } from "../ConfigurationForm";
 import { DeliveriesSection, DeliveryDetails, RecipientEvidence } from "../Deliveries";
@@ -62,8 +61,8 @@ describe("standalone trigger API and literal handling", () => {
     ] });
     const http = { getJson: vi.fn(async () => ({ publicBaseUrl: "https://public.example/hooks" })), requestResponse: vi.fn() };
     const context = { baseUrl: "https://backend.example/tenant/", http } as unknown as StudioEndpointContext;
-    expect(await resolveWorkflowHttpAddress(context, "kick")).toEqual({
-      isTemplate: false, mount: "/tenant/workflows/http", connectedUrl: "https://backend.example/tenant/workflows/http/kick", publicUrl: "https://public.example/hooks/kick"
+    expect(await resolveStandaloneHttpAddress(context, "kick")).toEqual({
+      mount: "/tenant/workflows/http", connectedUrl: "https://backend.example/tenant/workflows/http/kick", publicUrl: "https://public.example/hooks/kick"
     });
     const resource = { ...trigger(), configuration: { method: "GET", path: "kick" },
       http: { mode: "AsyncFanOut" as const, proposedEndpoint: "/Kick/", reservedEndpoint: "kick", reservationState: "Reserved" as const } };

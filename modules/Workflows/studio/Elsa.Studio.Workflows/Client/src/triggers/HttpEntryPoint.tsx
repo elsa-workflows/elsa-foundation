@@ -2,25 +2,39 @@ import { lazy, Suspense, useEffect, useMemo, useState } from "react";
 import { Globe } from "lucide-react";
 import { StudioAlert, StudioButton } from "@elsa-workflows/studio-ui";
 import type { StudioEndpointContext } from "@elsa-workflows/studio-sdk";
+import { getPublicWorkflowHttpBaseUrl } from "../test-runs/http/workflowHttpAddress";
 import { copyTextToClipboard } from "../editor/editorHelpers";
-import { resolveWorkflowHttpAddress } from "../test-runs/http/workflowHttpAddress";
+import { getWorkflowHttpBasePath, resolveHttpTestEndpointPath } from "../test-runs/http/httpTestRequest";
 import { allowed, label, useTriggerLoad } from "./shared";
 import type { TriggerView } from "./types";
 
 const HttpTestRequestDialog = lazy(() => import("../test-runs/http/HttpTestRequestDialog").then(module => ({ default: module.HttpTestRequestDialog })));
+
+export async function resolveStandaloneHttpAddress(context: StudioEndpointContext, route: string) {
+  const mount = await getWorkflowHttpBasePath(context);
+  const path = resolveHttpTestEndpointPath(context.baseUrl, route, mount);
+  const connectedUrl = new URL(path, new URL(context.baseUrl).origin).href;
+  const url = await getPublicWorkflowHttpBaseUrl(context);
+  if (!url) return { mount, connectedUrl, publicUrl: null };
+  // The public mount is explicit, including any gateway path. Only display and copy this address.
+  const routePath = path.slice(mount.length).split("?", 1)[0];
+  url.pathname = url.pathname.replace(/\/+$/, "") + routePath;
+  return { mount, connectedUrl, publicUrl: url.href };
+}
 
 export function StandaloneHttpEntryPoint({ context, trigger, onRequestOpenChange }: { context: StudioEndpointContext; trigger: TriggerView; onRequestOpenChange?(open: boolean): void }) {
   const http = trigger.http!;
   const route = http.reservedEndpoint ?? http.proposedEndpoint ?? "";
   const method = typeof trigger.configuration.method === "string" ? trigger.configuration.method : "";
   const supportedMethod = ["GET", "POST", "PUT", "PATCH", "DELETE"].includes(method);
-  const { result, reload } = useTriggerLoad(() => resolveWorkflowHttpAddress(context, route), `${context.baseUrl}:${trigger.id}:${trigger.revision}:${route}`);
+  const { result, reload } = useTriggerLoad(() => resolveStandaloneHttpAddress(context, route), `${context.baseUrl}:${trigger.id}:${trigger.revision}:${route}`);
   const [trying, setTrying] = useState(false);
   const [feedback, setFeedback] = useState("");
   useEffect(() => () => onRequestOpenChange?.(false), [onRequestOpenChange]);
   const address = result.state === "loaded" ? result.value : null;
-  const isTemplate = address?.isTemplate ?? /[{}]/.test(route);
-  const url = address ? address.publicUrl ?? address.connectedUrl : "";
+  const isTemplate = /[{}]/.test(route);
+  const showAddress = (value: string) => isTemplate ? value.replace(/%7B/gi, "{").replace(/%7D/gi, "}") : value;
+  const url = address ? showAddress(address.publicUrl ?? address.connectedUrl) : "";
   const canTry = Boolean(address && supportedMethod && trigger.effectiveState === "Enabled" && http.reservationState === "Reserved" &&
     http.reservedEndpoint && !isTemplate && context.http.requestResponse);
   const readDeliveries = allowed(trigger.actions, "ReadDeliveries");
@@ -46,7 +60,7 @@ export function StandaloneHttpEntryPoint({ context, trigger, onRequestOpenChange
     {result.state === "error" ? <StudioAlert tone="warning">The endpoint address is unavailable. <StudioButton onClick={reload}>Retry</StudioButton></StudioAlert> : null}
     {url ? <p className="wf-trigger-callout-endpoint"><strong>{method}</strong><code className="wf-trigger-code">{url}</code></p> : null}
     {address && !address.publicUrl ? <p className="wf-trigger-muted">Connected backend address. Configure a public HTTP base URL if callers use a different address.</p> : null}
-    {address && address.publicUrl && address.publicUrl !== address.connectedUrl ? <p className="wf-trigger-muted">Try it sends through the selected Studio backend connection: <code className="wf-trigger-code">{address.connectedUrl}</code>.</p> : null}
+    {address && address.publicUrl && address.publicUrl !== address.connectedUrl ? <p className="wf-trigger-muted">Try it sends through the selected Studio backend connection: <code className="wf-trigger-code">{showAddress(address.connectedUrl)}</code>.</p> : null}
     <div className="wf-trigger-callout-endpoint">
       <StudioButton variant="primary" disabled={!canTry} onClick={() => changeTrying(true)}>Try it</StudioButton>
       <StudioButton disabled={!url} onClick={() => void copy("url")}>{isTemplate ? "Copy URL template" : "Copy URL"}</StudioButton>

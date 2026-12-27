@@ -23,15 +23,19 @@ export async function resolveWorkflowHttpAddress(context: StudioEndpointContext,
     (token, index: string) => parameters[Number(index)] ?? token);
   const isTemplate = parameters.length > 0;
   const connectedUrl = new URL(mount, new URL(context.baseUrl).origin).href + suffix;
+  const publicBase = await getPublicWorkflowHttpBaseUrl(context);
+  const publicUrl = publicBase ? publicBase.href.replace(/\/+$/, "") + suffix : null;
+  return { mount, connectedUrl, publicUrl, isTemplate };
+}
+
+export async function getPublicWorkflowHttpBaseUrl(context: StudioEndpointContext): Promise<URL | null> {
   const advertised = await hasCapabilityLink(context, capabilityIds.workflowHttpEndpoints, "workflow-http-address");
-  if (!advertised) return { mount, connectedUrl, publicUrl: null, isTemplate };
+  if (!advertised) return null;
   const link = await resolveCapabilityLink(context, capabilityIds.workflowHttpEndpoints, "workflow-http-address");
   const { publicBaseUrl } = await context.http.getJson<{ publicBaseUrl: string | null }>(link);
   if (!publicBaseUrl) throw new Error("The configured public HTTP address is unavailable.");
   const url = new URL(publicBaseUrl);
   if (!["http:", "https:"].includes(url.protocol) || url.username || url.password || url.search || url.hash)
     throw new Error("The configured public HTTP address is invalid.");
-
-  // The configured public address includes its own gateway and workflow mount.
-  return { mount, connectedUrl, publicUrl: url.href.replace(/\/+$/, "") + suffix, isTemplate };
+  return url;
 }
