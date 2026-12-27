@@ -11,6 +11,7 @@ that each checkbox is one small task.
   `wip/studio-in-progress-2026-11-21`. Until that work lands, an item may describe code that `main`
   does not have yet; confirm the defect on your own base before changing anything.
 - **Status:** the 251 tracked items and the follow-up audit findings are complete. [Delivery record](https://github.com/elsa-workflows/elsa-foundation/issues/4990) · [Visual QA archives](https://github.com/elsa-workflows/elsa-foundation/pull/5286).
+- **Retired surface:** Extension Builder was removed in [PR #7554](https://github.com/elsa-workflows/elsa-foundation/pull/7554). Its entries below record the November audit and the fixes shipped at the time.
 - **Normative rules:** [UX design spec](../ux/design-spec.md), [module UI guide](../module-ui.md),
   [design tokens](../design-tokens.md). This file lists deviations from them; it does not replace them.
 - **Tracking:** every open item has a Foundation issue, shown in brackets after its ID. They hang
@@ -133,9 +134,8 @@ The narrow viewport table above also records the A2 menu, dock, activity authori
 | `BACK` | `studio/src/essentials/Elsa.Studio.Backends/Client/src` |
 | `EXT/<Name>` | `modules/<Name>/studio/Elsa.Studio.<Name>/Client/src` |
 
-Exceptions to the `EXT` pattern: Identity is `modules/Identity/studio/Elsa.Studio.Identity.ExternalAuthentication/Client/src`,
-The assistant is `modules/AI/studio/Elsa.Studio.AI.Workflows/Client/src`, and Extension Builder
-keeps its components under `EXT/ExtensionBuilder/extension-builder/`.
+Identity uses `modules/Identity/studio/Elsa.Studio.Identity.ExternalAuthentication/Client/src`.
+The assistant uses `modules/AI/studio/Elsa.Studio.AI.Workflows/Client/src`.
 
 ## Owner decisions
 
