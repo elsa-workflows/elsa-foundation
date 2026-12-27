@@ -21114,6 +21114,11 @@
         },
         {
           "type": "internal",
+          "id": "Elsa.Expressions.Core",
+          "path": "foundation/Expressions/src/Core/Elsa.Expressions.Core.csproj"
+        },
+        {
+          "type": "internal",
           "id": "Elsa.Foundation.Identity.Core",
           "path": "foundation/Identity/src/Core/Elsa.Foundation.Identity.Core.csproj"
         },
