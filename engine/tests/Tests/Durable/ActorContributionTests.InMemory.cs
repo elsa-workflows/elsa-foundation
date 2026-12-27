@@ -164,11 +164,20 @@ public sealed partial class ActorContributionTests
         Assert.Equal(FoundationKeyAdmission.Outcome.Accepted, start.Outcome);
         var address = store.FoundationTarget("tenant", start.Reference)!;
         var pending = Assert.Single(store.Messages.Values, row => !row.Done && row.Message.Start is not null);
-        if (suspect) pending.Attempts = 1;
+        if (suspect)
+        {
+            var previous = (await store.TakeAsync(0, "interrupted", Defaults.Lease))!;
+            var seen = new CommitBatch(0, previous.Epoch, previous.Position, Defaults.Lease, false, [], [pending.Message.InboxKey], []);
+            Assert.True((await store.CommitAsync(seen)).Landed);
+            Assert.Equal(previous.Epoch, pending.Seen);
+            await store.ReleaseAsync(0, previous.Epoch);
+        }
+        var seenBefore = pending.Seen;
         await Pump(store, "replacement", counter);
         Assert.True(store.Messages.TryGetValue(pending.Message.InboxKey, out var saved) && !saved.Done);
         Assert.Equal(0, saved.Trial);
-        Assert.Equal(suspect ? 1 : 0, saved.Attempts);
+        Assert.Equal(0, saved.Attempts);
+        Assert.True(saved.Seen > seenBefore);
         Assert.Empty(store.RecordedValuesFor(address));
         Assert.Equal(start with { Outcome = FoundationKeyAdmission.Outcome.Duplicate }, Start("start", recorder.Type));
 
