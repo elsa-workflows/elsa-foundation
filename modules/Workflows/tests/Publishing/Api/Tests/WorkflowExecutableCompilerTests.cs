@@ -2576,19 +2576,72 @@ public sealed partial class WorkflowExecutableCompilerTests
         Assert.Contains("missing-version", exception.Message, StringComparison.Ordinal);
     }
 
-    [Fact]
-    public async Task CompilingExpressionInputWithoutExpressionTextThrows()
+    [Theory]
+    [InlineData("")]
+    [InlineData(" \n\t")]
+    public async Task CompilingOptionalExpressionInputWithoutExpressionTextCompilesAsUnbound(string source)
     {
         var now = new DateTimeOffset(2026, 6, 24, 12, 0, 0, TimeSpan.Zero);
-        var compiler = Compiler(WorkflowVersion(Node("write-js", JavaScriptText(""))));
+        var compiler = Compiler(WorkflowVersion(Node("write-js", JavaScriptText(source))));
 
-        await Assert.ThrowsAsync<WorkflowExecutableCompilationException>(() => compiler.CompileAsync(new WorkflowExecutableCompileRequest(
+        var executable = await compiler.CompileAsync(new WorkflowExecutableCompileRequest(
+            VersionId: "version-1",
+            Scope: WorkflowExecutableReferenceScope.Published,
+            CreatedAt: now,
+            PublishedAt: now,
+            ExpiresAt: null,
+            ArtifactIdPrefix: "artifact-"));
+
+        var binding = Assert.Contains("Text", (IReadOnlyDictionary<string, RuntimeInputBinding>)executable.RootActivity.InputBindings);
+        Assert.Equal(RuntimeInputBindingSource.Literal, binding.Source);
+        Assert.Equal(ValuePresence.Absent, binding.Literal!.Presence);
+    }
+
+    [Fact]
+    public async Task CompilingOptionalPortableExpressionInputWithoutExpressionTextCompilesAsUnbound()
+    {
+        var now = new DateTimeOffset(2026, 6, 24, 12, 0, 0, TimeSpan.Zero);
+        using var portable = JsonDocument.Parse("""{"language":"JavaScript","source":"  ","resultType":{"alias":"String"},"parameters":{},"options":{},"capabilityProfile":"binding-readonly-v1"}""");
+        var input = new WorkflowArgumentState("Text", new(portable.RootElement.Clone(), "JavaScript"), null, null, null, null);
+        var compiler = Compiler(WorkflowVersion(Node("write-js", input)));
+
+        var executable = await compiler.CompileAsync(new WorkflowExecutableCompileRequest(
+            VersionId: "version-1",
+            Scope: WorkflowExecutableReferenceScope.Published,
+            CreatedAt: now,
+            PublishedAt: now,
+            ExpiresAt: null,
+            ArtifactIdPrefix: "artifact-"));
+
+        var binding = Assert.Contains("Text", (IReadOnlyDictionary<string, RuntimeInputBinding>)executable.RootActivity.InputBindings);
+        Assert.Equal(RuntimeInputBindingSource.Literal, binding.Source);
+        Assert.Equal(ValuePresence.Absent, binding.Literal!.Presence);
+    }
+
+    [Fact]
+    public async Task CompilingRequiredExpressionInputWithoutExpressionTextThrows()
+    {
+        var now = new DateTimeOffset(2026, 6, 24, 12, 0, 0, TimeSpan.Zero);
+        var requiredWriteLine = ActivityVersion(
+            "activity-write-line",
+            "Test.WriteLine",
+            [new InputDefinition("Text", "Text", new TypeReference("String"), null, "Text", null, IsNullable: false, IsRequired: true)]);
+        var node = new ActivityNode("write-js", requiredWriteLine.Id, [JavaScriptText("")], []);
+        var compiler = TestCompiler.Create(
+            new FakeVersionStore(WorkflowVersion(node)),
+            new FakeActivityVersionStore([requiredWriteLine]),
+            _activityStructureService,
+            TestWellKnownTypeRegistry.Create());
+
+        var exception = await Assert.ThrowsAsync<WorkflowExecutableCompilationException>(() => compiler.CompileAsync(new WorkflowExecutableCompileRequest(
             VersionId: "version-1",
             Scope: WorkflowExecutableReferenceScope.Published,
             CreatedAt: now,
             PublishedAt: now,
             ExpiresAt: null,
             ArtifactIdPrefix: "artifact-")).AsTask());
+
+        Assert.Contains("VF-ACT-003", exception.Message, StringComparison.Ordinal);
     }
 
     [Fact]

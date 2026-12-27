@@ -72,6 +72,43 @@ public sealed class RequiredInputOutputValidatorTests
         Assert.Single(errors);
     }
 
+    [Theory]
+    [InlineData("")]
+    [InlineData(" \n\t")]
+    public async Task Required_input_with_empty_or_whitespace_JavaScript_expression_emits_missing_required(string source)
+    {
+        var state = State(activities: [Node("n1", "av-1",
+            inputs: [new("body", Elsa.Expressions.Core.Models.ArgumentValue.FromClr(source, "JavaScript"), null, null, null, null)])]);
+        var errors = await Validate(Validator(_catalog), state);
+
+        var error = Assert.Single(errors);
+        Assert.Equal("n1/inputs/body", error.Path);
+        Assert.Equal("InputOutput/MissingRequired", error.Type);
+    }
+
+    [Fact]
+    public async Task Required_input_with_empty_portable_JavaScript_expression_emits_missing_required()
+    {
+        using var portable = JsonDocument.Parse("""{"language":"JavaScript","source":"  ","capabilityProfile":"binding-readonly-v1"}""");
+        var state = State(activities: [Node("n1", "av-1",
+            inputs: [new("body", new(portable.RootElement.Clone(), "JavaScript"), null, null, null, null)])]);
+        var errors = await Validate(Validator(_catalog), state);
+
+        var error = Assert.Single(errors);
+        Assert.Equal("n1/inputs/body", error.Path);
+        Assert.Equal("InputOutput/MissingRequired", error.Type);
+    }
+
+    [Fact]
+    public async Task Required_input_with_whitespace_literal_string_remains_bound()
+    {
+        var state = State(activities: [Node("n1", "av-1",
+            inputs: [LiteralInput("body", " ")])]);
+        var errors = await Validate(Validator(_catalog), state);
+
+        Assert.Empty(errors);
+    }
+
     [Fact]
     public async Task Required_activity_result_does_not_require_an_authored_output_binding()
     {

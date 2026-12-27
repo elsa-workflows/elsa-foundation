@@ -1598,7 +1598,7 @@ public sealed partial class PublishWorkflowRequestHandlerTests
 
         var exception = await Assert.ThrowsAsync<WorkflowExecutableCompilationException>(() => handler.Handle(new PublishWorkflow("version-1"), CancellationToken.None));
 
-        Assert.Contains("no expression text", exception.Message, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("VF-ACT-003", exception.Message, StringComparison.Ordinal);
     }
 
     [Fact]

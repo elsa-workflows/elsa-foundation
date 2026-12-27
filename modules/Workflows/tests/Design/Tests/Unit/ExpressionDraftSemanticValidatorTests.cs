@@ -158,9 +158,33 @@ public sealed class ExpressionDraftSemanticValidatorTests
     [Theory]
     [InlineData("")]
     [InlineData(" \n\t")]
+    public async Task Empty_or_whitespace_JavaScript_source_is_treated_as_unbound_during_draft_validation(string source)
+    {
+        var provider = new ErrorProvider();
+        var result = await Validate(provider, StateWith(source));
+
+        Assert.Equal(ExpressionDraftValidationState.Valid, result.State);
+        Assert.Empty(result.Diagnostics);
+        Assert.Null(provider.Source);
+    }
+
+    [Fact]
+    public async Task Empty_portable_expression_source_is_treated_as_unbound_during_draft_validation()
+    {
+        using var json = JsonDocument.Parse("""{"type":"JavaScript","source":"   "}""");
+        var provider = new ErrorProvider();
+
+        var result = await Validate(provider, StateWith(json.RootElement.Clone()));
+
+        Assert.Equal(ExpressionDraftValidationState.Valid, result.State);
+        Assert.Empty(result.Diagnostics);
+        Assert.Null(provider.Source);
+    }
+
+    [Theory]
     [InlineData("// A comment is not a value.")]
     [InlineData("/* A comment is not a value. */")]
-    public async Task Real_JavaScript_provider_rejects_empty_source_for_full_draft_gates(string source)
+    public async Task Real_JavaScript_provider_rejects_comment_only_source_for_full_draft_gates(string source)
     {
         var result = await Validate(ExpressionServices.JavaScriptToolingProvider(), StateWith(source));
 

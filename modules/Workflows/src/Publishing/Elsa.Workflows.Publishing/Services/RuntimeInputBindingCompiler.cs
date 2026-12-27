@@ -498,11 +498,11 @@ public sealed class RuntimeInputBindingCompiler(
         ValuePolicyCombiner.ApplyInputDeclaration(contract.Policy, isSensitive: false, contract.IsCredential);
 
     /// <summary>
-    /// Compiles an authored binding under its effective policy. On an input whose effective policy requires encryption
-    /// or that is a Connection input, a binding that carries no value (<see cref="ArgumentState.IsBound"/>, the definition
-    /// the design-time required-input check uses) compiles exactly as an unbound input does. Optional empty fields are
-    /// omitted while required-input checks still apply. A secret reference and a request for the declared default keep
-    /// their own handling.
+    /// Compiles an authored binding under its effective policy. A binding that carries no value
+    /// (<see cref="ArgumentState.IsBound"/>, the definition the design-time required-input check uses) compiles
+    /// exactly as an unbound input does when the input requires encryption, is a Connection input, or carries a
+    /// text expression (such as JavaScript or Liquid). Optional empty fields are omitted while required-input checks
+    /// still apply. A secret reference and a request for the declared default keep their own handling.
     /// </summary>
     private RuntimeInputBinding CompileAuthored(
         string nodeId,
@@ -513,14 +513,21 @@ public sealed class RuntimeInputBindingCompiler(
         var role = InputRole(nodeId, inputDefinition.ReferenceKey);
         StorageDriverChoice.RefuseOnArgument(state.StorageDriverType, role);
         var effective = ValuePolicyCombiner.CombineAuthoredInput(declaredPolicy, state.IsSensitive, role);
-        var compilesAsUnbound = (effective.RequiresEncryption || IsConnectionInput(inputDefinition))
-                                && !state.IsBound()
+        var compilesAsUnbound = !state.IsBound()
                                 && !IsSecretBinding(state.Value)
-                                && !IsDefaultRequest(state.Value);
+                                && !IsDefaultRequest(state.Value)
+                                && (effective.RequiresEncryption
+                                    || IsConnectionInput(inputDefinition)
+                                    || IsTextExpressionBinding(state.Value));
         return compilesAsUnbound
             ? CompileUnbound(nodeId, inputDefinition, declaredPolicy)
             : CompileBound(nodeId, inputDefinition, state.Value, effective, state.Conversion);
     }
+
+    private static bool IsTextExpressionBinding(ArgumentValue? value) =>
+        value is not null &&
+        !string.IsNullOrWhiteSpace(value.ExpressionType) &&
+        !CallerBindingSyntaxes.Contains(value.ExpressionType);
 
     internal static bool IsDefaultRequest(ArgumentValue? value) =>
         string.Equals(value?.ExpressionType, DefaultExpressionType, StringComparison.OrdinalIgnoreCase);

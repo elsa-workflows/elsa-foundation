@@ -244,6 +244,12 @@ describe("expression tooling validation presentation", () => {
     await vi.advanceTimersByTimeAsync(180);
     await vi.waitFor(() => expect(pendingValidations).toHaveLength(2));
     pendingValidations[1]!.resolve(validation(1, "latest revision"));
+    await Promise.resolve();
+    flushSync(() => {});
+    // Still typing after a prior error: new errors wait for the calm idle pause rather than flashing at 180 ms.
+    expect(editorOutput("validation")).toBe("none");
+
+    await vi.advanceTimersByTimeAsync(720);
     await vi.waitFor(() => expect(editorOutput("validation")).toBe("latest revision"));
     expect(validate.mock.calls.map(([document]) => ({ source: document.source, sourceVersion: document.sourceVersion }))).toEqual([
       { source: "first", sourceVersion: 0 },
@@ -316,10 +322,14 @@ describe("expression tooling validation presentation", () => {
     expect(editorOutput("validation")).toBe("none");
 
     await vi.advanceTimersByTimeAsync(180);
-    await vi.waitFor(() => expect(tooling.validate).toHaveBeenCalledTimes(2));
-    expect(editorOutput("authoring-state")).toBe("ready");
     await vi.waitFor(() => expect(editorOutput("authoring-data")).toBe("present"));
-    expect(editorOutput("authoring-data")).toBe("present");
+    expect(editorOutput("authoring-state")).toBe("ready");
+    expect(editorOutput("validation-state")).toBe("incompatible");
+    expect(editorOutput("validation-data")).toBe("none");
+    expect(tooling.validate).toHaveBeenCalledTimes(1);
+
+    await vi.advanceTimersByTimeAsync(720);
+    await vi.waitFor(() => expect(tooling.validate).toHaveBeenCalledTimes(2));
     expect(editorOutput("validation-state")).toBe("incompatible");
     expect(editorOutput("validation-data")).toBe("none");
 
@@ -430,6 +440,120 @@ describe("expression tooling validation presentation", () => {
       scope: "workflow-editor-injected"
     });
     window.removeEventListener("elsa:expression-tooling-authorization-restored", restored);
+  });
+
+  it("keeps empty and whitespace-only expressions free of validation errors while still loading authoring context", async () => {
+    const validate = vi.fn(async () => validation(0, "should not run"));
+    const tooling = {
+      getAuthoringContext: vi.fn(async () => readyAuthoringContext()),
+      validate
+    } as unknown as StudioExpressionToolingClient;
+
+    renderPanel(activity(""), tooling);
+    const input = container.querySelector<HTMLInputElement>("[aria-label='Expression source']")!;
+    input.focus();
+
+    await vi.advanceTimersByTimeAsync(180);
+    await vi.waitFor(() => expect(tooling.getAuthoringContext).toHaveBeenCalledOnce());
+    await vi.waitFor(() => expect(editorOutput("authoring-state")).toBe("ready"));
+    expect(editorOutput("validation")).toBe("none");
+
+    await vi.advanceTimersByTimeAsync(1_200);
+    expect(validate).not.toHaveBeenCalled();
+
+    renderPanel(activity("   \n\t"), tooling);
+    input.blur();
+    await vi.advanceTimersByTimeAsync(1_200);
+    expect(validate).not.toHaveBeenCalled();
+    expect(editorOutput("validation")).toBe("none");
+  });
+
+  it("keeps IntelliSense fast at 180 ms while delaying new typing errors until an idle pause or blur", async () => {
+    const validate = vi.fn(async (document: StudioExpressionDocument) => validation(document.sourceVersion, `error:${document.source}`));
+    const tooling = {
+      getAuthoringContext: vi.fn(async () => readyAuthoringContext()),
+      validate
+    } as unknown as StudioExpressionToolingClient;
+
+    renderPanel(activity(""), tooling);
+    const input = container.querySelector<HTMLInputElement>("[aria-label='Expression source']")!;
+    input.focus();
+    await vi.advanceTimersByTimeAsync(180);
+    await vi.waitFor(() => expect(tooling.getAuthoringContext).toHaveBeenCalledTimes(1));
+
+    // Typing a partial expression refreshes authoring context at 180 ms without flashing an error.
+    renderPanel(activity("args."), tooling);
+    await vi.advanceTimersByTimeAsync(180);
+    await vi.waitFor(() => expect(tooling.getAuthoringContext).toHaveBeenCalledTimes(2));
+    expect(validate).not.toHaveBeenCalled();
+    expect(editorOutput("validation")).toBe("none");
+
+    // Continuing to type resets the calm idle pause.
+    await vi.advanceTimersByTimeAsync(500);
+    renderPanel(activity("args.body."), tooling);
+    await vi.advanceTimersByTimeAsync(500);
+    expect(validate).not.toHaveBeenCalled();
+    expect(editorOutput("validation")).toBe("none");
+
+    // Pausing for the idle window surfaces the error.
+    await vi.advanceTimersByTimeAsync(400);
+    await vi.waitFor(() => expect(validate).toHaveBeenCalledOnce());
+    await vi.waitFor(() => expect(editorOutput("validation")).toBe("error:args.body."));
+
+    // Blurring mid-keystroke validates immediately without waiting for the idle pause.
+    renderPanel(activity("args.other."), tooling);
+    await vi.advanceTimersByTimeAsync(50);
+    input.blur();
+    await vi.waitFor(() => expect(validate).toHaveBeenCalledTimes(2));
+    expect(vi.getTimerCount()).toBe(0);
+    await vi.waitFor(() => expect(editorOutput("validation")).toBe("error:args.other."));
+  });
+
+  it("rewards early when fixing an invalid expression and clears immediately when emptied", async () => {
+    const validate = vi.fn(async (document: StudioExpressionDocument): Promise<StudioExpressionToolingResult<StudioExpressionValidationResult>> => {
+      if (document.source === "const x = 1;") {
+        return {
+          state: "supported-empty",
+          contractVersion: 1,
+          expressionType: "JavaScript",
+          contextVersion: "context-1",
+          data: { documentId: document.id, sourceVersion: document.sourceVersion, contextVersion: "context-1", diagnostics: [] }
+        };
+      }
+      return validation(document.sourceVersion, `invalid:${document.source}`);
+    });
+    const tooling = {
+      getAuthoringContext: vi.fn(async () => readyAuthoringContext()),
+      validate
+    } as unknown as StudioExpressionToolingClient;
+
+    renderPanel(activity("const = 1;"), tooling);
+    container.querySelector<HTMLInputElement>("[aria-label='Expression source']")!.focus();
+    await vi.advanceTimersByTimeAsync(180);
+    await vi.waitFor(() => expect(editorOutput("validation")).toBe("invalid:const = 1;"));
+
+    // Mid-fix invalid edit runs fast check at 180 ms but withholds flashing a new error until idle.
+    renderPanel(activity("const x = "), tooling);
+    await vi.advanceTimersByTimeAsync(180);
+    await vi.waitFor(() => expect(validate).toHaveBeenCalledTimes(2));
+    expect(editorOutput("validation")).toBe("none");
+
+    // Completing the fix clears validation promptly at 180 ms without waiting for the 900 ms idle pause.
+    renderPanel(activity("const x = 1;"), tooling);
+    await vi.advanceTimersByTimeAsync(180);
+    await vi.waitFor(() => expect(validate).toHaveBeenCalledTimes(3));
+    await vi.waitFor(() => expect(editorOutput("validation-state")).toBe("supported-empty"));
+    expect(editorOutput("validation")).toBe("none");
+    expect(vi.getTimerCount()).toBe(0);
+
+    // Clearing an invalid expression back to empty clears the error immediately with no validation call.
+    renderPanel(activity("const = 2;"), tooling);
+    await vi.advanceTimersByTimeAsync(900);
+    await vi.waitFor(() => expect(editorOutput("validation")).toBe("invalid:const = 2;"));
+    renderPanel(activity(""), tooling);
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(validate).toHaveBeenCalledTimes(4);
+    expect(editorOutput("validation")).toBe("none");
   });
 });
 

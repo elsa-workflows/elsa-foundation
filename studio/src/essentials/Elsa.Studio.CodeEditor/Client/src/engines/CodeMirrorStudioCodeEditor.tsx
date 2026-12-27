@@ -52,12 +52,16 @@ interface CodeMirrorSessionEntry {
   pendingSelection?: { source: string; key: string; selection: StudioCodeEditorSelection };
 }
 
+const localSyntaxDiagnosticIdleDelayMs = 900;
+
 interface CodeMirrorRuntime {
   props: StudioCodeEditorEngineProps;
   lastEmittedValue?: string;
   explicitCompletion?: boolean;
   recentJavaScriptInput?: boolean;
   tabEscapeArmed?: boolean;
+  localSyntaxTimer?: ReturnType<typeof setTimeout>;
+  showLocalSyntaxDiagnostics?: boolean;
 }
 
 // Compact fields are mutually exclusive. Parking the outgoing view until React mounts the incoming
@@ -65,6 +69,7 @@ interface CodeMirrorRuntime {
 // field switch. A microtask disposal still releases it when focus truly leaves the compact surface.
 let parkedCompactView: { view: EditorView; disposeTimer: ReturnType<typeof setTimeout> } | undefined;
 const activeCodeMirrorViews = new Set<EditorView>();
+const viewRuntimes = new WeakMap<EditorView, CodeMirrorRuntime>();
 let authorizationGeneration = 0;
 
 subscribeToStudioCodeEditorSessionRevocation(() => {
@@ -109,6 +114,7 @@ export function CodeMirrorStudioCodeEditor(props: StudioCodeEditorEngineProps) {
       view.dispatch({ selection: fallback.selection });
     }
     activeCodeMirrorViews.add(view);
+    viewRuntimes.set(view, entry.runtime);
     viewRef.current = view;
     container.dataset.studioCodeEditorSurface = "codemirror";
     markCodeEditorReady(container, true);
@@ -121,12 +127,14 @@ export function CodeMirrorStudioCodeEditor(props: StudioCodeEditorEngineProps) {
     const generation = authorizationGeneration;
     const controller = createEditingController(view, entry, generation);
     controllerRef.current = controller;
-    applyDiagnostics(view, entry.runtime.props.diagnostics);
+    applyDiagnostics(view, entry.runtime.props.diagnostics, entry.runtime);
     void loadLanguageSupport(view, props.document.language, entry);
 
     return () => {
       controllerRef.current = undefined;
       markCodeEditorReady(root instanceof HTMLElement ? root : container, false);
+      clearLocalSyntaxTimer(entry.runtime);
+      entry.runtime.showLocalSyntaxDiagnostics = true;
       entry.runtime.explicitCompletion = false;
       entry.runtime.recentJavaScriptInput = false;
       entry.runtime.tabEscapeArmed = false;
@@ -159,7 +167,7 @@ export function CodeMirrorStudioCodeEditor(props: StudioCodeEditorEngineProps) {
     // before this effect ran. The owner has not seen that change yet, so these props are stale; the
     // render that follows the change carries it.
     if (current.revision !== renderedRevision) {
-      applyDiagnostics(view, latest.diagnostics);
+      applyDiagnostics(view, latest.diagnostics, current.runtime);
       return;
     }
 
@@ -176,7 +184,7 @@ export function CodeMirrorStudioCodeEditor(props: StudioCodeEditorEngineProps) {
         annotations: Transaction.addToHistory.of(false)
       });
     }
-    applyDiagnostics(view, latest.diagnostics);
+    applyDiagnostics(view, latest.diagnostics, current.runtime);
   }, [props.document.value, props.document.version, props.documentEditing, props.diagnostics, renderedRevision]);
 
   useEffect(() => {
@@ -309,6 +317,8 @@ export function destroyParkedCompactView() {
 function destroyCodeMirrorView(view: EditorView) {
   // CodeMirror's destroy releases editor resources but intentionally leaves its DOM in place.
   // Removing it first guarantees source disappears synchronously on authorization revocation.
+  const runtime = viewRuntimes.get(view);
+  if (runtime) clearLocalSyntaxTimer(runtime);
   cancelCodeMirrorIntelligence(view);
   view.dom.remove();
   view.destroy();
@@ -350,6 +360,8 @@ function resolveEntry(props: StudioCodeEditorEngineProps): CodeMirrorSessionEntr
 function createEntryState(props: StudioCodeEditorEngineProps, entry: CodeMirrorSessionEntry): EditorState {
   entry.editingEnabled = !!props.documentEditing;
   // setState does not notify update listeners. An adopted owner state ends the previous local emission.
+  clearLocalSyntaxTimer(entry.runtime);
+  entry.runtime.showLocalSyntaxDiagnostics = true;
   entry.runtime.lastEmittedValue = undefined;
   entry.runtime.explicitCompletion = false;
   entry.runtime.recentJavaScriptInput = false;
@@ -380,6 +392,9 @@ function createEntryState(props: StudioCodeEditorEngineProps, entry: CodeMirrorS
             return false;
           },
           blur: (_event, view) => {
+            clearLocalSyntaxTimer(entry.runtime);
+            entry.runtime.showLocalSyntaxDiagnostics = true;
+            applyDiagnostics(view, entry.runtime.props.diagnostics, entry.runtime);
             cancelPendingCodeMirrorCompletion(view);
             clearCodeMirrorCompletionMessage(view);
             entry.runtime.explicitCompletion = false;
@@ -543,6 +558,9 @@ function handleUpdate(update: ViewUpdate, entry: CodeMirrorSessionEntry) {
   if (update.docChanged) {
     runtime.recentJavaScriptInput = runtime.props.document.language === "javascript" &&
       update.transactions.some(transaction => transaction.isUserEvent("input.type"));
+    if (!update.transactions.every(transaction => transaction.annotation(Transaction.addToHistory) === false)) {
+      scheduleLocalSyntaxDiagnostics(update.view, runtime);
+    }
   } else if (!update.state.selection.eq(update.startState.selection)) {
     runtime.recentJavaScriptInput = false;
   }
@@ -588,20 +606,49 @@ async function loadLanguageSupport(view: EditorView, language: string, entry: Co
   const extensions = await loadCodeMirrorLanguageExtensions(language);
   try {
     view.dispatch({ effects: entry.language.reconfigure(extensions) });
-    applyDiagnostics(view, entry.runtime.props.diagnostics);
+    applyDiagnostics(view, entry.runtime.props.diagnostics, entry.runtime);
     replayTypedMemberCompletion(view, entry.runtime);
   } catch {
     // The component was unmounted while the optional language chunk was loading.
   }
 }
 
-function applyDiagnostics(view: EditorView, supplied: StudioCodeDiagnostic[]) {
-  applyCodeMirrorDiagnostics(view, [...supplied, ...localSyntaxDiagnostics(view)]);
+function clearLocalSyntaxTimer(runtime: CodeMirrorRuntime) {
+  if (runtime.localSyntaxTimer !== undefined) {
+    clearTimeout(runtime.localSyntaxTimer);
+    runtime.localSyntaxTimer = undefined;
+  }
+}
+
+function scheduleLocalSyntaxDiagnostics(view: EditorView, runtime: CodeMirrorRuntime) {
+  clearLocalSyntaxTimer(runtime);
+  const hadLocalDiagnostics = runtime.showLocalSyntaxDiagnostics !== false;
+  runtime.showLocalSyntaxDiagnostics = false;
+  if (hadLocalDiagnostics) {
+    // Dispatch outside EditorView.updateListener so clearing a fixed squiggle never nests transactions.
+    queueMicrotask(() => {
+      if (!activeCodeMirrorViews.has(view) || runtime.showLocalSyntaxDiagnostics !== false) return;
+      applyCodeMirrorDiagnostics(view, runtime.props.diagnostics);
+    });
+  }
+  if (localSyntaxDiagnostics(view).length === 0) return;
+  runtime.localSyntaxTimer = setTimeout(() => {
+    runtime.localSyntaxTimer = undefined;
+    if (!activeCodeMirrorViews.has(view)) return;
+    runtime.showLocalSyntaxDiagnostics = true;
+    applyDiagnostics(view, runtime.props.diagnostics, runtime);
+  }, localSyntaxDiagnosticIdleDelayMs);
+}
+
+function applyDiagnostics(view: EditorView, supplied: StudioCodeDiagnostic[], runtime: CodeMirrorRuntime) {
+  const local = runtime.showLocalSyntaxDiagnostics === false ? [] : localSyntaxDiagnostics(view);
+  applyCodeMirrorDiagnostics(view, [...supplied, ...local]);
 }
 
 function localSyntaxDiagnostics(view: EditorView): StudioCodeDiagnostic[] {
   const diagnostics: StudioCodeDiagnostic[] = [];
-  syntaxTree(view.state).iterate({
+  const tree = ensureSyntaxTree(view.state, view.state.doc.length, 10) ?? syntaxTree(view.state);
+  tree.iterate({
     enter(node) {
       if (!node.type.isError) return;
       const line = view.state.doc.lineAt(node.from);

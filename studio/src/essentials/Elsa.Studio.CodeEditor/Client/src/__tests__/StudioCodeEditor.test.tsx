@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import { acceptCompletion, completionStatus, currentCompletions, startCompletion } from "@codemirror/autocomplete";
 import { syntaxTree } from "@codemirror/language";
+import { forEachDiagnostic, type Diagnostic } from "@codemirror/lint";
 import type { Extension } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import { flushSync } from "react-dom";
@@ -1168,6 +1169,52 @@ describe("StudioCodeEditor", () => {
     expect(host.querySelector("[aria-label='First expression. Activate to edit.']")?.textContent).toContain("firstValue");
     root.unmount();
     host.remove();
+  }, 20000);
+
+  it("defers local syntax squiggles while typing, shows them on idle or blur, and clears them immediately once valid", async () => {
+    const readDiagnostics = (view: EditorView) => {
+      const items: Diagnostic[] = [];
+      forEachDiagnostic(view.state, diagnostic => { items.push(diagnostic); });
+      return items;
+    };
+    const { container, unmount } = renderEditor({
+      document: codeDocument({ value: "args" }),
+      languageAdapter: javaScriptLanguageAdapter,
+      profile: "expanded"
+    });
+
+    try {
+      await waitFor(() => !!container.querySelector(".cm-content"));
+      const content = container.querySelector<HTMLElement>(".cm-content")!;
+      const view = EditorView.findFromDOM(content)!;
+      await vi.waitFor(() => expect(syntaxTree(view.state).type.name).toBe("Script"));
+      expect(readDiagnostics(view)).toHaveLength(0);
+
+      // Typing a partial member access does not immediately flash a local syntax squiggle.
+      view.dispatch({ changes: { from: 4, insert: "." }, selection: { anchor: 5 }, userEvent: "input.type" });
+      await Promise.resolve();
+      expect(readDiagnostics(view)).toHaveLength(0);
+
+      // Pausing past the calm idle window reveals the local syntax squiggle.
+      await vi.waitFor(() => expect(readDiagnostics(view)).toEqual([
+        expect.objectContaining({ source: "STUDIO-SYNTAX", severity: "error" })
+      ]), { timeout: 2500 });
+
+      // Completing the expression clears the squiggle immediately ("reward early").
+      view.dispatch({ changes: { from: 5, insert: "body" }, selection: { anchor: 9 }, userEvent: "input.type" });
+      await vi.waitFor(() => expect(readDiagnostics(view)).toHaveLength(0));
+
+      // Blurring while locally invalid reveals the squiggle immediately.
+      view.dispatch({ changes: { from: 9, insert: "." }, selection: { anchor: 10 }, userEvent: "input.type" });
+      await Promise.resolve();
+      expect(readDiagnostics(view)).toHaveLength(0);
+      content.dispatchEvent(new FocusEvent("blur", { bubbles: true }));
+      expect(readDiagnostics(view)).toEqual([
+        expect.objectContaining({ source: "STUDIO-SYNTAX", severity: "error" })
+      ]);
+    } finally {
+      unmount();
+    }
   }, 20000);
 });
 

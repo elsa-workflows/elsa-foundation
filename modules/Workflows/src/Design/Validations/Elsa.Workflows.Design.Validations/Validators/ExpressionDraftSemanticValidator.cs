@@ -38,7 +38,7 @@ public sealed class ExpressionDraftSemanticValidator(
                 continue;
             }
 
-            if (!TryGetSource(argument.Value.Value, out var source))
+            if (!TryGetSource(argument.Value.Value, out var source) || string.IsNullOrWhiteSpace(source))
                 continue;
             var authoredPath = $"{node.NodeId}/{argumentBag}/{argument.ReferenceKey}";
             var revision = Revision(source);
