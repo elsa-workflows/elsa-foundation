@@ -7,7 +7,7 @@ using Elsa.Workflows.Engine.Persistence.Server;
 using Elsa.Workflows.Engine.Nodes;
 using Microsoft.EntityFrameworkCore;
 using ActorCore = Elsa.Actors.Core;
-using Contract = Elsa.Workflows.Engine.Contracts;
+using Contract = Elsa.Workflows.Engine.Core;
 using PreparedStartEntity = Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.Entities.PreparedStartEntity;
 
 namespace Elsa.Workflows.Engine.Model.Checks;

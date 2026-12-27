@@ -1,6 +1,6 @@
 using Elsa.Actors.Core;
 
-namespace Elsa.Workflows.Engine.Contracts;
+namespace Elsa.Workflows.Engine.Core;
 
 /// <summary>Retention windows for terminal actors. A null window keeps that status indefinitely.</summary>
 public sealed record ActorRetentionWindows(TimeSpan? Finished = null, TimeSpan? Cancelled = null, TimeSpan? Faulted = null);

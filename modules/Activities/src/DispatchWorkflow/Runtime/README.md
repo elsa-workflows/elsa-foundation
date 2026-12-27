@@ -1,6 +1,6 @@
 # DispatchWorkflow activities
 
-This package holds two activities, each one class written against `Elsa.Activities.Contracts`. The
+This package holds two activities, each one class written against `Elsa.Activities.Core`. The
 [Design feature](../Design/DispatchWorkflowDesignFeature.cs) registers them. The
 [workflow engine](../../../../../engine/src/Serving/README.md) starts, awaits and cancels the child runs.
 

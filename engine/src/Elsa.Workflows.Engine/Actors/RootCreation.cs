@@ -1,7 +1,7 @@
 using Elsa.Workflows.Engine.Durable;
 using Elsa.Workflows.Engine.Partitions;
 using ActorCore = Elsa.Actors.Core;
-using Contract = Elsa.Workflows.Engine.Contracts;
+using Contract = Elsa.Workflows.Engine.Core;
 using static Elsa.Workflows.Engine.Actors.RootAdmissionWire;
 
 namespace Elsa.Workflows.Engine.Actors;

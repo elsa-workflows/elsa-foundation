@@ -135,7 +135,7 @@
           "xunit.extensibility.core": "[2.9.3]"
         }
       },
-      "elsa.activities.contracts": {
+      "elsa.activities.core": {
         "type": "Project",
         "dependencies": {
           "Elsa.Primitives": "[4.0.0-dev, )"
@@ -144,7 +144,7 @@
       "elsa.activities.design.core": {
         "type": "Project",
         "dependencies": {
-          "Elsa.Activities.Contracts": "[4.0.0-dev, )",
+          "Elsa.Activities.Core": "[4.0.0-dev, )",
           "Elsa.Events.Core": "[4.0.0-dev, )",
           "Elsa.Primitives": "[4.0.0-dev, )",
           "Elsa.Serialization.Core": "[4.0.0-dev, )"
@@ -155,7 +155,7 @@
         "dependencies": {
           "CShells.Abstractions": "[0.0.36, )",
           "CShells.AspNetCore.Abstractions": "[0.0.36, )",
-          "Elsa.Activities.Contracts": "[4.0.0-dev, )",
+          "Elsa.Activities.Core": "[4.0.0-dev, )",
           "Elsa.Api.AspNetCore": "[4.0.0-dev, )",
           "Elsa.Api.Capabilities": "[4.0.0-dev, )",
           "Elsa.Expressions.Core": "[4.0.0-dev, )",
@@ -200,7 +200,7 @@
         "dependencies": {
           "CShells.Abstractions": "[0.0.36, )",
           "CShells.AspNetCore.Abstractions": "[0.0.36, )",
-          "Elsa.Activities.Contracts": "[4.0.0-dev, )",
+          "Elsa.Activities.Core": "[4.0.0-dev, )",
           "Elsa.Api.AspNetCore": "[4.0.0-dev, )",
           "Elsa.Api.Capabilities": "[4.0.0-dev, )",
           "Elsa.Connections.Core": "[4.0.0-dev, )",
@@ -325,7 +325,7 @@
       "elsa.workflows.design.core": {
         "type": "Project",
         "dependencies": {
-          "Elsa.Activities.Contracts": "[4.0.0-dev, )",
+          "Elsa.Activities.Core": "[4.0.0-dev, )",
           "Elsa.Activities.Design.Core": "[4.0.0-dev, )",
           "Elsa.Events.Core": "[4.0.0-dev, )",
           "Elsa.Expressions.Core": "[4.0.0-dev, )",
@@ -346,7 +346,7 @@
       "elsa.workflows.runtime.core": {
         "type": "Project",
         "dependencies": {
-          "Elsa.Activities.Contracts": "[4.0.0-dev, )",
+          "Elsa.Activities.Core": "[4.0.0-dev, )",
           "Elsa.Expressions.Core": "[4.0.0-dev, )",
           "Elsa.Persistence.Core": "[4.0.0-dev, )",
           "Elsa.Primitives": "[4.0.0-dev, )",
@@ -357,7 +357,7 @@
         "type": "Project",
         "dependencies": {
           "CShells.Abstractions": "[0.0.36, )",
-          "Elsa.Activities.Contracts": "[4.0.0-dev, )",
+          "Elsa.Activities.Core": "[4.0.0-dev, )",
           "Elsa.Workflows.Runtime.Core": "[4.0.0-dev, )"
         }
       },

@@ -28,7 +28,7 @@ The `http` connection type (api-key, basic, bearer), `[ActivityConnection]`, `Co
 
 ## Activities
 
-A connector registers each activity class with `AddActivity<T>()` (`Elsa.Activities.Contracts`). The registration is the only source of the activity's metadata.
+A connector registers each activity class with `AddActivity<T>()` (`Elsa.Activities.Core`). The registration is the only source of the activity's metadata.
 
 ---
 

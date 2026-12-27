@@ -1,7 +1,7 @@
 using System.Text.Json.Serialization;
 using Elsa.Actors.Core;
 
-namespace Elsa.Workflows.Engine.Contracts;
+namespace Elsa.Workflows.Engine.Core;
 
 /// <summary>An opaque continuation for a read.</summary>
 public readonly record struct PageToken(string Value);

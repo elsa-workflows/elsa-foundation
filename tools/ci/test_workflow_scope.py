@@ -34,7 +34,7 @@ class WorkflowScopeTests(unittest.TestCase):
     def test_central_api_inputs_follow_only_the_owning_projects_filters(self):
         projects = ['studio/src/essentials/Elsa.Studio.Core/Elsa.Studio.Core.csproj',
                     'foundation/Mediator/src/Elsa.Mediator/Elsa.Mediator.csproj',
-                    'engine/src/Activities/Contracts/Elsa.Activities.Contracts.csproj',
+                    'engine/src/Activities/Core/Elsa.Activities.Core.csproj',
                     'foundation/Actors/src/Core/Elsa.Actors.Core.csproj']
         for project in projects:
             baseline = f'eng/public-api/{Path(project).stem}/PublicAPI.Unshipped.txt'

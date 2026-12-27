@@ -2,7 +2,7 @@ using System.Security.Cryptography;
 using System.Text.Json.Nodes;
 using Elsa.Workflows.Engine.Model.WorkflowActors;
 using ActorCore = Elsa.Actors.Core;
-using Contract = Elsa.Workflows.Engine.Contracts;
+using Contract = Elsa.Workflows.Engine.Core;
 using PublicActor = Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor;
 
 namespace Elsa.Workflows.Engine.Model.Migration.SelectionFixture;
@@ -26,7 +26,7 @@ public sealed class MigrationSelectionFixture
         _plan = new(_authority, (model, from, to) => (model == nativeModel || model == otherModel) && from == source && to == target);
     }
 
-    public Elsa.Workflows.Engine.Contracts.IExecutionModel PlanModel => _plan;
+    public Elsa.Workflows.Engine.Core.IExecutionModel PlanModel => _plan;
 
     public async Task RunAsync(Contract.IIngress ingress, Func<int, CancellationToken, ValueTask<Contract.IActorReads>> openReads,
         Contract.BoundScope blue, Contract.BoundScope red, ActorCore.ActorRef eligible, ActorCore.ActorRef colliding,

@@ -442,22 +442,22 @@ Elsa.Workflows.Engine.Model.NativeDefinitionException.NativeDefinitionException(
 Elsa.Workflows.Engine.Model.NativeDefinitionException.Node.get -> string!
 Elsa.Workflows.Engine.Model.NativeExecutionModel
 Elsa.Workflows.Engine.Model.NativeExecutionModel.CaptureInlineMaterial(Elsa.Workflows.Engine.Model.Workflow! executable) -> object!
-Elsa.Workflows.Engine.Model.NativeExecutionModel.CreateState(Elsa.Workflows.Engine.Contracts.WorkflowStart! start) -> object!
+Elsa.Workflows.Engine.Model.NativeExecutionModel.CreateState(Elsa.Workflows.Engine.Core.WorkflowStart! start) -> object!
 Elsa.Workflows.Engine.Model.NativeExecutionModel.ExecuteJobAsync(Elsa.Actors.Core.IJob! job, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<object?>
 Elsa.Workflows.Engine.Model.NativeExecutionModel.Key.get -> string!
 Elsa.Workflows.Engine.Model.NativeExecutionModel.MatchesInlineMaterial(object! material, string! workflow, string! definition, string? selection) -> bool
 Elsa.Workflows.Engine.Model.NativeExecutionModel.NativeExecutionModel(Elsa.Workflows.Engine.Model.WorkflowRegistry! registry, Elsa.Workflows.Engine.Model.NativeExecutionOptions? options = null) -> void
-Elsa.Workflows.Engine.Model.NativeExecutionModel.PrepareMigration(Elsa.Workflows.Engine.Contracts.InstanceInfo! source, object! state, string! target, out string? targetExecutableSelection, out object? preparedState) -> string?
+Elsa.Workflows.Engine.Model.NativeExecutionModel.PrepareMigration(Elsa.Workflows.Engine.Core.InstanceInfo! source, object! state, string! target, out string? targetExecutableSelection, out object? preparedState) -> string?
 Elsa.Workflows.Engine.Model.NativeExecutionModel.ProtectsDeletion(object! state, long? endedAt, long now) -> bool
-Elsa.Workflows.Engine.Model.NativeExecutionModel.RestoreWaits(Elsa.Workflows.Engine.Contracts.InstanceInfo! instance, object! state) -> Elsa.Actors.Core.RestorePlan!
+Elsa.Workflows.Engine.Model.NativeExecutionModel.RestoreWaits(Elsa.Workflows.Engine.Core.InstanceInfo! instance, object! state) -> Elsa.Actors.Core.RestorePlan!
 Elsa.Workflows.Engine.Model.NativeExecutionModel.StateType.get -> System.Type!
 Elsa.Workflows.Engine.Model.NativeExecutionModel.StateVersion.get -> int
-Elsa.Workflows.Engine.Model.NativeExecutionModel.TerminalGrowth(Elsa.Workflows.Engine.Contracts.InstanceInfo! instance, object! state) -> long
+Elsa.Workflows.Engine.Model.NativeExecutionModel.TerminalGrowth(Elsa.Workflows.Engine.Core.InstanceInfo! instance, object! state) -> long
 Elsa.Workflows.Engine.Model.NativeExecutionModel.TerminateMetadata(object! state) -> void
-Elsa.Workflows.Engine.Model.NativeExecutionModel.TurnAsync(Elsa.Workflows.Engine.Contracts.ITurn! turn, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask
+Elsa.Workflows.Engine.Model.NativeExecutionModel.TurnAsync(Elsa.Workflows.Engine.Core.ITurn! turn, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask
 Elsa.Workflows.Engine.Model.NativeExecutionModel.UpgradeState(string! state, int fromVersion) -> object!
-Elsa.Workflows.Engine.Model.NativeExecutionModel.ValidateMigration(Elsa.Workflows.Engine.Contracts.InstanceInfo! source, object! state, string! target) -> string?
-Elsa.Workflows.Engine.Model.NativeExecutionModel.ValidateMigration(Elsa.Workflows.Engine.Contracts.InstanceInfo! source, object! state, string! target, out string? targetExecutableSelection) -> string?
+Elsa.Workflows.Engine.Model.NativeExecutionModel.ValidateMigration(Elsa.Workflows.Engine.Core.InstanceInfo! source, object! state, string! target) -> string?
+Elsa.Workflows.Engine.Model.NativeExecutionModel.ValidateMigration(Elsa.Workflows.Engine.Core.InstanceInfo! source, object! state, string! target, out string? targetExecutableSelection) -> string?
 Elsa.Workflows.Engine.Model.NativeExecutionOptions
 Elsa.Workflows.Engine.Model.NativeExecutionOptions.EventWindow.get -> System.TimeSpan
 Elsa.Workflows.Engine.Model.NativeExecutionOptions.EventWindow.init -> void
@@ -571,7 +571,7 @@ Elsa.Workflows.Engine.Model.NativeSchedule.Kind.init -> void
 Elsa.Workflows.Engine.Model.NativeSchedule.NativeSchedule(string! Workflow, string! Node, string! Kind, string! Value) -> void
 Elsa.Workflows.Engine.Model.NativeSchedule.Node.get -> string!
 Elsa.Workflows.Engine.Model.NativeSchedule.Node.init -> void
-Elsa.Workflows.Engine.Model.NativeSchedule.Start(string! mode = "Balanced") -> Elsa.Workflows.Engine.Contracts.WorkflowStart!
+Elsa.Workflows.Engine.Model.NativeSchedule.Start(string! mode = "Balanced") -> Elsa.Workflows.Engine.Core.WorkflowStart!
 Elsa.Workflows.Engine.Model.NativeSchedule.StartKey.get -> string!
 Elsa.Workflows.Engine.Model.NativeSchedule.Value.get -> string!
 Elsa.Workflows.Engine.Model.NativeSchedule.Value.init -> void
@@ -976,7 +976,7 @@ Elsa.Workflows.Engine.Model.Workflow.Workflow(string! id, Elsa.Workflows.Engine.
 Elsa.Workflows.Engine.Model.WorkflowActors.ICronCalendar
 Elsa.Workflows.Engine.Model.WorkflowActors.ICronCalendar.Next(string! expression, long after) -> long?
 Elsa.Workflows.Engine.Model.WorkflowActors.IMigrationPlanReads
-Elsa.Workflows.Engine.Model.WorkflowActors.IMigrationPlanReads.ListAsync(Elsa.Workflows.Engine.Contracts.BoundScope! scope, Elsa.Actors.Core.ActorRef plan, int pageSize, Elsa.Workflows.Engine.Contracts.PageToken? from = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Workflows.Engine.Model.WorkflowActors.MigrationPlanResultPage!>
+Elsa.Workflows.Engine.Model.WorkflowActors.IMigrationPlanReads.ListAsync(Elsa.Workflows.Engine.Core.BoundScope! scope, Elsa.Actors.Core.ActorRef plan, int pageSize, Elsa.Workflows.Engine.Core.PageToken? from = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Workflows.Engine.Model.WorkflowActors.MigrationPlanResultPage!>
 Elsa.Workflows.Engine.Model.WorkflowActors.IScheduleOccurrenceAcceptor
 Elsa.Workflows.Engine.Model.WorkflowActors.IScheduleOccurrenceAcceptor.TryAcceptAsync(Elsa.Workflows.Engine.Model.WorkflowActors.ScheduleOccurrence! occurrence, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<bool>
 Elsa.Workflows.Engine.Model.WorkflowActors.IScheduleOccurrenceAcceptor.TryAcceptAttemptAsync(Elsa.Workflows.Engine.Model.WorkflowActors.ScheduleOccurrence! occurrence, long attemptDeadline, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<bool>
@@ -997,10 +997,10 @@ Elsa.Workflows.Engine.Model.WorkflowActors.MigrationPlanResultPage
 Elsa.Workflows.Engine.Model.WorkflowActors.MigrationPlanResultPage.<Clone>$() -> Elsa.Workflows.Engine.Model.WorkflowActors.MigrationPlanResultPage!
 Elsa.Workflows.Engine.Model.WorkflowActors.MigrationPlanResultPage.Closed.get -> bool
 Elsa.Workflows.Engine.Model.WorkflowActors.MigrationPlanResultPage.Closed.init -> void
-Elsa.Workflows.Engine.Model.WorkflowActors.MigrationPlanResultPage.Deconstruct(out bool Closed, out Elsa.Workflows.Engine.Contracts.Page<Elsa.Workflows.Engine.Model.WorkflowActors.MigrationPlanOutcomeRow!>! Results) -> void
+Elsa.Workflows.Engine.Model.WorkflowActors.MigrationPlanResultPage.Deconstruct(out bool Closed, out Elsa.Workflows.Engine.Core.Page<Elsa.Workflows.Engine.Model.WorkflowActors.MigrationPlanOutcomeRow!>! Results) -> void
 Elsa.Workflows.Engine.Model.WorkflowActors.MigrationPlanResultPage.Equals(Elsa.Workflows.Engine.Model.WorkflowActors.MigrationPlanResultPage? other) -> bool
-Elsa.Workflows.Engine.Model.WorkflowActors.MigrationPlanResultPage.MigrationPlanResultPage(bool Closed, Elsa.Workflows.Engine.Contracts.Page<Elsa.Workflows.Engine.Model.WorkflowActors.MigrationPlanOutcomeRow!>! Results) -> void
-Elsa.Workflows.Engine.Model.WorkflowActors.MigrationPlanResultPage.Results.get -> Elsa.Workflows.Engine.Contracts.Page<Elsa.Workflows.Engine.Model.WorkflowActors.MigrationPlanOutcomeRow!>!
+Elsa.Workflows.Engine.Model.WorkflowActors.MigrationPlanResultPage.MigrationPlanResultPage(bool Closed, Elsa.Workflows.Engine.Core.Page<Elsa.Workflows.Engine.Model.WorkflowActors.MigrationPlanOutcomeRow!>! Results) -> void
+Elsa.Workflows.Engine.Model.WorkflowActors.MigrationPlanResultPage.Results.get -> Elsa.Workflows.Engine.Core.Page<Elsa.Workflows.Engine.Model.WorkflowActors.MigrationPlanOutcomeRow!>!
 Elsa.Workflows.Engine.Model.WorkflowActors.MigrationPlanResultPage.Results.init -> void
 Elsa.Workflows.Engine.Model.WorkflowActors.RecurringSchedule
 Elsa.Workflows.Engine.Model.WorkflowActors.RecurringSchedule.<Clone>$() -> Elsa.Workflows.Engine.Model.WorkflowActors.RecurringSchedule!
@@ -1073,7 +1073,7 @@ Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor.TerminalGrowth(Elsa.Act
 Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor.TurnAsync(Elsa.Actors.Core.IActorTurn! turn, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask
 Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor.Type.get -> string!
 Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor.Withholds(Elsa.Actors.Core.ActorHeader! header) -> bool
-Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor.WorkflowActor(System.Collections.Generic.IEnumerable<Elsa.Workflows.Engine.Contracts.IExecutionModel!>! models) -> void
+Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor.WorkflowActor(System.Collections.Generic.IEnumerable<Elsa.Workflows.Engine.Core.IExecutionModel!>! models) -> void
 Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowPublishedStart
 Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowPublishedStart.<Clone>$() -> Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowPublishedStart!
 Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowPublishedStart.ActivationId.get -> string!
@@ -1129,12 +1129,12 @@ Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowRunHeader.Workflow.get -> str
 Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowRunHeader.Workflow.init -> void
 Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowRunHeader.WorkflowRunHeader(string! Workflow, string! Definition, bool Suspended, string? SubStatus, System.DateTimeOffset? StartedAt) -> void
 Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowRuntime
-Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowRuntime.InboxAsync(Elsa.Workflows.Engine.Contracts.BoundScope! scope, Elsa.Actors.Core.ActorRef workflow, Elsa.Workflows.Engine.Contracts.PageToken? from = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Workflows.Engine.Contracts.Page<Elsa.Workflows.Engine.Contracts.DeliveryView!>!>
-Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowRuntime.ListAsync(Elsa.Workflows.Engine.Contracts.BoundScope! scope, Elsa.Workflows.Engine.Contracts.ActorQuery! query, Elsa.Workflows.Engine.Contracts.PageToken? from = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Workflows.Engine.Contracts.Page<Elsa.Workflows.Engine.Contracts.ActorView!>!>
-Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowRuntime.StartAsync(Elsa.Workflows.Engine.Contracts.BoundScope! scope, string! operationId, Elsa.Workflows.Engine.Contracts.WorkflowStart! workflow, string? callerKey = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Workflows.Engine.Contracts.Admission!>
-Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowRuntime.TerminateAsync(Elsa.Workflows.Engine.Contracts.BoundScope! scope, string! operationId, Elsa.Workflows.Engine.Contracts.ActorView! selected, string? reason = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Workflows.Engine.Contracts.Admission!>
-Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowRuntime.TerminateThenDeleteAsync(Elsa.Workflows.Engine.Contracts.BoundScope! scope, string! operationId, Elsa.Workflows.Engine.Contracts.ActorView! selected, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Workflows.Engine.Contracts.Admission!>
-Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowRuntime.WorkflowRuntime(Elsa.Workflows.Engine.Contracts.IIngress! ingress, Elsa.Workflows.Engine.Contracts.IActorReads! reads) -> void
+Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowRuntime.InboxAsync(Elsa.Workflows.Engine.Core.BoundScope! scope, Elsa.Actors.Core.ActorRef workflow, Elsa.Workflows.Engine.Core.PageToken? from = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Workflows.Engine.Core.Page<Elsa.Workflows.Engine.Core.DeliveryView!>!>
+Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowRuntime.ListAsync(Elsa.Workflows.Engine.Core.BoundScope! scope, Elsa.Workflows.Engine.Core.ActorQuery! query, Elsa.Workflows.Engine.Core.PageToken? from = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Workflows.Engine.Core.Page<Elsa.Workflows.Engine.Core.ActorView!>!>
+Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowRuntime.StartAsync(Elsa.Workflows.Engine.Core.BoundScope! scope, string! operationId, Elsa.Workflows.Engine.Core.WorkflowStart! workflow, string? callerKey = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Workflows.Engine.Core.Admission!>
+Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowRuntime.TerminateAsync(Elsa.Workflows.Engine.Core.BoundScope! scope, string! operationId, Elsa.Workflows.Engine.Core.ActorView! selected, string? reason = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Workflows.Engine.Core.Admission!>
+Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowRuntime.TerminateThenDeleteAsync(Elsa.Workflows.Engine.Core.BoundScope! scope, string! operationId, Elsa.Workflows.Engine.Core.ActorView! selected, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Workflows.Engine.Core.Admission!>
+Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowRuntime.WorkflowRuntime(Elsa.Workflows.Engine.Core.IIngress! ingress, Elsa.Workflows.Engine.Core.IActorReads! reads) -> void
 Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowTestStart
 Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowTestStart.<Clone>$() -> Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowTestStart!
 Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowTestStart.ArtifactVersion.get -> string!
@@ -1499,8 +1499,8 @@ static Elsa.Workflows.Engine.Model.MemberRead.operator !=(Elsa.Workflows.Engine.
 static Elsa.Workflows.Engine.Model.MemberRead.operator ==(Elsa.Workflows.Engine.Model.MemberRead? left, Elsa.Workflows.Engine.Model.MemberRead? right) -> bool
 static Elsa.Workflows.Engine.Model.NativeChildActivation.operator !=(Elsa.Workflows.Engine.Model.NativeChildActivation? left, Elsa.Workflows.Engine.Model.NativeChildActivation? right) -> bool
 static Elsa.Workflows.Engine.Model.NativeChildActivation.operator ==(Elsa.Workflows.Engine.Model.NativeChildActivation? left, Elsa.Workflows.Engine.Model.NativeChildActivation? right) -> bool
-static Elsa.Workflows.Engine.Model.NativeExecutionModel.Start(Elsa.Workflows.Engine.Model.Workflow! workflow, string! mode = "Balanced", System.Text.Json.Nodes.JsonObject? input = null, string? correlationId = null) -> Elsa.Workflows.Engine.Contracts.WorkflowStart!
-static Elsa.Workflows.Engine.Model.NativeExecutionModel.Start(string! workflow, string! mode = "Balanced", System.Text.Json.Nodes.JsonObject? input = null, string? triggerNode = null, System.Text.Json.Nodes.JsonNode? trigger = null, string? definition = null, string? correlationId = null) -> Elsa.Workflows.Engine.Contracts.WorkflowStart!
+static Elsa.Workflows.Engine.Model.NativeExecutionModel.Start(Elsa.Workflows.Engine.Model.Workflow! workflow, string! mode = "Balanced", System.Text.Json.Nodes.JsonObject? input = null, string? correlationId = null) -> Elsa.Workflows.Engine.Core.WorkflowStart!
+static Elsa.Workflows.Engine.Model.NativeExecutionModel.Start(string! workflow, string! mode = "Balanced", System.Text.Json.Nodes.JsonObject? input = null, string? triggerNode = null, System.Text.Json.Nodes.JsonNode? trigger = null, string? definition = null, string? correlationId = null) -> Elsa.Workflows.Engine.Core.WorkflowStart!
 static Elsa.Workflows.Engine.Model.NativeHostedCall.operator !=(Elsa.Workflows.Engine.Model.NativeHostedCall? left, Elsa.Workflows.Engine.Model.NativeHostedCall? right) -> bool
 static Elsa.Workflows.Engine.Model.NativeHostedCall.operator ==(Elsa.Workflows.Engine.Model.NativeHostedCall? left, Elsa.Workflows.Engine.Model.NativeHostedCall? right) -> bool
 static Elsa.Workflows.Engine.Model.NativeHostedComposite.operator !=(Elsa.Workflows.Engine.Model.NativeHostedComposite? left, Elsa.Workflows.Engine.Model.NativeHostedComposite? right) -> bool
@@ -1597,7 +1597,7 @@ static Elsa.Workflows.Engine.Model.WorkflowActors.ScheduleOccurrence.operator ==
 static Elsa.Workflows.Engine.Model.WorkflowActors.ScheduleStop.operator !=(Elsa.Workflows.Engine.Model.WorkflowActors.ScheduleStop? left, Elsa.Workflows.Engine.Model.WorkflowActors.ScheduleStop? right) -> bool
 static Elsa.Workflows.Engine.Model.WorkflowActors.ScheduleStop.operator ==(Elsa.Workflows.Engine.Model.WorkflowActors.ScheduleStop? left, Elsa.Workflows.Engine.Model.WorkflowActors.ScheduleStop? right) -> bool
 static Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor.DescribeRun(Elsa.Actors.Core.ActorHeader! header) -> Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowRunHeader?
-static Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor.Start(Elsa.Workflows.Engine.Contracts.WorkflowStart! start) -> Elsa.Actors.Core.StartSpec!
+static Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor.Start(Elsa.Workflows.Engine.Core.WorkflowStart! start) -> Elsa.Actors.Core.StartSpec!
 static Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowPublishedStart.operator !=(Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowPublishedStart? left, Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowPublishedStart? right) -> bool
 static Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowPublishedStart.operator ==(Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowPublishedStart? left, Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowPublishedStart? right) -> bool
 static Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowRunHeader.operator !=(Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowRunHeader? left, Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowRunHeader? right) -> bool

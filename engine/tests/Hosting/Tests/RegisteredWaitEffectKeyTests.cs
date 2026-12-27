@@ -67,7 +67,7 @@ public sealed class RegisteredWaitEffectKeyTests
         Assert.Equal(2, entries.Count);
         Assert.Equal(3, resumes.Count);
         var expectedPath = missingPath ? "wrapper=replacement" : entries[1].IterationPath;
-        var expectedKey = Elsa.Workflows.Engine.Contracts.EffectKey.For(entries[1].RunId, entries[1].ActivityId, expectedPath, entries[1].Attempt);
+        var expectedKey = Elsa.Workflows.Engine.Core.EffectKey.For(entries[1].RunId, entries[1].ActivityId, expectedPath, entries[1].Attempt);
         Assert.All(resumes, resume =>
         {
             Assert.Equal(expectedPath, resume.IterationPath);

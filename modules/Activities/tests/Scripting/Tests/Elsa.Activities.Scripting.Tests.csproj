@@ -17,7 +17,7 @@
     <ProjectReference Include="..\..\..\src\Scripting\Elsa.Activities.Scripting.csproj" />
     <ProjectReference Include="..\..\..\..\..\foundation\Expressions\src\JavaScript\Elsa.Expressions.JavaScript\Elsa.Expressions.JavaScript.csproj" />
     <ProjectReference Include="..\..\..\..\..\foundation\Expressions\src\JavaScript\Jint\Elsa.Expressions.JavaScript.Jint.csproj" />
-    <ProjectReference Include="..\..\..\..\..\engine\src\Activities\Contracts\Elsa.Activities.Contracts.csproj" />
+    <ProjectReference Include="..\..\..\..\..\engine\src\Activities\Core\Elsa.Activities.Core.csproj" />
     <ProjectReference Include="..\..\..\src\Testing\Elsa.Activities.Testing.csproj" />
   </ItemGroup>
 

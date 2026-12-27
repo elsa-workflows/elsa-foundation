@@ -279,7 +279,7 @@ public sealed partial class ArchitectureGuardTests
     public void Activity_construction_runtime_path_has_no_design_reference() =>
         AssertNoForbiddenProjectReferences(
             [
-                "Elsa.Activities.Contracts",
+                "Elsa.Activities.Core",
                 "Elsa.Activities.Primitives",
                 "Elsa.Activities.Graph.Runtime",
                 "Elsa.Activities.DispatchWorkflow.Runtime",
@@ -308,7 +308,7 @@ public sealed partial class ArchitectureGuardTests
     [Fact]
     public void Activity_contract_has_no_dependencies_on_the_engine_or_its_hosts()
     {
-        var contract = ProjectFiles().Single(project => project.Name == "Elsa.Activities.Contracts");
+        var contract = ProjectFiles().Single(project => project.Name == "Elsa.Activities.Core");
         var reachable = ReachableProjects(contract).ToArray();
         Assert.All(reachable, project => Assert.Equal("Elsa.Primitives", project.Name));
         Assert.All(reachable, project => Assert.Empty(PackageReferences(project)));
@@ -329,7 +329,7 @@ public sealed partial class ArchitectureGuardTests
         [
             "Elsa.Workflows.Runtime.Core",
             "Elsa.Workflows.Engine",
-            "Elsa.Workflows.Engine.Contracts",
+            "Elsa.Workflows.Engine.Core",
             "Elsa.Workflows.Engine.Hosting",
             "Elsa.Workflows.Engine.Model",
             "Elsa.Workflows.Engine.Persistence.EntityFrameworkCore",
@@ -342,7 +342,7 @@ public sealed partial class ArchitectureGuardTests
             .SelectMany(root => ReachableProjects(root).Prepend(root)
                 .SelectMany(project => PackageReferences(project).Prepend(project.Name))
                 .Where(dependency => dependency.StartsWith("Elsa.Activities.", StringComparison.OrdinalIgnoreCase) &&
-                    !dependency.Equals("Elsa.Activities.Contracts", StringComparison.OrdinalIgnoreCase))
+                    !dependency.Equals("Elsa.Activities.Core", StringComparison.OrdinalIgnoreCase))
                 .Distinct(StringComparer.OrdinalIgnoreCase)
                 .Select(dependency => $"{root.Name} reaches {dependency}"))
             .ToArray();
@@ -357,7 +357,7 @@ public sealed partial class ArchitectureGuardTests
         var runtime = projects["Elsa.Activities.DispatchWorkflow.Runtime"];
         var design = projects["Elsa.Activities.DispatchWorkflow.Design"];
 
-        Assert.Equal(["Elsa.Activities.Contracts", "Elsa.Serialization.Core"], ProjectReferences(runtime).Select(reference => reference.Name));
+        Assert.Equal(["Elsa.Activities.Core", "Elsa.Serialization.Core"], ProjectReferences(runtime).Select(reference => reference.Name));
         Assert.DoesNotContain(PackageReferences(runtime), package => package.Contains("MassTransit", StringComparison.OrdinalIgnoreCase));
         Assert.DoesNotContain(PackageReferences(design), package => package.Contains("MassTransit", StringComparison.OrdinalIgnoreCase));
         Assert.DoesNotContain(PackageReferences(runtime), package => package.Contains("Broker", StringComparison.OrdinalIgnoreCase));
@@ -455,7 +455,7 @@ public sealed partial class ArchitectureGuardTests
     private static bool IsCoreSafeReference(string referenceName) =>
         referenceName.EndsWith(".Core", StringComparison.Ordinal) ||
         referenceName == "Elsa.Primitives" ||
-        referenceName == "Elsa.Activities.Contracts" || // The implementation-free activity contract of ADR 0101.
+        referenceName == "Elsa.Activities.Core" || // The implementation-free activity contract of ADR 0101.
         referenceName.EndsWith(".Primitives", StringComparison.Ordinal);
 
     private static bool IsCoreSafePackage(string packageName) =>

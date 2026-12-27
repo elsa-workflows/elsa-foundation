@@ -3,7 +3,7 @@ using System.Text.Json;
 using Elsa.Workflows.Engine.Testing;
 using Elsa.Workflows.Runtime.Api;
 using Elsa.Actors.Core;
-using Elsa.Workflows.Engine.Contracts;
+using Elsa.Workflows.Engine.Core;
 using Xunit;
 
 namespace Elsa.Workflows.Engine.Hosting.Tests;

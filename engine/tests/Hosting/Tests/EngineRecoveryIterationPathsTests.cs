@@ -5,7 +5,7 @@ using Elsa.Activities.DispatchWorkflow.Design;
 using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Workflows.Runtime.Api;
 using Elsa.Actors.Core;
-using Elsa.Workflows.Engine.Contracts;
+using Elsa.Workflows.Engine.Core;
 using Elsa.Workflows.Engine.Model;
 using Elsa.Workflows.Engine.Model.WorkflowActors;
 using Microsoft.Extensions.DependencyInjection;

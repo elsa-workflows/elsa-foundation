@@ -17,13 +17,13 @@ using Elsa.Workflows.Engine.Serving.ActivationStrategies;
 using Elsa.Workflows.Runtime.Persistence;
 using Elsa.Workflows.Runtime.Services.Values;
 using Elsa.Actors.Core;
-using Elsa.Workflows.Engine.Contracts;
+using Elsa.Workflows.Engine.Core;
 using Elsa.Workflows.Engine.Actors;
 using Elsa.Workflows.Engine.Model;
 using Elsa.Workflows.Engine.Model.WorkflowActors;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
-using Admission = Elsa.Workflows.Engine.Contracts.Admission;
+using Admission = Elsa.Workflows.Engine.Core.Admission;
 
 namespace Elsa.Workflows.Engine.Hosting;
 

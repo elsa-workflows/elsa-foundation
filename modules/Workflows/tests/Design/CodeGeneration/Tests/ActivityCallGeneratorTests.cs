@@ -325,7 +325,7 @@ public sealed class ActivityCallGeneratorTests
         stream.Position = 0;
         using var assembly = new PEReader(stream);
         var metadata = assembly.GetMetadataReader();
-        Assert.Contains(metadata.AssemblyReferences, reference => AssemblyName(reference) == "Elsa.Activities.Contracts");
+        Assert.Contains(metadata.AssemblyReferences, reference => AssemblyName(reference) == "Elsa.Activities.Core");
 
         string AssemblyName(AssemblyReferenceHandle reference) => metadata.GetString(metadata.GetAssemblyReference(reference).Name);
     }

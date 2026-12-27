@@ -1,7 +1,7 @@
 using System.Text.Json.Serialization;
 using Elsa.Actors.Core;
 
-namespace Elsa.Workflows.Engine.Contracts;
+namespace Elsa.Workflows.Engine.Core;
 
 /// <summary>The workflow identity and model data visible to an execution model.</summary>
 /// <param name="Workflow">The workflow the instance runs: on a publishing host, the published artifact.</param>

@@ -5,7 +5,7 @@ namespace Elsa.Workflows.Engine.Partitions.Checks.Contracts;
 
 // Inside the namespace, so that these win over the same names in the project's global usings.
 using Elsa.Actors.Core;
-using Elsa.Workflows.Engine.Contracts;
+using Elsa.Workflows.Engine.Core;
 using Elsa.Workflows.Engine.Model.WorkflowActors;
 
 internal static class ContractBoundaryCheck

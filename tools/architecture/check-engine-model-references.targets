@@ -5,7 +5,7 @@
       <_UnexpectedEngineProject Include="@(ProjectReference)" Condition="
         ('%(ProjectReference.Filename)' != 'Elsa.Architecture.Analyzers' Or '%(ProjectReference.ReferenceOutputAssembly)' != 'false' Or '%(ProjectReference.OutputItemType)' != 'Analyzer') And
         '%(ProjectReference.Filename)' != 'Elsa.Actors.Core' And
-        '%(ProjectReference.Filename)' != 'Elsa.Workflows.Engine.Contracts' And
+        '%(ProjectReference.Filename)' != 'Elsa.Workflows.Engine.Core' And
         ('$(AssemblyName)' != 'Elsa.Workflows.Engine.Model' Or ('%(ProjectReference.Filename)' != 'Elsa.Workflows.Runtime.Graph' And '%(ProjectReference.Filename)' != 'Elsa.Workflows.Engine.Model'))" />
     </ItemGroup>
     <Error Condition="'@(_UnexpectedEngineProject)' != ''" Text="Layer 3 may reference only the engine contract projects. Unexpected project: @(_UnexpectedEngineProject)" />

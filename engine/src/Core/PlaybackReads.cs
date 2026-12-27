@@ -1,6 +1,6 @@
 using Elsa.Actors.Core;
 
-namespace Elsa.Workflows.Engine.Contracts;
+namespace Elsa.Workflows.Engine.Core;
 
 /// <summary>Optional indexed reads of each activity's first committed structural observation.</summary>
 public interface IActorPlaybackReads

@@ -18,7 +18,7 @@
     <ProjectReference Include="../../../Activities/src/Sequence/Elsa.Activities.Sequence.csproj" />
     <ProjectReference Include="../../../Workflows/src/Design/Persistence/EntityFrameworkCore/Elsa.Workflows.Design.Persistence.EntityFrameworkCore.csproj" />
     <ProjectReference Include="../../../../foundation/Events/src/Elsa.Events/Elsa.Events.csproj" />
-    <ProjectReference Include="..\..\..\..\engine\src\Activities\Contracts\Elsa.Activities.Contracts.csproj" />
+    <ProjectReference Include="..\..\..\..\engine\src\Activities\Core\Elsa.Activities.Core.csproj" />
     <ProjectReference Include="../../src/Composite/Elsa.Activities.Bpmn.Composite.csproj" />
     <ProjectReference Include="../../src/Design/Elsa.Activities.Bpmn.Design.csproj" />
     <ProjectReference Include="..\..\..\..\engine\src\Runtime\Core\Elsa.Workflows.Runtime.Core.csproj" />
