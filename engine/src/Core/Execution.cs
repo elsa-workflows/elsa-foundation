@@ -1,6 +1,6 @@
 using Elsa.Actors.Core;
 
-namespace Elsa.Workflows.Engine.Contracts;
+namespace Elsa.Workflows.Engine.Core;
 
 /// <param name="Workflow">The workflow the model runs: on a publishing host, the published artifact.</param>
 /// <param name="Definition">

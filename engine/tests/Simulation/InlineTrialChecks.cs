@@ -2,7 +2,7 @@ using Elsa.Workflows.Engine.Durable;
 using Elsa.Workflows.Engine.Persistence.InMemory.Testing;
 using Elsa.Workflows.Engine.Partitions;
 using ActorCore = Elsa.Actors.Core;
-using Contract = Elsa.Workflows.Engine.Contracts;
+using Contract = Elsa.Workflows.Engine.Core;
 
 namespace Elsa.Workflows.Engine.Simulation;
 

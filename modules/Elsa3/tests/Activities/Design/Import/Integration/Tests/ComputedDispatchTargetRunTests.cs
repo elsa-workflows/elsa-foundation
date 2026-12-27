@@ -12,7 +12,7 @@ using Elsa.Workflows.Engine.Serving;
 using Elsa3.Activities.Design.Import.Integration.Tests.Support;
 using Elsa3.Models;
 using Elsa.Actors.Core;
-using Elsa.Workflows.Engine.Contracts;
+using Elsa.Workflows.Engine.Core;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 using Xunit.Abstractions;

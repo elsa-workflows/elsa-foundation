@@ -1,5 +1,5 @@
 using Elsa.Actors.Core;
-using Elsa.Workflows.Engine.Contracts;
+using Elsa.Workflows.Engine.Core;
 using Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.Entities;
 
 namespace Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;

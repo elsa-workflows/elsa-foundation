@@ -17,7 +17,7 @@ using Elsa.Specifications.PackageManifest.Generator.Hints;
 using Elsa.Workflows.Engine.Serving;
 using Elsa.Workflows.Engine.Serving.ActivationStrategies;
 using Elsa.Workflows.Engine.Durable;
-using Elsa.Workflows.Engine.Contracts;
+using Elsa.Workflows.Engine.Core;
 using Elsa.Workflows.Engine.Model;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;

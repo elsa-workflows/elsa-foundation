@@ -1,7 +1,7 @@
 using Elsa.Primitives.Exceptions;
 using Elsa.Workflows.Runtime.Core.Exceptions;
 using Elsa.Actors.Core;
-using Elsa.Workflows.Engine.Contracts;
+using Elsa.Workflows.Engine.Core;
 using Microsoft.Extensions.Logging;
 
 namespace Elsa.Workflows.Engine.Hosting;

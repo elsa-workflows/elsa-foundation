@@ -6,7 +6,7 @@ using Elsa.Workflows.Engine.Actors;
 using Elsa.Workflows.Engine.Persistence.Sqlite;
 using Elsa.Workflows.Engine.Nodes;
 using ActorCore = Elsa.Actors.Core;
-using Contract = Elsa.Workflows.Engine.Contracts;
+using Contract = Elsa.Workflows.Engine.Core;
 
 namespace Elsa.Workflows.Engine.Model.Checks;
 

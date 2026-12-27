@@ -7,13 +7,11 @@ import { HttpRequestHeadersEditor } from "./HttpRequestHeadersEditor";
 import { makeHttpTestRequestHeaders, type HttpTestRequestHeader } from "./httpTestRequestHeaders";
 import { HttpMessageBodyEditor } from "./HttpMessageBodyEditor";
 import { HttpTestResponse, type HttpTestResult } from "./HttpTestResponse";
-import { getExecutable, getExecutableInputSources } from "../../runs/runtimeApi";
+import { loadPublishedHttpEndpoint } from "./loadPublishedHttpEndpoint";
 import {
   describeHttpEndpointAcceptedResponse,
-  findPublishedHttpEndpoint,
   getWorkflowHttpBasePath,
   makeInitialHttpTestEndpointPath,
-  publishedHttpEndpointInputsUnavailableMessage,
   publishedHttpEndpointLiteralsMissingMessage,
   readHttpEndpointResponseMetadata,
   readHttpEndpointExecutionId,
@@ -119,20 +117,11 @@ export function HttpTestRequestDialog({
     setLoading(true);
     void (async () => {
       try {
-        const [executable, configuredBasePath] = await Promise.all([
-          getExecutable(context, artifactId),
-          getWorkflowHttpBasePath(context)
-        ]);
+        const configuredBasePath = await getWorkflowHttpBasePath(context);
+        if (!active) return;
+        const selected = await loadPublishedHttpEndpoint(context, artifactId, authoredActivityId);
         if (!active) return;
         setWorkflowHttpBasePath(configuredBasePath);
-        const sourceReferenceId = executable.chosenReference?.sourceReferenceId;
-        if (!sourceReferenceId) throw new Error(publishedHttpEndpointInputsUnavailableMessage);
-
-        const inputSources = await getExecutableInputSources(context, artifactId, sourceReferenceId).catch(() => {
-          throw new Error(publishedHttpEndpointInputsUnavailableMessage);
-        });
-        if (!active) return;
-        const selected = findPublishedHttpEndpoint(executable, authoredActivityId, inputSources);
         if (!selected) {
           setLoadError(publishedHttpEndpointLiteralsMissingMessage);
           setLoadFailure("missing-literals");

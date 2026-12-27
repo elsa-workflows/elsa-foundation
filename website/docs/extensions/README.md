@@ -12,7 +12,7 @@ A host only gets a module when its composition includes it: a module being in th
 
 ## Find Elsa 4 preview packages for a custom activity
 
-For a standalone activity like `SampleLeaf`, reference the `Elsa.Activities.Contracts` package and add `using Elsa.Activities;`. For the test, also reference the `Elsa.Activities.Testing` package and add `using Elsa.Activities.Testing;`.
+For a standalone activity like `SampleLeaf`, reference the `Elsa.Activities.Core` package and add `using Elsa.Activities;`. For the test, also reference the `Elsa.Activities.Testing` package and add `using Elsa.Activities.Testing;`.
 
 For `dotnet restore`, add the [Foundation preview feed](https://f.feedz.io/elsa-workflows/elsa-4/nuget/index.json) to your NuGet sources and keep NuGet.org enabled. If your project uses NuGet package source mapping, map both packages and their Elsa dependencies to the preview feed.
 

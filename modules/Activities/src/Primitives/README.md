@@ -2,7 +2,7 @@
 
 Elsa's basic activities and the module feature that registers them. This runtime feature references no Design project.
 
-Each activity is one class on `Elsa.Activities.Contracts`. `ActivitiesPrimitivesFeature` registers it with
+Each activity is one class on `Elsa.Activities.Core`. `ActivitiesPrimitivesFeature` registers it with
 `services.AddActivity<T>()`, which derives the descriptor that publication, validation and execution share.
 `WriteLine` is the smallest example: one `[ActivityInput]` property and one `ExecuteAsync` method.
 

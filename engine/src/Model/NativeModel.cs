@@ -890,7 +890,7 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
     /// Which activation of its node this frame is, within the instance: for every frame on the way from the root to it,
     /// what its parent says the child's iteration is (<see cref="INativeHostedComposites.IterationOf"/>, from the parent's
     /// committed state: a ForEach index, a While pass, a Flowchart round) and, for a retried activity, its retry
-    /// generation. Root first, <c>parent=iteration</c> segments joined by dots; <see cref="Elsa.Workflows.Engine.Contracts.EffectKey.RootPath"/> when
+    /// generation. Root first, <c>parent=iteration</c> segments joined by dots; <see cref="Elsa.Workflows.Engine.Core.EffectKey.RootPath"/> when
     /// nothing repeats it. Frame numbers are not in it: a replay over a longer inbox mints them in another order
     /// (the owner's decision of 16 November).
     /// </summary>
@@ -909,7 +909,7 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
                 options.HostedComposites?.IterationOf(new HostedComposite { Ref = parentNode.Hosted! }.Composite, parent.State,
                     new NativeChildActivation(f.Id, f.Node, f.Tag, f.Scope ?? f.LiveScope)) is { } iteration) segments.Add($"{parent.Node}={iteration}");
         }
-        if (segments.Count == 0) return Elsa.Workflows.Engine.Contracts.EffectKey.RootPath;
+        if (segments.Count == 0) return Elsa.Workflows.Engine.Core.EffectKey.RootPath;
         segments.Reverse();
         return string.Join('.', segments);
     }
@@ -930,7 +930,7 @@ internal sealed partial class Burst(WorkflowRegistry registry, NativeExecutionOp
     private string EffectKeyOf(Frame frame, string path)
     {
         if (Has(NativeFlaw.NodelessEffectKey)) return turn.EffectKey("node", path, frame.Attempt);
-        if (Has(NativeFlaw.PathlessEffectKey)) return turn.EffectKey(frame.Node, Elsa.Workflows.Engine.Contracts.EffectKey.RootPath, frame.Attempt);
+        if (Has(NativeFlaw.PathlessEffectKey)) return turn.EffectKey(frame.Node, Elsa.Workflows.Engine.Core.EffectKey.RootPath, frame.Attempt);
         // MUTATION: on a first attempt (no redelivery hint) iteration 1 takes iteration 2's key and 2 takes 1's; the replay
         // after a lost first attempt derives the right keys, so the wrong ones live only in turns that never landed.
         if (Has(NativeFlaw.FreshTurnSwapsLoopKeys) && !turn.MayHaveRun()) path = path.Replace("loop=1", "loop=#").Replace("loop=2", "loop=1").Replace("loop=#", "loop=2");

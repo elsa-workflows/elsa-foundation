@@ -1,6 +1,6 @@
 using Elsa.Workflows.Engine.Durable;
 using ActorCore = Elsa.Actors.Core;
-using Contract = Elsa.Workflows.Engine.Contracts;
+using Contract = Elsa.Workflows.Engine.Core;
 
 namespace Elsa.Workflows.Engine.Actors;
 

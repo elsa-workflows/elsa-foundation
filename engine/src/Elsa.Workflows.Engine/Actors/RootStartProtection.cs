@@ -2,7 +2,7 @@ using System.Text;
 using System.Text.Json.Serialization;
 using Elsa.Workflows.Engine.Durable;
 using Elsa.Actors.Core;
-using Elsa.Workflows.Engine.Contracts;
+using Elsa.Workflows.Engine.Core;
 
 namespace Elsa.Workflows.Engine.Actors;
 

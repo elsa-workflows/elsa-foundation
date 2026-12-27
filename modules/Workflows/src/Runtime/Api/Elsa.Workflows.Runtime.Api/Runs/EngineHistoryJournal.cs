@@ -3,7 +3,7 @@ using System.Globalization;
 using System.Text.Json;
 using Elsa.Workflows.Runtime.Api.Models;
 using Elsa.Workflows.Runtime.Core.Models;
-using Elsa.Workflows.Engine.Contracts;
+using Elsa.Workflows.Engine.Core;
 using Elsa.Workflows.Engine.Model;
 
 namespace Elsa.Workflows.Runtime.Api;

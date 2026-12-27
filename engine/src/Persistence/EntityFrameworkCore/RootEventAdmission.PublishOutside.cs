@@ -3,7 +3,7 @@ using Elsa.Workflows.Engine.Actors;
 using Microsoft.EntityFrameworkCore;
 using static Elsa.Workflows.Engine.Actors.RootAdmissionWire;
 using ActorCore = Elsa.Actors.Core;
-using Contract = Elsa.Workflows.Engine.Contracts;
+using Contract = Elsa.Workflows.Engine.Core;
 
 namespace Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 

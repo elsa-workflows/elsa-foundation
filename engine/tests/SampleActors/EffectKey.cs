@@ -1,5 +1,5 @@
 using Elsa.Workflows.Engine.Durable;
-using ContractEffectKey = Elsa.Workflows.Engine.Contracts.EffectKey;
+using ContractEffectKey = Elsa.Workflows.Engine.Core.EffectKey;
 
 namespace Elsa.Workflows.Engine.SampleActors;
 

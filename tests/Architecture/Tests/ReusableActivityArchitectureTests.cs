@@ -21,7 +21,7 @@ public sealed class ReusableActivityArchitectureTests
         AssertProjectReferences(
             "modules/Activities/src/Graph/Runtime/Elsa.Activities.Graph.Runtime.csproj",
             // ADR 0101 slice 5: Complete returns the registered leaf contract's reusable-body exit.
-            "Elsa.Activities.Contracts",
+            "Elsa.Activities.Core",
             // Boundary expressions use portable evaluator/type contracts, never a concrete language engine.
             "Elsa.Expressions.Core",
             "Elsa.Serialization.Core",

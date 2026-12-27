@@ -3,7 +3,7 @@ using Elsa.Workflows.Engine.Model;
 using static Elsa.Workflows.Engine.Model.Wf;
 using static Elsa.Workflows.Engine.Model.TestWf;
 using ActorCore = Elsa.Actors.Core;
-using Contract = Elsa.Workflows.Engine.Contracts;
+using Contract = Elsa.Workflows.Engine.Core;
 using PublicRuntime = Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowRuntime;
 using PublicWorkflow = Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor;
 

@@ -1,7 +1,7 @@
 using Elsa.Workflows.Engine.Hosting;
 using Elsa.Testing;
 using Elsa.Actors.Core;
-using Elsa.Workflows.Engine.Contracts;
+using Elsa.Workflows.Engine.Core;
 using Elsa.Workflows.Engine.Model.WorkflowActors;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;

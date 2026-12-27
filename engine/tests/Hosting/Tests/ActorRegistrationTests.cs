@@ -3,7 +3,7 @@ using System.Diagnostics;
 using Elsa.Actors.Core;
 using Elsa.Actors.Counter;
 using Elsa.Workflows.Engine.Actors;
-using Elsa.Workflows.Engine.Contracts;
+using Elsa.Workflows.Engine.Core;
 using Elsa.Workflows.Engine.Model.WorkflowActors;
 using Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore;
 using Elsa.Workflows.Engine.Persistence.Sqlite;

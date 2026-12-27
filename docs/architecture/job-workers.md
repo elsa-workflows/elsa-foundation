@@ -101,7 +101,7 @@ services.AddJob<SendInvoice, InvoiceReceipt, SendInvoiceHandler>(BillingJobs.Sen
 An activity starts it with `Wait.ForJob(BillingJobs.SendInvoice, arguments)`, and reads the result when it resumes with
 `BillingJobs.SendInvoice.ReadResult(payload)`. With `Effect.StartJob` nothing waits for the job, and it goes on when the workflow
 ends. The name is stored with every job, so a module keeps it when it renames its classes
-([Jobs.cs](../../engine/src/Activities/Contracts/Jobs.cs)).
+([Jobs.cs](../../engine/src/Activities/Core/Jobs.cs)).
 
 When a handler throws, the activity that waits for it faults with `hosted.work-failed`, and the host logs the exception. A job
 whose name no host registers stays in the queue, and every host logs that name once. An activity that waits for it faults at the

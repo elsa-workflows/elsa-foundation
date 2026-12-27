@@ -1,6 +1,6 @@
 using Elsa.Actors.Core;
 
-namespace Elsa.Workflows.Engine.Contracts;
+namespace Elsa.Workflows.Engine.Core;
 
 /// <summary>The immutable delivery identity of a schedule occurrence already accepted by its publication authority.</summary>
 public sealed record AcceptedScheduleOccurrence(string DefinitionId, string ScheduleKey, ActorRef Schedule, long ArmGeneration,

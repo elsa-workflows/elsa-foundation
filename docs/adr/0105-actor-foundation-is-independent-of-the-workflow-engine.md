@@ -13,7 +13,7 @@ and [ADR 0102](0102-the-engine-uses-standard-ef-persistence-behind-one-storage-c
 ## Context
 
 ADR 0099 puts the runtime and durable actors below actor types. A workflow instance is one actor type.
-Yet a counter actor today takes its turn contract from `Elsa.Workflows.Engine.Contracts`, where `IActorTurn.RecordValue`
+Yet a counter actor today takes its turn contract from `Elsa.Workflows.Engine.Core`, where `IActorTurn.RecordValue`
 knows about activity executions. `TurnCommitBuilder` carries recorded values and terminal outputs, and the EF store's
 `RowGroups` writes activity playback as it appends the journal. Moving the entities alone would leave all three dependencies.
 

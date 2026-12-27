@@ -1,7 +1,7 @@
 using System.Runtime.CompilerServices;
 using Elsa.Workflows.Engine.Durable;
 using Elsa.Workflows.Engine.Partitions;
-using Contract = Elsa.Workflows.Engine.Contracts;
+using Contract = Elsa.Workflows.Engine.Core;
 using WorkflowActorType = Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor;
 
 namespace Elsa.Workflows.Engine.Model.Checks;

@@ -85,7 +85,7 @@
     <ProjectReference Include="../../../engine/src/Persistence/Schema/EntityFrameworkCore/Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.csproj" />
     <ProjectReference Include="../../../engine/src/Persistence/Server/Elsa.Workflows.Engine.Persistence.Server.csproj" />
     <ProjectReference Include="../../../engine/src/Persistence/Sqlite/Elsa.Workflows.Engine.Persistence.Sqlite.csproj" />
-    <ProjectReference Include="../../../engine/src/Contracts/Elsa.Workflows.Engine.Contracts.csproj" />
+    <ProjectReference Include="../../../engine/src/Core/Elsa.Workflows.Engine.Core.csproj" />
     <ProjectReference Include="../../../engine/src/Hosting/Elsa.Workflows.Engine.Hosting.csproj" />
     <ProjectReference Include="../../../engine/src/Model/Elsa.Workflows.Engine.Model.csproj" />
     <ProjectReference Include="../../../engine/src/Serving/Elsa.Workflows.Engine.Serving.csproj" />
@@ -158,7 +158,7 @@
        loadable here. These are the ones no reference above already reaches; the test fails, naming the project, for a
        packable library that is missing from this closure. -->
   <ItemGroup>
-    <ProjectReference Include="../../../engine/src/Activities/Contracts/Elsa.Activities.Contracts.csproj" />
+    <ProjectReference Include="../../../engine/src/Activities/Core/Elsa.Activities.Core.csproj" />
     <ProjectReference Include="../../../modules/Activities/src/Testing/Elsa.Activities.Testing.csproj" />
     <ProjectReference Include="..\..\..\modules\Activities\src\Compensation\Elsa.Activities.Compensation.csproj" />
     <ProjectReference Include="..\..\..\modules\Activities\src\ControlFlow\Elsa.Activities.ControlFlow.csproj" />

@@ -1,4 +1,4 @@
-namespace Elsa.Workflows.Engine.Contracts;
+namespace Elsa.Workflows.Engine.Core;
 
 /// <summary>Derives an activity attempt's stable effect key from its committed identity and iteration path.</summary>
 public static class EffectKey

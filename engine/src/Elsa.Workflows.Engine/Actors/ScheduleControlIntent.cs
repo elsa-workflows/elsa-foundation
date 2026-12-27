@@ -1,7 +1,7 @@
 using System.Globalization;
 using System.Text.Json;
 using Elsa.Workflows.Engine.Durable;
-using Elsa.Workflows.Engine.Contracts;
+using Elsa.Workflows.Engine.Core;
 using static Elsa.Workflows.Engine.Actors.RootAdmissionWire;
 
 namespace Elsa.Workflows.Engine.Actors;

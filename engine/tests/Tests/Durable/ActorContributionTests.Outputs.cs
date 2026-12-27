@@ -1,7 +1,7 @@
 using System.Text;
 using System.Text.Json.Nodes;
 using Elsa.Actors.Core;
-using Elsa.Workflows.Engine.Contracts;
+using Elsa.Workflows.Engine.Core;
 using Elsa.Workflows.Engine.Durable;
 using Xunit;
 

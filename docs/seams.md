@@ -58,7 +58,7 @@ The domain splits into two co-equal sub-domains, each with its own seam:
 | Sub-domain | Concern | Seam (the `.Core` surface) |
 |---|---|---|
 | **Design** | author & persist what an activity/workflow *is* | `IActivityDefinitionVersion` (stable provider and consumer key/schema pairs, opaque `DescriptorPayload`, `InputDefinition`/`OutputDefinition` keyed by `ReferenceKey`); `ActivityNode` + `ArgumentState` (author-filled values) |
-| **Runtime** | activate & execute one invocation | `IActivityRegistry` (`Elsa.Activities.Contracts`) holds one `ActivityRegistration` per installed activity: its descriptor and the factory that creates one transient instance per invocation |
+| **Runtime** | activate & execute one invocation | `IActivityRegistry` (`Elsa.Activities.Core`) holds one `ActivityRegistration` per installed activity: its descriptor and the factory that creates one transient instance per invocation |
 
 ```mermaid
 flowchart TB
@@ -66,7 +66,7 @@ flowchart TB
         ADV["IActivityDefinitionVersion<br/>ProviderKey + ProviderSchemaVersion<br/>ConsumerKey + ConsumerSchemaVersion<br/>DescriptorPayload : JsonElement (opaque)<br/>Inputs/Outputs : *Definition (ReferenceKey)"]
         NODE["ActivityNode + ArgumentState<br/>(author-filled values, by ReferenceKey)"]
     end
-    subgraph Runtime["Runtime seam — Elsa.Activities.Contracts"]
+    subgraph Runtime["Runtime seam — Elsa.Activities.Core"]
         REG["IActivityRegistry.Find(type, version)"]
         ACT["ActivityRegistration<br/>(descriptor + factory)"]
         REG --> ACT
@@ -126,7 +126,7 @@ The bridge does three things, each touching exactly one seam:
    and keeps the returned immutable result. No workflow value travels through the live activity instance or its DI scope.
 
 **Why this is legal.** `Elsa.Workflows.Publishing.Api` references the two seams only through their contracts:
-`Elsa.Activities.Design(.Persistence).Core` and `Elsa.Activities.Contracts`. The Runtime sub-domain never has to know
+`Elsa.Activities.Design(.Persistence).Core` and `Elsa.Activities.Core`. The Runtime sub-domain never has to know
 Design exists, so the Runtime-must-not-depend-on-Design rule holds.
 
 ## Bridge 2: compiling and publishing a workflow
@@ -203,7 +203,7 @@ These are sections of the Elsa constitution (`.specify/memory/constitution.md`):
 ## Where this lives in the code
 
 - The worked bridge: `modules/Workflows/src/Publishing/Api/`
-- The registry and its registrations: `engine/src/Activities/Contracts/`
+- The registry and its registrations: `engine/src/Activities/Core/`
 - Consumer keys: `ActivityRegistry.CatalogConsumer` (`elsa.activity-registry`) and `WellKnownRuntimeActivityConsumers.GraphActivity`
 - Current value-flow design: [ADR 0045](adr/0045-workflow-value-flow-uses-role-owned-bindings-and-immutable-invocation-records.md), [ADR 0089](adr/0089-scripts-read-variables-by-name-and-publish-pins-them-as-declared-parameters.md) and ADR 0090
 

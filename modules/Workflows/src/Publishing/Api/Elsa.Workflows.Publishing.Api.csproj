@@ -3,7 +3,7 @@
   <!--
     The bridge feature. It depends DOWN on stable Design and Runtime contracts and connects them:
       - the Design seam:  Elsa.Activities.Design.Core / .Persistence.Core (read the catalog row)
-      - the Runtime seam: Elsa.Activities.Contracts                  (the installed activities)
+      - the Runtime seam: Elsa.Activities.Core                  (the installed activities)
     It references NEITHER the Runtime impl (Elsa.Activities.Runtime) NOR any *.Api feature, which is
     exactly why §E2.2 (Runtime must not depend on Design) is preserved — the bridge is a third party.
   -->

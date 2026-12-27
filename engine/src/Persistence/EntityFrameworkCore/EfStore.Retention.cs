@@ -1,6 +1,6 @@
 using Elsa.Workflows.Engine.Durable;
 using Elsa.Actors.Core;
-using Elsa.Workflows.Engine.Contracts;
+using Elsa.Workflows.Engine.Core;
 using Elsa.Workflows.Engine.Actors;
 using IActorType = Elsa.Actors.Core.IActorType;
 

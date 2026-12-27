@@ -19,7 +19,7 @@
     <ProjectReference Include="..\..\..\..\foundation\Identity\src\Core\Elsa.Foundation.Identity.Core.csproj" />
     <ProjectReference Include="..\..\..\..\foundation\Api\src\Capabilities\Elsa.Api.Capabilities\Elsa.Api.Capabilities.csproj" />
     <ProjectReference Include="..\..\..\..\foundation\Api\src\AspNetCore\Elsa.Api.AspNetCore.csproj" />
-    <ProjectReference Include="..\..\..\..\engine\src\Activities\Contracts\Elsa.Activities.Contracts.csproj" />
+    <ProjectReference Include="..\..\..\..\engine\src\Activities\Core\Elsa.Activities.Core.csproj" />
     <ProjectReference Include="..\Core\Elsa.Http.Core.csproj" />
     <ProjectReference Include="..\..\..\..\foundation\Expressions\src\Core\Elsa.Expressions.Core.csproj" />
     <ProjectReference Include="..\..\..\..\foundation\Primitives\src\Primitives\Elsa.Primitives.csproj" />

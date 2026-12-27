@@ -2,7 +2,7 @@ using System.Text.Json;
 using Elsa.Activities.Testing;
 using Xunit;
 
-namespace Elsa.Activities.Contracts.Tests;
+namespace Elsa.Activities.Core.Tests;
 
 public sealed class ActivityConformanceTests
 {

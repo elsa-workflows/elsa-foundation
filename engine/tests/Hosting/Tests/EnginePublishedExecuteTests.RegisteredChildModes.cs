@@ -22,7 +22,7 @@ using Npgsql;
 using Xunit;
 using static Elsa.Workflows.Engine.Hosting.Testing.Compiled;
 using ActorCore = Elsa.Actors.Core;
-using Actor = Elsa.Workflows.Engine.Contracts;
+using Actor = Elsa.Workflows.Engine.Core;
 using PersistenceMode = Elsa.Workflows.Runtime.Core.Models.PersistenceMode;
 
 namespace Elsa.Workflows.Engine.Hosting.Tests;

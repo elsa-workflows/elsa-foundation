@@ -1,6 +1,6 @@
 using Elsa.Actors.Core;
 
-namespace Elsa.Workflows.Engine.Contracts;
+namespace Elsa.Workflows.Engine.Core;
 
 /// <summary>The desired operation for a host-bound schedule root.</summary>
 public enum ScheduleControlKind { Set, Stop }

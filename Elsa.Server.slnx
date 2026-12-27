@@ -1,14 +1,14 @@
 <Solution>
   <Folder Name="/engine/" />
   <Folder Name="/engine/src/">
-    <Project Path="engine/src/Contracts/Elsa.Workflows.Engine.Contracts.csproj" />
+    <Project Path="engine/src/Core/Elsa.Workflows.Engine.Core.csproj" />
     <Project Path="engine/src/Elsa.Workflows.Engine/Elsa.Workflows.Engine.csproj" />
     <Project Path="engine/src/Hosting/Elsa.Workflows.Engine.Hosting.csproj" />
     <Project Path="engine/src/Model/Elsa.Workflows.Engine.Model.csproj" />
     <Project Path="engine/src/Serving/Elsa.Workflows.Engine.Serving.csproj" />
   </Folder>
   <Folder Name="/engine/src/Activities/">
-    <Project Path="engine/src/Activities/Contracts/Elsa.Activities.Contracts.csproj" />
+    <Project Path="engine/src/Activities/Core/Elsa.Activities.Core.csproj" />
   </Folder>
   <Folder Name="/engine/src/Persistence/">
     <Project Path="engine/src/Persistence/EntityFrameworkCore/Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.csproj" />
@@ -46,8 +46,8 @@
     <Project Path="engine/tests/Tests/Elsa.Workflows.Engine.Tests.csproj" />
   </Folder>
   <Folder Name="/engine/tests/Activities/" />
-  <Folder Name="/engine/tests/Activities/Contracts/">
-    <Project Path="engine/tests/Activities/Contracts/Tests/Elsa.Activities.Contracts.Tests.csproj" />
+  <Folder Name="/engine/tests/Activities/Core/">
+    <Project Path="engine/tests/Activities/Core/Tests/Elsa.Activities.Core.Tests.csproj" />
   </Folder>
   <Folder Name="/engine/tests/Hosting/">
     <Project Path="engine/tests/Hosting/Testing/Elsa.Workflows.Engine.Hosting.Testing.csproj" />
