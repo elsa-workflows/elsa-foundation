@@ -28,11 +28,11 @@ public sealed class Microsoft365ActivityTests
         var request = Assert.Single(harness.Http.Recorded);
         Microsoft365TestSupport.AssertGraph(request, HttpMethod.Post, "me/sendMail");
         var body = Microsoft365TestSupport.BodyJson(request);
-        Assert.Equal("Hello", body.GetProperty("message").GetProperty("subject").GetString());
-        Assert.Equal("HTML", body.GetProperty("message").GetProperty("body").GetProperty("contentType").GetString());
-        Assert.Equal(2, body.GetProperty("message").GetProperty("toRecipients").GetArrayLength());
-        Assert.Equal("cc@example.com", body.GetProperty("message").GetProperty("ccRecipients")[0].GetProperty("emailAddress").GetProperty("address").GetString());
-        Assert.False(body.GetProperty("saveToSentItems").GetBoolean());
+        Assert.Equal("Hello", body.GetProperty("Message").GetProperty("subject").GetString());
+        Assert.Equal("html", body.GetProperty("Message").GetProperty("body").GetProperty("contentType").GetString());
+        Assert.Equal(2, body.GetProperty("Message").GetProperty("toRecipients").GetArrayLength());
+        Assert.Equal("cc@example.com", body.GetProperty("Message").GetProperty("ccRecipients")[0].GetProperty("emailAddress").GetProperty("address").GetString());
+        Assert.False(body.GetProperty("SaveToSentItems").GetBoolean());
     }
 
     [Fact]
@@ -108,8 +108,8 @@ public sealed class Microsoft365ActivityTests
         Microsoft365TestSupport.AssertBearer(request);
         Assert.Equal(HttpMethod.Get, request.Method);
         Assert.Contains("/me/mailFolders/inbox/messages", request.RequestUri?.ToString(), StringComparison.Ordinal);
-        Assert.Contains("$top=10", request.RequestUri?.Query, StringComparison.Ordinal);
-        Assert.Contains("isRead", request.RequestUri?.Query, StringComparison.Ordinal);
+        Assert.Contains("$top=10", Uri.UnescapeDataString(request.RequestUri!.Query).TrimStart('?').Split('&'));
+        Assert.Contains("$filter=isRead eq false", Uri.UnescapeDataString(request.RequestUri!.Query).TrimStart('?').Split('&'));
     }
 
     [Fact]
@@ -233,7 +233,7 @@ public sealed class Microsoft365ActivityTests
         Assert.Contains("/me/calendarView?", request.RequestUri?.ToString(), StringComparison.Ordinal);
         Assert.Contains("startDateTime=", request.RequestUri?.Query, StringComparison.Ordinal);
         Assert.Contains("endDateTime=", request.RequestUri?.Query, StringComparison.Ordinal);
-        Assert.Contains("$top=25", request.RequestUri?.Query, StringComparison.Ordinal);
+        Assert.Contains("$top=25", Uri.UnescapeDataString(request.RequestUri!.Query).TrimStart('?').Split('&'));
     }
 
     [Fact]
@@ -254,6 +254,30 @@ public sealed class Microsoft365ActivityTests
     }
 
     [Fact]
+    public async Task ListMessages_uses_the_configured_cloud_for_a_shared_mailbox_and_its_next_page()
+    {
+        await using var harness = Microsoft365TestSupport.CreateHarness();
+        const string next = "https://graph.microsoft.us/v1.0/users/shared%40example.com/mailFolders/inbox/messages?$skiptoken=abc%2B123";
+        harness.Http.EnqueueJson($$"""{"value":[{"id":"one"}],"@odata.nextLink":"{{next}}"}""");
+        harness.Http.EnqueueJson("""{"value":[{"id":"two","isRead":true}]}""");
+        var activity = Microsoft365TestSupport.Activity<ListMessages>(harness, list =>
+        {
+            list.GraphBaseUrl = "https://graph.microsoft.us";
+            list.UserId = "shared@example.com";
+        });
+
+        var result = await activity.CompleteAsync();
+
+        Assert.Equal(["one", "two"], result.Select(message => message.Id));
+        Assert.True(result[1].IsRead);
+        Assert.Equal(2, harness.Http.Recorded.Count);
+        Assert.Equal("https://graph.microsoft.us/v1.0/users/shared%40example.com/mailFolders/inbox/messages",
+            harness.Http.Recorded[0].RequestUri!.GetLeftPart(UriPartial.Path));
+        Assert.Equal(next, harness.Http.Recorded[1].RequestUri!.AbsoluteUri);
+        Assert.All(harness.Http.Recorded, Microsoft365TestSupport.AssertBearer);
+    }
+
+    [Fact]
     public async Task GetUser_returns_user()
     {
         await using var harness = Microsoft365TestSupport.CreateHarness();
@@ -268,6 +292,23 @@ public sealed class Microsoft365ActivityTests
             Assert.Single(harness.Http.Recorded),
             HttpMethod.Get,
             "users/ada%40example.com");
+    }
+
+    [Theory]
+    [InlineData("null")]
+    [InlineData("[]")]
+    [InlineData("true")]
+    [InlineData("")]
+    public async Task GetUser_returns_not_found_when_the_response_has_no_user_object(string payload)
+    {
+        await using var harness = Microsoft365TestSupport.CreateHarness();
+        harness.Http.ResponseContent = payload;
+        var activity = Microsoft365TestSupport.Activity<GetUser>(harness, get => get.UserId = "missing@example.com");
+
+        var result = await activity.CompleteAsync();
+
+        Assert.False(result.Found);
+        Assert.Null(result.User);
     }
 
     [Fact]

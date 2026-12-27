@@ -1,6 +1,6 @@
-using System.Text.Json.Nodes;
 using Elsa.Activities;
 using Elsa.Activities.Http.Connections;
+using Microsoft.Graph.Models;
 
 namespace Elsa.Integrations.Connectors.Microsoft365.Activities;
 
@@ -37,27 +37,20 @@ public sealed class PostTeamsChannelMessage(
 
         try
         {
-            var contentType = GraphPayloads.TeamsContentType(ContentType);
-            var body = new JsonObject
+            var contentType = GraphPayloads.ParseBodyType(ContentType);
+            var body = new ChatMessage
             {
-                ["body"] = new JsonObject
-                {
-                    ["contentType"] = contentType,
-                    ["content"] = Content
-                }
+                Body = new ItemBody { ContentType = contentType, Content = Content },
+                Attachments = string.IsNullOrWhiteSpace(Attachments)
+                    ? null : GraphPayloads.TeamsAttachments(Attachments, Content, contentType)
             };
-            if (!string.IsNullOrWhiteSpace(Attachments))
-                body["attachments"] = GraphPayloads.TeamsAttachments(Attachments, Content, contentType);
 
-            var root = await CreateClient()
-                .PostJsonAsync(
-                    $"teams/{Uri.EscapeDataString(TeamId.Trim())}/channels/{Uri.EscapeDataString(ChannelId.Trim())}/messages",
-                    body,
-                    Connection,
-                    context.CancellationToken,
-                    Microsoft365Scopes.ChannelMessageSend)
-                .ConfigureAwait(false);
-            return Complete(GraphPayloads.ReadChatMessage(root));
+            var token = context.CancellationToken;
+            var item = await CreateClient().ExecuteGraphAsync(Connection, Microsoft365Scopes.ChannelMessageSend, token,
+                graph => graph.Teams[TeamId.Trim()].Channels[ChannelId.Trim()].Messages.PostAsync(body, cancellationToken: token));
+            if (item is null)
+                return Fault(Microsoft365ErrorCodes.InvalidResponse, "Microsoft Graph returned no message.");
+            return Complete(new GraphChatMessage { Id = item.Id, WebUrl = item.WebUrl });
         }
         catch (Microsoft365ApiException exception)
         {
