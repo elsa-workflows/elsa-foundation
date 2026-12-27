@@ -293,6 +293,10 @@ internal sealed class OAuth2TokenService(
 
         if (response.Json is not { ValueKind: JsonValueKind.Object } root)
             throw new InvalidOperationException("Token endpoint returned an invalid response.");
+        // Duende can stringify objects and numbers. Never persist those as credentials.
+        if (root.TryGetProperty("access_token", out var access) && access.ValueKind is not (JsonValueKind.String or JsonValueKind.Null)
+            || root.TryGetProperty("refresh_token", out var refresh) && refresh.ValueKind is not (JsonValueKind.String or JsonValueKind.Null))
+            throw new InvalidOperationException("Token endpoint returned an invalid token type.");
         if (response.IsError || string.IsNullOrWhiteSpace(response.AccessToken))
             await ThrowForMissingAccessTokenAsync(connection, root, cancellationToken);
 

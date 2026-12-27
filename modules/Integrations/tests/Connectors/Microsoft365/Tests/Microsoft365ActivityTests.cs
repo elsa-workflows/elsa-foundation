@@ -294,6 +294,23 @@ public sealed class Microsoft365ActivityTests
             "users/ada%40example.com");
     }
 
+    [Theory]
+    [InlineData("null")]
+    [InlineData("[]")]
+    [InlineData("true")]
+    [InlineData("")]
+    public async Task GetUser_returns_not_found_when_the_response_has_no_user_object(string payload)
+    {
+        await using var harness = Microsoft365TestSupport.CreateHarness();
+        harness.Http.ResponseContent = payload;
+        var activity = Microsoft365TestSupport.Activity<GetUser>(harness, get => get.UserId = "missing@example.com");
+
+        var result = await activity.CompleteAsync();
+
+        Assert.False(result.Found);
+        Assert.Null(result.User);
+    }
+
     [Fact]
     public async Task GetUser_returns_not_found_instead_of_faulting()
     {

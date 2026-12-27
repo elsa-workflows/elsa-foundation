@@ -9,6 +9,34 @@ public sealed class TokenErrorTests
     private const string LeakedAccess = "canary-access-token-2727-leaked";
     private const string LeakedRefresh = "canary-refresh-token-2727-leaked";
 
+    [Theory]
+    [InlineData("access_token", "123")]
+    [InlineData("access_token", """{"value":"secret"}""")]
+    [InlineData("refresh_token", "false")]
+    [InlineData("refresh_token", "[]")]
+    public async Task Malformed_credentials_do_not_replace_a_stored_grant(string field, string json)
+    {
+        var preview = new MockOAuthServer();
+        await using var harness = await OAuth2TestSupport.StartAsync(OAuth2TestSupport.AuthorizationCodeScheme(preview));
+        await OAuth2TestSupport.AuthorizeAsync(harness, harness.Server);
+        var key = OAuth2SecretKeys.Grant(OAuth2TestSupport.ConnectionName);
+        var before = await harness.Secrets.FindAsync(OAuth2TestSupport.TenantId, key);
+        Assert.NotNull(before);
+        var version = before.CurrentVersion;
+        harness.Server.TokenErrorBody = new Dictionary<string, object>
+        {
+            ["access_token"] = LeakedAccess,
+            [field] = JsonSerializer.Deserialize<JsonElement>(json)
+        };
+
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(
+            () => OAuth2TestSupport.SendAsync(harness, harness.Server.ResourceEndpoint, refreshCredentials: true));
+
+        AssertLeakedValuesAbsent(error.Message);
+        var after = await harness.Secrets.FindAsync(OAuth2TestSupport.TenantId, key);
+        Assert.Equal(version, after?.CurrentVersion);
+    }
+
     [Fact]
     public async Task Protocol_error_with_an_access_token_must_not_authorize_the_connection()
     {

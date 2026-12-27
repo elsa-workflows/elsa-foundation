@@ -88,8 +88,16 @@ internal sealed class Microsoft365ApiClient(
 
             var (status, bytes, _, _) = await owner.SendCoreAsync(
                 CreateRequest, connection, cancellationToken, scope, allowNotFound);
-            if (allowNotFound && status == HttpStatusCode.NotFound)
-                return new HttpResponseMessage(HttpStatusCode.NoContent);
+            if (allowNotFound)
+            {
+                if (status == HttpStatusCode.NotFound || bytes.Length == 0)
+                    return new HttpResponseMessage(HttpStatusCode.NoContent);
+
+                // Kiota materializes an empty User even for JSON null, arrays and scalars.
+                using var payload = JsonDocument.Parse(bytes);
+                if (payload.RootElement.ValueKind != JsonValueKind.Object)
+                    return new HttpResponseMessage(HttpStatusCode.NoContent);
+            }
 
             return new HttpResponseMessage(status)
             {
