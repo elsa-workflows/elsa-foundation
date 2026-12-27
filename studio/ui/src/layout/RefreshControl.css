@@ -7,12 +7,13 @@
 
 .studio-refresh-buttons {
   display: inline-flex;
-  align-items: stretch;
+  align-items: center;
 }
 
 .studio-refresh-buttons .studio-refresh-main {
   width: var(--studio-control-height);
   height: var(--studio-control-height);
+  padding: 0;
 }
 
 .studio-refresh-main[aria-disabled="true"] { cursor: progress; }
@@ -29,26 +30,15 @@
   to { transform: rotate(360deg); }
 }
 
-.studio-refresh-buttons[data-split="true"] .studio-refresh-main {
-  border-start-end-radius: 0;
-  border-end-end-radius: 0;
-}
-
 .studio-refresh-buttons .studio-refresh-trigger {
-  border-start-start-radius: 0;
-  border-end-start-radius: 0;
-  margin-inline-start: -1px;
-  padding-inline: var(--studio-space-2);
-}
-
-.studio-refresh-buttons > button:focus-visible {
-  position: relative;
-  z-index: 1;
+  min-width: 26px;
+  padding-inline: 5px;
 }
 
 .studio-refresh-interval {
   align-self: center;
   margin-inline-start: var(--studio-space-2);
+  color: var(--studio-text-muted);
   font-size: var(--studio-label-size);
   font-weight: 400;
 }
@@ -57,49 +47,4 @@
   max-width: 28rem;
   color: var(--studio-danger-fg);
   font-size: var(--studio-label-size);
-}
-
-.studio-refresh-popover {
-  border: 1px solid var(--studio-border);
-  border-radius: var(--studio-radius);
-  background: var(--studio-surface);
-  color: var(--studio-text);
-  box-shadow: var(--studio-shadow-sm);
-}
-
-.studio-refresh-menu {
-  display: grid;
-  padding: var(--studio-space-1);
-}
-
-.studio-refresh-menu-item {
-  display: flex;
-  align-items: center;
-  gap: var(--studio-space-2);
-  min-height: var(--studio-control-height);
-  padding: var(--studio-space-1) var(--studio-space-2);
-  border: 0;
-  border-radius: var(--studio-radius-sm);
-  background: var(--studio-surface);
-  color: var(--studio-text);
-  font-family: var(--studio-font-ui);
-  font-size: var(--studio-body-size);
-  text-align: start;
-  cursor: pointer;
-}
-
-.studio-refresh-menu-item:hover,
-.studio-refresh-menu-item:focus-visible {
-  background: var(--studio-accent-soft);
-  color: var(--studio-accent);
-}
-
-.studio-refresh-menu-item:focus-visible {
-  outline: 2px solid var(--studio-focus);
-  outline-offset: -2px;
-}
-
-.studio-refresh-menu-check {
-  width: 1em;
-  flex: none;
 }

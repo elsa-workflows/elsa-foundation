@@ -20,4 +20,5 @@
   padding: 0;
   align-self: flex-start;
   margin-block-start: .15em;
+  accent-color: var(--studio-action-primary-bg);
 }

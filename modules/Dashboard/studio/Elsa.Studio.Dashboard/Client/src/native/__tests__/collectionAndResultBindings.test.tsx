@@ -47,7 +47,6 @@ function edit(input: HTMLInputElement | HTMLTextAreaElement, value: string) {
 }
 function submitSearch(view: HTMLElement, value: string) {
   edit(view.querySelector<HTMLInputElement>('[aria-label="Search dashboards"]')!, value);
-  flushSync(() => view.querySelector("form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })));
 }
 afterEach(() => { cleanups.splice(0).forEach(cleanup => cleanup()); vi.restoreAllMocks(); });
 
@@ -62,6 +61,22 @@ function dashboardCollection(items: DashboardResource[]) {
 }
 
 describe("submitted collection scope", () => {
+  it("triggers live search as the user types without requiring a Search submit button", async () => {
+    window.history.replaceState({}, "", "/dashboards");
+    const module = stubApi();
+    const list = vi.spyOn(DashboardApi.prototype, "list").mockImplementation(async (_kind, ownership, query) => ({
+      items: [{ ...question(), kind: "dashboard", name: `${ownership}:${query}` }]
+    }));
+    const view = mount(<AnonymousAuthProvider><NamedDashboardsRoute api={module} kind="dashboard" view="list" navigate={vi.fn()} /></AnonymousAuthProvider>);
+    await waitUntil(() => view.textContent?.includes("mine:") === true);
+
+    expect([...view.querySelectorAll<HTMLButtonElement>("button")].some(item => item.textContent?.trim() === "Search")).toBe(false);
+    const input = view.querySelector<HTMLInputElement>('[aria-label="Search dashboards"]')!;
+    edit(input, "ops");
+    await waitUntil(() => list.mock.calls.some(call => call[0] === "dashboard" && call[1] === "mine" && call[2] === "ops"));
+    await waitUntil(() => view.textContent?.includes("mine:ops") === true);
+  });
+
   it("preserves the submitted search when switching Mine to Shared with me", async () => {
     window.history.replaceState({}, "", "/dashboards"); const module = stubApi();
     const list = vi.spyOn(DashboardApi.prototype, "list").mockImplementation(async (_kind, ownership, query) => ({ items: [{ ...question(), kind: "dashboard", name: `${ownership}:${query}` }] }));

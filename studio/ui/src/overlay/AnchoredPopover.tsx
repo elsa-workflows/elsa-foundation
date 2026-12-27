@@ -17,6 +17,8 @@ export interface AnchoredPopoverOptions {
   /** For a long list that is read beside its anchor. Without it, a popover scrolls only when it doesn't fit the window. */
   maxHeight?: number;
   minWidth?: number;
+  /** Aligns the popover to the anchor's start (default) or end inline edge before viewport clamping. */
+  align?: "start" | "end";
   /** Stays above or below the anchor and scrolls there, such as beside a field the user types in. */
   keepAnchorVisible?: boolean;
 }
@@ -46,7 +48,7 @@ export function calculateAnchoredPopoverPosition(
   anchor: DOMRect,
   popover: Pick<DOMRect, "width" | "height">,
   viewport: { width: number; height: number },
-  { gap = 6, viewportPadding = 8, maxHeight: highest = Infinity, minWidth = 0, keepAnchorVisible = false }: AnchoredPopoverOptions = {}
+  { gap = 6, viewportPadding = 8, maxHeight: highest = Infinity, minWidth = 0, align = "start", keepAnchorVisible = false }: AnchoredPopoverOptions = {}
 ): AnchoredPopoverPosition {
   const availableBelow = Math.max(0, viewport.height - viewportPadding - anchor.bottom - gap);
   const availableAbove = Math.max(0, anchor.top - viewportPadding - gap);
@@ -58,7 +60,8 @@ export function calculateAnchoredPopoverPosition(
   const maxHeight = Math.min(highest, availableHeight);
   const maxWidth = Math.max(0, viewport.width - viewportPadding * 2);
   const width = Math.min(maxWidth, Math.max(minWidth, anchor.width, popover.width));
-  const left = clamp(anchor.left, viewportPadding, Math.max(viewportPadding, viewport.width - viewportPadding - width));
+  const preferredLeft = align === "end" ? anchor.right - width : anchor.left;
+  const left = clamp(preferredLeft, viewportPadding, Math.max(viewportPadding, viewport.width - viewportPadding - width));
   const renderedHeight = Math.min(popover.height, maxHeight);
   const top = clamp(
     placement === "bottom" ? anchor.bottom + gap : anchor.top - gap - renderedHeight,

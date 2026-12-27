@@ -47,6 +47,15 @@ describe("calculateAnchoredPopoverPosition", () => {
     expect(calculateAnchoredPopoverPosition(middle, { width: 120, height: 200 }, { width: 320, height: 240 }, { keepAnchorVisible: true }))
       .toMatchObject({ placement: "bottom", top: 138, maxHeight: 94 });
   });
+
+  it("aligns to the anchor's end edge when align is end", () => {
+    expect(calculateAnchoredPopoverPosition(
+      rect({ top: 40, right: 300, bottom: 74, left: 220, width: 80, height: 34 }),
+      { width: 180, height: 120 },
+      { width: 640, height: 400 },
+      { align: "end" }
+    )).toMatchObject({ left: 120, width: 180 });
+  });
 });
 
 describe("AnchoredPopover", () => {

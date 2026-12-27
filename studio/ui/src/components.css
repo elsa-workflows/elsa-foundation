@@ -21,35 +21,48 @@
 .studio-status-chip {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  gap: 5px;
   justify-content: center;
-  border: 1px solid transparent;
-  border-radius: var(--studio-radius-sm);
-  background: color-mix(in srgb, var(--studio-text) 8%, var(--studio-surface));
+  border: 1px solid color-mix(in srgb, var(--studio-text) 10%, transparent);
+  border-radius: var(--studio-radius-pill);
+  background: color-mix(in srgb, var(--studio-text) 7%, var(--studio-surface));
   color: var(--studio-text-muted);
   font-size: var(--studio-label-size);
   font-weight: 500;
   line-height: 16px;
-  padding: 2px 7px;
+  padding: 2px 8px;
   white-space: nowrap;
 }
 
+.studio-status-dot {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  flex: none;
+  border-radius: 50%;
+  background: currentColor;
+}
+
 .studio-status-chip[data-tone="success"] {
+  border-color: color-mix(in srgb, var(--studio-success) 24%, transparent);
   background: color-mix(in srgb, var(--studio-success) 12%, var(--studio-surface));
   color: var(--studio-success-fg);
 }
 
 .studio-status-chip[data-tone="warning"] {
+  border-color: color-mix(in srgb, var(--studio-warning) 28%, transparent);
   background: color-mix(in srgb, var(--studio-warning) 13%, var(--studio-surface));
   color: var(--studio-warning-fg);
 }
 
 .studio-status-chip[data-tone="danger"] {
+  border-color: color-mix(in srgb, var(--studio-danger) 24%, transparent);
   background: color-mix(in srgb, var(--studio-danger) 10%, var(--studio-surface));
   color: var(--studio-danger-fg);
 }
 
 .studio-status-chip[data-tone="accent"] {
+  border-color: color-mix(in srgb, var(--studio-accent) 24%, transparent);
   background: var(--studio-accent-soft);
   color: var(--studio-accent);
 }
@@ -143,7 +156,7 @@ html[data-theme-appearance="high-contrast"] .studio-status-chip { border-color: 
 }
 
 .studio-tabs button {
-  min-height: 32px;
+  min-height: var(--studio-control-height);
   border: 0;
   border-bottom: 2px solid transparent;
   border-radius: 0;
@@ -152,12 +165,55 @@ html[data-theme-appearance="high-contrast"] .studio-status-chip { border-color: 
   font-size: var(--studio-body-size);
   font-weight: 600;
   padding: 0 10px;
+  transition: color var(--studio-transition), border-color var(--studio-transition), background var(--studio-transition);
 }
 
-.studio-tabs button:hover:not(:disabled),
+.studio-tabs button:hover:not(:disabled) {
+  color: var(--studio-text);
+  border-bottom-color: color-mix(in srgb, var(--studio-text-muted) 40%, transparent);
+}
+
 .studio-tabs button.active,
 .studio-tabs button[aria-selected="true"] {
   border-bottom-color: var(--studio-accent);
+  color: var(--studio-text);
+}
+
+.studio-tabs[data-variant="segmented"] {
+  display: inline-flex;
+  width: fit-content;
+  gap: 2px;
+  padding: 3px;
+  border: 1px solid var(--studio-border);
+  border-radius: var(--studio-radius);
+  background: var(--studio-surface-sunken);
+}
+
+.studio-tabs[data-variant="segmented"] button {
+  min-height: calc(var(--studio-control-height) - 8px);
+  padding: 0 10px;
+  border: 1px solid transparent;
+  border-radius: var(--studio-radius-sm);
+  font-weight: 500;
+}
+
+.studio-tabs[data-variant="segmented"] button:hover:not(:disabled) {
+  border-color: transparent;
+  color: var(--studio-text);
+}
+
+.studio-tabs[data-variant="segmented"] button.active,
+.studio-tabs[data-variant="segmented"] button[aria-selected="true"] {
+  border-color: var(--studio-border);
+  background: var(--studio-surface-raised);
+  color: var(--studio-text);
+  font-weight: 600;
+  box-shadow: var(--studio-shadow-sm);
+}
+
+html[data-theme-appearance="high-contrast"] .studio-tabs[data-variant="segmented"] button[aria-selected="true"] {
+  border-color: var(--studio-accent);
+  background: var(--studio-accent-soft);
   color: var(--studio-text);
 }
 
@@ -271,6 +327,17 @@ html[data-theme-appearance="high-contrast"] .studio-status-chip { border-color: 
   white-space: nowrap;
 }
 
+.studio-timestamp--time {
+  display: inline;
+  font-family: var(--studio-font-mono);
+  font-size: var(--studio-label-size);
+}
+
+.studio-timestamp--inline,
+.studio-timestamp--relative {
+  display: inline;
+}
+
 .studio-timestamp-date {
   color: var(--studio-text);
   font-size: var(--studio-body-size);
@@ -291,6 +358,25 @@ html[data-theme-appearance="high-contrast"] .studio-status-chip { border-color: 
   overflow: auto;
 }
 
+:is(.studio-data-grid, .studio-table-container, [role="table"])[data-scroll-start="true"] {
+  box-shadow: inset 12px 0 12px -10px color-mix(in srgb, var(--studio-text) 22%, transparent);
+}
+
+:is(.studio-data-grid, .studio-table-container, [role="table"])[data-scroll-end="true"] {
+  box-shadow: inset -12px 0 12px -10px color-mix(in srgb, var(--studio-text) 22%, transparent);
+}
+
+:is(.studio-data-grid, .studio-table-container, [role="table"])[data-scroll-start="true"][data-scroll-end="true"] {
+  box-shadow:
+    inset 12px 0 12px -10px color-mix(in srgb, var(--studio-text) 22%, transparent),
+    inset -12px 0 12px -10px color-mix(in srgb, var(--studio-text) 22%, transparent);
+}
+
+html[data-theme-appearance="high-contrast"] :is(.studio-data-grid, .studio-table-container, [role="table"])[data-scroll-start="true"],
+html[data-theme-appearance="high-contrast"] :is(.studio-data-grid, .studio-table-container, [role="table"])[data-scroll-end="true"] {
+  box-shadow: none;
+}
+
 .studio-data-grid-header,
 .studio-data-grid-row {
   display: grid;
@@ -300,9 +386,9 @@ html[data-theme-appearance="high-contrast"] .studio-status-chip { border-color: 
 }
 
 .studio-data-grid-header {
-  min-height: var(--studio-row-height);
+  min-height: var(--studio-table-header-height);
   border-bottom: 1px solid var(--studio-border);
-  background: var(--studio-surface);
+  background: var(--studio-surface-sunken);
   color: var(--studio-text-muted);
   font-size: var(--studio-label-size);
   font-weight: 600;
@@ -315,6 +401,10 @@ html[data-theme-appearance="high-contrast"] .studio-status-chip { border-color: 
   text-align: left;
 }
 
+.studio-data-grid-row > span[data-muted="true"] {
+  color: var(--studio-text-subtle);
+}
+
 .studio-data-grid-row {
   width: 100%;
   border: 0;
@@ -325,6 +415,11 @@ html[data-theme-appearance="high-contrast"] .studio-status-chip { border-color: 
   font-size: var(--studio-body-size);
   min-height: var(--studio-row-height);
   position: relative;
+  transition: background var(--studio-transition);
+}
+
+.studio-data-grid-row:hover {
+  background: var(--studio-row-hover);
 }
 
 .studio-data-grid-row.selected {
@@ -332,45 +427,9 @@ html[data-theme-appearance="high-contrast"] .studio-status-chip { border-color: 
   box-shadow: inset 3px 0 0 var(--studio-selection-mark);
 }
 
-.studio-icon-button:focus-visible,
 .studio-tabs button:focus-visible {
   outline: 2px solid var(--studio-focus);
   outline-offset: 2px;
-}
-
-.studio-icon-button:disabled {
-  cursor: not-allowed;
-  opacity: .5;
-}
-
-.studio-icon-button {
-  display: inline-grid;
-  place-items: center;
-  width: 28px;
-  height: 28px;
-  flex: 0 0 auto;
-  border: 1px solid var(--studio-border);
-  border-radius: var(--studio-radius);
-  background: var(--studio-surface);
-  color: var(--studio-text-muted);
-  cursor: pointer;
-  transition: all 150ms;
-}
-
-.studio-icon-button[data-variant] {
-  padding: 0;
-}
-
-.studio-icon-button:where(:not(:disabled)):hover {
-  color: var(--studio-accent);
-  border-color: color-mix(in srgb, var(--studio-accent) 38%, var(--studio-border));
-  background: var(--studio-accent-soft);
-}
-
-.studio-icon-button[data-variant="danger"]:where(:not(:disabled)):hover {
-  color: var(--studio-danger-fg);
-  border-color: color-mix(in srgb, var(--studio-danger) 38%, var(--studio-border));
-  background: color-mix(in srgb, var(--studio-danger) 8%, var(--studio-surface));
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -612,35 +671,40 @@ html[data-theme-appearance="high-contrast"] .studio-status-chip { border-color: 
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-height: 18px;
+  gap: 5px;
+  min-height: 20px;
   border: 1px solid var(--studio-border);
-  border-radius: 999px;
-  background: transparent;
+  border-radius: var(--studio-radius-pill);
+  background: color-mix(in srgb, var(--studio-text) 4%, transparent);
   color: var(--studio-text-muted);
   font-size: 11px;
   font-weight: 600;
   line-height: 1;
-  padding: 2px 9px;
+  padding: 2px 8px;
   white-space: nowrap;
 }
 
 .studio-status-pill[data-tone="success"] {
   border-color: color-mix(in srgb, var(--studio-success) 50%, var(--studio-border));
+  background: color-mix(in srgb, var(--studio-success) 8%, transparent);
   color: var(--studio-success-fg);
 }
 
 .studio-status-pill[data-tone="warning"] {
   border-color: color-mix(in srgb, var(--studio-warning) 55%, var(--studio-border));
+  background: color-mix(in srgb, var(--studio-warning) 10%, transparent);
   color: var(--studio-warning-fg);
 }
 
 .studio-status-pill[data-tone="danger"] {
   border-color: color-mix(in srgb, var(--studio-danger) 55%, var(--studio-border));
+  background: color-mix(in srgb, var(--studio-danger) 8%, transparent);
   color: var(--studio-danger-fg);
 }
 
 .studio-status-pill[data-tone="accent"] {
   border-color: color-mix(in srgb, var(--studio-accent) 55%, var(--studio-border));
+  background: color-mix(in srgb, var(--studio-accent) 8%, transparent);
   color: var(--studio-accent);
 }
 
@@ -1323,6 +1387,18 @@ html[data-theme-appearance="high-contrast"] .studio-status-chip { border-color: 
   color: var(--studio-text-muted);
   background: transparent;
   cursor: pointer;
+  transition: opacity var(--studio-transition), color var(--studio-transition), border-color var(--studio-transition), background var(--studio-transition);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  :is(.studio-table tbody tr, .studio-collection-table > [role="row"], .studio-data-grid-row) .studio-copyable-identifier__button {
+    opacity: 0;
+  }
+
+  :is(.studio-table tbody tr, .studio-collection-table > [role="row"], .studio-data-grid-row):is(:hover, :focus-within) .studio-copyable-identifier__button,
+  .studio-copyable-identifier__button:is(:focus-visible, [data-copied="true"]) {
+    opacity: 1;
+  }
 }
 
 .studio-copyable-identifier__button:hover,

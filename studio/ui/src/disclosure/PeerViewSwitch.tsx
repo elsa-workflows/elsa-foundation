@@ -1,5 +1,5 @@
 import React, { useId } from "react";
-import { useTablistKeyboard } from "../layout/Tabs";
+import { useTablistKeyboard, type StudioTabsVariant } from "../layout/Tabs";
 import { type DisclosureControlProps } from "./types";
 import { isDisclosureString, useDisclosureState } from "./useDisclosureState";
 
@@ -16,6 +16,8 @@ export interface PeerViewSwitchProps extends DisclosureControlProps {
   defaultValue?: string;
   onChange?(id: string): void;
   ariaLabel?: string;
+  /** Standard tab visual presentation: segmented (default) or underline. */
+  variant?: StudioTabsVariant;
 }
 
 export function PeerViewSwitch({
@@ -25,7 +27,8 @@ export function PeerViewSwitch({
   defaultValue,
   onChange,
   persistKey,
-  ariaLabel = "View"
+  ariaLabel = "View",
+  variant = "segmented"
 }: PeerViewSwitchProps) {
   const generatedId = useId();
   const baseId = panelBaseId ?? generatedId;
@@ -43,6 +46,7 @@ export function PeerViewSwitch({
   return (
     <div
       className="studio-peer-view-switch"
+      data-variant={variant}
       role="tablist"
       aria-label={ariaLabel}
       onKeyDown={onKeyDown}

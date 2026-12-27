@@ -32,18 +32,26 @@ function render(permission: string) {
   flushSync(() => root.render(<QueryClientProvider client={client}><ActivityAvailabilityPage context={createEndpointContext("http://api.test")} /></QueryClientProvider>));
   unmount = () => { flushSync(() => root.unmount()); host.remove(); };
   const usable = [...host.querySelectorAll<HTMLInputElement>("input:enabled")].map(input => input.getAttribute("aria-label") ?? input.closest("label")?.textContent);
-  return { usable, buttons: [...host.querySelectorAll("button")].map(button => button.textContent) };
+  return { host, usable, buttons: () => [...host.querySelectorAll("button")].map(button => button.textContent) };
 }
 
 it("lets a user who may only read search the choices, but not change them", () => {
   const { usable, buttons } = render("activities/design:read");
   expect(usable).toEqual(["Search activities", "Show only unavailable"]);
-  expect(buttons).not.toEqual(expect.arrayContaining(["Save"]));
-  expect(buttons).not.toEqual(expect.arrayContaining(["Remove"]));
+  expect(buttons()).not.toEqual(expect.arrayContaining(["Save"]));
+  expect(buttons()).not.toEqual(expect.arrayContaining(["Remove"]));
 });
 
 it("lets a user with the permission to manage activities change the choices", () => {
-  const { usable, buttons } = render("activities/design:manage");
+  const { host, usable, buttons } = render("activities/design:manage");
   expect(usable).toEqual(expect.arrayContaining(["Core (1)", "Write line"]));
-  expect(buttons).toEqual(expect.arrayContaining(["Save", "Remove"]));
+  expect(buttons()).toEqual(expect.arrayContaining(["Discard", "Save", "Remove"]));
+  const saveButton = () => [...host.querySelectorAll("button")].find(button => button.textContent === "Save")!;
+  expect(saveButton().getAttribute("aria-disabled")).toBe("true");
+
+  const writeLine = [...host.querySelectorAll<HTMLInputElement>("input[type='checkbox']")]
+    .find(input => input.closest("label")?.textContent?.includes("Write line"))!;
+  flushSync(() => writeLine.click());
+  expect(saveButton().getAttribute("aria-disabled")).toBe("false");
+  expect(host.textContent).toContain("You have unsaved changes.");
 });

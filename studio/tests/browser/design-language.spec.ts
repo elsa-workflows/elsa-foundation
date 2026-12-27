@@ -38,7 +38,7 @@ for (const width of [320, 1440]) {
       const ariaTable = page.locator(".studio-collection-table").first();
       if (await ariaTable.count()) expect(await ariaTable.getByRole("row").nth(1).evaluate(element => getComputedStyle(element).minHeight), item.name).toBe("36px");
       const search = page.locator(".studio-collection-toolbar .studio-search").first();
-      if (await search.count()) await expect.poll(() => search.evaluate(element => element.getBoundingClientRect().height), item.name).toBe(32);
+      if (await search.count()) await expect.poll(() => search.evaluate(element => element.getBoundingClientRect().height), item.name).toBe(34);
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), item.name).toBe(true);
       await expect(page.locator(".studio-collection-footer").first()).toBeVisible();
       await page.screenshot({ path: testInfo.outputPath(`${item.name.replaceAll(" ", "-")}.png`), fullPage: true });

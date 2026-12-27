@@ -1,28 +1,39 @@
 import React, { useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ChevronDown } from "lucide-react";
-import { StudioButton } from "../forms/Button";
+import { StudioButton, type StudioButtonSize, type StudioButtonVariant } from "../forms/Button";
 import { AnchoredPopover } from "../overlay/AnchoredPopover";
 import { enabledMenuIndexes, focusIndexedItem, stepEnabledIndex } from "./menuNavigation";
 import { isAction, MenuItem } from "./MenuItem";
 import { type DisclosureControlProps, type OverflowMenuItem, type OverflowMenuAction } from "./types";
 
 export interface OverflowMenuProps extends DisclosureControlProps {
-  items: OverflowMenuItem[];
+  items: readonly OverflowMenuItem[];
   ariaLabel?: string;
   defaultOpen?: boolean;
   menuLabel?: string;
   triggerIcon?: ReactNode;
   triggerText?: string;
+  triggerContent?: ReactNode;
   triggerClassName?: string;
+  triggerVariant?: StudioButtonVariant;
   notes?: ReactNode;
   triggerTitle?: string;
   popoverClassName?: string;
   minWidth?: number;
+  align?: "start" | "end";
+  disabled?: boolean;
+  size?: StudioButtonSize;
 }
 
-interface SplitAction {
+export interface StudioSplitButtonAction {
   label: ReactNode;
   groupLabel: string;
+  ariaLabel?: string;
+  ariaBusy?: boolean;
+  ariaDisabled?: boolean;
+  ariaDescribedBy?: string;
+  className?: string;
+  buttonRef?: React.Ref<HTMLButtonElement>;
   title?: string;
   variant?: "primary" | "default";
   /** Keeps the action focusable while it can't run, and says why. The options stay available. */
@@ -32,7 +43,13 @@ interface SplitAction {
   onSelect(): void;
 }
 
-export function StudioSplitButton(props: OverflowMenuProps & { primaryAction: SplitAction; disabled?: boolean }) {
+export type StudioSplitButtonProps = OverflowMenuProps & {
+  primaryAction: StudioSplitButtonAction;
+  disabled?: boolean;
+  size?: StudioButtonSize;
+};
+
+export function StudioSplitButton(props: StudioSplitButtonProps) {
   return <ActionMenu {...props} />;
 }
 
@@ -40,10 +57,18 @@ export function StudioSplitButton(props: OverflowMenuProps & { primaryAction: Sp
  * Secondary-action menu. Destructive items are moved last and separated from
  * the rest so callers cannot accidentally bury a core action among them.
  */
-export function orderOverflowMenuItems(items: OverflowMenuItem[]): OverflowMenuItem[] {
-  const actions = items.filter(isAction);
-  const ordinary = actions.filter(item => !item.destructive);
-  const destructive = actions.filter(item => item.destructive);
+export function orderOverflowMenuItems(items: readonly OverflowMenuItem[]): OverflowMenuItem[] {
+  const ordinary: OverflowMenuItem[] = [];
+  const destructive: OverflowMenuAction[] = [];
+  for (const item of items) {
+    if (isAction(item)) {
+      if (item.destructive) destructive.push(item);
+      else ordinary.push(item);
+    } else if (ordinary.length > 0 && isAction(ordinary[ordinary.length - 1])) {
+      ordinary.push(item);
+    }
+  }
+  while (ordinary.length > 0 && !isAction(ordinary[ordinary.length - 1])) ordinary.pop();
   if (destructive.length === 0) return ordinary;
   if (ordinary.length === 0) return destructive;
   return [...ordinary, { type: "separator" }, ...destructive];
@@ -70,14 +95,16 @@ function ActionMenu({
   items,
   ariaLabel = "More actions",
   menuLabel = ariaLabel,
-  triggerIcon, triggerText, triggerClassName, notes,
+  triggerIcon, triggerText, triggerContent, triggerClassName, triggerVariant = "default", notes,
   triggerTitle = ariaLabel,
   popoverClassName,
   minWidth = 176,
+  align = "start",
   defaultOpen = false,
   primaryAction,
-  disabled = false
-}: OverflowMenuProps & { primaryAction?: SplitAction; disabled?: boolean }) {
+  disabled = false,
+  size = "sm"
+}: OverflowMenuProps & { primaryAction?: StudioSplitButtonAction }) {
   const menuId = useId();
   const splitVariant = primaryAction?.variant ?? "primary";
   const triggerRef = useRef<HTMLButtonElement>(null);
@@ -188,19 +215,32 @@ function ActionMenu({
     item.onSelect();
   }
 
+  function assignPrimaryRef(node: HTMLButtonElement | null) {
+    primaryRef.current = node;
+    const forwarded = primaryAction?.buttonRef;
+    if (typeof forwarded === "function") forwarded(node);
+    else if (forwarded && typeof forwarded === "object") (forwarded as React.MutableRefObject<HTMLButtonElement | null>).current = node;
+  }
+
   return (
     <div className={primaryAction ? "studio-split-button" : "studio-overflow-menu"}
       role={primaryAction ? "group" : undefined} aria-label={primaryAction?.groupLabel}>
-      {primaryAction && <StudioButton ref={primaryRef} size="sm" variant={splitVariant}
-        className="studio-split-button-primary" title={primaryAction.disabledReason ?? primaryAction.title} disabled={disabled}
-        aria-disabled={busy || primaryAction.disabledReason ? true : undefined} aria-description={primaryAction.disabledReason}
+      {primaryAction && <StudioButton ref={assignPrimaryRef} size={size} variant={splitVariant}
+        className={["studio-split-button-primary", primaryAction.className].filter(Boolean).join(" ")}
+        aria-label={primaryAction.ariaLabel}
+        aria-busy={primaryAction.ariaBusy}
+        aria-describedby={primaryAction.ariaDescribedBy}
+        title={primaryAction.disabledReason ?? primaryAction.title} disabled={disabled}
+        aria-disabled={busy || primaryAction.disabledReason || primaryAction.ariaDisabled ? true : undefined} aria-description={primaryAction.disabledReason}
         onClick={event => {
-          if (busy || primaryAction.disabledReason) return;
+          if (busy || primaryAction.disabledReason || primaryAction.ariaDisabled) return;
           returnFocus.current = document.activeElement === event.currentTarget ? primaryRef.current : null;
           primaryAction.onSelect();
         }}>{primaryAction.label}</StudioButton>}
-      <StudioButton ref={triggerRef} size="sm" variant={primaryAction ? splitVariant : "default"}
-        className={primaryAction ? "studio-split-button-trigger" : triggerClassName ?? (triggerText ? undefined : "studio-overflow-menu-trigger")}
+      <StudioButton ref={triggerRef} size={size} variant={primaryAction ? splitVariant : triggerVariant}
+        className={primaryAction
+          ? ["studio-split-button-trigger", triggerClassName].filter(Boolean).join(" ")
+          : triggerClassName ?? (triggerText || triggerContent ? undefined : "studio-overflow-menu-trigger")}
         disabled={disabled} aria-disabled={busy || undefined} aria-label={ariaLabel} title={triggerTitle} aria-haspopup="menu" aria-expanded={open}
         aria-controls={open ? menuId : undefined}
         onClick={() => {
@@ -211,16 +251,17 @@ function ActionMenu({
           }
         }}
         onKeyDown={event => {
-          if (open && event.key === "Escape") { event.preventDefault(); close(); return; }
+          if (open && event.key === "Escape") { event.preventDefault(); event.stopPropagation(); close(); return; }
           if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
           event.preventDefault();
           openAt((event.key === "ArrowUp" ? actionIndexes.at(-1) : actionIndexes[0]) ?? 0);
         }}>
-        {primaryAction ? <ChevronDown size={15} aria-hidden="true" /> : triggerIcon ?? (triggerText ? null : <span aria-hidden="true">⋯</span>)}{triggerText}
+        {primaryAction ? <ChevronDown size={15} aria-hidden="true" />
+          : triggerContent ?? <>{triggerIcon ?? (triggerText ? null : <span aria-hidden="true">⋯</span>)}{triggerText}</>}
       </StudioButton>
       <AnchoredPopover anchorRef={triggerRef} open={open && !disabled}
         className={["studio-overflow-menu-popover", popoverClassName].filter(Boolean).join(" ")}
-        minWidth={minWidth} onDismiss={() => close(false)}
+        minWidth={minWidth} align={align} onDismiss={() => close(false)}
         onPositioned={() => focusIndexedItem(menuId, activeIndex)}>
         <div id={menuId} className="studio-overflow-menu-list" role="menu" aria-label={menuLabel}
           onBlur={event => {
@@ -229,7 +270,7 @@ function ActionMenu({
           }}
           onKeyDown={event => {
             if (event.key === "Escape" || event.key === "Tab") {
-              if (event.key === "Escape") event.preventDefault();
+              if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); }
               close();
               return;
             }

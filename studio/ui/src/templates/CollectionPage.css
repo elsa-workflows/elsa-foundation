@@ -24,9 +24,81 @@
   line-height: 1.4;
 }
 
-/* It changes the table, not which items are in it, so it stands apart from the filters. */
-.studio-collection-columns { margin-inline-start: auto; }
-.studio-collection-columns .studio-button { min-height: var(--studio-control-height); font-size: var(--studio-body-size); }
+/* Grouped toolbar: narrowing controls on the start, presentation/persistence controls on the end. */
+.studio-collection-toolbar-start,
+.studio-collection-toolbar-end {
+  display: flex;
+  align-items: end;
+  flex-wrap: wrap;
+  gap: var(--studio-space-2);
+  min-width: 0;
+}
+
+.studio-collection-toolbar-start {
+  flex: 1 1 20rem;
+}
+
+.studio-collection-toolbar-end {
+  margin-inline-start: auto;
+}
+
+.studio-collection-toolbar-start > .studio-search {
+  flex: 1 1 14rem;
+  max-width: 24rem;
+}
+
+.studio-collection-columns {
+  flex: none;
+}
+
+.studio-collection-filters-trigger {
+  min-height: var(--studio-control-height);
+  padding: 0 11px;
+  white-space: nowrap;
+}
+
+.studio-collection-filters-trigger[data-active="true"] {
+  border-color: color-mix(in srgb, var(--studio-accent) 45%, var(--studio-edge-control));
+  background: var(--studio-accent-soft);
+  color: var(--studio-text);
+}
+
+.studio-collection-filters-count {
+  display: inline-grid;
+  place-items: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: var(--studio-radius-pill);
+  background: var(--studio-action-primary-bg);
+  color: var(--studio-action-primary-fg);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+
+.studio-collection-advanced-panel {
+  min-width: 0;
+  padding: var(--studio-space-3);
+  border: 1px solid var(--studio-border);
+  border-radius: var(--studio-radius-md);
+  background: var(--studio-surface-sunken);
+}
+
+.studio-collection-advanced-toolbar {
+  gap: var(--studio-space-3);
+}
+
+html[data-theme-appearance="high-contrast"] .studio-collection-filters-trigger[data-active="true"] {
+  border-color: var(--studio-accent);
+}
+
+@media (max-width: 640px) {
+  .studio-collection-toolbar-start { flex-basis: 100%; }
+  .studio-collection-toolbar-start > .studio-search { flex-basis: 100%; max-width: none; }
+  .studio-collection-toolbar-end { margin-inline-start: 0; }
+}
 
 /* The switch is made for the head of a small panel. Here it is a control of the page. */
 /* The padding leaves room for the focus ring, which scrolling would cut off. */
@@ -38,7 +110,6 @@
   font-size: var(--studio-body-size);
 }
 
-/* The field labels stand on the top border of their fields. */
 .studio-advanced-section .studio-collection-toolbar {
   margin-block-start: var(--studio-space-2);
 }
@@ -61,7 +132,7 @@
   height: 1rem;
   flex: 0 0 auto;
   margin: 0;
-  accent-color: var(--studio-accent);
+  accent-color: var(--studio-action-primary-bg);
 }
 
 .studio-collection-results tr[aria-selected="true"] {

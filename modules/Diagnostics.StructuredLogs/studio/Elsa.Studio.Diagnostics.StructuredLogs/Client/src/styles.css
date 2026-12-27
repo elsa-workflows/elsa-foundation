@@ -26,6 +26,52 @@
   background: var(--sl-surface);
 }
 
+.structured-logs-chrome {
+  display: grid;
+  gap: var(--studio-space-3);
+  min-width: 0;
+}
+
+.structured-logs-panel .structured-logs-chrome {
+  gap: var(--studio-space-2);
+  padding: var(--studio-space-2) var(--studio-space-4);
+  border-bottom: 1px solid var(--sl-border);
+}
+
+.structured-logs-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--studio-space-2);
+}
+
+.structured-logs-toolbar-group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--studio-space-2);
+  min-width: 0;
+}
+
+.structured-logs-category-search {
+  display: flex;
+  align-items: center;
+  min-width: min(14rem, 100%);
+}
+
+.structured-logs-sr-label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
 .structured-logs-connection {
   display: inline-flex;
   align-items: center;

@@ -1,0 +1,76 @@
+/* Removable active filter chips and Clear all bar bound to --studio-radius. */
+.studio-active-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--studio-space-2);
+  min-width: 0;
+  color: var(--studio-text);
+  font-family: var(--studio-font-ui);
+  font-size: var(--studio-label-size);
+}
+
+.studio-active-filters-list {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.studio-active-filter-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: var(--studio-control-height-sm);
+  max-width: 100%;
+  padding: 2px 4px 2px 9px;
+  border: 1px solid color-mix(in srgb, var(--studio-accent) 28%, var(--studio-border));
+  border-radius: var(--studio-radius);
+  background: var(--studio-accent-soft);
+  color: var(--studio-text);
+  font-size: var(--studio-label-size);
+  font-weight: 500;
+  line-height: 1.3;
+}
+
+.studio-active-filter-chip-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.studio-active-filter-chip-remove {
+  display: inline-grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  flex: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: var(--studio-radius-sm);
+  background: transparent;
+  color: var(--studio-text-muted);
+  cursor: pointer;
+  transition: background var(--studio-transition), color var(--studio-transition);
+}
+
+.studio-active-filter-chip-remove:hover {
+  background: color-mix(in srgb, var(--studio-accent) 18%, transparent);
+  color: var(--studio-text);
+}
+
+.studio-active-filter-chip-remove:focus-visible {
+  outline: 2px solid var(--studio-focus);
+  outline-offset: 1px;
+}
+
+.studio-active-filters-clear {
+  flex: none;
+}
+
+html[data-theme-appearance="high-contrast"] .studio-active-filter-chip {
+  border-color: var(--studio-accent);
+}

@@ -128,13 +128,14 @@ export function SecretsPage({ context, dialogs, navigate, notifications }: { con
   const focused = useRef<string | null>(null);
   const root = useRef<HTMLDivElement>(null);
   const searchInput = useRef<HTMLInputElement>(null);
+  const createButtonRef = useRef<HTMLButtonElement>(null);
   const focusName = new URLSearchParams(location.search).get("focusSecret");
   const focusCreate = new URLSearchParams(location.search).get("focusCreate") === "1";
   const focusKey = focusName ? `secret:${focusName}` : focusCreate ? "create" : null;
   useEffect(() => {
     if (!focusKey || focused.current === focusKey || tab?.isActive() === false || (focusCreate && !descriptors)) return;
     const target = focusCreate
-      ? root.current?.querySelector<HTMLElement>(".studio-page-header button[data-variant=primary]")
+      ? createButtonRef.current
       : [...root.current?.querySelectorAll<HTMLElement>("[data-secret-open]") ?? []].find(element => element.dataset.secretOpen === focusName);
     if (!target) return;
     focused.current = focusKey;
@@ -163,18 +164,21 @@ export function SecretsPage({ context, dialogs, navigate, notifications }: { con
     ];
   };
 
+  const hasBrowseQuery = Boolean(browse.search || browse.type || browse.store || browse.scope || browse.status);
+  const showFilters = secrets.items.length > 0 || hasBrowseQuery;
+
   return <div ref={root} className="secrets-list">
     <StudioCollectionPage title="Secrets" description="Store passwords and keys once. Their values stay hidden."
       resource={{ singular: "secret", plural: "secrets" }} {...secrets} getKey={secret => secret.name}
       onRefresh={async () => { setError(null); await Promise.all([secrets.onRefresh(), descriptorQuery.refetch()]); }}
-      create={mayCreate ? { onCreate: () => openEditor(), disabled: !descriptors } : undefined}
+      create={mayCreate ? { onCreate: () => openEditor(), disabled: !descriptors, buttonRef: createButtonRef } : undefined}
       search={{ value: browse.search, onChange: narrow("search"), inputRef: searchInput }}
-      filters={[
+      filters={showFilters ? [
         { label: "Type", value: browse.type, onChange: narrow("type"), options: toOptions(descriptors?.types) },
         { label: "Store", value: browse.store, onChange: narrow("store"), options: toOptions(descriptors?.stores) },
         { label: "Scope", value: browse.scope, onChange: narrow("scope"), options: scopes.map(scope => ({ value: scope, label: scope })) },
         { label: "Status", value: browse.status, onChange: narrow("status"), options: secretStatuses.map(status => ({ value: status, label: statusLabel(status) })) }
-      ]}
+      ] : []}
       paging={{ ...paging, totalCount: pages[0]?.totalCount ?? 0 }}
       onOpen={secret => openEditor(secret.name)} rowActions={{ getLabel: secret => secret.name, getItems: rowActions }}
       incomplete={descriptorsFailed ? {

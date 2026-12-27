@@ -49,7 +49,7 @@ it("waits for the activity catalog before creating a workflow with its default r
   }
 
   resolveCatalog(response({ activities: [flowchart] }));
-  await vi.waitFor(() => expect(inputByLabel(dialog(), "Flowchart")?.disabled).toBe(false));
+  await vi.waitFor(() => expect(radioByLabel(dialog(), "Flowchart")?.disabled).toBe(false));
   await vi.waitFor(() => expect(buttonByText(dialog(), "Create")?.getAttribute("aria-disabled")).toBe("false"));
   const previousCreateCount = createBodies.length;
   await click(buttonByText(dialog(), "Create"));
@@ -78,7 +78,7 @@ it.each([
   await click(buttonByText(container, "New workflow"));
   await waitForDialog();
   await waitForText(dialog(), availabilityReason);
-  expect(inputByLabel(dialog(), "Flowchart")?.disabled).toBe(true);
+  expect(radioByLabel(dialog(), "Flowchart")?.disabled).toBe(true);
   await fill(inputByLabel(dialog(), "Display name"), "Unavailable starting point");
 
   expect(dialog().textContent).toContain(availabilityReason);
@@ -126,9 +126,9 @@ it.each([
   await click(buttonByText(container, "New workflow"));
   await waitForDialog();
   await waitForText(dialog(), expectedReason);
-  await vi.waitFor(() => expect(inputByLabel(dialog(), "Flowchart")?.disabled).toBe(true));
+  await vi.waitFor(() => expect(radioByLabel(dialog(), "Flowchart")?.disabled).toBe(true));
 
-  const rootChoice = inputByLabel(dialog(), "Flowchart");
+  const rootChoice = radioByLabel(dialog(), "Flowchart");
   const reasonId = rootChoice?.getAttribute("aria-describedby");
   expect(reasonId).toBeTruthy();
   expect(reasonId ? dialog().querySelector<HTMLElement>(`#${reasonId}`)?.textContent : "").toContain(expectedReason);
@@ -161,7 +161,7 @@ it("creates with the explicitly selected current root version and opens the crea
   await click(buttonByText(container, "New workflow"));
   await waitForDialog();
   await fill(inputByLabel(dialog(), "Display name"), "Selected root version");
-  await click(inputByLabel(dialog(), "Sequence"));
+  await click(radioByLabel(dialog(), "Sequence"));
   await click(buttonByText(dialog(), "Create"));
 
   await vi.waitFor(() => expect(createdBody).toBeDefined());
@@ -274,7 +274,7 @@ it("can recover from an activity catalog failure with the dialog retry action", 
 
   await click(buttonByText(dialog(), "Retry"));
   await vi.waitFor(() => expect(catalogRequests).toBe(2));
-  await vi.waitFor(() => expect(inputByLabel(dialog(), "Flowchart")?.disabled).toBe(false));
+  await vi.waitFor(() => expect(radioByLabel(dialog(), "Flowchart")?.disabled).toBe(false));
   await fill(inputByLabel(dialog(), "Display name"), "Recovered workflow");
   await vi.waitFor(() => expect(buttonByText(dialog(), "Create")?.getAttribute("aria-disabled")).toBe("false"));
   await click(buttonByText(dialog(), "Create"));
@@ -297,6 +297,14 @@ function catalogFetch(catalog: readonly ActivityCatalogItem[]) {
 
 function inputByLabel(container: HTMLElement, label: string) {
   return Array.from(container.querySelectorAll<HTMLInputElement>("input")).find(input => input.getAttribute("aria-label") === label) ?? null;
+}
+
+function radioByLabel(container: HTMLElement, label: string) {
+  return Array.from(container.querySelectorAll<HTMLButtonElement>('[role="radio"]')).find(radio => {
+    const labelledBy = radio.getAttribute("aria-labelledby");
+    const title = labelledBy ? container.querySelector<HTMLElement>(`#${labelledBy}`)?.textContent?.trim() : radio.textContent?.trim();
+    return title === label;
+  }) ?? null;
 }
 
 function sequenceActivity(activityVersionId: string, version: string): ActivityCatalogItem {

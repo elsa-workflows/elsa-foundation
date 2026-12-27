@@ -29,6 +29,7 @@
   },
   "scripts": {
     "build": "tsc --noEmit",
+    "typecheck": "tsc --noEmit",
     "build:lib": "vite build --config vite.lib.config.ts && node scripts/build-styles.mjs",
     "test": "vitest run"
   },
