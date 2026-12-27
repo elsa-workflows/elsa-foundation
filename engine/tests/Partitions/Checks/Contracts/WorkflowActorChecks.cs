@@ -72,6 +72,11 @@ internal static class WorkflowActorChecks
             unsupported.Notice == "receipt" &&
             unsupported.Contributions is [WorkflowOutputProjection { Names: """["public","secret"]""", Value: null }],
             "an unsupported replacement retains names only without changing the result or child notice");
+        var malformed = new RecordingTurn(resume.Header, resume.State, [new("end", "malformed")]);
+        await actor.TurnAsync(malformed, CancellationToken.None);
+        Check(malformed.Ended is { Status: ActorStatus.Finished, Output: JsonObject } &&
+            malformed.Contributions is [WorkflowOutputProjection { Names: """["public","secret"]""", Value: null }],
+            "a malformed filtered body cannot abort completion or expose the unfiltered result");
         var newer = new WorkflowActor([new Probe(2)]);
         var newerTurn = new RecordingTurn(header, null, [new("birth", Kinds.Start, start.Input)]);
         await newer.TurnAsync(newerTurn, CancellationToken.None);
@@ -109,10 +114,15 @@ internal static class WorkflowActorChecks
                 turn.Send(turn.Instance.Ref, "timer", new[] { 1, 2 }, turn.Now + 1);
                 turn.StartJob("job", "job-args", TimeSpan.FromSeconds(2));
             }
-            else if (turn.Inbox[0].Kind is "named" or "unsupported")
+            else if (turn.Inbox[0].Kind is "named" or "unsupported" or "malformed")
             {
                 turn.SetChildNoticeMetadata("receipt");
-                turn.RecordOutput(turn.Inbox[0].Kind == "named" ? new JsonObject { ["public"] = 7 } : new { Visible = 7 });
+                turn.RecordOutput(turn.Inbox[0].Kind switch
+                {
+                    "named" => new JsonObject { ["public"] = 7 },
+                    "malformed" => JsonNode.Parse("""{"public":"\uD800"}""")!,
+                    _ => new { Visible = 7 }
+                });
                 turn.SetStatus(ActorStatus.Finished, output: new JsonObject { ["public"] = 7, ["secret"] = "private" });
             }
             else if (turn.Inbox[0].Kind == "finish")

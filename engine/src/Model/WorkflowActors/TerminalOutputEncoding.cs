@@ -3,6 +3,7 @@ using System.Text;
 using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using System.Text.Unicode;
 using Elsa.Workflows.Engine.Contracts;
 
 namespace Elsa.Workflows.Engine.Model.WorkflowActors;
@@ -71,6 +72,12 @@ internal static class TerminalOutputEncoding
                 var bytes = JsonMarshal.GetRawUtf8Value(element);
                 if (element.ValueKind is JsonValueKind.Object or JsonValueKind.Array ||
                     bytes.Length > buffer.Remaining - writer.BytesPending) throw new LimitExceeded();
+                if (element.ValueKind == JsonValueKind.String)
+                {
+                    // Parsed strings can defer decoding until read. Omit an invalid body here, before staging.
+                    if (!Utf8.IsValid(bytes)) throw new LimitExceeded();
+                    if (bytes.Contains((byte)'\\')) _ = element.GetString();
+                }
                 writer.WriteRawValue(bytes, skipInputValidation: true);
                 break;
             case JsonValue value when value.TryGetValue<string>(out var text):
