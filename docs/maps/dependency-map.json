@@ -148,8 +148,8 @@
         },
         {
           "type": "internal",
-          "id": "Elsa.Persistence.EntityFramework",
-          "path": "foundation/Persistence/src/EntityFramework/Elsa.Persistence.EntityFramework.csproj"
+          "id": "Elsa.Persistence.EntityFrameworkCore",
+          "path": "foundation/Persistence/src/EntityFrameworkCore/Elsa.Persistence.EntityFrameworkCore.csproj"
         },
         {
           "type": "external",
@@ -440,8 +440,8 @@
       "edges": [
         {
           "type": "internal",
-          "id": "Elsa.Persistence.EntityFramework",
-          "path": "foundation/Persistence/src/EntityFramework/Elsa.Persistence.EntityFramework.csproj"
+          "id": "Elsa.Persistence.EntityFrameworkCore",
+          "path": "foundation/Persistence/src/EntityFrameworkCore/Elsa.Persistence.EntityFrameworkCore.csproj"
         },
         {
           "type": "external",
@@ -983,8 +983,8 @@
         },
         {
           "type": "internal",
-          "id": "Elsa.Persistence.EntityFramework",
-          "path": "foundation/Persistence/src/EntityFramework/Elsa.Persistence.EntityFramework.csproj"
+          "id": "Elsa.Persistence.EntityFrameworkCore",
+          "path": "foundation/Persistence/src/EntityFrameworkCore/Elsa.Persistence.EntityFrameworkCore.csproj"
         },
         {
           "type": "internal",
@@ -1166,8 +1166,8 @@
         },
         {
           "type": "internal",
-          "id": "Elsa.Persistence.EntityFramework",
-          "path": "foundation/Persistence/src/EntityFramework/Elsa.Persistence.EntityFramework.csproj"
+          "id": "Elsa.Persistence.EntityFrameworkCore",
+          "path": "foundation/Persistence/src/EntityFrameworkCore/Elsa.Persistence.EntityFrameworkCore.csproj"
         },
         {
           "type": "external",
@@ -1300,8 +1300,8 @@
         },
         {
           "type": "internal",
-          "id": "Elsa.Persistence.EntityFramework",
-          "path": "foundation/Persistence/src/EntityFramework/Elsa.Persistence.EntityFramework.csproj"
+          "id": "Elsa.Persistence.EntityFrameworkCore",
+          "path": "foundation/Persistence/src/EntityFrameworkCore/Elsa.Persistence.EntityFrameworkCore.csproj"
         },
         {
           "type": "external",
@@ -2648,8 +2648,8 @@
         },
         {
           "type": "internal",
-          "id": "Elsa.Modularity.EntityFramework",
-          "path": "foundation/Modularity/src/EntityFramework/Elsa.Modularity.EntityFramework.csproj"
+          "id": "Elsa.Modularity.EntityFrameworkCore",
+          "path": "foundation/Modularity/src/EntityFrameworkCore/Elsa.Modularity.EntityFrameworkCore.csproj"
         },
         {
           "type": "internal",
@@ -3406,8 +3406,8 @@
         },
         {
           "type": "internal",
-          "id": "Elsa.Persistence.EntityFramework",
-          "path": "foundation/Persistence/src/EntityFramework/Elsa.Persistence.EntityFramework.csproj"
+          "id": "Elsa.Persistence.EntityFrameworkCore",
+          "path": "foundation/Persistence/src/EntityFrameworkCore/Elsa.Persistence.EntityFrameworkCore.csproj"
         },
         {
           "type": "external",
@@ -3840,8 +3840,8 @@
         },
         {
           "type": "internal",
-          "id": "Elsa.Persistence.EntityFramework",
-          "path": "foundation/Persistence/src/EntityFramework/Elsa.Persistence.EntityFramework.csproj"
+          "id": "Elsa.Persistence.EntityFrameworkCore",
+          "path": "foundation/Persistence/src/EntityFrameworkCore/Elsa.Persistence.EntityFrameworkCore.csproj"
         },
         {
           "type": "external",
@@ -3874,8 +3874,8 @@
       "edges": [
         {
           "type": "internal",
-          "id": "Elsa.Persistence.EntityFramework",
-          "path": "foundation/Persistence/src/EntityFramework/Elsa.Persistence.EntityFramework.csproj"
+          "id": "Elsa.Persistence.EntityFrameworkCore",
+          "path": "foundation/Persistence/src/EntityFrameworkCore/Elsa.Persistence.EntityFrameworkCore.csproj"
         },
         {
           "type": "external",
@@ -4075,8 +4075,8 @@
         },
         {
           "type": "internal",
-          "id": "Elsa.Persistence.EntityFramework",
-          "path": "foundation/Persistence/src/EntityFramework/Elsa.Persistence.EntityFramework.csproj"
+          "id": "Elsa.Persistence.EntityFrameworkCore",
+          "path": "foundation/Persistence/src/EntityFrameworkCore/Elsa.Persistence.EntityFrameworkCore.csproj"
         },
         {
           "type": "external",
@@ -6025,15 +6025,15 @@
       "edges": []
     },
     {
-      "path": "foundation/Modularity/src/EntityFramework/Elsa.Modularity.EntityFramework.csproj",
-      "name": "Elsa.Modularity.EntityFramework",
+      "path": "foundation/Modularity/src/EntityFrameworkCore/Elsa.Modularity.EntityFrameworkCore.csproj",
+      "name": "Elsa.Modularity.EntityFrameworkCore",
       "kind": "source",
       "domain": "Elsa.Modularity",
-      "sub_domain": "EntityFramework",
+      "sub_domain": "EntityFrameworkCore",
       "role": "feature/implementation",
       "declared_target_framework": null,
       "packable": true,
-      "package_id": "Elsa.Modularity.EntityFramework",
+      "package_id": "Elsa.Modularity.EntityFrameworkCore",
       "line": "B",
       "edges": [
         {
@@ -6043,8 +6043,8 @@
         },
         {
           "type": "internal",
-          "id": "Elsa.Persistence.EntityFramework",
-          "path": "foundation/Persistence/src/EntityFramework/Elsa.Persistence.EntityFramework.csproj"
+          "id": "Elsa.Persistence.EntityFrameworkCore",
+          "path": "foundation/Persistence/src/EntityFrameworkCore/Elsa.Persistence.EntityFrameworkCore.csproj"
         },
         {
           "type": "external",
@@ -6272,11 +6272,11 @@
       ]
     },
     {
-      "path": "foundation/Modularity/tests/EntityFramework/Tests/Elsa.Modularity.EntityFramework.Tests.csproj",
-      "name": "Elsa.Modularity.EntityFramework.Tests",
+      "path": "foundation/Modularity/tests/EntityFrameworkCore/Tests/Elsa.Modularity.EntityFrameworkCore.Tests.csproj",
+      "name": "Elsa.Modularity.EntityFrameworkCore.Tests",
       "kind": "test",
       "domain": "Elsa.Modularity",
-      "sub_domain": "EntityFramework.Tests",
+      "sub_domain": "EntityFrameworkCore.Tests",
       "role": "test",
       "declared_target_framework": null,
       "packable": false,
@@ -6290,8 +6290,8 @@
         },
         {
           "type": "internal",
-          "id": "Elsa.Modularity.EntityFramework",
-          "path": "foundation/Modularity/src/EntityFramework/Elsa.Modularity.EntityFramework.csproj"
+          "id": "Elsa.Modularity.EntityFrameworkCore",
+          "path": "foundation/Modularity/src/EntityFrameworkCore/Elsa.Modularity.EntityFrameworkCore.csproj"
         },
         {
           "type": "internal",
@@ -6513,15 +6513,15 @@
       ]
     },
     {
-      "path": "foundation/Persistence/src/EntityFramework/Elsa.Persistence.EntityFramework.csproj",
-      "name": "Elsa.Persistence.EntityFramework",
+      "path": "foundation/Persistence/src/EntityFrameworkCore/Elsa.Persistence.EntityFrameworkCore.csproj",
+      "name": "Elsa.Persistence.EntityFrameworkCore",
       "kind": "source",
       "domain": "Elsa.Persistence",
-      "sub_domain": "EntityFramework",
+      "sub_domain": "EntityFrameworkCore",
       "role": "feature/implementation",
       "declared_target_framework": null,
       "packable": true,
-      "package_id": "Elsa.Persistence.EntityFramework",
+      "package_id": "Elsa.Persistence.EntityFrameworkCore",
       "line": "B",
       "edges": [
         {
@@ -6651,11 +6651,11 @@
       ]
     },
     {
-      "path": "foundation/Persistence/tests/EntityFramework/BindingDriftTests/Elsa.Persistence.EntityFramework.BindingDriftTests.csproj",
-      "name": "Elsa.Persistence.EntityFramework.BindingDriftTests",
+      "path": "foundation/Persistence/tests/EntityFrameworkCore/BindingDriftTests/Elsa.Persistence.EntityFrameworkCore.BindingDriftTests.csproj",
+      "name": "Elsa.Persistence.EntityFrameworkCore.BindingDriftTests",
       "kind": "test",
       "domain": "Elsa.Persistence",
-      "sub_domain": "EntityFramework.BindingDriftTests",
+      "sub_domain": "EntityFrameworkCore.BindingDriftTests",
       "role": "test",
       "declared_target_framework": null,
       "packable": false,
@@ -6664,8 +6664,8 @@
       "edges": [
         {
           "type": "internal",
-          "id": "Elsa.Persistence.EntityFramework",
-          "path": "foundation/Persistence/src/EntityFramework/Elsa.Persistence.EntityFramework.csproj"
+          "id": "Elsa.Persistence.EntityFrameworkCore",
+          "path": "foundation/Persistence/src/EntityFrameworkCore/Elsa.Persistence.EntityFrameworkCore.csproj"
         },
         {
           "type": "external",
@@ -6691,105 +6691,6 @@
           "type": "external",
           "id": "Npgsql.EntityFrameworkCore.PostgreSQL",
           "version": "10.0.0"
-        },
-        {
-          "type": "external",
-          "id": "coverlet.collector",
-          "version": "6.0.2"
-        },
-        {
-          "type": "external",
-          "id": "xunit",
-          "version": "2.9.3"
-        },
-        {
-          "type": "external",
-          "id": "xunit.runner.visualstudio",
-          "version": "3.1.5"
-        }
-      ]
-    },
-    {
-      "path": "foundation/Persistence/tests/EntityFramework/Tests/Elsa.Persistence.EntityFramework.Tests.csproj",
-      "name": "Elsa.Persistence.EntityFramework.Tests",
-      "kind": "test",
-      "domain": "Elsa.Persistence",
-      "sub_domain": "EntityFramework.Tests",
-      "role": "test",
-      "declared_target_framework": null,
-      "packable": false,
-      "package_id": null,
-      "line": null,
-      "edges": [
-        {
-          "type": "internal",
-          "id": "Elsa.Workflows.Runtime.Persistence.Artifacts.EntityFrameworkCore",
-          "path": "engine/src/Runtime/Persistence/Artifacts/EntityFrameworkCore/Elsa.Workflows.Runtime.Persistence.Artifacts.EntityFrameworkCore.csproj"
-        },
-        {
-          "type": "internal",
-          "id": "Elsa.Persistence.EntityFramework",
-          "path": "foundation/Persistence/src/EntityFramework/Elsa.Persistence.EntityFramework.csproj"
-        },
-        {
-          "type": "internal",
-          "id": "Elsa.Tasks",
-          "path": "foundation/Tasks/src/Elsa.Tasks/Elsa.Tasks.csproj"
-        },
-        {
-          "type": "internal",
-          "id": "Elsa.Activities.Design.Persistence.EntityFrameworkCore",
-          "path": "modules/Activities/src/Design/Persistence/EntityFrameworkCore/Elsa.Activities.Design.Persistence.EntityFrameworkCore.csproj"
-        },
-        {
-          "type": "internal",
-          "id": "Elsa.Workflows.Design.Persistence.EntityFrameworkCore",
-          "path": "modules/Workflows/src/Design/Persistence/EntityFrameworkCore/Elsa.Workflows.Design.Persistence.EntityFrameworkCore.csproj"
-        },
-        {
-          "type": "internal",
-          "id": "Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore",
-          "path": "modules/Workflows/src/Publishing/Persistence/EntityFrameworkCore/Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.csproj"
-        },
-        {
-          "type": "external",
-          "id": "CShells",
-          "version": "0.0.36"
-        },
-        {
-          "type": "external",
-          "id": "Microsoft.EntityFrameworkCore.Sqlite",
-          "version": "10.0.10"
-        },
-        {
-          "type": "external",
-          "id": "Microsoft.Extensions.Configuration",
-          "version": "10.0.10"
-        },
-        {
-          "type": "external",
-          "id": "Microsoft.Extensions.Configuration.Json",
-          "version": "10.0.10"
-        },
-        {
-          "type": "external",
-          "id": "Microsoft.Extensions.TimeProvider.Testing",
-          "version": "10.8.0"
-        },
-        {
-          "type": "external",
-          "id": "Microsoft.NET.Test.Sdk",
-          "version": "18.0.0"
-        },
-        {
-          "type": "external",
-          "id": "Xunit.SkippableFact",
-          "version": "1.5.23"
-        },
-        {
-          "type": "external",
-          "id": "YamlDotNet",
-          "version": "18.1.2"
         },
         {
           "type": "external",
@@ -7110,8 +7011,8 @@
         },
         {
           "type": "internal",
-          "id": "Elsa.Modularity.EntityFramework",
-          "path": "foundation/Modularity/src/EntityFramework/Elsa.Modularity.EntityFramework.csproj"
+          "id": "Elsa.Modularity.EntityFrameworkCore",
+          "path": "foundation/Modularity/src/EntityFrameworkCore/Elsa.Modularity.EntityFrameworkCore.csproj"
         },
         {
           "type": "internal",
@@ -7399,6 +7300,105 @@
       ]
     },
     {
+      "path": "foundation/Persistence/tests/EntityFrameworkCore/Tests/Elsa.Persistence.EntityFrameworkCore.Tests.csproj",
+      "name": "Elsa.Persistence.EntityFrameworkCore.Tests",
+      "kind": "test",
+      "domain": "Elsa.Persistence",
+      "sub_domain": "EntityFrameworkCore.Tests",
+      "role": "test",
+      "declared_target_framework": null,
+      "packable": false,
+      "package_id": null,
+      "line": null,
+      "edges": [
+        {
+          "type": "internal",
+          "id": "Elsa.Workflows.Runtime.Persistence.Artifacts.EntityFrameworkCore",
+          "path": "engine/src/Runtime/Persistence/Artifacts/EntityFrameworkCore/Elsa.Workflows.Runtime.Persistence.Artifacts.EntityFrameworkCore.csproj"
+        },
+        {
+          "type": "internal",
+          "id": "Elsa.Persistence.EntityFrameworkCore",
+          "path": "foundation/Persistence/src/EntityFrameworkCore/Elsa.Persistence.EntityFrameworkCore.csproj"
+        },
+        {
+          "type": "internal",
+          "id": "Elsa.Tasks",
+          "path": "foundation/Tasks/src/Elsa.Tasks/Elsa.Tasks.csproj"
+        },
+        {
+          "type": "internal",
+          "id": "Elsa.Activities.Design.Persistence.EntityFrameworkCore",
+          "path": "modules/Activities/src/Design/Persistence/EntityFrameworkCore/Elsa.Activities.Design.Persistence.EntityFrameworkCore.csproj"
+        },
+        {
+          "type": "internal",
+          "id": "Elsa.Workflows.Design.Persistence.EntityFrameworkCore",
+          "path": "modules/Workflows/src/Design/Persistence/EntityFrameworkCore/Elsa.Workflows.Design.Persistence.EntityFrameworkCore.csproj"
+        },
+        {
+          "type": "internal",
+          "id": "Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore",
+          "path": "modules/Workflows/src/Publishing/Persistence/EntityFrameworkCore/Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.csproj"
+        },
+        {
+          "type": "external",
+          "id": "CShells",
+          "version": "0.0.36"
+        },
+        {
+          "type": "external",
+          "id": "Microsoft.EntityFrameworkCore.Sqlite",
+          "version": "10.0.10"
+        },
+        {
+          "type": "external",
+          "id": "Microsoft.Extensions.Configuration",
+          "version": "10.0.10"
+        },
+        {
+          "type": "external",
+          "id": "Microsoft.Extensions.Configuration.Json",
+          "version": "10.0.10"
+        },
+        {
+          "type": "external",
+          "id": "Microsoft.Extensions.TimeProvider.Testing",
+          "version": "10.8.0"
+        },
+        {
+          "type": "external",
+          "id": "Microsoft.NET.Test.Sdk",
+          "version": "18.0.0"
+        },
+        {
+          "type": "external",
+          "id": "Xunit.SkippableFact",
+          "version": "1.5.23"
+        },
+        {
+          "type": "external",
+          "id": "YamlDotNet",
+          "version": "18.1.2"
+        },
+        {
+          "type": "external",
+          "id": "coverlet.collector",
+          "version": "6.0.2"
+        },
+        {
+          "type": "external",
+          "id": "xunit",
+          "version": "2.9.3"
+        },
+        {
+          "type": "external",
+          "id": "xunit.runner.visualstudio",
+          "version": "3.1.5"
+        }
+      ]
+    },
+    {
       "path": "foundation/Persistence/tests/EntityFrameworkCore/TransactionTopology/Tests/Elsa.Persistence.EntityFrameworkCore.TransactionTopology.Tests.csproj",
       "name": "Elsa.Persistence.EntityFrameworkCore.TransactionTopology.Tests",
       "kind": "test",
@@ -7628,8 +7628,8 @@
       "edges": [
         {
           "type": "internal",
-          "id": "Elsa.Persistence.EntityFramework",
-          "path": "foundation/Persistence/src/EntityFramework/Elsa.Persistence.EntityFramework.csproj"
+          "id": "Elsa.Persistence.EntityFrameworkCore",
+          "path": "foundation/Persistence/src/EntityFrameworkCore/Elsa.Persistence.EntityFrameworkCore.csproj"
         },
         {
           "type": "internal",
@@ -8811,8 +8811,8 @@
         },
         {
           "type": "internal",
-          "id": "Elsa.Modularity.EntityFramework",
-          "path": "foundation/Modularity/src/EntityFramework/Elsa.Modularity.EntityFramework.csproj"
+          "id": "Elsa.Modularity.EntityFrameworkCore",
+          "path": "foundation/Modularity/src/EntityFrameworkCore/Elsa.Modularity.EntityFrameworkCore.csproj"
         },
         {
           "type": "internal",
@@ -9369,8 +9369,8 @@
         },
         {
           "type": "internal",
-          "id": "Elsa.Modularity.EntityFramework",
-          "path": "foundation/Modularity/src/EntityFramework/Elsa.Modularity.EntityFramework.csproj"
+          "id": "Elsa.Modularity.EntityFrameworkCore",
+          "path": "foundation/Modularity/src/EntityFrameworkCore/Elsa.Modularity.EntityFrameworkCore.csproj"
         },
         {
           "type": "internal",
@@ -10505,8 +10505,8 @@
       "edges": [
         {
           "type": "internal",
-          "id": "Elsa.Persistence.EntityFramework",
-          "path": "foundation/Persistence/src/EntityFramework/Elsa.Persistence.EntityFramework.csproj"
+          "id": "Elsa.Persistence.EntityFrameworkCore",
+          "path": "foundation/Persistence/src/EntityFrameworkCore/Elsa.Persistence.EntityFrameworkCore.csproj"
         },
         {
           "type": "external",
@@ -10723,8 +10723,8 @@
       "edges": [
         {
           "type": "internal",
-          "id": "Elsa.Persistence.EntityFramework",
-          "path": "foundation/Persistence/src/EntityFramework/Elsa.Persistence.EntityFramework.csproj"
+          "id": "Elsa.Persistence.EntityFrameworkCore",
+          "path": "foundation/Persistence/src/EntityFrameworkCore/Elsa.Persistence.EntityFrameworkCore.csproj"
         },
         {
           "type": "external",
@@ -10762,8 +10762,8 @@
       "edges": [
         {
           "type": "internal",
-          "id": "Elsa.Persistence.EntityFramework",
-          "path": "foundation/Persistence/src/EntityFramework/Elsa.Persistence.EntityFramework.csproj"
+          "id": "Elsa.Persistence.EntityFrameworkCore",
+          "path": "foundation/Persistence/src/EntityFrameworkCore/Elsa.Persistence.EntityFrameworkCore.csproj"
         },
         {
           "type": "external",
@@ -10806,7 +10806,7 @@
       "edges": [
         {
           "type": "internal",
-          "id": "Elsa.Persistence.EntityFramework",
+          "id": "Elsa.Persistence.EntityFrameworkCore",
           "path": "hosts/tests/Cli/Fixtures/PartialContextPersistence/Elsa.Cli.Fixtures.PartialContextPersistence.csproj"
         }
       ]
@@ -10838,8 +10838,8 @@
       "edges": [
         {
           "type": "internal",
-          "id": "Elsa.Persistence.EntityFramework",
-          "path": "foundation/Persistence/src/EntityFramework/Elsa.Persistence.EntityFramework.csproj"
+          "id": "Elsa.Persistence.EntityFrameworkCore",
+          "path": "foundation/Persistence/src/EntityFrameworkCore/Elsa.Persistence.EntityFrameworkCore.csproj"
         },
         {
           "type": "internal",
@@ -10931,7 +10931,7 @@
       "edges": [
         {
           "type": "internal",
-          "id": "Elsa.Persistence.EntityFramework",
+          "id": "Elsa.Persistence.EntityFrameworkCore",
           "path": "hosts/tests/Cli/Fixtures/UnsupportedContextPersistence/Elsa.Cli.Fixtures.UnsupportedContextPersistence.csproj"
         }
       ]
@@ -10963,8 +10963,8 @@
       "edges": [
         {
           "type": "internal",
-          "id": "Elsa.Persistence.EntityFramework",
-          "path": "foundation/Persistence/src/EntityFramework/Elsa.Persistence.EntityFramework.csproj"
+          "id": "Elsa.Persistence.EntityFrameworkCore",
+          "path": "foundation/Persistence/src/EntityFrameworkCore/Elsa.Persistence.EntityFrameworkCore.csproj"
         },
         {
           "type": "external",
@@ -11799,8 +11799,8 @@
       "edges": [
         {
           "type": "internal",
-          "id": "Elsa.Persistence.EntityFramework",
-          "path": "foundation/Persistence/src/EntityFramework/Elsa.Persistence.EntityFramework.csproj"
+          "id": "Elsa.Persistence.EntityFrameworkCore",
+          "path": "foundation/Persistence/src/EntityFrameworkCore/Elsa.Persistence.EntityFrameworkCore.csproj"
         },
         {
           "type": "internal",
@@ -12856,8 +12856,8 @@
         },
         {
           "type": "internal",
-          "id": "Elsa.Persistence.EntityFramework",
-          "path": "foundation/Persistence/src/EntityFramework/Elsa.Persistence.EntityFramework.csproj"
+          "id": "Elsa.Persistence.EntityFrameworkCore",
+          "path": "foundation/Persistence/src/EntityFrameworkCore/Elsa.Persistence.EntityFrameworkCore.csproj"
         },
         {
           "type": "internal",
@@ -15669,8 +15669,8 @@
         },
         {
           "type": "internal",
-          "id": "Elsa.Persistence.EntityFramework",
-          "path": "foundation/Persistence/src/EntityFramework/Elsa.Persistence.EntityFramework.csproj"
+          "id": "Elsa.Persistence.EntityFrameworkCore",
+          "path": "foundation/Persistence/src/EntityFrameworkCore/Elsa.Persistence.EntityFrameworkCore.csproj"
         },
         {
           "type": "internal",
@@ -16732,8 +16732,8 @@
       "edges": [
         {
           "type": "internal",
-          "id": "Elsa.Persistence.EntityFramework",
-          "path": "foundation/Persistence/src/EntityFramework/Elsa.Persistence.EntityFramework.csproj"
+          "id": "Elsa.Persistence.EntityFrameworkCore",
+          "path": "foundation/Persistence/src/EntityFrameworkCore/Elsa.Persistence.EntityFrameworkCore.csproj"
         },
         {
           "type": "internal",
@@ -17461,8 +17461,8 @@
       "edges": [
         {
           "type": "internal",
-          "id": "Elsa.Persistence.EntityFramework",
-          "path": "foundation/Persistence/src/EntityFramework/Elsa.Persistence.EntityFramework.csproj"
+          "id": "Elsa.Persistence.EntityFrameworkCore",
+          "path": "foundation/Persistence/src/EntityFrameworkCore/Elsa.Persistence.EntityFrameworkCore.csproj"
         },
         {
           "type": "internal",
@@ -18125,8 +18125,8 @@
       "edges": [
         {
           "type": "internal",
-          "id": "Elsa.Persistence.EntityFramework",
-          "path": "foundation/Persistence/src/EntityFramework/Elsa.Persistence.EntityFramework.csproj"
+          "id": "Elsa.Persistence.EntityFrameworkCore",
+          "path": "foundation/Persistence/src/EntityFrameworkCore/Elsa.Persistence.EntityFrameworkCore.csproj"
         },
         {
           "type": "internal",
@@ -18553,8 +18553,8 @@
       "edges": [
         {
           "type": "internal",
-          "id": "Elsa.Persistence.EntityFramework",
-          "path": "foundation/Persistence/src/EntityFramework/Elsa.Persistence.EntityFramework.csproj"
+          "id": "Elsa.Persistence.EntityFrameworkCore",
+          "path": "foundation/Persistence/src/EntityFrameworkCore/Elsa.Persistence.EntityFrameworkCore.csproj"
         },
         {
           "type": "internal",
@@ -19017,8 +19017,8 @@
       "edges": [
         {
           "type": "internal",
-          "id": "Elsa.Persistence.EntityFramework",
-          "path": "foundation/Persistence/src/EntityFramework/Elsa.Persistence.EntityFramework.csproj"
+          "id": "Elsa.Persistence.EntityFrameworkCore",
+          "path": "foundation/Persistence/src/EntityFrameworkCore/Elsa.Persistence.EntityFrameworkCore.csproj"
         },
         {
           "type": "internal",
@@ -19625,8 +19625,8 @@
         },
         {
           "type": "internal",
-          "id": "Elsa.Persistence.EntityFramework",
-          "path": "foundation/Persistence/src/EntityFramework/Elsa.Persistence.EntityFramework.csproj"
+          "id": "Elsa.Persistence.EntityFrameworkCore",
+          "path": "foundation/Persistence/src/EntityFrameworkCore/Elsa.Persistence.EntityFrameworkCore.csproj"
         },
         {
           "type": "internal",
@@ -21906,8 +21906,8 @@
         },
         {
           "type": "internal",
-          "id": "Elsa.Persistence.EntityFramework",
-          "path": "foundation/Persistence/src/EntityFramework/Elsa.Persistence.EntityFramework.csproj"
+          "id": "Elsa.Persistence.EntityFrameworkCore",
+          "path": "foundation/Persistence/src/EntityFrameworkCore/Elsa.Persistence.EntityFrameworkCore.csproj"
         },
         {
           "type": "internal",
@@ -22247,8 +22247,8 @@
         },
         {
           "type": "internal",
-          "id": "Elsa.Persistence.EntityFramework",
-          "path": "foundation/Persistence/src/EntityFramework/Elsa.Persistence.EntityFramework.csproj"
+          "id": "Elsa.Persistence.EntityFrameworkCore",
+          "path": "foundation/Persistence/src/EntityFrameworkCore/Elsa.Persistence.EntityFrameworkCore.csproj"
         },
         {
           "type": "external",
@@ -22366,8 +22366,8 @@
         },
         {
           "type": "internal",
-          "id": "Elsa.Persistence.EntityFramework",
-          "path": "foundation/Persistence/src/EntityFramework/Elsa.Persistence.EntityFramework.csproj"
+          "id": "Elsa.Persistence.EntityFrameworkCore",
+          "path": "foundation/Persistence/src/EntityFrameworkCore/Elsa.Persistence.EntityFrameworkCore.csproj"
         },
         {
           "type": "external",
@@ -23847,8 +23847,8 @@
       "edges": [
         {
           "type": "internal",
-          "id": "Elsa.Persistence.EntityFramework",
-          "path": "foundation/Persistence/src/EntityFramework/Elsa.Persistence.EntityFramework.csproj"
+          "id": "Elsa.Persistence.EntityFrameworkCore",
+          "path": "foundation/Persistence/src/EntityFrameworkCore/Elsa.Persistence.EntityFrameworkCore.csproj"
         },
         {
           "type": "internal",
@@ -24138,8 +24138,8 @@
       "edges": [
         {
           "type": "internal",
-          "id": "Elsa.Persistence.EntityFramework",
-          "path": "foundation/Persistence/src/EntityFramework/Elsa.Persistence.EntityFramework.csproj"
+          "id": "Elsa.Persistence.EntityFrameworkCore",
+          "path": "foundation/Persistence/src/EntityFrameworkCore/Elsa.Persistence.EntityFrameworkCore.csproj"
         },
         {
           "type": "internal",
@@ -24513,8 +24513,8 @@
         },
         {
           "type": "internal",
-          "id": "Elsa.Persistence.EntityFramework",
-          "path": "foundation/Persistence/src/EntityFramework/Elsa.Persistence.EntityFramework.csproj"
+          "id": "Elsa.Persistence.EntityFrameworkCore",
+          "path": "foundation/Persistence/src/EntityFrameworkCore/Elsa.Persistence.EntityFrameworkCore.csproj"
         },
         {
           "type": "internal",
@@ -25361,8 +25361,8 @@
         },
         {
           "type": "internal",
-          "id": "Elsa.Persistence.EntityFramework",
-          "path": "foundation/Persistence/src/EntityFramework/Elsa.Persistence.EntityFramework.csproj"
+          "id": "Elsa.Persistence.EntityFrameworkCore",
+          "path": "foundation/Persistence/src/EntityFrameworkCore/Elsa.Persistence.EntityFrameworkCore.csproj"
         },
         {
           "type": "internal",
@@ -26103,8 +26103,8 @@
         },
         {
           "type": "internal",
-          "id": "Elsa.Persistence.EntityFramework",
-          "path": "foundation/Persistence/src/EntityFramework/Elsa.Persistence.EntityFramework.csproj"
+          "id": "Elsa.Persistence.EntityFrameworkCore",
+          "path": "foundation/Persistence/src/EntityFrameworkCore/Elsa.Persistence.EntityFrameworkCore.csproj"
         },
         {
           "type": "internal",
@@ -26905,8 +26905,8 @@
       "edges": [
         {
           "type": "internal",
-          "id": "Elsa.Modularity.EntityFramework",
-          "path": "foundation/Modularity/src/EntityFramework/Elsa.Modularity.EntityFramework.csproj"
+          "id": "Elsa.Modularity.EntityFrameworkCore",
+          "path": "foundation/Modularity/src/EntityFrameworkCore/Elsa.Modularity.EntityFrameworkCore.csproj"
         },
         {
           "type": "internal",
@@ -27447,8 +27447,8 @@
         },
         {
           "type": "internal",
-          "id": "Elsa.Modularity.EntityFramework",
-          "path": "foundation/Modularity/src/EntityFramework/Elsa.Modularity.EntityFramework.csproj"
+          "id": "Elsa.Modularity.EntityFrameworkCore",
+          "path": "foundation/Modularity/src/EntityFrameworkCore/Elsa.Modularity.EntityFrameworkCore.csproj"
         },
         {
           "type": "internal",
@@ -28040,8 +28040,8 @@
         },
         {
           "type": "internal",
-          "id": "Elsa.Modularity.EntityFramework",
-          "path": "foundation/Modularity/src/EntityFramework/Elsa.Modularity.EntityFramework.csproj"
+          "id": "Elsa.Modularity.EntityFrameworkCore",
+          "path": "foundation/Modularity/src/EntityFrameworkCore/Elsa.Modularity.EntityFrameworkCore.csproj"
         },
         {
           "type": "internal",
