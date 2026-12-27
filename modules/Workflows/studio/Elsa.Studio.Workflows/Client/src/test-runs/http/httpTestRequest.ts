@@ -44,7 +44,8 @@ export async function getWorkflowHttpBasePath(context: StudioEndpointContext): P
 export function findPublishedHttpEndpoint(
   executable: WorkflowExecutableDetails,
   authoredActivityId: string,
-  inputSources: WorkflowExecutableInputSources
+  inputSources: WorkflowExecutableInputSources,
+  startsWorkflowOnly = false
 ): PublishedHttpEndpoint | null {
   const sourceReferenceId = executable.chosenReference?.sourceReferenceId;
   if (!sourceReferenceId
@@ -57,7 +58,12 @@ export function findPublishedHttpEndpoint(
 
   const node = findNode(executable.rootActivity, authoredActivityId);
   if (!node || !isHttpEndpointType(node.activityType)) {
+    if (startsWorkflowOnly) return null;
     throw new Error("This endpoint is not in the latest published workflow. Publish your changes, then try again.");
+  }
+
+  if (startsWorkflowOnly && String(readPublishedLiteral(node, "CanStartWorkflow", inputSources)).trim().toLowerCase() !== "true") {
+    return null;
   }
 
   const routeTemplate = readPublishedPath(node, inputSources);

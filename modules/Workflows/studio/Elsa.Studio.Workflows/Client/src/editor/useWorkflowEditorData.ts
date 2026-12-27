@@ -135,7 +135,10 @@ export function useWorkflowEditorData({ context, definitionId, documentAdapter, 
             .catch(() => null);
           versions.set(publication.versionId, version);
         }
-        return { slotName: slot.slotName, versionId: publication.versionId, version: await version, revision: slot.revision };
+        return {
+          slotName: slot.slotName, versionId: publication.versionId, version: await version, revision: slot.revision,
+          artifactId: publication.artifactId, sourceReferenceId: publication.sourceReferenceId
+        };
       }));
       update({ status: "active", slots, formerSlotNames });
     } catch (error) {

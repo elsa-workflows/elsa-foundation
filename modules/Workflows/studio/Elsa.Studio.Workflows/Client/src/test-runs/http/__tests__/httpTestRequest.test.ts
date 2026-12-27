@@ -1,4 +1,5 @@
 import { getExecutable } from "../../../runs/runtimeApi";
+import { resolveWorkflowHttpAddress } from "../workflowHttpAddress";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { StudioEndpointContext } from "@elsa-workflows/studio-sdk";
 import type { WorkflowExecutableDetails, WorkflowExecutableInputSources, WorkflowExecutableNode } from "../../../workflow-model/workflowTypes";
@@ -32,6 +33,36 @@ describe("published HTTP test request helpers", () => {
     const executable = executableWithEndpoint({ authoredActivityId: "published-endpoint", inputBindings: [] });
     expect(() => findPublishedHttpEndpoint(executable, "new-draft-endpoint", inputSources([])))
       .toThrow("This endpoint is not in the latest published workflow. Publish your changes, then try again.");
+  });
+
+  it("keeps an optional route placeholder in both the connected and public URL templates", async () => {
+    const context: StudioEndpointContext = {
+      baseUrl: "https://backend.example/tenant/",
+      http: { getJson: vi.fn().mockResolvedValueOnce({
+        capabilities: [{
+          id: capabilityIds.workflowHttpEndpoints,
+          contractVersion: "1",
+          links: [
+            { rel: "workflow-http-base", href: "workflows/http" },
+            { rel: "workflow-http-address", href: "_elsa/workflow-http-address" }
+          ]
+        }]
+      }).mockResolvedValueOnce({ publicBaseUrl: "https://gateway.example/hooks/" }) }
+    } as unknown as StudioEndpointContext;
+    await expect(resolveWorkflowHttpAddress(context, "/orders/{id?}/")).resolves.toEqual({
+      isTemplate: true, mount: "/tenant/workflows/http",
+      connectedUrl: "https://backend.example/tenant/workflows/http/orders/{id?}",
+      publicUrl: "https://gateway.example/hooks/orders/{id?}"
+    });
+  });
+
+  it("only exposes start URLs for the matching activity in the published snapshot", () => {
+    const executable = executableWithEndpoint({ authoredActivityId: "endpoint-1", inputBindings: [] });
+    const path = binding("Path", "/live/orders");
+    expect(findPublishedHttpEndpoint(executable, "endpoint-1", inputSources([path]), true)).toBeNull();
+    expect(findPublishedHttpEndpoint(executable, "new-draft-endpoint", inputSources([path]), true)).toBeNull();
+    const live = inputSources([path, binding("CanStartWorkflow", true)]);
+    expect(findPublishedHttpEndpoint(executable, "endpoint-1", live, true)?.routeTemplate).toBe("/live/orders");
   });
 
   it("reads Path and SupportedMethods from the published input-sources payload shape", () => {
