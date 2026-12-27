@@ -4,6 +4,7 @@ using System.Text.Json;
 using Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 using Elsa.Workflows.Engine.Model.WorkflowActors;
 using Microsoft.EntityFrameworkCore;
+using ActorCore = Elsa.Actors.Core;
 using Contract = Elsa.Workflows.Engine.Contracts;
 using PublicActor = Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor;
 using static Elsa.Workflows.Engine.TestSupport.NativeTerminalFixture;
@@ -27,7 +28,7 @@ internal static class ServerRootThenDeleteChecks
         var admission = new RootAdmission(Open, TimeSpan.FromHours(1));
         var tenant = EmbeddedTenant.Bind("then-delete");
         var reads = new RootReads(cold, await admission.OpenJournalCursorAsync(stop), 12);
-        Contract.ActorRef? protectedTarget = null;
+        ActorCore.ActorRef? protectedTarget = null;
         var allowTerminate = true;
         var allowDelete = false;
         var ingress = ProductStore.OpenIngress(Open, PublicActor.ActorType,
@@ -72,7 +73,7 @@ internal static class ServerRootThenDeleteChecks
         allowTerminate = true;
         var wrong = selected with { Header = selected.Header with { Ref = keep } };
         Check((await Then("remove", wrong)).Outcome == Contract.AdmissionOutcome.Refused &&
-            (await ingress.SendAsync(tenant, new Contract.Target.Ref(remove), "remove", Contract.Kinds.Terminate,
+            (await ingress.SendAsync(tenant, new Contract.Target.Ref(remove), "remove", ActorCore.Kinds.Terminate,
                 JsonSerializer.Serialize(new Contract.OperatorCommand(selected.Selection, ThenDelete: true)), cancellationToken: stop)).Outcome ==
                 Contract.AdmissionOutcome.Refused, "the command requires the exact running selection and target");
         Check((await Then("remove", selected)).Outcome == Contract.AdmissionOutcome.Accepted &&
@@ -98,7 +99,7 @@ internal static class ServerRootThenDeleteChecks
             Check((await Then("finished-remove", selectedBeforeFinish)).Outcome == Contract.AdmissionOutcome.Accepted,
                 "the earlier running selection still admits ThenDelete after the exact root finishes naturally");
             while (await reads.GetAsync(tenant, remove, stop) is not null ||
-                   await reads.GetAsync(tenant, keep, stop) is not { Header.Status: Contract.ActorStatus.Cancelled } ||
+                   await reads.GetAsync(tenant, keep, stop) is not { Header.Status: ActorCore.ActorStatus.Cancelled } ||
                    await reads.GetAsync(tenant, endsFirst, stop) is not null ||
                    await reads.GetAsync(tenant, finishesNaturally, stop) is not null)
                 await Next(owner);
@@ -178,7 +179,7 @@ internal static class ServerRootThenDeleteChecks
                 var after = await cold.ReadFirstRootAsync(tenant.Tenant, remove.Id, stop);
                 Check(stopped && after is { Status: InstanceStatus.Running, TerminalRevision: null, TerminalAt: null } &&
                     after.Revision == current.Revision && after.State == current.State &&
-                    (await reads.GetAsync(tenant, remove, stop))?.Header.Status == Contract.ActorStatus.Running &&
+                    (await reads.GetAsync(tenant, remove, stop))?.Header.Status == ActorCore.ActorStatus.Running &&
                     (await admission.ReadDueRootOperatorAsync(tenant.Tenant, remove.Id, stop)) == command &&
                     (await cold.ReadJournalOfAsync(0, current.Actor.Id, 0, stop)).SequenceEqual(history) &&
                     await db.Partitions.Select(partition => partition.Position).SingleAsync(stop) == lease.Position,
@@ -193,7 +194,7 @@ internal static class ServerRootThenDeleteChecks
             }
         }
 
-        async Task<Contract.ActorRef> Start(string id, string definition = "wait") =>
+        async Task<ActorCore.ActorRef> Start(string id, string definition = "wait") =>
             (await runtime.StartAsync(tenant, id, NativeExecutionModel.Start(definition), cancellationToken: stop)).Actor!.Value;
 
         ValueTask<Contract.Admission> Then(string id, Contract.ActorView at) =>
@@ -214,7 +215,7 @@ internal static class ServerRootThenDeleteChecks
             await owner.RunAsync(stop);
         }
 
-        async Task<EfStore.RootImage> Drive(IScopeActivation owner, Contract.ActorRef target, InstanceStatus status)
+        async Task<EfStore.RootImage> Drive(IScopeActivation owner, ActorCore.ActorRef target, InstanceStatus status)
         {
             while (true)
             {

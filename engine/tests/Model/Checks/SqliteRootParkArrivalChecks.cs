@@ -6,6 +6,7 @@ using Elsa.Workflows.Engine.Persistence.Sqlite;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
+using ActorCore = Elsa.Actors.Core;
 using Contract = Elsa.Workflows.Engine.Contracts;
 
 namespace Elsa.Workflows.Engine.Model.Checks;
@@ -95,12 +96,12 @@ internal static partial class SqliteHostLifetimeChecks
                 var path = Path.Combine(directory.FullName, "park.db");
                 var ordinaryIngress = await SqliteEmbeddedHosting.OpenFoundationAsync(path, fixture, cancellationToken: token);
                 var operatorIngress = await SqliteEmbeddedHosting.OpenFoundationWithOperatorsAsync(path, fixture,
-                    (caller, target, kind) => ReferenceEquals(caller, scope) && target == actor && kind == Contract.Kinds.Recover,
+                    (caller, target, kind) => ReferenceEquals(caller, scope) && target == actor && kind == ActorCore.Kinds.Recover,
                     cancellationToken: token);
                 var commandWire = Json.Write(new Contract.OperatorCommand(view.Selection!, ExpectedTarget: actor));
-                Require(await ordinaryIngress.SendAsync(scope, new Contract.Target.Ref(actor), "recover", Contract.Kinds.Recover, commandWire,
+                Require(await ordinaryIngress.SendAsync(scope, new Contract.Target.Ref(actor), "recover", ActorCore.Kinds.Recover, commandWire,
                         cancellationToken: token) is { Outcome: Contract.AdmissionOutcome.Refused } &&
-                    await operatorIngress.SendAsync(scope, new Contract.Target.Ref(actor), "recover", Contract.Kinds.Recover, commandWire,
+                    await operatorIngress.SendAsync(scope, new Contract.Target.Ref(actor), "recover", ActorCore.Kinds.Recover, commandWire,
                         cancellationToken: token) is { Outcome: Contract.AdmissionOutcome.Accepted },
                     "the shipped SQLite ingress requires host authorization for selected Recover");
                 rollback.Armed = true;
@@ -437,7 +438,7 @@ internal static partial class SqliteHostLifetimeChecks
                             AND NOT "Done" AND "KeptBy" IS NULL AND "Payload" = {payload}) AS "Value"
                         """).SingleAsync(token), "a cold owner settles the stale control with a negative due time and preserves the restored arrival");
 
-                async Task<(Contract.ActorRef Root, EfStore.RootImage Image)> StartInPartitionAsync(Worker owner, int home)
+                async Task<(ActorCore.ActorRef Root, EfStore.RootImage Image)> StartInPartitionAsync(Worker owner, int home)
                 {
                     for (var attempt = 0; attempt < 32; attempt++)
                     {
@@ -560,7 +561,7 @@ internal static partial class SqliteHostLifetimeChecks
                 throw new InvalidOperationException("The SQLite Park fixture could not take the partition.");
             }
 
-            async Task<EfStore.RootImage> DriveAsync(Worker worker, Contract.ActorRef reference, Func<EfStore.RootImage, bool> ready)
+            async Task<EfStore.RootImage> DriveAsync(Worker worker, ActorCore.ActorRef reference, Func<EfStore.RootImage, bool> ready)
             {
                 while (true)
                 {
@@ -605,7 +606,7 @@ internal static partial class SqliteHostLifetimeChecks
         }
     }
 
-    private sealed class SqliteArrivalActor(string type) : Contract.IActorType
+    private sealed class SqliteArrivalActor(string type) : ActorCore.IActorType
     {
         internal const string Withheld = """{"Withholds":true}""";
         internal const string CreatorFault = """{"CreatorFault":true}""";
@@ -625,19 +626,19 @@ internal static partial class SqliteHostLifetimeChecks
         internal int OrdinaryTurns { get; private set; }
         internal int HeldTurns { get; private set; }
         internal List<string> Order { get; } = [];
-        string Contract.IActorType.Type => type;
-        public bool Withholds(Contract.ActorHeader header) => header.TypeData == Withheld;
+        string ActorCore.IActorType.Type => type;
+        public bool Withholds(ActorCore.ActorHeader header) => header.TypeData == Withheld;
         internal string? RecordedJobArguments { get; set; }
 
-        public Contract.RestorePlan RestoreWaits(Contract.ActorHeader header, string state) => header.TypeData switch
+        public ActorCore.RestorePlan RestoreWaits(ActorCore.ActorHeader header, string state) => header.TypeData switch
         {
             RecordedPlan => new([], [new(RecordedJob, RecordedJobArguments)], []),
             LiveJobPlan => new([], [new(LiveJob, null)], []),
             _ => new([], [], [])
         };
-        public long TerminalGrowth(Contract.ActorHeader header, string state) => 0;
-        public bool ProtectsDeletion(Contract.ActorHeader header, string state, long now) => false;
-        public async ValueTask<object?> ExecuteJobAsync(Contract.IJob job, CancellationToken cancellationToken)
+        public long TerminalGrowth(ActorCore.ActorHeader header, string state) => 0;
+        public bool ProtectsDeletion(ActorCore.ActorHeader header, string state, long now) => false;
+        public async ValueTask<object?> ExecuteJobAsync(ActorCore.IJob job, CancellationToken cancellationToken)
         {
             if (job.Key == LiveJob)
             {
@@ -659,36 +660,36 @@ internal static partial class SqliteHostLifetimeChecks
             return "recorded";
         }
 
-        public ValueTask TurnAsync(Contract.IActorTurn turn, CancellationToken cancellationToken)
+        public ValueTask TurnAsync(ActorCore.IActorTurn turn, CancellationToken cancellationToken)
         {
             if (turn.Inbox is [{ Kind: "end-faulted" }])
             {
-                turn.End(Contract.ActorStatus.Faulted, "ordinary input ended the actor");
+                turn.End(ActorCore.ActorStatus.Faulted, "ordinary input ended the actor");
                 return ValueTask.CompletedTask;
             }
-            if (turn.Header.TypeData == LiveJobPlan && turn.Inbox is [{ Kind: Contract.Kinds.Terminate }])
-                turn.End(Contract.ActorStatus.Cancelled);
+            if (turn.Header.TypeData == LiveJobPlan && turn.Inbox is [{ Kind: ActorCore.Kinds.Terminate }])
+                turn.End(ActorCore.ActorStatus.Cancelled);
             if (turn.Inbox is [{ Kind: "issue-recorded" }])
                 turn.StartJob(RecordedJob, timeout: TimeSpan.FromMinutes(1));
             if (turn.Inbox is [{ Kind: "issue-live-job" }])
                 turn.StartJob(LiveJob, timeout: TimeSpan.FromMinutes(1));
-            if (turn.Header.TypeData == LiveJobPlan && turn.Inbox is [{ Kind: Contract.Kinds.JobFinished, Payload: { } outcome }])
+            if (turn.Header.TypeData == LiveJobPlan && turn.Inbox is [{ Kind: ActorCore.Kinds.JobFinished, Payload: { } outcome }])
             {
-                if (Json.Read<Contract.JobFinished>(outcome) is not { Key: LiveJob, Error: null, Result: "\"after-recover\"" })
+                if (Json.Read<ActorCore.JobFinished>(outcome) is not { Key: LiveJob, Error: null, Result: "\"after-recover\"" })
                     throw new InvalidOperationException("The recovered actor received an unexpected timed outcome.");
                 LiveResults++;
                 if (FaultLiveResult) throw new InvalidOperationException("the previously published result faulted during application");
-                turn.End(Contract.ActorStatus.Finished);
+                turn.End(ActorCore.ActorStatus.Finished);
                 return ValueTask.CompletedTask;
             }
-            if (turn.Header.TypeData == RecordedPlan && turn.Inbox is [{ Kind: Contract.Kinds.JobFinished }])
+            if (turn.Header.TypeData == RecordedPlan && turn.Inbox is [{ Kind: ActorCore.Kinds.JobFinished }])
             {
                 RecordedResults++;
                 throw new InvalidOperationException("recorded result handler fault");
             }
             if (turn.Inbox.Any(message => message.Kind is "fail" or "repark-fault" ||
-                message.Kind == Contract.Kinds.Start && turn.Header.TypeData == CreatorFault ||
-                message.Kind == Contract.Kinds.Terminate && turn.Header.TypeData == Withheld))
+                message.Kind == ActorCore.Kinds.Start && turn.Header.TypeData == CreatorFault ||
+                message.Kind == ActorCore.Kinds.Terminate && turn.Header.TypeData == Withheld))
                 throw new InvalidOperationException("park arrival fixture fault");
             OrdinaryTurns += turn.Inbox.Count(message => message.Kind == "ordinary");
             HeldTurns += turn.Inbox.Count(message => message.Kind == "held");

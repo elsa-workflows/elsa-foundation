@@ -3,6 +3,7 @@ using Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore;
 using Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.Entities;
 using Elsa.Workflows.Engine.Actors;
 using Microsoft.EntityFrameworkCore;
+using ActorCore = Elsa.Actors.Core;
 using Contract = Elsa.Workflows.Engine.Contracts;
 using StoredActor = Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.Entities.InstanceEntity;
 using StoredPartition = Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.Entities.PartitionEntity;
@@ -13,7 +14,7 @@ public sealed partial class EfStore
 {
     /// <summary>Whether a child that a workflow was about to start was deleted, or can never start any more.</summary>
     internal static async ValueTask<FoundationChildBirthProof> ConfirmRootChildBirthAsync(Func<EngineDb> create, Contract.BoundScope scope,
-        Contract.ActorRef child, string issuance, CancellationToken token)
+        ActorCore.ActorRef child, string issuance, CancellationToken token)
     {
         try
         {

@@ -1,7 +1,8 @@
 using Elsa.Workflows.Engine.Durable;
+using Elsa.Actors.Core;
 using Elsa.Workflows.Engine.Contracts;
 using Elsa.Workflows.Engine.Actors;
-using IActorType = Elsa.Workflows.Engine.Contracts.IActorType;
+using IActorType = Elsa.Actors.Core.IActorType;
 
 namespace Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 

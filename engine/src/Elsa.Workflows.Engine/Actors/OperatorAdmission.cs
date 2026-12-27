@@ -1,5 +1,6 @@
 using Elsa.Workflows.Engine.Durable;
 using Elsa.Workflows.Engine.Partitions;
+using ActorCore = Elsa.Actors.Core;
 using Contract = Elsa.Workflows.Engine.Contracts;
 using Kinds = Elsa.Workflows.Engine.Durable.Kinds;
 
@@ -116,11 +117,11 @@ internal sealed class OperatorAdmission(IOperatorStore store, TimeSpan deduplica
         var (id, header) = OperatorEnvelope.Encode(command, digest, root.Creation, ended, parked,
             parked is null ? null : windows.ParkMs, failedDelivery);
         await transaction.EnqueueAsync(new(id, partition, root.Id, command.Kind, header, Payload: null, command.Due ?? 0, until, command.Reply?.Address), token);
-        return new(Contract.AdmissionOutcome.Accepted, new Contract.ActorRef(command.Reference));
+        return new(Contract.AdmissionOutcome.Accepted, new ActorCore.ActorRef(command.Reference));
 
         Contract.Admission Repeat(string reference) =>
             reference != command.Reference && (command.ExactTarget || command.Selection is not null) ? stale
-                : new(Contract.AdmissionOutcome.Duplicate, new Contract.ActorRef(reference));
+                : new(Contract.AdmissionOutcome.Duplicate, new ActorCore.ActorRef(reference));
 
         async Task<bool> FitsAsync()
         {

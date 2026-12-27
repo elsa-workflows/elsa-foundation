@@ -1,4 +1,5 @@
 using Elsa.Workflows.Engine.Persistence.InMemory;
+using ActorCore = Elsa.Actors.Core;
 using Contract = Elsa.Workflows.Engine.Contracts;
 
 namespace Elsa.Workflows.Engine.Simulation;
@@ -112,7 +113,7 @@ internal static class EventRequestChecks
         var sameSpelling = await bound.RequestAsync(scope, eventTarget, "typed-request", "typed", null, options);
         check(sameSpelling.Error == "no waiter" && !store.FoundationEvents.ContainsKey(("acme_typed", "typed-request")),
             "an unbound wait with the same spelling cannot receive a tenant-bound request");
-        await bound.SetStartAsync(scope, "typed", "scoped", new Contract.StartSpec("event-probe", "event"));
+        await bound.SetStartAsync(scope, "typed", "scoped", new ActorCore.StartSpec("event-probe", "event"));
         var boundAnswer = bound.RequestAsync(scope, eventTarget, "typed-request", "typed", null, options).AsTask();
         await Pump();
         check((await boundAnswer.WaitAsync(TimeSpan.FromSeconds(2))) is { Channel: "event-output", Item: "typed" },

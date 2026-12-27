@@ -1,4 +1,5 @@
 using Elsa.Workflows.Engine.Actors;
+using ActorCore = Elsa.Actors.Core;
 using Contract = Elsa.Workflows.Engine.Contracts;
 
 namespace Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
@@ -107,7 +108,7 @@ internal sealed partial class RootAdmission
     internal Task<(EventStartTarget? Pending, string? Settled)> ReadEventStartAsync(string tenant, string target, CancellationToken token) =>
         _store.RunAsync((store, ct) => RootEventStarts.ReadWorkAsync(store, tenant, target, ct), token, readOnly: true);
 
-    internal Task<Contract.Admission> AdmitEventStartAsync(string tenant, string target, Func<EventStartTarget, Contract.StartSpec> start,
+    internal Task<Contract.Admission> AdmitEventStartAsync(string tenant, string target, Func<EventStartTarget, ActorCore.StartSpec> start,
         ProtectRootStartAsync protect, CancellationToken caller) => new ProtectedRootAdmission(_store, deduplicationWindow, pressure)
         .AdmitEventAsync(tenant, target, start, token => ReadEventStartAsync(tenant, target, token), protect, caller);
 

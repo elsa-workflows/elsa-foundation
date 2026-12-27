@@ -1,4 +1,5 @@
 using Elsa.Workflows.Engine.Persistence.InMemory;
+using ActorCore = Elsa.Actors.Core;
 using Contract = Elsa.Workflows.Engine.Contracts;
 
 namespace Elsa.Workflows.Engine.Simulation;
@@ -21,11 +22,11 @@ internal static class ParkCoverageBudgetChecks
         var scope = ContractScopes.Bind("coverage-budget");
         var probe = new Probe();
         var edge = new InMemoryIngress(store, new Requests("coverage-budget"), "coverage-budget",
-            (_, kind) => kind is Contract.Kinds.Recover or Contract.Kinds.Terminate);
+            (_, kind) => kind is ActorCore.Kinds.Recover or ActorCore.Kinds.Terminate);
         await using var worker = new Worker("coverage-budget", 0, store, new ActorAdapter(store, probe),
             new WorkerOptions { Monotonic = () => 0 });
         await using var owner = (await new DurableHost([worker]).ActivateAsync(0))!;
-        var birth = await edge.SendAsync(scope, new Contract.Target.Start(new(probe.Type, "recipe")), "birth", Contract.Kinds.Start);
+        var birth = await edge.SendAsync(scope, new Contract.Target.Start(new(probe.Type, "recipe")), "birth", ActorCore.Kinds.Start);
         var target = new Contract.Target.Ref(birth.Actor!.Value);
         for (var i = 0; i < 8; i++)
         {
@@ -44,7 +45,7 @@ internal static class ParkCoverageBudgetChecks
         var selected = (await new ActorList(store, 10).GetAsync(scope, target.Actor))!.Selection!;
         var payload = Json.Write(new Contract.OperatorCommand(selected));
         probe.PlanCount++;
-        await Send("above-bound", Contract.Kinds.Recover, payload);
+        await Send("above-bound", ActorCore.Kinds.Recover, payload);
         await Step();
         var bounded = parked.Park is not null && Read().Row == parked.Row && store.Subscriptions.Count == 0 &&
             store.ReadCatchUpCoverageCount(creation) == 0 && PendingCatchUps().Length == 0;
@@ -52,7 +53,7 @@ internal static class ParkCoverageBudgetChecks
         if (!bounded) return;
 
         probe.PlanCount--;
-        await Send("at-bound", Contract.Kinds.Recover, payload);
+        await Send("at-bound", ActorCore.Kinds.Recover, payload);
         await Step();
         var registrations = store.Subscriptions.Select(row => row.FoundationIncarnation).ToHashSet();
         var catchUps = PendingCatchUps();
@@ -81,7 +82,7 @@ internal static class ParkCoverageBudgetChecks
             await Step();
             check(store.Subscriptions.Count == Registrations - 1 && store.ReadCatchUpCoverageCount(creation) == Registrations - 1,
                 "OA-1 one unsubscribe removes exactly one pending coverage entry");
-            await Send("terminate", Contract.Kinds.Terminate);
+            await Send("terminate", ActorCore.Kinds.Terminate);
         }
         else await Send("another-park", "fault");
         await Step();
@@ -108,18 +109,18 @@ internal static class ParkCoverageBudgetChecks
 
     private static string Key(int index) => $"k-{index:D4}-".PadRight(FoundationMetadataLimits.NameBytes, 'k');
 
-    private sealed class Probe : Contract.IActorType
+    private sealed class Probe : ActorCore.IActorType
     {
         public string Type => "coverage-budget";
         internal int PlanCount = Registrations;
         internal int Repeats;
 
-        public ValueTask TurnAsync(Contract.IActorTurn turn, CancellationToken cancellationToken)
+        public ValueTask TurnAsync(ActorCore.IActorTurn turn, CancellationToken cancellationToken)
         {
             foreach (var input in turn.Inbox)
                 switch (input.Kind)
                 {
-                    case Contract.Kinds.Start:
+                    case ActorCore.Kinds.Start:
                         for (var i = 0; i < Registrations; i++) turn.Subscribe(Key(i), Wait, keep: true);
                         break;
                     case "fault":
@@ -131,19 +132,19 @@ internal static class ParkCoverageBudgetChecks
                     case "unsubscribe":
                         turn.Unsubscribe(Key(0), Wait);
                         break;
-                    case Contract.Kinds.Terminate:
-                        turn.End(Contract.ActorStatus.Cancelled);
+                    case ActorCore.Kinds.Terminate:
+                        turn.End(ActorCore.ActorStatus.Cancelled);
                         break;
                 }
             turn.State = "{}";
             return ValueTask.CompletedTask;
         }
 
-        public ValueTask<object?> ExecuteJobAsync(Contract.IJob job, CancellationToken cancellationToken) => new((object?)null);
-        public Contract.RestorePlan RestoreWaits(Contract.ActorHeader header, string state) =>
-            new([], [], Enumerable.Range(0, PlanCount).Select(index => new Contract.SubscriptionSpec(Key(index), Wait, Keep: true)).ToArray());
-        public bool Withholds(Contract.ActorHeader header) => false;
-        public long TerminalGrowth(Contract.ActorHeader header, string state) => 0;
-        public bool ProtectsDeletion(Contract.ActorHeader header, string state, long now) => false;
+        public ValueTask<object?> ExecuteJobAsync(ActorCore.IJob job, CancellationToken cancellationToken) => new((object?)null);
+        public ActorCore.RestorePlan RestoreWaits(ActorCore.ActorHeader header, string state) =>
+            new([], [], Enumerable.Range(0, PlanCount).Select(index => new ActorCore.SubscriptionSpec(Key(index), Wait, Keep: true)).ToArray());
+        public bool Withholds(ActorCore.ActorHeader header) => false;
+        public long TerminalGrowth(ActorCore.ActorHeader header, string state) => 0;
+        public bool ProtectsDeletion(ActorCore.ActorHeader header, string state, long now) => false;
     }
 }

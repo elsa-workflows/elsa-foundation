@@ -17,6 +17,7 @@
       "engine/tests/Runtime/Fixtures/StandaloneTriggerConsumer/IndependentTriggers.Consumer.csproj",
       "engine/tests/Runtime/Scheduling/Tests/Elsa.Workflows.Runtime.Scheduling.Tests.csproj",
       "engine/tests/Runtime/Tests/Elsa.Workflows.Runtime.Tests.csproj",
+      "foundation/Actors/src/Core/Elsa.Actors.Core.csproj",
       "foundation/Api/src/AspNetCore/Elsa.Api.AspNetCore.csproj",
       "foundation/Api/src/Capabilities/Core/Elsa.Api.Capabilities.Core.csproj",
       "foundation/Api/src/Capabilities/Elsa.Api.Capabilities/Elsa.Api.Capabilities.csproj",

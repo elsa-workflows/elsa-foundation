@@ -2,6 +2,7 @@ using System.Text.Json;
 using Elsa.Workflows.Engine.TestSupport;
 using Elsa.Workflows.Engine.Durable;
 using Microsoft.EntityFrameworkCore;
+using ActorCore = Elsa.Actors.Core;
 using Contract = Elsa.Workflows.Engine.Contracts;
 
 namespace Elsa.Workflows.Engine.Model.Checks;
@@ -20,10 +21,10 @@ internal static partial class EngineAuthoredEventChecks
             var (open, ingress, reads, owner, _, restart) = await OpenAsync(model, provider,
                 Path.Combine(directory.FullName, "store.db"), token, protectsStarts: true,
                 deduplicationWindow: TimeSpan.FromSeconds(5),
-                authorizeOperator: (called, _, kind) => called == scope && kind == Contract.Kinds.Recover);
+                authorizeOperator: (called, _, kind) => called == scope && kind == ActorCore.Kinds.Recover);
             await using var first = owner;
             var started = await ingress.SendAsync(scope, new Contract.Target.Start(new(model.Type, "public-park-fixture", null)),
-                "start", Contract.Kinds.Start, null, cancellationToken: token);
+                "start", ActorCore.Kinds.Start, null, cancellationToken: token);
             var actor = started.Actor ?? throw new InvalidOperationException($"Fixture start was refused: {started}");
             var target = new Contract.Target.Ref(actor);
             var topic = new Contract.Target.Event(FailedPublicEventActor.Topic);
@@ -42,7 +43,7 @@ internal static partial class EngineAuthoredEventChecks
             await UntilAsync(async () =>
             {
                 parked = await reads.GetAsync(scope, actor, token);
-                return parked is { Header.Status: Contract.ActorStatus.Faulted, Park: not null };
+                return parked is { Header.Status: ActorCore.ActorStatus.Faulted, Park: not null };
             });
 
             await first.DisposeAsync();
@@ -54,10 +55,10 @@ internal static partial class EngineAuthoredEventChecks
                     "the selected Park still offers the exact public event after owner replacement");
                 var resume = JsonSerializer.Serialize(new Contract.OperatorCommand(selection,
                     retry ? Contract.RecoverMode.Retry : Contract.RecoverMode.Resume, ExpectedTarget: actor));
-                Check((await ingress.SendAsync(scope, target, "operator", Contract.Kinds.Recover, resume, cancellationToken: token)).Outcome ==
+                Check((await ingress.SendAsync(scope, target, "operator", ActorCore.Kinds.Recover, resume, cancellationToken: token)).Outcome ==
                     Contract.AdmissionOutcome.Accepted, "the owner admits the chosen recovery mode");
                 await UntilAsync(async () => await reads.GetAsync(scope, actor, token) is
-                    { Header.Status: Contract.ActorStatus.Running, Park: null } view &&
+                    { Header.Status: ActorCore.ActorStatus.Running, Park: null } view &&
                     (!retry || view.Header.TypeData == "original"));
                 if (retry)
                 {
@@ -90,7 +91,7 @@ internal static partial class EngineAuthoredEventChecks
             {
                 var current = await reads.GetAsync(scope, actor, token);
                 if (current?.Park is not null) throw new InvalidOperationException("The selected callback ran again after Resume.");
-                return current is { Header.Status: Contract.ActorStatus.Finished, Header.TypeData: "next" };
+                return current is { Header.Status: ActorCore.ActorStatus.Finished, Header.TypeData: "next" };
             });
             Check(model.FailedInvocations == 1, "Resume suppresses the failed event after reopening and dedup expiry");
             return 0;
@@ -103,7 +104,7 @@ internal static partial class EngineAuthoredEventChecks
         finally { directory.Delete(recursive: true); }
     }
 
-    private sealed class FailedPublicEventActor : Contract.IActorType
+    private sealed class FailedPublicEventActor : ActorCore.IActorType
     {
         internal const string Topic = "recovery-events";
         internal const string FailedId = "failed-business-event";
@@ -115,13 +116,13 @@ internal static partial class EngineAuthoredEventChecks
         internal int FailedInvocations => Volatile.Read(ref failedInvocations);
         internal void Repair() => Volatile.Write(ref repaired, 1);
         public string Type => "public-park-recovery";
-        public bool Withholds(Contract.ActorHeader header) => false;
+        public bool Withholds(ActorCore.ActorHeader header) => false;
 
-        public ValueTask TurnAsync(Contract.IActorTurn turn, CancellationToken token)
+        public ValueTask TurnAsync(ActorCore.IActorTurn turn, CancellationToken token)
         {
             foreach (var delivery in turn.Inbox)
             {
-                if (delivery.Kind == Contract.Kinds.Start)
+                if (delivery.Kind == ActorCore.Kinds.Start)
                 {
                     turn.State = "{}";
                     turn.Subscribe(Topic, Wait, keep: true);
@@ -139,16 +140,16 @@ internal static partial class EngineAuthoredEventChecks
                 if (delivery.Event is { Wait: Wait, Id: "next" })
                 {
                     turn.SetHeader("next", turn.Header.Labels);
-                    turn.End(Contract.ActorStatus.Finished);
+                    turn.End(ActorCore.ActorStatus.Finished);
                 }
             }
             return ValueTask.CompletedTask;
         }
 
-        public ValueTask<object?> ExecuteJobAsync(Contract.IJob job, CancellationToken token) => throw new NotSupportedException();
-        public Contract.RestorePlan RestoreWaits(Contract.ActorHeader header, string state) =>
+        public ValueTask<object?> ExecuteJobAsync(ActorCore.IJob job, CancellationToken token) => throw new NotSupportedException();
+        public ActorCore.RestorePlan RestoreWaits(ActorCore.ActorHeader header, string state) =>
             new([], [], [new(Topic, Wait, Keep: true)]);
-        public long TerminalGrowth(Contract.ActorHeader header, string state) => 0;
-        public bool ProtectsDeletion(Contract.ActorHeader header, string state, long now) => false;
+        public long TerminalGrowth(ActorCore.ActorHeader header, string state) => 0;
+        public bool ProtectsDeletion(ActorCore.ActorHeader header, string state, long now) => false;
     }
 }

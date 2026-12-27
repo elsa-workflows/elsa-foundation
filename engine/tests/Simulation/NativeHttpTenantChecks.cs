@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Logging;
+using ActorCore = Elsa.Actors.Core;
 using Contract = Elsa.Workflows.Engine.Contracts;
 using PublicWorkflow = Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor;
 
@@ -66,10 +67,10 @@ internal static partial class NativeHttpEdgeChecks
             using var redStart = await PostAsync("red.fixture", "begin");
             Require(blueStart.StatusCode == HttpStatusCode.Created && redStart.StatusCode == HttpStatusCode.Created,
                 "Two host-resolved tenants start on the same route through a separate logical owner.");
-            var original = new Dictionary<string, (Contract.ActorRef Actor, Contract.PageToken? Cursor)>();
+            var original = new Dictionary<string, (ActorCore.ActorRef Actor, Contract.PageToken? Cursor)>();
             foreach (var (host, scope) in scopes)
             {
-                var actor = (await reads.ListAsync(scope, new(Status: Contract.ActorStatus.Running), cancellationToken: token))
+                var actor = (await reads.ListAsync(scope, new(Status: ActorCore.ActorStatus.Running), cancellationToken: token))
                     .Items.Single().Header.Ref;
                 var born = await reads.TailAsync(scope, actor, cancellationToken: token);
                 Require(born.Next is not null && born.Items.Count > 0 && born.Items.All(entry => entry.Revision == 1),
@@ -106,7 +107,7 @@ internal static partial class NativeHttpEdgeChecks
             {
                 var (actor, cursor) = original[host];
                 var terminal = await reads.TailAsync(scope, actor, cursor, token);
-                Require(await reads.GetAsync(scope, actor, token) is { Header.Status: Contract.ActorStatus.Finished } &&
+                Require(await reads.GetAsync(scope, actor, token) is { Header.Status: ActorCore.ActorStatus.Finished } &&
                     terminal.Next is not null && terminal.Items.Count > 0 && terminal.Items.All(entry => entry.Revision == 2) &&
                     (await reads.TailAsync(scope, actor, terminal.Next, token)).Items.Count == 0,
                     $"The owner commits {scope.Tenant}'s approval once.");

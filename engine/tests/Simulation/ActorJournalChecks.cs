@@ -1,4 +1,5 @@
 using Elsa.Workflows.Engine.Persistence.InMemory;
+using ActorCore = Elsa.Actors.Core;
 using Contract = Elsa.Workflows.Engine.Contracts;
 
 namespace Elsa.Workflows.Engine.Simulation;
@@ -55,7 +56,7 @@ internal static class ActorJournalChecks
             (await reader.TailAsync(scope, second)) is { Items: [{ Revision: 1, Entry: "\"second-a\"" }], Next: not null },
             "retirement and reuse keep the old journal and delete receipt out of the new life");
 
-        Contract.ActorRef Admit(InstanceRef address, long generation, string id)
+        ActorCore.ActorRef Admit(InstanceRef address, long generation, string id)
         {
             var spec = new StartSpec("journal", id, Creation: new(generation, generation - 1, id));
             var reference = store.AdmitFoundationStart(scope.Tenant,

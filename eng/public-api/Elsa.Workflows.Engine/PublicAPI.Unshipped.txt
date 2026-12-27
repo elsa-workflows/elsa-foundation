@@ -1,14 +1,14 @@
 #nullable enable
 Elsa.Workflows.Engine.Actors.AuthoredStandaloneEvent
 Elsa.Workflows.Engine.Actors.AuthoredStandaloneEvent.<Clone>$() -> Elsa.Workflows.Engine.Actors.AuthoredStandaloneEvent!
-Elsa.Workflows.Engine.Actors.AuthoredStandaloneEvent.AuthoredStandaloneEvent(string! occurrence, Elsa.Workflows.Engine.Contracts.ActorRef publisher, string! eventName, string? payload, long committedAt, string! transferFingerprint) -> void
+Elsa.Workflows.Engine.Actors.AuthoredStandaloneEvent.AuthoredStandaloneEvent(string! occurrence, Elsa.Actors.Core.ActorRef publisher, string! eventName, string? payload, long committedAt, string! transferFingerprint) -> void
 Elsa.Workflows.Engine.Actors.AuthoredStandaloneEvent.CommittedAt.get -> long
 Elsa.Workflows.Engine.Actors.AuthoredStandaloneEvent.Cursor.get -> Elsa.Workflows.Engine.Actors.AuthoredStandaloneEventCursor!
 Elsa.Workflows.Engine.Actors.AuthoredStandaloneEvent.Equals(Elsa.Workflows.Engine.Actors.AuthoredStandaloneEvent? other) -> bool
 Elsa.Workflows.Engine.Actors.AuthoredStandaloneEvent.EventName.get -> string!
 Elsa.Workflows.Engine.Actors.AuthoredStandaloneEvent.Occurrence.get -> string!
 Elsa.Workflows.Engine.Actors.AuthoredStandaloneEvent.Payload.get -> string?
-Elsa.Workflows.Engine.Actors.AuthoredStandaloneEvent.Publisher.get -> Elsa.Workflows.Engine.Contracts.ActorRef
+Elsa.Workflows.Engine.Actors.AuthoredStandaloneEvent.Publisher.get -> Elsa.Actors.Core.ActorRef
 Elsa.Workflows.Engine.Actors.AuthoredStandaloneEvent.TransferFingerprint.get -> string!
 Elsa.Workflows.Engine.Actors.AuthoredStandaloneEventCursor
 Elsa.Workflows.Engine.Actors.AuthoredStandaloneEventCursor.AuthoredStandaloneEventCursor(long committedAt, string! occurrence) -> void
@@ -21,12 +21,12 @@ Elsa.Workflows.Engine.Actors.ChildBirthProtectionOutcome.Retry = 0 -> Elsa.Workf
 Elsa.Workflows.Engine.Actors.ChildBirthProtectionOutcome.Stale = 2 -> Elsa.Workflows.Engine.Actors.ChildBirthProtectionOutcome
 Elsa.Workflows.Engine.Actors.EngineOwnerSettings
 Elsa.Workflows.Engine.Actors.EngineOwnerSettings.<Clone>$() -> Elsa.Workflows.Engine.Actors.EngineOwnerSettings!
-Elsa.Workflows.Engine.Actors.EngineOwnerSettings.Actor.get -> Elsa.Workflows.Engine.Contracts.IActorType!
+Elsa.Workflows.Engine.Actors.EngineOwnerSettings.Actor.get -> Elsa.Actors.Core.IActorType!
 Elsa.Workflows.Engine.Actors.EngineOwnerSettings.Actor.init -> void
-Elsa.Workflows.Engine.Actors.EngineOwnerSettings.Deconstruct(out Elsa.Workflows.Engine.Contracts.IActorType! Actor, out Elsa.Workflows.Engine.Contracts.IActorType? Schedule, out Elsa.Workflows.Engine.Actors.ProtectChildBirthsAsync! ProtectChildBirths, out Elsa.Workflows.Engine.Actors.InlineRootRequests! InlineStarts, out System.Action<string!>! EndProcess, out Microsoft.Extensions.Logging.ILoggerFactory! Logs, out Elsa.Workflows.Engine.Durable.JobWorkerSettings! Jobs) -> void
+Elsa.Workflows.Engine.Actors.EngineOwnerSettings.Deconstruct(out Elsa.Actors.Core.IActorType! Actor, out Elsa.Actors.Core.IActorType? Schedule, out Elsa.Workflows.Engine.Actors.ProtectChildBirthsAsync! ProtectChildBirths, out Elsa.Workflows.Engine.Actors.InlineRootRequests! InlineStarts, out System.Action<string!>! EndProcess, out Microsoft.Extensions.Logging.ILoggerFactory! Logs, out Elsa.Workflows.Engine.Durable.JobWorkerSettings! Jobs) -> void
 Elsa.Workflows.Engine.Actors.EngineOwnerSettings.EndProcess.get -> System.Action<string!>!
 Elsa.Workflows.Engine.Actors.EngineOwnerSettings.EndProcess.init -> void
-Elsa.Workflows.Engine.Actors.EngineOwnerSettings.EngineOwnerSettings(Elsa.Workflows.Engine.Contracts.IActorType! Actor, Elsa.Workflows.Engine.Contracts.IActorType? Schedule, Elsa.Workflows.Engine.Actors.ProtectChildBirthsAsync! ProtectChildBirths, Elsa.Workflows.Engine.Actors.InlineRootRequests! InlineStarts, System.Action<string!>! EndProcess, Microsoft.Extensions.Logging.ILoggerFactory! Logs, Elsa.Workflows.Engine.Durable.JobWorkerSettings! Jobs) -> void
+Elsa.Workflows.Engine.Actors.EngineOwnerSettings.EngineOwnerSettings(Elsa.Actors.Core.IActorType! Actor, Elsa.Actors.Core.IActorType? Schedule, Elsa.Workflows.Engine.Actors.ProtectChildBirthsAsync! ProtectChildBirths, Elsa.Workflows.Engine.Actors.InlineRootRequests! InlineStarts, System.Action<string!>! EndProcess, Microsoft.Extensions.Logging.ILoggerFactory! Logs, Elsa.Workflows.Engine.Durable.JobWorkerSettings! Jobs) -> void
 Elsa.Workflows.Engine.Actors.EngineOwnerSettings.Equals(Elsa.Workflows.Engine.Actors.EngineOwnerSettings? other) -> bool
 Elsa.Workflows.Engine.Actors.EngineOwnerSettings.InlineStarts.get -> Elsa.Workflows.Engine.Actors.InlineRootRequests!
 Elsa.Workflows.Engine.Actors.EngineOwnerSettings.InlineStarts.init -> void
@@ -36,7 +36,7 @@ Elsa.Workflows.Engine.Actors.EngineOwnerSettings.Logs.get -> Microsoft.Extension
 Elsa.Workflows.Engine.Actors.EngineOwnerSettings.Logs.init -> void
 Elsa.Workflows.Engine.Actors.EngineOwnerSettings.ProtectChildBirths.get -> Elsa.Workflows.Engine.Actors.ProtectChildBirthsAsync!
 Elsa.Workflows.Engine.Actors.EngineOwnerSettings.ProtectChildBirths.init -> void
-Elsa.Workflows.Engine.Actors.EngineOwnerSettings.Schedule.get -> Elsa.Workflows.Engine.Contracts.IActorType?
+Elsa.Workflows.Engine.Actors.EngineOwnerSettings.Schedule.get -> Elsa.Actors.Core.IActorType?
 Elsa.Workflows.Engine.Actors.EngineOwnerSettings.Schedule.init -> void
 Elsa.Workflows.Engine.Actors.EngineStoreAccess
 Elsa.Workflows.Engine.Actors.EngineStoreAccess.<Clone>$() -> Elsa.Workflows.Engine.Actors.EngineStoreAccess!
@@ -75,9 +75,9 @@ Elsa.Workflows.Engine.Actors.EventStartRegistration.ActivationId.get -> string!
 Elsa.Workflows.Engine.Actors.EventStartRegistration.ActivationId.init -> void
 Elsa.Workflows.Engine.Actors.EventStartRegistration.ArtifactId.get -> string!
 Elsa.Workflows.Engine.Actors.EventStartRegistration.ArtifactId.init -> void
-Elsa.Workflows.Engine.Actors.EventStartRegistration.Deconstruct(out string! Node, out string! Key, out string! ActivationId, out string! SourceReferenceId, out string! ArtifactId, out string! ExecutableSelection, out Elsa.Workflows.Engine.Contracts.StartSpec! Template) -> void
+Elsa.Workflows.Engine.Actors.EventStartRegistration.Deconstruct(out string! Node, out string! Key, out string! ActivationId, out string! SourceReferenceId, out string! ArtifactId, out string! ExecutableSelection, out Elsa.Actors.Core.StartSpec! Template) -> void
 Elsa.Workflows.Engine.Actors.EventStartRegistration.Equals(Elsa.Workflows.Engine.Actors.EventStartRegistration? other) -> bool
-Elsa.Workflows.Engine.Actors.EventStartRegistration.EventStartRegistration(string! Node, string! Key, string! ActivationId, string! SourceReferenceId, string! ArtifactId, string! ExecutableSelection, Elsa.Workflows.Engine.Contracts.StartSpec! Template) -> void
+Elsa.Workflows.Engine.Actors.EventStartRegistration.EventStartRegistration(string! Node, string! Key, string! ActivationId, string! SourceReferenceId, string! ArtifactId, string! ExecutableSelection, Elsa.Actors.Core.StartSpec! Template) -> void
 Elsa.Workflows.Engine.Actors.EventStartRegistration.ExecutableSelection.get -> string!
 Elsa.Workflows.Engine.Actors.EventStartRegistration.ExecutableSelection.init -> void
 Elsa.Workflows.Engine.Actors.EventStartRegistration.Key.get -> string!
@@ -88,7 +88,7 @@ Elsa.Workflows.Engine.Actors.EventStartRegistration.Node.get -> string!
 Elsa.Workflows.Engine.Actors.EventStartRegistration.Node.init -> void
 Elsa.Workflows.Engine.Actors.EventStartRegistration.SourceReferenceId.get -> string!
 Elsa.Workflows.Engine.Actors.EventStartRegistration.SourceReferenceId.init -> void
-Elsa.Workflows.Engine.Actors.EventStartRegistration.Template.get -> Elsa.Workflows.Engine.Contracts.StartSpec!
+Elsa.Workflows.Engine.Actors.EventStartRegistration.Template.get -> Elsa.Actors.Core.StartSpec!
 Elsa.Workflows.Engine.Actors.EventStartRegistration.Template.init -> void
 Elsa.Workflows.Engine.Actors.EventStartScanItem
 Elsa.Workflows.Engine.Actors.EventStartScanItem.<Clone>$() -> Elsa.Workflows.Engine.Actors.EventStartScanItem!
@@ -128,14 +128,14 @@ Elsa.Workflows.Engine.Actors.IAuthoredStandaloneEventOutbox
 Elsa.Workflows.Engine.Actors.IAuthoredStandaloneEventOutbox.AcknowledgeAsync(string! occurrence, string! transferFingerprint, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<bool>
 Elsa.Workflows.Engine.Actors.IAuthoredStandaloneEventOutbox.ReadAsync(Elsa.Workflows.Engine.Actors.AuthoredStandaloneEventCursor? after = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Engine.Actors.AuthoredStandaloneEvent!>!>
 Elsa.Workflows.Engine.Actors.ICommittedRootStateReads
-Elsa.Workflows.Engine.Actors.ICommittedRootStateReads.ReadCommittedStateAsync(Elsa.Workflows.Engine.Contracts.BoundScope! scope, Elsa.Workflows.Engine.Contracts.ActorRef actor, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<(string! TypeData, string? State, Elsa.Workflows.Engine.Contracts.ActorStatus Status)?>
+Elsa.Workflows.Engine.Actors.ICommittedRootStateReads.ReadCommittedStateAsync(Elsa.Workflows.Engine.Contracts.BoundScope! scope, Elsa.Actors.Core.ActorRef actor, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<(string! TypeData, string? State, Elsa.Actors.Core.ActorStatus Status)?>
 Elsa.Workflows.Engine.Actors.IEngineOwner
 Elsa.Workflows.Engine.Actors.IEngineOwner.RunJobAsync(string! reference, System.Threading.CancellationToken abandon) -> System.Threading.Tasks.Task!
 Elsa.Workflows.Engine.Actors.IEngineStoreProvider
 Elsa.Workflows.Engine.Actors.IEngineStoreProvider.Create(Elsa.Workflows.Engine.Actors.EngineStoreHost! host) -> Elsa.Workflows.Engine.Actors.IEngineStore!
 Elsa.Workflows.Engine.Actors.IEngineStoreProvider.Name.get -> string!
 Elsa.Workflows.Engine.Actors.IEventStartAdmissions
-Elsa.Workflows.Engine.Actors.IEventStartAdmissions.AdmitAsync(string! target, System.Func<Elsa.Workflows.Engine.Actors.EventStartTarget!, Elsa.Workflows.Engine.Contracts.StartSpec!>! start, Elsa.Workflows.Engine.Actors.ProtectRootStartAsync! protect, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<Elsa.Workflows.Engine.Contracts.Admission!>!
+Elsa.Workflows.Engine.Actors.IEventStartAdmissions.AdmitAsync(string! target, System.Func<Elsa.Workflows.Engine.Actors.EventStartTarget!, Elsa.Actors.Core.StartSpec!>! start, Elsa.Workflows.Engine.Actors.ProtectRootStartAsync! protect, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<Elsa.Workflows.Engine.Contracts.Admission!>!
 Elsa.Workflows.Engine.Actors.IEventStartAdmissions.ApplyAsync(string! slot, long revision, System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Engine.Actors.EventStartRegistration!>! registrations, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<Elsa.Workflows.Engine.Actors.EventRegistrationResult>!
 Elsa.Workflows.Engine.Actors.IEventStartAdmissions.ConfirmDrainedAsync(string! slot, long revision, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<bool>!
 Elsa.Workflows.Engine.Actors.IEventStartAdmissions.ListAsync(string? after, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Engine.Actors.EventStartTarget!>!>!
@@ -146,11 +146,11 @@ Elsa.Workflows.Engine.Actors.IOrderedEventStartAdmissions.ReadPendingTailAsync(S
 Elsa.Workflows.Engine.Actors.IPreparedRootStartHandoff
 Elsa.Workflows.Engine.Actors.IPreparedRootStartHandoff.DeliverWaitsAsync(string! operation, string! sourceDigest, System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Engine.Actors.PreparedWaitDelivery!>! deliveries, bool allowNew, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Workflows.Engine.Actors.PreparedWaitReceipt!>
 Elsa.Workflows.Engine.Actors.IPreparedRootStartHandoff.HasLiveExecutableAsync(string! executable, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<bool?>
-Elsa.Workflows.Engine.Actors.IPreparedRootStartHandoff.ObserveAsync(Elsa.Workflows.Engine.Contracts.ActorRef actor, string! issuance, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Workflows.Engine.Actors.PreparedRootStartDisposition>
-Elsa.Workflows.Engine.Actors.IPreparedRootStartHandoff.ReadResponseAsync(Elsa.Workflows.Engine.Contracts.ActorRef actor, string! issuance, string! key, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Workflows.Engine.Actors.PreparedRootResponse?>
-Elsa.Workflows.Engine.Actors.IPreparedRootStartHandoff.StartAsync(string! operationId, Elsa.Workflows.Engine.Contracts.StartSpec! spec, Elsa.Workflows.Engine.Actors.ProtectRootStartAsync! protect, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Workflows.Engine.Contracts.Admission!>
+Elsa.Workflows.Engine.Actors.IPreparedRootStartHandoff.ObserveAsync(Elsa.Actors.Core.ActorRef actor, string! issuance, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Workflows.Engine.Actors.PreparedRootStartDisposition>
+Elsa.Workflows.Engine.Actors.IPreparedRootStartHandoff.ReadResponseAsync(Elsa.Actors.Core.ActorRef actor, string! issuance, string! key, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Workflows.Engine.Actors.PreparedRootResponse?>
+Elsa.Workflows.Engine.Actors.IPreparedRootStartHandoff.StartAsync(string! operationId, Elsa.Actors.Core.StartSpec! spec, Elsa.Workflows.Engine.Actors.ProtectRootStartAsync! protect, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Workflows.Engine.Contracts.Admission!>
 Elsa.Workflows.Engine.Actors.IProtectedRootStarts
-Elsa.Workflows.Engine.Actors.IProtectedRootStarts.StartAsync(string! operationId, Elsa.Workflows.Engine.Contracts.StartSpec! spec, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Workflows.Engine.Contracts.Admission!>
+Elsa.Workflows.Engine.Actors.IProtectedRootStarts.StartAsync(string! operationId, Elsa.Actors.Core.StartSpec! spec, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Workflows.Engine.Contracts.Admission!>
 Elsa.Workflows.Engine.Actors.InlineHeldStartOutcome
 Elsa.Workflows.Engine.Actors.InlineHeldStartOutcome.Deconstruct(out Elsa.Workflows.Engine.Actors.InlineStartOutcome Start, out Elsa.Workflows.Engine.Contracts.Reply? Reply) -> void
 Elsa.Workflows.Engine.Actors.InlineHeldStartOutcome.Equals(Elsa.Workflows.Engine.Actors.InlineHeldStartOutcome other) -> bool
@@ -178,17 +178,17 @@ Elsa.Workflows.Engine.Actors.InlineRootRequests.GroupCommitSizes.get -> (long[]!
 Elsa.Workflows.Engine.Actors.InlineRootRequests.GroupCommitStarts.get -> int
 Elsa.Workflows.Engine.Actors.InlineRootRequests.GroupCommitStarts.init -> void
 Elsa.Workflows.Engine.Actors.InlineRootRequests.GroupCommitWaiting.get -> int
-Elsa.Workflows.Engine.Actors.InlineRootRequests.InlineRootRequests(Elsa.Workflows.Engine.Contracts.BoundScope! scope, string! actorType, System.Func<Elsa.Workflows.Engine.Contracts.StartSpec!, object!, bool>! validate, Elsa.Workflows.Engine.Actors.ProtectRootStartAsync! protect) -> void
-Elsa.Workflows.Engine.Actors.InlineRootRequests.InlineRootRequests(Elsa.Workflows.Engine.Contracts.BoundScope! scope, string! actorType, System.Func<Elsa.Workflows.Engine.Contracts.StartSpec!, object!, bool>! validate, Elsa.Workflows.Engine.Actors.ProtectRootStartAsync! protect, Elsa.Workflows.Engine.Contracts.BoundScope! additionalScope) -> void
-Elsa.Workflows.Engine.Actors.InlineRootRequests.OnUnsavedFault.get -> System.Action<Elsa.Workflows.Engine.Contracts.StartSpec!>?
+Elsa.Workflows.Engine.Actors.InlineRootRequests.InlineRootRequests(Elsa.Workflows.Engine.Contracts.BoundScope! scope, string! actorType, System.Func<Elsa.Actors.Core.StartSpec!, object!, bool>! validate, Elsa.Workflows.Engine.Actors.ProtectRootStartAsync! protect) -> void
+Elsa.Workflows.Engine.Actors.InlineRootRequests.InlineRootRequests(Elsa.Workflows.Engine.Contracts.BoundScope! scope, string! actorType, System.Func<Elsa.Actors.Core.StartSpec!, object!, bool>! validate, Elsa.Workflows.Engine.Actors.ProtectRootStartAsync! protect, Elsa.Workflows.Engine.Contracts.BoundScope! additionalScope) -> void
+Elsa.Workflows.Engine.Actors.InlineRootRequests.OnUnsavedFault.get -> System.Action<Elsa.Actors.Core.StartSpec!>?
 Elsa.Workflows.Engine.Actors.InlineRootRequests.OnUnsavedFault.init -> void
 Elsa.Workflows.Engine.Actors.InlineRootRequests.OwnersHoldingPartitions.get -> int
 Elsa.Workflows.Engine.Actors.InlineRootRequests.ResidentActors.get -> int
-Elsa.Workflows.Engine.Actors.InlineRootRequests.StartAdditionalAsync(string! operationId, Elsa.Workflows.Engine.Contracts.StartSpec! start, object! material, System.Func<Elsa.Workflows.Engine.Actors.InlineStartOutcome, System.Threading.Tasks.ValueTask<Elsa.Workflows.Engine.Actors.InlineStartOutcome>>! settle, System.Threading.CancellationToken token) -> System.Threading.Tasks.ValueTask<Elsa.Workflows.Engine.Actors.InlineStartOutcome>
-Elsa.Workflows.Engine.Actors.InlineRootRequests.StartAdditionalHeldAsync(string! operationId, Elsa.Workflows.Engine.Contracts.StartSpec! start, object! material, long deadline, System.Func<Elsa.Workflows.Engine.Actors.InlineStartOutcome, System.Threading.Tasks.ValueTask<Elsa.Workflows.Engine.Actors.InlineStartOutcome>>! settle, System.Func<Elsa.Workflows.Engine.Actors.InlineStartOutcome, System.Threading.Tasks.ValueTask<Elsa.Workflows.Engine.Actors.InlineStartOutcome>>! settleUnqueued, System.Threading.CancellationToken token) -> System.Threading.Tasks.ValueTask<Elsa.Workflows.Engine.Actors.InlineHeldStartOutcome>
-Elsa.Workflows.Engine.Actors.InlineRootRequests.StartAsync(string! operationId, Elsa.Workflows.Engine.Contracts.StartSpec! start, object! material, System.Threading.CancellationToken token) -> System.Threading.Tasks.ValueTask<Elsa.Workflows.Engine.Actors.InlineStartOutcome>
-Elsa.Workflows.Engine.Actors.InlineRootRequests.StartCommittedAsync(string! operationId, Elsa.Workflows.Engine.Contracts.StartSpec! start, object! material, System.Threading.CancellationToken token) -> System.Threading.Tasks.ValueTask<Elsa.Workflows.Engine.Actors.InlineStartOutcome>
-Elsa.Workflows.Engine.Actors.InlineRootRequests.StartHeldAsync(string! operationId, Elsa.Workflows.Engine.Contracts.StartSpec! start, object! material, long deadline, System.Threading.CancellationToken token) -> System.Threading.Tasks.ValueTask<Elsa.Workflows.Engine.Actors.InlineHeldStartOutcome>
+Elsa.Workflows.Engine.Actors.InlineRootRequests.StartAdditionalAsync(string! operationId, Elsa.Actors.Core.StartSpec! start, object! material, System.Func<Elsa.Workflows.Engine.Actors.InlineStartOutcome, System.Threading.Tasks.ValueTask<Elsa.Workflows.Engine.Actors.InlineStartOutcome>>! settle, System.Threading.CancellationToken token) -> System.Threading.Tasks.ValueTask<Elsa.Workflows.Engine.Actors.InlineStartOutcome>
+Elsa.Workflows.Engine.Actors.InlineRootRequests.StartAdditionalHeldAsync(string! operationId, Elsa.Actors.Core.StartSpec! start, object! material, long deadline, System.Func<Elsa.Workflows.Engine.Actors.InlineStartOutcome, System.Threading.Tasks.ValueTask<Elsa.Workflows.Engine.Actors.InlineStartOutcome>>! settle, System.Func<Elsa.Workflows.Engine.Actors.InlineStartOutcome, System.Threading.Tasks.ValueTask<Elsa.Workflows.Engine.Actors.InlineStartOutcome>>! settleUnqueued, System.Threading.CancellationToken token) -> System.Threading.Tasks.ValueTask<Elsa.Workflows.Engine.Actors.InlineHeldStartOutcome>
+Elsa.Workflows.Engine.Actors.InlineRootRequests.StartAsync(string! operationId, Elsa.Actors.Core.StartSpec! start, object! material, System.Threading.CancellationToken token) -> System.Threading.Tasks.ValueTask<Elsa.Workflows.Engine.Actors.InlineStartOutcome>
+Elsa.Workflows.Engine.Actors.InlineRootRequests.StartCommittedAsync(string! operationId, Elsa.Actors.Core.StartSpec! start, object! material, System.Threading.CancellationToken token) -> System.Threading.Tasks.ValueTask<Elsa.Workflows.Engine.Actors.InlineStartOutcome>
+Elsa.Workflows.Engine.Actors.InlineRootRequests.StartHeldAsync(string! operationId, Elsa.Actors.Core.StartSpec! start, object! material, long deadline, System.Threading.CancellationToken token) -> System.Threading.Tasks.ValueTask<Elsa.Workflows.Engine.Actors.InlineHeldStartOutcome>
 Elsa.Workflows.Engine.Actors.InlineStartDisposition
 Elsa.Workflows.Engine.Actors.InlineStartDisposition.Committed = 1 -> Elsa.Workflows.Engine.Actors.InlineStartDisposition
 Elsa.Workflows.Engine.Actors.InlineStartDisposition.Refused = 2 -> Elsa.Workflows.Engine.Actors.InlineStartDisposition
@@ -196,31 +196,31 @@ Elsa.Workflows.Engine.Actors.InlineStartDisposition.Unavailable = 3 -> Elsa.Work
 Elsa.Workflows.Engine.Actors.InlineStartDisposition.Unknown = 4 -> Elsa.Workflows.Engine.Actors.InlineStartDisposition
 Elsa.Workflows.Engine.Actors.InlineStartDisposition.Volatile = 0 -> Elsa.Workflows.Engine.Actors.InlineStartDisposition
 Elsa.Workflows.Engine.Actors.InlineStartOutcome
-Elsa.Workflows.Engine.Actors.InlineStartOutcome.Actor.get -> Elsa.Workflows.Engine.Contracts.ActorRef?
+Elsa.Workflows.Engine.Actors.InlineStartOutcome.Actor.get -> Elsa.Actors.Core.ActorRef?
 Elsa.Workflows.Engine.Actors.InlineStartOutcome.Actor.init -> void
-Elsa.Workflows.Engine.Actors.InlineStartOutcome.Deconstruct(out Elsa.Workflows.Engine.Actors.InlineStartDisposition Disposition, out Elsa.Workflows.Engine.Contracts.ActorRef? Actor, out Elsa.Workflows.Engine.Contracts.ActorStatus? Status) -> void
+Elsa.Workflows.Engine.Actors.InlineStartOutcome.Deconstruct(out Elsa.Workflows.Engine.Actors.InlineStartDisposition Disposition, out Elsa.Actors.Core.ActorRef? Actor, out Elsa.Actors.Core.ActorStatus? Status) -> void
 Elsa.Workflows.Engine.Actors.InlineStartOutcome.Disposition.get -> Elsa.Workflows.Engine.Actors.InlineStartDisposition
 Elsa.Workflows.Engine.Actors.InlineStartOutcome.Disposition.init -> void
 Elsa.Workflows.Engine.Actors.InlineStartOutcome.Equals(Elsa.Workflows.Engine.Actors.InlineStartOutcome other) -> bool
 Elsa.Workflows.Engine.Actors.InlineStartOutcome.InlineStartOutcome() -> void
-Elsa.Workflows.Engine.Actors.InlineStartOutcome.InlineStartOutcome(Elsa.Workflows.Engine.Actors.InlineStartDisposition Disposition, Elsa.Workflows.Engine.Contracts.ActorRef? Actor = null, Elsa.Workflows.Engine.Contracts.ActorStatus? Status = null) -> void
+Elsa.Workflows.Engine.Actors.InlineStartOutcome.InlineStartOutcome(Elsa.Workflows.Engine.Actors.InlineStartDisposition Disposition, Elsa.Actors.Core.ActorRef? Actor = null, Elsa.Actors.Core.ActorStatus? Status = null) -> void
 Elsa.Workflows.Engine.Actors.InlineStartOutcome.RefusalReason.get -> Elsa.Workflows.Engine.Contracts.RefusalReason?
 Elsa.Workflows.Engine.Actors.InlineStartOutcome.RefusalReason.init -> void
 Elsa.Workflows.Engine.Actors.InlineStartOutcome.RetryAfter.get -> System.TimeSpan?
 Elsa.Workflows.Engine.Actors.InlineStartOutcome.RetryAfter.init -> void
-Elsa.Workflows.Engine.Actors.InlineStartOutcome.Status.get -> Elsa.Workflows.Engine.Contracts.ActorStatus?
+Elsa.Workflows.Engine.Actors.InlineStartOutcome.Status.get -> Elsa.Actors.Core.ActorStatus?
 Elsa.Workflows.Engine.Actors.InlineStartOutcome.Status.init -> void
 Elsa.Workflows.Engine.Actors.PendingChildBirth
 Elsa.Workflows.Engine.Actors.PendingChildBirth.<Clone>$() -> Elsa.Workflows.Engine.Actors.PendingChildBirth!
-Elsa.Workflows.Engine.Actors.PendingChildBirth.Actor.get -> Elsa.Workflows.Engine.Contracts.ActorRef
+Elsa.Workflows.Engine.Actors.PendingChildBirth.Actor.get -> Elsa.Actors.Core.ActorRef
 Elsa.Workflows.Engine.Actors.PendingChildBirth.Actor.init -> void
-Elsa.Workflows.Engine.Actors.PendingChildBirth.Deconstruct(out string! Tenant, out Elsa.Workflows.Engine.Contracts.ActorRef Actor, out string! Type, out string! TypeData, out string! Issuance) -> void
+Elsa.Workflows.Engine.Actors.PendingChildBirth.Deconstruct(out string! Tenant, out Elsa.Actors.Core.ActorRef Actor, out string! Type, out string! TypeData, out string! Issuance) -> void
 Elsa.Workflows.Engine.Actors.PendingChildBirth.Equals(Elsa.Workflows.Engine.Actors.PendingChildBirth? other) -> bool
 Elsa.Workflows.Engine.Actors.PendingChildBirth.Issuance.get -> string!
 Elsa.Workflows.Engine.Actors.PendingChildBirth.Issuance.init -> void
 Elsa.Workflows.Engine.Actors.PendingChildBirth.Parent.get -> Elsa.Workflows.Engine.Actors.PendingChildParent?
 Elsa.Workflows.Engine.Actors.PendingChildBirth.Parent.init -> void
-Elsa.Workflows.Engine.Actors.PendingChildBirth.PendingChildBirth(string! Tenant, Elsa.Workflows.Engine.Contracts.ActorRef Actor, string! Type, string! TypeData, string! Issuance) -> void
+Elsa.Workflows.Engine.Actors.PendingChildBirth.PendingChildBirth(string! Tenant, Elsa.Actors.Core.ActorRef Actor, string! Type, string! TypeData, string! Issuance) -> void
 Elsa.Workflows.Engine.Actors.PendingChildBirth.Tenant.get -> string!
 Elsa.Workflows.Engine.Actors.PendingChildBirth.Tenant.init -> void
 Elsa.Workflows.Engine.Actors.PendingChildBirth.Type.get -> string!
@@ -229,26 +229,26 @@ Elsa.Workflows.Engine.Actors.PendingChildBirth.TypeData.get -> string!
 Elsa.Workflows.Engine.Actors.PendingChildBirth.TypeData.init -> void
 Elsa.Workflows.Engine.Actors.PendingChildParent
 Elsa.Workflows.Engine.Actors.PendingChildParent.<Clone>$() -> Elsa.Workflows.Engine.Actors.PendingChildParent!
-Elsa.Workflows.Engine.Actors.PendingChildParent.Actor.get -> Elsa.Workflows.Engine.Contracts.ActorRef
+Elsa.Workflows.Engine.Actors.PendingChildParent.Actor.get -> Elsa.Actors.Core.ActorRef
 Elsa.Workflows.Engine.Actors.PendingChildParent.Actor.init -> void
-Elsa.Workflows.Engine.Actors.PendingChildParent.Deconstruct(out Elsa.Workflows.Engine.Contracts.ActorRef Actor, out string! Type, out string! TypeData, out bool IsRoot) -> void
+Elsa.Workflows.Engine.Actors.PendingChildParent.Deconstruct(out Elsa.Actors.Core.ActorRef Actor, out string! Type, out string! TypeData, out bool IsRoot) -> void
 Elsa.Workflows.Engine.Actors.PendingChildParent.Equals(Elsa.Workflows.Engine.Actors.PendingChildParent? other) -> bool
 Elsa.Workflows.Engine.Actors.PendingChildParent.IsRoot.get -> bool
 Elsa.Workflows.Engine.Actors.PendingChildParent.IsRoot.init -> void
-Elsa.Workflows.Engine.Actors.PendingChildParent.PendingChildParent(Elsa.Workflows.Engine.Contracts.ActorRef Actor, string! Type, string! TypeData, bool IsRoot) -> void
+Elsa.Workflows.Engine.Actors.PendingChildParent.PendingChildParent(Elsa.Actors.Core.ActorRef Actor, string! Type, string! TypeData, bool IsRoot) -> void
 Elsa.Workflows.Engine.Actors.PendingChildParent.Type.get -> string!
 Elsa.Workflows.Engine.Actors.PendingChildParent.Type.init -> void
 Elsa.Workflows.Engine.Actors.PendingChildParent.TypeData.get -> string!
 Elsa.Workflows.Engine.Actors.PendingChildParent.TypeData.init -> void
 Elsa.Workflows.Engine.Actors.PendingRootStart
 Elsa.Workflows.Engine.Actors.PendingRootStart.<Clone>$() -> Elsa.Workflows.Engine.Actors.PendingRootStart!
-Elsa.Workflows.Engine.Actors.PendingRootStart.Actor.get -> Elsa.Workflows.Engine.Contracts.ActorRef
+Elsa.Workflows.Engine.Actors.PendingRootStart.Actor.get -> Elsa.Actors.Core.ActorRef
 Elsa.Workflows.Engine.Actors.PendingRootStart.Actor.init -> void
-Elsa.Workflows.Engine.Actors.PendingRootStart.Deconstruct(out string! Tenant, out Elsa.Workflows.Engine.Contracts.ActorRef Actor, out string! Type, out string! TypeData, out string! Issuance) -> void
+Elsa.Workflows.Engine.Actors.PendingRootStart.Deconstruct(out string! Tenant, out Elsa.Actors.Core.ActorRef Actor, out string! Type, out string! TypeData, out string! Issuance) -> void
 Elsa.Workflows.Engine.Actors.PendingRootStart.Equals(Elsa.Workflows.Engine.Actors.PendingRootStart? other) -> bool
 Elsa.Workflows.Engine.Actors.PendingRootStart.Issuance.get -> string!
 Elsa.Workflows.Engine.Actors.PendingRootStart.Issuance.init -> void
-Elsa.Workflows.Engine.Actors.PendingRootStart.PendingRootStart(string! Tenant, Elsa.Workflows.Engine.Contracts.ActorRef Actor, string! Type, string! TypeData, string! Issuance) -> void
+Elsa.Workflows.Engine.Actors.PendingRootStart.PendingRootStart(string! Tenant, Elsa.Actors.Core.ActorRef Actor, string! Type, string! TypeData, string! Issuance) -> void
 Elsa.Workflows.Engine.Actors.PendingRootStart.Tenant.get -> string!
 Elsa.Workflows.Engine.Actors.PendingRootStart.Tenant.init -> void
 Elsa.Workflows.Engine.Actors.PendingRootStart.Type.get -> string!
@@ -525,11 +525,11 @@ Elsa.Workflows.Engine.Durable.JobFinished.Result.get -> string?
 Elsa.Workflows.Engine.Durable.JobFinished.Result.init -> void
 Elsa.Workflows.Engine.Durable.JobHandler
 Elsa.Workflows.Engine.Durable.JobHandler.<Clone>$() -> Elsa.Workflows.Engine.Durable.JobHandler!
-Elsa.Workflows.Engine.Durable.JobHandler.Actor.get -> Elsa.Workflows.Engine.Contracts.IActorType!
+Elsa.Workflows.Engine.Durable.JobHandler.Actor.get -> Elsa.Actors.Core.IActorType!
 Elsa.Workflows.Engine.Durable.JobHandler.Actor.init -> void
-Elsa.Workflows.Engine.Durable.JobHandler.Deconstruct(out Elsa.Workflows.Engine.Contracts.IActorType! Actor, out string? Name, out Elsa.Workflows.Engine.Durable.JobSchedule? Schedule) -> void
+Elsa.Workflows.Engine.Durable.JobHandler.Deconstruct(out Elsa.Actors.Core.IActorType! Actor, out string? Name, out Elsa.Workflows.Engine.Durable.JobSchedule? Schedule) -> void
 Elsa.Workflows.Engine.Durable.JobHandler.Equals(Elsa.Workflows.Engine.Durable.JobHandler? other) -> bool
-Elsa.Workflows.Engine.Durable.JobHandler.JobHandler(Elsa.Workflows.Engine.Contracts.IActorType! Actor, string? Name = null, Elsa.Workflows.Engine.Durable.JobSchedule? Schedule = null) -> void
+Elsa.Workflows.Engine.Durable.JobHandler.JobHandler(Elsa.Actors.Core.IActorType! Actor, string? Name = null, Elsa.Workflows.Engine.Durable.JobSchedule? Schedule = null) -> void
 Elsa.Workflows.Engine.Durable.JobHandler.Name.get -> string?
 Elsa.Workflows.Engine.Durable.JobHandler.Name.init -> void
 Elsa.Workflows.Engine.Durable.JobHandler.Schedule.get -> Elsa.Workflows.Engine.Durable.JobSchedule?
@@ -799,7 +799,7 @@ Elsa.Workflows.Engine.Durable.TurnCommit.Unsubscribed.get -> System.Collections.
 Elsa.Workflows.Engine.Durable.TurnCommit.Unsubscribed.init -> void
 Elsa.Workflows.Engine.Durable.WaitingJob
 Elsa.Workflows.Engine.Durable.WaitingJob.<Clone>$() -> Elsa.Workflows.Engine.Durable.WaitingJob!
-Elsa.Workflows.Engine.Durable.WaitingJob.Actor.get -> Elsa.Workflows.Engine.Contracts.ActorRef
+Elsa.Workflows.Engine.Durable.WaitingJob.Actor.get -> Elsa.Actors.Core.ActorRef
 Elsa.Workflows.Engine.Durable.WaitingJob.Actor.init -> void
 Elsa.Workflows.Engine.Durable.WaitingJob.ActorType.get -> string!
 Elsa.Workflows.Engine.Durable.WaitingJob.ActorType.init -> void
@@ -807,7 +807,7 @@ Elsa.Workflows.Engine.Durable.WaitingJob.Arguments.get -> string?
 Elsa.Workflows.Engine.Durable.WaitingJob.Arguments.init -> void
 Elsa.Workflows.Engine.Durable.WaitingJob.Deadline.get -> long
 Elsa.Workflows.Engine.Durable.WaitingJob.Deadline.init -> void
-Elsa.Workflows.Engine.Durable.WaitingJob.Deconstruct(out string! Tenant, out string! ActorType, out Elsa.Workflows.Engine.Contracts.ActorRef Actor, out string! Key, out string! TypeData, out string? Arguments, out long Deadline, out string? ScheduleState) -> void
+Elsa.Workflows.Engine.Durable.WaitingJob.Deconstruct(out string! Tenant, out string! ActorType, out Elsa.Actors.Core.ActorRef Actor, out string! Key, out string! TypeData, out string? Arguments, out long Deadline, out string? ScheduleState) -> void
 Elsa.Workflows.Engine.Durable.WaitingJob.Equals(Elsa.Workflows.Engine.Durable.WaitingJob? other) -> bool
 Elsa.Workflows.Engine.Durable.WaitingJob.Key.get -> string!
 Elsa.Workflows.Engine.Durable.WaitingJob.Key.init -> void
@@ -817,7 +817,7 @@ Elsa.Workflows.Engine.Durable.WaitingJob.Tenant.get -> string!
 Elsa.Workflows.Engine.Durable.WaitingJob.Tenant.init -> void
 Elsa.Workflows.Engine.Durable.WaitingJob.TypeData.get -> string!
 Elsa.Workflows.Engine.Durable.WaitingJob.TypeData.init -> void
-Elsa.Workflows.Engine.Durable.WaitingJob.WaitingJob(string! Tenant, string! ActorType, Elsa.Workflows.Engine.Contracts.ActorRef Actor, string! Key, string! TypeData, string? Arguments, long Deadline, string? ScheduleState = null) -> void
+Elsa.Workflows.Engine.Durable.WaitingJob.WaitingJob(string! Tenant, string! ActorType, Elsa.Actors.Core.ActorRef Actor, string! Key, string! TypeData, string? Arguments, long Deadline, string? ScheduleState = null) -> void
 Elsa.Workflows.Engine.Nodes.LoopOptions
 Elsa.Workflows.Engine.Nodes.LoopOptions.<Clone>$() -> Elsa.Workflows.Engine.Nodes.LoopOptions!
 Elsa.Workflows.Engine.Nodes.LoopOptions.BalanceEvery.get -> System.TimeSpan
@@ -864,13 +864,13 @@ Elsa.Workflows.Engine.Partitions.InstanceRef.Partition.get -> int
 [ELSAEXP001]Elsa.Workflows.Engine.Actors.IEngineStore.BindPreparedStarts(Elsa.Workflows.Engine.Contracts.BoundScope! scope) -> Elsa.Workflows.Engine.Actors.IPreparedRootStartHandoff!
 [ELSAEXP001]Elsa.Workflows.Engine.Actors.IEngineStore.BindPublishedStarts(Elsa.Workflows.Engine.Contracts.BoundScope! scope) -> Elsa.Workflows.Engine.Actors.IProtectedRootStarts!
 [ELSAEXP001]Elsa.Workflows.Engine.Actors.IEngineStore.BindScheduleControls() -> Elsa.Workflows.Engine.Contracts.IScheduleRootControls!
-[ELSAEXP001]Elsa.Workflows.Engine.Actors.IEngineStore.ClaimExclusiveKeyAsync(Elsa.Workflows.Engine.Contracts.BoundScope! scope, Elsa.Workflows.Engine.Contracts.ActorRef actor, string! exclusiveKey, System.Threading.CancellationToken token) -> System.Threading.Tasks.Task<Elsa.Workflows.Engine.Contracts.ActorRef?>!
-[ELSAEXP001]Elsa.Workflows.Engine.Actors.IEngineStore.ConfirmChildBirthAsync(Elsa.Workflows.Engine.Contracts.BoundScope! scope, Elsa.Workflows.Engine.Contracts.ActorRef actor, string! issuance, System.Threading.CancellationToken token) -> System.Threading.Tasks.ValueTask<Elsa.Workflows.Engine.Actors.FoundationChildBirthProof>
-[ELSAEXP001]Elsa.Workflows.Engine.Actors.IEngineStore.ConfirmPreparedStartAsync(Elsa.Workflows.Engine.Contracts.BoundScope! scope, Elsa.Workflows.Engine.Contracts.ActorRef actor, string! issuance, System.Threading.CancellationToken token) -> System.Threading.Tasks.Task<Elsa.Workflows.Engine.Actors.RootStartProof>!
+[ELSAEXP001]Elsa.Workflows.Engine.Actors.IEngineStore.ClaimExclusiveKeyAsync(Elsa.Workflows.Engine.Contracts.BoundScope! scope, Elsa.Actors.Core.ActorRef actor, string! exclusiveKey, System.Threading.CancellationToken token) -> System.Threading.Tasks.Task<Elsa.Actors.Core.ActorRef?>!
+[ELSAEXP001]Elsa.Workflows.Engine.Actors.IEngineStore.ConfirmChildBirthAsync(Elsa.Workflows.Engine.Contracts.BoundScope! scope, Elsa.Actors.Core.ActorRef actor, string! issuance, System.Threading.CancellationToken token) -> System.Threading.Tasks.ValueTask<Elsa.Workflows.Engine.Actors.FoundationChildBirthProof>
+[ELSAEXP001]Elsa.Workflows.Engine.Actors.IEngineStore.ConfirmPreparedStartAsync(Elsa.Workflows.Engine.Contracts.BoundScope! scope, Elsa.Actors.Core.ActorRef actor, string! issuance, System.Threading.CancellationToken token) -> System.Threading.Tasks.Task<Elsa.Workflows.Engine.Actors.RootStartProof>!
 [ELSAEXP001]Elsa.Workflows.Engine.Actors.IEngineStore.CreateOwner(Elsa.Workflows.Engine.Actors.EngineOwnerSettings! settings) -> Elsa.Workflows.Engine.Actors.IEngineOwner!
 [ELSAEXP001]Elsa.Workflows.Engine.Actors.IEngineStore.InstallAsync(Elsa.Workflows.Engine.Actors.ProtectRootStartAsync! protectRootStart, System.Threading.CancellationToken token) -> System.Threading.Tasks.Task!
 [ELSAEXP001]Elsa.Workflows.Engine.Actors.IEngineStore.OpenAsync(System.Threading.CancellationToken token) -> System.Threading.Tasks.ValueTask<Elsa.Workflows.Engine.Actors.EngineStoreAccess!>
-[ELSAEXP001]Elsa.Workflows.Engine.Actors.IEngineStore.OpenOperatorsAsync(System.Func<Elsa.Workflows.Engine.Contracts.BoundScope!, Elsa.Workflows.Engine.Contracts.ActorRef, string!, bool>! authorize, System.Threading.CancellationToken token) -> System.Threading.Tasks.Task<Elsa.Workflows.Engine.Contracts.IIngress!>!
+[ELSAEXP001]Elsa.Workflows.Engine.Actors.IEngineStore.OpenOperatorsAsync(System.Func<Elsa.Workflows.Engine.Contracts.BoundScope!, Elsa.Actors.Core.ActorRef, string!, bool>! authorize, System.Threading.CancellationToken token) -> System.Threading.Tasks.Task<Elsa.Workflows.Engine.Contracts.IIngress!>!
 [ELSAEXP001]Elsa.Workflows.Engine.Actors.IEngineStore.OpenScheduleOccurrencesAsync(Elsa.Workflows.Engine.Contracts.BoundScope! scope, System.Threading.CancellationToken token) -> System.Threading.Tasks.ValueTask<Elsa.Workflows.Engine.Contracts.IScheduleOccurrenceAdmissions!>
 [ELSAEXP001]Elsa.Workflows.Engine.Actors.IEngineStore.PrepareAsync(System.Threading.CancellationToken token) -> System.Threading.Tasks.Task!
 [ELSAEXP001]Elsa.Workflows.Engine.Actors.IEngineStore.PrunePreparedStartsAsync(Elsa.Workflows.Engine.Contracts.BoundScope! scope, System.Threading.CancellationToken token) -> System.Threading.Tasks.Task<int>!

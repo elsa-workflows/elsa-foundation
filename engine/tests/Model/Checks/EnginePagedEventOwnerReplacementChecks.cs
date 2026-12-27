@@ -4,6 +4,7 @@ using Elsa.Workflows.Engine.Durable;
 using Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
+using ActorCore = Elsa.Actors.Core;
 using Contract = Elsa.Workflows.Engine.Contracts;
 
 namespace Elsa.Workflows.Engine.Model.Checks;
@@ -17,7 +18,7 @@ internal static partial class EngineAuthoredEventChecks
     {
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(75));
         using var barrier = new PageCommitBarrier(timeout.Token, afterProducer ? IsAuthoredTicketInsert : IsDispatchUpdate);
-        Contract.IActorType model = afterProducer ? new ProtectedSnapshotActor() : new PagedEventActor();
+        ActorCore.IActorType model = afterProducer ? new ProtectedSnapshotActor() : new PagedEventActor();
         await using var owner = (await OpenAsync(model, provider, path, timeout.Token,
             node: PagedFirstOwner, attachExisting: true)).Owner;
         await Task.Delay(Timeout.InfiniteTimeSpan, timeout.Token);

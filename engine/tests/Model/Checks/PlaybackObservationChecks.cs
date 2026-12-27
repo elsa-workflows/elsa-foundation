@@ -1,13 +1,15 @@
 using System.Text.Json;
 using Microsoft.Data.Sqlite;
 using Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
+using Elsa.Actors.Core;
 using Elsa.Workflows.Engine.Contracts;
 using Elsa.Workflows.Engine.Persistence.Server;
 using Elsa.Workflows.Engine.Persistence.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Hosting;
+using ActorCore = Elsa.Actors.Core;
 using Contract = Elsa.Workflows.Engine.Contracts;
-using ContractKinds = Elsa.Workflows.Engine.Contracts.Kinds;
+using ContractKinds = Elsa.Actors.Core.Kinds;
 
 namespace Elsa.Workflows.Engine.Model.Checks;
 
@@ -54,8 +56,8 @@ internal static partial class PlaybackChecks
             : await sqliteHost.OpenIngressAsync(token);
         await owner.StartAsync(token);
         var scope = EmbeddedTenant.Bind("default");
-        var admitted = await ingress.SendAsync(scope, new Target.Start(new Contract.StartSpec(actor.Type, "playback")), "start",
-            Contract.Kinds.Start, cancellationToken: token);
+        var admitted = await ingress.SendAsync(scope, new Target.Start(new ActorCore.StartSpec(actor.Type, "playback")), "start",
+            ActorCore.Kinds.Start, cancellationToken: token);
         if (admitted is not { Outcome: AdmissionOutcome.Accepted, Actor: { } exact })
             throw new InvalidOperationException("The malformed-observation probe was not admitted.");
 
@@ -178,7 +180,7 @@ internal static partial class PlaybackChecks
 
     private sealed record PlaybackActorKey(int Partition, string Actor);
 
-    internal sealed class PlaybackObservationProbe : Contract.IActorType
+    internal sealed class PlaybackObservationProbe : ActorCore.IActorType
     {
         internal const string Finish = "finish";
         public string Type => "playback-observation-probe";
@@ -186,7 +188,7 @@ internal static partial class PlaybackChecks
         public long TerminalGrowth(ActorHeader header, string state) => 0;
         public bool ProtectsDeletion(ActorHeader header, string state, long now) => false;
         public RestorePlan RestoreWaits(ActorHeader header, string state) => new([], [], []);
-        public ValueTask<object?> ExecuteJobAsync(Contract.IJob job, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public ValueTask<object?> ExecuteJobAsync(ActorCore.IJob job, CancellationToken cancellationToken) => throw new NotSupportedException();
 
         public ValueTask TurnAsync(IActorTurn turn, CancellationToken cancellationToken)
         {

@@ -4,6 +4,7 @@ using System.Text.Json;
 using Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 using Elsa.Workflows.Engine.Model.WorkflowActors;
 using Microsoft.EntityFrameworkCore;
+using ActorCore = Elsa.Actors.Core;
 using Contract = Elsa.Workflows.Engine.Contracts;
 using PublicActor = Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor;
 using static Elsa.Workflows.Engine.TestSupport.NativeTerminalFixture;
@@ -170,11 +171,11 @@ internal static class ServerRootRetirementChecks
         await CheckUnreadableSchemaAsync();
         return 0;
 
-        async Task<Contract.ActorRef> Start(string id, string definition) =>
+        async Task<ActorCore.ActorRef> Start(string id, string definition) =>
             (await runtime.StartAsync(tenant, id, NativeExecutionModel.Start(definition), cancellationToken: stop)).Actor!.Value;
 
-        ValueTask<Contract.Admission> Delete(Contract.ActorRef actor, string operation, string? selection) =>
-            ingress.SendAsync(tenant, new Contract.Target.Ref(actor), operation, Contract.Kinds.Delete,
+        ValueTask<Contract.Admission> Delete(ActorCore.ActorRef actor, string operation, string? selection) =>
+            ingress.SendAsync(tenant, new Contract.Target.Ref(actor), operation, ActorCore.Kinds.Delete,
                 JsonSerializer.Serialize(new Contract.OperatorCommand(selection)), cancellationToken: stop);
 
         async Task FormatLockSharesTakeDeadline()
@@ -307,7 +308,7 @@ internal static class ServerRootRetirementChecks
             return await host.ActivateAsync(0, stop) ?? throw new InvalidOperationException("The fixture owner could not take its partition.");
         }
 
-        async Task<EfStore.RootImage> Drive(IScopeActivation owner, Contract.ActorRef reference, InstanceStatus status)
+        async Task<EfStore.RootImage> Drive(IScopeActivation owner, ActorCore.ActorRef reference, InstanceStatus status)
         {
             while (true)
             {

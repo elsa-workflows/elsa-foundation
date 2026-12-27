@@ -7,6 +7,7 @@ using Elsa.Workflows.Engine.Nodes;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
+using ActorCore = Elsa.Actors.Core;
 using Contract = Elsa.Workflows.Engine.Contracts;
 using Grant = Elsa.Workflows.Engine.Durable.WorkerJobGrant;
 using Identity = Elsa.Workflows.Engine.Durable.WorkerJobIdentity;
@@ -46,7 +47,7 @@ internal static class QualifiedParkedWorkerResultChecks
             var sqlite = new RootAdmission(Open, TimeSpan.FromMinutes(1));
             var scope = EmbeddedTenant.Bind(Tenant);
             var initial = new StartSpec(Kind, scenario);
-            var target = server ? new Contract.ActorRef((await admission.AdmitAsync(Tenant, "start", initial, cancellationToken: token)).Reference)
+            var target = server ? new ActorCore.ActorRef((await admission.AdmitAsync(Tenant, "start", initial, cancellationToken: token)).Reference)
                 : (await sqlite.StartAsync(Tenant, "start", initial, null, null, token)).Actor!.Value;
             var firstActor = new ProbeActor();
             var firstBinding = new QualifiedWorkerResults();
@@ -207,7 +208,7 @@ internal static class QualifiedParkedWorkerResultChecks
             var view = await next.Reads.GetAsync(scope, target, token);
             Check(view is { Park: not null, Selection: not null }, "public reads offer an exact Park selection after cold reopen");
             var command = new Contract.OperatorCommand(view!.Selection, Mode: Contract.RecoverMode.Resume, ExpectedTarget: target);
-            var recovery = await next.Ingress.SendAsync(scope, new Contract.Target.Ref(target), "resume-once", Contract.Kinds.Recover, Json.Write(command),
+            var recovery = await next.Ingress.SendAsync(scope, new Contract.Target.Ref(target), "resume-once", ActorCore.Kinds.Recover, Json.Write(command),
                 cancellationToken: token);
             Check(recovery.Outcome == Contract.AdmissionOutcome.Accepted, "authorized Resume targets the exact parked actor");
             await UntilAsync(next.Node, async () => await RootAsync() is { Status: InstanceStatus.Running, State: { } state } &&
@@ -227,8 +228,8 @@ internal static class QualifiedParkedWorkerResultChecks
             Check(accepted, "the timely result must be committed while parked and win over its original deadline");
             return 0;
 
-            bool Authorize(Contract.BoundScope bound, Contract.ActorRef actor, string operation) =>
-                bound.Tenant == Tenant && actor == target && operation == Contract.Kinds.Recover;
+            bool Authorize(Contract.BoundScope bound, ActorCore.ActorRef actor, string operation) =>
+                bound.Tenant == Tenant && actor == target && operation == ActorCore.Kinds.Recover;
 
             async Task<(RuntimeNode Node, Contract.IIngress Ingress, Contract.IActorReads Reads)> StartAsync(
                 string name, ProbeActor actor, QualifiedWorkerResults binding)
@@ -271,7 +272,7 @@ internal static class QualifiedParkedWorkerResultChecks
                 Check(SamePark(broken, saved) && saved.Rows is [{ Generation: 0, Kind: Kinds.JobFinished }] && firstActor.Applications == 0, "the saved result waits for the Park to end");
 
                 var selection = (await first.Reads.GetAsync(scope, target, token))!.Selection;
-                await first.Ingress.SendAsync(scope, new Contract.Target.Ref(target), "resume-broken", Contract.Kinds.Recover,
+                await first.Ingress.SendAsync(scope, new Contract.Target.Ref(target), "resume-broken", ActorCore.Kinds.Recover,
                     Json.Write(new Contract.OperatorCommand(selection, Mode: Contract.RecoverMode.Resume, ExpectedTarget: target)), cancellationToken: token);
                 await UntilAsync(first.Node, async () => await RootAsync() is { State: { } state } && Json.Read<State>(state).Applied is not null);
                 var recovered = await SnapshotAsync(a, b);
@@ -418,38 +419,38 @@ internal static class QualifiedParkedWorkerResultChecks
     }
 
     private sealed record State(long DeadlineA, long DeadlineB, JobFinished? Applied = null);
-    private sealed class ProbeActor : Contract.IActorType
+    private sealed class ProbeActor : ActorCore.IActorType
     {
         internal int Entries { get; private set; }
         internal int Applications { get; private set; }
         internal string? Breaks { get; set; }
         public string Type => Kind;
-        public bool Withholds(Contract.ActorHeader header) => false;
-        public long TerminalGrowth(Contract.ActorHeader header, string state) => 0;
-        public bool ProtectsDeletion(Contract.ActorHeader header, string state, long now) => false;
-        public Contract.RestorePlan RestoreWaits(Contract.ActorHeader header, string state)
+        public bool Withholds(ActorCore.ActorHeader header) => false;
+        public long TerminalGrowth(ActorCore.ActorHeader header, string state) => 0;
+        public bool ProtectsDeletion(ActorCore.ActorHeader header, string state, long now) => false;
+        public ActorCore.RestorePlan RestoreWaits(ActorCore.ActorHeader header, string state)
         {
             var saved = Json.Read<State>(state);
-            return new([], [new Contract.JobSpec(A, null) { Deadline = saved.DeadlineA },
-                new Contract.JobSpec(B, null) { Deadline = saved.DeadlineB }], []);
+            return new([], [new ActorCore.JobSpec(A, null) { Deadline = saved.DeadlineA },
+                new ActorCore.JobSpec(B, null) { Deadline = saved.DeadlineB }], []);
         }
-        public ValueTask<object?> ExecuteJobAsync(Contract.IJob job, CancellationToken token)
+        public ValueTask<object?> ExecuteJobAsync(ActorCore.IJob job, CancellationToken token)
         {
             Entries++;
             throw new InvalidOperationException("The local callback must not re-enter externally granted work.");
         }
-        public ValueTask TurnAsync(Contract.IActorTurn turn, CancellationToken token)
+        public ValueTask TurnAsync(ActorCore.IActorTurn turn, CancellationToken token)
         {
             foreach (var input in turn.Inbox)
             {
-                if (input.Kind == Contract.Kinds.Start)
+                if (input.Kind == ActorCore.Kinds.Start)
                 {
                     turn.StartJob(A, timeout: TimeSpan.FromSeconds(55));
                     turn.StartJob(B, timeout: TimeSpan.FromSeconds(12));
                     turn.State = Json.Write(new State(turn.Now + 55_000, turn.Now + 12_000));
                 }
                 else if (input.Kind == "poison") throw new InvalidOperationException("Independent successful admission must Park this fixture.");
-                else if (input is { Kind: Contract.Kinds.JobFinished, Payload: not null })
+                else if (input is { Kind: ActorCore.Kinds.JobFinished, Payload: not null })
                 {
                     var result = Json.Read<JobFinished>(input.Payload);
                     if (result.Key == Breaks) throw new InvalidOperationException("Applying this result fails.");

@@ -5,7 +5,7 @@ using Elsa.Foundation.Identity.Authorization;
 using Elsa.Workflows.Runtime.Api.Authorization;
 using Elsa.Workflows.Runtime.Inspection.Core;
 using Elsa.Workflows.Engine.Serving;
-using Elsa.Workflows.Engine.Contracts;
+using Elsa.Actors.Core;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;

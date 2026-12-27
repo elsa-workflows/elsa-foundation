@@ -6,7 +6,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 using static Elsa.Workflows.Engine.Hosting.TestSupport.Compiled;
 using Activities = Elsa.Activities;
-using Contract = Elsa.Workflows.Engine.Contracts;
+using Contract = Elsa.Actors.Core;
 using CronActivity = Elsa.Activities.Scheduling.Activities.Cron;
 using Native = Elsa.Workflows.Engine.Model;
 using TimerActivity = Elsa.Activities.Scheduling.Activities.Timer;

@@ -6,6 +6,7 @@ using Elsa.Workflows.Engine.Actors;
 using Elsa.Workflows.Engine.Persistence.Server;
 using Elsa.Workflows.Engine.Nodes;
 using Microsoft.EntityFrameworkCore;
+using ActorCore = Elsa.Actors.Core;
 using Contract = Elsa.Workflows.Engine.Contracts;
 using PreparedStartEntity = Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.Entities.PreparedStartEntity;
 
@@ -79,7 +80,7 @@ internal static class ServerHeldStartChecks
             const string operation = "protected-one-way";
             var spec = Start(routes, "POST", "/orders", new JsonObject { ["name"] = "Durable" });
             var ordinary = await foundation.SendAsync(scope, new Contract.Target.Start(spec), operation,
-                Contract.Kinds.Start, cancellationToken: stop);
+                ActorCore.Kinds.Start, cancellationToken: stop);
             var admitted = await starts.StartAsync(operation, spec, stop);
             oneWayOffer = offers.Single();
             var creator = await clock.ReadPendingCreatorAsync(scope.Tenant, oneWayOffer.Actor.Id, stop);
@@ -145,13 +146,13 @@ internal static class ServerHeldStartChecks
             // 2. A repeat of the operation starts nothing and is not answered with the first start's response.
             var births = await BirthsAsync(Open, stop);
             var repeat = await SendAsync(foundation, clock, routes, scope, "POST", "/orders", new JsonObject { ["name"] = "Grace" }, "order-1", 1_500, stop);
-            Require(repeat.Reply is { Error: "timeout", Status: Contract.ActorStatus.Finished, Channel: null } && await BirthsAsync(Open, stop) == births,
+            Require(repeat.Reply is { Error: "timeout", Status: ActorCore.ActorStatus.Finished, Channel: null } && await BirthsAsync(Open, stop) == births,
                 "a repeated held start reaches the root its operation started, starts no other, and ends at its deadline with that root's status");
             if (protectedStarts) Require(offers.Count == 1, "a live duplicate never asks the host to pin again");
 
             // 3. Past its deadline the caller is answered with a timeout while the workflow keeps running.
             var slow = await SendAsync(foundation, clock, routes, scope, "POST", "/slow", new JsonObject(), "slow-1", 1_500, stop);
-            Require(slow.Reply is { Error: "timeout", Status: Contract.ActorStatus.Running },
+            Require(slow.Reply is { Error: "timeout", Status: ActorCore.ActorStatus.Running },
                 "a held start whose workflow does not answer by the deadline ends with a timeout (504) while its root runs");
             // The root goes on: a held direct request to it is answered when it ends.
             var approved = await foundation.RequestAsync(scope, new Contract.Target.Ref(slow.Actor!.Value), "approve-1", NativeKinds.Resume,
@@ -160,16 +161,16 @@ internal static class ServerHeldStartChecks
                 Values.To<HttpResponse>((JsonNode)approved.Item!) is { StatusCode: 200 },
                 "the timed-out start's root runs on, and a held direct request to it is answered with its response");
             var expired = await foundation.RequestAsync(scope, new Contract.Target.Start(Start(routes, "POST", "/slow", new JsonObject())),
-                "slow-expired", Contract.Kinds.Start, null, null, new(null, 1), stop);
+                "slow-expired", ActorCore.Kinds.Start, null, null, new(null, 1), stop);
             Require(expired is { Error: "timeout", Status: null } && await BirthsAsync(Open, stop) == births + 1,
                 "a held start whose deadline has already passed admits nothing");
 
             // A start this edge does not run is answered "missing", and admits nothing.
             var foreignType = await foundation.RequestAsync(scope, new Contract.Target.Start(new("another-type", "data")), "foreign-1",
-                Contract.Kinds.Start, null, null, new(null, await clock.ReadTimeAsync(stop) + RequestTimeout), stop);
+                ActorCore.Kinds.Start, null, null, new(null, await clock.ReadTimeAsync(stop) + RequestTimeout), stop);
             var ephemeral = await foundation.RequestAsync(scope,
                 new Contract.Target.Start(Start(routes, "POST", "/orders", new JsonObject()) with { Ephemeral = true }), "ephemeral-1",
-                Contract.Kinds.Start, null, null, new(null, await clock.ReadTimeAsync(stop) + RequestTimeout), stop);
+                ActorCore.Kinds.Start, null, null, new(null, await clock.ReadTimeAsync(stop) + RequestTimeout), stop);
             Require(foreignType is { Error: "missing" } && ephemeral is { Error: "missing" } && await BirthsAsync(Open, stop) == births + 1,
                 "a held start of another actor type, or an ephemeral one, is answered missing and admits nothing");
 
@@ -240,7 +241,7 @@ internal static class ServerHeldStartChecks
             {
                 var now = await clock.ReadTimeAsync(stop);
                 return await foundation.RequestAsync(scope, new Contract.Target.Start(Start(routes, "POST", "/orders", new() { ["name"] = "Late" })),
-                    id, Contract.Kinds.Start, null, null, new(null, now + timeout, false), stop);
+                    id, ActorCore.Kinds.Start, null, null, new(null, now + timeout, false), stop);
             }
 
             Require(!escalated.Task.IsCompleted && service.LastError is null, "the node ran the held starts without a fault");
@@ -284,7 +285,7 @@ internal static class ServerHeldStartChecks
         }
     }
 
-    private static Contract.StartSpec Start(HttpRoutes routes, string method, string path, JsonObject body)
+    private static ActorCore.StartSpec Start(HttpRoutes routes, string method, string path, JsonObject body)
     {
         var match = HttpRouteMatcher.Match(routes, method, path);
         var route = match.Route is { Start: true } start ? start : throw new InvalidOperationException($"No start route for {method} {path}.");
@@ -293,7 +294,7 @@ internal static class ServerHeldStartChecks
     }
 
     // The edge: the route's start, held until the response or the deadline; the root it started, read back by its operation.
-    private static async Task<(Contract.Reply Reply, Contract.ActorRef? Actor)> SendAsync(ServerFoundation foundation,
+    private static async Task<(Contract.Reply Reply, ActorCore.ActorRef? Actor)> SendAsync(ServerFoundation foundation,
         RootAdmission clock, HttpRoutes routes, Contract.BoundScope scope, string method, string path, JsonObject body, string id,
         long timeout, CancellationToken stop)
     {
@@ -301,15 +302,15 @@ internal static class ServerHeldStartChecks
         // Reply deadlines are in database milliseconds.
         var now = await clock.ReadTimeAsync(stop);
         var reply = await foundation.RequestAsync(scope, new Contract.Target.Start(Start(routes, method, path, body)), id,
-            Contract.Kinds.Start, null, null, new(null, now + timeout, route.RespondBeforeCommit), stop);
+            ActorCore.Kinds.Start, null, null, new(null, now + timeout, route.RespondBeforeCommit), stop);
         // A start's repeat returns its root: the plain send of the same operation names it.
-        var admitted = await foundation.SendAsync(scope, new Contract.Target.Start(Start(routes, method, path, body)), id, Contract.Kinds.Start,
+        var admitted = await foundation.SendAsync(scope, new Contract.Target.Start(Start(routes, method, path, body)), id, ActorCore.Kinds.Start,
             cancellationToken: stop);
         Require(admitted.Outcome == Contract.AdmissionOutcome.Duplicate, $"the held start '{id}' was admitted once");
         return (reply, admitted.Actor);
     }
 
-    private static async Task<EfStore.RootImage?> ReadRootAsync(EfStore store, Contract.BoundScope scope, Contract.ActorRef actor, CancellationToken stop)
+    private static async Task<EfStore.RootImage?> ReadRootAsync(EfStore store, Contract.BoundScope scope, ActorCore.ActorRef actor, CancellationToken stop)
     {
         for (var attempt = 0; attempt < 100; attempt++)
         {
@@ -412,7 +413,7 @@ internal static class ServerHeldStartChecks
                 try
                 {
                     var reply = await foundation.RequestAsync(scope, new Contract.Target.Start(Start(routes, "POST", "/orders", new JsonObject { ["name"] = "n" + i })),
-                        "order-" + i, Contract.Kinds.Start, null, null, new(null, await clock.ReadTimeAsync(stop) + 30_000), stop);
+                        "order-" + i, ActorCore.Kinds.Start, null, null, new(null, await clock.ReadTimeAsync(stop) + 30_000), stop);
                     if (reply is { Error: null, Channel: "response", Item: JsonNode item } && Values.To<HttpResponse>(item)?.Body?.GetValue<string>() == "n" + i)
                         Interlocked.Increment(ref answered);
                     else Interlocked.Increment(ref unanswered);
@@ -427,7 +428,7 @@ internal static class ServerHeldStartChecks
 
     // The owner would find each message at its next poll, so only this check notices a lost wake hint.
     private static async Task CheckOwnerWakesAsync(Func<EngineDb> open, string actorType, ServerDirectRequests edge,
-        IProtectedRootStarts starts, Contract.BoundScope scope, Contract.StartSpec spec, CancellationToken stop)
+        IProtectedRootStarts starts, Contract.BoundScope scope, ActorCore.StartSpec spec, CancellationToken stop)
     {
         var foundation = await ServerHosting.OpenFoundationWithOperatorsAsync(open, actorType, (_, _, _) => true, edge, cancellationToken: stop);
         var signal = new InProcessWakeSignal();
@@ -438,19 +439,19 @@ internal static class ServerHeldStartChecks
         try
         {
             var plain = await CheckAsync("a plain start",
-                () => foundation.SendAsync(scope, new Contract.Target.Start(spec), "wake-plain", Contract.Kinds.Start, cancellationToken: stop));
+                () => foundation.SendAsync(scope, new Contract.Target.Start(spec), "wake-plain", ActorCore.Kinds.Start, cancellationToken: stop));
             await CheckAsync("a protected start", () => starts.StartAsync("wake-protected", spec, stop));
             await CheckAsync("a message",
                 () => foundation.SendAsync(scope, new Contract.Target.Ref(plain), "wake-message", "poke", cancellationToken: stop));
             await CheckAsync("an operator command",
-                () => foundation.SendAsync(scope, new Contract.Target.Ref(plain), "wake-suspend", Contract.Kinds.Suspend, cancellationToken: stop));
+                () => foundation.SendAsync(scope, new Contract.Target.Ref(plain), "wake-suspend", ActorCore.Kinds.Suspend, cancellationToken: stop));
         }
         finally
         {
             wake.Detach(signal);
         }
 
-        async Task<Contract.ActorRef> CheckAsync(string name, Func<ValueTask<Contract.Admission>> admit)
+        async Task<ActorCore.ActorRef> CheckAsync(string name, Func<ValueTask<Contract.Admission>> admit)
         {
             woken.Clear();
             var accepted = await admit();

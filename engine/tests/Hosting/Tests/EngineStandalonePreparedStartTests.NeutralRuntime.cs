@@ -27,6 +27,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Xunit;
+using ActorCore = Elsa.Actors.Core;
 using Contract = Elsa.Workflows.Engine.Contracts;
 using static Elsa.Workflows.Engine.Hosting.TestSupport.Compiled;
 
@@ -126,7 +127,7 @@ public sealed partial class EngineStandalonePreparedStartTests
                     var reads = await shell.ReadAsync(token);
                     var owner = EmbeddedTenant.Bind(Persistence.Value);
                     var finished = await WaitForAsync(reads, owner, new(receipt.ActorReference),
-                        actor => actor.Header.Status == Contract.ActorStatus.Finished, token);
+                        actor => actor.Header.Status == ActorCore.ActorStatus.Finished, token);
                     var result = await Assert.IsAssignableFrom<Contract.IActorTerminalOutputReads>(reads)
                         .ReadTerminalOutputAsync(owner, finished.Header.Ref, Assert.IsType<long>(finished.Header.EndedAt), includeValues: true, cancellationToken: token);
                     using var output = JsonDocument.Parse(Assert.IsType<byte[]>(result?.Values));
@@ -390,7 +391,7 @@ public sealed partial class EngineStandalonePreparedStartTests
                     var receipt = Assert.IsType<RuntimeTargetAcceptanceReceipt>(Progress(delivered).Receipt);
                     Assert.Equal(current.Identity, receipt.Material);
                     await WaitForAsync(reads, owner, new(receipt.ActorReference),
-                        actor => actor.Header.Status == Contract.ActorStatus.Finished, token);
+                        actor => actor.Header.Status == ActorCore.ActorStatus.Finished, token);
                 }
                 Assert.Equal(3, (await reads.ListAsync(owner, new(), cancellationToken: token)).Items.Count);
 

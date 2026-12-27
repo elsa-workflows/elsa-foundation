@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using ActorCore = Elsa.Actors.Core;
 using Contract = Elsa.Workflows.Engine.Contracts;
 using Models = Elsa.Workflows.Engine.Contracts;
 
@@ -10,7 +11,7 @@ internal sealed class ContractTurn(Models.ITurn turn, bool structuralJournal = f
     private readonly long _startedAt = stepClock?.GetTimestamp() ?? 0;
     private HashSet<string>? _timerHandles;
 
-    public Contract.ActorRef Actor => turn.Instance.Ref;
+    public ActorCore.ActorRef Actor => turn.Instance.Ref;
     public string Workflow => turn.Instance.Workflow;
     public bool HasExactIdentity => true;
     public bool IsAttachedChild => turn.Instance.Parent is not null;
@@ -28,10 +29,10 @@ internal sealed class ContractTurn(Models.ITurn turn, bool structuralJournal = f
     public NativeState State { get => (NativeState)turn.State; set => turn.State = value; }
     public object? Memory { get => turn.Memory; set => turn.Memory = value; }
     public object? Ambient => turn.Ambient;
-    public IReadOnlyList<Contract.Message> Items => turn.Inbox;
+    public IReadOnlyList<ActorCore.Message> Items => turn.Inbox;
 
-    public bool TargetsCurrentLife(Contract.Message message) => true; // the foundation addressed this turn's exact ref
-    public string? TimerWait(Contract.Message message)
+    public bool TargetsCurrentLife(ActorCore.Message message) => true; // the foundation addressed this turn's exact ref
+    public string? TimerWait(ActorCore.Message message)
     {
         // The foundation ties the sender to this life. Only an outstanding timer's exact handle can carry its payload.
         if (message.Sender != Actor) return null;
@@ -42,8 +43,8 @@ internal sealed class ContractTurn(Models.ITurn turn, bool structuralJournal = f
         return receipt is not null && State.Waits.TryGetValue(receipt.Wait, out var expected) &&
             expected.Kind == "timer" && expected.Key == message.Id ? receipt.Wait : null;
     }
-    public string? EventWait(Contract.Message message) => message.Event?.Wait;
-    public Contract.ChildFinished ChildFinished(Contract.Message message) => JsonSerializer.Deserialize<Contract.ChildFinished>(message.Payload!)!;
+    public string? EventWait(ActorCore.Message message) => message.Event?.Wait;
+    public ActorCore.ChildFinished ChildFinished(ActorCore.Message message) => JsonSerializer.Deserialize<ActorCore.ChildFinished>(message.Payload!)!;
     public bool MayHaveRun() => false;
 
     public string SendToSelf(string kind, object? payload = null, long? dueAt = null) =>
@@ -52,13 +53,13 @@ internal sealed class ContractTurn(Models.ITurn turn, bool structuralJournal = f
     public WaitEntry StartChild(string frame, ChildWorkflowTarget workflow, string mode, JsonObject? input) =>
         new(frame, "child", turn.Start(workflow.Start(mode, input)).Id);
 
-    public Contract.ActorRef StartDetached(ChildWorkflowTarget workflow, string mode, JsonObject? input) =>
+    public ActorCore.ActorRef StartDetached(ChildWorkflowTarget workflow, string mode, JsonObject? input) =>
         turn.Start(workflow.Start(mode, input), detached: true);
 
     public void StartDetachedWork(DetachedRegisteredWorkRequest request) =>
         turn.Start(DetachedRegisteredWork.Start(request), detached: true);
 
-    public void CancelChild(WaitEntry child) => turn.Send(new Contract.ActorRef(child.Key), NativeKinds.Cancel);
+    public void CancelChild(WaitEntry child) => turn.Send(new ActorCore.ActorRef(child.Key), NativeKinds.Cancel);
     public void StartJob(string key, BackgroundArgs arguments, TimeSpan? timeout, string? pool) => turn.StartJob(key, arguments, timeout, pool);
     public void StartRegisteredWork(string key, RegisteredWorkRequest arguments, TimeSpan? timeout, string? pool) =>
         turn.StartJob(key, arguments, timeout, pool);
@@ -114,7 +115,7 @@ internal sealed class ContractTurn(Models.ITurn turn, bool structuralJournal = f
                 Details = warning.Details is { Count: > 0 } details ? new SortedDictionary<string, string>(details.ToDictionary(), StringComparer.Ordinal) : null
             });
     }
-    public void SetStatus(Contract.ActorStatus status, string? subStatus, JsonNode? output) => turn.SetStatus(status, subStatus, output);
+    public void SetStatus(ActorCore.ActorStatus status, string? subStatus, JsonNode? output) => turn.SetStatus(status, subStatus, output);
     public void SetChildNoticeMetadata(string metadata) => turn.SetChildNoticeMetadata(metadata);
     public void RecordOutput(JsonNode output) => turn.RecordOutput(output);
     public void SetLabel(string name, string? value) => turn.SetLabel(name, value);

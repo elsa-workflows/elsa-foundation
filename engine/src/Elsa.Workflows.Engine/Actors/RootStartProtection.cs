@@ -1,6 +1,7 @@
 using System.Text;
 using System.Text.Json.Serialization;
 using Elsa.Workflows.Engine.Durable;
+using Elsa.Actors.Core;
 using Elsa.Workflows.Engine.Contracts;
 
 namespace Elsa.Workflows.Engine.Actors;
@@ -30,7 +31,7 @@ public delegate ValueTask<bool> ProtectAndAdmitRootStartAsync(PendingRootStart s
 public interface IProtectedRootStarts
 {
     /// <summary>Returns after durable admission without holding a caller or waiting for the actor to answer.</summary>
-    ValueTask<Admission> StartAsync(string operationId, Elsa.Workflows.Engine.Contracts.StartSpec spec, CancellationToken cancellationToken = default);
+    ValueTask<Admission> StartAsync(string operationId, Elsa.Actors.Core.StartSpec spec, CancellationToken cancellationToken = default);
 }
 
 /// <summary>What the durable Foundation state establishes about the exact prepared root.</summary>
@@ -47,7 +48,7 @@ public enum PreparedRootStartDisposition { Unresolved, Accepted, Disarmed }
 /// <summary>Trusted host composition for privately qualifying a source-owned protected start.</summary>
 public interface IPreparedRootStartHandoff
 {
-    ValueTask<Admission> StartAsync(string operationId, Elsa.Workflows.Engine.Contracts.StartSpec spec, ProtectRootStartAsync protect, CancellationToken cancellationToken = default);
+    ValueTask<Admission> StartAsync(string operationId, Elsa.Actors.Core.StartSpec spec, ProtectRootStartAsync protect, CancellationToken cancellationToken = default);
     ValueTask<PreparedRootStartDisposition> ObserveAsync(ActorRef actor, string issuance, CancellationToken cancellationToken = default);
 
     /// <summary>Reads the first retained response for an exact signed birth and its private response key.</summary>
@@ -81,7 +82,7 @@ internal sealed class BoundPreparedRootStartHandoff(
         return await liveExecutable(executable, cancellationToken);
     }
 
-    public ValueTask<Admission> StartAsync(string operationId, Elsa.Workflows.Engine.Contracts.StartSpec spec, ProtectRootStartAsync protect, CancellationToken cancellationToken = default)
+    public ValueTask<Admission> StartAsync(string operationId, Elsa.Actors.Core.StartSpec spec, ProtectRootStartAsync protect, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(protect);
         return bind(protect).StartAsync(operationId, spec, cancellationToken);

@@ -15,7 +15,7 @@ using Xunit;
 using static Elsa.Workflows.Engine.Hosting.TestSupport.Compiled;
 using Activities = Elsa.Activities;
 using Native = Elsa.Workflows.Engine.Model;
-using Contract = Elsa.Workflows.Engine.Contracts;
+using Contract = Elsa.Actors.Core;
 using Do = Elsa.Activities.Do.Activities.Do;
 using For = Elsa.Activities.For.Activities.For;
 using ForEach = Elsa.Activities.ForEach.Activities.ForEach;

@@ -11,7 +11,7 @@ using Elsa.Workflows.Runtime.Services.Values;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 using static Elsa.Workflows.Engine.Hosting.TestSupport.Compiled;
-using Contract = Elsa.Workflows.Engine.Contracts;
+using Contract = Elsa.Actors.Core;
 using Declared = Elsa.Activities;
 using Native = Elsa.Workflows.Engine.Model;
 using ConnectionReference = Elsa.Activities.ConnectionReference;
@@ -1274,7 +1274,7 @@ public sealed class InstalledActivityTests
 
     private static ValueTask<Native.Transition> Execute(Func<Native.NativeHostedCall, CancellationToken, ValueTask<Native.Transition>> host,
         CancellationToken token) => Native.RegisteredLeaf.ExecuteAsync(new(Alias) { Outcomes = ["Found"] }, [],
-        new Native.ActivityContext(new Elsa.Workflows.Engine.Contracts.ActorRef("instance-1"), "frame-1", "producer", 0, token, "", "effect-1")
+        new Native.ActivityContext(new Elsa.Actors.Core.ActorRef("instance-1"), "frame-1", "producer", 0, token, "", "effect-1")
         {
             RunRegisteredLeaf = host
         });

@@ -1,6 +1,7 @@
 using Elsa.Workflows.Engine.Persistence.InMemory;
 using Elsa.Workflows.Engine.Model;
 using Elsa.Workflows.Engine.Model.Checks;
+using ActorCore = Elsa.Actors.Core;
 using Contract = Elsa.Workflows.Engine.Contracts;
 using WorkflowActorType = Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor;
 
@@ -36,7 +37,7 @@ internal static class DirectApprovalPreviewChecks
         await Pump(first);
         var afterFirst = await reads.GetAsync(scope, reference);
         check(firstApproval.Outcome == Contract.AdmissionOutcome.Accepted && firstApproval.Actor == reference &&
-            afterFirst?.Header.Status == Contract.ActorStatus.Running &&
+            afterFirst?.Header.Status == ActorCore.ActorStatus.Running &&
             writes.Count == 2 && writes[1] is { Expected: 1, Row.Revision: 2 } && writes[1].Done.Count == 1 &&
             DirectApprovalWorkflow.Approvals(State()).SequenceEqual(["Ada"]),
             "first approval stores one value and marks the retained exact input done at revision two");
@@ -57,7 +58,7 @@ internal static class DirectApprovalPreviewChecks
         var ended = await reads.GetAsync(scope, reference);
         var result = DirectApprovalWorkflow.Approvals(State());
         check(secondApproval.Outcome == Contract.AdmissionOutcome.Accepted && secondApproval.Actor == reference &&
-            ended?.Header is { Status: Contract.ActorStatus.Finished, EndedAt: now } &&
+            ended?.Header is { Status: ActorCore.ActorStatus.Finished, EndedAt: now } &&
             result.SequenceEqual(["Ada", "Grace"]) && writes.Count == 3 && writes[2] is { Expected: 2, Row.Revision: 3, Unsubscribe: true } &&
             writes[2].Done.Count == 1, "second approval finishes once, marks its retained input done and records its terminal timestamp");
         check(writes.All(t => t.Sent.Count == 0 && t.Held is null or { Count: 0 } &&

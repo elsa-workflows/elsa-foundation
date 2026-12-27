@@ -1,3 +1,4 @@
+using ActorCore = Elsa.Actors.Core;
 using Contract = Elsa.Workflows.Engine.Contracts;
 
 namespace Elsa.Workflows.Engine.Actors;
@@ -15,7 +16,7 @@ public enum InlineStartDisposition { Volatile, Committed, Refused, Unavailable, 
 
 /// <summary>A qualified inline start receipt. Only a committed start includes an actor reference.</summary>
 public readonly record struct InlineStartOutcome(InlineStartDisposition Disposition,
-    Contract.ActorRef? Actor = null, Contract.ActorStatus? Status = null)
+    ActorCore.ActorRef? Actor = null, ActorCore.ActorStatus? Status = null)
 {
     /// <summary>The admission limit that refused this start, when applicable.</summary>
     public Contract.RefusalReason? RefusalReason { get; init; }

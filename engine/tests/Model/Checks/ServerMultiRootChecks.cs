@@ -2,6 +2,7 @@ using Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 using Elsa.Workflows.Engine.Persistence.Server;
 using static Elsa.Workflows.Engine.Model.Checks.ServerMultiRootClient;
 using Microsoft.EntityFrameworkCore;
+using ActorCore = Elsa.Actors.Core;
 using Contract = Elsa.Workflows.Engine.Contracts;
 
 namespace Elsa.Workflows.Engine.Model.Checks;
@@ -25,9 +26,9 @@ internal static class ServerMultiRootChecks
         var registry = new WorkflowRegistry().Add(DirectApprovalWorkflow.Build());
         var scope = EmbeddedTenant.Bind(Primary);
         string[] tenants = [Primary, Secondary];
-        Contract.ActorRef[] actors = birth ? [await Start(foundation, scope, "start", stop),
+        ActorCore.ActorRef[] actors = birth ? [await Start(foundation, scope, "start", stop),
             new(await CallSecondaryAsync(stop, "start"))]
-            : references.Select(id => new Contract.ActorRef(id)).ToArray();
+            : references.Select(id => new ActorCore.ActorRef(id)).ToArray();
         Check(actors.Distinct().Count() == 2, "distinct generated roots");
         var turns = new List<string>();
         var prepared = await ServerNativeRootOwner.PrepareAsync(store, "multi-" + Environment.ProcessId,

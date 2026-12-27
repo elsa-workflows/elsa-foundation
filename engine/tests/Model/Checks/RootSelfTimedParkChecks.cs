@@ -3,6 +3,7 @@ using Elsa.Workflows.Engine.Actors;
 using Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
+using ActorCore = Elsa.Actors.Core;
 using Contract = Elsa.Workflows.Engine.Contracts;
 
 namespace Elsa.Workflows.Engine.Model.Checks;
@@ -43,7 +44,7 @@ internal static class RootSelfTimedParkChecks
             var reads = server ? await ProductStore.OpenReadsAsync(store, Open, token)
                 : new RootReads(store, FoundationReadCursor.For(await StoreIssuer.ReadAsync(db, token)), 8);
             var spec = new StartSpec(Probe.ActorType, "{}");
-            var root = server ? new Contract.ActorRef((await admission.AdmitAsync(scope.Tenant, "start", spec, cancellationToken: token)).Reference)
+            var root = server ? new ActorCore.ActorRef((await admission.AdmitAsync(scope.Tenant, "start", spec, cancellationToken: token)).Reference)
                 : (await sqlite.StartAsync(scope.Tenant, "start", spec, null, null, token)).Actor!.Value;
 
             EfStore.RootImage parked;
@@ -55,7 +56,7 @@ internal static class RootSelfTimedParkChecks
                 var starting = await DriveAsync(owner, row => row.Status == InstanceStatus.Running && probe.Invocations == 1);
                 if (rearm)
                 {
-                    var recipes = DurableKeyJson.Read<Contract.TimerSpec[]>(starting.State);
+                    var recipes = DurableKeyJson.Read<ActorCore.TimerSpec[]>(starting.State);
                     var origin = CreationProtocol.Origin(starting.Actor.Id, 1);
                     originals = (await TimersAsync(starting.Actor.Id)).Where(row => recipes.Skip(3)
                         .Any(recipe => row.Id == origin + "#" + recipe.Id)).ToArray();
@@ -170,7 +171,7 @@ internal static class RootSelfTimedParkChecks
             }
 
             ValueTask<Contract.Admission> RecoverAsync(string id, string selected, bool retry = false) =>
-                SendAsync(id, Contract.Kinds.Recover, Json.Write(new Contract.OperatorCommand(selected,
+                SendAsync(id, ActorCore.Kinds.Recover, Json.Write(new Contract.OperatorCommand(selected,
                     Mode: retry ? Contract.RecoverMode.Retry : Contract.RecoverMode.Resume)), selected, retry);
 
             Task<PhysicalTimer[]> TimersAsync(string actor) => db.Database.SqlQuery<PhysicalTimer>($"""
@@ -206,7 +207,7 @@ internal static class RootSelfTimedParkChecks
 
     private sealed record PhysicalTimer(string Id, long Seq, long Due, bool Done, short? KeptBy);
 
-    private sealed class Probe(bool rearm) : Contract.IActorType
+    private sealed class Probe(bool rearm) : ActorCore.IActorType
     {
         internal const string ActorType = "self-timed-park";
         private const string ExactPayload = "with null\0 and unmatched \ud800";
@@ -220,13 +221,13 @@ internal static class RootSelfTimedParkChecks
         internal int Results { get; private set; }
         internal int Invocations => _invocations;
         public string Type => ActorType;
-        public bool Withholds(Contract.ActorHeader header) => false;
-        public long TerminalGrowth(Contract.ActorHeader header, string state) => 0;
-        public bool ProtectsDeletion(Contract.ActorHeader header, string state, long now) => false;
+        public bool Withholds(ActorCore.ActorHeader header) => false;
+        public long TerminalGrowth(ActorCore.ActorHeader header, string state) => 0;
+        public bool ProtectsDeletion(ActorCore.ActorHeader header, string state, long now) => false;
 
-        public Contract.RestorePlan RestoreWaits(Contract.ActorHeader header, string state)
+        public ActorCore.RestorePlan RestoreWaits(ActorCore.ActorHeader header, string state)
         {
-            var timers = DurableKeyJson.Read<Contract.TimerSpec[]>(state);
+            var timers = DurableKeyJson.Read<ActorCore.TimerSpec[]>(state);
             if (ChangeRecipe)
             {
                 if (ForeignTimer is { } foreign) timers[3] = timers[3] with { Id = foreign };
@@ -235,21 +236,21 @@ internal static class RootSelfTimedParkChecks
             return new(timers, [new("work", null)], []);
         }
 
-        public async ValueTask<object?> ExecuteJobAsync(Contract.IJob job, CancellationToken cancellationToken)
+        public async ValueTask<object?> ExecuteJobAsync(ActorCore.IJob job, CancellationToken cancellationToken)
         {
             Interlocked.Increment(ref _invocations);
             await Release.Task.WaitAsync(cancellationToken);
             return "result";
         }
 
-        public ValueTask TurnAsync(Contract.IActorTurn turn, CancellationToken cancellationToken)
+        public ValueTask TurnAsync(ActorCore.IActorTurn turn, CancellationToken cancellationToken)
         {
             foreach (var input in turn.Inbox)
                 switch (input.Kind)
                 {
-                    case Contract.Kinds.Start:
+                    case ActorCore.Kinds.Start:
                         turn.StartJob("work", timeout: TimeSpan.FromSeconds(20));
-                        var timers = new List<Contract.TimerSpec>
+                        var timers = new List<ActorCore.TimerSpec>
                         {
                             Timer("poison", 2500), Timer("arrival", 4000), Timer("future", 30_000)
                         };
@@ -257,7 +258,7 @@ internal static class RootSelfTimedParkChecks
                         turn.State = DurableKeyJson.Write(timers);
                         break;
                     case "drop":
-                        foreach (var timer in DurableKeyJson.Read<Contract.TimerSpec[]>(turn.State!).Skip(3)) turn.Recall(timer.Id);
+                        foreach (var timer in DurableKeyJson.Read<ActorCore.TimerSpec[]>(turn.State!).Skip(3)) turn.Recall(timer.Id);
                         break;
                     case "poison":
                         PoisonCalls++;
@@ -273,15 +274,15 @@ internal static class RootSelfTimedParkChecks
                     case "outside":
                         Arrivals.Add(input.Kind);
                         break;
-                    case Contract.Kinds.JobFinished:
+                    case ActorCore.Kinds.JobFinished:
                         Results++;
-                        turn.Recall(DurableKeyJson.Read<Contract.TimerSpec[]>(turn.State!)[2].Id);
-                        turn.End(Contract.ActorStatus.Finished);
+                        turn.Recall(DurableKeyJson.Read<ActorCore.TimerSpec[]>(turn.State!)[2].Id);
+                        turn.End(ActorCore.ActorStatus.Finished);
                         break;
                 }
             return ValueTask.CompletedTask;
 
-            Contract.TimerSpec Timer(string kind, long delay)
+            ActorCore.TimerSpec Timer(string kind, long delay)
             {
                 var due = turn.Now + delay;
                 return new(turn.Send(turn.Header.Ref, kind, ExactPayload, due), kind, ExactPayload, due);

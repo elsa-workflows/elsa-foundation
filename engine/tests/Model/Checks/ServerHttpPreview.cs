@@ -12,6 +12,7 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
+using ActorCore = Elsa.Actors.Core;
 using Contract = Elsa.Workflows.Engine.Contracts;
 
 namespace Elsa.Workflows.Engine.Model.Checks;
@@ -54,7 +55,7 @@ internal static class ServerHttpPreview
         var foreign = await admission.AdmitAsync("other", "foreign-order",
             new(foreignStart.Type, foreignStart.TypeData, foreignStart.Input, History: (History)foreignStart.History),
             cancellationToken: stop);
-        var foreignActor = new Contract.ActorRef(foreign.Reference);
+        var foreignActor = new ActorCore.ActorRef(foreign.Reference);
         var actor = start is { Outcome: Contract.AdmissionOutcome.Accepted, Actor: { } admitted }
             ? admitted : throw new InvalidOperationException("The Native order must be admitted.");
         var first = await ServerHeldDirectChecks.TakeAsync(store, "first-http-owner", registry, transport, stop);
@@ -90,7 +91,7 @@ internal static class ServerHttpPreview
 
             var expired = await ingress.RequestAsync(tenant, new Contract.Target.Ref(actor), Operation, NativeKinds.Resume,
                 null, null, new(null, await admission.ReadTimeAsync(stop) - 1), stop);
-            Require(expired is { Error: "timeout", Status: Contract.ActorStatus.Running } && (await PendingAsync()).Count == 0,
+            Require(expired is { Error: "timeout", Status: ActorCore.ActorStatus.Running } && (await PendingAsync()).Count == 0,
                 "An already-expired public request must report the running actor without admitting input.");
 
             if (schedule == "slow-body") await CheckSlowBodyAsync();
@@ -169,7 +170,7 @@ internal static class ServerHttpPreview
 
         var replayStatus = await ingress.RequestAsync(tenant, new Contract.Target.Ref(actor), Operation, NativeKinds.Resume,
             "changed", null, new(null, await admission.ReadTimeAsync(stop) + 250), stop);
-        Require(replayStatus is { Error: "timeout", Status: Contract.ActorStatus.Finished },
+        Require(replayStatus is { Error: "timeout", Status: ActorCore.ActorStatus.Finished },
             "The public contract must include the finished status when a duplicate times out.");
         var outcome = disconnect ? "disconnected" : late ? "504" : "202 approved";
         Console.WriteLine($"ok HTTP {schedule}: epoch {firstEpoch}->{epoch}, one revision, HTTP {outcome}, replay 504, other tenant 404.");
@@ -226,7 +227,7 @@ internal static class ServerHttpPreview
             return accepted;
         }
 
-        async Task<EfStore.RootImage> DriveAsync(Worker worker, EfStore source, Contract.ActorRef reference, string targetTenant, long revision)
+        async Task<EfStore.RootImage> DriveAsync(Worker worker, EfStore source, ActorCore.ActorRef reference, string targetTenant, long revision)
         {
             for (var pass = 0; pass < 20; pass++)
             {
@@ -240,7 +241,7 @@ internal static class ServerHttpPreview
             throw new InvalidOperationException($"No committed checkpoint at revision {revision}.");
         }
 
-        async Task<IResult> DispatchAsync(HttpContext context, Contract.ActorRef reference)
+        async Task<IResult> DispatchAsync(HttpContext context, ActorCore.ActorRef reference)
         {
             if (!int.TryParse(context.Request.Query["wait"], out var wait) || wait is < 1 or > 15_000)
                 return Results.BadRequest();
@@ -326,7 +327,7 @@ internal static class ServerHttpPreview
             { Error: null, Channel: "response", Item: JsonNode response } when Values.To<Elsa.Workflows.Engine.Model.HttpResponse>(response) is { } output =>
                 Results.Text(output.Body is JsonValue text && output.ContentType.StartsWith("text/", StringComparison.OrdinalIgnoreCase) &&
                     text.TryGetValue<string>(out var value) ? value : output.Body?.ToJsonString(), output.ContentType, statusCode: output.StatusCode),
-            { Error: null, Status: not Contract.ActorStatus.Faulted, Item: null } => Results.NoContent(),
+            { Error: null, Status: not ActorCore.ActorStatus.Faulted, Item: null } => Results.NoContent(),
             _ => Results.StatusCode(500)
         };
 

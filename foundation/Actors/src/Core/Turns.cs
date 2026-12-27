@@ -1,4 +1,4 @@
-namespace Elsa.Workflows.Engine.Contracts;
+namespace Elsa.Actors.Core;
 
 /// <summary>A background attempt. The deadline uses the foundation clock.</summary>
 public interface IJob

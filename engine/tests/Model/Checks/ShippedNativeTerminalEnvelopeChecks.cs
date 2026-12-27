@@ -7,6 +7,7 @@ using Elsa.Workflows.Engine.Persistence.Sqlite;
 using Elsa.Workflows.Engine.Model.WorkflowActors;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
+using ActorCore = Elsa.Actors.Core;
 using Contract = Elsa.Workflows.Engine.Contracts;
 using PublicActor = Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor;
 using static Elsa.Workflows.Engine.TestSupport.NativeTerminalFixture;
@@ -54,7 +55,7 @@ internal static class ShippedNativeTerminalEnvelopeChecks
             }
 
             var selected = await reads.GetAsync(scope, exact, token);
-            Check(selected is { Selection: not null, Header.Status: Contract.ActorStatus.Running, Header.EndedAt: null } &&
+            Check(selected is { Selection: not null, Header.Status: ActorCore.ActorStatus.Running, Header.EndedAt: null } &&
                 Version(saved) == previous.StateVersion, "the preceding owner leaves a selectable running root");
             Check(await runtime.TerminateAsync(scope, TerminalOperation, selected!, cancellationToken: token) is
                 { Outcome: Contract.AdmissionOutcome.Accepted, Actor: { } target } && target == exact,
@@ -65,7 +66,7 @@ internal static class ShippedNativeTerminalEnvelopeChecks
             var terminal = await reads.GetAsync(scope, exact, token);
             Check(successor.Epoch > previousEpoch && ended.Status == InstanceStatus.Cancelled &&
                 ended.TerminalRevision == ended.Revision && ended.TerminalAt > 0 &&
-                terminal is { Park: null, Selection: not null, Header.Status: Contract.ActorStatus.Cancelled } &&
+                terminal is { Park: null, Selection: not null, Header.Status: ActorCore.ActorStatus.Cancelled } &&
                 terminal.Header.EndedAt == ended.TerminalAt && terminal.Header.Ref == exact,
                 "the replacement owner stamps the exact terminal revision and time and publishes the matching terminal selection");
             var terminalState = State(ended);
@@ -84,11 +85,11 @@ internal static class ShippedNativeTerminalEnvelopeChecks
                 $"the physical terminal content fits ({content} bytes), with one end entry and the settled operator receipt");
             return 0;
 
-            async Task<Contract.ActorRef> StartAsync(string id) =>
+            async Task<ActorCore.ActorRef> StartAsync(string id) =>
                 (await runtime.StartAsync(scope, id, NativeExecutionModel.Start(Definition), cancellationToken: token)).Actor
                 ?? throw new InvalidOperationException($"The {id} root start was refused.");
 
-            async Task<(EfStore.RootImage Checkpoint, int Padding)> GrowAsync(Worker owner, Contract.ActorRef reference, int extraBytes)
+            async Task<(EfStore.RootImage Checkpoint, int Padding)> GrowAsync(Worker owner, ActorCore.ActorRef reference, int extraBytes)
             {
                 var before = await DriveAsync(owner, reference, 1);
                 var state = State(before);
@@ -117,7 +118,7 @@ internal static class ShippedNativeTerminalEnvelopeChecks
                 return (result, padding);
             }
 
-            async Task SendAsync<T>(Contract.ActorRef reference, string id, string kind, T message) =>
+            async Task SendAsync<T>(ActorCore.ActorRef reference, string id, string kind, T message) =>
                 Check((await ingress.SendAsync(scope, new Contract.Target.Ref(reference), id, kind, Json.Write(message), cancellationToken: token)).Outcome ==
                     Contract.AdmissionOutcome.Accepted, $"the shipped ingress admits {id} to its exact root");
 
@@ -147,7 +148,7 @@ internal static class ShippedNativeTerminalEnvelopeChecks
                 throw new InvalidOperationException($"The {name} fixture owner did not take its partition.");
             }
 
-            async Task<EfStore.RootImage> DriveAsync(Worker owner, Contract.ActorRef reference, long revision)
+            async Task<EfStore.RootImage> DriveAsync(Worker owner, ActorCore.ActorRef reference, long revision)
             {
                 await owner.WokenAsync(null, token);
                 while (owner.Owns)
@@ -182,7 +183,7 @@ internal static class ShippedNativeTerminalEnvelopeChecks
         var store = new EfStore(Open);
         await ProductStore.PrepareAsync(Open, token);
         var foundation = await ServerHosting.OpenFoundationWithOperatorsAsync(Open, PublicActor.ActorType,
-            (caller, _, kind) => ReferenceEquals(caller, scope) && kind == Contract.Kinds.Terminate, cancellationToken: token);
+            (caller, _, kind) => ReferenceEquals(caller, scope) && kind == ActorCore.Kinds.Terminate, cancellationToken: token);
         return (Open, foundation, foundation);
     }
 
@@ -193,7 +194,7 @@ internal static class ShippedNativeTerminalEnvelopeChecks
         var options = new DbContextOptionsBuilder<EngineDb>().UseSqlite(connection).Options;
         EngineDb Open() => new EngineDb(options);
         var ingress = await SqliteEmbeddedHosting.OpenFoundationWithOperatorsAsync(path, PublicActor.ActorType,
-            (caller, _, kind) => ReferenceEquals(caller, scope) && kind == Contract.Kinds.Terminate, cancellationToken: token);
+            (caller, _, kind) => ReferenceEquals(caller, scope) && kind == ActorCore.Kinds.Terminate, cancellationToken: token);
         return (Open, ingress, SqliteEmbeddedHosting.CreateFoundationReads(path));
     }
 

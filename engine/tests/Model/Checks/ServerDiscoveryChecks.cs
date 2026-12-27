@@ -2,13 +2,14 @@ using Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 using Elsa.Workflows.Engine.Persistence.Server;
 using static Elsa.Workflows.Engine.Model.Checks.ServerMultiRootClient;
 using Microsoft.EntityFrameworkCore;
+using ActorCore = Elsa.Actors.Core;
 using Contract = Elsa.Workflows.Engine.Contracts;
 
 namespace Elsa.Workflows.Engine.Model.Checks;
 
 internal static class ServerDiscoveryChecks
 {
-    private sealed record Sample(string Tenant, Contract.ActorRef Reference, InstanceRef Actor);
+    private sealed record Sample(string Tenant, ActorCore.ActorRef Reference, InstanceRef Actor);
 
     internal static async Task<int> RunAsync(int partition, bool birth)
     {
@@ -43,7 +44,7 @@ internal static class ServerDiscoveryChecks
             for (var index = 0; future is null; index++)
             {
                 var spec = Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor.Start(NativeExecutionModel.Start(DirectApprovalWorkflow.Definition));
-                var admitted = await api.SendAsync(scope, new Contract.Target.Start(spec), $"future-{index}", Contract.Kinds.Start,
+                var admitted = await api.SendAsync(scope, new Contract.Target.Start(spec), $"future-{index}", ActorCore.Kinds.Start,
                     options: new(DueAt: long.MaxValue), cancellationToken: stop);
                 var reference = admitted.Actor!.Value;
                 var address = (await admission.ResolveAsync(scope.Tenant, reference.Id, stop))!;
@@ -135,7 +136,7 @@ internal static class ServerDiscoveryChecks
             var expected = birth ? Contract.AdmissionOutcome.Accepted : Contract.AdmissionOutcome.Duplicate;
             var operation = $"discover-{i++}";
             var reference = secondary
-                ? new Contract.ActorRef(await CallSecondaryAsync(stop, "start-receipt", operation, expected.ToString()))
+                ? new ActorCore.ActorRef(await CallSecondaryAsync(stop, "start-receipt", operation, expected.ToString()))
                 : await Start(api, scope, operation, stop, expected);
             var address = await admission.ResolveAsync(tenant, reference.Id, stop) ?? throw new InvalidOperationException("Missing birth.");
             var sample = new Sample(tenant, reference, new(address.Id));

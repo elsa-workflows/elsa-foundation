@@ -1,4 +1,5 @@
 using System.Text.Json.Serialization;
+using Elsa.Actors.Core;
 
 namespace Elsa.Workflows.Engine.Contracts;
 

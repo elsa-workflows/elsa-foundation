@@ -9,6 +9,7 @@ using Elsa.Workflows.Engine.Model.WorkflowActors;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
+using ActorCore = Elsa.Actors.Core;
 using Contract = Elsa.Workflows.Engine.Contracts;
 
 namespace Elsa.Workflows.Engine.Model.Checks;
@@ -198,7 +199,7 @@ internal static class RootScheduleLineageChecks
             (shared.Wake ?? throw new InvalidOperationException("The shared requests carry no wake hint.")).Attach(signal);
             var hinted = await ServerHosting.OpenScheduleOccurrencesAsync(open, bound, pinned.Model, ScheduleActor.ActorType, shared, token);
             var due = Wire(occurrence with { ArmGeneration = 4 });
-            var workflow = new Contract.StartSpec(pinned.Model, pinned.Definition, pinned.Input);
+            var workflow = new ActorCore.StartSpec(pinned.Model, pinned.Definition, pinned.Input);
             var accepted = await hinted.AdmitAsync(due, workflow, token);
             var partition = await db.Database.SqlQuery<int>($"""
                 SELECT "Partition" AS "Value" FROM "elsa_engine_root" WHERE "Reference" = {accepted.Actor!.Value.Id}
@@ -211,7 +212,7 @@ internal static class RootScheduleLineageChecks
 
         Task<Contract.Admission> AdmitAsync(RootScheduleOccurrence item, StartSpec spec) =>
             relay.AdmitAsync(Wire(item),
-                new(spec.Model, spec.Definition, spec.Input, spec.Ephemeral, (Contract.History)spec.History), token).AsTask();
+                new(spec.Model, spec.Definition, spec.Input, spec.Ephemeral, (ActorCore.History)spec.History), token).AsTask();
 
         static Contract.AcceptedScheduleOccurrence Wire(RootScheduleOccurrence item) =>
             new(item.Schedule.Definition, item.Schedule.Key, new(item.ScheduleReference), item.ArmGeneration, item.TimerDelivery, item.Due);
@@ -231,7 +232,7 @@ internal static class RootScheduleLineageChecks
     }
 
     private static async Task RunRetirementAsync(Func<EngineDb> open, EngineDb db, bool server, string type,
-        Contract.ActorRef reference, Func<Task<bool>> isRetired, CancellationToken token)
+        ActorCore.ActorRef reference, Func<Task<bool>> isRetired, CancellationToken token)
     {
         const string node = "schedule-retirement";
         var actor = new LifecycleActor(type, reference);
@@ -264,7 +265,7 @@ internal static class RootScheduleLineageChecks
         Require(await host.ActivateAsync(0, token) == worker && worker.Fences.Count == partitions,
             "the fixture holds its partition fences");
         var scope = ContractScopes.Bind(Tenant);
-        var completed = await WaitForAsync(reference, Contract.ActorStatus.Finished);
+        var completed = await WaitForAsync(reference, ActorCore.ActorStatus.Finished);
         Require(!await isRetired(), "a finished scheduled workflow still owns its executable pin");
 
         var child = actor.Descendants[reference];
@@ -276,14 +277,14 @@ internal static class RootScheduleLineageChecks
         Require(!await isRetired() && await IsActiveMemberAsync(child),
             "root retirement leaves a queued detached child holding the occurrence");
         Require(await ChangeChildDueAsync(child, 0) == 1, "the exact queued child is released to its owner");
-        await WaitForAsync(child, Contract.ActorStatus.Running);
+        await WaitForAsync(child, ActorCore.ActorStatus.Running);
         if (server && ServerDatabase.IsPostgreSql)
             await db.Database.ExecuteSqlRawAsync("""
                 ALTER TABLE "elsa_engine_schedule_lineage" ALTER COLUMN "Retired" SET DEFAULT true
                 """, token);
         Require((await ingress.SendAsync(scope, new Contract.Target.Ref(child), "dispatch-nested", LifecycleActor.DispatchNested,
             cancellationToken: token)).Outcome == Contract.AdmissionOutcome.Accepted, "a detached child accepts a new turn after root retirement");
-        var completedChild = await WaitForAsync(child, Contract.ActorStatus.Finished);
+        var completedChild = await WaitForAsync(child, ActorCore.ActorStatus.Finished);
         var grandchild = actor.Descendants[child];
         Require(await IsActiveMemberAsync(grandchild), "a nested detached child inherits the original retired root's cohort");
         if (server && ServerDatabase.IsPostgreSql)
@@ -293,15 +294,15 @@ internal static class RootScheduleLineageChecks
         await RetireAsync(child, completedChild);
         Require(!await isRetired() && await IsActiveMemberAsync(grandchild),
             "retiring the detached child leaves its nested descendant holding the occurrence");
-        await WaitForAsync(grandchild, Contract.ActorStatus.Running);
+        await WaitForAsync(grandchild, ActorCore.ActorStatus.Running);
         Require((await ingress.SendAsync(scope, new Contract.Target.Ref(grandchild), "complete-nested", LifecycleActor.Complete,
             cancellationToken: token)).Outcome == Contract.AdmissionOutcome.Accepted, "the nested descendant accepts completion");
-        var completedGrandchild = await WaitForAsync(grandchild, Contract.ActorStatus.Finished);
+        var completedGrandchild = await WaitForAsync(grandchild, ActorCore.ActorStatus.Finished);
         Require(!await isRetired(), "a finished descendant still belongs to the active cohort before its tombstone");
         await RetireAsync(grandchild, completedGrandchild);
         Require(await isRetired(), "retiring the last exact descendant releases the occurrence while unrelated cohorts remain");
 
-        async Task<Contract.ActorView> WaitForAsync(Contract.ActorRef target, Contract.ActorStatus status)
+        async Task<Contract.ActorView> WaitForAsync(ActorCore.ActorRef target, ActorCore.ActorStatus status)
         {
             while (true)
             {
@@ -310,22 +311,22 @@ internal static class RootScheduleLineageChecks
             }
         }
 
-        async Task RetireAsync(Contract.ActorRef target, Contract.ActorView view)
+        async Task RetireAsync(ActorCore.ActorRef target, Contract.ActorView view)
         {
             var command = Json.Write(new Contract.OperatorCommand(view.Selection!, ExpectedTarget: target));
             var retired = await ingress.SendAsync(scope, new Contract.Target.Ref(target), "retire-occurrence/" + target.Id,
-                Contract.Kinds.Delete, command, cancellationToken: token);
+                ActorCore.Kinds.Delete, command, cancellationToken: token);
             Require(retired.Outcome == Contract.AdmissionOutcome.Accepted, $"the owner admits selected scheduled workflow retirement ({retired.Outcome})");
             do { await DriveAsync(); } while (await reads.GetAsync(scope, target, token) is not null);
         }
 
-        Task<int> ChangeChildDueAsync(Contract.ActorRef target, long due) => db.Database.ExecuteSqlInterpolatedAsync($"""
+        Task<int> ChangeChildDueAsync(ActorCore.ActorRef target, long due) => db.Database.ExecuteSqlInterpolatedAsync($"""
             UPDATE "elsa_engine_message" SET "Due" = {due}
             WHERE "InboxScope" = 0 AND "Id" = (SELECT birth."Creator" FROM "elsa_engine_root" birth
                 WHERE birth."Reference" = {target.Id} AND birth."Tenant" = {Tenant})
             """, token);
 
-        Task<bool> IsActiveMemberAsync(Contract.ActorRef target) => db.Database.SqlQuery<bool>($"""
+        Task<bool> IsActiveMemberAsync(ActorCore.ActorRef target) => db.Database.SqlQuery<bool>($"""
             SELECT EXISTS (SELECT 1 FROM "elsa_engine_schedule_lineage" WHERE "Tenant" = {Tenant}
                 AND "Reference" = {target.Id} AND "RootReference" = {reference.Id} AND NOT "Retired") AS "Value"
             """).SingleAsync(token);
@@ -338,20 +339,20 @@ internal static class RootScheduleLineageChecks
             await Task.Delay(15, token);
         }
 
-        bool Authorize(Contract.BoundScope bound, Contract.ActorRef target, string kind) =>
-            bound.Tenant == Tenant && (target == reference || actor.Descendants.Values.Contains(target)) && kind == Contract.Kinds.Delete;
+        bool Authorize(Contract.BoundScope bound, ActorCore.ActorRef target, string kind) =>
+            bound.Tenant == Tenant && (target == reference || actor.Descendants.Values.Contains(target)) && kind == ActorCore.Kinds.Delete;
     }
 
-    private sealed class LifecycleActor(string type, Contract.ActorRef lineageRoot) : Contract.IActorType
+    private sealed class LifecycleActor(string type, ActorCore.ActorRef lineageRoot) : ActorCore.IActorType
     {
         private const string Child = "detached child";
         private const string Grandchild = "detached grandchild";
         internal const string DispatchNested = "fixture.dispatch-nested";
         internal const string Complete = "fixture.complete";
-        internal ConcurrentDictionary<Contract.ActorRef, Contract.ActorRef> Descendants { get; } = new();
+        internal ConcurrentDictionary<ActorCore.ActorRef, ActorCore.ActorRef> Descendants { get; } = new();
         public string Type => type;
-        public bool Withholds(Contract.ActorHeader header) => false;
-        public ValueTask TurnAsync(Contract.IActorTurn turn, CancellationToken cancellationToken)
+        public bool Withholds(ActorCore.ActorHeader header) => false;
+        public ValueTask TurnAsync(ActorCore.IActorTurn turn, CancellationToken cancellationToken)
         {
             var kind = turn.Inbox[0].Kind;
             turn.State = "{}";
@@ -364,13 +365,13 @@ internal static class RootScheduleLineageChecks
             }
             else if (turn.Header.TypeData == Grandchild && kind != Complete)
                 return ValueTask.CompletedTask;
-            turn.End(Contract.ActorStatus.Finished);
+            turn.End(ActorCore.ActorStatus.Finished);
             return ValueTask.CompletedTask;
         }
-        public ValueTask<object?> ExecuteJobAsync(Contract.IJob job, CancellationToken cancellationToken) => throw new NotSupportedException();
-        public Contract.RestorePlan RestoreWaits(Contract.ActorHeader header, string state) => new([], [], []);
-        public long TerminalGrowth(Contract.ActorHeader header, string state) => 0;
-        public bool ProtectsDeletion(Contract.ActorHeader header, string state, long now) => false;
+        public ValueTask<object?> ExecuteJobAsync(ActorCore.IJob job, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public ActorCore.RestorePlan RestoreWaits(ActorCore.ActorHeader header, string state) => new([], [], []);
+        public long TerminalGrowth(ActorCore.ActorHeader header, string state) => 0;
+        public bool ProtectsDeletion(ActorCore.ActorHeader header, string state, long now) => false;
     }
 
     private static void Require(bool condition, string description)

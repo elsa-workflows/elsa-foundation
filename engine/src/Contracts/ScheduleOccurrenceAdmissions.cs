@@ -1,3 +1,5 @@
+using Elsa.Actors.Core;
+
 namespace Elsa.Workflows.Engine.Contracts;
 
 /// <summary>The immutable delivery identity of a schedule occurrence already accepted by its publication authority.</summary>

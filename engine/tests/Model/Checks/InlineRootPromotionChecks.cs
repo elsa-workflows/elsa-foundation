@@ -5,6 +5,7 @@ using Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 using Elsa.Workflows.Engine.Actors;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
+using ActorCore = Elsa.Actors.Core;
 using Contract = Elsa.Workflows.Engine.Contracts;
 using WorkflowActorType = Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor;
 
@@ -318,7 +319,7 @@ internal static class InlineRootPromotionChecks
                     Check(playback is { Availability: Contract.ActorPlaybackAvailability.Available } &&
                         playback.Items.Count > 0 && playback.Items.All(entry => entry.Revision == 3),
                         "Playback starts at the committed occurrence sequence without pseudo revisions");
-                    var listed = await store.ReadRootActorListAsync(scope.Tenant, new(actor.Type, Contract.ActorStatus.Running), default, 16, token);
+                    var listed = await store.ReadRootActorListAsync(scope.Tenant, new(actor.Type, ActorCore.ActorStatus.Running), default, 16, token);
                     Check(listed.Items.Any(item => item.Reference == reference), "the normal actor list projects the exact promoted run");
 
                     await using (var db = Open())
@@ -519,7 +520,7 @@ internal static class InlineRootPromotionChecks
                 }
                 finally { WriteLine.Out = originalTrace; }
 
-                (Contract.ActorRef Reference, Task<InlineRootResult> Outcome) Queue(string operation, Workflow selected, Worker? target = null, JsonObject? values = null) =>
+                (ActorCore.ActorRef Reference, Task<InlineRootResult> Outcome) Queue(string operation, Workflow selected, Worker? target = null, JsonObject? values = null) =>
                     physical.QueueInlineRoot(target ?? owner, operation, WorkflowActorType.Start(NativeExecutionModel.Start(selected, Modes.Ephemeral, values))
                         with { Labels = BirthLabels(selected) },
                         model.CaptureInlineMaterial(selected)) ?? throw new InvalidOperationException("Could not queue an inline workflow.");
@@ -528,7 +529,7 @@ internal static class InlineRootPromotionChecks
                 static Dictionary<string, string> BirthLabels(Workflow selected) =>
                     new(StringComparer.Ordinal) { ["definition"] = selected.Definition, ["executable"] = selected.Id };
 
-                (Contract.ActorRef Reference, Task<InlineRootResult> Outcome) QueueExpected(string operation, Workflow selected, long revision)
+                (ActorCore.ActorRef Reference, Task<InlineRootResult> Outcome) QueueExpected(string operation, Workflow selected, long revision)
                 {
                     var queued = Queue(operation, selected);
                     firstRevisions.Add(queued.Reference.Id, revision);
@@ -642,7 +643,7 @@ internal static class InlineRootPromotionChecks
                     }
                 }
 
-                async Task<Contract.ActorRef> QualifyEarlierTimerAsync()
+                async Task<ActorCore.ActorRef> QualifyEarlierTimerAsync()
                 {
                     unwrittenRevision = 0;
                     var queued = QueueExpected("promote-earlier-timer", earlyTimers, 2);
@@ -670,7 +671,7 @@ internal static class InlineRootPromotionChecks
                     return queued.Reference;
                 }
 
-                async Task<Contract.ActorRef> QualifyParkAsync()
+                async Task<ActorCore.ActorRef> QualifyParkAsync()
                 {
                     unwrittenRevision = 0;
                     var queued = QueueExpected("park-after-volatile-work", parkWorkflow, 2);
@@ -700,7 +701,7 @@ internal static class InlineRootPromotionChecks
                     return queued.Reference;
                 }
 
-                async Task<(Contract.ActorRef Reference, string Actor, string[] Expected)> QualifyOrderedParkAsync()
+                async Task<(ActorCore.ActorRef Reference, string Actor, string[] Expected)> QualifyOrderedParkAsync()
                 {
                     unwrittenRevision = 0;
                     var queued = QueueExpected("park-ordered-mailbox", orderedParkWorkflow, 2);
@@ -735,7 +736,7 @@ internal static class InlineRootPromotionChecks
                         "its workflow handles the timeout");
                 }
 
-                async Task RecoverParkAsync(Worker successor, EfStore backend, Contract.ActorRef parked)
+                async Task RecoverParkAsync(Worker successor, EfStore backend, ActorCore.ActorRef parked)
                 {
                     FailAfterLocalTimer.Allow = true;
                     await AdmitRecoveryAsync(successor, backend, parked, "recover-inline-park");
@@ -752,7 +753,7 @@ internal static class InlineRootPromotionChecks
                         "cold Recover retries the one failed timer and never replays the earlier Native work");
                 }
 
-                async Task RecoverInitialParkAsync(Worker successor, EfStore backend, Contract.ActorRef parked)
+                async Task RecoverInitialParkAsync(Worker successor, EfStore backend, ActorCore.ActorRef parked)
                 {
                     var initial = await backend.ReadFirstRootAsync(scope.Tenant, parked.Id, token) ??
                         throw new InvalidOperationException("The initial Park is missing.");
@@ -844,7 +845,7 @@ internal static class InlineRootPromotionChecks
                         """, token);
                 }
 
-                async Task AdmitRecoveryAsync(Worker successor, EfStore backend, Contract.ActorRef parked, string operation)
+                async Task AdmitRecoveryAsync(Worker successor, EfStore backend, ActorCore.ActorRef parked, string operation)
                 {
                     var (projected, _) = await backend.ReadRootActorAsync(scope.Tenant, parked.Id, token) ??
                         throw new InvalidOperationException("The committed Park is missing.");
@@ -902,7 +903,7 @@ internal static class InlineRootPromotionChecks
                     return parentReference == refusedParent ? ChildBirthProtectionOutcome.Refused : ChildBirthProtectionOutcome.Retry;
                 }
 
-                async Task<bool> HasChildBirthAsync(Contract.ActorRef child, CancellationToken ct)
+                async Task<bool> HasChildBirthAsync(ActorCore.ActorRef child, CancellationToken ct)
                 {
                     await using var db = Open();
                     return await db.Database.SqlQuery<bool>($"""
@@ -927,7 +928,7 @@ internal static class InlineRootPromotionChecks
                     {
                         var admitted = StartAsync("volatile-through-pressure", pure);
                         await WaitForAsync(admitted);
-                        Check(await admitted is { Disposition: InlineStartDisposition.Volatile, Actor: null, Status: Contract.ActorStatus.Finished } &&
+                        Check(await admitted is { Disposition: InlineStartDisposition.Volatile, Actor: null, Status: ActorCore.ActorStatus.Finished } &&
                             await CountDurableRowsAsync() == before && protectionCalls == 0,
                             "the bound inline edge finishes write-free despite a full physical pressure list and occupied ordinary capacity");
                     }

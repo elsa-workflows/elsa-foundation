@@ -5,7 +5,7 @@ using Elsa.Activities.Primitives;
 using Elsa.Primitives.Models;
 using Elsa.Activities.Sequence;
 using Elsa.Workflows.Runtime.Core.Models;
-using Elsa.Workflows.Engine.Contracts;
+using Elsa.Actors.Core;
 using Elsa.Workflows.Engine.Model;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;

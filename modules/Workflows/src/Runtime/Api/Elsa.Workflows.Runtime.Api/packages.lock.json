@@ -54,6 +54,9 @@
           "Microsoft.Extensions.DependencyInjection.Abstractions": "[10.0.12, )"
         }
       },
+      "elsa.actors.core": {
+        "type": "Project"
+      },
       "elsa.api.aspnetcore": {
         "type": "Project",
         "dependencies": {
@@ -144,7 +147,10 @@
         }
       },
       "elsa.workflows.engine.contracts": {
-        "type": "Project"
+        "type": "Project",
+        "dependencies": {
+          "Elsa.Actors.Core": "[4.0.0-dev, )"
+        }
       },
       "elsa.workflows.engine.model": {
         "type": "Project",

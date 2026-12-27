@@ -17,6 +17,7 @@ using Elsa.Workflows.Runtime.Inspection.Core;
 using Elsa.Workflows.Runtime.Api;
 using Elsa.Workflows.Runtime.Services.Executables;
 using Elsa.Workflows.Runtime.Services.Values;
+using Elsa.Actors.Core;
 using Elsa.Workflows.Engine.Contracts;
 using Elsa.Workflows.Engine.Model;
 using Microsoft.AspNetCore.Authentication;

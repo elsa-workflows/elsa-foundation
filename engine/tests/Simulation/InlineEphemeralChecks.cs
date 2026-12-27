@@ -1,4 +1,5 @@
 using Elsa.Workflows.Engine.Persistence.InMemory;
+using ActorCore = Elsa.Actors.Core;
 using Contract = Elsa.Workflows.Engine.Contracts;
 
 namespace Elsa.Workflows.Engine.Simulation;
@@ -59,19 +60,19 @@ internal static class InlineEphemeralChecks
             var recipe = shape is "lost-before" or "lost-after" ? "child" :
                 shape == "handover" ? "promote" :
                 shape == "refused-both" ? "refused-later" : shape;
-            var target = new Contract.Target.Start(new Contract.StartSpec(shape == "fallback" ? "unregistered" : actor.Type, recipe, null, Ephemeral: true));
+            var target = new Contract.Target.Start(new ActorCore.StartSpec(shape == "fallback" ? "unregistered" : actor.Type, recipe, null, Ephemeral: true));
             var deadline = _now + (shape == "promote" ? 60 : shape == "promote-long" ? 10_000 : 400);
             if (shape == "stale") deadline += (long)options.Lease.TotalMilliseconds;
-            var reply = ingress.RequestAsync(_scope, target, shape, Contract.Kinds.Start, null, null,
+            var reply = ingress.RequestAsync(_scope, target, shape, ActorCore.Kinds.Start, null, null,
                 new("caller", deadline, Inline: true)).AsTask();
-            var duplicate = await ingress.SendAsync(_scope, target, shape, Contract.Kinds.Start);
+            var duplicate = await ingress.SendAsync(_scope, target, shape, ActorCore.Kinds.Start);
             if (shape == "fallback")
             {
                 check(store.Messages.Count == 1 && duplicate is { Outcome: Contract.AdmissionOutcome.Duplicate, Actor: not null },
                     "an unregistered type falls back to the durable creator at the same receipt");
                 await Pass(owner);
-                check((await reply.WaitAsync(TimeSpan.FromSeconds(2))).Status == Contract.ActorStatus.Faulted &&
-                    await reads.GetAsync(_scope, duplicate.Actor!.Value) is { Header.Status: Contract.ActorStatus.Faulted },
+                check((await reply.WaitAsync(TimeSpan.FromSeconds(2))).Status == ActorCore.ActorStatus.Faulted &&
+                    await reads.GetAsync(_scope, duplicate.Actor!.Value) is { Header.Status: ActorCore.ActorStatus.Faulted },
                     "the mixed router fallback parks a life visible through its issued public reference");
                 return;
             }
@@ -111,7 +112,7 @@ internal static class InlineEphemeralChecks
                     "the poll marks the promoted long timer seen once it comes within the horizon, before it is due");
                 _now = Start + 5_000;
                 await Pass(owner);
-                check(await reads.GetAsync(_scope, reference) is { Header.Status: Contract.ActorStatus.Finished } && store.Messages.Count == 0,
+                check(await reads.GetAsync(_scope, reference) is { Header.Status: ActorCore.ActorStatus.Finished } && store.Messages.Count == 0,
                     "the promoted long timer finishes the same actor and leaves no row");
                 return;
             }
@@ -129,7 +130,7 @@ internal static class InlineEphemeralChecks
                     await Pass(successor);
                 }
                 else await Pass(owner);
-                check(await reads.GetAsync(_scope, reference) is { Header.Status: Contract.ActorStatus.Finished },
+                check(await reads.GetAsync(_scope, reference) is { Header.Status: ActorCore.ActorStatus.Finished },
                     $"the {shape} timer continues the same actor");
                 return;
             }
@@ -143,7 +144,7 @@ internal static class InlineEphemeralChecks
                     _now += 10;
                     await Pass(owner);
                 }
-                check(await reads.GetAsync(_scope, reference) is { Header.Status: Contract.ActorStatus.Running, Header.Ref: var bound } &&
+                check(await reads.GetAsync(_scope, reference) is { Header.Status: ActorCore.ActorStatus.Running, Header.Ref: var bound } &&
                     bound == reference && store.Subscriptions.Count == 1,
                     $"the first durable outcome binds the life and its subscription together ({shape})");
                 await ingress.SendAsync(ContractScopes.Bind("other"), new Contract.Target.Event("signal"), "foreign", "ignored", "foreign");
@@ -182,7 +183,7 @@ internal static class InlineEphemeralChecks
                     "the inline timer entered one physically active turn");
                 _now += 80;
                 await Pass(owner);
-                check(actor.TimerCalls == 1 && await reads.GetAsync(_scope, reference) is { Header.Status: Contract.ActorStatus.Running },
+                check(actor.TimerCalls == 1 && await reads.GetAsync(_scope, reference) is { Header.Status: ActorCore.ActorStatus.Running },
                     "short-wait expiry writes the prior checkpoint without overlapping authored turns on one owner");
                 actor.Resume();
                 await Pass(owner);
@@ -190,7 +191,7 @@ internal static class InlineEphemeralChecks
 
             if (shape == "hold")
             {
-                check(await reads.GetAsync(_scope, reference) is { Header.Status: Contract.ActorStatus.Running } &&
+                check(await reads.GetAsync(_scope, reference) is { Header.Status: ActorCore.ActorStatus.Running } &&
                     (await reads.InboxAsync(_scope, reference)).Items.Count == 1, "an inline held Start remains available after the actor is stored");
                 await ingress.SendAsync(_scope, new Contract.Target.Ref(reference), "stimulus", "resume");
                 await Pass(owner);
@@ -218,13 +219,13 @@ internal static class InlineEphemeralChecks
             else if (shape is "subscribe" or "subscribe-later")
             {
                 check(answer is { Channel: "response", Item: "same-scope" } && store.Subscriptions.Count == 0 &&
-                    await reads.GetAsync(_scope, reference) is { Header.Status: Contract.ActorStatus.Finished },
+                    await reads.GetAsync(_scope, reference) is { Header.Status: ActorCore.ActorStatus.Finished },
                     $"the promoted subscription delivers once and End removes it ({shape})");
             }
             else if (shape == "park-cutoff")
             {
-                check(answer is { Status: Contract.ActorStatus.Faulted } &&
-                    await reads.GetAsync(_scope, reference) is { Header.Status: Contract.ActorStatus.Faulted } &&
+                check(answer is { Status: ActorCore.ActorStatus.Faulted } &&
+                    await reads.GetAsync(_scope, reference) is { Header.Status: ActorCore.ActorStatus.Faulted } &&
                     store.Instances.Values.Single().Jobs is null && store.Messages.Count == 0,
                     "Park of an unwritten actor retires both its timed job and the volatile deadline");
             }
@@ -239,8 +240,8 @@ internal static class InlineEphemeralChecks
             {
                 var view = await reads.GetAsync(_scope, reference);
                 var history = await reads.TailAsync(_scope, reference);
-                check(answer is { Status: Contract.ActorStatus.Faulted, Item: null } &&
-                    view is { Header: { Status: Contract.ActorStatus.Faulted, TypeData: "refused", Labels.Count: 0 } } &&
+                check(answer is { Status: ActorCore.ActorStatus.Faulted, Item: null } &&
+                    view is { Header: { Status: ActorCore.ActorStatus.Faulted, TypeData: "refused", Labels.Count: 0 } } &&
                     history.Items.All(item => item.Entry != Json.Write("discard this entry")) &&
                     store.Instances.Count == 1 && store.Instances.Values.Single().State == "null" &&
                     store.Messages.Count == 0 && store.Subscriptions.Count == 0 &&
@@ -253,8 +254,8 @@ internal static class InlineEphemeralChecks
                 var history = await reads.TailAsync(_scope, reference);
                 var row = store.Instances.Values.Single();
                 var empty = shape == "refused-both";
-                check(answer is { Status: Contract.ActorStatus.Faulted, Item: null } &&
-                    view is { Header.Status: Contract.ActorStatus.Faulted, Header.TypeData: "accepted", Header.Labels.Count: 1 } &&
+                check(answer is { Status: ActorCore.ActorStatus.Faulted, Item: null } &&
+                    view is { Header.Status: ActorCore.ActorStatus.Faulted, Header.TypeData: "accepted", Header.Labels.Count: 1 } &&
                     row.State == (empty ? "null" : "checkpoint") && row.FoundationNullState == empty && store.Subscriptions.Count == 0 &&
                     history.Items.Select(item => Json.Read<string>(item.Entry)).SequenceEqual(["start", "waiting", "parked"]),
                     $"a refused later promotion retains the accepted history and the allowed checkpoint ({shape})");
@@ -273,9 +274,9 @@ internal static class InlineEphemeralChecks
             }
             else if (shape == "child")
             {
-                check(answer is { Channel: "response", Item: Contract.ActorRef child } &&
-                    await reads.GetAsync(_scope, reference) is { Header.Status: Contract.ActorStatus.Running } &&
-                    await reads.GetAsync(_scope, child) is { Header.Status: Contract.ActorStatus.Finished },
+                check(answer is { Channel: "response", Item: ActorCore.ActorRef child } &&
+                    await reads.GetAsync(_scope, reference) is { Header.Status: ActorCore.ActorStatus.Running } &&
+                    await reads.GetAsync(_scope, child) is { Header.Status: ActorCore.ActorStatus.Finished },
                     "the first durable outcome binds the inline creator and its detached child together");
             }
             else
@@ -296,21 +297,21 @@ internal static class InlineEphemeralChecks
         }
     }
 
-    private sealed class Probe : Contract.IActorType
+    private sealed class Probe : ActorCore.IActorType
     {
         public string Type => "inline-probe";
-        public Contract.ActorRef? Reference { get; private set; }
+        public ActorCore.ActorRef? Reference { get; private set; }
         public int JobsEntered { get; private set; }
         public int TimerCalls { get; private set; }
         public bool FirstTurnWaiting { get; private set; }
         private readonly TaskCompletionSource _release = new();
 
         internal void Resume() => _release.SetResult();
-        public bool Withholds(Contract.ActorHeader header) => false;
-        public bool ProtectsDeletion(Contract.ActorHeader header, string? state, long now) => false;
-        public long TerminalGrowth(Contract.ActorHeader header, string? state) => 0;
-        public Contract.RestorePlan RestoreWaits(Contract.ActorHeader header, string? state) => new([], [], []);
-        public ValueTask<object?> ExecuteJobAsync(Contract.IJob job, CancellationToken cancellationToken)
+        public bool Withholds(ActorCore.ActorHeader header) => false;
+        public bool ProtectsDeletion(ActorCore.ActorHeader header, string? state, long now) => false;
+        public long TerminalGrowth(ActorCore.ActorHeader header, string? state) => 0;
+        public ActorCore.RestorePlan RestoreWaits(ActorCore.ActorHeader header, string? state) => new([], [], []);
+        public ValueTask<object?> ExecuteJobAsync(ActorCore.IJob job, CancellationToken cancellationToken)
         {
             JobsEntered++;
             return job.Key == "timed"
@@ -318,22 +319,22 @@ internal static class InlineEphemeralChecks
                 : ValueTask.FromResult<object?>(job.Actor == Reference ? job.Key : "wrong actor");
         }
 
-        public async ValueTask TurnAsync(Contract.IActorTurn turn, CancellationToken cancellationToken)
+        public async ValueTask TurnAsync(ActorCore.IActorTurn turn, CancellationToken cancellationToken)
         {
             Reference ??= turn.Header.Ref;
             var recovered = turn.Inbox.Any(message => message.Kind == "resume");
             foreach (var message in turn.Inbox)
             {
-                if (message.Kind == Contract.Kinds.Start && turn.Header.TypeData == "stale")
+                if (message.Kind == ActorCore.Kinds.Start && turn.Header.TypeData == "stale")
                 {
                     FirstTurnWaiting = true;
                     await _release.Task;
                     turn.Emit("response", "stale");
-                    turn.End(Contract.ActorStatus.Finished);
+                    turn.End(ActorCore.ActorStatus.Finished);
                     continue;
                 }
 
-                if (message.Kind == Contract.Kinds.Start && turn.Header.TypeData != "finish" && !recovered)
+                if (message.Kind == ActorCore.Kinds.Start && turn.Header.TypeData != "finish" && !recovered)
                 {
                     switch (turn.Header.TypeData)
                     {
@@ -404,16 +405,16 @@ internal static class InlineEphemeralChecks
                 }
                 var observation = message.Kind switch
                 {
-                    Contract.Kinds.Start when recovered => "hold",
-                    Contract.Kinds.Start => turn.Ambient as string == "caller" ? "finish" : "wrong ambient",
-                    Contract.Kinds.JobFinished => JobAnswer(message),
-                    Contract.Kinds.Event => message.Payload,
+                    ActorCore.Kinds.Start when recovered => "hold",
+                    ActorCore.Kinds.Start => turn.Ambient as string == "caller" ? "finish" : "wrong ambient",
+                    ActorCore.Kinds.JobFinished => JobAnswer(message),
+                    ActorCore.Kinds.Event => message.Payload,
                     _ => message.Kind
                 };
-                if (message.Kind == Contract.Kinds.JobFinished && turn.Header.TypeData == "timed-updated")
+                if (message.Kind == ActorCore.Kinds.JobFinished && turn.Header.TypeData == "timed-updated")
                     turn.Record(observation!);
                 turn.Emit("response", observation);
-                turn.End(Contract.ActorStatus.Finished);
+                turn.End(ActorCore.ActorStatus.Finished);
             }
 
             void Remember(string typeData)
@@ -423,9 +424,9 @@ internal static class InlineEphemeralChecks
                 turn.Record("waiting");
             }
 
-            static string? JobAnswer(Contract.Message message)
+            static string? JobAnswer(ActorCore.Message message)
             {
-                var job = Json.Read<Contract.JobFinished>(message.Payload!);
+                var job = Json.Read<ActorCore.JobFinished>(message.Payload!);
                 return job.Result is { } result ? Json.Read<string>(result) : job.Error;
             }
         }

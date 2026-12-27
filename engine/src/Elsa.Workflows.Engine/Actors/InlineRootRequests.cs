@@ -1,12 +1,13 @@
 using Elsa.Workflows.Engine.Durable;
 using Elsa.Workflows.Engine.Partitions;
+using ActorCore = Elsa.Actors.Core;
 using Contract = Elsa.Workflows.Engine.Contracts;
 
 namespace Elsa.Workflows.Engine.Actors;
 
 /// <summary>Binds qualified inline starts to one installed owner, tenant, and host activation.</summary>
 public sealed class InlineRootRequests(Contract.BoundScope scope, string actorType,
-    Func<Contract.StartSpec, object, bool> validate, ProtectRootStartAsync protect)
+    Func<ActorCore.StartSpec, object, bool> validate, ProtectRootStartAsync protect)
 {
     /// <summary>When set, <see cref="StartCommittedAsync"/> commits a first turn together with its executable protection.</summary>
     public ProtectInlineCommitAsync? AtomicPrimaryProtection { get; init; }
@@ -34,7 +35,7 @@ public sealed class InlineRootRequests(Contract.BoundScope scope, string actorTy
     public TimeSpan DeduplicationWindow { get; init; } = TimeSpan.FromHours(1);
 
     /// <summary>Told of a start that ended Faulted and had no record yet when its caller was answered, because the save failed.</summary>
-    public Action<Contract.StartSpec>? OnUnsavedFault { get; init; }
+    public Action<ActorCore.StartSpec>? OnUnsavedFault { get; init; }
 
     private readonly object _gate = new();
     private CommitGroup? _commitGroup;
@@ -49,7 +50,7 @@ public sealed class InlineRootRequests(Contract.BoundScope scope, string actorTy
     /// <summary>Binds the primary scope and a second host-owned scope, whose runs are always recorded, to the same inline owner.</summary>
     /// <remarks>The installed format must explicitly support the additional scope. Configure it once with a distinct isolated tenant.</remarks>
     public InlineRootRequests(Contract.BoundScope scope, string actorType,
-        Func<Contract.StartSpec, object, bool> validate, ProtectRootStartAsync protect,
+        Func<ActorCore.StartSpec, object, bool> validate, ProtectRootStartAsync protect,
         Contract.BoundScope additionalScope)
         : this(scope, actorType, validate, protect)
     {
@@ -64,7 +65,7 @@ public sealed class InlineRootRequests(Contract.BoundScope scope, string actorTy
         if (store.AdmissionPressure is null) throw new InvalidOperationException("Inline starts require the host's admission pressure.");
         return store.EnableInlineRootsAsync(scope,
             (spec, material) => spec.Model == actorType &&
-                validate(new(spec.Model, spec.Definition, spec.Input, spec.Ephemeral, (Contract.History)spec.History), material),
+                validate(new(spec.Model, spec.Definition, spec.Input, spec.Ephemeral, (ActorCore.History)spec.History), material),
             protect, DeduplicationWindow, token, _additionalScope, AtomicPrimaryProtection,
             AtomicPrimaryProtection is not null && CommitOwners > 1 ? SharedCommitGroup() : null);
     }
@@ -143,21 +144,21 @@ public sealed class InlineRootRequests(Contract.BoundScope scope, string actorTy
     }
 
     /// <summary>Offers an exact start and its trusted local material to this owner, then observes its outcome.</summary>
-    public ValueTask<InlineStartOutcome> StartAsync(string operationId, Contract.StartSpec start, object material,
+    public ValueTask<InlineStartOutcome> StartAsync(string operationId, ActorCore.StartSpec start, object material,
         CancellationToken token) => StartCoreAsync(scope, operationId, start, material, null, token);
 
     /// <summary>
     /// Runs the first turn of a durable start on a local owner and commits it with its executable protection.
     /// The start itself is not Ephemeral: the outcome is Committed, Refused, Unavailable (nothing ran) or Unknown.
     /// </summary>
-    public ValueTask<InlineStartOutcome> StartCommittedAsync(string operationId, Contract.StartSpec start, object material,
+    public ValueTask<InlineStartOutcome> StartCommittedAsync(string operationId, ActorCore.StartSpec start, object material,
         CancellationToken token) => AtomicPrimaryProtection is not null && !start.Ephemeral
         ? StartCoreAsync(scope, operationId, start with { Ephemeral = true }, material, null, token, requiresCommit: true)
         : ValueTask.FromResult(new InlineStartOutcome(InlineStartDisposition.Refused));
 
     /// <summary>Offers an exact start and its trusted local material to the additional scope bound at composition.</summary>
     /// <remarks>Settlement of an accepted owner receipt continues when the caller stops waiting.</remarks>
-    public async ValueTask<InlineStartOutcome> StartAdditionalAsync(string operationId, Contract.StartSpec start, object material,
+    public async ValueTask<InlineStartOutcome> StartAdditionalAsync(string operationId, ActorCore.StartSpec start, object material,
         Func<InlineStartOutcome, ValueTask<InlineStartOutcome>> settle, CancellationToken token)
     {
         ArgumentNullException.ThrowIfNull(settle);
@@ -169,13 +170,13 @@ public sealed class InlineRootRequests(Contract.BoundScope scope, string actorTy
 
     /// <summary>Offers an exact start and holds its first response through the owner's reply edge.</summary>
     /// <remarks>Without a reply, the start outcome tells what became of the run.</remarks>
-    public ValueTask<InlineHeldStartOutcome> StartHeldAsync(string operationId, Contract.StartSpec start, object material,
+    public ValueTask<InlineHeldStartOutcome> StartHeldAsync(string operationId, ActorCore.StartSpec start, object material,
         long deadline, CancellationToken token) =>
         StartHeldCoreAsync(scope, operationId, start, material, deadline, null, ValueTask.FromResult, token);
 
     /// <summary>As <see cref="StartHeldAsync"/>, for the additional scope.</summary>
     /// <remarks>The accepted owner settles even if the live observer leaves.</remarks>
-    public ValueTask<InlineHeldStartOutcome> StartAdditionalHeldAsync(string operationId, Contract.StartSpec start, object material,
+    public ValueTask<InlineHeldStartOutcome> StartAdditionalHeldAsync(string operationId, ActorCore.StartSpec start, object material,
         long deadline, Func<InlineStartOutcome, ValueTask<InlineStartOutcome>> settle,
         Func<InlineStartOutcome, ValueTask<InlineStartOutcome>> settleUnqueued, CancellationToken token)
     {
@@ -185,7 +186,7 @@ public sealed class InlineRootRequests(Contract.BoundScope scope, string actorTy
     }
 
     private async ValueTask<InlineHeldStartOutcome> StartHeldCoreAsync(Contract.BoundScope? selectedScope, string operationId,
-        Contract.StartSpec start, object material, long deadline, Func<InlineStartOutcome, ValueTask<InlineStartOutcome>>? settle,
+        ActorCore.StartSpec start, object material, long deadline, Func<InlineStartOutcome, ValueTask<InlineStartOutcome>>? settle,
         Func<InlineStartOutcome, ValueTask<InlineStartOutcome>> settleUnqueued, CancellationToken token)
     {
         HeldRootRequests? replies;
@@ -259,7 +260,7 @@ public sealed class InlineRootRequests(Contract.BoundScope scope, string actorTy
     }
 
     private async ValueTask<InlineStartOutcome> StartCoreAsync(Contract.BoundScope selectedScope, string operationId,
-        Contract.StartSpec start, object material, Func<InlineStartOutcome, ValueTask<InlineStartOutcome>>? settle, CancellationToken token,
+        ActorCore.StartSpec start, object material, Func<InlineStartOutcome, ValueTask<InlineStartOutcome>>? settle, CancellationToken token,
         bool requiresCommit = false)
     {
         var offer = Offer(selectedScope, operationId, start, material, settle, token, requiresCommit: requiresCommit);
@@ -281,10 +282,10 @@ public sealed class InlineRootRequests(Contract.BoundScope scope, string actorTy
     }
 
     private readonly record struct InlineOffer(InlineStartOutcome Unqueued, Task<InlineStartOutcome>? Receipt = null,
-        (Contract.ActorRef Actor, Task<InlineRootResult> Result)? Accepted = null);
+        (ActorCore.ActorRef Actor, Task<InlineRootResult> Result)? Accepted = null);
 
     private InlineOffer Offer(Contract.BoundScope selectedScope,
-        string operationId, Contract.StartSpec start, object material, Func<InlineStartOutcome, ValueTask<InlineStartOutcome>>? settle,
+        string operationId, ActorCore.StartSpec start, object material, Func<InlineStartOutcome, ValueTask<InlineStartOutcome>>? settle,
         CancellationToken token, HeldRootRequest? held = null, bool requiresCommit = false)
     {
         if (token.IsCancellationRequested) return new(new(InlineStartDisposition.Unavailable));
@@ -345,7 +346,7 @@ public sealed class InlineRootRequests(Contract.BoundScope scope, string actorTy
         }
     }
 
-    private async Task<InlineStartOutcome> ReadOutcomeAsync(Contract.ActorRef actor, Task<InlineRootResult> outcome, Contract.StartSpec start)
+    private async Task<InlineStartOutcome> ReadOutcomeAsync(ActorCore.ActorRef actor, Task<InlineRootResult> outcome, ActorCore.StartSpec start)
     {
         var result = await outcome;
         if (IsUnsavedFault(result)) OnUnsavedFault?.Invoke(start);
@@ -355,9 +356,9 @@ public sealed class InlineRootRequests(Contract.BoundScope scope, string actorTy
     private static bool IsUnsavedFault(InlineRootResult result) =>
         result is { Disposition: InlineRootDisposition.WriteFree, Status: InstanceStatus.Faulted };
 
-    private static InlineStartOutcome ReadOutcome(Contract.ActorRef actor, InlineRootResult result)
+    private static InlineStartOutcome ReadOutcome(ActorCore.ActorRef actor, InlineRootResult result)
     {
-        var status = (Contract.ActorStatus?)result.Status;
+        var status = (ActorCore.ActorStatus?)result.Status;
         return result.Disposition switch
         {
             InlineRootDisposition.WriteFree => new(InlineStartDisposition.Volatile, Status: status),

@@ -1,4 +1,5 @@
 using Elsa.Workflows.Engine.Persistence.InMemory;
+using ActorCore = Elsa.Actors.Core;
 using Contract = Elsa.Workflows.Engine.Contracts;
 
 namespace Elsa.Workflows.Engine.Simulation;
@@ -60,8 +61,8 @@ internal static class OwnershipLossChecks
         world.PostWithCallers("a", "b");
         Contract.IIngress ingress = new InMemoryIngress(world.Store, world.Requests, "owner", inlineOwner: world.Worker);
         var start = ingress.RequestAsync(ContractScopes.Bind("loss"),
-            new Contract.Target.Start(new Contract.StartSpec(World.Root.Type, "recipe", null, Ephemeral: true)), "handed-over",
-            Contract.Kinds.Start, null, null, new("caller", world.DatabaseClock + 10 * (long)Lease.TotalMilliseconds, Inline: true)).AsTask();
+            new Contract.Target.Start(new ActorCore.StartSpec(World.Root.Type, "recipe", null, Ephemeral: true)), "handed-over",
+            ActorCore.Kinds.Start, null, null, new("caller", world.DatabaseClock + 10 * (long)Lease.TotalMilliseconds, Inline: true)).AsTask();
 
         world.WorkerClock += 2 * (long)Lease.TotalMilliseconds;
         await world.Worker.RunAsync();
@@ -188,14 +189,14 @@ internal static class OwnershipLossChecks
     }
 
     /// <summary>A workflow type that a start can be handed to in memory; it does nothing.</summary>
-    private sealed class Idle : Contract.IActorType
+    private sealed class Idle : ActorCore.IActorType
     {
         public string Type => "idle";
-        public bool Withholds(Contract.ActorHeader header) => false;
-        public ValueTask TurnAsync(Contract.IActorTurn turn, CancellationToken cancellationToken) => default;
-        public ValueTask<object?> ExecuteJobAsync(Contract.IJob job, CancellationToken cancellationToken) => new((object?)null);
-        public Contract.RestorePlan RestoreWaits(Contract.ActorHeader header, string state) => new([], [], []);
-        public long TerminalGrowth(Contract.ActorHeader header, string state) => 0;
-        public bool ProtectsDeletion(Contract.ActorHeader header, string state, long now) => false;
+        public bool Withholds(ActorCore.ActorHeader header) => false;
+        public ValueTask TurnAsync(ActorCore.IActorTurn turn, CancellationToken cancellationToken) => default;
+        public ValueTask<object?> ExecuteJobAsync(ActorCore.IJob job, CancellationToken cancellationToken) => new((object?)null);
+        public ActorCore.RestorePlan RestoreWaits(ActorCore.ActorHeader header, string state) => new([], [], []);
+        public long TerminalGrowth(ActorCore.ActorHeader header, string state) => 0;
+        public bool ProtectsDeletion(ActorCore.ActorHeader header, string state, long now) => false;
     }
 }

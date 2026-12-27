@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text.Json;
 using Elsa.Workflows.Engine.Persistence.InMemory;
 using Elsa.Workflows.Engine.Model;
+using ActorCore = Elsa.Actors.Core;
 using Contract = Elsa.Workflows.Engine.Contracts;
 using PublicRuntime = Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowRuntime;
 using PublicWorkflow = Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor;
@@ -36,7 +37,7 @@ internal static class NativeTerminalEnvelopeChecks
         var store = new InMemoryStore(1, () => now);
         var scope = ContractScopes.Bind("native-terminal-envelope");
         var requests = new Requests(name);
-        var ingress = new InMemoryIngress(store, requests, name + "successor", (_, kind) => kind is Contract.Kinds.Terminate or Contract.Kinds.Delete);
+        var ingress = new InMemoryIngress(store, requests, name + "successor", (_, kind) => kind is ActorCore.Kinds.Terminate or ActorCore.Kinds.Delete);
         var reads = new ActorList(store, 16);
         var runtime = new PublicRuntime(ingress, reads);
         var registry = new WorkflowRegistry()
@@ -63,7 +64,7 @@ internal static class NativeTerminalEnvelopeChecks
                 if (turn.Instance == parentId)
                     parentTerminates.AddRange(turn.Sent.Where(message => message.Kind == Kinds.Terminate && message.Target.Id == candidateId));
                 if (turn.Instance != candidateId) continue;
-                if (turn.Sent.Any(message => message.Kind is Kinds.Terminate or Contract.Kinds.ChildFinished))
+                if (turn.Sent.Any(message => message.Kind is Kinds.Terminate or ActorCore.Kinds.ChildFinished))
                     candidateTurns.Add(turn);
                 var creators = turn.Sent.Where(message => message.InboxScope == InboxKey.ChildCreatorScope &&
                     message.Start is { Parent: null }).Select(message => message.Id).ToArray();
@@ -83,7 +84,7 @@ internal static class NativeTerminalEnvelopeChecks
         }
         var beforeRestore = Row(candidateId) ?? throw new InvalidOperationException("The authored candidate did not start.");
         var grandchild = ChildRegistry.Read(beforeRestore.Children).Single().Id;
-        var reference = new Contract.ActorRef(store.FoundationReferenceOf(scope.Tenant, candidateId, beforeRestore.Creation)!);
+        var reference = new ActorCore.ActorRef(store.FoundationReferenceOf(scope.Tenant, candidateId, beforeRestore.Creation)!);
         var initialState = State(beforeRestore);
         var detachedHandles = creatorBatches.SelectMany(batch => batch).ToArray();
         Report(creatorBatches.Select(batch => batch.Length).SequenceEqual([CreatorBatch, CreatorBatch, CreatorBatch]) &&
@@ -130,9 +131,9 @@ internal static class NativeTerminalEnvelopeChecks
         var command = new Contract.OperatorCommand(view.Selection, ThenDelete: thenDelete, ExpectedTarget: thenDelete ? target : null);
         var deliveryTarget = new Contract.Target.Ref(target);
         var payload = JsonSerializer.Serialize(command);
-        var reply = thenDelete ? ingress.RequestAsync(scope, deliveryTarget, "terminate", Contract.Kinds.Terminate, payload,
+        var reply = thenDelete ? ingress.RequestAsync(scope, deliveryTarget, "terminate", ActorCore.Kinds.Terminate, payload,
             null, new Contract.RequestOptions(null, now + 1_000)).AsTask() : null;
-        var end = reply is null ? await ingress.SendAsync(scope, deliveryTarget, "terminate", Contract.Kinds.Terminate, payload) : null;
+        var end = reply is null ? await ingress.SendAsync(scope, deliveryTarget, "terminate", ActorCore.Kinds.Terminate, payload) : null;
         await DriveUntil(successor, () => Row(grandchild)?.Status == InstanceStatus.Cancelled);
         var kept = reply is not null &&
             (await reply.WaitAsync(TimeSpan.FromSeconds(5))) is { Error: null, Item: "terminated and kept" };
@@ -142,7 +143,7 @@ internal static class NativeTerminalEnvelopeChecks
         var finished = Row(candidateId);
         var childRow = Row(grandchild);
         var cascading = candidateTurns.Where(turn => turn.Sent.Any(message => message.Kind == Kinds.Terminate)).ToArray();
-        var noticeTurns = candidateTurns.SelectMany(turn => turn.Sent.Where(message => message.Kind == Contract.Kinds.ChildFinished)
+        var noticeTurns = candidateTurns.SelectMany(turn => turn.Sent.Where(message => message.Kind == ActorCore.Kinds.ChildFinished)
             .Select(message => (Turn: turn, Message: message))).ToArray();
         var expectedStatus = oversize ? InstanceStatus.Faulted : InstanceStatus.Cancelled;
         var parentCreation = Row(parentId)!.Creation;

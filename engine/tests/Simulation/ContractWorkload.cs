@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text.Json;
 using Elsa.Workflows.Engine.Persistence.InMemory;
+using ActorCore = Elsa.Actors.Core;
 using Contract = Elsa.Workflows.Engine.Contracts;
 
 namespace Elsa.Workflows.Engine.Simulation;
@@ -16,7 +17,7 @@ internal static class ContractWorkload
     public static Task<int> Run(int from, int seeds, int actions, int partitions, Flaw flaws) =>
         Run(from, seeds, actions, $"at {partitions} virtual partitions ({flaws})", actor => new InMemoryDriver(partitions, flaws, actor));
 
-    internal static async Task<int> Run(int from, int seeds, int actions, string profile, Func<Contract.IActorType, IDriver> createDriver)
+    internal static async Task<int> Run(int from, int seeds, int actions, string profile, Func<ActorCore.IActorType, IDriver> createDriver)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(seeds);
         ArgumentOutOfRangeException.ThrowIfNegative(actions);
@@ -43,11 +44,11 @@ internal static class ContractWorkload
     private sealed record Receipt(string Token, string Kind, long At);
     private sealed record Expected(string Kind, long Due);
 
-    private sealed class Subject(Contract.BoundScope scope, string callerKey, Contract.ActorRef reference)
+    private sealed class Subject(Contract.BoundScope scope, string callerKey, ActorCore.ActorRef reference)
     {
         public Contract.BoundScope Scope { get; } = scope;
         public string CallerKey { get; } = callerKey;
-        public Contract.ActorRef Reference { get; } = reference;
+        public ActorCore.ActorRef Reference { get; } = reference;
         public readonly Dictionary<string, Expected> Expected = new(StringComparer.Ordinal);
         public readonly List<string> Credits = [];
     }
@@ -59,7 +60,7 @@ internal static class ContractWorkload
         Contract.IActorReads Reads { get; }
         long Now { get; }
         void Advance(long milliseconds);
-        Task Start(IReadOnlyList<(Contract.BoundScope Scope, Contract.ActorRef Ref)> actors);
+        Task Start(IReadOnlyList<(Contract.BoundScope Scope, ActorCore.ActorRef Ref)> actors);
         Task Pass(int count);
         Task TakeOver();
         Task LoseTurnCommit(bool landed);
@@ -77,12 +78,12 @@ internal static class ContractWorkload
             foreach (var key in new[] { "Work", "Counters" })
             {
                 var scope = ContractScopes.Bind(tenant);
-                var spec = new Contract.StartSpec(Model, key);
+                var spec = new ActorCore.StartSpec(Model, key);
                 trace.Add($"open {tenant}/{key} and retry its start with alternate casing");
-                var opened = await driver.Ingress.SendAsync(scope, new Contract.Target.Key(key, spec), "start", Contract.Kinds.Start);
+                var opened = await driver.Ingress.SendAsync(scope, new Contract.Target.Key(key, spec), "start", ActorCore.Kinds.Start);
                 Require(opened.Outcome == Contract.AdmissionOutcome.Accepted && opened.Actor.HasValue,
                     $"start {tenant}/{key} did not return an opaque ref");
-                var duplicate = await driver.Ingress.SendAsync(scope, new Contract.Target.Key(key.ToUpperInvariant(), spec), "start", Contract.Kinds.Start);
+                var duplicate = await driver.Ingress.SendAsync(scope, new Contract.Target.Key(key.ToUpperInvariant(), spec), "start", ActorCore.Kinds.Start);
                 Require(duplicate.Outcome == Contract.AdmissionOutcome.Duplicate && duplicate.Actor == opened.Actor,
                     $"retry of {tenant}/{key} did not return the pinned ref");
                 _subjects.Add(new(scope, key, opened.Actor!.Value));
@@ -180,12 +181,12 @@ internal static class ContractWorkload
             var target = new Contract.Target.Event(Signal);
             var options = new Contract.AddOptions(KeepFor: TimeSpan.FromHours(1));
             trace.Add($"publish {token} to {scope.Tenant}/{Signal}");
-            var first = await driver.Ingress.SendAsync(scope, target, token, Contract.Kinds.Event, token, options);
-            var repeat = await driver.Ingress.SendAsync(scope, target, token, Contract.Kinds.Event, token, options);
+            var first = await driver.Ingress.SendAsync(scope, target, token, ActorCore.Kinds.Event, token, options);
+            var repeat = await driver.Ingress.SendAsync(scope, target, token, ActorCore.Kinds.Event, token, options);
             Require(first.Outcome == Contract.AdmissionOutcome.Accepted && repeat.Outcome == Contract.AdmissionOutcome.Duplicate,
                 $"publish {token} did not deduplicate");
             foreach (var subject in _subjects.Where(actor => actor.Scope.Tenant == scope.Tenant))
-                subject.Expected.Add(token, new(Contract.Kinds.Event, driver.Now));
+                subject.Expected.Add(token, new(ActorCore.Kinds.Event, driver.Now));
         }
 
         private async Task Lose(bool landed)
@@ -236,7 +237,7 @@ internal static class ContractWorkload
             Require(remaining.Count == 0, $"{label} is missing {string.Join(", ", remaining.Keys)}");
             Require(credits.SequenceEqual(subject.Credits), $"{label} did not preserve ordinary input order");
             var view = await driver.Reads.GetAsync(subject.Scope, subject.Reference);
-            Require(view is { Header.Status: Contract.ActorStatus.Running, Park: null } &&
+            Require(view is { Header.Status: ActorCore.ActorStatus.Running, Park: null } &&
                 view.Header.Labels.GetValueOrDefault(ReceiptCount) == subject.Expected.Count.ToString(CultureInfo.InvariantCulture) &&
                 (await driver.Reads.InboxAsync(subject.Scope, subject.Reference)).Items.Count == 0,
                 $"{label} checkpoint or inbox disagrees with the journal");
@@ -245,22 +246,22 @@ internal static class ContractWorkload
         private string Next() => (++_operation).ToString(CultureInfo.InvariantCulture);
     }
 
-    private sealed class ReceiptActor : Contract.IActorType
+    private sealed class ReceiptActor : ActorCore.IActorType
     {
         public string Type => Model;
-        public bool Withholds(Contract.ActorHeader header) => false;
+        public bool Withholds(ActorCore.ActorHeader header) => false;
 
-        public ValueTask TurnAsync(Contract.IActorTurn turn, CancellationToken cancellationToken)
+        public ValueTask TurnAsync(ActorCore.IActorTurn turn, CancellationToken cancellationToken)
         {
             var processed = turn.State is { } state ? int.Parse(state, CultureInfo.InvariantCulture) : 0;
             foreach (var message in turn.Inbox)
             {
-                if (message.Kind == Contract.Kinds.Start)
+                if (message.Kind == ActorCore.Kinds.Start)
                 {
                     turn.Subscribe(Signal, Signal);
                     continue;
                 }
-                if (message.Kind == Contract.Kinds.Event && message.Event is not { Key: Signal, Wait: Signal })
+                if (message.Kind == ActorCore.Kinds.Event && message.Event is not { Key: Signal, Wait: Signal })
                     throw new InvalidOperationException("event envelope lost its key or wait");
                 turn.Record(new Receipt(message.Payload!, message.Kind, turn.Now));
                 processed++;
@@ -270,11 +271,11 @@ internal static class ContractWorkload
             return default;
         }
 
-        public ValueTask<object?> ExecuteJobAsync(Contract.IJob job, CancellationToken cancellationToken) => new((object?)null);
-        public Contract.RestorePlan RestoreWaits(Contract.ActorHeader header, string state) =>
+        public ValueTask<object?> ExecuteJobAsync(ActorCore.IJob job, CancellationToken cancellationToken) => new((object?)null);
+        public ActorCore.RestorePlan RestoreWaits(ActorCore.ActorHeader header, string state) =>
             new([], [], [new(Signal, Signal, Keep: false)]);
-        public long TerminalGrowth(Contract.ActorHeader header, string state) => 0;
-        public bool ProtectsDeletion(Contract.ActorHeader header, string state, long now) => false;
+        public long TerminalGrowth(ActorCore.ActorHeader header, string state) => 0;
+        public bool ProtectsDeletion(ActorCore.ActorHeader header, string state, long now) => false;
     }
 
     internal sealed class InMemoryDriver : IDriver
@@ -285,19 +286,19 @@ internal static class ContractWorkload
         private readonly IWorkerStore _wire;
         private readonly WorkerOptions _options;
         private readonly bool _mixedTypes;
-        private readonly IReadOnlyList<Contract.IActorType> _alsoTypes;
+        private readonly IReadOnlyList<ActorCore.IActorType> _alsoTypes;
         private sealed record Owner(DurableHost Host, List<IScopeActivation> Scopes);
 
         private readonly List<Owner> _owners = [];
-        private Contract.IActorType _type;
+        private ActorCore.IActorType _type;
         private readonly SortedDictionary<int, int> _placementOwners = [];
         private int _node;
         private bool? _loseAt;
 
-        internal InMemoryDriver(int partitions, Flaw flaws, Contract.IActorType type,
+        internal InMemoryDriver(int partitions, Flaw flaws, ActorCore.IActorType type,
             int maxAttempts = 10, Func<Contract.BoundScope, string, bool>? authorizeOperator = null,
             Func<InstanceRow, bool>? refuses = null, Action<CommitBatch, bool>? observeCommit = null, int trialGroup = 1,
-            bool mixedTypes = false, IReadOnlyList<Contract.IActorType>? alsoTypes = null)
+            bool mixedTypes = false, IReadOnlyList<ActorCore.IActorType>? alsoTypes = null)
         {
             _alsoTypes = alsoTypes ?? [];
             ArgumentOutOfRangeException.ThrowIfLessThan(partitions, 2);
@@ -337,7 +338,7 @@ internal static class ContractWorkload
                 if (_placementOwners.TryAdd(partition, 0)) await Take(partition, 0);
         }
 
-        public async Task Start(IReadOnlyList<(Contract.BoundScope Scope, Contract.ActorRef Ref)> actors)
+        public async Task Start(IReadOnlyList<(Contract.BoundScope Scope, ActorCore.ActorRef Ref)> actors)
         {
             foreach (var partition in Placements(actors))
                 if (_placementOwners.TryAdd(partition, 0)) await Take(partition, 0);
@@ -356,7 +357,7 @@ internal static class ContractWorkload
         }
 
         // Exercise independent parent and child owners. Co-located children stay where their parent already runs.
-        internal async Task<int> StartElsewhere(IReadOnlyList<(Contract.BoundScope Scope, Contract.ActorRef Ref)> actors)
+        internal async Task<int> StartElsewhere(IReadOnlyList<(Contract.BoundScope Scope, ActorCore.ActorRef Ref)> actors)
         {
             var placements = Placements(actors);
             foreach (var partition in placements)
@@ -364,16 +365,16 @@ internal static class ContractWorkload
             return placements.Count(partition => _placementOwners[partition] == 1);
         }
 
-        internal bool OnSeparatePartitions(IReadOnlyList<(Contract.BoundScope Scope, Contract.ActorRef Ref)> actors) =>
+        internal bool OnSeparatePartitions(IReadOnlyList<(Contract.BoundScope Scope, ActorCore.ActorRef Ref)> actors) =>
             Placements(actors).Length == actors.Count;
 
-        private int[] Placements(IReadOnlyList<(Contract.BoundScope Scope, Contract.ActorRef Ref)> actors) =>
+        private int[] Placements(IReadOnlyList<(Contract.BoundScope Scope, ActorCore.ActorRef Ref)> actors) =>
             actors.Select(actor => _store.FoundationTarget(actor.Scope.Tenant, actor.Ref.Id) ??
                     throw new InvalidOperationException("the issued ref has no committed scope binding"))
                 .Select(address => new InstanceRef(address.Id).Partition)
                 .Distinct().Order().ToArray();
 
-        internal Task TakeOver(Contract.IActorType type)
+        internal Task TakeOver(ActorCore.IActorType type)
         {
             _type = type;
             return TakeOver();

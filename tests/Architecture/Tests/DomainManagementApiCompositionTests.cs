@@ -28,6 +28,7 @@ using Elsa.Studio.Preferences.Core;
 using Elsa.Workflows.Design.Api;
 using Elsa.Workflows.Design.Core.Contracts;
 using Elsa.Workflows.Design.Core.Services;
+using Elsa.Actors.Core;
 using Elsa.Workflows.Engine.Contracts;
 using Elsa.Workflows.Engine.Hosting;
 using Elsa.Workflows.Engine.Serving;

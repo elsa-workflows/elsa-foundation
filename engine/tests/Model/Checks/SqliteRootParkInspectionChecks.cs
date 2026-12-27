@@ -7,6 +7,7 @@ using Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 using Elsa.Workflows.Engine.Persistence.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
+using ActorCore = Elsa.Actors.Core;
 using Contract = Elsa.Workflows.Engine.Contracts;
 
 namespace Elsa.Workflows.Engine.Model.Checks;
@@ -32,8 +33,8 @@ internal static partial class SqliteHostLifetimeChecks
             var ingress = await SqliteEmbeddedHosting.OpenFoundationAsync(file, ParkKind, cancellationToken: token);
             var reads = SqliteEmbeddedHosting.CreateFoundationReads(file, pageSize: 1);
             var start = new Contract.Target.Start(new(ParkKind, "inspect"));
-            var actor = (await ingress.SendAsync(scope, start, "actor", Contract.Kinds.Start, cancellationToken: token)).Actor!.Value;
-            var sibling = (await ingress.SendAsync(scope, start, "sibling", Contract.Kinds.Start, cancellationToken: token)).Actor!.Value;
+            var actor = (await ingress.SendAsync(scope, start, "actor", ActorCore.Kinds.Start, cancellationToken: token)).Actor!.Value;
+            var sibling = (await ingress.SendAsync(scope, start, "sibling", ActorCore.Kinds.Start, cancellationToken: token)).Actor!.Value;
             var target = new Contract.Target.Ref(actor);
             await using var db = OpenDb(file);
             var cursor = FoundationReadCursor.For(await StoreIssuer.ReadAsync(db, token));
@@ -46,7 +47,7 @@ internal static partial class SqliteHostLifetimeChecks
             {
                 await owner.StartAsync(token);
                 await WaitForRootAsync(raw, scope.Tenant, actor, 1, token);
-                Require(await reads.GetAsync(scope, actor, token) is { Header.Status: Contract.ActorStatus.Running, Park: null, Selection: { } running } &&
+                Require(await reads.GetAsync(scope, actor, token) is { Header.Status: ActorCore.ActorStatus.Running, Park: null, Selection: { } running } &&
                     RootSelection.MatchesRunning(cursor, running, scope.Tenant, actor.Id),
                     "the SQLite point read seals the running selection from the qualified projection");
                 earlierEpoch = (await FenceAsync(file, token)).Epoch;
@@ -68,7 +69,7 @@ internal static partial class SqliteHostLifetimeChecks
                 var earlier = await previous;
                 Require(earlier is { Item: { Status: InstanceStatus.Running, ParkAt: null } } && earlier.Value.AsOf < park.Park!.At,
                     "a read that pins its clock before a concurrent Park returns the earlier snapshot and time");
-                Require(park is { Header: { Status: Contract.ActorStatus.Faulted, Fault: ContinuationFault, EndedAt: null }, Park.At: > 0, Selection: not null } &&
+                Require(park is { Header: { Status: ActorCore.ActorStatus.Faulted, Fault: ContinuationFault, EndedAt: null }, Park.At: > 0, Selection: not null } &&
                     park.AsOf >= park.Park.At && RootSelection.OpenPark(cursor, park.Selection, scope.Tenant, actor.Id) == new FoundationParkMark(2, park.Park.At),
                     "the SQLite point read returns the durable fault and exact Park selection");
                 Require(await reads.GetAsync(other, actor, token) is null &&
@@ -91,7 +92,7 @@ internal static partial class SqliteHostLifetimeChecks
             await using (var successor = Host("park-reader-two", new ParkOpeningActor()))
             {
                 await successor.StartAsync(token);
-                var marker = (await ingress.SendAsync(scope, start, "marker", Contract.Kinds.Start, cancellationToken: token)).Actor!.Value;
+                var marker = (await ingress.SendAsync(scope, start, "marker", ActorCore.Kinds.Start, cancellationToken: token)).Actor!.Value;
                 await WaitForRootAsync(raw, scope.Tenant, marker, 1, token);
                 var same = await reads.GetAsync(scope, actor, token);
                 var again = await reads.InboxAsync(scope, actor, cancellationToken: token);
@@ -107,7 +108,7 @@ internal static partial class SqliteHostLifetimeChecks
             await InsertLaterOperatorAsync(db, actor.Id, physical, token);
             var pending = await reads.InboxAsync(scope, actor, first.Next, token);
             Require(pending.Next is not null && await reads.InboxAsync(scope, actor, pending.Next, token) is
-                { Items: [{ Id: "later-park-terminate", Kind: Contract.Kinds.Terminate, State: Contract.DeliveryState.Pending }], Next: null },
+                { Items: [{ Id: "later-park-terminate", Kind: ActorCore.Kinds.Terminate, State: Contract.DeliveryState.Pending }], Next: null },
                 "inspection reports the stored Park-selected control as pending before its runtime stage");
             await CheckReplyProjectionAsync(physical);
             if (!OperatingSystem.IsWindows())

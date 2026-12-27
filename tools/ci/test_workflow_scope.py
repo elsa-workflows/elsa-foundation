@@ -25,7 +25,8 @@ class WorkflowScopeTests(unittest.TestCase):
                     self.assertTrue(self.selected(event, [path])['studio'])
 
     def test_engine_inputs_select_the_engine_gate(self):
-        for path in ['engine/src/Elsa.Workflows.Engine/Durable/Worker.cs', 'tools/ci/engine_checks.py']:
+        for path in ['engine/src/Elsa.Workflows.Engine/Durable/Worker.cs', 'tools/ci/engine_checks.py',
+                     'foundation/Actors/src/Core/Turns.cs', 'foundation/Actors/tests/Counter/Counter.cs']:
             with self.subTest(path=path):
                 self.assertTrue(self.selected(paths=[path])['engine'])
         self.assertFalse(self.selected(paths=['studio/src/Feature.ts'])['engine'])
@@ -33,7 +34,8 @@ class WorkflowScopeTests(unittest.TestCase):
     def test_central_api_inputs_follow_only_the_owning_projects_filters(self):
         projects = ['studio/src/essentials/Elsa.Studio.Core/Elsa.Studio.Core.csproj',
                     'foundation/Mediator/src/Elsa.Mediator/Elsa.Mediator.csproj',
-                    'engine/src/Activities/Contracts/Elsa.Activities.Contracts.csproj']
+                    'engine/src/Activities/Contracts/Elsa.Activities.Contracts.csproj',
+                    'foundation/Actors/src/Core/Elsa.Actors.Core.csproj']
         for project in projects:
             baseline = f'eng/public-api/{Path(project).stem}/PublicAPI.Unshipped.txt'
             with self.subTest(project=project), patch.object(scope.subprocess, 'run') as run:

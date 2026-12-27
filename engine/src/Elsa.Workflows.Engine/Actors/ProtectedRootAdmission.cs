@@ -1,5 +1,6 @@
 using Elsa.Workflows.Engine.Durable;
 using Elsa.Workflows.Engine.Partitions;
+using ActorCore = Elsa.Actors.Core;
 using Contract = Elsa.Workflows.Engine.Contracts;
 
 namespace Elsa.Workflows.Engine.Actors;
@@ -71,11 +72,11 @@ internal sealed class ProtectedRootAdmission(IProtectedStartStore store, TimeSpa
 
             attempt?.Committed();
             wake?.Invoke(prepared.Root.Creator.Target);
-            return new(Contract.AdmissionOutcome.Accepted, new Contract.ActorRef(prepared.Root.Reference));
+            return new(Contract.AdmissionOutcome.Accepted, new ActorCore.ActorRef(prepared.Root.Reference));
         }
         catch (Expired) { return null; }
 
-        static Contract.Admission Duplicate(string reference) => new(Contract.AdmissionOutcome.Duplicate, new Contract.ActorRef(reference));
+        static Contract.Admission Duplicate(string reference) => new(Contract.AdmissionOutcome.Duplicate, new ActorCore.ActorRef(reference));
 
         Task<string?> FindStartedAsync(IProtectedStartTransaction transaction, bool settling, CancellationToken ct) => start.EventTarget is { } target
             ? transaction.FindEventStartedAsync(start.Tenant, target, start.Spec, settling, ct)
@@ -152,7 +153,7 @@ internal sealed class ProtectedRootAdmission(IProtectedStartStore store, TimeSpa
     /// Starts the workflow that an Event target asks for, within the budget of a one-way start. <paramref name="read"/> returns the
     /// target while it waits, or the workflow it already started. A target that is refused because of a workflow that is active is gone.
     /// </summary>
-    internal async Task<Contract.Admission> AdmitEventAsync(string tenant, string target, Func<EventStartTarget, Contract.StartSpec> start,
+    internal async Task<Contract.Admission> AdmitEventAsync(string tenant, string target, Func<EventStartTarget, ActorCore.StartSpec> start,
         Func<CancellationToken, Task<(EventStartTarget? Pending, string? Settled)>> read, ProtectRootStartAsync protect, CancellationToken caller,
         Action<InstanceRef>? wake = null)
     {
@@ -162,7 +163,7 @@ internal sealed class ProtectedRootAdmission(IProtectedStartStore store, TimeSpa
         try
         {
             var (pending, settled) = await read(budget.Token);
-            if (settled is not null) return new(Contract.AdmissionOutcome.Duplicate, new Contract.ActorRef(settled));
+            if (settled is not null) return new(Contract.AdmissionOutcome.Duplicate, new ActorCore.ActorRef(settled));
             var selected = start(pending ?? throw new StoreFormatException("The event start target neither waits nor is settled."));
             var spec = new StartSpec(selected.Type, selected.TypeData, selected.Input, Ephemeral: selected.Ephemeral,
                 History: (History)selected.History) { ExclusiveKey = selected.ExclusiveKey };

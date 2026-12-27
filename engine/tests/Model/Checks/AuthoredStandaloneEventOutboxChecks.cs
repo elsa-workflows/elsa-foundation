@@ -6,6 +6,7 @@ using Elsa.Workflows.Engine.Persistence.Sqlite;
 using Elsa.Workflows.Engine.Nodes;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Hosting;
+using ActorCore = Elsa.Actors.Core;
 using Contract = Elsa.Workflows.Engine.Contracts;
 
 namespace Elsa.Workflows.Engine.Model.Checks;
@@ -94,10 +95,10 @@ internal static class AuthoredStandaloneEventOutboxChecks
             try
             {
                 var waiter = await StartAsync(Scope, "waiter");
-                await WaitForAsync(Scope, waiter, Contract.ActorStatus.Running);
+                await WaitForAsync(Scope, waiter, ActorCore.ActorStatus.Running);
                 var ordinary = await StartAsync(Scope, "single-author");
-                await WaitForAsync(Scope, ordinary, Contract.ActorStatus.Finished);
-                await WaitForAsync(Scope, waiter, Contract.ActorStatus.Finished);
+                await WaitForAsync(Scope, ordinary, ActorCore.ActorStatus.Finished);
+                await WaitForAsync(Scope, waiter, ActorCore.ActorStatus.Finished);
                 Require((await reads.GetAsync(Scope, waiter, token))!.Header.TypeData == First,
                     "the normal authored Event still reaches its live subscriber with the relay disabled");
             }
@@ -119,11 +120,11 @@ internal static class AuthoredStandaloneEventOutboxChecks
         IReadOnlyList<AuthoredStandaloneEvent> captured;
         try
         {
-            await WaitForAsync(Scope, author, Contract.ActorStatus.Finished);
-            await WaitForAsync(Scope, local, Contract.ActorStatus.Finished);
-            await WaitForAsync(Scope, rollback, Contract.ActorStatus.Faulted);
-            await WaitForAsync(Foreign, foreign, Contract.ActorStatus.Finished);
-            await WaitForAsync(Isolated, isolated, Contract.ActorStatus.Finished);
+            await WaitForAsync(Scope, author, ActorCore.ActorStatus.Finished);
+            await WaitForAsync(Scope, local, ActorCore.ActorStatus.Finished);
+            await WaitForAsync(Scope, rollback, ActorCore.ActorStatus.Faulted);
+            await WaitForAsync(Foreign, foreign, ActorCore.ActorStatus.Finished);
+            await WaitForAsync(Isolated, isolated, ActorCore.ActorStatus.Finished);
             captured = await outbox.ReadAsync(cancellationToken: token);
             Require(captured.Count == 2 && captured.All(eventItem => eventItem.Publisher == author &&
                     eventItem.EventName == Key && eventItem.CommittedAt > 0) &&
@@ -160,15 +161,15 @@ internal static class AuthoredStandaloneEventOutboxChecks
             await owner.StopAsync(stop.Token);
         }
 
-        async Task<Contract.ActorRef> StartAsync(Contract.BoundScope scope, string operation, string? mode = null)
+        async Task<ActorCore.ActorRef> StartAsync(Contract.BoundScope scope, string operation, string? mode = null)
         {
             var result = await ingress.SendAsync(scope, new Contract.Target.Start(new(Publisher.ActorType, mode ?? operation, "{}")),
-                operation, Contract.Kinds.Start, cancellationToken: token);
+                operation, ActorCore.Kinds.Start, cancellationToken: token);
             return result is { Outcome: Contract.AdmissionOutcome.Accepted, Actor: { } started }
                 ? started : throw new InvalidOperationException($"The fixture start {operation} was refused as {result}.");
         }
 
-        async Task WaitForAsync(Contract.BoundScope scope, Contract.ActorRef reference, Contract.ActorStatus status)
+        async Task WaitForAsync(Contract.BoundScope scope, ActorCore.ActorRef reference, ActorCore.ActorStatus status)
         {
             while ((await reads.GetAsync(scope, reference, token))?.Header.Status != status)
                 await Task.Delay(20, token);
@@ -225,17 +226,17 @@ internal static class AuthoredStandaloneEventOutboxChecks
         Console.WriteLine("ok " + description);
     }
 
-    private sealed class Publisher : Contract.IActorType
+    private sealed class Publisher : ActorCore.IActorType
     {
         internal const string ActorType = "standalone-event-publisher";
         public string Type => ActorType;
-        public bool Withholds(Contract.ActorHeader header) => false;
-        public bool ProtectsDeletion(Contract.ActorHeader header, string state, long now) => false;
-        public long TerminalGrowth(Contract.ActorHeader header, string state) => 0;
-        public Contract.RestorePlan RestoreWaits(Contract.ActorHeader header, string state) => new([], [], []);
-        public ValueTask<object?> ExecuteJobAsync(Contract.IJob job, CancellationToken token) => throw new NotSupportedException();
+        public bool Withholds(ActorCore.ActorHeader header) => false;
+        public bool ProtectsDeletion(ActorCore.ActorHeader header, string state, long now) => false;
+        public long TerminalGrowth(ActorCore.ActorHeader header, string state) => 0;
+        public ActorCore.RestorePlan RestoreWaits(ActorCore.ActorHeader header, string state) => new([], [], []);
+        public ValueTask<object?> ExecuteJobAsync(ActorCore.IJob job, CancellationToken token) => throw new NotSupportedException();
 
-        public ValueTask TurnAsync(Contract.IActorTurn turn, CancellationToken cancellationToken)
+        public ValueTask TurnAsync(ActorCore.IActorTurn turn, CancellationToken cancellationToken)
         {
             turn.State = "{}";
             if (turn.Header.TypeData == "waiter")
@@ -245,7 +246,7 @@ internal static class AuthoredStandaloneEventOutboxChecks
                 else
                 {
                     turn.SetHeader(turn.Inbox.Single().Payload!, turn.Header.Labels);
-                    turn.End(Contract.ActorStatus.Finished);
+                    turn.End(ActorCore.ActorStatus.Finished);
                 }
                 return ValueTask.CompletedTask;
             }
@@ -257,7 +258,7 @@ internal static class AuthoredStandaloneEventOutboxChecks
                 if (turn.Header.TypeData == "rollback") throw new InvalidOperationException("rollback authored Event");
                 if (turn.Header.TypeData != "single-author") turn.Publish(Key, Second, TimeSpan.Zero);
             }
-            turn.End(Contract.ActorStatus.Finished);
+            turn.End(ActorCore.ActorStatus.Finished);
             return ValueTask.CompletedTask;
         }
     }

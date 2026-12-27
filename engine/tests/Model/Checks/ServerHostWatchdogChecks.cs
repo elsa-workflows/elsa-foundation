@@ -2,6 +2,7 @@ using Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 using Elsa.Workflows.Engine.Persistence.Server;
 using Elsa.Workflows.Engine.Nodes;
 using Microsoft.EntityFrameworkCore;
+using ActorCore = Elsa.Actors.Core;
 using Contract = Elsa.Workflows.Engine.Contracts;
 
 namespace Elsa.Workflows.Engine.Model.Checks;
@@ -52,7 +53,7 @@ internal static class ServerHostWatchdogChecks
         var reads = await ProductStore.OpenReadsAsync(store, () => Open(data), stop);
         var scope = EmbeddedTenant.Bind("preview-host");
         var admitted = await ingress.SendAsync(scope, new Contract.Target.Start(new(actor.Type, "fixture")),
-            "start-external", Contract.Kinds.Start, cancellationToken: stop);
+            "start-external", ActorCore.Kinds.Start, cancellationToken: stop);
         if (admitted is not { Outcome: Contract.AdmissionOutcome.Accepted, Actor: { } root })
             throw new InvalidOperationException("The public start must succeed before launching the host.");
 
@@ -78,7 +79,7 @@ internal static class ServerHostWatchdogChecks
         try
         {
             Contract.ActorView? view;
-            while ((view = await reads.GetAsync(scope, root, stop)) is not { Header.Status: Contract.ActorStatus.Finished })
+            while ((view = await reads.GetAsync(scope, root, stop)) is not { Header.Status: ActorCore.ActorStatus.Finished })
             {
                 if (service.LastError is { } error) throw new InvalidOperationException("The host failed before serving the actor.", error);
                 await Task.Delay(25, stop);
@@ -105,22 +106,22 @@ internal static class ServerHostWatchdogChecks
         return 0;
     }
 
-    private sealed class ProbeActor(string type) : Contract.IActorType
+    private sealed class ProbeActor(string type) : ActorCore.IActorType
     {
         public string Type => type;
         public int Turns => Volatile.Read(ref _turns);
         private int _turns;
 
-        public bool Withholds(Contract.ActorHeader header) => false;
-        public ValueTask TurnAsync(Contract.IActorTurn turn, CancellationToken cancellationToken)
+        public bool Withholds(ActorCore.ActorHeader header) => false;
+        public ValueTask TurnAsync(ActorCore.IActorTurn turn, CancellationToken cancellationToken)
         {
             Interlocked.Increment(ref _turns);
-            turn.End(Contract.ActorStatus.Finished);
+            turn.End(ActorCore.ActorStatus.Finished);
             return ValueTask.CompletedTask;
         }
-        public ValueTask<object?> ExecuteJobAsync(Contract.IJob job, CancellationToken cancellationToken) => throw new NotSupportedException();
-        public Contract.RestorePlan RestoreWaits(Contract.ActorHeader header, string state) => throw new NotSupportedException();
-        public long TerminalGrowth(Contract.ActorHeader header, string state) => 0;
-        public bool ProtectsDeletion(Contract.ActorHeader header, string state, long now) => false;
+        public ValueTask<object?> ExecuteJobAsync(ActorCore.IJob job, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public ActorCore.RestorePlan RestoreWaits(ActorCore.ActorHeader header, string state) => throw new NotSupportedException();
+        public long TerminalGrowth(ActorCore.ActorHeader header, string state) => 0;
+        public bool ProtectsDeletion(ActorCore.ActorHeader header, string state, long now) => false;
     }
 }

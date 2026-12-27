@@ -1,4 +1,5 @@
 using System.Text.Json.Nodes;
+using ActorCore = Elsa.Actors.Core;
 using Contract = Elsa.Workflows.Engine.Contracts;
 
 namespace Elsa.Workflows.Engine.Model;
@@ -8,25 +9,25 @@ internal sealed class LegacyTurn : INativeTurn
 {
     private readonly ITurn _turn;
     private readonly NativeOptions _options;
-    private readonly Dictionary<Contract.Message, Message> _source = new(ReferenceEqualityComparer.Instance);
+    private readonly Dictionary<ActorCore.Message, Message> _source = new(ReferenceEqualityComparer.Instance);
 
     public LegacyTurn(ITurn turn, NativeOptions options)
     {
         _turn = turn;
         _options = options;
-        var items = new List<Contract.Message>();
+        var items = new List<ActorCore.Message>();
         foreach (var original in turn.Inbox)
         {
-            var payload = original.Kind == Contract.Kinds.Start ? original.Start?.Input : original.Payload;
-            var message = new Contract.Message(original.Id, original.Kind, payload,
-                original.Sender is { } sender ? new Contract.ActorRef(sender) : null);
+            var payload = original.Kind == ActorCore.Kinds.Start ? original.Start?.Input : original.Payload;
+            var message = new ActorCore.Message(original.Id, original.Kind, payload,
+                original.Sender is { } sender ? new ActorCore.ActorRef(sender) : null);
             items.Add(message);
             _source.Add(message, original);
         }
         Items = items;
     }
 
-    public Contract.ActorRef Actor => new(_turn.Instance.Ref.Id);
+    public ActorCore.ActorRef Actor => new(_turn.Instance.Ref.Id);
     public string Workflow => _turn.Instance.Definition;
     public bool HasExactIdentity => _turn.Instance.Creation > 0;
     public bool SavesWaitRecipes => false;
@@ -36,14 +37,14 @@ internal sealed class LegacyTurn : INativeTurn
     public NativeState State { get => (NativeState)_turn.State; set => _turn.State = value; }
     public object? Memory { get; set; }
     public object? Ambient => _turn.Ambient;
-    public IReadOnlyList<Contract.Message> Items { get; }
+    public IReadOnlyList<ActorCore.Message> Items { get; }
     public bool MayHaveRun() => _turn.Inbox.Any(_turn.Redelivered);
 
-    public bool TargetsCurrentLife(Contract.Message message) =>
+    public bool TargetsCurrentLife(ActorCore.Message message) =>
         _turn.Instance.Creation > 0 && _source[message].TargetCreation == _turn.Instance.Creation;
 
-    public string TimerWait(Contract.Message message) => _source[message].Read<TimerFired>().Wait;
-    public string? EventWait(Contract.Message message) => EventRouting.Delivered(_source[message])?.Wait;
+    public string TimerWait(ActorCore.Message message) => _source[message].Read<TimerFired>().Wait;
+    public string? EventWait(ActorCore.Message message) => EventRouting.Delivered(_source[message])?.Wait;
 
     public string SendToSelf(string kind, object? payload = null, long? dueAt = null) =>
         _turn.Send(_turn.Instance.Ref, kind, payload, dueAt is null ? null : new SendOptions(DueAt: dueAt));
@@ -54,7 +55,7 @@ internal sealed class LegacyTurn : INativeTurn
         return new(frame, "child", child.Id, _turn.ChildAddress(child).Creation);
     }
 
-    public Contract.ActorRef StartDetached(ChildWorkflowTarget workflow, string mode, JsonObject? input) =>
+    public ActorCore.ActorRef StartDetached(ChildWorkflowTarget workflow, string mode, JsonObject? input) =>
         new(_turn.Start(NativeModel.Spec(workflow.Id, mode, input, correlationId: workflow.CorrelationId), detached: true).Id);
 
     public void CancelChild(WaitEntry child) =>
@@ -73,10 +74,10 @@ internal sealed class LegacyTurn : INativeTurn
     }
     public void Record(string entry) => _turn.Record(entry);
 
-    public void SetStatus(Contract.ActorStatus status, string? subStatus, JsonNode? output)
+    public void SetStatus(ActorCore.ActorStatus status, string? subStatus, JsonNode? output)
     {
         _turn.SetStatus((InstanceStatus)status, subStatus, output);
-        if (status == Contract.ActorStatus.Faulted) _options.OnFaulted?.Invoke(_turn.Instance.Ref, output);
+        if (status == ActorCore.ActorStatus.Faulted) _options.OnFaulted?.Invoke(_turn.Instance.Ref, output);
     }
     public void SetLabel(string name, string? value) => throw new NotSupportedException("The legacy host projects no labels.");
     public void RecordValue(Contract.ActorValueRecord value) => throw new NotSupportedException("The legacy host stores no recorded values.");
@@ -92,9 +93,9 @@ internal sealed class LegacyTurn : INativeTurn
         _options.OnOutbound?.Invoke(new OutboundSending(_turn.Instance, send.Frame, send.Node, send.IterationPath,
             send.Attempt, send.EffectKey, send.Effect));
 
-    public Contract.ChildFinished ChildFinished(Contract.Message message)
+    public ActorCore.ChildFinished ChildFinished(ActorCore.Message message)
     {
         var notice = _source[message].Read<ChildFinished>();
-        return new(new(notice.Child), (Contract.ActorStatus)notice.Status, notice.Output, Final: true);
+        return new(new(notice.Child), (ActorCore.ActorStatus)notice.Status, notice.Output, Final: true);
     }
 }

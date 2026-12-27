@@ -2,6 +2,7 @@ using Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 using Elsa.Workflows.Engine.Persistence.Sqlite;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
+using ActorCore = Elsa.Actors.Core;
 using Contract = Elsa.Workflows.Engine.Contracts;
 
 namespace Elsa.Workflows.Engine.Model.Checks;
@@ -131,7 +132,7 @@ internal static class SqliteRootIngressChecks
                 "an already open ingress rechecks the store stamp in its write transaction");
             return 0;
 
-            Task<Contract.Admission> StartAsync(string id, Contract.IIngress? route = null) => (route ?? foundation).SendAsync(scope, start, id, Contract.Kinds.Start,
+            Task<Contract.Admission> StartAsync(string id, Contract.IIngress? route = null) => (route ?? foundation).SendAsync(scope, start, id, ActorCore.Kinds.Start,
                 options: new(DueAt: 0), cancellationToken: token).AsTask();
 
             Task<Contract.Admission> SendAsync(string id) => foundation.SendAsync(scope, target, id, "advance", Payload,

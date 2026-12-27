@@ -3,6 +3,7 @@ using Elsa.Workflows.Engine.Persistence.InMemory;
 using Elsa.Workflows.Engine.Model;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using ActorCore = Elsa.Actors.Core;
 using Contract = Elsa.Workflows.Engine.Contracts;
 using PublicWorkflow = Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor;
 using PublicRuntime = Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowRuntime;
@@ -388,7 +389,7 @@ internal static class StructuredMigrationChecks
         Wf.Workflow(id, TestWf.Sequence("sequence", children), ("output", null));
 
     private sealed class WaitingActor(InMemoryStore store, InMemoryActorFixture foundation, Contract.BoundScope scope, Contract.IIngress ingress,
-        Contract.ActorRef actor, IScopeActivation owner) : IAsyncDisposable
+        ActorCore.ActorRef actor, IScopeActivation owner) : IAsyncDisposable
     {
         internal static async Task<WaitingActor> StartAsync(Workflow source, string mode, string? trigger = null, bool singleTurn = false)
         {

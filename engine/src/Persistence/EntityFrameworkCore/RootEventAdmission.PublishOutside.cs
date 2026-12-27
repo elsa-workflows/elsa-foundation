@@ -2,6 +2,7 @@ using Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.Entities;
 using Elsa.Workflows.Engine.Actors;
 using Microsoft.EntityFrameworkCore;
 using static Elsa.Workflows.Engine.Actors.RootAdmissionWire;
+using ActorCore = Elsa.Actors.Core;
 using Contract = Elsa.Workflows.Engine.Contracts;
 
 namespace Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
@@ -68,7 +69,7 @@ internal static partial class RootEventAdmission
         var committedAt = await EngineDialect.For(db).ReadTimeAsync(db, token);
         if (!request.IsOpen || request.Caller.Deadline <= committedAt) throw new HeldPublicEventExpired();
         request.Caller.ExpectEventRecipients(recipients.Count);
-        if (request.SingleWait) request.Receiver = new Contract.ActorRef(waits[0].Reference);
+        if (request.SingleWait) request.Receiver = new ActorCore.ActorRef(waits[0].Reference);
         return HeldRootAdmission.Accepted;
     }
 

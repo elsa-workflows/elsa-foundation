@@ -48,6 +48,7 @@ using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Time.Testing;
 using Xunit;
 using static Elsa.Workflows.Engine.Hosting.TestSupport.Compiled;
+using ActorCore = Elsa.Actors.Core;
 using Contract = Elsa.Workflows.Engine.Contracts;
 
 namespace Elsa.Workflows.Engine.Hosting.Tests;
@@ -131,7 +132,7 @@ public sealed partial class EnginePublishedExecuteTests
             Assert.Equal(HttpStatusCode.OK, started.StatusCode);
             var receipt = Assert.IsType<WorkflowExecutionStartDispatchView>(await started.Content.ReadFromJsonAsync<WorkflowExecutionStartDispatchView>(token));
             Assert.Equal(nameof(WorkflowExecutionCommandDispatchStatus.Accepted), receipt.CommandDispatchStatus);
-            var actor = new Contract.ActorRef(Assert.IsType<string>(receipt.WorkflowExecutionId));
+            var actor = new ActorCore.ActorRef(Assert.IsType<string>(receipt.WorkflowExecutionId));
             var bound = EmbeddedTenant.Bind(Scope.Value);
             var reads = await shell.ReadAsync(token);
             Contract.ActorView? view;
@@ -139,8 +140,8 @@ public sealed partial class EnginePublishedExecuteTests
             {
                 await Task.Delay(50, token);
                 view = await reads.GetAsync(bound, actor, token);
-            } while (view is null || view.Header.Status == Contract.ActorStatus.Running);
-            Assert.Equal(Contract.ActorStatus.Finished, view.Header.Status);
+            } while (view is null || view.Header.Status == ActorCore.ActorStatus.Running);
+            Assert.Equal(ActorCore.ActorStatus.Finished, view.Header.Status);
             var output = await Assert.IsAssignableFrom<Contract.IActorTerminalOutputReads>(reads).ReadTerminalOutputAsync(bound, actor,
                 view.Header.EndedAt!.Value, includeValues: true, cancellationToken: token);
             using (var document = JsonDocument.Parse(output!.Values!))
@@ -166,7 +167,7 @@ public sealed partial class EnginePublishedExecuteTests
             Assert.Equal(HttpStatusCode.Conflict, stale.StatusCode);
             Assert.Equal(new AtomicRows(0, 2, 0), await RowsAsync());
             // Both accepted runs finish. The refused start left no actor behind.
-            while (await reads.GetAsync(bound, new(second), token) is not { Header.Status: Contract.ActorStatus.Finished })
+            while (await reads.GetAsync(bound, new(second), token) is not { Header.Status: ActorCore.ActorStatus.Finished })
                 await Task.Delay(50, token);
             Assert.Equal(2, (await reads.ListAsync(bound, new(), cancellationToken: token)).Items.Count);
 

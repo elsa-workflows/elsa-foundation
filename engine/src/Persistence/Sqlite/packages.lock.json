@@ -274,6 +274,9 @@
         "resolved": "0.8.8",
         "contentHash": "UIDFkA5DC3en3tOJ3Mof11yBx9kUQLsaeo/oFdvN6Bbkr9E9+VCqfIadHci8cu+I51K2Sl7XYWVl2R/mA75NBQ=="
       },
+      "elsa.actors.core": {
+        "type": "Project"
+      },
       "elsa.events.core": {
         "type": "Project",
         "dependencies": {
@@ -334,7 +337,10 @@
         }
       },
       "elsa.workflows.engine.contracts": {
-        "type": "Project"
+        "type": "Project",
+        "dependencies": {
+          "Elsa.Actors.Core": "[4.0.0-dev, )"
+        }
       },
       "elsa.workflows.engine.persistence.entityframeworkcore": {
         "type": "Project",

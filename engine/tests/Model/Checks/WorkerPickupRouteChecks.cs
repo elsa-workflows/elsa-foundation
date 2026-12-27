@@ -4,6 +4,7 @@ using Elsa.Workflows.Engine.Actors;
 using Elsa.Workflows.Engine.Persistence.Sqlite;
 using Elsa.Workflows.Engine.Nodes;
 using Microsoft.Data.Sqlite;
+using ActorCore = Elsa.Actors.Core;
 using Contract = Elsa.Workflows.Engine.Contracts;
 
 namespace Elsa.Workflows.Engine.Model.Checks;
@@ -38,7 +39,7 @@ internal static partial class WorkerPickupRouteChecks
             var resumeRoute = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             var staleDenialRoute = new TaskCompletionSource<QueuedWorkerDispatch>(TaskCreationOptions.RunContinuationsAsynchronously);
             var resumeStaleDenialRoute = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-            var entries = new System.Collections.Concurrent.ConcurrentDictionary<string, Contract.IJob>();
+            var entries = new System.Collections.Concurrent.ConcurrentDictionary<string, ActorCore.IJob>();
             var cancellations = new System.Collections.Concurrent.ConcurrentDictionary<string, bool>();
             using var finishHeld = new ManualResetEventSlim();
             if (synchronous)
@@ -93,7 +94,7 @@ internal static partial class WorkerPickupRouteChecks
                 "host stop cancels the pending route without entering its callback or reporting another route failure");
             return 0;
 
-            async Task VerifyChangeWhileRoutingAsync(Contract.ActorRef target, Task<QueuedWorkerDispatch> discoveredRoute,
+            async Task VerifyChangeWhileRoutingAsync(ActorCore.ActorRef target, Task<QueuedWorkerDispatch> discoveredRoute,
                 TaskCompletionSource resume, Task applied, bool staleDenial)
             {
                 var oldRoute = await discoveredRoute.WaitAsync(token);
@@ -106,7 +107,7 @@ internal static partial class WorkerPickupRouteChecks
                     Check((await ingress.SendAsync(scope, new Contract.Target.Ref(target), "change-binding", "change-binding",
                         cancellationToken: token)).Outcome == Contract.AdmissionOutcome.Accepted,
                         "an ordinary owner turn accepts the header change while the route is held");
-                    Contract.ActorHeader? current;
+                    ActorCore.ActorHeader? current;
                     while ((current = (await reads.GetAsync(scope, target, token))?.Header)?.Labels.GetValueOrDefault("binding") != "updated")
                         await Task.Delay(20, token);
                     Check(await LeaseAsync(target, generation: 0) is { Number: 0, Slot: null, EnteredAt: null } unchanged &&
@@ -226,20 +227,20 @@ internal static partial class WorkerPickupRouteChecks
                     actor.Entries == 3 && errors.IsEmpty, "host stop cancels the synchronous callback before its lease expires");
             }
 
-            async Task<Contract.ActorRef> StartAsync(string data)
+            async Task<ActorCore.ActorRef> StartAsync(string data)
             {
                 var result = await starts.StartAsync(data, Spec(data), token);
                 return result is { Outcome: Contract.AdmissionOutcome.Accepted, Actor: { } actorRef }
                     ? actorRef : throw new InvalidOperationException("The protected lifetime control did not start.");
             }
 
-            async Task UntilFinishedAsync(Contract.ActorRef actorRef)
+            async Task UntilFinishedAsync(ActorCore.ActorRef actorRef)
             {
-                while ((await reads.GetAsync(scope, actorRef, token))?.Header.Status != Contract.ActorStatus.Finished)
+                while ((await reads.GetAsync(scope, actorRef, token))?.Header.Status != ActorCore.ActorStatus.Finished)
                     await Task.Delay(20, token);
             }
 
-            Task<LeaseSnapshot> LeaseAsync(Contract.ActorRef actorRef, long generation) =>
+            Task<LeaseSnapshot> LeaseAsync(ActorCore.ActorRef actorRef, long generation) =>
                 ReadLeaseAsync(path, scope.Tenant, actorRef, generation, token);
 
             async Task UntilAsync(Func<bool> ready)
@@ -250,7 +251,7 @@ internal static partial class WorkerPickupRouteChecks
         finally { folder.Delete(recursive: true); }
     }
 
-    private static async Task<LeaseSnapshot> ReadLeaseAsync(string path, string tenant, Contract.ActorRef actorRef,
+    private static async Task<LeaseSnapshot> ReadLeaseAsync(string path, string tenant, ActorCore.ActorRef actorRef,
         long generation, CancellationToken token, Func<Task>? holdRead = null)
     {
         await using var connection = new SqliteConnection(new SqliteConnectionStringBuilder
@@ -277,7 +278,7 @@ internal static partial class WorkerPickupRouteChecks
 
     private sealed record LeaseSnapshot(int Number, long? Slot, long? EnteredAt, long? Until, long Deadline, string? Attempt);
 
-    private static Contract.StartSpec Spec(string data) => new(Kind, data, Labels: new Dictionary<string, string> { ["executable"] = Kind });
+    private static ActorCore.StartSpec Spec(string data) => new(Kind, data, Labels: new Dictionary<string, string> { ["executable"] = Kind });
 
     private static ValueTask<bool> Protect(PendingRootStart pending, CancellationToken token) =>
         ValueTask.FromResult(pending.Type == Kind && PendingRootStart.OwnsIssuance(pending.Issuance));
@@ -288,33 +289,33 @@ internal static partial class WorkerPickupRouteChecks
         Console.WriteLine("ok " + witness);
     }
 
-    private sealed class Probe : Contract.IActorType
+    private sealed class Probe : ActorCore.IActorType
     {
         private int _entries;
         private int _requireUpdatedHeader;
         private readonly HashSet<string> _refillApplied = [];
         internal int Entries => Volatile.Read(ref _entries);
-        internal Func<Contract.IJob, CancellationToken, object?>? Callback { get; set; }
+        internal Func<ActorCore.IJob, CancellationToken, object?>? Callback { get; set; }
         internal TaskCompletionSource AppliedA { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         internal TaskCompletionSource AppliedB { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         internal TaskCompletionSource AppliedStaleDenial { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public string Type => Kind;
-        public bool Withholds(Contract.ActorHeader header) => header.TypeData == "stale-denial" &&
+        public bool Withholds(ActorCore.ActorHeader header) => header.TypeData == "stale-denial" &&
             Volatile.Read(ref _requireUpdatedHeader) != 0 && header.Labels.GetValueOrDefault("binding") != "updated";
-        public bool ProtectsDeletion(Contract.ActorHeader header, string state, long now) => false;
-        public long TerminalGrowth(Contract.ActorHeader header, string state) => 0;
-        public Contract.RestorePlan RestoreWaits(Contract.ActorHeader header, string state) => new([], [], []);
+        public bool ProtectsDeletion(ActorCore.ActorHeader header, string state, long now) => false;
+        public long TerminalGrowth(ActorCore.ActorHeader header, string state) => 0;
+        public ActorCore.RestorePlan RestoreWaits(ActorCore.ActorHeader header, string state) => new([], [], []);
 
-        public ValueTask<object?> ExecuteJobAsync(Contract.IJob job, CancellationToken token)
+        public ValueTask<object?> ExecuteJobAsync(ActorCore.IJob job, CancellationToken token)
         {
             Interlocked.Increment(ref _entries);
             return ValueTask.FromResult(Callback is { } callback ? callback(job, token) : job.Key);
         }
 
-        public ValueTask TurnAsync(Contract.IActorTurn turn, CancellationToken token)
+        public ValueTask TurnAsync(ActorCore.IActorTurn turn, CancellationToken token)
         {
             foreach (var input in turn.Inbox)
-                if (input.Kind == Contract.Kinds.Start)
+                if (input.Kind == ActorCore.Kinds.Start)
                 {
                     turn.State = "waiting";
                     if (turn.Header.TypeData == "refill")
@@ -338,18 +339,18 @@ internal static partial class WorkerPickupRouteChecks
                 else if (input.Kind == "cancel")
                 {
                     turn.CancelJob(turn.Header.TypeData);
-                    turn.End(Contract.ActorStatus.Finished);
+                    turn.End(ActorCore.ActorStatus.Finished);
                 }
-                else if (input is { Kind: Contract.Kinds.JobFinished, Payload: { } payload })
+                else if (input is { Kind: ActorCore.Kinds.JobFinished, Payload: { } payload })
                 {
-                    var result = Elsa.Workflows.Engine.Durable.Json.Read<Contract.JobFinished>(payload);
+                    var result = Elsa.Workflows.Engine.Durable.Json.Read<ActorCore.JobFinished>(payload);
                     Check(result.Error is null, "the qualified callback reports success");
                     if (turn.Header.TypeData == "refill")
                     {
                         Check(RefillKeys.Contains(result.Key) && _refillApplied.Add(result.Key),
                             $"the refill run applies {result.Key} exactly once");
                         if (result.Key == "b") AppliedB.TrySetResult();
-                        if (_refillApplied.Count == RefillKeys.Length) turn.End(Contract.ActorStatus.Finished);
+                        if (_refillApplied.Count == RefillKeys.Length) turn.End(ActorCore.ActorStatus.Finished);
                         continue;
                     }
                     if (result.Key == "a") AppliedA.TrySetResult();
@@ -357,12 +358,12 @@ internal static partial class WorkerPickupRouteChecks
                     else if (result.Key == "stale-denial")
                     {
                         AppliedStaleDenial.TrySetResult();
-                        turn.End(Contract.ActorStatus.Finished);
+                        turn.End(ActorCore.ActorStatus.Finished);
                     }
-                    else if (result.Key is "held" or "next-read") turn.End(Contract.ActorStatus.Finished);
+                    else if (result.Key is "held" or "next-read") turn.End(ActorCore.ActorStatus.Finished);
                     else throw new InvalidOperationException("An unexpected callback settled.");
                     if (turn.Header.TypeData == "pair" && AppliedA.Task.IsCompleted && AppliedB.Task.IsCompleted)
-                        turn.End(Contract.ActorStatus.Finished);
+                        turn.End(ActorCore.ActorStatus.Finished);
                 }
             return ValueTask.CompletedTask;
         }

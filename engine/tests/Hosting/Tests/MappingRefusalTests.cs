@@ -149,7 +149,7 @@ public sealed class MappingRefusalTests
         var node = WriteLine("w", Literal("text", "hi")).With(Literal("color", "red", "String"));
         var run = await NativeTurn.StartAsync(MapShipped(Executable(node)));
 
-        Assert.Equal(Elsa.Workflows.Engine.Contracts.ActorStatus.Faulted, run.Status);
+        Assert.Equal(Elsa.Actors.Core.ActorStatus.Faulted, run.Status);
         Assert.Equal("hosted.input-unknown", run.SubStatus);
     }
 

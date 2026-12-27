@@ -11,6 +11,7 @@ using Elsa.Workflows.Runtime.Core.StandaloneTriggers;
 using Elsa.Workflows.Engine.Serving.ActivationStrategies;
 using Elsa.Workflows.Engine.Hosting;
 using Elsa.Workflows.Runtime.Services.Executables;
+using Elsa.Actors.Core;
 using Elsa.Workflows.Engine.Contracts;
 using Elsa.Workflows.Engine.Model.WorkflowActors;
 using Microsoft.Extensions.DependencyInjection;
@@ -20,7 +21,7 @@ using static Elsa.Workflows.Engine.Hosting.TestSupport.Compiled;
 using Actor = Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor;
 using ContractAdmission = Elsa.Workflows.Engine.Contracts.Admission;
 using Native = Elsa.Workflows.Engine.Model;
-using StartSpec = Elsa.Workflows.Engine.Contracts.StartSpec;
+using StartSpec = Elsa.Actors.Core.StartSpec;
 
 namespace Elsa.Workflows.Engine.Hosting.Tests;
 

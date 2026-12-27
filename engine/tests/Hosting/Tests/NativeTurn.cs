@@ -1,6 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Elsa.Workflows.Engine.Model;
+using ActorCore = Elsa.Actors.Core;
 using Contract = Elsa.Workflows.Engine.Contracts;
 using Models = Elsa.Workflows.Engine.Contracts;
 
@@ -18,7 +19,7 @@ internal sealed class NativeTurn : Models.ITurn
     private IReadOnlyDictionary<string, string?>? PriorLabels { get; init; }
     private bool SupportsLabelPair { get; init; } = true;
 
-    private NativeTurn(Models.InstanceInfo instance, IReadOnlyList<Contract.Message> inbox, object state, int sent = 0)
+    private NativeTurn(Models.InstanceInfo instance, IReadOnlyList<ActorCore.Message> inbox, object state, int sent = 0)
     {
         Instance = instance;
         Inbox = inbox;
@@ -38,13 +39,13 @@ internal sealed class NativeTurn : Models.ITurn
     {
         var start = NativeExecutionModel.Start(workflow.Id, mode, input, triggerNode, trigger, workflow.Definition)
             with { ExecutableSelection = workflow.ExecutableSelection };
-        var instance = new Models.InstanceInfo(new Contract.ActorRef("instance-1"), "tenant", NativeExecutionModel.ModelKey, start.Workflow, null)
+        var instance = new Models.InstanceInfo(new ActorCore.ActorRef("instance-1"), "tenant", NativeExecutionModel.ModelKey, start.Workflow, null)
         {
             ExecutableSelection = start.ExecutableSelection,
             Subject = subject,
             TestScopeId = testScopeId
         };
-        var turn = new NativeTurn(instance, [new Contract.Message("start-1", Contract.Kinds.Start, start.Input)], model.CreateState(start))
+        var turn = new NativeTurn(instance, [new ActorCore.Message("start-1", ActorCore.Kinds.Start, start.Input)], model.CreateState(start))
             { SupportsLabelPair = supportsLabelPair };
         await model.TurnAsync(turn, CancellationToken.None);
         return turn;
@@ -53,8 +54,8 @@ internal sealed class NativeTurn : Models.ITurn
     /// <summary>The first turn of <paramref name="start"/> on a model other than the workflows' own.</summary>
     public static async Task<NativeTurn> StartAsync(Models.IExecutionModel model, Models.WorkflowStart start)
     {
-        var instance = new Models.InstanceInfo(new Contract.ActorRef("instance-1"), "tenant", start.Model, start.Workflow, null);
-        var turn = new NativeTurn(instance, [new Contract.Message("start-1", Contract.Kinds.Start, start.Input)], model.CreateState(start));
+        var instance = new Models.InstanceInfo(new ActorCore.ActorRef("instance-1"), "tenant", start.Model, start.Workflow, null);
+        var turn = new NativeTurn(instance, [new ActorCore.Message("start-1", ActorCore.Kinds.Start, start.Input)], model.CreateState(start));
         await model.TurnAsync(turn, CancellationToken.None);
         return turn;
     }
@@ -77,11 +78,11 @@ internal sealed class NativeTurn : Models.ITurn
     }
 
     /// <summary>The instance's next turn on <paramref name="model"/> with <paramref name="messages"/> as its inbox.</summary>
-    public Task<NativeTurn> DeliverAsync(NativeExecutionModel model, params Contract.Message[] messages) =>
+    public Task<NativeTurn> DeliverAsync(NativeExecutionModel model, params ActorCore.Message[] messages) =>
         DeliverAtAsync(model, Now, messages);
 
     /// <summary>As <see cref="DeliverAsync"/>, with the turn's clock at <paramref name="now"/> (Unix ms).</summary>
-    public async Task<NativeTurn> DeliverAtAsync(NativeExecutionModel model, long now, params Contract.Message[] messages)
+    public async Task<NativeTurn> DeliverAtAsync(NativeExecutionModel model, long now, params ActorCore.Message[] messages)
     {
         var stored = JsonSerializer.Serialize((NativeState)State);
         var next = new NativeTurn(Instance, messages, JsonSerializer.Deserialize<NativeState>(stored)!, _sent) { Now = now, SupportsLabelPair = SupportsLabelPair, Memory = Memory };
@@ -90,7 +91,7 @@ internal sealed class NativeTurn : Models.ITurn
     }
 
     internal async Task<NativeTurn> DeliverMigratedAsync(NativeExecutionModel model, Workflow target, NativeState checkpoint,
-        params Contract.Message[] messages)
+        params ActorCore.Message[] messages)
     {
         var instance = Instance with { Workflow = target.Id, ExecutableSelection = target.ExecutableSelection };
         var restored = JsonSerializer.Deserialize<NativeState>(JsonSerializer.SerializeToElement(checkpoint))!;
@@ -99,7 +100,7 @@ internal sealed class NativeTurn : Models.ITurn
         return next;
     }
 
-    public Contract.ActorStatus Status { get; private set; } = Contract.ActorStatus.Running;
+    public ActorCore.ActorStatus Status { get; private set; } = ActorCore.ActorStatus.Running;
     public JsonNode? Output { get; private set; }
     /// <summary>The part of the output that the run's terminal record may hold, when the model leaves some of it out.</summary>
     public JsonNode? RecordedOutput { get; private set; }
@@ -107,14 +108,14 @@ internal sealed class NativeTurn : Models.ITurn
     public string? SubStatus { get; private set; }
     public Dictionary<string, string?> Labels { get; } = new(StringComparer.Ordinal);
     public List<(Models.WorkflowStart Start, bool Detached)> Children { get; } = [];
-    public List<(Contract.ActorRef Target, Contract.Message Message)> Sent { get; } = [];
+    public List<(ActorCore.ActorRef Target, ActorCore.Message Message)> Sent { get; } = [];
     public List<JsonElement> Recorded { get; } = [];
     public NativeState Native => (NativeState)State;
 
     public Models.InstanceInfo Instance { get; }
     public const long DefaultNow = 1_700_000_000_000;
     public long Now { get; private init; } = DefaultNow;
-    public IReadOnlyList<Contract.Message> Inbox { get; }
+    public IReadOnlyList<ActorCore.Message> Inbox { get; }
     public object State { get; set; }
     public object? Ambient => null;
     public object? Memory { get; set; }
@@ -123,11 +124,11 @@ internal sealed class NativeTurn : Models.ITurn
 
     /// <summary>What the turn emitted on its live channels, such as an HTTP response.</summary>
     public List<(string Channel, JsonNode? Item)> Emitted { get; } = [];
-    public void Reply(Contract.Message message, string channel, object? item) { }
-    public string Send(Contract.ActorRef target, string kind, object? payload = null, long? dueAt = null)
+    public void Reply(ActorCore.Message message, string channel, object? item) { }
+    public string Send(ActorCore.ActorRef target, string kind, object? payload = null, long? dueAt = null)
     {
         var id = $"sent-{++_sent}";
-        Sent.Add((target, new Contract.Message(id, kind, payload is null ? null : JsonSerializer.Serialize(payload), Instance.Ref)));
+        Sent.Add((target, new ActorCore.Message(id, kind, payload is null ? null : JsonSerializer.Serialize(payload), Instance.Ref)));
         return id;
     }
     public void Recall(string id) => Recalled.Add(id);
@@ -135,10 +136,10 @@ internal sealed class NativeTurn : Models.ITurn
     /// <summary>The messages to itself that this turn took back.</summary>
     public List<string> Recalled { get; } = [];
 
-    public Contract.ActorRef Start(Models.WorkflowStart spec, Contract.Placement placement = Contract.Placement.WithParent, bool detached = false)
+    public ActorCore.ActorRef Start(Models.WorkflowStart spec, ActorCore.Placement placement = ActorCore.Placement.WithParent, bool detached = false)
     {
         Children.Add((spec, detached));
-        return new Contract.ActorRef($"child-{Children.Count}");
+        return new ActorCore.ActorRef($"child-{Children.Count}");
     }
 
     public void StartJob(string key, object? arguments = null, TimeSpan? timeout = null, string? pool = null)
@@ -160,17 +161,17 @@ internal sealed class NativeTurn : Models.ITurn
     /// </summary>
     public async Task<NativeTurn> FinishJobsAsync(NativeExecutionModel model)
     {
-        var finished = new List<Contract.Message>();
+        var finished = new List<ActorCore.Message>();
         foreach (var (key, arguments) in Jobs)
         {
             var value = await model.ExecuteJobAsync(new Job(Instance.Ref, key, arguments), CancellationToken.None);
             var result = JsonSerializer.Serialize(value, value?.GetType() ?? typeof(object));
-            finished.Add(new Contract.Message($"finished-{key}", Contract.Kinds.JobFinished, JsonSerializer.Serialize(new Contract.JobFinished(key, result, null))));
+            finished.Add(new ActorCore.Message($"finished-{key}", ActorCore.Kinds.JobFinished, JsonSerializer.Serialize(new ActorCore.JobFinished(key, result, null))));
         }
         return await DeliverAsync(model, [.. finished]);
     }
 
-    internal sealed record Job(Contract.ActorRef Actor, string Key, string? Arguments) : Contract.IJob
+    internal sealed record Job(ActorCore.ActorRef Actor, string Key, string? Arguments) : ActorCore.IJob
     {
         public string AttemptId => "attempt-1";
         public int AttemptNumber => 1;
@@ -178,7 +179,7 @@ internal sealed class NativeTurn : Models.ITurn
         public long? Deadline => null;
     }
     public void CancelJob(string key) { }
-    public void Hold(Contract.Message message) { }
+    public void Hold(ActorCore.Message message) { }
     public void Subscribe(string key, string wait, bool keep = false) => Subscribed.Add((key, wait));
     public void Unsubscribe(string key, string wait) => Unsubscribed.Add((key, wait));
     public string Publish(string key, string? payload, TimeSpan keepFor)
@@ -233,7 +234,7 @@ internal sealed class NativeTurn : Models.ITurn
 
     public void RecordOutput(object output) => RecordedOutput = (JsonNode)output;
 
-    public void SetStatus(Contract.ActorStatus status, string? subStatus = null, object? output = null)
+    public void SetStatus(ActorCore.ActorStatus status, string? subStatus = null, object? output = null)
     {
         Status = status;
         SubStatus = subStatus;

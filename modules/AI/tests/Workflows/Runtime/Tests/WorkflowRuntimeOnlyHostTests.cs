@@ -19,6 +19,7 @@ using Elsa.Workflows.Runtime.Extensions;
 using Elsa.Workflows.Runtime.Inspection.Core;
 using Elsa.Workflows.Runtime.Api;
 using Elsa.Workflows.Engine.Serving;
+using Elsa.Actors.Core;
 using Elsa.Workflows.Engine.Contracts;
 using Elsa.Workflows.Engine.Model.WorkflowActors;
 using Microsoft.Extensions.Configuration;

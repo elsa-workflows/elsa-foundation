@@ -1,5 +1,6 @@
 using Elsa.Workflows.Engine.Durable;
 using Elsa.Workflows.Engine.Partitions;
+using ActorCore = Elsa.Actors.Core;
 using Contract = Elsa.Workflows.Engine.Contracts;
 
 namespace Elsa.Workflows.Engine.Actors;
@@ -66,7 +67,7 @@ internal sealed class RootSchedules(IRootScheduleStore store, string scheduleAct
         }, cancellationToken);
 
         static Contract.ScheduleControlResult Result(Contract.ScheduleControlOutcome outcome, string? reference) =>
-            new(outcome, reference is null ? null : new Contract.ActorRef(reference));
+            new(outcome, reference is null ? null : new ActorCore.ActorRef(reference));
     }
 
     /// <summary>Null when <paramref name="next"/> applies, or else why it does not.</summary>
@@ -106,7 +107,7 @@ internal sealed class RootSchedules(IRootScheduleStore store, string scheduleAct
                 return new(Contract.AdmissionOutcome.Refused, Reason: Contract.RefusalReason.TargetMismatch);
 
             var creation = RootCreation.ForOccurrence(tenant, occurrence, workflow, await transaction.ReadIssuerAsync(token));
-            var reference = new Contract.ActorRef(creation.Reference);
+            var reference = new ActorCore.ActorRef(creation.Reference);
             if (await FindBirthAsync(transaction, tenant, creation, false, token) is not null)
                 return new(Contract.AdmissionOutcome.Duplicate, reference);
 
@@ -191,7 +192,7 @@ internal sealed class RootSchedules(IRootScheduleStore store, string scheduleAct
     private sealed class OccurrenceAdmissions(RootSchedules schedules, Contract.BoundScope scope, string workflowType)
         : Contract.IScheduleOccurrenceAdmissions
     {
-        public async ValueTask<Contract.Admission> AdmitAsync(Contract.AcceptedScheduleOccurrence occurrence, Contract.StartSpec workflow,
+        public async ValueTask<Contract.Admission> AdmitAsync(Contract.AcceptedScheduleOccurrence occurrence, ActorCore.StartSpec workflow,
             CancellationToken cancellationToken = default)
         {
             try
@@ -202,8 +203,8 @@ internal sealed class RootSchedules(IRootScheduleStore store, string scheduleAct
             catch (RootAdmissionRefused refusal) { return refusal.Admission; }
         }
 
-        public ValueTask<bool> ConfirmRetiredAsync(Contract.AcceptedScheduleOccurrence occurrence, Contract.StartSpec workflow,
-            Contract.ActorRef actor, CancellationToken cancellationToken = default) =>
+        public ValueTask<bool> ConfirmRetiredAsync(Contract.AcceptedScheduleOccurrence occurrence, ActorCore.StartSpec workflow,
+            ActorCore.ActorRef actor, CancellationToken cancellationToken = default) =>
             new(schedules.IsRetiredAsync(scope.Tenant, RootScheduleOccurrence.FromContract(occurrence),
                 RootScheduleOccurrence.WorkflowStart(workflow, workflowType), actor.Id, cancellationToken));
     }

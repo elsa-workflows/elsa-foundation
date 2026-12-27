@@ -1,3 +1,4 @@
+using Elsa.Actors.Core;
 using Elsa.Workflows.Engine.Contracts;
 
 namespace Elsa.Workflows.Engine.Model.WorkflowActors;

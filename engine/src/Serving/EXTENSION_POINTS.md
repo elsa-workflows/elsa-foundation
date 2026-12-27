@@ -179,7 +179,7 @@ module's availability reason for the pinned activity version.
 
 ## Recorded values
 
-An actor type that records values implements `IActorContributions` from `Elsa.Workflows.Engine.Contracts`.
+An actor type that records values implements `IActorContributions` from [`Elsa.Actors.Core`](../../../foundation/Actors/src/Core/EXTENSION_POINTS.md).
 When registering the actor with the host, declare `[typeof(ActorValueRecord)]` in
 `IReadOnlyList<Type> ContributionTypes`. This is the only supported declaration today. `WorkflowActor`
 declares it. An `IActorType` decorator around it must implement the same interface and forward the declaration

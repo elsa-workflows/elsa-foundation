@@ -21,6 +21,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Xunit;
 using static Elsa.Workflows.Engine.Hosting.TestSupport.Compiled;
+using ActorCore = Elsa.Actors.Core;
 using Contract = Elsa.Workflows.Engine.Contracts;
 
 namespace Elsa.Workflows.Engine.Hosting.Tests;
@@ -82,8 +83,8 @@ public sealed class EngineShellChildExecutableTests
                 "the live publication serves the canonical stored material under its own logical definition");
         }
 
-        Contract.ActorRef childRef;
-        Contract.ActorRef parentRef;
+        ActorCore.ActorRef childRef;
+        ActorCore.ActorRef parentRef;
         await using (var services = OpenShell())
         {
             var shell = services.GetRequiredService<EngineShellRuntime>();
@@ -116,14 +117,14 @@ public sealed class EngineShellChildExecutableTests
                 var pin = await WaitAsync(async () =>
                 {
                     var parentState = Assert.IsType<Contract.ActorView>(await reads.GetAsync(scope, parentRef, token));
-                    Assert.True(parentState.Header.Status == Contract.ActorStatus.Running && parentState.Park is null,
+                    Assert.True(parentState.Header.Status == ActorCore.ActorStatus.Running && parentState.Park is null,
                         parentState.Header.Fault ?? parentState.Park?.OpenResolution);
                     var through = await pins.ReadOpenTailAsync(Scope, token);
                     return through is null ? null : (await pins.ListOpenAsync(Scope, null, through, 16, token)).Items.Single();
                 }, item => item is not null, token);
                 childRef = new(pin!.ActorReference);
                 var waiting = await WaitAsync(() => reads.GetAsync(scope, childRef, token),
-                    item => item?.Header.Status == Contract.ActorStatus.Running, token);
+                    item => item?.Header.Status == ActorCore.ActorStatus.Running, token);
                 Check(pin.Executable == material.Identity && pin.Tenant == scope.Tenant &&
                     waiting!.Header.Labels.GetValueOrDefault("definition") == child.Identity.DefinitionId,
                     "the installed child retains the canonical material and the selected logical definition");
@@ -164,10 +165,10 @@ public sealed class EngineShellChildExecutableTests
                     NativeKinds.Resume, JsonSerializer.Serialize(new ResumeStimulus("release-protected-child")), cancellationToken: token);
                 Check(release.Outcome == Contract.AdmissionOutcome.Accepted, "the exact committed child accepted its resume after restart");
                 await WaitAsync(() => reads.GetAsync(scope, childRef, token),
-                    item => item?.Header.Status == Contract.ActorStatus.Finished, token);
+                    item => item?.Header.Status == ActorCore.ActorStatus.Finished, token);
                 Check(registry.Get(child.Identity.ArtifactId).ExecutableSelection == JsonSerializer.Serialize(material.Identity),
                     "the cold owner replaced the stale same-ID plan with the exact retained executable before resuming");
-                await WaitAsync(() => reads.GetAsync(scope, parentRef, token), item => item?.Header.Status == Contract.ActorStatus.Finished, token);
+                await WaitAsync(() => reads.GetAsync(scope, parentRef, token), item => item?.Header.Status == ActorCore.ActorStatus.Finished, token);
                 // The startup worker applies the shell's configured policy before it starts observing store changes.
                 var retention = await WaitAsync(() => shell.ReadRetentionStatusAsync(token), status => status.State != "evaluating", token);
                 Assert.Equal("disabled", retention.State);

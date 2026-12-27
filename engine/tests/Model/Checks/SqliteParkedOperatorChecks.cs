@@ -1,6 +1,7 @@
 using Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 using Elsa.Workflows.Engine.Persistence.Sqlite;
 using Microsoft.EntityFrameworkCore;
+using ActorCore = Elsa.Actors.Core;
 using Contract = Elsa.Workflows.Engine.Contracts;
 
 namespace Elsa.Workflows.Engine.Model.Checks;
@@ -20,7 +21,7 @@ internal static partial class SqliteHostLifetimeChecks
             var reads = SqliteEmbeddedHosting.CreateFoundationReads(file);
             var requests = SqliteEmbeddedHosting.CreateRequests(file, "park-control-node", ParkKind);
             var ingress = await SqliteEmbeddedHosting.OpenFoundationWithOperatorsAsync(file, ParkKind,
-                (_, _, kind) => kind is Contract.Kinds.Terminate or Contract.Kinds.Delete, requests: requests, cancellationToken: token);
+                (_, _, kind) => kind is ActorCore.Kinds.Terminate or ActorCore.Kinds.Delete, requests: requests, cancellationToken: token);
             var store = new EfStore(() => OpenDb(file));
             await using var db = OpenDb(file);
             var plain = await AdmitAsync("plain", "throw-at-start");
@@ -69,20 +70,20 @@ internal static partial class SqliteHostLifetimeChecks
             await SeedKeptPageAsync(exhaustedActor, InMemoryStore.ParkPageLimit, 8);
             var park = await ReadAsync(plain);
             var otherPark = await ReadAsync(delete);
-            Require(await ingress.SendAsync(scope, new Contract.Target.Ref(plain), "wrong", Contract.Kinds.Terminate, Command(plain, otherPark.Selection!),
+            Require(await ingress.SendAsync(scope, new Contract.Target.Ref(plain), "wrong", ActorCore.Kinds.Terminate, Command(plain, otherPark.Selection!),
                 cancellationToken: token) is { Outcome: Contract.AdmissionOutcome.Refused, Reason: Contract.RefusalReason.StaleSelection },
                 "the SQLite admission refuses a Park selection from a different root");
-            var terminateReply = CallAsync(plain, "terminate-creator", Contract.Kinds.Terminate, park.Selection!);
-            var deleteReply = CallAsync(delete, "delete", Contract.Kinds.Delete, otherPark.Selection!);
-            var compound = CallAsync(pair, "compound", Contract.Kinds.Terminate, (await ReadAsync(pair)).Selection!, thenDelete: true);
-            var protectedReply = CallAsync(protectedActor, "protected", Contract.Kinds.Delete, (await ReadAsync(protectedActor)).Selection!);
-            var largeReply = CallAsync(large, "large", Contract.Kinds.Terminate, (await ReadAsync(large)).Selection!);
-            var largeDeleteReply = CallAsync(largeDelete, "large-delete", Contract.Kinds.Delete, (await ReadAsync(largeDelete)).Selection!);
-            var compoundRetireReply = CallAsync(compoundRetire, "compound-retire", Contract.Kinds.Terminate,
+            var terminateReply = CallAsync(plain, "terminate-creator", ActorCore.Kinds.Terminate, park.Selection!);
+            var deleteReply = CallAsync(delete, "delete", ActorCore.Kinds.Delete, otherPark.Selection!);
+            var compound = CallAsync(pair, "compound", ActorCore.Kinds.Terminate, (await ReadAsync(pair)).Selection!, thenDelete: true);
+            var protectedReply = CallAsync(protectedActor, "protected", ActorCore.Kinds.Delete, (await ReadAsync(protectedActor)).Selection!);
+            var largeReply = CallAsync(large, "large", ActorCore.Kinds.Terminate, (await ReadAsync(large)).Selection!);
+            var largeDeleteReply = CallAsync(largeDelete, "large-delete", ActorCore.Kinds.Delete, (await ReadAsync(largeDelete)).Selection!);
+            var compoundRetireReply = CallAsync(compoundRetire, "compound-retire", ActorCore.Kinds.Terminate,
                 (await ReadAsync(compoundRetire)).Selection!, thenDelete: true);
-            var compoundKeepReply = CallAsync(compoundKeep, "compound-keep", Contract.Kinds.Terminate,
+            var compoundKeepReply = CallAsync(compoundKeep, "compound-keep", ActorCore.Kinds.Terminate,
                 (await ReadAsync(compoundKeep)).Selection!, thenDelete: true);
-            var outstanding = CallAsync(withJob, "outstanding", Contract.Kinds.Terminate, (await ReadAsync(withJob)).Selection!);
+            var outstanding = CallAsync(withJob, "outstanding", ActorCore.Kinds.Terminate, (await ReadAsync(withJob)).Selection!);
             while (!await db.Messages.AnyAsync(row => row.Target == largeDeleteActor && row.Kind == Kinds.Delete && !row.Done, token))
                 await Task.Delay(25, token);
             var observation = new QueryPlanObservation("octet_length(");
@@ -101,7 +102,7 @@ internal static partial class SqliteHostLifetimeChecks
             Require(await terminateReply is { Channel: Request.Response, Item: "terminated" } &&
                 await WaitAsync(owner, plain, 2) is { Status: InstanceStatus.Cancelled, TerminalRevision: 2, ParkAt: null },
                 "held Terminate ends a creator Park in one fenced checkpoint");
-            Require((await reads.GetAsync(scope, plain, token)) is { Header.Status: Contract.ActorStatus.Cancelled, Park: null, Selection: not null },
+            Require((await reads.GetAsync(scope, plain, token)) is { Header.Status: ActorCore.ActorStatus.Cancelled, Park: null, Selection: not null },
                 "the read projection exposes the terminal selection after the Park closes");
             Require((await reads.TailAsync(scope, plain, cancellationToken: token)) is
                 { JournalHeadRevision: 2, JournalCancellation: { Revision: 2, At: > 0 } },
@@ -111,7 +112,7 @@ internal static partial class SqliteHostLifetimeChecks
                 "held Delete and compound Terminate and Delete each retire one selected Park");
             Require(await protectedReply is { Error: "protected" } && await WaitAsync(owner, protectedActor, 3) is
                 { Status: InstanceStatus.Faulted, TerminalRevision: null, ParkAt: > 0 }, "a protected Delete preserves the same Park");
-            Require(await CallAsync(protectedActor, "protected-compound", Contract.Kinds.Terminate,
+            Require(await CallAsync(protectedActor, "protected-compound", ActorCore.Kinds.Terminate,
                     (await ReadAsync(protectedActor)).Selection!, thenDelete: true) is { Channel: Request.Response, Item: "terminated and kept" } &&
                 await WaitAsync(owner, protectedActor, 4) is { Status: InstanceStatus.Cancelled, TerminalRevision: 4, TerminalAt: > 0 } protectedEnd &&
                 (await reads.TailAsync(scope, protectedActor, cancellationToken: token)) is
@@ -143,7 +144,7 @@ internal static partial class SqliteHostLifetimeChecks
             var kept = await WaitAsync(owner, compoundKeep, 4);
             Require(kept is { Status: InstanceStatus.Cancelled, TerminalAt: > 0, ParkAt: null } &&
                 kept.TerminalRevision == kept.Revision &&
-                await reads.GetAsync(scope, compoundKeep, token) is { Header.Status: Contract.ActorStatus.Cancelled, Park: null, Selection: not null } &&
+                await reads.GetAsync(scope, compoundKeep, token) is { Header.Status: ActorCore.ActorStatus.Cancelled, Park: null, Selection: not null } &&
                 await db.Database.SqlQuery<bool>($"""
                     SELECT NOT EXISTS (SELECT 1 FROM "elsa_engine_message" WHERE "Target" IN ({compoundRetireActor}, {compoundKeepActor})
                             AND "KeptBy" IS NOT NULL)
@@ -183,7 +184,7 @@ internal static partial class SqliteHostLifetimeChecks
                     AS "Value"
                 """).SingleAsync(token), "both larger Parks clear every kept row and persist their exact end or deletion journal");
             var remaining = (await ReadAsync(exhausted)).Selection!;
-            Require(await ingress.SendAsync(scope, new Contract.Target.Ref(exhausted), "exhausted-delete", Contract.Kinds.Delete,
+            Require(await ingress.SendAsync(scope, new Contract.Target.Ref(exhausted), "exhausted-delete", ActorCore.Kinds.Delete,
                 Command(exhausted, remaining), cancellationToken: token) is { Outcome: Contract.AdmissionOutcome.Accepted },
                 "a separate paged Delete opens while its protection can still be read");
             var firstRefusalRevision = 4;
@@ -204,7 +205,7 @@ internal static partial class SqliteHostLifetimeChecks
                             AND "Entries" = {FoundationRootParkFacts.ProtectionStopped("exhausted-delete", InMemoryStore.ParkPageLimit)}) AS "Value"
                     """).SingleAsync(token), "the retry ceiling stops the clearing, keeps its last page and publishes the exact stopped outcome");
             Volatile.Write(ref protectionRestored, true);
-            Require(await ingress.SendAsync(scope, new Contract.Target.Ref(exhausted), "delete-after-ceiling", Contract.Kinds.Delete,
+            Require(await ingress.SendAsync(scope, new Contract.Target.Ref(exhausted), "delete-after-ceiling", ActorCore.Kinds.Delete,
                 Command(exhausted, remaining), cancellationToken: token) is { Outcome: Contract.AdmissionOutcome.Accepted },
                 "a new operation can address the same Park after protection becomes readable");
             while (await reads.GetAsync(scope, exhausted, token) is not null) await Task.Delay(25, token);
@@ -216,19 +217,19 @@ internal static partial class SqliteHostLifetimeChecks
             SqliteEmbeddedHostedService Host() => SqliteNode.Over(file, "park-control-node", executor,
                 reason => throw new InvalidOperationException(reason), Loops, requests: requests);
 
-            async Task<Contract.ActorRef> AdmitAsync(string id, string definition) => (await ingress.SendAsync(scope,
-                new Contract.Target.Start(new(ParkKind, definition)), id, Contract.Kinds.Start, cancellationToken: token)).Actor!.Value;
+            async Task<ActorCore.ActorRef> AdmitAsync(string id, string definition) => (await ingress.SendAsync(scope,
+                new Contract.Target.Start(new(ParkKind, definition)), id, ActorCore.Kinds.Start, cancellationToken: token)).Actor!.Value;
 
-            async Task<Contract.ActorView> ReadAsync(Contract.ActorRef root) => (await reads.GetAsync(scope, root, token))!;
+            async Task<Contract.ActorView> ReadAsync(ActorCore.ActorRef root) => (await reads.GetAsync(scope, root, token))!;
 
-            static string Command(Contract.ActorRef root, string selection, bool thenDelete = false) =>
+            static string Command(ActorCore.ActorRef root, string selection, bool thenDelete = false) =>
                 Json.Write(new Contract.OperatorCommand(selection, ThenDelete: thenDelete, ExpectedTarget: root));
 
-            async Task<Contract.Reply> CallAsync(Contract.ActorRef root, string id, string kind, string selection, bool thenDelete = false) =>
+            async Task<Contract.Reply> CallAsync(ActorCore.ActorRef root, string id, string kind, string selection, bool thenDelete = false) =>
                 await ingress.RequestAsync(scope, new Contract.Target.Ref(root), id, kind, Command(root, selection, thenDelete),
                     null, new(null, await requests.ReadClockAsync(token) + 20_000), token);
 
-            async Task<EfStore.RootImage> WaitAsync(SqliteEmbeddedHostedService service, Contract.ActorRef root, long revision)
+            async Task<EfStore.RootImage> WaitAsync(SqliteEmbeddedHostedService service, ActorCore.ActorRef root, long revision)
             {
                 while (true)
                 {

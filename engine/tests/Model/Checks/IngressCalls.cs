@@ -1,5 +1,6 @@
 using Elsa.Workflows.Engine.Actors;
 using Elsa.Workflows.Engine.Partitions;
+using ActorCore = Elsa.Actors.Core;
 using Contract = Elsa.Workflows.Engine.Contracts;
 
 namespace Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
@@ -54,7 +55,7 @@ internal static class IngressCalls
         long? due, TimeSpan? keepFor, CancellationToken token) =>
         (await admission.StartAsync(new(tenant, operation, spec) { Due = due, KeepFor = keepFor }, token))!;
 
-    internal static async Task<Contract.Admission> SendAsync(this RootAdmission admission, string tenant, Contract.ActorRef reference,
+    internal static async Task<Contract.Admission> SendAsync(this RootAdmission admission, string tenant, ActorCore.ActorRef reference,
         string id, string kind, string? payload, long? due, TimeSpan? keepFor, CancellationToken token) =>
         (await admission.SendAsync(new(tenant, reference.Id, id, kind, payload) { Due = due, KeepFor = keepFor }, token))!;
 

@@ -1,4 +1,5 @@
 using Elsa.Workflows.Engine.Persistence.InMemory;
+using ActorCore = Elsa.Actors.Core;
 using Contract = Elsa.Workflows.Engine.Contracts;
 
 namespace Elsa.Workflows.Engine.Simulation;
@@ -34,7 +35,7 @@ internal static class HeldJobResultChecks
         var first = Owner("settled-first");
         var ingress = new InMemoryIngress(store, new Requests(first.Node), first.Node, (_, _) => true);
         await using var active = (await new DurableHost([first]).ActivateAsync(0))!;
-        var start = await ingress.SendAsync(scope, new Contract.Target.Start(new(probe.Type, "ready", null)), "start", Contract.Kinds.Start);
+        var start = await ingress.SendAsync(scope, new Contract.Target.Start(new(probe.Type, "ready", null)), "start", ActorCore.Kinds.Start);
         var target = new Contract.Target.Ref(start.Actor!.Value);
         await Pump(active);
 
@@ -54,7 +55,7 @@ internal static class HeldJobResultChecks
         var next = Owner("settled-take");
         await using var successor = (await new DurableHost([next]).ActivateAsync(0))!;
         var view = (await new ActorList(store, 10).GetAsync(scope, target.Actor))!;
-        var sent = await ingress.SendAsync(scope, target, "cancel", terminate ? Contract.Kinds.Terminate : "cancel",
+        var sent = await ingress.SendAsync(scope, target, "cancel", terminate ? ActorCore.Kinds.Terminate : "cancel",
             terminate ? Json.Write(new Contract.OperatorCommand(view.Selection!)) : null);
         await Pump(successor);
         var updated = store.Instances[row.Id];
@@ -75,7 +76,7 @@ internal static class HeldJobResultChecks
             new WorkerOptions { Monotonic = () => 0 });
         var ingress = new InMemoryIngress(store, new Requests(worker.Node), worker.Node);
         await using var active = (await new DurableHost([worker]).ActivateAsync(0))!;
-        var start = await ingress.SendAsync(scope, new Contract.Target.Start(new(probe.Type, "ready", null)), "start", Contract.Kinds.Start);
+        var start = await ingress.SendAsync(scope, new Contract.Target.Start(new(probe.Type, "ready", null)), "start", ActorCore.Kinds.Start);
         var target = new Contract.Target.Ref(start.Actor!.Value);
         await Pump(active);
         var row = store.Instances.Values.Single();
@@ -107,7 +108,7 @@ internal static class HeldJobResultChecks
             new WorkerOptions { Monotonic = () => 0 });
         var ingress = new InMemoryIngress(store, new Requests(worker.Node), worker.Node);
         await using var active = (await new DurableHost([worker]).ActivateAsync(0))!;
-        var start = await ingress.SendAsync(scope, new Contract.Target.Start(new(probe.Type, "ready", null)), "start", Contract.Kinds.Start);
+        var start = await ingress.SendAsync(scope, new Contract.Target.Start(new(probe.Type, "ready", null)), "start", ActorCore.Kinds.Start);
         var target = new Contract.Target.Ref(start.Actor!.Value);
         await Pump(active);
         var row = store.Instances.Values.Single();
@@ -146,7 +147,7 @@ internal static class HeldJobResultChecks
         var worker = Owner("replacement-owner");
         var ingress = new InMemoryIngress(store, new Requests(worker.Node), worker.Node);
         await using var active = (await new DurableHost([worker]).ActivateAsync(0))!;
-        var start = await ingress.SendAsync(scope, new Contract.Target.Start(new(probe.Type, "ready", null)), "start", Contract.Kinds.Start);
+        var start = await ingress.SendAsync(scope, new Contract.Target.Start(new(probe.Type, "ready", null)), "start", ActorCore.Kinds.Start);
         var target = new Contract.Target.Ref(start.Actor!.Value);
         await Pump(active);
         var row = store.Instances.Values.Single();
@@ -245,7 +246,7 @@ internal static class HeldJobResultChecks
         var first = Owner("legacy-result-first");
         var ingress = new InMemoryIngress(store, new Requests(first.Node), first.Node);
         await using var active = (await new DurableHost([first]).ActivateAsync(0))!;
-        await ingress.SendAsync(scope, new Contract.Target.Start(new(probe.Type, "ready", null)), "start", Contract.Kinds.Start);
+        await ingress.SendAsync(scope, new Contract.Target.Start(new(probe.Type, "ready", null)), "start", ActorCore.Kinds.Start);
         await Pump(active);
         var row = store.Instances.Values.Single();
         var key = InboxKey.Ticket(row.Id, JobKey, row.Creation);
@@ -295,11 +296,11 @@ internal static class HeldJobResultChecks
         var start = new Contract.Target.Start(new(actor.Type, "ready", null, Ephemeral: inline));
         using var http = new CancellationTokenSource();
         var owner = (await new DurableHost([worker]).ActivateAsync(0))!;
-        var request = inline ? edge.RequestAsync(scope, start, "start", Contract.Kinds.Start, null, null,
+        var request = inline ? edge.RequestAsync(scope, start, "start", ActorCore.Kinds.Start, null, null,
             new(null, now + 10_000, Inline: true), http.Token).AsTask() : null;
         try
         {
-            var started = await edge.SendAsync(scope, start, "start", Contract.Kinds.Start);
+            var started = await edge.SendAsync(scope, start, "start", ActorCore.Kinds.Start);
             await Pump(owner);
             var target = new Contract.Target.Ref(started.Actor!.Value);
             var header = store.FoundationTarget(scope.Tenant, target.Actor.Id);
@@ -319,7 +320,7 @@ internal static class HeldJobResultChecks
                 var release = await edge.SendAsync(scope, target, "release", "release");
                 var view = await new ActorList(store, 10).GetAsync(scope, target.Actor);
                 now++;
-                var terminate = await edge.SendAsync(scope, target, "terminate", Contract.Kinds.Terminate,
+                var terminate = await edge.SendAsync(scope, target, "terminate", ActorCore.Kinds.Terminate,
                     Json.Write(new Contract.OperatorCommand(view!.Selection!)));
                 check(release.Outcome == Contract.AdmissionOutcome.Accepted && terminate.Outcome == Contract.AdmissionOutcome.Accepted,
                     "release and terminate are admitted during the paused Hold turn");
@@ -345,7 +346,7 @@ internal static class HeldJobResultChecks
                 var reads = new ActorList(store, 1);
                 var first = await reads.InboxAsync(scope, target.Actor);
                 var second = first.Next is { } next ? await reads.InboxAsync(scope, target.Actor, next) : null;
-                check(first.Items is [{ Kind: Contract.Kinds.JobFinished, State: Contract.DeliveryState.Held }] &&
+                check(first.Items is [{ Kind: ActorCore.Kinds.JobFinished, State: Contract.DeliveryState.Held }] &&
                     second?.Items is [{ Kind: "release" }] && second.Next is null,
                     "paged inbox inspection agrees with delivery order across the held result and stimulus");
             }
@@ -444,7 +445,7 @@ internal static class HeldJobResultChecks
         }
     }
 
-    private sealed class Probe(string shape) : Contract.IActorType
+    private sealed class Probe(string shape) : ActorCore.IActorType
     {
         public string Type => "hold-job-result";
         public TaskCompletionSource Release { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -457,18 +458,18 @@ internal static class HeldJobResultChecks
         public string? AppliedHandle { get; private set; }
         public List<string> Offers { get; } = [];
 
-        public async ValueTask TurnAsync(Contract.IActorTurn turn, CancellationToken cancellationToken)
+        public async ValueTask TurnAsync(ActorCore.IActorTurn turn, CancellationToken cancellationToken)
         {
             if (turn.Header.TypeData == "child")
             {
-                turn.End(Contract.ActorStatus.Finished);
+                turn.End(ActorCore.ActorStatus.Finished);
                 return;
             }
             Offers.Add(string.Join(',', turn.Inbox.Select(item => item.Kind)));
             foreach (var message in turn.Inbox)
                 switch (message.Kind)
                 {
-                    case Contract.Kinds.Start:
+                    case ActorCore.Kinds.Start:
                         turn.StartJob(JobKey, timeout: shape is "pending-cancel" or "start-cancel" ? TimeSpan.FromSeconds(10) : null);
                         if (shape == "start-cancel")
                         {
@@ -476,7 +477,7 @@ internal static class HeldJobResultChecks
                             turn.State = "dropped job";
                         }
                         break;
-                    case Contract.Kinds.ChildFinished:
+                    case ActorCore.Kinds.ChildFinished:
                         if (shape == "singleton-cancel")
                         {
                             turn.CancelJob(JobKey);
@@ -504,10 +505,10 @@ internal static class HeldJobResultChecks
                         turn.CancelJob(JobKey);
                         turn.State = "cancelled job";
                         break;
-                    case Contract.Kinds.Terminate:
-                        turn.End(Contract.ActorStatus.Cancelled);
+                    case ActorCore.Kinds.Terminate:
+                        turn.End(ActorCore.ActorStatus.Cancelled);
                         break;
-                    case Contract.Kinds.JobFinished:
+                    case ActorCore.Kinds.JobFinished:
                         if (shape is not ("replace-pending" or "legacy-result") && turn.State != "released" && !turn.Inbox.Any(input => input.Kind == "release"))
                         {
                             if (Handle is null && shape is "self-release" or "poll-one") turn.Send(turn.Header.Ref, "release");
@@ -525,7 +526,7 @@ internal static class HeldJobResultChecks
                         }
                         else
                         {
-                            var result = Json.Read<Contract.JobFinished>(message.Payload!);
+                            var result = Json.Read<ActorCore.JobFinished>(message.Payload!);
                             Applied++;
                             AppliedHandle = message.Id;
                             turn.State = result.Error ?? Json.Read<string>(result.Result!);
@@ -534,7 +535,7 @@ internal static class HeldJobResultChecks
                 }
         }
 
-        public async ValueTask<object?> ExecuteJobAsync(Contract.IJob job, CancellationToken cancellationToken)
+        public async ValueTask<object?> ExecuteJobAsync(ActorCore.IJob job, CancellationToken cancellationToken)
         {
             if (++Entries > 1 && shape != "replace-pending") return "substituted";
             if (shape == "replace-pending")
@@ -547,9 +548,9 @@ internal static class HeldJobResultChecks
             return "original";
         }
 
-        public Contract.RestorePlan RestoreWaits(Contract.ActorHeader header, string state) => new([], [], []);
-        public long TerminalGrowth(Contract.ActorHeader header, string state) => 0;
-        public bool Withholds(Contract.ActorHeader header) => false;
-        public bool ProtectsDeletion(Contract.ActorHeader header, string state, long now) => false;
+        public ActorCore.RestorePlan RestoreWaits(ActorCore.ActorHeader header, string state) => new([], [], []);
+        public long TerminalGrowth(ActorCore.ActorHeader header, string state) => 0;
+        public bool Withholds(ActorCore.ActorHeader header) => false;
+        public bool ProtectsDeletion(ActorCore.ActorHeader header, string state, long now) => false;
     }
 }

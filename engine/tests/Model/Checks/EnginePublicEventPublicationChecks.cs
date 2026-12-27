@@ -4,6 +4,7 @@ using Elsa.Workflows.Engine.Actors;
 using Elsa.Workflows.Engine.Persistence.Sqlite;
 using Elsa.Workflows.Engine.Nodes;
 using Microsoft.EntityFrameworkCore;
+using ActorCore = Elsa.Actors.Core;
 using Contract = Elsa.Workflows.Engine.Contracts;
 
 namespace Elsa.Workflows.Engine.Model.Checks;
@@ -33,7 +34,7 @@ internal static partial class EngineAuthoredEventChecks
             var live = await StartAsync("live-waiter", "one live waiter");
             await SubscribedAsync(key, "live");
             var invalid = await ingress.SendAsync(scope, target, "~reserved", "ignored", "refused", options, token);
-            var outside = await ingress.SendAsync(scope, target, "event\0id", Contract.Kinds.Recover, "outside payload", options, token);
+            var outside = await ingress.SendAsync(scope, target, "event\0id", ActorCore.Kinds.Recover, "outside payload", options, token);
             var replay = await ingress.SendAsync(scope, target, "event\0id", "different kind", "retry content", options, token);
             Check(invalid is { Outcome: Contract.AdmissionOutcome.Refused, Reason: Contract.RefusalReason.InvalidEventId } &&
                 outside is { Outcome: Contract.AdmissionOutcome.Accepted, Publication.Status: Contract.PublicationStatus.Pending } &&
@@ -66,11 +67,11 @@ internal static partial class EngineAuthoredEventChecks
                     SELECT "Payload" IS NULL AND "KeepUntil" IS NULL AND "ReceiptUntil" IS NOT NULL AS "Value"
                     FROM "elsa_engine_event_publication" WHERE "EventId" = {DurableKeyJson.Write("held")}
                     """).SingleAsync(token);
-                Check(held is { Status: Contract.ActorStatus.Finished, Error: null } && heldReplay.Outcome == Contract.AdmissionOutcome.Duplicate && receiptOnly,
+                Check(held is { Status: ActorCore.ActorStatus.Finished, Error: null } && heldReplay.Outcome == Contract.AdmissionOutcome.Duplicate && receiptOnly,
                     "an event whose sender waits for the answer leaves only a receipt, which refuses the same id later");
             }
 
-            Contract.ActorRef[] recipients = [await StartAsync("fanout-waiter", "one of two"), await StartAsync("fanout-waiter", "other of two")];
+            ActorCore.ActorRef[] recipients = [await StartAsync("fanout-waiter", "one of two"), await StartAsync("fanout-waiter", "other of two")];
             var fanoutKey = Qualify(PublicEventActor.FanoutKey);
             await UntilAsync(async () =>
             {
@@ -82,7 +83,7 @@ internal static partial class EngineAuthoredEventChecks
             try
             {
                 await UntilAsync(async () => (await Task.WhenAll(recipients.Select(actor => reads.GetAsync(scope, actor, token).AsTask())))
-                    .Any(view => view?.Header.Status == Contract.ActorStatus.Finished));
+                    .Any(view => view?.Header.Status == ActorCore.ActorStatus.Finished));
                 Check(!fanout.IsCompleted, "a recipient that ends without an answer leaves the request open for the other one");
             }
             finally { model.ReleaseFanout.TrySetResult(); }
@@ -90,14 +91,14 @@ internal static partial class EngineAuthoredEventChecks
                 "the caller gets the answer of the second recipient");
 
             var unmatched = new Contract.Target.Event("unmatched");
-            var missing = await ingress.RequestAsync(scope, unmatched, "unmatched", Contract.Kinds.Event, "discarded", null,
+            var missing = await ingress.RequestAsync(scope, unmatched, "unmatched", ActorCore.Kinds.Event, "discarded", null,
                 new(null, await ReplyClockAsync(open, token) + 6000), token);
             var afterMissing = await ingress.SendAsync(scope, unmatched, "unmatched", "ignored", "accepted later", cancellationToken: token);
             Check(missing.Error == "no waiter" && afterMissing is { Outcome: Contract.AdmissionOutcome.Accepted },
                 "an unmatched held Event leaves no publication receipt");
 
             var keeper = await StartAsync("keeper", "cold subscription actor");
-            await UntilAsync(async () => (await reads.GetAsync(scope, keeper, token))?.Header.Status == Contract.ActorStatus.Running);
+            await UntilAsync(async () => (await reads.GetAsync(scope, keeper, token))?.Header.Status == ActorCore.ActorStatus.Running);
             await StopOwnerAsync(owner);
 
             const string quietKey = "quiet";
@@ -215,10 +216,10 @@ internal static partial class EngineAuthoredEventChecks
                 ? ProductStore.PrepareAsync(open, token)
                 : new SqliteEmbeddedFoundation(path, "authored-event-owner", model.Type).InstallAsync(token);
 
-            async Task<Contract.ActorRef> StartAsync(string role, string operation)
+            async Task<ActorCore.ActorRef> StartAsync(string role, string operation)
             {
-                var spec = new Contract.StartSpec(model.Type, role, operation);
-                var result = await ingress.SendAsync(scope, new Contract.Target.Start(spec), operation, Contract.Kinds.Start,
+                var spec = new ActorCore.StartSpec(model.Type, role, operation);
+                var result = await ingress.SendAsync(scope, new Contract.Target.Start(spec), operation, ActorCore.Kinds.Start,
                     cancellationToken: token);
                 return result is { Outcome: Contract.AdmissionOutcome.Accepted, Actor: { } actor } ? actor :
                     throw new InvalidOperationException($"Fixture actor start was refused: {result}");
@@ -230,14 +231,14 @@ internal static partial class EngineAuthoredEventChecks
                 return await db.Subscriptions.AnyAsync(row => row.Key == scope.Tenant + "_" + correlationKey && row.Wait == wait, token);
             });
 
-            async Task VerifyDeliveryAsync(Contract.ActorRef actor, string input, string wait, string payload, string id, string correlationKey)
+            async Task VerifyDeliveryAsync(ActorCore.ActorRef actor, string input, string wait, string payload, string id, string correlationKey)
             {
                 Contract.ActorView? seen = null;
                 await UntilAsync(async () =>
                 {
                     seen = await reads.GetAsync(scope, actor, token);
                     if (seen?.Park is not null) throw new InvalidOperationException(seen.Header.Fault);
-                    return seen?.Header.Status == Contract.ActorStatus.Finished;
+                    return seen?.Header.Status == ActorCore.ActorStatus.Finished;
                 });
                 Check(DurableKeyJson.Read<string[]>(seen!.Header.TypeData).SequenceEqual([input, correlationKey, wait, payload, id]),
                     "the waiting actor received the published event");
@@ -280,7 +281,7 @@ internal static partial class EngineAuthoredEventChecks
         Check(true, "stored null headers fail definitively across the direct wire families");
     }
 
-    private sealed class PublicEventActor(Action<object?>? observeLiveAmbient = null) : Contract.IActorType
+    private sealed class PublicEventActor(Action<object?>? observeLiveAmbient = null) : ActorCore.IActorType
     {
         internal const string Key = "event:Orders";
         internal const string FanoutKey = "fanout";
@@ -288,13 +289,13 @@ internal static partial class EngineAuthoredEventChecks
 
         internal TaskCompletionSource ReleaseFanout { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public string Type => "public-event-probe";
-        public bool Withholds(Contract.ActorHeader header) => false;
+        public bool Withholds(ActorCore.ActorHeader header) => false;
 
-        public async ValueTask TurnAsync(Contract.IActorTurn turn, CancellationToken cancellationToken)
+        public async ValueTask TurnAsync(ActorCore.IActorTurn turn, CancellationToken cancellationToken)
         {
             foreach (var message in turn.Inbox)
             {
-                if (message.Kind == Contract.Kinds.Start)
+                if (message.Kind == ActorCore.Kinds.Start)
                 {
                     turn.State = message.Payload;
                     if (turn.Header.TypeData == "live-waiter") turn.Subscribe(Key, "live");
@@ -311,14 +312,14 @@ internal static partial class EngineAuthoredEventChecks
                     }
                     turn.SetHeader(DurableKeyJson.Write(new[] { turn.State, published.Key, published.Wait, message.Payload, published.Id }),
                         turn.Header.Labels);
-                    turn.End(Contract.ActorStatus.Finished);
+                    turn.End(ActorCore.ActorStatus.Finished);
                 }
             }
         }
 
-        public ValueTask<object?> ExecuteJobAsync(Contract.IJob job, CancellationToken cancellationToken) => throw new NotSupportedException();
-        public Contract.RestorePlan RestoreWaits(Contract.ActorHeader header, string state) => new([], [], []);
-        public long TerminalGrowth(Contract.ActorHeader header, string state) => 0;
-        public bool ProtectsDeletion(Contract.ActorHeader header, string state, long now) => false;
+        public ValueTask<object?> ExecuteJobAsync(ActorCore.IJob job, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public ActorCore.RestorePlan RestoreWaits(ActorCore.ActorHeader header, string state) => new([], [], []);
+        public long TerminalGrowth(ActorCore.ActorHeader header, string state) => 0;
+        public bool ProtectsDeletion(ActorCore.ActorHeader header, string state, long now) => false;
     }
 }

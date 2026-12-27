@@ -1054,6 +1054,9 @@
           "Elsa.Workflows.Runtime.Core": "[4.0.0-dev, )"
         }
       },
+      "elsa.actors.core": {
+        "type": "Project"
+      },
       "elsa.agent.anthropic": {
         "type": "Project",
         "dependencies": {
@@ -2441,7 +2444,10 @@
         }
       },
       "elsa.workflows.engine.contracts": {
-        "type": "Project"
+        "type": "Project",
+        "dependencies": {
+          "Elsa.Actors.Core": "[4.0.0-dev, )"
+        }
       },
       "elsa.workflows.engine.hosting": {
         "type": "Project",

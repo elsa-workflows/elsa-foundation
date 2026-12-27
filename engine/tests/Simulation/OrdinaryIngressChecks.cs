@@ -1,4 +1,5 @@
 using Elsa.Workflows.Engine.Persistence.InMemory;
+using ActorCore = Elsa.Actors.Core;
 using Contract = Elsa.Workflows.Engine.Contracts;
 
 namespace Elsa.Workflows.Engine.Simulation;
@@ -28,7 +29,7 @@ internal static class OrdinaryIngressChecks
 
         var exact = new Contract.Target.Ref(first);
         check(await edge.SendAsync(other, exact, "foreign", "ordinary") is { Outcome: Contract.AdmissionOutcome.Refused, Actor: null } &&
-            await edge.SendAsync(scope, exact, "control", Contract.Kinds.Terminate) is { Outcome: Contract.AdmissionOutcome.Refused, Actor: null },
+            await edge.SendAsync(scope, exact, "control", ActorCore.Kinds.Terminate) is { Outcome: Contract.AdmissionOutcome.Refused, Actor: null },
             "ordinary exact ingress hides foreign refs and rejects operator kinds");
         var firstInput = await edge.SendAsync(scope, exact, "exact-send", "ordinary", "once", deduplicate);
         var duplicate = await edge.SendAsync(scope, exact, "exact-send", "ordinary", "different", deduplicate);
@@ -98,7 +99,7 @@ internal static class OrdinaryIngressChecks
             (await read.InboxAsync(scope, first)).Items.Count == 0,
             "the public journal shows both occurrences applied exactly once in insertion order");
 
-        List<string> Read(Contract.BoundScope tenant, Contract.ActorRef reference) =>
+        List<string> Read(Contract.BoundScope tenant, ActorCore.ActorRef reference) =>
             Json.Read<List<string>>(store.ReadFoundationActor(tenant.Tenant, reference.Id).Actor!.Row.State);
     }
 
@@ -112,12 +113,12 @@ internal static class OrdinaryIngressChecks
         }
     }
 
-    private sealed class Probe : Contract.IActorType
+    private sealed class Probe : ActorCore.IActorType
     {
         public string Type => "ordinary-ingress";
-        public bool Withholds(Contract.ActorHeader header) => false;
+        public bool Withholds(ActorCore.ActorHeader header) => false;
 
-        public ValueTask TurnAsync(Contract.IActorTurn turn, CancellationToken cancellationToken)
+        public ValueTask TurnAsync(ActorCore.IActorTurn turn, CancellationToken cancellationToken)
         {
             var state = turn.State is null ? [] : Json.Read<List<string>>(turn.State);
             foreach (var input in turn.Inbox.Select(message => message.Payload).OfType<string>())
@@ -129,9 +130,9 @@ internal static class OrdinaryIngressChecks
             return default;
         }
 
-        public ValueTask<object?> ExecuteJobAsync(Contract.IJob job, CancellationToken cancellationToken) => new((object?)null);
-        public Contract.RestorePlan RestoreWaits(Contract.ActorHeader header, string state) => new([], [], []);
-        public long TerminalGrowth(Contract.ActorHeader header, string state) => 0;
-        public bool ProtectsDeletion(Contract.ActorHeader header, string state, long now) => false;
+        public ValueTask<object?> ExecuteJobAsync(ActorCore.IJob job, CancellationToken cancellationToken) => new((object?)null);
+        public ActorCore.RestorePlan RestoreWaits(ActorCore.ActorHeader header, string state) => new([], [], []);
+        public long TerminalGrowth(ActorCore.ActorHeader header, string state) => 0;
+        public bool ProtectsDeletion(ActorCore.ActorHeader header, string state, long now) => false;
     }
 }

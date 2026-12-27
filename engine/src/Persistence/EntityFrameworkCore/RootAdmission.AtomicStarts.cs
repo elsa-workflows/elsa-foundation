@@ -2,6 +2,7 @@ using System.Security.Cryptography;
 using Elsa.Persistence.EntityFramework;
 using Elsa.Workflows.Engine.Actors;
 using Microsoft.EntityFrameworkCore;
+using ActorCore = Elsa.Actors.Core;
 using Contract = Elsa.Workflows.Engine.Contracts;
 
 namespace Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
@@ -84,7 +85,7 @@ internal sealed partial class RootAdmission
             return false;
         }
 
-        static Contract.Admission Duplicate(string reference) => new(Contract.AdmissionOutcome.Duplicate, new Contract.ActorRef(reference));
+        static Contract.Admission Duplicate(string reference) => new(Contract.AdmissionOutcome.Duplicate, new ActorCore.ActorRef(reference));
     }
 
     private async Task<RootIssuer> ReadAtomicStartIssuerAsync(CancellationToken token)

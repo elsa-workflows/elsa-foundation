@@ -1,4 +1,5 @@
 using Elsa.Workflows.Engine.Persistence.InMemory;
+using ActorCore = Elsa.Actors.Core;
 using Contract = Elsa.Workflows.Engine.Contracts;
 
 namespace Elsa.Workflows.Engine.Simulation;
@@ -17,8 +18,8 @@ internal static class FoundationJobDeadlineChecks
         Action? atCutoff = null;
         Action? afterCutoff = null;
 
-        async Task<Contract.ActorRef> Start(string name) =>
-            (await edge.SendAsync(scope, new Contract.Target.Start(new("timed-job", "ready", name)), name, Contract.Kinds.Start)).Actor!.Value;
+        async Task<ActorCore.ActorRef> Start(string name) =>
+            (await edge.SendAsync(scope, new Contract.Target.Start(new("timed-job", "ready", name)), name, ActorCore.Kinds.Start)).Actor!.Value;
 
         async Task<IScopeActivation> Owner(string node)
         {
@@ -70,7 +71,7 @@ internal static class FoundationJobDeadlineChecks
             "the old attempt cannot publish into a restarted job with the same key");
 
         store.AddFoundationMessage(scope.Tenant, expires.Id, "suspend", Kinds.Suspend);
-        await edge.SendAsync(scope, new Contract.Target.Ref(suspended), "suspend", Contract.Kinds.Suspend);
+        await edge.SendAsync(scope, new Contract.Target.Ref(suspended), "suspend", ActorCore.Kinds.Suspend);
         await Pump(owner);
         now = initial + 99;
         model.Attempts["suspended-success"].Finish("timely while suspended");
@@ -102,7 +103,7 @@ internal static class FoundationJobDeadlineChecks
         model.Attempts["held-success"].Finish("held-success");
         await ((Worker)owner).JobCompletion(Row(held).Id, "job", Row(held).Creation)!.WaitAsync(TimeSpan.FromSeconds(2));
         await edge.SendAsync(scope, new Contract.Target.Ref(ended), "end", "end");
-        await edge.SendAsync(scope, new Contract.Target.Ref(replaces), "replacement", Contract.Kinds.Migrate,
+        await edge.SendAsync(scope, new Contract.Target.Ref(replaces), "replacement", ActorCore.Kinds.Migrate,
             options: new Contract.AddOptions(DueAt: initial + 100));
         await Pump(owner);
         check(Results(held).Count == 0 && Timers(held) == 0 && store.HasFoundationJobResult(Row(held).Id, Row(held).Creation, "job"),
@@ -146,7 +147,7 @@ internal static class FoundationJobDeadlineChecks
         var entries = model.Entries;
         await using var successor = await Owner("job-successor");
         await edge.SendAsync(scope, new Contract.Target.Ref(held), "release", "release");
-        await edge.SendAsync(scope, new Contract.Target.Ref(suspended), "resume", Contract.Kinds.Resume);
+        await edge.SendAsync(scope, new Contract.Target.Ref(suspended), "resume", ActorCore.Kinds.Resume);
         await Pump(successor);
         model.Attempts["moves"].Finish("late from former owner");
         check(Results(moves).SequenceEqual(["timeout"]) && Timers(moves) == 0 && model.Entries == entries,
@@ -176,12 +177,12 @@ internal static class FoundationJobDeadlineChecks
         check(Results(boundary).SequenceEqual(["timely after scan"]) && Timers(boundary) == 0,
             "a deadline crossed after the cutoff scan waits for a new scan that sees the timely callback");
 
-        InstanceRow Row(Contract.ActorRef reference) =>
+        InstanceRow Row(ActorCore.ActorRef reference) =>
             store.ReadFoundationActor(scope.Tenant, reference.Id).Actor!.Row;
 
-        List<string> Results(Contract.ActorRef reference) => Json.Read<List<string>>(Row(reference).State);
+        List<string> Results(ActorCore.ActorRef reference) => Json.Read<List<string>>(Row(reference).State);
 
-        int Timers(Contract.ActorRef reference)
+        int Timers(ActorCore.ActorRef reference)
         {
             var row = store.ReadFoundationActor(scope.Tenant, reference.Id).Actor!.Row;
             return store.Messages.Values.Count(message => !message.Done && message.Message.Target.Id == row.Id &&
@@ -199,36 +200,36 @@ internal static class FoundationJobDeadlineChecks
         }
     }
 
-    private sealed class Attempt(Contract.IJob job)
+    private sealed class Attempt(ActorCore.IJob job)
     {
         private readonly TaskCompletionSource<object?> _output = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        public Contract.IJob Job { get; } = job;
+        public ActorCore.IJob Job { get; } = job;
         public bool Cancelled { get; private set; }
         public Task<object?> Output => _output.Task;
         public void Cancel() => Cancelled = true;
         public void Finish(string value) => _output.TrySetResult(value);
     }
 
-    private sealed class Probe : Contract.IActorType
+    private sealed class Probe : ActorCore.IActorType
     {
         public string Type => "timed-job";
         public Dictionary<string, Attempt> Attempts { get; } = new(StringComparer.Ordinal);
         public int Entries { get; private set; }
-        public bool Withholds(Contract.ActorHeader header) => header.TypeData == "suspended";
+        public bool Withholds(ActorCore.ActorHeader header) => header.TypeData == "suspended";
 
-        public ValueTask TurnAsync(Contract.IActorTurn turn, CancellationToken cancellationToken)
+        public ValueTask TurnAsync(ActorCore.IActorTurn turn, CancellationToken cancellationToken)
         {
             var results = turn.State is null ? [] : Json.Read<List<string>>(turn.State);
             foreach (var message in turn.Inbox)
                 switch (message.Kind)
                 {
-                    case Contract.Kinds.Start or "restart-job":
+                    case ActorCore.Kinds.Start or "restart-job":
                         turn.StartJob("job", message.Payload, TimeSpan.FromMilliseconds(message.Payload is "moves" or "poison" ? 200 : 100));
                         break;
                     case "end":
-                        turn.End(Contract.ActorStatus.Finished);
+                        turn.End(ActorCore.ActorStatus.Finished);
                         break;
-                    case Contract.Kinds.Migrate:
+                    case ActorCore.Kinds.Migrate:
                         turn.CancelJob("job");
                         turn.StartJob("job", "replacement", TimeSpan.FromMilliseconds(100));
                         results.Add("restarted");
@@ -236,11 +237,11 @@ internal static class FoundationJobDeadlineChecks
                     case "cancel-job":
                         turn.CancelJob("job");
                         break;
-                    case Contract.Kinds.Suspend or Contract.Kinds.Resume:
-                        turn.SetHeader(message.Kind == Contract.Kinds.Suspend ? "suspended" : "ready", turn.Header.Labels);
+                    case ActorCore.Kinds.Suspend or ActorCore.Kinds.Resume:
+                        turn.SetHeader(message.Kind == ActorCore.Kinds.Suspend ? "suspended" : "ready", turn.Header.Labels);
                         break;
-                    case Contract.Kinds.JobFinished:
-                        var result = Json.Read<Contract.JobFinished>(message.Payload!);
+                    case ActorCore.Kinds.JobFinished:
+                        var result = Json.Read<ActorCore.JobFinished>(message.Payload!);
                         var value = result.Error ?? Json.Read<string>(result.Result!);
                         if (value == "cancel staged")
                         {
@@ -256,7 +257,7 @@ internal static class FoundationJobDeadlineChecks
             return default;
         }
 
-        public async ValueTask<object?> ExecuteJobAsync(Contract.IJob job, CancellationToken token)
+        public async ValueTask<object?> ExecuteJobAsync(ActorCore.IJob job, CancellationToken token)
         {
             Entries++;
             var attempt = new Attempt(job);
@@ -266,8 +267,8 @@ internal static class FoundationJobDeadlineChecks
             return await attempt.Output;
         }
 
-        public Contract.RestorePlan RestoreWaits(Contract.ActorHeader header, string state) => new([], [], []);
-        public long TerminalGrowth(Contract.ActorHeader header, string state) => 0;
-        public bool ProtectsDeletion(Contract.ActorHeader header, string state, long now) => false;
+        public ActorCore.RestorePlan RestoreWaits(ActorCore.ActorHeader header, string state) => new([], [], []);
+        public long TerminalGrowth(ActorCore.ActorHeader header, string state) => 0;
+        public bool ProtectsDeletion(ActorCore.ActorHeader header, string state, long now) => false;
     }
 }

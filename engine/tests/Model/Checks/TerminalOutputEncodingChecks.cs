@@ -2,13 +2,14 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using Elsa.Workflows.Engine.TestSupport;
 using Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
+using Elsa.Actors.Core;
 using Elsa.Workflows.Engine.Contracts;
 using Elsa.Workflows.Engine.Persistence.Server;
 using Elsa.Workflows.Engine.Persistence.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Hosting;
-using Contract = Elsa.Workflows.Engine.Contracts;
-using ContractKinds = Elsa.Workflows.Engine.Contracts.Kinds;
+using Contract = Elsa.Actors.Core;
+using ContractKinds = Elsa.Actors.Core.Kinds;
 
 namespace Elsa.Workflows.Engine.Model.Checks;
 

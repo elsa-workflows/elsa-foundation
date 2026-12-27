@@ -2,6 +2,7 @@ using Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 using Elsa.Workflows.Engine.Persistence.Server;
 using Elsa.Workflows.Engine.Model.WorkflowActors;
 using Microsoft.EntityFrameworkCore;
+using ActorCore = Elsa.Actors.Core;
 using Contract = Elsa.Workflows.Engine.Contracts;
 
 namespace Elsa.Workflows.Engine.Model.Checks;
@@ -97,7 +98,7 @@ internal static class ServerDelayPreview
             return 0;
         }
 
-        var actor = new Contract.ActorRef(restart.Reference);
+        var actor = new ActorCore.ActorRef(restart.Reference);
         Check(epoch > restart.Epoch, "the cold owner must take a newer epoch");
         var cold = (await store.ReadFirstRootAsync(scope.Tenant, actor.Id, stop))!;
         var coldState = Json.Read<NativeState>(cold.State!);
@@ -166,7 +167,7 @@ internal static class ServerDelayPreview
         Console.WriteLine($"finished {Environment.ProcessId} {actor.Id} epoch {epoch} due {restart.Due} applied {applications.Single().Now} checkpoint {finished.TerminalAt} timer 1 early-check {observedBeforeDue} already-due {ready.Now >= restart.Due}");
         return 0;
 
-        async Task<Message> SendNoticeAsync(Contract.ActorRef target, long due)
+        async Task<Message> SendNoticeAsync(ActorCore.ActorRef target, long due)
         {
             var accepted = await api.SendAsync(scope, new Contract.Target.Ref(target), "surviving-notice", NativeKinds.Timer,
                 Json.Write(new TimerFired("notice")), new(DueAt: due), stop);
@@ -174,7 +175,7 @@ internal static class ServerDelayPreview
             return (await admission.ReadPendingDirectAsync(scope.Tenant, target.Id, stop)).Single();
         }
 
-        async Task ApproveAsync(Contract.ActorRef target, string node)
+        async Task ApproveAsync(ActorCore.ActorRef target, string node)
         {
             var accepted = await api.SendAsync(scope, new Contract.Target.Ref(target), node, NativeKinds.Resume, Gate.Open(node, node), cancellationToken: stop);
             Check(accepted.Outcome == Contract.AdmissionOutcome.Accepted, "the public approval must be accepted");

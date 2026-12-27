@@ -42,6 +42,7 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Xunit;
+using ActorCore = Elsa.Actors.Core;
 using Contract = Elsa.Workflows.Engine.Contracts;
 using static Elsa.Workflows.Engine.Hosting.TestSupport.Compiled;
 
@@ -135,9 +136,9 @@ public sealed partial class EngineStandalonePreparedStartTests
             var singleton = WithActivationStrategy(new WorkflowExecutable(singletonIdentity, Wait("wait", Finish), model.CreatedAt,
                 model.CompatibilityMetadata, model.IncidentStrategy, executable.InputContract, model.Dependencies), "Singleton");
             var heldSource = RuntimeStandaloneIngressSource.BuildOutboxItemId(Persistence, Persistence.Value, HeldRoute, "Http", HeldKey);
-            Contract.ActorRef actor;
-            Contract.ActorRef? pendingAsyncWait = null;
-            Contract.ActorRef? pendingProtectedWait = null;
+            ActorCore.ActorRef actor;
+            ActorCore.ActorRef? pendingAsyncWait = null;
+            ActorCore.ActorRef? pendingProtectedWait = null;
             string? pendingAsyncSource = null;
 
             var firstResponseTimeout = TimeSpan.FromMilliseconds(actorWaits ? 1500 : 700);
@@ -170,13 +171,13 @@ public sealed partial class EngineStandalonePreparedStartTests
                 {
                     await ServeAsync(host);
                     using var client = new HttpClient { BaseAddress = new Uri(host.Urls.Single()) };
-                    var wait = actorWaits ? await StartAuthoredWaitAsync(shell, host.Services, "before-source") : (Contract.ActorRef?)null;
-                    var lowercase = actorWaits ? await StartAuthoredWaitAsync(shell, host.Services, "lowercase-before-source", lowercaseWait) : (Contract.ActorRef?)null;
+                    var wait = actorWaits ? await StartAuthoredWaitAsync(shell, host.Services, "before-source") : (ActorCore.ActorRef?)null;
+                    var lowercase = actorWaits ? await StartAuthoredWaitAsync(shell, host.Services, "lowercase-before-source", lowercaseWait) : (ActorCore.ActorRef?)null;
                     using var denied = await RequestAsync(client, heldPath, HeldKey, authorized: false);
                     Assert.Equal(HttpStatusCode.Unauthorized, denied.StatusCode);
                     var ingress = services.GetRequiredService<IRuntimeIngressDeliveryStore>();
                     Assert.Null(await ingress.FindDeliveryAsync(DeliveryScope, heldSource, token));
-                    (RuntimePostCommitOutboxItem Retry, Contract.ActorRef Waiting)? conflict = null;
+                    (RuntimePostCommitOutboxItem Retry, ActorCore.ActorRef Waiting)? conflict = null;
                     if (incompatibleSlot is { } slot)
                     {
                         var request = new RuntimeIngressWaitCandidate("http", "route-match",
@@ -210,7 +211,7 @@ public sealed partial class EngineStandalonePreparedStartTests
                         Assert.Equal(RuntimePostCommitOutboxStatus.Cancelled, cancelledReceipt.Item.Status);
                         Assert.Null(Progress(cancelledReceipt.Item).Seal);
                         var read = await shell.ReadAsync(token);
-                        Assert.Equal(Contract.ActorStatus.Running, (await read.GetAsync(owner, historical, token))?.Header.Status);
+                        Assert.Equal(ActorCore.ActorStatus.Running, (await read.GetAsync(owner, historical, token))?.Header.Status);
                         Assert.Empty((await read.InboxAsync(owner, historical, cancellationToken: token)).Items);
                     }
 
@@ -271,13 +272,13 @@ public sealed partial class EngineStandalonePreparedStartTests
                     }
                     actor = new(Assert.IsType<string>(proofs.Actor));
                     var reads = await shell.ReadAsync(token);
-                    _ = await WaitForAsync(reads, owner, actor, state => state.Header.Status == Contract.ActorStatus.Running, token);
+                    _ = await WaitForAsync(reads, owner, actor, state => state.Header.Status == ActorCore.ActorStatus.Running, token);
                     var source = await ingress.FindDeliveryAsync(DeliveryScope, heldSource, token);
                     Assert.Contains(source!.SubscriptionDelivery.ControlFacts!.Transport, observation => observation.State == RuntimeIngressTransportState.TimedOut);
                     Assert.Null(Progress(source).Receipt);
                     if (wait is { } existing)
                     {
-                        var resumed = await WaitForAsync(reads, owner, existing, state => state.Header.Status == Contract.ActorStatus.Finished, token);
+                        var resumed = await WaitForAsync(reads, owner, existing, state => state.Header.Status == ActorCore.ActorStatus.Finished, token);
                         var output = await Assert.IsAssignableFrom<Contract.IActorTerminalOutputReads>(reads).ReadTerminalOutputAsync(owner,
                             existing, resumed.Header.EndedAt!.Value, includeValues: true, cancellationToken: token);
                         using var exact = JsonDocument.Parse(Assert.IsType<byte[]>(output?.Values));
@@ -285,7 +286,7 @@ public sealed partial class EngineStandalonePreparedStartTests
                         Assert.Equal(WaitBody, exact.RootElement.GetProperty("body").GetString());
                         Assert.Equal(heldPath.ToLowerInvariant(), exact.RootElement.GetProperty("request").GetString());
                         Assert.Equal(WaitBody, exact.RootElement.GetProperty("requestBody").GetString());
-                        Assert.Equal(Contract.ActorStatus.Running, (await reads.GetAsync(owner, lowercase!.Value, token))?.Header.Status);
+                        Assert.Equal(ActorCore.ActorStatus.Running, (await reads.GetAsync(owner, lowercase!.Value, token))?.Header.Status);
                         Assert.Empty((await reads.InboxAsync(owner, lowercase.Value, cancellationToken: token)).Items);
                         Assert.Equal(WaitQuery, source.StandaloneIngress.CanonicalPayload.GetProperty("submittedIntent").GetProperty("rawQuery").GetString());
                         using var changedQuery = await RequestAsync(client, heldPath, HeldKey, query: "?foo=one&foo=two&foo=three");
@@ -296,12 +297,12 @@ public sealed partial class EngineStandalonePreparedStartTests
                         var historical = Assert.IsType<Contract.ActorView>(await reads.GetAsync(owner, handoff.Waiting, token));
                         var operators = await host.Services.GetRequiredService<EngineShellStorage>().OpenOperatorsAsync(
                             (scope, target, kind) => scope.Tenant == owner.Tenant && !scope.IsHostIsolated &&
-                                target == handoff.Waiting && kind == Contract.Kinds.Terminate, token);
+                                target == handoff.Waiting && kind == ActorCore.Kinds.Terminate, token);
                         var stopped = await operators.SendAsync(owner, new Contract.Target.Ref(handoff.Waiting), "resolve-incompatible-wait",
-                            Contract.Kinds.Terminate, JsonSerializer.Serialize(new Contract.OperatorCommand(
+                            ActorCore.Kinds.Terminate, JsonSerializer.Serialize(new Contract.OperatorCommand(
                                 Assert.IsType<string>(historical.Selection), ExpectedTarget: handoff.Waiting)), cancellationToken: token);
                         Assert.Equal(Contract.AdmissionOutcome.Accepted, stopped.Outcome);
-                        _ = await WaitForAsync(reads, owner, handoff.Waiting, state => state.Header.Status == Contract.ActorStatus.Cancelled, token);
+                        _ = await WaitForAsync(reads, owner, handoff.Waiting, state => state.Header.Status == ActorCore.ActorStatus.Cancelled, token);
                         var retry = await ingress.ControlAsync(Control(handoff.Retry, RuntimeIngressControlKind.RetryRecipients), token);
                         Assert.Equal(RuntimeIngressControlOutcome.RetryScheduled, Assert.Single(retry.Receipt.Recipients).Outcome);
                         Assert.Equal(RuntimePostCommitOutboxStatus.Pending, retry.Item.Status);
@@ -343,7 +344,7 @@ public sealed partial class EngineStandalonePreparedStartTests
                         var saved = Assert.IsType<RuntimePostCommitOutboxItem>(await ingress.FindDeliveryAsync(DeliveryScope, asyncSource, token));
                         Assert.Equal(RuntimeRecipientPhase.Pending, Progress(saved).Phase);
                         Assert.Null(Progress(saved).Seal);
-                        Assert.Equal(Contract.ActorStatus.Running, (await reads.GetAsync(owner, pendingAsyncWait!.Value, token))?.Header.Status);
+                        Assert.Equal(ActorCore.ActorStatus.Running, (await reads.GetAsync(owner, pendingAsyncWait!.Value, token))?.Header.Status);
                         Assert.Empty((await reads.InboxAsync(owner, pendingAsyncWait.Value, cancellationToken: token)).Items);
                         var removed = await services.GetRequiredService<IWorkflowActivationCoordinator>().DeactivateAsync(new(asyncWait,
                             waitSlot.SlotName, WorkflowActivationSource.Publishing, waitSlot.Revision), token);
@@ -388,12 +389,12 @@ public sealed partial class EngineStandalonePreparedStartTests
                         await using var savedOperation = await host.Services.GetRequiredService<IServiceScopeFactory>().CreateAsyncScopeAsync(Persistence);
                         var receipt = await CompleteSourceAsync(savedOperation.ServiceProvider, saved);
                         Assert.NotEqual(actor.Id, receipt.ActorReference);
-                        _ = await WaitForAsync(opened.Reads, owner, historical, state => state.Header.Status == Contract.ActorStatus.Finished, token);
+                        _ = await WaitForAsync(opened.Reads, owner, historical, state => state.Header.Status == ActorCore.ActorStatus.Finished, token);
                         // The same request must not resume a run that waits at a protected endpoint.
-                        Assert.Equal(Contract.ActorStatus.Running, (await opened.Reads.GetAsync(owner, pendingProtectedWait!.Value, token))?.Header.Status);
+                        Assert.Equal(ActorCore.ActorStatus.Running, (await opened.Reads.GetAsync(owner, pendingProtectedWait!.Value, token))?.Header.Status);
                         Assert.Empty((await opened.Reads.InboxAsync(owner, pendingProtectedWait.Value, cancellationToken: token)).Items);
                     }
-                    var lateWait = actorWaits ? await StartAuthoredWaitAsync(shell, host.Services, "late-wait") : (Contract.ActorRef?)null;
+                    var lateWait = actorWaits ? await StartAuthoredWaitAsync(shell, host.Services, "late-wait") : (ActorCore.ActorRef?)null;
                     if (lateWait is { })
                     {
                         using var noRoots = await RequestAsync(client, heldPath, "zero-accepted-roots");
@@ -405,11 +406,11 @@ public sealed partial class EngineStandalonePreparedStartTests
                     await ExpectStatusAsync(unresolved, HttpStatusCode.GatewayTimeout);
                     expressions.Available = true;
                     await RecoverAsync(host, firstPark, "recover-before-response");
-                    await WaitForAsync(opened.Reads, owner, actor, item => item is { Park: null, Header.Status: Contract.ActorStatus.Running }, token);
+                    await WaitForAsync(opened.Reads, owner, actor, item => item is { Park: null, Header.Status: ActorCore.ActorStatus.Running }, token);
                     await ResumeAsync(opened.Ingress, actor, Proceed, "repeat-after-recover");
                     using var answered = await RequestAsync(client, heldPath, HeldKey);
                     await ExpectAnswerAsync(answered, actor);
-                    Assert.Equal(Contract.ActorStatus.Running, (await opened.Reads.GetAsync(owner, actor, token))?.Header.Status);
+                    Assert.Equal(ActorCore.ActorStatus.Running, (await opened.Reads.GetAsync(owner, actor, token))?.Header.Status);
                     expressions.Available = false;
                     await ResumeAsync(opened.Ingress, actor, Finish);
                     var laterPark = await WaitForAsync(opened.Reads, owner, actor, item => item.Park is not null, token);
@@ -417,9 +418,9 @@ public sealed partial class EngineStandalonePreparedStartTests
                     await ExpectAnswerAsync(committedBeforePark, actor);
                     expressions.Available = true;
                     await RecoverAsync(host, laterPark, "recover-after-response");
-                    await WaitForAsync(opened.Reads, owner, actor, item => item is { Park: null, Header.Status: Contract.ActorStatus.Running }, token);
+                    await WaitForAsync(opened.Reads, owner, actor, item => item is { Park: null, Header.Status: ActorCore.ActorStatus.Running }, token);
                     await ResumeAsync(opened.Ingress, actor, Finish, "repeat-after-recover");
-                    await WaitForAsync(opened.Reads, owner, actor, item => item.Header.Status == Contract.ActorStatus.Finished, token);
+                    await WaitForAsync(opened.Reads, owner, actor, item => item.Header.Status == ActorCore.ActorStatus.Finished, token);
                     await opened.DeleteFinishedRunsAsync(host.Services, owner, token);
                     Assert.Null(await opened.Reads.GetAsync(owner, actor, token));
                     using var replay = await RequestAsync(client, heldPath, HeldKey);
@@ -437,7 +438,7 @@ public sealed partial class EngineStandalonePreparedStartTests
                     Assert.Equal(executable.Identity, accepted.Material);
                     if (lateWait is { } late)
                     {
-                        Assert.Equal(Contract.ActorStatus.Running, (await opened.Reads.GetAsync(owner, late, token))?.Header.Status);
+                        Assert.Equal(ActorCore.ActorStatus.Running, (await opened.Reads.GetAsync(owner, late, token))?.Header.Status);
                         Assert.Empty((await opened.Reads.InboxAsync(owner, late, cancellationToken: token)).Items);
                         var failed = RuntimeStandaloneIngressSource.BuildOutboxItemId(Persistence, Persistence.Value, HeldRoute, "Http", "zero-accepted-roots");
                         Assert.Null(await operation.ServiceProvider.GetRequiredService<IRuntimeIngressDeliveryStore>().FindDeliveryAsync(DeliveryScope, failed, token));
@@ -520,7 +521,7 @@ public sealed partial class EngineStandalonePreparedStartTests
                 return activated.Slot;
             }
 
-            async Task<Contract.ActorRef> StartAuthoredWaitAsync(EngineShellRuntime shell, IServiceProvider services, string operation, WorkflowExecutable? material = null)
+            async Task<ActorCore.ActorRef> StartAuthoredWaitAsync(EngineShellRuntime shell, IServiceProvider services, string operation, WorkflowExecutable? material = null)
             {
                 var serving = services.GetRequiredService<EngineServing>();
                 var workflow = NativeExecutableMapper.Map(material ?? authoredWait, serving.Capabilities, definition: null,
@@ -528,8 +529,8 @@ public sealed partial class EngineStandalonePreparedStartTests
                 var start = WorkflowActor.Start(NativeExecutionModel.Start(workflow, "Balanced"));
                 var admitted = await shell.StartPublishedAsync(operation, start, token);
                 Assert.Equal(Contract.AdmissionOutcome.Accepted, admitted.Outcome);
-                var expected = Assert.IsType<Contract.ActorRef>(admitted.Actor);
-                await WaitForAsync(await shell.ReadAsync(token), owner, expected, state => state.Header.Status == Contract.ActorStatus.Running, token);
+                var expected = Assert.IsType<ActorCore.ActorRef>(admitted.Actor);
+                await WaitForAsync(await shell.ReadAsync(token), owner, expected, state => state.Header.Status == ActorCore.ActorStatus.Running, token);
                 return expected;
             }
 
@@ -595,7 +596,7 @@ public sealed partial class EngineStandalonePreparedStartTests
                 return await client.SendAsync(request, token);
             }
 
-            async Task ResumeAsync(Contract.IIngress ingress, Contract.ActorRef reference, string name, string? attempt = null)
+            async Task ResumeAsync(Contract.IIngress ingress, ActorCore.ActorRef reference, string name, string? attempt = null)
             {
                 var admitted = await ingress.SendAsync(owner, new Contract.Target.Ref(reference), attempt is null ? name : name + "-" + attempt, NativeKinds.Resume,
                     JsonSerializer.Serialize(new ResumeStimulus(name)), cancellationToken: token);
@@ -606,14 +607,14 @@ public sealed partial class EngineStandalonePreparedStartTests
             {
                 var target = park.Header.Ref;
                 var operators = await host.Services.GetRequiredService<EngineShellStorage>().OpenOperatorsAsync(
-                    (scope, actor, kind) => scope.Tenant == owner.Tenant && actor == target && kind == Contract.Kinds.Recover, token);
-                var admitted = await operators.SendAsync(owner, new Contract.Target.Ref(target), operation, Contract.Kinds.Recover,
+                    (scope, actor, kind) => scope.Tenant == owner.Tenant && actor == target && kind == ActorCore.Kinds.Recover, token);
+                var admitted = await operators.SendAsync(owner, new Contract.Target.Ref(target), operation, ActorCore.Kinds.Recover,
                     JsonSerializer.Serialize(new Contract.OperatorCommand(Assert.IsType<string>(park.Selection), ExpectedTarget: target)),
                     cancellationToken: token);
                 Assert.Equal(Contract.AdmissionOutcome.Accepted, admitted.Outcome);
             }
 
-            async Task ExpectAnswerAsync(HttpResponseMessage result, Contract.ActorRef reference)
+            async Task ExpectAnswerAsync(HttpResponseMessage result, ActorCore.ActorRef reference)
             {
                 await ExpectStatusAsync(result, HttpStatusCode.Created);
                 Assert.Equal(ResponseText, await result.Content.ReadAsStringAsync(token));

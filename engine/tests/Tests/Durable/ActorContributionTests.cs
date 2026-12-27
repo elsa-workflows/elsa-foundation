@@ -2,6 +2,7 @@ using System.Threading.Tasks.Sources;
 using Elsa.Workflows.Engine.Durable;
 using Elsa.Workflows.Engine.Partitions;
 using Xunit;
+using ActorCore = Elsa.Actors.Core;
 using Contract = Elsa.Workflows.Engine.Contracts;
 
 namespace Elsa.Workflows.Engine.Tests.Durable;
@@ -14,8 +15,8 @@ public sealed class ActorContributionTests
     [Fact]
     public async Task Only_the_selected_actor_gets_its_declared_sink()
     {
-        var plain = new Actor("counter", turn => Assert.IsNotAssignableFrom<Contract.IActorContributionSink>(turn));
-        var contributing = new Contributor(turn => Assert.IsAssignableFrom<Contract.IActorContributionSink>(turn));
+        var plain = new Actor("counter", turn => Assert.IsNotAssignableFrom<ActorCore.IActorContributionSink>(turn));
+        var contributing = new Contributor(turn => Assert.IsAssignableFrom<ActorCore.IActorContributionSink>(turn));
         var adapter = new ActorAdapter(new Headers(), plain, auxiliaryActor: contributing);
         Assert.Null((await Invoke(adapter, plain.Type)).FoundationRecordedValues);
         Assert.Null((await Invoke(adapter, contributing.Type)).FoundationRecordedValues);
@@ -24,10 +25,10 @@ public sealed class ActorContributionTests
     [Fact]
     public async Task Values_are_staged_in_order_and_the_sink_cannot_change_a_finished_turn()
     {
-        Contract.IActorContributionSink? previous = null;
+        ActorCore.IActorContributionSink? previous = null;
         var actor = new Contributor(turn =>
         {
-            var sink = Assert.IsAssignableFrom<Contract.IActorContributionSink>(turn);
+            var sink = Assert.IsAssignableFrom<ActorCore.IActorContributionSink>(turn);
             if (previous is not null) Assert.Throws<InvalidOperationException>(() => previous.Add(Omission));
             previous = sink;
             Assert.Throws<ArgumentNullException>(() => sink.Add<Contract.ActorValueRecord>(null!));
@@ -57,8 +58,8 @@ public sealed class ActorContributionTests
     {
         var completion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var context = new HeldContinuation();
-        Contract.IActorContributionSink? sink = null;
-        var actor = new Contributor(turn => sink = (Contract.IActorContributionSink)turn, new ValueTask(completion.Task));
+        ActorCore.IActorContributionSink? sink = null;
+        var actor = new Contributor(turn => sink = (ActorCore.IActorContributionSink)turn, new ValueTask(completion.Task));
         var adapter = new ActorAdapter(new Headers(), actor);
         var worker = new Worker("owner", 0, new InMemoryStore(1, () => 1), adapter);
         await using var active = await new DurableHost([worker]).ActivateAsync(0);
@@ -88,9 +89,9 @@ public sealed class ActorContributionTests
     [Fact]
     public async Task A_completed_source_rejects_late_values_before_its_callback_and_during_consumption()
     {
-        Contract.IActorContributionSink? sink = null;
+        ActorCore.IActorContributionSink? sink = null;
         var source = new HeldSource(() => Assert.Throws<InvalidOperationException>(() => sink!.Add(Omission)));
-        var actor = new Contributor(turn => sink = (Contract.IActorContributionSink)turn, new ValueTask(source, 0));
+        var actor = new Contributor(turn => sink = (ActorCore.IActorContributionSink)turn, new ValueTask(source, 0));
         var adapter = new ActorAdapter(new Headers(), actor);
         var worker = new Worker("owner", 0, new InMemoryStore(1, () => 1), adapter);
         await using var active = await new DurableHost([worker]).ActivateAsync(0);
@@ -110,9 +111,9 @@ public sealed class ActorContributionTests
     [Fact]
     public async Task Inline_completion_can_return_while_an_add_is_waiting_for_the_source()
     {
-        Contract.IActorContributionSink? sink = null;
+        ActorCore.IActorContributionSink? sink = null;
         var source = new HeldSource(() => { });
-        var actor = new Contributor(turn => sink = (Contract.IActorContributionSink)turn, new ValueTask(source, 0));
+        var actor = new Contributor(turn => sink = (ActorCore.IActorContributionSink)turn, new ValueTask(source, 0));
         var adapter = new ActorAdapter(new Headers(), actor);
         var worker = new Worker("owner", 0, new InMemoryStore(1, () => 1), adapter);
         await using var active = await new DurableHost([worker]).ActivateAsync(0);
@@ -181,11 +182,11 @@ public sealed class ActorContributionTests
     [InlineData(false)]
     public async Task Failure_or_cancellation_closes_the_sink(bool cancel)
     {
-        Contract.IActorContributionSink? retained = null;
+        ActorCore.IActorContributionSink? retained = null;
         Exception failure = cancel ? new OperationCanceledException() : new ApplicationException();
         var actor = new Contributor(turn =>
         {
-            retained = Assert.IsAssignableFrom<Contract.IActorContributionSink>(turn);
+            retained = Assert.IsAssignableFrom<ActorCore.IActorContributionSink>(turn);
             retained.Add(Omission);
             throw failure;
         });
@@ -228,24 +229,24 @@ public sealed class ActorContributionTests
         public FoundationDispatchHeader Checkpoint(InstanceRow row) => throw new NotSupportedException();
     }
 
-    private sealed class Contributor(Action<Contract.IActorTurn> invoke, ValueTask completion = default) : Actor("recording", invoke, completion), Contract.IActorContributions
+    private sealed class Contributor(Action<ActorCore.IActorTurn> invoke, ValueTask completion = default) : Actor("recording", invoke, completion), ActorCore.IActorContributions
     {
         public IReadOnlyList<Type> ContributionTypes { get; init; } = [typeof(Contract.ActorValueRecord)];
     }
 
-    private class Actor(string type, Action<Contract.IActorTurn> invoke, ValueTask completion = default) : Contract.IActorType
+    private class Actor(string type, Action<ActorCore.IActorTurn> invoke, ValueTask completion = default) : ActorCore.IActorType
     {
         public string Type => type;
-        public ValueTask TurnAsync(Contract.IActorTurn turn, CancellationToken cancellationToken)
+        public ValueTask TurnAsync(ActorCore.IActorTurn turn, CancellationToken cancellationToken)
         {
             invoke(turn);
             return completion;
         }
 
-        public bool Withholds(Contract.ActorHeader header) => false;
-        public long TerminalGrowth(Contract.ActorHeader header, string state) => 0;
-        public bool ProtectsDeletion(Contract.ActorHeader header, string state, long now) => false;
-        public Contract.RestorePlan RestoreWaits(Contract.ActorHeader header, string state) => throw new NotSupportedException();
-        public ValueTask<object?> ExecuteJobAsync(Contract.IJob job, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public bool Withholds(ActorCore.ActorHeader header) => false;
+        public long TerminalGrowth(ActorCore.ActorHeader header, string state) => 0;
+        public bool ProtectsDeletion(ActorCore.ActorHeader header, string state, long now) => false;
+        public ActorCore.RestorePlan RestoreWaits(ActorCore.ActorHeader header, string state) => throw new NotSupportedException();
+        public ValueTask<object?> ExecuteJobAsync(ActorCore.IJob job, CancellationToken cancellationToken) => throw new NotSupportedException();
     }
 }
