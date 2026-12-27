@@ -221,10 +221,10 @@ ADR 0033 is overkill for a ~100-line utility). It is a **true leaf project** (`n
 `Microsoft.Extensions.DependencyInjection.Abstractions` + `Logging.Abstractions` — no Elsa coupling),
 so any layer may reference it and the dependency-envelope guard stays clean.
 
-`IGitClient` exposes exactly the three original methods (`RunAsync`, `RunOrDefault`,
-`IsGitRepository`). `AddGitClient(...)` registers `IGitClient` as a singleton for the Design-layer
-Git feature. Consumers with a per-repository Git executable can construct
-`new GitClient(gitExecutable, logger)` directly.
+`IGitClient` exposes `RunAsync`, `RunOrDefault` and `IsGitRepository`. A `RunAsync` overload
+accepts environment variables for that invocation. `AddGitClient(...)` registers `IGitClient`
+as a singleton for the Design-layer Git feature. Consumers with a per-repository Git executable can
+construct `new GitClient(gitExecutable, logger)` directly.
 
 ### D10 — Sequence `Elsa.Git` behind the ExtensionBuilder module refactor ✅ RESOLVED
 
