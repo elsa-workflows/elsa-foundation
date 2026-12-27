@@ -7,7 +7,7 @@ using StoredMessage = Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCo
 
 namespace Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 
-internal sealed partial class AdmissionStore
+internal sealed partial class DeliveryStore
 {
     private abstract class TargetTransaction(StoreTransaction store) : IRootTargetTransaction
     {
@@ -35,11 +35,11 @@ internal sealed partial class AdmissionStore
             store.Dialect.HoldShared<StoredMessage>(store.Engine, "\"InboxScope\" = 0 AND \"Id\" = {0}", "root:" + root.Id)
                 .Where(message => !message.Done).Select(message => message.Seq).AnyAsync(token);
 
-        public Task EnqueueAsync(InboxRow row, CancellationToken token) => SendAsync(store, new()
+        public Task EnqueueAsync(InboxRow row, CancellationToken token) => SendAsync(store.Db, store.Engine, [new()
         {
             Id = row.Id, InboxScope = InboxKey.FoundationOccurrenceScope, Target = row.Target, Partition = row.Partition, Kind = row.Kind,
             Start = row.Header, Payload = row.Payload, Due = row.Due, KeepUntil = row.KeepUntil, ReplyTo = row.ReplyTo
-        }, token);
+        }], token);
     }
 
     private sealed class MessageTransaction(StoreTransaction store) : TargetTransaction(store), IMessageTransaction

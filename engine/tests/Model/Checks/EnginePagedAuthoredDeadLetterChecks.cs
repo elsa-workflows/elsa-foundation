@@ -82,7 +82,7 @@ internal static partial class EngineAuthoredEventChecks
                     await EngineDialect.For(db).LockKeysAsync(db, [key], token);
                 }
                 await using var engine = EngineDialect.For(db).Open(db);
-                await RootEventAdmission.SendAsync(db, engine, [ticket.NewMessage()], token);
+                await DeliveryStore.SendAsync(db, engine, [ticket.NewMessage()], token);
                 if (await db.Database.ExecuteSqlInterpolatedAsync($"""
                     UPDATE "elsa_engine_message" SET "Attempts" = 3 WHERE "Id" = {id} AND "InboxScope" = {RootPublicEventTicket.Scope}
                     """, token) != 1) throw new InvalidOperationException("Could not exhaust the initial publication ticket.");

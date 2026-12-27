@@ -220,7 +220,7 @@ internal static partial class EngineAuthoredEventChecks
             await using var engine = EngineDialect.For(db).Open(db);
             RootPublicEventPublications.Add(engine, tenant, qualified, eventId, occurrence, incarnation, occurrence, PagedEventActor.Payload, now, keepUntil, keepUntil);
             engine.Add(ticket.NewDispatch());
-            await RootEventAdmission.SendAsync(db, engine, [ticket.NewMessage()], token);
+            await DeliveryStore.SendAsync(db, engine, [ticket.NewMessage()], token);
             await tx.CommitAsync(token);
         }
         RootPublicEventTicket decoded;
@@ -341,7 +341,7 @@ internal static partial class EngineAuthoredEventChecks
         var publication = RootPublicEventPublications.Add(engine, tenant, key, material.Id, ticket.Occurrence, ticket.Incarnation, ticket.Occurrence,
             material.Payload, now, receiptUntil: null, until);
         var dispatch = engine.Add(ticket.NewDispatch()).Entity;
-        await RootEventAdmission.SendAsync(db, engine, [ticket.NewMessage()], token);
+        await DeliveryStore.SendAsync(db, engine, [ticket.NewMessage()], token);
         await RootEventAdmission.DeliverPageAsync(db, engine, publication, dispatch, token);
         if (dispatch is not { LiveThroughActor: { } actor, LiveThroughWait: { } wait, LiveComplete: false })
             throw new InvalidOperationException("Fixture could not preserve the first committed page.");

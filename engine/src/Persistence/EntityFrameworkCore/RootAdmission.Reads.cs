@@ -17,18 +17,18 @@ internal sealed partial class RootAdmission
 
     /// <summary>What seals the selections and the pages that readers of the store get.</summary>
     internal Task<FoundationReadCursor> OpenJournalCursorAsync(CancellationToken token) =>
-        _store.RunAsync((store, _) => Task.FromResult(FoundationReadCursor.For(store.Issuer)), token, readOnly: true);
+        Store.RunAsync((store, _) => Task.FromResult(FoundationReadCursor.For(store.Issuer)), token, readOnly: true);
 
     /// <summary>The fingerprint of the start that created a workflow, or null when the store does not have the workflow.</summary>
     /// <remarks>Only a duplicate protected start reads this, so an accepted start keeps its round trips.</remarks>
     internal Task<string?> ReadRootBirthFingerprintAsync(string tenant, string reference, CancellationToken token) =>
-        _store.RunAsync((store, ct) => store.Engine.Set<RootBirthEntity>()
+        Store.RunAsync((store, ct) => store.Engine.Set<RootBirthEntity>()
             .Where(birth => birth.Tenant == tenant && birth.Reference == reference).Select(birth => birth.Fingerprint).SingleOrDefaultAsync(ct),
             token, readOnly: true);
 
     /// <summary>The status of a workflow, or null when it has not run yet or does not exist.</summary>
     internal Task<Contract.ActorStatus?> ReadStatusAsync(string tenant, string reference, CancellationToken token) =>
-        _store.RunAsync((store, ct) => (
+        Store.RunAsync((store, ct) => (
             from birth in store.Engine.Set<RootBirthEntity>()
             join workflow in store.Engine.Set<StoredActor>() on birth.Actor equals workflow.Id
             where birth.Tenant == tenant && birth.Reference == reference
