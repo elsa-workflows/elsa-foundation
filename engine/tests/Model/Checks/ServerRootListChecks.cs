@@ -38,7 +38,7 @@ internal static class ServerRootListChecks
             Check(empty, "Use an empty database dedicated to the actor-list fixture.");
             await ProductStore.PrepareAsync(Open, ct);
         }
-        var reads = new RootReads(store, await admission.OpenJournalCursorAsync(ct), 2);
+        var reads = store.OpenRootReads(await admission.OpenJournalCursorAsync(ct), 2);
         var foundation = new ServerFoundation(admission, reads, Actor.ActorType, (scope, _) => scope == blue);
         var api = await ProductStore.OpenReadsAsync(store, Open, ct, pageSize: 2);
 

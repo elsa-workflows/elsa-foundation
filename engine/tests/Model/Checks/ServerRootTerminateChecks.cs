@@ -39,7 +39,7 @@ internal static class ServerRootTerminateChecks
         await ProductStore.PrepareAsync(Open, stop);
         var admission = new RootAdmission(Open, TimeSpan.FromHours(1));
         var cursor = await admission.OpenJournalCursorAsync(stop);
-        var reads = new RootReads(cold, cursor, 12);
+        var reads = cold.OpenRootReads(cursor, 12);
         var tenant = EmbeddedTenant.Bind("operators");
         var basic = new ServerFoundation(admission, reads, PublicActor.ActorType);
         var api = new ServerFoundation(admission, reads, PublicActor.ActorType,

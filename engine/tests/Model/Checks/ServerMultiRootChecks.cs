@@ -22,7 +22,7 @@ internal static class ServerMultiRootChecks
             await ProductStore.PrepareAsync(open, stop);
         }
         var foundation = new ServerFoundation(ingress,
-            new(store, await ingress.OpenJournalCursorAsync(stop), 64), Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor.ActorType);
+            store.OpenRootReads(await ingress.OpenJournalCursorAsync(stop), 64), Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor.ActorType);
         var registry = new WorkflowRegistry().Add(DirectApprovalWorkflow.Build());
         var scope = EmbeddedTenant.Bind(Primary);
         string[] tenants = [Primary, Secondary];

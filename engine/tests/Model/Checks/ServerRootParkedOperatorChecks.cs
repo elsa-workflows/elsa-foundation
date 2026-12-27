@@ -2350,7 +2350,7 @@ internal static class ServerRootParkedOperatorChecks
             Admission = new RootAdmission(open, TimeSpan.FromHours(1));
             await ProductStore.PrepareAsync(open, stop, PartitionCount);
             _cursor = await Admission.OpenJournalCursorAsync(stop);
-            _reads = new RootReads(Cold, _cursor, 12);
+            _reads = Cold.OpenRootReads(_cursor, 12);
             _ingress = ProductStore.OpenIngress(open, Probe.Type, (scope, _) => ReferenceEquals(scope, tenant));
         }
 

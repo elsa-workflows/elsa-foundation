@@ -129,7 +129,7 @@ public static partial class SqliteEmbeddedHosting
                 EngineDb Open() => new EngineDb(file.Options);
                 var cursor = await new RootAdmission(Open, TimeSpan.Zero).OpenJournalCursorAsync(token);
                 var store = new EfStore(Open);
-                return await read(new RootReads(store, cursor, pageSize));
+                return await read(store.OpenRootReads(cursor, pageSize));
             }
             catch (SqliteException error) when (normalizeLockTimeout && error.SqliteErrorCode is 5 or 6)
             {

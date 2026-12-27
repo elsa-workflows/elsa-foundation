@@ -88,7 +88,7 @@ public static partial class ServerHosting
         var pressure = requests?.Pressure ?? await EfStore.OpenStandaloneServerPressureAsync(create, cancellationToken);
         var admission = new RootAdmission(create, window, pressure: pressure, wake: requests?.Wake);
         var store = new EfStore(create);
-        return new ServerFoundation(admission, new(store, await admission.OpenJournalCursorAsync(cancellationToken), pageSize),
+        return new ServerFoundation(admission, store.OpenRootReads(await admission.OpenJournalCursorAsync(cancellationToken), pageSize),
             actorType, directRequests: requests, authorizeExactOperator: authorizeOperator);
     }
 

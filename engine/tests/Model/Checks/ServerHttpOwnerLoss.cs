@@ -43,7 +43,7 @@ internal static class ServerHttpOwnerLoss
             arrivals.Enqueue(reply);
             ((IReplyTransport)receiver).Send(Receiver, reply);
         }, stop);
-        var api = new ServerFoundation(admission, new(store, await admission.OpenJournalCursorAsync(stop), 16),
+        var api = new ServerFoundation(admission, store.OpenRootReads(await admission.OpenJournalCursorAsync(stop), 16),
             Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor.ActorType, directRequests: receiver);
         var timely = loss == "before";
         var after = loss == "after";

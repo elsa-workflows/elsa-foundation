@@ -315,7 +315,7 @@ internal static class InlineRootPromotionChecks
                         await CountAsync(local, "elsa_engine_journal", "Actor", token) == 1 &&
                         await CountAsync(local, "elsa_engine_message", "Target", token) == 0,
                         "the first physical journal and cursor contain only sealed revision three");
-                    var playback = await store.ReadRootPlaybackAsync(scope.Tenant, reference, new(16, null, null, null), token);
+                    var playback = await store.WorkflowReads.ReadRootPlaybackAsync(scope.Tenant, reference, new(16, null, null, null), token);
                     Check(playback is { Availability: Contract.ActorPlaybackAvailability.Available } &&
                         playback.Items.Count > 0 && playback.Items.All(entry => entry.Revision == 3),
                         "Playback starts at the committed occurrence sequence without pseudo revisions");
@@ -384,7 +384,7 @@ internal static class InlineRootPromotionChecks
                         await WaitForFinishAsync(owner, physical, runningJob.Reference.Id);
                     Check(await physical.ReadFirstRootAsync(scope.Tenant, runningJob.Reference.Id, token) is
                         { Revision: 3, NextJobGeneration: 1, Jobs: null, Status: InstanceStatus.Finished } jobEnd &&
-                        await physical.ReadRootTerminalOutputAsync(scope.Tenant, runningJob.Reference.Id, jobEnd.TerminalAt!.Value, true, token) is { Values: not null } jobOutput &&
+                        await physical.WorkflowReads.ReadRootTerminalOutputAsync(scope.Tenant, runningJob.Reference.Id, jobEnd.TerminalAt!.Value, true, token) is { Values: not null } jobOutput &&
                         System.Text.Encoding.UTF8.GetString(jobOutput.Values).Contains("answer of inline-service", StringComparison.Ordinal),
                         "the normal owner accepts the job result and stores the terminal output exactly once");
                     var refusedChild = QueueExpected("refused-child", parent, 2);
@@ -481,7 +481,7 @@ internal static class InlineRootPromotionChecks
                     await WaitForFinishAsync(coldOwner, cold, parentRun.Reference.Id);
                     Check(await cold.ReadFirstRootAsync(scope.Tenant, parentRun.Reference.Id, token) is
                         { Revision: 3, TerminalAt: { } parentEnd, Status: InstanceStatus.Finished, Children: null } &&
-                        await cold.ReadRootTerminalOutputAsync(scope.Tenant, parentRun.Reference.Id, parentEnd, true, token) is { Values: not null } childOutput &&
+                        await cold.WorkflowReads.ReadRootTerminalOutputAsync(scope.Tenant, parentRun.Reference.Id, parentEnd, true, token) is { Values: not null } childOutput &&
                         System.Text.Encoding.UTF8.GetString(childOutput.Values).Contains("selected inline child", StringComparison.Ordinal),
                         "a fresh owner resolves the exact selected child and resumes the parent without replaying its creator");
                     await RecoverParkAsync(coldOwner, cold, parkedRun);
@@ -553,7 +553,7 @@ internal static class InlineRootPromotionChecks
                     Check(disposition == new InlineRootResult(InlineRootDisposition.Committed, InstanceStatus.Finished) &&
                         row is
                             { Revision: 2, TerminalRevision: 2, TerminalAt: { } ended, Status: InstanceStatus.Finished } &&
-                        await physical.ReadRootTerminalOutputAsync(scope.Tenant, queued.Reference.Id, ended, true, token) is { Values: not null } output &&
+                        await physical.WorkflowReads.ReadRootTerminalOutputAsync(scope.Tenant, queued.Reference.Id, ended, true, token) is { Values: not null } output &&
                         System.Text.Encoding.UTF8.GetString(output.Values).Contains("committed terminal", StringComparison.Ordinal),
                         $"the first durable terminal checkpoint records its output and terminal time in the same commit ({disposition}, row status {row?.Status}, prepared {checkpoint?.Row?.Status})");
                     await using var births = Open();
@@ -731,7 +731,7 @@ internal static class InlineRootPromotionChecks
                         await WaitForFinishAsync(owner, physical, queued.Reference.Id);
                     ControlledJob.Attempts.Clear();
                     Check(await physical.ReadFirstRootAsync(scope.Tenant, queued.Reference.Id, token) is { Status: InstanceStatus.Finished, TerminalAt: { } ended } &&
-                        await physical.ReadRootTerminalOutputAsync(scope.Tenant, queued.Reference.Id, ended, true, token) is { Values: not null } output &&
+                        await physical.WorkflowReads.ReadRootTerminalOutputAsync(scope.Tenant, queued.Reference.Id, ended, true, token) is { Values: not null } output &&
                         System.Text.Encoding.UTF8.GetString(output.Values).Contains("timeout", StringComparison.OrdinalIgnoreCase),
                         "its workflow handles the timeout");
                 }
@@ -834,7 +834,7 @@ internal static class InlineRootPromotionChecks
                             $"owned {successor.Owns}. Recent journal entries: {string.Join(" | ", entries)}. Inbox: {string.Join(" | ", inbox)}");
                     }
                     Check(current is { ParkAt: null, TerminalAt: { } ended } && current.Revision >= retryRevision + 2 && FailInitialTurn.Entries == 3 &&
-                        await backend.ReadRootTerminalOutputAsync(scope.Tenant, parked.Id, ended, true, token) is { Values: not null } output &&
+                        await backend.WorkflowReads.ReadRootTerminalOutputAsync(scope.Tenant, parked.Id, ended, true, token) is { Values: not null } output &&
                         System.Text.Encoding.UTF8.GetString(output.Values).Contains("original initial input", StringComparison.Ordinal),
                         $"cold Recover re-enters the original uncommitted start with the exact input and same actor identity " +
                         $"(revision {current?.Revision}, status {current?.Status}, entries {FailInitialTurn.Entries}, fault {current?.Fault})");

@@ -27,7 +27,7 @@ internal static class ServerHeldDirectChecks
         var admission = new RootAdmission(Open, TimeSpan.FromHours(1));
         await ProductStore.PrepareAsync(Open, stop);
         var scope = EmbeddedTenant.Bind(Tenant);
-        var api = new ServerFoundation(admission, new(store, await admission.OpenJournalCursorAsync(stop), 16),
+        var api = new ServerFoundation(admission, store.OpenRootReads(await admission.OpenJournalCursorAsync(stop), 16),
             Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor.ActorType);
         var registry = new WorkflowRegistry().Add(Build());
         var started = await new WorkflowRuntime(api, api).StartAsync(scope, "start", NativeExecutionModel.Start(Definition), cancellationToken: stop);

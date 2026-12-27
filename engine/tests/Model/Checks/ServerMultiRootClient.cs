@@ -58,7 +58,7 @@ internal static class ServerMultiRootClient
         var ingress = new RootAdmission(open, TimeSpan.FromHours(1));
         using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(30));
         var token = limit.Token;
-        var foundation = new ServerFoundation(ingress, new(store, await ingress.OpenJournalCursorAsync(token), 64), Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor.ActorType);
+        var foundation = new ServerFoundation(ingress, store.OpenRootReads(await ingress.OpenJournalCursorAsync(token), 64), Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor.ActorType);
         switch (args)
         {
             case ["start"]:
@@ -80,7 +80,7 @@ internal static class ServerMultiRootClient
                 throw new InvalidOperationException("The second tenant used another tenant's list token.");
             case ["operator-resume", var actorRef]:
                 var operatorApi = new ServerFoundation(ingress,
-                    new(store, await ingress.OpenJournalCursorAsync(token), 64), Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor.ActorType,
+                    store.OpenRootReads(await ingress.OpenJournalCursorAsync(token), 64), Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor.ActorType,
                     (request, kind) => ReferenceEquals(request, scope) && kind == ActorCore.Kinds.Resume);
                 var reply = await operatorApi.SendAsync(scope, new Contract.Target.Ref(new(actorRef)),
                     ServerRootOperatorChecks.SuspendId, ActorCore.Kinds.Resume, cancellationToken: token);

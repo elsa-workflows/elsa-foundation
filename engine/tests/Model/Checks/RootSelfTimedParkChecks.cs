@@ -42,7 +42,7 @@ internal static class RootSelfTimedParkChecks
             var adapter = new ActorAdapter(new EfStore.RootHeaders(roots), probe, store.RootSelfIssuer,
                 rootJobHandle: store.RootJobHandle, rootTimedJobClock: store.ReadRootTimedJobPublicationTimeAsync);
             var reads = server ? await ProductStore.OpenReadsAsync(store, Open, token)
-                : new RootReads(store, FoundationReadCursor.For(await StoreIssuer.ReadAsync(db, token)), 8);
+                : store.OpenRootReads(FoundationReadCursor.For(await StoreIssuer.ReadAsync(db, token)), 8);
             var spec = new StartSpec(Probe.ActorType, "{}");
             var root = server ? new ActorCore.ActorRef((await admission.AdmitAsync(scope.Tenant, "start", spec, cancellationToken: token)).Reference)
                 : (await sqlite.StartAsync(scope.Tenant, "start", spec, null, null, token)).Actor!.Value;
