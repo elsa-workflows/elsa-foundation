@@ -1,7 +1,6 @@
 using System.Collections.Frozen;
 using System.Runtime.CompilerServices;
 using System.Text;
-using System.Text.Json.Nodes;
 using Elsa.Workflows.Engine.Partitions;
 using ActorCore = Elsa.Actors.Core;
 using Contract = Elsa.Workflows.Engine.Contracts;
@@ -11,7 +10,8 @@ namespace Elsa.Workflows.Engine.Durable;
 
 internal sealed partial class ActorAdapter
 {
-    private sealed class ContributingTurn(ActorAdapter owner, Durable.TurnInput input, ActorCore.ActorHeader header, object? ambient)
+    private sealed class ContributingTurn(ActorAdapter owner, Durable.TurnInput input, ActorCore.ActorHeader header,
+        object? ambient, WorkflowContributions declaration)
         : ActorTurn(owner, input, header, ambient), ActorCore.IActorContributionSink
     {
         private readonly Lock _gate = new();
@@ -50,9 +50,9 @@ internal sealed partial class ActorAdapter
             {
                 if (_invocation is { IsCompleted: true }) throw new InvalidOperationException("The actor turn has ended.");
                 ArgumentNullException.ThrowIfNull(data);
-                if (typeof(T) != typeof(Contract.ActorValueRecord) || data is not Contract.ActorValueRecord value)
+                if (data.GetType() != typeof(T) || !declaration.Accepts<T>())
                     throw new InvalidOperationException("This actor did not declare that contribution type.");
-                StageValue(value);
+                Stage(data);
             }
         }
     }
@@ -64,7 +64,6 @@ internal sealed partial class ActorAdapter
         private readonly Elsa.Workflows.Engine.Durable.FoundationSelfIssuer? _issueSelf;
         private readonly Func<string, string>? _rootJobHandle;
         private readonly bool _rootTimedJobs;
-        private readonly int _terminalOutputLimit;
         private readonly string? _primaryChildType;
         private TurnContributions.Builder? _contributions;
         private Elsa.Workflows.Engine.Durable.InMemoryStore Store => _inMemory ?? throw new NotSupportedException("The ordinary-root provider does not implement this authored effect.");
@@ -79,7 +78,6 @@ internal sealed partial class ActorAdapter
         private Elsa.Workflows.Engine.Durable.FoundationHeaderChange? _header;
         private ActorCore.ActorStatus _status;
         private object? _output;
-        private object? _recordedOutput;
         private string? _childNoticeMetadata;
         private RetainedRootResponse? _retainedResponse;
         private bool _emitted;
@@ -92,7 +90,6 @@ internal sealed partial class ActorAdapter
             _issueSelf = owner.issueSelf;
             _rootJobHandle = owner.rootJobHandle;
             _rootTimedJobs = owner.rootTimedJobSettlement;
-            _terminalOutputLimit = owner.rootTerminalOutputLimit;
             _primaryChildType = owner.auxiliaryActor is null ? null : owner.actor.Type;
             _input = input;
             Now = input.Services.Now;
@@ -304,8 +301,6 @@ internal sealed partial class ActorAdapter
             _childNoticeMetadata = noticeMetadata;
         }
 
-        public void RecordOutput(object output) => _recordedOutput = output;
-
         internal void EnsureTerminated()
         {
             if (_row.Status == Elsa.Workflows.Engine.Durable.InstanceStatus.Running && _status != ActorCore.ActorStatus.Cancelled)
@@ -324,9 +319,11 @@ internal sealed partial class ActorAdapter
             _header = new(typeData, labels.ToFrozenDictionary(StringComparer.Ordinal));
         }
 
-        protected void StageValue(Contract.ActorValueRecord value)
+        protected void Stage(object data)
         {
-            (_contributions ??= new()).Add(value.Payload is null ? value : value with { Payload = [.. value.Payload] });
+            var buffer = _contributions ?? new TurnContributions.Builder();
+            buffer.Add(data);
+            _contributions = buffer;
         }
 
         public Elsa.Workflows.Engine.Durable.TurnOutcome Seal()
@@ -360,15 +357,13 @@ internal sealed partial class ActorAdapter
                 : settlesJobs ? new Elsa.Workflows.Engine.Durable.CascadeRegistry(_turn.MoveJobsToCascade(), []) : null;
             var row = _row.WithFoundationState(State) with { Revision = _turn.Revision, Status = (Elsa.Workflows.Engine.Durable.InstanceStatus)_status, Jobs = _turn.Jobs(),
                 Children = cascades ? null : Elsa.Workflows.Engine.Durable.ChildRegistry.Write(_children) };
-            outcome.Contributions = _contributions?.Seal(row);
+            _contributions?.ValidateCompletion(ended && _status == ActorCore.ActorStatus.Finished);
             if (ended)
             {
                 if (row.Parent is not null)
                     _turn.AddTerminalNotice(Elsa.Workflows.Engine.Durable.FoundationChildNotice.Create(row,
                         _output is null ? null : Elsa.Workflows.Engine.Durable.Json.Write(_output), final: true, noticeMetadata: _childNoticeMetadata));
                 outcome.Unsubscribe = true;
-                if (_terminalOutputLimit > 0 && _status == ActorCore.ActorStatus.Finished && _output is JsonObject outputs)
-                    outcome.FoundationTerminalOutput = TerminalOutputEncoding.Capture(outputs, _terminalOutputLimit, _recordedOutput as JsonObject);
             }
             if (_input.Row is null) _entries.Insert(0, "start");
             if (ended) _entries.Add("end");
@@ -380,7 +375,7 @@ internal sealed partial class ActorAdapter
             if (row.FoundationInlineBirth is not null)
             {
                 var until = _input.Unwritten ? _input.Until : InlineUntil();
-                var completesWriteFree = outcome.Contributions is null && ended && _input.Spec?.RequiresInlineCommit != true && _roots?.AllowsWriteFreeInlineCompletion(Header.Tenant) != false &&
+                var completesWriteFree = _contributions?.RequiresCheckpoint != true && ended && _input.Spec?.RequiresInlineCommit != true && _roots?.AllowsWriteFreeInlineCompletion(Header.Tenant) != false &&
                     cascade is null or { Count: 0 } && (_input.Row is null || _input.CheckpointTime < until) &&
                     _turn.SentCount == 0 && _turn.SubscribedCount == 0 &&
                     outcome.Held.Count == 0 && outcome.Consumed.TrueForAll(item => !item.Durable);
@@ -393,7 +388,7 @@ internal sealed partial class ActorAdapter
                 // A start that must commit with its first turn is durable work: it never waits in memory. A turn of
                 // such a start that did not end is sealed. The store commits it with its timer when it waits on one
                 // timer of its own, and refuses it otherwise, so durable admission takes it.
-                if (outcome.Contributions is null && !ended && _input.Spec?.RequiresInlineCommit != true && outcome.Held.Count == 0 && _turn.CanWaitInMemory(until) &&
+                if (_contributions is null && !ended && _input.Spec?.RequiresInlineCommit != true && outcome.Held.Count == 0 && _turn.CanWaitInMemory(until) &&
                     (_roots?.SupportsInlineStarts != true || _turn.CanKeepInlineMailbox()))
                 {
                     _turn.WaitInMemory();
@@ -403,6 +398,7 @@ internal sealed partial class ActorAdapter
                     return _turn.Seal(outcome, row with { FoundationInlineHeader = outcome.Header }, State, null);
                 }
             }
+            outcome.Contributions = _contributions?.Seal(row);
             var sealedTurn = _turn.Seal(outcome, row, State, journal);
             if (cascade is null) return sealedTurn;
             var opened = Elsa.Workflows.Engine.Durable.CascadeProtocol.Open(sealedTurn, cascade);

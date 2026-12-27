@@ -3,13 +3,16 @@ using System.Text;
 using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Elsa.Workflows.Engine.Contracts;
 
-namespace Elsa.Workflows.Engine.Durable;
+namespace Elsa.Workflows.Engine.Model.WorkflowActors;
 
 internal static class TerminalOutputEncoding
 {
+    internal const int Limit = 16 * 1024 * 1024 - 24 * 1024;
+
     /// <summary>Records the names of <paramref name="output"/>, and its values or those of <paramref name="recorded"/>, which leaves some out.</summary>
-    internal static TerminalOutput? Capture(JsonObject output, int limit, JsonObject? recorded = null)
+    internal static WorkflowOutputProjection? Capture(JsonObject output, int limit, object? recorded = null)
     {
         var names = Encode(limit, (writer, _) =>
         {
@@ -19,7 +22,10 @@ internal static class TerminalOutputEncoding
             writer.WriteEndArray();
         });
         if (names is null || names.AsSpan().SequenceEqual("[]"u8)) return null;
-        return new(Encoding.UTF8.GetString(names), Encode(limit, (writer, buffer) => WriteValue(writer, buffer, recorded ?? output)));
+        // An unsupported replacement must never cause the unfiltered result to be retained.
+        var values = (recorded ?? output) is JsonObject body
+            ? Encode(limit, (writer, buffer) => WriteValue(writer, buffer, body)) : null;
+        return new(Encoding.UTF8.GetString(names), values);
     }
 
     private static byte[]? Encode(int limit, Action<Utf8JsonWriter, BoundedBuffer> write)

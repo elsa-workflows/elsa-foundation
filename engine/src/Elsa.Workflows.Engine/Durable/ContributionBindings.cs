@@ -38,6 +38,9 @@ internal sealed class ContributionBindings
         }
     }
 
+    internal bool SameDeclarations(ContributionBindings other) =>
+        _mappers.Count == other._mappers.Count && _mappers.Keys.All(other._mappers.ContainsKey);
+
     internal bool Supports(TurnContributions contributions) =>
         contributions.Entries.All(entry => _mappers.ContainsKey((contributions.ActorType, entry.Data.GetType())));
 

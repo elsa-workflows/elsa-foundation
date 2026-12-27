@@ -111,8 +111,7 @@ public static partial class SqliteEmbeddedHosting
             };
             var adapter = new ActorAdapter(
                 store.WorkerHeaders(store.BindWorkerNode(actor, auxiliaryActor)), actor, store.RootSelfIssuer,
-                rootJobHandle: store.RootJobHandle, rootTimedJobClock: store.ReadRootTimedJobPublicationTimeAsync, rootHeldReplies: true,
-                rootTerminalOutputLimit: EfStore.RootContentBytes, auxiliaryActor: auxiliaryActor,
+                rootJobHandle: store.RootJobHandle, rootTimedJobClock: store.ReadRootTimedJobPublicationTimeAsync, rootHeldReplies: true, auxiliaryActor: auxiliaryActor,
                 local: requests is null ? null : (requests.Pending, node));
             var host = DurableHost.ForNode(node, watched, adapter, partitions, workers);
             await store.PrimeAdmissionPressureAsync(cancellationToken);

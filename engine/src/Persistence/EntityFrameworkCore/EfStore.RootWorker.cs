@@ -93,9 +93,10 @@ public sealed partial class EfStore
 
     internal OwnerBinding BindWorkerNode(Contract.IActorType primary, Contract.IActorType? auxiliary)
     {
-        ActorAdapter.RequireRootActors(primary, auxiliary);
+        var (main, other) = ActorAdapter.RequireRootActors(primary, auxiliary);
         Contract.IActorType[] actors = auxiliary is null ? [primary] : [primary, auxiliary];
-        var bindings = new ContributionBindings(actors, RecordedValueMappers(actors));
+        var bindings = new ContributionBindings(actors,
+            WorkflowMappers(primary.Type, main).Concat(WorkflowMappers(auxiliary?.Type, other)));
         return BindWorkerNode(ActorAdapter.RootWithholding(primary, auxiliary), bindings);
     }
 
@@ -491,8 +492,6 @@ public sealed partial class EfStore
                 }
             }
             commands.Add(WithContributions(checkpoint, turn.Contributions));
-            if (turn.FoundationTerminalOutput is { } output)
-                commands.Add(new RootTerminalOutputCheckpoint(root, checkpoint.JournalRevision, output));
             if (turn.FoundationRetainedResponse is { } response)
                 commands.Add(new RetainedRootResponseCheckpoint(root.Reference, response));
         }
@@ -575,9 +574,6 @@ public sealed partial class EfStore
                 turn.Delete && (response.Present || turn.FoundationRootOperator?.Operator?.RootThenDelete != true)))
             throw RootShape();
         if (turn.Contributions is { } contributions && !SupportsContributions(turn, contributions))
-            throw RootShape();
-        if (turn.FoundationTerminalOutput is not null &&
-            (turn.Row?.Status != InstanceStatus.Finished || turn.Delete || turn.OpensPark || turn.FoundationRootOperator is not null))
             throw RootShape();
         if (turn is { Row.Status: InstanceStatus.Running, FoundationRootOperator: { Kind: Kinds.Terminate or Kinds.Delete,
                 Operator: { RootParkMark: not null, RootParkClear: false } } stale })
@@ -674,7 +670,6 @@ public sealed partial class EfStore
                 ? cascade : null,
             FoundationRootJobCompletion = turn.FoundationRootJobCompletion,
             FoundationRootChildSends = turn.FoundationRootChildSends,
-            FoundationTerminalOutput = turn.FoundationTerminalOutput,
             Contributions = turn.Contributions,
             FoundationRetainedResponse = turn.FoundationRetainedResponse
         };

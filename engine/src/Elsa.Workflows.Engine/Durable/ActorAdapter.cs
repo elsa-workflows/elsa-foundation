@@ -1,7 +1,6 @@
 using System.Text;
 using Elsa.Workflows.Engine.Partitions;
 using ActorCore = Elsa.Actors.Core;
-using Contract = Elsa.Workflows.Engine.Contracts;
 using Durable = Elsa.Workflows.Engine.Durable;
 
 namespace Elsa.Workflows.Engine.Durable;
@@ -17,7 +16,8 @@ internal sealed partial class ActorAdapter : Elsa.Workflows.Engine.Durable.IActo
     private readonly Elsa.Workflows.Engine.Durable.FoundationSelfIssuer? issueSelf;
     private readonly Func<string, string>? rootJobHandle;
     private readonly bool rootHeldReplies;
-    private readonly int rootTerminalOutputLimit;
+    private readonly WorkflowContributions? primaryContributions;
+    private readonly WorkflowContributions? auxiliaryContributions;
     private readonly Func<CancellationToken, ValueTask<long>>? rootTimedJobClock;
     private bool rootTimedJobSettlement => rootTimedJobClock is not null;
     // The job workers of this host: a commit added a job to a partition, or changed the jobs of a run.
@@ -38,8 +38,8 @@ internal sealed partial class ActorAdapter : Elsa.Workflows.Engine.Durable.IActo
         (Elsa.Workflows.Engine.Durable.Requests Requests, string Node)? local = null)
     {
         inMemory = store;
-        ValidateContributions(actor);
-        store.BindContributions(actor);
+        primaryContributions = WorkflowContributions.For(actor);
+        store.BindContributions(actor, primaryContributions);
         this.actor = actor;
         this.local = local;
     }
@@ -47,32 +47,24 @@ internal sealed partial class ActorAdapter : Elsa.Workflows.Engine.Durable.IActo
     internal ActorAdapter(IRootDispatchHeaders roots, ActorCore.IActorType actor, Elsa.Workflows.Engine.Durable.FoundationSelfIssuer? issueSelf = null,
         Func<string, string>? rootJobHandle = null,
         Func<CancellationToken, ValueTask<long>>? rootTimedJobClock = null, bool rootHeldReplies = false,
-        int rootTerminalOutputLimit = 0,
         ActorCore.IActorType? auxiliaryActor = null, (Elsa.Workflows.Engine.Durable.Requests Requests, string Node)? local = null)
     {
-        RequireRootActors(actor, auxiliaryActor);
+        (primaryContributions, auxiliaryContributions) = RequireRootActors(actor, auxiliaryActor);
         (this.roots, this.actor, this.issueSelf, this.rootJobHandle, this.rootTimedJobClock, this.rootHeldReplies,
-            this.rootTerminalOutputLimit, this.auxiliaryActor, this.local) =
-            (roots, actor, issueSelf, rootJobHandle, rootTimedJobClock, rootHeldReplies, rootTerminalOutputLimit, auxiliaryActor, local);
+            this.auxiliaryActor, this.local) =
+            (roots, actor, issueSelf, rootJobHandle, rootTimedJobClock, rootHeldReplies, auxiliaryActor, local);
     }
 
-    // The composed provider currently maps recorded values only.
-    private static void ValidateContributions(ActorCore.IActorType actor)
-    {
-        if (actor is ActorCore.IActorContributions declaration &&
-            (declaration.ContributionTypes is not [var type] || type != typeof(Contract.ActorValueRecord)))
-            throw new NotSupportedException($"Actor '{actor.Type}' must declare exactly one supported recorded value type.");
-    }
-
-    internal static void RequireRootActors(ActorCore.IActorType primary, ActorCore.IActorType? auxiliary)
+    internal static (WorkflowContributions? Primary, WorkflowContributions? Auxiliary) RequireRootActors(
+        ActorCore.IActorType primary, ActorCore.IActorType? auxiliary)
     {
         ArgumentNullException.ThrowIfNull(primary);
-        ValidateContributions(primary);
-        if (auxiliary is null) return;
-        ValidateContributions(auxiliary);
+        var declaration = WorkflowContributions.For(primary);
+        if (auxiliary is null) return (declaration, null);
         if (string.IsNullOrWhiteSpace(auxiliary.Type) || !Elsa.Workflows.Engine.Durable.FoundationMetadataLimits.FitsName(auxiliary.Type) ||
             auxiliary.Type == primary.Type)
             throw new ArgumentException("An auxiliary root requires a valid actor type distinct from the primary actor.", nameof(auxiliary));
+        return (declaration, WorkflowContributions.For(auxiliary));
     }
 
     private bool IsAuxiliary(string? type) => auxiliaryActor is not null && type == auxiliaryActor.Type;
@@ -423,8 +415,9 @@ internal sealed partial class ActorAdapter : Elsa.Workflows.Engine.Durable.IActo
         var ambient = TurnAmbient(input, header, delivery);
         var handler = RootActor(header.Type)
             ?? throw new InvalidOperationException("The actor type is not registered on this owner.");
-        ActorTurn turn = handler is ActorCore.IActorContributions
-            ? new ContributingTurn(this, input, header, ambient)
+        var declaration = IsAuxiliary(header.Type) ? auxiliaryContributions : primaryContributions;
+        ActorTurn turn = declaration is not null
+            ? new ContributingTurn(this, input, header, ambient, declaration)
             : new ActorTurn(this, input, header, ambient);
         input.Started(input.Taken.Skip(input.From).Select(delivery => delivery.Message).ToArray(), turn.Now);
         if (turn is ContributingTurn contributing)

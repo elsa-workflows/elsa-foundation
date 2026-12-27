@@ -116,7 +116,6 @@ Elsa.Actors.Core.IActorTurn.Now.get -> long
 Elsa.Actors.Core.IActorTurn.Publish(string! key, string? payload, System.TimeSpan keepFor) -> string!
 Elsa.Actors.Core.IActorTurn.Recall(string! id) -> void
 Elsa.Actors.Core.IActorTurn.Record(object! entry) -> void
-Elsa.Actors.Core.IActorTurn.RecordOutput(object! output) -> void
 Elsa.Actors.Core.IActorTurn.Reply(Elsa.Actors.Core.Message! message, string! channel, object? item) -> void
 Elsa.Actors.Core.IActorTurn.Send(Elsa.Actors.Core.ActorRef target, string! kind, string? payload = null, long? dueAt = null) -> string!
 Elsa.Actors.Core.IActorTurn.SetHeader(string! typeData, System.Collections.Generic.IReadOnlyDictionary<string!, string!>! labels) -> void

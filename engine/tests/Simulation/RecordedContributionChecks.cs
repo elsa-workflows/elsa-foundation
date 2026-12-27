@@ -42,6 +42,15 @@ internal static class RecordedContributionChecks
             "a declaring actor can commit its next turn without contributing");
         peer = store.Instances[peer.Id];
 
+        var transient = new Contract.Target.Start(new(actor.Type, "output-only", Ephemeral: true));
+        var pending = ingress.RequestAsync(scope, transient, "transient", ActorCore.Kinds.Start, null, null,
+            new("caller", now + 1_000, Inline: true)).AsTask();
+        var provisional = await ingress.SendAsync(scope, transient, "transient", ActorCore.Kinds.Start);
+        await Pass();
+        check(await pending.WaitAsync(TimeSpan.FromSeconds(2)) is { Channel: "response", Item: "ok" } &&
+            provisional.Actor is { } ephemeral && store.ReadFoundationActor(scope.Tenant, ephemeral.Id).Actor is null,
+            "a terminal projection alone preserves write-free inline completion");
+
         var target = new Contract.Target.Start(new(actor.Type, "inline", Ephemeral: true));
         var answer = ingress.RequestAsync(scope, target, "inline", ActorCore.Kinds.Start, null, null,
             new("caller", now + 1_000, Inline: true)).AsTask();
@@ -56,11 +65,16 @@ internal static class RecordedContributionChecks
 
         var promoted = duplicate.Actor.Value;
         CheckValues(inline!, scope, promoted);
+        var savedOutput = store.RecordedOutputFor(new(inline!.Id, inline.Creation));
+        check(savedOutput is { Names: """["visible"]""", Value: { } body } && body.AsSpan().SequenceEqual("""{"visible":1}"""u8) &&
+            savedOutput.Context == new ActorCore.ActorContributionContext(scope.Tenant, promoted.Id, inline.Revision, now, 1),
+            "an output between two values keeps its own ordinal, copied body and promoted checkpoint identity");
         var selection = (await new ActorList(store, 5).GetAsync(scope, promoted))!.Selection!;
         await ingress.SendAsync(scope, new Contract.Target.Ref(promoted), "delete", ActorCore.Kinds.Delete, Json.Write(new Contract.OperatorCommand(selection)));
         await Pass();
         check(store.Instances[inline!.Id].Retired && store.RecordedValuesFor(new(inline.Id, inline.Creation)).IsEmpty &&
-            store.RecordedValuesFor(address).Length == 2, "qualified deletion removes only that creation's recorded values");
+            store.RecordedOutputFor(new(inline.Id, inline.Creation)) is null &&
+            store.RecordedValuesFor(address).Length == 2, "qualified deletion removes only that creation's recorded values and output");
 
         await owner.DisposeAsync();
         now += 10;
@@ -142,7 +156,7 @@ internal static class RecordedContributionChecks
     private sealed class Recorder : ActorCore.IActorType, ActorCore.IActorContributions
     {
         public string Type => "recording-probe";
-        public IReadOnlyList<Type> ContributionTypes { get; } = [typeof(Contract.ActorValueRecord)];
+        public IReadOnlyList<Type> ContributionTypes { get; } = [typeof(Contract.ActorValueRecord), typeof(Contract.WorkflowOutputProjection)];
 
         public ValueTask TurnAsync(ActorCore.IActorTurn turn, CancellationToken cancellationToken)
         {
@@ -153,10 +167,23 @@ internal static class RecordedContributionChecks
             }
 
             var sink = (ActorCore.IActorContributionSink)turn;
+            if (turn.Header.TypeData == "output-only")
+            {
+                sink.Add(new Contract.WorkflowOutputProjection("""["visible"]""", null));
+                turn.Emit("response", "ok");
+                turn.End(ActorCore.ActorStatus.Finished);
+                return default;
+            }
             byte[] bytes = [0x31];
             sink.Add(new Contract.ActorValueRecord(Contract.ActorRecordedValueKind.Input, "first", "step",
                 Contract.ActorRecordedValueStatus.Recorded, 1, bytes, 500));
             bytes[0] = 0;
+            if (turn.Header.TypeData == "inline")
+            {
+                var body = """{"visible":1}"""u8.ToArray();
+                sink.Add(new Contract.WorkflowOutputProjection("""["visible"]""", body));
+                body[0] = 0;
+            }
             sink.Add(new Contract.ActorValueRecord(Contract.ActorRecordedValueKind.Output, "secret", "step",
                 Contract.ActorRecordedValueStatus.Withheld, 0, null, null));
             if (turn.Header.TypeData == "inline")

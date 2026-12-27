@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Elsa.Workflows.Engine.Model.WorkflowActors;
 using Elsa.Workflows.Engine.Testing;
 using Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 using Elsa.Actors.Core;
@@ -67,8 +68,9 @@ internal static class TerminalOutputEncodingChecks
         static void Escalate(string reason) => throw new InvalidOperationException(reason);
     }
 
-    private sealed class EncodingProbe : Contract.IActorType
+    private sealed class EncodingProbe : Contract.IActorType, IActorContributions
     {
+        public IReadOnlyList<Type> ContributionTypes { get; } = [typeof(WorkflowOutputProjection)];
         public string Type => Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor.ActorType;
         public bool Withholds(ActorHeader header) => false;
         public long TerminalGrowth(ActorHeader header, string state) => 0;
@@ -95,13 +97,17 @@ internal static class TerminalOutputEncodingChecks
                     value = JsonValue.Create(double.NaN)!;
                     break;
             }
-            turn.End(ActorStatus.Finished, new JsonObject { ["Result"] = value });
+            var outputs = new JsonObject { ["Result"] = value };
+            if (TerminalOutputEncoding.Capture(outputs, TerminalOutputEncoding.Limit) is { } projection)
+                ((IActorContributionSink)turn).Add(projection);
+            turn.End(ActorStatus.Finished, outputs);
             return ValueTask.CompletedTask;
         }
     }
 
     private static void CheckEncodingBudget()
     {
+        Require(TerminalOutputEncoding.Limit == EfStore.RootContentBytes, "the encoder uses the root checkpoint budget");
         const int limit = 64 * 1024;
         var split = new string('a', 4095) + "💠" + "\n";
         var within = new JsonObject

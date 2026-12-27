@@ -9,7 +9,7 @@ the new state and the effects. It does no I/O, so a turn can be repeated and tes
 ## Cross-domain contributions
 
 `WorkflowActor` and `ScheduleActor` implement `IActorType` from [Elsa.Actors.Core](https://github.com/elsa-workflows/elsa-foundation/blob/main/foundation/Actors/src/Core/EXTENSION_POINTS.md).
-`WorkflowActor` also declares recorded values through `IActorContributions` and checks external deletion obligations
-through `IActorTerminalDeletionGuard` when a model requires it.
+`WorkflowActor` declares recorded values and named terminal outputs through `IActorContributions`. It checks external
+deletion obligations through `IActorTerminalDeletionGuard` when a model requires it.
 
 [What the engine's packages do](https://github.com/elsa-workflows/elsa-foundation/blob/main/engine/README.md)

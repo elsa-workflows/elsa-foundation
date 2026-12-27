@@ -21,11 +21,13 @@ public sealed partial class EfStore
             _ => throw RootShape()
         };
 
-    private static IEnumerable<ContributionMapper> RecordedValueMappers(IEnumerable<Elsa.Actors.Core.IActorType> actors)
+    private static IEnumerable<ContributionMapper> WorkflowMappers(string? actor, WorkflowContributions? declaration)
     {
-        foreach (var actor in actors)
-            if (actor is IActorContributions)
-                yield return ContributionMapper.For<ActorValueRecord, RecordedValueEntity>(actor.Type, new RecordedValueMapper());
+        if (actor is null || declaration is null) yield break;
+        if (declaration.Accepts<ActorValueRecord>())
+            yield return ContributionMapper.For<ActorValueRecord, RecordedValueEntity>(actor, new RecordedValueMapper());
+        if (declaration.Accepts<WorkflowOutputProjection>())
+            yield return ContributionMapper.For<WorkflowOutputProjection, TerminalOutputEntity>(actor, new WorkflowOutputMapper());
     }
 
     internal static void StageContributions(EngineDb db, EngineDbContext engine, TurnContributions? contributions,

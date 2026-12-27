@@ -664,6 +664,10 @@ Elsa.Workflows.Engine.Contracts.WorkflowExecutionSubject.SubjectId.init -> void
 Elsa.Workflows.Engine.Contracts.WorkflowExecutionSubject.Tenant.get -> string!
 Elsa.Workflows.Engine.Contracts.WorkflowExecutionSubject.Tenant.init -> void
 Elsa.Workflows.Engine.Contracts.WorkflowExecutionSubject.WorkflowExecutionSubject(string! Tenant, string! SubjectId) -> void
+Elsa.Workflows.Engine.Contracts.WorkflowOutputProjection
+Elsa.Workflows.Engine.Contracts.WorkflowOutputProjection.Names.get -> string!
+Elsa.Workflows.Engine.Contracts.WorkflowOutputProjection.Value.get -> byte[]?
+Elsa.Workflows.Engine.Contracts.WorkflowOutputProjection.WorkflowOutputProjection(string! names, byte[]? value) -> void
 Elsa.Workflows.Engine.Contracts.WorkflowStart
 Elsa.Workflows.Engine.Contracts.WorkflowStart.<Clone>$() -> Elsa.Workflows.Engine.Contracts.WorkflowStart!
 Elsa.Workflows.Engine.Contracts.WorkflowStart.Deconstruct(out string! Model, out string! Workflow, out string? Input, out bool Ephemeral, out Elsa.Actors.Core.History History, out string? Definition) -> void

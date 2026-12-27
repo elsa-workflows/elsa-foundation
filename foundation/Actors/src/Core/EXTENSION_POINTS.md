@@ -41,8 +41,7 @@ The provider selects exactly one mapper by actor key and contribution type.
   `void Map(T data, ActorContributionContext context, IActorRowStager rows)`. The provider supplies the tenant,
   exact reference, revision, store time and one-based ordinal for that contribution type.
   [`EfStore.BindWorkerNode`](../../../../engine/src/Persistence/EntityFrameworkCore/EfStore.RootWorker.cs)
-  obtains the provider's registrations from `RecordedValueMappers` through
-  `ContributionMapper.For<ActorValueRecord, RecordedValueEntity>`. `ContributionBindings.Stage` dispatches the call.
+  selects each declared type through `WorkflowMappers` and `ContributionMapper.For<T, TRow>`. `ContributionBindings.Stage` dispatches the call.
 - [`IActorRowStager`](Contributions.cs) accepts a registered row through
   `void Stage<TRow>(TRow row) where TRow : notnull`. `ContributionMapper.Map` creates a stager for the registered
   row type on each call. Only the calling thread can stage rows, and returning or throwing closes the stager.
@@ -52,6 +51,10 @@ The provider selects exactly one mapper by actor key and contribution type.
 
 - [`EfStore.RecordedValueMapper`](../../../../engine/src/Persistence/EntityFrameworkCore/EfStore.RecordedValues.cs)
   *(cross-domain)* maps recorded values for worker turns and inline promotion.
+- [`EfStore.WorkflowOutputMapper`](../../../../engine/src/Persistence/EntityFrameworkCore/EfStore.RootTerminalOutput.cs)
+  *(cross-domain)* stages filtered terminal output with its finished checkpoint.
+- [`InMemoryStore.WorkflowOutputMapper`](../../../../engine/src/Elsa.Workflows.Engine/Durable/InMemoryStore.RecordedValues.cs)
+  *(cross-domain)* stages an immutable copy of the named output.
 - [`InMemoryStore.RecordedValueMapper`](../../../../engine/src/Elsa.Workflows.Engine/Durable/InMemoryStore.RecordedValues.cs)
   *(cross-domain)* stages immutable recorded values for the reference store. `ActorAdapter` registers it through
   `InMemoryStore.BindContributions` for actors that declare recorded values.
