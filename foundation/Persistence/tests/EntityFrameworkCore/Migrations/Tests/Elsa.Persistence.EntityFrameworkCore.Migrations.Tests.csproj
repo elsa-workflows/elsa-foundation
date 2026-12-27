@@ -20,11 +20,11 @@
   </ItemGroup>
   <ItemGroup>
     <!-- Stages a finalization by another build. -->
-    <Compile Include="..\..\..\EntityFramework\Tests\EfSchemaFinalizationTestSupport.cs" Link="EfSchemaFinalizationTestSupport.cs" />
-    <Compile Include="..\..\..\EntityFramework\Tests\FinalizationInsert.cs" Link="FinalizationInsert.cs" />
-    <Compile Include="..\..\..\EntityFramework\Tests\StartupInsertRace.cs" Link="StartupInsertRace.cs" />
+    <Compile Include="..\..\..\EntityFrameworkCore\Tests\EfSchemaFinalizationTestSupport.cs" Link="EfSchemaFinalizationTestSupport.cs" />
+    <Compile Include="..\..\..\EntityFrameworkCore\Tests\FinalizationInsert.cs" Link="FinalizationInsert.cs" />
+    <Compile Include="..\..\..\EntityFrameworkCore\Tests\StartupInsertRace.cs" Link="StartupInsertRace.cs" />
     <!-- The synthetic module with a contracting migration, scanned by the expand-only guard (spec 185, FR-022, FR-023). -->
-    <Compile Include="..\..\..\EntityFramework\Tests\ContractingModule.cs" Link="ContractingModule.cs" />
+    <Compile Include="..\..\..\EntityFrameworkCore\Tests\ContractingModule.cs" Link="ContractingModule.cs" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\..\..\..\..\modules\Activities\src\Design\Persistence\EntityFrameworkCore\Elsa.Activities.Design.Persistence.EntityFrameworkCore.csproj" />
@@ -49,7 +49,7 @@
     <ProjectReference Include="..\..\..\..\..\Api\src\Capabilities\Elsa.Api.Capabilities\Elsa.Api.Capabilities.csproj" />
     <ProjectReference Include="..\..\..\..\..\Tasks\src\Elsa.Tasks\Elsa.Tasks.csproj" />
     <ProjectReference Include="..\..\..\..\..\..\hosts\src\Cli\Elsa.Cli\Elsa.Cli.csproj" />
-    <ProjectReference Include="..\..\..\..\..\Modularity\src\EntityFramework\Elsa.Modularity.EntityFramework.csproj" />
+    <ProjectReference Include="..\..\..\..\..\Modularity\src\EntityFrameworkCore\Elsa.Modularity.EntityFrameworkCore.csproj" />
     <ProjectReference Include="..\..\..\..\..\Modularity\src\Planning\Elsa.Modularity.Planning.csproj" />
     <!-- Guards spec 171 FR-019: every design-time factory line corresponds to a declared provider context
          and vice versa. This project already references all four provider engines and every module

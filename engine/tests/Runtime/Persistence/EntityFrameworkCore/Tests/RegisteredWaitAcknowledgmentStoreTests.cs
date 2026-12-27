@@ -1,6 +1,6 @@
 using Elsa.Persistence.Core.Contracts;
 using Elsa.Persistence.Core.Models;
-using Elsa.Persistence.EntityFramework;
+using Elsa.Persistence.EntityFrameworkCore;
 using Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Stores;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;

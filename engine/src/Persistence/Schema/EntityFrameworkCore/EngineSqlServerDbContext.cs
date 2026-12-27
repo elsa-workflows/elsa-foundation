@@ -2,7 +2,7 @@ using System.Data;
 using System.Linq.Expressions;
 using System.Text.RegularExpressions;
 using Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.Entities;
-using Elsa.Persistence.EntityFramework;
+using Elsa.Persistence.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Metadata;

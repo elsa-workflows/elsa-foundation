@@ -11,7 +11,7 @@ using Elsa.Expressions.JavaScript.Jint;
 using Elsa.Locking.FileSystem;
 using Elsa.Persistence.Core.Extensions;
 using Elsa.Persistence.Core.Models;
-using Elsa.Persistence.EntityFramework;
+using Elsa.Persistence.EntityFrameworkCore;
 using Elsa.Serialization.SystemText;
 using Elsa.Tasks;
 using Elsa.Workflows.Design.Validations;

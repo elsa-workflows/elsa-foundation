@@ -5,7 +5,7 @@ namespace Elsa.Activities.Design.Persistence.EntityFrameworkCore;
 
 public sealed class ActivitiesDesignSqliteDbContext(DbContextOptions<ActivitiesDesignSqliteDbContext> options) : ActivitiesDesignDbContext(options)
 {
-    public const string ExpectedProviderName = Elsa.Persistence.EntityFramework.EfProviderNames.Sqlite;
+    public const string ExpectedProviderName = Elsa.Persistence.EntityFrameworkCore.EfProviderNames.Sqlite;
     protected override void ConfigureProvider(ModelBuilder modelBuilder)
     {
         modelBuilder.Model.FindEntityType(typeof(ActivityDefinition))!.FindProperty("ConcurrencyToken")!.SetColumnType("BLOB");
@@ -17,7 +17,7 @@ public sealed class ActivitiesDesignSqliteDbContext(DbContextOptions<ActivitiesD
 
 public sealed class ActivitiesDesignSqlServerDbContext(DbContextOptions<ActivitiesDesignSqlServerDbContext> options) : ActivitiesDesignDbContext(options)
 {
-    public const string ExpectedProviderName = Elsa.Persistence.EntityFramework.EfProviderNames.SqlServer;
+    public const string ExpectedProviderName = Elsa.Persistence.EntityFrameworkCore.EfProviderNames.SqlServer;
     protected override void ConfigureProvider(ModelBuilder modelBuilder)
     {
         modelBuilder.Model.GetEntityTypes().ToList().ForEach(entity => entity.FindProperty("ConcurrencyToken")?.SetColumnType("varbinary(16)"));
@@ -51,7 +51,7 @@ public sealed class ActivitiesDesignSqlServerDbContext(DbContextOptions<Activiti
 
 public sealed class ActivitiesDesignPostgreSqlDbContext(DbContextOptions<ActivitiesDesignPostgreSqlDbContext> options) : ActivitiesDesignDbContext(options)
 {
-    public const string ExpectedProviderName = Elsa.Persistence.EntityFramework.EfProviderNames.PostgreSql;
+    public const string ExpectedProviderName = Elsa.Persistence.EntityFrameworkCore.EfProviderNames.PostgreSql;
     protected override void ConfigureProvider(ModelBuilder modelBuilder)
     {
         modelBuilder.Model.GetEntityTypes().ToList().ForEach(entity => entity.FindProperty("ConcurrencyToken")?.SetColumnType("bytea"));
@@ -63,7 +63,7 @@ public sealed class ActivitiesDesignPostgreSqlDbContext(DbContextOptions<Activit
 
 public sealed class ActivitiesDesignMySqlDbContext(DbContextOptions<ActivitiesDesignMySqlDbContext> options) : ActivitiesDesignDbContext(options)
 {
-    public const string ExpectedProviderName = Elsa.Persistence.EntityFramework.EfProviderNames.MySql;
+    public const string ExpectedProviderName = Elsa.Persistence.EntityFrameworkCore.EfProviderNames.MySql;
     protected override void ConfigureProvider(ModelBuilder modelBuilder)
     {
         modelBuilder.Model.GetEntityTypes().ToList().ForEach(entity => entity.FindProperty("ConcurrencyToken")?.SetColumnType("varbinary(16)"));

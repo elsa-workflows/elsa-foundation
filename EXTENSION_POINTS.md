@@ -137,7 +137,7 @@ not automatic constitution violations.
 | Domain | Catalog |
 |---|---|
 | Provider-neutral persistence scope | [`IPersistenceAccessContextAccessor`](foundation/Persistence/src/Core/Contracts/IPersistenceAccessContextAccessor.cs) |
-| Entity Framework persistence policy (history table, provider guard, migrate vs validate; shared policy under ADR 0073) | [`foundation/Persistence/src/EntityFramework/EXTENSION_POINTS.md`](foundation/Persistence/src/EntityFramework/EXTENSION_POINTS.md) |
+| Entity Framework persistence policy (history table, provider guard, migrate vs validate; shared policy under ADR 0073) | [`foundation/Persistence/src/EntityFrameworkCore/EXTENSION_POINTS.md`](foundation/Persistence/src/EntityFrameworkCore/EXTENSION_POINTS.md) |
 
 ### Activities
 

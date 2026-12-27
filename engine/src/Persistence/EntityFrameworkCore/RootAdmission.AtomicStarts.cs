@@ -1,5 +1,5 @@
 using System.Security.Cryptography;
-using Elsa.Persistence.EntityFramework;
+using Elsa.Persistence.EntityFrameworkCore;
 using Elsa.Workflows.Engine.Actors;
 using Microsoft.EntityFrameworkCore;
 using ActorCore = Elsa.Actors.Core;

@@ -90,7 +90,7 @@ const Elsa.Studio.Preferences.Persistence.EntityFrameworkCore.StudioPreferencesS
 override Elsa.Studio.Preferences.Persistence.EntityFrameworkCore.StudioPreferencesDbContext.OnModelCreating(Microsoft.EntityFrameworkCore.ModelBuilder! modelBuilder) -> void
 static Elsa.Studio.Preferences.Persistence.EntityFrameworkCore.DependencyInjection.StudioPreferencesEntityFrameworkCoreRegistration.AddStudioPreferencesEntityFrameworkCore(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services, Elsa.Studio.Preferences.Persistence.EntityFrameworkCore.DependencyInjection.StudioPreferencesEntityFrameworkCoreOptions! options) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
 static Elsa.Studio.Preferences.Persistence.EntityFrameworkCore.StudioPreferencesEfModule.HistoryTableName.get -> string!
-static readonly Elsa.Studio.Preferences.Persistence.EntityFrameworkCore.StudioPreferencesEfModule.Chain -> Elsa.Persistence.EntityFramework.EfSchemaChain!
+static readonly Elsa.Studio.Preferences.Persistence.EntityFrameworkCore.StudioPreferencesEfModule.Chain -> Elsa.Persistence.EntityFrameworkCore.EfSchemaChain!
 ~override Elsa.Studio.Preferences.Persistence.EntityFrameworkCore.Migrations.StudioPreferences.MySql.Initial.BuildTargetModel(Microsoft.EntityFrameworkCore.ModelBuilder modelBuilder) -> void
 ~override Elsa.Studio.Preferences.Persistence.EntityFrameworkCore.Migrations.StudioPreferences.MySql.Initial.Down(Microsoft.EntityFrameworkCore.Migrations.MigrationBuilder migrationBuilder) -> void
 ~override Elsa.Studio.Preferences.Persistence.EntityFrameworkCore.Migrations.StudioPreferences.MySql.Initial.Up(Microsoft.EntityFrameworkCore.Migrations.MigrationBuilder migrationBuilder) -> void

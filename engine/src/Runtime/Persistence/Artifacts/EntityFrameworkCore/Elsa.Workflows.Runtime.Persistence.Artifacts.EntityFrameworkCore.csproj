@@ -15,7 +15,7 @@
     <ProjectReference Include="../../../Publications/Elsa.Workflows.Runtime.Publications.csproj" />
     <ProjectReference Include="../../Elsa.Workflows.Runtime.Persistence/Elsa.Workflows.Runtime.Persistence.csproj" />
     <ProjectReference Include="../../Schema/EntityFrameworkCore/Elsa.Workflows.Runtime.Persistence.Schema.EntityFrameworkCore.csproj" />
-    <ProjectReference Include="../../../../../../foundation/Persistence/src/EntityFramework/Elsa.Persistence.EntityFramework.csproj" />
+    <ProjectReference Include="../../../../../../foundation/Persistence/src/EntityFrameworkCore/Elsa.Persistence.EntityFrameworkCore.csproj" />
     <ProjectReference Include="../../../../../../foundation/Tasks/src/Core/Elsa.Tasks.Core.csproj" />
   </ItemGroup>
 </Project>

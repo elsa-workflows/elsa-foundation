@@ -15,7 +15,7 @@ namespace Elsa.Persistence.Schema.SchemaFinalization;
 /// </para>
 /// <para>
 /// It lives in <c>Elsa.Persistence.Schema</c>, which every host shares, so a container has one registry whichever copy
-/// of <c>Elsa.Persistence.EntityFramework</c> each of its modules was loaded with, and the dormancy check's source reads
+/// of <c>Elsa.Persistence.EntityFrameworkCore</c> each of its modules was loaded with, and the dormancy check's source reads
 /// every module's gate through it (#2143). A gate is registered under its module's own context type, which only that
 /// module's copy of the persistence assembly can name, so the gate found for a context is always one its own write
 /// check can use.

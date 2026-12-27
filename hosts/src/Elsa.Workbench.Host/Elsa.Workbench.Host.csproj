@@ -191,7 +191,7 @@
 		<ProjectReference Include="../../../foundation/Mediator/src/Elsa.Mediator/Elsa.Mediator.csproj" />
 		<ProjectReference Include="../../../foundation/Modularity/src/Api/Elsa.Modularity.Api.csproj" />
 		<ProjectReference Include="../../../foundation/Modularity/src/Core/Elsa.Modularity.Core.csproj" />
-		<ProjectReference Include="../../../foundation/Modularity/src/EntityFramework/Elsa.Modularity.EntityFramework.csproj" />
+		<ProjectReference Include="../../../foundation/Modularity/src/EntityFrameworkCore/Elsa.Modularity.EntityFrameworkCore.csproj" />
 		<ProjectReference Include="../../../foundation/Modularity/src/Nuplane/Elsa.Modularity.Nuplane.csproj" />
 		<ProjectReference Include="../../../foundation/Primitives/src/Primitives/Elsa.Primitives.csproj" />
 		<ProjectReference Include="../../../foundation/Primitives/src/Hosting/Elsa.Primitives.Hosting.csproj" />

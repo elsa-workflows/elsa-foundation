@@ -206,7 +206,7 @@ static Elsa.Workflows.Design.Persistence.EntityFrameworkCore.WorkflowsDesignDbCo
 static Elsa.Workflows.Design.Persistence.EntityFrameworkCore.WorkflowsDesignDbContext.ConfigureLongText(Microsoft.EntityFrameworkCore.ModelBuilder! modelBuilder) -> void
 static Elsa.Workflows.Design.Persistence.EntityFrameworkCore.WorkflowsDesignDbContext.ConfigureText(Microsoft.EntityFrameworkCore.ModelBuilder! modelBuilder, string! columnType) -> void
 static Elsa.Workflows.Design.Persistence.EntityFrameworkCore.WorkflowsDesignEfModule.HistoryTableName.get -> string!
-static readonly Elsa.Workflows.Design.Persistence.EntityFrameworkCore.WorkflowsDesignEfModule.Chain -> Elsa.Persistence.EntityFramework.EfSchemaChain!
+static readonly Elsa.Workflows.Design.Persistence.EntityFrameworkCore.WorkflowsDesignEfModule.Chain -> Elsa.Persistence.EntityFrameworkCore.EfSchemaChain!
 virtual Elsa.Workflows.Design.Persistence.EntityFrameworkCore.WorkflowsDesignEntityFrameworkCoreFeature.ConfigureServices(Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> void
 ~override Elsa.Workflows.Design.Persistence.EntityFrameworkCore.Migrations.WorkflowsDesign.MySql.Initial.BuildTargetModel(Microsoft.EntityFrameworkCore.ModelBuilder modelBuilder) -> void
 ~override Elsa.Workflows.Design.Persistence.EntityFrameworkCore.Migrations.WorkflowsDesign.MySql.Initial.Down(Microsoft.EntityFrameworkCore.Migrations.MigrationBuilder migrationBuilder) -> void

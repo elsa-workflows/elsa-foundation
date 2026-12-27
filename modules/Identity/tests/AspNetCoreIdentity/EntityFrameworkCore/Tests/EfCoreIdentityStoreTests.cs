@@ -2,8 +2,8 @@ using Elsa.Foundation.Identity.AspNetCoreIdentity.EntityFrameworkCore.Dependency
 using Elsa.Foundation.Identity.AspNetCoreIdentity.Models;
 using Elsa.Foundation.Identity.Persistence.EntityFrameworkCore;
 using Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.DependencyInjection;
-using Elsa.Persistence.EntityFramework;
-using Elsa.Persistence.EntityFramework.Tests;
+using Elsa.Persistence.EntityFrameworkCore;
+using Elsa.Persistence.EntityFrameworkCore.Tests;
 using Elsa.Persistence.Core.Contracts;
 using Elsa.Workflows.Runtime.Core.Extensions;
 using Elsa.Persistence.Core.Models;

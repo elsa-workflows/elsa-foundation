@@ -10,21 +10,21 @@ namespace Elsa.Persistence.Schema;
 /// <para>
 /// Declarations are matched by the attribute's full type name and read as metadata (<see cref="CustomAttributeData"/>),
 /// never constructed. A package that Nuplane loads into a load context of its own can carry its own copy of
-/// <c>Elsa.Persistence.EntityFramework</c>, and so its own copy of the attribute type. Matching by type identity would
+/// <c>Elsa.Persistence.EntityFrameworkCore</c>, and so its own copy of the attribute type. Matching by type identity would
 /// skip exactly that package's families without a word, and a family missing from a host's readability report lets a
 /// version finalize that the host cannot read.
 /// </para>
 /// <para>
 /// It lives in <c>Elsa.Persistence.Schema</c>, which every host shares with every package it loads and which references
 /// no EF Core, so a host that carries no EF still reads every package's declarations (#2143). It therefore
-/// names the attribute types it matches rather than referencing them: they stay in <c>Elsa.Persistence.EntityFramework</c>.
+/// names the attribute types it matches rather than referencing them: they stay in <c>Elsa.Persistence.EntityFrameworkCore</c>.
 /// Every name below is exercised by declarations built with those types - this assembly's own tests' and the EF
 /// persistence's - so a rename that left this reader matching nothing fails them.
 /// </para>
 /// </remarks>
 public static class EfSchemaFamilyCatalog
 {
-    private const string DeclarationNamespace = "Elsa.Persistence.EntityFramework";
+    private const string DeclarationNamespace = "Elsa.Persistence.EntityFrameworkCore";
     private const string FamilyAttributeName = DeclarationNamespace + ".EfSchemaFamilyAttribute";
     private const string ModuleAttributeName = DeclarationNamespace + ".EfModuleAttribute";
     private const string UpcasterAttributeName = DeclarationNamespace + ".EfSchemaUpcasterAttribute";
@@ -214,7 +214,7 @@ public static class EfSchemaFamilyCatalog
     /// <summary>
     /// One chain entry, read from <paramref name="type"/>'s metadata exactly as a declaration's entries are, for a caller
     /// that builds a declaration itself, as a tool or a test does. Public for the reflection catalog's consumers
-    /// (Elsa.Persistence.EntityFramework and its tests) rather than shared through InternalsVisibleTo.
+    /// (Elsa.Persistence.EntityFrameworkCore and its tests) rather than shared through InternalsVisibleTo.
     /// </summary>
     public static EfSchemaUpcasterDescriptor DescribeUpcaster(Type? type)
     {

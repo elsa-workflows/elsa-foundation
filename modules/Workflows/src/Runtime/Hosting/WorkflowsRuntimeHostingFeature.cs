@@ -1,6 +1,6 @@
 using Elsa.Workflows.Engine.Hosting;
 using Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore;
-using Elsa.Persistence.EntityFramework;
+using Elsa.Persistence.EntityFrameworkCore;
 using CShells.AspNetCore.Features;
 using CShells.Features;
 using Elsa.Workflows.Runtime.Core.Models;

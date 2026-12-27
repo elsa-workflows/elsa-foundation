@@ -28,7 +28,7 @@
     <ProjectReference Include="..\..\..\Cluster\src\Core\Elsa.Cluster.Core.csproj" />
     <!-- ShareWithShells: every shell reaches the host's one key store, bound to the host's own container. -->
     <ProjectReference Include="..\..\..\Cluster\src\Readability\Elsa.Cluster.Readability.csproj" />
-    <ProjectReference Include="..\..\..\Persistence\src\EntityFramework\Elsa.Persistence.EntityFramework.csproj" />
+    <ProjectReference Include="..\..\..\Persistence\src\EntityFrameworkCore\Elsa.Persistence.EntityFrameworkCore.csproj" />
   </ItemGroup>
 
   <ItemGroup>

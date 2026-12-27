@@ -2,7 +2,7 @@ using System.Globalization;
 using System.Reflection;
 using CShells.Features;
 using CShells.Lifecycle;
-using Elsa.Persistence.EntityFramework;
+using Elsa.Persistence.EntityFrameworkCore;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.DataProtection.KeyManagement;
 using Microsoft.Data.Sqlite;

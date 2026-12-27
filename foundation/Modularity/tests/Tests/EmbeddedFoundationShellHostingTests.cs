@@ -7,7 +7,7 @@ using CShells.Lifecycle;
 using CShells.Nuplane;
 using Elsa.Foundation.Hosting;
 using Elsa.Modularity.Core.Models;
-using Elsa.Modularity.EntityFramework.Extensions;
+using Elsa.Modularity.EntityFrameworkCore.Extensions;
 using Elsa.Persistence.Schema;
 using Elsa.Workbench;
 using Microsoft.AspNetCore.Authentication;

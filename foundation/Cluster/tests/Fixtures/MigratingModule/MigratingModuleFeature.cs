@@ -1,7 +1,7 @@
 using CShells.AspNetCore.Features;
 using CShells.Features;
 using CShells.Lifecycle;
-using Elsa.Persistence.EntityFramework;
+using Elsa.Persistence.EntityFrameworkCore;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;

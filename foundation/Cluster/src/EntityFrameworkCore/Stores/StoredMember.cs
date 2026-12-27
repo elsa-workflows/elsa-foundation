@@ -1,6 +1,6 @@
 using Elsa.Cluster.Core.Models;
 using Elsa.Cluster.EntityFrameworkCore.Entities;
-using Elsa.Persistence.EntityFramework;
+using Elsa.Persistence.EntityFrameworkCore;
 
 namespace Elsa.Cluster.EntityFrameworkCore.Stores;
 

@@ -62,7 +62,7 @@ override Elsa.Foundation.DataProtection.EntityFrameworkCore.DataProtectionKeysDb
 static Elsa.Foundation.DataProtection.DataProtectionConfigurationExtensions.AddConfiguredDataProtection(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services, Microsoft.Extensions.Configuration.IConfiguration! configuration) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
 static Elsa.Foundation.DataProtection.EntityFrameworkCore.DataProtectionKeysEfModule.HistoryTableName.get -> string!
 static Elsa.Foundation.DataProtection.EntityFrameworkCore.EfDataProtectionKeyStoreExtensions.PersistKeysToElsaDatabase(this Microsoft.AspNetCore.DataProtection.IDataProtectionBuilder! builder, Elsa.Foundation.DataProtection.EntityFrameworkCore.EfDataProtectionKeyStoreOptions! options) -> Microsoft.AspNetCore.DataProtection.IDataProtectionBuilder!
-static readonly Elsa.Foundation.DataProtection.EntityFrameworkCore.DataProtectionKeysEfModule.Chain -> Elsa.Persistence.EntityFramework.EfSchemaChain!
+static readonly Elsa.Foundation.DataProtection.EntityFrameworkCore.DataProtectionKeysEfModule.Chain -> Elsa.Persistence.EntityFrameworkCore.EfSchemaChain!
 ~override Elsa.Foundation.DataProtection.EntityFrameworkCore.Migrations.DataProtectionKeys.MySql.Initial.BuildTargetModel(Microsoft.EntityFrameworkCore.ModelBuilder modelBuilder) -> void
 ~override Elsa.Foundation.DataProtection.EntityFrameworkCore.Migrations.DataProtectionKeys.MySql.Initial.Down(Microsoft.EntityFrameworkCore.Migrations.MigrationBuilder migrationBuilder) -> void
 ~override Elsa.Foundation.DataProtection.EntityFrameworkCore.Migrations.DataProtectionKeys.MySql.Initial.Up(Microsoft.EntityFrameworkCore.Migrations.MigrationBuilder migrationBuilder) -> void
