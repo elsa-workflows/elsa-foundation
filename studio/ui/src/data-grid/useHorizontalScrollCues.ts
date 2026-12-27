@@ -23,6 +23,7 @@ export function useHorizontalScrollCues<E extends HTMLElement>(): HorizontalScro
     element.addEventListener("scroll", update, { passive: true });
     const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(update);
     observer?.observe(element);
+    if (element.firstElementChild) observer?.observe(element.firstElementChild);
     return () => {
       element.removeEventListener("scroll", update);
       observer?.disconnect();

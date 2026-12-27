@@ -98,7 +98,13 @@ export function StudioStickyActionBar({
               disabled={!keepFocusableWhenDisabled && isPrimaryDisabled}
               aria-disabled={keepFocusableWhenDisabled ? isPrimaryDisabled : undefined}
               aria-busy={primaryAction.busy || undefined}
-              onClick={primaryAction.onClick ? () => { if (!isPrimaryDisabled) primaryAction.onClick?.(); } : undefined}
+              onClick={event => {
+                if (isPrimaryDisabled) {
+                  event.preventDefault();
+                  return;
+                }
+                primaryAction.onClick?.();
+              }}
             >
               {primaryAction.label}
             </StudioButton>

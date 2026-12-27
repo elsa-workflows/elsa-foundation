@@ -46,6 +46,7 @@ function ResourceCollection({ api, native, kind, navigate }: RouteProps & { nati
   const [error, setError] = useState<string>();
   const [deleteError, setDeleteError] = useState<string>();
   const [loading, setLoading] = useState(true);
+  const [loadingMore, setLoadingMore] = useState(false);
   const request = useRef<AbortController | undefined>(undefined);
   const lifetime = useRequestLifetime();
   const collectionRef = useRef({ ownership, search: submittedSearch.current });
@@ -58,10 +59,10 @@ function ResourceCollection({ api, native, kind, navigate }: RouteProps & { nati
     request.current?.abort(); const controller = new AbortController(); request.current = controller;
     // Ownership may change before this request resolves. Keep the latest submitted query,
     // rather than reverting to either an empty search or the last successful response.
-    submittedSearch.current = query; setAppliedSearch(query); setLoading(true); setError(undefined); setDeleteError(undefined);
+    submittedSearch.current = query; setAppliedSearch(query); setLoading(true); setLoadingMore(Boolean(next)); setError(undefined); setDeleteError(undefined);
     try { const page = await native.list(kind, ownership, query, next, controller.signal); if (controller.signal.aborted) return; setItems(current => next ? [...current, ...page.items] : page.items); setCursor(page.continuationToken); }
     catch (cause) { if (!controller.signal.aborted) { setItems([]); setCursor(null); setError(errorMessage(cause)); } }
-    finally { if (!controller.signal.aborted) setLoading(false); }
+    finally { if (!controller.signal.aborted) { setLoading(false); setLoadingMore(false); } }
   }, [native, kind, ownership]);
   useEffect(() => { setItems([]); void load(submittedSearch.current); return () => request.current?.abort(); }, [load]);
   const loadRef = useRef(load); loadRef.current = load;
@@ -126,7 +127,7 @@ function ResourceCollection({ api, native, kind, navigate }: RouteProps & { nati
         resource={{ singular: kind, plural }}
         items={items}
         getKey={item => item.id}
-        loading={loading && !items.length}
+        loading={loading && !loadingMore}
         error={error ?? null}
         notice={deleteError ? <StudioAlert tone="danger">{deleteError}</StudioAlert> : undefined}
         onRefresh={() => load(appliedSearch)}
@@ -162,7 +163,7 @@ function ResourceCollection({ api, native, kind, navigate }: RouteProps & { nati
             : []
         }}
         paging={{
-          loadingMore: loading && items.length > 0,
+          loadingMore,
           onLoadMore: cursor ? () => void load(appliedSearch, cursor) : undefined
         }}
         empty={{

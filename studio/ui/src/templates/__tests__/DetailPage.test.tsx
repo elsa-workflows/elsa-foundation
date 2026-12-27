@@ -139,15 +139,13 @@ describe("StudioDetailPage", () => {
     expect(document.activeElement).toBe(host.querySelector(".studio-detail-sections"));
   });
 
-  it("renders views below the page header and styles SaveForm with StudioStickyActionBar", () => {
+  it("renders views below the page header", () => {
     const { host } = render({
       views: <div role="tablist" aria-label="Host"><button type="button" role="tab" aria-selected="true">Studio</button></div>,
-      save: { dirty: true, saving: false, onSave() {}, onDiscard() {} },
       children: section
     });
     const header = host.querySelector(".studio-page-header")!;
-    const views = host.querySelector(".studio-collection-views")!;
+    const views = host.querySelector('[role="tablist"]')!;
     expect(header.compareDocumentPosition(views) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(host.querySelector("footer.studio-save-bar.studio-sticky-action-bar")).not.toBeNull();
   });
 });

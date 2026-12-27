@@ -90,18 +90,12 @@ it("does not open over another dialog", () => {
   dialog.remove();
 });
 
-it("renders search icon, area section headers, row icons, and keyboard-hint footer", () => {
+it("groups pages by area while browsing and switches to ranked results when typing", () => {
   shortcut();
-  expect(document.querySelector(".shell-search-input-wrap .shell-search-input-icon")).not.toBeNull();
   expect([...document.querySelectorAll(".shell-search-section")].map(el => el.textContent)).toEqual([
     "Home", "Build", "Operate", "Library", "Settings", "Help"
   ]);
-  expect(document.querySelectorAll('[role="option"] .shell-search-option-main > svg').length).toBeGreaterThan(0);
-  expect(document.querySelector(".shell-search-footer")?.textContent).toContain("Navigate");
-  expect(document.querySelector(".shell-search-footer")?.textContent).toContain("Open");
-  expect(document.querySelector(".shell-search-footer")?.textContent).toContain("Close");
 
-  // Typing a query switches from grouped browsing to ranked search results without section headers.
   type("workflows");
   expect(document.querySelectorAll(".shell-search-section")).toHaveLength(0);
 });

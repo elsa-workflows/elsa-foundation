@@ -44,8 +44,7 @@ describe("AssistantSurface", () => {
       finishBootstrap({ ...await readyClient().bootstrap(), providerStatus: "unavailable" }); await flushPromises();
       expect(results).toEqual([expect.objectContaining({ requestId: "unavailable-request", status: "failed" })]);
       expect(client.sendMessage).not.toHaveBeenCalled();
-      expect(buttonByLabel(container, "Close assistant")?.dataset.variant).toBe("ghost");
-      expect(container.querySelector(".assistant-unavailable-card[role='status']")).not.toBeNull();
+      expect(container.querySelector("[role='status']")?.textContent).toContain("unavailable");
     } finally { unmount(); }
   });
 

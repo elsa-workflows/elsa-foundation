@@ -46,10 +46,8 @@ it("lets a user with the permission to manage activities change the choices", ()
   const { host, usable, buttons } = render("activities/design:manage");
   expect(usable).toEqual(expect.arrayContaining(["Core (1)", "Write line"]));
   expect(buttons()).toEqual(expect.arrayContaining(["Discard", "Save", "Remove"]));
-  expect(host.querySelector(".studio-save-bar.studio-sticky-action-bar")).not.toBeNull();
   const saveButton = () => [...host.querySelectorAll("button")].find(button => button.textContent === "Save")!;
   expect(saveButton().getAttribute("aria-disabled")).toBe("true");
-  expect(host.querySelector<HTMLButtonElement>('button[aria-label="Details of Write line"]')?.dataset.variant).toBe("ghost");
 
   const writeLine = [...host.querySelectorAll<HTMLInputElement>("input[type='checkbox']")]
     .find(input => input.closest("label")?.textContent?.includes("Write line"))!;

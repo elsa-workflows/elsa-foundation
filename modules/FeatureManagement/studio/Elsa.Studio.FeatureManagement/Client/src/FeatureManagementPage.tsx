@@ -734,6 +734,7 @@ export function FeatureManagementScreen({ moduleApi }: { moduleApi: ElsaStudioMo
           visible={dirty || applying}
           summary={`${impactEntries.length} pending ${impactEntries.length === 1 ? "change" : "changes"} for ${activeHost.label}`}
           discardLabel="Reset"
+          discardDisabled={loading || applying || readOnly}
           onDiscard={reset}
           primaryAction={{
             label: applying ? "Applying…" : "Review changes",
