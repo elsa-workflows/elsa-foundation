@@ -5,6 +5,8 @@
     <InternalsVisibleTo Include="Elsa.Workflows.Engine.Model.Checks" />
     <InternalsVisibleTo Include="Elsa.Workflows.Engine.Model.Migration.Checks" />
     <InternalsVisibleTo Include="Elsa.Workflows.Engine.Model.TestActivities" />
+    <InternalsVisibleTo Include="Elsa.Workflows.Engine.Model.Scopes.Checks" />
+    <InternalsVisibleTo Include="Elsa.Workflows.Engine.Simulation" />
   </ItemGroup>
   <ItemGroup>
     <FrameworkReference Include="Microsoft.AspNetCore.App" />

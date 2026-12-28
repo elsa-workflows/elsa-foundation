@@ -5,7 +5,7 @@ using System.Text.Json.Nodes;
 namespace Elsa.Workflows.Engine.Model;
 
 /// <summary>What an expression can read: variables in scope, and results of earlier activities (<c>$node</c>).</summary>
-public interface IScope
+internal interface IScope
 {
     JsonNode? Variable(string name);
     JsonNode? Result(string node);
@@ -15,7 +15,7 @@ public interface IScope
 /// A tiny expression language, enough for bindings: literals, variables, <c>$node</c> results, member access, indexing,
 /// <c>+ - * / %</c>, comparisons, <c>&amp;&amp; || !</c>, parentheses and list literals. Compiled once per text to closures.
 /// </summary>
-public static class Expression
+internal static class Expression
 {
     private static readonly ConcurrentDictionary<string, Func<IScope, JsonNode?>> Compiled = new(StringComparer.Ordinal);
 

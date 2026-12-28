@@ -6,19 +6,19 @@ using Shipped = Elsa.Workflows.Engine.Hosting.Testing.Compiled.Types;
 namespace Elsa.Workflows.Engine.Model;
 
 /// <summary>What a flowchart node is besides its activity: one of the gateways of the shipped Flowchart.</summary>
-public enum Gateway { Decision, ParallelFork, ParallelJoin, InclusiveFork, InclusiveJoin, FirstWins, Merge }
+internal enum Gateway { Decision, ParallelFork, ParallelJoin, InclusiveFork, InclusiveJoin, FirstWins, Merge }
 
 /// <summary>A flowchart connection from a source's outcome to a target.</summary>
-public sealed record Connection(string Source, string Target, string Outcome = "Done");
+internal sealed record Connection(string Source, string Target, string Outcome = "Done");
 
 /// <summary>One case of a Switch: its label, and the condition that selects it. Without one, the Switch's value does.</summary>
-public sealed record SwitchCase(string Label, Binding? Condition = null);
+internal sealed record SwitchCase(string Label, Binding? Condition = null);
 
 /// <summary>
 /// Nodes that run the shipped containers. Each one is compiled and mapped as a published container is, with placeholders
 /// for its children, which are then replaced by the nodes of the check.
 /// </summary>
-public static partial class TestWf
+internal static partial class TestWf
 {
     public static Node Sequence(string id, params Node[] children) =>
         Container(id, Shipped.Sequence, new { activities = Ids(children) }, [.. children.Select(child => ("Sequence.Activities", child))]);

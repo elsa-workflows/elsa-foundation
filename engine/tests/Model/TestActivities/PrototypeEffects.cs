@@ -5,11 +5,11 @@ using Models = Elsa.Workflows.Engine.Core;
 
 namespace Elsa.Workflows.Engine.Model;
 
-public sealed record NativeOutbound(ActorCore.ActorRef Actor, string Frame, string Node, string IterationPath, int Attempt,
+internal sealed record NativeOutbound(ActorCore.ActorRef Actor, string Frame, string Node, string IterationPath, int Attempt,
     string EffectKey, OutboundEffect Effect);
 
 /// <summary>Fixture operations addressed to the test host through the ordinary reply effect.</summary>
-public static class PrototypeEffects
+internal static class PrototypeEffects
 {
     private abstract record Operation;
     private sealed record Emission(string Channel, JsonNode? Item) : Operation;
@@ -41,7 +41,7 @@ public static class PrototypeEffects
 }
 
 /// <summary>Runs the real Native model with a test transport for its ordinary reply effect.</summary>
-public sealed class PrototypeEffectModel(NativeExecutionModel model, Action<NativeOutbound>? outbound = null)
+internal sealed class PrototypeEffectModel(NativeExecutionModel model, Action<NativeOutbound>? outbound = null)
     : Models.IExecutionModel, Models.IModelMetadata, Models.IModelTerminalDeletionGuard, Models.ISimpleModelMigration
 {
     public string Key => model.Key;

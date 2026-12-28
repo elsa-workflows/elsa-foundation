@@ -18,7 +18,7 @@ namespace Elsa.Workflows.Engine.Model;
 /// The rules also run when a stored request or response is read back, so they may be loosened later, never tightened:
 /// a tighter rule would refuse state written under the old one.
 /// </remarks>
-public static class HttpFields
+internal static class HttpFields
 {
     /// <summary>The most fields one collection holds.</summary>
     public const int MaxFields = 100;
@@ -166,7 +166,7 @@ public static class HttpFields
 }
 
 /// <summary>A request's or response's headers or query string broke one of the <see cref="HttpFields"/> rules.</summary>
-public sealed class HttpFieldsException(string message, bool overBound = false) : ArgumentException(message)
+internal sealed class HttpFieldsException(string message, bool overBound = false) : ArgumentException(message)
 {
     /// <summary>True when the collection was over <see cref="HttpFields.MaxFields"/> or <see cref="HttpFields.MaxBytes"/>, false when a name or value was not allowed.</summary>
     public bool OverBound { get; } = overBound;

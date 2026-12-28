@@ -1,6 +1,6 @@
 namespace Elsa.Workflows.Engine.Model;
 
-public static class PrototypeHttp
+internal static class PrototypeHttp
 {
     public static Node HttpEndpoint(string id, Binding path, string method = "POST", bool respondBeforeCommit = false, Binding? routeValues = null)
     {

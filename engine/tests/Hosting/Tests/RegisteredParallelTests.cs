@@ -45,10 +45,11 @@ public sealed class RegisteredParallelTests
     }
 
     [Theory]
-    [InlineData(Native.NativeFlaw.None, 1)]
-    [InlineData(Native.NativeFlaw.JoinWithoutGuard, 2)]
-    public async Task The_installed_parallel_is_killed_by_the_duplicate_join_mutation(Native.NativeFlaw flaw, int completions)
+    [InlineData(nameof(Native.NativeFlaw.None), 1)]
+    [InlineData(nameof(Native.NativeFlaw.JoinWithoutGuard), 2)]
+    public async Task The_installed_parallel_is_killed_by_the_duplicate_join_mutation(string flawName, int completions)
     {
+        var flaw = Enum.Parse<Native.NativeFlaw>(flawName);
         var parallel = Fork(1, WriteLine("first", Literal("text", "one")), WriteLine("second", Literal("text", "two")));
         var root = Sequence("root", parallel, Node("hold", Types.Event, [Literal("EventName", "finish", "String")]));
         using var host = new Host(root, flaw);

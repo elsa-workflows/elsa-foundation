@@ -1,7 +1,7 @@
 namespace Elsa.Workflows.Engine.Simulation;
 
 /// <summary>What was sent from outside, and therefore what must come of it.</summary>
-public sealed class Oracle
+internal sealed class Oracle
 {
     public readonly HashSet<string> Sent = new(StringComparer.Ordinal);                 // ids of outside messages
     public readonly Dictionary<string, List<string>> Counters = new();                 // target -> tokens from outside, in the order added

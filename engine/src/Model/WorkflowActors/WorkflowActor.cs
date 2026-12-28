@@ -7,7 +7,7 @@ using Elsa.Workflows.Engine.Core;
 
 namespace Elsa.Workflows.Engine.Model.WorkflowActors;
 
-/// <summary>What a workflow actor's header says about its run (<see cref="WorkflowActor.DescribeRun"/>).</summary>
+/// <summary>What a workflow actor's header says about its run.</summary>
 public sealed record WorkflowRunHeader(string Workflow, string Definition, bool Suspended, string? SubStatus, DateTimeOffset? StartedAt)
 {
     /// <summary>The execution model of the committed run.</summary>
@@ -21,21 +21,19 @@ public sealed record WorkflowRunHeader(string Workflow, string Definition, bool 
     public bool Ephemeral { get; init; }
 
     /// <summary>The exact publication selection and any caller attribution retained by a published start.</summary>
-    [System.Text.Json.Serialization.JsonIgnore]
-    public WorkflowPublishedStart? PublishedStart { get; init; }
+    internal WorkflowPublishedStart? PublishedStart { get; init; }
 
     /// <summary>The exact authoring selection and Runtime authority of a scoped Test Run.</summary>
-    [System.Text.Json.Serialization.JsonIgnore]
-    public WorkflowTestStart? TestStart { get; init; }
+    internal WorkflowTestStart? TestStart { get; init; }
 }
 
 /// <summary>Publication selection retained independently of the executable material selected to run.</summary>
-public sealed record WorkflowPublishedStart(string SourceReferenceId, string SourceKind, string SourceId, string? SourceVersion,
+internal sealed record WorkflowPublishedStart(string SourceReferenceId, string SourceKind, string SourceId, string? SourceVersion,
     string DefinitionVersionId, string ArtifactVersion, string ActivationId, string SlotId, string SlotName, long SlotRevision,
     string SourceDigest, string? SubjectId);
 
 /// <summary>Test scope and authoring source retained independently of the executable material selected to run.</summary>
-public sealed record WorkflowTestStart(string ScopeId, DateTimeOffset ExpiresAt, string? Tenant, string Partition,
+internal sealed record WorkflowTestStart(string ScopeId, DateTimeOffset ExpiresAt, string? Tenant, string Partition,
     string SourceReferenceId, string SourceKind, string SourceId, string? SourceVersion, string DefinitionVersionId,
     string ArtifactVersion, string SourceDigest, string? SubjectId)
 {
@@ -45,7 +43,7 @@ public sealed record WorkflowTestStart(string ScopeId, DateTimeOffset ExpiresAt,
 }
 
 /// <summary>Runs workflow models through the public actor contract.</summary>
-public sealed partial class WorkflowActor(IEnumerable<IExecutionModel> models) : IActorType, IActorTerminalDeletionGuard, IActorContributions
+internal sealed partial class WorkflowActor(IEnumerable<IExecutionModel> models) : IActorType, IActorTerminalDeletionGuard, IActorContributions
 {
     public const string ActorType = "workflow";
 

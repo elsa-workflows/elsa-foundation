@@ -1,6 +1,6 @@
 namespace Elsa.Workflows.Engine.Model;
 
-public static partial class TestWf
+internal static partial class TestWf
 {
     public static Trigger EventWait(string name) =>
         new KeyTrigger(EventKey.Of(name), MatchStamp: null, AllowsTestDelivery: true, TracksResumption: false);

@@ -13,13 +13,12 @@ internal static class ContractBoundaryCheck
     private static readonly string[] ImplementationWords =
         ["Partition", "Epoch", "Fence", "Lease", "Position", "NodeRecord", "EngineStore", "TenantColumn", "Sql", "SQL"];
 
-    // Playback positions are actor-relative ranks. The Test Run partition identifies its Runtime persistence scope.
+    // Playback positions are actor-relative ranks.
     private static readonly HashSet<MemberInfo> DomainVocabularyMembers = new[]
     {
         typeof(ActorPlaybackQuery).GetProperty(nameof(ActorPlaybackQuery.Position))!,
         typeof(ActorPlaybackEntry).GetProperty(nameof(ActorPlaybackEntry.Position))!,
-        typeof(ActorPlaybackPage).GetProperty(nameof(ActorPlaybackPage.SelectedPosition))!,
-        typeof(WorkflowTestStart).GetProperty(nameof(WorkflowTestStart.Partition))!
+        typeof(ActorPlaybackPage).GetProperty(nameof(ActorPlaybackPage.SelectedPosition))!
     }.SelectMany(property => property.GetAccessors().Cast<MemberInfo>().Prepend(property)).ToHashSet();
 
     public static int Run()

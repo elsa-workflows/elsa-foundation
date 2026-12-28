@@ -13,7 +13,7 @@ namespace Elsa.Workflows.Engine.Model;
 // ---- inputs --------------------------------------------------------------------------------------------------------
 
 /// <summary>Where an input's value comes from.</summary>
-public abstract record Binding
+internal abstract record Binding
 {
     public static Binding Literal(object? value) => new LiteralBinding(value as JsonNode ?? JsonSerializer.SerializeToNode(value));
     public static Binding Var(string name, string? path = null) => new VariableBinding(name, path);
@@ -30,22 +30,22 @@ public abstract record Binding
     public static implicit operator Binding(bool literal) => Literal(literal);
 }
 
-public sealed record LiteralBinding(JsonNode? Value) : Binding;
+internal sealed record LiteralBinding(JsonNode? Value) : Binding;
 /// <summary>A variable, or a member of it by a dotted path (a workflow input's member is the variable <c>input</c>'s).</summary>
-public sealed record VariableBinding(string Name, string? Path = null) : Binding
+internal sealed record VariableBinding(string Name, string? Path = null) : Binding
 {
     /// <summary>The member picked out of the value read, or null to read it whole.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public MemberRead? Member { get; init; }
 }
 
 /// <summary>A fact of the running instance.</summary>
-public sealed record InstanceBinding(InstanceField Field) : Binding;
+internal sealed record InstanceBinding(InstanceField Field) : Binding;
 
 /// <summary>
 /// The instance's id, or the correlation id Set Correlation Id last set (null until then). A correlation id given when the
 /// instance starts is K10's start path's to carry.
 /// </summary>
-public enum InstanceField { Id, CorrelationId }
+internal enum InstanceField { Id, CorrelationId }
 
 /// <summary>
 /// An expression the host evaluates through its portable evaluator:
@@ -53,7 +53,7 @@ public enum InstanceField { Id, CorrelationId }
 /// runs. A variable the text names is a parameter; <see cref="VariableReads"/> lists the ones it may read by a name
 /// it computes.
 /// </summary>
-public sealed record HostExpressionBinding(string Language, string Text, IReadOnlyList<HostParameter> Parameters, string? ResultType = null, JsonObject? Options = null) : Binding
+internal sealed record HostExpressionBinding(string Language, string Text, IReadOnlyList<HostParameter> Parameters, string? ResultType = null, JsonObject? Options = null) : Binding
 {
     /// <summary>
     /// The variables the expression may read by a name its text does not spell out (<c>variables[key]</c>, or
@@ -67,14 +67,14 @@ public sealed record HostExpressionBinding(string Language, string Text, IReadOn
     public JsonElement? BoundaryResultType { get; init; }
 }
 
-public sealed record HostParameter(string Name, Binding Value);
+internal sealed record HostParameter(string Name, Binding Value);
 
 /// <summary>
 /// One variable a host expression may read by a computed name: the name the script asks for, and either the variable
 /// that serves it, resolved by name where the node runs, or why this host refuses the read. A refused variable faults
 /// the node only when the script reads it.
 /// </summary>
-public sealed record HostVariableRead(string Name, string? Variable, string? Refusal = null);
+internal sealed record HostVariableRead(string Name, string? Variable, string? Refusal = null);
 
 /// <summary>
 /// The workflow state a script node may use (#6792, spec 1264): the variables it may read and write, nearest scope first,
@@ -82,7 +82,7 @@ public sealed record HostVariableRead(string Name, string? Variable, string? Ref
 /// it (a loop's item and index); and whether it may use <c>workflowState</c> (outputs, correlation id, instance name).
 /// </summary>
 /// <remarks>Interim piece of ADR 0101 slice 3 (#6779): the mapper fills it from the node's pinned plans, naming no activity type.</remarks>
-public sealed record ScriptAccess(IReadOnlyList<HostVariableRead> Variables, IReadOnlyList<string> ReadOnly, bool WorkflowState)
+internal sealed record ScriptAccess(IReadOnlyList<HostVariableRead> Variables, IReadOnlyList<string> ReadOnly, bool WorkflowState)
 {
     // Runtime projection of the published may-write metadata. Null permits each writable visible binding.
     internal IReadOnlySet<string>? WriteTargets { get; init; }
@@ -91,13 +91,13 @@ public sealed record ScriptAccess(IReadOnlyList<HostVariableRead> Variables, IRe
     public bool SameAs(ScriptAccess? other) => other is not null && WorkflowState == other.WorkflowState &&
         Variables.SequenceEqual(other.Variables) && ReadOnly.SequenceEqual(other.ReadOnly, StringComparer.Ordinal);
 }
-public sealed record ResultBinding(string Node, string? Path) : Binding
+internal sealed record ResultBinding(string Node, string? Path) : Binding
 {
     /// <summary>The member picked out of the value read, or null to read it whole.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public MemberRead? Member { get; init; }
 }
 internal sealed record SegmentedResultBinding(string Node, IReadOnlyList<string> Segments) : Binding;
-public sealed record ExpressionBinding(string Text) : Binding;
+internal sealed record ExpressionBinding(string Text) : Binding;
 
 // ---- the graph -----------------------------------------------------------------------------------------------------
 
@@ -105,7 +105,7 @@ public sealed record ExpressionBinding(string Text) : Binding;
 /// What a GraphActivity declares, as the old core's pinned descriptor does for a placed reusable activity: its inputs,
 /// its local variables, its outputs and the outcomes it completes with. The body is the boundary's one child.
 /// </summary>
-public sealed record GraphBoundary
+internal sealed record GraphBoundary
 {
     public IReadOnlyList<GraphInput> Inputs { get; init; } = [];
     public IReadOnlyList<GraphVariable> Variables { get; init; } = [];
@@ -123,22 +123,22 @@ public sealed record GraphBoundary
 }
 
 /// <summary>An input of a GraphActivity, bound on its node under its name; unbound, it takes its default, else it is null or, when required, refused.</summary>
-public sealed record GraphInput(string Name, bool Required = false, Binding? Default = null, NativeValueStorage? Storage = null);
+internal sealed record GraphInput(string Name, bool Required = false, Binding? Default = null, NativeValueStorage? Storage = null);
 
 /// <summary>A local variable of a GraphActivity's body, initialized where its inputs are visible.</summary>
-public sealed record GraphVariable(string Name, Binding? Value = null, NativeValueStorage? Storage = null);
+internal sealed record GraphVariable(string Name, Binding? Value = null, NativeValueStorage? Storage = null);
 
 /// <summary>
 /// An output of a GraphActivity: its mapping, read where its inputs and variables are visible when it completes, or, with
 /// none, what a Set Output in its body assigns it. A required one with neither faults the boundary, as on the old core.
 /// </summary>
-public sealed record GraphOutput(string Name, Binding? Value = null, bool Required = false, NativeValueStorage? Storage = null);
+internal sealed record GraphOutput(string Name, Binding? Value = null, bool Required = false, NativeValueStorage? Storage = null);
 
 /// <summary>The value contract pinned on a Set Output assignment in a placed reusable activity.</summary>
-public sealed record GraphOutputAssignment(string TypeAlias, string CollectionKind);
+internal sealed record GraphOutputAssignment(string TypeAlias, string CollectionKind);
 
 /// <summary>The codes of a null bound to a .NET activity's input that does not accept null (spec 1232).</summary>
-public static class NullInputCodes
+internal static class NullInputCodes
 {
     /// <summary>The input refused the null.</summary>
     public const string Refused = "VF-ACT-004";
@@ -147,7 +147,7 @@ public static class NullInputCodes
 }
 
 /// <summary>One node of a definition: an activity type, its input bindings and its children.</summary>
-public sealed class Node(string id, Type type)
+internal sealed class Node(string id, Type type)
 {
     public string Id { get; } = id;
     public Type Type { get; } = type;
@@ -213,7 +213,7 @@ internal sealed record NativeCompositeVariable(JsonNode Declaration, JsonNode? I
 /// <summary>Identifies the exact compiled executable a child starts on.</summary>
 internal sealed record ChildSelection(string ArtifactId, string Definition, string ExecutableSelection);
 
-public sealed class Workflow
+internal sealed class Workflow
 {
     /// <param name="definition">The definition this workflow is a version of (<see cref="Definition"/>); the workflow itself when null.</param>
     public Workflow(string id, Node root, IReadOnlyDictionary<string, JsonNode?>? variables = null, string? definition = null)
@@ -357,7 +357,7 @@ public sealed class Workflow
 }
 
 /// <summary>A definition the Native model's own rules refuse when it is built, naming the node that breaks one.</summary>
-public sealed class NativeDefinitionException(string node, string message) : InvalidOperationException(message)
+internal sealed class NativeDefinitionException(string node, string message) : InvalidOperationException(message)
 {
     public string Node { get; } = node;
 }
@@ -366,7 +366,7 @@ public sealed class NativeDefinitionException(string node, string message) : Inv
 /// The workflows a model runs, by id, in the order they were added. A publishing host adds to it while turns read it, so
 /// every read and write takes its lock, and <see cref="All"/> is a snapshot.
 /// </summary>
-public sealed class WorkflowRegistry
+internal sealed class WorkflowRegistry
 {
     private readonly Dictionary<string, Workflow> _workflows = new(StringComparer.Ordinal);
     private readonly Lock _lock = new();
@@ -400,7 +400,7 @@ public sealed class WorkflowRegistry
 }
 
 /// <param name="Outcomes">The child's selection when it is not just <paramref name="Outcome"/> (<see cref="Transition.Outcomes"/>).</param>
-public sealed record ChildCompleted(string Frame, string Node, string Outcome, JsonNode? Result, string? Tag, IReadOnlyList<string>? Outcomes = null)
+internal sealed record ChildCompleted(string Frame, string Node, string Outcome, JsonNode? Result, string? Tag, IReadOnlyList<string>? Outcomes = null)
 {
     /// <summary>Every outcome the child selected, in order.</summary>
     public IReadOnlyList<string> Selection => Outcomes ?? [Outcome];
@@ -412,11 +412,11 @@ public sealed record ChildCompleted(string Frame, string Node, string Outcome, J
     /// </summary>
     public bool Faulted { get; init; }
 }
-public sealed record ChildFaulted(string Frame, string Node, ActivityFault Fault, string? Tag);
+internal sealed record ChildFaulted(string Frame, string Node, ActivityFault Fault, string? Tag);
 
 /// <summary>A structural activity: it schedules children and decides on their callbacks. A fresh object per callback.
 /// The engine's own two run a reusable activity and every installed container.</summary>
-public abstract class CompositeActivity : ActivityBase
+internal abstract class CompositeActivity : ActivityBase
 {
     private protected CompositeActivity() { }
 

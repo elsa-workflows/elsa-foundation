@@ -7,16 +7,16 @@ namespace Elsa.Workflows.Engine.Model;
 
 /// <summary>An attempt of the activity is not safe to repeat, as an installed activity declares it.</summary>
 [AttributeUsage(AttributeTargets.Class)]
-public sealed class ExternalAttribute : Attribute;
+internal sealed class ExternalAttribute : Attribute;
 
 /// <summary>The activity reads or writes the labels of its run, as an installed activity declares it.</summary>
 [AttributeUsage(AttributeTargets.Class)]
-public sealed class WorkflowStateAttribute : Attribute;
+internal sealed class WorkflowStateAttribute : Attribute;
 
-public readonly record struct Unit;
+internal readonly record struct Unit;
 
 /// <summary>What a test activity knows about its run, and the host services the test gives it.</summary>
-public class TestContext
+internal class TestContext
 {
     internal TestContext(NativeHostedCall call, NativeHttpOptions? http, CancellationToken cancellationToken) =>
         (Call, Http, CancellationToken) = (call, http, cancellationToken);
@@ -35,7 +35,7 @@ public class TestContext
     public INativeStepState? WorkflowState => Call.ActivationWorkflowState;
 }
 
-public sealed class StartContext<TTrigger> : TestContext
+internal sealed class StartContext<TTrigger> : TestContext
 {
     private readonly RegisteredWaitCallback _callback;
     internal StartContext(TestContext context, RegisteredWaitCallback callback) : base(context) => _callback = callback;
@@ -48,7 +48,7 @@ public sealed class StartContext<TTrigger> : TestContext
     }
 }
 
-public sealed class ResumeContext<TState, TTrigger> : TestContext
+internal sealed class ResumeContext<TState, TTrigger> : TestContext
 {
     internal ResumeContext(TestContext context, RegisteredWaitCallback callback) : base(context) =>
         (State, Trigger) = (Values.To<TState>(callback.State)!, Values.To<TTrigger>(callback.Payload)!);
@@ -58,7 +58,7 @@ public sealed class ResumeContext<TState, TTrigger> : TestContext
 }
 
 /// <summary>A step written for the engine's checks. The engine runs it as it runs an activity that a module installs.</summary>
-public abstract class TestActivity
+internal abstract class TestActivity
 {
     private static readonly ConcurrentDictionary<Type, PropertyInfo[]> Inputs = new();
 
@@ -86,7 +86,7 @@ public abstract class TestActivity
     protected static Transition Fault(string code, string message) => new(TransitionKind.Fault, Fault: new ActivityFault(code, message));
 }
 
-public abstract class Activity<TResult> : TestActivity
+internal abstract class Activity<TResult> : TestActivity
 {
     protected abstract ValueTask<Transition> ExecuteAsync(TestContext context);
     internal sealed override ValueTask<Transition> RunAsync(TestContext context) => ExecuteAsync(context);
@@ -95,13 +95,13 @@ public abstract class Activity<TResult> : TestActivity
     protected static Transition Cancel(string reason) => new(TransitionKind.Cancel, Outcome: "Cancelled", Fault: new ActivityFault("cancelled", reason));
 }
 
-public abstract class Activity : Activity<JsonNode?>
+internal abstract class Activity : Activity<JsonNode?>
 {
     protected static Transition Complete(string outcome = "Done") => new(TransitionKind.Complete, null, outcome);
 }
 
 /// <summary>An activity that waits: it suspends with a state and triggers, and a new instance of it resumes.</summary>
-public abstract class StatefulActivity<TResult, TState, TTrigger> : TestActivity
+internal abstract class StatefulActivity<TResult, TState, TTrigger> : TestActivity
 {
     protected abstract ValueTask<Transition> ExecuteAsync(StartContext<TTrigger> context);
     protected abstract ValueTask<Transition> ResumeAsync(ResumeContext<TState, TTrigger> context);
@@ -115,7 +115,7 @@ public abstract class StatefulActivity<TResult, TState, TTrigger> : TestActivity
     protected static Transition Suspend(TState state, params Trigger[] triggers) => new(TransitionKind.Suspend, State: Values.From(state), Triggers: triggers);
 }
 
-public static partial class TestWf
+internal static partial class TestWf
 {
     /// <summary>A node that runs a <see cref="TestActivity"/>, or one of the engine's own steps and containers.</summary>
     public static Node Node<T>(string id, params (string Input, Binding Value)[] inputs) => Bind(Create(id, typeof(T)), inputs);

@@ -3,7 +3,7 @@ using System.Text.Json.Serialization;
 namespace Elsa.Workflows.Engine.Model;
 
 internal sealed record RegisteredWaitReceipt(string Prefix, string EventId);
-public sealed partial class NativeState
+internal sealed partial class NativeState
 {
     [JsonInclude, JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     internal Dictionary<string, RegisteredWaitReceipt>? RegisteredWaitReceipts { get; set; }

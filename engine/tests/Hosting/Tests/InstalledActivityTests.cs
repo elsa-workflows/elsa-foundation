@@ -1245,7 +1245,7 @@ public sealed class InstalledActivityTests
 
     private sealed record UnregisteredEffect : Native.Effect;
 
-    public static TheoryData<string, Native.Transition> InvalidHostAnswers => new()
+    public static TheoryData<string, object> InvalidHostAnswers => new()
     {
         { "hosted.suspend-unsupported", new Native.Transition(Native.TransitionKind.Suspend) },
         { "hosted.transition-invalid", new Native.Transition(Native.TransitionKind.Complete, Outcome: "Found", Effects: [new UnregisteredEffect()]) },
@@ -1255,9 +1255,9 @@ public sealed class InstalledActivityTests
 
     [Theory]
     [MemberData(nameof(InvalidHostAnswers))]
-    public async Task A_host_answer_a_hosted_activity_cannot_give_faults_it(string code, Native.Transition answer)
+    public async Task A_host_answer_a_hosted_activity_cannot_give_faults_it(string code, object answer)
     {
-        var transition = await Execute(new Answer(answer).ExecuteAsync, CancellationToken.None);
+        var transition = await Execute(new Answer((Native.Transition)answer).ExecuteAsync, CancellationToken.None);
 
         Assert.Equal((Native.TransitionKind.Fault, code), (transition.Kind, transition.Fault!.Code));
     }

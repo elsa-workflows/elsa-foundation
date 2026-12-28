@@ -6,7 +6,7 @@ namespace Elsa.Workflows.Engine.Model;
 /// domain is the prototype's constant; in a product it is the sending host's.
 /// </summary>
 [External]
-public sealed class SendEmail : Activity
+internal sealed class SendEmail : Activity
 {
     public const string MessageIdDomain = "workflows.elsa.invalid";
 
@@ -21,7 +21,7 @@ public sealed class SendEmail : Activity
             new OutboundEmail(To, Subject, Body, MessageId(context.EffectKey))))));
 }
 
-public static partial class TestWf
+internal static partial class TestWf
 {
     public static Node Email(string id, Binding to, Binding subject, Binding body) => Node<SendEmail>(id, ("To", to), ("Subject", subject), ("Body", body));
 }

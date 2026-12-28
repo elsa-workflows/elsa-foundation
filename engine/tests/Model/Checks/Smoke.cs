@@ -8,7 +8,7 @@ using static Elsa.Workflows.Engine.Model.TestWf;
 namespace Elsa.Workflows.Engine.Model.Checks;
 
 /// <summary>Every ported activity once, in every mode, and the five HTTP cases, on the in-memory store.</summary>
-public static class Smoke
+internal static class Smoke
 {
     public const string Expected = "one 6 3 1 2 2 child done answer of quotes";
 

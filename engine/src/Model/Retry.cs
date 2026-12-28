@@ -11,19 +11,19 @@ internal sealed record NativeRetry(string Id, string Source, string Incident, st
 }
 internal sealed record NativeRetryReceipt(NativeRetry Request, Frame Source, string Successor, string Resolution = "Retried");
 
-public sealed partial class NativeState
+internal sealed partial class NativeState
 {
     [JsonInclude, JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     internal Dictionary<string, NativeRetryReceipt>? Retries { get; set; }
 }
-public sealed partial class Frame
+internal sealed partial class Frame
 {
     [JsonInclude, JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     internal JsonObject? RecoveryMaterial { get; set; }
     [JsonInclude, JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     internal string? RetrySource { get; set; }
 }
-public sealed partial class Work
+internal sealed partial class Work
 {
     [JsonInclude, JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     internal JsonObject? RecoveryInputs { get; set; }

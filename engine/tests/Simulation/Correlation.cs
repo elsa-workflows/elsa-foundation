@@ -3,13 +3,13 @@ namespace Elsa.Workflows.Engine.Simulation;
 // Correlation as an ordinary instance per key: a model on the engine, with no table, no engine message and no rule of
 // its own. Subscribing and publishing are messages to it. It holds the waits and the events it keeps, and forwards.
 
-public sealed record Wait(string Instance, string Name, StartSpec? Start = null);
+internal sealed record Wait(string Instance, string Name, StartSpec? Start = null);
 
-public sealed record Kept(string Id, string? Payload);
+internal sealed record Kept(string Id, string? Payload);
 
-public sealed record Publish(string Id, string? Payload, int KeepMs);
+internal sealed record Publish(string Id, string? Payload, int KeepMs);
 
-public sealed class CorrelationState
+internal sealed class CorrelationState
 {
     public List<Wait> Waits { get; set; } = [];
     public List<Kept> Events { get; set; } = [];

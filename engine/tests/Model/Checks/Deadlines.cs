@@ -2,7 +2,7 @@ using Elsa.Workflows.Engine.Model;
 
 namespace Elsa.Workflows.Engine.Model.Checks;
 
-public static class Deadlines
+internal static class Deadlines
 {
     public static async Task<int> RunAsync()
     {

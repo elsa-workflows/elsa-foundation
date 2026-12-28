@@ -6,7 +6,7 @@ using Elsa.Actors.Core;
 namespace Elsa.Workflows.Engine.Model.WorkflowActors;
 
 /// <summary>When a recurring start trigger fires: every interval, counted from each occurrence, or at a cron expression's occurrences.</summary>
-public sealed record RecurringSchedule(string Kind, string Value)
+internal sealed record RecurringSchedule(string Kind, string Value)
 {
     public const string Interval = "interval";
     public const string Cron = "cron";
@@ -34,14 +34,14 @@ public sealed record RecurringSchedule(string Kind, string Value)
 }
 
 /// <summary>The host's reading of cron expressions, in UTC.</summary>
-public interface ICronCalendar
+internal interface ICronCalendar
 {
     /// <summary>The first occurrence after <paramref name="after"/>, in Unix milliseconds, or null when there is none; throws for an expression it does not read.</summary>
     long? Next(string expression, long after);
 }
 
 /// <summary>A schedule, its start key, and the revision that set them.</summary>
-public sealed record ScheduleHeader(RecurringSchedule Schedule, string StartKey, long Revision)
+internal sealed record ScheduleHeader(RecurringSchedule Schedule, string StartKey, long Revision)
 {
     /// <summary>The host's immutable publication authority for a managed schedule.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
@@ -57,14 +57,14 @@ public sealed record ScheduleHeader(RecurringSchedule Schedule, string StartKey,
 }
 
 /// <summary>Disarms a managed schedule through this durable control revision.</summary>
-public sealed record ScheduleStop(long Revision);
+internal sealed record ScheduleStop(long Revision);
 
 /// <summary>The immutable offer from one committed managed schedule timer, including its first attempt's deadline.</summary>
-public sealed record ScheduleOccurrence(string Tenant, ActorRef Schedule, long ArmGeneration, string TimerDeliveryId,
+internal sealed record ScheduleOccurrence(string Tenant, ActorRef Schedule, long ArmGeneration, string TimerDeliveryId,
     long DueAtUnixMilliseconds, long OfferUntilUnixMilliseconds, string Authority);
 
 /// <summary>Decides a managed schedule offer using the host's durable publication authority.</summary>
-public interface IScheduleOccurrenceAcceptor
+internal interface IScheduleOccurrenceAcceptor
 {
     /// <summary>
     /// True means the exact offer was accepted, including a replay of a prior acceptance. False is a definitive refusal.
@@ -95,7 +95,7 @@ public interface IScheduleOccurrenceAcceptor
 /// host without a calendar or that the calendar refuses) leaves it idle with the reason in its state.</item>
 /// </list>
 /// </summary>
-public sealed class ScheduleActor : IActorType
+internal sealed class ScheduleActor : IActorType
 {
     public const string ActorType = "elsa.schedule";
     /// <summary>Creates the schedule or applies a newer revision; the payload is the <see cref="ScheduleHeader"/>.</summary>

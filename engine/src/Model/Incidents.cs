@@ -6,7 +6,7 @@ using Contract = Elsa.Actors.Core;
 namespace Elsa.Workflows.Engine.Model;
 
 /// <summary>The incident strategies a published workflow may pin and this model runs (#6727).</summary>
-public enum IncidentStrategy
+internal enum IncidentStrategy
 {
     /// <summary>The faulted activity stays faulted; the run ends faulted, with the first incident's fault, once no scheduled work is left.</summary>
     Fault,
@@ -16,7 +16,7 @@ public enum IncidentStrategy
 
 internal sealed record NativeIntervention(string Id, ActivityFault Fault, string Outcome = "WaitForIntervention", int Version = 1);
 
-public sealed partial class NativeState
+internal sealed partial class NativeState
 {
     [JsonInclude, JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     internal bool InterventionEnabled { get; set; }
@@ -24,7 +24,7 @@ public sealed partial class NativeState
     [JsonInclude, JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     internal ActivityFault? PendingFault { get; set; }
 }
-public sealed partial class Frame
+internal sealed partial class Frame
 {
     [JsonInclude, JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     internal bool SelectiveRetry { get; set; }

@@ -13,7 +13,7 @@ namespace Elsa.Workflows.Engine.Model;
 /// (<see cref="ComputedOutcomeInvalidFaultCode"/>); a name the boundary does not declare faults the boundary.</item>
 /// </list>
 /// </summary>
-public sealed class Complete : Activity
+internal sealed class Complete : Activity
 {
     public const string OutcomeRequiredFaultCode = "activity.graph.complete.outcome-required";
     public const string OutcomeConflictFaultCode = "activity.graph.complete.outcome-conflict";

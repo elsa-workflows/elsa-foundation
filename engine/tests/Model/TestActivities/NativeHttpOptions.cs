@@ -7,7 +7,7 @@ namespace Elsa.Workflows.Engine.Model;
 /// and <c>UseCookies</c> false): a redirect would carry a Connection's headers to a host the partner names, and a cookie
 /// one workflow's partner set would go out with another workflow's request.
 /// </summary>
-public sealed class NativeHttpOptions
+internal sealed class NativeHttpOptions
 {
     /// <summary>The default for <see cref="MaxResponseBytes"/>: 256 KiB.</summary>
     public const int DefaultMaxResponseBytes = 256 * 1_024;
@@ -32,7 +32,7 @@ public sealed class NativeHttpOptions
 }
 
 /// <summary>Masks credential material from the resulting durable activity data for one HTTP attempt.</summary>
-public interface INativeHttpConnectionMask : IDisposable
+internal interface INativeHttpConnectionMask : IDisposable
 {
     string Mask(string value);
 }

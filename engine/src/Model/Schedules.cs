@@ -7,7 +7,7 @@ namespace Elsa.Workflows.Engine.Model;
 /// A recurring start trigger of a registered definition with an interval or a calendar expression. It is keyed by the
 /// definition and node, not by the workflow (the artifact), so a republished definition keeps its schedule actor.
 /// </summary>
-public sealed record NativeSchedule(string Workflow, string Node, string Kind, string Value)
+internal sealed record NativeSchedule(string Workflow, string Node, string Kind, string Value)
 {
     public const string Interval = "interval";
     public const string Cron = "cron";
@@ -29,10 +29,10 @@ public sealed record NativeSchedule(string Workflow, string Node, string Kind, s
 }
 
 /// <summary>A recurring start trigger the model does not accept.</summary>
-public sealed class NativeScheduleException(string message) : ArgumentException(message);
+internal sealed class NativeScheduleException(string message) : ArgumentException(message);
 
 /// <summary>The indexed recurrences of the currently serving publications.</summary>
-public sealed class NativeSchedules
+internal sealed class NativeSchedules
 {
     internal NativeSchedules(IEnumerable<NativeSchedule> schedules)
     {

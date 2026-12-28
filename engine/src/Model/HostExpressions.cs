@@ -7,7 +7,7 @@ namespace Elsa.Workflows.Engine.Model;
 /// An expression for the host to evaluate, as a <see cref="HostExpressionBinding"/> carries it. The result type is the alias
 /// of the type the reading input expects, as the old core's portable evaluator receives it; no handler reads more of it.
 /// </summary>
-public sealed record HostExpression(string Language, string Text, string? ResultType, JsonObject? Options)
+internal sealed record HostExpression(string Language, string Text, string? ResultType, JsonObject? Options)
 {
     /// <summary>The workflow's <see cref="Workflow.UndefinedAsNull"/>, which the host passes to its evaluator.</summary>
     public bool UndefinedAsNull { get; init; }
@@ -26,12 +26,12 @@ public sealed record HostExpression(string Language, string Text, string? Result
 /// synchronously inside a turn, so evaluation is synchronous. A burst opens one session the first time it evaluates a
 /// host expression and disposes it when it ends, so a host can hold what it needs for the turn, such as a service scope.
 /// </summary>
-public interface INativeExpressions
+internal interface INativeExpressions
 {
     INativeExpressionSession Open(CancellationToken cancellationToken);
 }
 
-public interface INativeExpressionSession : IAsyncDisposable
+internal interface INativeExpressionSession : IAsyncDisposable
 {
     /// <summary>
     /// The expression's value. The parameters are resolved, and the variables are those visible where the node runs, by
@@ -43,7 +43,7 @@ public interface INativeExpressionSession : IAsyncDisposable
 }
 
 /// <summary>A host expression that did not evaluate; the burst faults the frame that read it, naming the node and input.</summary>
-public sealed class NativeExpressionException(string message, Exception? inner = null) : Exception(message, inner)
+internal sealed class NativeExpressionException(string message, Exception? inner = null) : Exception(message, inner)
 {
     public string? Input { get; init; }
 
@@ -61,7 +61,7 @@ public sealed class NativeExpressionException(string message, Exception? inner =
 /// commits no fault: it abandons the turn, which rolls back, and the runtime faults the actor with this reason and keeps
 /// the turn's messages, as for any turn that throws, so Recover runs the turn again once the host is back.
 /// </summary>
-public sealed class NativeExpressionsUnavailableException(string message, Exception? inner = null) : Exception(message, inner);
+internal sealed class NativeExpressionsUnavailableException(string message, Exception? inner = null) : Exception(message, inner);
 
 internal sealed partial class Burst
 {

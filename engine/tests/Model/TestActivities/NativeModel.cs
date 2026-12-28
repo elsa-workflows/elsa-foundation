@@ -4,7 +4,7 @@ using Contract = Elsa.Workflows.Engine.Core;
 namespace Elsa.Workflows.Engine.Model;
 
 /// <summary>External effect observed by the original prototype runner.</summary>
-public sealed record OutboundSending(InstanceInfo Instance, string Frame, string Node, string IterationPath, int Attempt, string EffectKey, OutboundEffect Effect);
+internal sealed record OutboundSending(InstanceInfo Instance, string Frame, string Node, string IterationPath, int Attempt, string EffectKey, OutboundEffect Effect);
 
 internal sealed class NativeOptions : NativeExecutionOptions
 {

@@ -6,7 +6,7 @@ using static Elsa.Workflows.Engine.Model.TestWf;
 namespace Elsa.Workflows.Engine.Model.Checks;
 
 /// <summary>The third review round's variants (set one): attacks on the join firing ordinal. A = e1 alone then e2 (the lost turn and its successor); B = e1 and e2 in one turn (the replay over the longer inbox).</summary>
-public static class JoinVariantChecks
+internal static class JoinVariantChecks
 {
     private sealed record Sending(string Node, string Frame, string Path, int Attempt, string Key, string Body);
 

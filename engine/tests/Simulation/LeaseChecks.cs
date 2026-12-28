@@ -811,7 +811,7 @@ internal static class LeaseChecks
 }
 
 // Delay a successful commit's response, after the inner store has actually committed.
-public sealed class DelayedCommit(IWorkerStore inner) : IWorkerStore
+internal sealed class DelayedCommit(IWorkerStore inner) : IWorkerStore
 {
     public Func<long>? FoundationClock => inner.FoundationClock;
     public bool SupportsCascadePages => inner.SupportsCascadePages;
@@ -923,7 +923,7 @@ public sealed class DelayedCommit(IWorkerStore inner) : IWorkerStore
 }
 
 // A deterministic scheduler which does not execute a queued body until the witness releases it.
-public sealed class HeldScheduler : TaskScheduler
+internal sealed class HeldScheduler : TaskScheduler
 {
     private readonly Queue<Task> _tasks = new();
     public int Count => _tasks.Count;
@@ -933,7 +933,7 @@ public sealed class HeldScheduler : TaskScheduler
     public void RunAll() { while (_tasks.TryDequeue(out var task)) TryExecuteTask(task); }
 }
 
-public sealed class HistoryState { public int Count { get; set; } public bool Again { get; set; } }
+internal sealed class HistoryState { public int Count { get; set; } public bool Again { get; set; } }
 internal sealed class HistoryProbe : Model<HistoryState>
 {
     public override string Key => "history-probe";

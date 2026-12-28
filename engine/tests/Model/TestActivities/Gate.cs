@@ -3,7 +3,7 @@ using System.Text.Json.Nodes;
 namespace Elsa.Workflows.Engine.Model;
 
 /// <summary>A step that waits until a check opens it with a <see cref="NativeKinds.Resume"/> message. Its result is the value that the check sends.</summary>
-public sealed class Gate : StatefulActivity<JsonNode?, string, JsonNode?>
+internal sealed class Gate : StatefulActivity<JsonNode?, string, JsonNode?>
 {
     protected override ValueTask<Transition> ExecuteAsync(StartContext<JsonNode?> context) =>
         new(Suspend(context.NodeId, TestWf.EventWait(Event(context.NodeId))));

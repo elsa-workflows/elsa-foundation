@@ -5,7 +5,7 @@ using Elsa.Workflows.Engine.Core;
 namespace Elsa.Workflows.Engine.Model.WorkflowActors;
 
 /// <summary>Workflow admission and operator operations through the public foundation contract.</summary>
-public sealed class WorkflowRuntime(IIngress ingress, IActorReads reads)
+internal sealed class WorkflowRuntime(IIngress ingress, IActorReads reads)
 {
     /// <summary>Starts a workflow. A repeated <paramref name="operationId"/> answers with the first run.</summary>
     /// <param name="callerKey">Reuses one name for one run at a time. The database stores refuse it.</param>
