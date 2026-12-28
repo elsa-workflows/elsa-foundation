@@ -1,6 +1,5 @@
 using System.Threading.Channels;
 using ActorCore = Elsa.Actors.Core;
-using Contract = Elsa.Workflows.Engine.Core;
 
 namespace Elsa.Workflows.Engine.Durable;
 
@@ -118,7 +117,7 @@ internal sealed class HeldRootRequests : IReplyTransport
         }
     }
 
-    internal async ValueTask<ActorCore.Reply> RequestAsync(Contract.BoundScope scope, ActorCore.Target target,
+    internal async ValueTask<ActorCore.Reply> RequestAsync(ActorCore.BoundScope scope, ActorCore.Target target,
         string id, string kind, string? payload, ActorCore.AddOptions? add, ActorCore.RequestOptions request, CancellationToken stop)
     {
         ArgumentNullException.ThrowIfNull(scope);
@@ -191,7 +190,7 @@ internal sealed class HeldRootRequests : IReplyTransport
             actor is { } targetActor ? admission.ReadStatusAsync(scope.Tenant, targetActor.Id, token) : ValueTask.FromResult<ActorCore.ActorStatus?>(null);
     }
 
-    internal async ValueTask<ActorCore.Reply> RequestOperatorAsync(Contract.BoundScope scope, string id,
+    internal async ValueTask<ActorCore.Reply> RequestOperatorAsync(ActorCore.BoundScope scope, string id,
         ActorCore.RequestOptions request, TimeSpan? keepFor, Func<HeldRootRequest, CancellationToken, Task<ActorCore.Admission?>> issue,
         Func<CancellationToken, ValueTask<ActorCore.ActorStatus?>> observeStatus, CancellationToken stop)
     {
@@ -221,11 +220,11 @@ internal sealed class HeldRootRequests : IReplyTransport
             admitted ? observeStatus(token) : ValueTask.FromResult<ActorCore.ActorStatus?>(null);
     }
 
-    internal ValueTask<ActorCore.Reply> HoldInlineStartAsync(Contract.BoundScope scope, string id, long deadline,
+    internal ValueTask<ActorCore.Reply> HoldInlineStartAsync(ActorCore.BoundScope scope, string id, long deadline,
         Func<HeldRootRequest, CancellationToken, Task<ActorCore.Reply?>> issue, CancellationToken token) =>
         HoldAsync(scope, id, new(null, deadline), null, issue, _ => ValueTask.FromResult<ActorCore.ActorStatus?>(null), token);
 
-    private async ValueTask<ActorCore.Reply> HoldAsync(Contract.BoundScope scope, string id, ActorCore.RequestOptions request,
+    private async ValueTask<ActorCore.Reply> HoldAsync(ActorCore.BoundScope scope, string id, ActorCore.RequestOptions request,
         TimeSpan? keepFor, Func<HeldRootRequest, CancellationToken, Task<ActorCore.Reply?>> issue,
         Func<CancellationToken, ValueTask<ActorCore.ActorStatus?>> readStatus, CancellationToken stop)
     {

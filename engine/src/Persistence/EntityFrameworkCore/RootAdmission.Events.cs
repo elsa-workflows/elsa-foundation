@@ -1,6 +1,5 @@
 using Elsa.Workflows.Engine.Actors;
 using ActorCore = Elsa.Actors.Core;
-using Contract = Elsa.Workflows.Engine.Core;
 
 namespace Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 
@@ -37,7 +36,7 @@ internal sealed partial class RootAdmission
 
     /// <summary>Delivers events to the waits that an external source prepared for them.</summary>
     /// <param name="reserved">An attempt that the caller of this method already began.</param>
-    internal async Task<PreparedWaitReceipt> DeliverPreparedWaitsAsync(Contract.BoundScope scope, string operation, string sourceDigest,
+    internal async Task<PreparedWaitReceipt> DeliverPreparedWaitsAsync(ActorCore.BoundScope scope, string operation, string sourceDigest,
         IReadOnlyList<PreparedWaitDelivery> deliveries, bool allowNew, CancellationToken token, RootAdmissionPressure.Attempt? reserved = null)
     {
         if (scope.IsHostIsolated) throw new ArgumentException("A prepared external wait source requires an ordinary tenant.", nameof(scope));
@@ -87,7 +86,7 @@ internal sealed partial class RootAdmission
     }
 
     /// <summary>The events that workflows of <paramref name="scope"/> published for the host to pass on.</summary>
-    internal IAuthoredStandaloneEventOutbox BindAuthoredStandaloneEvents(Contract.BoundScope scope) => new BoundAuthoredStandaloneEventOutbox(
+    internal IAuthoredStandaloneEventOutbox BindAuthoredStandaloneEvents(ActorCore.BoundScope scope) => new BoundAuthoredStandaloneEventOutbox(
         (after, token) => _background.RunAsync((store, ct) => RootAuthoredStandaloneEvents.ReadAsync(store.Db, scope, after, ct), token, readOnly: true),
         (occurrence, fingerprint, token) => _background.RunAsync((store, ct) =>
             RootAuthoredStandaloneEvents.AcknowledgeAsync(store.Db, scope, occurrence, fingerprint, ct), token));

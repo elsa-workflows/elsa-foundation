@@ -349,7 +349,7 @@ internal static partial class ContractActorWorkload
         private readonly WithdrawalActor _type;
         private readonly int _jobs;
         internal ContractWorkload.InMemoryDriver Driver { get; }
-        internal Contract.BoundScope Scope { get; } = ContractScopes.Bind("job-trial");
+        internal ActorCore.BoundScope Scope { get; } = ContractScopes.Bind("job-trial");
         internal ActorCore.ActorRef Job { get; private set; }
         internal ActorCore.ActorRef ControlTarget { get; private set; }
         internal List<WorkAttempt> Attempts => _type.Attempts;

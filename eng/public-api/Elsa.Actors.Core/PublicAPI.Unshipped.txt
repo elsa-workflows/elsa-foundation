@@ -101,6 +101,9 @@ Elsa.Actors.Core.AdmissionOutcome
 Elsa.Actors.Core.AdmissionOutcome.Accepted = 0 -> Elsa.Actors.Core.AdmissionOutcome
 Elsa.Actors.Core.AdmissionOutcome.Duplicate = 1 -> Elsa.Actors.Core.AdmissionOutcome
 Elsa.Actors.Core.AdmissionOutcome.Refused = 2 -> Elsa.Actors.Core.AdmissionOutcome
+Elsa.Actors.Core.BoundScope
+Elsa.Actors.Core.BoundScope.IsHostIsolated.get -> bool
+Elsa.Actors.Core.BoundScope.Tenant.get -> string!
 Elsa.Actors.Core.ChildFinished
 Elsa.Actors.Core.ChildFinished.<Clone>$() -> Elsa.Actors.Core.ChildFinished!
 Elsa.Actors.Core.ChildFinished.Child.get -> Elsa.Actors.Core.ActorRef
@@ -177,6 +180,9 @@ Elsa.Actors.Core.IActorType.TerminalGrowth(Elsa.Actors.Core.ActorHeader! header,
 Elsa.Actors.Core.IActorType.TurnAsync(Elsa.Actors.Core.IActorTurn! turn, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask
 Elsa.Actors.Core.IActorType.Type.get -> string!
 Elsa.Actors.Core.IActorType.Withholds(Elsa.Actors.Core.ActorHeader! header) -> bool
+Elsa.Actors.Core.IIngress
+Elsa.Actors.Core.IIngress.RequestAsync(Elsa.Actors.Core.BoundScope! scope, Elsa.Actors.Core.Target! target, string! id, string! kind, string? payload, Elsa.Actors.Core.AddOptions? add, Elsa.Actors.Core.RequestOptions! request, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Actors.Core.Reply!>
+Elsa.Actors.Core.IIngress.SendAsync(Elsa.Actors.Core.BoundScope! scope, Elsa.Actors.Core.Target! target, string! id, string! kind, string? payload = null, Elsa.Actors.Core.AddOptions? options = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Actors.Core.Admission!>
 Elsa.Actors.Core.IJob
 Elsa.Actors.Core.IJob.Actor.get -> Elsa.Actors.Core.ActorRef
 Elsa.Actors.Core.IJob.Arguments.get -> string?

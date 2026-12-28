@@ -136,10 +136,10 @@ internal static partial class SqliteHostLifetimeChecks
             Require(host.LastError is null, "the SQLite read fixture owner stops cleanly");
             return 0;
 
-            async Task<ActorCore.ActorRef> AdmitAsync(Contract.BoundScope scope, string id, string definition) => (await ingress.SendAsync(scope,
+            async Task<ActorCore.ActorRef> AdmitAsync(ActorCore.BoundScope scope, string id, string definition) => (await ingress.SendAsync(scope,
                 new ActorCore.Target.Start(new(ActorReadsKind, definition)), id, ActorCore.Kinds.Start, cancellationToken: token)).Actor!.Value;
 
-            async Task<List<Contract.ActorView>> ListAsync(Contract.BoundScope scope, Contract.ActorQuery query)
+            async Task<List<Contract.ActorView>> ListAsync(ActorCore.BoundScope scope, Contract.ActorQuery query)
             {
                 var items = new List<Contract.ActorView>();
                 Contract.PageToken? after = null;

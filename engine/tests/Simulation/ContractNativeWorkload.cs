@@ -181,7 +181,7 @@ internal static class ContractNativeWorkload
         }
     }
 
-    private static async Task CheckChildren(ContractWorkload.IDriver driver, Contract.BoundScope scope, ActorCore.ActorRef parent, List<string> entries)
+    private static async Task CheckChildren(ContractWorkload.IDriver driver, ActorCore.BoundScope scope, ActorCore.ActorRef parent, List<string> entries)
     {
         var attached = entries.Where(entry => entry.StartsWith("s:", StringComparison.Ordinal)).Select(entry => entry.Split(':', 3)[2]).ToArray();
         var detached = entries.Where(entry => entry.StartsWith("d:", StringComparison.Ordinal)).Select(entry => entry.Split(':', 3)[2]).ToArray();
@@ -232,7 +232,7 @@ internal static class ContractNativeWorkload
                 $"{run.Workflow} {node} did not use {count} stable effect key(s)");
     }
 
-    private static async Task<List<string>> ReadJournal(Contract.IActorReads reads, Contract.BoundScope scope, ActorCore.ActorRef actor)
+    private static async Task<List<string>> ReadJournal(Contract.IActorReads reads, ActorCore.BoundScope scope, ActorCore.ActorRef actor)
     {
         var entries = new List<string>();
         Contract.PageToken? token = null;

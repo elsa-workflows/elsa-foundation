@@ -1,7 +1,6 @@
 using Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 using Elsa.Workflows.Engine.Actors;
 using ActorCore = Elsa.Actors.Core;
-using Contract = Elsa.Workflows.Engine.Core;
 
 namespace Elsa.Workflows.Engine.Persistence.Sqlite;
 
@@ -9,9 +8,9 @@ public sealed partial class SqliteEmbeddedFoundation
 {
 
     /// <summary>Binds trusted Event registration and relay to the selected file and tenant.</summary>
-    public IEventStartAdmissions BindEventStarts(Contract.BoundScope scope) => new BoundEventStarts(EventStarts, scope);
+    public IEventStartAdmissions BindEventStarts(ActorCore.BoundScope scope) => new BoundEventStarts(EventStarts, scope);
 
-    private sealed class BoundEventStarts(SqliteEmbeddedHosting.SqliteDirectRequests requests, Contract.BoundScope scope) : IOrderedEventStartAdmissions
+    private sealed class BoundEventStarts(SqliteEmbeddedHosting.SqliteDirectRequests requests, ActorCore.BoundScope scope) : IOrderedEventStartAdmissions
     {
         public Task<EventRegistrationResult> ApplyAsync(string slot, long revision, IReadOnlyList<EventStartRegistration> registrations, CancellationToken cancellationToken) =>
             requests.ApplyEventStartsAsync(scope, slot, revision, registrations, cancellationToken);

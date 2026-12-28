@@ -4,7 +4,6 @@ using Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 using Elsa.Workflows.Engine.Partitions;
 using Microsoft.EntityFrameworkCore;
 using ActorCore = Elsa.Actors.Core;
-using Contract = Elsa.Workflows.Engine.Core;
 
 namespace Elsa.Workflows.Engine.Model.Checks;
 
@@ -13,11 +12,11 @@ internal static class ChildBirthProofChecks
     private sealed record Birth(string Actor, string Fingerprint);
     internal sealed record Ticket(ActorCore.ActorRef Reference, string Issuance, FoundationChildIssuance Body, byte[] FixtureKey)
     {
-        internal Task<FoundationChildBirthProof> ConfirmAsync(Func<EngineDb> open, Contract.BoundScope scope, CancellationToken token) =>
+        internal Task<FoundationChildBirthProof> ConfirmAsync(Func<EngineDb> open, ActorCore.BoundScope scope, CancellationToken token) =>
             EfStore.ConfirmRootChildBirthAsync(open, scope, Reference, Issuance, token).AsTask();
     }
 
-    internal static async Task<Ticket> ReadBirthAsync(Func<EngineDb> open, Contract.BoundScope scope, ActorCore.ActorRef parent,
+    internal static async Task<Ticket> ReadBirthAsync(Func<EngineDb> open, ActorCore.BoundScope scope, ActorCore.ActorRef parent,
         ActorCore.ActorRef child, long parentRevision, CancellationToken token)
     {
         await using var db = open();
@@ -66,7 +65,7 @@ internal static class ChildBirthProofChecks
         return new(child, FoundationChildIssuance.Issue(key, body, new PartitionFence(fence.Partition, fence.Epoch, 0)), body, key);
     }
 
-    private static Task<Birth> ReadAsync(EngineDb db, Contract.BoundScope scope, ActorCore.ActorRef actor, CancellationToken token) =>
+    private static Task<Birth> ReadAsync(EngineDb db, ActorCore.BoundScope scope, ActorCore.ActorRef actor, CancellationToken token) =>
         db.Database.SqlQuery<Birth>($"""
             SELECT "Actor", "Fingerprint" FROM "elsa_engine_root"
             WHERE "Tenant" = {scope.Tenant} AND "Reference" = {actor.Id} AND "Creation" = 1

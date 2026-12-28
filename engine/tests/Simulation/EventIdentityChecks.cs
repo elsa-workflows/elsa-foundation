@@ -3,7 +3,6 @@ using System.Text.Json.Nodes;
 using Elsa.Workflows.Engine.Persistence.InMemory.Testing;
 using Elsa.Workflows.Engine.Model;
 using ActorCore = Elsa.Actors.Core;
-using Contract = Elsa.Workflows.Engine.Core;
 
 namespace Elsa.Workflows.Engine.Simulation;
 
@@ -866,7 +865,7 @@ internal static class EventIdentityChecks
     private static Worker Owner(string node, InMemoryStore store, Probe probe) =>
         new(node, 0, store, new ActorAdapter(store, probe), new WorkerOptions { Monotonic = () => 0 });
 
-    private static List<Observation> Observed(InMemoryStore store, Contract.BoundScope scope, ActorCore.ActorRef actor) =>
+    private static List<Observation> Observed(InMemoryStore store, ActorCore.BoundScope scope, ActorCore.ActorRef actor) =>
         Json.Read<List<Observation>>(store.ReadFoundationActor(scope.Tenant, actor.Id).Actor!.Row.State);
 
     private static async Task Pump(IScopeActivation activation)

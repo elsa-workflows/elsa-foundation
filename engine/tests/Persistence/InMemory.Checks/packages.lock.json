@@ -22,6 +22,12 @@
       "elsa.actors.core": {
         "type": "Project"
       },
+      "elsa.actors.testing": {
+        "type": "Project",
+        "dependencies": {
+          "Elsa.Actors.Core": "[4.0.0-dev, )"
+        }
+      },
       "elsa.workflows.engine": {
         "type": "Project",
         "dependencies": {
@@ -52,6 +58,7 @@
       "elsa.workflows.engine.testing": {
         "type": "Project",
         "dependencies": {
+          "Elsa.Actors.Testing": "[1.0.0, )",
           "Elsa.Workflows.Engine": "[4.0.0-dev, )",
           "Elsa.Workflows.Engine.Core": "[4.0.0-dev, )"
         }

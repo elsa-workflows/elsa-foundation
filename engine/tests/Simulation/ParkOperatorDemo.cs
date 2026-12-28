@@ -17,7 +17,7 @@ internal static class ParkOperatorDemo
         await using var owner = await new DurableHost([worker]).ActivateAsync(0)
             ?? throw new InvalidOperationException("Could not activate the demo partition.");
         var scope = ContractScopes.Bind("approvals");
-        Contract.IIngress ingress = new InMemoryIngress(store, new Requests(worker.Node), worker.Node,
+        ActorCore.IIngress ingress = new InMemoryIngress(store, new Requests(worker.Node), worker.Node,
             (requested, kind) => requested.Tenant == scope.Tenant && kind is ActorCore.Kinds.Recover or ActorCore.Kinds.Discard);
         Contract.IActorReads reads = new ActorList(store, 1);
 

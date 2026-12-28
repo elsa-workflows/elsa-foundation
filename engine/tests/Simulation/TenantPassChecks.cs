@@ -1,6 +1,5 @@
 using Elsa.Workflows.Engine.Persistence.InMemory.Testing;
 using ActorCore = Elsa.Actors.Core;
-using Contract = Elsa.Workflows.Engine.Core;
 
 namespace Elsa.Workflows.Engine.Simulation;
 
@@ -67,7 +66,7 @@ internal static class TenantPassChecks
                 return (await new DurableHost([new Worker(node, 0, backend, type, options)]).ActivateAsync(0))!;
             }
 
-            async Task<ActorCore.ActorRef> Start(Contract.BoundScope scope, string key)
+            async Task<ActorCore.ActorRef> Start(ActorCore.BoundScope scope, string key)
             {
                 var receipt = await ingress.SendAsync(scope, new ActorCore.Target.Key(key, new(probe.Type, "test")),
                     "birth", ActorCore.Kinds.Start);

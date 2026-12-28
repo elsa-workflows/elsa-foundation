@@ -30,10 +30,10 @@ internal static class ContractHttpWorkload
     private sealed class Schedule
     {
         private const string ReceivingNode = "request-edge";
-        private readonly Contract.BoundScope _scope = ContractScopes.Bind("request-workload");
+        private readonly ActorCore.BoundScope _scope = ContractScopes.Bind("request-workload");
         private readonly Requests _requests = new(ReceivingNode);
         private readonly InMemoryStore _store;
-        private readonly Contract.IIngress _ingress;
+        private readonly ActorCore.IIngress _ingress;
         private readonly Contract.IActorReads _reads;
         private readonly ReplySink _transport;
         private readonly Workflow _workflows;
@@ -151,7 +151,7 @@ internal static class ContractHttpWorkload
         private static ActorCore.StartSpec Spec(string mode) => Workflow.Start(new("contract-http", "request", Json.Write(new HttpInput(mode))));
     }
 
-    private sealed class ReplySink(Requests requests, Contract.IActorReads reads, Contract.BoundScope scope) : IReplyTransport
+    private sealed class ReplySink(Requests requests, Contract.IActorReads reads, ActorCore.BoundScope scope) : IReplyTransport
     {
         internal List<(Answer Value, bool Committed)> Delivered { get; } = [];
 

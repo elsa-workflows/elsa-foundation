@@ -3,7 +3,6 @@ using System.Text.Json.Nodes;
 using Elsa.Workflows.Engine.Persistence.InMemory.Testing;
 using Elsa.Workflows.Engine.Model;
 using ActorCore = Elsa.Actors.Core;
-using Contract = Elsa.Workflows.Engine.Core;
 
 namespace Elsa.Workflows.Engine.Simulation;
 
@@ -49,7 +48,7 @@ internal static class JobResultSizeChecks
         var worker = new Worker("job-result-size", 0, store, new ActorAdapter(store, actor),
             new WorkerOptions { Monotonic = () => 0, Flaws = flaws });
         var scope = ContractScopes.Bind("sizes");
-        Contract.IIngress edge = new InMemoryIngress(store, requests, "job-result-size", (selected, _) => selected == scope);
+        ActorCore.IIngress edge = new InMemoryIngress(store, requests, "job-result-size", (selected, _) => selected == scope);
         var started = await edge.SendAsync(scope, new ActorCore.Target.Start(new(actor.Type, "running", null)), "start", ActorCore.Kinds.Start);
         var target = new ActorCore.Target.Ref(started.Actor!.Value);
         await using var owner = (await new DurableHost([worker]).ActivateAsync(0))!;

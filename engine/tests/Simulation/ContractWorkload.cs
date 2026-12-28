@@ -44,9 +44,9 @@ internal static class ContractWorkload
     private sealed record Receipt(string Token, string Kind, long At);
     private sealed record Expected(string Kind, long Due);
 
-    private sealed class Subject(Contract.BoundScope scope, string callerKey, ActorCore.ActorRef reference)
+    private sealed class Subject(ActorCore.BoundScope scope, string callerKey, ActorCore.ActorRef reference)
     {
-        public Contract.BoundScope Scope { get; } = scope;
+        public ActorCore.BoundScope Scope { get; } = scope;
         public string CallerKey { get; } = callerKey;
         public ActorCore.ActorRef Reference { get; } = reference;
         public readonly Dictionary<string, Expected> Expected = new(StringComparer.Ordinal);
@@ -56,11 +56,11 @@ internal static class ContractWorkload
     // The schedule and its oracle run over these public surfaces. Each foundation plugs in its own clock and fault controls.
     internal interface IDriver : IAsyncDisposable
     {
-        Contract.IIngress Ingress { get; }
+        ActorCore.IIngress Ingress { get; }
         Contract.IActorReads Reads { get; }
         long Now { get; }
         void Advance(long milliseconds);
-        Task Start(IReadOnlyList<(Contract.BoundScope Scope, ActorCore.ActorRef Ref)> actors);
+        Task Start(IReadOnlyList<(ActorCore.BoundScope Scope, ActorCore.ActorRef Ref)> actors);
         Task Pass(int count);
         Task TakeOver();
         Task LoseTurnCommit(bool landed);
@@ -175,7 +175,7 @@ internal static class ContractWorkload
             if (!due.HasValue) subject.Credits.Add(token);
         }
 
-        private async Task Publish(Contract.BoundScope scope)
+        private async Task Publish(ActorCore.BoundScope scope)
         {
             var token = Next();
             var target = new ActorCore.Target.Event(Signal);
@@ -296,7 +296,7 @@ internal static class ContractWorkload
         private bool? _loseAt;
 
         internal InMemoryDriver(int partitions, Flaw flaws, ActorCore.IActorType type,
-            int maxAttempts = 10, Func<Contract.BoundScope, string, bool>? authorizeOperator = null,
+            int maxAttempts = 10, Func<ActorCore.BoundScope, string, bool>? authorizeOperator = null,
             Func<InstanceRow, bool>? refuses = null, Action<CommitBatch, bool>? observeCommit = null, int trialGroup = 1,
             bool mixedTypes = false, IReadOnlyList<ActorCore.IActorType>? alsoTypes = null)
         {
@@ -325,7 +325,7 @@ internal static class ContractWorkload
             };
         }
 
-        public Contract.IIngress Ingress { get; }
+        public ActorCore.IIngress Ingress { get; }
         public Contract.IActorReads Reads { get; }
         public long Now { get; private set; } = Initial;
 
@@ -338,7 +338,7 @@ internal static class ContractWorkload
                 if (_placementOwners.TryAdd(partition, 0)) await Take(partition, 0);
         }
 
-        public async Task Start(IReadOnlyList<(Contract.BoundScope Scope, ActorCore.ActorRef Ref)> actors)
+        public async Task Start(IReadOnlyList<(ActorCore.BoundScope Scope, ActorCore.ActorRef Ref)> actors)
         {
             foreach (var partition in Placements(actors))
                 if (_placementOwners.TryAdd(partition, 0)) await Take(partition, 0);
@@ -357,7 +357,7 @@ internal static class ContractWorkload
         }
 
         // Exercise independent parent and child owners. Co-located children stay where their parent already runs.
-        internal async Task<int> StartElsewhere(IReadOnlyList<(Contract.BoundScope Scope, ActorCore.ActorRef Ref)> actors)
+        internal async Task<int> StartElsewhere(IReadOnlyList<(ActorCore.BoundScope Scope, ActorCore.ActorRef Ref)> actors)
         {
             var placements = Placements(actors);
             foreach (var partition in placements)
@@ -365,10 +365,10 @@ internal static class ContractWorkload
             return placements.Count(partition => _placementOwners[partition] == 1);
         }
 
-        internal bool OnSeparatePartitions(IReadOnlyList<(Contract.BoundScope Scope, ActorCore.ActorRef Ref)> actors) =>
+        internal bool OnSeparatePartitions(IReadOnlyList<(ActorCore.BoundScope Scope, ActorCore.ActorRef Ref)> actors) =>
             Placements(actors).Length == actors.Count;
 
-        private int[] Placements(IReadOnlyList<(Contract.BoundScope Scope, ActorCore.ActorRef Ref)> actors) =>
+        private int[] Placements(IReadOnlyList<(ActorCore.BoundScope Scope, ActorCore.ActorRef Ref)> actors) =>
             actors.Select(actor => _store.FoundationTarget(actor.Scope.Tenant, actor.Ref.Id) ??
                     throw new InvalidOperationException("the issued ref has no committed scope binding"))
                 .Select(address => new InstanceRef(address.Id).Partition)

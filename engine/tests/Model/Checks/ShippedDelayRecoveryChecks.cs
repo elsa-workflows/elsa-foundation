@@ -67,9 +67,9 @@ internal static class ShippedDelayRecoveryChecks
             else await ProductStore.InstallSqliteAsync(path, PublicActor.ActorType, token);
 
             var scope = EmbeddedTenant.Bind("shipped-delay");
-            bool Authorize(Contract.BoundScope caller, ActorCore.ActorRef _, string kind) =>
+            bool Authorize(ActorCore.BoundScope caller, ActorCore.ActorRef _, string kind) =>
                 ReferenceEquals(caller, scope) && kind is ActorCore.Kinds.Recover or ActorCore.Kinds.Terminate or ActorCore.Kinds.Delete;
-            Contract.IIngress ingress;
+            ActorCore.IIngress ingress;
             Contract.IActorReads reads;
             if (server)
             {

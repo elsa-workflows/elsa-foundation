@@ -16,7 +16,6 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
 using ActorCore = Elsa.Actors.Core;
-using Contract = Elsa.Workflows.Engine.Core;
 
 namespace Elsa.Workflows.Engine.Hosting.Testing;
 
@@ -59,7 +58,7 @@ public sealed class ShippedHttp
     }
 
     /// <summary>Maps the module's workflow endpoint, which sends to <paramref name="ingress"/> as <paramref name="tenant"/>.</summary>
-    public void Map(WebApplication app, Contract.BoundScope tenant, Contract.IIngress ingress)
+    public void Map(WebApplication app, ActorCore.BoundScope tenant, ActorCore.IIngress ingress)
     {
         _events.Connect(tenant, ingress);
         var workflows = WorkflowEndpoint(_module, _services);
@@ -101,9 +100,9 @@ public sealed class ShippedHttp
     /// <summary>Sends the module's requests to an ingress as the engine shell does, without a publication to protect.</summary>
     private sealed class ServedEvents(ShippedHttp http) : IWorkflowEvents
     {
-        private (Contract.BoundScope Tenant, Contract.IIngress Ingress)? _target;
+        private (ActorCore.BoundScope Tenant, ActorCore.IIngress Ingress)? _target;
 
-        internal void Connect(Contract.BoundScope tenant, Contract.IIngress ingress) => _target = (tenant, ingress);
+        internal void Connect(ActorCore.BoundScope tenant, ActorCore.IIngress ingress) => _target = (tenant, ingress);
 
         public ValueTask PublishAsync(string key, JsonElement? payload, PublishOptions options, CancellationToken cancellationToken) =>
             throw new NotSupportedException("The HTTP module only sends requests.");

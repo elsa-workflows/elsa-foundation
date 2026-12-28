@@ -19,7 +19,7 @@ internal static partial class NativeHttpEdgeChecks
         const long now = 1_703_400_000_000;
         const string receiver = "tenant-edge";
         const string ownerNode = "tenant-owner";
-        var scopes = new Dictionary<string, Contract.BoundScope>(StringComparer.OrdinalIgnoreCase)
+        var scopes = new Dictionary<string, ActorCore.BoundScope>(StringComparer.OrdinalIgnoreCase)
         {
             ["blue.fixture"] = ContractScopes.Bind("blue"),
             ["red.fixture"] = ContractScopes.Bind("red")

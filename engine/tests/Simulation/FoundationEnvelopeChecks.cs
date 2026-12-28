@@ -13,7 +13,7 @@ internal static class FoundationEnvelopeChecks
         const long now = 1_701_300_000_000;
         var store = new InMemoryStore(1, () => now);
         var scope = ContractScopes.Bind("acme");
-        Contract.IIngress ingress = new InMemoryIngress(store, new Requests("turn-cap"), "turn-cap");
+        ActorCore.IIngress ingress = new InMemoryIngress(store, new Requests("turn-cap"), "turn-cap");
         Contract.IActorReads reads = new ActorList(store, 2);
         var model = new Probe();
         var worker = new Worker("turn-cap", 0, store, new ActorAdapter(store, model), new WorkerOptions { Monotonic = () => 0 });
@@ -115,7 +115,7 @@ internal static class FoundationEnvelopeChecks
         var hugeNamedActor = new TerminalProbe(maxState, growth, fullHeader, hugeType);
         var store = new InMemoryStore(1, () => now);
         var scope = ContractScopes.Bind("acme");
-        Contract.IIngress ingress = new InMemoryIngress(store, new Requests("terminal-reserve"), "terminal-reserve",
+        ActorCore.IIngress ingress = new InMemoryIngress(store, new Requests("terminal-reserve"), "terminal-reserve",
             (bound, kind) => bound == scope && kind == ActorCore.Kinds.Terminate);
         Contract.IActorReads reads = new ActorList(store, 16);
         var router = new ActorTypeRouter(new ActorAdapter(store, model), new Dictionary<string, IActorType>

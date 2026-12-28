@@ -1,6 +1,5 @@
 using Elsa.Workflows.Engine.Persistence.InMemory.Testing;
 using ActorCore = Elsa.Actors.Core;
-using Contract = Elsa.Workflows.Engine.Core;
 
 namespace Elsa.Workflows.Engine.Simulation;
 
@@ -364,7 +363,7 @@ internal static class DelayedDeleteChecks
     {
         private const long Initial = 1_702_710_000_000;
         private const string Node = "delete-fixture";
-        private readonly Contract.BoundScope scope = ContractScopes.Bind("delete-check");
+        private readonly ActorCore.BoundScope scope = ContractScopes.Bind("delete-check");
         private readonly Requests requests = new(Node);
         private readonly InMemoryIngress ingress;
         private int nextOwner;

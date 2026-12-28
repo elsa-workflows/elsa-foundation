@@ -54,7 +54,7 @@ internal static class ShippedScheduleOwnerModeChecks
         if (sqlite is not null) await sqlite.InstallAsync(token);
         var requests = server ? ServerHosting.CreateRequests(Open, node, primary.Type) : null;
         var foundation = server ? await ServerHosting.OpenFoundationAsync(Open, primary.Type, requests, cancellationToken: token) : null;
-        Contract.IIngress ingress = foundation is null ? await sqlite!.OpenIngressAsync(token) : foundation;
+        ActorCore.IIngress ingress = foundation is null ? await sqlite!.OpenIngressAsync(token) : foundation;
         Contract.IActorReads reads = foundation is null ? sqlite!.CreateReads() : foundation;
         var controls = sqlite?.BindScheduleControls(schedule.Type) ?? ServerHosting.BindScheduleControls(Open, schedule.Type);
         var occurrences = sqlite?.BindScheduleOccurrences(bound, schedule.Type) ??

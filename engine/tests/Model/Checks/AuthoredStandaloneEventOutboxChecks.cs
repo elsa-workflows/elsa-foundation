@@ -17,9 +17,9 @@ internal static class AuthoredStandaloneEventOutboxChecks
     private const string Key = "event:standalone-bridge";
     private const string First = """{"order":42}""";
     private static readonly string Second = "[\"raw\",\"x\"]" + '\0';
-    private static readonly Contract.BoundScope Scope = EmbeddedTenant.Bind("published");
-    private static readonly Contract.BoundScope Foreign = ContractScopes.Bind("foreign");
-    private static readonly Contract.BoundScope Isolated = EmbeddedTenant.Isolate(Scope, "test-run");
+    private static readonly ActorCore.BoundScope Scope = EmbeddedTenant.Bind("published");
+    private static readonly ActorCore.BoundScope Foreign = ContractScopes.Bind("foreign");
+    private static readonly ActorCore.BoundScope Isolated = EmbeddedTenant.Isolate(Scope, "test-run");
 
     internal static async Task<int> RunAsync(bool server, bool relayEnabled)
     {
@@ -32,10 +32,10 @@ internal static class AuthoredStandaloneEventOutboxChecks
         {
             var connection = ServerDatabase.Connection;
             var options = new DbContextOptionsBuilder<EngineDb>().UseServer(connection).Options;
-            EngineDb OpenFor(Contract.BoundScope? scope) =>
+            EngineDb OpenFor(ActorCore.BoundScope? scope) =>
                 ServerHosting.CreateContext(options, actor.Type, scope);
             EngineDb Open() => OpenFor(publisher);
-            Task Install(Contract.BoundScope? scope) => ProductStore.PrepareAsync(() => OpenFor(scope), token);
+            Task Install(ActorCore.BoundScope? scope) => ProductStore.PrepareAsync(() => OpenFor(scope), token);
             await using (var db = Open())
                 Require(await ServerDatabase.IsEmptyAsync(db, token), "the dedicated database is empty");
             await Install(publisher);
@@ -47,7 +47,7 @@ internal static class AuthoredStandaloneEventOutboxChecks
                 StartNode = (fault, ct) => ServerHosting.StartAsync(Open, Node, actor, Refused, loop, ct,
                     fault, requests, new Elsa.Workflows.Engine.Model.WorkflowActors.ScheduleActor())
             };
-            IAuthoredStandaloneEventOutbox Bind(Contract.BoundScope scope) => ServerHosting.BindAuthoredStandaloneEvents(Open, scope);
+            IAuthoredStandaloneEventOutbox Bind(ActorCore.BoundScope scope) => ServerHosting.BindAuthoredStandaloneEvents(Open, scope);
             await using (hosted)
                 await CheckAsync(hosted, foundation, foundation, Bind, token, relayEnabled);
             var wrong = relayEnabled ? null : Scope;
@@ -62,7 +62,7 @@ internal static class AuthoredStandaloneEventOutboxChecks
             try
             {
                 var path = Path.Combine(folder.FullName, "foundation.db");
-                SqliteEmbeddedFoundation OpenFor(string node, Contract.BoundScope? scope) =>
+                SqliteEmbeddedFoundation OpenFor(string node, ActorCore.BoundScope? scope) =>
                     SqliteEmbeddedFoundation.WithRootStartProtection(path, node, actor.Type, Allow, RootAdmissionPressure.DefaultTenantRequestsPerSecond, scope);
                 var foundation = OpenFor(Node, publisher);
                 await foundation.InstallAsync(token);
@@ -81,8 +81,8 @@ internal static class AuthoredStandaloneEventOutboxChecks
         return 0;
     }
 
-    private static async Task CheckAsync(IHostedService owner, Contract.IIngress ingress, Contract.IActorReads reads,
-        Func<Contract.BoundScope, IAuthoredStandaloneEventOutbox> bind, CancellationToken token, bool relayEnabled)
+    private static async Task CheckAsync(IHostedService owner, ActorCore.IIngress ingress, Contract.IActorReads reads,
+        Func<ActorCore.BoundScope, IAuthoredStandaloneEventOutbox> bind, CancellationToken token, bool relayEnabled)
     {
         var outbox = bind(Scope);
         if (!relayEnabled)
@@ -161,7 +161,7 @@ internal static class AuthoredStandaloneEventOutboxChecks
             await owner.StopAsync(stop.Token);
         }
 
-        async Task<ActorCore.ActorRef> StartAsync(Contract.BoundScope scope, string operation, string? mode = null)
+        async Task<ActorCore.ActorRef> StartAsync(ActorCore.BoundScope scope, string operation, string? mode = null)
         {
             var result = await ingress.SendAsync(scope, new ActorCore.Target.Start(new(Publisher.ActorType, mode ?? operation, "{}")),
                 operation, ActorCore.Kinds.Start, cancellationToken: token);
@@ -169,15 +169,15 @@ internal static class AuthoredStandaloneEventOutboxChecks
                 ? started : throw new InvalidOperationException($"The fixture start {operation} was refused as {result}.");
         }
 
-        async Task WaitForAsync(Contract.BoundScope scope, ActorCore.ActorRef reference, ActorCore.ActorStatus status)
+        async Task WaitForAsync(ActorCore.BoundScope scope, ActorCore.ActorRef reference, ActorCore.ActorStatus status)
         {
             while ((await reads.GetAsync(scope, reference, token))?.Header.Status != status)
                 await Task.Delay(20, token);
         }
     }
 
-    private static async Task CheckOptionalAuthorityAsync(EngineDb db, Contract.BoundScope? publisher,
-        Func<Contract.BoundScope?, Task> install, Func<Contract.BoundScope, IAuthoredStandaloneEventOutbox> bind, CancellationToken token)
+    private static async Task CheckOptionalAuthorityAsync(EngineDb db, ActorCore.BoundScope? publisher,
+        Func<ActorCore.BoundScope?, Task> install, Func<ActorCore.BoundScope, IAuthoredStandaloneEventOutbox> bind, CancellationToken token)
     {
         await install(publisher);
         var tenant = publisher?.Tenant;

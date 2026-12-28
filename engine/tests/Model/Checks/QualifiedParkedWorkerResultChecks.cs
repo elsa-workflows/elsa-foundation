@@ -228,10 +228,10 @@ internal static class QualifiedParkedWorkerResultChecks
             Check(accepted, "the timely result must be committed while parked and win over its original deadline");
             return 0;
 
-            bool Authorize(Contract.BoundScope bound, ActorCore.ActorRef actor, string operation) =>
+            bool Authorize(ActorCore.BoundScope bound, ActorCore.ActorRef actor, string operation) =>
                 bound.Tenant == Tenant && actor == target && operation == ActorCore.Kinds.Recover;
 
-            async Task<(RuntimeNode Node, Contract.IIngress Ingress, Contract.IActorReads Reads)> StartAsync(
+            async Task<(RuntimeNode Node, ActorCore.IIngress Ingress, Contract.IActorReads Reads)> StartAsync(
                 string name, ProbeActor actor, QualifiedWorkerResults binding)
             {
                 var loop = new LoopOptions { PollInterval = TimeSpan.FromMilliseconds(150), BalanceEvery = TimeSpan.FromMilliseconds(350) };

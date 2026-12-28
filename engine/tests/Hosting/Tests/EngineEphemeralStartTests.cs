@@ -187,7 +187,7 @@ public sealed class EngineEphemeralStartTests
         private readonly EngineTestStores _stores;
         private readonly ServiceProvider _services;
         private readonly EngineShellRuntime _shell;
-        private readonly Contract.BoundScope _tenant = EmbeddedTenant.Bind(Scope.Value);
+        private readonly ActorCore.BoundScope _tenant = EmbeddedTenant.Bind(Scope.Value);
 
         private Host(EngineTestStores stores, PersistenceMode defaultMode)
         {

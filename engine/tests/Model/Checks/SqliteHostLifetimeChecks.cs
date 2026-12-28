@@ -7,7 +7,6 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.Logging;
 using ActorCore = Elsa.Actors.Core;
-using Contract = Elsa.Workflows.Engine.Core;
 
 namespace Elsa.Workflows.Engine.Model.Checks;
 
@@ -210,7 +209,7 @@ internal static partial class SqliteHostLifetimeChecks
         Require(replacement.LastError is null, "the successor starts after the retired reply lease is released");
     }
 
-    private static async Task CheckWideFenceAsync(string path, Contract.BoundScope scope, CancellationToken token)
+    private static async Task CheckWideFenceAsync(string path, ActorCore.BoundScope scope, CancellationToken token)
     {
         const int partitions = 1024;
         await InstallAsync(path, LifetimeKind, token, partitions);
@@ -258,7 +257,7 @@ internal static partial class SqliteHostLifetimeChecks
         await store.ReleaseAsync(takeover.Taken, token);
     }
 
-    private static async Task CheckFailedCommitRollsBackAsync(string path, Contract.BoundScope scope, CancellationToken token)
+    private static async Task CheckFailedCommitRollsBackAsync(string path, ActorCore.BoundScope scope, CancellationToken token)
     {
         await InstallAsync(path, LifetimeKind, token);
         var ingress = await SqliteEmbeddedHosting.OpenFoundationAsync(path, LifetimeKind, cancellationToken: token);
@@ -500,7 +499,7 @@ internal static partial class SqliteHostLifetimeChecks
         return new EngineDb(builder.Options, publicEventHost);
     }
 
-    private static async Task<ActorCore.ActorRef> AdmitStartAsync(Contract.IIngress ingress, Contract.BoundScope scope, string id,
+    private static async Task<ActorCore.ActorRef> AdmitStartAsync(ActorCore.IIngress ingress, ActorCore.BoundScope scope, string id,
         CancellationToken token)
     {
         var start = await ingress.SendAsync(scope, new ActorCore.Target.Start(new(LifetimeKind, id)), id, ActorCore.Kinds.Start,

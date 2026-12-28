@@ -14,7 +14,7 @@ using Elsa.Workflows.Runtime.Core.Contracts;
 using Elsa.Workflows.Runtime.Api;
 using Elsa.Workflows.Engine.Serving;
 using Elsa.Workflows.Engine.Durable;
-using Elsa.Workflows.Engine.Core;
+using Elsa.Actors.Core;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;

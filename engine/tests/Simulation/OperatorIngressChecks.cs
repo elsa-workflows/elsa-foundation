@@ -13,8 +13,8 @@ internal static class OperatorIngressChecks
         var requests = new Requests("operators");
         var scope = ContractScopes.Bind("acme");
         var foreign = ContractScopes.Bind("other");
-        Contract.IIngress ordinary = new InMemoryIngress(store, requests, "operator-owner");
-        Contract.IIngress operators = new InMemoryIngress(store, requests, "operator-owner", (selected, _) => selected == scope || selected == foreign);
+        ActorCore.IIngress ordinary = new InMemoryIngress(store, requests, "operator-owner");
+        ActorCore.IIngress operators = new InMemoryIngress(store, requests, "operator-owner", (selected, _) => selected == scope || selected == foreign);
         Contract.IActorReads reads = new ActorList(store, 10);
         var model = new Probe();
         var worker = new Worker("operator-owner", 0, store, new ActorAdapter(store, model, (requests, "operator-owner")),
@@ -153,7 +153,7 @@ internal static class OperatorIngressChecks
         var store = new InMemoryStore(1, () => now);
         var requests = new Requests("operator-fallback");
         var scope = ContractScopes.Bind("acme");
-        Contract.IIngress edge = new InMemoryIngress(store, requests, "fallback", (selected, _) => selected == scope);
+        ActorCore.IIngress edge = new InMemoryIngress(store, requests, "fallback", (selected, _) => selected == scope);
         Contract.IActorReads reads = new ActorList(store, 10);
         var legacy = new WorkflowInstance([new LegacyProbe()]);
         var router = new ActorTypeRouter(legacy, new Dictionary<string, IActorType> { ["operator-probe"] = new ActorAdapter(store, new Probe()) });

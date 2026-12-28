@@ -6,7 +6,6 @@ using Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 using Elsa.Workflows.Engine.Model.WorkflowActors;
 using Microsoft.EntityFrameworkCore;
 using ActorCore = Elsa.Actors.Core;
-using Contract = Elsa.Workflows.Engine.Core;
 using PublicModel = Elsa.Workflows.Engine.Core;
 using PublicActor = Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor;
 
@@ -79,11 +78,11 @@ internal static class ServerRootPlanSelectionChecks
         static PublicModel.WorkflowStart NativeSource(bool complete) =>
             NativeExecutionModel.Start(Source, input: new JsonObject { ["complete"] = complete });
 
-        async Task<ActorCore.ActorRef> Start(Contract.BoundScope scope, string id, PublicModel.WorkflowStart start) =>
+        async Task<ActorCore.ActorRef> Start(ActorCore.BoundScope scope, string id, PublicModel.WorkflowStart start) =>
             (await runtime.StartAsync(scope, id, start, cancellationToken: stop)).Actor
             ?? throw new InvalidOperationException("The fixture actor was not admitted.");
 
-        async Task Drive(Contract.BoundScope scope, ActorCore.ActorRef actor, ActorCore.ActorStatus status)
+        async Task Drive(ActorCore.BoundScope scope, ActorCore.ActorRef actor, ActorCore.ActorStatus status)
         {
             for (var pass = 0; pass < 24; pass++)
             {

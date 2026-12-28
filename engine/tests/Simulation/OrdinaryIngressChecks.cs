@@ -66,7 +66,7 @@ internal static class OrdinaryIngressChecks
             Read(scope, later).SequenceEqual(["configured"]),
             "a new generated start after the receipt expires has its own exact ref and leaves the old life intact");
 
-        Contract.IIngress ingress = new InMemoryIngress(store, new Requests("ordinary-successor"), "ordinary-successor");
+        ActorCore.IIngress ingress = new InMemoryIngress(store, new Requests("ordinary-successor"), "ordinary-successor");
         var due = now + 200;
         var delayed = new ActorCore.AddOptions(DueAt: due, KeepFor: TimeSpan.FromMilliseconds(7));
         var delayedFirst = await ingress.SendAsync(scope, exact, "scheduled", "ordinary", "first occurrence", delayed);
@@ -99,7 +99,7 @@ internal static class OrdinaryIngressChecks
             (await read.InboxAsync(scope, first)).Items.Count == 0,
             "the public journal shows both occurrences applied exactly once in insertion order");
 
-        List<string> Read(Contract.BoundScope tenant, ActorCore.ActorRef reference) =>
+        List<string> Read(ActorCore.BoundScope tenant, ActorCore.ActorRef reference) =>
             Json.Read<List<string>>(store.ReadFoundationActor(tenant.Tenant, reference.Id).Actor!.Row.State);
     }
 

@@ -2321,10 +2321,10 @@ internal static class ServerRootParkedOperatorChecks
         public void Send(string node, Reply reply) { lock (_sent) _sent.Add((node, reply)); }
     }
 
-    private sealed class Set(string name, Func<EngineDb> open, Contract.BoundScope tenant, CancellationToken stop)
+    private sealed class Set(string name, Func<EngineDb> open, ActorCore.BoundScope tenant, CancellationToken stop)
         : IAsyncDisposable
     {
-        private Contract.IIngress _ingress = null!;
+        private ActorCore.IIngress _ingress = null!;
         private readonly ReplyLog _replies = new();
         private readonly Dictionary<string, string> _names = new(StringComparer.Ordinal);
         private IScopeActivation _owner = null!;

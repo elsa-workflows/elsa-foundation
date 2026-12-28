@@ -24,7 +24,9 @@ public sealed partial class ArchitectureGuardTests
     {
         var counter = ActorProject("tests/Counter/Elsa.Actors.Counter.csproj");
         var core = ActorProject("src/Core/Elsa.Actors.Core.csproj");
-        foreach (var project in new[] { counter, core })
+        var hosting = ActorProject("src/Hosting/Elsa.Actors.Hosting.csproj");
+        var testing = ActorProject("tests/Testing/Elsa.Actors.Testing.csproj");
+        foreach (var project in new[] { counter, core, hosting, testing })
         {
             // NuGet lists direct and transitive projects and packages, including private build dependencies.
             var path = Path.Join(Path.GetDirectoryName(project.FullPath), intermediate, "project.assets.json");
@@ -32,6 +34,8 @@ public sealed partial class ArchitectureGuardTests
             var libraries = assets.RootElement.GetProperty("libraries");
             Assert.DoesNotContain(libraries.EnumerateObject(), entry =>
                 entry.Name.StartsWith("Elsa.Workflows.", StringComparison.OrdinalIgnoreCase));
+            Assert.DoesNotContain(libraries.EnumerateObject(), entry =>
+                entry.Name.StartsWith("Elsa.Actors.Testing/", StringComparison.OrdinalIgnoreCase));
             if (project == counter)
             {
                 var only = Assert.Single(libraries.EnumerateObject());
@@ -39,6 +43,16 @@ public sealed partial class ArchitectureGuardTests
                 Assert.Equal("project", only.Value.GetProperty("type").GetString());
             }
         }
+    }
+
+    [Fact]
+    public void The_test_scope_issuer_is_outside_production()
+    {
+        var issuer = ActorProject("tests/Testing/Elsa.Actors.Testing.csproj");
+        var production = ProjectFiles().Where(p => ModuleRoots.IsProductionPath(p.RelativePath));
+        Assert.DoesNotContain(production, project => ProjectReferences(project).Contains(issuer));
+        var engine = ProjectInfo.From(RepoRoot, Path.Join(RepoRoot, "engine/src/Hosting/Elsa.Workflows.Engine.Hosting.csproj"));
+        Assert.DoesNotContain(issuer, ReachableProjects(engine));
     }
 
     private static ProjectInfo ActorProject(string relativePath) =>

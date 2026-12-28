@@ -4,7 +4,6 @@ using System.Text.Json.Serialization;
 using Elsa.Workflows.Engine.Durable;
 using Elsa.Workflows.Engine.Partitions;
 using ActorCore = Elsa.Actors.Core;
-using Contract = Elsa.Workflows.Engine.Core;
 
 namespace Elsa.Workflows.Engine.Actors;
 
@@ -78,7 +77,7 @@ internal static class PreparedStartRules
         return new(stage.Tenant, new(stage.Reference), spec.Model, spec.Definition, issuance);
     }
 
-    internal static PreparedRootStart? Verify(byte[] key, Contract.BoundScope scope, ActorCore.ActorRef actor, string issuance)
+    internal static PreparedRootStart? Verify(byte[] key, ActorCore.BoundScope scope, ActorCore.ActorRef actor, string issuance)
     {
         if (issuance is not { Length: <= MaximumIssuanceLength } ||
             !issuance.StartsWith(IssuancePrefix, StringComparison.Ordinal)) return null;

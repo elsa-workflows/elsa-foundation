@@ -3,18 +3,17 @@ using Elsa.Workflows.Engine.Durable;
 using Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 using Microsoft.Data.Sqlite;
 using ActorCore = Elsa.Actors.Core;
-using Contract = Elsa.Workflows.Engine.Core;
 
 namespace Elsa.Workflows.Engine.Persistence.Sqlite;
 
 public static partial class SqliteEmbeddedHosting
 {
     /// <summary>Opens durable starts and ordinary sends to exact references on an installed SQLite shipped store.</summary>
-    public static Task<Contract.IIngress> OpenFoundationAsync(string databasePath, string actorType,
+    public static Task<ActorCore.IIngress> OpenFoundationAsync(string databasePath, string actorType,
         TimeSpan? deduplicationWindow = null, CancellationToken cancellationToken = default) =>
         OpenFoundationCoreAsync(databasePath, actorType, null, deduplicationWindow, cancellationToken);
 
-    internal static Task<Contract.IIngress> OpenFoundationWithRequestsAsync(string databasePath, string actorType, SqliteDirectRequests requests,
+    internal static Task<ActorCore.IIngress> OpenFoundationWithRequestsAsync(string databasePath, string actorType, SqliteDirectRequests requests,
         CancellationToken cancellationToken = default) =>
         OpenFoundationCoreAsync(databasePath, actorType, requests, requests.DeduplicationWindow, cancellationToken);
 
@@ -22,16 +21,16 @@ public static partial class SqliteEmbeddedHosting
     /// Opens ingress with operator commands on an installed SQLite shipped store. The host authorizes each command
     /// against its bound scope and exact actor reference.
     /// </summary>
-    public static Task<Contract.IIngress> OpenFoundationWithOperatorsAsync(string databasePath, string actorType,
-        Func<Contract.BoundScope, ActorCore.ActorRef, string, bool> authorizeOperator, TimeSpan? deduplicationWindow = null,
+    public static Task<ActorCore.IIngress> OpenFoundationWithOperatorsAsync(string databasePath, string actorType,
+        Func<ActorCore.BoundScope, ActorCore.ActorRef, string, bool> authorizeOperator, TimeSpan? deduplicationWindow = null,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(authorizeOperator);
         return OpenFoundationCoreAsync(databasePath, actorType, null, deduplicationWindow, cancellationToken, authorizeOperator);
     }
 
-    internal static async Task<Contract.IIngress> OpenFoundationWithOperatorsAsync(string databasePath, string actorType,
-        Func<Contract.BoundScope, ActorCore.ActorRef, string, bool> authorizeOperator, SqliteDirectRequests requests,
+    internal static async Task<ActorCore.IIngress> OpenFoundationWithOperatorsAsync(string databasePath, string actorType,
+        Func<ActorCore.BoundScope, ActorCore.ActorRef, string, bool> authorizeOperator, SqliteDirectRequests requests,
         CancellationToken cancellationToken = default)
     {
         try
@@ -46,9 +45,9 @@ public static partial class SqliteEmbeddedHosting
         }
     }
 
-    private static async Task<Contract.IIngress> OpenFoundationCoreAsync(string databasePath, string actorType, SqliteDirectRequests? requests,
+    private static async Task<ActorCore.IIngress> OpenFoundationCoreAsync(string databasePath, string actorType, SqliteDirectRequests? requests,
         TimeSpan? deduplicationWindow, CancellationToken cancellationToken,
-        Func<Contract.BoundScope, ActorCore.ActorRef, string, bool>? authorizeOperator = null)
+        Func<ActorCore.BoundScope, ActorCore.ActorRef, string, bool>? authorizeOperator = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(databasePath);
         RootAdmission.RequireActorType(actorType);
@@ -84,9 +83,9 @@ public static partial class SqliteEmbeddedHosting
         new(() => new EngineDb(file.Options, publicEventHost), window, pressure);
 
     private sealed class Ingress(string path, string actorType, TimeSpan window, SqliteDirectRequests? requests, RootAdmissionPressure? pressure,
-        RootPublicEventHost? eventHost, Func<Contract.BoundScope, ActorCore.ActorRef, string, bool>? authorizeOperator) : Contract.IIngress
+        RootPublicEventHost? eventHost, Func<ActorCore.BoundScope, ActorCore.ActorRef, string, bool>? authorizeOperator) : ActorCore.IIngress
     {
-        public async ValueTask<ActorCore.Admission> SendAsync(Contract.BoundScope scope, ActorCore.Target target, string id, string kind,
+        public async ValueTask<ActorCore.Admission> SendAsync(ActorCore.BoundScope scope, ActorCore.Target target, string id, string kind,
             string? payload = null, ActorCore.AddOptions? options = null, CancellationToken cancellationToken = default)
         {
             try { return await SendCoreAsync(scope, target, id, kind, payload, options, cancellationToken); }
@@ -98,7 +97,7 @@ public static partial class SqliteEmbeddedHosting
             }
         }
 
-        private async ValueTask<ActorCore.Admission> SendCoreAsync(Contract.BoundScope scope, ActorCore.Target target, string id, string kind,
+        private async ValueTask<ActorCore.Admission> SendCoreAsync(ActorCore.BoundScope scope, ActorCore.Target target, string id, string kind,
             string? payload, ActorCore.AddOptions? options, CancellationToken cancellationToken)
         {
             ArgumentNullException.ThrowIfNull(scope);
@@ -157,7 +156,7 @@ public static partial class SqliteEmbeddedHosting
             }, cancellationToken))!;
         }
 
-        public ValueTask<ActorCore.Reply> RequestAsync(Contract.BoundScope scope, ActorCore.Target target, string id, string kind, string? payload,
+        public ValueTask<ActorCore.Reply> RequestAsync(ActorCore.BoundScope scope, ActorCore.Target target, string id, string kind, string? payload,
             ActorCore.AddOptions? add, ActorCore.RequestOptions request, CancellationToken cancellationToken = default)
         {
             if (requests is null) throw new NotSupportedException("SQLite held requests require the Embedded owner's reply edge.");
@@ -184,7 +183,7 @@ public static partial class SqliteEmbeddedHosting
         }
 
         private (ActorCore.ActorRef Actor, ActorCore.OperatorCommand? Command, ActorCore.RefusalReason? Refusal) ReadCommand(
-            Contract.BoundScope scope, ActorCore.Target target, string kind, string? payload)
+            ActorCore.BoundScope scope, ActorCore.Target target, string kind, string? payload)
         {
             if (kind is not (ActorCore.Kinds.Terminate or ActorCore.Kinds.Delete or ActorCore.Kinds.Recover) || target is not ActorCore.Target.Ref exact ||
                 !FoundationRootCreator.IsGeneratedReference(exact.Actor.Id) || authorizeOperator?.Invoke(scope, exact.Actor, kind) != true ||

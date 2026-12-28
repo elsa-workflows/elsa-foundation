@@ -340,7 +340,7 @@ internal static class ParkRetryChecks
             "the original handle retries the swept legacy timer once using retained creation evidence");
     }
 
-    private sealed record Parked(Contract.BoundScope Scope, ActorCore.Target.Ref Target, InstanceRow Row,
+    private sealed record Parked(ActorCore.BoundScope Scope, ActorCore.Target.Ref Target, InstanceRow Row,
         InMemoryStore.FoundationParkMark Park, string Selection);
 
     private sealed class Fixture : ActorCore.IActorType
@@ -381,7 +381,7 @@ internal static class ParkRetryChecks
             return await ParkAsync(owner, scope, target, "park-" + name);
         }
 
-        internal async Task<ActorCore.Target.Ref> StartRunningAsync(IScopeActivation owner, Contract.BoundScope scope, string name, bool keyed = false)
+        internal async Task<ActorCore.Target.Ref> StartRunningAsync(IScopeActivation owner, ActorCore.BoundScope scope, string name, bool keyed = false)
         {
             var spec = new ActorCore.StartSpec(Type, "ready", null);
             ActorCore.Target start = keyed ? new ActorCore.Target.Key(name, spec) : new ActorCore.Target.Start(spec);
@@ -391,7 +391,7 @@ internal static class ParkRetryChecks
             return target;
         }
 
-        internal async Task<Parked?> ParkAsync(IScopeActivation owner, Contract.BoundScope scope, ActorCore.Target.Ref target, string id)
+        internal async Task<Parked?> ParkAsync(IScopeActivation owner, ActorCore.BoundScope scope, ActorCore.Target.Ref target, string id)
         {
             await _ingress.SendAsync(scope, target, id, "fault");
             await Finish(owner);
@@ -414,10 +414,10 @@ internal static class ParkRetryChecks
         internal string Handle(Parked parked, InboxKey key) =>
             Store.SealFoundationKeptHandle(parked.Scope.Tenant, parked.Target.Actor.Id, key)!;
 
-        internal ValueTask<ActorCore.Admission> Submit(Contract.BoundScope scope, ActorCore.Target.Ref target,
+        internal ValueTask<ActorCore.Admission> Submit(ActorCore.BoundScope scope, ActorCore.Target.Ref target,
             string operation, string kind, string? payload = null) => _ingress.SendAsync(scope, target, operation, kind, payload);
 
-        internal ValueTask<ActorCore.Admission> Publish(Contract.BoundScope scope, string key, string operation, string payload) =>
+        internal ValueTask<ActorCore.Admission> Publish(ActorCore.BoundScope scope, string key, string operation, string payload) =>
             _ingress.SendAsync(scope, new ActorCore.Target.Event(key), operation, ActorCore.Kinds.Event, payload);
 
         internal ValueTask<ActorCore.Admission> Retry(Parked parked, string operation, IReadOnlyList<string> handles) =>

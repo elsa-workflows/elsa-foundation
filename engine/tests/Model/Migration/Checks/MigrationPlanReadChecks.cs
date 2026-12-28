@@ -165,7 +165,7 @@ internal static class MigrationPlanReadChecks
     {
         internal List<Contract.PageToken?> From { get; } = [];
 
-        public async ValueTask<Contract.Page<Contract.JournalEntry>> TailAsync(Contract.BoundScope scope, ActorCore.ActorRef actor,
+        public async ValueTask<Contract.Page<Contract.JournalEntry>> TailAsync(ActorCore.BoundScope scope, ActorCore.ActorRef actor,
             Contract.PageToken? from = null, CancellationToken cancellationToken = default)
         {
             From.Add(from);
@@ -174,14 +174,14 @@ internal static class MigrationPlanReadChecks
             return page;
         }
 
-        public ValueTask<Contract.ActorView?> GetAsync(Contract.BoundScope scope, ActorCore.ActorRef actor, CancellationToken cancellationToken = default) =>
+        public ValueTask<Contract.ActorView?> GetAsync(ActorCore.BoundScope scope, ActorCore.ActorRef actor, CancellationToken cancellationToken = default) =>
             inner.GetAsync(scope, actor, cancellationToken);
 
-        public ValueTask<Contract.Page<Contract.ActorView>> ListAsync(Contract.BoundScope scope, Contract.ActorQuery query,
+        public ValueTask<Contract.Page<Contract.ActorView>> ListAsync(ActorCore.BoundScope scope, Contract.ActorQuery query,
             Contract.PageToken? from = null, CancellationToken cancellationToken = default) =>
             inner.ListAsync(scope, query, from, cancellationToken);
 
-        public ValueTask<Contract.Page<Contract.DeliveryView>> InboxAsync(Contract.BoundScope scope, ActorCore.ActorRef actor,
+        public ValueTask<Contract.Page<Contract.DeliveryView>> InboxAsync(ActorCore.BoundScope scope, ActorCore.ActorRef actor,
             Contract.PageToken? from = null, CancellationToken cancellationToken = default) =>
             inner.InboxAsync(scope, actor, from, cancellationToken);
     }

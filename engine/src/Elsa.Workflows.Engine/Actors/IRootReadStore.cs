@@ -32,10 +32,10 @@ internal interface IRootReadStore
         int limit, CancellationToken token);
     Task<bool> CanRetryParkDeliveryAsync(string tenant, string reference, FoundationParkMark mark, CancellationToken token);
 
-    Task<Contract.ActorRetentionPolicy> ReadRootRetentionPolicyAsync(Contract.BoundScope scope, string actorType, CancellationToken token);
-    Task<Contract.ActorRetentionPolicyChange> TryApplyRootRetentionPolicyAsync(Contract.BoundScope scope, string actorType, long expectedRevision,
+    Task<Contract.ActorRetentionPolicy> ReadRootRetentionPolicyAsync(ActorCore.BoundScope scope, string actorType, CancellationToken token);
+    Task<Contract.ActorRetentionPolicyChange> TryApplyRootRetentionPolicyAsync(ActorCore.BoundScope scope, string actorType, long expectedRevision,
         Contract.ActorRetentionWindows proposed, long automaticNewlyEligibleLimit, string? confirmation, CancellationToken token);
-    Task<Contract.ActorRetentionPage> DeleteExpiredRootsAsync(Contract.BoundScope scope, string actorType, ActorCore.IActorType actor, int limit,
+    Task<Contract.ActorRetentionPage> DeleteExpiredRootsAsync(ActorCore.BoundScope scope, string actorType, ActorCore.IActorType actor, int limit,
         Contract.ActorRetentionCursor? from, CancellationToken token);
 
 

@@ -76,8 +76,8 @@ public sealed partial class ArchitectureGuardTests
         Assert.Contains(("Elsa.Persistence.EntityFrameworkCore", "Elsa.Persistence.EntityFrameworkCore.Tests"), grants);
         Assert.Contains(("Elsa.Modularity.Api", "Elsa.Modularity.Tests"), grants);
         Assert.Contains(("Elsa.Workbench.Host", "Elsa.Modularity.Tests"), grants);
-        Assert.Contains(("Elsa.Workflows.Engine.Core", "Elsa.Workflows.Engine.Hosting"), grants);
-        Assert.Contains(("Elsa.Workflows.Engine.Core", "Elsa.Workflows.Engine.Testing"), grants);
+        Assert.Contains(("Elsa.Actors.Core", "Elsa.Actors.Hosting"), grants);
+        Assert.Contains(("Elsa.Actors.Core", "Elsa.Actors.Testing"), grants);
     }
 
     /// <summary>

@@ -408,7 +408,7 @@ internal static class ServerHeldOperatorChecks
         }
 
         ValueTask<ActorCore.Reply> Call(Contract.ActorView selected, string operation, long due,
-            bool early = false, string kind = ActorCore.Kinds.Terminate, bool thenDelete = true, Contract.IIngress? edge = null) =>
+            bool early = false, string kind = ActorCore.Kinds.Terminate, bool thenDelete = true, ActorCore.IIngress? edge = null) =>
             (edge ?? ingress).RequestAsync(tenant, new ActorCore.Target.Ref(selected.Header.Ref), operation, kind,
                 JsonSerializer.Serialize(new ActorCore.OperatorCommand(selected.Selection,
                     ThenDelete: thenDelete && kind == ActorCore.Kinds.Terminate, ExpectedTarget: selected.Header.Ref)),

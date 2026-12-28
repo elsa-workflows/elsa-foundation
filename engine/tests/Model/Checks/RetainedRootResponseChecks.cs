@@ -19,7 +19,7 @@ internal static class RetainedRootResponseChecks
     private static readonly string ResponseKey = new('a', 64);
     private const string First = """{"status":201,"body":"first reply"}""";
     private const string Second = """{"status":202,"body":"later reply"}""";
-    private static readonly Contract.BoundScope Scope = ContractScopes.Bind("default");
+    private static readonly ActorCore.BoundScope Scope = ContractScopes.Bind("default");
 
     internal static async Task<int> RunAsync(bool server)
     {
@@ -109,7 +109,7 @@ internal static class RetainedRootResponseChecks
             "the restored exact birth reads the same first response");
     }
 
-    private static async Task<PendingRootStart> CheckAsync(IHostedService owner, Contract.IIngress ingress, Contract.IActorReads reads,
+    private static async Task<PendingRootStart> CheckAsync(IHostedService owner, ActorCore.IIngress ingress, Contract.IActorReads reads,
         RetentionSweepChecks retention,
         IPreparedRootStartHandoff handoff, IPreparedRootStartHandoff foreign,
         Func<IPreparedRootStartHandoff> reopen, CancellationToken token)

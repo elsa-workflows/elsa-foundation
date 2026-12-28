@@ -1,6 +1,5 @@
 using Elsa.Workflows.Engine.Persistence.InMemory.Testing;
 using ActorCore = Elsa.Actors.Core;
-using Contract = Elsa.Workflows.Engine.Core;
 
 namespace Elsa.Workflows.Engine.Simulation;
 
@@ -73,7 +72,7 @@ internal static class FoundationEventSendChecks
         const long now = 1_701_500_000_000;
         var store = new InMemoryStore(1, () => now);
         var scope = ContractScopes.Bind("acme");
-        Contract.IIngress edge = new InMemoryIngress(store, new Requests("subscription-check"), "subscription-check");
+        ActorCore.IIngress edge = new InMemoryIngress(store, new Requests("subscription-check"), "subscription-check");
         var actor = new Probe();
         var worker = new Worker("subscription-check", 0, store, new ActorAdapter(store, actor), new WorkerOptions { Monotonic = () => 0 });
         await using var owner = (await new DurableHost([worker]).ActivateAsync(0))!;
