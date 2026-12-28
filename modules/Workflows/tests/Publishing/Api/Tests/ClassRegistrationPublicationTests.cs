@@ -33,6 +33,7 @@ using Microsoft.Extensions.Options;
 using Xunit;
 using Activities = Elsa.Activities;
 using ArgumentValue = Elsa.Expressions.Core.Models.ArgumentValue;
+using VariableDefinition = Elsa.Expressions.Core.Models.VariableDefinition;
 using Do = Elsa.Activities.Do.Activities.Do;
 using For = Elsa.Activities.For.Activities.For;
 using ForEach = Elsa.Activities.ForEach.Activities.ForEach;
@@ -322,6 +323,44 @@ public sealed class ClassRegistrationPublicationTests
                 [], otherVersions: [catalog], installedRegistry: installed);
     }
 
+    /// <summary>While a cluster is upgraded host by host, workflows that a new host published also run on the old ones.</summary>
+    [Theory]
+    [InlineData(null, null)]
+    [InlineData(nameof(Notify.Priority), "does not preserve pinned input 'Priority'")]
+    [InlineData(nameof(Notify.Retries), "does not preserve pinned input 'Retries'")]
+    [InlineData(nameof(Notification.Receipt), "has no output 'Receipt'")]
+    public async Task An_older_class_runs_a_workflow_that_leaves_out_what_a_later_release_added(string? used, string? expectedRefusal)
+    {
+        var receipt = new VariableDefinition("receipt", "receipt", new TypeReference("String"), StorageDriverType: null, Default: null);
+        var executable = await SecretBindingCompilerFixture.CompileAsync(
+            new ActivityNode("notify", typeof(Notify).FullName!,
+                used is nameof(Notify.Priority) or nameof(Notify.Retries) ? [new ArgumentState(used, ArgumentValue.FromClr(7, "Literal"), null, null, null, null)] : [],
+                used == nameof(Notification.Receipt)
+                    ? [new ArgumentState(used, ArgumentValue.FromClr(JsonSerializer.SerializeToElement(new { referenceKey = "receipt", declaringScopeId = "workflow" }), "Variable"), null, null, null, null)]
+                    : []),
+            [typeof(Notify)], variables: [receipt]);
+        var store = new InMemoryWorkflowExecutableStore();
+        await store.SaveAsync(executable);
+        var later = Assert.Single(SecretBindingCompilerFixture.RegistryOf([typeof(Notify)]).All).Descriptor;
+        var older = new Activities.ActivityRegistration(later with
+        {
+            Version = "4.0.0",
+            Inputs = [.. later.Inputs.Where(input => input.Key == nameof(Notify.Text))],
+            Outputs = [.. later.Outputs.Where(output => output.Key == nameof(Notification.Id))],
+            Outcomes = ["Done"]
+        }, _ => throw new InvalidOperationException("Mapping activation."));
+        var map = NativeExecutableMapper.MapStoredAsync(store, new Activities.ActivityRegistry([older]), executable.Identity.ArtifactId).AsTask();
+
+        if (expectedRefusal is null)
+        {
+            Assert.NotNull(await map);
+            return;
+        }
+
+        var refusal = await Assert.ThrowsAsync<NativeMappingRefusedException>(() => map);
+        Assert.Contains(expectedRefusal, refusal.Reason, StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task A_registered_result_and_its_outputs_keep_a_nested_collection_type()
     {
@@ -411,6 +450,27 @@ public sealed class ClassRegistrationPublicationTests
     [Activities.Version("1.0.0")]
     public sealed class NestedResult : Activities.Activity<List<List<int>>>
     {
+        protected override ValueTask<Activities.ActivityTransition> ExecuteAsync(Activities.ActivityExecutionContext context) => throw new NotSupportedException();
+    }
+
+    public sealed record Notification([property: Activities.Output] string Id, [property: Activities.Output] string Receipt);
+
+    /// <summary>Everything but the text and the id was added by a release after 4.0.0.</summary>
+    [Activities.Activity("Tests.Notify"), Activities.Version("4.1.0"), Activities.ActivityOutcome("Done"), Activities.ActivityOutcome("Postponed")]
+    public sealed class Notify : Activities.Activity<Notification>
+    {
+        [Activities.ActivityInput]
+        public string? Text { get; set; }
+
+        [Activities.ActivityInput]
+        public int? Priority { get; set; }
+
+        [Activities.ActivityInput]
+        public bool Urgent { get; set; }
+
+        [Activities.ActivityInput(DefaultValue = "3")]
+        public int Retries { get; set; }
+
         protected override ValueTask<Activities.ActivityTransition> ExecuteAsync(Activities.ActivityExecutionContext context) => throw new NotSupportedException();
     }
 
