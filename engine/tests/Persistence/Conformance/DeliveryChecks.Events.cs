@@ -1,0 +1,215 @@
+using Elsa.Actors.Core;
+using Elsa.Workflows.Engine.Actors;
+using static Elsa.Workflows.Engine.Persistence.Conformance.Context;
+using HeldRootAdmission = Elsa.Workflows.Engine.Durable.HeldRootAdmission;
+using HeldRootRequest = Elsa.Workflows.Engine.Durable.HeldRootRequest;
+using Kinds = Elsa.Workflows.Engine.Durable.Kinds;
+using Requests = Elsa.Workflows.Engine.Durable.Requests;
+
+namespace Elsa.Workflows.Engine.Persistence.Conformance;
+
+internal static partial class DeliveryChecks
+{
+    private const string Paid = "event:paid";
+    private static readonly AddOptions KeepForAnHour = new() { KeepFor = TimeSpan.FromHours(1) };
+
+    private static EventAdmission EventsOf(Host host, TimeSpan? window = null) => new(host.Store, window ?? Window, pressure: null);
+
+    private static Task<Admission> PublishAsync(Host host, string id, AddOptions? options = null, TimeSpan? window = null, string key = Paid) =>
+        EventsOf(host, window).PublishAsync(Tenant, key, id, "content of " + id, options, default);
+
+    private static string EventsFor(Host host, Admission workflow) =>
+        string.Join(", ", host.ReceivedBy(workflow).Where(message => message.Kind == Kinds.Event).Select(message => message.Payload));
+
+    /// <summary>Lets every wait look at the events that were there before it, and returns what the workflow has then.</summary>
+    private static async Task<string> CatchUpAsync(Host host, Admission workflow)
+    {
+        while (await new KeptEvents(host.Store).CatchUpAsync(default)) { }
+        await host.SendAsync(workflow, "after " + Guid.NewGuid());
+        var before = host.ReceivedBy(workflow).Count(message => message.Kind == "note");
+        await host.RunUntilAsync(() => host.ReceivedBy(workflow).Count(message => message.Kind == "note") > before);
+        return EventsFor(host, workflow);
+    }
+
+    private static Task DeliveredAsync(Host host, string id) =>
+        host.RunUntilAsync(async () => (await ReceiptAsync(host, id))!.Status == PublicationStatus.Matched);
+
+    private static Task<EventReceipt?> ReceiptAsync(Host host, string id) =>
+        host.Store.RunAsync((transaction, token) => transaction.FindEventReceiptAsync(Tenant, Tenant + "_" + Paid, id, token), default, readOnly: true);
+
+    private static async Task Events(Host host)
+    {
+        var (first, second) = (await host.WaitForAsync(Paid, "first"), await host.WaitForAsync(Paid, "second"));
+        var (elsewhere, foreign) = (await host.WaitForAsync("event:shipped", "elsewhere"), await host.WaitForAsync(Paid, "foreign", tenant: "other"));
+
+        var published = await PublishAsync(host, "1");
+        Equal(new(AdmissionOutcome.Accepted) { Publication = new(Paid, "1", published.Publication!.Incarnation, PublicationStatus.Pending) }, published, "the event");
+        Equal(published with { Outcome = AdmissionOutcome.Duplicate }, await PublishAsync(host, "1"), "its repeat");
+        await host.RunUntilAsync(() => EventsFor(host, first) != "" && EventsFor(host, second) != "");
+        Equal(published.Publication with { Status = PublicationStatus.Matched }, (await PublishAsync(host, "1")).Publication, "a repeat after the delivery");
+        await host.RunAsync();
+        Equal("content of 1", EventsFor(host, first), "what the first workflow got");
+        Equal("content of 1", EventsFor(host, second), "what the second workflow got");
+        Equal("", EventsFor(host, elsewhere), "what a workflow got that waits for something else");
+        Equal("", EventsFor(host, foreign), "what a workflow of another tenant got");
+        Equal(RefusalReason.InvalidEventId, (await PublishAsync(host, "~1")).Reason, "an id that is kept for the events of workflows");
+    }
+
+    private static async Task ConcurrentEvents(Host host)
+    {
+        var published = await Task.WhenAll(Enumerable.Range(0, 8).Select(_ => PublishAsync(host, "1")));
+        Equal(1, published.Count(admission => admission.Outcome == AdmissionOutcome.Accepted), "accepted events");
+        Equal(1, published.Select(admission => admission.Publication!.Incarnation).Distinct().Count(), "events that the publishers name");
+    }
+
+    private static async Task ReusedEventId(Host host)
+    {
+        var waiting = await host.WaitForAsync(Paid, "order");
+        var first = await PublishAsync(host, "1", KeepForAnHour, TimeSpan.Zero);
+        await Task.Delay(20);
+        Equal(AdmissionOutcome.Duplicate, (await PublishAsync(host, "1", window: TimeSpan.Zero)).Outcome, "a repeat of an event that is still being delivered");
+        await DeliveredAsync(host, "1");
+        var second = await PublishAsync(host, "1", window: Window);
+        That(second.Outcome == AdmissionOutcome.Accepted && second.Publication!.Incarnation != first.Publication!.Incarnation, "an ended receipt still answered");
+        Equal(second.Publication!.Incarnation, (await ReceiptAsync(host, "1"))!.Incarnation, "the event that the id names now");
+        await host.RunUntilAsync(() => EventsFor(host, waiting) == "content of 1, content of 1");
+
+        var late = await host.WaitForAsync(Paid, "late");
+        Equal("content of 1", await CatchUpAsync(host, late), "what the first event, which is still kept, brings to a later wait");
+    }
+
+    private static async Task HeldWaits(Host host)
+    {
+        var waiting = await host.WaitForAsync(Paid, "waiting");
+        var starting = await host.StartAsync("starting");
+        await host.RunUntilAsync(() => host.ReceivedBy(starting).Count == 1);
+        await host.SendAsync(starting, Paid, Probe.Wait);
+        Task? others = null;
+        await host.Store.RunAsync(async (transaction, token) =>
+        {
+            var key = Tenant + "_" + Paid;
+            await transaction.LockEventKeysAsync([key], token);
+            Equal(waiting.Actor!.Value.Id, (await transaction.HoldEventWaitsAsync(Tenant, key, "1", 10, token)).Single().Reference, "the workflow that waits");
+            others ??= Task.Run(async () =>
+            {
+                await host.SendAsync(waiting, "stop", Probe.End);
+                await host.RunUntilAsync(async () => (await host.ReadAsync(waiting))?.Terminal is not null);
+            }, token);
+            await Task.WhenAny(others, Task.Delay(500, token));
+            That(!others.IsCompleted, "the workflow ended");
+            Equal(1, (await transaction.HoldEventWaitsAsync(Tenant, key, "1", 10, token)).Count, "workflows that wait meanwhile");
+            return true;
+        }, default);
+        await others!;
+        await PublishAsync(host, "1");
+        await host.RunUntilAsync(() => EventsFor(host, starting) == "content of 1");
+        Equal("", EventsFor(host, waiting), "what the ended workflow got");
+    }
+
+    private static async Task KeptEvent(Host host)
+    {
+        foreach (var (id, options) in new[] { ("gone", null), ("1", KeepForAnHour), ("2", KeepForAnHour) }) await PublishAsync(host, id, options);
+        await PublishAsync(host, "elsewhere", KeepForAnHour, key: "event:shipped");
+        await DeliveredAsync(host, "2");
+        await Task.Delay(20);
+        Equal("content of 1, content of 2", await CatchUpAsync(host, await host.WaitForAsync(Paid, "order")), "what the workflow got");
+        That(!await new KeptEvents(host.Store).CatchUpAsync(default), "the wait looks at the events again");
+
+        await PublishAsync(host, "3", KeepForAnHour);
+        var meanwhile = await host.WaitForAsync(Paid, "meanwhile"); // The same runs deliver the event, so it can reach the workflow both ways.
+        Equal(1, (await CatchUpAsync(host, meanwhile)).Split(", ").Count(content => content == "content of 3"), "times that the workflow got the event");
+
+        var ended = await host.WaitForAsync(Paid, "ended");
+        await host.SendAsync(ended, "stop", Probe.End);
+        await host.RunUntilAsync(async () => (await host.ReadAsync(ended))!.Terminal is not null);
+        while (await new KeptEvents(host.Store).CatchUpAsync(default)) { }
+        Equal("", EventsFor(host, ended), "what a workflow got that ended before it looked");
+    }
+
+    private static async Task ExpiredEvents(Host host)
+    {
+        var kept = new KeptEvents(host.Store);
+        await PublishAsync(host, "short");
+        await PublishAsync(host, "long", KeepForAnHour);
+        await PublishAsync(host, "seen", new() { KeepFor = TimeSpan.FromSeconds(2) }, TimeSpan.Zero);
+        await Task.Delay(20);
+        That(!await kept.CleanUpAsync(default), "an event went before it was delivered");
+        await DeliveredAsync(host, "seen");
+        var waiting = await host.WaitForAsync(Paid, "order");
+        await Task.Delay(2_100);
+
+        That(await kept.CleanUpAsync(default) && !await kept.CleanUpAsync(default), "the clean-up did not take one step");
+        Equal(AdmissionOutcome.Duplicate, (await PublishAsync(host, "short")).Outcome, "a repeat of an event of which the receipt is left");
+        Equal("content of long, content of seen", await CatchUpAsync(host, waiting), "what the wait got that began in time");
+        That(await kept.CleanUpAsync(default) && !await kept.CleanUpAsync(default), "the event stayed that the wait has seen");
+        That(await ReceiptAsync(host, "seen") is null, "an event without a receipt stayed");
+
+        Equal("content of long", await CatchUpAsync(host, await host.WaitForAsync(Paid, "late")), "what the wait got that began too late");
+    }
+
+    private static async Task ForgottenDeliveries(Host host)
+    {
+        foreach (var operation in new[] { "a", "b", "c" }) await host.WaitForAsync(Paid, operation);
+        foreach (var id in new[] { "1", "2" }) await PublishAsync(host, id);
+        await host.RunUntilAsync(() => host.Workflows.Received.Count(received => received.Message.Kind == Kinds.Event) == 6);
+        var expired = await host.Store.RunAsync(async (transaction, token) =>
+            await transaction.ReadExpiredEventsAsync(await transaction.ReadClockAsync(token) + 1, among: null, 10, token), default, readOnly: true);
+        Equal(2, expired.Count, "events whose time is over");
+        foreach (var (step, done) in new[] { (1, false), (2, true) })
+            Equal(done, await host.Store.RunAsync((transaction, token) =>
+                transaction.ForgetDeliveriesAsync([.. expired.Select(row => row.Occurrence)], 4, token), default), "whether step " + step + " is the last");
+    }
+
+    private static async Task HeldEvent(Host host)
+    {
+        var requests = new Requests();
+        var tomorrow = DateTimeOffset.UtcNow.AddDays(1).ToUnixTimeMilliseconds();
+        Equal(HeldRootAdmission.NoWaiter, await RequestAsync(Open("1")), "an event for which nobody waits");
+        var first = await host.WaitForAsync(Paid, "first");
+        Equal(HeldRootAdmission.Expired, await RequestAsync(Open("1", deadline: 1)), "an event whose publisher is late");
+
+        var single = Open("1") with { SingleWait = true };
+        Equal(HeldRootAdmission.Accepted, await RequestAsync(single), "an event for the only workflow that waits");
+        Equal(first.Actor, single.Receiver, "the workflow that answers");
+        Equal(HeldRootAdmission.Duplicate, await RequestAsync(Open("1")), "its repeat");
+
+        var second = await host.WaitForAsync(Paid, "second");
+        Equal(HeldRootAdmission.Refused, await RequestAsync(Open("2") with { SingleWait = true }), "an event for one of two workflows that wait");
+        var both = Open("2");
+        Equal(HeldRootAdmission.Accepted, await RequestAsync(both), "an event for both");
+        Equal(2, both.Caller.EventRecipientCount, "answers that the publisher expects");
+        await host.RunUntilAsync(() => EventsFor(host, second) == "answer 2" && EventsFor(host, first) == "answer 1, answer 2");
+
+        HeldRootRequest Open(string id, long? deadline = null) =>
+            new(Tenant, "node", requests.OpenBound(id, deadline ?? tomorrow, Tenant, ambient: null), ReleaseBeforeCommit: false, KeepFor: null);
+        Task<HeldRootAdmission> RequestAsync(HeldRootRequest request) => EventsOf(host).PublishAsync(request, Paid, "answer " + request.Caller.Id, default);
+    }
+
+    private static async Task PreparedWaits(Host host)
+    {
+        var (paid, shipped) = (await host.WaitForAsync(Paid, "paid"), await host.WaitForAsync("event:shipped", "shipped"));
+        PreparedWaitDelivery[] deliveries = [new(Paid, "one", "ait"), new("event:shipped", "two"), new("event:nobody", "three")];
+
+        var conflict = await Fails<PreparedWaitAuthorityConflictException>(() => DeliverAsync("a", [deliveries[0], deliveries[1] with { RequiredWaitSuffix = "other" }]));
+        That(conflict, "a wait took a delivery that was not meant for it");
+        That(await Fails<NotSupportedException>(() => DeliverAsync("a", deliveries, allowNew: false)), "a first delivery that was not allowed");
+
+        var receipt = await DeliverAsync("a", deliveries);
+        Equal(2, receipt.Count, "deliveries");
+        Equal(receipt, await DeliverAsync("a", deliveries, allowNew: false), "the repeat");
+        That(await Fails<InvalidOperationException>(() => DeliverAsync("a", [deliveries[0]])), "a repeat with other content was taken for the first");
+        await host.RunUntilAsync(() => EventsFor(host, paid) == "one" && EventsFor(host, shipped) == "two");
+        await host.RunAsync();
+        Equal("one", EventsFor(host, paid), "what the workflow got in the end");
+
+        Task<PreparedWaitReceipt> DeliverAsync(string operation, PreparedWaitDelivery[] all, bool allowNew = true) => EventsOf(host)
+            .DeliverPreparedWaitsAsync(Scope, FoundationRootCreator.OperationDigest(operation).ToLowerInvariant(), new string('0', 64), all, allowNew, default);
+
+        static async Task<bool> Fails<T>(Func<Task> work) where T : Exception
+        {
+            try { await work(); }
+            catch (T) { return true; }
+            return false;
+        }
+    }
+}

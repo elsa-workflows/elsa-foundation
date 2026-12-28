@@ -29,11 +29,7 @@ internal sealed partial class DeliveryTransaction
         store.Dialect.HoldShared<StoredMessage>(store.Engine, "\"InboxScope\" = 0 AND \"Id\" = {0}", "root:" + root.Id)
             .Where(message => !message.Done).Select(message => message.Seq).AnyAsync(token);
 
-    public Task EnqueueAsync(InboxRow row, CancellationToken token) => SendAsync(new()
-    {
-        Id = row.Id, InboxScope = InboxKey.FoundationOccurrenceScope, Target = row.Target, Partition = row.Partition, Kind = row.Kind,
-        Start = row.Header, Payload = row.Payload, Due = row.Due, KeepUntil = row.KeepUntil, ReplyTo = row.ReplyTo
-    }, token);
+    public Task EnqueueAsync(InboxRow row, CancellationToken token) => SendAsync(ToMessage(row), token);
 
     public Task<bool> HasMessageReceiptAsync(string reference, string digest, CancellationToken token) =>
         store.Engine.Set<DirectReceiptEntity>()

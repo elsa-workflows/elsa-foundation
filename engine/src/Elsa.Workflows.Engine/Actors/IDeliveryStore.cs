@@ -30,7 +30,7 @@ internal interface IDeliveryStore
 /// One open transaction on deliveries. Each group of rules sees only its own part of it. A read sees what others committed before it began.
 /// </summary>
 internal interface IDeliveryTransaction : IProtectedStartTransaction, IMessageTransaction, IOperatorTransaction, IRootScheduleTransaction,
-    IRetentionTransaction;
+    IRetentionTransaction, IEventTransaction, IKeptEventTransaction;
 
 /// <summary>What every group of rules reads of the store.</summary>
 internal interface IStoreHeadTransaction
