@@ -25839,11 +25839,6 @@
         },
         {
           "type": "internal",
-          "id": "Elsa.Events.Core",
-          "path": "foundation/Events/src/Core/Elsa.Events.Core.csproj"
-        },
-        {
-          "type": "internal",
           "id": "Elsa.Expressions.Core",
           "path": "foundation/Expressions/src/Core/Elsa.Expressions.Core.csproj"
         },
@@ -27691,11 +27686,6 @@
           "type": "internal",
           "id": "Elsa.Serialization.Testing",
           "path": "foundation/Serialization/tests/Testing/Elsa.Serialization.Testing.csproj"
-        },
-        {
-          "type": "internal",
-          "id": "Elsa.Workflows.Publishing.Api",
-          "path": "modules/Workflows/src/Publishing/Api/Elsa.Workflows.Publishing.Api.csproj"
         },
         {
           "type": "internal",
