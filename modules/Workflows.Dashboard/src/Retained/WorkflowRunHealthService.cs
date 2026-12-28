@@ -1,6 +1,6 @@
 namespace Elsa.Workflows.Dashboard;
 
-public sealed class WorkflowRunHealthService(
+internal sealed class WorkflowRunHealthService(
     IWorkflowRunHealthDataSource dataSource,
     TimeProvider? timeProvider = null) : IWorkflowRunHealthService
 {

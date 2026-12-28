@@ -119,5 +119,5 @@ public sealed record WorkflowRunHealthSnapshot(
 
 public sealed class WorkflowRunHealthQueryException(string message) : Exception(message);
 
-public sealed class WorkflowDashboardCamelCaseEnumConverter()
+internal sealed class WorkflowDashboardCamelCaseEnumConverter()
     : JsonStringEnumConverter(JsonNamingPolicy.CamelCase);

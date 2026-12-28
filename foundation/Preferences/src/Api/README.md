@@ -6,7 +6,7 @@ This package exposes the authenticated Studio Preferences REST surface.
 
 Enable `StudioPreferences` for the core store, namespaces, service, and permission catalog. Enable `StudioPreferencesApi` for the HTTP surface; it depends on the core feature.
 
-`StudioPreferencesApiFeature` implements CShells `IWebShellFeature`. Its `MapEndpoints(IEndpointRouteBuilder, IHostEnvironment?)` method delegates to the public `StudioPreferencesApi.MapStudioPreferencesApi` and `StudioHomeLayoutApi.MapStudioHomeLayoutApi` entry points. Hosts outside CShells can call those mappers directly after registering both features' services.
+`StudioPreferencesApiFeature` implements CShells `IWebShellFeature`. Its `MapEndpoints(IEndpointRouteBuilder, IHostEnvironment?)` method maps both the preference and the Home layout routes. A host outside CShells registers both features' services and then calls `new StudioPreferencesApiFeature().MapEndpoints(app, app.Environment)`.
 
 ## HTTP surface
 

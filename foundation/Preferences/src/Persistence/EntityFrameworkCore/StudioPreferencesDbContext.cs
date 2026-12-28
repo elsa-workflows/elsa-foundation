@@ -11,7 +11,7 @@ namespace Elsa.Studio.Preferences.Persistence.EntityFrameworkCore;
 /// </summary>
 public abstract class StudioPreferencesDbContext(DbContextOptions options) : DbContext(options)
 {
-    public DbSet<StudioPreferenceRecord> Preferences => Set<StudioPreferenceRecord>();
+    internal DbSet<StudioPreferenceRecord> Preferences => Set<StudioPreferenceRecord>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

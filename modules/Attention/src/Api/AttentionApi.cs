@@ -11,7 +11,7 @@ using Microsoft.Extensions.Hosting;
 namespace Elsa.Attention.Api;
 
 /// <summary>Maps the attention aggregation surface using ordinary ASP.NET Core endpoints.</summary>
-public static class AttentionApi
+internal static class AttentionApi
 {
     private const string OwnerId = "Elsa.Attention.Api";
 

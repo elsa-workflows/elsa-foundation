@@ -5,7 +5,7 @@ using System.Globalization;
 
 namespace Elsa.Studio.Preferences.Persistence.EntityFrameworkCore.Configuration;
 
-public sealed class StudioPreferenceRecordConfiguration : IEntityTypeConfiguration<StudioPreferenceRecord>
+internal sealed class StudioPreferenceRecordConfiguration : IEntityTypeConfiguration<StudioPreferenceRecord>
 {
     public void Configure(EntityTypeBuilder<StudioPreferenceRecord> builder)
     {

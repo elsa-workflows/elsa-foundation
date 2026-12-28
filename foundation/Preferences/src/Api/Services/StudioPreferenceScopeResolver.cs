@@ -7,7 +7,7 @@ using Elsa.Studio.Preferences.Core.Models;
 
 namespace Elsa.Studio.Preferences.Api.Services;
 
-public sealed partial class StudioPreferenceScopeResolver(IAuthSessionService sessions)
+internal sealed partial class StudioPreferenceScopeResolver(IAuthSessionService sessions)
 {
     public const string StudioHostIdHeader = "X-Elsa-Studio-Host-Id";
 

@@ -17,4 +17,10 @@
     <ProjectReference Include="../../../../../engine/src/Runtime/Persistence/Schema/EntityFrameworkCore/Elsa.Workflows.Runtime.Persistence.Schema.EntityFrameworkCore.csproj" />
     <ProjectReference Include="../../Retained/Elsa.Workflows.Dashboard.Retained.csproj" />
   </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Elsa.Workflows.Dashboard.Persistence.EntityFrameworkCore.ProviderTests" />
+    <InternalsVisibleTo Include="Elsa.Workflows.Dashboard.Persistence.EntityFrameworkCore.Tests" />
+  </ItemGroup>
+
 </Project>

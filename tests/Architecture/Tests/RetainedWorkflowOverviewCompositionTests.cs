@@ -22,7 +22,6 @@ using Elsa.Serialization.SystemText;
 using Elsa.Tasks;
 using Elsa.Workflows.Dashboard;
 using Elsa.Workflows.Dashboard.Persistence.EntityFrameworkCore;
-using Elsa.Workflows.Dashboard.Persistence.EntityFrameworkCore.Stores;
 using Elsa.Workflows.Design.Api;
 using Elsa.Workflows.Design.Persistence.EntityFrameworkCore;
 using Elsa.Workflows.Design.Validations;
@@ -60,8 +59,8 @@ public sealed class RetainedWorkflowOverviewCompositionTests
             var provider = scope.ServiceProvider;
             var features = provider.GetRequiredService<ShellSettings>().EnabledFeatures;
             Assert.DoesNotContain("WorkflowsRuntimeEntityFrameworkCore", features);
-            Assert.IsType<EfWorkflowPortfolioDataSource>(provider.GetRequiredService<IWorkflowPortfolioDataSource>());
-            Assert.False(Assert.IsType<RetainedWorkflowRunHealthDataSource>(provider.GetRequiredService<IWorkflowRunHealthDataSource>()).IsAvailable);
+            Assert.True(provider.GetRequiredService<IWorkflowPortfolioDataSource>().IsAvailable);
+            Assert.False(provider.GetRequiredService<IWorkflowRunHealthDataSource>().IsAvailable);
             Assert.Contains(provider.GetServices<IAttentionContributor>(), contributor => contributor.Descriptor.Id == "modularity");
             var capabilities = (await provider.GetRequiredService<IApiCapabilityCatalog>().GetAsync()).Capabilities;
             var dashboard = Assert.Single(capabilities, capability => capability.Id == "elsa.api.workflow-dashboard");

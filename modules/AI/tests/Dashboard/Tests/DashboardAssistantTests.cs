@@ -352,7 +352,7 @@ public sealed class DashboardAssistantTests
         var saved = await host.Resources.CreateAsync(host.Actors.Actor, "question", new()
             { Name = "Saved", OperationKey = "schema-check", Definition = DashboardAssistantHost.Question() });
         var database = host.Services.GetRequiredService<DashboardResourceDbContext>();
-        var row = await database.Resources.SingleAsync(); row.SchemaVersion = "9.0.0"; await database.SaveChangesAsync();
+        Assert.Equal(1, await database.Database.ExecuteSqlRawAsync("UPDATE elsa_studio_dashboard_resources SET SchemaVersion = '9.0.0'"));
         var draft = DashboardAssistantHost.Draft(DashboardAssistantHost.Question()) with
             { Target = new(DashboardAssistantProtocol.ModuleId, "question", saved.Id, saved.Revision) };
         var result = await host.CollectAsync(await host.SessionAsync(), draft);

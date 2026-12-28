@@ -3,7 +3,7 @@ using System.Text.RegularExpressions;
 
 namespace Elsa.Attention.Core;
 
-public sealed partial class AttentionContributorRegistry : IAttentionContributorRegistry
+internal sealed partial class AttentionContributorRegistry : IAttentionContributorRegistry
 {
     private readonly ConcurrentDictionary<string, AttentionContributorRegistration> _registrations =
         new(StringComparer.OrdinalIgnoreCase);

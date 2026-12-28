@@ -15,7 +15,7 @@ namespace Elsa.Studio.Preferences.Persistence.EntityFrameworkCore.Stores;
 /// <see cref="Elsa.Studio.Preferences.Core.Services.StudioPreferenceService"/>; this adapter owns
 /// durable scope identity and optimistic revision semantics.
 /// </summary>
-public sealed class EfStudioPreferenceStore(StudioPreferencesDbContext context) : IStudioPreferenceStore
+internal sealed class EfStudioPreferenceStore(StudioPreferencesDbContext context) : IStudioPreferenceStore
 {
     public async ValueTask<StudioPreferenceDocument?> FindAsync(
         StudioPreferenceKey key,
