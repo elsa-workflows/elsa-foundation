@@ -18,7 +18,7 @@ namespace Elsa3.Activities.Design.Import.Persistence.EntityFrameworkCore.Stores;
 /// version this build reads, so a node behind in a rolling upgrade leaves a newer node's rows to that node.
 /// </para>
 /// </summary>
-public sealed class EfReusableActivityImportOperationStore(
+internal sealed class EfReusableActivityImportOperationStore(
     Elsa3ImportDbContext db,
     IPersistenceAccessContextAccessor accessContextAccessor) : IReusableActivityImportOperationStore, IImportedActivityDraftReservations
 {

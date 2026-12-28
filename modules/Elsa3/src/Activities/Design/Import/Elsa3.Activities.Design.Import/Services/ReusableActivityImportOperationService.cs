@@ -38,7 +38,7 @@ public sealed class ReusableActivityImportOptions
 /// import is a new apply of the same export under a new idempotency key: its commit reuses the rows, and its publish
 /// phase publishes only the versions still missing.
 /// </remarks>
-public sealed class ReusableActivityImportOperationService(
+internal sealed class ReusableActivityImportOperationService(
     IReusableActivityImportOperationStore store,
     IReusableActivityCollectionImporter importer,
     IOptions<ReusableActivityImportOptions> options,

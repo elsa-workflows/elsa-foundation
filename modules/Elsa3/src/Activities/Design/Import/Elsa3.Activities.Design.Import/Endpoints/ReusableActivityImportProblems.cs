@@ -7,7 +7,7 @@ using MinimalEndpoints;
 namespace Elsa3.Activities.Design.Import.Endpoints;
 
 /// <summary>Publishes binder failures exactly as the hand-written body reader answered them.</summary>
-public sealed class ReusableActivityImportProblemWriter : IEndpointProblemWriter
+internal sealed class ReusableActivityImportProblemWriter : IEndpointProblemWriter
 {
     public Task WriteAsync(HttpContext context, EndpointProblem problem)
     {
@@ -34,7 +34,7 @@ public sealed class ReusableActivityImportProblemWriter : IEndpointProblemWriter
 /// Renders every dispatch failure through the owner's problem ladder, exactly as the hand-written
 /// handlers' shared catch-all did, except a database outage, which has a shared answer. Cancellation never reaches this renderer — the pipeline rethrows it.
 /// </summary>
-public sealed class ReusableActivityImportFaultRenderer : IEndpointFaultRenderer
+internal sealed class ReusableActivityImportFaultRenderer : IEndpointFaultRenderer
 {
     public async ValueTask<bool> TryWriteAsync(HttpContext context, Exception exception)
     {

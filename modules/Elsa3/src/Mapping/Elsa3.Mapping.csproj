@@ -23,4 +23,11 @@
 	  <ProjectReference Include="..\Models\Elsa3.Models.csproj" />
 	</ItemGroup>
 
+  <ItemGroup>
+    <InternalsVisibleTo Include="Elsa3.Activities.Design.Import.Integration.Tests" />
+    <InternalsVisibleTo Include="Elsa3.Activities.Design.Import.Persistence.EntityFrameworkCore.Tests" />
+    <InternalsVisibleTo Include="Elsa3.Activities.Design.Import.Persistence.EntityFrameworkCore.ProviderTests" />
+    <InternalsVisibleTo Include="Elsa3.Migration.Tests" />
+  </ItemGroup>
+
 </Project>

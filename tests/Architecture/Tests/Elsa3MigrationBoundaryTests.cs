@@ -3,8 +3,7 @@ using Elsa.Activities.Design.Core.Models;
 using Elsa.Serialization.Core;
 using Elsa.Workflows.Design.Core.Contracts;
 using Elsa.Workflows.Design.Core.Models;
-using Elsa3.Mapping.Mappings;
-using Elsa3.Mapping.Services;
+using Elsa3.Mapping.Contracts;
 using Elsa3.Models;
 using Microsoft.Extensions.DependencyInjection;
 using System.Collections.ObjectModel;
@@ -16,7 +15,7 @@ namespace Elsa.Architecture.Tests;
 
 public sealed class Elsa3MigrationBoundaryTests
 {
-    private readonly Elsa3WorkflowDefinitionImporter _importer = CreateImporter();
+    private readonly IElsa3WorkflowDefinitionImporter _importer = CreateImporter();
 
     [Fact]
     public void CanonicalElsaProjects_DoNotReferenceElsa3AssembliesOrDtos()
@@ -261,23 +260,19 @@ public sealed class Elsa3MigrationBoundaryTests
             new WorkflowDefinitionModel(id ?? "definition-1", name, description, DeletedAt: deleted ? DateTimeOffset.UtcNow : null);
     }
 
-    private static Elsa3WorkflowDefinitionImporter CreateImporter()
+    private static IElsa3WorkflowDefinitionImporter CreateImporter()
     {
         // The conversion as the Elsa3Mapping feature registers it, over a catalog that throws on every lookup.
         var services = new ServiceCollection();
         services.AddSingleton<IWellKnownTypeRegistry>(new StubWellKnownTypeRegistry());
         services.AddSingleton<IActivityDefinitionLookup>(new ThrowingActivityDefinitionLookup());
         services.AddSingleton<IObjectConverter>(new ThrowingObjectConverter());
+        services.AddSingleton<IWorkflowDefinitionFactory>(new StubWorkflowDefinitionFactory());
+        services.AddSingleton<IWorkflowDefinitionVersionFactory>(new ThrowingWorkflowDefinitionVersionFactory());
         // The converter checks converted scripts with the JavaScript strategy (the feature depends on JavaScriptExpressions).
         new Elsa.Expressions.JavaScript.JavaScriptFeature().ConfigureServices(services);
         new Elsa3.Mapping.Elsa3MappingFeature().ConfigureServices(services);
-        var scope = services.BuildServiceProvider().CreateScope();
-        var mapper = new Elsa3WorkflowDefinitionToWorkflowDefinitionVersion(
-            new StubWorkflowDefinitionFactory(),
-            new ThrowingWorkflowDefinitionVersionFactory());
-        return new Elsa3WorkflowDefinitionImporter(
-            scope.ServiceProvider.GetRequiredService<Elsa3.Mapping.Conversion.IElsa3DefinitionConverter>(),
-            mapper);
+        return services.BuildServiceProvider().CreateScope().ServiceProvider.GetRequiredService<IElsa3WorkflowDefinitionImporter>();
     }
 
     private sealed class ThrowingWorkflowDefinitionVersionFactory : IWorkflowDefinitionVersionFactory

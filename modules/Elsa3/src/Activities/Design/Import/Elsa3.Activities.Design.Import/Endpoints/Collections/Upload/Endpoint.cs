@@ -10,7 +10,7 @@ namespace Elsa3.Activities.Design.Import.Endpoints.Collections.Upload;
 
 [Post(ReusableActivityImportApi.CollectionsRoute)]
 [RequirePermission(Elsa3ImportPermissions.Manage)]
-public sealed class Endpoint(IReusableActivityImportOperationService service) : ApiEndpointWithoutRequest<ReusableActivityImportUploadResult>
+internal sealed class Endpoint(IReusableActivityImportOperationService service) : ApiEndpointWithoutRequest<ReusableActivityImportUploadResult>
 {
     public override void Configure(ApiEndpointOptions options)
     {

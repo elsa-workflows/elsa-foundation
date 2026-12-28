@@ -2,7 +2,6 @@ using CShells.AspNetCore.Features;
 using CShells.Features;
 using Elsa.Api.AspNetCore;
 using Elsa.Api.Capabilities.Extensions;
-using Elsa.Events.Core.Extensions;
 using Elsa.Foundation.Identity.Extensions;
 using Elsa.Specifications.PackageManifest.Generator.Hints;
 using Elsa.Primitives.Exceptions;
@@ -83,7 +82,6 @@ public class Elsa3ImportActivitiesFeature : IWebShellFeature
         services.AddPersistenceCore();
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IRecurringTask, ExpiredImportCollectionSweepTask>());
 
-        services.AddEventHandlersFrom(GetType().Assembly);
         services.AddDynamicEndpointApiExplorerRefresh();
         // The owner's failure services are keyed so hosts composing several modules keep each
         // module's own error shapes; the endpoint pipeline falls back to unkeyed registrations.

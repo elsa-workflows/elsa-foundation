@@ -227,7 +227,7 @@ Elsa 3 DTOs and memory-reference semantics exist only in the importer module. Im
 For every typed activity property, record independently:
 
 ```csharp
-public sealed record Elsa3MemoryOccurrence(
+internal sealed record Elsa3MemoryOccurrence(
     string MemoryReferenceId,
     string JsonPath,
     string ActivityNodeId,

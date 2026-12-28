@@ -12,9 +12,9 @@ namespace Elsa3.Activities.Design.Import.Persistence.EntityFrameworkCore;
 /// </summary>
 public abstract class Elsa3ImportDbContext(DbContextOptions options) : DbContext(options)
 {
-    public DbSet<Elsa3ImportCollectionRecord> Collections => Set<Elsa3ImportCollectionRecord>();
-    public DbSet<Elsa3ImportReceiptRecord> Receipts => Set<Elsa3ImportReceiptRecord>();
-    public DbSet<Elsa3ImportDefinitionBindingRecord> DefinitionBindings => Set<Elsa3ImportDefinitionBindingRecord>();
+    internal DbSet<Elsa3ImportCollectionRecord> Collections => Set<Elsa3ImportCollectionRecord>();
+    internal DbSet<Elsa3ImportReceiptRecord> Receipts => Set<Elsa3ImportReceiptRecord>();
+    internal DbSet<Elsa3ImportDefinitionBindingRecord> DefinitionBindings => Set<Elsa3ImportDefinitionBindingRecord>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
