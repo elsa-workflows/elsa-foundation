@@ -1,7 +1,7 @@
 using System.Collections.Frozen;
 using System.Runtime.CompilerServices;
 using System.Text;
-using Elsa.Workflows.Engine.Partitions;
+using Elsa.Actors.Addressing;
 using ActorCore = Elsa.Actors.Core;
 using Durable = Elsa.Workflows.Engine.Durable;
 
@@ -65,8 +65,8 @@ internal sealed partial class ActorAdapter
         private Elsa.Workflows.Engine.Durable.InMemoryStore Store => _inMemory ?? throw new NotSupportedException("The ordinary-root provider does not implement this authored effect.");
         private readonly Elsa.Workflows.Engine.Durable.TurnInput _input;
         private readonly Elsa.Workflows.Engine.Durable.DurableTurn _turn;
-        private readonly List<Elsa.Workflows.Engine.Durable.CreationAddress> _children;
-        private readonly Dictionary<ActorCore.ActorRef, Elsa.Workflows.Engine.Durable.CreationAddress> _stagedChildren = [];
+        private readonly List<Elsa.Actors.Addressing.CreationAddress> _children;
+        private readonly Dictionary<ActorCore.ActorRef, Elsa.Actors.Addressing.CreationAddress> _stagedChildren = [];
         private readonly Dictionary<ActorCore.Message, Elsa.Workflows.Engine.Durable.Message> _messages = new(ReferenceEqualityComparer.Instance);
         private readonly List<object> _entries = [];
         private readonly HashSet<Elsa.Workflows.Engine.Durable.InboxKey> _repliedAfterEmit = [];
@@ -147,7 +147,7 @@ internal sealed partial class ActorAdapter
         {
             HeaderLimits.RequireKind(kind, nameof(kind));
             HeaderLimits.RequireContent(payload, nameof(payload));
-            var address = target == Header.Ref ? new Elsa.Workflows.Engine.Durable.CreationAddress(_row.Id, _row.Creation)
+            var address = target == Header.Ref ? new Elsa.Actors.Addressing.CreationAddress(_row.Id, _row.Creation)
                 : _stagedChildren.GetValueOrDefault(target) ?? KnownTarget(target) ??
                   throw new ArgumentException("The actor reference was not found.", nameof(target));
             if (kind is ActorCore.Kinds.Start or ActorCore.Kinds.Event or ActorCore.Kinds.ChildFinished or ActorCore.Kinds.JobFinished)
@@ -164,7 +164,7 @@ internal sealed partial class ActorAdapter
             return _turn.SendFromActor(Store, new(address.Id), address.Creation, kind, payload, dueAt);
         }
 
-        private Elsa.Workflows.Engine.Durable.CreationAddress? KnownTarget(ActorCore.ActorRef target) =>
+        private Elsa.Actors.Addressing.CreationAddress? KnownTarget(ActorCore.ActorRef target) =>
             _roots?.SupportsChildren == true
                 ? _children.FirstOrDefault(child => _roots.ChildReference(Header.Tenant, child) == target.Id)
                 : Store.FoundationTarget(Header.Tenant, target.Id);
@@ -189,7 +189,7 @@ internal sealed partial class ActorAdapter
                 : _turn.Actor.Partition;
             var creator = new Elsa.Workflows.Engine.Durable.StartSpec(spec.Type, spec.TypeData, spec.Input, detached ? null : _row.Id, spec.Ephemeral,
                 (Elsa.Workflows.Engine.Durable.History)spec.History, ParentCreation: detached ? 0 : _row.Creation, Labels: StartLabels.Encode(spec.Labels));
-            var child = new Elsa.Workflows.Engine.Durable.CreationAddress(_turn.StartFoundationChild(creator, destination).Id, 1);
+            var child = new Elsa.Actors.Addressing.CreationAddress(_turn.StartFoundationChild(creator, destination).Id, 1);
             var reference = new ActorCore.ActorRef(_roots?.ChildReference(Header.Tenant, child) ??
                 Store.ReferenceFor(Header.Tenant, child));
             _stagedChildren.Add(reference, child);

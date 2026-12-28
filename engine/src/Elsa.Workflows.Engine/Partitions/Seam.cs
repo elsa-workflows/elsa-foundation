@@ -1,3 +1,4 @@
+using Elsa.Actors.Addressing;
 using Elsa.Actors.Ownership;
 
 namespace Elsa.Workflows.Engine.Partitions;

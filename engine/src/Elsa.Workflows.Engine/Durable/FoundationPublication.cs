@@ -1,5 +1,5 @@
 using System.Text;
-using Elsa.Workflows.Engine.Partitions;
+using Elsa.Actors.Addressing;
 
 namespace Elsa.Workflows.Engine.Durable;
 

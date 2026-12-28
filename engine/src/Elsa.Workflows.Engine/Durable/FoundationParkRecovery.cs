@@ -1,3 +1,5 @@
+using Elsa.Actors.Addressing;
+
 namespace Elsa.Workflows.Engine.Durable;
 
 internal readonly record struct ParkRecoveryCredit(bool GateReady, int Rows, long Bytes)

@@ -15,7 +15,7 @@ internal interface IRootDispatchHeaders
     bool AllowsWriteFreeInlineCompletion(string tenant) => true;
     bool SupportsChildren => false;
     Func<string, string>? ChildMessageHandle => null;
-    string? ChildReference(string tenant, Elsa.Workflows.Engine.Durable.CreationAddress address) => null;
+    string? ChildReference(string tenant, Elsa.Actors.Addressing.CreationAddress address) => null;
 }
 
 internal sealed partial class ActorAdapter

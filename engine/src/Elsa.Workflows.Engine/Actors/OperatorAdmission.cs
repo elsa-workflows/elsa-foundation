@@ -1,5 +1,5 @@
+using Elsa.Actors.Addressing;
 using Elsa.Workflows.Engine.Durable;
-using Elsa.Workflows.Engine.Partitions;
 using ActorCore = Elsa.Actors.Core;
 using Kinds = Elsa.Workflows.Engine.Durable.Kinds;
 

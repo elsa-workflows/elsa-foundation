@@ -1,7 +1,7 @@
 using System.Text.Json;
+using Elsa.Actors.Addressing;
 using Elsa.Actors.Core;
 using Elsa.Workflows.Engine.Durable;
-using Elsa.Workflows.Engine.Partitions;
 using MetadataLimitExceeded = Elsa.Workflows.Engine.Durable.MetadataLimitExceeded;
 using StartSpec = Elsa.Workflows.Engine.Durable.StartSpec;
 

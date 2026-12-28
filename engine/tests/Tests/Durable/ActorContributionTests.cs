@@ -1,4 +1,5 @@
 using System.Threading.Tasks.Sources;
+using Elsa.Actors.Addressing;
 using Elsa.Workflows.Engine.Commit;
 using Elsa.Workflows.Engine.Durable;
 using Elsa.Workflows.Engine.Partitions;

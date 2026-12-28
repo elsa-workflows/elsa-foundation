@@ -161,10 +161,10 @@ Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.PartitionEntity.PartitionE
 Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.PartitionEntity.Position.get -> long
 Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.PartitionEntity.Position.set -> void
 Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.PostgresWakeSignal
-Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.PostgresWakeSignal.Listen(System.Action<Elsa.Workflows.Engine.Partitions.InstanceRef>! woken) -> void
+Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.PostgresWakeSignal.Listen(System.Action<Elsa.Actors.Addressing.InstanceRef>! woken) -> void
 Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.PostgresWakeSignal.PostgresWakeSignal(string! connectionString, int partitions, System.Action<System.Exception!>? onError = null) -> void
 Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.PostgresWakeSignal.RunAsync(System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task!
-Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.PostgresWakeSignal.Send(Elsa.Workflows.Engine.Partitions.InstanceRef actor) -> void
+Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.PostgresWakeSignal.Send(Elsa.Actors.Addressing.InstanceRef actor) -> void
 Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.SubscriptionEntity
 Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.SubscriptionEntity.Actor.get -> string!
 Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.SubscriptionEntity.Actor.set -> void

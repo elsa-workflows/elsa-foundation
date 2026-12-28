@@ -1,9 +1,4 @@
-using Elsa.Workflows.Engine.Partitions;
-
 namespace Elsa.Workflows.Engine.Durable;
-
-/// <summary>An exact actor creation. Zero is the explicitly unqualified legacy protocol.</summary>
-public sealed record CreationAddress(string Id, long Creation);
 
 internal sealed record CreationResult(string Actor, string Result, long? Requested, long? Current)
 {

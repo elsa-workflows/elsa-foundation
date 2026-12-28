@@ -1,9 +1,9 @@
 using System.Collections.Concurrent;
+using Elsa.Actors.Addressing;
 using Elsa.Primitives.Exceptions;
 using Elsa.Workflows.Engine.Durable;
 using Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 using Elsa.Workflows.Engine.Actors;
-using Elsa.Workflows.Engine.Partitions;
 using Elsa.Workflows.Engine.Nodes;
 using Microsoft.Data.Sqlite;
 using ActorCore = Elsa.Actors.Core;

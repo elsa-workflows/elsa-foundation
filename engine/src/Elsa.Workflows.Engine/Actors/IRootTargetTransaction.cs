@@ -1,3 +1,4 @@
+using Elsa.Actors.Addressing;
 using Elsa.Workflows.Engine.Durable;
 
 namespace Elsa.Workflows.Engine.Actors;

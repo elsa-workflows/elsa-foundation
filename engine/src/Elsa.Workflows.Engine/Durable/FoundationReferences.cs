@@ -2,7 +2,7 @@ using System.Collections.Frozen;
 using System.Globalization;
 using System.Text;
 using System.Security.Cryptography;
-using Elsa.Workflows.Engine.Partitions;
+using Elsa.Actors.Addressing;
 
 namespace Elsa.Workflows.Engine.Durable;
 

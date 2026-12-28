@@ -1,4 +1,5 @@
 using System.Text.Json.Nodes;
+using Elsa.Actors.Addressing;
 using Elsa.Workflows.Engine.Durable;
 using Elsa.Workflows.Engine.Partitions;
 using Elsa.Workflows.Engine.Simulation;

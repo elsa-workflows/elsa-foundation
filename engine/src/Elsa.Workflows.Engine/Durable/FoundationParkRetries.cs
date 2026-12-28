@@ -1,6 +1,7 @@
 using System.Buffers.Binary;
 using System.Security.Cryptography;
 using System.Text;
+using Elsa.Actors.Addressing;
 
 namespace Elsa.Workflows.Engine.Durable;
 

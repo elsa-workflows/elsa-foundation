@@ -1,4 +1,4 @@
-using Elsa.Workflows.Engine.Partitions;
+using Elsa.Actors.Addressing;
 using ActorCore = Elsa.Actors.Core;
 
 namespace Elsa.Workflows.Engine.Durable;

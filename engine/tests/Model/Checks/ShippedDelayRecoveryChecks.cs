@@ -361,7 +361,7 @@ internal static class ShippedDelayRecoveryChecks
             async Task CheckFinishedEndAsync(WholeSetPolls? polls, RuntimeNode? owner)
             {
                 var race = await AdmitAsync(RaceDefinition, "finished-race");
-                if (owner is not null) await owner.WakeAsync(Elsa.Workflows.Engine.Partitions.InstanceRef.In(0, race.Id), token);
+                if (owner is not null) await owner.WakeAsync(Elsa.Actors.Addressing.InstanceRef.In(0, race.Id), token);
                 var armed = await UntilAsync(async () => await cold.ReadFirstRootAsync(scope.Tenant, race.Id, token)
                     is { Status: InstanceStatus.Running } image &&
                     Json.Read<NativeState>(image.State!).Waits.Values.Count(wait => wait.Kind == "timer") == 2 ? image : null);
@@ -383,7 +383,7 @@ internal static class ShippedDelayRecoveryChecks
                     "the timer forgotten at the Finished end is not redelivered after its due time");
 
                 var next = await AdmitAsync(AfterEndDefinition, "hand-over-after-end");
-                if (owner is not null) await owner.WakeAsync(Elsa.Workflows.Engine.Partitions.InstanceRef.In(0, next.Id), token);
+                if (owner is not null) await owner.WakeAsync(Elsa.Actors.Addressing.InstanceRef.In(0, next.Id), token);
                 var wait = await WaitingAsync(next, AfterEndDelay);
                 Check(await db.Messages.AsNoTracking().Where(row => row.Target == wait.Actor && row.InboxScope == EfStore.RootSelfScope &&
                     row.Id == wait.PhysicalKey).Select(row => row.Seen).SingleAsync(token) == await EpochAsync(),

@@ -237,7 +237,7 @@ for a free slot. The jobs of schedules always run in the host that takes them, i
 - **Job poison (decision 9).** Tickets are tried like messages. A ticket past the attempt threshold parks its instance
   (`Worker.cs`, the `MaxAttempts` check before `_type.Park`). The older rule, an error result with the instance going on
   (FINDINGS section 7), survives only as the mutation `Flaw.JobPoisonAsError`
-  ([Addresses.cs](../../engine/src/Elsa.Workflows.Engine/Partitions/Addresses.cs)), which the simulation must catch.
+  ([Flaw.cs](../../engine/src/Elsa.Workflows.Engine/Partitions/Flaw.cs)), which the simulation must catch.
 - **The effect key.** `EffectKey.For` in [EffectKey.cs](../../engine/tests/SampleActors/EffectKey.cs)
   (layer 3), checked by the simulation's N7 ([NATIVE.md](https://github.com/elsa-workflows/elsa-foundation/blob/28911f13c6831438b7e8bd54071bca4ead7a3fe9/prototypes/kernel-model/NATIVE.md), section 6) and
   described in [ownership and fencing](ownership-and-fencing.md#side-effects).

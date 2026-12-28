@@ -1,4 +1,4 @@
-using Elsa.Workflows.Engine.Partitions;
+using Elsa.Actors.Addressing;
 using System.Security.Cryptography;
 
 namespace Elsa.Workflows.Engine.Durable;

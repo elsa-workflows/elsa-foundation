@@ -209,7 +209,7 @@ internal static partial class EngineAuthoredEventChecks
         var now = HostClock.Now;
         var keepUntil = now + (long)TimeSpan.FromMinutes(5).TotalMilliseconds;
         var published = new NewEvent(tenant, qualified, eventId, Guid.NewGuid(), occurrence, PagedEventActor.Payload, now, keepUntil, keepUntil);
-        var publisher = Elsa.Workflows.Engine.Partitions.InstanceRef.In(0, "publisher");
+        var publisher = Elsa.Actors.Addressing.InstanceRef.In(0, "publisher");
         var ticket = RootPublicEventTicket.Outside(published, publisher);
         const long trialEpoch = 11;
         await new DeliveryStore(open).RunAsync(async (store, ct) =>
@@ -316,7 +316,7 @@ internal static partial class EngineAuthoredEventChecks
         var address = await db.Database.SqlQuery<string>($"""
             SELECT "Actor" AS "Value" FROM "elsa_engine_root" WHERE "Tenant" = {tenant} AND "Reference" = {author.Id} AND "Creation" = 1
             """).SingleAsync(token);
-        var target = new Elsa.Workflows.Engine.Partitions.InstanceRef(address);
+        var target = new Elsa.Actors.Addressing.InstanceRef(address);
         var key = tenant + "_" + PagedEventActor.Key;
         var issued = "fixture-publication-" + Guid.NewGuid().ToString("N");
         var material = new EventRow(key, "~" + issued, PagedEventActor.Payload, (long)TimeSpan.FromMinutes(5).TotalMilliseconds)

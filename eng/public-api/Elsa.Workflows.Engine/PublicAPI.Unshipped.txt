@@ -358,15 +358,6 @@ Elsa.Workflows.Engine.Durable.Committed.Now.get -> long
 Elsa.Workflows.Engine.Durable.Committed.Now.init -> void
 Elsa.Workflows.Engine.Durable.Committed.Seqs.get -> System.Collections.Generic.IReadOnlyList<long>!
 Elsa.Workflows.Engine.Durable.Committed.Seqs.init -> void
-Elsa.Workflows.Engine.Durable.CreationAddress
-Elsa.Workflows.Engine.Durable.CreationAddress.<Clone>$() -> Elsa.Workflows.Engine.Durable.CreationAddress!
-Elsa.Workflows.Engine.Durable.CreationAddress.Creation.get -> long
-Elsa.Workflows.Engine.Durable.CreationAddress.Creation.init -> void
-Elsa.Workflows.Engine.Durable.CreationAddress.CreationAddress(string! Id, long Creation) -> void
-Elsa.Workflows.Engine.Durable.CreationAddress.Deconstruct(out string! Id, out long Creation) -> void
-Elsa.Workflows.Engine.Durable.CreationAddress.Equals(Elsa.Workflows.Engine.Durable.CreationAddress? other) -> bool
-Elsa.Workflows.Engine.Durable.CreationAddress.Id.get -> string!
-Elsa.Workflows.Engine.Durable.CreationAddress.Id.init -> void
 Elsa.Workflows.Engine.Durable.CreationProtocol
 Elsa.Workflows.Engine.Durable.CreationStart
 Elsa.Workflows.Engine.Durable.CreationStart.<Clone>$() -> Elsa.Workflows.Engine.Durable.CreationStart!
@@ -385,10 +376,10 @@ Elsa.Workflows.Engine.Durable.EventAcceptance
 Elsa.Workflows.Engine.Durable.EventAcceptance.<Clone>$() -> Elsa.Workflows.Engine.Durable.EventAcceptance!
 Elsa.Workflows.Engine.Durable.EventAcceptance.Added.get -> bool
 Elsa.Workflows.Engine.Durable.EventAcceptance.Added.init -> void
-Elsa.Workflows.Engine.Durable.EventAcceptance.Deconstruct(out bool Added, out Elsa.Workflows.Engine.Partitions.InstanceRef Target) -> void
+Elsa.Workflows.Engine.Durable.EventAcceptance.Deconstruct(out bool Added, out Elsa.Actors.Addressing.InstanceRef Target) -> void
 Elsa.Workflows.Engine.Durable.EventAcceptance.Equals(Elsa.Workflows.Engine.Durable.EventAcceptance? other) -> bool
-Elsa.Workflows.Engine.Durable.EventAcceptance.EventAcceptance(bool Added, Elsa.Workflows.Engine.Partitions.InstanceRef Target) -> void
-Elsa.Workflows.Engine.Durable.EventAcceptance.Target.get -> Elsa.Workflows.Engine.Partitions.InstanceRef
+Elsa.Workflows.Engine.Durable.EventAcceptance.EventAcceptance(bool Added, Elsa.Actors.Addressing.InstanceRef Target) -> void
+Elsa.Workflows.Engine.Durable.EventAcceptance.Target.get -> Elsa.Actors.Addressing.InstanceRef
 Elsa.Workflows.Engine.Durable.EventAcceptance.Target.init -> void
 Elsa.Workflows.Engine.Durable.EventDelivery
 Elsa.Workflows.Engine.Durable.EventDelivery.At(string! unique) -> Elsa.Workflows.Engine.Durable.Message!
@@ -610,7 +601,7 @@ Elsa.Workflows.Engine.Durable.Message
 Elsa.Workflows.Engine.Durable.Message.<Clone>$() -> Elsa.Workflows.Engine.Durable.Message!
 Elsa.Workflows.Engine.Durable.Message.AsIssued() -> Elsa.Workflows.Engine.Durable.Message!
 Elsa.Workflows.Engine.Durable.Message.AsOrdinary() -> Elsa.Workflows.Engine.Durable.Message!
-Elsa.Workflows.Engine.Durable.Message.Deconstruct(out string! Id, out Elsa.Workflows.Engine.Partitions.InstanceRef Target, out string! Kind, out string? Payload, out string? Sender, out Elsa.Workflows.Engine.Durable.StartSpec? Start, out long? Due, out long? KeepUntil, out string? ReplyTo, out long? TargetCreation, out long SenderCreation) -> void
+Elsa.Workflows.Engine.Durable.Message.Deconstruct(out string! Id, out Elsa.Actors.Addressing.InstanceRef Target, out string! Kind, out string? Payload, out string? Sender, out Elsa.Workflows.Engine.Durable.StartSpec? Start, out long? Due, out long? KeepUntil, out string? ReplyTo, out long? TargetCreation, out long SenderCreation) -> void
 Elsa.Workflows.Engine.Durable.Message.Due.get -> long?
 Elsa.Workflows.Engine.Durable.Message.Due.init -> void
 Elsa.Workflows.Engine.Durable.Message.Equals(Elsa.Workflows.Engine.Durable.Message? other) -> bool
@@ -623,7 +614,7 @@ Elsa.Workflows.Engine.Durable.Message.KeepUntil.get -> long?
 Elsa.Workflows.Engine.Durable.Message.KeepUntil.init -> void
 Elsa.Workflows.Engine.Durable.Message.Kind.get -> string!
 Elsa.Workflows.Engine.Durable.Message.Kind.init -> void
-Elsa.Workflows.Engine.Durable.Message.Message(string! Id, Elsa.Workflows.Engine.Partitions.InstanceRef Target, string! Kind, string? Payload = null, string? Sender = null, Elsa.Workflows.Engine.Durable.StartSpec? Start = null, long? Due = null, long? KeepUntil = null, string? ReplyTo = null, long? TargetCreation = null, long SenderCreation = 0) -> void
+Elsa.Workflows.Engine.Durable.Message.Message(string! Id, Elsa.Actors.Addressing.InstanceRef Target, string! Kind, string? Payload = null, string? Sender = null, Elsa.Workflows.Engine.Durable.StartSpec? Start = null, long? Due = null, long? KeepUntil = null, string? ReplyTo = null, long? TargetCreation = null, long SenderCreation = 0) -> void
 Elsa.Workflows.Engine.Durable.Message.Payload.get -> string?
 Elsa.Workflows.Engine.Durable.Message.Payload.init -> void
 Elsa.Workflows.Engine.Durable.Message.Read<T>() -> T
@@ -635,7 +626,7 @@ Elsa.Workflows.Engine.Durable.Message.SenderCreation.get -> long
 Elsa.Workflows.Engine.Durable.Message.SenderCreation.init -> void
 Elsa.Workflows.Engine.Durable.Message.Start.get -> Elsa.Workflows.Engine.Durable.StartSpec?
 Elsa.Workflows.Engine.Durable.Message.Start.init -> void
-Elsa.Workflows.Engine.Durable.Message.Target.get -> Elsa.Workflows.Engine.Partitions.InstanceRef
+Elsa.Workflows.Engine.Durable.Message.Target.get -> Elsa.Actors.Addressing.InstanceRef
 Elsa.Workflows.Engine.Durable.Message.Target.init -> void
 Elsa.Workflows.Engine.Durable.Message.TargetCreation.get -> long?
 Elsa.Workflows.Engine.Durable.Message.TargetCreation.init -> void
@@ -778,17 +769,6 @@ Elsa.Workflows.Engine.Nodes.LoopOptions.PollInterval.get -> System.TimeSpan
 Elsa.Workflows.Engine.Nodes.LoopOptions.PollInterval.init -> void
 Elsa.Workflows.Engine.Nodes.LoopOptions.Window.get -> System.TimeSpan
 Elsa.Workflows.Engine.Nodes.LoopOptions.Window.init -> void
-Elsa.Workflows.Engine.Partitions.InstanceRef
-Elsa.Workflows.Engine.Partitions.InstanceRef.ChildAddress.get -> bool
-Elsa.Workflows.Engine.Partitions.InstanceRef.Deconstruct(out string! Id) -> void
-Elsa.Workflows.Engine.Partitions.InstanceRef.Equals(Elsa.Workflows.Engine.Partitions.InstanceRef other) -> bool
-Elsa.Workflows.Engine.Partitions.InstanceRef.EventStartAddress.get -> bool
-Elsa.Workflows.Engine.Partitions.InstanceRef.GeneratedAddress.get -> bool
-Elsa.Workflows.Engine.Partitions.InstanceRef.Id.get -> string!
-Elsa.Workflows.Engine.Partitions.InstanceRef.Id.init -> void
-Elsa.Workflows.Engine.Partitions.InstanceRef.InstanceRef() -> void
-Elsa.Workflows.Engine.Partitions.InstanceRef.InstanceRef(string! Id) -> void
-Elsa.Workflows.Engine.Partitions.InstanceRef.Partition.get -> int
 [ELSAEXP001]Elsa.Workflows.Engine.Actors.IEngineStore
 [ELSAEXP001]Elsa.Workflows.Engine.Actors.IEngineStore.BindAuthoredStandaloneEvents(Elsa.Actors.Core.BoundScope! scope) -> Elsa.Workflows.Engine.Actors.IAuthoredStandaloneEventOutbox!
 [ELSAEXP001]Elsa.Workflows.Engine.Actors.IEngineStore.BindEventStarts(Elsa.Actors.Core.BoundScope! scope) -> Elsa.Workflows.Engine.Actors.IEventStartAdmissions!
@@ -904,9 +884,6 @@ override Elsa.Workflows.Engine.Durable.CommitBatch.ToString() -> string!
 override Elsa.Workflows.Engine.Durable.Committed.Equals(object? obj) -> bool
 override Elsa.Workflows.Engine.Durable.Committed.GetHashCode() -> int
 override Elsa.Workflows.Engine.Durable.Committed.ToString() -> string!
-override Elsa.Workflows.Engine.Durable.CreationAddress.Equals(object? obj) -> bool
-override Elsa.Workflows.Engine.Durable.CreationAddress.GetHashCode() -> int
-override Elsa.Workflows.Engine.Durable.CreationAddress.ToString() -> string!
 override Elsa.Workflows.Engine.Durable.CreationStart.Equals(object? obj) -> bool
 override Elsa.Workflows.Engine.Durable.CreationStart.GetHashCode() -> int
 override Elsa.Workflows.Engine.Durable.CreationStart.ToString() -> string!
@@ -974,8 +951,6 @@ override Elsa.Workflows.Engine.Durable.WaitingJob.ToString() -> string!
 override Elsa.Workflows.Engine.Nodes.LoopOptions.Equals(object? obj) -> bool
 override Elsa.Workflows.Engine.Nodes.LoopOptions.GetHashCode() -> int
 override Elsa.Workflows.Engine.Nodes.LoopOptions.ToString() -> string!
-override Elsa.Workflows.Engine.Partitions.InstanceRef.GetHashCode() -> int
-override Elsa.Workflows.Engine.Partitions.InstanceRef.ToString() -> string!
 static Elsa.Workflows.Engine.Actors.AuthoredStandaloneEvent.operator !=(Elsa.Workflows.Engine.Actors.AuthoredStandaloneEvent? left, Elsa.Workflows.Engine.Actors.AuthoredStandaloneEvent? right) -> bool
 static Elsa.Workflows.Engine.Actors.AuthoredStandaloneEvent.operator ==(Elsa.Workflows.Engine.Actors.AuthoredStandaloneEvent? left, Elsa.Workflows.Engine.Actors.AuthoredStandaloneEvent? right) -> bool
 static Elsa.Workflows.Engine.Actors.EngineOwnerSettings.operator !=(Elsa.Workflows.Engine.Actors.EngineOwnerSettings? left, Elsa.Workflows.Engine.Actors.EngineOwnerSettings? right) -> bool
@@ -1019,8 +994,6 @@ static Elsa.Workflows.Engine.Durable.CommitClockFacts.Read(Elsa.Workflows.Engine
 static Elsa.Workflows.Engine.Durable.CommitClockFacts.RejectUnsupported(Elsa.Workflows.Engine.Durable.CommitBatch! batch) -> void
 static Elsa.Workflows.Engine.Durable.Committed.operator !=(Elsa.Workflows.Engine.Durable.Committed? left, Elsa.Workflows.Engine.Durable.Committed? right) -> bool
 static Elsa.Workflows.Engine.Durable.Committed.operator ==(Elsa.Workflows.Engine.Durable.Committed? left, Elsa.Workflows.Engine.Durable.Committed? right) -> bool
-static Elsa.Workflows.Engine.Durable.CreationAddress.operator !=(Elsa.Workflows.Engine.Durable.CreationAddress? left, Elsa.Workflows.Engine.Durable.CreationAddress? right) -> bool
-static Elsa.Workflows.Engine.Durable.CreationAddress.operator ==(Elsa.Workflows.Engine.Durable.CreationAddress? left, Elsa.Workflows.Engine.Durable.CreationAddress? right) -> bool
 static Elsa.Workflows.Engine.Durable.CreationProtocol.Fingerprint(Elsa.Workflows.Engine.Durable.StartSpec? start, string! kind = "start", string? payload = null) -> string?
 static Elsa.Workflows.Engine.Durable.CreationProtocol.HasTerminalNoticeId(Elsa.Workflows.Engine.Durable.Message! message, string! child, long creation) -> bool
 static Elsa.Workflows.Engine.Durable.CreationProtocol.HeaderError(Elsa.Workflows.Engine.Durable.InstanceRow! row, bool born) -> string?
@@ -1107,12 +1080,6 @@ static Elsa.Workflows.Engine.Durable.WaitingJob.operator !=(Elsa.Workflows.Engin
 static Elsa.Workflows.Engine.Durable.WaitingJob.operator ==(Elsa.Workflows.Engine.Durable.WaitingJob? left, Elsa.Workflows.Engine.Durable.WaitingJob? right) -> bool
 static Elsa.Workflows.Engine.Nodes.LoopOptions.operator !=(Elsa.Workflows.Engine.Nodes.LoopOptions? left, Elsa.Workflows.Engine.Nodes.LoopOptions? right) -> bool
 static Elsa.Workflows.Engine.Nodes.LoopOptions.operator ==(Elsa.Workflows.Engine.Nodes.LoopOptions? left, Elsa.Workflows.Engine.Nodes.LoopOptions? right) -> bool
-static Elsa.Workflows.Engine.Partitions.InstanceRef.ForChild(int destination, int issuer, long epoch, long ordinal) -> Elsa.Workflows.Engine.Partitions.InstanceRef
-static Elsa.Workflows.Engine.Partitions.InstanceRef.ForEvent(int partition, string! unique) -> Elsa.Workflows.Engine.Partitions.InstanceRef
-static Elsa.Workflows.Engine.Partitions.InstanceRef.In(int partition, string! name) -> Elsa.Workflows.Engine.Partitions.InstanceRef
-static Elsa.Workflows.Engine.Partitions.InstanceRef.Spread(string! name, int partitions) -> int
-static Elsa.Workflows.Engine.Partitions.InstanceRef.operator !=(Elsa.Workflows.Engine.Partitions.InstanceRef left, Elsa.Workflows.Engine.Partitions.InstanceRef right) -> bool
-static Elsa.Workflows.Engine.Partitions.InstanceRef.operator ==(Elsa.Workflows.Engine.Partitions.InstanceRef left, Elsa.Workflows.Engine.Partitions.InstanceRef right) -> bool
 virtual Elsa.Workflows.Engine.Actors.ProtectAndAdmitRootStartAsync.Invoke(Elsa.Workflows.Engine.Actors.PendingRootStart! start, System.Func<Elsa.Workflows.Engine.Actors.SharedStoreTransaction!, System.Threading.CancellationToken, System.Threading.Tasks.ValueTask<bool>>! admit, System.Threading.CancellationToken budget, System.Threading.CancellationToken caller) -> System.Threading.Tasks.ValueTask<bool>
 virtual Elsa.Workflows.Engine.Actors.ProtectChildBirthsAsync.Invoke(System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Engine.Actors.PendingChildBirth!>! births, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<Elsa.Workflows.Engine.Actors.ChildBirthProtectionOutcome>
 virtual Elsa.Workflows.Engine.Actors.ProtectInlineCommitAsync.Invoke(System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Engine.Actors.PendingRootStart!>! starts, System.Func<Elsa.Workflows.Engine.Actors.SharedStoreTransaction!, System.Threading.CancellationToken, System.Threading.Tasks.ValueTask<bool>>! write, System.Func<bool>! canCommit, System.Threading.CancellationToken token) -> System.Threading.Tasks.ValueTask<bool>
@@ -1124,4 +1091,3 @@ virtual Elsa.Workflows.Engine.Actors.ProtectRootStartAsync.Invoke(Elsa.Workflows
 ~override Elsa.Workflows.Engine.Durable.InboxKey.Equals(object obj) -> bool
 ~override Elsa.Workflows.Engine.Durable.JobQueueState.Equals(object obj) -> bool
 ~override Elsa.Workflows.Engine.Durable.JobQueueState.ToString() -> string
-~override Elsa.Workflows.Engine.Partitions.InstanceRef.Equals(object obj) -> bool

@@ -1,5 +1,5 @@
+using Elsa.Actors.Addressing;
 using Elsa.Actors.Core;
-using Elsa.Workflows.Engine.Partitions;
 
 namespace Elsa.Workflows.Engine.Actors;
 

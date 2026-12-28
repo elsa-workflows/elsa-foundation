@@ -1,6 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <Description>Partition ownership and membership for the built-in actor runtime.</Description>
+    <Description>Addressing, partition ownership and membership for the built-in actor runtime.</Description>
     <PackageReadmeFile>README.md</PackageReadmeFile>
   </PropertyGroup>
   <ItemGroup>
