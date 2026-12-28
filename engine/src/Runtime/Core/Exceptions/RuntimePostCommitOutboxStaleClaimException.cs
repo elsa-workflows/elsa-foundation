@@ -3,7 +3,7 @@ using Elsa.Workflows.Runtime.Core.Models;
 namespace Elsa.Workflows.Runtime.Core.Exceptions;
 
 /// <summary>Signals that an outbox completion was presented by a claimant that no longer owns the current fence.</summary>
-public sealed class RuntimePostCommitOutboxStaleClaimException : InvalidOperationException
+internal sealed class RuntimePostCommitOutboxStaleClaimException : InvalidOperationException
 {
     public RuntimePostCommitOutboxStaleClaimException(
         string outboxItemId,

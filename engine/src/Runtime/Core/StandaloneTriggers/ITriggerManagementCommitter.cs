@@ -1,9 +1,9 @@
 namespace Elsa.Workflows.Runtime.Core.StandaloneTriggers;
 
-/// <summary>Replacement contract: commits a prepared authorized resource mutation with its physical source projections.</summary>
+/// <summary>Commits a prepared authorized resource mutation with its physical source projections.</summary>
 /// <remarks>The default authoring adapter refuses enabling or changing an activated resource. Source-aware providers
 /// must compare resource, route/schedule and target observations at their actual protected commit boundary.</remarks>
-public interface ITriggerManagementCommitter
+internal interface ITriggerManagementCommitter
 {
     bool SupportsActivatedResources => false;
     /// <summary>Actual installed source/schema plus protected physical activation support; authoring metadata is insufficient.</summary>

@@ -4,7 +4,7 @@ using Elsa.Workflows.Runtime.Core.Models;
 namespace Elsa.Workflows.Runtime.Core.StandaloneTriggers;
 
 /// <summary>An occurrence offered by the owned schedule actor against an exact published workflow.</summary>
-public sealed record RuntimeScheduleOccurrence(
+internal sealed record RuntimeScheduleOccurrence(
     TriggerScope Scope,
     string ScheduleKey,
     string ScheduleReference,
@@ -32,10 +32,10 @@ public sealed record RuntimeScheduleOccurrence(
 }
 
 /// <summary>A hash-only link to the original offer, retained even after physical retirement.</summary>
-public sealed record RuntimeScheduleOccurrenceOrigin(string? TenantId, string Fingerprint);
+internal sealed record RuntimeScheduleOccurrenceOrigin(string? TenantId, string Fingerprint);
 
 /// <summary>Commits a schedule occurrence and its retained executable under the same publication transaction boundary.</summary>
-public interface IRuntimeScheduleOccurrenceStore
+internal interface IRuntimeScheduleOccurrenceStore
 {
     /// <param name="occurrence">The authenticated offer.</param>
     /// <param name="readScheduleClock">The bound workflow engine clock that issued the due time and deadline.</param>
@@ -79,7 +79,7 @@ public interface IRuntimeScheduleOccurrenceStore
 }
 
 /// <summary>Whether a managed schedule attempt resolved its immutable occurrence.</summary>
-public enum RuntimeScheduleAttemptOutcome
+internal enum RuntimeScheduleAttemptOutcome
 {
     /// <summary>The window expired or the provider could not settle the original occurrence.</summary>
     Retry,
@@ -90,13 +90,13 @@ public enum RuntimeScheduleAttemptOutcome
 }
 
 /// <summary>A seek position within one pass over the pending occurrences of a bound tenant.</summary>
-public sealed record RuntimeScheduleOccurrenceCursor(long AcceptedAtUtcTicks, string Id);
+internal sealed record RuntimeScheduleOccurrenceCursor(long AcceptedAtUtcTicks, string Id);
 
 /// <summary>A persisted admission and its position in delivery order.</summary>
-public sealed record RuntimeScheduleOccurrenceDelivery(RuntimeScheduleOccurrence Occurrence, RuntimeScheduleOccurrenceCursor Cursor);
+internal sealed record RuntimeScheduleOccurrenceDelivery(RuntimeScheduleOccurrence Occurrence, RuntimeScheduleOccurrenceCursor Cursor);
 
 /// <summary>Relays immutable accepted occurrences to the workflow engine.</summary>
-public interface IRuntimeScheduleOccurrenceDeliveryStore
+internal interface IRuntimeScheduleOccurrenceDeliveryStore
 {
     /// <summary>Reads a page of pending admissions. Begin every new scan with a null cursor.</summary>
     /// <remarks>Commit order can differ from admission time, so rows published behind an in-flight cursor appear on the next scan.</remarks>

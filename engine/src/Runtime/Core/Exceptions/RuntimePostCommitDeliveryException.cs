@@ -1,7 +1,7 @@
 namespace Elsa.Workflows.Runtime.Core.Exceptions;
 
 /// <summary>Classifies post-commit delivery failure without exposing provider diagnostics.</summary>
-public sealed class RuntimePostCommitDeliveryException : Exception
+internal sealed class RuntimePostCommitDeliveryException : Exception
 {
     public RuntimePostCommitDeliveryException(
         PostCommitFailureKind kind,
@@ -25,7 +25,7 @@ public sealed class RuntimePostCommitDeliveryException : Exception
     public string SafeSummary { get; }
 }
 
-public enum PostCommitFailureKind
+internal enum PostCommitFailureKind
 {
     Transient,
     Permanent

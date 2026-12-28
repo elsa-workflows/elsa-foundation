@@ -9,7 +9,7 @@ namespace Elsa.Workflows.Runtime.Core.Contracts;
 /// The Runtime EF module registers it. A shell without one, such as one whose runtime keeps its state in memory, has no
 /// finalization record: its entry names no database, which applies to every one, and nothing refuses its writes.
 /// </remarks>
-public interface IRuntimeSchemaFinalization
+internal interface IRuntimeSchemaFinalization
 {
     /// <summary>
     /// The per-database identity of the finalization record this shell's Runtime EF module last read, or

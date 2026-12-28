@@ -5,7 +5,7 @@ using Elsa.Workflows.Runtime.Core.UserTasks;
 namespace Elsa.Workflows.Runtime.UserTasks;
 
 internal sealed class UserTaskOperations(IUserTaskStore store, IUserTaskAccess access,
-    IEnumerable<IUserTaskFormProvider> providers, TimeProvider time, IUserTaskRuntime? runtime,
+    IEnumerable<IUserTaskFormProvider> providers, TimeProvider time,
     UserTaskCursorCodec cursors, Elsa.Persistence.Core.Contracts.IPersistenceAccessContextAccessor persistence,
     IActorUserTaskRuntime? actorRuntime = null) : IUserTaskOperations
 {
@@ -270,15 +270,13 @@ internal sealed class UserTaskOperations(IUserTaskStore store, IUserTaskAccess a
         if (task is null || task.Status == UserTaskStatus.Staged || !UserTaskRules.CanSee(task, actor.UserId, actor.GroupIds, actor.CanManage))
             throw Failure("missing", "Task not found.");
         await access.AuthorizeAsync(task, "read", ct);
-        if (runtime is null && actorRuntime?.Owns(task) != true) return task;
+        if (actorRuntime?.Owns(task) != true) return task;
         try
         {
-            if (runtime is not null) await runtime.ReconcileAsync(task, ct);
-            else await actorRuntime!.ReconcileAsync(task, ct);
+            await actorRuntime.ReconcileAsync(task, ct);
         }
         catch (Exception exception) when (task.Status == UserTaskStatus.CompletionPending &&
-            !ct.IsCancellationRequested && (UserTaskJournalProtocol.IsTemporarilyUnavailable(exception, ct) ||
-                exception is Elsa.Workflows.Runtime.Core.Exceptions.RuntimeSchedulerWorkUnavailableException))
+            !ct.IsCancellationRequested && UserTaskJournalProtocol.IsTemporarilyUnavailable(exception, ct))
         {
             // Acceptance already owns durable delivery responsibility. Re-read and reauthorize its receipt below.
         }
@@ -299,7 +297,7 @@ internal sealed class UserTaskOperations(IUserTaskStore store, IUserTaskAccess a
 
     private void RequireTaskActions(UserTaskRecord task)
     {
-        if (runtime is null && actorRuntime?.Owns(task) != true)
+        if (actorRuntime?.Owns(task) != true)
             throw Failure("unavailable", "This host provides read-only access to this task.");
     }
 

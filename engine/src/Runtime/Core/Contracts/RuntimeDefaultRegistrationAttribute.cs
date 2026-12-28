@@ -7,4 +7,4 @@ namespace Elsa.Workflows.Runtime.Core.Contracts;
 /// default keeps its marker, where a type-name string would silently stop matching.
 /// </summary>
 [AttributeUsage(AttributeTargets.Class, Inherited = false)]
-public sealed class RuntimeDefaultRegistrationAttribute : Attribute;
+internal sealed class RuntimeDefaultRegistrationAttribute : Attribute;

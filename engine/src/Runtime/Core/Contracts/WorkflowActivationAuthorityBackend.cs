@@ -3,7 +3,7 @@ using Microsoft.Extensions.DependencyInjection;
 namespace Elsa.Workflows.Runtime.Core.Contracts;
 
 /// <summary>Tracks ownership of the Runtime workflow activation-authority contract.</summary>
-public sealed class WorkflowActivationAuthorityBackend
+internal sealed class WorkflowActivationAuthorityBackend
 {
     public const string EntityFramework = "entity-framework";
     public const string InMemory = "in-memory";

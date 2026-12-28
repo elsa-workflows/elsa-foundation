@@ -3,7 +3,7 @@ using Elsa.Serialization.Core;
 namespace Elsa.Workflows.Runtime.Core.Models;
 
 /// <summary>Provider-neutral semantic replay identity, excluding provider-assigned positions.</summary>
-public static class RuntimeHistoryIdentity
+internal static class RuntimeHistoryIdentity
 {
     // Opaque identity code units retain their existing lossless framing; carried JSON is
     // canonical JSON. All stages share the sole hash profile and freeze at first stable.

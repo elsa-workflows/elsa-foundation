@@ -3,7 +3,7 @@ using Microsoft.Extensions.DependencyInjection;
 namespace Elsa.Workflows.Runtime.Core.Contracts;
 
 /// <summary>Tracks the selected owner of the recurring-start schedule store contract.</summary>
-public sealed class RecurringTriggerScheduleStoreBackend
+internal sealed class RecurringTriggerScheduleStoreBackend
 {
     public const string EntityFramework = "entity-framework";
     public const string InMemory = "in-memory";

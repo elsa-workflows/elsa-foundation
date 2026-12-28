@@ -35,7 +35,6 @@ public class RuntimeUserTaskArchiveEntityFrameworkCoreFeature : IShellFeature
             provider.GetRequiredService<IUserTaskAccess>(),
             provider.GetServices<IUserTaskFormProvider>(),
             provider.GetRequiredService<TimeProvider>(),
-            null,
             provider.GetRequiredService<UserTaskCursorCodec>(),
             provider.GetRequiredService<IPersistenceAccessContextAccessor>(),
             actorRuntime: provider.GetService<IActorUserTaskRuntime>()));

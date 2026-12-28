@@ -4,7 +4,7 @@ namespace Elsa.Workflows.Runtime.Core.Diagnostics;
 /// The fault of a step that names a workflow it may not start (spec 1255 FR-008). One code; the message carries the
 /// reason, the id the step named and what to do.
 /// </summary>
-public static class WorkflowTargetFault
+internal static class WorkflowTargetFault
 {
     public const string Code = "dispatch.target-not-eligible";
 

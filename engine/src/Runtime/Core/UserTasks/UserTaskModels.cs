@@ -6,9 +6,8 @@ using Elsa.Serialization.Core;
 namespace Elsa.Workflows.Runtime.Core.UserTasks;
 
 /// <summary>Stable protocol shared by task activities, journals and integrations.</summary>
-public static class UserTaskProtocol
+internal static class UserTaskProtocol
 {
-    public const string StimulusType = "Elsa.UserTask";
     public const string BasicForms = "elsa.basic-forms/1";
     public const string FormDraftVersion = "$draft";
 }

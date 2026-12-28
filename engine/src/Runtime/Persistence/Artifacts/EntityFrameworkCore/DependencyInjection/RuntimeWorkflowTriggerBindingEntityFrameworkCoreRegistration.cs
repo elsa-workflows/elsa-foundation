@@ -48,7 +48,6 @@ internal static class RuntimeWorkflowTriggerBindingEntityFrameworkCoreRegistrati
             var contract = ServiceDescriptor.Scoped<IWorkflowTriggerBindingStore>(p => p.GetRequiredService<EfWorkflowTriggerBindingStore>());
             services.Add(contract);
             WorkflowTriggerBindingStoreBackend.Register(services, new(WorkflowTriggerBindingStoreBackend.EntityFramework, contract, concrete));
-            RuntimeSharedProjectionStateTransition.Find(services)?.WithdrawIfBothEfSelected(services);
             return services;
         }
         catch

@@ -22,7 +22,7 @@ public sealed record RuntimeCommittedRecipient(RuntimePostCommitOutboxItem Item,
     RuntimeDispatchSeal Seal);
 
 /// <summary>Canonical data helpers for prepared admission; these do not grant physical acceptance.</summary>
-public static class RuntimeIngressAdmission
+internal static class RuntimeIngressAdmission
 {
     /// <summary>Always frames submitted data and authorized producer metadata separately from server source/configuration facts.</summary>
     public static JsonElement ComputeSubmittedIntent(JsonElement payload, JsonElement metadata)

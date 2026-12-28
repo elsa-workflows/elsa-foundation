@@ -89,7 +89,7 @@ public sealed class RunJavaScriptSetsWorkflowStateRunTests(ITestOutputHelper out
         var workflow = await ImportBody(host, "return [getVariable('total'), 'Ready'];");
         var run = await host.RunAsync(await host.PublishWithRecordedValuesAsync(workflow.VersionId));
         var seed = run.Activities.Single(item => item.AuthoredActivityId == "seed");
-        var result = await host.ReadStepValueAsync(seed, ActivityExecutionInspectionValueSubject.ActivityOutput, "result");
+        var result = await host.ReadStepValueAsync(seed, "ActivityOutput", "result");
         Assert.Equal("[10,\"Ready\"]", result?.ToJsonString());
     }
 

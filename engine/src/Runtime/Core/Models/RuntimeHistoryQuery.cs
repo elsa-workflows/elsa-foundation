@@ -1,7 +1,7 @@
 namespace Elsa.Workflows.Runtime.Core.Models;
 
 /// <summary>Immutable filters; AccessBinding is caller authorization context for token binding, never authority.</summary>
-public sealed record RuntimeHistoryQuery : RuntimeStorePageRequest
+internal sealed record RuntimeHistoryQuery : RuntimeStorePageRequest
 {
     public RuntimeHistoryQuery(string workflowExecutionId, int limit = DefaultLimit, string? continuationToken = null,
         string? activityExecutionId = null, bool includeDescendants = false, string? name = null, string? search = null, string? accessBinding = null)

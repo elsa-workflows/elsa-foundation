@@ -62,7 +62,7 @@ public sealed class RuntimeIngressControlFacts
     private static bool Same<T>(T left, T right) => Elsa.Serialization.Core.JsonCanonicalForm.Equals(JsonSerializer.SerializeToElement(left, options: Elsa.Serialization.Core.JsonBaseline.Options), JsonSerializer.SerializeToElement(right, options: Elsa.Serialization.Core.JsonBaseline.Options));
 }
 
-public static class RuntimeIngressInspection
+internal static class RuntimeIngressInspection
 {
     public static string ProgressFingerprint(RuntimeRecipientProgress progress) =>
         RuntimeDeliveryFingerprint.Compute("elsa.runtime.ingress-progress.v1", progress);

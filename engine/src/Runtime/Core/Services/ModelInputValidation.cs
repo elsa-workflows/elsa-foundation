@@ -5,7 +5,7 @@ using Elsa.Workflows.Runtime.Core.Models;
 namespace Elsa.Workflows.Runtime.Core.Services;
 
 /// <summary>Preserves the existing declared-default admission of model-owned targets, without native optional completion.</summary>
-public static class ModelInputValidation
+internal static class ModelInputValidation
 {
     public static WorkflowExecutableInputValidation Normalize(IWorkflowExecutableInputValidator validator,
         WorkflowExecutableInputContract contract, IEnumerable<KeyValuePair<string, JsonElement>> inputs)

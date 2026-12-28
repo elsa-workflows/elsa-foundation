@@ -48,7 +48,6 @@ internal static class RuntimeRecurringTriggerScheduleEntityFrameworkCoreRegistra
             services.Add(contract);
             RecurringTriggerScheduleStoreBackend.Register(services, new(RecurringTriggerScheduleStoreBackend.EntityFramework, contract, concrete));
             removeExisting?.Invoke(services);
-            RuntimeSharedProjectionStateTransition.Find(services)?.WithdrawIfBothEfSelected(services);
             return services;
         }
         catch

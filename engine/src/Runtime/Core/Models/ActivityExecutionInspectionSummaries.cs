@@ -2,7 +2,7 @@ using Elsa.Workflows.Runtime.Core.Constants;
 
 namespace Elsa.Workflows.Runtime.Core.Models;
 
-public sealed record ActivityExecutionIncidentSummary(
+internal sealed record ActivityExecutionIncidentSummary(
     string IncidentId,
     IncidentSeverity Severity,
     IncidentStatus Status,
@@ -30,7 +30,7 @@ public sealed record ActivityExecutionIncidentSummary(
             Causation: ActivityExecutionIncidentCausation.From(incident.Metadata));
 }
 
-public sealed record ActivityExecutionIncidentCausation(
+internal sealed record ActivityExecutionIncidentCausation(
     string IncidentId,
     string ActivityExecutionId,
     string? ExecutableNodeId,

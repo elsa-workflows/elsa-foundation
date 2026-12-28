@@ -1,11 +1,11 @@
 namespace Elsa.Workflows.Runtime.Core.StandaloneTriggers;
 
 /// <summary>An accepted occurrence whose exact workflow engine birth has been acknowledged.</summary>
-public sealed record RuntimeScheduleMaterializedOccurrence(RuntimeScheduleOccurrence Occurrence, string ActorReference,
+internal sealed record RuntimeScheduleMaterializedOccurrence(RuntimeScheduleOccurrence Occurrence, string ActorReference,
     RuntimeScheduleOccurrenceCursor Cursor);
 
 /// <summary>Releases executable pins after a trusted physical retirement proof.</summary>
-public interface IRuntimeScheduleOccurrenceRetirementStore
+internal interface IRuntimeScheduleOccurrenceRetirementStore
 {
     /// <summary>Reads one bounded page of materialized, still pinned occurrences. Restart each pass with a null cursor.</summary>
     ValueTask<IReadOnlyList<RuntimeScheduleMaterializedOccurrence>> ListMaterializedAsync(TriggerScope scope,

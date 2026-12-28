@@ -4,7 +4,7 @@ using Elsa.Workflows.Runtime.Core.Models;
 namespace Elsa.Workflows.Runtime.Core.Contracts;
 
 /// <summary>An exact page of the currently persisted pin cleanup pass.</summary>
-public interface IRuntimeExecutablePinScanPage
+internal interface IRuntimeExecutablePinScanPage
 {
     IReadOnlyList<RuntimeExecutablePin> Items { get; }
     bool HasMore { get; }
@@ -12,7 +12,7 @@ public interface IRuntimeExecutablePinScanPage
 
 /// <summary>Visits the open pins in a finite, restartable pass under their ordinary persistence scope.</summary>
 /// <remarks>A writer allocates a positive ordinal in the transaction that adds each pin.</remarks>
-public interface IRuntimeExecutablePinScanStore
+internal interface IRuntimeExecutablePinScanStore
 {
     /// <summary>Reads the next page from a pass whose inclusive insertion boundary was fixed when it opened.</summary>
     ValueTask<IRuntimeExecutablePinScanPage?> ReadScanPageAsync(PersistenceScope scope, int limit,

@@ -6,7 +6,7 @@ namespace Elsa.Workflows.Runtime.Core.Models;
 /// <summary>
 /// Creates provider-portable projection values for stable post-commit outbox identities.
 /// </summary>
-public static class RuntimePostCommitOutboxIdentity
+internal static class RuntimePostCommitOutboxIdentity
 {
     public const int MaximumLength = 450;
     public const int MaximumProjectionLength = 256;
@@ -162,7 +162,7 @@ public sealed class RuntimePostCommitOutboxItem
     }
 }
 
-public sealed class RuntimePostCommitOutboxClaimRequest
+internal sealed class RuntimePostCommitOutboxClaimRequest
 {
     public RuntimePostCommitOutboxClaimRequest(string ownerId, DateTimeOffset now, TimeSpan visibilityTimeout, int limit)
     {
@@ -214,7 +214,7 @@ public sealed class RuntimePostCommitOutboxClaim
 }
 
 /// <summary>The claim, renewal and completion transitions of an outbox item.</summary>
-public static class RuntimePostCommitOutboxClaimTransitions
+internal static class RuntimePostCommitOutboxClaimTransitions
 {
     /// <summary>How long a failed delivery waits before it is claimable again. Accepted work is retried until its target confirms it.</summary>
     public static readonly TimeSpan RetryDelay = TimeSpan.FromSeconds(5);
@@ -299,7 +299,7 @@ public static class RuntimePostCommitOutboxClaimTransitions
 }
 
 /// <summary>How one claimed delivery ended.</summary>
-public sealed class RuntimePostCommitOutboxDeliveryResult
+internal sealed class RuntimePostCommitOutboxDeliveryResult
 {
     public RuntimePostCommitOutboxDeliveryResult(RuntimePostCommitOutboxStatus status, DateTimeOffset recordedAt, string? failureMessage = null)
     {

@@ -4,7 +4,7 @@ using Elsa.Serialization.Core;
 namespace Elsa.Workflows.Runtime.Core.Models;
 
 /// <summary>Value-free accepted effect kinds retained on the existing activity state.</summary>
-public static class StepWorkflowStateEffects
+internal static class StepWorkflowStateEffects
 {
     // This closed metadata protocol was retained with PascalCase before S-9. Its own format stays
     // compatible while public API contexts continue to use the ordinary camelCase baseline.
@@ -53,4 +53,4 @@ public static class StepWorkflowStateEffects
 }
 
 /// <summary>Value-free attribution to the accepted evaluation, retained across later failed or cancelled evaluations.</summary>
-public sealed record StepWorkflowStateEffectReceipt(string? AttemptId, DateTimeOffset AcceptedAt, string Transition, IReadOnlyCollection<string> Kinds);
+internal sealed record StepWorkflowStateEffectReceipt(string? AttemptId, DateTimeOffset AcceptedAt, string Transition, IReadOnlyCollection<string> Kinds);

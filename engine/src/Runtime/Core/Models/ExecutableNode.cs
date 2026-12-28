@@ -14,7 +14,7 @@ namespace Elsa.Workflows.Runtime.Core.Models;
 public sealed class ExecutableNode
 {
     [JsonConstructor]
-    internal ExecutableNode(
+    public ExecutableNode(
         string executableNodeId,
         string authoredActivityId,
         string activityType,
@@ -119,79 +119,6 @@ public sealed class ExecutableNode
         IntrinsicKind = intrinsicKind;
         IntrinsicVariable = intrinsicVariable;
         ExecutionPlacement = executionPlacement;
-    }
-
-    public ExecutableNode(
-        string executableNodeId,
-        string authoredActivityId,
-        string activityType,
-        string activityTypeVersion,
-        string descriptorType,
-        JsonElement descriptorPayload,
-        IReadOnlyDictionary<string, RuntimeInputBinding> inputBindings,
-        IReadOnlyDictionary<string, string> metadata,
-        IReadOnlyCollection<ExecutableChildSlot>? childSlots = null,
-        ExecutableActivityStructure? structure = null,
-        ActivityContract? activityContract = null,
-        WorkflowIntrinsicKind? intrinsicKind = null,
-        RuntimeVariableReference? intrinsicVariable = null,
-        IReadOnlyDictionary<string, RuntimeOutputCapture>? outputCaptures = null,
-        string? descriptorSchemaVersion = null)
-        : this(
-            executableNodeId,
-            authoredActivityId,
-            activityType,
-            activityTypeVersion,
-            descriptorType,
-            descriptorPayload,
-            inputBindings,
-            metadata,
-            childSlots,
-            structure,
-            activityContract,
-            intrinsicKind,
-            intrinsicVariable,
-            outputCaptures,
-            descriptorSchemaVersion,
-            ActivityExecutionPlacement.Inline)
-    {
-    }
-
-    public ExecutableNode(
-        string executableNodeId,
-        string authoredActivityId,
-        string activityType,
-        string activityTypeVersion,
-        string descriptorType,
-        JsonElement descriptorPayload,
-        IReadOnlyDictionary<string, RuntimeInputBinding> inputBindings,
-        IReadOnlyDictionary<string, string> metadata,
-        ActivityExecutionPlacement executionPlacement,
-        IReadOnlyCollection<ExecutableChildSlot>? childSlots = null,
-        ExecutableActivityStructure? structure = null,
-        ActivityContract? activityContract = null,
-        WorkflowIntrinsicKind? intrinsicKind = null,
-        RuntimeVariableReference? intrinsicVariable = null,
-        IReadOnlyDictionary<string, RuntimeOutputCapture>? outputCaptures = null,
-        string? descriptorSchemaVersion = null)
-        : this(
-            executableNodeId,
-            authoredActivityId,
-            activityType,
-            activityTypeVersion,
-            descriptorType,
-            descriptorPayload,
-            inputBindings,
-            metadata,
-            childSlots,
-            structure,
-            activityContract,
-            intrinsicKind,
-            intrinsicVariable,
-            outputCaptures,
-            descriptorSchemaVersion,
-            executionPlacement)
-    {
     }
 
     public ExecutableNode(
@@ -404,11 +331,7 @@ public sealed class ExecutableNode
             ref _routingStructures,
             static () => new ConcurrentDictionary<Type, object>());
 
-        return (T)structures.GetOrAdd(typeof(T), _ =>
-        {
-            RoutingStructureMaterializationDiagnostics.OnMaterialized();
-            return factory(this);
-        });
+        return (T)structures.GetOrAdd(typeof(T), _ => factory(this));
     }
 }
 

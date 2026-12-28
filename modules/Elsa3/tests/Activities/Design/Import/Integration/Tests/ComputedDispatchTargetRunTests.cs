@@ -6,7 +6,6 @@ using Elsa.Activities.DispatchWorkflow.Runtime.Constants;
 using Elsa.Expressions.Core.Models;
 using Elsa.Primitives.Models;
 using Elsa.Workflows.Runtime.Core.Contracts;
-using Elsa.Workflows.Runtime.Core.Diagnostics;
 using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Workflows.Engine.Serving;
 using Elsa3.Activities.Design.Import.Integration.Tests.Support;
@@ -97,7 +96,7 @@ public sealed class ComputedDispatchTargetRunTests(ITestOutputHelper output)
         var runs = await host.Shell.ServiceProvider.GetRequiredService<EngineRuns>().ListAsync(definition: null).ToListAsync();
         Assert.Equal(run.Workflow.WorkflowExecutionId, Assert.Single(runs).View.Header.Ref.Id);
         Assert.NotNull(fault);
-        Assert.Contains(WorkflowTargetFault.Code, fault, StringComparison.Ordinal);
+        Assert.Contains("dispatch.target-not-eligible", fault, StringComparison.Ordinal);
         Assert.Contains("not-published", fault, StringComparison.Ordinal);
         Assert.Contains("acme-handle-retrun", fault, StringComparison.Ordinal);
     }
@@ -206,7 +205,7 @@ public sealed class ComputedDispatchTargetRunTests(ITestOutputHelper output)
         Assert.True(run.Workflow.Status == WorkflowExecutionStatus.Faulted, described);
         Assert.Equal(ActivityExecutionStatus.Faulted, Assert.Single(run.Activities, activity => activity.AuthoredActivityId == "start-target").Status);
         Assert.NotNull(fault);
-        Assert.Contains(WorkflowTargetFault.Code, fault, StringComparison.Ordinal);
+        Assert.Contains("dispatch.target-not-eligible", fault, StringComparison.Ordinal);
         Assert.Contains(reason, fault, StringComparison.Ordinal);
         if (id is not null) Assert.Contains(id, fault, StringComparison.Ordinal);
     }
