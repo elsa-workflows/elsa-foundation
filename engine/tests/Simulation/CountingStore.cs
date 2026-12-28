@@ -1,7 +1,7 @@
 namespace Elsa.Workflows.Engine.Simulation;
 
 /// <summary>Passes everything through and counts the commits. <c>beforeRead</c> sees each call that returns tenant payload.</summary>
-public sealed class CountingStore(IWorkerStore inner, Action committed, Action<CommitBatch, bool>? observeCommit = null,
+internal sealed class CountingStore(IWorkerStore inner, Action committed, Action<CommitBatch, bool>? observeCommit = null,
     Func<CommitBatch, ValueTask>? beforeCommit = null, Action? beforeRelease = null, Func<ValueTask>? afterRelease = null,
     Func<ValueTask>? beforePartitionCount = null, Func<ValueTask>? beforeSetTake = null, Action<string>? beforeRead = null) : IWorkerStore, IFoundationSchedulingStore, IDueBacklogStore
 {

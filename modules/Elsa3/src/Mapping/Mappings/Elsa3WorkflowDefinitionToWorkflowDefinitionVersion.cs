@@ -11,7 +11,7 @@ namespace Elsa3.Mapping.Mappings;
 /// (which generate the ids). Elsa-3's integer version becomes a semver string (<c>n</c> → <c>"n.R.0"</c>, R the
 /// converter revision, 0 without one), and the version id follows <see cref="ReusableActivityImportIdentity.WorkflowVersion"/>.
 /// </summary>
-public sealed class Elsa3WorkflowDefinitionToWorkflowDefinitionVersion(
+internal sealed class Elsa3WorkflowDefinitionToWorkflowDefinitionVersion(
     IWorkflowDefinitionFactory definitionFactory,
     IWorkflowDefinitionVersionFactory versionFactory,
     IElsa3ConverterRevision? converterRevision = null)

@@ -135,12 +135,13 @@ public sealed class ConversionTests
     }
 
     [Theory]
-    [InlineData(Native.ConversionKind.Canonical)]
-    [InlineData(Native.ConversionKind.Json)]
-    [InlineData(Native.ConversionKind.JsonText)]
-    [InlineData(Native.ConversionKind.Collection)]
-    public void A_value_that_names_one_member_twice_converts_to_text_only(Native.ConversionKind kind)
+    [InlineData(nameof(Native.ConversionKind.Canonical))]
+    [InlineData(nameof(Native.ConversionKind.Json))]
+    [InlineData(nameof(Native.ConversionKind.JsonText))]
+    [InlineData(nameof(Native.ConversionKind.Collection))]
+    public void A_value_that_names_one_member_twice_converts_to_text_only(string kindName)
     {
+        var kind = Enum.Parse<Native.ConversionKind>(kindName);
         // A value parsed from text, such as a run input, can carry such an object. Its text keeps both members; a
         // conversion whose result is a JSON value refuses it, since that value would throw where it is next read.
         const string json = "[{\"order\":{\"a\":1,\"a\":2}}]";
@@ -242,14 +243,14 @@ public sealed class ConversionTests
     }
 
     [Theory]
-    [InlineData(Native.ConversionKind.NumberToText)]
-    [InlineData(Native.ConversionKind.Collection)]
-    [InlineData(Native.ConversionKind.Canonical)]
-    [InlineData(Native.ConversionKind.Json)]
-    [InlineData(Native.ConversionKind.JsonText)]
-    [InlineData(Native.ConversionKind.Number)]
-    public void Null_converts_to_null(Native.ConversionKind kind) =>
-        Assert.Null(Native.Conversions.Apply(new(kind), null));
+    [InlineData(nameof(Native.ConversionKind.NumberToText))]
+    [InlineData(nameof(Native.ConversionKind.Collection))]
+    [InlineData(nameof(Native.ConversionKind.Canonical))]
+    [InlineData(nameof(Native.ConversionKind.Json))]
+    [InlineData(nameof(Native.ConversionKind.JsonText))]
+    [InlineData(nameof(Native.ConversionKind.Number))]
+    public void Null_converts_to_null(string kindName) =>
+        Assert.Null(Native.Conversions.Apply(new(Enum.Parse<Native.ConversionKind>(kindName)), null));
 
     // ---- what the mapper makes of a plan -------------------------------------------------------------------------------
 

@@ -17,4 +17,9 @@
     <ProjectReference Include="..\..\..\..\..\engine\src\Runtime\Core\Elsa.Workflows.Runtime.Core.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <InternalsVisibleTo Include="Elsa.Workflows.Publishing" />
+    <InternalsVisibleTo Include="Elsa.Workflows.Publishing.Api.Tests" />
+  </ItemGroup>
+
 </Project>

@@ -26,7 +26,7 @@ namespace Elsa.Workflows.Design.Validations.Validators;
 /// containers) is computed by <see cref="ScopedVariableResolver"/>. References whose declaring
 /// scope is not a visible ancestor are reported as out-of-scope rather than retargeted by name.
 /// </remarks>
-public sealed class VariableExpressionResolverValidator(
+internal sealed class VariableExpressionResolverValidator(
     IOptions<WorkflowDesignValidatorOptions> options,
     ActivityTreeWalker activityTreeWalker,
     ScopedVariableResolver scopedVariableResolver

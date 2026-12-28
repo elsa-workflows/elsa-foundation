@@ -32,7 +32,7 @@ internal sealed partial class Burst
     }
 }
 
-public sealed partial class CompositeContext
+internal sealed partial class CompositeContext
 {
     private CompositeInputReads? _compositeInputReads;
 

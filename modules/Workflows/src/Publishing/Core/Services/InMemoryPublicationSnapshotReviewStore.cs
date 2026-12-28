@@ -5,7 +5,7 @@ using Elsa.Workflows.Publishing.Core.Models;
 namespace Elsa.Workflows.Publishing.Core.Services;
 
 /// <summary>A bounded single-process fallback. Durable hosts replace it with a shared provider.</summary>
-public sealed class InMemoryPublicationSnapshotReviewStore(int capacity = 4096) : IPublicationSnapshotReviewStore
+internal sealed class InMemoryPublicationSnapshotReviewStore(int capacity = 4096) : IPublicationSnapshotReviewStore
 {
     private readonly ConcurrentDictionary<string, PublicationSnapshotReview> _reviews = new(StringComparer.Ordinal);
     private readonly Lock _gate = new();

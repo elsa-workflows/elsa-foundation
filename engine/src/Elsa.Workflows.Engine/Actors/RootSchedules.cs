@@ -1,16 +1,14 @@
 using Elsa.Actors.Addressing;
 using Elsa.Workflows.Engine.Durable;
-using Elsa.Workflows.Engine.Partitions;
 using ActorCore = Elsa.Actors.Core;
 using Contract = Elsa.Workflows.Engine.Core;
 
 namespace Elsa.Workflows.Engine.Actors;
 
 /// <summary>
-/// The rules of managed schedules: which control applies, and which workflow an accepted occurrence starts. They are the same for
-/// every <see cref="IRootScheduleStore"/>.
+/// The rules of managed schedules: which control applies, and which workflow an accepted occurrence starts.
 /// </summary>
-internal sealed class RootSchedules(IRootScheduleStore store, string scheduleActorType, RootAdmissionPressure? pressure = null)
+internal sealed class RootSchedules(IDeliveryStore store, string scheduleActorType, RootAdmissionPressure? pressure = null)
     : Contract.IScheduleRootControls
 {
     private static readonly TimeSpan ControlReceiptRetention = TimeSpan.FromHours(1);
@@ -24,7 +22,7 @@ internal sealed class RootSchedules(IRootScheduleStore store, string scheduleAct
     }
 
     /// <summary>Checks that the store can be read as one that keeps schedules.</summary>
-    internal Task VerifyAsync(CancellationToken token) => store.ReadAsync((_, _) => Task.FromResult(true), token);
+    internal Task VerifyAsync(CancellationToken token) => store.RunAsync((_, _) => Task.FromResult(true), token, readOnly: true);
 
     internal Contract.IScheduleOccurrenceAdmissions BindOccurrences(ActorCore.BoundScope scope, string workflowType) =>
         new OccurrenceAdmissions(this, scope, workflowType);
@@ -43,11 +41,11 @@ internal sealed class RootSchedules(IRootScheduleStore store, string scheduleAct
         ArgumentNullException.ThrowIfNull(scope);
         var tenant = scope.Tenant;
         intent.Validate();
-        return await store.WriteAsync<Contract.ScheduleControlResult>(async (transaction, token) =>
+        return await store.RunAsync<Contract.ScheduleControlResult>(async (transaction, token) =>
         {
             await transaction.RequireOwnerAsync(_actorType, token);
             await transaction.LockControlAsync(tenant, intent.Key.Key, token);
-            var root = await FindRootAsync(transaction, tenant, intent.Key, token);
+            var root = await FindScheduleAsync(transaction, tenant, intent.Key, token);
             var current = await transaction.ReadControlAsync(tenant, intent.Key.Key, token);
             var next = intent.Mark(tenant, _actorType, root?.Reference);
             if (Compare(current, next) is { } outcome) return Result(outcome, current!.Reference);
@@ -59,7 +57,7 @@ internal sealed class RootSchedules(IRootScheduleStore store, string scheduleAct
                 var start = new StartSpec(_actorType, intent.SetHeader!, History: History.Minimal);
                 FoundationRootCreator.RequireCreator(intent.Key.CreatorOperation, start);
                 var created = RootCreation.ForSchedule(tenant, intent.Key, start, await transaction.ReadIssuerAsync(token));
-                await transaction.CreateRootAsync(tenant, intent.Key, _actorType, created, token);
+                await transaction.CreateScheduleAsync(tenant, intent.Key, _actorType, created, token);
                 next = next with { Reference = created.Reference };
             }
 
@@ -94,9 +92,7 @@ internal sealed class RootSchedules(IRootScheduleStore store, string scheduleAct
         FoundationRootCreator.RequireCreator(occurrence.CreatorOperation, workflow);
         using var attempt = pressure?.Begin(tenant, RootAdmissionKind.TriggeredStart);
         // A busy attempt can only find an earlier admission, so it does not wait for the right to write.
-        var admission = attempt?.IsBusy == true
-            ? await store.ReadAsync(AdmitAsync, cancellationToken)
-            : await store.WriteAsync(AdmitAsync, cancellationToken);
+        var admission = await store.RunAsync(AdmitAsync, cancellationToken, readOnly: attempt?.IsBusy == true);
         if (admission.Outcome == ActorCore.AdmissionOutcome.Accepted) attempt?.Committed();
         return admission;
 
@@ -104,7 +100,7 @@ internal sealed class RootSchedules(IRootScheduleStore store, string scheduleAct
         {
             attempt?.RolledBack(); // The store may run this again.
             await transaction.RequireOwnerAsync(_actorType, token);
-            if ((await FindRootAsync(transaction, tenant, occurrence.Schedule, token))?.Reference != occurrence.ScheduleReference)
+            if ((await FindScheduleAsync(transaction, tenant, occurrence.Schedule, token))?.Reference != occurrence.ScheduleReference)
                 return new(ActorCore.AdmissionOutcome.Refused, Reason: ActorCore.RefusalReason.TargetMismatch);
 
             var creation = RootCreation.ForOccurrence(tenant, occurrence, workflow, await transaction.ReadIssuerAsync(token));
@@ -119,7 +115,7 @@ internal sealed class RootSchedules(IRootScheduleStore store, string scheduleAct
                 if (await FindBirthAsync(transaction, tenant, creation, false, token) is null) throw;
                 return new(ActorCore.AdmissionOutcome.Duplicate, reference);
             }
-            if (await transaction.TryCreateWorkflowAsync(tenant, creation, token))
+            if (await transaction.TryCreateScheduledWorkflowAsync(tenant, creation, token))
                 return new(ActorCore.AdmissionOutcome.Accepted, reference);
             if (await FindBirthAsync(transaction, tenant, creation, false, token) is null)
                 throw new StoreFormatException("A concurrent scheduled start has no committed birth.");
@@ -129,35 +125,35 @@ internal sealed class RootSchedules(IRootScheduleStore store, string scheduleAct
 
     /// <summary>Whether <paramref name="job"/> belongs to the actor of <paramref name="schedule"/>, known outside as <paramref name="reference"/>.</summary>
     internal Task<bool> OwnsJobAsync(WorkerJobIdentity job, string reference, JobSchedule schedule, CancellationToken cancellationToken) =>
-        store.ReadAsync(async (transaction, token) =>
+        store.RunAsync(async (transaction, token) =>
         {
-            if (await transaction.FindRootAsync(job.Tenant, schedule.Key, token) is not { } root || root.Definition != schedule.Definition ||
+            if (await transaction.FindScheduleAsync(job.Tenant, schedule.Key, token) is not { } root || root.Definition != schedule.Definition ||
                 root.ActorType != _actorType || root.BirthActor != job.Actor || root.BirthPartition != job.Partition)
                 return false;
             RequireIdentity(root, job.Tenant, new(schedule.Definition, schedule.Key));
             return root.Reference == reference;
-        }, cancellationToken);
+        }, cancellationToken, readOnly: true);
 
     private Task<bool> IsRetiredAsync(string tenant, RootScheduleOccurrence occurrence, StartSpec workflow, string reference,
         CancellationToken cancellationToken)
     {
         occurrence.Validate();
         FoundationRootCreator.RequireCreator(occurrence.CreatorOperation, workflow);
-        return store.ReadAsync(async (transaction, token) =>
+        return store.RunAsync(async (transaction, token) =>
         {
-            if ((await FindRootAsync(transaction, tenant, occurrence.Schedule, token))?.Reference != occurrence.ScheduleReference)
+            if ((await FindScheduleAsync(transaction, tenant, occurrence.Schedule, token))?.Reference != occurrence.ScheduleReference)
                 return false;
             var creation = RootCreation.ForOccurrence(tenant, occurrence, workflow, await transaction.ReadIssuerAsync(token));
             // Only a birth that was acknowledged is asked about here, so one without rows was deleted.
             return creation.Reference == reference &&
                 await FindBirthAsync(transaction, tenant, creation, true, token) is null or { Retired: true };
-        }, cancellationToken);
+        }, cancellationToken, readOnly: true);
     }
 
-    private async Task<StoredScheduleRoot?> FindRootAsync(IRootScheduleTransaction transaction, string tenant, ScheduleRootKey key,
+    private async Task<StoredScheduleRoot?> FindScheduleAsync(IRootScheduleTransaction transaction, string tenant, ScheduleRootKey key,
         CancellationToken token)
     {
-        if (await transaction.FindRootAsync(tenant, key.Key, token) is not { } root) return null;
+        if (await transaction.FindScheduleAsync(tenant, key.Key, token) is not { } root) return null;
         RequireIdentity(root, tenant, key);
         return root;
     }

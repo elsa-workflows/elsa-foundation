@@ -20,7 +20,7 @@ namespace Elsa3.Activities.Design.Import.Services;
 /// <remarks>
 /// Every node runs it. The delete is idempotent, so two nodes sweeping the same rows need no coordination.
 /// </remarks>
-public sealed class ExpiredImportCollectionSweepTask(
+internal sealed class ExpiredImportCollectionSweepTask(
     IPersistenceScopeRunner scopeRunner,
     IOptions<ReusableActivityImportOptions> options,
     TimeProvider timeProvider,

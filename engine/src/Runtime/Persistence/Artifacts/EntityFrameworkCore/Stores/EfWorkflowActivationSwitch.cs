@@ -22,7 +22,7 @@ namespace Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Stores;
 /// and decides again on what it reads. A discard that read an activation as prepared therefore cannot delete it once a
 /// switch has made it serve, and a switch cannot switch on a projection a discard has deleted. A projection state that
 /// moved while it was read is read again too (<see cref="ProjectionStaging.Moved"/>). Lost writes, unique-key races,
-/// serialization failures and deadlocks are retried (<see cref="EfRuntimeOperationalStoreSupport.SerializableTransactions"/>);
+/// serialization failures and deadlocks are retried (<see cref="EfRuntimeOperationalStoreSupport.ActivationSwitches"/>);
 /// when the attempts run out the operation fails, having committed nothing.
 /// </para>
 /// <para>
@@ -276,7 +276,7 @@ public sealed partial class EfWorkflowActivationSwitch : IWorkflowActivationSwit
     /// that discards is rolled back with its value, and one whose state moved, or whose commit lost a race, runs again.
     /// </summary>
     private ValueTask<T> RunAsync<T>(string operation, Func<string, ValueTask<Step<T>>> stage, CancellationToken cancellationToken) =>
-        EfRuntimeOperationalStoreSupport.SerializableTransactions.RunUntilSettledAsync<T>(
+        EfRuntimeOperationalStoreSupport.ActivationSwitches.RunUntilSettledAsync<T>(
             _context,
             async () =>
             {
@@ -308,7 +308,7 @@ public sealed partial class EfWorkflowActivationSwitch : IWorkflowActivationSwit
 
                 try
                 {
-                    return await _context.TryCommitAndClearAsync(transaction, EfRuntimeOperationalStoreSupport.SerializableTransactions, operation, cancellationToken,
+                    return await _context.TryCommitAndClearAsync(transaction, EfRuntimeOperationalStoreSupport.ActivationSwitches, operation, cancellationToken,
                             step.AfterSave ?? EfRuntimeScheduleControlStore.AssignOrdinalsAfterSave(_context, scope)) is { } conflict
                         ? EfWriteAttempt<T>.Retry(conflict)
                         : step.Value;

@@ -1,7 +1,6 @@
 using Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.Entities;
 using Elsa.Workflows.Engine.Durable;
 using Microsoft.EntityFrameworkCore;
-using StoredActor = Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.Entities.InstanceEntity;
 using StoredWait = Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.Entities.SubscriptionEntity;
 
 namespace Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
@@ -12,8 +11,6 @@ namespace Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 /// </summary>
 internal static class RootPublicEventLiveWaits
 {
-    internal sealed record Candidate(string Key, string Actor, string Wait, string Registration);
-
     /// <summary>The waits that are not stored yet. A wait that is there already does not get the kept events a second time.</summary>
     internal static async Task<SubscriptionRow[]> NewAsync(EngineDb db, SubscriptionRow[] proposed, CancellationToken token)
     {
@@ -43,57 +40,6 @@ internal static class RootPublicEventLiveWaits
             }
         }
         await engine.SaveChangesAsync(token);
-    }
-
-    /// <summary>One wait that has kept events to look at.</summary>
-    internal static async Task<Candidate?> FindAsync(EngineDb db, CancellationToken token)
-    {
-        await using var engine = EngineDialect.For(db).Open(db);
-        return await engine.Set<StoredWait>().Where(wait => wait.CatchThrough != null)
-            .OrderBy(wait => wait.Key).ThenBy(wait => wait.Actor).ThenBy(wait => wait.Wait)
-            .Select(wait => new Candidate(wait.Key, wait.Actor, wait.Wait, wait.Registration!)).FirstOrDefaultAsync(token);
-    }
-
-    /// <summary>Looks at the next kept events for one wait, and delivers the first that it is entitled to. False when the wait is gone.</summary>
-    internal static async Task<bool> CatchUpAsync(EngineDb db, Candidate candidate, CancellationToken token)
-    {
-        await using var engine = EngineDialect.For(db).Open(db);
-        // The workflow is held first, so that it cannot end or stop waiting meanwhile.
-        var workflow = await EngineDialect.For(db).HoldShared<StoredActor>(engine, "\"Id\" = {0}", candidate.Actor).Select(row => new
-        {
-            row.Partition, row.Reference, row.Revision, Runs = row.Status == (int)InstanceStatus.Running && !row.Retired && row.ParkAt == null
-        }).SingleOrDefaultAsync(token);
-        var wait = await engine.Set<StoredWait>().SingleOrDefaultAsync(row => row.Key == candidate.Key && row.Actor == candidate.Actor &&
-            row.Wait == candidate.Wait && row.Registration == candidate.Registration, token);
-        if (wait is not { Tenant: { } tenant, CatchAfter: { } after, CatchThrough: { } through, RetainFrom: { } retainFrom }) return false;
-        if (workflow is not { Runs: true, Reference: { } reference })
-        {
-            (wait.Tenant, wait.Registration, wait.RetainFrom, wait.CatchAfter, wait.CatchThrough) = (null, null, null, null, null);
-            await engine.SaveChangesAsync(token);
-            return true;
-        }
-
-        var publications = engine.Set<EventPublicationEntity>();
-        var page = await publications.Where(row => row.Tenant == tenant && row.Key == wait.Key && row.Ordinal > after && row.Ordinal <= through)
-            .OrderBy(row => row.Ordinal).Take(InMemoryStore.ParkPageLimit).Select(row => new { row.Ordinal, row.KeepUntil, row.CleanupAt }).ToListAsync(token);
-        var next = page.Find(row => row.KeepUntil >= retainFrom && row.CleanupAt == row.KeepUntil);
-        var seen = next?.Ordinal ?? page.LastOrDefault()?.Ordinal ?? through;
-        (wait.CatchAfter, wait.CatchThrough) = (seen, through > seen ? through : null);
-        if (next is null)
-        {
-            await engine.SaveChangesAsync(token);
-            return true;
-        }
-
-        var publication = await publications.AsNoTracking().SingleAsync(row => row.Ordinal == next.Ordinal, token);
-        var eventId = DurableKeyJson.Read<string>(publication.EventId);
-        var digest = FoundationRootCreator.OperationDigest(eventId);
-        var skipped = await engine.Set<ParkSkippedEventEntity>()
-            .AnyAsync(row => row.Reference == reference && row.Key == wait.Key && row.Wait == wait.Wait && row.Event == digest, token);
-        var message = RootEventAdmission.Deliver(new(wait.Actor, wait.Wait, workflow.Partition, reference, workflow.Revision), wait.Key, eventId,
-            publication.Occurrence, (publication.Payload, publication.PayloadEscaped), publication.KeepUntil!.Value);
-        await DeliveryStore.SendAsync(db, engine, skipped ? [] : await RootEventAdmission.ClaimAsync(engine, publication.Occurrence, [message], token), token);
-        return true;
     }
 
     private static StoreFormatException RowsChanged() => new("The public event live wait rows changed under the key lock.");

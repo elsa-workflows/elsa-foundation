@@ -19,7 +19,7 @@ namespace Elsa.Workflows.Design.Reconciliation.Json.Services;
 /// validated by <see cref="JsonWorkflowReconciliationFeature"/> at registration, so this source can assume
 /// a valid configuration and simply read whichever was supplied.
 /// </remarks>
-public sealed class JsonWorkflowReconciliationSource(
+internal sealed class JsonWorkflowReconciliationSource(
     IJsonWorkflowCatalogReader reader,
     IOptions<JsonWorkflowReconciliationOptions> options,
     ILogger<JsonWorkflowReconciliationSource> logger) : IWorkflowReconciliationSource

@@ -59,7 +59,7 @@ internal static class ContainerFixtures
 }
 
 /// <summary>Reads the graph of a Flowchart node, and what the shipped Flowchart keeps of it in its frame.</summary>
-public static class FlowchartReader
+internal static class FlowchartReader
 {
     private static readonly ConditionalWeakTable<Node, Material> Graphs = new();
 

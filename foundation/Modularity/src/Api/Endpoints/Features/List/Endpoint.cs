@@ -10,7 +10,7 @@ namespace Elsa.Modularity.Api.Endpoints.Features.List;
 
 [Get(RouteConstants.DomainPrefix)]
 [RequirePermission(ModuleManagementPermissionKeys.Read)]
-public sealed class Endpoint(IFeatureManagementService service) : ApiEndpointWithoutRequest<FeatureCatalogResponse>
+internal sealed class Endpoint(IFeatureManagementService service) : ApiEndpointWithoutRequest<FeatureCatalogResponse>
 {
     public override void Configure(ApiEndpointOptions options) => options.Operation = "List";
 

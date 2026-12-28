@@ -272,12 +272,10 @@ internal sealed class EngineActivationCoordinator(
 
         try
         {
-            var mode = EventPublications is { SupportsDurableMode: true } && publishStarts.Count != 0
-                ? PersistenceModes.Resolve(command.Executable)
-                : (PersistenceMode?)null;
-            var events = EventPublications is null
+            var events = EventPublications is null || publishStarts.Count == 0
                 ? []
-                : EngineEventClaims.Create(plan, command.Identity, command.ActivationId, reference.CreatedAt, mode, publishStarts);
+                : EngineEventClaims.Create(plan, command.Identity, command.ActivationId, reference.CreatedAt,
+                    PersistenceModes.Resolve(command.Executable), publishStarts);
             EventPublications?.Validate(plan, command.Identity, reference, checked(command.ExpectedRevision + 1), events);
             await PrepareProjectionsAsync(command.ActivationId,
                 [.. ScheduleClaims(plan, command.Identity, command.ActivationId, reference.CreatedAt), .. events],

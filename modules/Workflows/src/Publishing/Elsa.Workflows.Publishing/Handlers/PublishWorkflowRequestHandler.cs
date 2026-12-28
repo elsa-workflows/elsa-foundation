@@ -21,7 +21,7 @@ namespace Elsa.Workflows.Publishing.Handlers;
 /// It holds the definition's lock, as every change of its publications does, and so does the deletion of the definition or a
 /// version of it. A deletion then sees what is published, and a publish sees what is deleted.
 /// </remarks>
-public sealed class PublishWorkflowRequestHandler(
+internal sealed class PublishWorkflowRequestHandler(
     IWorkflowExecutableCompiler compiler,
     IWorkflowExecutableStore executableStore,
     IWorkflowExecutableSourceReferenceStore sourceReferenceStore,

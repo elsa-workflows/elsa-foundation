@@ -9,11 +9,11 @@ using MinimalEndpoints;
 namespace Elsa3.Activities.Design.Import.Endpoints.Collections.Analyze;
 
 /// <summary>The analysis page request. Unparseable paging values read as absent, like the mapper's helpers.</summary>
-public sealed record AnalyzeReusableActivityCollectionRequest(string CollectionHandle, int? Offset = null, int? Limit = null);
+internal sealed record AnalyzeReusableActivityCollectionRequest(string CollectionHandle, int? Offset = null, int? Limit = null);
 
 [Get("migration/elsa3/reusable-activities/collections/{collectionHandle}/analysis")]
 [RequirePermission(Elsa3ImportPermissions.Read)]
-public sealed class Endpoint(IReusableActivityImportOperationService service, IOptions<ReusableActivityImportOptions> options)
+internal sealed class Endpoint(IReusableActivityImportOperationService service, IOptions<ReusableActivityImportOptions> options)
     : ApiEndpoint<AnalyzeReusableActivityCollectionRequest, ReusableActivityImportAnalysisPage>
 {
     public override void Configure(ApiEndpointOptions apiOptions) => apiOptions.Operation = "AnalyzeReusableActivityCollectionEndpoint";

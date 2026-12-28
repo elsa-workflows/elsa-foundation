@@ -35,7 +35,7 @@ namespace Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Services;
 /// revision reported to the caller is exactly the one another process will observe.
 /// </para>
 /// </remarks>
-public static class EfWorkflowDraftRevision
+internal static class EfWorkflowDraftRevision
 {
     /// <summary>Ticks per microsecond. One microsecond is the storage floor across the four providers.</summary>
     private const long TicksPerMicrosecond = 10;

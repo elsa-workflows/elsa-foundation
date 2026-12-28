@@ -10,7 +10,7 @@ namespace Elsa3.Mapping.Services;
 /// outputs the WorkflowInstanceId, SubStatus and whole-value rows read; <paramref name="ProducerReadIssue"/> is why that
 /// node's outputs cannot be read from this consumer (another structural frame, or not before it), or null.
 /// </summary>
-public sealed record Elsa3WrappedResultRead(string ProducerNodeId, Elsa3ExpressionRewriteIssue? ProducerReadIssue);
+internal sealed record Elsa3WrappedResultRead(string ProducerNodeId, Elsa3ExpressionRewriteIssue? ProducerReadIssue);
 
 /// <summary>The FR-010 rewrite of a wrapped Execute Workflow result read, and its refusal texts.</summary>
 internal static class Elsa3WrappedResultReads

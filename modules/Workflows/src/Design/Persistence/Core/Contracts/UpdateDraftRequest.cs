@@ -4,16 +4,14 @@ using Elsa.Workflows.Design.Persistence.Core.Entities;
 namespace Elsa.Workflows.Design.Persistence.Core.Contracts;
 
 /// <summary>
-/// The complete desired Draft state submitted to <see cref="IUpdateDraftCommand"/> (Unit 2).
+/// The complete desired Draft state submitted to <see cref="IUpdateDraftCommand"/>.
 /// </summary>
 /// <remarks>
 /// <para>
 /// <b>Full-state-always.</b> The caller computes the entire desired Draft —
 /// the same way the designer already holds it — and submits it wholesale. There is no
 /// patch/partial mode: "move one activity" and "rewrite the whole graph" use the identical
-/// call; the desired State + layout are assigned wholesale (last-writer-wins). Per-diff
-/// mutation-event publication is retired until an event-sourcing consumer exists, so no
-/// per-concept events fire on this path today.
+/// call; the desired State + layout are assigned wholesale, and no event says what changed.
 /// </para>
 /// <para>
 /// <b>Layout is separate from State.</b> Designer-layout records live on

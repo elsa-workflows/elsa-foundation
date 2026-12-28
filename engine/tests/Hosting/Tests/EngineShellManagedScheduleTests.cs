@@ -153,10 +153,10 @@ public sealed class EngineShellManagedScheduleTests
                 await using var read = await restarted.GetRequiredService<IServiceScopeFactory>().CreateAsyncScopeAsync(Persistence);
                 var controls = read.ServiceProvider.GetRequiredService<IRuntimeScheduleControlReader>();
                 var active = await controls.FindAsync(carried.Occurrence.Scope, carried.Occurrence.ScheduleKey, token);
-                Require(active?.Owner?.Continuity is { } continuity && carried.Occurrence.Origin is { TenantId: null } &&
-                    carried.Occurrence.Due > republished.Slot.UpdatedAt && carried.Occurrence.Due <= continuity.FoundationActivatedAt,
+                Require(active?.Owner is { } owner && carried.Occurrence.Origin is { TenantId: null } &&
+                    carried.Occurrence.Due > republished.Slot.UpdatedAt && carried.Occurrence.Due <= owner.Continuity.FoundationActivatedAt,
                     "the installed shell carried the old due Timer by the Foundation clock despite the Runtime process clock skew");
-                Console.WriteLine($"ok {provider} republish carried old timer due {carried.Occurrence.Due:O} at Foundation cutover {active!.Owner!.Continuity!.FoundationActivatedAt:O}");
+                Console.WriteLine($"ok {provider} republish carried old timer due {carried.Occurrence.Due:O} at Foundation cutover {active!.Owner!.Continuity.FoundationActivatedAt:O}");
             }
             finally { await StopAsync(shell, replacementStop); }
         }

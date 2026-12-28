@@ -39,7 +39,7 @@ The optional scoped Publishing implementation resolves a selected whole activity
 ### `ICredentialLiteralValidator` *(Core, `Elsa.Workflows.Design.Validations.Core`)*
 - **Kind:** Validator (returns findings), a single-implementation **replacement contract** (framework §2.6.2), declared by `[CredentialLiteralValidatorReplacementContract]`.
 - **Signature:** `ValueTask<IReadOnlyList<ValidationError>> Validate(WorkflowDefinitionState state, CancellationToken cancellationToken);`
-- **Returns** one `CredentialLiteralFinding` per binding the rule refuses (spec 188, FR-008): a literal, object, default request, value read, expression, or `Secret` binding whose bound payload is not a well-formed `SecretReferencePayload`, on an input the activity declares a credential. Path `{NodeId}/inputs/{ReferenceKey}`, type `Inputs/CredentialLiteral`, a message that starts with the rule id and never carries the bound value. A node whose activity version the catalog does not hold returns no finding. A state with a missing or null argument list returns only the malformed-list findings (see **Malformed argument lists** below).
+- **Returns** one `CredentialLiteralFinding` per binding the rule refuses (spec 188, FR-008): a literal, object, default request, value read, expression, or `Secret` binding whose bound payload is not a well-formed `SecretReferencePayload`, on an input the activity declares a credential. Path `{NodeId}/inputs/{ReferenceKey}`, type `Inputs/CredentialLiteral`, a message that starts with the rule id and never carries the bound value. A connection input that carries anything but a Connection reference returns one `ConnectionLiteralFinding`. A node whose activity version the catalog does not hold returns no finding. A state with a missing or null argument list returns only the malformed-list findings (see **Malformed argument lists** below).
 - **Default:** `CredentialLiteralValidator` (this feature), which applies `CredentialInputBinding.IsAccepted` (`Elsa.Workflows.Design.Core`) to every catalog-backed node, root and nested (the children a registered structure handler projects), down to `MaxRecursionDepth`.
 - **Malformed argument lists:** an implementation cannot check a node whose `inputs` or `outputs` list is missing or null, so it fails closed: it returns one `Graph/MalformedArgumentList` finding per such list (`{NodeId}/inputs` or `{NodeId}/outputs`) and nothing else, and an admitting writer refuses the state.
 - **Register:** `WorkflowDesignValidations` registers the default. To replace it, swap the one registration after the feature has registered: `services.Replace(ServiceDescriptor.Scoped<ICredentialLiteralValidator, MyValidator>())`. The validation panel and file reconciliation then use the replacement too: `CredentialLiteralDraftValidator` reports whichever implementation the host composes. A plain additional registration (`services.AddScoped<ICredentialLiteralValidator, MyValidator>()`, before or after the feature) leaves two, and the host does not start: a Prepare-phase shell initializer fails activation with `MultipleCredentialLiteralValidatorsException`, naming every registration, in either registration order (`ValidationsFeatureRegistrationTests` pins both).
@@ -165,11 +165,11 @@ Every `IEvent` type in `Elsa.Workflows.Design.Validations.Core` has a `### <Even
 
 **Delivery strategy.** Sequential — the publisher must read contributions back.
 
-**Publication site.** Every mutation command, synchronously inside the per-Draft lock, after the mutation hook runs and before `SaveChangesAsync`.
+**Publication site.** Wherever a draft's errors are derived (`DraftValidationGate`); on create, clone and update, inside the per-Draft lock and before the write commits.
 
 **Expected handler.** Exactly one `IEventHandler<DraftValidating>`: `ExecuteValidations` (this feature).
 
-**Ordering guarantees.** Fires AFTER the mutation hook applies its in-memory mutation; BEFORE `SaveChangesAsync`. Validators run in DI-resolution order (no guaranteed inter-validator ordering). A validator that throws fails the publish and the mutation (Sequential ships no exception-shielding per §2.6.6).
+**Ordering guarantees.** Validators run in DI-resolution order (no guaranteed inter-validator ordering). A validator that throws fails the publish, and with it a write (Sequential ships no exception-shielding per §2.6.6).
 
 **Background / notification** (§2.6.6) — `DraftValidated`. Outcome notification published after the mutation is persisted.
 
@@ -184,9 +184,9 @@ Every `IEvent` type in `Elsa.Workflows.Design.Validations.Core` has a `### <Even
 
 **Delivery strategy.** Background — fired after the transition is persisted; subscribers must not break the publisher.
 
-**Publication site.** Every mutation command (and `ICreateDraftCommand`), after `SaveChangesAsync` and after the per-Draft lock has been released.
+**Publication site.** `ICreateDraftCommand`, `ICloneDraftFromVersionCommand` and `IUpdateDraftCommand`, after the write is committed and before the per-Draft lock is released.
 
-**Ordering guarantees.** FIFO at enqueue. A subscriber exception is caught + logged; it never breaks the publisher. (Per-diff FR-018 mutation events are not published today — see the cross-reference below — so `DraftValidated` is the only post-mutation event on the create/update path.)
+**Ordering guarantees.** FIFO at enqueue. A subscriber exception is caught + logged; it never breaks the publisher.
 
 ---
 
@@ -203,7 +203,6 @@ Not extension points: nothing here can be registered, replaced or contributed.
 
 ## Cross-references
 
-- Granular FR-018 mutation events (declared as tested contract; publication currently retired pending an event-sourcing consumer): [`Elsa.Workflows.Design.Api/EXTENSION_POINTS.md`](../../Api/EXTENSION_POINTS.md).
 - Design persistence provider (EF Core stores + commands): [`Elsa.Workflows.Design.Persistence.EntityFrameworkCore/EXTENSION_POINTS.md`](../../Persistence/EntityFrameworkCore/EXTENSION_POINTS.md).
 - Repo-wide index: [`../../../../../../EXTENSION_POINTS.md`](../../../../../../EXTENSION_POINTS.md).
 - Constitutional basis: §2.6.1 + §2.6.6 + §2.22.1 + §2.24.2.

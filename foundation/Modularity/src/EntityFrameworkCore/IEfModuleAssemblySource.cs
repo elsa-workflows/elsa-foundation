@@ -9,7 +9,7 @@ namespace Elsa.Modularity.EntityFrameworkCore;
 /// from. A seam rather than a fixed call, because what "this host's modules" means differs between a
 /// plain host and one whose packages arrive through Nuplane.
 /// </summary>
-public interface IEfModuleAssemblySource
+internal interface IEfModuleAssemblySource
 {
     ValueTask<IReadOnlyList<Assembly>> GetAssembliesAsync(CancellationToken cancellationToken = default);
 }
@@ -36,7 +36,7 @@ public interface IEfModuleAssemblySource
 /// catalog refuses every apply until a restart. A host that composes no source excludes nothing.
 /// </para>
 /// </remarks>
-public sealed class LoadedEfModuleAssemblySource(ISupersededAssemblySource? superseded = null) : IEfModuleAssemblySource
+internal sealed class LoadedEfModuleAssemblySource(ISupersededAssemblySource? superseded = null) : IEfModuleAssemblySource
 {
     public ValueTask<IReadOnlyList<Assembly>> GetAssembliesAsync(CancellationToken cancellationToken = default) =>
         LoadedAssemblies.ExceptReplacedAsync(superseded, cancellationToken);

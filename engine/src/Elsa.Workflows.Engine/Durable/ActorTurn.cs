@@ -2,7 +2,6 @@ using System.Collections.Frozen;
 using System.Runtime.CompilerServices;
 using System.Text;
 using Elsa.Actors.Addressing;
-using Elsa.Workflows.Engine.Partitions;
 using ActorCore = Elsa.Actors.Core;
 using Durable = Elsa.Workflows.Engine.Durable;
 

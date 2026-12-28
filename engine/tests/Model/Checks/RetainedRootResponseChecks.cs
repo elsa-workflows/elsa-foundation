@@ -45,7 +45,7 @@ internal static class RetainedRootResponseChecks
             var handoff = ServerHosting.BindPreparedRootStartQualification(Open, requests, Scope);
             PendingRootStart accepted;
             await using (hosted)
-                accepted = await CheckAsync(hosted, foundation, foundation, new(foundation, actor, Scope, Open, token), handoff,
+                accepted = await CheckAsync(hosted, foundation, foundation, new(foundation.RetentionPolicies, actor, Scope, Open, token), handoff,
                     ServerHosting.BindPreparedRootStartQualification(Open, requests, ContractScopes.Bind("other")),
                     () =>
                     {
@@ -71,7 +71,7 @@ internal static class RetainedRootResponseChecks
                     auxiliaryActor: new Elsa.Workflows.Engine.Model.WorkflowActors.ScheduleActor());
                 await using (hosted)
                     await CheckAsync(hosted, await foundation.OpenIngressAsync(token), foundation.CreateReads(),
-                        new(foundation, actor, Scope, () => SqliteHostLifetimeChecks.OpenDb(path), token),
+                        new(foundation.RetentionPolicies, actor, Scope, () => SqliteHostLifetimeChecks.OpenDb(path), token),
                         foundation.BindPreparedRootStartQualification(Scope),
                         foundation.BindPreparedRootStartQualification(ContractScopes.Bind("other")),
                         () => foundation.BindPreparedRootStartQualification(Scope), token);

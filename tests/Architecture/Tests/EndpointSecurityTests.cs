@@ -42,7 +42,7 @@ public sealed class EndpointSecurityTests
         typeof(WorkflowsPublishingApiFeature).Assembly,
         typeof(WorkflowsRuntimeApiFeature).Assembly,
         typeof(Elsa.Api.Capabilities.Authorization.ApiCapabilitiesPermissions).Assembly,
-        typeof(Elsa3.Activities.Design.Import.Endpoints.ReusableActivityImportApi).Assembly,
+        typeof(Elsa3.Activities.Design.Import.Elsa3ImportActivitiesFeature).Assembly,
         typeof(Elsa.Activities.Bpmn.Interchange.Endpoints.BpmnInterchangeApi).Assembly
     ];
 

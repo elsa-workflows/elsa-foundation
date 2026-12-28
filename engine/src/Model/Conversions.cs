@@ -7,7 +7,7 @@ using System.Text.Json.Nodes;
 namespace Elsa.Workflows.Engine.Model;
 
 /// <summary>What a <see cref="Conversion"/> does to a value.</summary>
-public enum ConversionKind
+internal enum ConversionKind
 {
     /// <summary>A finite number becomes its shortest round-trip text, in the invariant culture.</summary>
     NumberToText,
@@ -24,7 +24,7 @@ public enum ConversionKind
 }
 
 /// <summary>What a <see cref="ConversionKind.Json"/> conversion accepts.</summary>
-public enum JsonShape
+internal enum JsonShape
 {
     /// <summary>Any JSON value.</summary>
     Any,
@@ -40,7 +40,7 @@ public enum JsonShape
 /// A conversion publication pinned for an input binding or an output capture, with the limits it pinned. A value that is
 /// null converts to null. A value that does not convert faults the activity that reads or captures it.
 /// </summary>
-public sealed record Conversion(ConversionKind Kind)
+internal sealed record Conversion(ConversionKind Kind)
 {
     public bool NumericElements { get; init; }
     public bool Formatted { get; init; }
@@ -53,14 +53,14 @@ public sealed record Conversion(ConversionKind Kind)
 }
 
 /// <summary>An input whose value is converted after it is read (<see cref="Conversion"/>).</summary>
-public sealed record ConvertedBinding(Binding Source, Conversion Conversion) : Binding
+internal sealed record ConvertedBinding(Binding Source, Conversion Conversion) : Binding
 {
     /// <summary>What of the input the value is, where it is not the input itself ("parameter 'amount'"); a fault names it.</summary>
     public string? Part { get; init; }
 }
 
 /// <summary>A value that a pinned conversion does not accept.</summary>
-public sealed class NativeConversionException(string message) : Exception(message);
+internal sealed class NativeConversionException(string message) : Exception(message);
 
 /// <summary>
 /// Applies pinned conversions to values, with the results and the refusals of the designer's run time (spec 1228).
@@ -69,7 +69,7 @@ public sealed class NativeConversionException(string message) : Exception(messag
 /// value refuses such an object, and the node faults there instead of failing later, outside any node. Neither spec
 /// 1228 nor ADR 0091 speaks of repeated names. A conversion whose result is text keeps both members.
 /// </summary>
-public static class Conversions
+internal static class Conversions
 {
     /// <summary>The fault code of an input whose value did not convert.</summary>
     public const string InputFaultCode = "input.conversion.failed";

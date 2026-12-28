@@ -11,7 +11,7 @@ namespace Elsa.Modularity.Nuplane.Services;
 /// writes into <c>elsa-package.json</c>. Attributes are matched by full type name (they compile in as internal types),
 /// mirroring elsa-specifications' <c>FeatureMetadataReader</c>/<c>SettingDiscoveryService</c>.
 /// </summary>
-public static class ManifestHintReader
+internal static class ManifestHintReader
 {
     private const string HintsNamespace = "Elsa.Specifications.PackageManifest.Generator.Hints";
     private const string FeatureCategoryAttribute = HintsNamespace + ".ManifestFeatureCategoryAttribute";
@@ -242,6 +242,6 @@ public static class ManifestHintReader
 }
 
 /// <summary>Categories and settings reflected from a feature type's manifest hint attributes.</summary>
-public sealed record ManifestHintResult(
+internal sealed record ManifestHintResult(
     IReadOnlyList<string> Categories,
     IReadOnlyList<FeatureSettingDescriptor> Settings);

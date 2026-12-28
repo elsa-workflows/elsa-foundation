@@ -121,7 +121,7 @@ internal static partial class SqliteHostLifetimeChecks
             Require((await ListAsync(tenant, unrestricted with { Status = ActorCore.ActorStatus.Finished, To = terminal.TerminalAt - 1 })).Count == 0 &&
                 (await ListAsync(tenant, unrestricted with { Status = ActorCore.ActorStatus.Finished, To = terminal.TerminalAt })).Single().Header.Ref == first,
                 "the time filter includes the exact terminal time");
-            await RetentionPolicyChecks.CheckAsync(foundation, tenant, other, () => OpenDb(file), terminal.TerminalAt!.Value, token);
+            await RetentionPolicyChecks.CheckAsync(foundation.RetentionPolicies, tenant, other, () => OpenDb(file), terminal.TerminalAt!.Value, token);
             var finished = (await reads.GetAsync(tenant, first, token))!;
             Require(await ingress.SendAsync(tenant, new ActorCore.Target.Ref(first), "delete", ActorCore.Kinds.Delete,
                 Json.Write(new ActorCore.OperatorCommand(finished.Selection!, ExpectedTarget: first)), cancellationToken: token) is

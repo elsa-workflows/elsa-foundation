@@ -13,7 +13,7 @@ namespace Elsa.Workflows.Design.Core.Services;
 /// Invalid scoped-reference diagnostics are produced by the variable-expression draft validator and
 /// already flow to the client through the normal validation results — they are not duplicated here.
 /// </summary>
-public sealed class ScopedVariableAuthoringContract(
+internal sealed class ScopedVariableAuthoringContract(
     ScopedVariableResolver scopedVariableResolver,
     ScopedVariablePicker scopedVariablePicker)
 {
@@ -55,7 +55,7 @@ public sealed class ScopedVariableAuthoringContract(
 /// <summary>
 /// A variable visible from a selected activity, in serializable form for the authoring picker.
 /// </summary>
-public sealed record VisibleVariableView(string ReferenceKey, string Name, string ScopeId, bool IsWorkflowScope)
+internal sealed record VisibleVariableView(string ReferenceKey, string Name, string ScopeId, bool IsWorkflowScope)
 {
     public TypeReference? Type { get; init; }
 }

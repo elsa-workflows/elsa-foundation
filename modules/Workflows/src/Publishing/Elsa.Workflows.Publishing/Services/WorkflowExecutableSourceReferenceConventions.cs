@@ -17,7 +17,7 @@ public static class WorkflowExecutableSourceKinds
 /// test-run flows. The design records map 1:1 into the runtime-owned layout type; AdditionalProperties travels
 /// opaquely.
 /// </summary>
-public static class WorkflowExecutableLayoutSidecar
+internal static class WorkflowExecutableLayoutSidecar
 {
     public static IReadOnlyList<WorkflowExecutableLayoutRecord> CopyFrom(WorkflowDefinitionVersionLayout? layout) =>
         layout is null
@@ -37,7 +37,7 @@ public static class WorkflowExecutableLayoutSidecar
 /// Projects authored activity presentation onto the flattened executable identities used by
 /// historical inspection. Presentation never participates in executable hashing.
 /// </summary>
-public static class WorkflowExecutableActivityPresentationSidecar
+internal static class WorkflowExecutableActivityPresentationSidecar
 {
     public static IReadOnlyList<WorkflowExecutableActivityPresentationRecord> CopyFrom(
         IEnumerable<ActivityPresentationRecord>? records,
@@ -81,7 +81,7 @@ public static class WorkflowExecutableActivityPresentationSidecar
 /// Projects authored input sources into the per-publish source-reference sidecar. The activity tree projection is
 /// shared with executable compilation so inputs nested in activity-owned structures are included as well as the root.
 /// </summary>
-public sealed class WorkflowExecutableAuthoredInputsSidecar(ActivityTreeProjector activityTreeProjector)
+internal sealed class WorkflowExecutableAuthoredInputsSidecar(ActivityTreeProjector activityTreeProjector)
 {
     public IReadOnlyList<WorkflowExecutableAuthoredInputRecord> CopyFrom(WorkflowDefinitionState state)
     {

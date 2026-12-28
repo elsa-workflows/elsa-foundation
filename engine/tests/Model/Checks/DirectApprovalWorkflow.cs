@@ -10,7 +10,7 @@ using ChildFaulted = Elsa.Activities.ChildFaulted;
 /// <summary>An approval that waits for two direct, creation-bound messages, one for each of its gates.</summary>
 [Activity("Tests.DirectApproval"), Version("1.0.0"), ActivityOutcome("Done")]
 [ActivityChildSlot("Items", "items", "Items", ActivityChildSlotCardinalities.Many)]
-public sealed class DirectApprovalWorkflow : Elsa.Activities.CompositeActivity
+internal sealed class DirectApprovalWorkflow : Elsa.Activities.CompositeActivity
 {
     internal const string Definition = "direct-approval";
     internal const string JobDefinition = "direct-approval-with-job";

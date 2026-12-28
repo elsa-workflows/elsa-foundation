@@ -73,7 +73,7 @@ internal sealed class Owner
 }
 
 /// <summary>Counts what Entity Framework sends: commands, and the begin and end of transactions.</summary>
-public sealed class Counting : DbCommandInterceptor
+internal sealed class Counting : DbCommandInterceptor
 {
     public sealed class TransactionCounting : DbTransactionInterceptor
     {
@@ -102,7 +102,7 @@ public sealed class Counting : DbCommandInterceptor
 }
 
 /// <summary>Passes everything through; counts commits and the bytes of instance state they write.</summary>
-public sealed class Sizing(IWorkerStore inner) : IWorkerStore
+internal sealed class Sizing(IWorkerStore inner) : IWorkerStore
 {
     public Func<long>? FoundationClock => inner.FoundationClock;
 

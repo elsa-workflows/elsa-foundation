@@ -1,6 +1,5 @@
 using Elsa.Actors.Addressing;
 using Elsa.Workflows.Engine.Durable;
-using Elsa.Workflows.Engine.Partitions;
 using ActorCore = Elsa.Actors.Core;
 using static Elsa.Workflows.Engine.Actors.RootAdmissionWire;
 
@@ -27,8 +26,8 @@ internal sealed record DirectMessage(string Tenant, string Reference, string Id,
             };
 }
 
-/// <summary>The rules that admit a message for one workflow. They are the same for every <see cref="IMessageStore"/>.</summary>
-internal sealed class MessageAdmission(IMessageStore store, TimeSpan deduplicationWindow, RootAdmissionPressure? pressure)
+/// <summary>The rules that admit a message for one workflow.</summary>
+internal sealed class MessageAdmission(IDeliveryStore store, TimeSpan deduplicationWindow, RootAdmissionPressure? pressure)
 {
     /// <summary>
     /// Admits the message. Null when its caller stopped waiting first; nothing is written then. <paramref name="reserved"/> is an
@@ -43,8 +42,8 @@ internal sealed class MessageAdmission(IMessageStore store, TimeSpan deduplicati
         using var begun = reserved is null ? pressure?.Begin(message.Tenant, RootAdmissionKind.Input) : null;
         var attempt = reserved ?? begun;
         // A busy attempt can only find an earlier message, so it does not wait for the right to write.
-        var admission = await store.RunAsync((transaction, ct) => AdmitAsync(transaction, message, windowMs, attempt, ct),
-            readOnly: attempt?.IsBusy == true, token);
+        var admission = await store.RunAsync((transaction, ct) => AdmitAsync(transaction, message, windowMs, attempt, ct), token,
+            readOnly: attempt?.IsBusy == true);
         if (admission?.Outcome == ActorCore.AdmissionOutcome.Accepted) attempt?.Committed();
         return admission;
     }
@@ -80,12 +79,12 @@ internal sealed class MessageAdmission(IMessageStore store, TimeSpan deduplicati
             if (!await HasReceiptAsync()) throw;
             return Duplicate();
         }
-        if (await transaction.TryAddReceiptAsync(reference, digest, windowMs, token) is not { } until) return Duplicate();
+        if (await transaction.TryAddMessageReceiptAsync(reference, digest, windowMs, token) is not { } until) return Duplicate();
         await transaction.EnqueueAsync(new($"{reference}/{digest}/{Guid.NewGuid():N}", partition, root.Id, kind, header, body, message.Due ?? 0,
             until, message.Reply?.Address), token);
         return new(ActorCore.AdmissionOutcome.Accepted, new ActorCore.ActorRef(reference));
 
-        Task<bool> HasReceiptAsync() => transaction.HasReceiptAsync(reference, digest, token);
+        Task<bool> HasReceiptAsync() => transaction.HasMessageReceiptAsync(reference, digest, token);
 
         ActorCore.Admission Duplicate() => new(ActorCore.AdmissionOutcome.Duplicate, new ActorCore.ActorRef(reference));
     }

@@ -1,4 +1,6 @@
 using System.Diagnostics;
+using Elsa.Workflows.Engine.Actors;
+using ActorCore = Elsa.Actors.Core;
 
 namespace Elsa.Workflows.Engine.Persistence.Conformance;
 
@@ -83,6 +85,9 @@ public abstract class ProvidedStore : IAsyncDisposable
     /// </summary>
     public virtual Func<string, Task>? DeleteNodeRecord => null;
 
+    /// <summary>Opens this store for deliveries, with what runs the workflows that get them. Null when the store takes no deliveries.</summary>
+    internal virtual Task<DeliverySide>? OpenDeliveries() => null;
+
     /// <summary>Things the store itself saw go wrong (the in-memory store's ghost list), checked after a stress run.</summary>
     public virtual IReadOnlyList<string> Ghosts => [];
 
@@ -93,6 +98,18 @@ public abstract class ProvidedStore : IAsyncDisposable
     public virtual ICostCounter? Counter => null;
 
     public abstract ValueTask DisposeAsync();
+}
+
+/// <summary>What a host gets from its store to take deliveries and to run the workflows that get them.</summary>
+/// <param name="Deliveries">Takes starts, messages, operator commands, schedules and events.</param>
+/// <param name="Owner">Runs the workflows.</param>
+/// <param name="Adapt">Puts the code of a workflow and of a schedule behind the owner.</param>
+internal sealed record DeliverySide(IDeliveryStore Deliveries, IWorkerStore Owner, Func<ActorCore.IActorType, ActorCore.IActorType, ActorAdapter> Adapt)
+{
+    internal const string Workflow = "workflow";
+    internal const string Schedule = "schedule";
+    /// <summary>The tenant whose events the host hands on to another system.</summary>
+    internal const string OutboxTenant = "acme";
 }
 
 /// <summary>Counts the store's round trips. <see cref="Read"/> says what was counted since <see cref="Reset"/>.</summary>

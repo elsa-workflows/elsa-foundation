@@ -1,6 +1,5 @@
 using Elsa.Actors.Addressing;
 using Elsa.Workflows.Engine.Durable;
-using Elsa.Workflows.Engine.Partitions;
 using ActorCore = Elsa.Actors.Core;
 using Kinds = Elsa.Workflows.Engine.Durable.Kinds;
 
@@ -30,10 +29,10 @@ internal sealed record OperatorCommandRequest(string Tenant, string Reference, s
 }
 
 /// <summary>
-/// The rules that admit an operator command. They are the same for every <see cref="IOperatorStore"/>. The workflow's owner checks the
+/// The rules that admit an operator command. The workflow's owner checks the
 /// command against the checkpoint again before it applies it.
 /// </summary>
-internal sealed class OperatorAdmission(IOperatorStore store, TimeSpan deduplicationWindow, RootAdmissionPressure? pressure)
+internal sealed class OperatorAdmission(IDeliveryStore store, TimeSpan deduplicationWindow, RootAdmissionPressure? pressure)
 {
     /// <summary>How many commands of one workflow may wait with a caller on the line.</summary>
     internal const int HeldCallerLimit = 64;
@@ -55,8 +54,8 @@ internal sealed class OperatorAdmission(IOperatorStore store, TimeSpan deduplica
         try
         {
             // A busy attempt can only find an earlier command, so it does not wait for the right to write.
-            var admission = await store.RunAsync((transaction, ct) => AdmitAsync(transaction, command, windows, attempt, ct),
-                readOnly: attempt?.IsBusy == true, token);
+            var admission = await store.RunAsync((transaction, ct) => AdmitAsync(transaction, command, windows, attempt, ct), token,
+                readOnly: attempt?.IsBusy == true);
             if (admission.Outcome == ActorCore.AdmissionOutcome.Accepted) attempt?.Committed();
             return admission;
         }
@@ -73,7 +72,7 @@ internal sealed class OperatorAdmission(IOperatorStore store, TimeSpan deduplica
         FoundationParkMark? parked = null;
         if (command.Selection is not null)
         {
-            var cursor = await transaction.ReadSelectionCursorAsync(token);
+            var cursor = FoundationReadCursor.For(await transaction.ReadIssuerAsync(token));
             if (!TryOpenSelection(cursor, command, out ended, out parked)) return stale;
         }
         if (await transaction.FindRootAsync(command.Tenant, command.Reference, exclusive: command.Reply is not null && attempt?.IsBusy != true, token)
@@ -82,14 +81,14 @@ internal sealed class OperatorAdmission(IOperatorStore store, TimeSpan deduplica
         var digest = OperatorEnvelope.Digest(command.Operation, command.RetryFailedDelivery ? parked : null);
         if (attempt?.IsBusy == true)
         {
-            if (await transaction.ReadReceiptAsync(command.Tenant, digest, token) is { } earlier) return Repeat(earlier);
+            if (await transaction.ReadCommandReceiptAsync(command.Tenant, digest, token) is { } earlier) return Repeat(earlier);
             attempt.RequireCapacity();
         }
 
         // Lock the checkpoint before reading the receipt. If the command already ended the workflow, its receipt committed before the
         // owner could apply it.
         var target = await transaction.LockTargetAsync(root, command.Tenant, command.Reference, token);
-        if (await transaction.ReadReceiptAsync(command.Tenant, digest, token) is { } prior) return Repeat(prior);
+        if (await transaction.ReadCommandReceiptAsync(command.Tenant, digest, token) is { } prior) return Repeat(prior);
         if (!await FitsAsync()) return stale;
         string? failedDelivery = null;
         if (command.RetryFailedDelivery)
@@ -108,11 +107,11 @@ internal sealed class OperatorAdmission(IOperatorStore store, TimeSpan deduplica
         catch (RootAdmissionRefused)
         {
             // Another caller may have committed the same command since the read above.
-            if (await transaction.ReadReceiptAsync(command.Tenant, digest, token) is not { } winner) throw;
+            if (await transaction.ReadCommandReceiptAsync(command.Tenant, digest, token) is not { } winner) throw;
             return Repeat(winner);
         }
-        if (await transaction.TryAddReceiptAsync(command.Tenant, digest, command.Reference, windows.ReceiptMs, token) is not { } until)
-            return await transaction.ReadReceiptAsync(command.Tenant, digest, token) is { } other ? Repeat(other) : stale;
+        if (await transaction.TryAddCommandReceiptAsync(command.Tenant, digest, command.Reference, windows.ReceiptMs, token) is not { } until)
+            return await transaction.ReadCommandReceiptAsync(command.Tenant, digest, token) is { } other ? Repeat(other) : stale;
 
         var (id, header) = OperatorEnvelope.Encode(command, digest, root.Creation, ended, parked,
             parked is null ? null : windows.ParkMs, failedDelivery);

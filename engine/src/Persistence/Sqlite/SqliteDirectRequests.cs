@@ -1,9 +1,9 @@
 using System.Collections.Concurrent;
 using Elsa.Actors.Addressing;
+using Elsa.Primitives.Exceptions;
 using Elsa.Workflows.Engine.Durable;
 using Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 using Elsa.Workflows.Engine.Actors;
-using Elsa.Workflows.Engine.Partitions;
 using Elsa.Workflows.Engine.Nodes;
 using Microsoft.Data.Sqlite;
 using ActorCore = Elsa.Actors.Core;
@@ -90,33 +90,9 @@ public static partial class SqliteEmbeddedHosting
         internal Task<string?> ClaimExclusiveKeyAsync(string tenant, string reference, string exclusiveKey, CancellationToken token) =>
             admission.ClaimExclusiveKeyAsync(tenant, reference, exclusiveKey, token);
 
-        internal Task<EventRegistrationResult> ApplyEventStartsAsync(ActorCore.BoundScope scope, string slot, long revision,
-            IReadOnlyList<EventStartRegistration> registrations, CancellationToken token) =>
-            admission.ApplyEventStartsAsync(scope.Tenant, slot, revision, registrations, token);
+        internal IEventStartAdmissions BindEventStarts(ActorCore.BoundScope scope) => admission.BindEventStarts(scope);
 
-        internal IAuthoredStandaloneEventOutbox BindAuthoredStandaloneEvents(ActorCore.BoundScope scope) =>
-            new BoundAuthoredStandaloneEventOutbox(
-                (after, token) => admission.ReadAuthoredStandaloneEventsAsync(scope, after, token),
-                (occurrence, fingerprint, token) => admission.AcknowledgeAuthoredStandaloneEventAsync(scope, occurrence, fingerprint, token));
-
-        internal Task<IReadOnlyList<EventStartTarget>> ListEventStartsAsync(ActorCore.BoundScope scope, string? after, CancellationToken token) =>
-            admission.ListEventStartsAsync(scope.Tenant, after, token);
-
-        internal Task<long> ReadEventStartTailAsync(ActorCore.BoundScope scope, CancellationToken token) =>
-            admission.ReadEventStartTailAsync(scope.Tenant, token);
-
-        internal Task<IReadOnlyList<EventStartScanItem>> ReadEventStartPageAsync(ActorCore.BoundScope scope, long after, long through, int limit,
-            CancellationToken token) => admission.ReadEventStartPageAsync(scope.Tenant, after, through, limit, token);
-
-        internal Task<ActorCore.Admission> AdmitEventStartAsync(ActorCore.BoundScope scope, string target,
-            Func<EventStartTarget, ActorCore.StartSpec> start, ProtectRootStartAsync protect, CancellationToken token) =>
-            admission.AdmitEventStartAsync(scope.Tenant, target, start, protect, token);
-
-        internal Task<int> PruneSettledEventStartsAsync(ActorCore.BoundScope scope, CancellationToken token) =>
-            admission.PruneSettledEventStartsAsync(scope.Tenant, token);
-
-        internal Task<bool> ConfirmEventStartRegistrationDrainedAsync(ActorCore.BoundScope scope, string slot, long revision,
-            CancellationToken token) => admission.ConfirmEventStartRegistrationDrainedAsync(scope.Tenant, slot, revision, token);
+        internal IAuthoredStandaloneEventOutbox BindAuthoredStandaloneEvents(ActorCore.BoundScope scope) => admission.BindAuthoredStandaloneEvents(scope);
 
         /// <summary>What this file can prove about the scope's prepared starts.</summary>
         internal PreparedStartProofs Proofs(ActorCore.BoundScope scope) => admission.Proofs(scope);
@@ -225,7 +201,7 @@ public static partial class SqliteEmbeddedHosting
                 return result?.Actor?.Id;
             }
 
-            private ProtectedRootAdmission ProtectedStarts => new(new StartStore(this), window, owner.Pressure);
+            private ProtectedRootAdmission ProtectedStarts => new(new FileStore(this), window, owner.Pressure);
 
             private void WakeStartedActor(InstanceRef actor) =>
                 Volatile.Read(ref owner.startWake)?.WakeLocalInbox(actor.Partition, actor.Id);
@@ -236,93 +212,74 @@ public static partial class SqliteEmbeddedHosting
                 CancellationToken token, CancellationToken caller) =>
                 Task.Run(() => ProtectedStarts.AdmitAsync(start, protect, token, caller, WakeStartedActor), token);
 
-            internal Task<ActorCore.Admission> AdmitEventStartAsync(string tenant, string target,
-                Func<EventStartTarget, ActorCore.StartSpec> start, ProtectRootStartAsync protect, CancellationToken token) =>
-                Task.Run(() => ProtectedStarts.AdmitEventAsync(tenant, target, start, ct => ReadEventStartAsync(tenant, target, ct),
-                    protect, token, WakeStartedActor), token);
-
-            /// <summary>Protected starts in this file. Each transaction holds the file only while it runs.</summary>
-            private sealed class StartStore(Admission admission) : IProtectedStartStore
+            /// <summary>Deliveries to this file. Each transaction holds the file only while it runs.</summary>
+            private sealed class FileStore(Admission admission) : IDeliveryStore
             {
-                public Task<T> ReadAsync<T>(Func<IProtectedStartTransaction, CancellationToken, Task<T>> work, CancellationToken token) =>
-                    admission.WithFileAsync(_ => null, () => { },
-                        (file, ct) => file.ProtectedStarts.ReadAsync(work, ct), token);
+                // The file's writer decides alone, so a commit that has begun ends without waiting for anyone. A read takes no turn behind the
+                // writers, as on a server.
+                public Task<T> RunAsync<T>(Func<IDeliveryTransaction, CancellationToken, Task<T>> work, CancellationToken token, bool readOnly = false,
+                    CancellationToken? caller = null) =>
+                    admission.WithFileAsync(file => readOnly ? null : file.ReplyWrites, () => { },
+                        (file, ct) => ((IDeliveryStore)file.Store).RunAsync(work, ct, readOnly), token);
 
-                // The file's writer decides alone, so a commit that has begun ends without waiting for anyone.
-                public Task<T> WriteAsync<T>(Func<IProtectedStartTransaction, CancellationToken, Task<T>> work, CancellationToken token,
-                    CancellationToken caller) =>
-                    admission.WithFileAsync(file => file.ReplyWrites, () => { },
-                        (file, ct) => file.ProtectedStarts.WriteAsync(work, ct, ct), token);
+                public bool IsTemporary(Exception error) => DatabaseFailures.IsTemporary(error);
+            }
 
-                public async Task<T> ProveAsync<T>(Func<IProtectedStartTransaction, CancellationToken, Task<T>> work, bool writing,
-                    CancellationToken token)
+            /// <summary>
+            /// The same, on a thread of its own, because SQLite waits for its lock synchronously. Cancelled work can go on for a moment, and is left
+            /// behind. Only a <c>caller</c> waits for its end, to hear of a commit that landed, and to keep alive what cancels the work.
+            /// </summary>
+            private sealed class WorkerFileStore(Admission admission) : IDeliveryStore
+            {
+                public Task<T> RunAsync<T>(Func<IDeliveryTransaction, CancellationToken, Task<T>> work, CancellationToken token, bool readOnly = false,
+                    CancellationToken? caller = null)
                 {
-                    // A file that stays busy past this bound gives no answer.
+                    return caller is null ? admission.OnWriteWorkerAsync(RunAsync, token) : Task.Run(RunAsync, token);
+
+                    Task<T> RunAsync() => new FileStore(admission).RunAsync(work, token, readOnly);
+                }
+
+                public bool IsTemporary(Exception error) => DatabaseFailures.IsTemporary(error);
+            }
+
+            /// <summary>The same, for a caller that would rather have no answer than wait long for a busy file.</summary>
+            private sealed class ImpatientFileStore(Admission admission) : IDeliveryStore
+            {
+                private static readonly TimeSpan Patience = TimeSpan.FromSeconds(5);
+
+                public async Task<T> RunAsync<T>(Func<IDeliveryTransaction, CancellationToken, Task<T>> work, CancellationToken token,
+                    bool readOnly = false, CancellationToken? caller = null)
+                {
                     using var bounded = CancellationTokenSource.CreateLinkedTokenSource(token);
-                    bounded.CancelAfter(ProofBound);
+                    bounded.CancelAfter(Patience);
                     try
                     {
-                        return await admission.OnWriteWorkerAsync(() => admission.WithFileAsync(file => file.ReplyWrites, () => { },
-                            (file, ct) => writing ? file.ProtectedStarts.WriteAsync(work, ct, ct)
-                                : file.ProtectedStarts.ReadAsync(work, ct), bounded.Token), bounded.Token);
+                        return await new WorkerFileStore(admission).RunAsync(work, bounded.Token, readOnly);
                     }
                     catch (OperationCanceledException error) when (!token.IsCancellationRequested)
                     {
-                        throw new TimeoutException("SQLite could not prove a prepared start.", error);
+                        throw new TimeoutException("The SQLite file stayed busy.", error);
                     }
                 }
+
+                public bool IsTemporary(Exception error) => DatabaseFailures.IsTemporary(error);
             }
 
-            private static readonly TimeSpan ProofBound = TimeSpan.FromSeconds(5);
-
-            internal PreparedStartProofs Proofs(ActorCore.BoundScope scope) => new(new StartStore(this), scope);
+            internal PreparedStartProofs Proofs(ActorCore.BoundScope scope) => new(new ImpatientFileStore(this), scope);
 
             // Stopping the owner waits for the worker. The caller cancels first, so a removal that holds the file ends before its host does.
             internal Task<int> PrunePreparedStartsAsync(ActorCore.BoundScope scope, CancellationToken token) =>
-                OnWriteWorkerAsync(() => Proofs(scope).PruneAsync(token), token);
+                new PreparedStartProofs(new WorkerFileStore(this), scope).PruneAsync(token);
 
             internal Task<string?> ClaimExclusiveKeyAsync(string tenant, string reference, string exclusiveKey, CancellationToken token) =>
                 OnWriteWorkerAsync(() => WriteWithFileAsync(RootAdmissionKind.Start, null,
                     (admission, ct) => admission.ClaimExclusiveKeyAsync(tenant, reference, exclusiveKey, ct), token), token);
 
-            internal Task<EventRegistrationResult> ApplyEventStartsAsync(string tenant, string slot, long revision,
-                IReadOnlyList<EventStartRegistration> registrations, CancellationToken token) =>
-                OnWriteWorkerAsync(() => WriteWithFileAsync(RootAdmissionKind.Start, null,
-                    (admission, ct) => admission.ApplyEventStartsAsync(tenant, slot, revision, registrations, ct), token), token);
+            internal IEventStartAdmissions BindEventStarts(ActorCore.BoundScope scope) =>
+                new EventStartAdmission(new WorkerFileStore(this), scope, owner.Pressure, WakeStartedActor);
 
-            internal Task<IReadOnlyList<AuthoredStandaloneEvent>> ReadAuthoredStandaloneEventsAsync(ActorCore.BoundScope scope,
-                AuthoredStandaloneEventCursor? after, CancellationToken token) =>
-                OnWriteWorkerAsync(() => WriteWithFileAsync(RootAdmissionKind.Start, null,
-                    (admission, ct) => admission.BindAuthoredStandaloneEvents(scope).ReadAsync(after, ct).AsTask(), token), token);
-
-            internal Task<bool> AcknowledgeAuthoredStandaloneEventAsync(ActorCore.BoundScope scope, string occurrence,
-                string fingerprint, CancellationToken token) =>
-                OnWriteWorkerAsync(() => WriteWithFileAsync(RootAdmissionKind.Start, null,
-                    (admission, ct) => admission.BindAuthoredStandaloneEvents(scope).AcknowledgeAsync(occurrence, fingerprint, ct).AsTask(), token), token);
-
-            internal Task<IReadOnlyList<EventStartTarget>> ListEventStartsAsync(string tenant, string? after, CancellationToken token) =>
-                OnWriteWorkerAsync(() => WriteWithFileAsync(RootAdmissionKind.Start, null,
-                    (admission, ct) => admission.ListEventStartsAsync(tenant, after, ct), token), token);
-
-            internal Task<long> ReadEventStartTailAsync(string tenant, CancellationToken token) =>
-                OnWriteWorkerAsync(() => WriteWithFileAsync(RootAdmissionKind.Start, null,
-                    (admission, ct) => admission.ReadEventStartTailAsync(tenant, ct), token), token);
-
-            internal Task<IReadOnlyList<EventStartScanItem>> ReadEventStartPageAsync(string tenant, long after, long through, int limit,
-                CancellationToken token) => OnWriteWorkerAsync(() => WriteWithFileAsync(RootAdmissionKind.Start, null,
-                    (admission, ct) => admission.ReadEventStartPageAsync(tenant, after, through, limit, ct), token), token);
-
-            internal Task<(EventStartTarget? Pending, string? Settled)> ReadEventStartAsync(string tenant, string target, CancellationToken token) =>
-                OnWriteWorkerAsync(() => WriteWithFileAsync(RootAdmissionKind.Start, null,
-                    (admission, ct) => admission.ReadEventStartAsync(tenant, target, ct), token), token);
-
-            internal Task<int> PruneSettledEventStartsAsync(string tenant, CancellationToken token) =>
-                OnWriteWorkerAsync(() => WriteWithFileAsync(RootAdmissionKind.Start, null,
-                    (admission, ct) => admission.PruneSettledEventStartsAsync(tenant, ct), token), token);
-
-            internal Task<bool> ConfirmEventStartRegistrationDrainedAsync(string tenant, string slot, long revision, CancellationToken token) =>
-                OnWriteWorkerAsync(() => WriteWithFileAsync(RootAdmissionKind.Start, null,
-                    (admission, ct) => admission.ConfirmEventStartRegistrationDrainedAsync(tenant, slot, revision, ct), token), token);
+            internal IAuthoredStandaloneEventOutbox BindAuthoredStandaloneEvents(ActorCore.BoundScope scope) =>
+                new EventOutbox(new WorkerFileStore(this), scope);
 
             internal Task<PreparedWaitReceipt> DeliverPreparedWaitsAsync(ActorCore.BoundScope scope, string operation, string sourceDigest,
                 IReadOnlyList<PreparedWaitDelivery> deliveries, bool allowNew, CancellationToken token) =>

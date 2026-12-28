@@ -4,7 +4,7 @@ using System.Text.Json.Nodes;
 namespace Elsa.Workflows.Engine.Model;
 
 /// <summary>The input of a trigger activity that says whether it may start a run where one begins, or only waits there.</summary>
-public static class StartOption
+internal static class StartOption
 {
     public const string Input = "CanStartWorkflow";
 

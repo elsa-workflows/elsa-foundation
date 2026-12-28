@@ -244,7 +244,6 @@ public sealed class EngineCoordinatorTests
 
     private sealed class EventPublicationsWithoutDatabase : IEngineEventPublicationRegistration
     {
-        public bool SupportsDurableMode => false;
         public void Validate(EngineServingPlan plan, WorkflowExecutableIdentity identity, WorkflowExecutableSourceReference reference, long revision,
             IReadOnlyList<WorkflowTriggerBinding> claims) { }
         public ValueTask<RuntimeEventPublication?> ReadAsync(string slotId, long revision, CancellationToken cancellationToken) => throw new TimeoutException();
@@ -1244,7 +1243,11 @@ public sealed class EngineCoordinatorTests
         WorkflowTriggerBinding[] claims =
         [
             Claim(RuntimeScheduleOccurrence.ReservationType, RuntimeScheduleOccurrence.ReservationKey(scheduleKey),
-                new() { [RuntimeScheduleControl.ScheduleKeyMetadata] = scheduleKey }),
+                new()
+                {
+                    [RuntimeScheduleControl.ScheduleKeyMetadata] = scheduleKey,
+                    [RuntimeScheduleControl.ScheduleStimulusMetadata] = new string('5', 64)
+                }),
             Claim("unrelated", "unrelated:identity", new() { ["owner"] = "other" })
         ];
         await host.Bindings.PrepareActivationAsync(activation, claims);

@@ -3,7 +3,7 @@ using System.Text.Json.Nodes;
 namespace Elsa.Workflows.Engine.Model;
 
 /// <summary>Schedule selection for the standalone simulator's Native fixtures.</summary>
-public sealed class PrototypeSchedules
+internal sealed class PrototypeSchedules
 {
     private readonly List<NativeSchedule> _schedules = [];
 

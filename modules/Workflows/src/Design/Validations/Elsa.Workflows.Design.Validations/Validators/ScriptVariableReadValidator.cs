@@ -27,7 +27,7 @@ namespace Elsa.Workflows.Design.Validations.Validators;
 /// Input expressions and the script of a script activity (the <c>elsa.outcomes</c> facet's <c>scriptInput</c>) are
 /// checked. Without a read resolver (no expression language that reads variables by name) nothing is checked.
 /// </summary>
-public sealed class ScriptVariableReadValidator(
+internal sealed class ScriptVariableReadValidator(
     CatalogVersionResolver catalogResolver,
     IOptions<WorkflowDesignValidatorOptions> options,
     ActivityTreeWalker activityTreeWalker,

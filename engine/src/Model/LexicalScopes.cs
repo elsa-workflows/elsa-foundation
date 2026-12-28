@@ -5,17 +5,17 @@ namespace Elsa.Workflows.Engine.Model;
 
 internal sealed record LexicalResource(string Owner, string? Parent, Dictionary<string, JsonNode?> Values);
 
-public sealed partial class NativeState
+internal sealed partial class NativeState
 {
     [JsonInclude, JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     internal Dictionary<string, LexicalResource>? LexicalScopes { get; set; }
 }
-public sealed partial class Frame
+internal sealed partial class Frame
 {
     [JsonInclude, JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     internal string? LexicalScope { get; set; }
 }
-public sealed partial class Work
+internal sealed partial class Work
 {
     [JsonInclude, JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     internal string? LexicalScope { get; set; }
@@ -175,7 +175,7 @@ internal sealed class ValuesScope(Burst burst, Frame owner, IReadOnlyDictionary<
     public JsonNode? Result(string node) => burst.Result(node, owner);
 }
 
-public sealed partial class CompositeContext
+internal sealed partial class CompositeContext
 {
     internal JsonNode? EvaluateInScope(Binding binding, string lexicalScope) => _burst.EvaluateInScope(_frame, binding, lexicalScope);
     internal JsonNode? EvaluateOver(Binding binding, IReadOnlyDictionary<string, JsonNode?> values) => _burst.Evaluate(binding, new ValuesScope(_burst, _frame, values));

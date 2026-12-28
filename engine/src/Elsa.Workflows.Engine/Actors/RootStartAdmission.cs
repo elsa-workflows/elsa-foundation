@@ -1,6 +1,5 @@
 using Elsa.Actors.Addressing;
 using Elsa.Workflows.Engine.Durable;
-using Elsa.Workflows.Engine.Partitions;
 using ActorCore = Elsa.Actors.Core;
 
 namespace Elsa.Workflows.Engine.Actors;
@@ -27,8 +26,8 @@ internal sealed record RootStart(string Tenant, string Operation, StartSpec Spec
     }
 }
 
-/// <summary>The rules that admit a start. They are the same for every <see cref="IRootStartStore"/>.</summary>
-internal sealed class RootStartAdmission(IRootStartStore store, TimeSpan deduplicationWindow, RootAdmissionPressure? pressure)
+/// <summary>The rules that admit a start.</summary>
+internal sealed class RootStartAdmission(IDeliveryStore store, TimeSpan deduplicationWindow, RootAdmissionPressure? pressure)
 {
     /// <summary>A repeat sends its whole input before the write finds the earlier start. With a longer input it is cheaper to look first.</summary>
     private const int LongInput = 8 * 1024;
@@ -44,8 +43,8 @@ internal sealed class RootStartAdmission(IRootStartStore store, TimeSpan dedupli
         using var begun = reserved is null ? pressure?.BeginStart(start.Tenant) : null;
         var attempt = reserved ?? begun;
         // A busy attempt can only find an earlier start, so it does not wait for the right to write.
-        var admission = await store.RunAsync((transaction, ct) => AdmitAsync(transaction, start, window, attempt, ct),
-            readOnly: attempt?.IsBusy == true, token);
+        var admission = await store.RunAsync((transaction, ct) => AdmitAsync(transaction, start, window, attempt, ct), token,
+            readOnly: attempt?.IsBusy == true);
         if (admission?.Outcome == ActorCore.AdmissionOutcome.Accepted) attempt?.Committed();
         return admission;
     }

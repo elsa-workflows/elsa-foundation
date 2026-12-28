@@ -35,7 +35,7 @@ namespace Elsa.Workflows.Publishing.Services;
 /// instead of inventing a fourth.
 /// </para>
 /// </remarks>
-public sealed class WorkflowArtifactClosureFactory(
+internal sealed class WorkflowArtifactClosureFactory(
     IWorkflowExecutableStore executableStore,
     IWorkflowExecutableSourceReferenceReader sourceReferenceReader,
     IWorkflowTriggerBindingStore triggerBindingStore) : IWorkflowArtifactClosureFactory

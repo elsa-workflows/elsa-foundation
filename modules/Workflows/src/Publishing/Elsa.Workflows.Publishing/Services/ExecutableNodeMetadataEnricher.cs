@@ -7,7 +7,7 @@ using Elsa.Workflows.Runtime.Core.Models;
 namespace Elsa.Workflows.Publishing.Services;
 
 /// <summary>Aggregates deterministic executable-node metadata contributions and rejects conflicting ownership.</summary>
-public sealed class ExecutableNodeMetadataEnricher(IInlineEventPublisher eventPublisher) : IExecutableNodeMetadataEnricher
+internal sealed class ExecutableNodeMetadataEnricher(IInlineEventPublisher eventPublisher) : IExecutableNodeMetadataEnricher
 {
     public async ValueTask<ExecutableNode> EnrichAsync(
         WorkflowExecutableCompileRequest request,

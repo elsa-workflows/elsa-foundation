@@ -7,7 +7,6 @@
   <ItemGroup>
     <ProjectReference Include="../../../../../../foundation/Persistence/src/Core/Elsa.Persistence.Core.csproj" />
     <PackageReference Include="Microsoft.Extensions.DependencyInjection.Abstractions" />
-    <ProjectReference Include="..\..\..\..\..\..\foundation\Events\src\Core\Elsa.Events.Core.csproj" />
     <ProjectReference Include="..\..\Core\Elsa.Workflows.Design.Core.csproj" />
     <ProjectReference Include="..\..\Validations\Core\Elsa.Workflows.Design.Validations.Core.csproj" />
     <ProjectReference Include="..\..\..\..\..\..\foundation\Tasks\src\Core\Elsa.Tasks.Core.csproj" />

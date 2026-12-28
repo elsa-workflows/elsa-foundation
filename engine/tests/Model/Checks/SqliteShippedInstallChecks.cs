@@ -1,3 +1,4 @@
+using Elsa.Workflows.Engine.Actors;
 using Elsa.Workflows.Engine.Testing;
 using Elsa.Persistence.EntityFrameworkCore;
 using Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
@@ -55,10 +56,10 @@ internal static class SqliteShippedInstallChecks
             await RefusedAsync<StoreFormatException>(VerifyOperationalFormatAsync,
                 "the warm SQLite operational check still reads the live protocol marker");
             var tenant = ContractScopes.Bind("retention-compatibility");
-            var policy = new EfStore(() => new EngineDb(Options()));
-            await RefusedAsync<StoreFormatException>(() => policy.ReadRootRetentionPolicyAsync(tenant, "workflow", token),
+            var policies = new RootRetention(new DeliveryStore(() => new EngineDb(Options())), "workflow");
+            await RefusedAsync<StoreFormatException>(() => policies.ReadRetentionPolicyAsync(tenant, token).AsTask(),
                 "the SQLite retention policy reader refuses the previous shipped protocol");
-            await RefusedAsync<StoreFormatException>(() => policy.TryApplyRootRetentionPolicyAsync(tenant, "workflow", 0, new(), 0, confirmation: null, token),
+            await RefusedAsync<StoreFormatException>(() => policies.TryApplyRetentionPolicyAsync(tenant, 0, new(), 0, cancellationToken: token).AsTask(),
                 "the SQLite retention policy activation refuses the previous shipped protocol");
             await versions.ExecuteUpdateAsync(row => row.SetProperty(x => x.MessageProtocol, StoreFormat.Current.MessageProtocol), token);
 

@@ -5,7 +5,7 @@ using Native = Elsa.Workflows.Engine.Model;
 
 namespace Elsa.Workflows.Engine.Hosting.Testing;
 
-public sealed class FixtureNativeOptions : Native.NativeExecutionOptions
+internal sealed class FixtureNativeOptions : Native.NativeExecutionOptions
 {
     private static readonly RegisteredLeafInvocation Runner = new();
     private Func<Native.NativeHostedCall, CancellationToken, ValueTask<Native.Transition>>? _other;

@@ -6,7 +6,7 @@ using static Elsa.Workflows.Engine.Model.TestWf;
 namespace Elsa.Workflows.Engine.Model.Checks;
 
 /// <summary>The third review round's variants (set two): attacks on the join ordinal, a join inside a loop, two joins in series, an outside inbound arriving last.</summary>
-public static class JoinReplayVariantChecks
+internal static class JoinReplayVariantChecks
 {
     private static int _failed;
 

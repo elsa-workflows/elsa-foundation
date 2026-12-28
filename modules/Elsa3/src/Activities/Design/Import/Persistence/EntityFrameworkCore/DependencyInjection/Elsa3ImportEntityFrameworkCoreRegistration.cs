@@ -1,6 +1,5 @@
 using Elsa.Persistence.EntityFrameworkCore;
 using Elsa.Persistence.Core.Extensions;
-using Elsa3.Activities.Design.Import.Composition;
 using Elsa3.Activities.Design.Import.Contracts;
 using Elsa3.Activities.Design.Import.Persistence.EntityFrameworkCore.Stores;
 using Microsoft.EntityFrameworkCore;
@@ -8,91 +7,63 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace Elsa3.Activities.Design.Import.Persistence.EntityFrameworkCore.DependencyInjection;
 
-/// <summary>Registers, repeats, or explicitly switches the Elsa 3 import persistence to EF Core.</summary>
+/// <summary>Registers the EF Core persistence of the Elsa 3 import.</summary>
 public static class Elsa3ImportEntityFrameworkCoreRegistration
 {
     private static readonly EfModuleBinding Binding = EfModuleBinding.For(typeof(Elsa3ImportDbContext));
 
+    /// <summary>
+    /// Registers the EF Core import store and command. Repeating it with the same options changes nothing.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">
+    /// The EF Core persistence is registered with other options, or the host registered its own import store or command first.
+    /// </exception>
     public static IServiceCollection AddElsa3ImportEntityFrameworkCore(
         this IServiceCollection services,
         Elsa3ImportEntityFrameworkCoreOptions options)
     {
         ArgumentNullException.ThrowIfNull(services);
         ArgumentNullException.ThrowIfNull(options);
-        var provider = EfRelationalProviderBinding.Normalize(options.Provider);
+        var configured = new Elsa3ImportEntityFrameworkCoreOptions
+        {
+            Provider = EfRelationalProviderBinding.Normalize(options.Provider),
+            ConnectionString = options.ConnectionString,
+            ConnectionName = options.ConnectionName,
+            Schema = options.Schema,
+            Pooling = options.Pooling
+        };
+        var registered = services.Select(descriptor => descriptor.ImplementationInstance).OfType<Elsa3ImportEntityFrameworkCoreOptions>().SingleOrDefault();
+        if (registered is not null)
+        {
+            return SameOptions(registered, configured)
+                ? services
+                : throw new InvalidOperationException("Elsa 3 import EF persistence is already registered with different options.");
+        }
+
+        if (services.Any(descriptor => descriptor.ServiceType == typeof(IReusableActivityImportOperationStore) || descriptor.ServiceType == typeof(IReusableActivityImportCommand)))
+            throw new InvalidOperationException("An Elsa 3 import store or command is already registered; remove it before selecting Entity Framework.");
+
         var addContext = Binding.Select<Action<IServiceCollection, Elsa3ImportEntityFrameworkCoreOptions>>(
-            options.Provider,
+            configured.Provider,
             AddContext<Elsa3ImportSqliteDbContext>,
             AddContext<Elsa3ImportSqlServerDbContext>,
             AddContext<Elsa3ImportPostgreSqlDbContext>,
             AddContext<Elsa3ImportMySqlDbContext>);
-        var configuration = Elsa3ImportPersistenceBackend.Fingerprint(provider, options.ConnectionString, options.ConnectionName, options.Schema, options.Pooling.ToString());
-        var snapshot = services.ToArray();
+        services.AddPersistenceCore();
+        services.AddSingleton(configured);
+        addContext(services, configured);
 
-        try
-        {
-            var existingBackend = Elsa3ImportPersistenceBackend.Find(services);
-            if (existingBackend is not null)
-            {
-                existingBackend.EnsureOwnsRegisteredDescriptors(services);
-                if (existingBackend.Name == Elsa3ImportPersistenceBackend.EntityFramework)
-                {
-                    if (services.Any(descriptor => IsEfArtifactDescriptor(descriptor) && !existingBackend.Owns(descriptor)))
-                        throw new InvalidOperationException("Elsa 3 import EF persistence contains an unowned or stale provider artifact.");
-                    if (!existingBackend.HasConfiguration(Elsa3ImportPersistenceBackend.EntityFramework, configuration))
-                        throw new InvalidOperationException("Elsa 3 import EF persistence is already registered with different provider options.");
-                    return services;
-                }
-
-                existingBackend.RemoveOwnedDescriptors(services);
-            }
-
-            if (Elsa3ImportPersistenceBackend.HasUnownedReplacementContract(services))
-                throw new InvalidOperationException("An Elsa 3 import store or command is already registered; remove it explicitly before selecting Entity Framework.");
-            if (services.Any(IsEfArtifactDescriptor))
-                throw new InvalidOperationException("An Elsa 3 import Entity Framework artifact is already registered; select it through its backend registration.");
-
-            // Persistence core is shared host infrastructure, never an owned descriptor.
-            services.AddPersistenceCore();
-            var configured = new Elsa3ImportEntityFrameworkCoreOptions
-            {
-                Provider = options.Provider,
-                ConnectionString = options.ConnectionString,
-                ConnectionName = options.ConnectionName,
-                Schema = options.Schema,
-                Pooling = options.Pooling
-            };
-            var registrationStart = services.Count;
-            services.AddSingleton(configured);
-            addContext(services, configured);
-
-            services.AddScoped<IReusableActivityImportOperationStore, EfReusableActivityImportOperationStore>();
-            services.AddScoped<Func<(Elsa.Primitives.Contracts.IIdentityGenerator, Elsa.Locking.Core.IDistributedLockProvider)>>(
-                provider => () => (provider.GetRequiredService<Elsa.Primitives.Contracts.IIdentityGenerator>(),
-                    provider.GetRequiredService<Elsa.Locking.Core.IDistributedLockProvider>()));
-            services.AddScoped<IReusableActivityImportCommand, EfReusableActivityImportCommand>();
-            Elsa3ImportPersistenceBackend.Register(services, new Elsa3ImportPersistenceBackend(
-                Elsa3ImportPersistenceBackend.EntityFramework,
-                configuration,
-                services.Skip(registrationStart).ToArray()));
-            return services;
-        }
-        catch
-        {
-            services.Clear();
-            foreach (var descriptor in snapshot)
-                services.Add(descriptor);
-            throw;
-        }
+        services.AddScoped<IReusableActivityImportOperationStore, EfReusableActivityImportOperationStore>();
+        services.AddScoped<Func<(Elsa.Primitives.Contracts.IIdentityGenerator, Elsa.Locking.Core.IDistributedLockProvider)>>(
+            provider => () => (provider.GetRequiredService<Elsa.Primitives.Contracts.IIdentityGenerator>(),
+                provider.GetRequiredService<Elsa.Locking.Core.IDistributedLockProvider>()));
+        services.AddScoped<IReusableActivityImportCommand, EfReusableActivityImportCommand>();
+        return services;
     }
 
-    private static bool IsEfArtifactDescriptor(ServiceDescriptor descriptor)
-    {
-        var type = descriptor.ServiceType;
-        if (type == typeof(Elsa3ImportEntityFrameworkCoreOptions) || typeof(Elsa3ImportDbContext).IsAssignableFrom(type))
-            return true;
-        return type.IsGenericType && type.GetGenericArguments().Any(argument => typeof(Elsa3ImportDbContext).IsAssignableFrom(argument));
-    }
+    private static bool SameOptions(Elsa3ImportEntityFrameworkCoreOptions left, Elsa3ImportEntityFrameworkCoreOptions right) =>
+        (left.Provider, left.ConnectionString, left.ConnectionName, left.Schema, left.Pooling) ==
+        (right.Provider, right.ConnectionString, right.ConnectionName, right.Schema, right.Pooling);
 
     private static void AddContext<TContext>(
         IServiceCollection services,

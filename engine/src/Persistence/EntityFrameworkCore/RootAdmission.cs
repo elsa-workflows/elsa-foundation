@@ -13,8 +13,6 @@ namespace Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 internal sealed partial class RootAdmission(Func<EngineDb> create, TimeSpan deduplicationWindow, RootAdmissionPressure? pressure = null,
     OwnerWake? wake = null)
 {
-    private readonly AdmissionStore _admission = new(create, wake);
-
     // Work that nobody waits for gives up soon instead of holding what others need.
     private readonly DeliveryStore _background = new(() =>
     {
@@ -23,9 +21,7 @@ internal sealed partial class RootAdmission(Func<EngineDb> create, TimeSpan dedu
         return db;
     }, wake);
 
-    internal DeliveryStore Store => _admission.Delivery;
-
-    internal IProtectedStartStore ProtectedStarts => _admission;
+    internal DeliveryStore Store { get; } = new(create, wake);
 
     internal RootAdmissionPressure? Pressure => pressure;
 
@@ -42,11 +38,11 @@ internal sealed partial class RootAdmission(Func<EngineDb> create, TimeSpan dedu
     /// <summary>Admits a start, or returns null when its caller stopped waiting first.</summary>
     /// <param name="reserved">An attempt that the caller of this method already began.</param>
     internal Task<Contract.Admission?> StartAsync(RootStart start, CancellationToken token, RootAdmissionPressure.Attempt? reserved = null) =>
-        new RootStartAdmission(_admission, deduplicationWindow, pressure).AdmitAsync(start, token, reserved);
+        new RootStartAdmission(Store, deduplicationWindow, pressure).AdmitAsync(start, token, reserved);
 
     /// <summary>Admits a start whose executable the host protects first.</summary>
     internal Task<Contract.Admission?> StartProtectedAsync(ProtectedStart start, ProtectRootStartAsync protect, CancellationToken token,
-        CancellationToken caller) => new ProtectedRootAdmission(ProtectedStarts, deduplicationWindow, pressure).AdmitAsync(start, protect, token, caller);
+        CancellationToken caller) => new ProtectedRootAdmission(Store, deduplicationWindow, pressure).AdmitAsync(start, protect, token, caller);
 
     /// <inheritdoc cref="ExclusiveStarts.ClaimAsync"/>
     internal Task<string?> ClaimExclusiveKeyAsync(string tenant, string reference, string exclusiveKey, CancellationToken token) =>

@@ -33,7 +33,7 @@ namespace Elsa.Cluster.EntityFrameworkCore;
 /// host's lifecycle: joining at start, heartbeating on a timer, draining as the host stops and leaving once it has.
 /// </para>
 /// </remarks>
-public sealed class EfClusterMembership : IClusterMembership
+internal sealed class EfClusterMembership : IClusterMembership
 {
     private readonly EfClusterMembershipStore _store;
     private readonly string _hostId;

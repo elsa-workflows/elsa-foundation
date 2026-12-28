@@ -7,7 +7,7 @@ using Microsoft.Extensions.Options;
 
 namespace Elsa.Workflows.Publishing.Services;
 
-public sealed record WorkflowPublicationPreflightPlan(
+internal sealed record WorkflowPublicationPreflightPlan(
     ResolvedPublicationAction ResolvedAction,
     WorkflowActivationSlot? Slot,
     PublicationPreflightResult Result,
@@ -35,7 +35,7 @@ public sealed record WorkflowPublicationPreflightPlan(
 }
 
 /// <summary>Builds the same policy-resolved, publication-scoped trigger plan used by preview and activation.</summary>
-public sealed class WorkflowPublicationPreflightReader(
+internal sealed class WorkflowPublicationPreflightReader(
     IPublicationPolicyStore policyStore,
     IPublicationPolicyResolver policyResolver,
     IWorkflowActivationAuthority activationAuthority,

@@ -17,7 +17,7 @@ namespace Elsa3.Mapping.Services;
 /// fall below a newer version already published are refused by the activity version bump rule and skipped; the versions
 /// imported at the earlier revision keep running.
 /// </remarks>
-public sealed class Elsa3ConverterRevision : IElsa3ConverterRevision
+internal sealed class Elsa3ConverterRevision : IElsa3ConverterRevision
 {
     /// <summary>The revision of this converter. 0 is the numbering every import before revisions existed used.</summary>
     public const int CurrentRevision = 1;

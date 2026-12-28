@@ -1,5 +1,3 @@
-using Elsa.Workflows.Engine.Partitions;
-
 namespace Elsa.Workflows.Engine.Durable;
 
 internal sealed record CreationResult(string Actor, string Result, long? Requested, long? Current)

@@ -8,7 +8,7 @@ namespace Elsa3.Mapping.Mappings;
 /// Maps a normalized and lowered Elsa 3 definition to an Elsa-4 <see cref="WorkflowDefinitionState"/>. Reached through
 /// <see cref="IElsa3DefinitionConverter"/>.
 /// </summary>
-public sealed class Elsa3WorkflowDefinitionToState(
+internal sealed class Elsa3WorkflowDefinitionToState(
     IWellKnownTypeRegistry wellKnownTypeRegistry,
     IObjectConverter objectConverter,
     Elsa3ActivityToState activityMapper,

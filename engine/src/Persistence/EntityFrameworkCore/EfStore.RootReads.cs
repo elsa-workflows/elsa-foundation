@@ -2,7 +2,6 @@ using Elsa.Workflows.Engine.Durable;
 using Elsa.Actors.Core;
 using Elsa.Workflows.Engine.Core;
 using Elsa.Workflows.Engine.Actors;
-using IActorType = Elsa.Actors.Core.IActorType;
 
 namespace Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 
@@ -32,12 +31,6 @@ public sealed partial class EfStore : IRootReadStore
         ReadRootParkInboxAsync(tenant, reference, mark, afterRevision, after, limit, token);
     Task<bool> IRootReadStore.CanRetryParkDeliveryAsync(string tenant, string reference, FoundationParkMark mark, CancellationToken token) =>
         CanRetryParkDeliveryAsync(tenant, reference, mark, token);
-    Task<ActorRetentionPolicy> IRootReadStore.ReadRootRetentionPolicyAsync(BoundScope scope, string actorType, CancellationToken token) =>
-        ReadRootRetentionPolicyAsync(scope, actorType, token);
-    Task<ActorRetentionPolicyChange> IRootReadStore.TryApplyRootRetentionPolicyAsync(BoundScope scope, string actorType, long expectedRevision, ActorRetentionWindows proposed, long automaticNewlyEligibleLimit, string? confirmation, CancellationToken token) =>
-        TryApplyRootRetentionPolicyAsync(scope, actorType, expectedRevision, proposed, automaticNewlyEligibleLimit, confirmation, token);
-    Task<ActorRetentionPage> IRootReadStore.DeleteExpiredRootsAsync(BoundScope scope, string actorType, IActorType actor, int limit, ActorRetentionCursor? from, CancellationToken token) =>
-        DeleteExpiredRootsAsync(scope, actorType, actor, limit, from, token);
 
     internal async Task<(RootListItem Item, long AsOf)?> ReadRootActorAsync(string tenant, string reference, CancellationToken token)
     {

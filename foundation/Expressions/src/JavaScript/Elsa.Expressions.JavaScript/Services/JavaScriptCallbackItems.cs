@@ -1,6 +1,7 @@
 using Acornima;
 using Acornima.Ast;
 using Elsa.Expressions.Core.Models;
+using Expression = Acornima.Ast.Expression;
 
 namespace Elsa.Expressions.JavaScript.Services;
 

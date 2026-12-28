@@ -4,7 +4,7 @@ using Elsa.Workflows.Publishing.Core.Models;
 
 namespace Elsa.Workflows.Publishing.Services;
 
-public sealed class InMemoryActivityPublicationReceiptStore : IActivityPublicationReceiptStore
+internal sealed class InMemoryActivityPublicationReceiptStore : IActivityPublicationReceiptStore
 {
     private readonly ConcurrentDictionary<(string? TenantId, string IdempotencyKey), ActivityPublicationReceipt> _receipts =
         new();

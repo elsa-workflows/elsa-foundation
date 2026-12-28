@@ -34,7 +34,7 @@ public static partial class ServerHosting
     public static Contract.IScheduleRootControls BindScheduleControls(Func<EngineDb> create, string scheduleActorType)
     {
         ArgumentNullException.ThrowIfNull(create);
-        return new RootSchedules(new AdmissionStore(create), scheduleActorType);
+        return new RootSchedules(new DeliveryStore(create), scheduleActorType);
     }
 
     /// <summary>
@@ -265,7 +265,7 @@ public static partial class ServerHosting
                 [
                     watchdog.RunAsync(RecordLoopError, stop),
                     ExpiredRowSweep.RunAsync(store, RecordLoopError, stop),
-                    RootPublicEventMaintenance.RunAsync(publicEvents.MaintainPublicEventsAsync, RecordLoopError, stop)
+                    publicEvents.KeptEvents.RunAsync(RecordLoopError, stop)
                 ];
                 if (jobWorkers is not null) loops.Add(RunJobWorkersAsync(jobWorkers, stop));
                 await Task.WhenAll(loops);

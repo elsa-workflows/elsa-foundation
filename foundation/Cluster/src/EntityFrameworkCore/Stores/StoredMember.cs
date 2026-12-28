@@ -24,7 +24,7 @@ namespace Elsa.Cluster.EntityFrameworkCore.Stores;
 /// never return.
 /// </para>
 /// </remarks>
-public sealed record StoredMember(
+internal sealed record StoredMember(
     ClusterMemberIdentity Identity,
     bool IsCurrent,
     MemberStatus Status,

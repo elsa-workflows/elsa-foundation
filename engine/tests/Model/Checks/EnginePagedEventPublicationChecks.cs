@@ -49,7 +49,7 @@ internal static partial class EngineAuthoredEventChecks
                     var id = $"protected-{index}";
                     var registration = new EventStartRegistration("start", PagedEventActor.Key, id, "source-" + id,
                         "artifact-" + id, "exact-selection-" + id, new(model.Type, id));
-                    Check(await events.Apply(scope, id, 1, [registration], token) == EventRegistrationResult.Applied,
+                    Check(await events.For(scope).ApplyAsync(id, 1, [registration], token) == EventRegistrationResult.Applied,
                         "the exact authored start authority was registered before publishing");
                 }
             }
@@ -148,8 +148,7 @@ internal static partial class EngineAuthoredEventChecks
                         WHERE p."Tenant" = {scope.Tenant} AND p."EventId" = {DurableKeyJson.Write(publicationId)} AND p."ReceiptUntil" IS NULL
                         """).SingleAsync(token) == (int)ActorCore.PublicationStatus.Matched;
                 });
-                var protectedStarts = (await events!.List(scope, null, token)).ToList();
-                if (protectedStarts is [var firstTarget]) protectedStarts.AddRange(await events.List(scope, firstTarget.Id, token));
+                var protectedStarts = await events!.For(scope).ListPendingAsync(token);
                 Check(protectedStarts.Count == 2 && protectedStarts.All(hit => hit.EventId == publicationId &&
                     hit.Registration.ActivationId == hit.Slot && hit.Registration.SourceReferenceId == "source-" + hit.Slot &&
                     hit.Payload == PagedEventActor.Payload),
@@ -207,21 +206,17 @@ internal static partial class EngineAuthoredEventChecks
     {
         var qualified = tenant + "_" + PagedEventActor.Key;
         var occurrence = FoundationRootCreator.OperationDigest(eventId);
-        var incarnation = Guid.NewGuid();
         var now = HostClock.Now;
         var keepUntil = now + (long)TimeSpan.FromMinutes(5).TotalMilliseconds;
-        var ticket = RootPublicEventTicket.Outside(new(qualified, eventId, null, keepUntil), incarnation, occurrence, 1, keepUntil);
+        var published = new NewEvent(tenant, qualified, eventId, Guid.NewGuid(), occurrence, PagedEventActor.Payload, now, keepUntil, keepUntil);
+        var publisher = Elsa.Actors.Addressing.InstanceRef.In(0, "publisher");
+        var ticket = RootPublicEventTicket.Outside(published, publisher);
         const long trialEpoch = 11;
-        await using (var db = open())
+        await new DeliveryStore(open).RunAsync(async (store, ct) =>
         {
-            await using var tx = await db.Database.BeginTransactionAsync(token);
-            await LockAsync(db);
-            await using var engine = EngineDialect.For(db).Open(db);
-            RootPublicEventPublications.Add(engine, tenant, qualified, eventId, occurrence, incarnation, occurrence, PagedEventActor.Payload, now, keepUntil, keepUntil);
-            engine.Add(ticket.NewDispatch());
-            await DeliveryStore.SendAsync(db, engine, [ticket.NewMessage()], token);
-            await tx.CommitAsync(token);
-        }
+            await new DeliveryTransaction(store).KeepEventAsync(published, publisher, starts: false, ct);
+            return true;
+        }, token);
         RootPublicEventTicket decoded;
         await using (var db = open())
         {
@@ -289,7 +284,7 @@ internal static partial class EngineAuthoredEventChecks
             var dispatch = await current.PendingDispatch(engine).SingleAsync(token);
             if (replay) (dispatch.LiveThroughActor, dispatch.LiveThroughWait) = (null, null);
             var publication = await engine.Set<EventPublicationEntity>().SingleAsync(row => row.Occurrence == occurrence, token);
-            await RootEventAdmission.DeliverPageAsync(db, engine, publication, dispatch, token);
+            await EventPages.DeliverAsync(db, engine, publication, dispatch, token);
             if (!(dispatch.LiveComplete ? await current.SettleAsync(engine, trialEpoch, token) : await current.RequeueAsync(db, engine, trialEpoch, token)))
                 throw new InvalidOperationException("The reserved ticket could not move with the page.");
             if (commit) await tx.CommitAsync(token);
@@ -341,7 +336,7 @@ internal static partial class EngineAuthoredEventChecks
             material.Payload, now, receiptUntil: null, until);
         var dispatch = engine.Add(ticket.NewDispatch()).Entity;
         await DeliveryStore.SendAsync(db, engine, [ticket.NewMessage()], token);
-        await RootEventAdmission.DeliverPageAsync(db, engine, publication, dispatch, token);
+        await EventPages.DeliverAsync(db, engine, publication, dispatch, token);
         if (dispatch is not { LiveThroughActor: { } actor, LiveThroughWait: { } wait, LiveComplete: false })
             throw new InvalidOperationException("Fixture could not preserve the first committed page.");
         if (await db.Database.ExecuteSqlInterpolatedAsync($"""

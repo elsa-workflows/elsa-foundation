@@ -4,7 +4,7 @@ namespace Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Entities;
 /// One create-only activity-publication receipt: its lossless JSON material plus the identity projections a
 /// lookup needs. The receipt tenant is the operation's own and is distinct from the persistence scope.
 /// </summary>
-public sealed class ActivityPublicationReceiptEntity
+internal sealed class ActivityPublicationReceiptEntity
 {
     public string Id { get; set; } = null!;
     public string ReceiptKeyHash { get; set; } = null!;

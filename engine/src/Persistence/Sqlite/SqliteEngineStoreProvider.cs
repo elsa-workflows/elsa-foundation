@@ -40,7 +40,7 @@ public sealed class SqliteEngineStoreProvider(string path, Func<string, Cancella
         public ValueTask<long> ReadClockAsync(CancellationToken token) => Foundation.ReadClockAsync(token);
 
         public async ValueTask<EngineStoreAccess> OpenAsync(CancellationToken token) =>
-            new(await Foundation.OpenIngressAsync(token), Foundation.CreateReads(), Foundation);
+            new(await Foundation.OpenIngressAsync(token), Foundation.CreateReads(), Foundation.RetentionPolicies);
 
         public Task<IIngress> OpenOperatorsAsync(Func<BoundScope, ActorRef, string, bool> authorize, CancellationToken token) =>
             Foundation.OpenIngressWithOperatorsAsync(authorize, token);
@@ -73,7 +73,7 @@ public sealed class SqliteEngineStoreProvider(string path, Func<string, Cancella
         {
             host.RequireOwner(settings);
             var logger = settings.Logs.CreateLogger<SqliteEmbeddedHostedService>();
-            Foundation.EventStarts.Pressure?.Brake.LogTo(logger);
+            Foundation.Requests.Pressure?.Brake.LogTo(logger);
             var workers = WorkflowJobRouting.CreateWorkers(settings.Jobs, host.ScheduleActorType, (job, actor, schedule, token) =>
                 Foundation.MatchesScheduleAsync(job, actor, schedule, host.ScheduleActorType, token));
             var owner = Foundation.CreateHostedService(settings.Actor, settings.EndProcess, logger: logger,

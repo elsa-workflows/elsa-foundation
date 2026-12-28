@@ -11,4 +11,9 @@
     <ProjectReference Include="..\Core\Elsa.Cluster.Core.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <InternalsVisibleTo Include="Elsa.Cluster.EntityFrameworkCore.Tests" />
+    <InternalsVisibleTo Include="Elsa.Cluster.Readability.Tests" />
+  </ItemGroup>
+
 </Project>

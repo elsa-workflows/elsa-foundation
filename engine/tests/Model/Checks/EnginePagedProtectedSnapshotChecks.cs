@@ -28,7 +28,7 @@ internal static partial class EngineAuthoredEventChecks
             var (open, ingress, reads, owner, port, restart) = await OpenAsync(model, provider, path, token, eventStarts: true);
             await using var initial = owner;
             var events = port ?? throw new InvalidOperationException("The protected Event start port is missing.");
-            Check(await events.Apply(scope, slot, 1, [v1], token) == EventRegistrationResult.Applied,
+            Check(await events.For(scope).ApplyAsync(slot, 1, [v1], token) == EventRegistrationResult.Applied,
                 "the first exact protected authority is installed before publishing");
             await initial.DisposeAsync();
 
@@ -55,11 +55,11 @@ internal static partial class EngineAuthoredEventChecks
 
             var producer = await reads.GetAsync(scope, publisher, token);
             Check(producer is { Header.Status: ActorCore.ActorStatus.Finished, Park: null } &&
-                producer.Header.TypeData == produced.EventId && (await events.List(scope, null, token)).Count == 0,
+                producer.Header.TypeData == produced.EventId && (await events.For(scope).ListPendingAsync(token)).Count == 0,
                 "the committed publisher identifies the ticket and no selected target is visible");
-            Check(await events.Apply(scope, slot, 2, [v2], token) == EventRegistrationResult.Applied,
+            Check(await events.For(scope).ApplyAsync(slot, 2, [v2], token) == EventRegistrationResult.Applied,
                 "the second exact authority replaces the first while the original publication is unmaterialized");
-            var drainedBefore = await events.Drained(scope, slot, 1, token);
+            var drainedBefore = await events.For(scope).ConfirmDrainedAsync(slot, 1, token);
 
             await using var replacement = await restart(token);
             await UntilAsync(async () =>
@@ -74,16 +74,16 @@ internal static partial class EngineAuthoredEventChecks
                             AND d."Ticket" = {produced.Id} AND d."Status" = {(int)ActorCore.PublicationStatus.Matched}) AS "Value"
                     """).SingleAsync(token);
             }, replacement);
-            var targets = await events.List(scope, null, token);
+            var targets = await events.For(scope).ListPendingAsync(token);
             Check(!drainedBefore && targets is [var captured] && captured.Tenant == scope.Tenant && captured.Slot == slot &&
                 captured.Revision == 1 && captured.Registration == v1 && captured.EventId == produced.EventId &&
                 captured.Key == ProtectedSnapshotActor.Key && captured.Payload == ProtectedSnapshotActor.Body,
                 $"the owner used only the pinned v1 authority and exact body (drained before processing: {drainedBefore}, " +
                 $"captured revisions: {string.Join(", ", targets.Select(target => target.Revision))})");
 
-            Check(!await events.Drained(scope, slot, 1, token), "v1 remains pinned until its selected target transfers to the born actor");
+            Check(!await events.For(scope).ConfirmDrainedAsync(slot, 1, token), "v1 remains pinned until its selected target transfers to the born actor");
             var pinCalls = 0;
-            var result = await events.Start(scope, targets.Single().Id, target => target.Registration.Template with { Input = target.Payload },
+            var result = await events.For(scope).AdmitAsync(targets.Single().Id, target => target.Registration.Template with { Input = target.Payload },
                 (offer, _) =>
                 {
                     Check(offer.Tenant == scope.Tenant && offer.Type == model.Type && offer.TypeData == v1.Template.TypeData,
@@ -96,7 +96,7 @@ internal static partial class EngineAuthoredEventChecks
             await UntilAsync(async () =>
                 (await reads.GetAsync(scope, consumer, token)) is { Header.Status: ActorCore.ActorStatus.Finished, Header.TypeData: "v1", Park: null },
                 replacement);
-            Check(pinCalls == 1 && await events.Drained(scope, slot, 1, token) && (await events.List(scope, null, token)).Count == 0,
+            Check(pinCalls == 1 && await events.For(scope).ConfirmDrainedAsync(slot, 1, token) && (await events.For(scope).ListPendingAsync(token)).Count == 0,
                 "the selected v1 actor consumed the original body and its settled target released the obsolete authority");
             return 0;
         }

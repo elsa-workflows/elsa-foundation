@@ -14,7 +14,7 @@ namespace Elsa.Workflows.Design.Reconciliation.Services;
 /// replay the first one's.
 /// </remarks>
 [Order(2)]
-public sealed class WorkflowsVersionReconcilerStartupTask(IWorkflowVersionReconciler reconciler) : IStartupTask
+internal sealed class WorkflowsVersionReconcilerStartupTask(IWorkflowVersionReconciler reconciler) : IStartupTask
 {
     public Task ExecuteAsync(CancellationToken cancellationToken) => reconciler.Reconcile(cancellationToken);
 }

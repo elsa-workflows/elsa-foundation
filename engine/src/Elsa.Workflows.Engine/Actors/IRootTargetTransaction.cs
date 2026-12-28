@@ -4,11 +4,8 @@ using Elsa.Workflows.Engine.Durable;
 namespace Elsa.Workflows.Engine.Actors;
 
 /// <summary>One open transaction that puts a message in the inbox of an existing workflow.</summary>
-internal interface IRootTargetTransaction
+internal interface IRootTargetTransaction : IStoreHeadTransaction
 {
-    /// <summary>The store's clock, in Unix milliseconds.</summary>
-    Task<long> ReadClockAsync(CancellationToken token);
-
     /// <summary>
     /// The workflow that a reference names, or null. With <paramref name="exclusive"/>, others that ask the same wait until this
     /// transaction ends.

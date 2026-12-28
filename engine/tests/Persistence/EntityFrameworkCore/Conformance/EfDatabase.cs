@@ -1,3 +1,4 @@
+using Elsa.Workflows.Engine.Actors;
 using Elsa.Workflows.Engine.Persistence.Conformance;
 using Microsoft.Data.SqlClient;
 using Microsoft.Data.Sqlite;
@@ -24,6 +25,15 @@ internal sealed class EfDatabase(EfProvider provider, EfStore store, Func<Engine
     public override string MissingConsumeOutcome => "not landed";
     public override IWorkerStore NewClient() => outside;
     public override ICostCounter? Counter => counter;
+
+    internal override async Task<DeliverySide> OpenDeliveries()
+    {
+        await new RootAdmission(open, TimeSpan.Zero).VerifyOwnerAsync(DeliverySide.Schedule, default);
+        await store.PrepareOwnerAsync(default);
+        return new(new DeliveryStore(open), store, (workflow, schedule) => new ActorAdapter(store.WorkerHeaders(store.BindWorkerNode(workflow, schedule)),
+            workflow, store.RootSelfIssuer, store.RootJobHandle, store.ReadRootTimedJobPublicationTimeAsync, rootHeldReplies: true, schedule));
+    }
+
     internal Func<EngineDb> CreateAdmin(params IInterceptor[] interceptors) => provider.Factory(admin, interceptors);
     internal Func<EngineDb> CreateWorker(params IInterceptor[] interceptors) => provider.Factory(worker, interceptors);
 

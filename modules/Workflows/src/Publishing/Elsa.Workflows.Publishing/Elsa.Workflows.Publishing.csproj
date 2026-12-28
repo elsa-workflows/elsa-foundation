@@ -35,10 +35,12 @@
   <ItemGroup>
     <InternalsVisibleTo Include="Elsa.Workflows.Publishing.Api" />
     <InternalsVisibleTo Include="Elsa.Workflows.Publishing.Api.Tests" />
+    <InternalsVisibleTo Include="Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Tests" />
     <InternalsVisibleTo Include="Elsa.Workflows.Publishing.Tests" />
   </ItemGroup>
 
   <ItemGroup>
     <ProjectReference Include="../../../../../foundation/Serialization/src/Core/Elsa.Serialization.Core.csproj" />
   </ItemGroup>
+
 </Project>
