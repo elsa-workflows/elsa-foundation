@@ -20,7 +20,7 @@ public static partial class ServerHosting
             throw new ArgumentException("The workflow type must differ from the schedule actor type.", nameof(scheduleActorType));
         requests?.RequireSharedStore(create, workflowType);
         var pressure = requests?.Pressure;
-        var store = new AdmissionStore(create, requests?.Wake);
+        var store = new DeliveryStore(create, requests?.Wake);
         await new RootSchedules(store, scheduleActorType).VerifyAsync(cancellationToken);
         if (pressure is null)
             pressure = await EfStore.OpenStandaloneServerPressureAsync(create, cancellationToken);

@@ -5,7 +5,7 @@ using Elsa.Workflows.Design.Validations.Core.Models;
 namespace Elsa.Workflows.Design.Validations.Core.Events;
 
 /// <summary>
-/// Coarse domain event fired after every granular Draft mutation. The single
+/// Published whenever the errors of a Draft are derived, for example when it is saved, promoted or read. The single
 /// <c>ExecuteValidations</c> handler resolves all <see cref="Contracts.IDraftValidator"/>
 /// implementations, runs each against <see cref="Draft"/>, and aggregates their returned errors
 /// into <see cref="Errors"/>.

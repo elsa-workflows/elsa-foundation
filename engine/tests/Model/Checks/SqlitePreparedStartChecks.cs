@@ -346,7 +346,7 @@ internal static class SqlitePreparedStartChecks
         var caller = new Requests().OpenBound("deadline-during-enqueue", deadline, scope.Tenant, null);
         var request = new HeldRootRequest(scope.Tenant, "prepared-start-owner", caller, ReleaseBeforeCommit: false, KeepFor: null);
         PendingRootStart? offered = null;
-        var starts = new ProtectedRootAdmission(admission.ProtectedStarts, TimeSpan.FromHours(1), pressure: null);
+        var starts = new ProtectedRootAdmission(admission.Store, TimeSpan.FromHours(1), pressure: null);
         var result = await starts.AdmitAsync(new(request.Tenant, caller.Id, new StartSpec(ActorType, "deadline"),
             Reply: new(request.Address, deadline)), (start, _) => { offered = start; return ValueTask.FromResult(true); }, token, token);
         var offer = offered ?? throw new InvalidOperationException("The deadline witness did not issue a protection offer.");

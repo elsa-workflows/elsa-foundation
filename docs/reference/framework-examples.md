@@ -23,7 +23,7 @@ Unit 1 (2026-06-03) created a set of per-domain catalogs at composition-root fea
 
 Representative examples:
 
-- `modules/Workflows/src/Design/Api/EXTENSION_POINTS.md` - draft mutation events, lookup/command/diff-engine override seams, and the `WorkflowsDesignApiFeature` composition root.
+- `modules/Workflows/src/Design/Api/EXTENSION_POINTS.md` - draft lifecycle events, lookup/command override seams, and the `WorkflowsDesignApiFeature` composition root.
 - `modules/Workflows/src/Design/Validations/Elsa.Workflows.Design.Validations/EXTENSION_POINTS.md` - `DraftValidating`, `DraftValidated`, and the `IDraftValidator` contributor with intra-domain defaults.
 - `foundation/Persistence/src/EntityFrameworkCore/EXTENSION_POINTS.md` - provider-neutral storage ports, migration policy, and override contracts.
 
