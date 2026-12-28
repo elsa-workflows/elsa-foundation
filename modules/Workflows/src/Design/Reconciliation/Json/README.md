@@ -120,8 +120,8 @@ Rules that keep deployments deterministic:
    and stores that version (ADR 0101 section 1): a file made for 4.0.0 or 4.0.0-preview.5 runs on 4.0.1. When the
    host is older or has only another major, it logs a warning with the activity, the version the file needs and the
    installed ones, and refuses the workflow. A reusable activity must have exactly the version the file names; its
-   author chose that version. During a rolling upgrade or after a rollback, an older host refuses a workflow whose
-   activities a newer host already moved to its own versions.
+   author chose that version. During a rolling upgrade or after a rollback, an older host also runs a workflow whose
+   activities a newer host already moved to its own versions, unless it uses something the older activity lacks.
 3. **Versions are immutable.** Same `(definitionId, version)` with different `state` = broken source; the
    reconciler keeps the stored version and logs the mismatch. Ship a new SemVer instead.
 4. **Restarts are no-ops** for unchanged files (`(definitionId, SemVer sort key)` existence check; with

@@ -204,6 +204,12 @@ public sealed class ActivityRegistration(
 public interface IActivityRegistry
 {
     IReadOnlyList<ActivityRegistration> All { get; }
+
+    /// <summary>
+    /// Returns the registration that runs an activity pinned at <paramref name="version"/>: the latest one with the same major version.
+    /// It can be older than the pin, for example while the hosts of a cluster are upgraded one by one. Whether it has everything that a
+    /// published workflow uses is checked when the workflow is loaded.
+    /// </summary>
     ActivityRegistration? Find(string type, string version);
 }
 

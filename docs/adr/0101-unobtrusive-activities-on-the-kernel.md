@@ -110,20 +110,38 @@ when it is registered.
 **Versions.** An activity has a semantic version, `[Version("4.1.0")]`, as today. A published node pins its type
 key and version, and the registry resolves that pin by one rule:
 
-- The registered class with the same type key and the same major version runs the node, when its version is the
-  pinned one or later. A minor or patch release may add an optional input, an output or an outcome and may change
-  behaviour that the descriptor does not describe. It keeps every input, output, outcome and slot of the pinned
-  version, and it reads the state earlier releases of that major wrote (section 4, rule 4).
+- The latest registered class with the same type key and the same major version runs the node. A minor or patch
+  release may add an optional input, an output or an outcome and may change behaviour that the descriptor does not
+  describe. It keeps every input, output, outcome and slot of the pinned version, and it reads the state earlier
+  releases of that major wrote (section 4, rule 4).
 - A new major version is a new contract. The module keeps the earlier major registered as a second class for as
   long as published definitions pin it. A node whose major is not registered is refused at publication, and a
   served workflow that holds one is reported with the node named.
-- A registered version older than the pin is refused the same way: the host must deploy the package the
-  definition was published against.
+- The class can be older than the pin, when it has everything that the workflow uses of the pinned version: every input
+  that the node sets to something else than its default, every output that the workflow reads, the slots and the structure.
+  What a script reads from a whole result, or a later step from a variable that holds one, can't be checked: an output that
+  the older class lacks is then missing from the value.
+  Otherwise the node is refused the same way, and the refusal names what is missing. *Amended 2026-12-28:* an older class
+  was always refused. In a cluster that is upgraded host by host, that stopped every workflow published on an upgraded host
+  from running on the others, and after a rollback on all of them.
+
+*Added 2026-12-28.* During a rolling upgrade, and after a rollback, the class that runs a node is therefore the one of
+the host that has the run at that moment, and a run can go from one host to another at every step. So for a minor or patch
+release:
+
+- **Behaviour.** Old and new behaviour must both be right for every published workflow of that major, also when one run
+  meets both. That includes an added outcome, which an older class never takes. A behaviour that must not mix, or that a
+  workflow must be able to choose, gets a new optional input, or a new major version.
+- **Inputs.** An added input accepts null or declares a default, and with that value the activity does what it did before.
+- **State.** A new `StateVersion` is written by one release only after an earlier release could read it: the engine also
+  calls `MigrateState` for state of a later version. Without that, a run that goes back to an older host faults.
+- **Use.** Workflows use added activities, inputs and outputs only after every host has the release. A run that needs one
+  on an older host is set aside as faulted, with nothing lost, and an operator resumes it once the hosts are upgraded.
 
 *Amended 2026-12-24 (#7181).* A workflow file pins the same way. Every `activityVersionId`, in files, the catalog and
 the API, is `{type key}@{version}` without build metadata, for example `Elsa.WriteLine@4.0.0`; people write these files
-by hand, so this form is fixed from 4.0 on. When a host loads a file, it replaces each pin by the installed version the
-rule above gives, so a file runs on every build that can run its published workflow. A reusable activity keeps the exact
+by hand, so this form is fixed from 4.0 on. When a host loads a file, it replaces each pin by the installed version, which
+must be the pinned one or later: unlike a published workflow, a file doesn't say what it uses of each activity. A reusable activity keeps the exact
 version its author gave it. Studio makes its type key from the display name alone, so every host gives the same key, and
 the key never changes after creation (#7203). A host that edits an activity in Studio takes no version of it from a file,
 and a version that is already on a host with other content is refused; nothing is replaced. Source builds carry their line's version (`4.0.0-dev`), which sorts below every preview and
@@ -398,7 +416,7 @@ can see and the conformance kit (section 5) checks the rest, for built-ins and t
    answers (ADR 0099, section 7). A composite that runs each child once answers nothing.
 4. **Versioned state.** Committed state carries the state version of the class that wrote it (`StateVersion`,
    default 1). A class that changes its state's shape raises the version and implements `MigrateState`, which turns
-   older state into the current shape; the engine calls it before the next callback of a running instance. A class
+   state of another version into the current shape; the engine calls it before the next callback of a running instance. A class
    that cannot read a version faults that activity with a named code and leaves the instance recoverable. Moving a
    running instance to another workflow version asks each live composite to carry its state across
    (`MigrateStructure`); a composite that does not implement it refuses the move. Sequence, If, Parallel, ForEach,

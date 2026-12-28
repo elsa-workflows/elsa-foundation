@@ -5,10 +5,11 @@ using Elsa.Primitives.Versioning;
 namespace Elsa.Activities.Design.Core.Reconciliation;
 
 /// <summary>
-/// Moves the activity versions a file pins to the ones a host has installed, by the rule of ADR 0101 section 1
-/// (<see cref="IActivityRegistry.Find"/>): same activity type and major version, installed version the pinned one or later.
+/// Moves the activity versions a file pins to the ones a host has installed, by the rule of ADR 0101 section 1: same activity
+/// type and major version, installed version the pinned one or later.
 /// </summary>
 /// <remarks>
+/// A published workflow can also run on an older version, because it says what it uses of each activity. A file doesn't.
 /// An activity type the registry does not know keeps its exact version. That is a reusable activity, whose version its
 /// author chose, or an activity the host lacks, which validation reports.
 /// </remarks>
@@ -42,7 +43,8 @@ public static class ActivityPins
             if (versions.Length == 0)
                 continue;
 
-            if (installed.Find(type, version.ToString()) is not { } match)
+            if (installed.Find(type, version.ToString()) is not { } match ||
+                !SemVer.TryParse(match.Descriptor.Version, out var found) || found < version)
                 unresolved.Add(new(type, version.ToString(), versions));
             else if (ActivityCatalogStableIds.VersionId(type, match.Descriptor.Version) is { } id && id != pin)
                 replacements[pin] = id;
