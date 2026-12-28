@@ -11,31 +11,41 @@ internal static partial class RootEventStarts
     // What a start takes besides its registration, its payload and its event id.
     private const int StartOverheadBytes = 256;
 
-    internal sealed class FanoutExceeded(string message) : StoreException(Failure.Definite, message);
-
     /// <summary>
-    /// Adds the starts that an event causes, as they are registered when it is accepted. The owner of its ticket makes the pending starts from them,
-    /// in pages. Returns how many there are and how many bytes they take.
+    /// Adds the starts that the event of a workflow causes, unless they do not fit in the author's checkpoint. Returns how many there are and how many
+    /// bytes they take.
     /// </summary>
     internal static async Task<(int Count, long Bytes)> StageMatchesAsync(EngineDbContext engine, string tenant, RootPublicEventTicket ticket,
         int available, long availableBytes, CancellationToken token)
     {
-        var matches = engine.Set<EventStartRegistrationEntity>().Where(row => row.Tenant == tenant && row.Key == ticket.QualifiedKey);
-        var sizes = await matches.Take(available + 1).Select(row => (long)EngineDbContext.ByteCount(row.Authority)).ToListAsync(token);
-        if (sizes.Count == 0) return default;
-        if (sizes.Count > available || sizes.Sum() > availableBytes)
-        {
-            if (ticket.Author is null)
-                throw new FanoutExceeded("The public Event's protected start authorities exceed the acceptance limit.");
+        var matches = await MeasureMatchesAsync(engine, tenant, ticket.QualifiedKey, available, token);
+        if (matches.Count > available || matches.Bytes > availableBytes)
             throw new StoreException(Failure.Definite, "The author's protected start authorities exceed the checkpoint limit.");
-        }
-        engine.AddRange(await matches.Join(engine.Set<EventStartSlotEntity>(), row => new { row.Tenant, row.Slot }, slot => new { slot.Tenant, slot.Slot },
-            (row, slot) => new PagedEventStartEntity
-            {
-                Occurrence = ticket.Occurrence, Tenant = row.Tenant, Key = row.Key, Slot = row.Slot, Node = row.Node, Revision = slot.Revision, Authority = row.Authority
-            }).ToListAsync(token));
+        if (matches.Count > 0) await StageMatchesAsync(engine, tenant, ticket.QualifiedKey, ticket.Occurrence, token);
+        return matches;
+    }
+
+    /// <inheritdoc cref="IEventTransaction.MeasureEventStartsAsync"/>
+    internal static async Task<(int Count, long Bytes)> MeasureMatchesAsync(EngineDbContext engine, string tenant, string key, int limit,
+        CancellationToken token)
+    {
+        var sizes = await Matches(engine, tenant, key).Take(limit + 1).Select(row => (long)EngineDbContext.ByteCount(row.Authority)).ToListAsync(token);
         return (sizes.Count, sizes.Sum());
     }
+
+    /// <summary>
+    /// Adds the starts that an event causes, as they are registered when it is accepted. The owner of its ticket makes the pending starts from them,
+    /// in pages.
+    /// </summary>
+    internal static async Task StageMatchesAsync(EngineDbContext engine, string tenant, string key, string occurrence, CancellationToken token) =>
+        engine.AddRange(await Matches(engine, tenant, key).Join(engine.Set<EventStartSlotEntity>(), row => new { row.Tenant, row.Slot },
+            slot => new { slot.Tenant, slot.Slot }, (row, slot) => new PagedEventStartEntity
+            {
+                Occurrence = occurrence, Tenant = row.Tenant, Key = row.Key, Slot = row.Slot, Node = row.Node, Revision = slot.Revision, Authority = row.Authority
+            }).ToListAsync(token));
+
+    private static IQueryable<EventStartRegistrationEntity> Matches(EngineDbContext engine, string tenant, string key) =>
+        engine.Set<EventStartRegistrationEntity>().Where(row => row.Tenant == tenant && row.Key == key);
 
     internal static Task<bool> HasStagedMatchesAsync(EngineDbContext engine, string occurrence, CancellationToken token) =>
         engine.Set<PagedEventStartEntity>().AnyAsync(row => row.Occurrence == occurrence, token);

@@ -38,10 +38,21 @@ internal static class EfRuntimeOperationalStoreSupport
     /// The retry for a store's own serializable transaction. PostgreSQL can refuse one for what another transaction read and
     /// wrote at any statement, the commit included, so a transient conflict counts as a lost race also outside a save.
     /// </summary>
-    public static readonly EfWriteRetry SerializableTransactions = new(
-        EfWriteRetry.DefaultMaxAttempts,
-        exception => EfRelationalExceptionClassifier.IsTransientWriteConflict(exception) ||
-            EfRelationalExceptionClassifier.IsSaveConflict(exception, EfWriteConflict.Concurrency | EfWriteConflict.UniqueKey));
+    public static readonly EfWriteRetry SerializableTransactions = new(EfWriteRetry.DefaultMaxAttempts, LostSerializableRace);
+
+    /// <summary>
+    /// <see cref="SerializableTransactions"/> for the activation switch, with a wait after a lost race that grows with each
+    /// attempt. When hosts publish at the same moment, MySQL rolls back a transaction that has only read when it deadlocks
+    /// with one that writes. A reader that retries at once takes its read locks again before the writer can finish, so the
+    /// writer keeps waiting and the reader runs out of attempts. The wait lets the writer through, and its random part
+    /// keeps the hosts from coming back together.
+    /// </summary>
+    public static readonly EfWriteRetry ActivationSwitches = new(EfWriteRetry.DefaultMaxAttempts, LostSerializableRace,
+        attempt => TimeSpan.FromMilliseconds(25 * attempt + Random.Shared.Next(1, 16)));
+
+    private static bool LostSerializableRace(Exception exception) =>
+        EfRelationalExceptionClassifier.IsTransientWriteConflict(exception) ||
+        EfRelationalExceptionClassifier.IsSaveConflict(exception, EfWriteConflict.Concurrency | EfWriteConflict.UniqueKey);
 
     /// <summary>
     /// Whether the activation projection state <paramref name="state"/> selects no longer stands where <paramref name="read"/>

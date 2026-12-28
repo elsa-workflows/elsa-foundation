@@ -15,7 +15,7 @@ namespace Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Services;
 /// context, which is the linearization point. A source-owned publication has no receipt, so there is no third
 /// phase and nothing to converge on after the design commit.
 /// </summary>
-public sealed class EfSourceActivityPublicationCommand : ICommitSourceActivityPublicationCommand<ExecutableActivityTemplate, WorkflowExecutableSourceReference>
+internal sealed class EfSourceActivityPublicationCommand : ICommitSourceActivityPublicationCommand<ExecutableActivityTemplate, WorkflowExecutableSourceReference>
 {
     private readonly EfActivityPublicationRuntimeCommit runtime;
     private readonly EfActivityPublicationDesignCommit design;

@@ -105,7 +105,7 @@ public sealed partial class EfStore
                 .Join(engine.Set<EventPublicationEntity>(), row => row.Occurrence, row => row.Occurrence, (dispatch, publication) => new { dispatch, publication })
                 .SingleOrDefaultAsync(token) is { } work ? (work.dispatch, work.publication) : throw PublicationShape();
             if (publication.Key != ticket.QualifiedKey || DurableKeyJson.Read<string>(publication.EventId) != ticket.EventId) throw PublicationShape();
-            if (!dispatch.LiveComplete) await RootEventAdmission.DeliverPageAsync(db, engine, publication, dispatch, token);
+            if (!dispatch.LiveComplete) await EventPages.DeliverAsync(db, engine, publication, dispatch, token);
             else
             {
                 if (await RootEventStarts.DispatchStagedPageAsync(engine, publication, outside: ticket.Author is null, token))

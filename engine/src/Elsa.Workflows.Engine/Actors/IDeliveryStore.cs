@@ -1,10 +1,11 @@
 namespace Elsa.Workflows.Engine.Actors;
 
 /// <summary>
-/// The part of an engine store that takes what comes from outside the owner of a workflow: starts, messages, operator commands, schedules and
-/// retention. <see cref="RootStartAdmission"/>, <see cref="ProtectedRootAdmission"/>, <see cref="PreparedStartProofs"/>,
-/// <see cref="MessageAdmission"/>, <see cref="OperatorAdmission"/>, <see cref="RootSchedules"/> and <see cref="RootRetention"/> hold the rules.
-/// A store only supplies transactions and rows, so the rules are the same for every store.
+/// The part of an engine store that takes what comes from outside the owner of a workflow: starts, messages, operator commands, schedules, events
+/// and retention. <see cref="RootStartAdmission"/>, <see cref="ProtectedRootAdmission"/>, <see cref="PreparedStartProofs"/>,
+/// <see cref="MessageAdmission"/>, <see cref="OperatorAdmission"/>, <see cref="RootSchedules"/>, <see cref="EventAdmission"/>,
+/// <see cref="KeptEvents"/> and <see cref="RootRetention"/> hold the rules. A store only supplies transactions and rows, so the
+/// rules are the same for every store.
 /// </summary>
 internal interface IDeliveryStore
 {
@@ -30,7 +31,7 @@ internal interface IDeliveryStore
 /// One open transaction on deliveries. Each group of rules sees only its own part of it. A read sees what others committed before it began.
 /// </summary>
 internal interface IDeliveryTransaction : IProtectedStartTransaction, IMessageTransaction, IOperatorTransaction, IRootScheduleTransaction,
-    IRetentionTransaction;
+    IRetentionTransaction, IEventTransaction, IKeptEventTransaction;
 
 /// <summary>What every group of rules reads of the store.</summary>
 internal interface IStoreHeadTransaction

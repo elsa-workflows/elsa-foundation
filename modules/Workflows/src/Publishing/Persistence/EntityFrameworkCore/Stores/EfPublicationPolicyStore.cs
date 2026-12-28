@@ -8,7 +8,7 @@ using Microsoft.EntityFrameworkCore;
 namespace Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Stores;
 
 /// <summary>EF adapter for scoped publication policy state and revision CAS.</summary>
-public sealed class EfPublicationPolicyStore(
+internal sealed class EfPublicationPolicyStore(
     PublishingSnapshotReviewDbContext context,
     IPersistenceAccessContextAccessor accessContextAccessor) : IPublicationPolicyStore
 {

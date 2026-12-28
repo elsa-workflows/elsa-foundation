@@ -9,7 +9,7 @@ namespace Elsa.Workflows.Publishing.Handlers;
 /// <summary>
 /// Single fan-in handler that collects and validates every registered executable-compilation source.
 /// </summary>
-public sealed class CollectExecutableCompilation : IEventHandler<ExecutableCompilationCollecting>
+internal sealed class CollectExecutableCompilation : IEventHandler<ExecutableCompilationCollecting>
 {
     private readonly IExecutableCompilationSource[] _sources;
 

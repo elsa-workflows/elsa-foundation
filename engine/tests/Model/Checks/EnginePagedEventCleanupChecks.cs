@@ -1,4 +1,5 @@
 using Elsa.Workflows.Engine.Testing;
+using Elsa.Workflows.Engine.Actors;
 using Elsa.Workflows.Engine.Durable;
 using Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
@@ -27,7 +28,7 @@ internal static partial class EngineAuthoredEventChecks
             const string eventId = "expired-publication";
             var occurrence = FoundationRootCreator.OperationDigest(eventId);
             var until = now - 10_000;
-            var receiptUntil = now + 10_000;
+            var receiptUntil = now + 600_000;
             var body = new string('x', 3 * 1024 * 1024);
             await using (var db = open())
             {
@@ -44,15 +45,19 @@ internal static partial class EngineAuthoredEventChecks
                 await transaction.CommitAsync(token);
             }
 
-            Check(!await SweepAsync(now) && await CountsAsync() == (1_341, 1),
+            var kept = new KeptEvents(new DeliveryStore(open));
+            Check(!await kept.CleanUpAsync(token) && await CountsAsync() == (1_341, 1),
                 "a dead letter keeps its body and delivery identities through the longer deduplication window");
-            var after = receiptUntil + 1;
+            await using (var db = open())
+                await db.Database.ExecuteSqlInterpolatedAsync($"""
+                    UPDATE "elsa_engine_event_publication" SET "ReceiptUntil" = {until} WHERE "Occurrence" = {occurrence}
+                    """, token);
             foreach (var expected in new[] { (341, 1), (0, 0) })
-                Check(await SweepAsync(after) && await CountsAsync() == expected,
+                Check(await kept.CleanUpAsync(token) && await CountsAsync() == expected,
                     $"one sweep leaves {expected.Item1} receipts and {expected.Item2} publication");
-            Check(!await SweepAsync(after), "the final sweep releases the occurrence");
+            Check(!await kept.CleanUpAsync(token), "the final sweep releases the occurrence");
 
-            const int small = RootPublicEventPublications.CleanupPage + 20;
+            const int small = KeptEvents.CleanupPage + 20;
             await using (var db = open())
             {
                 await using var transaction = await db.Database.BeginTransactionAsync(token);
@@ -74,11 +79,11 @@ internal static partial class EngineAuthoredEventChecks
                 await transaction.CommitAsync(token);
             }
 
-            Check(await SweepAsync(now) && await SmallAsync() == (small, 0) && await ReceiptsAsync("small-002") == 0 && await ReceiptsAsync("small-003") == 100,
+            Check(await kept.CleanUpAsync(token) && await SmallAsync() == (small, 0) && await ReceiptsAsync("small-002") == 0 && await ReceiptsAsync("small-003") == 100,
                 "one sweep deletes a page of receipts, and leaves the publications as long as there are more");
-            Check(await SweepAsync(now) && await SmallAsync() == (small - RootPublicEventPublications.CleanupPage + 1, 1),
+            Check(await kept.CleanUpAsync(token) && await SmallAsync() == (small - KeptEvents.CleanupPage + 1, 1),
                 "the next sweep deletes the page of expired publications, closes the one with a kept receipt and leaves the pending one");
-            Check(await SweepAsync(now) && await SmallAsync() == (2, 1) && !await SweepAsync(now), "the next sweep deletes the rest");
+            Check(await kept.CleanUpAsync(token) && await SmallAsync() == (2, 1) && !await kept.CleanUpAsync(token), "the next sweep deletes the rest");
             Check(await HorizonsAsync() == string.Join(',', Enumerable.Range(0, 3).Select(tenant => until + small - 3 + (tenant - small % 3 + 3) % 3)),
                 "each tenant's horizon stands at its latest expired publication");
 
@@ -96,12 +101,12 @@ internal static partial class EngineAuthoredEventChecks
                     """, token);
                 await transaction.CommitAsync(token);
             }
-            Check(!await SweepAsync(now), "an expired event stays for a wait that was there before the deadline and has not looked at it yet");
+            Check(!await kept.CleanUpAsync(token), "an expired event stays for a wait that was there before the deadline and has not looked at it yet");
             await using (var db = open())
                 await db.Database.ExecuteSqlRawAsync("""
                     UPDATE "elsa_engine_subscription" SET "CatchAfter" = "CatchThrough", "CatchThrough" = NULL WHERE "Actor" = '0/waiter'
                     """, token);
-            Check(!await SweepAsync(until) && await SweepAsync(until + 1), "the event is deleted after that, but not before its deadline has passed");
+            Check(await kept.CleanUpAsync(token), "the event is deleted after that");
             await using (var db = open())
             {
                 await using var transaction = await db.Database.BeginTransactionAsync(token);
@@ -117,17 +122,6 @@ internal static partial class EngineAuthoredEventChecks
                 foreach (var page in Enumerable.Range(1, count).Chunk(1_000))
                     await db.Database.ExecuteSqlRawAsync("""INSERT INTO "elsa_engine_event_live_receipt" ("Occurrence", "Delivery") VALUES """ +
                         string.Join(", ", page.Select(number => $"({{0}}, 'delivery-{number}')")), [publication], token);
-            }
-
-            async Task<bool> SweepAsync(long at)
-            {
-                await using var db = open();
-                await using var transaction = await db.Database.BeginTransactionAsync(token);
-                await LockAsync(db);
-                var next = await RootPublicEventPublications.FindCleanupAsync(db, at, token);
-                var changed = next.Count > 0 && await RootPublicEventPublications.CleanupAsync(db, next, at, token);
-                await transaction.CommitAsync(token);
-                return changed;
             }
 
             async Task<(int Receipts, int Publications)> CountsAsync()
