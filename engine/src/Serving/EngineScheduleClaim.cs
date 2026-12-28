@@ -9,11 +9,14 @@ namespace Elsa.Workflows.Engine.Serving;
 internal static class EngineScheduleClaim
 {
     internal static WorkflowTriggerBinding Create(WorkflowExecutableIdentity identity, string activationId,
-        string slotId, NativeSchedule schedule, DateTimeOffset createdAt, bool managed)
+        string slotId, NativeSchedule schedule, DateTimeOffset createdAt)
     {
         var key = Key(schedule);
-        var metadata = new Dictionary<string, string> { [RuntimeScheduleControl.ScheduleKeyMetadata] = schedule.Key };
-        if (managed) metadata.Add(RuntimeScheduleControl.ScheduleStimulusMetadata, Stimulus(schedule));
+        var metadata = new Dictionary<string, string>
+        {
+            [RuntimeScheduleControl.ScheduleKeyMetadata] = schedule.Key,
+            [RuntimeScheduleControl.ScheduleStimulusMetadata] = Stimulus(schedule)
+        };
         return new(WorkflowTriggerBinding.BuildId(activationId, identity.ArtifactId, schedule.Node, key),
             identity.ArtifactId, identity.DefinitionId, identity.ArtifactVersion, identity.ArtifactHash,
             schedule.Node, RuntimeScheduleOccurrence.ReservationType, key, null,

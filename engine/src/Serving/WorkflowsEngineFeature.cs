@@ -73,32 +73,26 @@ public class WorkflowsEngineFeature : IShellFeature, IPostConfigureShellServices
         services.AddSingleton<IWorkflowTriggerBindingExtractor, EngineTriggerBindingExtractor>();
 
         ReplaceDefault<IWorkflowActivationCoordinator>(services, DefaultCoordinatorTypeName);
-        services.AddScoped<IWorkflowActivationCoordinator>(provider =>
+        services.AddScoped<IWorkflowActivationCoordinator>(provider => new EngineActivationCoordinator(
+            provider.GetRequiredService<IWorkflowActivationAuthority>(),
+            provider.GetRequiredService<IWorkflowActivationSwitch>(),
+            provider.GetRequiredService<IWorkflowExecutableSourceReferenceStore>(),
+            provider.GetRequiredService<IWorkflowExecutableRootWriteLeaseManager>(),
+            provider.GetRequiredService<IWorkflowExecutableStore>(),
+            provider.GetRequiredService<IWorkflowTriggerBindingStore>(),
+            provider.GetRequiredService<EngineServing>(),
+            provider.GetService<TimeProvider>() ?? TimeProvider.System,
+            provider.GetService<IRecurringTriggerScheduleStore>(),
+            provider.GetService<IOptions<ActivationChannelOptions>>()?.Value,
+            provider.GetServices<IWorkflowTriggerIndexObserver>(),
+            provider.GetService<ILogger<EngineActivationCoordinator>>(),
+            provider.GetService<IPersistenceAccessContextAccessor>())
         {
-            var serving = provider.GetRequiredService<EngineServing>();
-            return new EngineActivationCoordinator(
-                provider.GetRequiredService<IWorkflowActivationAuthority>(),
-                provider.GetRequiredService<IWorkflowActivationSwitch>(),
-                provider.GetRequiredService<IWorkflowExecutableSourceReferenceStore>(),
-                provider.GetRequiredService<IWorkflowExecutableRootWriteLeaseManager>(),
-                provider.GetRequiredService<IWorkflowExecutableStore>(),
-                provider.GetRequiredService<IWorkflowTriggerBindingStore>(),
-                serving,
-                // A host that runs schedules takes their controls from the publication transaction; one that runs none refuses them.
-                serving.Capabilities.Schedules ? new RuntimeManagedScheduleActors() : new UnavailableScheduleActors(EngineHostCapabilities.SchedulesUnavailable),
-                provider.GetService<TimeProvider>() ?? TimeProvider.System,
-                provider.GetService<IRecurringTriggerScheduleStore>(),
-                provider.GetService<IOptions<ActivationChannelOptions>>()?.Value,
-                provider.GetServices<IWorkflowTriggerIndexObserver>(),
-                provider.GetService<ILogger<EngineActivationCoordinator>>(),
-                provider.GetService<IPersistenceAccessContextAccessor>())
-            {
-                ActivityRegistry = provider.GetService<Elsa.Activities.IActivityRegistry>(),
-                EventPublications = provider.GetService<IEngineEventPublicationRegistration>(),
-                TriggerIndexes = provider.GetServices<Elsa.Activities.ITriggerIndex>().ToArray(),
-                PersistenceModes = provider.GetRequiredService<IRuntimePersistenceModeResolver>(),
-                ActivationStrategies = provider.GetRequiredService<WorkflowActivationStrategies>()
-            };
+            ActivityRegistry = provider.GetService<Elsa.Activities.IActivityRegistry>(),
+            EventPublications = provider.GetService<IEngineEventPublicationRegistration>(),
+            TriggerIndexes = provider.GetServices<Elsa.Activities.ITriggerIndex>().ToArray(),
+            PersistenceModes = provider.GetRequiredService<IRuntimePersistenceModeResolver>(),
+            ActivationStrategies = provider.GetRequiredService<WorkflowActivationStrategies>()
         });
     }
 

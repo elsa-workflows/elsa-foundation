@@ -16,7 +16,6 @@ using Elsa.Workflows.Runtime.Core.StandaloneTriggers;
 using Elsa.Workflows.Runtime.Extensions;
 using Elsa.Workflows.Runtime.Services.Executables;
 using Elsa.Workflows.Runtime.Services.Triggers;
-using Elsa.Workflows.Engine.Model.WorkflowActors;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Time.Testing;
@@ -29,8 +28,8 @@ using Native = Elsa.Workflows.Engine.Model;
 namespace Elsa.Workflows.Engine.Hosting.Tests;
 
 /// <summary>
-/// The engine coordinator on the old runtime's in-memory slot authority, switch, projection stores and executable store, with
-/// a recording schedule host in place of the schedule actors (the Sim's schedule checks run the actor itself).
+/// The engine coordinator on the old runtime's in-memory slot authority, switch, projection stores and executable store.
+/// It serves schedules and checks their claims; the schedule owner that applies them has its own tests.
 /// </summary>
 public sealed class EngineCoordinatorTests
 {
@@ -135,31 +134,6 @@ public sealed class EngineCoordinatorTests
         }
     }
 
-    private sealed class RecordingSchedules : IScheduleActors
-    {
-        public bool RequiresPublicationClaims { get; set; } = true;
-        public List<string> Calls { get; } = [];
-        public string? FailSet { get; set; }
-
-        public ValueTask SetAsync(string key, long revision, RecurringSchedule schedule, string startKey, CancellationToken cancellationToken = default)
-        {
-            if (FailSet == key)
-            {
-                // It fails once: the compensation that follows reaches it.
-                FailSet = null;
-                throw new InvalidOperationException($"The schedule actor '{key}' is unavailable.");
-            }
-            Calls.Add($"set {key} {revision} {schedule.Kind}:{schedule.Value}");
-            return ValueTask.CompletedTask;
-        }
-
-        public ValueTask StopAsync(string key, long revision, CancellationToken cancellationToken = default)
-        {
-            Calls.Add($"stop {key} {revision}");
-            return ValueTask.CompletedTask;
-        }
-    }
-
     /// <summary>A trigger observer, as Studio's workflow library is one: it records each refresh, and can fail.</summary>
     private sealed class RecordingObserver : IWorkflowTriggerIndexObserver
     {
@@ -224,6 +198,40 @@ public sealed class EngineCoordinatorTests
             inner.TryRepairAsync(slot, alsoServing, cancellationToken);
     }
 
+    /// <summary>A module's trigger index that fails to project one serving set, as its store being away would.</summary>
+    private sealed class FailsOneProjection : Elsa.Activities.ITriggerIndex
+    {
+        public bool Fail { get; set; }
+        public string KeyPrefix => "failing";
+        public IReadOnlySet<string> ActivityTypes { get; } = new HashSet<string>(StringComparer.Ordinal);
+
+        public Elsa.Activities.TriggerCheck Check(IReadOnlyList<Elsa.Activities.ServedTrigger> candidates,
+            IReadOnlyList<Elsa.Activities.ServedTrigger> served) => new(new Dictionary<string, Elsa.Activities.TriggerStart>(), []);
+
+        public ValueTask ApplyAsync(IReadOnlyList<Elsa.Activities.ServedTrigger> triggers, long generation, CancellationToken cancellationToken = default)
+        {
+            if (!Fail) return ValueTask.CompletedTask;
+            Fail = false;
+            throw new InvalidOperationException("The trigger index is unavailable.");
+        }
+    }
+
+    /// <summary>An authority whose store hosts do not share, as SQLite is: it gives no snapshot for peers to refresh from.</summary>
+    private sealed class UnsharedAuthority(IWorkflowActivationAuthority inner) : IWorkflowActivationAuthority
+    {
+        public ValueTask<WorkflowActivationSlot?> FindAsync(string workflowDefinitionId, string slotName, CancellationToken cancellationToken = default) =>
+            inner.FindAsync(workflowDefinitionId, slotName, cancellationToken);
+        public ValueTask<IReadOnlyCollection<WorkflowActivationSlot>> ListByDefinitionAsync(string workflowDefinitionId, CancellationToken cancellationToken = default) =>
+            inner.ListByDefinitionAsync(workflowDefinitionId, cancellationToken);
+        public ValueTask<IReadOnlyCollection<WorkflowActivationSlot>> ListByDefinitionIdsAsync(IReadOnlyCollection<string> workflowDefinitionIds,
+            CancellationToken cancellationToken = default) => inner.ListByDefinitionIdsAsync(workflowDefinitionIds, cancellationToken);
+        public ValueTask<WorkflowActivationTransition> TryActivateAsync(WorkflowActivationSlotRequest request, CancellationToken cancellationToken = default) =>
+            inner.TryActivateAsync(request, cancellationToken);
+        public ValueTask<WorkflowActivationTransition> TryDeactivateAsync(string workflowDefinitionId, string slotName, WorkflowActivationSource source,
+            long expectedRevision, DateTimeOffset updatedAt, CancellationToken cancellationToken = default) =>
+            inner.TryDeactivateAsync(workflowDefinitionId, slotName, source, expectedRevision, updatedAt, cancellationToken);
+    }
+
     /// <summary>A switch whose database is away: neither the operation nor what should undo it reaches the stores.</summary>
     private sealed class SwitchWithoutDatabase : IWorkflowActivationSwitch
     {
@@ -277,7 +285,6 @@ public sealed class EngineCoordinatorTests
         private readonly ServiceProvider _services;
         private readonly IServiceScope _activation;
         public EngineServing Serving = null!;
-        public RecordingSchedules Schedules = null!;
         public EngineActivationCoordinator Coordinator = null!;
         public RecordingObserver Observer = null!;
         private readonly ActivationChannelOptions? _channels;
@@ -323,19 +330,19 @@ public sealed class EngineCoordinatorTests
         public void Restart()
         {
             Serving = InstalledServing(_capabilities);
-            Schedules = new RecordingSchedules();
             Observer = new RecordingObserver();
             Coordinator = NewCoordinator(Switch);
         }
 
         /// <summary>Another coordinator over these stores and this host's serving state, as a second shell composes one.</summary>
-        public EngineActivationCoordinator NewCoordinator(IWorkflowActivationSwitch activationSwitch, IScheduleActors? schedules = null,
-            EngineServing? serving = null, Elsa.Activities.IActivityRegistry? activityRegistry = null, bool useStandaloneMapper = false,
+        /// <param name="sharesPublications">Whether hosts share the store, so that this one refreshes what its peers published.</param>
+        public EngineActivationCoordinator NewCoordinator(IWorkflowActivationSwitch activationSwitch,
+            EngineServing? serving = null, bool sharesPublications = false, Elsa.Activities.IActivityRegistry? activityRegistry = null, bool useStandaloneMapper = false,
             IReadOnlyList<Elsa.Activities.ITriggerIndex>? triggerIndexes = null, PersistenceMode defaultMode = PersistenceMode.Balanced,
             IReadOnlyList<IWorkflowActivationStrategy>? strategies = null, IEngineEventPublicationRegistration? eventPublications = null) =>
-            new(Authority, activationSwitch, References,
+            new(sharesPublications ? Authority : new UnsharedAuthority(Authority), activationSwitch, References,
                 new WorkflowExecutableRootWriteLeaseManager(Executables, Options.Create(new WorkflowExecutableGarbageCollectionOptions()), Clock),
-                Executables, Bindings, serving ?? Serving, schedules ?? Schedules, Clock, RecurringSchedules, _channels, [Observer])
+                Executables, Bindings, serving ?? Serving, Clock, RecurringSchedules, _channels, [Observer])
             {
                 TriggerIndexes = triggerIndexes ?? [],
                 EventPublications = eventPublications,
@@ -365,6 +372,28 @@ public sealed class EngineCoordinatorTests
 
         public Task<WorkflowExecutableSourceReference?> ReferenceAsync(string activationId) =>
             References.FindAsync(WorkflowActivationReferenceIdentity.Create(activationId)).AsTask();
+    }
+
+    /// <summary>The schedules a host serves. Its schedule owner sets and stops them from the claims the switch committed.</summary>
+    private static string[] ServedSchedules(Host host) =>
+        [.. host.Serving.Schedules.All.Select(schedule => $"{schedule.Key} {schedule.Kind}:{schedule.Value} {schedule.Workflow}")];
+
+    /// <summary>An active slot whose schedule has no publication claim, which the coordinator never leaves behind.</summary>
+    private static async Task<WorkflowActivationSlot> ActivateWithoutClaimsAsync(Host host, WorkflowExecutable executable, string activationId)
+    {
+        var identity = executable.Identity;
+        var now = host.Clock.GetUtcNow();
+        var slotId = WorkflowActivationSlotIdentity.Create(identity.DefinitionId, EngineServing.DefaultSlotName);
+        await host.Executables.SaveAsync(executable);
+        await host.References.SaveAsync(new(WorkflowActivationReferenceIdentity.Create(activationId), identity.ArtifactId, "definition",
+            identity.DefinitionId, "1", identity.DefinitionId, identity.DefinitionVersionId, identity.ArtifactVersion,
+            now, now, WorkflowExecutableReferenceScope.Published, ActivationId: activationId, SlotId: slotId));
+        await host.Bindings.PrepareActivationAsync(activationId, []);
+        await host.RecurringSchedules.PrepareActivationAsync(activationId, []);
+        var activated = await host.Switch.TryActivateAsync(new(identity.DefinitionId, EngineServing.DefaultSlotName, activationId,
+            WorkflowActivationSource.Publishing, 0, now));
+        Assert.True(activated.Succeeded);
+        return activated.Slot;
     }
 
     private static void AssertStarts(EngineServing serving, string path, string workflow, string node)
@@ -399,15 +428,13 @@ public sealed class EngineCoordinatorTests
         Assert.Equal("orders", host.Serving.Registry.Get("orders@1").Definition);
         AssertStarts(host.Serving, "orders", "orders@1", "in");
         Assert.Equal("orders@1", host.Serving.ServedWorkflow("orders").Workflow?.Id);
-        Assert.Equal([$"set schedule:ticks:tick {timer.Slot.Revision} interval:PT1M"], host.Schedules.Calls);
+        Assert.Equal(["schedule:ticks:tick interval:PT1M ticks@1"], ServedSchedules(host));
         Assert.Equal(WorkflowActivationProjectionState.Active, await host.Bindings.FindActivationStateAsync("orders-1"));
         Assert.Equal(WorkflowActivationProjectionState.Active, await host.RecurringSchedules.FindActivationStateAsync("ticks-1"));
         Assert.Empty(await host.Bindings.ListAllByActivationAsync("orders-1"));
         var claim = Assert.Single(await host.Bindings.ListAllByActivationAsync("ticks-1"));
         Assert.Equal(TriggerCardinality.ReservationOnly, claim.Cardinality);
         Assert.True(claim.IsActive);
-        // A custom direct adapter can reserve the logical schedule without a bound Foundation clock.
-        Assert.Equal(RuntimeScheduleControl.ScheduleKeyMetadata, Assert.Single(claim.Metadata).Key);
         var scheduleKey = claim.Metadata[RuntimeScheduleControl.ScheduleKeyMetadata];
         Assert.Equal("schedule:ticks:tick", scheduleKey);
         Assert.Equal(RuntimeScheduleOccurrence.ReservationKey(scheduleKey), claim.StimulusHash);
@@ -431,7 +458,7 @@ public sealed class EngineCoordinatorTests
         Assert.Contains(NativeMappingRefusedException.PersistenceModeUnsupported, refused.Diagnostic, StringComparison.Ordinal);
         Assert.Contains("tick", refused.Diagnostic, StringComparison.Ordinal);
         Assert.Equal(served.Slot.ActiveActivationId, refused.Slot.ActiveActivationId);
-        Assert.Empty(host.Schedules.Calls);
+        Assert.Empty(host.Serving.Schedules.All);
     }
 
     [Theory]
@@ -447,7 +474,7 @@ public sealed class EngineCoordinatorTests
 
         Assert.Equal(WorkflowActivationOutcome.Failed, refused.Outcome);
         Assert.Contains(explanation, refused.Diagnostic, StringComparison.Ordinal);
-        Assert.Empty(host.Schedules.Calls);
+        Assert.Empty(host.Serving.Schedules.All);
     }
 
     [Fact]
@@ -471,7 +498,7 @@ public sealed class EngineCoordinatorTests
     {
         using var host = new Host();
         var serving = InstalledServing();
-        var peer = host.NewCoordinator(host.Switch, new RuntimeManagedScheduleActors(), serving, strategies: []);
+        var peer = host.NewCoordinator(host.Switch, serving, sharesPublications: true, strategies: []);
         await host.ActivateAsync(WithActivationStrategy(Orders("orders@1"), "Singleton"), "orders-1");
 
         await peer.RefreshPeerPublicationsAsync(CancellationToken.None);
@@ -496,11 +523,9 @@ public sealed class EngineCoordinatorTests
     }
 
     [Fact]
-    public async Task A_managed_schedule_activates_and_retires_through_publication_claims()
+    public async Task A_schedule_activates_and_retires_through_publication_claims()
     {
         using var host = new Host();
-        host.Coordinator = host.NewCoordinator(host.Switch, new RuntimeManagedScheduleActors());
-
         var first = await host.ActivateAsync(Ticks("ticks@1"), "ticks-1");
         var second = await host.ActivateAsync(Ticks("ticks@2"), "ticks-2");
         Assert.True(first.Succeeded);
@@ -525,7 +550,6 @@ public sealed class EngineCoordinatorTests
         using var host = new Host();
         await host.ActivateAsync(Orders("orders@1", "first"), "orders-1");
         await host.ActivateAsync(Ticks("ticks@1"), "ticks-1");
-        host.Schedules.Calls.Clear();
 
         var orders = await host.ActivateAsync(Orders("orders@2", "second"), "orders-2");
         var ticks = await host.ActivateAsync(Ticks("ticks@2", "PT5M"), "ticks-2");
@@ -536,7 +560,7 @@ public sealed class EngineCoordinatorTests
         // The registry keeps the version instances may still run.
         Assert.True(host.Serving.Registry.Contains("orders@1"));
         Assert.Equal(WorkflowActivationOutcome.Activated, ticks.Outcome);
-        Assert.Equal([$"set schedule:ticks:tick {ticks.Slot.Revision} interval:PT5M"], host.Schedules.Calls);
+        Assert.Equal(["schedule:ticks:tick interval:PT5M ticks@2"], ServedSchedules(host));
         Assert.Equal("activation-replaced", (await host.ReferenceAsync("orders-1"))!.DeletedReason);
     }
 
@@ -612,7 +636,7 @@ public sealed class EngineCoordinatorTests
 
         Assert.Equal((WorkflowActivationOutcome.Failed, WorkflowActivationStep.ServingCheck), (result.Outcome, result.FailedStep));
         Assert.Contains("Use Delay for a wait", result.Diagnostic, StringComparison.Ordinal);
-        Assert.Empty(host.Schedules.Calls);
+        Assert.Empty(host.Serving.Schedules.All);
     }
 
     [Fact]
@@ -655,18 +679,18 @@ public sealed class EngineCoordinatorTests
     }
 
     [Fact]
-    public async Task A_deactivation_stops_the_schedule()
+    public async Task A_deactivation_stops_serving_the_schedule_and_the_route()
     {
         using var host = new Host();
         await host.ActivateAsync(Orders("orders@1"), "orders-1");
         await host.ActivateAsync(Ticks("ticks@1"), "ticks-1");
-        host.Schedules.Calls.Clear();
 
         var ticks = await host.DeactivateAsync(Ticks("ticks@1"));
         var orders = await host.DeactivateAsync(Orders("orders@1"));
 
         Assert.Equal(WorkflowActivationOutcome.Deactivated, ticks.Outcome);
-        Assert.Equal([$"stop schedule:ticks:tick {ticks.Slot.Revision}"], host.Schedules.Calls);
+        Assert.Empty(host.Serving.Schedules.All);
+        Assert.Empty(await host.Bindings.ListAllByActivationAsync("ticks-1"));
         Assert.Equal(WorkflowActivationOutcome.Deactivated, orders.Outcome);
         Assert.Null(host.Serving.HttpStart("POST", "orders"));
         Assert.Empty(host.Serving.Slots);
@@ -678,9 +702,10 @@ public sealed class EngineCoordinatorTests
     public async Task A_serving_failure_reverts_the_switch()
     {
         using var host = new Host();
+        var index = new FailsOneProjection();
+        host.Coordinator = host.NewCoordinator(host.Switch, triggerIndexes: [index]);
         var first = await host.ActivateAsync(Ticks("ticks@1"), "ticks-1");
-        host.Schedules.FailSet = "schedule:ticks:tick";
-        host.Schedules.Calls.Clear();
+        index.Fail = true;
 
         var failed = await host.ActivateAsync(Ticks("ticks@2", "PT5M"), "ticks-2");
 
@@ -692,9 +717,9 @@ public sealed class EngineCoordinatorTests
         Assert.Equal(WorkflowActivationProjectionState.Active, await host.RecurringSchedules.FindActivationStateAsync("ticks-1"));
         Assert.NotEqual(WorkflowActivationProjectionState.Active, await host.RecurringSchedules.FindActivationStateAsync("ticks-2"));
         Assert.True(failed.Slot.Revision > first.Slot.Revision);
-        // The compensation pointed the schedule back at the version the slot serves, at the reverted slot's revision.
+        // The host served the new version's schedule when the index failed; the compensation serves the previous one again.
         Assert.Null(failed.CompensationDiagnostic);
-        Assert.Equal($"set schedule:ticks:tick {failed.Slot.Revision} interval:PT1M", host.Schedules.Calls[^1]);
+        Assert.Equal(["schedule:ticks:tick interval:PT1M ticks@1"], ServedSchedules(host));
     }
 
     [Fact]
@@ -718,7 +743,7 @@ public sealed class EngineCoordinatorTests
     {
         using var host = new Host();
         await host.ActivateAsync(Orders("orders@1"), "orders-1");
-        var ticks = await host.ActivateAsync(Ticks("ticks@1"), "ticks-1");
+        await host.ActivateAsync(Ticks("ticks@1"), "ticks-1");
 
         host.Restart();
         Assert.False(host.Serving.Registry.Contains("orders@1"));
@@ -730,11 +755,8 @@ public sealed class EngineCoordinatorTests
         Assert.Equal(2, all.Count);
         Assert.True(host.Serving.Registry.Contains("orders@1"));
         AssertStarts(host.Serving, "orders", "orders@1", "in");
-        Assert.Equal([$"set schedule:ticks:tick {ticks.Slot.Revision} interval:PT1M"], host.Schedules.Calls);
-        // Serving again writes nothing more.
-        host.Schedules.Calls.Clear();
+        Assert.Equal(["schedule:ticks:tick interval:PT1M ticks@1"], ServedSchedules(host));
         Assert.Equal(WorkflowActivationOutcome.AlreadyActive, (await host.Coordinator.EnsureServingAsync("ticks", EngineServing.DefaultSlotName)).Outcome);
-        Assert.Empty(host.Schedules.Calls);
     }
 
     [Fact]
@@ -742,7 +764,7 @@ public sealed class EngineCoordinatorTests
     {
         using var host = new Host();
         var serving = InstalledServing(protectsRequestStarts: true);
-        var peer = host.NewCoordinator(host.Switch, new RuntimeManagedScheduleActors(), serving);
+        var peer = host.NewCoordinator(host.Switch, serving, sharesPublications: true);
 
         var first = await host.ActivateAsync(Orders("orders@1"), "orders-1");
         Assert.True(first.Succeeded);
@@ -773,7 +795,7 @@ public sealed class EngineCoordinatorTests
     {
         using var host = new Host();
         var serving = InstalledServing();
-        var peer = host.NewCoordinator(host.Switch, new RuntimeManagedScheduleActors(), serving, strategies: []);
+        var peer = host.NewCoordinator(host.Switch, serving, sharesPublications: true, strategies: []);
         var orders = Orders("orders@1");
         await host.ActivateAsync(orders, "orders-1");
         await host.ActivateAsync(ExecutableOf("ship@1", "ship", HttpWorkflow("ship", "ok")), "ship-1");
@@ -802,7 +824,7 @@ public sealed class EngineCoordinatorTests
     {
         using var host = new Host();
         var serving = InstalledServing();
-        var peer = host.NewCoordinator(host.Switch, new RuntimeManagedScheduleActors(), serving);
+        var peer = host.NewCoordinator(host.Switch, serving, sharesPublications: true);
         var original = Orders("orders@1");
         Assert.True((await host.ActivateAsync(original, "orders-1")).Succeeded);
         Assert.True(await peer.RefreshPeerPublicationsAsync(CancellationToken.None));
@@ -820,7 +842,7 @@ public sealed class EngineCoordinatorTests
     {
         using var host = new Host();
         var serving = InstalledServing();
-        var peer = host.NewCoordinator(host.Switch, new RuntimeManagedScheduleActors(), serving);
+        var peer = host.NewCoordinator(host.Switch, serving, sharesPublications: true);
         var original = Orders("orders@1");
         var originalShipment = ExecutableOf("ship@1", "ship", HttpWorkflow("ship", "first"));
         Assert.True((await host.ActivateAsync(original, "orders-1")).Succeeded);
@@ -846,24 +868,13 @@ public sealed class EngineCoordinatorTests
     public async Task Startup_adopts_a_published_schedule_before_serving_its_existing_slot()
     {
         using var host = new Host();
-        host.Schedules.RequiresPublicationClaims = false;
-        var previous = await host.ActivateAsync(Ticks("ticks@1"), "legacy-ticks");
-        Assert.True(previous.Succeeded);
-        Assert.Empty(await host.Bindings.ListAllByActivationAsync("legacy-ticks"));
+        var previous = await ActivateWithoutClaimsAsync(host, Ticks("ticks@1"), "legacy-ticks");
 
-        host.Restart();
-        var direct = host.NewCoordinator(new AdoptingScheduleSwitch(host.Bindings));
-        var refused = Assert.Single(await direct.ServeActiveSlotsAsync());
-        Assert.False(refused.Succeeded);
-        Assert.Contains("need publication claims", refused.Diagnostic, StringComparison.Ordinal);
-        Assert.Empty(host.Schedules.Calls);
-        Assert.Empty(await host.Bindings.ListAllByActivationAsync("legacy-ticks"));
-
-        var coordinator = host.NewCoordinator(new AdoptingScheduleSwitch(host.Bindings), new RuntimeManagedScheduleActors());
+        var coordinator = host.NewCoordinator(new AdoptingScheduleSwitch(host.Bindings));
         var restored = Assert.Single(await coordinator.ServeActiveSlotsAsync());
 
         Assert.True(restored.Succeeded);
-        Assert.Equal(previous.Slot, restored.Slot);
+        Assert.Equal(previous, restored.Slot);
         Assert.Equal("ticks@1", Assert.Single(host.Serving.Schedules.All).Workflow);
         Assert.True(Assert.Single(await host.Bindings.ListAllByActivationAsync("legacy-ticks")).IsActive);
     }
@@ -959,7 +970,7 @@ public sealed class EngineCoordinatorTests
     }
 
     [Fact]
-    public async Task A_deactivation_after_a_restart_stops_the_schedule_the_slot_serves()
+    public async Task A_deactivation_after_a_restart_releases_the_schedule_claim_of_the_slot()
     {
         using var host = new Host();
         await host.ActivateAsync(Ticks("ticks@1"), "ticks-1");
@@ -968,7 +979,7 @@ public sealed class EngineCoordinatorTests
         var result = await host.DeactivateAsync(Ticks("ticks@1"));
 
         Assert.Equal(WorkflowActivationOutcome.Deactivated, result.Outcome);
-        Assert.Equal([$"stop schedule:ticks:tick {result.Slot.Revision}"], host.Schedules.Calls);
+        Assert.Empty(await host.Bindings.ListAllByActivationAsync("ticks-1"));
     }
 
     /// <summary>Workflows with the same content share one stored executable, which names the first of them (#7277).</summary>
@@ -996,13 +1007,13 @@ public sealed class EngineCoordinatorTests
         }
         Assert.Equal("first", (await host.Executables.FindAsync("shared@1"))!.Identity.DefinitionId);
         if (restart) host.Restart();
-        host.Schedules.Calls.Clear();
 
         var unpublished = await PublicationSlots.Unpublisher(host.Authority, host.Coordinator, records, host.Executables, host.References, new InMemoryDistributedLockProvider(), host.Clock)
             .UnpublishAsync("second", EngineServing.DefaultSlotName, CancellationToken.None);
 
         Assert.Null(unpublished.ActiveActivationId);
-        Assert.Equal([$"stop schedule:second:tick {unpublished.Revision}"], host.Schedules.Calls);
+        Assert.Empty(await host.Bindings.ListAllByActivationAsync("publication-second"));
+        Assert.True(Assert.Single(await host.Bindings.ListAllByActivationAsync("publication-first")).IsActive);
         Assert.NotNull((await host.ReferenceAsync("publication-second"))!.DeletedAt);
         Assert.Equal("publication-first", (await host.Authority.FindAsync("first", EngineServing.DefaultSlotName))!.ActiveActivationId);
         Assert.Null((await host.ReferenceAsync("publication-first"))!.DeletedAt);
@@ -1085,7 +1096,6 @@ public sealed class EngineCoordinatorTests
         using var host = new Host();
         await host.ActivateAsync(Orders("orders@1"), "orders-1");
         await host.ActivateAsync(Ticks("ticks@1"), "ticks-1");
-        host.Schedules.Calls.Clear();
         host.Observer.Refreshes.Clear();
         host.Coordinator = host.NewCoordinator(new LosesDeactivationAnswer(host.Switch));
 
@@ -1094,7 +1104,7 @@ public sealed class EngineCoordinatorTests
 
         Assert.Equal(WorkflowActivationOutcome.Deactivated, ticks.Outcome);
         Assert.Null(ticks.Slot.ActiveActivationId);
-        Assert.Equal([$"stop schedule:ticks:tick {ticks.Slot.Revision}"], host.Schedules.Calls);
+        Assert.Empty(host.Serving.Schedules.All);
         Assert.Equal(WorkflowActivationOutcome.Deactivated, orders.Outcome);
         Assert.Null(host.Serving.HttpStart("POST", "orders"));
         Assert.Empty(host.Serving.Slots);
@@ -1106,7 +1116,6 @@ public sealed class EngineCoordinatorTests
     {
         using var host = new Host();
         var ticks = await host.ActivateAsync(Ticks("ticks@1"), "ticks-1");
-        host.Schedules.Calls.Clear();
         // The slot is emptied past this host, as a deactivation whose finish was lost leaves it.
         var emptied = await host.Switch.TryDeactivateAsync(new("ticks", EngineServing.DefaultSlotName, WorkflowActivationSource.Publishing, ticks.Slot.Revision,
             host.Clock.GetUtcNow()), []);
@@ -1116,7 +1125,7 @@ public sealed class EngineCoordinatorTests
 
         Assert.Equal(WorkflowActivationOutcome.AlreadyInactive, result.Outcome);
         Assert.Empty(host.Serving.Slots);
-        Assert.Equal([$"stop schedule:ticks:tick {emptied.Slot.Revision}"], host.Schedules.Calls);
+        Assert.Empty(host.Serving.Schedules.All);
     }
 
     [Fact]
@@ -1181,7 +1190,6 @@ public sealed class EngineCoordinatorTests
         using var host = new Host();
         await host.ActivateAsync(Ticks("ticks@1"), "ticks-1");
         var claim = Assert.Single(await host.Bindings.ListAllByActivationAsync("ticks-1"));
-        host.Schedules.RequiresPublicationClaims = false;
         host.Observer.Fail = true;
 
         var failed = await host.DeactivateAsync(Ticks("ticks@1"));
@@ -1193,13 +1201,12 @@ public sealed class EngineCoordinatorTests
     }
 
     [Fact]
-    public async Task Failed_managed_deactivation_restores_every_prepared_claim()
+    public async Task A_failed_deactivation_restores_every_prepared_claim()
     {
         using var host = new Host();
         var executable = Ticks("ticks@1");
         var identity = executable.Identity;
         var activationSwitch = host.Switch;
-        host.Coordinator = host.NewCoordinator(activationSwitch, new RuntimeManagedScheduleActors());
 
         const string activation = "ticks-1";
         const string channel = EngineServing.DefaultSlotName;
@@ -1239,25 +1246,22 @@ public sealed class EngineCoordinatorTests
     }
 
     [Fact]
-    public async Task A_managed_schedule_refuses_to_serve_an_existing_activation_without_claims()
+    public async Task A_schedule_without_its_publication_claim_is_not_served()
     {
         using var host = new Host();
-        host.Schedules.RequiresPublicationClaims = false;
-        Assert.True((await host.ActivateAsync(Ticks("ticks@1"), "ticks-1")).Succeeded);
-        Assert.Empty(await host.Bindings.ListAllByActivationAsync("ticks-1"));
+        await ActivateWithoutClaimsAsync(host, Ticks("ticks@1"), "ticks-1");
 
-        host.Restart();
         var result = Assert.Single(await host.Coordinator.ServeActiveSlotsAsync());
 
         Assert.False(result.Succeeded);
         Assert.Contains("need publication claims", result.Diagnostic, StringComparison.Ordinal);
-        Assert.Empty(host.Schedules.Calls);
+        Assert.Empty(host.Serving.Schedules.All);
 
         host.Observer.Fail = true;
         var failedDeactivation = await host.DeactivateAsync(Ticks("ticks@1"));
         Assert.Equal("ticks-1", failedDeactivation.Slot.ActiveActivationId);
         Assert.Contains("need publication claims", failedDeactivation.CompensationDiagnostic, StringComparison.Ordinal);
-        Assert.DoesNotContain(host.Schedules.Calls, call => call.StartsWith("set ", StringComparison.Ordinal));
+        Assert.Empty(host.Serving.Schedules.All);
     }
 
     [Fact]
@@ -1274,10 +1278,9 @@ public sealed class EngineCoordinatorTests
     }
 
     [Fact]
-    public async Task A_host_without_schedule_actors_refuses_a_timer_where_it_maps_it()
+    public async Task A_host_that_runs_no_schedules_refuses_a_timer_where_it_maps_it()
     {
         using var host = new Host(capabilities: new(Schedules: false));
-        host.Coordinator = host.NewCoordinator(host.Switch, new UnavailableScheduleActors(EngineHostCapabilities.SchedulesUnavailable));
 
         var timer = await host.ActivateAsync(Ticks("ticks@1"), "ticks-1");
         var http = await host.ActivateAsync(Orders("orders@1"), "orders-1");
@@ -1289,19 +1292,8 @@ public sealed class EngineCoordinatorTests
         Assert.Null(await host.ReferenceAsync("ticks-1"));
         Assert.Null(host.Serving.ServedWorkflow("ticks").Workflow);
         Assert.Equal(WorkflowActivationOutcome.Activated, http.Outcome);
-        // Unpublishing what serves stops no schedule, which the stand-in takes without failing.
+        // Unpublishing works on a host that runs no schedules.
         Assert.True((await host.DeactivateAsync(Orders("orders@1"))).Succeeded);
-    }
-
-    [Fact]
-    public async Task The_stand_in_takes_a_stop_and_refuses_a_set()
-    {
-        var schedules = new UnavailableScheduleActors("no schedules here");
-
-        await schedules.StopAsync("schedule:ticks:tick", 3);
-
-        Assert.Equal("no schedules here", (await Assert.ThrowsAsync<InvalidOperationException>(() =>
-            schedules.SetAsync("schedule:ticks:tick", 3, new RecurringSchedule("interval", "PT1M"), "schedule-start:ticks:tick").AsTask())).Message);
     }
 
     private static WorkflowExecutable Waits(string artifact, string text) => ExecutableOf(artifact, "waits", Sequence("root",

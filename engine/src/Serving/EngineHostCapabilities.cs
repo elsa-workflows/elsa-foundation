@@ -32,8 +32,4 @@ internal sealed record EngineHostCapabilities(bool Schedules = true, bool Timers
 
     /// <summary>The portable languages installed in this shell. Null permits reconstructing material without admission.</summary>
     internal Func<string, bool>? SupportsExpressionLanguage { get; init; }
-
-    /// <summary>Why a recurrence is refused on a host without schedule actors.</summary>
-    internal const string SchedulesUnavailable =
-        "This host does not support managed recurring starts. Remove the recurring trigger or use another workflow start.";
 }
