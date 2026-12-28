@@ -40,7 +40,7 @@ internal sealed partial class DeliveryTransaction
             .SingleOrDefaultAsync(token);
     }
 
-    public async Task<bool> TryCreateWorkflowAsync(string tenant, RootCreation workflow, CancellationToken token)
+    public async Task<bool> TryCreateScheduledWorkflowAsync(string tenant, RootCreation workflow, CancellationToken token)
     {
         if (workflow.Creator.Start!.ExclusiveKey is { } exclusiveKey)
         {

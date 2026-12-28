@@ -86,7 +86,7 @@ public abstract class ProvidedStore : IAsyncDisposable
     public virtual Func<string, Task>? DeleteNodeRecord => null;
 
     /// <summary>
-    /// The same store as a host uses it, for workflows of <see cref="DeliverySide.Workflow"/> and schedules of <see cref="DeliverySide.Schedule"/>;
+    /// The same store with what takes deliveries and runs the workflows that get them, for workflows of <see cref="DeliverySide.Workflow"/> and schedules of <see cref="DeliverySide.Schedule"/>;
     /// null when the store takes no deliveries.
     /// </summary>
     internal virtual Task<DeliverySide>? OpenDeliveries() => null;

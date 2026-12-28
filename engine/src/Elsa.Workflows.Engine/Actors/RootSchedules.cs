@@ -45,7 +45,7 @@ internal sealed class RootSchedules(IDeliveryStore store, string scheduleActorTy
         {
             await transaction.RequireOwnerAsync(_actorType, token);
             await transaction.LockControlAsync(tenant, intent.Key.Key, token);
-            var root = await FindRootAsync(transaction, tenant, intent.Key, token);
+            var root = await FindScheduleAsync(transaction, tenant, intent.Key, token);
             var current = await transaction.ReadControlAsync(tenant, intent.Key.Key, token);
             var next = intent.Mark(tenant, _actorType, root?.Reference);
             if (Compare(current, next) is { } outcome) return Result(outcome, current!.Reference);
@@ -100,7 +100,7 @@ internal sealed class RootSchedules(IDeliveryStore store, string scheduleActorTy
         {
             attempt?.RolledBack(); // The store may run this again.
             await transaction.RequireOwnerAsync(_actorType, token);
-            if ((await FindRootAsync(transaction, tenant, occurrence.Schedule, token))?.Reference != occurrence.ScheduleReference)
+            if ((await FindScheduleAsync(transaction, tenant, occurrence.Schedule, token))?.Reference != occurrence.ScheduleReference)
                 return new(ActorCore.AdmissionOutcome.Refused, Reason: ActorCore.RefusalReason.TargetMismatch);
 
             var creation = RootCreation.ForOccurrence(tenant, occurrence, workflow, await transaction.ReadIssuerAsync(token));
@@ -115,7 +115,7 @@ internal sealed class RootSchedules(IDeliveryStore store, string scheduleActorTy
                 if (await FindBirthAsync(transaction, tenant, creation, false, token) is null) throw;
                 return new(ActorCore.AdmissionOutcome.Duplicate, reference);
             }
-            if (await transaction.TryCreateWorkflowAsync(tenant, creation, token))
+            if (await transaction.TryCreateScheduledWorkflowAsync(tenant, creation, token))
                 return new(ActorCore.AdmissionOutcome.Accepted, reference);
             if (await FindBirthAsync(transaction, tenant, creation, false, token) is null)
                 throw new StoreFormatException("A concurrent scheduled start has no committed birth.");
@@ -141,7 +141,7 @@ internal sealed class RootSchedules(IDeliveryStore store, string scheduleActorTy
         FoundationRootCreator.RequireCreator(occurrence.CreatorOperation, workflow);
         return store.RunAsync(async (transaction, token) =>
         {
-            if ((await FindRootAsync(transaction, tenant, occurrence.Schedule, token))?.Reference != occurrence.ScheduleReference)
+            if ((await FindScheduleAsync(transaction, tenant, occurrence.Schedule, token))?.Reference != occurrence.ScheduleReference)
                 return false;
             var creation = RootCreation.ForOccurrence(tenant, occurrence, workflow, await transaction.ReadIssuerAsync(token));
             // Only a birth that was acknowledged is asked about here, so one without rows was deleted.
@@ -150,7 +150,7 @@ internal sealed class RootSchedules(IDeliveryStore store, string scheduleActorTy
         }, cancellationToken, readOnly: true);
     }
 
-    private async Task<StoredScheduleRoot?> FindRootAsync(IRootScheduleTransaction transaction, string tenant, ScheduleRootKey key,
+    private async Task<StoredScheduleRoot?> FindScheduleAsync(IRootScheduleTransaction transaction, string tenant, ScheduleRootKey key,
         CancellationToken token)
     {
         if (await transaction.FindScheduleAsync(tenant, key.Key, token) is not { } root) return null;

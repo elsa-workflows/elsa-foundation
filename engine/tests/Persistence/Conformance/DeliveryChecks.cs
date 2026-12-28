@@ -11,13 +11,15 @@ using StartSpec = Elsa.Workflows.Engine.Durable.StartSpec;
 namespace Elsa.Workflows.Engine.Persistence.Conformance;
 
 /// <summary>
-/// What every <see cref="IDeliveryStore"/> must do for the rules that use it. The cases run those rules, and read back what reached the
-/// workflows from the workflows themselves.
+/// What an <see cref="IDeliveryStore"/> must do for the rules that use it. The cases run those rules, and read back what reached the
+/// workflows from the workflows themselves. The checks of the hosts (engine/tests/Model/Checks) cover the starts that an event asks for,
+/// the kept responses and what a host puts around its store: the wake of an owner, and the turns that callers take on a SQLite file.
 /// </summary>
 internal static class DeliveryChecks
 {
     private const string Tenant = "acme";
     private static readonly TimeSpan Window = TimeSpan.FromMinutes(5);
+    private static readonly string OrderDigest = FoundationRootCreator.OperationDigest("order");
 
     internal static IReadOnlyList<Case> Cases { get; } =
     [
@@ -26,8 +28,11 @@ internal static class DeliveryChecks
         New("a start is accepted again once its receipt ended", ExpiredReceipt),
         New("a workflow holds its exclusive key until it ends", ExclusiveKey),
         New("work that fails leaves nothing behind", RolledBack),
+        New("work whose time is up leaves nothing behind", LateWork),
+        New("a read does not wait for the work that writes", ReadBesideWrite),
         New("a protected start is prepared, then born, and its proofs say so", ProtectedStart),
         New("a protected start that its host refuses never starts", RefusedProtection),
+        New("a preparation is removed once its deadline passed", ExpiredPreparation),
         New("a message reaches its workflow once, also before the first turn", Messages),
         New("one of many equal messages at the same time is accepted", ConcurrentMessages),
         New("an ended workflow refuses a message, but answers the repeat of an earlier one", MessageAfterEnd),
@@ -35,7 +40,7 @@ internal static class DeliveryChecks
         New("a workflow takes a limited number of commands whose callers wait", HeldCallers),
         New("a parked workflow retries its failed delivery", RetryFailedDelivery),
         New("a schedule takes controls in the order of their revisions", ScheduleControls),
-        New("many controls at the same time create one schedule", ConcurrentControls),
+        New("many controls at the same time create one schedule, and the newest one wins", ConcurrentControls),
         New("an occurrence of a schedule starts one workflow", Occurrences),
     ];
 
@@ -86,24 +91,51 @@ internal static class DeliveryChecks
 
     private static async Task RolledBack(Host host)
     {
-        var digest = FoundationRootCreator.OperationDigest("order");
         var stopped = false;
         try
         {
             await host.Store.RunAsync<bool>(async (transaction, token) =>
             {
-                var (_, root) = await RootStartAdmission.PlaceAsync(new(Tenant, "order", Host.Spec()), await transaction.ReadIssuerAsync(token), null,
-                    _ => Task.FromResult<string?>(null), token);
-                That(await transaction.TryCreateRootAsync(Tenant, digest, root!, Window, token) is null, "the workflow was not created");
-                That(await transaction.FindStartedAsync(Tenant, digest, token) == root!.Reference, "the transaction does not see its own workflow");
+                var reference = await CreateRootAsync(transaction, token);
+                Equal(reference, await transaction.FindStartedAsync(Tenant, OrderDigest, token), "the workflow that the transaction itself created");
                 throw new InvalidTimeZoneException();
             }, default);
         }
         catch (InvalidTimeZoneException) { stopped = true; }
         That(stopped, "the store hid the exception of the work");
-        That(await host.Store.RunAsync((transaction, token) => transaction.FindStartedAsync(Tenant, digest, token), default, readOnly: true) is null, "the receipt stayed");
+        That(await host.Store.RunAsync((transaction, token) => transaction.FindStartedAsync(Tenant, OrderDigest, token), default, readOnly: true) is null, "the receipt stayed");
         await host.RunAsync();
         Equal(0, host.Workflows.Received.Count, "messages of the workflow that was rolled back");
+    }
+
+    private static async Task LateWork(Host host)
+    {
+        using var budget = new CancellationTokenSource();
+        var stopped = false;
+        try
+        {
+            // The caller still waits, but the work itself is late.
+            await host.Store.RunAsync(async (transaction, token) =>
+            {
+                var reference = await CreateRootAsync(transaction, token);
+                await budget.CancelAsync();
+                return reference;
+            }, budget.Token, caller: CancellationToken.None);
+        }
+        catch (OperationCanceledException) { stopped = true; }
+        That(stopped, "the store reported a result of late work");
+        Equal(AdmissionOutcome.Accepted, (await host.StartAsync("order")).Outcome, "the start after the late one");
+    }
+
+    private static async Task ReadBesideWrite(Host host)
+    {
+        await host.Store.RunAsync(async (transaction, token) =>
+        {
+            await CreateRootAsync(transaction, token);
+            var read = Task.Run(() => host.Store.RunAsync((other, ct) => other.FindStartedAsync(Tenant, OrderDigest, ct), token, readOnly: true), token);
+            That(await read.WaitAsync(TimeSpan.FromSeconds(5), token) is null, "a read saw what was not committed");
+            return true;
+        }, default);
     }
 
     private static async Task ProtectedStart(Host host)
@@ -139,6 +171,23 @@ internal static class DeliveryChecks
         await host.RunAsync();
         Equal(0, host.Workflows.Received.Count, "messages of the workflow that never started");
         Equal(AdmissionOutcome.Accepted, (await host.StartProtectedAsync("order", Host.Spec(), (_, _) => new(true)))!.Outcome, "the operation once it is protected");
+    }
+
+    private static async Task ExpiredPreparation(Host host)
+    {
+        await host.Store.RunAsync(async (transaction, token) =>
+        {
+            foreach (var (name, deadline) in new[] { ("late", 1L), ("open", long.MaxValue) })
+            {
+                var actor = InstanceRef.In(0, name);
+                await transaction.RecordPreparationAsync(new(Tenant, FoundationRootCreator.OperationDigest(name), actor.Id, actor.Partition, OrderDigest,
+                    "v1:" + OrderDigest, deadline), name, token);
+            }
+            return true;
+        }, default);
+        Equal(1, await host.Proofs.PruneAsync(default), "removed preparations");
+        Equal(false, await host.Proofs.HasLiveExecutableAsync("late", default), "whether the late preparation keeps its executable");
+        Equal(true, await host.Proofs.HasLiveExecutableAsync("open", default), "whether the open preparation keeps its executable");
     }
 
     private static async Task Messages(Host host)
@@ -195,9 +244,7 @@ internal static class DeliveryChecks
         var ended = (await host.ReadAsync(started))!.Terminal!;
         var stale = await host.SelectAsync((cursor, tenant, reference) => RootSelection.SealTerminal(cursor, tenant, reference, ended.Revision, ended.At + 1), started);
         Equal(RefusalReason.StaleSelection, (await host.CommandAsync(started, "delete", Kinds.Delete, stale)).Reason, "a Delete that selects another end");
-        var current = await host.SelectAsync((cursor, tenant, reference) => RootSelection.SealTerminal(cursor, tenant, reference, ended.Revision, ended.At), started);
-        Equal(AdmissionOutcome.Accepted, (await host.CommandAsync(started, "delete", Kinds.Delete, current)).Outcome, "a Delete of the ended workflow");
-        await host.RunUntilAsync(async () => await host.ReadAsync(started) is null);
+        await host.DeleteAsync(started);
     }
 
     private static async Task HeldCallers(Host host)
@@ -205,9 +252,11 @@ internal static class DeliveryChecks
         var started = await host.StartAsync("order");
         await host.RunUntilAsync(async () => await host.ReadAsync(started) is not null);
         var running = await host.SelectAsync(RootSelection.SealRunning, started);
-        for (var n = 0; n < OperatorAdmission.HeldCallerLimit; n++)
+        for (var n = 1; n < OperatorAdmission.HeldCallerLimit; n++)
             Equal(AdmissionOutcome.Accepted, (await host.CommandAsync(started, "held-" + n, Kinds.Terminate, running, held: true)).Outcome, "command " + n);
-        Equal(RefusalReason.NodeBusy, (await host.CommandAsync(started, "one too many", Kinds.Terminate, running, held: true)).Reason, "a command above the limit");
+        var last = await Task.WhenAll(Enumerable.Range(0, 8).Select(n => host.CommandAsync(started, "last-" + n, Kinds.Terminate, running, held: true)));
+        Equal(1, last.Count(command => command.Outcome == AdmissionOutcome.Accepted), "commands that took the last place");
+        Equal(7, last.Count(command => command.Reason == RefusalReason.NodeBusy), "commands above the limit");
         Equal(AdmissionOutcome.Accepted, (await host.CommandAsync(started, "nobody waits", Kinds.Terminate, running)).Outcome, "a command whose caller does not wait");
     }
 
@@ -251,6 +300,13 @@ internal static class DeliveryChecks
         Equal(1, set.Count(result => result.Outcome == ScheduleControlOutcome.Applied), "applied controls");
         Equal(7, set.Count(result => result.Outcome == ScheduleControlOutcome.Duplicate), "duplicates");
         Equal(1, set.Select(result => result.Actor).Distinct().Count(), "schedules");
+
+        // An older control that overwrites a newer one needs a race, so give it some.
+        for (var newest = 9; newest <= 41; newest += 8)
+        {
+            await Task.WhenAll(Enumerable.Range(newest - 7, 8).Select(revision => host.ControlAsync("daily", revision)));
+            Equal(ScheduleControlOutcome.Duplicate, (await host.ControlAsync("daily", newest)).Outcome, $"the repeat of the newest control, {newest}");
+        }
     }
 
     private static async Task Occurrences(Host host)
@@ -268,6 +324,19 @@ internal static class DeliveryChecks
 
         await host.RunUntilAsync(() => host.ReceivedBy(admitted[0]).Count == 1);
         That(!await occurrences.ConfirmRetiredAsync(occurrence, workflow, admitted[0].Actor!.Value), "a workflow that runs counts as retired");
+        await host.SendAsync(admitted[0], "stop", Probe.End);
+        await host.DeleteAsync(admitted[0]);
+        That(await occurrences.ConfirmRetiredAsync(occurrence, workflow, admitted[0].Actor!.Value), "a deleted workflow does not count as retired");
+        Equal(new(AdmissionOutcome.Duplicate, admitted[0].Actor), await occurrences.AdmitAsync(occurrence, workflow), "the occurrence after its workflow was deleted");
+    }
+
+    /// <summary>Starts the operation "order" in the caller's transaction, and returns the workflow's reference.</summary>
+    private static async Task<string> CreateRootAsync(IDeliveryTransaction transaction, CancellationToken token)
+    {
+        var (_, root) = await RootStartAdmission.PlaceAsync(new(Tenant, "order", Host.Spec()), await transaction.ReadIssuerAsync(token), attempt: null,
+            _ => Task.FromResult<string?>(null), token);
+        That(await transaction.TryCreateRootAsync(Tenant, OrderDigest, root!, Window, token) is null, "the workflow was not created");
+        return root!.Reference;
     }
 
     private static async Task<Admission> Refusal(Func<Task<Admission?>> admit)
@@ -304,6 +373,16 @@ internal static class DeliveryChecks
             {
                 Reply = held ? new(Durable.ReplyTo.Of("node", Guid.NewGuid().ToString("N"), deadline), deadline) : null, RetryFailedDelivery = retry
             }, default))!;
+        }
+
+        /// <summary>Deletes a workflow that ends or has ended.</summary>
+        internal async Task DeleteAsync(Admission workflow)
+        {
+            await RunUntilAsync(async () => (await ReadAsync(workflow))?.Terminal is not null);
+            var ended = (await ReadAsync(workflow))!.Terminal!;
+            var selection = await SelectAsync((cursor, tenant, reference) => RootSelection.SealTerminal(cursor, tenant, reference, ended.Revision, ended.At), workflow);
+            Equal(AdmissionOutcome.Accepted, (await CommandAsync(workflow, "delete " + workflow.Actor, Kinds.Delete, selection)).Outcome, "a Delete of the ended workflow");
+            await RunUntilAsync(async () => await ReadAsync(workflow) is null);
         }
 
         /// <summary>What a read gives an operator who looks at the workflow.</summary>

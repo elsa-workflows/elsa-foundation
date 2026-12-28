@@ -16,7 +16,7 @@ internal sealed record ScheduleControlMark(string Tenant, string Key, string Def
 
 /// <summary>
 /// One open transaction on the schedules of a store. In a write transaction, a read after <see cref="LockControlAsync"/> or after
-/// <see cref="TryCreateWorkflowAsync"/> returned false sees what others committed before that call returned.
+/// <see cref="TryCreateScheduledWorkflowAsync"/> returned false sees what others committed before that call returned.
 /// </summary>
 internal interface IRootScheduleTransaction : IStoreHeadTransaction
 {
@@ -36,7 +36,7 @@ internal interface IRootScheduleTransaction : IStoreHeadTransaction
     /// Writes a workflow's birth, lineage and first message. False, with nothing written, when the birth already exists. Throws
     /// <see cref="Elsa.Workflows.Engine.Durable.RootAdmissionRefused"/> when another workflow holds its exclusive key.
     /// </summary>
-    Task<bool> TryCreateWorkflowAsync(string tenant, RootCreation workflow, CancellationToken token);
+    Task<bool> TryCreateScheduledWorkflowAsync(string tenant, RootCreation workflow, CancellationToken token);
 
     /// <summary>Makes other controls of the same key wait until this transaction ends, also when the key has no row yet.</summary>
     Task LockControlAsync(string tenant, string key, CancellationToken token);

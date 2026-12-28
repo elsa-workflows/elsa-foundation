@@ -244,7 +244,8 @@ public static partial class SqliteEmbeddedHosting
             /// <summary>Deliveries to this file. Each transaction holds the file only while it runs.</summary>
             private sealed class FileStore(Admission admission) : IDeliveryStore
             {
-                // The file's writer decides alone, so a commit that has begun ends without waiting for anyone.
+                // The file's writer decides alone, so a commit that has begun ends without waiting for anyone. A read takes no turn behind the
+                // writers, as on a server.
                 public Task<T> RunAsync<T>(Func<IDeliveryTransaction, CancellationToken, Task<T>> work, CancellationToken token, bool readOnly = false,
                     CancellationToken? caller = null) =>
                     admission.WithFileAsync(file => readOnly ? null : file.ReplyWrites, () => { },
