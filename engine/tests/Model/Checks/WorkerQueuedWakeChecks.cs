@@ -1,5 +1,7 @@
 using System.Collections.Concurrent;
+using Elsa.Workflows.Engine.Actors;
 using Elsa.Workflows.Engine.Durable;
+using Elsa.Workflows.Engine.Testing;
 using Elsa.Workflows.Engine.Partitions;
 using Contract = Elsa.Actors.Core;
 
@@ -13,6 +15,7 @@ internal static partial class WorkerStagedWakeChecks
         await VerifyQueueWatchAsync();
         await VerifyOriginRefillAsync();
         await VerifySlotsWithAnotherSchedulerAsync();
+        await VerifyOfferedScheduleAsync();
         using var budget = new CancellationTokenSource(TimeSpan.FromSeconds(15));
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(budget.Token);
         var token = budget.Token;
@@ -158,7 +161,7 @@ internal static partial class WorkerStagedWakeChecks
         var adapter = new ActorAdapter(new Headers(), actor, store.WorkerIssuer, key => key, rootTimedJobClock: store.ReadWorkerTimeAsync);
         var errors = new ConcurrentQueue<Exception>();
         // Without a name, a job is not offered.
-        var pump = new JobWorkers([Tenant], scheduleType: null, (_, _) => ValueTask.FromResult<JobHandler?>(new(actor)), jobsPerHost: 1, jobsPerWorkflow: 2,
+        var pump = new JobWorkers([Tenant], stateForActorType: null, (_, _) => ValueTask.FromResult<JobRoute?>(new(actor)), jobsPerHost: 1, jobsPerWorkflow: 2,
             offer: (_, _) => throw Unexpected());
         var loop = pump.RunAsync(store, adapter, store.AcceptAsync, 8, store.Owns, () => stop.IsCancellationRequested,
             errors.Enqueue, TimeSpan.FromMinutes(1), stop.Token);
@@ -182,6 +185,61 @@ internal static partial class WorkerStagedWakeChecks
         {
             stop.Cancel();
             await loop;
+        }
+    }
+
+    private static async Task VerifyOfferedScheduleAsync()
+    {
+        using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        var token = stop.Token;
+        var store = new SaturatedStore();
+        store.Admit(1, "scheduled");
+        store.ReleaseStartup.TrySetResult();
+        var actor = new Actor();
+        var adapter = new ActorAdapter(new Headers(), actor, store.WorkerIssuer, key => key, rootTimedJobClock: store.ReadWorkerTimeAsync);
+        var errors = new ConcurrentQueue<Exception>();
+        var offered = new TaskCompletionSource<JobOffer>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var handlers = new ScheduleHandlers(actor);
+        var owners = new ConcurrentQueue<string>();
+        var owner = "first";
+        var pump = WorkflowJobRouting.CreateWorkers(new(handlers, [ContractScopes.Bind(Tenant)], [JobPool.Default], [], 1, 1, _ => { },
+            (offer, _) => { offered.TrySetResult(offer); return ValueTask.CompletedTask; }), Model, (job, reference, schedule, _) =>
+        {
+            owners.Enqueue(owner);
+            return ValueTask.FromResult(owner == "first" && job == Job(1, "scheduled") && reference.Id == Binding.Reference &&
+                schedule == new JobSchedule("orders", "daily"));
+        });
+        var loop = pump.RunAsync(store, adapter, store.AcceptAsync, 8, store.Owns, () => stop.IsCancellationRequested,
+            errors.Enqueue, TimeSpan.FromMinutes(1), token);
+        try
+        {
+            var offer = await offered.Task.WaitAsync(token);
+            Check(offer.Name == "publish" && store.Grants.ToArray() is ["scheduled"], "the current schedule gets one offer");
+            owner = "replacement";
+            var refused = false;
+            try { await pump.RunOfferedAsync(offer.Reference, token); }
+            catch (InvalidOperationException error) when (error.Message.Contains("does not have the code", StringComparison.Ordinal)) { refused = true; }
+            Check(handlers.States.ToArray() is ["at offer", "at pickup"] && owners.ToArray() is ["first", "replacement"],
+                "the offered job reads the schedule state and checks ownership again at pickup");
+            Check(refused && store.Grants.ToArray() is ["scheduled"] && actor.Entries == 0 && errors.IsEmpty,
+                "after replacement the offer gets no execution grant and the actor does not run");
+        }
+        finally
+        {
+            stop.Cancel();
+            await loop;
+        }
+    }
+
+    private sealed class ScheduleHandlers(Actor actor) : IJobHandlers
+    {
+        internal ConcurrentQueue<string?> States { get; } = new();
+        public bool CarriesWorkForItsStarter(string actorType, string typeData) => false;
+
+        public ValueTask<JobHandler?> FindAsync(WaitingJob job, CancellationToken token)
+        {
+            States.Enqueue(job.ScheduleState);
+            return ValueTask.FromResult<JobHandler?>(new(actor, "publish", new("orders", "daily")));
         }
     }
 
@@ -313,7 +371,7 @@ internal static partial class WorkerStagedWakeChecks
             return page;
         }
 
-        public Task<QueuedWorkerDispatch?> ReadQueuedWorkerDispatchAsync(QueuedWorkerJob candidate, string? scheduleType, CancellationToken token)
+        public Task<QueuedWorkerDispatch?> ReadQueuedWorkerDispatchAsync(QueuedWorkerJob candidate, string? stateForActorType, CancellationToken token)
         {
             if (candidate.OccupiedSlots > 0)
             {
@@ -321,7 +379,7 @@ internal static partial class WorkerStagedWakeChecks
                 return Task.FromResult<QueuedWorkerDispatch?>(null);
             }
             return Task.FromResult<QueuedWorkerDispatch?>(_queued.ContainsKey(candidate.Job)
-                ? new(candidate, Model, null, candidate.Job.Key, Binding, Deadline, null) : null);
+                ? new(candidate, Model, null, candidate.Job.Key, Binding, Deadline, stateForActorType == Model ? "at offer" : null) : null);
         }
 
         public Task<WorkerJobGrant?> TryGrantDispatchedWorkerJobAsync(QueuedWorkerDispatch dispatch, string worker,
@@ -387,8 +445,8 @@ internal static partial class WorkerStagedWakeChecks
             ActiveWorkerCursor? after, int limit, CancellationToken token) => Task.FromResult(new ExpiredWorkerGrantPage([], null));
         public Task<bool> TryExpireWorkerGrantAsync(WorkerJobGrant grant, CancellationToken token) => throw Unexpected();
         public Task<bool> TryReleaseWorkerGrantAsync(WorkerJobGrant grant, CancellationToken token) => throw Unexpected();
-        public Task<QueuedWorkerDispatch?> ReadOfferedWorkerDispatchAsync(OfferedWorkerJob offer, string? scheduleType, CancellationToken token) =>
-            Task.FromResult<QueuedWorkerDispatch?>(new(new(offer.Job, 0, 0), Model, null, offer.Job.Key, Binding, Deadline, null));
+        public Task<QueuedWorkerDispatch?> ReadOfferedWorkerDispatchAsync(OfferedWorkerJob offer, string? stateForActorType, CancellationToken token) =>
+            Task.FromResult<QueuedWorkerDispatch?>(new(new(offer.Job, 0, 0), Model, null, offer.Job.Key, Binding, Deadline, stateForActorType == Model ? "at pickup" : null));
         public Task<WorkerJobGrant?> TryTakeOfferedWorkerJobAsync(OfferedWorkerJob offer, string worker, TimeSpan lease, CancellationToken token) => Grant(offer.Job, worker);
         public Task<bool> TryReturnOfferedWorkerJobAsync(OfferedWorkerJob offer, CancellationToken token) => throw Unexpected();
         public Task<RetryWorkerJob> TryRetryWorkerJobAsync(WorkerJobGrant grant, TimeSpan delay, CancellationToken token) => throw Unexpected();
