@@ -15,7 +15,7 @@ namespace Elsa.Workflows.Publishing.Services;
 /// Creates short-lived, single-use review tokens that bind an authored candidate snapshot to the policy and slot
 /// authority observed by publication preflight. The token itself is opaque; no authored content is exposed in it.
 /// </summary>
-public sealed class PublicationSnapshotReviewService(TimeProvider timeProvider, IPublicationSnapshotReviewStore store)
+internal sealed class PublicationSnapshotReviewService(TimeProvider timeProvider, IPublicationSnapshotReviewStore store)
 {
     private static readonly TimeSpan Lifetime = TimeSpan.FromMinutes(15);
     private const int CleanupBatchSize = 128;
@@ -175,7 +175,7 @@ public sealed class PublicationSnapshotReviewService(TimeProvider timeProvider, 
     }
 }
 
-public sealed record PublicationSnapshotReviewIssued(string PreflightToken, string CandidateHash);
+internal sealed record PublicationSnapshotReviewIssued(string PreflightToken, string CandidateHash);
 
 public sealed class PublicationSnapshotReviewException(string code, string message) : InvalidOperationException(message)
 {

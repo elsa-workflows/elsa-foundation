@@ -9,7 +9,7 @@ using Microsoft.EntityFrameworkCore;
 namespace Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Stores;
 
 /// <summary>EF adapter for immutable, single-use publication snapshot-review authorities.</summary>
-public sealed class EfPublicationSnapshotReviewStore(
+internal sealed class EfPublicationSnapshotReviewStore(
     PublishingSnapshotReviewDbContext context,
     IPersistenceAccessContextAccessor accessContextAccessor) : IPublicationSnapshotReviewStore
 {

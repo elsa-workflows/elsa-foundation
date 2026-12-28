@@ -4,7 +4,7 @@ using Microsoft.Extensions.Logging;
 
 namespace Elsa.Workflows.Publishing.Services;
 
-public static class ExpressionDraftSemanticValidation
+internal static class ExpressionDraftSemanticValidation
 {
     /// <summary>The stable code every Unavailable outcome reports. Callers match on it; the cause goes to the log.</summary>
     public const string UnavailableCode = "expression-validation-unavailable";

@@ -25,7 +25,7 @@ namespace Elsa.Workflows.Publishing.Services;
 /// </para>
 /// </remarks>
 [Order(5)]
-public sealed class CompleteInterruptedPublicationsStartupTask(
+internal sealed class CompleteInterruptedPublicationsStartupTask(
     OccupiedActivationSlots occupiedSlots,
     IPublicationActivator activator,
     ILogger<CompleteInterruptedPublicationsStartupTask> logger) : IStartupTask

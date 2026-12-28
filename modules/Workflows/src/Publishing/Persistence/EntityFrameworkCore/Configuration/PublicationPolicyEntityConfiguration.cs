@@ -4,7 +4,7 @@ using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
 namespace Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Configuration;
 
-public sealed class PublicationPolicyEntityConfiguration : IEntityTypeConfiguration<PublicationPolicyEntity>
+internal sealed class PublicationPolicyEntityConfiguration : IEntityTypeConfiguration<PublicationPolicyEntity>
 {
     public void Configure(EntityTypeBuilder<PublicationPolicyEntity> builder)
     {
