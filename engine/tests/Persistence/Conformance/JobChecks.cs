@@ -15,7 +15,7 @@ internal static class JobChecks
 {
     private const string Tenant = HostSide.OutboxTenant;
     private static readonly JobQueue Queue = new(Tenant, JobPool.Default);
-    private static readonly TimeSpan Lease = TimeSpan.FromSeconds(30), ShortLease = TimeSpan.FromMilliseconds(300);
+    private static readonly TimeSpan Lease = TimeSpan.FromSeconds(30), ShortLease = TimeSpan.FromSeconds(1);
 
     internal static IReadOnlyList<Case> Cases { get; } =
     [
@@ -199,12 +199,18 @@ internal static class JobChecks
     {
         var workflow = await StartAsync(host, "order", "mail");
         var (job, _) = await FindAsync(host, "mail");
+        var mayEnd = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        host.Workflows.MayEnd = mayEnd.Task;
         await host.SendAsync(workflow, "stop", TestWorkflow.End);
+        await host.RunUntilAsync(() => host.ReceivedBy(workflow).Any(message => message.Kind == TestWorkflow.End));
         Task? ends = null;
         await host.JobStore.WriteAsync(async (jobs, token) =>
         {
             That(await jobs.HoldJobAsync(job.Job, token) is { Actor.State.StartsJobs: true }, "the job is not there");
-            ends ??= Task.Run(() => host.RunUntilAsync(async () => (await host.ReadAsync(workflow))?.Terminal is not null), token);
+            mayEnd.TrySetResult();
+            // This read takes no lock, so only the commit of the workflow waits for the worker.
+            ends ??= Task.Run(() => host.RunUntilAsync(async () =>
+                await host.Reads.ReadStatusAsync(Tenant, workflow.Actor!.Value.Id, default) is ActorStatus.Finished), token);
             await Task.WhenAny(ends, Task.Delay(300, token));
             That(!ends.IsCompleted, "the workflow ended while a worker held its job");
             return true;

@@ -22,14 +22,16 @@ internal sealed class TestWorkflow(string type) : IActorType, IActorContribution
     internal List<(ActorRef Actor, Message Message)> Received { get; } = [];
     internal bool Fails { get; set; } = true;
     internal ActorRef? Protected { get; set; }
+    /// <summary>What a turn that ends the workflow waits for.</summary>
+    internal Task MayEnd { get; set; } = Task.CompletedTask;
 
-    public ValueTask TurnAsync(IActorTurn turn, CancellationToken cancellationToken)
+    public async ValueTask TurnAsync(IActorTurn turn, CancellationToken cancellationToken)
     {
         if (Fails && turn.Inbox.Any(message => message.Kind == Fail)) throw new InvalidOperationException("The message says so.");
         Received.AddRange(turn.Inbox.Select(message => (turn.Header.Ref, message)));
+        if (turn.Inbox.Any(message => message.Kind == End)) await MayEnd.WaitAsync(cancellationToken);
         foreach (var message in turn.Inbox) Follow(message, turn, (IActorContributionSink)turn);
         if (turn.Inbox.Any(message => message.Kind == Kinds.Terminate)) turn.End(ActorStatus.Cancelled);
-        return default;
     }
 
     private static void Follow(Message message, IActorTurn turn, IActorContributionSink contributions)

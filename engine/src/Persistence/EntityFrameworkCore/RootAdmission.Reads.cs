@@ -1,9 +1,5 @@
 using Elsa.Workflows.Engine.Actors;
-using Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.Entities;
 using Elsa.Workflows.Engine.Durable;
-using Microsoft.EntityFrameworkCore;
-using Contract = Elsa.Actors.Core;
-using StoredActor = Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.Entities.InstanceEntity;
 
 namespace Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 

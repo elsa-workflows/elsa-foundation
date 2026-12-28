@@ -8,12 +8,12 @@ namespace Elsa.Workflows.Engine.Actors;
 /// The rules of the values that workflows recorded: a payload can be read until its time is over, every read of one is recorded, and a value
 /// outlives its payload.
 /// </summary>
-internal sealed class RecordedValues(IReadStore reads, IDeliveryStore store) : IActorRecordedValues
+internal sealed class RecordedValues(IReadStore reads, IDeliveryStore store)
 {
     private const int ExpiryBatch = 200;
 
     public async ValueTask<IReadOnlyList<ActorRecordedValue>> ListRecordedValuesAsync(BoundScope scope, ActorRef actor, string activityExecution,
-        CancellationToken token = default)
+        CancellationToken token)
     {
         if (!FoundationRootCreator.IsGeneratedReference(actor.Id)) return [];
         var list = await reads.ListRecordedValuesAsync(scope.Tenant, actor.Id, activityExecution, token);
@@ -21,7 +21,7 @@ internal sealed class RecordedValues(IReadStore reads, IDeliveryStore store) : I
     }
 
     public async ValueTask<ActorRecordedValuePayload?> ReadRecordedValueAsync(BoundScope scope, ActorRef actor, string activityExecution, long revision,
-        int ordinal, string subject, string correlation, CancellationToken token = default)
+        int ordinal, string subject, string correlation, CancellationToken token)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(subject);
         ArgumentException.ThrowIfNullOrWhiteSpace(correlation);
@@ -39,7 +39,7 @@ internal sealed class RecordedValues(IReadStore reads, IDeliveryStore store) : I
     }
 
     public async ValueTask<bool> EraseRecordedValueAsync(BoundScope scope, ActorRef actor, string activityExecution, long revision, int ordinal,
-        CancellationToken token = default)
+        CancellationToken token)
     {
         if (!FoundationRootCreator.IsGeneratedReference(actor.Id)) return false;
         var key = new RecordedValueKey(scope.Tenant, actor.Id, activityExecution, revision, ordinal);
@@ -51,7 +51,7 @@ internal sealed class RecordedValues(IReadStore reads, IDeliveryStore store) : I
         }, token);
     }
 
-    public async ValueTask<int> ExpireRecordedValuesAsync(BoundScope scope, CancellationToken token = default) =>
+    public async ValueTask<int> ExpireRecordedValuesAsync(BoundScope scope, CancellationToken token) =>
         await store.RunAsync(async (transaction, ct) =>
             await transaction.ExpireRecordedValuesAsync(scope.Tenant, await transaction.ReadClockAsync(ct), ExpiryBatch, ct), token);
 

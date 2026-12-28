@@ -85,9 +85,8 @@ internal sealed class ReadStore(Func<EngineDb> create) : IReadStore
 
     public async Task<bool> CanRetryParkDeliveryAsync(string tenant, string reference, FoundationParkMark mark, CancellationToken token)
     {
-        await using var db = create();
-        await using var pin = await EngineDialect.For(db).BeginHoldingFormatAsync(db, readOnly: true, token);
-        return await ParkReader.CanRetryAsync(db, tenant, reference, mark, token);
+        await using var snapshot = await StoreSnapshot.OpenAsync(create, token);
+        return await ParkReader.CanRetryAsync(snapshot.Db, tenant, reference, mark, token);
     }
 
     public async Task<ActorTerminalOutput?> ReadTerminalOutputAsync(string tenant, string reference, long endedAt, bool includeValues, CancellationToken token)
