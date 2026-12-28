@@ -21,9 +21,11 @@ internal static class FailedStart
     internal static Message Create(FoundationSelfIssuer issuer, Message creator) =>
         FoundationSelfSend.Create(creator.Target.Id, 1, Id(issuer, creator.Target.Id), KindPrefix + creator.Sender, creator.Payload);
 
-    internal static bool Matches(FoundationSelfIssuer issuer, InstanceRow row, Message message) =>
-        row.FoundationNullState && message.InboxKey == Key(issuer, row.Id);
+    internal static bool Is(FoundationSelfIssuer issuer, Message message) => message.InboxKey == Key(issuer, message.Target.Id);
 
-    /// <summary>The address of the workflow that started this one, or null when it was started from outside.</summary>
-    internal static string? Starter(Message message) => message.Kind.Length > KindPrefix.Length ? message.Kind[KindPrefix.Length..] : null;
+    internal static bool Matches(FoundationSelfIssuer issuer, InstanceRow row, Message message) =>
+        row.FoundationNullState && message.Target.Id == row.Id && Is(issuer, message);
+
+    /// <summary>The workflow that started this one, or null when it was started from outside.</summary>
+    internal static CreationAddress? Starter(Message message) => message.Kind.Length > KindPrefix.Length ? new(message.Kind[KindPrefix.Length..], 1) : null;
 }

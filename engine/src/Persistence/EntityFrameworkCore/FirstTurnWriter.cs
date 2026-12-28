@@ -19,7 +19,7 @@ internal static class FirstTurnWriter
         await using var engine = EngineDialect.For(db).Open(db);
         if (await ReadStartAsync(db, engine, first, token) is not { } start ||
             !first.MatchesCreator(CreatorRows.Decode(WorkflowInbox.ToEngine(start)))) return false;
-        if (first.FailedStart is not { } failed) engine.Remove(start);
+        if (first.KeptStart is not { } failed) engine.Remove(start);
         else if (!await KeepFailedAsync(engine, start, failed, token)) return false;
         AddWorkflow(db, engine, first);
         try { await engine.SaveChangesAsync(token); }

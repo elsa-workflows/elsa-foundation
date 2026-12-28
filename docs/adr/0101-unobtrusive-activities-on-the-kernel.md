@@ -139,7 +139,7 @@ release:
 - **Kind.** The activity stays a leaf, a waiting activity or a composite, with or without `[Background]`, because a saved run
   waits in the way that belongs to its kind.
 - **Use.** Workflows use added activities, inputs and outputs only after every host has the release. A run that needs one
-  on an older host is set aside as faulted, until an operator retries it
+  on an older host is set aside as faulted, until an operator recovers it
   ([clustering](../host-feeds/clustering.md)).
 
 *Amended 2026-12-24 (#7181).* A workflow file pins the same way. Every `activityVersionId`, in files, the catalog and

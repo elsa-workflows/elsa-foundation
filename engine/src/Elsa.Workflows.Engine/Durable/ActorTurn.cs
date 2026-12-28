@@ -428,7 +428,7 @@ internal sealed partial class ActorAdapter
             {
                 var starter = Elsa.Workflows.Engine.Durable.FailedStart.Starter(message);
                 return new(message.Id, ActorCore.Kinds.Start, message.Payload,
-                    starter is not null && SenderReference(starter, 1) is { } parent ? new ActorCore.ActorRef(parent) : null);
+                    starter is { } address && SenderReference(address.Id, address.Creation) is { } parent ? new ActorCore.ActorRef(parent) : null);
             }
             var sender = message.Sender == _row.Id && message.SenderCreation == _row.Creation ? Header.Ref
                 : message.Sender is { } source && SenderReference(source, message.SenderCreation) is { } reference

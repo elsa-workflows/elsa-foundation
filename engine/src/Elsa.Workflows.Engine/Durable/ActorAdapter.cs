@@ -600,7 +600,7 @@ internal sealed partial class ActorAdapter : Elsa.Workflows.Engine.Durable.IActo
             result.Row = next with
             {
                 FoundationDispatchHeader = new(binding.Tenant, binding.Reference, result.Header!),
-                NextJobGeneration = rootJobHandle is null ? null : 0
+                NextJobGeneration = 0
             };
         if (row?.ParkRecovery is { } recovery)
         {

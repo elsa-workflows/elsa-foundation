@@ -22,15 +22,16 @@ internal static class RootParkRetryChecks
             else options.UseSqlite(new SqliteConnectionStringBuilder { DataSource = Path.Combine(directory!.FullName, "park.db") }.ConnectionString);
             var events = new RootPublicEventHost(Probe.ActorType);
             EngineDb Open() => new(options.Options, events);
-            var store = new EfStore(Open);
+            var store = new EfStore(Open) { SharesWorkerJobOrigin = (_, data) => data == Probe.Carrier };
             await using var db = Open();
             await ProductStore.PrepareAsync(db, token);
             await store.PrepareOwnerAsync(token);
 
             const string tenant = "park-retry";
-            const string input = "with null\0 and unmatched \ud800";
+            // Larger than what a recovery delivers at once.
+            var input = "with null\0 and unmatched \ud800" + new string('x', ParkRecoveryCredit.LimitBytes);
             var probe = new Probe();
-            var adapter = new ActorAdapter(new EfStore.RootHeaders(store.BindWorkerNode(probe.Withholds)), probe, store.RootSelfIssuer,
+            var adapter = new ActorAdapter(store.WorkerHeaders(store.BindWorkerNode(probe.Withholds)), probe, store.RootSelfIssuer,
                 rootJobHandle: store.RootJobHandle, rootTimedJobClock: store.ReadRootTimedJobPublicationTimeAsync);
             var admission = new RootAdmission(Open, TimeSpan.FromMinutes(1));
 
@@ -55,21 +56,60 @@ internal static class RootParkRetryChecks
                 Check(probe.Starts.Count == 2, "the host is lost after it saved the Retry and before it delivered the start");
             }
 
-            await using var successor = await OwnAsync("second");
-            await DriveAsync(successor, early, row => row.State is not null && probe.Notes == 1);
-            Check(probe.Starts.SequenceEqual([input, input, input]), "the next host delivers the same start once, before the message that arrived after it");
+            ActorCore.ActorRef ended;
+            await using (var owner = await OwnAsync("second"))
+            {
+                await FinishAsync(owner);
+                probe.Repaired = false;
+                ended = await StartAsync("ended");
+                await DriveAsync(owner, ended, row => row.Status == InstanceStatus.Faulted);
+                await RecoverAsync(ended, "retry-ended", retry: true);
+                await DriveAsync(owner, ended, row => row.Status == InstanceStatus.Running, stopBeforeNextTurn: true);
+            }
+            probe.Repaired = true;
+            await using var last = await OwnAsync("third");
+            var running = RootSelection.SealRunning(await admission.OpenJournalCursorAsync(token), tenant, ended.Id);
+            Check((await admission.OperateAsync(tenant, ended, "end", Kinds.Terminate, running, null, null, token)).Outcome == ActorCore.AdmissionOutcome.Accepted,
+                "an operator ends a workflow between its Retry and the delivery of the start");
+            await CheckNothingIsKeptAsync(await DriveAsync(last, ended, row => row.Status == InstanceStatus.Cancelled));
 
-            await DriveAsync(successor, early, row => row.Status == InstanceStatus.Faulted && probe.Results.Count == 1);
-            await RecoverAsync(early, "retry-result", retry: true);
-            var finished = await DriveAsync(successor, early, row => row.Status == InstanceStatus.Finished);
-            Check(probe.Results is ["\"done\"", "\"done\""] && probe.Jobs == 1 && probe.Starts.Count == 3 && finished.Jobs is null,
-                "a workflow that failed on the result of its job gets that result again, and the job does not run again");
-            Check(!await db.Messages.AnyAsync(row => row.Target == finished.Actor.Id && row.InboxScope != InboxKey.FoundationOccurrenceScope, token),
-                "nothing that the workflow kept is left");
+            await CheckSharedOriginAsync(last);
             return 0;
 
-            async Task<ActorCore.ActorRef> StartAsync(string operation) =>
-                new((await admission.AdmitAsync(tenant, operation, new StartSpec(Probe.ActorType, "{}", input), cancellationToken: token)).Reference);
+            async Task FinishAsync(Worker successor)
+            {
+                await DriveAsync(successor, early, row => row.State is not null && probe.Notes == 1);
+                Check(probe.Starts.SequenceEqual([input, input, input]), "the next host delivers the same start once, before the message that arrived after it");
+
+                await DriveAsync(successor, early, row => row.Status == InstanceStatus.Faulted && probe.Results.Count == 1);
+                await RecoverAsync(early, "retry-result", retry: true);
+                var finished = await DriveAsync(successor, early, row => row.Status == InstanceStatus.Finished);
+                Check(probe.Results is ["\"done\"", "\"done\""] && probe.Jobs == 1 && probe.Starts.Count == 3 && finished.Jobs is null,
+                    "a workflow that failed on the result of its job gets that result again, and the job does not run again");
+                await CheckNothingIsKeptAsync(finished);
+            }
+
+            // Detached background work counts as work of the workflow that started it.
+            async Task CheckSharedOriginAsync(Worker owner)
+            {
+                probe.Repaired = false;
+                var starter = await DriveAsync(owner, await StartAsync("starter", Probe.Starter), row => row.Status == InstanceStatus.Finished);
+                var carrier = probe.Started!.Value;
+                await DriveAsync(owner, carrier, row => row.Status == InstanceStatus.Faulted);
+                await RecoverAsync(carrier, "retry-carrier", retry: true);
+                probe.Repaired = true;
+                var started = await DriveAsync(owner, carrier, row => row.Jobs is not null);
+                Check(await db.Database.SqlQuery<string>($"""
+                    SELECT "OriginActor" AS "Value" FROM "elsa_engine_worker_assignment" WHERE "Actor" = {started.Actor.Id}
+                    """).SingleAsync(token) == starter.Actor.Id, "the job of a retried start still belongs to the workflow that started it");
+            }
+
+            async Task CheckNothingIsKeptAsync(EfStore.RootImage ended) =>
+                Check(!await db.Messages.AnyAsync(row => row.Target == ended.Actor.Id && row.InboxScope != InboxKey.FoundationOccurrenceScope, token),
+                    "nothing that the workflow kept is left");
+
+            async Task<ActorCore.ActorRef> StartAsync(string operation, string definition = "{}") =>
+                new((await admission.AdmitAsync(tenant, operation, new StartSpec(Probe.ActorType, definition, input), cancellationToken: token)).Reference);
 
             async Task RecoverAsync(ActorCore.ActorRef target, string operation, bool retry)
             {
@@ -112,11 +152,14 @@ internal static class RootParkRetryChecks
     private sealed class Probe : ActorCore.IActorType
     {
         internal const string ActorType = "park-retry";
+        internal const string Starter = "starter";
+        internal const string Carrier = "carrier";
         private int _jobs;
         internal bool Repaired { get; set; }
         internal bool HoldsStart { get; set; }
         internal List<string?> Starts { get; } = [];
         internal List<string?> Results { get; } = [];
+        internal ActorCore.ActorRef? Started { get; private set; }
         internal int Notes { get; private set; }
         internal int Jobs => _jobs;
         public string Type => ActorType;
@@ -136,12 +179,19 @@ internal static class RootParkRetryChecks
             foreach (var message in turn.Inbox)
                 switch (message.Kind)
                 {
+                    case ActorCore.Kinds.Start when turn.Header.TypeData == Starter:
+                        Started = turn.Start(new(ActorType, Carrier), detached: true);
+                        turn.End(ActorCore.ActorStatus.Finished);
+                        break;
                     case ActorCore.Kinds.Start:
                         if (HoldsStart) await Task.Delay(Timeout.Infinite, cancellationToken);
                         Starts.Add(message.Payload);
                         if (!Repaired) throw new InvalidOperationException("the start failed");
                         turn.StartJob("work", timeout: TimeSpan.FromSeconds(30));
                         turn.State = "\"started\"";
+                        break;
+                    case ActorCore.Kinds.Terminate:
+                        turn.End(ActorCore.ActorStatus.Cancelled);
                         break;
                     case "note":
                         if (turn.State is null) throw new InvalidOperationException("the message came before the start");

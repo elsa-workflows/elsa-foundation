@@ -39,8 +39,8 @@ internal sealed class ParkReader(EngineDb db, EngineDbContext engine, StoredActo
     internal static async Task<bool> CanRetryAsync(EngineDb db, string tenant, string reference, FoundationParkMark mark, CancellationToken token)
     {
         await using var engine = EngineDialect.For(db).Open(db);
-        return await FindAsync(db, engine, tenant, reference, mark, token) is { } park && await park.ReadFailedDeliveryAsync(token) is { } failed &&
-            FitsWith(failed, await ReadPageAsync(park.Arrived, token));
+        return await FindAsync(db, engine, tenant, reference, mark, token) is { } park && await park.ReadFailedDeliveryAsync(token) is not null &&
+            (await ReadPageAsync(park.Arrived, token)).Fits;
     }
 
     /// <summary>The one message on which the workflow failed, when it can be delivered again. A batch cannot, and neither can a call that waits for an answer.</summary>
@@ -103,13 +103,12 @@ internal sealed class ParkReader(EngineDb db, EngineDbContext engine, StoredActo
         };
         if (workflow.ParkClearing is not null || !page.Fits) return facts;
 
-        var failed = await ReadFailedDeliveryAsync(token);
         facts = facts with
         {
             Consumed = await _inbox.Kept.CountAsync(row => row.KeptBy == (short)ParkKeepReason.Consumed, token) + (workflow.ParkJobResult is null ? 0 : 1),
             Timers = issuer is null ? null : await ReadTimersAsync(issuer, token),
             FailedAtStart = issuer is not null && await KeepsStartAsync(issuer, token),
-            FailedInput = failed, RetryFitsPage = failed is not null && FitsWith(failed, page)
+            FailedInput = await ReadFailedDeliveryAsync(token)
         };
         // A job whose result is delivered again is still waited for.
         return facts.RestoresFailedDelivery(command) ? facts with { RemainingJobs = workflow.Jobs } : facts;
@@ -154,9 +153,6 @@ internal sealed class ParkReader(EngineDb db, EngineDbContext engine, StoredActo
         return new(page.Rows, page.Bytes, page.Complete);
     }
 
-    private static bool FitsWith(FoundationFailedParkDelivery failed, FoundationParkPage arrived) =>
-        arrived.Fits && arrived.Rows < InMemoryStore.ParkPageLimit && (arrived.Rows == 0 || arrived.Bytes + failed.Bytes <= ParkRecoveryCredit.LimitBytes);
-
     /// <summary>The timers that a recovery keeps: the pending ones, and those that went off while the workflow was parked. Null when they are too many.</summary>
     private async Task<IReadOnlyList<Message>?> ReadTimersAsync(FoundationSelfIssuer issuer, CancellationToken token)
     {
@@ -178,11 +174,8 @@ internal sealed class ParkReader(EngineDb db, EngineDbContext engine, StoredActo
     private async Task<FoundationFailedParkDelivery?> ReadFailedDeliveryAsync(CancellationToken token)
     {
         if (workflow.Suspended || workflow.ParkClearing is not null) return null;
-        var failed = _inbox.Messages.Where(row => row.Done && row.KeptBy == (short)ParkKeepReason.Consumed);
-        var sizes = await failed.Take(2).Select(StoredSize).ToListAsync(token);
-        if (sizes is not [var bytes and <= RootContentBytes]) return null;
-        var row = await failed.AsNoTracking().SingleAsync(token);
-        if (row.ReplyTo is not null) return null;
+        var failed = await _inbox.Messages.Where(row => row.Done && row.KeptBy == (short)ParkKeepReason.Consumed).Take(2).AsNoTracking().ToListAsync(token);
+        if (failed is not [{ ReplyTo: null } row]) return null;
 
         // What the workflow sent to itself (its failed start too), the result of its job, and what its parent or child sent can always be delivered again.
         var isFromOutside = row.InboxScope == InboxKey.FoundationOccurrenceScope && row.Sender is null;
@@ -193,7 +186,7 @@ internal sealed class ParkReader(EngineDb db, EngineDbContext engine, StoredActo
         {
             row.Id, row.InboxScope, row.Seq, row.Kind, row.Start, row.Payload, row.Sender, row.Due, row.KeepUntil, row.Target
         }));
-        return new(row.Id, row.InboxScope, bytes, proof, direct?.EventWait?.Key, direct?.EventWait?.Wait, direct?.Operation);
+        return new(row.Id, row.InboxScope, proof, direct?.EventWait?.Key, direct?.EventWait?.Wait, direct?.Operation);
     }
 
     /// <summary>The header of a message from outside that can be delivered again, or null when this one can't.</summary>

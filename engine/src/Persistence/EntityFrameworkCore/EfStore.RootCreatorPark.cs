@@ -36,7 +36,7 @@ public sealed partial class EfStore
         var prepared = PrepareFirstRoot(root.Tenant, root.Reference, creator, fence, null, row.StateVersion, header.TypeData,
             header.Labels, turn.Journal, new(null, 0), status: row.Status, creatorFault: fault);
         var failed = EncodeRootSelf(root.Actor, 1, FailedStart.Ordinal, FailedStart.Create(RootSelfIssuer ?? throw RootShape(), creator));
-        prepared = prepared with { Checkpoint = (FirstRootCheckpoint)prepared.Checkpoint with { FailedStart = failed } };
+        prepared = prepared with { Checkpoint = (FirstRootCheckpoint)prepared.Checkpoint with { KeptStart = failed } };
         return WithRootChildEffects(prepared, effects, row.Parent);
     }
 

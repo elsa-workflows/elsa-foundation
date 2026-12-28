@@ -56,7 +56,7 @@ public sealed partial class EfStore
         internal TurnContributions? Contributions { get; init; }
 
         /// <summary>What the workflow keeps in place of the message that created it, when its first turn failed on that one.</summary>
-        internal Message? FailedStart { get; init; }
+        internal Message? KeptStart { get; init; }
 
         /// <summary>Whether the turn failed and the workflow waits for a recovery.</summary>
         internal bool Parks => Row.Fault is not null;
