@@ -238,6 +238,9 @@
           "Elsa.Primitives": "[4.0.0-dev, )"
         }
       },
+      "elsa.actors": {
+        "type": "Project"
+      },
       "elsa.actors.core": {
         "type": "Project"
       },
@@ -301,6 +304,7 @@
       "elsa.workflows.engine": {
         "type": "Project",
         "dependencies": {
+          "Elsa.Actors": "[4.0.0-dev, )",
           "Elsa.Workflows.Engine.Core": "[4.0.0-dev, )"
         }
       },

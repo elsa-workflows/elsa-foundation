@@ -47,6 +47,15 @@ internal static class ContractBoundaryCheck
         if (typeof(IActorTerminalOutputReads).Assembly != model || typeof(ActorTerminalOutput).Assembly != model ||
             typeof(IActorPlaybackReads).Assembly != model || typeof(IActorRecordedValues).Assembly != model)
             faults.Add("Named terminal outputs, playback and recorded values must stay in the workflow engine");
+        // Providers see ownership details. Actor types and execution models must compile without the built-in runtime.
+        Type[] ownership = [typeof(IMembership), typeof(ClusterView), typeof(Lease), typeof(PartitionFence),
+            typeof(OwnedLease), typeof(OwnedEpoch), typeof(NodeBeat), typeof(IActorOwnershipStore)];
+        foreach (var type in ownership)
+            if (type.Assembly.GetName().Name != "Elsa.Actors")
+                faults.Add($"{type.Name} must live in the built-in actor runtime");
+        if (!typeof(IActorOwnershipStore).IsAssignableFrom(typeof(IWorkerStore)) ||
+            !typeof(IMembership).IsAssignableFrom(typeof(IActorOwnershipStore)))
+            faults.Add("The worker store must supply partition ownership and membership");
         CheckModelTenant(faults);
         if (typeof(IActorTurn).GetMethod(nameof(ITurn.RecordValue)) is not null ||
             typeof(ITurn).GetMethod(nameof(ITurn.RecordValue))?.IsAbstract != true)

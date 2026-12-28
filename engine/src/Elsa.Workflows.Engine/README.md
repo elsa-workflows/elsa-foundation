@@ -23,6 +23,10 @@ the hosts and the partition balancing are internal. The stores in this repositor
 
 ## Cross-domain contributions
 
+`IWorkerStore` inherits [`IActorOwnershipStore`](https://github.com/elsa-workflows/elsa-foundation/blob/main/foundation/Actors/src/Actors/EXTENSION_POINTS.md#partition-ownership-and-membership)
+from `Elsa.Actors`. The same provider handles membership, ownership and the fenced commit.
+`InMemoryStore` is the reference implementation and `WatchedStore` forwards calls to the selected provider.
+
 `RootReads` implements the [actor reads](https://github.com/elsa-workflows/elsa-foundation/blob/main/foundation/Actors/src/Core/EXTENSION_POINTS.md#actor-reads-and-retention) from `Elsa.Actors.Core` for both providers.
 It supplies `IActorReads`, `IActorParkInboxReads`, `IActorCommittedStateReads`,
 `IActorCommittedRetirementReads` and `IActorSequencedJournalReads`. It delegates named outputs,

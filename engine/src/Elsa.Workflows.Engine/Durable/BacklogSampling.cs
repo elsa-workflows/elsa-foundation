@@ -1,3 +1,5 @@
+using Elsa.Actors.Ownership;
+
 namespace Elsa.Workflows.Engine.Durable;
 
 internal sealed record BacklogOptions(int HighWater, int LowWater, TimeSpan SampleInterval, TimeSpan HeartbeatInterval);

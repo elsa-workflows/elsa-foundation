@@ -26,6 +26,7 @@
     <PackageReference Include="Microsoft.Extensions.Hosting.Abstractions" />
   </ItemGroup>
   <ItemGroup>
+    <ProjectReference Include="../../../foundation/Actors/src/Actors/Elsa.Actors.csproj" />
     <ProjectReference Include="../Core/Elsa.Workflows.Engine.Core.csproj" />
   </ItemGroup>
   <ItemGroup>
