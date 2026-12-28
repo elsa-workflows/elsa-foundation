@@ -1,7 +1,7 @@
 namespace Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Entities;
 
 /// <summary>Lossless relational projection of one scoped publication policy.</summary>
-public sealed class PublicationPolicyEntity
+internal sealed class PublicationPolicyEntity
 {
     public string Id { get; set; } = null!;
     public string PolicyKey { get; set; } = null!;

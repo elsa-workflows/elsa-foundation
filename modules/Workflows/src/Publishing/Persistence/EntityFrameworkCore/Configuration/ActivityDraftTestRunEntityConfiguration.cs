@@ -4,7 +4,7 @@ using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
 namespace Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Configuration;
 
-public sealed class ActivityDraftTestRunEntityConfiguration : IEntityTypeConfiguration<ActivityDraftTestRunEntity>
+internal sealed class ActivityDraftTestRunEntityConfiguration : IEntityTypeConfiguration<ActivityDraftTestRunEntity>
 {
     public void Configure(EntityTypeBuilder<ActivityDraftTestRunEntity> builder)
     {

@@ -7,7 +7,7 @@ namespace Elsa.Workflows.Publishing.Services;
 /// Bridges Runtime's activated durable driver registry into provider-neutral Activity authoring
 /// capabilities without introducing a Design-to-Runtime dependency.
 /// </summary>
-public sealed class RuntimeActivityContractStorageDriverProvider(
+internal sealed class RuntimeActivityContractStorageDriverProvider(
     IRuntimeDurableValueStorageDriverRegistry storageDrivers) : IActivityContractStorageDriverProvider
 {
     public IEnumerable<string> GetDriverKeys(string typeAlias) => storageDrivers.DriverKeys.Where(key => storageDrivers.Stores(key, typeAlias));

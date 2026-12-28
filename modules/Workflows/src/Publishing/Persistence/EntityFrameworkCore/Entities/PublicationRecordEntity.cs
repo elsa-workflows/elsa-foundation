@@ -1,7 +1,7 @@
 namespace Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Entities;
 
 /// <summary>Lossless relational projection of one scoped publication record and its lifecycle status.</summary>
-public sealed class PublicationRecordEntity
+internal sealed class PublicationRecordEntity
 {
     public string Id { get; set; } = null!;
     public string PublicationId { get; set; } = null!;

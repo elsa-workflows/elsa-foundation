@@ -997,12 +997,6 @@ Elsa.Workflows.Publishing.Core.Services.ActivityTemplateProviderCompilerRegistry
 Elsa.Workflows.Publishing.Core.Services.ActivityTemplateProviderCompilerRegistry.Add(Elsa.Workflows.Publishing.Core.Contracts.IActivityTemplateProviderCompiler! compiler) -> void
 Elsa.Workflows.Publishing.Core.Services.ActivityTemplateProviderCompilerRegistry.Resolve(string! providerKey, string! manifestSchemaVersion) -> Elsa.Workflows.Publishing.Core.Contracts.IActivityTemplateProviderCompiler!
 Elsa.Workflows.Publishing.Core.Services.ActivityTemplateProviderCompilerRegistry.TryResolve(string! providerKey, string! manifestSchemaVersion, out Elsa.Workflows.Publishing.Core.Contracts.IActivityTemplateProviderCompiler? compiler) -> bool
-Elsa.Workflows.Publishing.Core.Services.InMemoryPublicationSnapshotReviewStore
-Elsa.Workflows.Publishing.Core.Services.InMemoryPublicationSnapshotReviewStore.DeleteExpiredAsync(System.DateTimeOffset expiresAtOrBefore, int maxCount, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<int>
-Elsa.Workflows.Publishing.Core.Services.InMemoryPublicationSnapshotReviewStore.FindAsync(string! preflightToken, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Workflows.Publishing.Core.Models.PublicationSnapshotReview?>
-Elsa.Workflows.Publishing.Core.Services.InMemoryPublicationSnapshotReviewStore.InMemoryPublicationSnapshotReviewStore(int capacity = 4096) -> void
-Elsa.Workflows.Publishing.Core.Services.InMemoryPublicationSnapshotReviewStore.TryAddAsync(Elsa.Workflows.Publishing.Core.Models.PublicationSnapshotReview! review, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<bool>
-Elsa.Workflows.Publishing.Core.Services.InMemoryPublicationSnapshotReviewStore.TryConsumeAsync(string! preflightToken, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<bool>
 const Elsa.Workflows.Publishing.Core.Contracts.PublicationSnapshotReviewStoreBackend.EntityFramework = "entity-framework" -> string!
 const Elsa.Workflows.Publishing.Core.Contracts.PublicationSnapshotReviewStoreBackend.InMemory = "in-memory" -> string!
 const Elsa.Workflows.Publishing.Core.Contracts.PublishingPersistenceFamilyBackend.ActivityDraftTestRuns = "activity-draft-test-runs" -> string!

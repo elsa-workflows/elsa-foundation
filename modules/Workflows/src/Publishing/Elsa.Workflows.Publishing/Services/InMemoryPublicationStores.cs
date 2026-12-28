@@ -105,7 +105,7 @@ public sealed class InMemoryPublicationRecordStore : IPublicationRecordStore
     }
 }
 
-public sealed class InMemoryPublicationPolicyStore : IPublicationPolicyStore
+internal sealed class InMemoryPublicationPolicyStore : IPublicationPolicyStore
 {
     private const string HostKey = "\0host";
     private readonly Lock _gate = new();

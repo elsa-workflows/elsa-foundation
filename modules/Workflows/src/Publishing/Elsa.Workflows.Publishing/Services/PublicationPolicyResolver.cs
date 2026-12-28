@@ -4,7 +4,7 @@ using Elsa.Workflows.Publishing.Core.Models;
 namespace Elsa.Workflows.Publishing.Services;
 
 /// <summary>Resolves publication intent deterministically using request, workflow, then host precedence.</summary>
-public sealed class PublicationPolicyResolver : IPublicationPolicyResolver
+internal sealed class PublicationPolicyResolver : IPublicationPolicyResolver
 {
     public ResolvedPublicationAction Resolve(
         string workflowDefinitionId,
