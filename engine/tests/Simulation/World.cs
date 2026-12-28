@@ -291,6 +291,7 @@ internal sealed class Wire(World world, Actor actor) : IWorkerStore
     {
         null => "refused",
         Lease lease => $"epoch {lease.Epoch}, position {lease.Position}",
+        OwnedLease lease => $"taken [{string.Join(", ", lease.Taken.Select(f => $"p{f.Partition} e{f.Epoch} @{f.Position}"))}] at {lease.Now}",
         Committed committed => committed.Landed ? "landed" : "the fence matched nothing",
         Polled polled => $"[{string.Join(", ", polled.Messages.Select(m => m.Message.Id))}]",
         IReadOnlyList<InstanceRow> rows => $"[{string.Join(", ", rows.Select(r => $"{r.Id} r{r.Revision}"))}]",
