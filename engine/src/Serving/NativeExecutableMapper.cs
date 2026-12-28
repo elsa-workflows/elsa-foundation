@@ -104,13 +104,14 @@ internal static partial class NativeExecutableMapper
     {
         ArgumentNullException.ThrowIfNull(executable);
         ArgumentNullException.ThrowIfNull(capabilities);
+        Dictionary<string, Registration>? registrations = null;
         try
         {
             RequireStorageDrivers(executable, capabilities);
             if (activityRegistry is not null && InstalledActivityTestRefusal(executable, activityRegistry) is { } unavailable)
                 return RefusedInstalledActivityTest(executable, definition, unavailable);
 
-            var registrations = activityRegistry is null ? null : ResolveRegistrations(executable, activityRegistry, registrationCapabilities);
+            registrations = activityRegistry is null ? null : ResolveRegistrations(executable, activityRegistry, registrationCapabilities);
             var mapping = new Mapping(executable, capabilities, registrations, activityRegistry as EngineActivityRegistry);
             var root = mapping.MapNode(executable.RootActivity, Scope.Workflow);
             var variables = mapping.WorkflowVariables();
@@ -144,12 +145,26 @@ internal static partial class NativeExecutableMapper
             workflow.Recordable = new(() => mapping.RecordableValues(workflow));
             return workflow;
         }
+        catch (NativeMappingRefusedException refused) when (!refused.IsRegistrationRefusal && HasOlderClass(executable, registrations))
+        {
+            throw refused.ForOtherHost(DisplayNameOf(executable, refused.Node));
+        }
         catch (NativeMappingRefusedException refused) when (refused.DisplayName is null &&
             DisplayNameOf(executable, refused.Node) is { Length: > 0 } name)
         {
             throw refused.Named(name);
         }
     }
+
+    // A later release published this workflow and could map it, so what this host refuses in it is for a host with that release.
+    private static bool HasOlderClass(WorkflowExecutable executable, Dictionary<string, Registration>? registrations) =>
+        registrations is not null && executable.Nodes.Any(node => registrations.TryGetValue(node.ExecutableNodeId, out var registration) &&
+            CompareVersions(registration, node) < 0);
+
+    /// <summary>Compares the version of the class with the one the node pins; 0 when either isn't a semantic version.</summary>
+    private static int CompareVersions(Registration registration, ExecutableNode node) =>
+        Elsa.Primitives.Versioning.SemVer.TryParse(node.ActivityTypeVersion, out var pinned) &&
+        Elsa.Primitives.Versioning.SemVer.TryParse(registration.Descriptor.Version, out var installed) ? installed.CompareTo(pinned) : 0;
 
     private static void RequireStorageDrivers(WorkflowExecutable executable, EngineHostCapabilities capabilities)
     {
@@ -186,9 +201,8 @@ internal static partial class NativeExecutableMapper
                 throw NativeMappingRefusedException.Registration(node.ExecutableNodeId,
                     $"{registration.Descriptor.Type} {registration.Descriptor.Version} does not preserve pinned background placement. " +
                     "Install a compatible version that declares [Background], or republish the workflow from source.");
-            if (Elsa.Primitives.Versioning.SemVer.TryParse(node.ActivityTypeVersion, out var pinned) &&
-                Elsa.Primitives.Versioning.SemVer.TryParse(registration.Descriptor.Version, out var installed) && installed > pinned)
-                RequireCompatibleDescriptor(node, registration);
+            if (CompareVersions(registration, node) is not 0 and var order)
+                RequireCompatibleDescriptor(node, registration, isOlder: order < 0);
             selections.Add(node.ExecutableNodeId, registration);
         }
         return selections;
@@ -198,21 +212,24 @@ internal static partial class NativeExecutableMapper
         registration.Descriptor.Structure is { } current && current.Kind == structure.Kind &&
         current.SchemaVersion == structure.SchemaVersion;
 
-    private static void RequireCompatibleDescriptor(ExecutableNode node, Registration registration)
+    private static void RequireCompatibleDescriptor(ExecutableNode node, Registration registration, bool isOlder)
     {
         var descriptor = registration.Descriptor;
         var inputs = descriptor.Inputs.ToDictionary(input => input.Key, StringComparer.Ordinal);
-        if (node.InputBindings.Keys.FirstOrDefault(key => !inputs.ContainsKey(key) &&
-                node.ActivityContract?.Inputs.GetValueOrDefault(key)?.IsStructureInput != true) is { } unknownInput)
-            throw Refused($"input '{unknownInput}'");
         var contract = node.ActivityContract;
+        if (node.InputBindings.Keys.FirstOrDefault(key => !inputs.ContainsKey(key) &&
+                contract?.Inputs.GetValueOrDefault(key)?.IsStructureInput != true &&
+                !(isOlder && IsUnusedAddition(node, key, descriptor))) is { } unknownInput)
+            throw Refused($"input '{unknownInput}'");
         if (contract?.SideEffectProfile == Elsa.Activities.SideEffectProfile.ReplaySafe &&
             descriptor.SideEffects != Elsa.Activities.SideEffectProfile.ReplaySafe)
             throw Refused("replay-safe guarantee");
 
         if (contract is not null)
         {
-            foreach (var input in contract.Inputs.Values.Where(input => !input.IsStructureInput))
+            // An older class can lack what a later release added. The check above refuses it if the node sets such an input,
+            // and ResultPath if the workflow reads such an output. It never takes an outcome that it doesn't know.
+            foreach (var input in contract.Inputs.Values.Where(input => !input.IsStructureInput && (!isOlder || inputs.ContainsKey(input.Key))))
                 RequireInput(input.Key, input.Type.Alias, input.Type.CollectionKind.ToString(), input.Type.Element, input.IsNullable,
                     input.IsRequired, input.IsCredential, input.ConnectionType);
             if (inputs.Values.FirstOrDefault(input => input.Required && !contract.Inputs.ContainsKey(input.Key)) is { } newRequired)
@@ -224,14 +241,15 @@ internal static partial class NativeExecutableMapper
                 throw Refused("result type");
             var outputs = descriptor.Outputs.ToDictionary(output => output.Key, StringComparer.Ordinal);
             foreach (var output in contract.Result.Projections.Values)
-                if (!outputs.TryGetValue(output.Key, out var current) || !SameType(output.Type, current.Type, current.CollectionKind, current.Element) ||
-                    (current.Path ?? "$") != output.Path || output.IsRequired && !current.IsRequired)
+                if (!outputs.TryGetValue(output.Key, out var current) ? !isOlder
+                        : !SameType(output.Type, current.Type, current.CollectionKind, current.Element) ||
+                          (current.Path ?? "$") != output.Path || output.IsRequired && !current.IsRequired)
                     throw Refused($"output '{output.Key}'");
 
             try
             {
                 var outcomes = ResolveOutcomes(node, registration);
-                if (contract.Outcomes.FirstOrDefault(outcome => !outcomes.Contains(outcome)) is { } missingOutcome)
+                if (!isOlder && contract.Outcomes.FirstOrDefault(outcome => !outcomes.Contains(outcome)) is { } missingOutcome)
                     throw Refused($"outcome '{missingOutcome}'");
             }
             catch (ArgumentException error)
@@ -262,6 +280,22 @@ internal static partial class NativeExecutableMapper
             old.Alias == TypeAliasConvention.ReadAlias(alias) && old.Element == element && (shape is null
             ? old.CollectionKind == CollectionKind.Single
             : string.Equals(old.CollectionKind.ToString(), shape, StringComparison.OrdinalIgnoreCase));
+    }
+
+    /// <summary>
+    /// Whether the class lacks this input and can do without it: a later release added the input, and the node has the value that
+    /// publication writes when the author leaves it out. For that value the activity keeps its earlier behaviour (ADR 0101 section 1).
+    /// </summary>
+    private static bool IsUnusedAddition(ExecutableNode node, string key, Elsa.Activities.ActivityDescriptor descriptor)
+    {
+        if (descriptor.Inputs.Any(input => input.Key == key) ||
+            node.ActivityContract?.Inputs.GetValueOrDefault(key) is not { IsStructureInput: false } added ||
+            node.InputBindings[key] is not { Literal: { } literal } binding)
+            return false;
+        if (literal.Presence == ValuePresence.Absent) return true;
+        var omitted = added.DefaultValue ??
+            (!added.IsNullable && NullPolicyDefaults.TryGetTypeDefault(added.Type.Alias, out var value) ? JsonSerializer.SerializeToElement(value) : null);
+        return binding.LiteralValue is { } actual && omitted is { } expected && JsonElement.DeepEquals(actual, expected);
     }
 
     private static HashSet<string> ResolveOutcomes(ExecutableNode node, Registration registration)
@@ -708,6 +742,7 @@ internal static partial class NativeExecutableMapper
                 KeyPrefix = registration.KeyPrefix,
                 WorkflowReferenceInputs = descriptor.Inputs.Where(input => input.WorkflowReference)
                     .Select(input => input.Key).Order(StringComparer.Ordinal).ToArray(),
+                UnusedInputs = [.. source.InputBindings.Keys.Where(key => IsUnusedAddition(source, key, descriptor))],
                 UsesScripts = source.Metadata.ContainsKey(RuntimeMetadataKeys.ScriptResultInputKey),
                 Secrets = CredentialSecrets(source, descriptor),
                 Background = BackgroundPlacement(source, descriptor),
@@ -1411,6 +1446,7 @@ internal static partial class NativeExecutableMapper
                 registrations?.GetValueOrDefault(producer) is { } registered &&
                 registered.LowercaseResultMaps is { Count: > 0 } maps)
             {
+                RequireInstalledOutput(producer, projection, segments);
                 var (path, _) = ResultPath(producer, projection, null, node, input);
                 List<string> parts = string.IsNullOrEmpty(path) ? [] : [.. path.Split('.')];
                 var memberStart = parts.Count;
@@ -1444,6 +1480,7 @@ internal static partial class NativeExecutableMapper
         {
             if (!_types.TryGetValue(producer, out var type))
                 throw NativeMappingRefusedException.Binding(node, input, $"The result of '{producer}', which is not a node of this workflow, is read. Read the result of one of its activities.");
+            RequireInstalledOutput(producer, projection, segments);
             if (type == typeof(Native.RegisteredLeaf) && executable.NodesById[producer].ActivityContract is { } activityContract)
             {
                 // The host answers an installed activity's result as its contract serializes it, so a projection reads at the
@@ -1475,6 +1512,23 @@ internal static partial class NativeExecutableMapper
                 return ("", segments is { Count: > 0 } ? segments : null);
             RequireSegment(projection, node, input);
             return (projection, segments);
+        }
+
+        // An older class can lack an output that a later release added. Without this check, the read would give null.
+        private void RequireInstalledOutput(string producer, string projection, IReadOnlyList<string>? segments)
+        {
+            if (registrations?.GetValueOrDefault(producer) is not { Descriptor: var installed } registration ||
+                executable.NodesById[producer] is not { ActivityContract: { } contract } source || CompareVersions(registration, source) >= 0)
+                return;
+            var member = projection == WholeResult ? segments?.FirstOrDefault() : null;
+            var added = installed.Outputs.Any(output => member is not null && MemberOf(output.Path) == member) ? null
+                : contract.Result.Projections.Values.FirstOrDefault(output => installed.Outputs.All(current => current.Key != output.Key) &&
+                    (output.Key == projection || member is not null && MemberOf(output.Path) == member));
+            if (added is not null)
+                throw NativeMappingRefusedException.Registration(producer,
+                    $"{installed.Type} {installed.Version} has no output '{added.Key}', which the workflow reads. Install a later version.");
+
+            static string? MemberOf(string? path) => path?.Split('.')[0];
         }
 
         /// <summary>

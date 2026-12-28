@@ -3,7 +3,7 @@ using Elsa.Workflows.Runtime.Graph.Models;
 
 namespace Elsa.Workflows.Runtime.Graph.Internal;
 
-public sealed class FlowchartPolicyContext(
+internal sealed class FlowchartPolicyContext(
     FlowchartPolicyTrigger trigger,
     FlowchartExecutionState state,
     IReadOnlyCollection<FlowchartConnection> connections,

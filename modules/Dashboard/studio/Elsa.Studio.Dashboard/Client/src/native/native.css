@@ -195,7 +195,6 @@
   .named-tile, .named-tile[data-size] { grid-column: 1 / -1; }
   .named-condition { display: grid; }
   .named-preview { padding: .75rem; }
-  .named-dialog { padding: 1rem; }
   .named-question-workspace[data-properties-open="true"] .named-question-main { display: none; }
   .named-question-workspace-body { grid-template-columns: minmax(0, 1fr); }
   .named-question-properties-panel { max-height: none; }

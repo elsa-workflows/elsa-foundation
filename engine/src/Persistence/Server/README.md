@@ -58,5 +58,10 @@ prototype schema and short runs.
 
 ## Cross-domain contributions
 
+`ServerFoundation` exposes the [actor read and retention contracts](https://github.com/elsa-workflows/elsa-foundation/blob/main/foundation/Actors/src/Core/EXTENSION_POINTS.md#actor-reads-and-retention) from `Elsa.Actors.Core`.
+It implements `IActorReads`, `IActorParkInboxReads`, `IActorCommittedStateReads`,
+`IActorCommittedRetirementReads` and `IActorSequencedJournalReads` through `RootReads`.
+It also implements `IActorRetentionPolicies`.
+
 `ServerFoundation` implements [`IIngress`](https://github.com/elsa-workflows/elsa-foundation/blob/main/foundation/Actors/src/Core/EXTENSION_POINTS.md#actor-ingress)
 from `Elsa.Actors.Core`. It takes the tenant from the scope supplied by the host.

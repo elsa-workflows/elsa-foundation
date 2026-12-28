@@ -4,7 +4,6 @@ using Elsa.Workflows.Engine.Testing;
 using Elsa.Workflows.Engine.Durable;
 using Microsoft.EntityFrameworkCore;
 using ActorCore = Elsa.Actors.Core;
-using Contract = Elsa.Workflows.Engine.Core;
 
 namespace Elsa.Workflows.Engine.Model.Checks;
 
@@ -37,7 +36,7 @@ internal static partial class EngineAuthoredEventChecks
             });
             Check((await ingress.SendAsync(scope, exact, "fault", "fault", null, cancellationToken: token)).Outcome ==
                 ActorCore.AdmissionOutcome.Accepted, "the actor receives a deliberate failing turn");
-            Contract.ActorView? parked = null;
+            ActorCore.ActorView? parked = null;
             await UntilAsync(async () =>
             {
                 parked = await reads.GetAsync(scope, actor, token);

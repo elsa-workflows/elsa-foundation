@@ -3,7 +3,7 @@ using System.Diagnostics.Metrics;
 namespace Elsa.Workflows.Runtime.Diagnostics;
 
 /// <summary>Stable, bounded diagnostics vocabulary for workflow executable caching.</summary>
-public static class WorkflowExecutableCacheTelemetry
+internal static class WorkflowExecutableCacheTelemetry
 {
     public const string MeterName = "Elsa.Workflows.Runtime.ExecutableCache";
     public const string RequestCountInstrumentName = "elsa.workflow_executable_cache.requests";

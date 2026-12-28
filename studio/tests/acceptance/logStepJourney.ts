@@ -72,7 +72,7 @@ export async function logStepJourney(page: Page, info: TestInfo, capture: Captur
   expect(entries[0]).toMatchObject({ level: "Warning", category: "Process" });
   expect(JSON.stringify(entries[0].scopes), "The entry names the run that wrote it").toContain(workflowExecutionId);
   await page.goto(studioBackendLink(page, "/diagnostics/structured-logs"));
-  await page.getByRole("textbox", { name: "Filter by category", exact: true }).fill("Process");
+  await page.getByRole("searchbox", { name: "Filter by category", exact: true }).fill("Process");
   const row = page.getByRole("table", { name: "Structured logs", exact: true }).getByRole("row").filter({ hasText: message });
   await expect(row).toHaveCount(1);
   await expect(row).toContainText("Process");

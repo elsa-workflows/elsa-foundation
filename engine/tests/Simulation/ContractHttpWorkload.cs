@@ -1,6 +1,5 @@
 using Elsa.Workflows.Engine.Persistence.InMemory.Testing;
 using ActorCore = Elsa.Actors.Core;
-using Contract = Elsa.Workflows.Engine.Core;
 using Models = Elsa.Workflows.Engine.Core;
 using Workflow = Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor;
 
@@ -34,7 +33,7 @@ internal static class ContractHttpWorkload
         private readonly Requests _requests = new(ReceivingNode);
         private readonly InMemoryStore _store;
         private readonly ActorCore.IIngress _ingress;
-        private readonly Contract.IActorReads _reads;
+        private readonly ActorCore.IActorReads _reads;
         private readonly ReplySink _transport;
         private readonly Workflow _workflows;
         private readonly RequestModel _model;
@@ -151,7 +150,7 @@ internal static class ContractHttpWorkload
         private static ActorCore.StartSpec Spec(string mode) => Workflow.Start(new("contract-http", "request", Json.Write(new HttpInput(mode))));
     }
 
-    private sealed class ReplySink(Requests requests, Contract.IActorReads reads, ActorCore.BoundScope scope) : IReplyTransport
+    private sealed class ReplySink(Requests requests, ActorCore.IActorReads reads, ActorCore.BoundScope scope) : IReplyTransport
     {
         internal List<(Answer Value, bool Committed)> Delivered { get; } = [];
 

@@ -18,7 +18,7 @@ namespace Elsa.Workflows.Runtime.Graph.Models;
 /// <param name="IterationKey">The loop-iteration key the arrivals are partitioned by, or <c>null</c> outside a loop.</param>
 /// <param name="CanReachForward">Whether the second node is reachable from the first over the graph's forward
 /// (acyclic) projection — backward, loop-closing edges excluded.</param>
-public sealed record FlowchartJoinContext(
+internal sealed record FlowchartJoinContext(
     FlowchartExecutionState State,
     IReadOnlyCollection<FlowchartConnection> InboundConnections,
     string TargetNodeId,

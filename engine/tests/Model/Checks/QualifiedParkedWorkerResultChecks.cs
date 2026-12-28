@@ -8,7 +8,6 @@ using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using ActorCore = Elsa.Actors.Core;
-using Contract = Elsa.Workflows.Engine.Core;
 using Grant = Elsa.Workflows.Engine.Durable.WorkerJobGrant;
 using Identity = Elsa.Workflows.Engine.Durable.WorkerJobIdentity;
 
@@ -231,7 +230,7 @@ internal static class QualifiedParkedWorkerResultChecks
             bool Authorize(ActorCore.BoundScope bound, ActorCore.ActorRef actor, string operation) =>
                 bound.Tenant == Tenant && actor == target && operation == ActorCore.Kinds.Recover;
 
-            async Task<(RuntimeNode Node, ActorCore.IIngress Ingress, Contract.IActorReads Reads)> StartAsync(
+            async Task<(RuntimeNode Node, ActorCore.IIngress Ingress, ActorCore.IActorReads Reads)> StartAsync(
                 string name, ProbeActor actor, QualifiedWorkerResults binding)
             {
                 var loop = new LoopOptions { PollInterval = TimeSpan.FromMilliseconds(150), BalanceEvery = TimeSpan.FromMilliseconds(350) };

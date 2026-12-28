@@ -19,7 +19,7 @@ namespace Elsa.Workflows.Runtime.Graph.Internal;
 /// semantics share one engine rather than forking it.
 /// </para>
 /// </summary>
-public sealed class FlowchartJoinCoordinator(IFlowchartPolicyRegistry policyRegistry, FlowchartOptions options)
+internal sealed class FlowchartJoinCoordinator(IFlowchartPolicyRegistry policyRegistry, FlowchartOptions options)
 {
     private IFlowchartJoinPolicy? _joinPolicy;
 

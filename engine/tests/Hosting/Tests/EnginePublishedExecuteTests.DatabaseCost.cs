@@ -131,7 +131,7 @@ public sealed partial class EnginePublishedExecuteTests
         var shell = app.Services.GetRequiredService<EngineShellRuntime>();
         await shell.StartAsync(token);
         HttpClient? http = null;
-        Contract.IActorReads? reads = null;
+        ActorCore.IActorReads? reads = null;
         var report = new StringBuilder(
             $"Database cost per workflow, shipped PostgreSQL profile, {runs} measured runs each; first turn {(firstTurn ? "atomic" : "durable")}, owners {owners?.ToString(CultureInfo.InvariantCulture) ?? "host default"}\n");
         try

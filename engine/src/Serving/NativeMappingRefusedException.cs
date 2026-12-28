@@ -62,6 +62,12 @@ internal sealed class NativeMappingRefusedException(string code, string node, st
         IsRegistrationRefusal = IsRegistrationRefusal
     };
 
+    /// <summary>The same refusal of a workflow that a host with a later release can run.</summary>
+    internal NativeMappingRefusedException ForOtherHost(string? displayName) => new(Code, Node, Input, Reason, DisplayName ?? displayName)
+    {
+        IsRegistrationRefusal = true
+    };
+
     private static string Subject(string node, string? displayName, string? input)
     {
         var subject = displayName is { Length: > 0 } name && name != node ? $"Node '{name}' ({node})" : $"Node '{node}'";

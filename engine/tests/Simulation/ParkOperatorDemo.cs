@@ -1,7 +1,6 @@
 using System.Text.Json;
 using Elsa.Workflows.Engine.Persistence.InMemory.Testing;
 using ActorCore = Elsa.Actors.Core;
-using Contract = Elsa.Workflows.Engine.Core;
 
 namespace Elsa.Workflows.Engine.Simulation;
 
@@ -19,7 +18,7 @@ internal static class ParkOperatorDemo
         var scope = ContractScopes.Bind("approvals");
         ActorCore.IIngress ingress = new InMemoryIngress(store, new Requests(worker.Node), worker.Node,
             (requested, kind) => requested.Tenant == scope.Tenant && kind is ActorCore.Kinds.Recover or ActorCore.Kinds.Discard);
-        Contract.IActorReads reads = new ActorList(store, 1);
+        ActorCore.IActorReads reads = new ActorList(store, 1);
 
         var started = await ingress.SendAsync(scope, new ActorCore.Target.Start(new(actor.Type, "approval")), "create", ActorCore.Kinds.Start);
         Require(started.Outcome == ActorCore.AdmissionOutcome.Accepted, "Start is accepted through public ingress.");
@@ -43,10 +42,10 @@ internal static class ParkOperatorDemo
         Console.WriteLine($"Parked at {parked.Park!.At} with fault {parked.Header.Fault}");
 
         var first = await reads.InboxAsync(scope, reference);
-        Require(first.Items is [{ Id: "approval", State: Contract.DeliveryState.Consumed }] && first.Next is not null,
+        Require(first.Items is [{ Id: "approval", State: ActorCore.DeliveryState.Consumed }] && first.Next is not null,
             "The first public inbox page shows the consumed approval.");
         var second = await reads.InboxAsync(scope, reference, first.Next);
-        Require(second.Items is [{ Id: "arrived", State: Contract.DeliveryState.Arrived }] && second.Next is null,
+        Require(second.Items is [{ Id: "arrived", State: ActorCore.DeliveryState.Arrived }] && second.Next is null,
             "The next page shows the arrival during Park and excludes settled earlier deliveries.");
         var foreign = ContractScopes.Bind("other-tenant");
         Require((await reads.InboxAsync(foreign, reference)).Items.Count == 0 &&
@@ -61,7 +60,7 @@ internal static class ParkOperatorDemo
         var recovering = await ReadOpenResolutionAsync();
         var keptDuringRecovery = await reads.InboxAsync(scope, reference);
         Require(recovering is { Header.Status: ActorCore.ActorStatus.Running, Park.OpenResolution: "recovering" } &&
-            keptDuringRecovery.Items is [{ State: Contract.DeliveryState.Consumed }],
+            keptDuringRecovery.Items is [{ State: ActorCore.DeliveryState.Consumed }],
             $"The open recovery shows its remaining kept deliveries ({recovering?.Header.Status}, {recovering?.Park?.OpenResolution}, " +
             $"{string.Join(", ", keptDuringRecovery.Items.Select(item => $"{item.Kind}/{item.State}"))}).");
         await DriveAsync();
@@ -72,7 +71,7 @@ internal static class ParkOperatorDemo
             (await reads.InboxAsync(scope, reference)).Items.Count == 0,
             "The Park and its kept inbox have cleared.");
         var journal = new List<string>();
-        Contract.PageToken? bookmark = null;
+        ActorCore.PageToken? bookmark = null;
         for (var i = 0; i < 32; i++)
         {
             var page = await reads.TailAsync(scope, reference, bookmark);
@@ -97,7 +96,7 @@ internal static class ParkOperatorDemo
         Require(discard.Outcome == ActorCore.AdmissionOutcome.Accepted, "Public ingress admits the discard command.");
         var discarding = await ReadOpenResolutionAsync();
         Require(discarding is { Header.Status: ActorCore.ActorStatus.Faulted, Park.OpenResolution: "discarding" } &&
-            (await reads.InboxAsync(scope, reference)).Items is [{ Id: "new-approval", State: Contract.DeliveryState.Consumed }],
+            (await reads.InboxAsync(scope, reference)).Items is [{ Id: "new-approval", State: ActorCore.DeliveryState.Consumed }],
             "An open discard is visible with its remaining kept delivery.");
         await DriveAsync();
         Require((await reads.GetAsync(scope, reference)) is { Header.Status: ActorCore.ActorStatus.Faulted, Park: null } &&
@@ -105,9 +104,9 @@ internal static class ParkOperatorDemo
             "Discard clears the retained work and leaves the actor faulted.");
         return 0;
 
-        async Task<Contract.ActorView?> ReadOpenResolutionAsync()
+        async Task<ActorCore.ActorView?> ReadOpenResolutionAsync()
         {
-            Contract.ActorView? view = null;
+            ActorCore.ActorView? view = null;
             for (var pass = 0; pass < 8; pass++)
             {
                 await PassAsync();

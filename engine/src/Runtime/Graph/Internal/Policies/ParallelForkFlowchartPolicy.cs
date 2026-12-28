@@ -3,7 +3,7 @@ using Elsa.Workflows.Runtime.Graph.Models;
 
 namespace Elsa.Workflows.Runtime.Graph.Internal.Policies;
 
-public sealed class ParallelForkFlowchartPolicy : IFlowchartPolicy
+internal sealed class ParallelForkFlowchartPolicy : IFlowchartPolicy
 {
     public string PolicyKind => FlowchartPolicyKinds.ParallelFork;
     public string DisplayName => "Parallel Fork";

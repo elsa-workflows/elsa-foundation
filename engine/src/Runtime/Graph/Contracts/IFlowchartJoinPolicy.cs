@@ -12,7 +12,7 @@ namespace Elsa.Workflows.Runtime.Graph.Contracts;
 /// conformance corpus run the same graphs through both and assert where they agree.
 /// </para>
 /// </summary>
-public interface IFlowchartJoinPolicy : IFlowchartPolicy
+internal interface IFlowchartJoinPolicy : IFlowchartPolicy
 {
     /// <summary>
     /// Whether a completing node emits <see cref="FlowchartArrivalStatus.Dead"/> arrivals on the outbound

@@ -21,7 +21,7 @@ for (const width of [320, 900, 1440]) {
       await expect(control).toBeVisible();
       await expect.poll(() => control.evaluate(element =>
         Number.parseFloat(getComputedStyle(element).getPropertyValue("--studio-control-height"))),
-      { message: `${name}: the shared control height is active` }).toBe(32);
+      { message: `${name}: the shared control height is active` }).toBe(34);
       await expect.poll(() => control.evaluate(element =>
         element.getBoundingClientRect().height + 0.5 - Number.parseFloat(getComputedStyle(element).getPropertyValue("--studio-control-height"))),
       { message: `${name}: rendered height honors the public role` }).toBeGreaterThanOrEqual(0);

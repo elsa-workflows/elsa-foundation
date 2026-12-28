@@ -66,6 +66,13 @@ Elsa__Cluster__Membership__EntityFrameworkCore__ConnectionString="Host=db;Databa
   clustered host without it logs a warning as it starts and still starts; a cluster whose features sign nobody in has
   nothing to share. See [Data Protection key ring](../reference/identity-configuration.md#data-protection-key-ring).
 
+**Workflows while the hosts have different releases.** Hosts can be replaced one by one, forward or back, within one major
+version. A workflow published on a newer host also runs on the older ones, with the activities each host has. Use what a
+release adds (a new activity, or a new input or output of an existing one) only once every host has that release: an older
+host can't run it, so it refuses to start such a workflow, and a run that reaches it is set aside as faulted. Nothing of that
+run is lost. Resume it from its recovery action once every host is upgraded. A new outcome isn't refused: an older host never
+takes it.
+
 **Rolling a new module version out.** Install the new release of an EF module on one host and it reads the new schema
 version, but the version is finalized only once every live host can read it (spec 181). Until then that host writes the
 old version, and a feature that needs the new one answers `409` with code `schema-version-not-finalized`, saying it

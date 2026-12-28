@@ -1,6 +1,5 @@
 using Elsa.Workflows.Engine.Persistence.InMemory.Testing;
 using ActorCore = Elsa.Actors.Core;
-using Contract = Elsa.Workflows.Engine.Core;
 
 namespace Elsa.Workflows.Engine.Simulation;
 
@@ -26,7 +25,7 @@ internal static class FoundationMigrationDispatchChecks
         await using var first = await Owner("migration-first");
         await Pump(first);
 
-        var page = await reads.ListAsync(scope, new Contract.ActorQuery(Status: ActorCore.ActorStatus.Running));
+        var page = await reads.ListAsync(scope, new ActorCore.ActorQuery(Status: ActorCore.ActorStatus.Running));
         var batch = page.Items.Where(view => view.Header.TypeData == "source").Select(view => view.Header.Ref).ToArray();
         await edge.SendAsync(scope, new ActorCore.Target.Ref(plan), "selection", "record-selection", Json.Write(batch));
         await Pump(first);

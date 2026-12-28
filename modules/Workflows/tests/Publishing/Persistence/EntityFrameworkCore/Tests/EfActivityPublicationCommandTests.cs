@@ -448,7 +448,7 @@ public sealed partial class EfActivityPublicationCommandTests : IAsyncLifetime
 
     private static async Task<RuntimeRows> RuntimeRowsAsync(ActivityPublicationScope scope)
     {
-        var template = await scope.Runtime.ExecutableActivityTemplates.AsNoTracking().SingleAsync();
+        var template = Assert.Single(await scope.Runtime.ReadTemplatesAsync());
         var reference = await scope.Runtime.WorkflowExecutableSourceReferences.AsNoTracking().SingleAsync();
         return new(template.IncarnationId, template.Revision, reference.IncarnationId, reference.Revision, template.ContentJson, reference.ContentJson);
     }

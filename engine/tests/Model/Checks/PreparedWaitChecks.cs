@@ -8,7 +8,6 @@ using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Hosting;
 using ActorCore = Elsa.Actors.Core;
-using Contract = Elsa.Workflows.Engine.Core;
 
 namespace Elsa.Workflows.Engine.Model.Checks;
 
@@ -84,7 +83,7 @@ internal static class PreparedWaitChecks
         return 0;
     }
 
-    private static async Task QualifyAsync(IHostedService owner, ActorCore.IIngress ingress, Contract.IActorReads reads,
+    private static async Task QualifyAsync(IHostedService owner, ActorCore.IIngress ingress, ActorCore.IActorReads reads,
         IPreparedRootStartHandoff handoff, IPreparedRootStartHandoff peer, Func<EngineDb> open, CancellationToken token)
     {
         await owner.StartAsync(token);
@@ -181,7 +180,7 @@ internal static class PreparedWaitChecks
             return actor;
         }
 
-        async Task<Contract.ActorView> AwaitAsync(ActorCore.BoundScope scope, ActorCore.ActorRef actor, ActorCore.ActorStatus expected)
+        async Task<ActorCore.ActorView> AwaitAsync(ActorCore.BoundScope scope, ActorCore.ActorRef actor, ActorCore.ActorStatus expected)
         {
             while (true)
             {

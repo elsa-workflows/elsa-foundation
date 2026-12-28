@@ -4,7 +4,7 @@ using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
 namespace Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Configuration;
 
-public sealed class WorkflowExecutableEntityConfiguration : IEntityTypeConfiguration<WorkflowExecutableEntity>
+internal sealed class WorkflowExecutableEntityConfiguration : IEntityTypeConfiguration<WorkflowExecutableEntity>
 {
     public void Configure(EntityTypeBuilder<WorkflowExecutableEntity> b)
     {
@@ -24,7 +24,7 @@ public sealed class WorkflowExecutableEntityConfiguration : IEntityTypeConfigura
         b.HasIndex(x => new { x.ScopeKeyHash, x.ArtifactIdHash, x.ArtifactId }).IsUnique();
     }
 }
-public sealed class WorkflowExecutableCoordinationEntityConfiguration : IEntityTypeConfiguration<WorkflowExecutableCoordinationEntity>
+internal sealed class WorkflowExecutableCoordinationEntityConfiguration : IEntityTypeConfiguration<WorkflowExecutableCoordinationEntity>
 {
     public void Configure(EntityTypeBuilder<WorkflowExecutableCoordinationEntity> b)
     {
@@ -55,7 +55,7 @@ internal sealed class WorkflowExecutableDependencyEntityConfiguration : IEntityT
         b.HasIndex(x => new { x.ScopeKeyHash, x.ChildArtifactIdHash });
     }
 }
-public sealed class WorkflowExecutableRootWriteLeaseEntityConfiguration : IEntityTypeConfiguration<WorkflowExecutableRootWriteLeaseEntity>
+internal sealed class WorkflowExecutableRootWriteLeaseEntityConfiguration : IEntityTypeConfiguration<WorkflowExecutableRootWriteLeaseEntity>
 {
     public void Configure(EntityTypeBuilder<WorkflowExecutableRootWriteLeaseEntity> b)
     {
@@ -75,7 +75,7 @@ public sealed class WorkflowExecutableRootWriteLeaseEntityConfiguration : IEntit
         b.HasIndex(x => new { x.ScopeKeyHash, x.ArtifactIdHash, x.ArtifactId, x.ExpiresAtUtcTicks });
     }
 }
-public sealed class ExecutableActivityTemplateEntityConfiguration : IEntityTypeConfiguration<ExecutableActivityTemplateEntity>
+internal sealed class ExecutableActivityTemplateEntityConfiguration : IEntityTypeConfiguration<ExecutableActivityTemplateEntity>
 {
     public void Configure(EntityTypeBuilder<ExecutableActivityTemplateEntity> b)
     {
@@ -97,7 +97,7 @@ public sealed class ExecutableActivityTemplateEntityConfiguration : IEntityTypeC
         b.HasIndex(x => new { x.ScopeKeyHash, x.TemplateHashHash, x.TemplateHash });
     }
 }
-public sealed class ExecutableActivityTemplateHashClaimEntityConfiguration : IEntityTypeConfiguration<ExecutableActivityTemplateHashClaimEntity>
+internal sealed class ExecutableActivityTemplateHashClaimEntityConfiguration : IEntityTypeConfiguration<ExecutableActivityTemplateHashClaimEntity>
 {
     public void Configure(EntityTypeBuilder<ExecutableActivityTemplateHashClaimEntity> b)
     {
@@ -116,7 +116,7 @@ public sealed class ExecutableActivityTemplateHashClaimEntityConfiguration : IEn
         b.HasIndex(x => new { x.ScopeKeyHash, x.TemplateHashHash, x.TemplateHash }).IsUnique();
     }
 }
-public sealed class WorkflowExecutableSourceReferenceEntityConfiguration : IEntityTypeConfiguration<WorkflowExecutableSourceReferenceEntity>
+internal sealed class WorkflowExecutableSourceReferenceEntityConfiguration : IEntityTypeConfiguration<WorkflowExecutableSourceReferenceEntity>
 {
     public void Configure(EntityTypeBuilder<WorkflowExecutableSourceReferenceEntity> b)
     {

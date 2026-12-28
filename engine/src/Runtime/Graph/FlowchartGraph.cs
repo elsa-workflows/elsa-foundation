@@ -1,7 +1,7 @@
 using Elsa.Workflows.Runtime.Graph.Exceptions;
 using Elsa.Workflows.Runtime.Graph.Models;
 
-namespace Elsa.Workflows.Runtime.Graph.Internal;
+namespace Elsa.Workflows.Runtime.Graph;
 
 public sealed class FlowchartGraph
 {
@@ -62,8 +62,8 @@ public sealed class FlowchartGraph
             StringComparer.Ordinal);
     }
 
-    public IReadOnlyList<FlowchartNode> Children { get; }
-    public IReadOnlyCollection<FlowchartConnection> Connections => _connections;
+    internal IReadOnlyList<FlowchartNode> Children { get; }
+    internal IReadOnlyCollection<FlowchartConnection> Connections => _connections;
 
     /// <summary>
     /// Builds and validates the graph of one container.
@@ -111,7 +111,7 @@ public sealed class FlowchartGraph
     /// begins at the trigger on every pass. This is per run; <see cref="SelectStartNode"/> stays the static
     /// fallback that loop-edge classification uses.
     /// </summary>
-    public FlowchartNode? SelectEntryNode(string? triggerNodeId) =>
+    internal FlowchartNode? SelectEntryNode(string? triggerNodeId) =>
         triggerNodeId is not null && _nodesById.TryGetValue(triggerNodeId, out var triggerNode)
             ? triggerNode
             : SelectStartNode();
@@ -136,7 +136,7 @@ public sealed class FlowchartGraph
         return isStartNode || !_inboundByTarget.ContainsKey(triggerNodeId) ? triggerNode : null;
     }
 
-    public FlowchartNode GetRequiredNode(string executableNodeId)
+    internal FlowchartNode GetRequiredNode(string executableNodeId)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(executableNodeId);
 
@@ -151,7 +151,7 @@ public sealed class FlowchartGraph
     /// precomputed <c>source node id → outbound connections</c> index, then filtering to the matching outcome
     /// ports. Order is the connection declaration order, which the index preserves.
     /// </summary>
-    public IReadOnlyCollection<FlowchartConnection> SelectOutboundConnections(string sourceNodeId, IReadOnlyCollection<string> outcomeNames)
+    internal IReadOnlyCollection<FlowchartConnection> SelectOutboundConnections(string sourceNodeId, IReadOnlyCollection<string> outcomeNames)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(sourceNodeId);
         ArgumentNullException.ThrowIfNull(outcomeNames);
@@ -174,7 +174,7 @@ public sealed class FlowchartGraph
     /// completion take"; this answers "which edges exist", which is what routing the <em>untaken</em> half of a
     /// completion needs.
     /// </summary>
-    public IReadOnlyCollection<FlowchartConnection> GetOutboundConnections(string sourceNodeId)
+    internal IReadOnlyCollection<FlowchartConnection> GetOutboundConnections(string sourceNodeId)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(sourceNodeId);
         return _outboundBySource.TryGetValue(sourceNodeId, out var outbound)
@@ -182,7 +182,7 @@ public sealed class FlowchartGraph
             : [];
     }
 
-    public IReadOnlyCollection<FlowchartConnection> GetInboundConnections(string targetNodeId)
+    internal IReadOnlyCollection<FlowchartConnection> GetInboundConnections(string targetNodeId)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(targetNodeId);
         return _inboundByTarget.TryGetValue(targetNodeId, out var inbound)
@@ -194,12 +194,12 @@ public sealed class FlowchartGraph
     /// The connections a join at <paramref name="targetNodeId"/> waits for: every inbound one but the loop-closing ones,
     /// which begin a pass of their own.
     /// </summary>
-    public IReadOnlyCollection<FlowchartConnection> GetForwardInboundConnections(string targetNodeId) =>
+    internal IReadOnlyCollection<FlowchartConnection> GetForwardInboundConnections(string targetNodeId) =>
         GetInboundConnections(targetNodeId)
             .Where(connection => !IsBackwardEdge(connection.Source.NodeId, connection.Target.NodeId))
             .ToArray();
 
-    public FlowchartConnection? FindConnection(string sourceNodeId, string targetNodeId, string? sourcePort = null)
+    internal FlowchartConnection? FindConnection(string sourceNodeId, string targetNodeId, string? sourcePort = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(sourceNodeId);
         ArgumentException.ThrowIfNullOrWhiteSpace(targetNodeId);
@@ -211,25 +211,25 @@ public sealed class FlowchartGraph
             (normalizedPort is null || StringComparer.Ordinal.Equals(connection.Source.Port, normalizedPort)));
     }
 
-    public FlowchartConnection? FindConnectionById(string connectionId)
+    internal FlowchartConnection? FindConnectionById(string connectionId)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(connectionId);
         return _connections.FirstOrDefault(connection => StringComparer.Ordinal.Equals(GetConnectionId(connection), connectionId));
     }
 
-    public string GetConnectionId(FlowchartConnection connection)
+    internal string GetConnectionId(FlowchartConnection connection)
     {
         ArgumentNullException.ThrowIfNull(connection);
         return connection.GetId();
     }
 
-    public FlowchartNodeMetadata GetNodeMetadata(string nodeId)
+    internal FlowchartNodeMetadata GetNodeMetadata(string nodeId)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(nodeId);
         return _nodeMetadata.TryGetValue(nodeId, out var metadata) ? metadata : new FlowchartNodeMetadata();
     }
 
-    public FlowchartConnectionMetadata GetConnectionMetadata(string connectionId)
+    internal FlowchartConnectionMetadata GetConnectionMetadata(string connectionId)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(connectionId);
         return _connectionMetadata.TryGetValue(connectionId, out var metadata) ? metadata : new FlowchartConnectionMetadata();
@@ -242,7 +242,7 @@ public sealed class FlowchartGraph
     /// two nodes in the same loop", not "can a token still get there". Use it only where a cyclic answer is
     /// what is wanted; the join predicate uses <see cref="CanReachForward"/>.
     /// </summary>
-    public bool CanReach(string sourceNodeId, string targetNodeId) =>
+    internal bool CanReach(string sourceNodeId, string targetNodeId) =>
         CanReach(sourceNodeId, targetNodeId, forwardOnly: false);
 
     /// <summary>
@@ -253,7 +253,7 @@ public sealed class FlowchartGraph
     /// <paramref name="sourceNodeId"/> still arrive at <paramref name="targetNodeId"/> <em>within this
     /// iteration</em> — instead of collapsing to "both are somewhere in the same loop".
     /// </summary>
-    public bool CanReachForward(string sourceNodeId, string targetNodeId) =>
+    internal bool CanReachForward(string sourceNodeId, string targetNodeId) =>
         CanReach(sourceNodeId, targetNodeId, forwardOnly: true);
 
     private bool CanReach(string sourceNodeId, string targetNodeId, bool forwardOnly)
@@ -293,10 +293,38 @@ public sealed class FlowchartGraph
     }
 
     /// <summary>
+    /// Refuses a join inside or behind a loop that a branch reaches without passing the loop's head. Every pass has its own
+    /// scope, so the join would never pair that branch's arrival with one of a later pass. A loop whose head nothing else
+    /// leads into has no way around it.
+    /// </summary>
+    public void ValidateLoopJoins()
+    {
+        foreach (var loop in Connections
+                     .Where(connection => IsBackwardEdge(connection.Source.NodeId, connection.Target.NodeId))
+                     .DistinctBy(connection => connection.Target.NodeId, StringComparer.Ordinal))
+        {
+            var head = loop.Target.NodeId;
+            if (GetForwardInboundConnections(head).Count == 0)
+                continue;
+
+            var join = Connections
+                .Select(connection => connection.Target.NodeId)
+                .FirstOrDefault(node =>
+                    !StringComparer.Ordinal.Equals(node, head) &&
+                    GetForwardInboundConnections(node).Count > 1 &&
+                    CanReachForward(head, node) &&
+                    CanBeReachedAround(node, head));
+            if (join is not null)
+                throw new FlowchartExecutionException(
+                    $"Flowchart node '{join}' joins the loop that '{loop.Source.NodeId}' closes at '{head}' with a branch that does not pass '{head}'. Its arrivals would belong to different passes of the loop.");
+        }
+    }
+
+    /// <summary>
     /// Whether some way forward from an entry of the graph to <paramref name="nodeId"/> does not pass
     /// <paramref name="avoidedNodeId"/>.
     /// </summary>
-    public bool CanBeReachedAround(string nodeId, string avoidedNodeId)
+    internal bool CanBeReachedAround(string nodeId, string avoidedNodeId)
     {
         var visited = new HashSet<string>(StringComparer.Ordinal) { avoidedNodeId };
         var pending = new Stack<string>([nodeId]);
@@ -324,7 +352,7 @@ public sealed class FlowchartGraph
     /// depth-first back-edge set, so it marks exactly the loop-closing edge of each cycle — never a
     /// forward/cross edge — and is a deterministic function of the node/connection/start-node sets.
     /// </summary>
-    public bool IsBackwardEdge(string sourceNodeId, string targetNodeId)
+    internal bool IsBackwardEdge(string sourceNodeId, string targetNodeId)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(sourceNodeId);
         ArgumentException.ThrowIfNullOrWhiteSpace(targetNodeId);

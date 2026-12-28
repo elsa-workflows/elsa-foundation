@@ -12,7 +12,7 @@ namespace Elsa.Workflows.Runtime.Http.Routes;
 /// The shell may run without a store for standalone triggers; it then has no routes. Request intake reads the
 /// reservation again, so a change of response mode or source access needs no new route.
 /// </remarks>
-public sealed class HttpEndpointRoutesResolver(
+internal sealed class HttpEndpointRoutesResolver(
     IRuntimeIngressReservationReader? reservations = null,
     IPersistenceAccessContextAccessor? access = null) : IHttpEndpointRoutesResolver
 {

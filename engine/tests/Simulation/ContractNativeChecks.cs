@@ -1,7 +1,6 @@
 using Elsa.Workflows.Engine.Persistence.InMemory.Testing;
 using Elsa.Workflows.Engine.Model;
 using ActorCore = Elsa.Actors.Core;
-using Contract = Elsa.Workflows.Engine.Core;
 using Models = Elsa.Workflows.Engine.Core;
 using PublicWorkflow = Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor;
 using PublicRuntime = Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowRuntime;
@@ -38,7 +37,7 @@ internal static class ContractNativeChecks
         var store = new InMemoryStore(1, () => now);
         var scope = ContractScopes.Bind("acme");
         ActorCore.IIngress ingress = new InMemoryIngress(store, new Requests("native-contract"), "native-contract");
-        Contract.IActorReads reads = new ActorList(store, 32);
+        ActorCore.IActorReads reads = new ActorList(store, 32);
         var runtime = new PublicRuntime(ingress, reads);
         var registry = new WorkflowRegistry()
             .Add(Wf.Workflow("nested", Wf.Set("nested-output", "output", "child value")))
@@ -256,7 +255,7 @@ internal static class ContractNativeChecks
         var registry = new WorkflowRegistry().Add(Wf.Workflow("timer", TestWf.Sequence("sequence",
             TestWf.Delay("delay", 100), Wf.Set("finished-delay", "result", "continued"))));
         var model = new NativeExecutionModel(registry, new NativeOptions());
-        Contract.IActorReads reads = new ActorList(store, 10);
+        ActorCore.IActorReads reads = new ActorList(store, 10);
         var timerOffers = 0;
         var worker = new Worker("native-recovery", 0, store, new ActorAdapter(store, new PublicWorkflow([model])),
             new WorkerOptions
@@ -770,7 +769,7 @@ internal static class ContractNativeChecks
         var store = new InMemoryStore(1, () => now);
         var scope = ContractScopes.Bind("acme");
         ActorCore.IIngress ingress = new InMemoryIngress(store, new Requests("native-job-restore"), "native-job-restore");
-        Contract.IActorReads reads = new ActorList(store, 16);
+        ActorCore.IActorReads reads = new ActorList(store, 16);
         var runtime = new PublicRuntime(ingress, reads);
         var model = new NativeExecutionModel(new WorkflowRegistry().Add(Wf.Workflow("job",
             TestWf.Parallel("parallel", null, TestWf.Call("lookup", "pricing"), Wf.Set("first", "a", 1),

@@ -4,7 +4,7 @@ using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
 namespace Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Configuration;
 
-public sealed class RuntimePostCommitOutboxEntityConfiguration : IEntityTypeConfiguration<RuntimePostCommitOutboxEntity>
+internal sealed class RuntimePostCommitOutboxEntityConfiguration : IEntityTypeConfiguration<RuntimePostCommitOutboxEntity>
 {
     public void Configure(EntityTypeBuilder<RuntimePostCommitOutboxEntity> b)
     {

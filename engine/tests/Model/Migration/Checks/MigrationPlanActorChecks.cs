@@ -4,7 +4,6 @@ using Elsa.Workflows.Engine.Persistence.InMemory.Testing;
 using Elsa.Workflows.Engine.Model;
 using Elsa.Workflows.Engine.Model.WorkflowActors;
 using ActorCore = Elsa.Actors.Core;
-using Contract = Elsa.Workflows.Engine.Core;
 using Models = Elsa.Workflows.Engine.Core;
 using PublicRuntime = Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowRuntime;
 using PublicWorkflow = Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor;
@@ -56,7 +55,7 @@ internal static class MigrationPlanActorChecks
             (await reads.TailAsync(scope, actualMinimal)).Items.All(entry => MigrationPlanJournal.Read(entry.Entry) is not MigrationPlanJournal.Created) &&
             (await reads.TailAsync(scope, actualEphemeral)).Items.All(entry => MigrationPlanJournal.Read(entry.Entry) is not MigrationPlanJournal.Created),
             "the creator turn rejects contradictory foundation history and ephemeral settings");
-        var query = new Contract.ActorQuery(PublicWorkflow.ActorType, ActorCore.ActorStatus.Running,
+        var query = new ActorCore.ActorQuery(PublicWorkflow.ActorType, ActorCore.ActorStatus.Running,
             new Dictionary<string, string> { ["definition"] = "source" });
         var firstPage = await runtime.ListAsync(scope, query);
         var first = firstPage.Items.Single().Header.Ref;

@@ -14,7 +14,7 @@ internal static partial class NativeExecutableMapper
 
     /// <summary>
     /// Why this host cannot run the installed activity a Test Run selected; null when it can, and for every other executable.
-    /// A workflow may run on a newer compatible version. A test answers for the exact version it names, so no other runs.
+    /// A workflow may run on another compatible version. A test answers for the exact version it names, so no other runs.
     /// </summary>
     internal static string? InstalledActivityTestRefusal(WorkflowExecutable executable, Elsa.Activities.IActivityRegistry registry)
     {

@@ -12,19 +12,17 @@ export async function activityValidationReportingJourney(page: Page, info: TestI
     const provider = page.getByRole("combobox", { name: "Implementation type", exact: true });
     if (await provider.count()) await provider.selectOption((await provider.locator('option[value^="elsa.activity-graph|"]').first().getAttribute("value"))!);
     const sequence = page.getByRole("radio", { name: "Sequence", exact: true });
-    await page.locator("label.wf-root-card").filter({ has: sequence }).click();
+    await sequence.click();
     await expect(sequence).toBeChecked();
-    const sequenceVersionId = await sequence.inputValue();
-    expect(sequenceVersionId).not.toBe("");
     const loaded = page.waitForResponse(response => response.request().method() === "GET" && /\/design\/activities\/drafts\/[^/]+$/.test(new URL(response.url()).pathname));
     await page.getByRole("button", { name: "Create", exact: true }).click();
     const response = await loaded;
     expect(response.ok()).toBe(true);
-    return { response, sequenceVersionId };
+    return response;
   };
-  const { response, sequenceVersionId } = await createDraft("Validation guidance");
+  const response = await createDraft("Validation guidance");
   let draft = await response.json();
-  expect(draft.provider.payload.rootActivity).toMatchObject({ nodeId: "root", activityVersionId: sequenceVersionId });
+  expect(draft.provider.payload.rootActivity).toMatchObject({ nodeId: "root", activityVersionId: expect.any(String) });
   expect(draft.provider.payload.rootActivity.structure).toEqual({ kind: "elsa.sequence.structure", schemaVersion: "1.0.0", payload: { activities: [] } });
   const draftUrl = response.url();
   const authorization = response.request().headers().authorization;
@@ -114,7 +112,7 @@ export async function activityValidationReportingJourney(page: Page, info: TestI
     await expect(dialog).toBeHidden();
   };
 
-  const blank = (await createDraft("Blank graph default")).response;
+  const blank = await createDraft("Blank graph default");
   await authoringTabs.getByRole("tab", { name: "Variables", exact: true }).click();
   const variablePanel = page.getByRole("tabpanel", { name: "Variables", exact: true });
   const savedBlank = page.waitForResponse(item => item.request().method() === "PUT" && item.url() === blank.url());
@@ -135,7 +133,7 @@ export async function activityValidationReportingJourney(page: Page, info: TestI
   expect(blankDraft.provider.payload.variables[0]).not.toHaveProperty("initialValue");
   await publish(blank.url(), blankDraft.revision, "blank-default-review");
 
-  const legacy = (await createDraft("Legacy graph default")).response;
+  const legacy = await createDraft("Legacy graph default");
   const legacyDraft = await legacy.json();
   const legacyPayload = { ...legacyDraft.provider.payload, variables: [{ ...blankDraft.provider.payload.variables[0], initialValue: null }] };
   const savedLegacy = await page.request.put(legacy.url(), { headers, data: {

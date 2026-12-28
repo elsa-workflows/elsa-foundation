@@ -4,7 +4,7 @@ using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
 namespace Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Configuration;
 
-public sealed class WorkflowTriggerBindingEntityConfiguration : IEntityTypeConfiguration<WorkflowTriggerBindingEntity>
+internal sealed class WorkflowTriggerBindingEntityConfiguration : IEntityTypeConfiguration<WorkflowTriggerBindingEntity>
 {
     public void Configure(EntityTypeBuilder<WorkflowTriggerBindingEntity> b)
     {
@@ -45,7 +45,7 @@ public sealed class WorkflowTriggerBindingEntityConfiguration : IEntityTypeConfi
     }
 }
 
-public sealed class WorkflowTriggerBindingProjectionStateEntityConfiguration : IEntityTypeConfiguration<WorkflowTriggerBindingProjectionStateEntity>
+internal sealed class WorkflowTriggerBindingProjectionStateEntityConfiguration : IEntityTypeConfiguration<WorkflowTriggerBindingProjectionStateEntity>
 {
     public void Configure(EntityTypeBuilder<WorkflowTriggerBindingProjectionStateEntity> b)
     {

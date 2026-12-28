@@ -2,7 +2,7 @@ using System.Text.Json.Serialization;
 
 namespace Elsa.Workflows.Runtime.Graph.Models;
 
-public sealed record FlowchartPolicyCommand
+internal sealed record FlowchartPolicyCommand
 {
     [JsonConstructor]
     public FlowchartPolicyCommand(
@@ -75,7 +75,7 @@ public sealed record FlowchartPolicyCommand
     public override int GetHashCode() => Value.GetHashCode();
 }
 
-public enum FlowchartPolicyCommandKind
+internal enum FlowchartPolicyCommandKind
 {
     CreateScope,
     CreateExecutionPath,

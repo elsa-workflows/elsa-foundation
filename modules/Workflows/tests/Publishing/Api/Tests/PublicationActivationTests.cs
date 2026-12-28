@@ -1,3 +1,4 @@
+using Elsa.Workflows.Publishing.Testing;
 using Elsa.Workflows.Design.Tests.Infrastructure;
 using Elsa.Workflows.Publishing.Api.Tests.Support;
 using Elsa.Workflows.Publishing.Api.Handlers;
@@ -454,7 +455,7 @@ public sealed class PublicationActivationTests
             _authority,
             ActivationSwitchDecoration.Create(_authority, _references, new FakeTimeProvider(_now)),
             _references,
-            TestRootWriteLeases.Create(_executables),
+            RuntimeDefaults.RootWriteLeases(_executables),
             new FakeTimeProvider(_now),
             indexer ?? new NoopTriggerIndexer(),
             new NoopTriggerBindingStore());

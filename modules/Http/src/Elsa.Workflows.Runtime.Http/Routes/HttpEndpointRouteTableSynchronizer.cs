@@ -6,7 +6,7 @@ using Microsoft.Extensions.DependencyInjection;
 namespace Elsa.Workflows.Runtime.Http.Routes;
 
 /// <inheritdoc />
-public sealed class HttpEndpointRouteTableSynchronizer(IRouteTable routeTable, IServiceScopeFactory scopeFactory) : IHttpEndpointRouteTableSynchronizer, IDisposable
+internal sealed class HttpEndpointRouteTableSynchronizer(IRouteTable routeTable, IServiceScopeFactory scopeFactory) : IHttpEndpointRouteTableSynchronizer, IDisposable
 {
     private readonly SemaphoreSlim _gate = new(1, 1);
 

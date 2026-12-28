@@ -121,7 +121,7 @@ test("deleting the chosen workflows leaves the keyboard in the list", async ({ p
   await page.getByRole("group", { name: "Selected workflows" }).getByRole("button", { name: "Delete" }).click();
   await page.getByRole("alertdialog").or(page.getByRole("dialog")).getByRole("button", { name: "Delete" }).click();
   await expect(row(page, "Collect overdue payment")).toHaveCount(0);
-  await expect(page.getByRole("group", { name: "Workflow definitions", exact: true })).toBeFocused();
+  await expect(page.getByRole("tabpanel", { name: "All", exact: true })).toBeFocused();
 });
 
 test("bulk edits name the workflows they change and keep mixed outcomes visible", async ({ page }) => {

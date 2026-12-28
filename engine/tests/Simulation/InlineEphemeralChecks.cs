@@ -1,6 +1,5 @@
 using Elsa.Workflows.Engine.Persistence.InMemory.Testing;
 using ActorCore = Elsa.Actors.Core;
-using Contract = Elsa.Workflows.Engine.Core;
 
 namespace Elsa.Workflows.Engine.Simulation;
 
@@ -55,7 +54,7 @@ internal static class InlineEphemeralChecks
             var worker = MakeOwner("inline-owner");
             await using var owner = (await new DurableHost([worker]).ActivateAsync(0))!;
             ActorCore.IIngress ingress = new InMemoryIngress(store, requests, "inline-owner", inlineOwner: worker);
-            Contract.IActorReads reads = new ActorList(store, 5);
+            ActorCore.IActorReads reads = new ActorList(store, 5);
 
             var recipe = shape is "lost-before" or "lost-after" ? "child" :
                 shape == "handover" ? "promote" :

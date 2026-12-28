@@ -8,7 +8,7 @@ namespace Elsa.Workflows.Runtime.Services.Executables;
 /// <summary>
 /// Bounded cache state shared by scoped executable-store adapters in one application process.
 /// </summary>
-public sealed class WorkflowExecutableCache
+internal sealed class WorkflowExecutableCache
 {
     private readonly int _capacity;
     private readonly ConcurrentDictionary<CacheKey, LoadOperation> _inFlight = new();

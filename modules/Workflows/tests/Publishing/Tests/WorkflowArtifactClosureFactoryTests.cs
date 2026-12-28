@@ -1,8 +1,11 @@
+using Elsa.Workflows.Runtime.Core.Contracts;
+using Microsoft.Extensions.DependencyInjection;
+using Elsa.Serialization.Core;
+using Elsa.Workflows.Publishing.Testing;
 using Elsa.Serialization.Testing;
 using Elsa.Workflows.Publishing.Core.Contracts;
 using Elsa.Workflows.Publishing.Exceptions;
 using Elsa.Workflows.Runtime.Core.Models;
-using Elsa.Workflows.Runtime.Services.Executables;
 using Xunit;
 
 namespace Elsa.Workflows.Publishing.Tests;
@@ -32,7 +35,8 @@ public sealed class WorkflowArtifactClosureFactoryTests
         var parentReference = await fixture.PublishThroughProductionAsync(parent);
 
         var closure = await fixture.CreateFactory().CreateAsync(parentReference.DefinitionVersionId);
-        var serializer = new WorkflowArtifactClosureSerializer(SerializationServices.PayloadSerializer());
+        var serializer = RuntimeDefaults.Resolve<IWorkflowArtifactClosureSerializer>(services =>
+            services.AddSingleton<IPayloadSerializer>(SerializationServices.PayloadSerializer()));
 
         var portable = serializer.Deserialize(serializer.Serialize(closure));
         Assert.NotNull(portable);

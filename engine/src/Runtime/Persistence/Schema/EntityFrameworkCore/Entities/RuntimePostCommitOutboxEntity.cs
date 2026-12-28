@@ -1,7 +1,7 @@
 namespace Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities;
 
 /// <summary>Relational envelope and delivery projections for one durable post-commit outbox item.</summary>
-public sealed class RuntimePostCommitOutboxEntity
+internal sealed class RuntimePostCommitOutboxEntity
 {
     public string Id { get; set; } = null!;
     public string ScopeKey { get; set; } = null!;

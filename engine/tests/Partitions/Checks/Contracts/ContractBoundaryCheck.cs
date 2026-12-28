@@ -33,7 +33,20 @@ internal static class ContractBoundaryCheck
         if (typeof(IIngress).Assembly != foundation || typeof(BoundScope).Assembly != foundation)
             faults.Add("Ingress and its trusted scope must live with actor identity");
         CheckScope(typeof(IIngress), faults);
-        CheckScope(typeof(IActorReads), faults);
+        Type[] actorReads =
+        [
+            typeof(IActorReads), typeof(IActorParkInboxReads), typeof(IActorCommittedStateReads),
+            typeof(IActorCommittedRetirementReads), typeof(IActorSequencedJournalReads), typeof(IActorRetentionPolicies)
+        ];
+        foreach (var contract in actorReads)
+        {
+            if (contract.Assembly != foundation)
+                faults.Add($"{contract.Name} must live with actor identity");
+            CheckScope(contract, faults);
+        }
+        if (typeof(IActorTerminalOutputReads).Assembly != model || typeof(ActorTerminalOutput).Assembly != model ||
+            typeof(IActorPlaybackReads).Assembly != model || typeof(IActorRecordedValues).Assembly != model)
+            faults.Add("Named terminal outputs, playback and recorded values must stay in the workflow engine");
         CheckModelTenant(faults);
         if (typeof(IActorTurn).GetMethod(nameof(ITurn.RecordValue)) is not null ||
             typeof(ITurn).GetMethod(nameof(ITurn.RecordValue))?.IsAbstract != true)

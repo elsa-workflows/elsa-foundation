@@ -255,6 +255,34 @@ public sealed class MappedRunTests
         Assert.Equal(expectedName, turn.Output?["observed"]?["name"]?.GetValue<string>());
     }
 
+    [Theory]
+    [InlineData("Receipt", null, true)]
+    [InlineData("$result", "receipt", true)]
+    [InlineData("$result", "customer", false)]
+    [InlineData("Customer", "receipt", false)]
+    public void An_older_class_is_refused_where_the_workflow_reads_an_output_that_it_lacks(string projection, string? member, bool isRefused)
+    {
+        const string key = "Acme.Contact";
+        const string consumer = Activities.ActivityRegistry.CatalogConsumer;
+        var older = new Activities.ActivityDescriptor(key, "1.0.0", Activities.ActivityKind.Leaf, [], [new("Customer", "Object", "customer")],
+            ["Done"], [], null, false, Activities.SideEffectProfile.External, false, false, null, new("Contact")) { Result = new("Object") };
+        var payload = JsonSerializer.SerializeToElement(older with { Version = "1.1.0" }, JsonBaseline.Options);
+        var contract = new ActivityContract(key, "1.1.0", consumer, payload, [], new(new ValueTypeDescriptor("Object"), true, ActivityValuePolicy.Default,
+            [new("Customer", "customer", new ValueTypeDescriptor("Object"), true, ActivityValuePolicy.Default),
+             new("Receipt", "receipt", new ValueTypeDescriptor("Object"), true, ActivityValuePolicy.Default)]), ["Done"], new(consumer, key));
+        var leaf = new ExecutableNode("contact", "contact", key, "1.1.0", consumer, payload,
+            new Dictionary<string, RuntimeInputBinding>(), new Dictionary<string, string>(), activityContract: contract);
+        var read = member is null ? Result("Value", "contact", projection) : ResultMember("Value", "contact", projection, member);
+        var registry = new EngineActivityRegistry([.. FixtureActivityRegistry(EngineHostCapabilities.All).All, new(older, _ => new ContactResultLeaf())], [], InstalledServices());
+
+        var error = Record.Exception(() => NativeExecutableMapper.Map(Executable(Sequence("root", leaf, SetOutput("store", "observed", read))),
+            EngineHostCapabilities.All, null, activityRegistry: registry));
+
+        Assert.Equal(isRefused, error is not null);
+        Assert.Equal(isRefused ? "Acme.Contact 1.0.0 has no output 'Receipt', which the workflow reads. Install a later version." : null,
+            (error as NativeMappingRefusedException)?.Reason);
+    }
+
     private sealed class ContactResultLeaf : Activities.Activity<JsonElement>
     {
         protected override ValueTask<Activities.ActivityTransition> ExecuteAsync(Activities.ActivityExecutionContext context) =>
@@ -336,6 +364,59 @@ public sealed class MappedRunTests
 
         Assert.Equal(Contract.ActorStatus.Finished, turn.Status);
         Assert.Equal(1, calls);
+    }
+
+    /// <summary>A refusal that another host doesn't share must not stop this one from starting.</summary>
+    [Theory]
+    [InlineData("1.0.0", false)]
+    [InlineData("1.0.1", true)]
+    public void What_an_older_host_refuses_is_for_a_host_with_the_later_release(string pinned, bool isForOtherHost)
+    {
+        var installed = new Activities.ActivityDescriptor("Acme.Notify", "1.0.0", Activities.ActivityKind.Leaf, [], [], ["Done"], [], null, false,
+            Activities.SideEffectProfile.ReplaySafe, false, false, null, new("Notify"));
+        var registry = new Activities.ActivityRegistry([new(installed, _ => new NotifyLeaf())]);
+        var executable = Executable(Node("notify", "Acme.Notify", captures: [Capture("$result", "missing")], version: pinned, displayName: "Notify"));
+
+        var refusal = Assert.Throws<NativeMappingRefusedException>(() =>
+            NativeExecutableMapper.Map(executable, EngineHostCapabilities.All, null, activityRegistry: registry));
+
+        Assert.Equal((isForOtherHost, "Notify"), (refusal.IsRegistrationRefusal, refusal.DisplayName));
+    }
+
+    /// <summary>During an upgrade, a run and its jobs go from a newer host to an older one with the inputs that the newer one saved.</summary>
+    [Fact]
+    public async Task An_older_host_runs_a_job_of_a_newer_host_without_the_input_that_it_lacks()
+    {
+        const string key = "Acme.Notify";
+        const string consumer = Activities.ActivityRegistry.CatalogConsumer;
+        var newer = new Activities.ActivityDescriptor(key, "1.1.0", Activities.ActivityKind.Leaf, [new("priority", "Int32", false) { IsNullable = true }], [],
+            ["Done", "Sent"], [], null, false, Activities.SideEffectProfile.External, false, false, new(null, 0, null), new("Notify"));
+        var payload = JsonSerializer.SerializeToElement(newer, JsonBaseline.Options);
+        var contract = new ActivityContract(key, newer.Version, consumer, payload,
+            [new("priority", "Priority", new ValueTypeDescriptor("Int32"), false, true, true, JsonSerializer.SerializeToElement(3), ActivityValuePolicy.Default)],
+            new(new("Unit"), false, ActivityValuePolicy.Default, []), newer.Outcomes, new(consumer, key));
+        var executable = Executable(new ExecutableNode("notify", "notify", key, newer.Version, consumer, payload,
+            new Dictionary<string, RuntimeInputBinding> { ["priority"] = Literal("priority", 3, "Int32") }, new Dictionary<string, string>(), activityContract: contract));
+        Native.Workflow MapOn(Activities.ActivityDescriptor installed) => NativeExecutableMapper.Map(executable, EngineHostCapabilities.All, null,
+            activityRegistry: new Activities.ActivityRegistry([new(installed, _ => new NotifyLeaf())]));
+        var onNewer = MapOn(newer);
+        var onOlder = MapOn(newer with { Version = "1.0.0", Inputs = [], Outcomes = ["Sent"] });
+        var run = await NativeTurn.StartAsync(onNewer, new FixtureNativeOptions());
+        var recipe = Assert.Single(run.Native.Waits).Value.Job!;
+        Assert.Contains("priority", recipe.Arguments, StringComparison.Ordinal);
+        using var services = new ServiceCollection().BuildServiceProvider();
+        var invoker = new RegisteredLeafInvocation();
+        var olderHost = new Native.NativeExecutionModel(new Native.WorkflowRegistry().Add(onOlder), new FixtureNativeOptions
+        {
+            RunRegisteredLeaf = (call, token) => invoker.RunAsync(services, call, token)
+        });
+
+        var result = Assert.IsType<Native.BackgroundResult>(await olderHost.ExecuteJobAsync(
+            new BackgroundJob(run.Instance.Ref, recipe.Key, recipe.Arguments), CancellationToken.None));
+
+        Assert.Equal(("Sent", null), (result.Outcome, result.Fault));
+        // A step that waits for a retry goes on only on the workflow that it was saved for.
+        Assert.True(JsonNode.DeepEquals(Native.NativeRecoveryMaterial.Describe(onNewer), Native.NativeRecoveryMaterial.Describe(onOlder)));
     }
 
     private sealed class NotifyLeaf : Activities.IActivity

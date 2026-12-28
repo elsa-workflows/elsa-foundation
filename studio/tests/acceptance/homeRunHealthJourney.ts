@@ -61,7 +61,7 @@ export async function homeRunHealthJourney(page: Page, info: TestInfo, capture: 
   await page.getByRole("button", { name: "Edit home", exact: true }).click();
   await page.getByRole("button", { name: "Add widget", exact: true }).first().click();
   const picker = page.getByRole("dialog", { name: "Add widget", exact: true });
-  await picker.getByRole("textbox", { name: "Search widgets", exact: true }).fill("Workflow run health");
+  await picker.getByRole("searchbox", { name: "Search widgets", exact: true }).fill("Workflow run health");
   const added = page.waitForResponse(response => response.request().method() === "PUT" && /\/_elsa\/studio\/home-layout$/.test(response.url()));
   await picker.getByRole("button", { name: "Workflow run health", exact: true }).click();
   expect((await added).ok()).toBe(true);

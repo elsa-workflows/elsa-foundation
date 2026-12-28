@@ -2,7 +2,6 @@ using Elsa.Workflows.Engine.Persistence.InMemory.Testing;
 using Elsa.Workflows.Engine.Partitions;
 using Elsa.Workflows.Engine.Model.WorkflowActors;
 using ActorCore = Elsa.Actors.Core;
-using Contract = Elsa.Workflows.Engine.Core;
 
 namespace Elsa.Workflows.Engine.Model.Migration;
 
@@ -147,7 +146,7 @@ internal static class MigrationPlanDispatchChecks
         async Task<List<string>> ReadJournalAsync()
         {
             var records = new List<string>();
-            Contract.PageToken? next = null;
+            ActorCore.PageToken? next = null;
             do
             {
                 var page = await reads.TailAsync(scope, plan, next, stop);
@@ -194,7 +193,7 @@ internal static class MigrationPlanDispatchChecks
 
     private sealed record FixtureHeader(string Definition, MigrationDispatchBatch? Pending = null);
 
-    private sealed class WitnessPlanState(Contract.IActorReads reads, ActorCore.IIngress ingress) : IMigrationDispatchState
+    private sealed class WitnessPlanState(ActorCore.IActorReads reads, ActorCore.IIngress ingress) : IMigrationDispatchState
     {
         public List<(ActorCore.ActorRef Plan, string Id, ActorCore.AdmissionOutcome Outcome)> Acknowledgments { get; } = [];
 

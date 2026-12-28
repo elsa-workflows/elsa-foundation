@@ -20,7 +20,7 @@ namespace Elsa.Workflows.Runtime.Api.JavaScript;
     Description = "Exposes runtime API endpoints for JavaScript workflow activities.",
     DependsOn = new object[] { "JavaScriptJintEngine" }
 )]
-public sealed class JavaScriptActivitiesEndpointsFeature : IWebShellFeature
+public class JavaScriptActivitiesEndpointsFeature : IWebShellFeature
 {
     public void ConfigureServices(IServiceCollection services)
     {

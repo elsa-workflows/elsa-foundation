@@ -2,7 +2,6 @@ using Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 using Elsa.Workflows.Engine.Persistence.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using ActorCore = Elsa.Actors.Core;
-using Contract = Elsa.Workflows.Engine.Core;
 
 namespace Elsa.Workflows.Engine.Model.Checks;
 
@@ -220,7 +219,7 @@ internal static partial class SqliteHostLifetimeChecks
             async Task<ActorCore.ActorRef> AdmitAsync(string id, string definition) => (await ingress.SendAsync(scope,
                 new ActorCore.Target.Start(new(ParkKind, definition)), id, ActorCore.Kinds.Start, cancellationToken: token)).Actor!.Value;
 
-            async Task<Contract.ActorView> ReadAsync(ActorCore.ActorRef root) => (await reads.GetAsync(scope, root, token))!;
+            async Task<ActorCore.ActorView> ReadAsync(ActorCore.ActorRef root) => (await reads.GetAsync(scope, root, token))!;
 
             static string Command(ActorCore.ActorRef root, string selection, bool thenDelete = false) =>
                 Json.Write(new ActorCore.OperatorCommand(selection, ThenDelete: thenDelete, ExpectedTarget: root));

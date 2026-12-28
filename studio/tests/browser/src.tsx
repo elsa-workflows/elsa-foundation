@@ -1,3 +1,6 @@
+// The host loads the shared styles before any module, so that a module's own rules win. Keep these two first.
+import "@elsa-workflows/studio-ui/styles.css";
+import "@elsa-workflows/studio-ui";
 import { ActivityIconsFixture } from "./activityIconsFixture";
 import { ActivityInputEvidenceFixture } from "./activityInputEvidenceFixture";
 import React, { Suspense, lazy, useEffect, useMemo, useState } from "react";
@@ -65,10 +68,7 @@ import type {
   ActivityDefinitionDraftView,
   ActivityDefinitionVersionView
 } from "../../../modules/Workflows/studio/Elsa.Studio.Workflows/Client/src/activity-definitions/activityDefinitionTypes";
-import "../../ui/src/tokens.css";
 import { setAppearanceMode, startAppearance } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app/appearance";
-import "../../ui/src/forms/Field.css";
-import "../../ui/src/disclosure/disclosure.css";
 import "../../../modules/Workflows/studio/Elsa.Studio.Workflows/Client/src/styles.css";
 import "../../../modules/Secrets/studio/Elsa.Studio.Secrets/Client/src/styles.css";
 import "../../../modules/Connections/studio/Elsa.Studio.Connections/Client/src/styles.css";
@@ -1339,8 +1339,6 @@ if (activityIconsFixture && searchParams.get("host-override") === "1") {
 const root = createRoot(document.getElementById("root")!);
 
 async function renderRequestedFixture() {
-  // Toast, bell and sheet styles live in the shared primitives sheet; load it only where they render.
-  if (searchParams.get("mode") === "compensation-scope" || reusableActivityFixture || dictionaryFixture || versionChangeFixture || searchParams.get("mode") === "incident-diagnostics") await import("../../ui/src/components.css");
   if (searchParams.get("mode") === "intrinsic-labels") {
     const { IntrinsicLabelsFixture } = await import("./intrinsicLabelsFixture");
     root.render(<IntrinsicLabelsFixture />);
@@ -1352,13 +1350,11 @@ async function renderRequestedFixture() {
     return;
   }
   if (searchParams.get("mode") === "decision-inputs") {
-    await import("../../ui/src/components.css");
     const { DecisionInputsFixture } = await import("./decisionInputsFixture");
     root.render(<DecisionInputsFixture />);
     return;
   }
   if (searchParams.get("mode") === "decision-grid") {
-    await import("../../ui/src/components.css");
     const { DecisionGridFixture } = await import("./decisionGridFixture");
     root.render(<DecisionGridFixture />);
     return;

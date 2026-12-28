@@ -35,7 +35,7 @@ export async function publishedActivityTestRunJourney(page: Page, info: TestInfo
   if (await provider.count()) {
     await provider.selectOption((await provider.locator('option[value^="elsa.activity-graph|"]').first().getAttribute("value"))!);
   }
-  await page.locator("label.wf-root-card").filter({ has: page.getByRole("radio", { name: "Sequence", exact: true }) }).click();
+  await page.getByRole("radio", { name: "Sequence", exact: true }).click();
   await page.getByRole("button", { name: "Create", exact: true }).click();
   const views = activityEditorViews(page);
   await views.getByRole("tab", { name: /^Inputs/ }).click();

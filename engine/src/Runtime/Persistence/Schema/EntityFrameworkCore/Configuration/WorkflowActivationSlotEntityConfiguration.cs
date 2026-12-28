@@ -4,7 +4,7 @@ using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
 namespace Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Configuration;
 
-public sealed class WorkflowActivationSlotEntityConfiguration : IEntityTypeConfiguration<WorkflowActivationSlotEntity>
+internal sealed class WorkflowActivationSlotEntityConfiguration : IEntityTypeConfiguration<WorkflowActivationSlotEntity>
 {
     public void Configure(EntityTypeBuilder<WorkflowActivationSlotEntity> b)
     {

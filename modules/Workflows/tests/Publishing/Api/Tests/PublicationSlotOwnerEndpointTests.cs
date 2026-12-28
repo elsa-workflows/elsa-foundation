@@ -1,3 +1,4 @@
+using Elsa.Workflows.Runtime.Core.Extensions;
 using System.Net;
 using System.Text;
 using System.Text.Json;
@@ -13,7 +14,6 @@ using Elsa.Workflows.Publishing.Core.Requests;
 using Elsa.Workflows.Runtime.Core.Contracts;
 using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Workflows.Runtime.Core.Options;
-using Elsa.Workflows.Runtime.Services.Triggers;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -72,7 +72,7 @@ public sealed class PublicationSlotOwnerEndpointTests : IAsyncLifetime
                 services.AddSingleton<IWorkflowTriggerBindingExtractor>(_triggers);
                 // Normally contributed by the runtime triggers feature, which this host does not mount. Without it the
                 // coordinator refuses to run at all, so a publish that got past the gate could never reach the authority.
-                services.TryAddScoped<IWorkflowTriggerIndexer, WorkflowTriggerIndexer>();
+                services.AddWorkflowPublicationTriggers();
                 services.AddSingleton<IWorkflowDefinitionVersionStore>(new FakeVersionStore(
                     new WorkflowDefinitionVersion(DefinitionId, "1.0.0")
                     {

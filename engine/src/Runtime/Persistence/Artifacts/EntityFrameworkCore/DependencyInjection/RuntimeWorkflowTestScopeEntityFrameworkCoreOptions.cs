@@ -2,7 +2,7 @@ using Elsa.Persistence.EntityFrameworkCore;
 
 namespace Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.DependencyInjection;
 
-public sealed class RuntimeWorkflowTestScopeEntityFrameworkCoreOptions
+internal sealed class RuntimeWorkflowTestScopeEntityFrameworkCoreOptions
 {
     public string Provider { get; set; } = "Sqlite";
     public string? ConnectionString { get; set; }

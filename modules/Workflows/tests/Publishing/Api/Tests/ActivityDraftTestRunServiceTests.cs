@@ -1,3 +1,4 @@
+using Elsa.Workflows.Publishing.Testing;
 using System.Text.Json;
 using Elsa.Activities.Design.Core.Models;
 using Elsa.Activities.Design.Persistence.Core.Entities;
@@ -375,11 +376,9 @@ public sealed partial class ActivityDraftTestRunServiceTests
         ITestRunDispatcher dispatcher = publishedRuntime is not null ? publishedRuntime
             : acceptDispatch ? new CapturingAcceptedDispatcher(artifacts, now) : new RejectIfDispatched();
         var draftStore = new DraftStore(draft);
-        var rootWrites = wrapRootWrites?.Invoke(new WorkflowExecutableRootWriteLeaseManager(artifacts,
-                Microsoft.Extensions.Options.Options.Create(new Elsa.Workflows.Runtime.Core.Configuration.WorkflowExecutableGarbageCollectionOptions()), clock))
+        var rootWrites = wrapRootWrites?.Invoke(RuntimeDefaults.RootWriteLeases(artifacts, clock))
             ?? runtimeServices?.GetRequiredService<IWorkflowExecutableRootWriteLeaseManager>()
-            ?? new WorkflowExecutableRootWriteLeaseManager(artifacts,
-                Microsoft.Extensions.Options.Options.Create(new Elsa.Workflows.Runtime.Core.Configuration.WorkflowExecutableGarbageCollectionOptions()), clock);
+            ?? RuntimeDefaults.RootWriteLeases(artifacts, clock);
         var service = new ActivityDraftTestRunService(
             new DefinitionStore(definition),
             draftStore,

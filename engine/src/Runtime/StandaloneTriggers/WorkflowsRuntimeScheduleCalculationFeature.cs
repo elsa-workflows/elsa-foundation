@@ -14,7 +14,7 @@ namespace Elsa.Workflows.Runtime.Scheduling;
     name: "WorkflowsRuntimeScheduleCalculation",
     DisplayName = "Workflow Schedule Calculation",
     Description = "Calculates authored interval and Cron occurrences for scheduling Test Runs.")]
-public sealed class WorkflowsRuntimeScheduleCalculationFeature : IShellFeature
+public class WorkflowsRuntimeScheduleCalculationFeature : IShellFeature
 {
     public void ConfigureServices(IServiceCollection services)
     {

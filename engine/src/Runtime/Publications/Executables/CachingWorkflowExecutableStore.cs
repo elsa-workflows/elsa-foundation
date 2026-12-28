@@ -7,7 +7,7 @@ namespace Elsa.Workflows.Runtime.Services.Executables;
 /// <summary>
 /// Decorates a durable executable store with bounded process-local caching of immutable artifacts.
 /// </summary>
-public sealed class CachingWorkflowExecutableStore : WorkflowExecutableStoreDecorator, IWorkflowExecutableStore
+internal sealed class CachingWorkflowExecutableStore : WorkflowExecutableStoreDecorator, IWorkflowExecutableStore
 {
     IWorkflowExecutableStore IWorkflowExecutableStore.GetMaterialStore() => Inner.GetMaterialStore();
     bool IWorkflowExecutableStore.SupportsModelMaterial => Inner.SupportsModelMaterial;

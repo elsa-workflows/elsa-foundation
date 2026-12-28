@@ -11,10 +11,10 @@ namespace Elsa.Workflows.Engine.Persistence.Server;
 /// ordinary sends to exact root references, and the reads of those roots. With <see cref="ServerDirectRequests"/>, on a
 /// store with held replies, a request starts a root or sends to one and holds its caller until the owner answers.
 /// </summary>
-public sealed class ServerFoundation : ActorCore.IIngress, Contract.IActorReads, Contract.IActorTerminalOutputReads,
-    Contract.IActorSequencedJournalReads, Contract.IActorPlaybackReads,
-    Contract.IActorRetentionPolicies, Contract.IActorParkInboxReads, Contract.IActorRecordedValues, ICommittedRootStateReads,
-    Contract.IActorCommittedStateReads, Contract.IActorCommittedRetirementReads
+public sealed class ServerFoundation : ActorCore.IIngress, ActorCore.IActorReads, Contract.IActorTerminalOutputReads,
+    ActorCore.IActorSequencedJournalReads, Contract.IActorPlaybackReads,
+    ActorCore.IActorRetentionPolicies, ActorCore.IActorParkInboxReads, Contract.IActorRecordedValues, ICommittedRootStateReads,
+    ActorCore.IActorCommittedStateReads, ActorCore.IActorCommittedRetirementReads
 {
     private readonly RootAdmission admission;
     private readonly RootReads reads;
@@ -68,17 +68,17 @@ public sealed class ServerFoundation : ActorCore.IIngress, Contract.IActorReads,
         return await ingress.SendAsync(scope, target, id, kind, payload, options, cancellationToken);
     }
 
-    ValueTask<Contract.ActorRetentionPolicy> Contract.IActorRetentionPolicies.ReadRetentionPolicyAsync(
+    ValueTask<ActorCore.ActorRetentionPolicy> ActorCore.IActorRetentionPolicies.ReadRetentionPolicyAsync(
         ActorCore.BoundScope scope, CancellationToken cancellationToken) =>
         reads.ReadRetentionPolicyAsync(scope, actorType, cancellationToken);
 
-    ValueTask<Contract.ActorRetentionPolicyChange> Contract.IActorRetentionPolicies.TryApplyRetentionPolicyAsync(
-        ActorCore.BoundScope scope, long expectedRevision, Contract.ActorRetentionWindows proposed, long automaticNewlyEligibleLimit,
+    ValueTask<ActorCore.ActorRetentionPolicyChange> ActorCore.IActorRetentionPolicies.TryApplyRetentionPolicyAsync(
+        ActorCore.BoundScope scope, long expectedRevision, ActorCore.ActorRetentionWindows proposed, long automaticNewlyEligibleLimit,
         string? confirmation, CancellationToken cancellationToken) =>
         reads.TryApplyRetentionPolicyAsync(scope, actorType, expectedRevision, proposed, automaticNewlyEligibleLimit, confirmation, cancellationToken);
 
-    ValueTask<Contract.ActorRetentionPage> Contract.IActorRetentionPolicies.DeleteExpiredAsync(ActorCore.BoundScope scope,
-        ActorCore.IActorType actor, int limit, Contract.ActorRetentionCursor? from, CancellationToken cancellationToken) =>
+    ValueTask<ActorCore.ActorRetentionPage> ActorCore.IActorRetentionPolicies.DeleteExpiredAsync(ActorCore.BoundScope scope,
+        ActorCore.IActorType actor, int limit, ActorCore.ActorRetentionCursor? from, CancellationToken cancellationToken) =>
         reads.DeleteExpiredAsync(scope, actorType, actor, limit, from, cancellationToken);
 
     ValueTask<IReadOnlyList<Contract.ActorRecordedValue>> Contract.IActorRecordedValues.ListRecordedValuesAsync(ActorCore.BoundScope scope,
@@ -100,35 +100,35 @@ public sealed class ServerFoundation : ActorCore.IIngress, Contract.IActorReads,
         long endedAt, bool includeValues, CancellationToken cancellationToken) =>
         reads.ReadTerminalOutputAsync(scope, actor, endedAt, includeValues, cancellationToken);
 
-    ValueTask<bool> Contract.IActorParkInboxReads.CanRetryParkDeliveryAsync(ActorCore.BoundScope scope, ActorCore.ActorRef actor,
+    ValueTask<bool> ActorCore.IActorParkInboxReads.CanRetryParkDeliveryAsync(ActorCore.BoundScope scope, ActorCore.ActorRef actor,
         string selection, CancellationToken cancellationToken) => reads.CanRetryParkDeliveryAsync(scope, actor, selection, cancellationToken);
 
-    ValueTask<Contract.Page<Contract.ParkInboxEntry>?> Contract.IActorParkInboxReads.ReadParkInboxAsync(
-        ActorCore.BoundScope scope, ActorCore.ActorRef actor, string selection, Contract.PageToken? from,
+    ValueTask<ActorCore.Page<ActorCore.ParkInboxEntry>?> ActorCore.IActorParkInboxReads.ReadParkInboxAsync(
+        ActorCore.BoundScope scope, ActorCore.ActorRef actor, string selection, ActorCore.PageToken? from,
         CancellationToken cancellationToken) => reads.ReadParkInboxAsync(scope, actor, selection, from, cancellationToken);
 
     ValueTask<Contract.ActorPlaybackPage?> Contract.IActorPlaybackReads.ReadPlaybackAsync(ActorCore.BoundScope scope, ActorCore.ActorRef actor,
         Contract.ActorPlaybackQuery query, CancellationToken cancellationToken) => reads.ReadPlaybackAsync(scope, actor, query, cancellationToken);
 
-    ValueTask<Contract.ActorSequencedJournalPage?> Contract.IActorSequencedJournalReads.ReadSequencedJournalAsync(
+    ValueTask<ActorCore.ActorSequencedJournalPage?> ActorCore.IActorSequencedJournalReads.ReadSequencedJournalAsync(
         ActorCore.BoundScope scope, ActorCore.ActorRef actor, long afterSequence, long? upperSequence, int limit,
         CancellationToken cancellationToken) => reads.ReadSequencedJournalAsync(scope, actor, afterSequence, upperSequence, limit, cancellationToken);
 
-    public ValueTask<Contract.ActorView?> GetAsync(ActorCore.BoundScope scope, ActorCore.ActorRef actor,
+    public ValueTask<ActorCore.ActorView?> GetAsync(ActorCore.BoundScope scope, ActorCore.ActorRef actor,
         CancellationToken cancellationToken = default) => reads.GetAsync(scope, actor, cancellationToken);
 
-    ValueTask<bool> Contract.IActorCommittedRetirementReads.HasCommittedRetirementAsync(ActorCore.BoundScope scope,
+    ValueTask<bool> ActorCore.IActorCommittedRetirementReads.HasCommittedRetirementAsync(ActorCore.BoundScope scope,
         ActorCore.ActorRef actor, CancellationToken cancellationToken) => reads.HasCommittedRetirementAsync(scope, actor, cancellationToken);
 
-    ValueTask<Contract.CommittedActorCheckpoint?> Contract.IActorCommittedStateReads.ReadCommittedStateAsync(ActorCore.BoundScope scope,
+    ValueTask<ActorCore.CommittedActorCheckpoint?> ActorCore.IActorCommittedStateReads.ReadCommittedStateAsync(ActorCore.BoundScope scope,
         ActorCore.ActorRef actor, CancellationToken cancellationToken) => reads.ReadInspectedStateAsync(scope, actor, cancellationToken);
 
     ValueTask<(string TypeData, string? State, ActorCore.ActorStatus Status)?> ICommittedRootStateReads.ReadCommittedStateAsync(
         ActorCore.BoundScope scope, ActorCore.ActorRef actor, CancellationToken cancellationToken) =>
         reads.ReadCommittedStateAsync(scope, actor, cancellationToken);
 
-    public ValueTask<Contract.Page<Contract.JournalEntry>> TailAsync(ActorCore.BoundScope scope, ActorCore.ActorRef actor,
-        Contract.PageToken? from = null, CancellationToken cancellationToken = default) =>
+    public ValueTask<ActorCore.Page<ActorCore.JournalEntry>> TailAsync(ActorCore.BoundScope scope, ActorCore.ActorRef actor,
+        ActorCore.PageToken? from = null, CancellationToken cancellationToken = default) =>
         reads.TailAsync(scope, actor, from, cancellationToken);
 
     public ValueTask<ActorCore.Reply> RequestAsync(ActorCore.BoundScope scope, ActorCore.Target target, string id, string kind,
@@ -154,11 +154,11 @@ public sealed class ServerFoundation : ActorCore.IIngress, Contract.IActorReads,
             (caller, token) => ingress.AdmitHeldOperatorAsync(scope, exact.Actor, id, kind, payload, add, caller, token), cancellationToken);
     }
 
-    public ValueTask<Contract.Page<Contract.ActorView>> ListAsync(ActorCore.BoundScope scope, Contract.ActorQuery query,
-        Contract.PageToken? from = null, CancellationToken cancellationToken = default) =>
+    public ValueTask<ActorCore.Page<ActorCore.ActorView>> ListAsync(ActorCore.BoundScope scope, ActorCore.ActorQuery query,
+        ActorCore.PageToken? from = null, CancellationToken cancellationToken = default) =>
         reads.ListAsync(scope, query, from, cancellationToken);
 
-    public ValueTask<Contract.Page<Contract.DeliveryView>> InboxAsync(ActorCore.BoundScope scope, ActorCore.ActorRef actor,
-        Contract.PageToken? from = null, CancellationToken cancellationToken = default) =>
+    public ValueTask<ActorCore.Page<ActorCore.DeliveryView>> InboxAsync(ActorCore.BoundScope scope, ActorCore.ActorRef actor,
+        ActorCore.PageToken? from = null, CancellationToken cancellationToken = default) =>
         reads.InboxAsync(scope, actor, from, cancellationToken);
 }

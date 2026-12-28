@@ -10,7 +10,7 @@ using Microsoft.Extensions.Options;
 namespace Elsa.Workflows.Runtime.Services.Executables;
 
 /// <summary>Default scope-based coordinator for executable retention-root writes.</summary>
-public sealed class WorkflowExecutableRootWriteLeaseManager(
+internal sealed class WorkflowExecutableRootWriteLeaseManager(
     IWorkflowExecutableStore executableStore,
     IOptions<WorkflowExecutableGarbageCollectionOptions> options,
     TimeProvider timeProvider,

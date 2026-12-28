@@ -29,7 +29,6 @@ using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Workflows.Runtime.Core.StandaloneTriggers;
 using Elsa.Workflows.Runtime.Extensions;
 using Elsa.Workflows.Runtime.Http;
-using Elsa.Workflows.Runtime.Http.Routes;
 using Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore;
 using Elsa.Workflows.Engine.Model;
 using Elsa.Workflows.Engine.Model.WorkflowActors;
@@ -294,7 +293,7 @@ public sealed partial class EngineStandalonePreparedStartTests
                     }
                     if (conflict is { } handoff)
                     {
-                        var historical = Assert.IsType<Contract.ActorView>(await reads.GetAsync(owner, handoff.Waiting, token));
+                        var historical = Assert.IsType<ActorCore.ActorView>(await reads.GetAsync(owner, handoff.Waiting, token));
                         var operators = await host.Services.GetRequiredService<EngineShellStorage>().OpenOperatorsAsync(
                             (scope, target, kind) => scope.Tenant == owner.Tenant && !scope.IsHostIsolated &&
                                 target == handoff.Waiting && kind == ActorCore.Kinds.Terminate, token);
@@ -503,7 +502,9 @@ public sealed partial class EngineStandalonePreparedStartTests
 
             async Task ServeAsync(WebApplication host)
             {
-                await host.Services.GetRequiredService<IHttpEndpointRouteTableSynchronizer>().ConvergeAsync(token);
+                await using (var scope = host.Services.CreateAsyncScope())
+                    foreach (var task in scope.ServiceProvider.GetServices<Elsa.Tasks.Core.IStartupTask>())
+                        await task.ExecuteAsync(token);
                 await host.StartAsync(token);
             }
 
@@ -603,7 +604,7 @@ public sealed partial class EngineStandalonePreparedStartTests
                 Assert.Equal(ActorCore.AdmissionOutcome.Accepted, admitted.Outcome);
             }
 
-            async Task RecoverAsync(WebApplication host, Contract.ActorView park, string operation)
+            async Task RecoverAsync(WebApplication host, ActorCore.ActorView park, string operation)
             {
                 var target = park.Header.Ref;
                 var operators = await host.Services.GetRequiredService<EngineShellStorage>().OpenOperatorsAsync(

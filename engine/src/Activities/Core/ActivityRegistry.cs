@@ -19,8 +19,9 @@ public sealed class ActivityRegistry : IActivityRegistry
 
     public IReadOnlyList<ActivityRegistration> All => ReadSnapshot().Registrations;
 
+    /// <inheritdoc />
     public ActivityRegistration? Find(string type, string version) =>
-        SemVer.TryParse(version, out var pin) ? ReadSnapshot().Find(type, pin) : null;
+        SemVer.TryParse(version, out var pin) ? ReadSnapshot().Find(type, pin.Major) : null;
 
     private Snapshot ReadSnapshot() => _sources.Length == 0
         ? _registered
@@ -73,9 +74,6 @@ public sealed class ActivityRegistry : IActivityRegistry
 
         public IReadOnlyList<ActivityRegistration> Registrations { get; }
 
-        public ActivityRegistration? Find(string type, SemVer pin) =>
-            _latest.TryGetValue((type, pin.Major), out var registered) && registered.Version >= pin
-                ? registered.Registration
-                : null;
+        public ActivityRegistration? Find(string type, int major) => _latest.GetValueOrDefault((type, major)).Registration;
     }
 }

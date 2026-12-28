@@ -242,7 +242,7 @@ internal static class RootScheduleLineageChecks
         var adapter = new ActorAdapter(store.WorkerHeaders(roots), actor, store.RootSelfIssuer,
             rootJobHandle: store.RootJobHandle, rootTimedJobClock: store.ReadRootTimedJobPublicationTimeAsync, rootHeldReplies: true);
         ActorCore.IIngress ingress;
-        Contract.IActorReads reads;
+        ActorCore.IActorReads reads;
         if (server)
         {
             var foundation = await ServerHosting.OpenFoundationWithOperatorsAsync(open, type, Authorize, cancellationToken: token);
@@ -302,7 +302,7 @@ internal static class RootScheduleLineageChecks
         await RetireAsync(grandchild, completedGrandchild);
         Require(await isRetired(), "retiring the last exact descendant releases the occurrence while unrelated cohorts remain");
 
-        async Task<Contract.ActorView> WaitForAsync(ActorCore.ActorRef target, ActorCore.ActorStatus status)
+        async Task<ActorCore.ActorView> WaitForAsync(ActorCore.ActorRef target, ActorCore.ActorStatus status)
         {
             while (true)
             {
@@ -311,7 +311,7 @@ internal static class RootScheduleLineageChecks
             }
         }
 
-        async Task RetireAsync(ActorCore.ActorRef target, Contract.ActorView view)
+        async Task RetireAsync(ActorCore.ActorRef target, ActorCore.ActorView view)
         {
             var command = Json.Write(new ActorCore.OperatorCommand(view.Selection!, ExpectedTarget: target));
             var retired = await ingress.SendAsync(scope, new ActorCore.Target.Ref(target), "retire-occurrence/" + target.Id,

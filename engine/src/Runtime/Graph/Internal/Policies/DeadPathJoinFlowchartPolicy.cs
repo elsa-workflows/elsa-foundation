@@ -15,7 +15,7 @@ namespace Elsa.Workflows.Runtime.Graph.Internal.Policies;
 /// model for its correctness.
 /// </para>
 /// </summary>
-public sealed class DeadPathJoinFlowchartPolicy()
+internal sealed class DeadPathJoinFlowchartPolicy()
     : MatchingOutboundFlowchartPolicyBase(FlowchartPolicyKinds.DeadPathJoin, "Dead Path Join"), IFlowchartJoinPolicy
 {
     public bool PropagatesDeadPaths => true;

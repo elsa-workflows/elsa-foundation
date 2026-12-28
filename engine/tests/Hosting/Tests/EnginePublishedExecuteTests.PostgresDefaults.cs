@@ -17,7 +17,6 @@ using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 using static Elsa.Workflows.Engine.Hosting.Testing.Compiled;
 using ActorCore = Elsa.Actors.Core;
-using Contract = Elsa.Workflows.Engine.Core;
 
 namespace Elsa.Workflows.Engine.Hosting.Tests;
 
@@ -163,7 +162,7 @@ public sealed partial class EnginePublishedExecuteTests
             var receipt = Assert.IsType<WorkflowExecutionStartDispatchView>(await started.Content.ReadFromJsonAsync<WorkflowExecutionStartDispatchView>(token));
             var actor = new ActorCore.ActorRef(Assert.IsType<string>(receipt.WorkflowExecutionId));
             var reads = await shell.ReadAsync(token);
-            Contract.ActorView? view;
+            ActorCore.ActorView? view;
             do
             {
                 await Task.Delay(50, token);

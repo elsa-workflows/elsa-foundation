@@ -4,7 +4,7 @@ using Elsa.Persistence.EntityFrameworkCore;
 namespace Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore;
 
 /// <summary>Schema and bounded projection limits for the R20 post-commit outbox.</summary>
-public static class RuntimePostCommitOutboxEfModule
+internal static class RuntimePostCommitOutboxEfModule
 {
     public const string TableName = "elsa_runtime_post_commit_outbox";
     public const string SchemaVersion = "1.0.0";
