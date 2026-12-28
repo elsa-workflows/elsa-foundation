@@ -117,6 +117,14 @@ public sealed partial class EnginePublishedExecuteTests
             Assert.True(activated.Succeeded, activated.Diagnostic);
         }
 
+        internal async Task UnpublishAsync(WorkflowExecutable executable, CancellationToken token)
+        {
+            await using var scope = await Services.GetRequiredService<IServiceScopeFactory>().CreateAsyncScopeAsync(Scope);
+            var retracted = await scope.ServiceProvider.GetRequiredService<IWorkflowActivationCoordinator>().DeactivateAsync(
+                new(executable, "default", WorkflowActivationSource.Publishing, 1), token);
+            Assert.True(retracted.Succeeded, retracted.Diagnostic);
+        }
+
         /// <summary>Another node on the same store, which serves what the first one published. Dispose it before the first one.</summary>
         internal async Task<OneNodeHost> AddNodeAsync(CancellationToken token)
         {
