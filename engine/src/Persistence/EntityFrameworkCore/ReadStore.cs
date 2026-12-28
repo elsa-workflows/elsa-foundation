@@ -55,7 +55,7 @@ internal sealed class ReadStore(Func<EngineDb> create) : IReadStore
         return await new ActorListReader(snapshot, tenant).ReadPageAsync(query, after, limit, token);
     }
 
-    public async Task<IReadOnlyList<PendingRootStartHeader>> ListPendingStartsAsync(string tenant, string? after, int limit, CancellationToken token)
+    public async Task<IReadOnlyList<PendingRootStartHeader>> ReadPendingStartsAsync(string tenant, string? after, int limit, CancellationToken token)
     {
         await using var snapshot = await StoreSnapshot.OpenAsync(create, token);
         // A birth and its first message commit together. The first turn settles that message in the commit that adds the workflow to the list.

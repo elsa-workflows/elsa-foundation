@@ -99,7 +99,7 @@ internal sealed class RootReads(IReadStore store, IDeliveryStore deliveries, Fou
     }
 
     public ValueTask<IReadOnlyList<PendingRootStartHeader>> ReadPendingStartsAsync(BoundScope scope, string? after, int limit, CancellationToken token) =>
-        new(store.ListPendingStartsAsync(scope.Tenant, after, limit, token));
+        new(store.ReadPendingStartsAsync(scope.Tenant, after, limit, token));
 
     public async ValueTask<ActorTerminalOutput?> ReadTerminalOutputAsync(BoundScope scope, ActorRef actor, long endedAt,
         bool includeValues, CancellationToken cancellationToken = default)
