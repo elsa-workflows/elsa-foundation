@@ -32,7 +32,6 @@ using Microsoft.Extensions.Options;
 using Xunit;
 using Activities = Elsa.Activities;
 using ArgumentValue = Elsa.Expressions.Core.Models.ArgumentValue;
-using VariableDefinition = Elsa.Expressions.Core.Models.VariableDefinition;
 using Do = Elsa.Activities.Do.Activities.Do;
 using For = Elsa.Activities.For.Activities.For;
 using ForEach = Elsa.Activities.ForEach.Activities.ForEach;
@@ -315,42 +314,20 @@ public sealed class ClassRegistrationPublicationTests
                 [], otherVersions: [catalog], installedRegistry: installed);
     }
 
-    /// <summary>While a cluster is upgraded host by host, workflows that a new host published also run on the old ones.</summary>
-    [Theory]
-    [InlineData(null, null)]
-    [InlineData(nameof(Notify.Priority), "does not preserve pinned input 'Priority'")]
-    [InlineData(nameof(Notify.Retries), "does not preserve pinned input 'Retries'")]
-    [InlineData(nameof(Notification.Receipt), "has no output 'Receipt'")]
-    public async Task An_older_class_runs_a_workflow_that_leaves_out_what_a_later_release_added(string? used, string? expectedRefusal)
+    /// <summary>
+    /// An older class of the same major version runs a workflow as long as it leaves out the inputs that a later release added. The
+    /// engine tells that by what is published for an input the author left out: nothing where it can be null, else its default.
+    /// </summary>
+    [Fact]
+    public async Task An_input_that_the_author_leaves_out_is_published_as_nothing_or_as_its_default()
     {
-        var receipt = new VariableDefinition("receipt", "receipt", new TypeReference("String"), StorageDriverType: null, Default: null);
         var executable = await SecretBindingCompilerFixture.CompileAsync(
-            new ActivityNode("notify", typeof(Notify).FullName!,
-                used is nameof(Notify.Priority) or nameof(Notify.Retries) ? [new ArgumentState(used, ArgumentValue.FromClr(7, "Literal"), null, null, null, null)] : [],
-                used == nameof(Notification.Receipt)
-                    ? [new ArgumentState(used, ArgumentValue.FromClr(JsonSerializer.SerializeToElement(new { referenceKey = "receipt", declaringScopeId = "workflow" }), "Variable"), null, null, null, null)]
-                    : []),
-            [typeof(Notify)], variables: [receipt]);
-        var store = new InMemoryWorkflowExecutableStore();
-        await store.SaveAsync(executable);
-        var later = Assert.Single(SecretBindingCompilerFixture.RegistryOf([typeof(Notify)]).All).Descriptor;
-        var older = new Activities.ActivityRegistration(later with
-        {
-            Version = "4.0.0",
-            Inputs = [.. later.Inputs.Where(input => input.Key == nameof(Notify.Text))],
-            Outputs = [.. later.Outputs.Where(output => output.Key == nameof(Notification.Id))],
-            Outcomes = ["Done"]
-        }, _ => throw new InvalidOperationException("Mapping activation."));
-        var map = NativeExecutableMapper.MapStoredAsync(store, new Activities.ActivityRegistry([older]), executable.Identity.ArtifactId).AsTask();
+            new ActivityNode("notify", typeof(Notify).FullName!, [], []), [typeof(Notify)]);
 
-        if (expectedRefusal is null)
-        {
-            Assert.NotNull(await map);
-            return;
-        }
-
-        var refusal = await Assert.ThrowsAsync<NativeMappingRefusedException>(() => map);
-        Assert.Contains(expectedRefusal, refusal.Reason, StringComparison.Ordinal);
+        var bindings = executable.RootActivity.InputBindings;
+        Assert.Equal(ValuePresence.Absent, bindings[nameof(Notify.Priority)].Literal!.Presence);
+        Assert.False(bindings[nameof(Notify.Urgent)].LiteralValue!.Value.GetBoolean());
+        Assert.Equal(3, bindings[nameof(Notify.Retries)].LiteralValue!.Value.GetInt32());
     }
 
     [Fact]
@@ -445,15 +422,10 @@ public sealed class ClassRegistrationPublicationTests
         protected override ValueTask<Activities.ActivityTransition> ExecuteAsync(Activities.ActivityExecutionContext context) => throw new NotSupportedException();
     }
 
-    public sealed record Notification([property: Activities.Output] string Id, [property: Activities.Output] string Receipt);
-
-    /// <summary>Everything but the text and the id was added by a release after 4.0.0.</summary>
-    [Activities.Activity("Tests.Notify"), Activities.Version("4.1.0"), Activities.ActivityOutcome("Done"), Activities.ActivityOutcome("Postponed")]
-    public sealed class Notify : Activities.Activity<Notification>
+    /// <summary>One input of each kind that an author can leave out.</summary>
+    [Activities.Activity("Tests.Notify"), Activities.Version("4.1.0")]
+    public sealed class Notify : Activities.Activity<string>
     {
-        [Activities.ActivityInput]
-        public string? Text { get; set; }
-
         [Activities.ActivityInput]
         public int? Priority { get; set; }
 

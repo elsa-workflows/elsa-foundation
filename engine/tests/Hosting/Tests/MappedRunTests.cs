@@ -383,6 +383,58 @@ public sealed class MappedRunTests
         Assert.Equal((isForOtherHost, "Notify"), (refusal.IsRegistrationRefusal, refusal.DisplayName));
     }
 
+    /// <summary>
+    /// While a cluster is upgraded host by host, an older class takes a workflow that a later release published, as long as every input
+    /// that the release added has what publication writes for an input the author left out: nothing where it can be null, else its default.
+    /// </summary>
+    [Theory]
+    [InlineData(null, null)]
+    [InlineData("priority", "does not preserve pinned input 'priority'")]
+    [InlineData("urgent", "does not preserve pinned input 'urgent'")]
+    [InlineData("retries", "does not preserve pinned input 'retries'")]
+    public void An_older_class_takes_a_node_that_leaves_out_the_inputs_that_a_later_release_added(string? used, string? expectedRefusal)
+    {
+        const string key = "Acme.Notify";
+        const string consumer = Activities.ActivityRegistry.CatalogConsumer;
+        var text = new Activities.ActivityInputDescriptor("text", "String", false) { IsNullable = true };
+        var later = new Activities.ActivityDescriptor(key, "1.1.0", Activities.ActivityKind.Leaf,
+            [text, new("priority", "Int32", false) { IsNullable = true }, new("urgent", "Boolean", false), new("retries", "Int32", false)],
+            [], ["Done"], [], null, false, Activities.SideEffectProfile.External, false, false, null, new("Notify"));
+        var payload = JsonSerializer.SerializeToElement(later, JsonBaseline.Options);
+        var contract = new ActivityContract(key, later.Version, consumer, payload,
+            [
+                new("text", "Text", new ValueTypeDescriptor("String"), false, true, false, null, ActivityValuePolicy.Default),
+                new("priority", "Priority", new ValueTypeDescriptor("Int32"), false, true, false, null, ActivityValuePolicy.Default),
+                new("urgent", "Urgent", new ValueTypeDescriptor("Boolean"), false, false, false, null, ActivityValuePolicy.Default),
+                new("retries", "Retries", new ValueTypeDescriptor("Int32"), false, false, true, JsonSerializer.SerializeToElement(3), ActivityValuePolicy.Default)
+            ],
+            new(new("Unit"), false, ActivityValuePolicy.Default, []), later.Outcomes, new(consumer, key));
+        var bindings = new Dictionary<string, RuntimeInputBinding>
+        {
+            ["text"] = LeftOut("text", "String"),
+            ["priority"] = LeftOut("priority", "Int32"),
+            ["urgent"] = Literal("urgent", false, "Boolean"),
+            ["retries"] = Literal("retries", 3, "Int32")
+        };
+        if (used is not null) bindings[used] = used == "urgent" ? Literal(used, true, "Boolean") : Literal(used, 7, "Int32");
+        var executable = Executable(new ExecutableNode("notify", "notify", key, later.Version, consumer, payload, bindings,
+            new Dictionary<string, string>(), activityContract: contract));
+        var older = new Activities.ActivityRegistry([new(later with { Version = "1.0.0", Inputs = [text] }, _ => new NotifyLeaf())]);
+        Native.Workflow Map() => NativeExecutableMapper.Map(executable, EngineHostCapabilities.All, null, activityRegistry: older);
+
+        if (expectedRefusal is null)
+        {
+            Assert.Equal(["priority", "urgent", "retries"], Map().Root.Hosted!.UnusedInputs);
+            return;
+        }
+
+        var refusal = Assert.Throws<NativeMappingRefusedException>(Map);
+        Assert.Contains(expectedRefusal, refusal.Reason, StringComparison.Ordinal);
+
+        static RuntimeInputBinding LeftOut(string input, string alias) => new(input, new ValueTypeDescriptor(alias), SavedInline,
+            RuntimeInputBindingSource.Literal, literal: ValueEnvelope.Absent(new ValueTypeDescriptor(alias), SavedInline));
+    }
+
     /// <summary>During an upgrade, a run and its jobs go from a newer host to an older one with the inputs that the newer one saved.</summary>
     [Fact]
     public async Task An_older_host_runs_a_job_of_a_newer_host_without_the_input_that_it_lacks()
