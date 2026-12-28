@@ -256,11 +256,14 @@ public sealed class MappedRunTests
     }
 
     [Theory]
-    [InlineData("Receipt", null, true)]
-    [InlineData("$result", "receipt", true)]
-    [InlineData("$result", "customer", false)]
-    [InlineData("Customer", "receipt", false)]
-    public void An_older_class_is_refused_where_the_workflow_reads_an_output_that_it_lacks(string projection, string? member, bool isRefused)
+    [InlineData("Receipt", null, false, true)]
+    [InlineData("$result", "receipt", false, true)]
+    [InlineData("$result", "customer", false, false)]
+    [InlineData("Customer", "receipt", false, false)]
+    [InlineData("Receipt", null, true, true)]
+    [InlineData("Customer", null, true, false)]
+    public void An_older_class_is_refused_where_the_workflow_reads_an_output_that_it_lacks(string projection, string? member, bool isCaptured,
+        bool isRefused)
     {
         const string key = "Acme.Contact";
         const string consumer = Activities.ActivityRegistry.CatalogConsumer;
@@ -270,12 +273,16 @@ public sealed class MappedRunTests
         var contract = new ActivityContract(key, "1.1.0", consumer, payload, [], new(new ValueTypeDescriptor("Object"), true, ActivityValuePolicy.Default,
             [new("Customer", "customer", new ValueTypeDescriptor("Object"), true, ActivityValuePolicy.Default),
              new("Receipt", "receipt", new ValueTypeDescriptor("Object"), true, ActivityValuePolicy.Default)]), ["Done"], new(consumer, key));
+        // The workflow reads an output where a later node takes it as an input, or where the node itself saves it in a variable.
         var leaf = new ExecutableNode("contact", "contact", key, "1.1.0", consumer, payload,
-            new Dictionary<string, RuntimeInputBinding>(), new Dictionary<string, string>(), activityContract: contract);
-        var read = member is null ? Result("Value", "contact", projection) : ResultMember("Value", "contact", projection, member);
+            new Dictionary<string, RuntimeInputBinding>(), new Dictionary<string, string>(), activityContract: contract,
+            outputCaptures: isCaptured ? new Dictionary<string, RuntimeOutputCapture> { [projection] = Capture(projection, "kept") } : null);
+        var read = isCaptured ? VariableRead("Value", "kept")
+            : member is null ? Result("Value", "contact", projection) : ResultMember("Value", "contact", projection, member);
         var registry = new EngineActivityRegistry([.. FixtureActivityRegistry(EngineHostCapabilities.All).All, new(older, _ => new ContactResultLeaf())], [], InstalledServices());
 
-        var error = Record.Exception(() => NativeExecutableMapper.Map(Executable(Sequence("root", leaf, SetOutput("store", "observed", read))),
+        var error = Record.Exception(() => NativeExecutableMapper.Map(
+            Executable(Sequence("root", leaf, SetOutput("store", "observed", read)), Variable("kept", "kept")),
             EngineHostCapabilities.All, null, activityRegistry: registry));
 
         Assert.Equal(isRefused, error is not null);
@@ -385,7 +392,8 @@ public sealed class MappedRunTests
 
     /// <summary>
     /// While a cluster is upgraded host by host, an older class takes a workflow that a later release published, as long as every input
-    /// that the release added has what publication writes for an input the author left out: nothing where it can be null, else its default.
+    /// that the release added has what publication writes for an input the author left out: its declared default, else nothing where it
+    /// can be null, else the default of its type.
     /// </summary>
     [Theory]
     [InlineData(null, null)]
@@ -424,7 +432,7 @@ public sealed class MappedRunTests
 
         if (expectedRefusal is null)
         {
-            Assert.Equal(["priority", "urgent", "retries"], Map().Root.Hosted!.UnusedInputs);
+            Assert.Equal(["priority", "retries", "urgent"], Map().Root.Hosted!.UnusedInputs.Order(StringComparer.Ordinal));
             return;
         }
 

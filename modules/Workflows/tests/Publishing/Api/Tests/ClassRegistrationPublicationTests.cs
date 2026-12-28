@@ -316,18 +316,27 @@ public sealed class ClassRegistrationPublicationTests
 
     /// <summary>
     /// An older class of the same major version runs a workflow as long as it leaves out the inputs that a later release added. The
-    /// engine tells that by what is published for an input the author left out: nothing where it can be null, else its default.
+    /// engine tells that by comparing each input with what its contract says is published when the author leaves it out: the declared
+    /// default, else nothing where the input can be null, else the default of its type.
     /// </summary>
     [Fact]
-    public async Task An_input_that_the_author_leaves_out_is_published_as_nothing_or_as_its_default()
+    public async Task An_input_that_the_author_leaves_out_is_published_as_its_contract_says()
     {
         var executable = await SecretBindingCompilerFixture.CompileAsync(
             new ActivityNode("notify", typeof(Notify).FullName!, [], []), [typeof(Notify)]);
 
         var bindings = executable.RootActivity.InputBindings;
-        Assert.Equal(ValuePresence.Absent, bindings[nameof(Notify.Priority)].Literal!.Presence);
-        Assert.False(bindings[nameof(Notify.Urgent)].LiteralValue!.Value.GetBoolean());
-        Assert.Equal(3, bindings[nameof(Notify.Retries)].LiteralValue!.Value.GetInt32());
+        var contract = executable.RootActivity.ActivityContract!.Inputs;
+        var (priority, urgent, retries) = (contract[nameof(Notify.Priority)], contract[nameof(Notify.Urgent)], contract[nameof(Notify.Retries)]);
+        Assert.True(priority.IsNullable);
+        Assert.Null(priority.DefaultValue);
+        Assert.Equal(ValuePresence.Absent, bindings[priority.Key].Literal!.Presence);
+        Assert.False(urgent.IsNullable);
+        Assert.Null(urgent.DefaultValue);
+        Assert.Equal("Boolean", urgent.Type.Alias);
+        Assert.False(bindings[urgent.Key].LiteralValue!.Value.GetBoolean());
+        Assert.Equal(3, retries.DefaultValue!.Value.GetInt32());
+        Assert.True(JsonElement.DeepEquals(retries.DefaultValue.Value, bindings[retries.Key].LiteralValue!.Value));
     }
 
     [Fact]
@@ -423,7 +432,7 @@ public sealed class ClassRegistrationPublicationTests
     }
 
     /// <summary>One input of each kind that an author can leave out.</summary>
-    [Activities.Activity("Tests.Notify"), Activities.Version("4.1.0")]
+    [Activities.Activity("Tests.Notify"), Activities.Version("1.0.0")]
     public sealed class Notify : Activities.Activity<string>
     {
         [Activities.ActivityInput]
