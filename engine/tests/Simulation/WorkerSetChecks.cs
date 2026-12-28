@@ -2,7 +2,7 @@ namespace Elsa.Workflows.Engine.Simulation;
 
 /// <summary>
 /// One worker owns several virtual partitions on the in-memory store. Turns in several partitions flush as
-/// one owned batch. A refused fence rolls the whole flush back, and the worker then takes back, one at a time and at a
+/// one owned batch. A refused fence rolls the whole flush back, and the worker then takes back, at a
 /// new epoch, each partition it still holds; a lost answer does the same. Slice 2b: suspects, trials and child ids per
 /// virtual-partition epoch.
 /// </summary>
@@ -324,8 +324,7 @@ internal static class WorkerSetChecks
         job.SetResult(null);
     }
 
-    // A stand-down while a retake is in flight: the retake installs nothing, gives up what it took, and gives up what it
-    // had not reached yet (partition 2) at the epoch it held.
+    // A stand-down while a retake is in flight: the retake installs nothing and gives up what it took.
     private static async Task StandDownDuringRetake(Action<bool, string> check)
     {
         const long time = 100;
@@ -333,21 +332,19 @@ internal static class WorkerSetChecks
         var wire = new DelayedCommit(store);
         var worker = new Worker("a", [0, 1, 2], wire, new WorkflowInstance([new Counter()]), new() { Monotonic = () => time, Partitions = 3 });
         await new DurableHost([worker]).ActivateAsync(0);
-        var (e0, e2) = (worker.EpochOf(0), worker.EpochOf(2));
+        var held = worker.Fences;
         await store.AddAsync(Add(InstanceRef.In(1, "y"), "two"));
         await Step(worker);
         store.Nodes[store.Partitions[1].Owner!].LeaseUntil = 0;
         await store.TakeAsync(1, "b", Defaults.Lease);
         wire.DelayRetake = true;
-        var flush = worker.FlushAsync();        // refused: the retake of 0 executes, and its answer waits
+        var flush = worker.FlushAsync();        // refused: the retake of 0 and 2 executes, and its answer waits
         await wire.Retaken.Task.WaitAsync(TimeSpan.FromSeconds(5));
         await worker.DisposeAsync();
         wire.RetakeReply.SetResult();
         await flush.WaitAsync(TimeSpan.FromSeconds(5));
-        check(!worker.Owns && store.Partitions[0].Epoch == e0 + 1 && store.Partitions[0].Owner is null,
-            $"a stand-down during a retake installs nothing and releases what the retake took: owns {worker.Owns}, partition 0 owner {store.Partitions[0].Owner ?? "none"} at {store.Partitions[0].Epoch}");
-        check(store.Partitions[2].Epoch == e2 && store.Partitions[2].Owner is null && store.Partitions[1].Owner == "b",
-            $"and it releases the partition the retake had not reached, at its epoch: partition 2 owner {store.Partitions[2].Owner ?? "none"} at {store.Partitions[2].Epoch}");
+        check(!worker.Owns && store.Partitions[1].Owner == "b" && held.Where(f => f.Partition != 1).All(f => store.Partitions[f.Partition] is { Owner: null } row && row.Epoch == f.Epoch + 1),
+            $"a stand-down during a retake installs nothing and releases what the retake took: owns {worker.Owns}, {string.Join(", ", store.Partitions.Select((row, p) => $"{p} owner {row.Owner ?? "none"} at {row.Epoch}"))}");
     }
 
     // A stand-down whose own flush (writing what it holds in memory only) is refused takes nothing back.

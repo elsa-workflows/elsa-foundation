@@ -194,18 +194,11 @@ public sealed class NodeStore(IWorkerStore inner) : IWorkerStore
         Interlocked.Increment(ref _setTakes);
         return Call(() => inner.TakeAsync(partitions, node, lease, cancellationToken));
     }
-    public ValueTask<Lease?> RetakeAsync(int partition, string node, long epoch, TimeSpan lease, CancellationToken cancellationToken = default) => Call(async () =>
+    public ValueTask<OwnedLease> RetakeAsync(IReadOnlyCollection<PartitionFence> held, string node, TimeSpan lease, bool countDeaths, CancellationToken cancellationToken = default) => Call(async () =>
     {
-        var taken = await inner.RetakeAsync(partition, node, epoch, lease, cancellationToken);
-        if (taken is not null) _retaken[partition] = taken.Epoch;
-        return taken;
-    });
-
-    public ValueTask<Lease?> RetakeAsync(int partition, string node, long epoch, TimeSpan lease, bool countDeaths, CancellationToken cancellationToken = default) => Call(async () =>
-    {
-        var taken = await inner.RetakeAsync(partition, node, epoch, lease, countDeaths, cancellationToken);
-        if (taken is not null) _retaken[partition] = taken.Epoch;
-        return taken;
+        var again = await inner.RetakeAsync(held, node, lease, countDeaths, cancellationToken);
+        foreach (var fence in again.Taken) _retaken[fence.Partition] = fence.Epoch;
+        return again;
     });
     public ValueTask<NodeBeat> NodeHeartbeatAsync(string node, TimeSpan lease, TimeSpan window, CancellationToken cancellationToken = default) => Call(() => inner.NodeHeartbeatAsync(node, lease, window, cancellationToken));
 

@@ -349,7 +349,7 @@ internal static class NodeLeaseChecks
         var worker = Owner(wire, [0, 1], clock);
         await new DurableHost([worker]).ActivateAsync(0);
         var beat = new NodeHeartbeat("p", wire, [worker], Lease, Window);
-        store.Partitions[0].Position++;     // the next flush is refused: a reset, then the retakes
+        store.Partitions[0].Position++;     // the next flush is refused: a reset, then the retake
         await store.AddAsync(new Message("m", InstanceRef.In(0, "x"), "add", Json.Write(new Add("m")), Start: Counter.Spec));
         await worker.PollAsync();
         wire.DelayRetake = true;
@@ -504,7 +504,7 @@ internal static class NodeLeaseChecks
         var wire = new DelayedCommit(store);
         var worker = Owner(wire, [0, 1], clock);
         await new DurableHost([worker]).ActivateAsync(0);
-        store.Partitions[0].Position++;     // the next flush is refused: a reset, then the retakes
+        store.Partitions[0].Position++;     // the next flush is refused: a reset, then the retake
         await store.AddAsync(new Message("m", InstanceRef.In(0, "x"), "add", Json.Write(new Add("m")), Start: Counter.Spec));
         await worker.PollAsync();
         wire.DelayRetake = true;
@@ -550,8 +550,8 @@ internal static class NodeLeaseChecks
             $"NL-8: a release whose call failed is released by the next answer: stranded first {stranded}, owner of 1 now {store.Partitions[1].Owner ?? "none"}");
     }
 
-    // NL-8, third run: p resets and retakes 0, 1 and 2 one at a time; a heartbeat sent before the reset, and one sent during
-    // the retakes, are answered. Neither releases or stands down a retaken partition.
+    // NL-8, third run: p resets and retakes 0, 1 and 2; a heartbeat sent before the reset, and one sent during the retake,
+    // are answered. Neither releases or stands down a retaken partition.
     private static async Task RetakesAfterAReset(Action<bool, string> check)
     {
         var (store, clock, _) = World(3, out _);
@@ -560,7 +560,7 @@ internal static class NodeLeaseChecks
         await new DurableHost([worker]).ActivateAsync(0);
         var before = worker.BeforeHeartbeat();
         var early = await store.NodeHeartbeatAsync("p", Lease, Window);
-        store.Partitions[0].Position++;     // the next flush is refused: a reset, then the retakes
+        store.Partitions[0].Position++;     // the next flush is refused: a reset, then the retake
         await store.AddAsync(new Message("m", InstanceRef.In(0, "x"), "add", Json.Write(new Add("m")), Start: Counter.Spec));
         await worker.PollAsync();
         wire.DelayRetake = true;
@@ -575,7 +575,7 @@ internal static class NodeLeaseChecks
         worker.HeartbeatAnswered(before, early);
         await worker.RunAsync();        // the pass runs the recorded answer's stand-down side
         var owned = Enumerable.Range(0, 3).All(p => store.Partitions[p].Owner == "p" && worker.EpochOf(p) == store.Partitions[p].Epoch && store.Partitions[p].Epoch == 2);
-        check(owned, $"NL-8: answers from before and during the retakes release and stand down nothing: held [{string.Join(", ", worker.Fences)}]");
+        check(owned, $"NL-8: answers from before and during the retake release and stand down nothing: held [{string.Join(", ", worker.Fences)}]");
     }
 
     // NL-8, fourth run: a fixed host with a Worker per partition; one answer lists both. Neither Worker releases the other's.

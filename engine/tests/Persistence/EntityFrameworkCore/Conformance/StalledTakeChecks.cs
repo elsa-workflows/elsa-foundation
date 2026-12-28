@@ -16,12 +16,12 @@ internal static class StalledTakeChecks
     {
         await using (var admin = create())
             await admin.Database.ExecuteSqlRawAsync("SET GLOBAL innodb_lock_wait_timeout = 50");
-        var held = await store.TakeAsync(0, "stalled", Steady) ?? throw new InvalidOperationException("The first take failed.");
+        var held = (await store.TakeAsync([0, 1], "stalled", Steady)).Taken;
         foreach (var lease in new[] { TimeSpan.FromSeconds(3), TimeSpan.FromMilliseconds(500) })
         {
-            // Two partitions: the take locks partition 0 and waits for partition 1.
+            // Two partitions: the take and the retake lock partition 0 and wait for partition 1.
             await StallsAsync($"take, {lease.TotalMilliseconds:F0} ms", "elsa_engine_partition", 1, Failure.Transient, lease, token => store.TakeAsync([0, 1], "stalled", lease, token).AsTask());
-            await StallsAsync($"retake, {lease.TotalMilliseconds:F0} ms", "elsa_engine_partition", 0, Failure.Transient, lease, token => store.RetakeAsync(0, "stalled", held.Epoch, lease, token).AsTask());
+            await StallsAsync($"retake, {lease.TotalMilliseconds:F0} ms", "elsa_engine_partition", 1, Failure.Transient, lease, token => store.RetakeAsync(held, "stalled", lease, countDeaths: false, token).AsTask());
             await StallsAsync($"heartbeat, {lease.TotalMilliseconds:F0} ms", "elsa_engine_node", "stalled", Failure.Unknown, lease / 3, token => store.NodeHeartbeatAsync("stalled", lease, lease, token).AsTask());
         }
 

@@ -57,10 +57,10 @@ internal static class VersionTakeChecks
 
         await SetFormatAsync(create, StoreFormat.Current with { MessageProtocol = 0 });
         var owned = await Snapshot();
-        await Refuses(async () => { await store.RetakeAsync(0, "owner", 1, lease); }, "message protocol=0");
+        await Refuses(async () => { await store.RetakeAsync([new(0, 1, 0)], "owner", lease, countDeaths: false); }, "message protocol=0");
         Check.That(owned.Same(await Snapshot()), "refusing a retake leaves its existing node record and fence unchanged");
         await SetFormatAsync(create, StoreFormat.Current);
-        Check.That(await store.RetakeAsync(0, "owner", 1, lease) is { Epoch: 2 }, "retake succeeds after restoring a supported marker");
+        Check.That((await store.RetakeAsync([new(0, 1, 0)], "owner", lease, countDeaths: false)).Taken is [{ Epoch: 2 }], "retake succeeds after restoring a supported marker");
 
         await using (var db = create())
         {

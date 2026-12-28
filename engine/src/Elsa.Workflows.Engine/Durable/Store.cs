@@ -462,26 +462,16 @@ public interface IWorkerStore : IMembership
     }
 
     /// <summary>
-    /// Take one partition again after a reset, only if <paramref name="node"/> still holds it at <paramref name="epoch"/>:
-    /// the take bumps the epoch, keeps the position and is no death. A row that was released (no owner) or taken since,
-    /// by another node or by this node elsewhere (another epoch), is left alone: null. A store with owned sets implements
-    /// it; the default refuses, so a worker drops that partition and its host takes it as usual.
+    /// Take partitions again, each only if <paramref name="node"/> still holds it at the epoch of its fence: the take
+    /// bumps the epoch and keeps the position. A row that was released (no owner) or taken since, by another node or by
+    /// this node elsewhere (another epoch), is left out. After a reset it is no death. A pending partition, retaken after
+    /// the guard expired, is one (#4837): with <paramref name="countDeaths"/> every message on trial at the previous epoch
+    /// and not done gets one more attempt in the same transaction, as a take from an expired owner counts it. A plain set
+    /// take could not do that, since the pending row still names this node as its owner. A store with owned sets implements
+    /// it; the default refuses, so a worker drops the partitions and its host takes them as usual.
     /// </summary>
-    ValueTask<Lease?> RetakeAsync(int partition, string node, long epoch, TimeSpan lease, CancellationToken cancellationToken = default) =>
-        throw new NotSupportedException("This store does not retake a partition at an epoch.");
-
-    /// <summary>
-    /// The retake, deciding as the one above. With <paramref name="countDeaths"/> (#4837: a pending partition retaken
-    /// after the guard expired) a successful retake is a death: in the same transaction every message on trial at the
-    /// previous epoch and not done gets one more attempt, as a take from an expired owner counts it. Without it, it is the
-    /// retake above. There is no set form: a pending row is still this node's at the epoch it held, so a set take would
-    /// read it as a retake by the recorded owner and count nothing; the Worker retakes pending rows one at a time with
-    /// this call, as it retakes after a reset. "A gain or set take that includes a pending partition is its retake"
-    /// (ownership-and-fencing.md) is the Worker's routing: it splits the pending partitions out of the take and retakes
-    /// each with <paramref name="countDeaths"/> set. The default refuses a counting retake.
-    /// </summary>
-    ValueTask<Lease?> RetakeAsync(int partition, string node, long epoch, TimeSpan lease, bool countDeaths, CancellationToken cancellationToken = default) =>
-        countDeaths ? throw new NotSupportedException("This store does not count deaths at a retake.") : RetakeAsync(partition, node, epoch, lease, cancellationToken);
+    ValueTask<OwnedLease> RetakeAsync(IReadOnlyCollection<PartitionFence> held, string node, TimeSpan lease, bool countDeaths, CancellationToken cancellationToken = default) =>
+        throw new NotSupportedException("This store does not retake partitions at their epochs.");
 
     /// <summary>
     /// One poll of an owned set: each partition's rows not yet seen at that partition's epoch, merged in seq order, at most
