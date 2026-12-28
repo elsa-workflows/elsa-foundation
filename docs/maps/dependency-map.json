@@ -63,6 +63,11 @@
           "path": "engine/src/Core/Elsa.Workflows.Engine.Core.csproj"
         },
         {
+          "type": "internal",
+          "id": "Elsa.Actors",
+          "path": "foundation/Actors/src/Actors/Elsa.Actors.csproj"
+        },
+        {
           "type": "external",
           "id": "Microsoft.Extensions.Hosting.Abstractions",
           "version": "10.0.10"
@@ -3051,6 +3056,19 @@
           "version": "3.1.5"
         }
       ]
+    },
+    {
+      "path": "foundation/Actors/src/Actors/Elsa.Actors.csproj",
+      "name": "Elsa.Actors",
+      "kind": "source",
+      "domain": "Elsa.Actors",
+      "sub_domain": "(root)",
+      "role": "feature/implementation",
+      "declared_target_framework": null,
+      "packable": true,
+      "package_id": "Elsa.Actors",
+      "line": "B",
+      "edges": []
     },
     {
       "path": "foundation/Actors/src/Core/Elsa.Actors.Core.csproj",
