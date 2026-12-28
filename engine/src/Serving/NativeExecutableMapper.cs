@@ -1518,8 +1518,8 @@ public static partial class NativeExecutableMapper
         // An older class can lack an output that a later release added. Without this check, the read would give null.
         private void RequireInstalledOutput(string producer, string projection, IReadOnlyList<string>? segments)
         {
-            if (registrations?.GetValueOrDefault(producer)?.Descriptor is not { } installed ||
-                executable.NodesById[producer].ActivityContract is not { } contract)
+            if (registrations?.GetValueOrDefault(producer) is not { Descriptor: var installed } registration ||
+                executable.NodesById[producer] is not { ActivityContract: { } contract } source || CompareVersions(registration, source) >= 0)
                 return;
             var member = projection == WholeResult ? segments?.FirstOrDefault() : null;
             var added = installed.Outputs.Any(output => member is not null && MemberOf(output.Path) == member) ? null
