@@ -132,12 +132,12 @@ internal static partial class EngineAuthoredEventChecks
                     throw new InvalidOperationException($"Start {workflow} was refused: {result}");
             }
 
-            async ValueTask<Contract.ActorView?> ViewAsync(ActorCore.BoundScope tenant, ActorCore.ActorRef reference) =>
+            async ValueTask<ActorCore.ActorView?> ViewAsync(ActorCore.BoundScope tenant, ActorCore.ActorRef reference) =>
                 await reads.GetAsync(tenant, reference, token);
 
             async Task CheckOutputAsync(ActorCore.ActorRef actor, string value)
             {
-                Contract.ActorView? view = null;
+                ActorCore.ActorView? view = null;
                 await UntilAsync(async () => (view = await ViewAsync(scope, actor))?.Header.Status == ActorCore.ActorStatus.Finished);
                 var output = await ((Contract.IActorTerminalOutputReads)reads)
                     .ReadTerminalOutputAsync(scope, actor, view!.Header.EndedAt!.Value, includeValues: true, token);
@@ -186,7 +186,7 @@ internal static partial class EngineAuthoredEventChecks
 
     private static ActorCore.StartSpec Spec(string workflow) => PublicWorkflow.Start(NativeExecutionModel.Start(workflow));
 
-    private static async Task<(Func<EngineDb> Open, ActorCore.IIngress Ingress, Contract.IActorReads Reads,
+    private static async Task<(Func<EngineDb> Open, ActorCore.IIngress Ingress, ActorCore.IActorReads Reads,
         IAsyncDisposable Owner, EventStartPort? Events, Func<CancellationToken, Task<IAsyncDisposable>> Restart)>
         OpenAsync(ActorCore.IActorType model, string provider, string path, CancellationToken token, bool eventStarts = false,
             Func<ActorCore.BoundScope, ActorCore.ActorRef, string, bool>? authorizeOperator = null, bool protectsStarts = false,

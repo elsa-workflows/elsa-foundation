@@ -28,7 +28,6 @@ using Npgsql;
 using Xunit;
 using static Elsa.Workflows.Engine.Hosting.Testing.Compiled;
 using ActorCore = Elsa.Actors.Core;
-using Contract = Elsa.Workflows.Engine.Core;
 
 namespace Elsa.Workflows.Engine.Hosting.Tests;
 
@@ -99,7 +98,7 @@ public sealed class EngineShellHeldExecutableTests
                 Assert.Equal(202, context.StatusCode);
                 Assert.Equal(1, sourceReads.Failures);
                 actor = new(Assert.Single(context.Headers[ShippedHttp.WorkflowInstanceIdHeader])!);
-                var birth = Assert.IsType<Contract.ActorView>(await reads.GetAsync(tenant, actor, token));
+                var birth = Assert.IsType<ActorCore.ActorView>(await reads.GetAsync(tenant, actor, token));
                 Assert.Equal(ActorCore.ActorStatus.Running, birth.Header.Status);
                 var runs = services.GetRequiredService<EngineRuns>();
                 var waiting = await WaitAsync(() => runs.ReadCommittedStateAsync(actor, token),
@@ -193,7 +192,7 @@ public sealed class EngineShellHeldExecutableTests
                 Assert.Equal(JsonSerializer.Serialize(identity), serving.Registry.Get(identity.ArtifactId).ExecutableSelection);
                 Assert.NotEqual(ActorCore.AdmissionOutcome.Accepted, (await ResumeAsync()).Outcome);
                 var journal = await runs.ReadSequencedJournalAsync(actor, 0, null, 64, token);
-                Assert.Single(Assert.IsType<Contract.ActorSequencedJournalPage>(journal).Items, item =>
+                Assert.Single(Assert.IsType<ActorCore.ActorSequencedJournalPage>(journal).Items, item =>
                 {
                     if (item.Entry is null) return false;
                     using var document = JsonDocument.Parse(item.Entry);

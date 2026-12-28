@@ -7,7 +7,6 @@ using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using ActorCore = Elsa.Actors.Core;
-using Contract = Elsa.Workflows.Engine.Core;
 
 namespace Elsa.Workflows.Engine.Model.Checks;
 
@@ -83,7 +82,7 @@ internal static partial class SqliteHostLifetimeChecks
             Require(successor.Epoch > epoch && kept.State == parked.State && view.Park == oldView!.Park && executor.OrdinaryTurns == 0 &&
                 RootSelection.OpenPark(cursor, view.Selection, scope.Tenant, actor.Id) == new FoundationParkMark(2, view.Park!.At) &&
                 inbox.Items.Where(input => input.Id != "held-before-park").ToArray() is
-                    [{ Id: "fail", State: Contract.DeliveryState.Consumed }, { Id: "arrival", State: Contract.DeliveryState.Arrived }] &&
+                    [{ Id: "fail", State: ActorCore.DeliveryState.Consumed }, { Id: "arrival", State: ActorCore.DeliveryState.Arrived }] &&
                 heldInput is { Done: false, InboxScope: InboxKey.FoundationOccurrenceScope, KeepUntil: > 0 } && heldInput.ReplyTo == pending.Address &&
                 await db.Database.SqlQuery<bool>($"""
                     SELECT EXISTS (SELECT 1 FROM "elsa_engine_message" WHERE "Target" = {parked.Actor.Id} AND "Kind" = 'ordinary'
@@ -493,7 +492,7 @@ internal static partial class SqliteHostLifetimeChecks
                 Require(current.Park == previous.Park &&
                     await paging.ReadParkInboxAsync(scope, root, current.Selection!, first!.Next, token) is null &&
                     await paging.ReadParkInboxAsync(scope, root, current.Selection!, cancellationToken: token) is
-                        { Items: [{ Kind: "delayed", State: Contract.DeliveryState.Arrived }] },
+                        { Items: [{ Kind: "delayed", State: ActorCore.DeliveryState.Arrived }] },
                     "a newly kept older delivery invalidates the old page without replacing the Park");
             }
 
@@ -515,13 +514,13 @@ internal static partial class SqliteHostLifetimeChecks
                 var selection = (await reads.GetAsync(scope, root, token))!.Selection!;
                 var parkReads = store.OpenRootReads(cursor, pageSize: 1);
                 var first = await parkReads.ReadParkInboxAsync(scope, root, selection, cancellationToken: token);
-                Require(first is { Items: [{ Kind: "fail", State: Contract.DeliveryState.Consumed }], Next: not null },
+                Require(first is { Items: [{ Kind: "fail", State: ActorCore.DeliveryState.Consumed }], Next: not null },
                     "the exact Park inbox starts with the consumed delivery");
                 var second = await parkReads.ReadParkInboxAsync(scope, root, selection, first!.Next, token);
-                Require(second is { Items: [{ Kind: "repark-fault", State: Contract.DeliveryState.Arrived }], Next: not null } &&
+                Require(second is { Items: [{ Kind: "repark-fault", State: ActorCore.DeliveryState.Arrived }], Next: not null } &&
                     second.Items[0].Handle != first.Items[0].Handle, "the next Park inbox page carries the first arrival's own handle");
                 var third = await parkReads.ReadParkInboxAsync(scope, root, selection, second!.Next, token);
-                Require(third is { Items: [{ Kind: "later\0release", Due: 0, State: Contract.DeliveryState.Arrived }], Next: null },
+                Require(third is { Items: [{ Kind: "later\0release", Due: 0, State: ActorCore.DeliveryState.Arrived }], Next: null },
                     "the last kept input preserves its escaped kind and explicit epoch");
                 Require(await admission.OperateAsync(scope.Tenant, root, "repark-recover", Kinds.Recover, selection, null, null, token) is
                     { Outcome: ActorCore.AdmissionOutcome.Accepted }, "the first Park admits a Recover");

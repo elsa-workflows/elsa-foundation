@@ -4,7 +4,6 @@ using System.Text.Json.Nodes;
 using Elsa.Workflows.Engine.Persistence.InMemory.Testing;
 using Elsa.Workflows.Engine.Model;
 using ActorCore = Elsa.Actors.Core;
-using Contract = Elsa.Workflows.Engine.Core;
 using PublicModel = Elsa.Workflows.Engine.Core;
 using Workflow = Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor;
 using WorkflowRuntime = Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowRuntime;
@@ -122,7 +121,7 @@ internal static class NativeVersionTerminateChecks
             await successor.RunAsync();
             var checkpoint = Row(root)!;
             var inbox = await reads.InboxAsync(bound, reference);
-            Verify(inbox.Items is [{ Id: "ordinary", State: Contract.DeliveryState.Pending }] &&
+            Verify(inbox.Items is [{ Id: "ordinary", State: ActorCore.DeliveryState.Pending }] &&
                 checkpoint.Status == InstanceStatus.Running && checkpoint.State == saved.State && checkpoint.Revision == saved.Revision,
                 "the unavailable model defers the earlier ordinary input and preserves the committed checkpoint");
             priorRevision = checkpoint.Revision;

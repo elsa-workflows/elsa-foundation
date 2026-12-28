@@ -1,6 +1,5 @@
 using Elsa.Workflows.Engine.Persistence.InMemory.Testing;
 using ActorCore = Elsa.Actors.Core;
-using Contract = Elsa.Workflows.Engine.Core;
 
 namespace Elsa.Workflows.Engine.Simulation;
 
@@ -129,11 +128,11 @@ internal static class ParkRetryChecks
         var sequence = store.Messages[key].Seq;
         store.Messages[twin].Seq = sequence;
         var parked = new Parked(scope, target, read.Row, read.Park!, store.SealFoundationSelection(scope.Tenant, read)!);
-        Contract.IActorReads reads = new ActorList(store, 1);
+        ActorCore.IActorReads reads = new ActorList(store, 1);
         var first = await reads.InboxAsync(scope, target.Actor);
         var second = first.Next is { } next ? await reads.InboxAsync(scope, target.Actor, next) : null;
-        var paged = first.Items is [{ Id: "legacy-id", State: Contract.DeliveryState.Consumed, Handle.Length: < 128 }] &&
-            second is { Items: [{ Id: "legacy-id", State: Contract.DeliveryState.Consumed, Handle.Length: < 128 }], Next: null } &&
+        var paged = first.Items is [{ Id: "legacy-id", State: ActorCore.DeliveryState.Consumed, Handle.Length: < 128 }] &&
+            second is { Items: [{ Id: "legacy-id", State: ActorCore.DeliveryState.Consumed, Handle.Length: < 128 }], Next: null } &&
             first.Items[0].Handle != second.Items[0].Handle;
         check(paged, "B2-3 one-row inbox pages expose both historical matches with bounded handles at an equal sequence");
         if (!paged) return;

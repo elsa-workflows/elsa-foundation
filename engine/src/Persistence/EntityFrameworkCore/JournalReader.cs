@@ -1,6 +1,7 @@
 using System.Runtime.InteropServices;
 using System.Text.Json;
 using Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.Entities;
+using Elsa.Actors.Core;
 using Elsa.Workflows.Engine.Core;
 using Elsa.Workflows.Engine.Actors;
 using Microsoft.EntityFrameworkCore;

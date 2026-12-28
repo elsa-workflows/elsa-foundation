@@ -1,5 +1,6 @@
 using System.Globalization;
 using Elsa.Workflows.Engine.Serving;
+using Elsa.Actors.Core;
 using Elsa.Workflows.Engine.Core;
 using Elsa.Workflows.Engine.Model.WorkflowActors;
 

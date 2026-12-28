@@ -287,7 +287,7 @@ public sealed partial class EnginePublishedExecuteTests
             var durable = await StartAsync(output, HttpStatusCode.OK);
             Assert.NotEqual("Committed", durable.PersistenceOutcome);
             var later = new ActorCore.ActorRef(Assert.IsType<string>(durable.WorkflowExecutionId));
-            Contract.ActorView? ended;
+            ActorCore.ActorView? ended;
             while ((ended = await reads.GetAsync(bound, later, token)) is not { Header.Status: ActorCore.ActorStatus.Finished })
                 await Task.Delay(50, token);
             var written = await Assert.IsAssignableFrom<Contract.IActorTerminalOutputReads>(reads).ReadTerminalOutputAsync(bound, later,
@@ -421,7 +421,7 @@ public sealed partial class EnginePublishedExecuteTests
             Assert.Equal(nameof(WorkflowExecutionCommandDispatchStatus.Accepted), recorded.CommandDispatchStatus);
             Assert.NotEqual("Committed", recorded.PersistenceOutcome);
             var actor = new ActorCore.ActorRef(Assert.IsType<string>(recorded.WorkflowExecutionId));
-            Contract.ActorView? ended;
+            ActorCore.ActorView? ended;
             while ((ended = await reads.GetAsync(bound, actor, token)) is not { Header.Status: ActorCore.ActorStatus.Finished })
                 await Task.Delay(50, token);
             var written = await Assert.IsAssignableFrom<Contract.IActorTerminalOutputReads>(reads).ReadTerminalOutputAsync(bound, actor,
@@ -1131,7 +1131,7 @@ public sealed partial class EnginePublishedExecuteTests
             Assert.True(unknown <= runs / 20, $"{unknown} of {runs} starts answered outcome unknown");
             foreach (var reference in references.Where((reference, index) => index % 3 == 2 && reference is not null).TakeLast(20))
             {
-                Contract.ActorView? view;
+                ActorCore.ActorView? view;
                 while ((view = await reads.GetAsync(bound, new(reference), token)) is not { Header.Status: not ActorCore.ActorStatus.Running })
                     await Task.Delay(20, token);
                 Assert.Equal(ActorCore.ActorStatus.Finished, view.Header.Status);

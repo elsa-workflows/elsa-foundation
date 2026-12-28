@@ -35,7 +35,7 @@ internal static class NativeLeafCancelChecks
 
     /// <summary>Starts the runs on the first owner. The returned run leaves two durable waits.</summary>
     internal static async Task<ActorCore.ActorRef> StartAsync(Func<EngineDb> open, ActorCore.BoundScope scope, ActorCore.IIngress ingress,
-        Contract.IActorReads reads, CancellationToken token)
+        ActorCore.IActorReads reads, CancellationToken token)
     {
         var runtime = new WorkflowRuntime(ingress, reads);
         var first = await StartRunAsync(runtime, scope, FirstTurn, token);
@@ -77,7 +77,7 @@ internal static class NativeLeafCancelChecks
 
     /// <summary>On a fresh owner: the cancelling branch resumes and cancels, which withdraws the sibling's wait.</summary>
     internal static async Task VerifyAsync(Func<EngineDb> open, ActorCore.BoundScope scope, ActorCore.IIngress ingress,
-        Contract.IActorReads reads, ActorCore.ActorRef waiting, CancellationToken token)
+        ActorCore.IActorReads reads, ActorCore.ActorRef waiting, CancellationToken token)
     {
         await ResumeAsync(ingress, scope, waiting, "leaf-cancel-go", token);
         await RequireCancelledAsync(open, scope, reads, waiting, "a step that cancels after a cold restart, with a sibling waiting", token);
@@ -113,7 +113,7 @@ internal static class NativeLeafCancelChecks
             throw new InvalidOperationException($"The {name} event was not admitted: {sent}.");
     }
 
-    private static async Task RequireCancelledAsync(Func<EngineDb> open, ActorCore.BoundScope scope, Contract.IActorReads reads,
+    private static async Task RequireCancelledAsync(Func<EngineDb> open, ActorCore.BoundScope scope, ActorCore.IActorReads reads,
         ActorCore.ActorRef run, string description, CancellationToken token)
     {
         var view = await EventuallyAsync(async () => await reads.GetAsync(scope, run, token) is { Header.Status: not ActorCore.ActorStatus.Running } ended

@@ -294,7 +294,7 @@ public sealed partial class EngineStandalonePreparedStartTests
                     }
                     if (conflict is { } handoff)
                     {
-                        var historical = Assert.IsType<Contract.ActorView>(await reads.GetAsync(owner, handoff.Waiting, token));
+                        var historical = Assert.IsType<ActorCore.ActorView>(await reads.GetAsync(owner, handoff.Waiting, token));
                         var operators = await host.Services.GetRequiredService<EngineShellStorage>().OpenOperatorsAsync(
                             (scope, target, kind) => scope.Tenant == owner.Tenant && !scope.IsHostIsolated &&
                                 target == handoff.Waiting && kind == ActorCore.Kinds.Terminate, token);
@@ -603,7 +603,7 @@ public sealed partial class EngineStandalonePreparedStartTests
                 Assert.Equal(ActorCore.AdmissionOutcome.Accepted, admitted.Outcome);
             }
 
-            async Task RecoverAsync(WebApplication host, Contract.ActorView park, string operation)
+            async Task RecoverAsync(WebApplication host, ActorCore.ActorView park, string operation)
             {
                 var target = park.Header.Ref;
                 var operators = await host.Services.GetRequiredService<EngineShellStorage>().OpenOperatorsAsync(

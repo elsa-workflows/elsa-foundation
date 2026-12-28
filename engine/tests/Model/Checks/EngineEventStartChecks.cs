@@ -252,9 +252,9 @@ internal static partial class EngineAuthoredEventChecks
                 };
             }
 
-            async Task<Contract.ActorView> OutputAsync(ActorCore.ActorRef actorReference, string? expected)
+            async Task<ActorCore.ActorView> OutputAsync(ActorCore.ActorRef actorReference, string? expected)
             {
-                Contract.ActorView? view = null;
+                ActorCore.ActorView? view = null;
                 await UntilAsync(async () => (view = await reads.GetAsync(scope, actorReference, token))?.Header.Status == ActorCore.ActorStatus.Finished);
                 var output = await ((Contract.IActorTerminalOutputReads)reads)
                     .ReadTerminalOutputAsync(scope, actorReference, view!.Header.EndedAt!.Value, true, token);

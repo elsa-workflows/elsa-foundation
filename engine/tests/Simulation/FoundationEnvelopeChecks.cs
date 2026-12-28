@@ -2,7 +2,6 @@ using System.Globalization;
 using System.Text;
 using Elsa.Workflows.Engine.Persistence.InMemory.Testing;
 using ActorCore = Elsa.Actors.Core;
-using Contract = Elsa.Workflows.Engine.Core;
 
 namespace Elsa.Workflows.Engine.Simulation;
 
@@ -14,7 +13,7 @@ internal static class FoundationEnvelopeChecks
         var store = new InMemoryStore(1, () => now);
         var scope = ContractScopes.Bind("acme");
         ActorCore.IIngress ingress = new InMemoryIngress(store, new Requests("turn-cap"), "turn-cap");
-        Contract.IActorReads reads = new ActorList(store, 2);
+        ActorCore.IActorReads reads = new ActorList(store, 2);
         var model = new Probe();
         var worker = new Worker("turn-cap", 0, store, new ActorAdapter(store, model), new WorkerOptions { Monotonic = () => 0 });
         await using var owner = (await new DurableHost([worker]).ActivateAsync(0))!;
@@ -117,7 +116,7 @@ internal static class FoundationEnvelopeChecks
         var scope = ContractScopes.Bind("acme");
         ActorCore.IIngress ingress = new InMemoryIngress(store, new Requests("terminal-reserve"), "terminal-reserve",
             (bound, kind) => bound == scope && kind == ActorCore.Kinds.Terminate);
-        Contract.IActorReads reads = new ActorList(store, 16);
+        ActorCore.IActorReads reads = new ActorList(store, 16);
         var router = new ActorTypeRouter(new ActorAdapter(store, model), new Dictionary<string, IActorType>
         {
             [maxType] = new ActorAdapter(store, new TerminalProbe(maxState, growth, fullHeader, maxType)),

@@ -3,7 +3,6 @@ using Elsa.Workflows.Engine.Testing;
 using Elsa.Workflows.Engine.Durable;
 using Microsoft.EntityFrameworkCore;
 using ActorCore = Elsa.Actors.Core;
-using Contract = Elsa.Workflows.Engine.Core;
 
 namespace Elsa.Workflows.Engine.Model.Checks;
 
@@ -39,7 +38,7 @@ internal static partial class EngineAuthoredEventChecks
             Check((await ingress.SendAsync(scope, topic, FailedPublicEventActor.FailedId, "ignored",
                 FailedPublicEventActor.OriginalPayload, rollingWindow, token)).Outcome == ActorCore.AdmissionOutcome.Accepted,
                 "the public event is admitted before its callback fails");
-            Contract.ActorView? parked = null;
+            ActorCore.ActorView? parked = null;
             await UntilAsync(async () =>
             {
                 parked = await reads.GetAsync(scope, actor, token);
@@ -51,7 +50,7 @@ internal static partial class EngineAuthoredEventChecks
             await using (var successor = await restart(token))
             {
                 var selection = parked!.Selection!;
-                Check(await ((Contract.IActorParkInboxReads)reads).CanRetryParkDeliveryAsync(scope, actor, selection, token),
+                Check(await ((ActorCore.IActorParkInboxReads)reads).CanRetryParkDeliveryAsync(scope, actor, selection, token),
                     "the selected Park still offers the exact public event after owner replacement");
                 var resume = JsonSerializer.Serialize(new ActorCore.OperatorCommand(selection,
                     retry ? ActorCore.RecoverMode.Retry : ActorCore.RecoverMode.Resume, ExpectedTarget: actor));

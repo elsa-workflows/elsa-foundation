@@ -7,7 +7,6 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Logging;
 using ActorCore = Elsa.Actors.Core;
-using Contract = Elsa.Workflows.Engine.Core;
 using PublicWorkflow = Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor;
 
 namespace Elsa.Workflows.Engine.Simulation;
@@ -67,7 +66,7 @@ internal static partial class NativeHttpEdgeChecks
             using var redStart = await PostAsync("red.fixture", "begin");
             Require(blueStart.StatusCode == HttpStatusCode.Created && redStart.StatusCode == HttpStatusCode.Created,
                 "Two host-resolved tenants start on the same route through a separate logical owner.");
-            var original = new Dictionary<string, (ActorCore.ActorRef Actor, Contract.PageToken? Cursor)>();
+            var original = new Dictionary<string, (ActorCore.ActorRef Actor, ActorCore.PageToken? Cursor)>();
             foreach (var (host, scope) in scopes)
             {
                 var actor = (await reads.ListAsync(scope, new(Status: ActorCore.ActorStatus.Running), cancellationToken: token))
