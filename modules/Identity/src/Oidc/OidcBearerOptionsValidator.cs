@@ -6,7 +6,7 @@ using Microsoft.Extensions.Options;
 namespace Elsa.Foundation.Identity.Oidc;
 
 /// <summary>Installs guarded events and validates final named options against registration-time intent.</summary>
-public sealed class OidcBearerOptionsValidator(
+internal sealed class OidcBearerOptionsValidator(
     OidcBearerRegistration registration) :
     IPostConfigureOptions<JwtBearerOptions>,
     IValidateOptions<JwtBearerOptions>,

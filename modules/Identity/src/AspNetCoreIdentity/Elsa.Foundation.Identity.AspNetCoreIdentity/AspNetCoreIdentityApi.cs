@@ -89,7 +89,7 @@ public static class AspNetCoreIdentityApi
         context.Response.ContentType = "text/html; charset=utf-8";
         context.Response.Headers.CacheControl = "no-store";
         context.Response.Headers["Referrer-Policy"] = "no-referrer";
-        await context.Response.WriteAsync(LoginPage.RenderInShell(returnUrl, error is not null, tokens.RequestToken, context.RequestServices.GetRequiredService<IOptions<LoginPageOptions>>().Value, LoginPathBase(context), methods), context.RequestAborted);
+        await context.Response.WriteAsync(LoginPage.Render(returnUrl, error is not null, tokens.RequestToken, context.RequestServices.GetRequiredService<IOptions<LoginPageOptions>>().Value, LoginPathBase(context), methods), context.RequestAborted);
     }
 
     private static async Task HandleLoginAsync(HttpContext context)

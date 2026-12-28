@@ -24,7 +24,7 @@ namespace Elsa.Foundation.Identity.OpenIddict;
 /// Forward targets from other modules are referenced by name only and verified against the scheme provider
 /// before use, so this module composes with — but never depends on — the OIDC and cookie modules.
 /// </summary>
-public static class OpenIddictSchemeSelector
+internal static class OpenIddictSchemeSelector
 {
     private const string BearerPrefix = "Bearer ";
 

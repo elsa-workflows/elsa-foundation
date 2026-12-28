@@ -19,7 +19,7 @@ namespace Elsa.Foundation.Identity.AspNetCoreIdentity.EntityFrameworkCore.Authen
 /// Rejects first-party cookies whose tenant or security stamp no longer resolves, or whose user is disabled, and
 /// answers refused callers with 401 or 403.
 /// </summary>
-public sealed class EfCoreIdentityCookieEvents(
+internal sealed class EfCoreIdentityCookieEvents(
     UserManager<AspNetCoreIdentityUser> userManager,
     IUserStore users,
     ITenantMembershipStore memberships,

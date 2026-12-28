@@ -10,7 +10,7 @@ namespace Elsa.Foundation.Identity.AspNetCoreIdentity.Services;
 /// both are present; this default guarantees the sign-in service has a session projector even when the
 /// AspNetCoreIdentity feature is composed without the identity API feature.
 /// </summary>
-public sealed class DefaultAuthSessionService : IAuthSessionService
+internal sealed class DefaultAuthSessionService : IAuthSessionService
 {
     public ValueTask<AuthSession> GetAsync(ClaimsPrincipal principal, CancellationToken cancellationToken = default)
     {

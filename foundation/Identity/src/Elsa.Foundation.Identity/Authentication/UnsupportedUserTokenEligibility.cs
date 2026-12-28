@@ -6,7 +6,7 @@ namespace Elsa.Foundation.Identity.Authentication;
 /// Default for hosts whose identity provider cannot re-read a user's current status. It refuses every user, so a
 /// refresh token that names an Elsa user fails closed instead of outliving a disabled or deleted account.
 /// </summary>
-public sealed class UnsupportedUserTokenEligibility : IUserTokenEligibility
+internal sealed class UnsupportedUserTokenEligibility : IUserTokenEligibility
 {
     public ValueTask<bool> IsEligibleAsync(string tenantId, string userId, CancellationToken cancellationToken = default)
     {

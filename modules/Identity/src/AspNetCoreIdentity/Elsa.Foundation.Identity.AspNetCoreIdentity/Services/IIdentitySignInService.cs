@@ -6,7 +6,7 @@ namespace Elsa.Foundation.Identity.AspNetCoreIdentity.Services;
 /// First-party password sign-in over ASP.NET Core Identity. Validates credentials, issues the Identity
 /// cookie, and returns the resulting <see cref="AuthSession"/>.
 /// </summary>
-public interface IIdentitySignInService
+internal interface IIdentitySignInService
 {
     /// <summary>
     /// Validates <paramref name="username"/>/<paramref name="password"/> (optionally scoped to
@@ -17,7 +17,7 @@ public interface IIdentitySignInService
 }
 
 /// <summary>The result of a first-party password sign-in attempt.</summary>
-public sealed record SignInOutcome(bool Succeeded, AuthSession? Session)
+internal sealed record SignInOutcome(bool Succeeded, AuthSession? Session)
 {
     public static SignInOutcome Failure { get; } = new(false, null);
 

@@ -8,21 +8,21 @@ namespace Elsa.Foundation.Identity.Persistence.EntityFrameworkCore;
 /// <summary>Provider-neutral model for tenant-local Foundation Identity IAM repositories.</summary>
 public abstract class IdentityIamDbContext(DbContextOptions options) : DbContext(options)
 {
-    public DbSet<ApplicationEntity> Applications => Set<ApplicationEntity>();
-    public DbSet<CredentialEntity> Credentials => Set<CredentialEntity>();
-    public DbSet<UserEntity> Users => Set<UserEntity>();
-    public DbSet<RoleEntity> Roles => Set<RoleEntity>();
-    public DbSet<ClaimMappingEntity> ClaimMappings => Set<ClaimMappingEntity>();
-    public DbSet<ExternalIdentityEntity> ExternalIdentities => Set<ExternalIdentityEntity>();
-    public DbSet<UserClaimEntity> UserClaims => Set<UserClaimEntity>();
-    public DbSet<RoleClaimEntity> RoleClaims => Set<RoleClaimEntity>();
-    public DbSet<UserRoleEntity> UserRoles => Set<UserRoleEntity>();
-    public DbSet<UserTokenEntity> UserTokens => Set<UserTokenEntity>();
-    public DbSet<TenantMembershipEntity> TenantMemberships => Set<TenantMembershipEntity>();
-    public DbSet<UserNameReservationEntity> UserNameReservations => Set<UserNameReservationEntity>();
-    public DbSet<EmailReservationEntity> EmailReservations => Set<EmailReservationEntity>();
-    public DbSet<RoleNameReservationEntity> RoleNameReservations => Set<RoleNameReservationEntity>();
-    public DbSet<MutationReceiptEntity> MutationReceipts => Set<MutationReceiptEntity>();
+    internal DbSet<ApplicationEntity> Applications => Set<ApplicationEntity>();
+    internal DbSet<CredentialEntity> Credentials => Set<CredentialEntity>();
+    internal DbSet<UserEntity> Users => Set<UserEntity>();
+    internal DbSet<RoleEntity> Roles => Set<RoleEntity>();
+    internal DbSet<ClaimMappingEntity> ClaimMappings => Set<ClaimMappingEntity>();
+    internal DbSet<ExternalIdentityEntity> ExternalIdentities => Set<ExternalIdentityEntity>();
+    internal DbSet<UserClaimEntity> UserClaims => Set<UserClaimEntity>();
+    internal DbSet<RoleClaimEntity> RoleClaims => Set<RoleClaimEntity>();
+    internal DbSet<UserRoleEntity> UserRoles => Set<UserRoleEntity>();
+    internal DbSet<UserTokenEntity> UserTokens => Set<UserTokenEntity>();
+    internal DbSet<TenantMembershipEntity> TenantMemberships => Set<TenantMembershipEntity>();
+    internal DbSet<UserNameReservationEntity> UserNameReservations => Set<UserNameReservationEntity>();
+    internal DbSet<EmailReservationEntity> EmailReservations => Set<EmailReservationEntity>();
+    internal DbSet<RoleNameReservationEntity> RoleNameReservations => Set<RoleNameReservationEntity>();
+    internal DbSet<MutationReceiptEntity> MutationReceipts => Set<MutationReceiptEntity>();
 
     protected abstract string ExpectedProviderNameValue { get; }
 

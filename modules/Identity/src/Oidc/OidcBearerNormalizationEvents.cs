@@ -12,7 +12,7 @@ using Microsoft.Extensions.Options;
 namespace Elsa.Foundation.Identity.Oidc;
 
 /// <summary>Admits normalized principals only after real token validation and owned per-request mapping.</summary>
-public sealed class OidcBearerNormalizationEvents(
+internal sealed class OidcBearerNormalizationEvents(
     OidcBearerRegistration registration,
     IOptionsMonitor<OidcAuthenticationOptions> options,
     IClaimMappingStore mappings,

@@ -181,10 +181,8 @@ public sealed class ClaimsPermissionEvaluator : IPermissionEvaluator
 
 public sealed record AuthorizationPolicyProviderFallback(IAuthorizationPolicyProvider Provider);
 
-public sealed class PermissionPolicyNameFormatter : IPermissionPolicyNameFormatter
+internal sealed class PermissionPolicyNameFormatter : IPermissionPolicyNameFormatter
 {
-    public const string Prefix = PermissionPolicyCodec.Prefix;
-
     public string Format(string permission) => new PermissionPolicyCodec().Format(PermissionPolicyDescriptor.Single(permission));
 
     public bool TryParse(string policyName, out string permission)
@@ -307,7 +305,7 @@ public sealed class RequirePermissionPolicyProvider(
         fallback?.Provider.GetFallbackPolicyAsync() ?? _defaultProvider.GetFallbackPolicyAsync();
 }
 
-public sealed class PermissionAuthorizationHandler : AuthorizationHandler<PermissionAuthorizationRequirement>
+internal sealed class PermissionAuthorizationHandler : AuthorizationHandler<PermissionAuthorizationRequirement>
 {
     private readonly IPermissionAuthorizationService _authorization;
 
@@ -449,7 +447,7 @@ public sealed class PermissionAuthorizationService(
     }
 }
 
-public sealed class ClaimMappingRuleEvaluator : IClaimMappingRuleEvaluator
+internal sealed class ClaimMappingRuleEvaluator : IClaimMappingRuleEvaluator
 {
     public bool Matches(ClaimsPrincipal principal, ClaimMappingRule rule) =>
         principal.Claims.Any(x =>
@@ -457,7 +455,7 @@ public sealed class ClaimMappingRuleEvaluator : IClaimMappingRuleEvaluator
             string.Equals(x.Value, rule.MatchValue, StringComparison.OrdinalIgnoreCase));
 }
 
-public sealed class DefaultClaimsNormalizer(IClaimMappingRuleEvaluator evaluator) : IClaimsNormalizer
+internal sealed class DefaultClaimsNormalizer(IClaimMappingRuleEvaluator evaluator) : IClaimsNormalizer
 {
     public ValueTask<ClaimsNormalizationResult> NormalizeAsync(ClaimsNormalizationContext context, CancellationToken cancellationToken = default)
     {
@@ -521,7 +519,7 @@ public sealed class DefaultClaimsNormalizer(IClaimMappingRuleEvaluator evaluator
 /// Default for hosts whose identity provider cannot re-read a subject's current grants. It refuses every
 /// request, so deferred work that needs a fresh decision fails closed instead of trusting a saved grant.
 /// </summary>
-public sealed class UnsupportedCurrentSubjectPermissionAuthorizer : ICurrentSubjectPermissionAuthorizer
+internal sealed class UnsupportedCurrentSubjectPermissionAuthorizer : ICurrentSubjectPermissionAuthorizer
 {
     public ValueTask<CurrentSubjectPermissionResult> AuthorizeAsync(
         CurrentSubjectPermissionRequest request,

@@ -12,7 +12,7 @@ namespace Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores;
 /// Coordinates authority roots, uniqueness reservations, and aggregate deletion in the selected
 /// Identity EF context. No provider-specific API is used; provider engines remain host-owned.
 /// </summary>
-public sealed class EfIdentityAuthorityAggregateCoordinator(
+internal sealed class EfIdentityAuthorityAggregateCoordinator(
     IdentityIamDbContext context,
     IPersistenceAccessContextAccessor accessContextAccessor,
     EfIdentityAtomicWrite? atomicWrite = null,

@@ -729,14 +729,6 @@ Elsa.Foundation.Identity.Core.Iam.IamRevisionedRecord<TRecord>.Record.get -> TRe
 Elsa.Foundation.Identity.Core.Iam.IamRevisionedRecord<TRecord>.Record.init -> void
 Elsa.Foundation.Identity.Core.Iam.IamRevisionedRecord<TRecord>.Revision.get -> string!
 Elsa.Foundation.Identity.Core.Iam.IamRevisionedRecord<TRecord>.Revision.init -> void
-Elsa.Foundation.Identity.Core.Iam.IdentityApplicationCredentialStoreBackend
-Elsa.Foundation.Identity.Core.Iam.IdentityApplicationCredentialStoreBackend.EnsureOwnsRegisteredContracts(Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> void
-Elsa.Foundation.Identity.Core.Iam.IdentityApplicationCredentialStoreBackend.IdentityApplicationCredentialStoreBackend(string! name, Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> void
-Elsa.Foundation.Identity.Core.Iam.IdentityApplicationCredentialStoreBackend.Name.get -> string!
-Elsa.Foundation.Identity.Core.Iam.IdentityAuthorityStoreBackend
-Elsa.Foundation.Identity.Core.Iam.IdentityAuthorityStoreBackend.EnsureOwnsRegisteredContracts(Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> void
-Elsa.Foundation.Identity.Core.Iam.IdentityAuthorityStoreBackend.IdentityAuthorityStoreBackend(string! name, Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> void
-Elsa.Foundation.Identity.Core.Iam.IdentityAuthorityStoreBackend.Name.get -> string!
 Elsa.Foundation.Identity.Core.Iam.IdentityEmailUniquenessPolicy
 Elsa.Foundation.Identity.Core.Iam.IdentityEmailUniquenessPolicy.<Clone>$() -> Elsa.Foundation.Identity.Core.Iam.IdentityEmailUniquenessPolicy!
 Elsa.Foundation.Identity.Core.Iam.IdentityEmailUniquenessPolicy.Deconstruct(out bool RequireUniqueEmail) -> void
@@ -782,18 +774,6 @@ Elsa.Foundation.Identity.Core.Iam.ProviderConfigurationRecord.Settings.get -> Sy
 Elsa.Foundation.Identity.Core.Iam.ProviderConfigurationRecord.Settings.init -> void
 Elsa.Foundation.Identity.Core.Iam.ProviderConfigurationRecord.TenantId.get -> string?
 Elsa.Foundation.Identity.Core.Iam.ProviderConfigurationRecord.TenantId.init -> void
-Elsa.Foundation.Identity.Core.Iam.ProviderConfigurationStoreBackend
-Elsa.Foundation.Identity.Core.Iam.ProviderConfigurationStoreBackend.<Clone>$() -> Elsa.Foundation.Identity.Core.Iam.ProviderConfigurationStoreBackend!
-Elsa.Foundation.Identity.Core.Iam.ProviderConfigurationStoreBackend.Deconstruct(out string! Name, out Microsoft.Extensions.DependencyInjection.ServiceDescriptor? ProviderConfigurationDescriptor, out Microsoft.Extensions.DependencyInjection.ServiceDescriptor? RevisionAwareProviderConfigurationDescriptor) -> void
-Elsa.Foundation.Identity.Core.Iam.ProviderConfigurationStoreBackend.EnsureOwnsRegisteredContracts(Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> void
-Elsa.Foundation.Identity.Core.Iam.ProviderConfigurationStoreBackend.Equals(Elsa.Foundation.Identity.Core.Iam.ProviderConfigurationStoreBackend? other) -> bool
-Elsa.Foundation.Identity.Core.Iam.ProviderConfigurationStoreBackend.Name.get -> string!
-Elsa.Foundation.Identity.Core.Iam.ProviderConfigurationStoreBackend.Name.init -> void
-Elsa.Foundation.Identity.Core.Iam.ProviderConfigurationStoreBackend.ProviderConfigurationDescriptor.get -> Microsoft.Extensions.DependencyInjection.ServiceDescriptor?
-Elsa.Foundation.Identity.Core.Iam.ProviderConfigurationStoreBackend.ProviderConfigurationDescriptor.init -> void
-Elsa.Foundation.Identity.Core.Iam.ProviderConfigurationStoreBackend.ProviderConfigurationStoreBackend(string! Name, Microsoft.Extensions.DependencyInjection.ServiceDescriptor? ProviderConfigurationDescriptor = null, Microsoft.Extensions.DependencyInjection.ServiceDescriptor? RevisionAwareProviderConfigurationDescriptor = null) -> void
-Elsa.Foundation.Identity.Core.Iam.ProviderConfigurationStoreBackend.RevisionAwareProviderConfigurationDescriptor.get -> Microsoft.Extensions.DependencyInjection.ServiceDescriptor?
-Elsa.Foundation.Identity.Core.Iam.ProviderConfigurationStoreBackend.RevisionAwareProviderConfigurationDescriptor.init -> void
 Elsa.Foundation.Identity.Core.Iam.ProviderConfigurationWrite
 Elsa.Foundation.Identity.Core.Iam.ProviderConfigurationWrite.Configuration.get -> Elsa.Foundation.Identity.Core.Iam.ProviderConfigurationRecord!
 Elsa.Foundation.Identity.Core.Iam.ProviderConfigurationWrite.ExpectedRevision.get -> string?
@@ -1164,9 +1144,6 @@ override Elsa.Foundation.Identity.Core.Iam.LinkExternalIdentityRequest.ToString(
 override Elsa.Foundation.Identity.Core.Iam.ProviderConfigurationRecord.Equals(object? obj) -> bool
 override Elsa.Foundation.Identity.Core.Iam.ProviderConfigurationRecord.GetHashCode() -> int
 override Elsa.Foundation.Identity.Core.Iam.ProviderConfigurationRecord.ToString() -> string!
-override Elsa.Foundation.Identity.Core.Iam.ProviderConfigurationStoreBackend.Equals(object? obj) -> bool
-override Elsa.Foundation.Identity.Core.Iam.ProviderConfigurationStoreBackend.GetHashCode() -> int
-override Elsa.Foundation.Identity.Core.Iam.ProviderConfigurationStoreBackend.ToString() -> string!
 override Elsa.Foundation.Identity.Core.Iam.RolePermissionAssignment.Equals(object? obj) -> bool
 override Elsa.Foundation.Identity.Core.Iam.RolePermissionAssignment.GetHashCode() -> int
 override Elsa.Foundation.Identity.Core.Iam.RolePermissionAssignment.ToString() -> string!
@@ -1283,10 +1260,6 @@ static Elsa.Foundation.Identity.Core.Iam.IamRevisionSaveResult.operator !=(Elsa.
 static Elsa.Foundation.Identity.Core.Iam.IamRevisionSaveResult.operator ==(Elsa.Foundation.Identity.Core.Iam.IamRevisionSaveResult? left, Elsa.Foundation.Identity.Core.Iam.IamRevisionSaveResult? right) -> bool
 static Elsa.Foundation.Identity.Core.Iam.IamRevisionedRecord<TRecord>.operator !=(Elsa.Foundation.Identity.Core.Iam.IamRevisionedRecord<TRecord>? left, Elsa.Foundation.Identity.Core.Iam.IamRevisionedRecord<TRecord>? right) -> bool
 static Elsa.Foundation.Identity.Core.Iam.IamRevisionedRecord<TRecord>.operator ==(Elsa.Foundation.Identity.Core.Iam.IamRevisionedRecord<TRecord>? left, Elsa.Foundation.Identity.Core.Iam.IamRevisionedRecord<TRecord>? right) -> bool
-static Elsa.Foundation.Identity.Core.Iam.IdentityApplicationCredentialStoreBackend.EnsureCompatible(string? existing, string! incoming) -> void
-static Elsa.Foundation.Identity.Core.Iam.IdentityApplicationCredentialStoreBackend.HasAnyRegisteredContract(Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> bool
-static Elsa.Foundation.Identity.Core.Iam.IdentityAuthorityStoreBackend.EnsureCompatible(string? existing, string! incoming) -> void
-static Elsa.Foundation.Identity.Core.Iam.IdentityAuthorityStoreBackend.HasAnyRegisteredContract(Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> bool
 static Elsa.Foundation.Identity.Core.Iam.IdentityEmailUniquenessPolicy.NonUnique.get -> Elsa.Foundation.Identity.Core.Iam.IdentityEmailUniquenessPolicy!
 static Elsa.Foundation.Identity.Core.Iam.IdentityEmailUniquenessPolicy.Unique.get -> Elsa.Foundation.Identity.Core.Iam.IdentityEmailUniquenessPolicy!
 static Elsa.Foundation.Identity.Core.Iam.IdentityEmailUniquenessPolicy.operator !=(Elsa.Foundation.Identity.Core.Iam.IdentityEmailUniquenessPolicy? left, Elsa.Foundation.Identity.Core.Iam.IdentityEmailUniquenessPolicy? right) -> bool
@@ -1295,9 +1268,6 @@ static Elsa.Foundation.Identity.Core.Iam.LinkExternalIdentityRequest.operator !=
 static Elsa.Foundation.Identity.Core.Iam.LinkExternalIdentityRequest.operator ==(Elsa.Foundation.Identity.Core.Iam.LinkExternalIdentityRequest? left, Elsa.Foundation.Identity.Core.Iam.LinkExternalIdentityRequest? right) -> bool
 static Elsa.Foundation.Identity.Core.Iam.ProviderConfigurationRecord.operator !=(Elsa.Foundation.Identity.Core.Iam.ProviderConfigurationRecord? left, Elsa.Foundation.Identity.Core.Iam.ProviderConfigurationRecord? right) -> bool
 static Elsa.Foundation.Identity.Core.Iam.ProviderConfigurationRecord.operator ==(Elsa.Foundation.Identity.Core.Iam.ProviderConfigurationRecord? left, Elsa.Foundation.Identity.Core.Iam.ProviderConfigurationRecord? right) -> bool
-static Elsa.Foundation.Identity.Core.Iam.ProviderConfigurationStoreBackend.EnsureCompatible(string? existing, string! incoming) -> void
-static Elsa.Foundation.Identity.Core.Iam.ProviderConfigurationStoreBackend.operator !=(Elsa.Foundation.Identity.Core.Iam.ProviderConfigurationStoreBackend? left, Elsa.Foundation.Identity.Core.Iam.ProviderConfigurationStoreBackend? right) -> bool
-static Elsa.Foundation.Identity.Core.Iam.ProviderConfigurationStoreBackend.operator ==(Elsa.Foundation.Identity.Core.Iam.ProviderConfigurationStoreBackend? left, Elsa.Foundation.Identity.Core.Iam.ProviderConfigurationStoreBackend? right) -> bool
 static Elsa.Foundation.Identity.Core.Iam.RolePermissionAssignment.operator !=(Elsa.Foundation.Identity.Core.Iam.RolePermissionAssignment? left, Elsa.Foundation.Identity.Core.Iam.RolePermissionAssignment? right) -> bool
 static Elsa.Foundation.Identity.Core.Iam.RolePermissionAssignment.operator ==(Elsa.Foundation.Identity.Core.Iam.RolePermissionAssignment? left, Elsa.Foundation.Identity.Core.Iam.RolePermissionAssignment? right) -> bool
 static Elsa.Foundation.Identity.Core.Iam.RoleRecord.operator !=(Elsa.Foundation.Identity.Core.Iam.RoleRecord? left, Elsa.Foundation.Identity.Core.Iam.RoleRecord? right) -> bool

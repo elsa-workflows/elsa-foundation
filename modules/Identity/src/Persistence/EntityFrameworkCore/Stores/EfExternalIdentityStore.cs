@@ -8,7 +8,7 @@ using Elsa.Persistence.EntityFrameworkCore;
 namespace Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores;
 
 /// <summary>Provider-neutral external-login store coordinated with both old and new user owners.</summary>
-public sealed class EfExternalIdentityStore(
+internal sealed class EfExternalIdentityStore(
     IdentityIamDbContext context,
     IPersistenceAccessContextAccessor accessContextAccessor,
     EfIdentityAuthorityRelationshipCoordinator? relationshipCoordinator = null,

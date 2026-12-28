@@ -9,7 +9,7 @@ namespace Elsa.Foundation.Identity.Oidc;
 /// defaults. Without a default challenge scheme, an unauthenticated request to an authorized
 /// endpoint throws instead of producing a 401 challenge.
 /// </summary>
-public sealed class ConfigureOidcDefaultAuthenticationSchemes(IOptions<OidcAuthenticationOptions> options) :
+internal sealed class ConfigureOidcDefaultAuthenticationSchemes(IOptions<OidcAuthenticationOptions> options) :
     IConfigureOptions<AuthenticationOptions>
 {
     public void Configure(AuthenticationOptions target)

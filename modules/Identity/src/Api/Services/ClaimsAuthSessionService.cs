@@ -4,7 +4,7 @@ using Elsa.Foundation.Identity.Core.Authorization;
 
 namespace Elsa.Foundation.Identity.Api.Services;
 
-public sealed class ClaimsAuthSessionService : IAuthSessionService
+internal sealed class ClaimsAuthSessionService : IAuthSessionService
 {
     public ValueTask<AuthSession> GetAsync(ClaimsPrincipal principal, CancellationToken cancellationToken = default)
     {

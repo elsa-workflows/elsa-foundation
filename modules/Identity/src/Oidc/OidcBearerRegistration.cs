@@ -5,7 +5,7 @@ using Microsoft.Extensions.DependencyInjection;
 namespace Elsa.Foundation.Identity.Oidc;
 
 /// <summary>The registration-time trust boundary and captured ordinary callbacks. No token or connection values are retained.</summary>
-public sealed record OidcBearerRegistration(
+internal sealed record OidcBearerRegistration(
     bool NormalizeBearerClaims,
     string JwtBearerScheme,
     bool Enabled,
@@ -20,7 +20,7 @@ public sealed record OidcBearerRegistration(
 }
 
 /// <summary>Ordinary host callbacks captured before installing the guarded events type.</summary>
-public sealed record OidcBearerCallbacks(
+internal sealed record OidcBearerCallbacks(
     Func<MessageReceivedContext, Task> MessageReceived,
     Func<TokenValidatedContext, Task> TokenValidated,
     Func<AuthenticationFailedContext, Task> AuthenticationFailed);

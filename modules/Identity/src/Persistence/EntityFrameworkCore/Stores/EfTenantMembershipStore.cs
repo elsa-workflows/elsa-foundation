@@ -7,7 +7,7 @@ using Microsoft.EntityFrameworkCore;
 namespace Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores;
 
 /// <summary>Tenant-membership store coordinated with its user authority registry and revision.</summary>
-public sealed class EfTenantMembershipStore(
+internal sealed class EfTenantMembershipStore(
     IdentityIamDbContext context,
     IPersistenceAccessContextAccessor accessContextAccessor,
     EfIdentityAuthorityRelationshipCoordinator? relationshipCoordinator = null)

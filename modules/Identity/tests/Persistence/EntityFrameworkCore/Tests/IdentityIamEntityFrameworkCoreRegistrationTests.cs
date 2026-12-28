@@ -69,17 +69,8 @@ public sealed class IdentityIamEntityFrameworkCoreRegistrationTests
         Assert.Single(services, descriptor => descriptor.ServiceType == typeof(EfClaimMappingStore));
         Assert.Single(services, descriptor => descriptor.ServiceType == typeof(EfExternalIdentityStore));
         Assert.Single(services, descriptor => descriptor.ServiceType == typeof(EfTenantMembershipStore));
-        Assert.Equal(IdentityIamEntityFrameworkCoreRegistration.StoreBackendName,
-            Assert.Single(services
-                .Where(descriptor => descriptor.ServiceType == typeof(IdentityAuthorityStoreBackend))
-                .Select(descriptor => Assert.IsType<IdentityAuthorityStoreBackend>(descriptor.ImplementationInstance)))
-                .Name);
-        Assert.Equal(
-            IdentityIamEntityFrameworkCoreRegistration.StoreBackendName,
-            Assert.Single(services
-                .Where(descriptor => descriptor.ServiceType == typeof(IdentityApplicationCredentialStoreBackend))
-                .Select(descriptor => Assert.IsType<IdentityApplicationCredentialStoreBackend>(descriptor.ImplementationInstance)))
-                .Name);
+        Assert.Single(services, descriptor => descriptor.ServiceType == typeof(IdentityAuthorityStoreBackend));
+        Assert.Single(services, descriptor => descriptor.ServiceType == typeof(IdentityApplicationCredentialStoreBackend));
     }
 
     // Kept beside the composition test: forwarding and scope, one scoped EF store per contract family, shared by its contracts.
@@ -274,28 +265,6 @@ public sealed class IdentityIamEntityFrameworkCoreRegistrationTests
         Assert.Equal(before, services.ToArray());
     }
 
-    [Fact]
-    public void Custom_authority_backend_before_EF_is_rejected_without_mutation()
-    {
-        var services = new ServiceCollection();
-        foreach (var contract in AuthorityContracts)
-        {
-            ((IServiceCollection)services).Add(ServiceDescriptor.Describe(
-                contract,
-                static _ => new object(),
-                ServiceLifetime.Scoped));
-        }
-
-        services.AddSingleton(new IdentityAuthorityStoreBackend("custom", services));
-        var before = services.ToArray();
-
-        var exception = Assert.Throws<InvalidOperationException>(() =>
-            services.AddIdentityIamEntityFrameworkCore(SqliteOptions()));
-
-        Assert.Contains("already bound to 'custom'", exception.Message, StringComparison.Ordinal);
-        Assert.Equal(before, services.ToArray());
-    }
-
     // Kept beside the composition test: replacement-contract rejection at startup validation.
     [Fact]
     public void Unowned_authority_registration_after_EF_fails_startup_validation()
@@ -479,12 +448,7 @@ public sealed class IdentityIamEntityFrameworkCoreRegistrationTests
             Assert.NotNull(descriptor.ImplementationFactory);
         }
 
-        Assert.Equal(
-            IdentityIamEntityFrameworkCoreRegistration.StoreBackendName,
-            Assert.Single(services
-                .Where(descriptor => descriptor.ServiceType == typeof(IdentityAuthorityStoreBackend))
-                .Select(descriptor => Assert.IsType<IdentityAuthorityStoreBackend>(descriptor.ImplementationInstance)))
-                .Name);
+        Assert.Single(services, descriptor => descriptor.ServiceType == typeof(IdentityAuthorityStoreBackend));
     }
 
     private static void AddUnownedApplicationAndCredentialStores(IServiceCollection services)

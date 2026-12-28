@@ -2,7 +2,7 @@ using Elsa.Foundation.Identity.Core.Iam;
 
 namespace Elsa.Foundation.Identity.AspNetCoreIdentity.Services;
 
-public sealed class AspNetCoreIdentityRoleManager(IRoleStore roles) : IRoleManager
+internal sealed class AspNetCoreIdentityRoleManager(IRoleStore roles) : IRoleManager
 {
     public async ValueTask<RoleRecord> CreateAsync(CreateRoleRequest request, CancellationToken cancellationToken = default)
     {

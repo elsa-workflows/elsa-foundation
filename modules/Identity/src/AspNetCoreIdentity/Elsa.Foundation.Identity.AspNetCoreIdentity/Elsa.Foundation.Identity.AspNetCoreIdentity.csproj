@@ -26,4 +26,11 @@
     <EmbeddedResource Include="Assets/elsa-logo.png" LogicalName="Elsa.LoginArtwork.elsa-logo.png" />
     <EmbeddedResource Include="Assets/field-guide-logo.png" LogicalName="Elsa.LoginArtwork.field-guide-logo.png" />
   </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Elsa.Foundation.Identity.AspNetCoreIdentity.EntityFrameworkCore" />
+    <InternalsVisibleTo Include="Elsa.Foundation.Identity.AspNetCoreIdentity.EntityFrameworkCore.Tests" />
+    <InternalsVisibleTo Include="Elsa.Foundation.Identity.Tests" />
+  </ItemGroup>
+
 </Project>
