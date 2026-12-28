@@ -19,32 +19,17 @@ public static class DistributedLockRunner
         Func<CancellationToken, Task<T>> action,
         CancellationToken cancellationToken = default)
     {
-        var handle = await provider.AcquireLockAsync(name, cancellationToken: cancellationToken);
+        await using var handle = await provider.AcquireLockAsync(name, cancellationToken: cancellationToken);
+        var lost = handle.HandleLostToken;
+        using var held = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, lost);
         try
         {
-            var lost = handle.HandleLostToken;
-            using var held = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, lost);
-            try
-            {
-                return await action(held.Token);
-            }
-            catch (Exception exception) when (lost.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
-            {
-                // Not only a cancellation: a database driver may report its cancelled command as an error of its own.
-                throw new TimeoutException($"Lock '{name}' was lost before the work that needs it was done.", exception);
-            }
+            return await action(held.Token);
         }
-        finally
+        catch (Exception exception) when (lost.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
         {
-            try
-            {
-                await handle.DisposeAsync();
-            }
-            catch (Exception)
-            {
-                // For example because the lock was lost. That must not replace what the action did, and the lock ends at the latest
-                // with its connection.
-            }
+            // Not only a cancellation: a database driver may report its cancelled command as an error of its own.
+            throw new TimeoutException($"Lock '{name}' was lost before the work that needs it was done.", exception);
         }
     }
 }

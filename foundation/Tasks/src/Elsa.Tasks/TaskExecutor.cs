@@ -135,34 +135,9 @@ internal sealed class TaskExecutor(
         }
 
         var lockKey = SingleNodeLockKey(taskType);
-        var handle = await AcquireSingleNodeLockAsync(taskType, lockKey, cancellationToken);
-        try
-        {
-            await RunHoldingLockAsync(handle, taskType, lockKey, action, cancellationToken);
-        }
-        finally
-        {
-            await ReleaseAsync(handle, taskType, lockKey);
-        }
-
+        await using var handle = await AcquireSingleNodeLockAsync(taskType, lockKey, cancellationToken);
+        await RunHoldingLockAsync(handle, taskType, lockKey, action, cancellationToken);
         return true;
-    }
-
-    /// <summary>
-    /// Releases the lock without ever replacing the task's own outcome. Releasing a lock whose connection was lost fails, and
-    /// left to throw out of the <c>finally</c> it would replace the lost-lock failure with a provider error that says
-    /// nothing about the task. A database releases a session lock when its connection closes anyway.
-    /// </summary>
-    private async ValueTask ReleaseAsync(IDistributedSynchronizationHandle handle, Type taskType, string lockKey)
-    {
-        try
-        {
-            await handle.DisposeAsync();
-        }
-        catch (Exception exception) when (!exception.IsFatal())
-        {
-            logger.LogWarning(exception, "Could not release lock '{LockKey}' after single-node task '{TaskType}'.", lockKey, taskType.FullName);
-        }
     }
 
     /// <summary>

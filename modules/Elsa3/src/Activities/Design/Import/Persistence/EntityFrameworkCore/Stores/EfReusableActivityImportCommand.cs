@@ -108,14 +108,7 @@ public sealed class EfReusableActivityImportCommand(
         }
         finally
         {
-            Exception? releaseFailure = null;
-            while (locks.TryPop(out var handle))
-            {
-                try { await handle.DisposeAsync(); }
-                catch (Exception error) { releaseFailure ??= error; }
-            }
-            if (releaseFailure is not null)
-                throw Persistence("release activity publication locks", mutation, releaseFailure);
+            while (locks.TryPop(out var handle)) await handle.DisposeAsync();
         }
     }
 

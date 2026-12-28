@@ -53,8 +53,7 @@ The whole guarantee, and nothing more (#2192):
 - **A lost lock cancels the task.** The handle's `HandleLostToken` is linked into the token the task is given. A
   cancellation caused by the loss surfaces as an `InvalidOperationException`, so it is reported and logged as the
   failure it is, never as an orderly cancellation. A task that ignores its token and finishes anyway is logged as a
-  warning. Releasing a lock whose connection is gone fails; that is logged as a warning and never replaces the task's
-  own outcome.
+  warning.
 - **No failover, no fencing, no record.** Nothing records that the task ran, nothing reruns it elsewhere, and nothing
   stops a write made after the lock was lost. The task must be safe to run on every node and after every restart.
   Work that must happen on exactly one node needs a claim of its own.

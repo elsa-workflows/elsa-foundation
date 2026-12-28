@@ -1,3 +1,4 @@
+using System.Data.Common;
 using Elsa.Primitives.Exceptions;
 using Xunit;
 
@@ -16,4 +17,18 @@ public sealed class DatabaseFailuresTests
 
     [Fact]
     public void A_defect_is_not() => Assert.False(DatabaseFailures.IsTemporary(new InvalidOperationException("A defect.")));
+
+    [Theory]
+    [InlineData("25P03", true)]
+    [InlineData("57P05", true)]
+    [InlineData("25P04", false)]
+    [InlineData("23505", false)]
+    public void PostgreSQL_that_heard_nothing_is_temporary_and_a_transaction_that_takes_too_long_or_breaks_a_rule_is_not(string code, bool temporary) =>
+        Assert.Equal(temporary, DatabaseFailures.IsTemporary(new PostgresException(code)));
+
+    /// <summary>Named after the driver's type, by which the driver is known here.</summary>
+    private sealed class PostgresException(string code) : DbException
+    {
+        public override string SqlState => code;
+    }
 }
