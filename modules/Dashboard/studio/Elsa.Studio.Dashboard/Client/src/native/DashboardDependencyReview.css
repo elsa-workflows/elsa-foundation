@@ -1,1 +1,2 @@
-.named-dependency-details { min-width: 0; flex: 1 1 100%; overflow-wrap: anywhere; }
+.named-dependency-review, .named-dependency-details { display: grid; grid-template-columns: minmax(0, 1fr); gap: .75rem; min-width: 0; }
+.named-dependency-details { flex: 1 1 100%; overflow-wrap: anywhere; }
