@@ -211,7 +211,8 @@ function isSheetEscape(event: React.KeyboardEvent<HTMLElement>) {
 function focusCanvasSelection(workbench: HTMLElement | null) {
   if (!workbench) return;
   const active = document.activeElement;
-  if (active && active !== document.body && !active.closest(".wf-inspector")) return;
+  // The page around the workbench can hold the focus itself, for instance after a click in Safari, which leaves buttons unfocused.
+  if (active && !active.contains(workbench) && !active.closest(".wf-inspector")) return;
   const selected = workbench.querySelector<HTMLElement>(
     ".wf-canvas-shell :is(.react-flow__node.selected, .wf-sequence-step[aria-pressed='true'], .wf-compensation-activity[aria-pressed='true'])"
   );
