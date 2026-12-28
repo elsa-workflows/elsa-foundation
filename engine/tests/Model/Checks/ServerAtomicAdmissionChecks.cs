@@ -35,7 +35,7 @@ internal static class ServerAtomicAdmissionChecks
         var starts = new BoundProtectedRootStarts(PublicActor.ActorType, (operation, start, token, caller) =>
             admission.AdmitAtomicRootStartAsync(scope.Tenant, operation, start,
                 (offer, write, ct, commit) => ProtectAsync(offer, write, operation == "rollback", ct, commit), token, caller),
-            (reference, token) => admission.ReadRootBirthFingerprintAsync(scope.Tenant, reference, token));
+            (reference, token) => admission.Reads.ReadStartFingerprintAsync(scope.Tenant, reference, token));
 
         var aborted = await starts.StartAsync("rollback", spec, stop);
         Require(aborted.Outcome == Contract.AdmissionOutcome.Refused, "A rolled back start cannot report acceptance.");

@@ -496,7 +496,7 @@ public sealed partial class EngineRunVariablesTests
             }
             if (actor.Id == TimedOutActor) throw new TimeoutException();
             return ValueTask.FromResult(runs.Where(run => run.View.Header.Ref == actor)
-                .Select(run => (CommittedActorCheckpoint?)new CommittedActorCheckpoint(run.State, run.View.Header.Status, false)).FirstOrDefault());
+                .Select(run => (CommittedActorCheckpoint?)new CommittedActorCheckpoint(run.View.Header.TypeData, run.State, run.View.Header.Status, false)).FirstOrDefault());
         }
 
         public ValueTask<ActorView?> GetAsync(BoundScope scope, ActorRef actor, CancellationToken cancellationToken = default) =>

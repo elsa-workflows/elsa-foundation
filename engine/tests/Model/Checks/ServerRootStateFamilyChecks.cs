@@ -59,7 +59,7 @@ internal static class ServerRootStateFamilyChecks
                 Revision: 1, NextJobGeneration: 1, TerminalRevision: null } read && read.Jobs == jobs &&
             JobRegistry.Read(read.Jobs).SequenceEqual([new("timer/approval", 0)]) && read.Model == Model && read.Definition == Definition,
             $"a timed-job root reads back its state, jobs and next generation under the store's prefix");
-        Check(await store.ReadRootActorAsync(Tenant, timed.Reference, ct) is ({ Status: InstanceStatus.Running }, > 0),
+        Check(await store.Reads.ReadActorAsync(Tenant, timed.Reference, ct) is ({ Status: InstanceStatus.Running }, > 0),
             $"the timed-job root lists as running");
 
         // Cancelled and Faulted roots are terminal for admission.
@@ -241,7 +241,7 @@ internal static class ServerRootStateFamilyChecks
         {
             var parked = await Drive(reference, revision);
             Check(padded.Contains(reference) && parked is { Status: InstanceStatus.Faulted, Jobs: null, TerminalRevision: null } && parked.Revision == revision &&
-                await store.ReadRootActorAsync(Tenant, reference, ct) is ({ ParkAt: > 0 }, _), label + ": " + (parked.Status, parked.Revision, parked.Jobs));
+                await store.Reads.ReadActorAsync(Tenant, reference, ct) is ({ ParkAt: > 0 }, _), label + ": " + (parked.Status, parked.Revision, parked.Jobs));
         }
     }
 

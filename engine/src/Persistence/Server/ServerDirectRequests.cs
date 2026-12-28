@@ -21,22 +21,20 @@ public sealed class ServerDirectRequests : IReplyTransport
 {
     private readonly RootAdmission admission;
     private readonly HeldRootRequests edge;
-    private readonly EfStore _store;
     private readonly string? _startType;
     private readonly ProtectRootStartAsync? _protectRootStart;
     private ReplyRelay? _liveReplies;
 
-    internal ServerDirectRequests(RootAdmission admission, EfStore store, string node, string? startType = null,
+    internal ServerDirectRequests(RootAdmission admission, string node, string? startType = null,
         ProtectRootStartAsync? protectRootStart = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(node);
         if (startType is not null) RootAdmission.RequireActorType(startType);
         this.admission = admission;
-        _store = store;
         _startType = startType;
         _protectRootStart = protectRootStart;
         Node = node;
-        edge = new(new Admission(admission, store, protectRootStart), node, startType);
+        edge = new(new Admission(admission, protectRootStart), node, startType);
     }
 
     /// <summary>The node whose callers these are: a reply addressed to another node is not this edge's.</summary>
@@ -71,7 +69,7 @@ public sealed class ServerDirectRequests : IReplyTransport
             throw new InvalidOperationException("Configure root start protection before binding one-way starts.");
         return new BoundProtectedRootStarts(actorType,
             (operation, spec, token, caller) => admission.StartProtectedAsync(new(scope.Tenant, operation, spec, Triggered: triggered), protect, token, caller),
-            (reference, token) => admission.ReadRootBirthFingerprintAsync(scope.Tenant, reference, token));
+            (reference, token) => admission.Reads.ReadStartFingerprintAsync(scope.Tenant, reference, token));
     }
 
     /// <summary>
@@ -86,7 +84,7 @@ public sealed class ServerDirectRequests : IReplyTransport
             throw new InvalidOperationException("Atomic published starts require the protected runtime.");
         return new BoundProtectedRootStarts(actorType,
             (operation, spec, token, caller) => admission.AdmitAtomicRootStartAsync(scope.Tenant, operation, spec, protect, token, caller),
-            (reference, token) => admission.ReadRootBirthFingerprintAsync(scope.Tenant, reference, token));
+            (reference, token) => admission.Reads.ReadStartFingerprintAsync(scope.Tenant, reference, token));
     }
 
     internal Task<PreparedWaitReceipt> DeliverPreparedWaitsAsync(ActorCore.BoundScope scope, string operation, string sourceDigest,
@@ -149,9 +147,9 @@ public sealed class ServerDirectRequests : IReplyTransport
         string id, ActorCore.AddOptions? add, ActorCore.RequestOptions request,
         Func<HeldRootRequest, CancellationToken, Task<ActorCore.Admission?>> admit, CancellationToken token) =>
         edge.RequestOperatorAsync(scope, id, request, add?.KeepFor, admit,
-            async ct => (ActorCore.ActorStatus?)(await _store.ReadFirstRootAsync(scope.Tenant, actor.Id, ct))?.Status, token);
+            ct => new(admission.Reads.ReadStatusAsync(scope.Tenant, actor.Id, ct)), token);
 
-    private sealed class Admission(RootAdmission admission, EfStore store, ProtectRootStartAsync? protectRootStart) : IHeldRootAdmission
+    private sealed class Admission(RootAdmission admission, ProtectRootStartAsync? protectRootStart) : IHeldRootAdmission
     {
         public Task<HeldRootAdmission> PublishAsync(HeldRootRequest request, string key, string? payload, CancellationToken token) =>
             admission.PublishRequestAsync(request, key, payload, token);
@@ -173,7 +171,7 @@ public sealed class ServerDirectRequests : IReplyTransport
             CancellationToken token) => DirectMessage.FromRequest(request, reference, kind, payload) is { } message
             ? (await admission.SendAsync(message, token)).ForCaller() : HeldRootAdmission.Refused;
 
-        public async ValueTask<ActorCore.ActorStatus?> ReadStatusAsync(string tenant, string reference, CancellationToken token) =>
-            (ActorCore.ActorStatus?)(await store.ReadFirstRootAsync(tenant, reference, token))?.Status;
+        public ValueTask<ActorCore.ActorStatus?> ReadStatusAsync(string tenant, string reference, CancellationToken token) =>
+            new(admission.Reads.ReadStatusAsync(tenant, reference, token));
     }
 }

@@ -82,7 +82,7 @@ internal sealed class RetentionSweepChecks(ActorCore.IActorRetentionPolicies pol
     /// The row that says a run is deleted answers late questions about it for a week. Then <paramref name="store"/> removes the
     /// run's last rows, once no child needs them.
     /// </summary>
-    internal async Task CheckExpiryAsync(IWorkerStore store, ActorCore.ActorRef run)
+    internal async Task CheckExpiryAsync(EfStore store, ActorCore.ActorRef run)
     {
         await using var db = open();
         var actor = await ReadActorAsync(db, run);
@@ -114,7 +114,7 @@ internal sealed class RetentionSweepChecks(ActorCore.IActorRetentionPolicies pol
         await PassAsync(db, actor, TimeSpan.FromDays(1), "day");
         await store.SweepAsync(token);
         Require(await CountLastRowsAsync(db, run, actor) == 0, "a week after its deletion nothing is left of a run");
-        Require(await ((IRootReadStore)store).HasCommittedRootRetirementAsync(scope.Tenant, run.Id, token),
+        Require(await store.Reads.IsDeletedAsync(scope.Tenant, run.Id, token),
             "a run without any rows still reads as deleted");
     }
 

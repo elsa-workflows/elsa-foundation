@@ -64,29 +64,29 @@ internal static class LongHistoryReadChecks
     {
         var middle = new ActorListBookmark(Rows / 2, Copy(Rows / 2));
         await CostsAsync("the run list by reference", Limit, async () =>
-            (await store.ReadRootActorListAsync(Tenant, new(), middle, Limit, token)).Items.Count);
+            (await store.Reads.ListActorsAsync(Tenant, new(), middle, Limit, token)).Items.Count);
         await CostsAsync("the run list from a time, oldest first", Limit, async () =>
-            (await store.ReadRootActorListAsync(Tenant, new(From: 1, Order: ActorListOrder.OldestFirst), middle, Limit, token)).Items.Count);
+            (await store.Reads.ListActorsAsync(Tenant, new(From: 1, Order: ActorListOrder.OldestFirst), middle, Limit, token)).Items.Count);
         await CostsAsync("the run list until a time, newest first", Limit, async () =>
-            (await store.ReadRootActorListAsync(Tenant, new(To: Rows, Order: ActorListOrder.NewestFirst), middle, Limit, token)).Items.Count);
+            (await store.Reads.ListActorsAsync(Tenant, new(To: Rows, Order: ActorListOrder.NewestFirst), middle, Limit, token)).Items.Count);
 
-        await CostsAsync("the inbox", Limit, async () => (await store.ReadRootInboxAsync(Tenant, Long, Page, Limit, token)).Rows.Count);
+        await CostsAsync("the inbox", Limit, async () => (await store.Reads.ReadInboxAsync(Tenant, Long, Page, Limit, token)).Rows.Count);
         await CostsAsync("the kept inbox", Limit, async () =>
-            (await store.ReadRootParkInboxAsync(Tenant, Long, new(1, 1), 0, Page, Limit, token))!.Rows.Count);
+            (await store.Reads.ReadParkInboxAsync(Tenant, Long, Page, Limit, token))!.Rows.Count);
 
         // A reader goes on from the last commit that it saw, or from after the last one.
         foreach (var (position, expected) in new[] { (0, Limit), (Rows, Limit), (2 * Rows - 1, 1), (2 * Rows + 1, 0) })
             await CostsAsync($"the journal from position {position}", expected, async () =>
-                (await store.ReadRootJournalAsync(Tenant, Long, position, Limit, token)).Rows.Count);
+                (await store.Reads.ReadJournalAsync(Tenant, Long, position, Limit, token)).Rows.Count);
         // Each commit holds two entries.
         foreach (var after in new[] { 0, Rows })
             await CostsAsync($"the journal after entry {after}", Limit, async () =>
-                (await store.ReadRootSequencedJournalAsync(Tenant, Long, after, null, Limit, token))!.Items.Count);
+                (await store.Reads.ReadSequencedJournalAsync(Tenant, Long, after, null, Limit, token))!.Items.Count);
         await CostsAsync("the journal up to an entry in the middle", Limit, async () =>
-            (await store.ReadRootSequencedJournalAsync(Tenant, Long, Rows / 2, Rows, Limit, token))!.Items.Count);
+            (await store.Reads.ReadSequencedJournalAsync(Tenant, Long, Rows / 2, Rows, Limit, token))!.Items.Count);
 
-        await CostsAsync("the playback", Limit, async () => (await store.WorkflowReads.ReadRootPlaybackAsync(Tenant, Long, new(Limit, Rows / 2, null, null), token))!.Items.Count);
-        await CostsAsync("the playback of a composite activity", Limit, async () => (await store.WorkflowReads.ReadRootPlaybackAsync(Tenant, Long,
+        await CostsAsync("the playback", Limit, async () => (await store.Reads.ReadPlaybackAsync(Tenant, Long, new(Limit, Rows / 2, null, null), token))!.Items.Count);
+        await CostsAsync("the playback of a composite activity", Limit, async () => (await store.Reads.ReadPlaybackAsync(Tenant, Long,
             new(Limit, Rows / 2, null, Composite) { IncludeDescendants = true }, token))!.Items.Count);
 
         async Task CostsAsync(string page, int expected, Func<Task<int>> readAsync)

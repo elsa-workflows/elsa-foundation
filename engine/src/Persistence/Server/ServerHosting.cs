@@ -114,7 +114,7 @@ public static partial class ServerHosting
         if (db.PublicEventHost is { } host && !host.MatchesEventAuthority(new(actorType)))
             throw new ArgumentException("Held requests must match the public Event host actor type.");
         var admission = new RootAdmission(create, window, pressure: pressure, wake: new OwnerWake());
-        return new ServerDirectRequests(admission, new EfStore(create), node, actorType, protectRootStart)
+        return new ServerDirectRequests(admission, node, actorType, protectRootStart)
         {
             DeduplicationWindow = window,
             LocalNodes = localNodes ?? []

@@ -52,7 +52,7 @@ internal static class ServerShippedHistoryChecks
             finished = await Drive(owner, target);
             await Drive(owner, kept);
         }
-        var type = (await cold.ReadRootActorAsync(tenant.Tenant, target.Id, stop))!.Value.Item.Type;
+        var type = (await cold.Reads.ReadActorAsync(tenant.Tenant, target.Id, stop))!.Value.Item.Type;
         Check((await Listed()).SequenceEqual(new[] { target.Id, kept.Id }.Order(StringComparer.Ordinal)), "both finished roots of the real path are listed");
         Check(await db.Database.SqlQuery<bool>($"""
             SELECT EXISTS (SELECT 1 FROM "elsa_engine_actor" i
@@ -111,15 +111,15 @@ internal static class ServerShippedHistoryChecks
                 { Reference: "ref-parked", Status: InstanceStatus.Faulted, TerminalRevision: null, EndedAt: null, ParkAt: > 0, ParkFault: "parked on purpose" }] &&
             await Seeded(true) is [{ Reference: "ref-parked" }] && await Seeded(false) is [{ Reference: "ref-ended" }],
             "one list read shows the terminal mark and the Park mark, and the parked filter separates them");
-        Check(await cold.ReadRootActorAsync(tenant.Tenant, "ref-parked", stop) is ({ ParkAt: > 0, ParkFault: "parked on purpose", TerminalRevision: null }, > 0) &&
-            await cold.ReadRootActorAsync(tenant.Tenant, "ref-ended", stop) is ({ TerminalRevision: 2, ParkAt: null }, > 0),
+        Check(await cold.Reads.ReadActorAsync(tenant.Tenant, "ref-parked", stop) is ({ ParkAt: > 0, ParkFault: "parked on purpose", TerminalRevision: null }, > 0) &&
+            await cold.Reads.ReadActorAsync(tenant.Tenant, "ref-ended", stop) is ({ TerminalRevision: 2, ParkAt: null }, > 0),
             "point reads carry the same marks");
 
         return 0;
 
-        async Task<RootListItem[]> Seeded(bool? parked) => [.. (await cold.ReadRootActorListAsync(tenant.Tenant, new(Parked: parked), default, 10, stop)).Items.Where(item => item.Reference.StartsWith("ref-", StringComparison.Ordinal)).OrderBy(item => item.Reference, StringComparer.Ordinal)];
+        async Task<RootListItem[]> Seeded(bool? parked) => [.. (await cold.Reads.ListActorsAsync(tenant.Tenant, new(Parked: parked), default, 10, stop)).Items.Where(item => item.Reference.StartsWith("ref-", StringComparison.Ordinal)).OrderBy(item => item.Reference, StringComparer.Ordinal)];
 
-        async Task<string[]> Listed() => [.. (await cold.ReadRootActorListAsync(tenant.Tenant, new(type), default, 10, stop)).Items
+        async Task<string[]> Listed() => [.. (await cold.Reads.ListActorsAsync(tenant.Tenant, new(type), default, 10, stop)).Items
             .Select(item => item.Reference).Order(StringComparer.Ordinal)];
 
         Task<long> StoredRows(ActorCore.ActorRef root) => StoredRunData.CountAsync(db, tenant.Tenant, root.Id, stop);

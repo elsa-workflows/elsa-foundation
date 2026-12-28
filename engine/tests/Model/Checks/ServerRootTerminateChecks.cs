@@ -253,7 +253,7 @@ internal static class ServerRootTerminateChecks
                   !Selects(point.Selection, tenant.Tenant, actor.Id, revision, endedAt + 1) &&
                   !Selects(point.Selection, "other", actor.Id, revision, endedAt) &&
                   !Selects(point.Selection, tenant.Tenant, actor.Id + "-other", revision, endedAt) &&
-                  await cold.ReadRootActorAsync("other", actor.Id, stop) is null,
+                  await cold.Reads.ReadActorAsync("other", actor.Id, stop) is null,
                 "the selection is qualified to the actor, scope and complete terminal mark");
 
             var instant = (await runtime.StartAsync(tenant, "instant", NativeExecutionModel.Start(instantDefinition), cancellationToken: stop)).Actor!.Value;

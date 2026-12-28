@@ -85,8 +85,8 @@ public abstract class ProvidedStore : IAsyncDisposable
     /// </summary>
     public virtual Func<string, Task>? DeleteNodeRecord => null;
 
-    /// <summary>Opens this store for deliveries, with what runs the workflows that get them. Null when the store takes no deliveries.</summary>
-    internal virtual Task<DeliverySide>? OpenDeliveries() => null;
+    /// <summary>Opens this store as a host does. Null when the store only runs workers.</summary>
+    internal virtual Task<HostSide>? OpenHost() => null;
 
     /// <summary>Things the store itself saw go wrong (the in-memory store's ghost list), checked after a stress run.</summary>
     public virtual IReadOnlyList<string> Ghosts => [];
@@ -100,11 +100,15 @@ public abstract class ProvidedStore : IAsyncDisposable
     public abstract ValueTask DisposeAsync();
 }
 
-/// <summary>What a host gets from its store to take deliveries and to run the workflows that get them.</summary>
+/// <summary>What a host gets from its store.</summary>
 /// <param name="Deliveries">Takes starts, messages, operator commands, schedules and events.</param>
+/// <param name="Reads">Shows the workflows.</param>
+/// <param name="Jobs">Hands out the background jobs of the workflows.</param>
 /// <param name="Owner">Runs the workflows.</param>
 /// <param name="Adapt">Puts the code of a workflow and of a schedule behind the owner.</param>
-internal sealed record DeliverySide(IDeliveryStore Deliveries, IWorkerStore Owner, Func<ActorCore.IActorType, ActorCore.IActorType, ActorAdapter> Adapt)
+/// <param name="AcceptResultAsync">Has the owner accept the result of a job. Null stands for the result that the worker saved.</param>
+internal sealed record HostSide(IDeliveryStore Deliveries, IReadStore Reads, IWorkerAssignmentStore Jobs, IWorkerStore Owner,
+    Func<ActorCore.IActorType, ActorCore.IActorType, ActorAdapter> Adapt, Func<Worker, WorkerJobGrant, JobFinished?, Task<WorkerResultDisposition>> AcceptResultAsync)
 {
     internal const string Workflow = "workflow";
     internal const string Schedule = "schedule";

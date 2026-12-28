@@ -85,7 +85,7 @@ public static partial class SqliteEmbeddedHosting
         internal IProtectedRootStarts BindProtectedRootStarts(ActorCore.BoundScope scope, ProtectRootStartAsync protect, bool triggered = false) =>
             new BoundProtectedRootStarts(actorType,
                 (operation, spec, token, caller) => admission.StartProtectedAsync(new(scope.Tenant, operation, spec, Triggered: triggered), protect, token, caller),
-                (reference, token) => admission.ReadRootBirthFingerprintAsync(scope.Tenant, reference, token));
+                (reference, token) => admission.ReadStartFingerprintAsync(scope.Tenant, reference, token));
 
         internal Task<string?> ClaimExclusiveKeyAsync(string tenant, string reference, string exclusiveKey, CancellationToken token) =>
             admission.ClaimExclusiveKeyAsync(tenant, reference, exclusiveKey, token);
@@ -117,7 +117,7 @@ public static partial class SqliteEmbeddedHosting
                 ct => ReadOperatorStatusAsync(scope.Tenant, actor.Id, ct), token), token);
 
         internal ValueTask<ActorCore.ActorStatus?> ReadOperatorStatusAsync(string tenant, string reference, CancellationToken token) =>
-            ObserveOperatorStatusAsync(ct => admission.ReadOperatorStatusAsync(tenant, reference, ct), token);
+            ObserveOperatorStatusAsync(ct => admission.ReadStatusAsync(tenant, reference, ct), token);
 
         internal static async ValueTask<ActorCore.ActorStatus?> ObserveOperatorStatusAsync(
             Func<CancellationToken, ValueTask<ActorCore.ActorStatus?>> read, CancellationToken token)
@@ -305,20 +305,13 @@ public static partial class SqliteEmbeddedHosting
             public async ValueTask<ActorCore.ActorStatus?> ReadStatusAsync(string tenant, string reference, CancellationToken token)
             {
                 using var file = AcquireFile(path);
-                var store = new EfStore(() => new EngineDb(file.Options));
-                return (ActorCore.ActorStatus?)(await store.ReadFirstRootAsync(tenant, reference, token))?.Status;
+                return await ForFile(file).Reads.ReadStatusAsync(tenant, reference, token);
             }
 
-            internal async ValueTask<ActorCore.ActorStatus?> ReadOperatorStatusAsync(string tenant, string reference, CancellationToken token)
+            internal async Task<string?> ReadStartFingerprintAsync(string tenant, string reference, CancellationToken token)
             {
                 using var file = AcquireFile(path);
-                return await ForFile(file).ReadStatusAsync(tenant, reference, token);
-            }
-
-            internal async Task<string?> ReadRootBirthFingerprintAsync(string tenant, string reference, CancellationToken token)
-            {
-                using var file = AcquireFile(path);
-                return await ForFile(file).ReadRootBirthFingerprintAsync(tenant, reference, token);
+                return await ForFile(file).Reads.ReadStartFingerprintAsync(tenant, reference, token);
             }
 
             private RootAdmission ForFile(FileLease file) =>

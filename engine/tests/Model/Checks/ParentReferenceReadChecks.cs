@@ -17,12 +17,12 @@ internal static class ParentReferenceReadChecks
         string child, string parent, Action<bool, string> check, CancellationToken token)
     {
         plans.Clear();
-        var point = await probe.ReadRootActorAsync(tenant, child, token);
+        var point = await probe.Reads.ReadActorAsync(tenant, child, token);
         // The tenant can list more actors than one page holds, so page on until the child is found.
         RootListItem? listed = null;
         for (var after = default(ActorListBookmark); listed is null;)
         {
-            var page = await probe.ReadRootActorListAsync(tenant, new(), after, 1000, token);
+            var page = await probe.Reads.ListActorsAsync(tenant, new(), after, 1000, token);
             listed = page.Items.FirstOrDefault(item => item.Reference == child);
             if (page.Items.Count == 0) break;
             after = new(0, page.Items[^1].Reference);
