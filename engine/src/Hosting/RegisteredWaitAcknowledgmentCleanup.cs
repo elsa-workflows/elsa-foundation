@@ -1,6 +1,7 @@
 using Elsa.Persistence.Core.Extensions;
 using Elsa.Persistence.Core.Models;
 using Elsa.Workflows.Runtime.Persistence;
+using Elsa.Actors.Core;
 using Elsa.Workflows.Engine.Core;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;

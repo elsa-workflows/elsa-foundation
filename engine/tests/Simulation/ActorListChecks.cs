@@ -111,7 +111,7 @@ internal static class ActorListChecks
         check(parkedOnly.Items is [{ Header.Ref.Id: var parkedRef }] && parkedRef == parked,
             "the Park filter returns parked work through the live read route");
 
-        async Task<bool> Refused(Contract.BoundScope fromScope, Contract.ActorQuery selected, Contract.PageToken? token)
+        async Task<bool> Refused(ActorCore.BoundScope fromScope, Contract.ActorQuery selected, Contract.PageToken? token)
         {
             try { await nextReader.ListAsync(fromScope, selected, token); return false; }
             catch (ArgumentException exception) when (exception.ParamName == "from") { return true; }

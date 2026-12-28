@@ -194,17 +194,17 @@ internal static class MigrationPlanDispatchChecks
 
     private sealed record FixtureHeader(string Definition, MigrationDispatchBatch? Pending = null);
 
-    private sealed class WitnessPlanState(Contract.IActorReads reads, Contract.IIngress ingress) : IMigrationDispatchState
+    private sealed class WitnessPlanState(Contract.IActorReads reads, ActorCore.IIngress ingress) : IMigrationDispatchState
     {
         public List<(ActorCore.ActorRef Plan, string Id, ActorCore.AdmissionOutcome Outcome)> Acknowledgments { get; } = [];
 
-        public async ValueTask<MigrationDispatchBatch?> ReadPendingAsync(Contract.BoundScope scope, ActorCore.ActorRef plan, CancellationToken stop)
+        public async ValueTask<MigrationDispatchBatch?> ReadPendingAsync(ActorCore.BoundScope scope, ActorCore.ActorRef plan, CancellationToken stop)
         {
             var view = await reads.GetAsync(scope, plan, stop);
             return view is not null && Json.Read<FixtureHeader>(view.Header.TypeData) is { Definition: "plan" } header ? header.Pending : null;
         }
 
-        public async ValueTask AcknowledgeAsync(Contract.BoundScope scope, ActorCore.ActorRef plan, long batch, string operationId, CancellationToken stop)
+        public async ValueTask AcknowledgeAsync(ActorCore.BoundScope scope, ActorCore.ActorRef plan, long batch, string operationId, CancellationToken stop)
         {
             // The closed fixture supplies all plan control inputs. The product host must authorize them.
             var sent = await ingress.SendAsync(scope, new ActorCore.Target.Ref(plan), operationId, "dispatched", Json.Write(batch), cancellationToken: stop);
@@ -216,12 +216,12 @@ internal static class MigrationPlanDispatchChecks
 
     private sealed class UnknownAdmissionException : Exception;
 
-    private sealed class WitnessIngress(Contract.IIngress inner) : Contract.IIngress
+    private sealed class WitnessIngress(ActorCore.IIngress inner) : ActorCore.IIngress
     {
         internal List<(ActorCore.ActorRef Target, string Id, ActorCore.AdmissionOutcome Outcome)> Calls { get; } = [];
         internal ActorCore.ActorRef? LoseReplyFor { get; set; }
 
-        public async ValueTask<ActorCore.Admission> SendAsync(Contract.BoundScope scope, ActorCore.Target target, string id, string kind,
+        public async ValueTask<ActorCore.Admission> SendAsync(ActorCore.BoundScope scope, ActorCore.Target target, string id, string kind,
             string? payload = null, ActorCore.AddOptions? options = null, CancellationToken cancellationToken = default)
         {
             var result = await inner.SendAsync(scope, target, id, kind, payload, options, cancellationToken);
@@ -237,7 +237,7 @@ internal static class MigrationPlanDispatchChecks
             return result;
         }
 
-        public ValueTask<ActorCore.Reply> RequestAsync(Contract.BoundScope scope, ActorCore.Target target, string id, string kind, string? payload,
+        public ValueTask<ActorCore.Reply> RequestAsync(ActorCore.BoundScope scope, ActorCore.Target target, string id, string kind, string? payload,
             ActorCore.AddOptions? add, ActorCore.RequestOptions request, CancellationToken cancellationToken = default) =>
             inner.RequestAsync(scope, target, id, kind, payload, add, request, cancellationToken);
     }

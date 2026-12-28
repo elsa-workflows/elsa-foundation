@@ -21,7 +21,7 @@ internal static class ContractHeldRequestChecks
         var store = new InMemoryStore(1, () => now);
         var requests = new Requests("request-node");
         var transport = new Replies(requests);
-        Contract.IIngress ingress = new InMemoryIngress(store, requests, "request-node");
+        ActorCore.IIngress ingress = new InMemoryIngress(store, requests, "request-node");
         Contract.IActorReads reads = new ActorList(store, 16);
         var model = new Probe();
         var loseReplyCommit = false;

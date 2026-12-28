@@ -232,7 +232,7 @@ internal static class ScheduleChecks
         await RepublishManagedSchedule(check);
     }
 
-    private static async ValueTask<ActorCore.Admission> SetScheduleAsync(Contract.IIngress ingress, Contract.BoundScope scope,
+    private static async ValueTask<ActorCore.Admission> SetScheduleAsync(ActorCore.IIngress ingress, ActorCore.BoundScope scope,
         string key, ScheduleHeader header)
     {
         var payload = JsonSerializer.Serialize(header);

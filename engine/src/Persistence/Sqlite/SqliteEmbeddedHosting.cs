@@ -12,7 +12,6 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Win32.SafeHandles;
 using ActorCore = Elsa.Actors.Core;
-using Contract = Elsa.Workflows.Engine.Core;
 
 namespace Elsa.Workflows.Engine.Persistence.Sqlite;
 
@@ -23,7 +22,7 @@ public static partial class SqliteEmbeddedHosting
     /// Runs <paramref name="migrate"/> on the file's connection string while this process holds the file, then writes the starting rows of a
     /// new store or checks that an existing one belongs to this host. The EF migrations of the workflow engine create its tables.
     /// </summary>
-    public static Task PrepareStoreAsync(string databasePath, string actorType, Contract.BoundScope? publisherScope,
+    public static Task PrepareStoreAsync(string databasePath, string actorType, ActorCore.BoundScope? publisherScope,
         Func<string, CancellationToken, Task> migrate, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(migrate);

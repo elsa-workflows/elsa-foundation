@@ -50,8 +50,8 @@ internal static class NativeTerminalJobRecallChecks
         }
     }
 
-    internal static async Task<Ended[]> VerifyFirstOwnerAsync(Func<EngineDb> open, Contract.BoundScope scope,
-        Contract.IIngress ingress, Contract.IActorReads reads, CancellationToken token)
+    internal static async Task<Ended[]> VerifyFirstOwnerAsync(Func<EngineDb> open, ActorCore.BoundScope scope,
+        ActorCore.IIngress ingress, Contract.IActorReads reads, CancellationToken token)
     {
         var runtime = new WorkflowRuntime(ingress, reads);
         var endedRuns = new List<Ended>();
@@ -102,8 +102,8 @@ internal static class NativeTerminalJobRecallChecks
         return [.. endedRuns];
     }
 
-    internal static async Task VerifyReopenAsync(Func<EngineDb> open, Contract.BoundScope scope,
-        Contract.IIngress ingress, Contract.IActorReads reads, Ended[] endedRuns, CancellationToken token)
+    internal static async Task VerifyReopenAsync(Func<EngineDb> open, ActorCore.BoundScope scope,
+        ActorCore.IIngress ingress, Contract.IActorReads reads, Ended[] endedRuns, CancellationToken token)
     {
         var count = JobEntries.Count;
         foreach (var end in endedRuns)
@@ -142,12 +142,12 @@ internal static class NativeTerminalJobRecallChecks
         return data.RootElement.TryGetProperty("SubStatus", out var code) && code.GetString() == FaultCode;
     }
 
-    private static ValueTask<ActorCore.Admission> SignalAsync(Contract.IIngress ingress, Contract.BoundScope scope,
+    private static ValueTask<ActorCore.Admission> SignalAsync(ActorCore.IIngress ingress, ActorCore.BoundScope scope,
         ActorCore.ActorRef actor, string operation, string name, CancellationToken token) =>
         ingress.SendAsync(scope, new ActorCore.Target.Ref(actor), operation, NativeKinds.Resume,
             Json.Write(new ResumeStimulus(name)), cancellationToken: token);
 
-    private static async Task<Checkpoint> ReadAsync(Func<EngineDb> open, Contract.BoundScope scope, ActorCore.ActorRef actor,
+    private static async Task<Checkpoint> ReadAsync(Func<EngineDb> open, ActorCore.BoundScope scope, ActorCore.ActorRef actor,
         CancellationToken token)
     {
         await using var db = open();

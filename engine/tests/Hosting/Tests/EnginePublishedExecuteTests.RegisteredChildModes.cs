@@ -201,7 +201,7 @@ public sealed partial class EnginePublishedExecuteTests
             finally { await StopRegisteredModeShellAsync(nextShell); }
         }
 
-        Actor.BoundScope ChildModeTenant(IServiceProvider app) =>
+        ActorCore.BoundScope ChildModeTenant(IServiceProvider app) =>
             testRun ? app.GetRequiredService<EngineTestRuns>().Reads.Tenant : EmbeddedTenant.Bind(scope.Value);
 
         async Task<ActorCore.ActorRef> StartChildModeTestRunAsync(IServiceProvider services, WorkflowExecutable parent)

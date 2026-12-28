@@ -3,7 +3,6 @@ using Elsa.Workflows.Engine.Durable;
 using Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 using Elsa.Workflows.Engine.Actors;
 using ActorCore = Elsa.Actors.Core;
-using Contract = Elsa.Workflows.Engine.Core;
 
 namespace Elsa.Workflows.Engine.Persistence.Server;
 
@@ -52,12 +51,12 @@ public sealed class ServerDirectRequests : IReplyTransport
     /// <summary>The database time, in milliseconds, that a request's deadline is measured against.</summary>
     public ValueTask<long> ReadClockAsync(CancellationToken cancellationToken = default) => admission.ReadTimeAsync(cancellationToken);
 
-    internal async Task<ActorCore.ActorRef?> ClaimExclusiveKeyAsync(Contract.BoundScope scope, ActorCore.ActorRef actor, string exclusiveKey,
+    internal async Task<ActorCore.ActorRef?> ClaimExclusiveKeyAsync(ActorCore.BoundScope scope, ActorCore.ActorRef actor, string exclusiveKey,
         CancellationToken token) =>
         await admission.ClaimExclusiveKeyAsync(scope.Tenant, actor.Id, exclusiveKey, token) is { } holder ? new(holder) : null;
 
     /// <summary>Binds one-way protected starts to this store and the host's selected tenant.</summary>
-    public IProtectedRootStarts BindProtectedRootStarts(Contract.BoundScope scope)
+    public IProtectedRootStarts BindProtectedRootStarts(ActorCore.BoundScope scope)
     {
         ArgumentNullException.ThrowIfNull(scope);
         if (_protectRootStart is not { } protect)
@@ -66,7 +65,7 @@ public sealed class ServerDirectRequests : IReplyTransport
     }
 
     /// <param name="triggered">Whether these starts are due for a trigger that the runtime stored earlier, so that they are never held back.</param>
-    internal IProtectedRootStarts BindProtectedRootStarts(Contract.BoundScope scope, ProtectRootStartAsync protect, bool triggered = false)
+    internal IProtectedRootStarts BindProtectedRootStarts(ActorCore.BoundScope scope, ProtectRootStartAsync protect, bool triggered = false)
     {
         if (_startType is not { } actorType)
             throw new InvalidOperationException("Configure root start protection before binding one-way starts.");
@@ -79,7 +78,7 @@ public sealed class ServerDirectRequests : IReplyTransport
     /// Binds one-way starts whose protector owns the transaction: it protects the executable and calls back to write
     /// the receipt, the birth and the creator message on the same transaction.
     /// </summary>
-    public IProtectedRootStarts BindAtomicPublishedStarts(Contract.BoundScope scope, ProtectAndAdmitRootStartAsync protect)
+    public IProtectedRootStarts BindAtomicPublishedStarts(ActorCore.BoundScope scope, ProtectAndAdmitRootStartAsync protect)
     {
         ArgumentNullException.ThrowIfNull(scope);
         ArgumentNullException.ThrowIfNull(protect);
@@ -90,7 +89,7 @@ public sealed class ServerDirectRequests : IReplyTransport
             (reference, token) => admission.ReadRootBirthFingerprintAsync(scope.Tenant, reference, token));
     }
 
-    internal Task<PreparedWaitReceipt> DeliverPreparedWaitsAsync(Contract.BoundScope scope, string operation, string sourceDigest,
+    internal Task<PreparedWaitReceipt> DeliverPreparedWaitsAsync(ActorCore.BoundScope scope, string operation, string sourceDigest,
         IReadOnlyList<PreparedWaitDelivery> deliveries, bool allowNew, CancellationToken token) =>
         admission.DeliverPreparedWaitsAsync(scope, operation, sourceDigest, deliveries, allowNew, token);
 
@@ -142,11 +141,11 @@ public sealed class ServerDirectRequests : IReplyTransport
         set => edge.ReplyClock = value;
     }
 
-    internal ValueTask<ActorCore.Reply> RequestAsync(Contract.BoundScope scope, ActorCore.Target target,
+    internal ValueTask<ActorCore.Reply> RequestAsync(ActorCore.BoundScope scope, ActorCore.Target target,
         string id, string kind, string? payload, ActorCore.AddOptions? add, ActorCore.RequestOptions request, CancellationToken stop) =>
         edge.RequestAsync(scope, target, id, kind, payload, add, request, stop);
 
-    internal ValueTask<ActorCore.Reply> RequestOperatorAsync(Contract.BoundScope scope, ActorCore.ActorRef actor,
+    internal ValueTask<ActorCore.Reply> RequestOperatorAsync(ActorCore.BoundScope scope, ActorCore.ActorRef actor,
         string id, ActorCore.AddOptions? add, ActorCore.RequestOptions request,
         Func<HeldRootRequest, CancellationToken, Task<ActorCore.Admission?>> admit, CancellationToken token) =>
         edge.RequestOperatorAsync(scope, id, request, add?.KeepFor, admit,

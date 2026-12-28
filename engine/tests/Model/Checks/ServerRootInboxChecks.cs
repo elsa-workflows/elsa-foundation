@@ -187,14 +187,14 @@ internal static class ServerRootInboxChecks
             throw new InvalidOperationException(description);
         }
 
-        async Task<ActorCore.ActorRef> Birth(Contract.BoundScope scope, string id)
+        async Task<ActorCore.ActorRef> Birth(ActorCore.BoundScope scope, string id)
         {
             var accepted = await ingress.SendAsync(scope, new ActorCore.Target.Start(new(probe.Type, "{}")), id,
                 ActorCore.Kinds.Start, cancellationToken: stop);
             return accepted.Actor ?? throw new InvalidOperationException("The fixture birth was refused.");
         }
 
-        ValueTask<ActorCore.Admission> Send(Contract.BoundScope scope, ActorCore.ActorRef target, string id, string messageKind, string? payload, long due) =>
+        ValueTask<ActorCore.Admission> Send(ActorCore.BoundScope scope, ActorCore.ActorRef target, string id, string messageKind, string? payload, long due) =>
             ingress.SendAsync(scope, new ActorCore.Target.Ref(target), id, messageKind, payload, new(DueAt: due), stop);
 
         async Task<Worker> Own(string node)
@@ -216,7 +216,7 @@ internal static class ServerRootInboxChecks
             }
         }
 
-        async Task<bool> RejectToken(Contract.BoundScope scope, ActorCore.ActorRef target, Contract.PageToken token)
+        async Task<bool> RejectToken(ActorCore.BoundScope scope, ActorCore.ActorRef target, Contract.PageToken token)
         {
             try { await read.InboxAsync(scope, target, token, stop); }
             catch (ArgumentException error) when (error.ParamName == "from") { return true; }

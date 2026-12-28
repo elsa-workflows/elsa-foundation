@@ -4,14 +4,13 @@ using Elsa.Workflows.Engine.Partitions;
 using Elsa.Workflows.Engine.Nodes;
 using Microsoft.Extensions.Logging;
 using ActorCore = Elsa.Actors.Core;
-using Contract = Elsa.Workflows.Engine.Core;
 
 namespace Elsa.Workflows.Engine.Simulation;
 
 internal static class HostJobDrainChecks
 {
     private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(10);
-    private static readonly Contract.BoundScope Scope = ContractScopes.Bind("job-drain");
+    private static readonly ActorCore.BoundScope Scope = ContractScopes.Bind("job-drain");
 
     internal static async Task<int> RunAsync()
     {

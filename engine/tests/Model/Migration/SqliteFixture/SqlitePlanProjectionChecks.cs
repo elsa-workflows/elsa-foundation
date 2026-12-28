@@ -12,7 +12,7 @@ namespace Elsa.Workflows.Engine.Model.Migration.SqliteFixture;
 
 internal static class SqlitePlanProjectionChecks
 {
-    private static Contract.BoundScope Scope => EmbeddedTenant.Bind("migration");
+    private static ActorCore.BoundScope Scope => EmbeddedTenant.Bind("migration");
     private const string OtherPlan = "second-plan-read-fixture";
     private const string OpaqueReferencePlan = "opaque-reference-plan";
 
@@ -362,7 +362,7 @@ internal static class SqlitePlanProjectionChecks
 
     }
 
-    private static async Task RefusesAsync(IMigrationPlanReads reads, Contract.BoundScope scope, ActorCore.ActorRef plan,
+    private static async Task RefusesAsync(IMigrationPlanReads reads, ActorCore.BoundScope scope, ActorCore.ActorRef plan,
         int size, Contract.PageToken from, string context, CancellationToken stop)
     {
         try { await reads.ListAsync(scope, plan, size, from, stop); }
@@ -384,7 +384,7 @@ internal static class SqlitePlanProjectionChecks
         internal Contract.PageToken? LastNext { get; private set; }
         internal Contract.PageToken? First { get; private set; }
 
-        public async ValueTask<Contract.Page<Contract.JournalEntry>> TailAsync(Contract.BoundScope scope, ActorCore.ActorRef actor,
+        public async ValueTask<Contract.Page<Contract.JournalEntry>> TailAsync(ActorCore.BoundScope scope, ActorCore.ActorRef actor,
             Contract.PageToken? from = null, CancellationToken cancellationToken = default)
         {
             var page = await inner.TailAsync(scope, actor, from, cancellationToken);
@@ -404,14 +404,14 @@ internal static class SqlitePlanProjectionChecks
             return page;
         }
 
-        public ValueTask<Contract.ActorView?> GetAsync(Contract.BoundScope scope, ActorCore.ActorRef actor, CancellationToken cancellationToken = default) =>
+        public ValueTask<Contract.ActorView?> GetAsync(ActorCore.BoundScope scope, ActorCore.ActorRef actor, CancellationToken cancellationToken = default) =>
             inner.GetAsync(scope, actor, cancellationToken);
 
-        public ValueTask<Contract.Page<Contract.ActorView>> ListAsync(Contract.BoundScope scope, Contract.ActorQuery query,
+        public ValueTask<Contract.Page<Contract.ActorView>> ListAsync(ActorCore.BoundScope scope, Contract.ActorQuery query,
             Contract.PageToken? from = null, CancellationToken cancellationToken = default) =>
             inner.ListAsync(scope, query, from, cancellationToken);
 
-        public ValueTask<Contract.Page<Contract.DeliveryView>> InboxAsync(Contract.BoundScope scope, ActorCore.ActorRef actor,
+        public ValueTask<Contract.Page<Contract.DeliveryView>> InboxAsync(ActorCore.BoundScope scope, ActorCore.ActorRef actor,
             Contract.PageToken? from = null, CancellationToken cancellationToken = default) =>
             inner.InboxAsync(scope, actor, from, cancellationToken);
     }

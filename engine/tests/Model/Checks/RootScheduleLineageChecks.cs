@@ -241,7 +241,7 @@ internal static class RootScheduleLineageChecks
         var roots = store.BindWorkerNode(actor.Withholds);
         var adapter = new ActorAdapter(store.WorkerHeaders(roots), actor, store.RootSelfIssuer,
             rootJobHandle: store.RootJobHandle, rootTimedJobClock: store.ReadRootTimedJobPublicationTimeAsync, rootHeldReplies: true);
-        Contract.IIngress ingress;
+        ActorCore.IIngress ingress;
         Contract.IActorReads reads;
         if (server)
         {
@@ -339,7 +339,7 @@ internal static class RootScheduleLineageChecks
             await Task.Delay(15, token);
         }
 
-        bool Authorize(Contract.BoundScope bound, ActorCore.ActorRef target, string kind) =>
+        bool Authorize(ActorCore.BoundScope bound, ActorCore.ActorRef target, string kind) =>
             bound.Tenant == Tenant && (target == reference || actor.Descendants.Values.Contains(target)) && kind == ActorCore.Kinds.Delete;
     }
 

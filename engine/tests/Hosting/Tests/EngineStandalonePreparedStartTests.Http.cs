@@ -596,7 +596,7 @@ public sealed partial class EngineStandalonePreparedStartTests
                 return await client.SendAsync(request, token);
             }
 
-            async Task ResumeAsync(Contract.IIngress ingress, ActorCore.ActorRef reference, string name, string? attempt = null)
+            async Task ResumeAsync(ActorCore.IIngress ingress, ActorCore.ActorRef reference, string name, string? attempt = null)
             {
                 var admitted = await ingress.SendAsync(owner, new ActorCore.Target.Ref(reference), attempt is null ? name : name + "-" + attempt, NativeKinds.Resume,
                     JsonSerializer.Serialize(new ResumeStimulus(name)), cancellationToken: token);

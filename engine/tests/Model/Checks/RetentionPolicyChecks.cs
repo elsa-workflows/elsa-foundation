@@ -1,14 +1,15 @@
 using Elsa.Workflows.Engine.Durable;
 using Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
+using ActorCore = Elsa.Actors.Core;
 using Contract = Elsa.Workflows.Engine.Core;
 
 namespace Elsa.Workflows.Engine.Model.Checks;
 
 internal static class RetentionPolicyChecks
 {
-    internal static async Task CheckAsync(Contract.IActorRetentionPolicies policies, Contract.BoundScope tenant,
-        Contract.BoundScope other, Func<EngineDb> open, long terminalAt, CancellationToken token)
+    internal static async Task CheckAsync(Contract.IActorRetentionPolicies policies, ActorCore.BoundScope tenant,
+        ActorCore.BoundScope other, Func<EngineDb> open, long terminalAt, CancellationToken token)
     {
         var keep = new Contract.ActorRetentionWindows();
         var expire = keep with { Finished = TimeSpan.Zero };

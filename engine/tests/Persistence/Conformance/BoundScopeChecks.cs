@@ -1,4 +1,4 @@
-using Elsa.Workflows.Engine.Core;
+using Elsa.Actors.Core;
 
 namespace Elsa.Workflows.Engine.Persistence.Conformance;
 

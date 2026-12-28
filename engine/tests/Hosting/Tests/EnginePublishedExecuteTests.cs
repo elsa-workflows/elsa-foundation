@@ -508,7 +508,7 @@ public sealed partial class EnginePublishedExecuteTests(ITestOutputHelper output
             if (coverage != StandardExecuteCoverage.Admission) await VerifyFullRecoveryAsync(bound, reads);
             if (provider != "Sqlite") await VerifyReducedHistoryProjectionsAsync();
 
-            async Task VerifyFullRecoveryAsync(Contract.BoundScope owner, Contract.IActorReads recoveryReads)
+            async Task VerifyFullRecoveryAsync(ActorCore.BoundScope owner, Contract.IActorReads recoveryReads)
             {
                 var nativeParkSelection = await VerifyRecoveryAsync(recoverable, nativeRoute, owner, recoveryReads);
                 await VerifyRecoveryAsync(recoverableFlowchart, flowchartRoute, owner, recoveryReads, nativeParkSelection);
@@ -749,7 +749,7 @@ public sealed partial class EnginePublishedExecuteTests(ITestOutputHelper output
                 }
             }
 
-            async Task SeedRecordedValueAsync(ActorCore.ActorRef actor, Contract.BoundScope owner)
+            async Task SeedRecordedValueAsync(ActorCore.ActorRef actor, ActorCore.BoundScope owner)
             {
                 await using System.Data.Common.DbConnection db = directory is null
                     ? ServerTestDatabase.Connect(foundation)
@@ -806,7 +806,7 @@ public sealed partial class EnginePublishedExecuteTests(ITestOutputHelper output
             }
 
             async Task<string> VerifyRecoveryAsync(WorkflowExecutable executable, string path,
-                Contract.BoundScope bound, Contract.IActorReads reads, string? otherSelection = null)
+                ActorCore.BoundScope bound, Contract.IActorReads reads, string? otherSelection = null)
             {
                 // Both labels are fixed test phases. Never record URLs or actor references.
                 var phase = otherSelection is null ? "native-recovery" : "flowchart-recovery";
@@ -2074,15 +2074,15 @@ public sealed partial class EnginePublishedExecuteTests(ITestOutputHelper output
 
         public void Answer(Func<CancellationToken, ValueTask<ActorCore.Reply>>? reply) => Volatile.Write(ref _reply, reply);
 
-        public Contract.IIngress Wrap(Contract.IIngress inner) => new Ingress(this, inner);
+        public ActorCore.IIngress Wrap(ActorCore.IIngress inner) => new Ingress(this, inner);
 
-        private sealed class Ingress(ScriptedTerminates script, Contract.IIngress inner) : Contract.IIngress
+        private sealed class Ingress(ScriptedTerminates script, ActorCore.IIngress inner) : ActorCore.IIngress
         {
-            public ValueTask<ActorCore.Admission> SendAsync(Contract.BoundScope scope, ActorCore.Target target, string id, string kind,
+            public ValueTask<ActorCore.Admission> SendAsync(ActorCore.BoundScope scope, ActorCore.Target target, string id, string kind,
                 string? payload = null, ActorCore.AddOptions? options = null, CancellationToken cancellationToken = default) =>
                 inner.SendAsync(scope, target, id, kind, payload, options, cancellationToken);
 
-            public ValueTask<ActorCore.Reply> RequestAsync(Contract.BoundScope scope, ActorCore.Target target, string id, string kind,
+            public ValueTask<ActorCore.Reply> RequestAsync(ActorCore.BoundScope scope, ActorCore.Target target, string id, string kind,
                 string? payload, ActorCore.AddOptions? add, ActorCore.RequestOptions request, CancellationToken cancellationToken = default)
             {
                 if (kind != ActorCore.Kinds.Terminate || Volatile.Read(ref script._reply) is not { } reply)

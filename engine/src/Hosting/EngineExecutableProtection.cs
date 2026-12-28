@@ -6,7 +6,7 @@ using Elsa.Workflows.Runtime.Core.Exceptions;
 using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Workflows.Engine.Serving;
 using Elsa.Workflows.Runtime.Services.Executables;
-using Elsa.Workflows.Engine.Core;
+using Elsa.Actors.Core;
 using Elsa.Workflows.Engine.Actors;
 using Elsa.Workflows.Engine.Model.WorkflowActors;
 using Microsoft.Extensions.DependencyInjection;

@@ -1,6 +1,5 @@
 using Elsa.Workflows.Engine.Persistence.InMemory.Testing;
 using ActorCore = Elsa.Actors.Core;
-using Contract = Elsa.Workflows.Engine.Core;
 
 namespace Elsa.Workflows.Engine.Simulation;
 
@@ -89,7 +88,7 @@ internal static class EventByteBudgetChecks
         check(probe.Waits.SequenceEqual(Enumerable.Range(0, count).Select(Wait)) && probe.ExactPayload && peerAdvanced,
             $"BA-1 {tag}: the cold owner delivers each full payload and wait once while another tenant progresses");
 
-        async Task<ActorCore.ActorRef> Start(Contract.BoundScope scope, string name)
+        async Task<ActorCore.ActorRef> Start(ActorCore.BoundScope scope, string name)
         {
             var accepted = await ingress.SendAsync(scope, new ActorCore.Target.Start(new(probe.Type, name)), name, ActorCore.Kinds.Start);
             return accepted.Actor ?? throw new InvalidOperationException($"Cannot start {name}.");

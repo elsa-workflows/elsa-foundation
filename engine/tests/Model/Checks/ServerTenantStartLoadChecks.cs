@@ -6,7 +6,6 @@ using Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 using Elsa.Workflows.Engine.Persistence.Server;
 using Microsoft.EntityFrameworkCore;
 using ActorCore = Elsa.Actors.Core;
-using Contract = Elsa.Workflows.Engine.Core;
 
 namespace Elsa.Workflows.Engine.Model.Checks;
 
@@ -139,10 +138,10 @@ internal static class ServerTenantStartLoadChecks
         }));
         return 0;
 
-        ValueTask<ActorCore.Admission> StartAsync(Contract.BoundScope scope, ActorCore.Target.Start target, int index, CancellationToken ct) =>
+        ValueTask<ActorCore.Admission> StartAsync(ActorCore.BoundScope scope, ActorCore.Target.Start target, int index, CancellationToken ct) =>
             ingress.SendAsync(scope, target, "start-" + index.ToString(CultureInfo.InvariantCulture), ActorCore.Kinds.Start, cancellationToken: ct);
 
-        Task<int> CountFinishedAsync(Contract.BoundScope scope) => observer.Database.SqlQuery<int>($"""
+        Task<int> CountFinishedAsync(ActorCore.BoundScope scope) => observer.Database.SqlQuery<int>($"""
             SELECT count(*)::integer AS "Value" FROM "elsa_engine_actor"
             WHERE "Tenant" = {scope.Tenant} AND "Status" = {(int)InstanceStatus.Finished}
             """).SingleAsync(token);

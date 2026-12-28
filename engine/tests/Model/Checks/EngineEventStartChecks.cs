@@ -14,14 +14,14 @@ namespace Elsa.Workflows.Engine.Model.Checks;
 internal static partial class EngineAuthoredEventChecks
 {
     private sealed record EventStartPort(
-        Func<Contract.BoundScope, string, long, IReadOnlyList<EventStartRegistration>, CancellationToken, Task<EventRegistrationResult>> Apply,
-        Func<Contract.BoundScope, string?, CancellationToken, Task<IReadOnlyList<EventStartTarget>>> List,
-        Func<Contract.BoundScope, string, Func<EventStartTarget, ActorCore.StartSpec>, ProtectRootStartAsync, CancellationToken, Task<ActorCore.Admission>> Start,
-        Func<Contract.BoundScope, string, long, CancellationToken, Task<bool>> Drained,
-        Func<Contract.BoundScope, ActorCore.ActorRef, string, CancellationToken, Task<RootStartProof>> Proof,
-        Func<Contract.BoundScope, CancellationToken, Task<int>> Prune,
-        Func<Contract.BoundScope, CancellationToken, Task<long>> ReadTail,
-        Func<Contract.BoundScope, long, long, int, CancellationToken, Task<IReadOnlyList<EventStartScanItem>>> ReadPage);
+        Func<ActorCore.BoundScope, string, long, IReadOnlyList<EventStartRegistration>, CancellationToken, Task<EventRegistrationResult>> Apply,
+        Func<ActorCore.BoundScope, string?, CancellationToken, Task<IReadOnlyList<EventStartTarget>>> List,
+        Func<ActorCore.BoundScope, string, Func<EventStartTarget, ActorCore.StartSpec>, ProtectRootStartAsync, CancellationToken, Task<ActorCore.Admission>> Start,
+        Func<ActorCore.BoundScope, string, long, CancellationToken, Task<bool>> Drained,
+        Func<ActorCore.BoundScope, ActorCore.ActorRef, string, CancellationToken, Task<RootStartProof>> Proof,
+        Func<ActorCore.BoundScope, CancellationToken, Task<int>> Prune,
+        Func<ActorCore.BoundScope, CancellationToken, Task<long>> ReadTail,
+        Func<ActorCore.BoundScope, long, long, int, CancellationToken, Task<IReadOnlyList<EventStartScanItem>>> ReadPage);
 
     internal static async Task<int> RunStartsAsync(string provider)
     {

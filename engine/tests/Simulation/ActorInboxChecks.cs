@@ -79,7 +79,7 @@ internal static class ActorInboxChecks
         const long now = 1_701_600_000_000;
         var store = new InMemoryStore(1, () => now);
         var scope = ContractScopes.Bind("acme");
-        Contract.IIngress ingress = new InMemoryIngress(store, new Requests("hold-order"), "hold-order");
+        ActorCore.IIngress ingress = new InMemoryIngress(store, new Requests("hold-order"), "hold-order");
         Contract.IActorReads reads = new ActorList(store, 16);
         var probe = new HeldProbe();
         var start = new ActorCore.Target.Start(new(probe.Type, "probe"));

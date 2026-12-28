@@ -1,6 +1,5 @@
 using Elsa.Workflows.Engine.Persistence.InMemory.Testing;
 using ActorCore = Elsa.Actors.Core;
-using Contract = Elsa.Workflows.Engine.Core;
 
 namespace Elsa.Workflows.Engine.Simulation;
 
@@ -13,7 +12,7 @@ internal static class FoundationJobDeadlineChecks
         var store = new InMemoryStore(1, () => now);
         var scope = ContractScopes.Bind("acme");
         var requests = new Requests("timed-jobs");
-        Contract.IIngress edge = new InMemoryIngress(store, requests, "jobs", (selected, _) => selected == scope);
+        ActorCore.IIngress edge = new InMemoryIngress(store, requests, "jobs", (selected, _) => selected == scope);
         var model = new Probe();
         Action? atCutoff = null;
         Action? afterCutoff = null;

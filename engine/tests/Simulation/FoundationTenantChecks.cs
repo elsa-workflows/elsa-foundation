@@ -158,7 +158,7 @@ internal static class FoundationTenantChecks
             return (await new DurableHost([worker]).ActivateAsync(0))!;
         }
 
-        List<string>? History(Contract.BoundScope scope, ActorCore.ActorRef actor) =>
+        List<string>? History(ActorCore.BoundScope scope, ActorCore.ActorRef actor) =>
             store.ReadFoundationActor(scope.Tenant, actor.Id).Actor is { } checkpoint
                 ? Json.Read<List<string>>(checkpoint.Row.State) : null;
     }

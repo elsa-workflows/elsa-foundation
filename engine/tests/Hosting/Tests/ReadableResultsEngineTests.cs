@@ -16,7 +16,6 @@ using Microsoft.AspNetCore.Http.Features;
 using Xunit;
 using static Elsa.Workflows.Engine.Hosting.Testing.Compiled;
 using ActorCore = Elsa.Actors.Core;
-using Contract = Elsa.Workflows.Engine.Core;
 using Native = Elsa.Workflows.Engine.Model;
 
 namespace Elsa.Workflows.Engine.Hosting.Tests;
@@ -375,14 +374,14 @@ public sealed class ReadableResultsEngineTests
     }
 
     // Holds the request it is given and answers it as a workflow that finished without a response.
-    private sealed class CapturingIngress : Contract.IIngress
+    private sealed class CapturingIngress : ActorCore.IIngress
     {
         public ActorCore.Target? Target { get; private set; }
 
-        public ValueTask<ActorCore.Admission> SendAsync(Contract.BoundScope scope, ActorCore.Target target, string id, string kind, string? payload = null,
+        public ValueTask<ActorCore.Admission> SendAsync(ActorCore.BoundScope scope, ActorCore.Target target, string id, string kind, string? payload = null,
             ActorCore.AddOptions? options = null, CancellationToken cancellationToken = default) => throw new NotSupportedException();
 
-        public ValueTask<ActorCore.Reply> RequestAsync(Contract.BoundScope scope, ActorCore.Target target, string id, string kind, string? payload,
+        public ValueTask<ActorCore.Reply> RequestAsync(ActorCore.BoundScope scope, ActorCore.Target target, string id, string kind, string? payload,
             ActorCore.AddOptions? add, ActorCore.RequestOptions request, CancellationToken cancellationToken = default)
         {
             Target = target;

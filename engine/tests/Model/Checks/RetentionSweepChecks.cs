@@ -8,7 +8,7 @@ using Contract = Elsa.Workflows.Engine.Core;
 namespace Elsa.Workflows.Engine.Model.Checks;
 
 /// <summary>The retention sweep of one store: which ended runs a page deletes, and what it leaves behind.</summary>
-internal sealed class RetentionSweepChecks(Contract.IActorRetentionPolicies policies, ActorCore.IActorType actor, Contract.BoundScope scope,
+internal sealed class RetentionSweepChecks(Contract.IActorRetentionPolicies policies, ActorCore.IActorType actor, ActorCore.BoundScope scope,
     Func<EngineDb> open, CancellationToken token)
 {
     // What keeps an ended run. Each entry puts it there and takes it away again.

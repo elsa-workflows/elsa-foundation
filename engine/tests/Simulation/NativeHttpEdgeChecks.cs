@@ -379,8 +379,8 @@ internal static partial class NativeHttpEdgeChecks
         }
     }
 
-    private static async Task<IResult> DispatchAsync(HttpContext context, Contract.BoundScope scope, HttpRoutes routes,
-        Contract.IIngress ingress, long deadline, CancellationToken stopping,
+    private static async Task<IResult> DispatchAsync(HttpContext context, ActorCore.BoundScope scope, HttpRoutes routes,
+        ActorCore.IIngress ingress, long deadline, CancellationToken stopping,
         string? eventId = null, ActorCore.AddOptions? eventOptions = null)
     {
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(context.RequestAborted, stopping);
@@ -488,11 +488,11 @@ internal static partial class NativeHttpEdgeChecks
 
     private sealed record EventAttempt(string Id, TimeSpan? KeepFor);
 
-    private sealed class RecordingIngress(Contract.IIngress inner, string correlationKey) : Contract.IIngress
+    private sealed class RecordingIngress(ActorCore.IIngress inner, string correlationKey) : ActorCore.IIngress
     {
         internal ConcurrentQueue<EventAttempt> Attempts { get; } = new();
 
-        public ValueTask<ActorCore.Reply> RequestAsync(Contract.BoundScope scope, ActorCore.Target target, string id, string kind,
+        public ValueTask<ActorCore.Reply> RequestAsync(ActorCore.BoundScope scope, ActorCore.Target target, string id, string kind,
             string? payload, ActorCore.AddOptions? add, ActorCore.RequestOptions request, CancellationToken cancellationToken = default)
         {
             if (target is ActorCore.Target.Event @event && @event.CorrelationKey == correlationKey)
@@ -500,7 +500,7 @@ internal static partial class NativeHttpEdgeChecks
             return inner.RequestAsync(scope, target, id, kind, payload, add, request, cancellationToken);
         }
 
-        public ValueTask<ActorCore.Admission> SendAsync(Contract.BoundScope scope, ActorCore.Target target, string id, string kind,
+        public ValueTask<ActorCore.Admission> SendAsync(ActorCore.BoundScope scope, ActorCore.Target target, string id, string kind,
             string? payload = null, ActorCore.AddOptions? options = null, CancellationToken cancellationToken = default) =>
             inner.SendAsync(scope, target, id, kind, payload, options, cancellationToken);
     }

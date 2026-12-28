@@ -4,6 +4,9 @@ Runs the workflow engine in a host. Select the feature `WorkflowsEngineHosting` 
 that has no web API for runs. It starts the owner of the runs, restores what was published, and runs background jobs. Code in the
 same process starts a workflow with the shell's `IWorkflowStartDispatcher`.
 
+`EmbeddedTenant` delegates to [the embedded actor host](https://github.com/elsa-workflows/elsa-foundation/blob/main/foundation/Actors/src/Hosting/README.md).
+Both use the same configured tenant and derive the same isolated scope for a given purpose.
+
 The feature needs the stores of the Runtime module for executables and publications, and a store for the engine itself: a SQLite
 file, or a PostgreSQL, SQL Server or MySQL database. It prepares the engine's tables, starts the owner after the publications are loaded, and stops it
 before the shell goes away.

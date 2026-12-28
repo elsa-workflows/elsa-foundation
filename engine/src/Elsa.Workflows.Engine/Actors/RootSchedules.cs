@@ -25,18 +25,18 @@ internal sealed class RootSchedules(IRootScheduleStore store, string scheduleAct
     /// <summary>Checks that the store can be read as one that keeps schedules.</summary>
     internal Task VerifyAsync(CancellationToken token) => store.ReadAsync((_, _) => Task.FromResult(true), token);
 
-    internal Contract.IScheduleOccurrenceAdmissions BindOccurrences(Contract.BoundScope scope, string workflowType) =>
+    internal Contract.IScheduleOccurrenceAdmissions BindOccurrences(ActorCore.BoundScope scope, string workflowType) =>
         new OccurrenceAdmissions(this, scope, workflowType);
 
-    public ValueTask<Contract.ScheduleControlResult> ApplyScheduleControlAsync(Contract.BoundScope scope, string definition,
+    public ValueTask<Contract.ScheduleControlResult> ApplyScheduleControlAsync(ActorCore.BoundScope scope, string definition,
         string scheduleKey, long revision, Contract.ScheduleControlKind kind, string? setHeader = null, CancellationToken cancellationToken = default) =>
         ApplyAsync(scope, ScheduleControlIntent.Managed(definition, scheduleKey, revision, kind, setHeader), cancellationToken);
 
-    public ValueTask<Contract.ScheduleControlResult> ApplyRecurringEventControlAsync(Contract.BoundScope scope, string eventKey,
+    public ValueTask<Contract.ScheduleControlResult> ApplyRecurringEventControlAsync(ActorCore.BoundScope scope, string eventKey,
         long revision, Contract.ScheduleControlKind kind, string? setHeader = null, CancellationToken cancellationToken = default) =>
         ApplyAsync(scope, ScheduleControlIntent.RecurringEvent(eventKey, revision, kind, setHeader), cancellationToken);
 
-    private async ValueTask<Contract.ScheduleControlResult> ApplyAsync(Contract.BoundScope scope, ScheduleControlIntent intent,
+    private async ValueTask<Contract.ScheduleControlResult> ApplyAsync(ActorCore.BoundScope scope, ScheduleControlIntent intent,
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(scope);
@@ -189,7 +189,7 @@ internal sealed class RootSchedules(IRootScheduleStore store, string scheduleAct
         return birth;
     }
 
-    private sealed class OccurrenceAdmissions(RootSchedules schedules, Contract.BoundScope scope, string workflowType)
+    private sealed class OccurrenceAdmissions(RootSchedules schedules, ActorCore.BoundScope scope, string workflowType)
         : Contract.IScheduleOccurrenceAdmissions
     {
         public async ValueTask<ActorCore.Admission> AdmitAsync(Contract.AcceptedScheduleOccurrence occurrence, ActorCore.StartSpec workflow,

@@ -6,7 +6,6 @@ using Elsa.Workflows.Engine.Testing;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using ActorCore = Elsa.Actors.Core;
-using Contract = Elsa.Workflows.Engine.Core;
 
 namespace Elsa.Workflows.Engine.Model.Checks;
 
@@ -16,7 +15,7 @@ internal static class SqliteStartBrakeChecks
     private const string Node = "sqlite-brake";
     private static readonly TimeSpan Lease = TimeSpan.FromMinutes(1);
     private static readonly TimeSpan Second = TimeSpan.FromSeconds(1);
-    private static readonly Contract.BoundScope Tenant = ContractScopes.Bind("start-brake");
+    private static readonly ActorCore.BoundScope Tenant = ContractScopes.Bind("start-brake");
 
     internal static async Task<int> RunAsync()
     {

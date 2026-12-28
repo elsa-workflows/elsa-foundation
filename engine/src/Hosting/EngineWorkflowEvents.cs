@@ -7,12 +7,11 @@ using Elsa.Workflows.Engine.Model;
 using Elsa.Workflows.Engine.Model.WorkflowActors;
 using Elsa.Activities;
 using ActorCore = Elsa.Actors.Core;
-using Contract = Elsa.Workflows.Engine.Core;
 
 namespace Elsa.Workflows.Engine.Hosting;
 
 /// <summary>Delivers module event keys inside the tenant selected by the shell.</summary>
-internal sealed class EngineWorkflowEvents(EngineShellRuntime runtime, Contract.BoundScope tenant, ActivityKeyRegistry keys, EngineServing serving,
+internal sealed class EngineWorkflowEvents(EngineShellRuntime runtime, ActorCore.BoundScope tenant, ActivityKeyRegistry keys, EngineServing serving,
     WorkflowActivationStrategies strategies) : IWorkflowEvents
 {
     public async ValueTask PublishAsync(string key, JsonElement? payload, PublishOptions options, CancellationToken cancellationToken = default)

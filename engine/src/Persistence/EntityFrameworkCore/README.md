@@ -35,6 +35,9 @@ The provider owns the retirement mark, list removal, receipts and commit.
 
 ## Cross-domain contributions
 
+`ServerRootIngress` implements [`IIngress`](https://github.com/elsa-workflows/elsa-foundation/blob/main/foundation/Actors/src/Core/EXTENSION_POINTS.md#actor-ingress)
+from `Elsa.Actors.Core`. It takes the tenant from the scope supplied by the host.
+
 `WorkflowJournalProjector` implements `IActorJournalProjector` from [Elsa.Actors.Core](https://github.com/elsa-workflows/elsa-foundation/blob/main/foundation/Actors/src/Core/EXTENSION_POINTS.md#provider-mappings).
 It stages the first outcome for each activity and the first malformed slot in each append.
 `PlaybackBatch` supplies the partition and position, then writes the candidates, their scopes and the gap marks

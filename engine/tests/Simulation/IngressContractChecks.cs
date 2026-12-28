@@ -1,6 +1,5 @@
 using Elsa.Workflows.Engine.Persistence.InMemory.Testing;
 using ActorCore = Elsa.Actors.Core;
-using Contract = Elsa.Workflows.Engine.Core;
 
 namespace Elsa.Workflows.Engine.Simulation;
 
@@ -12,7 +11,7 @@ internal static class IngressContractChecks
         var now = start;
         var store = new InMemoryStore(1, () => now);
         var requests = new Requests("contract-ingress");
-        Contract.IIngress ingress = new InMemoryIngress(store, requests, "request-node");
+        ActorCore.IIngress ingress = new InMemoryIngress(store, requests, "request-node");
         var scope = ContractScopes.Bind("acme");
         var foreign = ContractScopes.Bind("other");
         var transport = new Transport(store, requests);

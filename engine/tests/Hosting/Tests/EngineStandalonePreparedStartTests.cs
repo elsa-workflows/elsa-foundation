@@ -233,7 +233,7 @@ public sealed partial class EngineStandalonePreparedStartTests
 
     private static RuntimeRecipientProgress Progress(RuntimePostCommitOutboxItem item) => Assert.Single(item.SubscriptionDelivery.Progress);
 
-    private static async Task<Contract.ActorView> WaitForAsync(Contract.IActorReads reads, Contract.BoundScope scope, ActorCore.ActorRef actor,
+    private static async Task<Contract.ActorView> WaitForAsync(Contract.IActorReads reads, ActorCore.BoundScope scope, ActorCore.ActorRef actor,
         Func<Contract.ActorView, bool> ready, CancellationToken token)
     {
         var until = DateTimeOffset.UtcNow.AddSeconds(10);

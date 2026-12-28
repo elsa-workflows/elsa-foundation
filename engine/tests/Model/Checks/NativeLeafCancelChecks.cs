@@ -34,7 +34,7 @@ internal static class NativeLeafCancelChecks
             TestWf.Parallel("branches", null, TimedJob("job"), TestWf.Node<CancelStep>("cancel")))));
 
     /// <summary>Starts the runs on the first owner. The returned run leaves two durable waits.</summary>
-    internal static async Task<ActorCore.ActorRef> StartAsync(Func<EngineDb> open, Contract.BoundScope scope, Contract.IIngress ingress,
+    internal static async Task<ActorCore.ActorRef> StartAsync(Func<EngineDb> open, ActorCore.BoundScope scope, ActorCore.IIngress ingress,
         Contract.IActorReads reads, CancellationToken token)
     {
         var runtime = new WorkflowRuntime(ingress, reads);
@@ -76,7 +76,7 @@ internal static class NativeLeafCancelChecks
     }
 
     /// <summary>On a fresh owner: the cancelling branch resumes and cancels, which withdraws the sibling's wait.</summary>
-    internal static async Task VerifyAsync(Func<EngineDb> open, Contract.BoundScope scope, Contract.IIngress ingress,
+    internal static async Task VerifyAsync(Func<EngineDb> open, ActorCore.BoundScope scope, ActorCore.IIngress ingress,
         Contract.IActorReads reads, ActorCore.ActorRef waiting, CancellationToken token)
     {
         await ResumeAsync(ingress, scope, waiting, "leaf-cancel-go", token);
@@ -95,7 +95,7 @@ internal static class NativeLeafCancelChecks
 
     private static Node TimedJob(string id) => TestWf.Job<HeldJob>(id, TimeSpan.FromMinutes(5));
 
-    private static async Task<ActorCore.ActorRef> StartRunAsync(WorkflowRuntime runtime, Contract.BoundScope scope, string workflow,
+    private static async Task<ActorCore.ActorRef> StartRunAsync(WorkflowRuntime runtime, ActorCore.BoundScope scope, string workflow,
         CancellationToken token)
     {
         var admission = await runtime.StartAsync(scope, workflow, NativeExecutionModel.Start(workflow), cancellationToken: token);
@@ -104,7 +104,7 @@ internal static class NativeLeafCancelChecks
             : throw new InvalidOperationException($"{workflow} was not admitted: {admission}.");
     }
 
-    private static async Task ResumeAsync(Contract.IIngress ingress, Contract.BoundScope scope, ActorCore.ActorRef run, string name,
+    private static async Task ResumeAsync(ActorCore.IIngress ingress, ActorCore.BoundScope scope, ActorCore.ActorRef run, string name,
         CancellationToken token, bool mayRefuse = false)
     {
         var sent = await ingress.SendAsync(scope, new ActorCore.Target.Ref(run), $"resume-{name}", NativeKinds.Resume,
@@ -113,7 +113,7 @@ internal static class NativeLeafCancelChecks
             throw new InvalidOperationException($"The {name} event was not admitted: {sent}.");
     }
 
-    private static async Task RequireCancelledAsync(Func<EngineDb> open, Contract.BoundScope scope, Contract.IActorReads reads,
+    private static async Task RequireCancelledAsync(Func<EngineDb> open, ActorCore.BoundScope scope, Contract.IActorReads reads,
         ActorCore.ActorRef run, string description, CancellationToken token)
     {
         var view = await EventuallyAsync(async () => await reads.GetAsync(scope, run, token) is { Header.Status: not ActorCore.ActorStatus.Running } ended
@@ -126,7 +126,7 @@ internal static class NativeLeafCancelChecks
         Console.WriteLine($"ok {description} ends the run Cancelled with no output and no remaining wait");
     }
 
-    private static async Task<int> SubscriptionsAsync(Func<EngineDb> open, Contract.BoundScope scope, ActorCore.ActorRef run,
+    private static async Task<int> SubscriptionsAsync(Func<EngineDb> open, ActorCore.BoundScope scope, ActorCore.ActorRef run,
         CancellationToken token)
     {
         await using var db = open();
@@ -138,7 +138,7 @@ internal static class NativeLeafCancelChecks
     }
 
     // The run's unfinished inbox rows: its job ticket and deadline, and its timer.
-    private static async Task<int> PendingAsync(Func<EngineDb> open, Contract.BoundScope scope, ActorCore.ActorRef run,
+    private static async Task<int> PendingAsync(Func<EngineDb> open, ActorCore.BoundScope scope, ActorCore.ActorRef run,
         CancellationToken token)
     {
         await using var db = open();
@@ -149,7 +149,7 @@ internal static class NativeLeafCancelChecks
             """).SingleAsync(token);
     }
 
-    private static async Task<long> RevisionAsync(Func<EngineDb> open, Contract.BoundScope scope, ActorCore.ActorRef run,
+    private static async Task<long> RevisionAsync(Func<EngineDb> open, ActorCore.BoundScope scope, ActorCore.ActorRef run,
         CancellationToken token)
     {
         await using var db = open();

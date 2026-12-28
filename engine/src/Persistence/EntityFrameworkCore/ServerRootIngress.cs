@@ -2,24 +2,23 @@ using System.Data.Common;
 using Elsa.Primitives.Exceptions;
 using Elsa.Workflows.Engine.Actors;
 using ActorCore = Elsa.Actors.Core;
-using Contract = Elsa.Workflows.Engine.Core;
 
 namespace Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 
 internal sealed class ServerRootIngress(RootAdmission admission, string actorType,
-    Func<Contract.BoundScope, ActorCore.ActorRef, bool>? authorizeTerminate = null,
-    Func<Contract.BoundScope, ActorCore.ActorRef, bool>? authorizeDelete = null,
+    Func<ActorCore.BoundScope, ActorCore.ActorRef, bool>? authorizeTerminate = null,
+    Func<ActorCore.BoundScope, ActorCore.ActorRef, bool>? authorizeDelete = null,
     (Requests Requests, string Node, Func<long> Clock)? heldOperators = null,
-    Func<Contract.BoundScope, ActorCore.ActorRef, bool>? authorizeRecover = null) : Contract.IIngress
+    Func<ActorCore.BoundScope, ActorCore.ActorRef, bool>? authorizeRecover = null) : ActorCore.IIngress
 {
-    public async ValueTask<ActorCore.Admission> SendAsync(Contract.BoundScope scope, ActorCore.Target target, string id, string kind,
+    public async ValueTask<ActorCore.Admission> SendAsync(ActorCore.BoundScope scope, ActorCore.Target target, string id, string kind,
         string? payload = null, ActorCore.AddOptions? options = null, CancellationToken cancellationToken = default)
     {
         try { return await SendCoreAsync(scope, target, id, kind, payload, options, cancellationToken); }
         catch (RootAdmissionRefused refusal) { return refusal.Admission; }
     }
 
-    private async ValueTask<ActorCore.Admission> SendCoreAsync(Contract.BoundScope scope, ActorCore.Target target, string id, string kind,
+    private async ValueTask<ActorCore.Admission> SendCoreAsync(ActorCore.BoundScope scope, ActorCore.Target target, string id, string kind,
         string? payload, ActorCore.AddOptions? options, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(scope);
@@ -64,7 +63,7 @@ internal sealed class ServerRootIngress(RootAdmission admission, string actorTyp
         }, cancellationToken))!;
     }
 
-    internal bool Authorizes(Contract.BoundScope scope, ActorCore.ActorRef actor, string kind) =>
+    internal bool Authorizes(ActorCore.BoundScope scope, ActorCore.ActorRef actor, string kind) =>
         FoundationRootCreator.IsGeneratedReference(actor.Id) && (kind switch
         {
             ActorCore.Kinds.Terminate => authorizeTerminate,
@@ -74,7 +73,7 @@ internal sealed class ServerRootIngress(RootAdmission admission, string actorTyp
         })?.Invoke(scope, actor) == true;
 
     /// <summary>Null when the caller stopped waiting before the command was admitted.</summary>
-    private async Task<ActorCore.Admission?> OperateAsync(Contract.BoundScope scope, ActorCore.ActorRef actor, string id,
+    private async Task<ActorCore.Admission?> OperateAsync(ActorCore.BoundScope scope, ActorCore.ActorRef actor, string id,
         string kind, string? payload, ActorCore.AddOptions? options, CancellationToken token, HeldReply? reply = null)
     {
         if (!FoundationMetadataLimits.IsOutsideMessageId(id) || payload is null || payload.Length > 2_048)
@@ -99,11 +98,11 @@ internal sealed class ServerRootIngress(RootAdmission admission, string actorTyp
         }, token);
     }
 
-    internal Task<ActorCore.Admission?> AdmitHeldOperatorAsync(Contract.BoundScope scope, ActorCore.ActorRef actor, string id,
+    internal Task<ActorCore.Admission?> AdmitHeldOperatorAsync(ActorCore.BoundScope scope, ActorCore.ActorRef actor, string id,
         string kind, string? payload, ActorCore.AddOptions? add, HeldRootRequest caller, CancellationToken token) =>
         OperateAsync(scope, actor, id, kind, payload, add, token, new(caller.Address, caller.Caller.Deadline));
 
-    public async ValueTask<ActorCore.Reply> RequestAsync(Contract.BoundScope scope, ActorCore.Target target, string id, string kind,
+    public async ValueTask<ActorCore.Reply> RequestAsync(ActorCore.BoundScope scope, ActorCore.Target target, string id, string kind,
         string? payload, ActorCore.AddOptions? add, ActorCore.RequestOptions request, CancellationToken cancellationToken = default)
     {
         if (heldOperators is not { } host)

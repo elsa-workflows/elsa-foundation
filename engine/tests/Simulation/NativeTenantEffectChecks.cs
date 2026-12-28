@@ -117,14 +117,14 @@ internal static class NativeTenantEffectChecks
             "exact retries returned each original receipt and changed inputs conflicted without new effects or journal entries");
 
         PublicRuntime OpenIngress(string node) => new(new InMemoryIngress(store, new Requests(node), node), reads);
-        ValueTask<ActorCore.Admission> Start(Contract.BoundScope scope, string payload, int delay) =>
+        ValueTask<ActorCore.Admission> Start(ActorCore.BoundScope scope, string payload, int delay) =>
             runtime.StartAsync(scope, Operation,
                 NativeExecutionModel.Start(Definition, Modes.Balanced, new JsonObject { ["payload"] = payload, ["delay"] = delay }),
                 callerKey: CallerKey);
-        InstanceRow? Checkpoint(Contract.BoundScope scope, ActorCore.ActorRef actor) => store.ReadFoundationActor(scope.Tenant, actor.Id).Actor?.Row;
-        async ValueTask<bool> EmptyTail(Contract.BoundScope scope, ActorCore.ActorRef actor, Contract.PageToken? bookmark) =>
+        InstanceRow? Checkpoint(ActorCore.BoundScope scope, ActorCore.ActorRef actor) => store.ReadFoundationActor(scope.Tenant, actor.Id).Actor?.Row;
+        async ValueTask<bool> EmptyTail(ActorCore.BoundScope scope, ActorCore.ActorRef actor, Contract.PageToken? bookmark) =>
             bookmark is { } token && await reads.TailAsync(scope, actor, token) is { Items.Count: 0, Next: null };
-        async ValueTask<bool> JournalMatches(Contract.BoundScope scope, ActorCore.ActorRef actor,
+        async ValueTask<bool> JournalMatches(ActorCore.BoundScope scope, ActorCore.ActorRef actor,
             Contract.Page<Contract.JournalEntry> prefix, Contract.Page<Contract.JournalEntry> suffix) =>
             (await reads.TailAsync(scope, actor)).Items.SequenceEqual(prefix.Items.Concat(suffix.Items)) &&
             await EmptyTail(scope, actor, suffix.Next);

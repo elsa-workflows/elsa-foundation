@@ -59,7 +59,7 @@ internal static class RootScheduleControlChecks
         var writes = sqlite?.BindScheduleControls(schedule.Type) ?? ServerHosting.BindScheduleControls(Open, schedule.Type);
         var requests = server ? ServerHosting.CreateRequests(Open, node, primary.Type) : null;
         var foundation = server ? await ServerHosting.OpenFoundationAsync(Open, primary.Type, requests, cancellationToken: token) : null;
-        Contract.IIngress ingress = foundation is null ? await sqlite!.OpenIngressAsync(token) : foundation;
+        ActorCore.IIngress ingress = foundation is null ? await sqlite!.OpenIngressAsync(token) : foundation;
         Contract.IActorReads reads = foundation is null ? sqlite!.CreateReads() : foundation;
         await ProductStore.BindScheduleOwnerAsync(Open, schedule.Type, token);
         Require(await Apply(3, Control.Stop) is { Outcome: Outcome.Applied, Actor: null }, "Stop before first Set persists without a root");

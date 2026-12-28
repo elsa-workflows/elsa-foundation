@@ -30,14 +30,17 @@ internal static class ContractBoundaryCheck
         Check(foundation, faults);
         Check(model, faults, foundation);
         Check(typeof(WorkflowActor).Assembly, faults, foundation, model);
+        if (typeof(IIngress).Assembly != foundation || typeof(BoundScope).Assembly != foundation)
+            faults.Add("Ingress and its trusted scope must live with actor identity");
         CheckScope(typeof(IIngress), faults);
         CheckScope(typeof(IActorReads), faults);
         CheckModelTenant(faults);
         if (typeof(IActorTurn).GetMethod(nameof(ITurn.RecordValue)) is not null ||
             typeof(ITurn).GetMethod(nameof(ITurn.RecordValue))?.IsAbstract != true)
             faults.Add("Recording a value must be required on workflow turns and absent from ordinary actor turns");
-        if (typeof(BoundScope).GetConstructors().Length != 0 || typeof(BoundScope).GetProperty(nameof(BoundScope.Tenant))?.CanWrite != false)
-            faults.Add("BoundScope must have no public constructor or tenant setter");
+        if (typeof(BoundScope).GetConstructors().Length != 0 || typeof(BoundScope).GetProperty(nameof(BoundScope.Tenant))?.CanWrite != false ||
+            typeof(BoundScope).GetProperty(nameof(BoundScope.IsHostIsolated))?.CanWrite != false)
+            faults.Add("BoundScope must have no public constructor or writable tenant or isolation flag");
         if (foundation == model || typeof(IActorType).Assembly != foundation || typeof(IActorTurn).Assembly != foundation ||
             typeof(IActorContributionSink).Assembly != foundation || typeof(IActorContributions).Assembly != foundation ||
             typeof(IActorContributionMapper<>).Assembly != foundation || typeof(ActorContributionContext).Assembly != foundation ||
@@ -45,7 +48,7 @@ internal static class ContractBoundaryCheck
             typeof(ActorJournalRow).Assembly != foundation)
             faults.Add("Actor turns and their optional contribution capability must live with actor identity, independently of workflow contracts");
         var issuers = typeof(BoundScope).Assembly.GetCustomAttributes<InternalsVisibleToAttribute>().Select(a => a.AssemblyName).ToHashSet(StringComparer.Ordinal);
-        if (!issuers.SetEquals(["Elsa.Workflows.Engine.Hosting", "Elsa.Workflows.Engine.Testing"]))
+        if (!issuers.SetEquals(["Elsa.Actors.Hosting", "Elsa.Actors.Testing"]))
             faults.Add("The set of assemblies authorized to construct BoundScope changed");
         BoundScopeChecks.Check(faults);
         foreach (var fault in faults)

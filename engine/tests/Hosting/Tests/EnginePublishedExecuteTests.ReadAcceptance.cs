@@ -48,7 +48,7 @@ public sealed partial class EnginePublishedExecuteTests
         }
     }
 
-    private sealed record ProjectedRun(Contract.IActorReads Reads, Contract.BoundScope Scope, ActorCore.ActorRef Actor,
+    private sealed record ProjectedRun(Contract.IActorReads Reads, ActorCore.BoundScope Scope, ActorCore.ActorRef Actor,
         string Definition, ActorCore.History History)
     {
         internal async Task<Contract.ActorView> ReadAsync(ActorCore.ActorStatus status, bool parked, CancellationToken token)
@@ -78,7 +78,7 @@ public sealed partial class EnginePublishedExecuteTests
         }
     }
 
-    private static async Task VerifyTenantReadIsolationAsync(HttpClient http, Contract.IActorReads reads, Contract.BoundScope owner,
+    private static async Task VerifyTenantReadIsolationAsync(HttpClient http, Contract.IActorReads reads, ActorCore.BoundScope owner,
         ActorCore.ActorRef actor, string definition, CancellationToken token, ExecuteTiming? timing)
     {
         const string instances = "/runtime/workflows/instances";

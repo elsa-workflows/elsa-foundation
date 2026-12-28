@@ -53,7 +53,7 @@ internal static class NativeChildOutcomeChecks
         }
     }
 
-    internal static async Task VerifyAsync(Func<EngineDb> open, Contract.BoundScope scope, Contract.IIngress ingress,
+    internal static async Task VerifyAsync(Func<EngineDb> open, ActorCore.BoundScope scope, ActorCore.IIngress ingress,
         Contract.IActorReads reads, CancellationToken token)
     {
         var runtime = new WorkflowRuntime(ingress, reads);

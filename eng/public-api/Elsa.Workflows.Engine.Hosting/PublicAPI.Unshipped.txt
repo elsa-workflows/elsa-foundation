@@ -65,6 +65,6 @@ Elsa.Workflows.Engine.Hosting.WorkflowsEngineHostingFeature.TenantRequestsPerSec
 Elsa.Workflows.Engine.Hosting.WorkflowsEngineHostingFeature.WorkflowsEngineHostingFeature() -> void
 const Elsa.Workflows.Engine.Hosting.WorkflowsEngineHostingFeature.FeatureName = "WorkflowsEngineHosting" -> string!
 static Elsa.Workflows.Engine.Hosting.CronosCalendar.Error(string! expression) -> string?
-static Elsa.Workflows.Engine.Hosting.EmbeddedTenant.Bind(string! configuredTenant) -> Elsa.Workflows.Engine.Core.BoundScope!
-static Elsa.Workflows.Engine.Hosting.EmbeddedTenant.Isolate(Elsa.Workflows.Engine.Core.BoundScope! configured, string! purpose) -> Elsa.Workflows.Engine.Core.BoundScope!
+static Elsa.Workflows.Engine.Hosting.EmbeddedTenant.Bind(string! configuredTenant) -> Elsa.Actors.Core.BoundScope!
+static Elsa.Workflows.Engine.Hosting.EmbeddedTenant.Isolate(Elsa.Actors.Core.BoundScope! configured, string! purpose) -> Elsa.Actors.Core.BoundScope!
 virtual Elsa.Workflows.Engine.Hosting.WorkflowsEngineHostingFeature.ConfigureServices(Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> void

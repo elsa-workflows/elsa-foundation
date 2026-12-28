@@ -8,6 +8,22 @@ for delivery and recovery guarantees.
 
 This package registers no default services. The host supplies the turn and job context for each invocation.
 
+### Actor ingress
+
+[`IIngress`](Ingress.cs) is a host-supplied delivery contract *(Core — Elsa.Actors.Core)*.
+A host selects one store and opens its ingress. There is no default registration. Implement it when
+providing a store that accepts messages. Callers use `SendAsync` for admission and `RequestAsync`
+for a reply. Both take the host's `BoundScope`, target, id, kind, payload, options and cancellation
+token. See the [delivery rules](../../../../docs/architecture/foundation-contract.md#ingress-iingress).
+
+**Known implementations** (cross-domain, workflow engine)
+
+- [`SqliteEmbeddedHosting.Ingress`](../../../../engine/src/Persistence/Sqlite/SqliteEmbeddedIngress.cs)
+  serves the embedded SQLite host.
+- [`ServerFoundation`](../../../../engine/src/Persistence/Server/ServerFoundation.cs) exposes server ingress.
+  [`ServerRootIngress`](../../../../engine/src/Persistence/EntityFrameworkCore/ServerRootIngress.cs)
+  implements the underlying relational operations.
+
 ## Implementable contributor interfaces
 
 There is no fan-in handler. The host selects a single actor type by key. In the composed engine,

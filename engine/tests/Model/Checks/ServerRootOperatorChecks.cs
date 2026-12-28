@@ -357,9 +357,9 @@ internal static class ServerRootOperatorChecks
         Task Approve(ActorCore.ActorRef root, string id, string approval, string name) =>
             ServerMultiRootClient.Send(basic, blue, root, id, Gate.Open(approval, name), ActorCore.AdmissionOutcome.Accepted, ct);
 
-        ValueTask<ActorCore.Admission> Send(Contract.BoundScope scope, ActorCore.ActorRef actor, string id, string kind, ActorCore.AddOptions? add = null) =>
+        ValueTask<ActorCore.Admission> Send(ActorCore.BoundScope scope, ActorCore.ActorRef actor, string id, string kind, ActorCore.AddOptions? add = null) =>
             operatorApi.SendAsync(scope, new ActorCore.Target.Ref(actor), id, kind, options: add, cancellationToken: ct);
-        async Task<ActorCore.ActorRef> Start(Contract.BoundScope scope, string op) =>
+        async Task<ActorCore.ActorRef> Start(ActorCore.BoundScope scope, string op) =>
             (await runtime.StartAsync(scope, op, NativeExecutionModel.Start(DirectApprovalWorkflow.Definition), cancellationToken: ct)).Actor!.Value;
     }
 

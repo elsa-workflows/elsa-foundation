@@ -9,7 +9,6 @@ using Elsa.Workflows.Engine.Nodes;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
 using ActorCore = Elsa.Actors.Core;
-using Contract = Elsa.Workflows.Engine.Core;
 
 namespace Elsa.Workflows.Engine.Model.Checks;
 
@@ -560,7 +559,7 @@ internal static class ServerShippedFormatChecks
     }
 
     // The receipt of a start refers to its birth, whatever the size of the input, and a start too large to store leaves neither.
-    private static async Task CheckLargeStartsAsync(Func<EngineDb> open, Contract.BoundScope scope, Contract.IIngress ingress, CancellationToken token)
+    private static async Task CheckLargeStartsAsync(Func<EngineDb> open, ActorCore.BoundScope scope, ActorCore.IIngress ingress, CancellationToken token)
     {
         async Task<ActorCore.Admission> StartAsync(string id, string input) => await ingress.SendAsync(scope,
             new ActorCore.Target.Start(new(Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor.ActorType, "large", input)), id, ActorCore.Kinds.Start, cancellationToken: token);

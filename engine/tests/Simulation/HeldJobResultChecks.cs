@@ -292,7 +292,7 @@ internal static class HeldJobResultChecks
         Worker WorkerFor(string node) => new(node, 0, store, new ActorAdapter(store, actor),
             new WorkerOptions { Monotonic = () => now - initial, PollLimit = shape == "poll-one" ? 1 : 500, Flaws = flaws });
         var worker = WorkerFor("first-owner");
-        Contract.IIngress edge = new InMemoryIngress(store, requests, "first-owner", (selected, _) => selected == scope, inlineOwner: worker);
+        ActorCore.IIngress edge = new InMemoryIngress(store, requests, "first-owner", (selected, _) => selected == scope, inlineOwner: worker);
         var start = new ActorCore.Target.Start(new(actor.Type, "ready", null, Ephemeral: inline));
         using var http = new CancellationTokenSource();
         var owner = (await new DurableHost([worker]).ActivateAsync(0))!;

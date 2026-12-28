@@ -164,10 +164,10 @@ internal static class ServerRootRetentionChecks
             Check((await policies.TryApplyRetentionPolicyAsync(blue, revision, windows, long.MaxValue, cancellationToken: stop)).Outcome ==
                 Contract.ActorRetentionPolicyChangeOutcome.Applied, "the store records the tenant's retention policy");
 
-        async Task<ActorCore.ActorRef> StartAsync(Contract.BoundScope scope, string id, string definition) =>
+        async Task<ActorCore.ActorRef> StartAsync(ActorCore.BoundScope scope, string id, string definition) =>
             (await runtime.StartAsync(scope, id, NativeExecutionModel.Start(definition), cancellationToken: stop)).Actor!.Value;
 
-        async Task<ActorCore.ActorRef> EndAsync(Contract.BoundScope scope, string id)
+        async Task<ActorCore.ActorRef> EndAsync(ActorCore.BoundScope scope, string id)
         {
             var run = await StartAsync(scope, id, Done);
             await DriveAsync(scope, run, InstanceStatus.Finished);
@@ -188,7 +188,7 @@ internal static class ServerRootRetentionChecks
             await owner.RunAsync(stop);
         }
 
-        async Task DriveAsync(Contract.BoundScope scope, ActorCore.ActorRef target, InstanceStatus status)
+        async Task DriveAsync(ActorCore.BoundScope scope, ActorCore.ActorRef target, InstanceStatus status)
         {
             while (await cold.ReadFirstRootAsync(scope.Tenant, target.Id, stop) is not { } image || image.Status != status) await NextAsync();
         }

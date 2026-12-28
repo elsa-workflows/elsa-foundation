@@ -77,7 +77,7 @@ internal static class ShippedWriteBudget
         var previousOutput = WriteLine.Out;
         try
         {
-            Contract.IIngress ingress;
+            ActorCore.IIngress ingress;
             Contract.IActorReads reads;
             IReplyTransport transport;
             RootAdmissionPressure? pressure;

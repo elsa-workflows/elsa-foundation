@@ -329,7 +329,7 @@ internal static class ServerRootTerminateChecks
                 $"replay keeps its receipt and fresh input is refused {phase}");
         }
 
-        ValueTask<ActorCore.Admission> Control(Contract.BoundScope scope, string id, string kind) =>
+        ValueTask<ActorCore.Admission> Control(ActorCore.BoundScope scope, string id, string kind) =>
             kind == ActorCore.Kinds.Terminate
                 ? selectedRuntime.TerminateAsync(scope, id, chosen!, cancellationToken: stop)
                 : api.SendAsync(scope, new ActorCore.Target.Ref(actor), id, kind, cancellationToken: stop);

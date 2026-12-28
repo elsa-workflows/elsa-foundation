@@ -241,6 +241,12 @@
       "elsa.actors.core": {
         "type": "Project"
       },
+      "elsa.actors.hosting": {
+        "type": "Project",
+        "dependencies": {
+          "Elsa.Actors.Core": "[4.0.0-dev, )"
+        }
+      },
       "elsa.events.core": {
         "type": "Project",
         "dependencies": {

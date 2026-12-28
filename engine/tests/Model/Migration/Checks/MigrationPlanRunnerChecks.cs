@@ -345,13 +345,13 @@ internal static class MigrationPlanRunnerChecks
         }
     }
 
-    private sealed class SelectionReceipts(Contract.IIngress inner) : Contract.IIngress
+    private sealed class SelectionReceipts(ActorCore.IIngress inner) : ActorCore.IIngress
     {
         internal bool DropNext { get; set; }
         internal int Starts { get; private set; }
         internal List<(string Id, ActorCore.AdmissionOutcome Outcome)> Selections { get; } = [];
 
-        public async ValueTask<ActorCore.Admission> SendAsync(Contract.BoundScope scope, ActorCore.Target target,
+        public async ValueTask<ActorCore.Admission> SendAsync(ActorCore.BoundScope scope, ActorCore.Target target,
             string id, string kind, string? payload = null, ActorCore.AddOptions? options = null, CancellationToken cancellationToken = default)
         {
             var receipt = await inner.SendAsync(scope, target, id, kind, payload, options, cancellationToken);
@@ -363,7 +363,7 @@ internal static class MigrationPlanRunnerChecks
             throw new IOException("The selected batch admission answer was lost.");
         }
 
-        public ValueTask<ActorCore.Reply> RequestAsync(Contract.BoundScope scope, ActorCore.Target target, string id, string kind,
+        public ValueTask<ActorCore.Reply> RequestAsync(ActorCore.BoundScope scope, ActorCore.Target target, string id, string kind,
             string? payload, ActorCore.AddOptions? add, ActorCore.RequestOptions request, CancellationToken cancellationToken = default) =>
             inner.RequestAsync(scope, target, id, kind, payload, add, request, cancellationToken);
     }

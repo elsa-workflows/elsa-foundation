@@ -46,7 +46,7 @@ internal static class ServerHttpPreview
         var receiver = new ServerDirectRequests(admission, store, Receiver);
         var preview = new ServerFoundation(admission, store.OpenRootReads(await admission.OpenJournalCursorAsync(stop), 16),
             Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor.ActorType, directRequests: receiver);
-        Contract.IIngress ingress = preview;
+        ActorCore.IIngress ingress = preview;
         var registry = new WorkflowRegistry().Add(ServerHeldDirectChecks.Build());
         var transport = new CapturedLink();
         var native = NativeExecutionModel.Start(ServerHeldDirectChecks.Definition);

@@ -308,7 +308,7 @@ internal static class SqlitePreparedStartChecks
             """).SingleAsync(token);
     }
 
-    private static async Task CheckDeliveryAsync(string path, Contract.BoundScope scope, PendingRootStart offer, CancellationToken token)
+    private static async Task CheckDeliveryAsync(string path, ActorCore.BoundScope scope, PendingRootStart offer, CancellationToken token)
     {
         await using var db = Open(path);
         var key = (await StoreIssuer.ReadAsync(db, token)).Key;
@@ -329,7 +329,7 @@ internal static class SqlitePreparedStartChecks
             "delivery to a protected birth before its first turn writes one message and wakes its owner once across retry");
     }
 
-    private static async Task CheckDeadlineAfterEnqueueAsync(string path, SqliteEmbeddedFoundation foundation, Contract.BoundScope scope,
+    private static async Task CheckDeadlineAfterEnqueueAsync(string path, SqliteEmbeddedFoundation foundation, ActorCore.BoundScope scope,
         CancellationToken token)
     {
         var deadline = await foundation.ReadClockAsync(token) + 2_000;

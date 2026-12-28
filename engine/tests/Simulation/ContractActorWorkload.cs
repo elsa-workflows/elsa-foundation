@@ -230,7 +230,7 @@ internal static partial class ContractActorWorkload
         }
     }
 
-    private static async Task<List<T>> Entries<T>(ContractWorkload.IDriver driver, Contract.BoundScope scope, ActorCore.ActorRef actor, string field)
+    private static async Task<List<T>> Entries<T>(ContractWorkload.IDriver driver, ActorCore.BoundScope scope, ActorCore.ActorRef actor, string field)
     {
         var entries = new List<T>();
         Contract.PageToken? token = null;

@@ -56,7 +56,7 @@ internal static class RootAuxiliaryOwnerChecks
         var foundation = server
             ? await ServerHosting.OpenFoundationAsync(Open, primary.Type, requests, cancellationToken: token)
             : null;
-        Contract.IIngress ingress = foundation is null ? await sqlite!.OpenIngressAsync(token) : foundation;
+        ActorCore.IIngress ingress = foundation is null ? await sqlite!.OpenIngressAsync(token) : foundation;
         Contract.IActorReads reads = foundation is null ? sqlite!.CreateReads() : foundation;
         var primaryStart = await ingress.SendAsync(scope, new ActorCore.Target.Start(new(primary.Type, "primary")), "ordinary-start",
             ActorCore.Kinds.Start, cancellationToken: token);

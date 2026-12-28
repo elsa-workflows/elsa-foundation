@@ -28,8 +28,8 @@ public sealed class MigrationSelectionFixture
 
     public Elsa.Workflows.Engine.Core.IExecutionModel PlanModel => _plan;
 
-    public async Task RunAsync(Contract.IIngress ingress, Func<int, CancellationToken, ValueTask<Contract.IActorReads>> openReads,
-        Contract.BoundScope blue, Contract.BoundScope red, ActorCore.ActorRef eligible, ActorCore.ActorRef colliding,
+    public async Task RunAsync(ActorCore.IIngress ingress, Func<int, CancellationToken, ValueTask<Contract.IActorReads>> openReads,
+        ActorCore.BoundScope blue, ActorCore.BoundScope red, ActorCore.ActorRef eligible, ActorCore.ActorRef colliding,
         Func<CancellationToken, Task> pass, Func<Func<Task>, Task> withoutOwnerBody, CancellationToken stop)
     {
         var reads = await openReads(16, stop);
@@ -101,7 +101,7 @@ public sealed class MigrationSelectionFixture
             return actor;
         }
 
-        async Task DrivePlan(Contract.BoundScope scope, ActorCore.ActorRef actor)
+        async Task DrivePlan(ActorCore.BoundScope scope, ActorCore.ActorRef actor)
         {
             for (var attempt = 0; attempt < 24; attempt++)
             {

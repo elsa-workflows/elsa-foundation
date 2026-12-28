@@ -37,7 +37,7 @@ internal static class ContractNativeChecks
         var now = initial;
         var store = new InMemoryStore(1, () => now);
         var scope = ContractScopes.Bind("acme");
-        Contract.IIngress ingress = new InMemoryIngress(store, new Requests("native-contract"), "native-contract");
+        ActorCore.IIngress ingress = new InMemoryIngress(store, new Requests("native-contract"), "native-contract");
         Contract.IActorReads reads = new ActorList(store, 32);
         var runtime = new PublicRuntime(ingress, reads);
         var registry = new WorkflowRegistry()
@@ -769,7 +769,7 @@ internal static class ContractNativeChecks
         const long now = 1_701_800_000_000;
         var store = new InMemoryStore(1, () => now);
         var scope = ContractScopes.Bind("acme");
-        Contract.IIngress ingress = new InMemoryIngress(store, new Requests("native-job-restore"), "native-job-restore");
+        ActorCore.IIngress ingress = new InMemoryIngress(store, new Requests("native-job-restore"), "native-job-restore");
         Contract.IActorReads reads = new ActorList(store, 16);
         var runtime = new PublicRuntime(ingress, reads);
         var model = new NativeExecutionModel(new WorkflowRegistry().Add(Wf.Workflow("job",
