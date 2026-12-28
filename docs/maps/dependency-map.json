@@ -25348,11 +25348,6 @@
       "edges": [
         {
           "type": "internal",
-          "id": "Elsa.Events.Core",
-          "path": "foundation/Events/src/Core/Elsa.Events.Core.csproj"
-        },
-        {
-          "type": "internal",
           "id": "Elsa.Persistence.Core",
           "path": "foundation/Persistence/src/Core/Elsa.Persistence.Core.csproj"
         },
