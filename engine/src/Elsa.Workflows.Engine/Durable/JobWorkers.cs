@@ -251,7 +251,7 @@ internal sealed class JobWorkers(IReadOnlyList<string> tenants, string? stateFor
         async Task SweepAsync()
         {
             hints?.Reset();
-            for (var index = 0; index < partitions && !ownerStopping(); index++)
+            for (var index = 0; index < partitions && !ownerStopping() && hints is not { IsDatabaseAway: true }; index++)
             {
                 var scope = (first + index) % partitions;
                 after[scope] = hints is null || await hints.MayHaveWorkAsync(scope, closing.Token)
@@ -278,6 +278,7 @@ internal sealed class JobWorkers(IReadOnlyList<string> tenants, string? stateFor
             }
             catch (Exception error) when (!closing.IsCancellationRequested)
             {
+                hints?.PageFailed();
                 reportError(error);
                 return after;
             }
@@ -395,7 +396,7 @@ internal sealed class JobWorkers(IReadOnlyList<string> tenants, string? stateFor
         async IAsyncEnumerable<int> SweepAsync()
         {
             hints?.Reset();
-            for (var scope = 0; scope < partitions && !stopping(); scope++)
+            for (var scope = 0; scope < partitions && !stopping() && hints is not { IsDatabaseAway: true }; scope++)
                 if (owns(scope) && (hints is null || await hints.MayHaveWorkAsync(scope, stop))) yield return scope;
                 else after[scope] = null;
         }
@@ -424,7 +425,11 @@ internal sealed class JobWorkers(IReadOnlyList<string> tenants, string? stateFor
                 }
                 if (fullSweep) after[scope] = page.Next;
             }
-            catch (Exception error) when (!stop.IsCancellationRequested) { reportError(error); }
+            catch (Exception error) when (!stop.IsCancellationRequested)
+            {
+                hints?.PageFailed();
+                reportError(error);
+            }
         }
     }
 
@@ -441,7 +446,7 @@ internal sealed class JobWorkers(IReadOnlyList<string> tenants, string? stateFor
             do
             {
                 hints?.Reset();
-                for (var scope = 0; scope < partitions && !stopping(); scope++)
+                for (var scope = 0; scope < partitions && !stopping() && hints is not { IsDatabaseAway: true }; scope++)
                 {
                     try
                     {
@@ -464,7 +469,11 @@ internal sealed class JobWorkers(IReadOnlyList<string> tenants, string? stateFor
                         after[scope] = page.Next;
                     }
                     catch (OperationCanceledException) when (stop.IsCancellationRequested) { return; }
-                    catch (Exception error) { reportError(error); }
+                    catch (Exception error)
+                    {
+                        hints?.PageFailed();
+                        reportError(error);
+                    }
                 }
                 // A slow maintenance call must not postpone the next worker expiry scan.
                 if (cleanup.IsCompleted && !stopping())

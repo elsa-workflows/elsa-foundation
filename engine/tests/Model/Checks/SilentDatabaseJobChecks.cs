@@ -40,6 +40,72 @@ internal static partial class WorkerStagedWakeChecks
         }
     }
 
+    /// <summary>With 128 partitions or fewer, a sweep reads the hints in batches, and else all at once.</summary>
+    private static async Task VerifySweepsWithoutDatabaseAsync(int partitions, int? onlyBrokenPartition = null)
+    {
+        using var budget = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(budget.Token);
+        var unreachable = DispatchProxy.Create<IWorkerJobStore, UnreachableStore>();
+        var database = (UnreachableStore)(object)unreachable;
+        database.OnlyBrokenPartition = onlyBrokenPartition;
+        database.LastPartition = partitions - 1;
+        var actor = new Actor((_, _) => throw new InvalidOperationException("No job can start."));
+        var adapter = new ActorAdapter(new Headers(), actor, new Store().WorkerIssuer, key => key, rootTimedJobClock: _ => ValueTask.FromResult(0L));
+        var loop = CheckJobWorkers.For(Tenant, actor, (_, _) => ValueTask.FromResult(true), TimeSpan.FromSeconds(1)).RunAsync(unreachable, adapter,
+            (_, _, _) => throw new InvalidOperationException("No result was read."), partitions, _ => true, () => stop.IsCancellationRequested, _ => { },
+            TimeSpan.FromMilliseconds(50), stop.Token);
+        await (onlyBrokenPartition is null ? database.SweptAgain : database.SweptToTheEnd).Task.WaitAsync(budget.Token);
+        stop.Cancel();
+        await loop;
+        if (onlyBrokenPartition is not null) Check(true, "one partition that can't be read, by hint or by page, doesn't keep the sweeps from the ones after it");
+        else Check(database.Pages <= MostPagesOfAnEndedSweep * database.Hints,
+            $"without a database, a sweep over {partitions} partitions ends at its first pages, and each of the three sweeps comes back: {database.Pages} pages and {database.Hints} hints");
+    }
+
+    // Results are accepted eight pages at a time, and the second page that fails ends the sweep.
+    private const int MostPagesOfAnEndedSweep = 9;
+
+    /// <summary>Refuses every call, as a driver does while its server can't be reached, or all hints and the pages of one partition.</summary>
+    public class UnreachableStore : DispatchProxy
+    {
+        private readonly Dictionary<string, int> _pages = [];
+        private readonly HashSet<string> _finished = [];
+        private readonly Lock _gate = new();
+
+        internal TaskCompletionSource SweptAgain { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        internal TaskCompletionSource SweptToTheEnd { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        internal int? OnlyBrokenPartition { get; set; }
+        internal int LastPartition { get; set; }
+        internal int Hints { get; private set; }
+        internal int Pages => _pages.Values.Sum();
+
+        protected override object? Invoke(MethodInfo? method, object?[]? args)
+        {
+            lock (_gate)
+            {
+                if (method!.Name is nameof(IWorkerJobStore.ReadSparseWorkerScopesAsync) or nameof(IWorkerJobStore.ReadWorkerScopesAsync)) Hints++;
+                object? empty = method.Name switch
+                {
+                    nameof(IWorkerJobStore.ReadQueuedWorkerJobsAsync) => Task.FromResult(new QueuedWorkerJobPage([], null)),
+                    nameof(IWorkerJobStore.ReadStagedWorkerCompletionsAsync) => Task.FromResult(new StagedWorkerCompletionPage([], null)),
+                    nameof(IWorkerJobStore.ReadExpiredWorkerGrantsAsync) => Task.FromResult(new ExpiredWorkerGrantPage([], null)),
+                    _ => null
+                };
+                if (empty is not null)
+                {
+                    _pages[method.Name] = _pages.GetValueOrDefault(method.Name) + 1;
+                    if (_pages.Count == 3 && _pages.Values.All(pages => pages > MostPagesOfAnEndedSweep)) SweptAgain.TrySetResult();
+                    if (OnlyBrokenPartition is { } broken && !Equals(args![1], broken))
+                    {
+                        if (Equals(args[1], LastPartition) && _finished.Add(method.Name) && _finished.Count == 3) SweptToTheEnd.TrySetResult();
+                        return empty;
+                    }
+                }
+            }
+            throw new IOException("The database can't be reached.");
+        }
+    }
+
     /// <summary>Doesn't answer a renewal, and blocks whoever cancels it, as Npgsql does while the server is silent.</summary>
     public class SilentStore : DispatchProxy
     {

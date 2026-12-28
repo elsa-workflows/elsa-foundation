@@ -82,13 +82,14 @@ internal sealed class ElsaHost : IAsyncDisposable
         _ = Task.Delay(SilentSessionsLast).ContinueWith(_ => lost.Dispose(), TaskScheduler.Default);
     }
 
-    /// <summary>Asks the host to stop, as a deployment does.</summary>
+    /// <summary>Asks the host to stop, as a deployment does. While PostgreSQL hangs, a host can't end its work in time and is killed.</summary>
     public async Task StopAsync()
     {
         IsReady = false;
+        var asked = Environment.TickCount64;
         await Command.RunAsync("docker", "stop", "--time", "60", _container);
         await _process!.WaitForExitAsync();
-        if (_process.ExitCode == Killed) throw new TimeoutException($"{Name} did not stop within a minute.");
+        if (_process.ExitCode == Killed && !_postgres.HungSince(asked)) throw new TimeoutException($"{Name} did not stop within a minute.");
     }
 
     /// <summary>Replaces the host by one of another image, as a rolling deployment does.</summary>

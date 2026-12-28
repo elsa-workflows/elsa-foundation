@@ -123,6 +123,9 @@ start with it. Mount a copy of [`shells.json`](shells.json) at `/app/shells.json
 A host that can't reach the database while it starts ends with an error. Let Docker or your orchestrator start it again, for example
 with `--restart unless-stopped`. A host that already runs waits for the database by itself.
 
+A host that is told to stop while the database doesn't answer can't finish its work. Let Docker or your orchestrator kill it after the
+usual grace period. Like after a crash, nothing is lost: another host goes on with its work once its leases have run out.
+
 A host that loses power, or a network that drops everything, never tells the other side that a connection is over. Both sides then
 keep it for two hours, which is the default of TCP, and PostgreSQL also keeps the lock that the host held while it published a
 workflow. The engine frees its own rows after ten seconds. For that lock, and for the rows of the other modules, make both sides ask
