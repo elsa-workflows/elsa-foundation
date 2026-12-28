@@ -1,4 +1,5 @@
 using System.Text;
+using Elsa.Workflows.Engine.Actors;
 using Elsa.Workflows.Engine.Partitions;
 using ActorCore = Elsa.Actors.Core;
 using Durable = Elsa.Workflows.Engine.Durable;
@@ -16,8 +17,8 @@ internal sealed partial class ActorAdapter : Elsa.Workflows.Engine.Durable.IActo
     private readonly Elsa.Workflows.Engine.Durable.FoundationSelfIssuer? issueSelf;
     private readonly Func<string, string>? rootJobHandle;
     private readonly bool rootHeldReplies;
-    private readonly WorkflowContributions? primaryContributions;
-    private readonly WorkflowContributions? auxiliaryContributions;
+    private readonly ContributionRules? primaryContributions;
+    private readonly ContributionRules? auxiliaryContributions;
     private readonly Func<CancellationToken, ValueTask<long>>? rootTimedJobClock;
     private bool rootTimedJobSettlement => rootTimedJobClock is not null;
     // The job workers of this host: a commit added a job to a partition, or changed the jobs of a run.
@@ -55,7 +56,7 @@ internal sealed partial class ActorAdapter : Elsa.Workflows.Engine.Durable.IActo
             (roots, actor, issueSelf, rootJobHandle, rootTimedJobClock, rootHeldReplies, auxiliaryActor, local);
     }
 
-    internal static (WorkflowContributions? Primary, WorkflowContributions? Auxiliary) RequireRootActors(
+    internal static (ContributionRules? Primary, ContributionRules? Auxiliary) RequireRootActors(
         ActorCore.IActorType primary, ActorCore.IActorType? auxiliary)
     {
         ArgumentNullException.ThrowIfNull(primary);

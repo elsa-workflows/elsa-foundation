@@ -78,12 +78,14 @@ public sealed partial class ActorContributionTests
     [Fact]
     public void Interleaving_data_preserves_turn_order_and_one_based_ordinals_per_type()
     {
+        var rules = new ContributionRules("recording", [typeof(Contract.ActorValueRecord), typeof(CounterSample)],
+            ContributionRule.For<Contract.ActorValueRecord>(value => value), ContributionRule.For<CounterSample>(sample => sample));
         var buffer = new TurnContributions.Builder();
         var row = new InstanceRow("actor", "recording", "data", InstanceStatus.Running, "1", 1, null, Creation: 1);
-        buffer.Add(Omission);
-        buffer.Add(new CounterSample(1));
-        buffer.Add(Omission with { Key = "second" });
-        buffer.Add(new CounterSample(2));
+        buffer.Add(rules, Omission);
+        buffer.Add(rules, new CounterSample(1));
+        buffer.Add(rules, Omission with { Key = "second" });
+        buffer.Add(rules, new CounterSample(2));
         var contributions = buffer.Seal(row);
 
         Assert.Equal([1, 1, 2, 2], contributions.Entries.Select(item => item.Ordinal).ToArray());
@@ -92,7 +94,7 @@ public sealed partial class ActorContributionTests
             entry => Assert.Equal(new CounterSample(1), entry.Data),
             entry => Assert.Equal("second", Assert.IsType<Contract.ActorValueRecord>(entry.Data).Key),
             entry => Assert.Equal(new CounterSample(2), entry.Data));
-        Assert.Throws<InvalidOperationException>(() => buffer.Add(Omission));
+        Assert.Throws<InvalidOperationException>(() => buffer.Add(rules, Omission));
         Assert.Throws<InvalidOperationException>(() => buffer.Seal(row));
         Assert.Equal(4, contributions.Entries.Length);
     }

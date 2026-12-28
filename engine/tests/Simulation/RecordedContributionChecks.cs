@@ -1,3 +1,4 @@
+using Elsa.Workflows.Engine.Actors;
 using Elsa.Workflows.Engine.Persistence.InMemory.Testing;
 using ActorCore = Elsa.Actors.Core;
 using Contract = Elsa.Workflows.Engine.Core;
@@ -88,11 +89,23 @@ internal static class RecordedContributionChecks
         check(!stale.Landed && Unchanged(), "a stale owner publishes neither checkpoint nor recorded values");
 
         var invalid = new TurnContributions.Builder();
-        invalid.Add("undeclared");
+        // Form a valid buffer for another declaration to exercise the provider's independent rejection.
+        var foreign = new ContributionRules(actor.Type, [typeof(string)], ContributionRule.For<string>(text => text));
+        invalid.Add(foreign, "undeclared");
         var refused = false;
         try { await store.CommitAsync(batch with { Turns = [first with { Contributions = invalid.Seal(first.Row!) }] }); }
         catch (StoreException error) when (error.Failure == Failure.Definite) { refused = true; }
         check(refused && Unchanged(), "an undeclared contribution cannot enter a registered checkpoint");
+
+        var premature = new TurnContributions.Builder();
+        var wrongRule = new ContributionRules(actor.Type, [typeof(Contract.WorkflowOutputProjection)],
+            ContributionRule.For<Contract.WorkflowOutputProjection>(output => output));
+        premature.Add(wrongRule, new Contract.WorkflowOutputProjection("""["visible"]""", null));
+        refused = false;
+        try { await store.CommitAsync(batch with { Turns = [first with { Contributions = premature.Seal(first.Row!) }] }); }
+        catch (StoreException error) when (error.Failure == Failure.Definite) { refused = true; }
+        check(refused && Unchanged() && store.RecordedOutputFor(address) is null,
+            "a declared output captured under a foreign rule cannot enter a running checkpoint");
 
         store.Refuses = candidate => candidate.Id == peer.Id;
         var rejected = false;
@@ -120,11 +133,11 @@ internal static class RecordedContributionChecks
         bool Unchanged() => store.Instances[row.Id] == row && store.Journal.Count == journal &&
             store.Partitions[0].Position == position && store.RecordedValuesFor(address).Length == 2;
 
-        static TurnCommit Update(InstanceRow prior, byte[] bytes)
+        TurnCommit Update(InstanceRow prior, byte[] bytes)
         {
             var next = prior.WithFoundationState("2") with { Revision = prior.Revision + 1 };
             var buffer = new TurnContributions.Builder();
-            buffer.Add(new Contract.ActorValueRecord(Contract.ActorRecordedValueKind.Variable, "change", "step",
+            buffer.Add(WorkflowContributions.For(actor)!, new Contract.ActorValueRecord(Contract.ActorRecordedValueKind.Variable, "change", "step",
                 Contract.ActorRecordedValueStatus.Recorded, bytes.Length, bytes, 30));
             return new(prior.Id, next, prior.Revision, [], [], [], [], [], "updated") { Contributions = buffer.Seal(next) };
         }

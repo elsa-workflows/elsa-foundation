@@ -39,16 +39,21 @@ internal sealed class ContributionBindings
     }
 
     internal bool SameDeclarations(ContributionBindings other) =>
-        _mappers.Count == other._mappers.Count && _mappers.Keys.All(other._mappers.ContainsKey);
+        _mappers.Count == other._mappers.Count &&
+        _mappers.All(pair => other._mappers.GetValueOrDefault(pair.Key)?.RuleId == pair.Value.RuleId);
 
     internal bool Supports(TurnContributions contributions) =>
-        contributions.Entries.All(entry => _mappers.ContainsKey((contributions.ActorType, entry.Data.GetType())));
+        contributions.Entries.All(entry => Find(contributions.ActorType, entry) is not null);
+
+    private ContributionMapper? Find(string actor, TurnContributions.Entry entry) =>
+        _mappers.TryGetValue((actor, entry.Data.GetType()), out var mapper) && mapper.RuleId == entry.RuleId ? mapper : null;
 
     internal void Stage(TurnContributions contributions, string tenant, string reference, long revision, long fencedAt, Action<object> stage)
     {
         foreach (var entry in contributions.Entries)
         {
-            var mapper = _mappers[(contributions.ActorType, entry.Data.GetType())];
+            var mapper = Find(contributions.ActorType, entry)
+                ?? throw new InvalidOperationException("The contribution does not match the registered snapshot rule.");
             mapper.Map(entry.Data, new(tenant, reference, revision, fencedAt, entry.Ordinal), stage);
         }
     }
@@ -57,14 +62,17 @@ internal sealed class ContributionBindings
 /// <summary>Pairs the exact input and output types of a provider registration.</summary>
 internal abstract class ContributionMapper
 {
-    private ContributionMapper(string actor, Type data, Type row) => (Actor, Data, _row) = (actor, data, row);
+    private ContributionMapper(string actor, Type data, Type row, object ruleId) =>
+        (Actor, Data, _row, RuleId) = (actor, data, row, ruleId);
+
+    internal object RuleId { get; }
     internal string Actor { get; }
     internal Type Data { get; }
     private readonly Type _row;
 
-    internal static ContributionMapper For<T, TRow>(string actor, IActorContributionMapper<T> mapper)
+    internal static ContributionMapper For<T, TRow>(string actor, ContributionRules rules, IActorContributionMapper<T> mapper)
         where T : notnull where TRow : notnull =>
-        new Typed<T>(actor, mapper ?? throw new ArgumentNullException(nameof(mapper)), typeof(TRow));
+        new Typed<T>(actor, mapper ?? throw new ArgumentNullException(nameof(mapper)), typeof(TRow), rules.RuleId<T>());
 
     internal void Map(object data, ActorContributionContext context, Action<object> stage)
     {
@@ -75,8 +83,8 @@ internal abstract class ContributionMapper
 
     private protected abstract void MapCore(object data, ActorContributionContext context, IActorRowStager rows);
 
-    private sealed class Typed<T>(string actor, IActorContributionMapper<T> mapper, Type row)
-        : ContributionMapper(actor, typeof(T), row) where T : notnull
+    private sealed class Typed<T>(string actor, IActorContributionMapper<T> mapper, Type row, object ruleId)
+        : ContributionMapper(actor, typeof(T), row, ruleId) where T : notnull
     {
         private protected override void MapCore(object data, ActorContributionContext context, IActorRowStager rows) =>
             mapper.Map((T)data, context, rows);
